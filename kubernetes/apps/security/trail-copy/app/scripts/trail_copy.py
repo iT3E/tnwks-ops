@@ -11,13 +11,25 @@ One run, each 15 minutes (../cronjob.yaml):
 3. For each file: download it, send each of its events to Loki as one line of
    the stream of its account and Region, and only then give the copy its final
    name. So a file with its final name is a file that Loki has. A file with a
-   line that Loki refused for its time gets the name .bad, and the run fails at
-   its end. A refusal of the request stops the run at that file, which stays
-   not done, so the backlog goes to Loki in order once the cause is fixed.
+   line that Loki refused for its time gets the name .bad, the log says so at
+   once, and the run fails at its end with BAD_EXIT. A refusal of the request,
+   or an S3 request that fails after its tries, stops the run at that file,
+   which stays not done, so the backlog goes to Loki in order once the cause
+   is fixed.
 4. Delete the local copies that are older than KEEP_DAYS.
 
 A run that stops half way loses nothing: the next run takes the same files
 again, and a query of Loki gives a line one time (same time, same text).
+
+An S3 request gets S3_TRIES tries for a transient fault: a reset or closed
+connection, a timeout, a temporary DNS failure, and an answer of 429 or 5xx
+(503 is also SlowDown). The wait before a try is the full jitter of the
+standard retry mode of the AWS SDKs ("Retry behavior", AWS SDKs and Tools
+Reference Guide): random(0, 1) x min(20 s, base x 2^retry), with retry 0 before
+the second try. The base here is 1 s for each fault, the base of the SDKs for
+throttling (theirs for the other faults is 50 ms), so a short fault of the
+network has some seconds to end. Each other answer, such as a 403, fails at
+once.
 
 The Python standard library only, so the image is the plain Python image and
 the pod needs no package index. The session comes from the environment (the
@@ -29,9 +41,13 @@ import datetime
 import gzip
 import hashlib
 import hmac
+import http.client
 import json
 import os
+import random
 import re
+import socket
+import ssl
 import sys
 import time
 import urllib.error
@@ -74,6 +90,24 @@ ACTIVE = datetime.timedelta(hours=1)
 ALL_AFTER = datetime.timedelta(minutes=90)
 STATE = "state.json"
 PLACEHOLDER = "pending"
+# The tries of one S3 request. The AWS SDKs make 3 by default; one more here,
+# as a reset of the connection is the known fault of this path. The waits are
+# at most 1, 2 and 4 seconds, and no try starts S3_RETRY_SECONDS after the
+# first: with the timeout of 60 seconds of a try, one request ends within
+# 2 minutes, and a file taken just before RUN_SECONDS (600) still ends before
+# activeDeadlineSeconds (840, ../cronjob.yaml).
+S3_TRIES = 4
+S3_BACKOFF_SECONDS = 1
+S3_BACKOFF_CAP_SECONDS = 20
+S3_RETRY_SECONDS = 60
+S3_TIMEOUT = 60
+# The answers that a later try can change: throttling (429, and 503 SlowDown)
+# and the faults of the server. Each other 4xx is the same at each try.
+S3_RETRY_CODES = (429, 500, 502, 503, 504)
+# The exit code of a run that set a file aside as .bad. The podFailurePolicy of
+# ../cronjob.yaml fails the Job at once for it, so KubeJobFailed fires one
+# time for each case: a second pod would pass the file and end well.
+BAD_EXIT = 3
 
 
 def env(name: str, default: str | None = None) -> str:
@@ -123,28 +157,86 @@ def canonical_query(query: dict) -> str:
     return "&".join(f"{quote(key)}={quote(value)}" for key, value in sorted(query.items()))
 
 
-class S3:
-    """The two calls that the job makes: list a prefix, and read an object. It counts each request."""
+class S3Error(RuntimeError):
+    """An S3 request that failed: an answer that a later try does not change, or a transient fault
+    after its tries. `kind` names the fault for the last line of the run."""
 
-    def __init__(self, bucket: str, region: str, creds: dict, opener=urllib.request.urlopen):
+    def __init__(self, kind: str, text: str):
+        super().__init__(text)
+        self.kind = kind
+
+
+def transient(error: BaseException) -> str | None:
+    """The kind of a fault of the transport that a later try can fix, or None. urllib wraps a fault
+    of the connection (the handshake among them) in URLError; a fault while it reads the body comes
+    as it is."""
+    reason = error.reason if isinstance(error, urllib.error.URLError) else error
+    if isinstance(reason, ConnectionResetError):
+        return "connection reset"
+    if isinstance(reason, TimeoutError):
+        return "timeout"
+    if isinstance(reason, socket.gaierror):
+        return "temporary DNS failure" if reason.errno == socket.EAI_AGAIN else None
+    if isinstance(reason, ConnectionError):
+        return "connection error"
+    if isinstance(reason, ssl.SSLEOFError):
+        return "connection closed"
+    if isinstance(reason, http.client.IncompleteRead):
+        return "incomplete answer"
+    return None
+
+
+class S3:
+    """The two calls that the job makes: list a prefix, and read an object. It counts each try."""
+
+    def __init__(self, bucket: str, region: str, creds: dict, opener=urllib.request.urlopen,
+                 sleep=time.sleep, clock=time.monotonic, jitter=random.random):
         self.host = f"{bucket}.s3.{region}.amazonaws.com"
         self.region = region
         self.creds = creds
         self.opener = opener
+        self.sleep = sleep
+        self.clock = clock
+        self.jitter = jitter
         self.requests = {"list": 0, "get": 0}
 
-    def request(self, path: str, query: dict):
-        self.requests["list" if query else "get"] += 1
-        headers = signed_headers("GET", self.host, path, query, self.region, self.creds, datetime.datetime.now(UTC))
+    def request(self, path: str, query: dict, read):
+        """One request, with `read(answer)` inside each try, so a fault while the body comes is
+        tried again too. Returns what `read` returns, or raises S3Error."""
         url = f"https://{self.host}{quote(path, safe='/')}"
         if query:
             url += "?" + canonical_query(query)
-        try:
-            return self.opener(urllib.request.Request(url, headers=headers), timeout=60)
-        except urllib.error.HTTPError as error:
-            # The code and the message only: the body of some errors has the
-            # ID of the access key.
-            raise RuntimeError(f"S3 answered {error.code} {s3_error(error.read())} for {path or '/'}") from None
+        first = self.clock()
+        for retry in range(S3_TRIES):
+            self.requests["list" if query else "get"] += 1
+            # Signed again for each try: the signature has the time of its request.
+            headers = signed_headers("GET", self.host, path, query, self.region, self.creds,
+                                     datetime.datetime.now(UTC))
+            try:
+                with self.opener(urllib.request.Request(url, headers=headers), timeout=S3_TIMEOUT) as answer:
+                    return read(answer)
+            except urllib.error.HTTPError as error:
+                # The code and the message only: the body of some errors has the
+                # ID of the access key.
+                problem = f"S3 answered {error.code} {s3_error(error.read())} for {path or '/'}"
+                kind = f"HTTP {error.code}"
+                if error.code not in S3_RETRY_CODES:
+                    raise S3Error(kind, problem) from None
+            except (OSError, http.client.HTTPException) as error:
+                kind = transient(error)
+                if kind is None:
+                    if not isinstance(error, urllib.error.URLError):
+                        # Not a fault of the transport, such as a full volume.
+                        raise
+                    raise S3Error("no answer", f"S3 did not answer for {path or '/'}: {error.reason}") from None
+                reason = error.reason if isinstance(error, urllib.error.URLError) else error
+                problem = f"S3 did not answer for {path or '/'}: {kind}: {type(reason).__name__}: {reason}"
+            wait = self.jitter() * min(S3_BACKOFF_CAP_SECONDS, S3_BACKOFF_SECONDS * 2 ** retry)
+            if retry + 1 == S3_TRIES or self.clock() + wait - first > S3_RETRY_SECONDS:
+                raise S3Error(kind, f"{problem}, after {retry + 1} tries")
+            print(f"S3: {kind}, try {retry + 2} of {S3_TRIES} in {wait:.1f} s: {problem}", file=sys.stderr, flush=True)
+            self.sleep(wait)
+        raise AssertionError("not reached")
 
     def list(self, prefix: str, start_after: str = "", delimiter: str = "", limit: int = 0) -> tuple[list, list]:
         """The keys and the common prefixes under a prefix, in the order of S3."""
@@ -157,8 +249,7 @@ class S3:
                 query["continuation-token"] = token
             elif start_after:
                 query["start-after"] = start_after
-            with self.request("/", query) as answer:
-                root = ET.fromstring(answer.read())
+            root = self.request("/", query, lambda answer: ET.fromstring(answer.read()))
             keys += [item.findtext(f"{S3_NS}Key") for item in root.iter(f"{S3_NS}Contents")]
             prefixes += [item.findtext(f"{S3_NS}Prefix") for item in root.iter(f"{S3_NS}CommonPrefixes")]
             token = root.findtext(f"{S3_NS}NextContinuationToken") or ""
@@ -166,9 +257,21 @@ class S3:
                 return keys, prefixes
 
     def download(self, key: str, path: str) -> None:
-        with self.request("/" + key, {}) as answer, open(path, "wb") as out:
-            while chunk := answer.read(65536):
-                out.write(chunk)
+        """The object to the file at path. Each try writes the file from its start."""
+
+        def save(answer) -> None:
+            size = 0
+            with open(path, "wb") as out:
+                while chunk := answer.read(65536):
+                    out.write(chunk)
+                    size += len(chunk)
+            # A read of a part of the body ends with no error when the connection
+            # closes early: the length of the answer tells.
+            length = getattr(answer, "headers", None) and answer.headers.get("Content-Length")
+            if length and int(length) != size:
+                raise http.client.IncompleteRead(b"", int(length) - size)
+
+        self.request("/" + key, {}, save)
 
 
 def s3_error(body: bytes) -> str:
@@ -533,13 +636,25 @@ def clean(data_dir: str, now: datetime.datetime, keep_days: int) -> int:
 
 
 def run(s3: S3, loki: Loki, data_dir: str, now: datetime.datetime, settings: dict, clock=time.monotonic) -> dict:
+    """One run. Its result has the counts of the last line. `stopped` has the error that stopped the
+    run, and `stopped_by` its kind. The record of what is done is the names of the copies, so a run
+    that stops keeps each file that it finished, and the next run takes the others again."""
     os.makedirs(os.path.join(data_dir, "files"), exist_ok=True)
     state = load_state(data_dir)
-    keys, listed = new_files(s3, data_dir, now, settings, state)
+    result = {"new": 0, "files": 0, "events": 0, "bad": [], "refused": 0, "left": 0,
+              "prefixes": len(state["prefixes"]), "listed": 0, "stopped": "", "stopped_by": ""}
+    try:
+        keys, result["listed"] = new_files(s3, data_dir, now, settings, state)
+    except S3Error as error:
+        # A list failed after its tries: no file is taken, and the state stays as the
+        # last run left it, so the next run lists what this one would have listed.
+        result.update(stopped=f"a list of S3 failed, so this run takes no file: {error}",
+                      stopped_by=f"S3 {error.kind}")
+        result["deleted"] = clean(data_dir, now, settings["keep_days"])
+        return result
     # Saved before the copy, so a run that stops later keeps what it listed.
     save_state(data_dir, state)
-    result = {"new": len(keys), "files": 0, "events": 0, "bad": [], "refused": 0, "left": 0,
-              "prefixes": len(state["prefixes"]), "listed": listed, "stopped": ""}
+    result.update(new=len(keys), prefixes=len(state["prefixes"]))
     end = clock() + settings["run_seconds"]
     for number, key in enumerate(keys):
         if clock() > end:
@@ -552,10 +667,13 @@ def run(s3: S3, loki: Loki, data_dir: str, now: datetime.datetime, settings: dic
             result["events"] += error.events
             result["refused"] += int(error.refused)
             result["bad"].append(str(error))
-        except LokiError as error:
-            # Loki is away, or refuses the request: the file and the ones after it
-            # stay for the next run, in their order.
+            # At once, so the log names the file also when the run ends before its last line.
+            print(f"a file set aside as .bad: {error}", file=sys.stderr, flush=True)
+        except (LokiError, S3Error) as error:
+            # Loki is away, or refuses the request, or S3 failed after its tries: the
+            # file and the ones after it stay for the next run, in their order.
             result["stopped"] = str(error)
+            result["stopped_by"] = f"S3 {error.kind}" if isinstance(error, S3Error) else "Loki"
             result["left"] = len(keys) - number
             break
     result["deleted"] = clean(data_dir, now, settings["keep_days"])
@@ -584,8 +702,6 @@ def main() -> None:
     s3 = S3(env("TRAIL_BUCKET"), env("AWS_REGION"), creds)
     loki = Loki(env("LOKI_URL").rstrip("/") + "/loki/api/v1/push")
     result = run(s3, loki, env("DATA_DIR", "/data"), datetime.datetime.now(UTC), settings)
-    for line in result["bad"]:
-        print(f"a file set aside as .bad: {line}", file=sys.stderr)
     if result["stopped"]:
         print(f"the run stopped: {result['stopped']}", file=sys.stderr)
     # The last line: the counts of the run, also the S3 requests that the cost rests on.
@@ -595,10 +711,15 @@ def main() -> None:
         f" {result['left']} files left for the next run{' (stopped)' if result['stopped'] else ''},"
         f" {result['deleted']} old copies deleted,"
         f" {result['listed']} of {result['prefixes']} prefixes listed,"
-        f" S3 requests: {s3.requests['list']} list and {s3.requests['get']} get",
+        f" S3 requests: {s3.requests['list']} list and {s3.requests['get']} get"
+        f"{', stopped by ' + result['stopped_by'] if result['stopped'] else ''}",
         flush=True,
     )
-    if result["bad"] or result["stopped"]:
+    # A file set aside fails the Job at once (BAD_EXIT). A stop fails this pod, so the
+    # Job tries once more (backoffLimit 1), and fails when that pod stops too.
+    if result["bad"]:
+        sys.exit(BAD_EXIT)
+    if result["stopped"]:
         sys.exit(1)
 
 
