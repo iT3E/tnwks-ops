@@ -155,7 +155,7 @@ The labels name the site (`k8s_cluster`), the service and the address.
 | Probed by | Site probed | Service | Port | Answer that passes |
 | --- | --- | --- | --- | --- |
 | homelab-wsl-02 | homelab-wsl | `ingress` | 443 | TLS handshake with the wildcard certificate |
-| homelab-wsl-02 | homelab-wsl | `mqtt` | 1883 | a CONNACK to a CONNECT with no user |
+| homelab-wsl-02 | homelab-wsl | `mqtt` | 1883 | any CONNACK to a CONNECT with no user (the broker answers) |
 | homelab-wsl-02 | homelab-wsl | `prometheus` | 9090 | `GET /-/ready` 200 |
 | homelab-wsl-02 | homelab-wsl | `litellm` | 4000 | `GET /health/liveliness` 200 |
 | homelab-wsl-02 | homelab-wsl | `rtsp` | 8554 | any RTSP answer to `OPTIONS` |
@@ -204,10 +204,20 @@ kubeconfig of that cluster:
 4. If the ARP state is good, the bridge: `systemctl status
    'tnwks-lan-bridge@*'` on the distro, and the portproxy on the Windows
    host ("Checking it", above).
+5. For `ingress` only: the certificate. The probe verifies the internal
+   wildcard certificate, so an expired one fails it while the ingress
+   answers. `BlackboxSslCertificateExpired` fires with it;
+   `kubectl -n networking get certificate internal-tnwks-us-production`
+   shows whether cert-manager renewed it.
+6. If the host came back from a restart just before the alert: the host of
+   homelab-wsl-02 sometimes boots with half of its memory
+   (`windows_memory_physical_total_bytes` of that host shows half). Its
+   nodes then do not all start, and the services stay down after the host
+   returns. One more restart of that host clears it, with the owner's go.
 
 **The fix.** For an L2 announcement that stopped answering: the agent holds
 and renews the leases, but its L2 table is empty. A restart of the Cilium
-agent on the holder node fixed it, with the owner's go (a write to the
+agent on the holder node clears it, with the owner's go (a write to the
 cluster):
 
 ```sh
@@ -216,9 +226,9 @@ kubectl -n kube-system delete "$pod"
 
 The DaemonSet starts a new agent, which takes the leases again and answers
 ARP within seconds. Read `ip neigh show dev br-site1` again after it.
-Upstream, the fault matches cilium/cilium#48626; the fix of a deadlock and
-of late leader events in the L2 announcer (cilium/cilium#49645) is in
-v1.20.5, not in v1.19.
+Upstream, the fault matches cilium/cilium#48626. Fixes in the L2 announcer
+land in newer releases (for example cilium/cilium#49645, a deadlock and
+late leader events); check the release notes before an upgrade.
 
 **When it ends.** At the first probe that passes.
 

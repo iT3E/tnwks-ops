@@ -18,8 +18,11 @@ spec:
   values:
     fullnameOverride: blackbox-exporter
 
+    # The chart's appVersion, pinned to the digest of its image index.
     image:
       registry: quay.io
+      tag: v0.29.1
+      digest: sha256:ea1c7aa3ef3f307cd03e85f34abb604478ccb90b567fc690da0cd9776da76b13
 
     podSecurityContext:
       sysctls:
@@ -67,9 +70,10 @@ spec:
             tls: true
             tls_config:
               server_name: "lan-probe.${INTERNAL_DOMAIN}"
-        # An MQTT 3.1.1 CONNECT with no user name. The broker refuses it
-        # (allow_anonymous false) with a CONNACK, 0x20 0x02, and closes.
-        # The prober adds a newline to what it sends, after the packet.
+        # An MQTT 3.1.1 CONNECT with no user name. Any CONNACK (0x20 0x02)
+        # passes: the broker answered, whatever its return code. With
+        # allow_anonymous false it refuses the CONNECT and closes. The
+        # prober adds a newline to what it sends, after the packet.
         mqtt_connack:
           prober: tcp
           timeout: 5s

@@ -516,6 +516,15 @@ patches:
               - op: replace
                 path: /spec/values/serviceMonitor/enabled
                 value: false
+              # Five probes every 30 seconds.
+              - op: add
+                path: /spec/values/resources
+                value:
+                  requests:
+                    cpu: 10m
+                    memory: 32Mi
+                  limits:
+                    memory: 64Mi
   # kopiur's snapshot policies: only those of the apps deployed here
   # (kopiur-policies/), their schedules suspended while the app runs on
   # homelab-wsl (<APP>_BACKUP_SUSPEND).
