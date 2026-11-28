@@ -1,0 +1,18 @@
+---
+# The Service of things-api, for the two Ingresses of the app.
+apiVersion: v1
+kind: Service
+metadata:
+  name: things-api
+  namespace: production
+  labels:
+    app.kubernetes.io/name: things-api
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: things-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
