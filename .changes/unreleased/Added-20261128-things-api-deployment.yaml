@@ -1,0 +1,3 @@
+kind: Added
+body: 'things-api: a Deployment and a Service named things-api, with the label things-api, run next to the ones of the old name. They run the same release with the same settings. No traffic goes to them yet: the Ingresses still send to the old Service.'
+time: 2026-11-28T13:40:00.000000000-08:00
