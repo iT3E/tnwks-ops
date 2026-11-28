@@ -169,7 +169,7 @@ spec:
           'flux-system/alertmanager': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/alloy': ['flux-system/cluster-apps'],
           'flux-system/aws-backup-credentials': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
-          'flux-system/blackbox-exporter': ['flux-system/cluster-apps'],
+          'flux-system/blackbox-exporter': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/blackbox-exporter-ingress-vip': ['flux-system/cluster-apps'],
           'flux-system/cert-manager': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/cert-manager-issuers': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],

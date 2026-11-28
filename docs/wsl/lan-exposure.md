@@ -141,3 +141,86 @@ Get-Content C:\ProgramData\tnwks-udp-relay\udp-relay-6001.log -Tail 5
 - **No flows or no router logs:** check the relay log for that port
   (`udp-relay-2055.log`, `udp-relay-6001.log`), then the socat unit, then
   the VIP.
+
+## LanServiceUnreachable
+
+**What it means.** An address of the LAN bridge of a site has not answered
+for 5 minutes, and the Windows host of that site still answers. Each site
+probes the other one through the blackbox exporter (the job
+`lan-bridge-probe`), from the LAN like any client: the portproxy, socat and
+the ARP answer for the VIP. A probe from inside the broken cluster would
+not use that path, because Cilium translates a VIP for a pod without ARP.
+The labels name the site (`k8s_cluster`), the service and the address.
+
+| Probed by | Site probed | Service | Port | Answer that passes |
+| --- | --- | --- | --- | --- |
+| homelab-wsl-02 | homelab-wsl | `ingress` | 443 | TLS handshake with the wildcard certificate |
+| homelab-wsl-02 | homelab-wsl | `mqtt` | 1883 | a CONNACK to a CONNECT with no user |
+| homelab-wsl-02 | homelab-wsl | `prometheus` | 9090 | `GET /-/ready` 200 |
+| homelab-wsl-02 | homelab-wsl | `litellm` | 4000 | `GET /health/liveliness` 200 |
+| homelab-wsl-02 | homelab-wsl | `rtsp` | 8554 | any RTSP answer to `OPTIONS` |
+| homelab-wsl | homelab-wsl-02 | `ingress` | 443 | TLS handshake with the wildcard certificate |
+| homelab-wsl | homelab-wsl-02 | `prometheus` | 9090 | `GET /-/ready` 200 |
+
+A plain TCP connect would pass while the VIP is dead: the portproxy and
+socat accept the connection before they dial the VIP. So each probe needs
+an answer of the service itself.
+
+The rule is quiet while the Windows host of that site is away (its
+windows_exporter missed more than a tenth of its scrapes in the last 20
+minutes), and for 20 minutes after it comes back, while its cluster starts.
+`WindowsHostDown` (homelab-wsl) and `SecurityHostUnreachable`
+(homelab-wsl-02) report that outage, and Alertmanager holds this alert
+behind them. While the probe of port 9090 fails, Alertmanager holds
+`PeerSiteUnreachable` of the same site: the same path, one alert.
+
+**First reads.** On the distro of the site that the alert names (bridge
+`br-site1` on homelab-wsl, `br-site2` on homelab-wsl-02), with the
+kubeconfig of that cluster:
+
+1. The ARP state of the VIPs. A VIP that shows `FAILED` or `INCOMPLETE`
+   gets no ARP answer:
+
+   ```sh
+   ip neigh show dev br-site1
+   ```
+
+2. The node that holds the lease of each VIP (one Lease per Service):
+
+   ```sh
+   kubectl -n kube-system get lease | grep cilium-l2announce
+   ```
+
+3. The L2 table of the Cilium agent on that node. Each VIP that the node
+   holds a lease for must be in it:
+
+   ```sh
+   pod=$(kubectl -n kube-system get pod -l k8s-app=cilium \
+     --field-selector spec.nodeName=<holder> -o name)
+   kubectl -n kube-system exec "$pod" -c cilium-agent -- \
+     cilium-dbg shell -- db/show l2-announce
+   ```
+
+4. If the ARP state is good, the bridge: `systemctl status
+   'tnwks-lan-bridge@*'` on the distro, and the portproxy on the Windows
+   host ("Checking it", above).
+
+**The fix.** For an L2 announcement that stopped answering: the agent holds
+and renews the leases, but its L2 table is empty. A restart of the Cilium
+agent on the holder node fixed it, with the owner's go (a write to the
+cluster):
+
+```sh
+kubectl -n kube-system delete "$pod"
+```
+
+The DaemonSet starts a new agent, which takes the leases again and answers
+ARP within seconds. Read `ip neigh show dev br-site1` again after it.
+Upstream, the fault matches cilium/cilium#48626; the fix of a deadlock and
+of late leader events in the L2 announcer (cilium/cilium#49645) is in
+v1.20.5, not in v1.19.
+
+**When it ends.** At the first probe that passes.
+
+**Who decides.** The owner: each write to the cluster and each change on a
+host.
