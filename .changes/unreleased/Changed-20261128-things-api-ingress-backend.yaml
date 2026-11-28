@@ -1,3 +1,0 @@
-kind: Changed
-body: 'things-api: the two Ingresses of the storefront API send to the Service things-api. Their names, paths and annotations stay. The Deployment and Service of the old name get no traffic now, and the next step removes them.'
-time: 2026-11-28T13:45:00.000000000-08:00

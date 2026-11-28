@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.355.0 - 2026-11-28
+
+### Changed
+
+* things-api: the two Ingresses of the storefront API send to the Service things-api. Their names, paths and annotations stay. The Deployment and Service of the old name get no traffic now, and the next step removes them.
+
 ## v2.354.0 - 2026-11-28
 
 ### Added
