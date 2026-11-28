@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.352.0 - 2026-11-28
+
+### Changed
+
+* Prowler: the stop test of the source prowler; the run of the AWS management account is suspended until the test ends.
+
 ## v2.351.0 - 2026-11-28
 
 ### Added
