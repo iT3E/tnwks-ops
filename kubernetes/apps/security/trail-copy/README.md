@@ -155,10 +155,12 @@ so the log names it also when the run ends early.
 ### Faults of S3
 
 An S3 request (a list, or the download of a file) has 4 tries for a transient
-fault: a reset or closed connection (in the TLS handshake too), a timeout, a
-temporary DNS failure (`EAI_AGAIN`), a download that ends before its
-`Content-Length`, and an answer of 429, 500, 502, 503 (also `SlowDown`) or
-504. Before each next try it waits `random(0, 1) × min(20 s, 1 s × 2^retry)`,
+fault: a reset or closed connection (in the TLS handshake too, or while the
+body comes), a timeout, a temporary DNS failure (`EAI_AGAIN`), another fault
+of the socket or of TLS, a status line or header that HTTP can not read, a
+download that ends before its `Content-Length`, and an answer of 429, 500,
+502, 503 (also `SlowDown`) or 504. Before each next try it waits
+`random(0, 1) × min(20 s, 1 s × 2^retry)`,
 with `retry` 0 before the second try: the full jitter of the standard retry
 mode of the AWS SDKs ([Retry behavior](https://docs.aws.amazon.com/sdkref/latest/guide/feature-retry-behavior.html),
 AWS SDKs and Tools Reference Guide, read on 2026-11-28). The SDKs make 3
@@ -172,8 +174,10 @@ so a file taken just before the 10 minutes of a run still ends before
 (`S3: connection reset, try 2 of 4 in 0.7 s: ...`).
 
 Each other answer fails at once: a 403, a 400 such as `ExpiredToken`, a 404,
-a DNS name that does not exist, or a certificate that does not verify. The
-same request gets the same answer.
+a DNS name that does not exist, a certificate that does not verify, or
+another answer that HTTP can not take. The same request gets the same
+answer. A copy that can not be written on the volume (a full volume) is not
+a fault of S3: the run fails on it, with its error.
 
 When the tries of a request end, the run stops there and ends with its last
 line:
@@ -196,6 +200,10 @@ The record of what is done is the names of the copies on the volume, not
 CronJob has `backoffLimit: 1`: a failed pod gets a second pod, and a Job
 whose second pod ends well does not fail. The failed Job stays 2 hours
 (`ttlSecondsAfterFinished`), or until a newer Job fails.
+`activeDeadlineSeconds` (14 minutes) is for the whole Job, both pods
+together: after a late stop of the first pod, the second pod has less time.
+If it reaches the deadline, the Job fails (`DeadlineExceeded`) and
+`KubeJobFailed` fires. No data is lost: the next run takes the files left.
 
 | The run | Exit code | The Job |
 | --- | --- | --- |

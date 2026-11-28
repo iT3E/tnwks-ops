@@ -22,8 +22,9 @@ A run that stops half way loses nothing: the next run takes the same files
 again, and a query of Loki gives a line one time (same time, same text).
 
 An S3 request gets S3_TRIES tries for a transient fault: a reset or closed
-connection, a timeout, a temporary DNS failure, and an answer of 429 or 5xx
-(503 is also SlowDown). The wait before a try is the full jitter of the
+connection, a timeout, a temporary DNS failure, a fault of TLS other than a
+certificate that does not verify, an answer that is cut short or that HTTP
+can not read, and an answer of 429 or 5xx (503 is also SlowDown). The wait before a try is the full jitter of the
 standard retry mode of the AWS SDKs ("Retry behavior", AWS SDKs and Tools
 Reference Guide): random(0, 1) x min(20 s, base x 2^retry), with retry 0 before
 the second try. The base here is 1 s for each fault, the base of the SDKs for
@@ -91,7 +92,7 @@ ALL_AFTER = datetime.timedelta(minutes=90)
 STATE = "state.json"
 PLACEHOLDER = "pending"
 # The tries of one S3 request. The AWS SDKs make 3 by default; one more here,
-# as a reset of the connection is the known fault of this path. The waits are
+# as a reset of the connection is the usual fault of this path. The waits are
 # at most 1, 2 and 4 seconds, and no try starts S3_RETRY_SECONDS after the
 # first: with the timeout of 60 seconds of a try, one request ends within
 # 2 minutes, and a file taken just before RUN_SECONDS (600) still ends before
@@ -166,24 +167,64 @@ class S3Error(RuntimeError):
         self.kind = kind
 
 
-def transient(error: BaseException) -> str | None:
-    """The kind of a fault of the transport that a later try can fix, or None. urllib wraps a fault
-    of the connection (the handshake among them) in URLError; a fault while it reads the body comes
-    as it is."""
+class LocalFileError(OSError):
+    """A local file that can't be written, such as on a full volume: not a fault of S3, so the
+    request does not take it for one and the run fails on it."""
+
+
+class LocalFile:
+    """The file of a download. Its own errors are LocalFileError."""
+
+    def __init__(self, path: str):
+        self.path = path
+        self.file = self.local(open, path, "wb")
+
+    def local(self, call, *args):
+        try:
+            return call(*args)
+        except OSError as error:
+            raise LocalFileError(f"the copy can't be written: {self.path}: {error}") from error
+
+    def write(self, data: bytes) -> None:
+        self.local(self.file.write, data)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.local(self.file.close)
+
+
+def fault(error: BaseException) -> tuple[str, bool]:
+    """The kind of a fault of the transport, and whether a later try can fix it. urllib wraps a
+    fault of the connection (the handshake among them) in URLError; a fault of the status line, or
+    while it reads the body, comes as it is."""
     reason = error.reason if isinstance(error, urllib.error.URLError) else error
+    # RemoteDisconnected is a ConnectionResetError too.
     if isinstance(reason, ConnectionResetError):
-        return "connection reset"
+        return "connection reset", True
     if isinstance(reason, TimeoutError):
-        return "timeout"
+        return "timeout", True
     if isinstance(reason, socket.gaierror):
-        return "temporary DNS failure" if reason.errno == socket.EAI_AGAIN else None
+        return ("temporary DNS failure", True) if reason.errno == socket.EAI_AGAIN else ("DNS failure", False)
     if isinstance(reason, ConnectionError):
-        return "connection error"
+        return "connection error", True
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        return "certificate error", False
     if isinstance(reason, ssl.SSLEOFError):
-        return "connection closed"
+        return "connection closed", True
+    if isinstance(reason, ssl.SSLError):
+        return "TLS error", True
     if isinstance(reason, http.client.IncompleteRead):
-        return "incomplete answer"
-    return None
+        return "incomplete answer", True
+    if isinstance(reason, http.client.BadStatusLine | http.client.LineTooLong):
+        return "bad answer", True
+    if isinstance(reason, http.client.HTTPException):
+        return "bad answer", False
+    if isinstance(reason, OSError):
+        # Another fault of the socket, such as a network that can not be reached.
+        return "network error", True
+    return "no answer", False
 
 
 class S3:
@@ -216,21 +257,26 @@ class S3:
                 with self.opener(urllib.request.Request(url, headers=headers), timeout=S3_TIMEOUT) as answer:
                     return read(answer)
             except urllib.error.HTTPError as error:
+                try:
+                    body = error.read()
+                except (OSError, http.client.HTTPException):
+                    # The code decides: a reset while the body of the error comes is no matter.
+                    body = b""
                 # The code and the message only: the body of some errors has the
                 # ID of the access key.
-                problem = f"S3 answered {error.code} {s3_error(error.read())} for {path or '/'}"
+                problem = f"S3 answered {error.code} {s3_error(body)} for {path or '/'}"
                 kind = f"HTTP {error.code}"
                 if error.code not in S3_RETRY_CODES:
                     raise S3Error(kind, problem) from None
+            except LocalFileError:
+                # Not a fault of the transport, such as a full volume: the run fails on it.
+                raise
             except (OSError, http.client.HTTPException) as error:
-                kind = transient(error)
-                if kind is None:
-                    if not isinstance(error, urllib.error.URLError):
-                        # Not a fault of the transport, such as a full volume.
-                        raise
-                    raise S3Error("no answer", f"S3 did not answer for {path or '/'}: {error.reason}") from None
+                kind, again = fault(error)
                 reason = error.reason if isinstance(error, urllib.error.URLError) else error
                 problem = f"S3 did not answer for {path or '/'}: {kind}: {type(reason).__name__}: {reason}"
+                if not again:
+                    raise S3Error(kind, problem) from None
             wait = self.jitter() * min(S3_BACKOFF_CAP_SECONDS, S3_BACKOFF_SECONDS * 2 ** retry)
             if retry + 1 == S3_TRIES or self.clock() + wait - first > S3_RETRY_SECONDS:
                 raise S3Error(kind, f"{problem}, after {retry + 1} tries")
@@ -261,7 +307,7 @@ class S3:
 
         def save(answer) -> None:
             size = 0
-            with open(path, "wb") as out:
+            with LocalFile(path) as out:
                 while chunk := answer.read(65536):
                     out.write(chunk)
                     size += len(chunk)
