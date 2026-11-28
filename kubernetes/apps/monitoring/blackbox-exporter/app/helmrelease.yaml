@@ -18,8 +18,11 @@ spec:
   values:
     fullnameOverride: blackbox-exporter
 
+    # The chart's appVersion, pinned to the digest of its image index.
     image:
       registry: quay.io
+      tag: v0.29.1
+      digest: sha256:ea1c7aa3ef3f307cd03e85f34abb604478ccb90b567fc690da0cd9776da76b13
 
     podSecurityContext:
       sysctls:
@@ -50,6 +53,45 @@ spec:
           timeout: 30s
           icmp:
             preferred_ip_protocol: "ip4"
+        # The modules of the job lan-bridge-probe (kube-prometheus-stack):
+        # each site probes the LAN bridge of the other one
+        # (docs/wsl/lan-exposure.md, "LanServiceUnreachable"). A TCP connect
+        # is not enough there: the portproxy of Windows and socat in WSL
+        # accept the connection before they dial the VIP, so each module
+        # needs an answer of the service itself.
+        # The TLS handshake of the internal ingress, verified against its
+        # wildcard certificate: only ingress-nginx holds its key. Any name
+        # under the domain gets the default certificate.
+        tls_handshake:
+          prober: tcp
+          timeout: 5s
+          tcp:
+            preferred_ip_protocol: "ip4"
+            tls: true
+            tls_config:
+              server_name: "lan-probe.${INTERNAL_DOMAIN}"
+        # An MQTT 3.1.1 CONNECT with no user name. Any CONNACK (0x20 0x02)
+        # passes: the broker answered, whatever its return code. With
+        # allow_anonymous false it refuses the CONNECT and closes. The
+        # prober adds a newline to what it sends, after the packet.
+        mqtt_connack:
+          prober: tcp
+          timeout: 5s
+          tcp:
+            preferred_ip_protocol: "ip4"
+            query_response:
+              - send: "\x10\x15\x00\x04MQTT\x04\x02\x00\x3c\x00\x09lan-probe"
+              - expect_bytes: "\x20\x02"
+        # An RTSP OPTIONS request. The prober adds the last "\n". Any RTSP
+        # answer (200, or 401 with auth) is the server of go2rtc.
+        rtsp_options:
+          prober: tcp
+          timeout: 5s
+          tcp:
+            preferred_ip_protocol: "ip4"
+            query_response:
+              - send: "OPTIONS * RTSP/1.0\r\nCSeq: 1\r\n\r"
+              - expect: "^RTSP/1\\.0 [0-9]{3} "
 
     ingress:
       enabled: true
@@ -98,8 +140,11 @@ spec:
           annotations:
             description: |-
               The SSL certificate for {{"{{ $labels.target }}"}} has expired
+        # Not the job lan-bridge-probe: LanServiceUnreachable
+        # (kube-prometheus-stack/app/peer-rules.yaml) alerts on it, and
+        # holds back the probes of a site whose host is away.
         - alert: BlackboxProbeFailed
-          expr: probe_success == 0
+          expr: probe_success{job!="lan-bridge-probe"} == 0
           for: 15m
           labels:
             severity: critical

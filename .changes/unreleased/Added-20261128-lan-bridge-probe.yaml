@@ -1,0 +1,3 @@
+kind: Added
+body: 'monitoring: each WSL site probes the LAN bridge of the other one through the blackbox exporter (job lan-bridge-probe: the internal ingress and the peer Prometheus of each site, and MQTT, LiteLLM and RTSP of homelab-wsl), with an answer of each service, not a TCP connect; LanServiceUnreachable (critical, 5 minutes) pages when an address stops answering while the Windows host of its site answers, Alertmanager holds it behind WindowsHostDown and SecurityHostUnreachable and holds PeerSiteUnreachable behind its probe of port 9090, homelab-wsl-02 runs the blackbox exporter (no ingress, no WAN ping), and docs/wsl/lan-exposure.md has the runbook.'
+time: 2026-11-28T15:10:00.000000000-08:00

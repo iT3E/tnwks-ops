@@ -603,7 +603,10 @@ the `peer-federate` job of this site for 10 minutes
 (`up{job="peer-federate"} == 0`). The other site is down, or its LAN bridge
 (port 9090) or its Prometheus is. A site that is down can not send its own
 alerts; healthchecks.io covers that case too. While `SecurityHostUnreachable`
-fires for the same site, Alertmanager holds this alert.
+fires for the same site, Alertmanager holds this alert. It also holds it
+while `LanServiceUnreachable` fires for port 9090 of the same site: the probe
+takes the same path, and names the address
+([`docs/wsl/lan-exposure.md`](../wsl/lan-exposure.md#lanserviceunreachable)).
 
 **First reads.**
 

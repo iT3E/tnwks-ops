@@ -1,0 +1,137 @@
+# Cases for the alerts about the other WSL site
+# (kubernetes/apps/monitoring/kube-prometheus-stack/app/peer-rules.yaml).
+# LanServiceUnreachable reads the probes of the job lan-bridge-probe and the
+# scrapes of the windows_exporter of the Windows host of the same site
+# (k8s_cluster): job windows-exporter on homelab-wsl, job
+# windows-exporter-security on homelab-wsl-02. Samples are 1 minute apart,
+# so "1x30" is 31 samples, minutes 0 to 30.
+rule_files:
+  - kubernetes/apps/monitoring/kube-prometheus-stack/app/peer-rules.yaml
+evaluation_interval: 1m
+tests:
+  - name: an address that stops answering while its host answers fires after 5 minutes
+    interval: 1m
+    input_series:
+      # The internal ingress of site 1 stops answering at minute 31.
+      - series: 'probe_success{job="lan-bridge-probe",k8s_cluster="homelab-wsl",service="ingress",module="tls_handshake",instance="192.0.2.1:443"}'
+        values: "1x30 0x40"
+      - series: 'probe_success{job="lan-bridge-probe",k8s_cluster="homelab-wsl",service="mqtt",module="mqtt_connack",instance="192.0.2.1:1883"}'
+        values: "1x70"
+      - series: 'up{job="windows-exporter-security",k8s_cluster="homelab-wsl",instance="host1",behind_site="homelab-wsl"}'
+        values: "1x70"
+    alert_rule_test:
+      - alertname: LanServiceUnreachable
+        eval_time: 30m
+        exp_alerts: []
+      - alertname: LanServiceUnreachable
+        eval_time: 34m
+        exp_alerts: []
+      - alertname: LanServiceUnreachable
+        eval_time: 40m
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: lan-bridge-probe
+              k8s_cluster: homelab-wsl
+              service: ingress
+              module: tls_handshake
+              instance: 192.0.2.1:443
+  - name: one missed scrape of the host does not hold the alert
+    interval: 1m
+    input_series:
+      - series: 'probe_success{job="lan-bridge-probe",k8s_cluster="homelab-wsl-02",service="prometheus",module="http_2xx",instance="http://192.0.2.2:9090/-/ready"}'
+        values: "1x30 0x40"
+      - series: 'up{job="windows-exporter",k8s_cluster="homelab-wsl-02",instance="host2"}'
+        values: "1x37 0 1x32"
+    alert_rule_test:
+      - alertname: LanServiceUnreachable
+        eval_time: 45m
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: lan-bridge-probe
+              k8s_cluster: homelab-wsl-02
+              service: prometheus
+              module: http_2xx
+              instance: http://192.0.2.2:9090/-/ready
+  - name: a host that is away holds the alert, and gives its cluster 20 minutes after it comes back
+    interval: 1m
+    input_series:
+      # The host is away from minute 31 to 60. Its addresses answer again
+      # only at minute 101, so the cluster is still down 20 minutes after
+      # the host came back.
+      - series: 'probe_success{job="lan-bridge-probe",k8s_cluster="homelab-wsl",service="ingress",module="tls_handshake",instance="192.0.2.1:443"}'
+        values: "1x30 0x69 1x20"
+      - series: 'up{job="windows-exporter-security",k8s_cluster="homelab-wsl",instance="host1",behind_site="homelab-wsl"}'
+        values: "1x30 0x29 1x60"
+      # The scrape of the other site's host is about the other site.
+      - series: 'up{job="windows-exporter-security",k8s_cluster="homelab-wsl-02",instance="host2"}'
+        values: "1x120"
+    alert_rule_test:
+      - alertname: LanServiceUnreachable
+        eval_time: 40m
+        exp_alerts: []
+      - alertname: LanServiceUnreachable
+        eval_time: 60m
+        exp_alerts: []
+      - alertname: LanServiceUnreachable
+        eval_time: 75m
+        exp_alerts: []
+      - alertname: LanServiceUnreachable
+        eval_time: 90m
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: lan-bridge-probe
+              k8s_cluster: homelab-wsl
+              service: ingress
+              module: tls_handshake
+              instance: 192.0.2.1:443
+      - alertname: LanServiceUnreachable
+        eval_time: 110m
+        exp_alerts: []
+  - name: the federation of the other site fails for 10 minutes
+    interval: 1m
+    input_series:
+      - series: 'up{job="peer-federate",k8s_cluster="homelab-wsl",source_site="homelab-wsl",instance="192.0.2.1:9090"}'
+        values: "1x5 0x20"
+    alert_rule_test:
+      - alertname: PeerSiteUnreachable
+        eval_time: 12m
+        exp_alerts: []
+      - alertname: PeerSiteUnreachable
+        eval_time: 20m
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: peer-federate
+              k8s_cluster: homelab-wsl
+              source_site: homelab-wsl
+              instance: 192.0.2.1:9090
+  # The last archived WAL of the primary (federated, with source_site) and of
+  # the replica here: LOG 1, SEG 20 and LOG 1, SEG 10 (LOG * 2^32 + SEG).
+  - name: a standby 10 segments behind for 30 minutes fires, 2 behind does not
+    interval: 1m
+    input_series:
+      - series: 'cnpg_pg_stat_archiver_last_archived_wal_start_lsn{pod="app1-pg-1",source_site="homelab-wsl"}'
+        values: "4294967316x40"
+      - series: 'cnpg_pg_stat_archiver_last_archived_wal_start_lsn{pod="app1-pg-1"}'
+        values: "4294967306x40"
+      - series: 'cnpg_pg_replication_in_recovery{pod="app1-pg-1"}'
+        values: "1x40"
+      - series: 'cnpg_pg_stat_archiver_last_archived_wal_start_lsn{pod="app2-pg-1",source_site="homelab-wsl"}'
+        values: "4294967316x40"
+      - series: 'cnpg_pg_stat_archiver_last_archived_wal_start_lsn{pod="app2-pg-1"}'
+        values: "4294967314x40"
+      - series: 'cnpg_pg_replication_in_recovery{pod="app2-pg-1"}'
+        values: "1x40"
+    alert_rule_test:
+      - alertname: StandbyReplicaBehind
+        eval_time: 20m
+        exp_alerts: []
+      - alertname: StandbyReplicaBehind
+        eval_time: 35m
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              pod: app1-pg-1
