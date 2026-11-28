@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.354.0 - 2026-11-28
+
+### Added
+
+* things-api: a Deployment and a Service named things-api, with the label things-api, run next to the ones of the old name. They run the same release with the same settings. No traffic goes to them yet: the Ingresses still send to the old Service.
+
 ## v2.353.0 - 2026-11-28
 
 ### Changed
