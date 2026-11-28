@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.355.1 - 2026-11-28
+
+### Fixed
+
+* trail-copy: an S3 request of the trail copy is tried again on a reset connection, a timeout, a temporary DNS failure, or an answer of 429 or 5xx, with up to 4 tries and the full jitter of the AWS SDKs. A run whose S3 request still fails ends with its counts and the kind of the fault on its last line, and the next run takes the same files. Each .bad file is in the log at the moment it is set aside, and a run that sets one aside fails its Job at once (podFailurePolicy), so KubeJobFailed fires one time for it
+
 ## v2.355.0 - 2026-11-28
 
 ### Changed

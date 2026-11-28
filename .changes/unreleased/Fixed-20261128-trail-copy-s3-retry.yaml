@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'trail-copy: an S3 request of the trail copy is tried again on a reset connection, a timeout, a temporary DNS failure, or an answer of 429 or 5xx, with up to 4 tries and the full jitter of the AWS SDKs. A run whose S3 request still fails ends with its counts and the kind of the fault on its last line, and the next run takes the same files. Each .bad file is in the log at the moment it is set aside, and a run that sets one aside fails its Job at once (podFailurePolicy), so KubeJobFailed fires one time for it'
-time: 2026-11-28T22:00:00.000000000+00:00
