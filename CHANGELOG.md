@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.356.0 - 2026-11-28
+
+### Added
+
+* monitoring: each WSL site probes the LAN bridge of the other one through the blackbox exporter (job lan-bridge-probe: the internal ingress and the peer Prometheus of each site, and MQTT, LiteLLM and RTSP of homelab-wsl), with an answer of each service, not a TCP connect; LanServiceUnreachable (critical, 5 minutes) pages when an address stops answering while the Windows host of its site answers, Alertmanager holds it behind WindowsHostDown and SecurityHostUnreachable and holds PeerSiteUnreachable behind its probe of port 9090, homelab-wsl-02 runs the blackbox exporter (no ingress, no WAN ping), and docs/wsl/lan-exposure.md has the runbook.
+
 ## v2.355.1 - 2026-11-28
 
 ### Fixed
