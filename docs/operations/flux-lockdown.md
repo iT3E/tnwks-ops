@@ -246,6 +246,9 @@ Kustomization builds holds the public key of the Secret that it names (the
 recipients of phase 1). Both Secrets must be on the site, with the key
 `age.agekey` (the command in "Break-glass").
 
+Site 2 had it first, then site 1. On site 1, `cluster-apps` builds no
+encrypted file itself, so it moves with the children in 2d.
+
 ## The flag
 
 Step 2e, site by site: kustomize-controller gets

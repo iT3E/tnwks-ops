@@ -64,7 +64,7 @@ AGE_PUBLIC_KEY = re.compile(r"^age1[02-9ac-hj-np-z]{58}$")
 # key (step 2d, site by site): each one of the class that decrypts names
 # sops-age-class, each one outside the class sops-age-apps, and none names
 # sops-age, but the root. The other sites name sops-age until their step 2d.
-KEYED = ("wsl-02",)
+KEYED = ("wsl-02", "wsl")
 # The sites whose root decrypts with the class key too (step 2d-root, after
 # the children of the class have decrypted with it): until then the root
 # names sops-age, so it can decrypt its own build and apply a revert.
