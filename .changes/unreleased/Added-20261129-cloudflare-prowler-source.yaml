@@ -1,3 +1,0 @@
-kind: Added
-body: 'security: the Cloudflare account lists the source prowler in the registry, so the late-result rule covers its Prowler runs (late after 36 hours) and the board shows the source.'
-time: 2026-11-29T12:00:14.000000000+00:00

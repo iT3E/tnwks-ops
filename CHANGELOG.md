@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.385.0 - 2026-11-29
+
+### Added
+
+* security: the Cloudflare account lists the source prowler in the registry, so the late-result rule covers its Prowler runs (late after 36 hours) and the board shows the source.
+
 ## v2.384.0 - 2026-11-29
 
 ### Added
