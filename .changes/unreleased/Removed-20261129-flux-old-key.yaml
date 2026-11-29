@@ -1,3 +1,0 @@
-kind: Removed
-body: 'The old Flux key of each WSL site (the key of the Secret sops-age) leaves every rule of .sops.yaml, and a Flux Kustomization outside the "ask first" class may decrypt with sops-age-apps only; the encrypted files follow with sops updatekeys (docs/operations/flux-lockdown.md, "The old key (step 3)")'
-time: 2026-11-29T07:10:00.000000000+00:00

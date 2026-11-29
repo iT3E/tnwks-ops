@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.383.0 - 2026-11-29
+
+### Removed
+
+* The old Flux key of each WSL site (the key of the Secret sops-age) leaves every rule of .sops.yaml, and a Flux Kustomization outside the "ask first" class may decrypt with sops-age-apps only; the encrypted files follow with sops updatekeys (docs/operations/flux-lockdown.md, "The old key (step 3)")
+
 ## v2.382.0 - 2026-11-29
 
 ### Changed
