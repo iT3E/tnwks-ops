@@ -148,7 +148,9 @@ def test_the_kiosk_login_pod_reaches_nothing_and_takes_the_internal_controller_o
     # the class) holds networkpolicies and not the Cilium kind.
     assert (policy["apiVersion"], policy["kind"]) == ("networking.k8s.io/v1", "NetworkPolicy")
     assert policy["spec"]["podSelector"] == {"matchLabels": {"app.kubernetes.io/name": "mealie-kiosk-login"}}
-    assert policy["spec"]["policyTypes"] == ["Ingress"]
+    # Egress with no rule: all of it is denied.
+    assert policy["spec"]["policyTypes"] == ["Ingress", "Egress"]
+    assert "egress" not in policy["spec"]
     assert policy["spec"]["ingress"] == [{
         "from": [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "networking"}},
                   "podSelector": {"matchLabels": {

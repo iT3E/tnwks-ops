@@ -101,8 +101,8 @@ spec:
 # lockdown) may write only the kinds of its role, and Cilium enforces this
 # kind too. A selector with no cluster selects this cluster only
 # (policy-default-local-cluster). The kubelet probes on 8081 come from the
-# local host, which Cilium allows (allow-localhost). Egress is not in this
-# rule: the pod opens no connection.
+# local host, which Cilium allows (allow-localhost). Egress is in the
+# types with no rule, so all of it is denied: the pod opens no connection.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -113,6 +113,7 @@ spec:
       app.kubernetes.io/name: mealie-kiosk-login
   policyTypes:
     - Ingress
+    - Egress
   ingress:
     - from:
         - namespaceSelector:
