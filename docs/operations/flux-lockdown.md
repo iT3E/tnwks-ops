@@ -284,10 +284,10 @@ its `render.py`).
   the class name none: under the flag they would run as `default` of their
   namespace and fail. Each would need an account with the rights of its
   chart in its own namespace, which for most charts of the class means
-  cluster rights, in 31 namespaces on site 2. Anyone who can make a pod in
-  a namespace gets the rights of its accounts, so that is more paths to
-  cluster-admin, not fewer. The HelmReleases outside the class already
-  run as their own accounts (2c).
+  cluster rights, in 21 namespaces on site 1 and 9 on site 2. Anyone who
+  can make a pod in a namespace gets the rights of its accounts, so that
+  is more paths to cluster-admin, not fewer. The HelmReleases outside the
+  class already run as their own accounts (2c).
 
 `lockdown.py list <site>` prints the account that git gives each
 Kustomization, for the reads before and after the merge.
@@ -393,9 +393,10 @@ The install of git has no source-watcher: no Deployment and no account,
 only a subject in the ClusterRoleBinding `crd-controller-flux-system`.
 Step 2e puts the flag on kustomize-controller only. helm-controller does
 not get it: under the flag, each HelmRelease of the class would need an
-account with cluster rights in its own namespace (31 namespaces on site
-2), and anyone who can make a pod in a namespace gets the rights of its
-accounts. That is more paths to cluster-admin, not fewer (see "The flag").
+account with cluster rights in its own namespace (21 namespaces on site
+1 and 9 on site 2), and anyone who can make a pod in a namespace gets
+the rights of its accounts. That is more paths to cluster-admin, not
+fewer (see "The flag").
 
 ## Break-glass
 
