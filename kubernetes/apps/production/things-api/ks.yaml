@@ -35,7 +35,10 @@ spec:
     substitute:
       CNPG_APP: things-api
       CNPG_USER: things_api
-      CNPG_DATABASE: raines
+      # The database's name since the rename. initdb only runs when a Cluster
+      # is created; the live database is renamed by hand (ALTER DATABASE).
+      # CNPG also takes this name as the exporter's default database.
+      CNPG_DATABASE: things_api
       CNPG_SIZE: 1Gi
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
@@ -63,3 +66,9 @@ spec:
   interval: 30m
   retryInterval: 1m
   timeout: 5m
+  # The app is stopped while its database is renamed. The next change pins
+  # one replica in the Deployment and starts the app on the new name; a
+  # later cleanup removes this override and the pin.
+  postBuild:
+    substitute:
+      THINGS_API_REPLICAS: "0"
