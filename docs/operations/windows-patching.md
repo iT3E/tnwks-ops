@@ -1,7 +1,7 @@
 # Windows patching (wsl-01, wsl-02)
 
 **Status: design.** Only [the brakes](#the-brakes) and the restart alert
-are built (site 2 first, site 1 next); effort 0008 of the CoE will replace
+are built on both hosts (site 2 first); effort 0008 of the CoE will replace
 this design with its Design Doc. The rest depends on the second WSL
 cluster (`homelab-wsl-02` on `WSL-02`) and the multi-site design in
 [multi-site.md](../wsl/multi-site.md): Cluster Mesh, the routed network and
@@ -80,7 +80,7 @@ from [ansible.md](ansible.md): the site that patches `DESKTOP-HKE05KI` is
 
 ## The brakes
 
-**Built for site 2; site 1 next**, in a pull request of its own. Role
+**Built for both hosts**, site 2 first. Role
 `windows_updates` (tag `updates`) writes these keys on each host with
 `windows_updates_brake: true` in its host_vars. They are the only thing that
 stops Windows from patching itself, so drift on them fails the nightly check
@@ -513,7 +513,7 @@ chooses it.
 2. Role `windows_updates` (the brakes) and the `update` collector on both
    hosts, plus `WindowsHostRestarted` and
    `WindowsUnapprovedUpdateInstalled`. Watch one Patch Tuesday to prove the
-   brakes hold. Built: the role (site 2 first, site 1 next) and
+   brakes hold. Built: the role (both hosts, site 2 first) and
    `WindowsHostRestarted`.
 3. `patches.yml` and the nightly scan opening approval PRs.
 4. `windows-patch.yml` phases 0, 1, 3 to 6 with `failover: none`, the arm
