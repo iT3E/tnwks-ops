@@ -1,0 +1,3 @@
+kind: Added
+body: 'Windows hosts: a windows_updates role puts the brake on Windows Update (no automatic install or restart, no drivers, the feature release pinned, no Store app updates, an explicit Defender definition interval, no deadline or maintenance window value), on for site 2 first; a WindowsHostRestarted alert fires for every restart of a Windows host.'
+time: 2026-11-28T22:00:00.000000000-08:00

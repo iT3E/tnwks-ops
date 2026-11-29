@@ -1,0 +1,95 @@
+---
+# windows_updates: the brake on Windows Update (docs/operations/windows-patching.md,
+# "The brakes"). With it, Windows installs no update and restarts for none by
+# itself: only a deterministic run in a window the owner armed installs
+# updates (that run comes later, with the Design Doc of the patching).
+#
+# Per host, site 2 first: on in that host's host_vars, then site 1 in a later
+# pull request of its own. Merging the switch applies the policy on that
+# host's next apply.
+#
+# Not a toggle back: with the switch off the role is skipped and leaves the
+# policy values as they are. To let Windows Update run on its own again,
+# remove the values in windows_updates_policy from the host (and the switch).
+windows_updates_brake: false
+
+# The feature release the host stays on. Windows offers no other feature
+# update while this pin holds; it moves only in a pull request. 25H2 leaves
+# servicing on 2027-10-12, so it must move before that.
+windows_updates_target_release: 25H2
+windows_updates_product_version: Windows 11
+
+# Hours between the checks of Defender for new security intelligence
+# (SignatureUpdateInterval, 1 to 24 in the Group Policy text of Microsoft's
+# schedule page; the Policy CSP table reads 0 to 24, and 0 turns the
+# scheduled check off). Microsoft's two pages disagree on the default (8
+# hours in the Policy CSP, 0, "doesn't schedule protection updates
+# automatically", on the schedule page), so the value is explicit. 4 is
+# twice the CSP default: definitions come out several times a day, and the
+# definition age check of the host (windows_host_check) fails at 7 days.
+windows_updates_signature_interval_hours: 4
+
+# The values the brake writes. Key names as in the ADMX files of Windows 11
+# 25H2 (WindowsUpdate.admx, WindowsDefender.admx) and the Policy CSP.
+windows_updates_policy:
+  # Configure Automatic Updates, disabled (CSP Update/AllowAutoUpdate=5): no
+  # automatic download, install or restart. The Windows Update API still
+  # works for the run that installs approved updates.
+  - path: 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU'
+    name: NoAutoUpdate
+    type: dword
+    data: 1
+  # No drivers through Windows Update. A NIC driver update resets the
+  # Ethernet settings that windows_host_settings checks.
+  - path: 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
+    name: ExcludeWUDriversInQualityUpdate
+    type: dword
+    data: 1
+  # The feature release pin.
+  - path: 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
+    name: TargetReleaseVersion
+    type: dword
+    data: 1
+  - path: 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
+    name: ProductVersion
+    type: string
+    data: "{{ windows_updates_product_version }}"
+  - path: 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
+    name: TargetReleaseVersionInfo
+    type: string
+    data: "{{ windows_updates_target_release }}"
+  # No automatic Store app updates (2: off), so no app update stops the
+  # distro outside a window.
+  - path: 'HKLM:\SOFTWARE\Policies\Microsoft\WindowsStore'
+    name: AutoDownload
+    type: dword
+    data: 2
+  # Defender schedules its own definition checks (above).
+  - path: 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender\Signature Updates'
+    name: SignatureUpdateInterval
+    type: dword
+    data: "{{ windows_updates_signature_interval_hours | int }}"
+
+# A deadline or a maintenance window overrides NoAutoUpdate: with a deadline
+# "the download, installation, and reboot settings from Update/AllowAutoUpdate
+# are ignored" (Policy CSP), and a maintenance window lets Windows install by
+# itself inside it. The role removes every policy value under these keys whose
+# name starts with one of these prefixes. The names are those of
+# WindowsUpdate.admx of 25H2: SetComplianceDeadlineForQU and
+# SetComplianceDeadlineForFU (with ConfigureDeadlineForQualityUpdates,
+# ConfigureDeadlineForFeatureUpdates, ConfigureDeadlineGracePeriod,
+# ConfigureDeadlineGracePeriodForFeatureUpdates and the
+# ConfigureDeadlineNoAutoReboot values), and MaintenanceWindowEnabled with
+# its MaintenanceWindow* settings. The prefixes also catch the older single
+# SetComplianceDeadline and ConfigureDeadlineNoAutoReboot.
+windows_updates_override_keys:
+  - 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
+  - 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU'
+windows_updates_override_prefixes:
+  - ConfigureDeadline
+  - SetComplianceDeadline
+  - MaintenanceWindow
+# Where a device management service (MDM) writes the same policies. Ansible
+# does not own it (the service would write a value back), so a value with
+# one of the prefixes there only fails the check.
+windows_updates_mdm_key: 'HKLM:\SOFTWARE\Microsoft\PolicyManager\current\device\Update'

@@ -1,0 +1,112 @@
+---
+# The brake (defaults/main.yml). Every value through win_regedit, which shows
+# the change in check mode, so the nightly drift check fails on drift here
+# like on any managed setting. No service start type changes: the Windows
+# Update Medic service sets them back.
+
+- name: Windows Update policy values of the brake
+  ansible.windows.win_regedit:
+    path: "{{ item.path }}"
+    name: "{{ item.name }}"
+    type: "{{ item.type }}"
+    data: "{{ item.data }}"
+    state: present
+  loop: "{{ windows_updates_policy }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: windows_updates_values
+
+# A deadline or a maintenance window value overrides NoAutoUpdate. Removed
+# by name prefix, so a value that a later release adds with the same prefix
+# goes too. Read again after the removal: a value left fails the task.
+- name: No deadline or maintenance window policy value
+  ansible.windows.win_powershell:
+    error_action: stop
+    parameters:
+      Keys: "{{ windows_updates_override_keys }}"
+      Prefixes: "{{ windows_updates_override_prefixes }}"
+    script: |
+      [CmdletBinding(SupportsShouldProcess)]
+      param([string[]]$Keys, [string[]]$Prefixes)
+      $Ansible.Changed = $false
+      function Get-Override {
+          foreach ($key in $Keys) {
+              if (-not (Test-Path -LiteralPath $key)) { continue }
+              foreach ($name in (Get-Item -LiteralPath $key).Property) {
+                  if (@($Prefixes | Where-Object { $name.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }).Count) {
+                      [pscustomobject]@{ Key = $key; Name = $name }
+                  }
+              }
+          }
+      }
+      $found = @(Get-Override)
+      if ($found -and -not $Ansible.CheckMode) {
+          foreach ($value in $found) { Remove-ItemProperty -LiteralPath $value.Key -Name $value.Name }
+          $left = @(Get-Override)
+          if ($left) { throw "still present: $(($left | ForEach-Object { "$($_.Key)\$($_.Name)" }) -join ', ')" }
+      }
+      $Ansible.Changed = [bool]$found
+      @($found | ForEach-Object { "$($_.Key)\$($_.Name) -> absent" })
+  register: windows_updates_overrides
+
+# Read only, in check mode too. The update agent's own setting is read as
+# SYSTEM: its COM object answers no setting to the SSH session. Notification
+# level (AutomaticUpdatesNotificationLevel, wuapi.h): 0 not configured,
+# 1 disabled, 2 notify before download, 3 notify before install, 4 scheduled
+# install. The brake holds only at 1. The agent can take a few seconds to read
+# a new policy, so an apply reads again for up to a minute.
+- name: Read the brake back, and the setting the update agent uses
+  ansible.windows.win_powershell:
+    error_action: stop
+    parameters:
+      Policy: "{{ windows_updates_policy }}"
+      Prefixes: "{{ windows_updates_override_prefixes }}"
+      MdmKey: "{{ windows_updates_mdm_key }}"
+    script: |
+      param([object[]]$Policy, [string[]]$Prefixes, [string]$MdmKey)
+      $Ansible.Changed = $false
+      $drift = @()
+      foreach ($value in $Policy) {
+          $have = (Get-ItemProperty -LiteralPath $value.path -Name $value.name -ErrorAction SilentlyContinue).($value.name)
+          if ($null -eq $have) { $drift += "$($value.path)\$($value.name) is missing, want $($value.data)" }
+          elseif ("$have" -ne "$($value.data)") { $drift += "$($value.path)\$($value.name) is $have, want $($value.data)" }
+      }
+      # A device management service writes deadlines and windows here; it is
+      # not Ansible's to remove.
+      if (Test-Path -LiteralPath $MdmKey) {
+          foreach ($name in (Get-Item -LiteralPath $MdmKey).Property) {
+              if (@($Prefixes | Where-Object { $name.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }).Count) {
+                  $drift += "$MdmKey\$name is set by device management; it overrides NoAutoUpdate"
+              }
+          }
+      }
+      $level = (New-Object -ComObject Microsoft.Update.AutoUpdate).Settings.NotificationLevel
+      @{ drift = $drift; notification_level = $level }
+  vars:
+    ansible_become: true
+    ansible_become_method: ansible.builtin.runas
+    ansible_become_user: SYSTEM
+  check_mode: false
+  changed_when: false
+  register: windows_updates_read
+  until: >-
+    ansible_check_mode
+    or (windows_updates_read.output | default([{}]) | first).notification_level | default(-1) == 1
+  retries: 6
+  delay: 10
+
+# Skipped only in a check run with a change of the two tasks above pending:
+# the values are not on the host yet, and the recap counts the change.
+- name: The brake holds
+  ansible.builtin.assert:
+    that:
+      - windows_updates_found.drift | length == 0
+      - windows_updates_found.notification_level == 1
+    fail_msg: >-
+      On {{ inventory_hostname }}: {{ windows_updates_found.drift | join('; ') if windows_updates_found.drift else 'each value in place' }};
+      the update agent's notification level is {{ windows_updates_found.notification_level }}, want 1 (disabled).
+      Windows can install and restart by itself.
+    quiet: true
+  vars:
+    windows_updates_found: "{{ windows_updates_read.output | first }}"
+  when: not (ansible_check_mode and (windows_updates_values is changed or windows_updates_overrides is changed))
