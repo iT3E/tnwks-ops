@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.359.0 - 2026-11-29
+
+### Added
+
+* things-api: the storefront API also answers on its new path, /things/api, through two new Ingresses, things-api and things-api-admin (the admin one behind the same sign-in). The Ingresses of the old path stay, as they are, until the redirect step.
+
 ## v2.358.0 - 2026-11-29
 
 ### Changed
