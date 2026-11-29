@@ -20,10 +20,17 @@ name: "Windows Patch"
 #
 # The approval is a job of its own, outside the concurrency group, as the
 # apply gate of ansible-hosts.yaml: a wait for the owner holds no host run.
-# Only the job after it joins ansible-hosts-<site group>, the group of the
-# runs of ansible-hosts.yaml, so no apply runs on the host at the same time.
-# GitHub keeps one pending job in a group: a cancelled arm stages nothing,
-# and the owner arms again. The environments are in Terraform
+# Only the job after it joins ansible-hosts-apply-<site group>, the group of
+# the applies of ansible-hosts.yaml, so no hosts apply runs on the host at
+# the same time. GitHub keeps one running and one pending job per group, and
+# a job that queues cancels the pending one. So after the approval the gate
+# refuses the run while an Ansible Hosts apply of that site is queued,
+# waiting or running: the arm never replaces a pending apply of main. What
+# stays: a hosts apply that queues after that check. If it queues while the
+# arm job is pending, it cancels the arm (the owner sees "cancelled", the arm
+# staged nothing, and he arms again in a new run, with a new approval). If
+# it is pending when the arm job queues, in the seconds after the check, the
+# arm replaces it, and the next apply of main applies its change. The environments are in Terraform
 # (infrastructure/terraform/environments/prod/github/main.tf): the owner as
 # the one reviewer, no admin bypass, protected branches only. The resolve
 # job checks that before the gate, so a run never makes an environment that
@@ -348,8 +355,33 @@ jobs:
           echo "approver=$approver" >> "$GITHUB_OUTPUT"
           echo "::notice::approved by $approver"
 
-  # The arm, the cancel or the restore, after the approval: in the group of
-  # the host runs of that site, never cancelled halfway.
+      # After the approval, the last step before the job that joins the
+      # apply group of the site: an Ansible Hosts run of main (a push or a
+      # dispatch) whose plan, apply gate or apply of this site has not ended
+      # holds the run. A job that queued in the group would replace it.
+      - name: No hosts apply of the site is queued or running
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SITE: ${{ needs.resolve.outputs.site }}
+        run: |
+          runs=$(gh api "repos/$REPO/actions/workflows/ansible-hosts.yaml/runs?per_page=100&exclude_pull_requests=true" \
+            --jq '.workflow_runs[] | select(.status != "completed")
+                  | select(.event == "push" or .event == "workflow_dispatch") | .id')
+          for id in $runs; do
+            if gh api "repos/$REPO/actions/runs/$id/jobs?filter=latest&per_page=100" | jq -e --arg site "$SITE" '
+                 [.jobs[] | select(.status != "completed")
+                  | select(.name == "plan" or .name == "apply gate" or .name == ("apply " + $site))]
+                 | length > 0' > /dev/null; then
+              echo "::error::an Ansible Hosts apply of $SITE is queued, waiting or running: run this again after it ends, with a new approval"
+              exit 1
+            fi
+          done
+
+  # The arm, the cancel or the restore, after the approval and the check of
+  # the hosts applies: in the apply group of the site in ansible-hosts.yaml,
+  # never cancelled halfway. A hosts apply that queues while this job is
+  # pending cancels it (see the top of this file).
   apply:
     needs: [resolve, plan, gate]
     if: >-
@@ -359,7 +391,7 @@ jobs:
     runs-on: ${{ needs.resolve.outputs.runner }}
     timeout-minutes: 30
     concurrency:
-      group: ansible-hosts-${{ needs.resolve.outputs.site }}
+      group: ansible-hosts-apply-${{ needs.resolve.outputs.site }}
       cancel-in-progress: false
     permissions:
       contents: read

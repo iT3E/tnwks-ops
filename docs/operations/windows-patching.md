@@ -163,8 +163,28 @@ The modes of the workflow (inputs `mode`, `host`, and for an arm `date`,
 | `restore` | resolve, gate, apply | After the approval: the restore of the role (`tasks_from: restore.yml`), one start of its SYSTEM restore task. It ends 0 (restored), 3 (refused: a window holds the lock, or its task runs) or 1 (failed); the summary prints the code. Nothing runs the executor over SSH |
 
 The gate is a job of its own on a hosted runner, outside the concurrency
-group. Only the apply job after it joins `ansible-hosts-<site group>`, the
-group of the host runs, so no apply runs on the host during an arm. The arm
+group. Only the apply job after it joins `ansible-hosts-apply-<site group>`,
+the apply group of `ansible-hosts.yaml`, so no hosts apply runs on the host
+during an arm, a cancel or a restore. GitHub keeps one running and one
+pending job per group, and a job that queues cancels the pending one. So,
+after the approval, the gate refuses the run while an Ansible Hosts run of
+`main` (a push or a dispatch) has its plan, its apply gate or the apply of
+that site still to end: the arm never replaces a pending apply of `main`.
+The run fails with "an Ansible Hosts apply of `<site group>` is queued,
+waiting or running"; run it again after that apply ends, in a new run with
+a new approval. Two races stay:
+
+- A hosts apply that queues after the check, while the arm job is pending
+  behind a running job, cancels the arm job. The owner sees the job
+  "cancelled". The arm staged nothing (the job never started), and he arms
+  again in a new run, with a new approval: a re-run of the old one refuses
+  the old approval.
+- A hosts apply that queues in the seconds between the check and the arm
+  job, and is still pending when the arm job queues, is the one cancelled.
+  Its change is applied by the next apply of `main` (a push, or a dispatch
+  apply).
+
+The arm
 refuses a date more than 7 days ahead. A dry run (`dry_run`) stops after the
 download and ends `dry-run`, with no outage and no failure alert; it needs a
 list to download, so a plan with no update and no WSL change arms nothing,
@@ -276,8 +296,10 @@ pass/fail per phase and KB numbers only.
   minus `blocked`. If that's empty and `wsl_version` is current, stop with
   "nothing to do": no failover, no reboot.
 - Check the arm (above).
-- Take the shared lock (the concurrency group) and check the other host
-  isn't mid-window.
+- Take the shared lock: the apply job joins `ansible-hosts-apply-<site
+  group>`, the apply group of `ansible-hosts.yaml`, after the gate checks
+  that no hosts apply of the site is queued or running ([The arm](#the-arm)).
+  The arm checks that the other host is not mid-window.
 
 ### 1. Preflight gates (changes nothing)
 

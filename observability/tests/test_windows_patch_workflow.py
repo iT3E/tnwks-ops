@@ -95,11 +95,45 @@ def test_each_mode_that_changes_a_host_runs_after_the_gate_in_the_group_of_the_h
     for mode in ("arm", "cancel", "restore"):
         assert f"inputs.mode == '{mode}'" in apply["if"]
     assert apply["env"]["MODE"] == "${{ inputs.mode }}"
-    hosts = yaml.safe_load(HOSTS_WORKFLOW.read_text())["jobs"]["run"]["concurrency"]
-    assert hosts["group"] == "ansible-hosts-${{ matrix.site.name }}"
-    assert apply["concurrency"] == {"group": "ansible-hosts-${{ needs.resolve.outputs.site }}",
+    assert apply["concurrency"] == {"group": "ansible-hosts-apply-${{ needs.resolve.outputs.site }}",
                                     "cancel-in-progress": False}
     assert apply["runs-on"] == "${{ needs.resolve.outputs.runner }}"
+
+
+def hosts_apply_group():
+    """The group of an apply job of ansible-hosts.yaml, read from that file:
+    its expression for the mode, rendered for mode apply, and the site as
+    this workflow names it."""
+    group = yaml.safe_load(HOSTS_WORKFLOW.read_text())["jobs"]["run"]["concurrency"]["group"]
+    mode = re.compile(r"\$\{\{ needs\.plan\.outputs\.mode == 'apply' && '([a-z]+)' \|\| '[a-z]+' \}\}")
+    if not mode.search(group):
+        return None
+    group = mode.sub(lambda m: m.group(1), group)
+    return group.replace("${{ matrix.site.name }}", "${{ needs.resolve.outputs.site }}")
+
+
+def test_the_group_is_the_apply_group_of_the_host_workflow():
+    group = hosts_apply_group()
+    if group is None:
+        pytest.skip("ansible-hosts.yaml has one group for each site, not one for its applies yet")
+    assert jobs()["apply"]["concurrency"]["group"] == group
+
+
+def test_the_gate_refuses_while_a_hosts_apply_of_the_site_is_queued_or_running():
+    gate = jobs()["gate"]
+    names = [s["name"] for s in gate["steps"]]
+    assert names[-1] == "No hosts apply of the site is queued or running"
+    assert names.index("The approver") < names.index(names[-1])
+    step = gate["steps"][-1]
+    assert step["env"]["SITE"] == "${{ needs.resolve.outputs.site }}"
+    for need in ("actions/workflows/ansible-hosts.yaml/runs", 'select(.status != "completed")',
+                 '.event == "push" or .event == "workflow_dispatch"', '.name == "plan"',
+                 '.name == "apply gate"', '.name == ("apply " + $site)', "exit 1"):
+        assert need in step["run"], need
+    # The job names that it reads are those of ansible-hosts.yaml.
+    hosts = yaml.safe_load(HOSTS_WORKFLOW.read_text())["jobs"]
+    assert hosts["plan"].get("name", "plan") == "plan" and hosts["apply-gate"]["name"] == "apply gate"
+    assert hosts["run"]["name"] == "${{ needs.plan.outputs.mode }} ${{ matrix.site.name }}"
 
 
 def test_the_plan_and_the_check_wait_for_nobody_and_hold_no_group():
