@@ -19,6 +19,7 @@ configMapGenerator:
   - name: wazuh-manager-config
     files:
       - ./config/wazuh-manager.conf
+      - ./config/wazuh-manager-internal-options.conf
   - name: wazuh-dashboard-access
     files:
       - ./config/dashboard/indexer-oidc.yaml

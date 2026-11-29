@@ -85,7 +85,8 @@ spec:
   patches:
     # The manager: placement, its memory line (../README.md, "Memory"), the
     # certificates of app/certificates.yaml under the vendor's file names,
-    # the configuration of app/config, one indexer host, and a volume of
+    # the configuration and the internal options of app/config (the GeoIP
+    # sync of the engine off), one indexer host, and a volume of
     # 15 GiB for the CVE database and the logs.
     - target:
         kind: StatefulSet
@@ -163,6 +164,10 @@ spec:
                     - name: wazuh-config-mount
                       mountPath: /wazuh-config-mount/etc/wazuh-manager.conf
                       subPath: wazuh-manager.conf
+                      readOnly: true
+                    - name: wazuh-config-mount
+                      mountPath: /wazuh-config-mount/etc/wazuh-manager-internal-options.conf
+                      subPath: wazuh-manager-internal-options.conf
                       readOnly: true
                   env:
                     - name: WAZUH_INDEXER_HOSTS

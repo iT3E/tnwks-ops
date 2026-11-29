@@ -158,6 +158,17 @@ the next start of the pod. What it sets, against the schema of the manager
   ([migration guide](https://github.com/wazuh/wazuh/blob/v5.0.0-rc2/docs/guide/migration/vulnerability-detection-cti-feeds.md)).
 - No remote agent upgrade (`task-manager`, `upgrade_enabled no`): the agent
   roles install a pinned package.
+- The GeoIP sync of the engine off, in
+  `app/config/wazuh-manager-internal-options.conf`, mounted at
+  `/wazuh-config-mount/etc/wazuh-manager-internal-options.conf`:
+  `analysisd.geo_sync_interval=0` does not schedule the task that downloads
+  the GeoIP databases from the manifest of the vendor's cloud
+  ([configuration.md, Geo](https://github.com/wazuh/wazuh/blob/v5.0.0-rc2/docs/ref/modules/engine/configuration.md#geo),
+  [main.cpp](https://github.com/wazuh/wazuh/blob/v5.0.0-rc2/src/engine/source/main.cpp#L728-L755)).
+  The engine keeps the databases that the package installs. The manager has
+  no update check at `v5.0.0-rc2`: 5.0 removed `<update_check>`
+  ([migration](https://github.com/wazuh/wazuh/blob/v5.0.0-rc2/docs/guide/migration/manager-configuration-migration.md#L110)).
+  The manager reads the file only for overrides of the defaults in its code.
 - The cluster key in the file is not a valid key, so the schema refuses it
   and the manager does not start if the image does not write the key of
   the Secret `wazuh-cluster-key`.
@@ -186,7 +197,8 @@ the manager to the indexer on 9200, the dashboard to the manager API on
 
 The vendor's `manager-egress-external.yaml` (any address on 443) is not
 applied. The manager and the dashboard have no route out of the cluster, so
-neither reaches an update service.
+neither reaches an update service. The GeoIP sync of the manager is off
+(see "The manager"), so the manager needs no route to the vendor's cloud.
 
 The dashboard's ClusterIP Service receives HTTPS from the internal ingress
 controller and from the logout proxy (`app/logout-proxy`) under
