@@ -1,0 +1,3 @@
+kind: Added
+body: 'things-api: the storefront API also answers on its new path, /things/api, through two new Ingresses, things-api and things-api-admin (the admin one behind the same sign-in). The Ingresses of the old path stay, as they are, until the redirect step.'
+time: 2026-11-28T16:30:00.000000000-08:00
