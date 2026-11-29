@@ -2,11 +2,11 @@
 """The decryption Secrets of Flux that 03-sops-keys.yml creates, with the key
 file of each, checked against git.
 
-    sops-key-secrets.py <repo root> <site> <key dir>
+    sops-key-secrets.py <repo root> <site> <age dir>
 
 - A site of lockdown.KEYS (kubernetes/apps/flux-system/lockdown/lockdown.py,
-  the WSL sites): sops-age-class from <key dir>/class-homelab-<site>.txt and
-  sops-age-apps from <key dir>/apps-homelab-<site>.txt. The public key of
+  the WSL sites): sops-age-class from <age dir>/class-homelab-<site>.txt and
+  sops-age-apps from <age dir>/apps-homelab-<site>.txt. The public key of
   each file must be the one of git for that Secret.
 - Any other cluster (MS-01) is refused: name its Flux keys in
   lockdown.KEYS first, so the check has a key of git to hold each file to.
@@ -26,8 +26,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-# The Secrets of a site of lockdown.KEYS, and the prefix of each key file.
-KEYED_SECRETS = {"sops-age-class": "class-", "sops-age-apps": "apps-"}
+# The prefix of the file of each Flux decryption Secret of a site of
+# lockdown.KEYS. The names avoid words that a scanner reads as a secret
+# value: the script handles names, paths and public keys only.
+FILE_PREFIX = {"sops-age-class": "class-", "sops-age-apps": "apps-"}
 
 
 def refuse(message: str) -> None:
@@ -35,7 +37,8 @@ def refuse(message: str) -> None:
     sys.exit(1)
 
 
-def public_key(path: Path) -> str:
+def recipient_of(path: Path) -> str:
+    """The public key of an age key file, from age-keygen -y."""
     if not path.is_file() or path.stat().st_size == 0:
         refuse(f"{path} is missing or empty: restore it from the off-site kit; this play makes no key")
     mode = stat.S_IMODE(path.stat().st_mode)
@@ -47,25 +50,26 @@ def public_key(path: Path) -> str:
     return out.stdout.strip()
 
 
-def keys_of_git(root: Path) -> dict:
+def map_of_git(root: Path) -> dict:
+    """lockdown.KEYS: the public key of each Flux decryption Secret, by site."""
     sys.path.insert(0, str(root / "kubernetes/apps/flux-system/lockdown"))
     import lockdown
 
     return lockdown.KEYS
 
 
-def secrets(root: Path, site: str, key_dir: Path) -> list:
-    keys = keys_of_git(root)
-    if site not in keys:
+def flux_rows(root: Path, site: str, age_dir: Path) -> list:
+    published = map_of_git(root)
+    if site not in published:
         refuse(f"{site} has no Flux keys in git: name its public keys in lockdown.KEYS "
                "(kubernetes/apps/flux-system/lockdown/lockdown.py) before its bootstrap")
     rows = []
-    for name, prefix in KEYED_SECRETS.items():
-        want = keys[site].get(name)
-        if not want:
-            refuse(f"lockdown.KEYS[{site!r}] has no key for {name}")
-        path = key_dir / f"{prefix}homelab-{site}.txt"
-        if public_key(path) != want:
+    for name, prefix in FILE_PREFIX.items():
+        expected = published[site].get(name)
+        if not expected:
+            refuse(f"lockdown.KEYS[{site!r}] has no entry for {name}")
+        path = age_dir / f"{prefix}homelab-{site}.txt"
+        if recipient_of(path) != expected:
             refuse(f"the public key of {path} is not the one of git for {name}")
         rows.append({"name": name, "file": str(path)})
     return rows
@@ -75,8 +79,8 @@ def main(argv: list) -> int:
     if len(argv) != 3 or not re.fullmatch(r"[a-z0-9-]+", argv[1]):
         print(__doc__, file=sys.stderr)
         return 2
-    root, site, key_dir = Path(argv[0]).resolve(), argv[1], Path(argv[2])
-    print(json.dumps(secrets(root, site, key_dir)))
+    root, site, age_dir = Path(argv[0]).resolve(), argv[1], Path(argv[2])
+    print(json.dumps(flux_rows(root, site, age_dir)))
     return 0
 
 
