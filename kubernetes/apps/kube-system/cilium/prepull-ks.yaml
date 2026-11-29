@@ -1,0 +1,21 @@
+---
+# The Cilium image pre-pull (./prepull), for the upgrade from 1.19.4 to
+# 1.19.11 and then 1.20.5. Each WSL cluster lists it next to ks.yaml until
+# both of its upgrades are done, then it goes again. wait: Ready only once
+# the DaemonSet runs on every node, so every image is on every node.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: cilium-prepull
+  namespace: flux-system
+spec:
+  path: ./kubernetes/apps/kube-system/cilium/prepull
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  # Each node pulls about 690 MB (two agent and two Envoy images).
+  timeout: 20m
