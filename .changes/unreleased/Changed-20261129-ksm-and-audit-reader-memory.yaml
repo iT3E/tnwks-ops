@@ -1,3 +1,0 @@
-kind: Changed
-body: 'monitoring: the memory limit of kube-state-metrics is 256M, up from 153M (a Cilium agent roll took it over the old limit when its watches started again), and the limit of the audit reader is 256 MiB on each cluster that lists it, up from 192 MiB (on homelab-wsl it used 177.9 MiB while it sent the backlog of a planned stop of 1 hour 50 minutes).'
-time: 2026-11-29T07:23:30.000000000+00:00

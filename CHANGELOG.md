@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.382.0 - 2026-11-29
+
+### Changed
+
+* monitoring: the memory limit of kube-state-metrics is 256M, up from 153M (a Cilium agent roll took it over the old limit when its watches started again), and the limit of the audit reader is 256 MiB on each cluster that lists it, up from 192 MiB (on homelab-wsl it used 177.9 MiB while it sent the backlog of a planned stop of 1 hour 50 minutes).
+
 ## v2.381.0 - 2026-11-29
 
 ### Changed
