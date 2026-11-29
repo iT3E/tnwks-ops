@@ -1,0 +1,394 @@
+---
+name: "Windows Patch"
+
+# The patch windows of the Windows hosts (docs/operations/windows-patching.md,
+# Design Doc 0008 of the CoE, section 4.1.4 and Appendix F). Started by hand
+# from main, for one host by its neutral key (windows_patch_host_key in
+# infrastructure/ansible/inventory/group_vars/site_*.yml):
+#
+#   check    reads the request, the marker and the last result. No approval.
+#   arm      plan: the plan task on the host searches as SYSTEM, the rule file
+#            selects the exact list (inventory/patch-rules/<host>.yml), and the
+#            run summary prints its KB numbers, counts and digest. Then the
+#            gate: the owner reads the summary and approves in the environment
+#            patch-<host>. Then the arm: the request file and the trigger of
+#            the window task.
+#   cancel   the gate, then the request file goes and the trigger with it, if
+#            the window did not start.
+#   restore  the gate, then the restore of the executor, which refuses while a
+#            window holds its lock.
+#
+# The approval is a job of its own, outside the concurrency group, as the
+# apply gate of ansible-hosts.yaml: a wait for the owner holds no host run.
+# Only the job after it joins ansible-hosts-<site group>, the group of the
+# runs of ansible-hosts.yaml, so no apply runs on the host at the same time.
+# GitHub keeps one pending job in a group: a cancelled arm stages nothing,
+# and the owner arms again. The environments are in Terraform
+# (infrastructure/terraform/environments/prod/github/main.tf): the owner as
+# the one reviewer, no admin bypass, protected branches only. The resolve
+# job checks that before the gate, so a run never makes an environment that
+# has no reviewer.
+#
+# The repo is public, so are these logs. The summary holds the host key, the
+# window date, the KB numbers of the selected list, counts and the digest:
+# never a time, a host name, a title or a blocked update. The start time of
+# each host is an encrypted host variable. The output of the play is an
+# artifact encrypted to the owner's age key:
+#   age -d -i ~/.config/sops/age/keys.txt windows-patch-<job>.log.age
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: check (reads only), arm (plan, approval, arm), cancel or restore (approval first)
+        type: choice
+        options: [check, arm, cancel, restore]
+        default: check
+      host:
+        description: The neutral key of the host
+        type: choice
+        options: [site2, site1]
+      date:
+        description: arm only. The local date of the window, YYYY-MM-DD, 7 days ahead at most
+        type: string
+        default: ""
+      session:
+        description: arm of site1 only. A desktop session at the start stops the window (stop), or the window ends it (end)
+        type: choice
+        options: [stop, end]
+        default: stop
+      dry_run:
+        description: arm only. The window stops after the download and ends dry-run, with no outage
+        type: boolean
+        default: false
+
+permissions: {}
+
+env:
+  # Readers of the encrypted full log: the owner's age key.
+  LOG_RECIPIENT: age1mzxwncaj0364q8jxfj0y73ptt63czwxucf9lrnn28c7kwyr5wfdsj9gsk2
+  HOST: ${{ inputs.host }}
+  DATE: ${{ inputs.date }}
+  SESSION: ${{ inputs.session }}
+  DRY_RUN: ${{ inputs.dry_run }}
+  # The same pins as ansible-hosts.yaml, which move together by hand (each
+  # with its SHA-256); tests/test_windows_patch_workflow.py compares them.
+  SOPS_VERSION: v3.13.3
+  SOPS_SHA256: e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b
+  AGE_VERSION: v1.3.2
+  AGE_SHA256: cbe24006683f8eb669266162894b9a522a1af52f2665fbc63a4bb032ed26ac10
+
+jobs:
+  # From main only. Finds the site group and its runner by the host key, and
+  # for a mode that changes the host, checks that the environment of the host
+  # is as Terraform sets it. Holds no secret and reaches no host.
+  resolve:
+    name: resolve
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      site: ${{ steps.site.outputs.site }}
+      runner: ${{ steps.site.outputs.runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Inputs
+        env:
+          REF: ${{ github.ref }}
+          MODE: ${{ inputs.mode }}
+          HOST: ${{ inputs.host }}
+          DATE: ${{ inputs.date }}
+        run: |
+          [ "$REF" = refs/heads/main ] || { echo "::error::a patch run starts from main only"; exit 1; }
+          case "$MODE" in check|arm|cancel|restore) ;; *) echo "::error::unknown mode"; exit 1 ;; esac
+          [[ "$HOST" =~ ^site[0-9]+$ ]] || { echo "::error::unknown host key"; exit 1; }
+          if [ "$MODE" = arm ]; then
+            if ! [[ "$DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || ! date -u -d "$DATE" > /dev/null 2>&1; then
+              echo "::error::date: give the local date of the window, YYYY-MM-DD"; exit 1
+            fi
+            # A coarse check here, in UTC. The plan checks the host's own date.
+            days=$(( ( $(date -u -d "$DATE" +%s) - $(date -u -d "$(date -u +%F)" +%s) ) / 86400 ))
+            (( days >= -1 && days <= 8 )) || { echo "::error::date: the arm refuses a date more than 7 days ahead, or in the past"; exit 1; }
+          fi
+
+      - name: Site
+        id: site
+        env:
+          HOST: ${{ inputs.host }}
+        run: |
+          found=()
+          for file in infrastructure/ansible/inventory/group_vars/site_*.yml; do
+            if [ "$(yq '.windows_patch_host_key // ""' "$file")" = "$HOST" ]; then found+=("$file"); fi
+          done
+          [ "${#found[@]}" = 1 ] || { echo "::error::no one site group has windows_patch_host_key $HOST"; exit 1; }
+          [ -f "infrastructure/ansible/inventory/patch-rules/$HOST.yml" ] || { echo "::error::no rule file for $HOST"; exit 1; }
+          site=$(basename "${found[0]}" .yml)
+          runner=$(yq '.ci_runner' "${found[0]}")
+          [[ "$runner" =~ ^tnwks-ansible-[a-z0-9-]+$ ]] || { echo "::error::$site has no ci_runner"; exit 1; }
+          echo "site=$site" >> "$GITHUB_OUTPUT"
+          echo "runner=$runner" >> "$GITHUB_OUTPUT"
+          echo "::notice::$HOST is the site group $site, on the runner $runner"
+
+      - name: The environment of the host
+        if: inputs.mode != 'check'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          HOST: ${{ inputs.host }}
+        run: |
+          env=$(gh api "repos/$REPO/environments/patch-$HOST") \
+            || { echo "::error::the environment patch-$HOST does not exist: its Terraform apply comes first"; exit 1; }
+          jq -e --arg owner "$OWNER" '
+            .can_admins_bypass == false
+            and .deployment_branch_policy.protected_branches == true
+            and ([.protection_rules[] | select(.type == "required_reviewers")] | length) == 1
+            and ([.protection_rules[] | select(.type == "required_reviewers") | .reviewers[] | .reviewer.login] == [$owner])' \
+            <<< "$env" > /dev/null \
+            || { echo "::error::patch-$HOST is not as Terraform sets it: the owner as the one reviewer, no admin bypass, protected branches only"; exit 1; }
+
+  # The plan of an arm, on the runner of the site, outside the concurrency
+  # group: it starts the plan task on the host and writes the plan file there,
+  # and changes nothing else.
+  plan:
+    needs: resolve
+    if: inputs.mode == 'arm'
+    name: plan ${{ inputs.host }}
+    runs-on: ${{ needs.resolve.outputs.runner }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    outputs:
+      digest: ${{ steps.report.outputs.digest }}
+    defaults:
+      run:
+        working-directory: infrastructure/ansible
+    env:
+      ANSIBLE_CONFIG: ${{ github.workspace }}/infrastructure/ansible/ansible.cfg
+      SITE: ${{ needs.resolve.outputs.site }}
+      MODE: plan
+    # The first step: "Re-run failed jobs" keeps a gate job that passed, and
+    # its approval. A job that changes a host runs only in the attempt that
+    # the owner approved, so a re-run asks for a new approval.
+    steps: &host-steps
+      - name: The approval is of this attempt
+        if: env.MODE == 'arm' || env.MODE == 'cancel' || env.MODE == 'restore'
+        # Before the checkout: the default folder is not there yet.
+        working-directory: ${{ runner.temp }}
+        env:
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          if [ -z "$APPROVED_ATTEMPT" ] || [ "$APPROVED_ATTEMPT" != "$ATTEMPT" ]; then
+            echo "::error::the approval is of another attempt of this run: start a new run"
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+          save-cache: false
+          prune-cache: true
+          cache-dependency-glob: infrastructure/ansible/uv.lock
+
+      - name: Controller
+        run: uv sync --locked
+
+      - name: Restore the collections
+        id: collections
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.ansible/collections-tnwks-ops
+          key: ansible-collections-${{ hashFiles('infrastructure/ansible/requirements.yml') }}
+
+      - name: Collections
+        if: steps.collections.outputs.cache-hit != 'true'
+        run: uv run --locked ansible-galaxy collection install -r requirements.yml
+
+      # sops for the community.sops vars plugin (SOPS_AGE_KEY is in the pod's
+      # env), age to encrypt the full log.
+      - name: Install sops and age
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir -p bin
+          curl -fsSL -o bin/sops "https://github.com/getsops/sops/releases/download/${SOPS_VERSION}/sops-${SOPS_VERSION}.linux.amd64"
+          echo "${SOPS_SHA256}  bin/sops" | sha256sum -c -
+          curl -fsSL -o age.tar.gz "https://github.com/FiloSottile/age/releases/download/${AGE_VERSION}/age-${AGE_VERSION}-linux-amd64.tar.gz"
+          echo "${AGE_SHA256}  age.tar.gz" | sha256sum -c -
+          tar -xzf age.tar.gz --strip-components=1 -C bin age/age
+          chmod +x bin/sops bin/age
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      # TNWKS_ANSIBLE_SSH_KEY_CONTENT is in the pod's env (the runner Secret).
+      - name: SSH key
+        run: |
+          install -m 0600 /dev/null "$RUNNER_TEMP/ansible_ssh_key"
+          printf '%s\n' "$TNWKS_ANSIBLE_SSH_KEY_CONTENT" > "$RUNNER_TEMP/ansible_ssh_key"
+          echo "TNWKS_ANSIBLE_SSH_KEY=$RUNNER_TEMP/ansible_ssh_key" >> "$GITHUB_ENV"
+
+      # The vars go as one JSON document, so no input can split into two.
+      # Full output to a file only: it has the plan and the host's state.
+      - name: ansible-playbook (${{ env.MODE }})
+        id: play
+        run: |
+          out="$RUNNER_TEMP/windows-patch"
+          install -d -m 0700 "$out"
+          vars=$(jq -nc --arg mode "$MODE" --arg key "$HOST" --arg out "$out" '
+            {windows_patch_mode: $mode, windows_patch_key: $key, windows_patch_out: $out}')
+          case "$MODE" in
+            plan)
+              vars=$(jq -c --arg date "$DATE" --argjson dry "$DRY_RUN" \
+                '. + {windows_patch_date: $date, windows_patch_dry_run: $dry}' <<< "$vars") ;;
+            arm)
+              vars=$(jq -c --arg date "$DATE" --argjson dry "$DRY_RUN" --arg digest "$DIGEST" \
+                --arg run "$GITHUB_RUN_ID" --arg approver "$APPROVER" --arg session "$SESSION" \
+                '. + {windows_patch_date: $date, windows_patch_dry_run: $dry, windows_patch_digest: $digest,
+                      windows_patch_run_id: $run, windows_patch_approver: $approver,
+                      windows_patch_session: $session}' <<< "$vars") ;;
+          esac
+          set +e
+          uv run --locked ansible-playbook playbooks/windows-patch.yml --limit "$SITE:&windows_hosts" \
+            -e "$vars" > "$RUNNER_TEMP/windows-patch.log" 2>&1
+          rc=$?
+          set -e
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+
+      - name: Report
+        id: report
+        if: always() && steps.play.outputs.rc != ''
+        env:
+          RC: ${{ steps.play.outputs.rc }}
+        run: |
+          out="$RUNNER_TEMP/windows-patch"
+          if [ -s "$out/summary.md" ]; then
+            cat "$out/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### Windows patch $MODE: $HOST" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$RC" != 0 ]; then
+            echo "The run failed (exit $RC). The reason is in the encrypted log." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$MODE" = plan ]; then
+            digest=$(cat "$out/digest")
+            [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::the plan wrote no digest"; exit 1; }
+            echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          fi
+          age -r "$LOG_RECIPIENT" -o "$RUNNER_TEMP/windows-patch-$MODE.log.age" "$RUNNER_TEMP/windows-patch.log"
+
+      - name: Upload the encrypted full output
+        if: always() && steps.play.outputs.rc != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-patch-${{ env.MODE }}-log
+          path: ${{ runner.temp }}/windows-patch-${{ env.MODE }}.log.age
+          retention-days: 30
+
+      - name: Remove the SSH key and the plan files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/ansible_ssh_key" "$RUNNER_TEMP/windows-patch" "$RUNNER_TEMP/windows-patch.log"
+
+      - name: Result
+        env:
+          RC: ${{ steps.play.outputs.rc }}
+        run: |
+          if [[ "$RC" != 0 ]]; then
+            echo "::error::ansible-playbook exited $RC; see the summary, and the encrypted log for detail"
+            exit 1
+          fi
+
+  # The owner's approval: the environment of the host, on a hosted runner,
+  # outside the concurrency group. Only the owner is its reviewer, and the
+  # step checks that the approval is his. Agents never approve a deployment.
+  gate:
+    needs: [resolve, plan]
+    if: >-
+      !cancelled() && needs.resolve.result == 'success' && inputs.mode != 'check' &&
+      (inputs.mode != 'arm' || needs.plan.result == 'success')
+    name: approve ${{ inputs.mode }} ${{ inputs.host }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    environment:
+      name: patch-${{ inputs.host }}
+    permissions:
+      actions: read
+    outputs:
+      approver: ${{ steps.approver.outputs.approver }}
+      attempt: ${{ github.run_attempt }}
+    steps:
+      - name: Main only
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          [ "$REF" = refs/heads/main ] || { echo "::error::a patch run starts from main only"; exit 1; }
+
+      - name: The approver
+        id: approver
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          OWNER: ${{ github.repository_owner }}
+          ENVIRONMENT: patch-${{ inputs.host }}
+        run: |
+          approver=$(gh api "repos/$REPO/actions/runs/$RUN_ID/approvals" | jq -r --arg env "$ENVIRONMENT" '
+            [.[] | select(.state == "approved") | select(any(.environments[]; .name == $env)) | .user.login]
+            | last // empty')
+          [ -n "$approver" ] || { echo "::error::no approval of $ENVIRONMENT in this run"; exit 1; }
+          [ "$approver" = "$OWNER" ] || { echo "::error::only the owner approves a patch run"; exit 1; }
+          echo "approver=$approver" >> "$GITHUB_OUTPUT"
+          echo "::notice::approved by $approver"
+
+  # The arm, the cancel or the restore, after the approval: in the group of
+  # the host runs of that site, never cancelled halfway.
+  apply:
+    needs: [resolve, plan, gate]
+    if: >-
+      !cancelled() && needs.gate.result == 'success' &&
+      (inputs.mode == 'arm' || inputs.mode == 'cancel' || inputs.mode == 'restore')
+    name: ${{ inputs.mode }} ${{ inputs.host }}
+    runs-on: ${{ needs.resolve.outputs.runner }}
+    timeout-minutes: 30
+    concurrency:
+      group: ansible-hosts-${{ needs.resolve.outputs.site }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: infrastructure/ansible
+    env:
+      ANSIBLE_CONFIG: ${{ github.workspace }}/infrastructure/ansible/ansible.cfg
+      SITE: ${{ needs.resolve.outputs.site }}
+      MODE: ${{ inputs.mode }}
+      DIGEST: ${{ needs.plan.outputs.digest }}
+      APPROVER: ${{ needs.gate.outputs.approver }}
+      APPROVED_ATTEMPT: ${{ needs.gate.outputs.attempt }}
+    steps: *host-steps
+
+  # Reads only: no approval, no group.
+  check:
+    needs: resolve
+    if: inputs.mode == 'check'
+    name: check ${{ inputs.host }}
+    runs-on: ${{ needs.resolve.outputs.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: infrastructure/ansible
+    env:
+      ANSIBLE_CONFIG: ${{ github.workspace }}/infrastructure/ansible/ansible.cfg
+      SITE: ${{ needs.resolve.outputs.site }}
+      MODE: check
+    steps: *host-steps
