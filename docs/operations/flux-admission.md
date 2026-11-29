@@ -106,6 +106,7 @@ A child outside the class may not:
 | `operator-pods` | an object from which an operator makes a pod of its own template: a runner set (`actions.github.com`), a sandbox (`agents.x-k8s.io`, `extensions.agents.x-k8s.io`), and each object of the database operator and of its backup plugin (`postgresql.cnpg.io`, `barmancloud.cnpg.io`): a cluster, a pooler, a backup, a scheduled backup, an object store. The database folders are in the class (above), so no child outside it needs one |
 | `takeover` | a change of an object whose owner labels name a child of the class |
 | `secret-types` | a Secret of a type that Helm or a service account uses: `helm.sh/release.v1` (the storage of a Helm release) and `kubernetes.io/service-account-token` (the token of an account). Helm writes its own storage as the controller, with no owner label of a child, so that work passes. The account of a HelmRelease may write the storage of its own release: in its namespace, with its name |
+| `ingress-snippet` | an Ingress with a snippet annotation of ingress-nginx, any key `nginx.ingress.kubernetes.io/<name>-snippet` (in v1.15.1: `configuration-snippet`, `server-snippet`, `stream-snippet`, `auth-snippet` and `modsecurity-snippet`). Both controllers of ingress-nginx refuse them too, and no manifest of git has one (`observability/tests/test_ingress_snippets.py`) |
 
 For each request that the policy matches:
 

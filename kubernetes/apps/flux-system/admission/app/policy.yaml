@@ -56,7 +56,11 @@
 #   that work passes. The account of a HelmRelease writes the storage of its
 #   own release (in its namespace, with its name, and a Secret name of
 #   sh.helm.release.v1.<its name>.v and digits only, so not the storage of
-#   a release whose name holds a dot after its own), so that passes too.
+#   a release whose name holds a dot after its own), so that passes too;
+# - ingress-snippet: make or change an Ingress with a snippet annotation of
+#   ingress-nginx, a key nginx.ingress.kubernetes.io/<name>-snippet (in
+#   v1.15.1: configuration-snippet, server-snippet, stream-snippet,
+#   auth-snippet and modsecurity-snippet).
 #
 # For each request of the controllers:
 # - kustomization-spec: a Kustomization outside the class has a path in the
@@ -624,6 +628,15 @@ spec:
       expression: >-
         variables.group in ['actions.github.com', 'agents.x-k8s.io', 'extensions.agents.x-k8s.io',
           'postgresql.cnpg.io', 'barmancloud.cnpg.io']
+    - name: isIngress
+      expression: variables.group == 'networking.k8s.io' && variables.kind == 'Ingress'
+    # The snippet annotations of ingress-nginx on an Ingress.
+    - name: snippets
+      expression: >-
+        variables.isIngress
+          ? object.metadata.?annotations.orValue({}).filter(k,
+              k.startsWith('nginx.ingress.kubernetes.io/') && k.endsWith('-snippet'))
+          : []
     - name: oldLabels
       expression: "oldObject != null ? oldObject.metadata.?labels.orValue({}) : {}"
     - name: oldClass
@@ -678,6 +691,11 @@ spec:
       messageExpression: >-
         'flux-child-scope/operator-pods: ' + variables.child + ' is outside the class and may not apply ' +
         variables.what + ', an object from which an operator of the class makes a pod of its own template'
+      reason: Forbidden
+    - expression: "!variables.outside || variables.snippets.size() == 0"
+      messageExpression: >-
+        'flux-child-scope/ingress-snippet: ' + variables.child + ' is outside the class, so ' + variables.what +
+        ' may have no annotation nginx.ingress.kubernetes.io/<name>-snippet, not ' + variables.snippets.join(', ')
       reason: Forbidden
     - expression: "!variables.outside || !variables.oldClass"
       messageExpression: >-
