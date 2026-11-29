@@ -504,7 +504,12 @@ So the window takes a finding that the indexer writes up to 24 hours late,
 and a rule and an agent stay one alert while they have a finding in it. The
 agent name is the system: the registry names it as `wazuh_agent`
 (`security/registry/systems.yaml`). The monitor sends the rule ID, agent
-name, severity and static text, with no finding body. The settings role
+name, severity and static text, with no finding body. The indexer sets
+`plugins.alerting.max_actionable_alert_count` to `-1` as a node setting, so
+a run with more than 50 alerts still sends each as its own alert, not one
+message for the run
+([defaultToPerExecutionAction](https://github.com/wazuh/wazuh-indexer-alerting/blob/v5.0.0-rc2/alerting/src/main/kotlin/org/opensearch/alerting/util/AlertingUtils.kt)).
+A cluster setting that `admin` writes would override it. The settings role
 can manage monitors, list channels, and publish to the configured webhook.
 The channel write operations use the indexer's existing local admin
 certificate in its startup hook. The findings search uses field-level

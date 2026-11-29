@@ -131,6 +131,9 @@ def test_indexer_webhook_exception_is_only_for_its_alertmanager_service():
     settings = {entry["name"]: entry.get("value") for entry in container["env"]}
     assert settings["opensearch.notifications.core.allowed_config_types"] == "webhook"
     assert settings["plugins.notifications.max_active_responses"] == "0"
+    # Each new rule and agent stays its own alert in a run with many: no bound on
+    # the actionable alerts of a trigger, so no switch to one action per run.
+    assert settings["plugins.alerting.max_actionable_alert_count"] == "-1"
     assert settings["opensearch.notifications.general.filter_by_backend_roles"] == "false"
     denied = [ip_network(cidr.strip()) for cidr in settings[
         "opensearch.notifications.core.http.host_deny_list"].split(",")]

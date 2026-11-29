@@ -632,6 +632,17 @@ and the label `cluster` the site. The agent name is the system: its line in
 no agent name has the agent `none`. The alert carries no other field of the
 finding.
 
+Each new rule and agent stays its own alert in a run with many: the indexer
+sets `plugins.alerting.max_actionable_alert_count` to `-1` (no bound) as a
+node setting, in the patch of the StatefulSet `wazuh-indexer` in
+`kubernetes/apps/security/wazuh/ks.yaml`. With the default of 50, a run with
+more alerts would send one message with all the keys. Alertmanager bounds
+the messages: it groups the WazuhFinding alerts by `alertname` and sends a
+group at most each 5 minutes (`group_interval`), and the Telegram message
+prints 8 alerts of a group and the total. A persistent or transient cluster
+setting that `admin` writes overrides the node setting: read
+`GET _cluster/settings` when one run sends one message with many keys.
+
 The monitor sends no end time, so Alertmanager resolves the alert after its
 resolve timeout (5 minutes, the default). While a `critical` WazuhFinding is
 active, the inhibit rule of Alertmanager (a `critical` alert holds a
