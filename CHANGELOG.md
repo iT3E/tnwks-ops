@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.390.1 - 2026-11-29
+
+### Fixed
+
+* security: the Wazuh agent roles hold a play to one host only in the enrollment playbook (wazuh_agent_single_host_guard), so the standing host plays run them, and the roles after them, on each host of a group; a removal (wazuh_agent_state=absent) skips the check of the package record, and then fails when the Windows service or the WSL package stays; and prepare-enrollment.py publishes the agent group files only from a clean checkout at origin/main, fetched first.
+
 ## v2.390.0 - 2026-11-29
 
 ### Added
