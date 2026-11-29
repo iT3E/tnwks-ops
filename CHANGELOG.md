@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.388.1 - 2026-11-29
+
+### Fixed
+
+* security: the Wazuh findings monitors search the last 24 hours by @timestamp, the time the engine received the event of a finding, so they take a finding that the indexer writes late; they group by rule ID and agent name, and the WazuhFinding alert carries both in the label rule_agent (the agent name is the system of the registry, its wazuh_agent). The indexer sets plugins.alerting.max_actionable_alert_count to -1 (a node setting), so a run with more than 50 alerts still sends each one on its own. The settings role reads wazuh.agent.name on the findings streams, so step 1 and step 2 of the settings each run once under a new Job name.
+
 ## v2.388.0 - 2026-11-29
 
 ### Added
