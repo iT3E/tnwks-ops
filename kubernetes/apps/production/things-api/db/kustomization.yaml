@@ -2,8 +2,9 @@
 # things-api's own CNPG cluster, databases/things-api-pg, from
 # ../../../../components/cnpg-cluster (added by the things-api-db Kustomization).
 #
-# Imported `raines` from homelab-wsl's shared cluster at first boot (CNPG
-# initdb.import). That cluster is retired, and bootstrap is only read when a
+# Its database came from homelab-wsl's shared cluster at first boot (CNPG
+# initdb.import), and was renamed in place to things_api (ALTER DATABASE) on
+# 2026-11-29. That cluster is retired, and bootstrap is only read when a
 # Cluster is created, so the import patch is gone.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
