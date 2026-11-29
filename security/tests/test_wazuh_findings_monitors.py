@@ -1,6 +1,7 @@
 """Check the passive destination and the fields of Wazuh alerts."""
 import importlib.util
 import json
+import re
 from ipaddress import ip_address, ip_network
 from pathlib import Path
 
@@ -68,6 +69,17 @@ def test_monitor_sends_one_static_notification_per_new_rule(monitors, level):
     # The section of the alert in the runbook, as the other security alerts link theirs.
     assert payload["annotations"]["runbook_url"] == (
         "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/security-platform-runbook.md#wazuhfinding")
+
+
+def test_the_runbook_link_of_the_monitors_resolves_to_a_heading(monitors):
+    """The section that the link names is a heading of the runbook, as GitHub makes
+    the anchor: lower case, no punctuation, spaces to dashes."""
+    prefix = "https://github.com/iT3E/tnwks-ops/blob/main/"
+    assert monitors.RUNBOOK_URL.startswith(prefix)
+    path, anchor = monitors.RUNBOOK_URL.removeprefix(prefix).split("#")
+    anchors = {re.sub(r"[^a-z0-9 _-]", "", line.lstrip("#").strip().lower()).replace(" ", "-")
+               for line in (ROOT / path).read_text().splitlines() if line.startswith("#")}
+    assert anchor in anchors
 
 
 def test_indexer_webhook_exception_is_only_for_its_alertmanager_service():

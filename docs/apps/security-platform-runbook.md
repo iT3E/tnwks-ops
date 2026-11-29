@@ -58,19 +58,19 @@ own section here (`runbook_url`).
   `SecurityAcceptedFindingExpired`);
 - the 10 rules of the group `homelab.security` in `observability/rules.py`;
 - 5 rules of the group `homelab.capacity` in `observability/rules.py` for
-  the room of site 2, where the platform runs (`NodeContainerMemoryNearLimit`,
-  `LokiSecurityIngestAbovePlan`, `WslDriveSpaceLow`,
+  the room of site 2, where the platform runs (`LokiSecurityIngestAbovePlan`,
+  `NodeContainerMemoryNearLimit`, `WslDriveSpaceLow`,
   `WazuhIndexerVolumeNearFull`, `WazuhIndexStatsFailing`);
-- `PeerSiteUnreachable`, in
-  `kubernetes/apps/monitoring/kube-prometheus-stack/app/peer-rules.yaml`,
-  which `SecurityHostUnreachable` holds;
+- `WazuhFinding`, which the two findings monitors of the Wazuh indexer send
+  to the Alertmanager of site 2
+  (`kubernetes/apps/security/wazuh-settings/app/scripts/monitors.py`);
 - the 4 rules of the settings of the Wazuh indexer, in
   `kubernetes/apps/security/wazuh-settings/app/alerts.yaml`
   (`WazuhActiveResponseChannel`, `WazuhActiveResponseChannelCountStale`,
   `WazuhIndicesOffPolicy`, `WazuhIndicesCountStale`);
-- `WazuhFinding`, which the two findings monitors of the Wazuh indexer send
-  to the Alertmanager of site 2
-  (`kubernetes/apps/security/wazuh-settings/app/scripts/monitors.py`).
+- `PeerSiteUnreachable`, in
+  `kubernetes/apps/monitoring/kube-prometheus-stack/app/peer-rules.yaml`,
+  which `SecurityHostUnreachable` holds.
 
 The generated rule tests (`promtool test rules`, the `rule-tests` job) are
 the proof of each expression of the first 18. The cases of
@@ -627,7 +627,11 @@ it. The level gives the severity: `high` is `warning`, and `critical` is
 `cluster` the site. The alert carries no field of the finding.
 
 The monitor sends no end time, so Alertmanager resolves the alert after its
-resolve timeout (5 minutes, the default). Step 2 of the settings of the
+resolve timeout (5 minutes, the default). While a `critical` WazuhFinding is
+active, the inhibit rule of Alertmanager (a `critical` alert holds a
+`warning` alert with the same `alertname` and `namespace`) holds each
+`high` one. The monitor sends only new findings, so it does not send that
+`high` finding again: read it on the dashboard. Step 2 of the settings of the
 indexer writes the monitors from git when `notifications-enabled` is `true`
 ([`kubernetes/apps/security/wazuh/README.md`](../../kubernetes/apps/security/wazuh/README.md),
 "Findings notifications").
@@ -702,8 +706,9 @@ active-response channels, or the count is more than 26 hours old
 2 writes `wazuh-settings/channels.json` at each run, daily and after a
 merge ([`security/converter/README.md`](../../security/converter/README.md),
 "The count file of the Wazuh settings"). So the runs of the last day did
-not count, or the converter does not read the file. While it fires,
-`WazuhActiveResponseChannel` can not fire.
+not count, or the converter does not read the file. When the count is
+missing, `WazuhActiveResponseChannel` can not fire. A stale count is still
+served, and the alert reads it.
 
 **First reads.**
 
@@ -729,8 +734,8 @@ writes the count.
 
 ### WazuhIndicesOffPolicy
 
-**What it means.** An index of a Wazuh stream on homelab-wsl-02 is not on
-the policy of tnwks of its stream, or has no policy
+**What it means.** An index of a Wazuh stream on homelab-wsl-02 has a
+policy ID that is not the policy of tnwks of its stream, or has no policy
 (`homelab_security_wazuh_indices_off_policy` above 0, from
 `wazuh-settings/indices.json`). The age of the data of that index is not
 the age of git
@@ -738,7 +743,10 @@ the age of git
 "Retention"). Step 2 moves each index to its policy at each run. A move
 can miss: a kill or a crash during a move, a move that did not apply in
 time, or a run that moved nothing in the hour before a certificate
-renews. An index at a failed step of ISM also counts.
+renews. An index on the policy of tnwks that stopped at a failed step of
+ISM does not count here: it shows in
+`homelab_security_wazuh_indices_failed`, and the run of step 2 fails, so
+`KubeJobFailed` fires (see the note below).
 
 **First reads.**
 
@@ -748,18 +756,22 @@ renews. An index at a failed step of ISM also counts.
    `homelab_security_wazuh_indices_failed`.
 2. The log of the last run of step 2,
    `{namespace="security", app="wazuh-settings"}`: the moves (`applied`,
-   `pending` or `skipped`) and a failed step.
+   `pending` or `skipped`).
 3. "What step 2 does" in the Wazuh README.
 
 **The fix.** A missed move needs no fix: the next daily run (08:22 UTC)
-moves the index again. For an index at a failed step, fix the cause
-through git, then the owner, as `admin`, retries each failed index (the
-Wazuh README, "What step 2 does"). Step 2 does not retry.
+moves the index again.
 
 **When it ends.** At the next count of 0, in the cycle of the converter
 after the run.
 
-**Who decides.** The owner: each retry, and each age.
+**Who decides.** The owner: each age.
+
+**A note on a failed step.** When `KubeJobFailed` fires for a Job of step
+2 and `homelab_security_wazuh_indices_failed` is above 0, an index stopped
+at a failed step of ISM. Fix the cause through git, then the owner, as
+`admin`, retries each failed index (the Wazuh README, "What step 2 does").
+Step 2 does not retry. The owner decides each retry.
 
 ### WazuhIndicesCountStale
 
@@ -769,8 +781,9 @@ indices off their policy, or the count is more than 26 hours old
 `wazuh-settings/indices.json` at each run, daily and after a merge
 ([`security/converter/README.md`](../../security/converter/README.md),
 "The count file of the Wazuh settings"). So the runs of the last day did
-not count, or the converter does not read the file. While it fires,
-`WazuhIndicesOffPolicy` can not fire.
+not count, or the converter does not read the file. When the count is
+missing, `WazuhIndicesOffPolicy` can not fire. A stale count is still
+served, and the alert reads it.
 
 **First reads.**
 
