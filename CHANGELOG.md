@@ -3,6 +3,34 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.374.0 - 2026-11-29
+
+### Changed
+
+* homelab-wsl: each of the 30 Flux Kustomizations outside the "ask first" class applies as its own account flux-child-<name>, and each of their 25 HelmReleases as flux-release-<name>, as on homelab-wsl-02 (docs/operations/flux-lockdown.md, "The own accounts")
+
+## v2.373.0 - 2026-11-29
+
+### Changed
+
+* homelab-wsl: the root Flux Kustomization and each Flux Kustomization of the "ask first" class name the account kustomize-controller, the user they apply as today, so their rights do not change, as on homelab-wsl-02 (docs/operations/flux-lockdown.md, "The class account")
+
+## v2.372.0 - 2026-11-29
+
+### Changed
+
+* Security platform: the canary test of the host check ends; the switch is off on both Windows hosts.
+
+### Removed
+
+* cilium: the image pre-pull DaemonSet cilium-prepull and its Flux Kustomization go from both WSL clusters, now that both run Cilium 1.20.5. The Flux admission class lists and the Renovate rule for its files go with it.
+
+## v2.371.0 - 2026-11-29
+
+### Changed
+
+* The planned stop of the audit sink of homelab-wsl starts: the sink gets an address that no host answers, and the Job vector-planned-stop-load writes marked requests for 3 hours. Its end is the revert of this change (kubernetes/apps/monitoring/vector/README.md, "A planned stop of a security sink")
+
 ## v2.370.0 - 2026-11-29
 
 ### Changed

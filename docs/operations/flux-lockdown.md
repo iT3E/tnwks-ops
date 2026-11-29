@@ -88,10 +88,10 @@ The policy also matches the accounts of the children outside the class
   account (`helmrelease-spec`). One with none would run as helm-controller,
   which has cluster-admin, and the chart could read any object of the
   cluster. The rule holds where the children apply as their accounts: on
-  site 2 since its step 2c. On site 1 the children still apply as
-  kustomize-controller and name no account, so a missing account passes
-  there until the 2c of site 1. The CI test "a HelmRelease of a child with
-  its own account" holds git to it. This, not the flag on helm-controller,
+  each site since its step 2c (before it, a child applies as
+  kustomize-controller and a missing account passes). The CI test "a
+  HelmRelease of a child with its own account" holds git to it: on a site
+  of `NAMED`, each HelmRelease outside the class names its own. This, not the flag on helm-controller,
   is what holds the HelmReleases outside the class to their accounts.
 - The account of a HelmRelease may write the storage of its own release,
   in its own namespace: the Secret `sh.helm.release.v1.<its name>.v<n>`,
@@ -158,7 +158,7 @@ The ks.yaml files of the apps are shared by both sites, so 2b changes none
 of them. The test "The class account" holds it: once the root of a site
 names the account, each Kustomization of the class does too.
 
-Site 2 has it first. Site 1 follows with the same three places in
+Site 2 had it first. Site 1 has the same three places in
 `kubernetes/clusters/wsl/`.
 
 ## The own accounts
@@ -190,7 +190,9 @@ patches. On site 2 that keeps the wait patch of the media apps
 (`install.disableWait` and `upgrade.disableWait` for sonarr, radarr,
 prowlarr and recyclarr). The wait patch stays in one place, the
 kustomization.yaml of the apps of the site, and `accounts.py check` fails
-when the two differ.
+when the two differ. On site 1 no child outside the class has patches of
+its own: the apps that do not wait set it in their HelmRelease files,
+which the account patch does not touch.
 
 The proofs:
 
@@ -208,8 +210,8 @@ The proofs:
   outside the class is the spec without the patches of `accounts.py`, but
   for its account and the account patches after the patches it had.
 
-Site 2 has it first. A revert of the pull request puts the children back
-on `kustomize-controller`, as before.
+Site 2 had it first, then site 1. A revert of the pull request of a site
+puts its children back on `kustomize-controller`, as before.
 
 ## The decryption Secrets
 

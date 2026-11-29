@@ -46,7 +46,7 @@ ROOT = lockdown.ROOT
 SITES = ("wsl-02", "wsl")
 # The sites whose children outside the class name their accounts (step 2c),
 # each in SITES.
-NAMED = ("wsl-02",)
+NAMED = ("wsl-02", "wsl")
 BEGIN = "# BEGIN accounts.py: written by accounts.py write, do not edit by hand."
 END = "# END accounts.py"
 ROLE = "flux-child"

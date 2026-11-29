@@ -25,9 +25,6 @@ resources:
   # CNI and LoadBalancer IPs (Cilium LB IPAM + L2), instead of Flannel and
   # MetalLB on homelab-wsl.
   - ../../../apps/kube-system/cilium/ks.yaml
-  # The image pre-pull for the Cilium upgrades (1.19.11, then 1.20.5); it
-  # goes once both are done.
-  - ../../../apps/kube-system/cilium/prepull-ks.yaml
   # The CA shared with the other WSL cluster, for Cluster Mesh.
   - ../../../apps/kube-system/cilium/clustermesh-ks.yaml
   - ../../../apps/kube-system/cilium/config-ks.yaml
