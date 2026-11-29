@@ -63,12 +63,52 @@ def test_monitor_sends_one_static_notification_per_new_rule(monitors, level):
         "actionable_alerts": ["NEW"]
     }
     (payload,) = json.loads(action["message_template"]["source"])
-    assert set(payload["labels"]) == {"alertname", "cluster", "severity", "rule_id"}
-    assert payload["labels"]["rule_id"] == "{{#ctx.newAlerts}}{{bucket_keys}}{{/ctx.newAlerts}}"
+    assert set(payload["labels"]) == {"alertname", "cluster", "severity", "rule_agent"}
+    # The keys of the new bucket, joined by the alerting plugin: the rule ID, then the
+    # agent name (the system), with a comma.
+    assert payload["labels"]["rule_agent"] == "{{#ctx.newAlerts}}{{bucket_keys}}{{/ctx.newAlerts}}"
+    sources = search["query"]["aggregations"]["rules"]["composite"]["sources"]
+    assert [list(source) for source in sources] == [["rule"], ["agent"]]
+    assert sources[0]["rule"]["terms"] == {"field": "wazuh.rule.id"}
+    assert sources[1]["agent"]["terms"]["script"]["source"] == monitors.AGENT
     assert set(payload["annotations"]) == {"summary", "runbook_url"}
     # The section of the alert in the runbook, as the other security alerts link theirs.
     assert payload["annotations"]["runbook_url"] == (
         "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/security-platform-runbook.md#wazuhfinding")
+
+
+@pytest.mark.parametrize("level", ["high", "critical"])
+def test_monitor_takes_a_finding_that_the_indexer_writes_up_to_a_day_late(monitors, level):
+    """A finding carries the @timestamp of its event, and no time of its own write
+    (wazuh-indexer-plugins v5.0.0-rc2, docs/ref/modules/setup/schema.md): each run
+    searches the 24 hours before its end, so a finding written after an outage of
+    the indexer or a backlog is still in the search of a run."""
+    search = monitors.monitor(level, "fixture")["inputs"][0]["search"]["query"]
+    (window, severity) = search["query"]["bool"]["filter"]
+    assert window == {"range": {"@timestamp": {
+        "gte": "{{period_end}}||-24h", "lte": "{{period_end}}", "format": "epoch_millis"}}}
+    assert severity == {"term": {"wazuh.rule.level": level}}
+    trigger = monitors.monitor(level, "fixture")["triggers"][0]["bucket_level_trigger"]
+    assert trigger["condition"]["parent_bucket_path"] == "rules"
+    # One alert for each rule and agent while they stay in the window: a NEW alert only.
+    assert trigger["actions"][0]["action_execution_policy"]["action_execution_scope"] == {
+        "per_alert": {"actionable_alerts": ["NEW"]}}
+
+
+def test_the_agent_source_names_a_finding_with_no_agent(monitors):
+    """A composite source skips a document with no value: the script gives such a
+    finding the agent "none", so the monitor still sends it."""
+    assert monitors.AGENT == ("doc.containsKey('wazuh.agent.name') && doc['wazuh.agent.name'].size() > 0"
+                              " ? doc['wazuh.agent.name'].value : 'none'")
+
+
+def test_the_role_of_the_monitors_reads_each_field_that_they_search_and_no_other(monitors):
+    search = json.dumps(monitors.monitor("high", "fixture")["inputs"][0]["search"])
+    used = set(re.findall(r"doc\['([^']+)'\]", search))
+    used |= set(re.findall(r'"(@timestamp|wazuh\.[a-z_.]+)"', search))
+    roles = json.loads((ROOT / "kubernetes/apps/security/wazuh-settings/app/config/accounts.json").read_text())
+    (fls,) = [entry["fls"] for entry in roles["roles"]["tnwks-settings"]["index_permissions"] if "fls" in entry]
+    assert used == set(fls) == {"@timestamp", "wazuh.agent.name", "wazuh.rule.id", "wazuh.rule.level"}
 
 
 def test_the_runbook_link_of_the_monitors_resolves_to_a_heading(monitors):

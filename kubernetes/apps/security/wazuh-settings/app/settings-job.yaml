@@ -15,7 +15,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: wazuh-settings-git-bf983cb3b1
+  name: wazuh-settings-git-07002cfa8d
   annotations:
     kustomize.toolkit.fluxcd.io/force: enabled
 spec:

@@ -907,7 +907,7 @@ def test_the_index_permissions_of_each_role_are_pinned():
         {"index_patterns": [".wazuh-settings"],
          "allowed_actions": ["indices:data/write/index", "indices:data/write/bulk[s]"]},
         {"index_patterns": ["wazuh-findings-v5-*", ".ds-wazuh-findings-v5-*"],
-         "fls": ["@timestamp", "wazuh.rule.id", "wazuh.rule.level"],
+         "fls": ["@timestamp", "wazuh.agent.name", "wazuh.rule.id", "wazuh.rule.level"],
          "allowed_actions": ["indices:data/read/search*"]},
     ]
     assert roles["tnwks-converter"]["index_permissions"] == [

@@ -11,6 +11,23 @@ ALERTMANAGER_URL = "http://alertmanager-wazuh.monitoring.svc.cluster.local:9093/
 LEVELS = {"high": ("warning", "2"), "critical": ("critical", "1")}
 # The section of the alert in the runbook of the security platform: a plain link.
 RUNBOOK_URL = "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/security-platform-runbook.md#wazuhfinding"
+# How far back each run searches, by @timestamp. A finding carries the @timestamp
+# of its event, the time the Wazuh engine received it, and no field records when
+# the indexer wrote the finding (wazuh-indexer-plugins v5.0.0-rc2,
+# docs/ref/modules/setup/schema.md, "Time fields"). So a finding that the indexer
+# writes late, after an outage or a backlog, has an old @timestamp: the window
+# takes it up to 24 hours late. A rule and an agent are one alert while they have a
+# finding in the window, and the action sends only a NEW alert (wazuh-indexer-alerting
+# v5.0.0-rc2, AlertService.getCategorizedAlertsForBucketLevelMonitor): the monitor
+# sends them once, and again only after a run that finds none of them.
+WINDOW = "24h"
+# The agent of each finding, the name of the system in the registry
+# (security/registry/systems.yaml, wazuh_agent). A composite source skips a
+# document with no value, so a finding with no agent name groups under "none".
+# The role of the monitors reads only the fields that they search: field-level
+# security in ../config/accounts.json.
+AGENT = ("doc.containsKey('wazuh.agent.name') && doc['wazuh.agent.name'].size() > 0"
+         " ? doc['wazuh.agent.name'].value : 'none'")
 
 
 def channel(url=ALERTMANAGER_URL):
@@ -26,8 +43,10 @@ def channel(url=ALERTMANAGER_URL):
 def monitor(level, cluster, enabled=True):
     severity, priority = LEVELS[level]
     message = json.dumps([{
+        # The keys of the bucket, as the alerting plugin joins them: the rule ID and
+        # the agent name, with a comma (common-utils v5.0.0-rc2, Alert.asTemplateArg).
         "labels": {"alertname": "WazuhFinding", "cluster": cluster, "severity": severity,
-                   "rule_id": "{{#ctx.newAlerts}}{{bucket_keys}}{{/ctx.newAlerts}}"},
+                   "rule_agent": "{{#ctx.newAlerts}}{{bucket_keys}}{{/ctx.newAlerts}}"},
         "annotations": {"summary": f"Wazuh detected a {level} finding", "runbook_url": RUNBOOK_URL},
     }])
     return {
@@ -42,12 +61,14 @@ def monitor(level, cluster, enabled=True):
                 "size": 0,
                 "_source": False,
                 "query": {"bool": {"filter": [
-                    {"range": {"@timestamp": {"gte": "{{period_end}}||-5m", "lte": "{{period_end}}",
+                    {"range": {"@timestamp": {"gte": "{{period_end}}||-" + WINDOW, "lte": "{{period_end}}",
                                              "format": "epoch_millis"}}},
                     {"term": {"wazuh.rule.level": level}},
                 ]}},
-                "aggregations": {"rules": {"composite": {"size": 100,
-                    "sources": [{"rule": {"terms": {"field": "wazuh.rule.id"}}}]} }},
+                "aggregations": {"rules": {"composite": {"size": 100, "sources": [
+                    {"rule": {"terms": {"field": "wazuh.rule.id"}}},
+                    {"agent": {"terms": {"script": {"source": AGENT, "lang": "painless"}, "value_type": "string"}}},
+                ]}}},
             },
         }}],
         "triggers": [{"bucket_level_trigger": {
