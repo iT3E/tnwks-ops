@@ -42,32 +42,35 @@ ROOT = classlist.ROOT
 # Kustomization names. A Secret holds the private key; git holds only the
 # public one, which is also a recipient in .sops.yaml. Phase 1 of the
 # lockdown added the class key (sops-age-class) and the apps key
-# (sops-age-apps) of each site; phase 3 removes sops-age.
+# (sops-age-apps) of each site; phase 3 removed the old key (sops-age).
 KEYS = {
     "wsl": {
-        # The key of homelab-wsl: the public key of its key file, which the
-        # owner read with age-keygen -y (step 0 of phase 1).
-        "sops-age": "age1hmmuna95ktwl9sf9j56wjjukyf22ukdyjd8c47nlf5fjgyeyk5rsmhtyjx",
         "sops-age-class": "age1lpt37nvkct4l296q7wtueg79msn5x2ul0pcwaclzx2slyv2pnecs4nm6g6",
         "sops-age-apps": "age184eetlfw0vdmxy9ydz532rnar54qt9f39l8xy0jx6w7pp4qksecqqexgpm",
     },
     "wsl-02": {
-        # ~/.config/sops/age/homelab-wsl-02.txt (the rule of
-        # kubernetes/clusters/wsl-02 in .sops.yaml).
-        "sops-age": "age1p6nksz7jrqlq8jm0qcvxwgaw8dup334tjp7y59w5pydkp8mnw9ssvtay53",
         "sops-age-class": "age1g7c0eg586wlen6s0dgprcvtahx0cqq3zl35xdg64vdr8wpg0n3cqcgp967",
         "sops-age-apps": "age1whse4sy99860h8kne626effqnrmsjny7vshpql60ealvwh7mh5vqv7ukhx",
     },
 }
+# The old key of each site (Secret sops-age, the public key of its key file
+# ~/.config/sops/age/homelab-<site>.txt). Phase 3 took it off every rule of
+# .sops.yaml, and sops updatekeys off every encrypted file. No Kustomization
+# names sops-age, and no rule or file may hold these keys again.
+RETIRED = {
+    "wsl": "age1hmmuna95ktwl9sf9j56wjjukyf22ukdyjd8c47nlf5fjgyeyk5rsmhtyjx",
+    "wsl-02": "age1p6nksz7jrqlq8jm0qcvxwgaw8dup334tjp7y59w5pydkp8mnw9ssvtay53",
+}
+RETIRED_SECRET = "sops-age"
 AGE_PUBLIC_KEY = re.compile(r"^age1[02-9ac-hj-np-z]{58}$")
 # The sites whose Kustomizations decrypt with the class key and the apps
 # key (step 2d, site by site): each one of the class that decrypts names
-# sops-age-class, each one outside the class sops-age-apps, and none names
-# sops-age, but the root. The other sites name sops-age until their step 2d.
+# sops-age-class, each one outside the class sops-age-apps. Since phase 3
+# each site is here, and none names sops-age.
 KEYED = ("wsl-02", "wsl")
 # The sites whose root decrypts with the class key too (step 2d-root, after
-# the children of the class have decrypted with it): until then the root
-# names sops-age, so it can decrypt its own build and apply a revert.
+# the children of the class have decrypted with it). Since phase 3 each
+# site is here.
 KEYED_ROOTS = ("wsl-02", "wsl")
 # The sites whose kustomize-controller has --default-service-account=default
 # (step 2e, site by site): a Kustomization that names no account runs as

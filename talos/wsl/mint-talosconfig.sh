@@ -65,7 +65,7 @@ talosctl --talosconfig "$out" version --short >/dev/null
 echo "talosconfig works: $out (valid $days days)"
 
 (cd /dev/shm && "$repo/bin/sops" -e --input-type yaml --output-type yaml \
-  --age age1mzxwncaj0364q8jxfj0y73ptt63czwxucf9lrnn28c7kwyr5wfdsj9gsk2,age12uckcdwv9p2s75ae3h20wgn70taatdzzl44n9x6vr8h9qurzkaqqkhphz7,age1hmmuna95ktwl9sf9j56wjjukyf22ukdyjd8c47nlf5fjgyeyk5rsmhtyjx \
+  --age age1mzxwncaj0364q8jxfj0y73ptt63czwxucf9lrnn28c7kwyr5wfdsj9gsk2,age12uckcdwv9p2s75ae3h20wgn70taatdzzl44n9x6vr8h9qurzkaqqkhphz7 \
   --kms 'arn:aws:kms:us-west-2:654654220436:key/mrk-74c4597ebffd41d38a852228e13d76cc+arn:aws:iam::654654220436:role/iam-role-sops' \
   "$out") > "$here/talosconfig.sops.yaml"
 echo "encrypted copy: talos/wsl/talosconfig.sops.yaml"
