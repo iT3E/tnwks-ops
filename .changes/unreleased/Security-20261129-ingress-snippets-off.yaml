@@ -1,3 +1,0 @@
-kind: Security
-body: 'ingress-nginx: both controllers refuse snippet annotations and each annotation above the risk level High (allow-snippet-annotations "false", annotations-risk-level "High", the defaults of v1.15.1, spelled out); a test holds that no manifest has a snippet annotation.'
-time: 2026-11-29T12:30:00.000000000-08:00

@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.387.2 - 2026-11-29
+
+### Security
+
+* ingress-nginx: both controllers refuse snippet annotations and each annotation above the risk level High (allow-snippet-annotations "false", annotations-risk-level "High", the defaults of v1.15.1, spelled out); a test holds that no manifest has a snippet annotation.
+
 ## v2.387.1 - 2026-11-29
 
 ### Fixed
