@@ -802,7 +802,7 @@ def test_the_folder_of_the_executor_lets_only_system_and_the_administrators_read
     # Each file of the executor, its state and its windows is below it.
     for name, value in DEFAULTS.items():
         if name.endswith(("_file", "_dir")) and name not in ("windows_patch_dir", "windows_patch_textfile_dir"):
-            assert value.startswith("{{ windows_patch_dir }}\\") or value.startswith("{{ windows_patch_state_dir }}\\"), name
+            assert value.startswith(("{{ windows_patch_dir }}\\", "{{ windows_patch_state_dir }}\\")), name
 
 
 def test_the_role_runs_nothing_as_system_through_become():
