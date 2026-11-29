@@ -3,6 +3,16 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.372.0 - 2026-11-29
+
+### Changed
+
+* Security platform: the canary test of the host check ends; the switch is off on both Windows hosts.
+
+### Removed
+
+* cilium: the image pre-pull DaemonSet cilium-prepull and its Flux Kustomization go from both WSL clusters, now that both run Cilium 1.20.5. The Flux admission class lists and the Renovate rule for its files go with it.
+
 ## v2.371.0 - 2026-11-29
 
 ### Changed
