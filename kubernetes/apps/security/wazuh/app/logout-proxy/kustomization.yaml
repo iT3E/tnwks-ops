@@ -1,0 +1,16 @@
+---
+# The pod that sends the logout button of the dashboard to the JWT logout
+# (../dashboard-access.yaml). Its nginx config is its own ConfigMap; the name
+# gets a hash, so a change rolls this pod only.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./logout-proxy.yaml
+configMapGenerator:
+  - name: wazuh-logout-proxy
+    files:
+      - default.conf=./default.conf
+    options:
+      annotations:
+        # Each $name in the config is nginx's own, not for Flux.
+        kustomize.toolkit.fluxcd.io/substitute: disabled

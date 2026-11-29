@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+import uuid
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
@@ -28,7 +29,7 @@ def manager_rbac():
 
 
 def test_internal_ingress_requires_the_same_group_as_the_indexer():
-    ingress, policy = yaml.safe_load_all((WAZUH / "dashboard-access.yaml").read_text())
+    ingress, logout, policy = yaml.safe_load_all((WAZUH / "dashboard-access.yaml").read_text())
     annotations = ingress["metadata"]["annotations"]
     spec = ingress["spec"]
     assert spec["ingressClassName"] == "nginx-internal"
@@ -37,19 +38,181 @@ def test_internal_ingress_requires_the_same_group_as_the_indexer():
     role = json.loads(ROLES.read_text())["roles"]["tnwks-dashboard-reader"]
     assert group == role["backend_roles"] == ["wazuh-readers"]
     assert annotations["nginx.ingress.kubernetes.io/auth-response-headers"] == "Authorization"
-    logout = annotations["nginx.ingress.kubernetes.io/server-snippet"]
-    assert "location = /auth/logout {" in logout and "if ($request_method != POST)" in logout
-    assert "rewrite ^ /api/v1/auth/logout last;" in logout
-    cookies = annotations["nginx.ingress.kubernetes.io/configuration-snippet"]
-    assert '$request_uri ~ "^/auth/logout([?]|$)"' in cookies
-    assert all(f"{name}=; Path=/; Max-Age=0;" in cookies for name in ("wz-token", "wz-user", "wz-api"))
+    # No snippet: the logout path is its own Ingress, with the same sign-in
+    # check, to the logout proxy.
+    assert not any(key.endswith("-snippet") for key in annotations)
+    assert logout["metadata"]["name"] == "wazuh-dashboard-logout"
+    # The same check; the proxy speaks plain HTTP, and HTTPS to the dashboard.
+    protocol = "nginx.ingress.kubernetes.io/backend-protocol"
+    assert annotations[protocol] == "HTTPS"
+    assert logout["metadata"]["annotations"] == {k: v for k, v in annotations.items() if k != protocol}
+    assert logout["spec"]["ingressClassName"] == "nginx-internal"
+    assert logout["spec"]["tls"] == spec["tls"]
+    (rule,) = logout["spec"]["rules"]
+    assert rule["host"] == spec["rules"][0]["host"]
+    assert rule["http"]["paths"] == [{
+        "path": "/auth/logout", "pathType": "Exact",
+        "backend": {"service": {"name": "wazuh-logout-proxy", "port": {"name": "http"}}},
+    }]
     assert role["tenant_permissions"] == [
         {"tenant_patterns": ["global_tenant"], "allowed_actions": ["kibana_all_read"]}
     ]
     (rule,) = policy["spec"]["ingress"]
-    (source,) = rule["fromEndpoints"]
-    assert source["matchLabels"]["k8s:app.kubernetes.io/instance"] == "ingress-nginx-internal"
-    assert source["matchLabels"]["io.cilium.k8s.policy.cluster"] == "${CLUSTER_NAME}"
+    controller, proxy = rule["fromEndpoints"]
+    assert controller["matchLabels"]["k8s:app.kubernetes.io/instance"] == "ingress-nginx-internal"
+    assert controller["matchLabels"]["io.cilium.k8s.policy.cluster"] == "${CLUSTER_NAME}"
+    assert proxy["matchLabels"] == {
+        "k8s:io.kubernetes.pod.namespace": "security",
+        "k8s:app.kubernetes.io/name": "wazuh-logout-proxy",
+        "io.cilium.k8s.policy.cluster": "${CLUSTER_NAME}",
+    }
+
+
+def test_the_logout_proxy_sends_a_post_to_the_jwt_logout_and_expires_the_manager_cookies():
+    text = (WAZUH / "logout-proxy/default.conf").read_text()
+    lines = [line.strip() for line in text.splitlines()]
+    assert "location = /auth/logout {" in lines
+    assert "if ($request_method != POST) {" in lines
+    assert "proxy_pass https://dashboard.security.svc.cluster.local:443/api/v1/auth/logout;" in lines
+    for name in ("wz-token", "wz-user", "wz-api"):
+        assert f'add_header Set-Cookie "{name}=; Path=/; Max-Age=0; HttpOnly; Secure" always;' in lines
+    deployment, service, policy = yaml.safe_load_all((WAZUH / "logout-proxy/logout-proxy.yaml").read_text())
+    pod = deployment["spec"]["template"]["spec"]
+    assert pod["automountServiceAccountToken"] is False
+    (container,) = pod["containers"]
+    assert container["securityContext"]["readOnlyRootFilesystem"] is True
+    assert service["metadata"]["name"] == "wazuh-logout-proxy"
+    (controller,) = policy["spec"]["ingress"]
+    assert controller["fromEndpoints"][0]["matchLabels"]["app.kubernetes.io/instance"] == "ingress-nginx-internal"
+    assert controller["toPorts"] == [{"ports": [{"port": "8080", "protocol": "TCP"}]}]
+    dashboard, dns = policy["spec"]["egress"]
+    assert dashboard["toEndpoints"][0]["matchLabels"]["app"] == "wazuh-dashboard"
+    assert dashboard["toPorts"] == [{"ports": [{"port": "443", "protocol": "TCP"}]}]
+    assert dns["toPorts"][0]["rules"]["dns"] == [{"matchName": "dashboard.security.svc.cluster.local"}]
+    assert "./logout-proxy" in yaml.safe_load((WAZUH / "kustomization.yaml").read_text())["resources"]
+
+
+
+# The lab of the logout proxy: the pinned image with its config, as its user
+# and with a read-only root, in front of a fake dashboard over plain HTTP (the
+# one line of proxy_pass changes: the real one is HTTPS with no check of the
+# certificate). The fake dashboard answers with the request it got and a
+# cookie of its own. It needs Docker: without it the test is skipped, except
+# in CI, where it fails.
+PYTHON = "docker.io/library/python:3.13-alpine"
+UPSTREAM = "proxy_pass https://dashboard.security.svc.cluster.local:443/api/v1/auth/logout;"
+FAKE_DASHBOARD = r"""
+import http.server, json
+class Handler(http.server.BaseHTTPRequestHandler):
+    def answer(self):
+        body = json.dumps({"method": self.command, "path": self.path,
+                           "headers": {k.lower(): v for k, v in self.headers.items()}}).encode()
+        self.send_response(200)
+        self.send_header("Set-Cookie", "security_authentication=; Path=/; Max-Age=0")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    do_GET = do_POST = answer
+    def log_message(self, *args):
+        pass
+http.server.ThreadingHTTPServer(("0.0.0.0", 5601), Handler).serve_forever()
+"""
+CLIENT = r"""
+import http.client, json, time
+def ask(method, path, port=8080):
+    for _ in range(60):
+        try:
+            c = http.client.HTTPConnection("proxy", port, timeout=10)
+            c.request(method, path, body=b"" if method == "POST" else None, headers={
+                "Host": "wazuh.example.invalid", "Authorization": "Bearer lab-token", "osd-xsrf": "true"})
+            r = c.getresponse()
+            body = r.read().decode()
+            return {"status": r.status, "cookies": r.headers.get_all("Set-Cookie") or [],
+                    "allow": r.getheader("Allow"), "body": body}
+        except OSError:
+            time.sleep(0.5)
+    raise SystemExit("no answer")
+print(json.dumps({
+    "post": ask("POST", "/auth/logout?lab=1"),
+    "get": ask("GET", "/auth/logout"),
+    "other": ask("POST", "/api/v1/auth/logout"),
+    "health": ask("GET", "/healthz", port=8081)["status"],
+}))
+"""
+
+
+def docker():
+    if shutil.which("docker"):
+        return "docker"
+    if os.environ.get("CI"):
+        pytest.fail("Docker is needed to run the logout proxy")
+    pytest.skip("docker not installed")
+
+
+def run(args):
+    result = subprocess.run(args, capture_output=True, text=True, timeout=300, check=False)
+    assert result.returncode == 0, (result.stdout + result.stderr)[-4000:]
+    return result.stdout
+
+
+@pytest.fixture(scope="module")
+def logout_lab(tmp_path_factory):
+    tool = docker()
+    work = tmp_path_factory.mktemp("logout")
+    work.chmod(0o755)
+    conf = (WAZUH / "logout-proxy/default.conf").read_text()
+    assert conf.count(UPSTREAM) == 1
+    files = {"default.conf": conf.replace(UPSTREAM, "proxy_pass http://dashboard:5601/api/v1/auth/logout;"),
+             "dashboard.py": FAKE_DASHBOARD, "client.py": CLIENT}
+    for name, text in files.items():
+        (work / name).write_text(text)
+        (work / name).chmod(0o644)
+    deployment = next(yaml.safe_load_all((WAZUH / "logout-proxy/logout-proxy.yaml").read_text()))
+    pod = deployment["spec"]["template"]["spec"]
+    (container,) = pod["containers"]
+    user, gid = pod["securityContext"]["runAsUser"], pod["securityContext"]["runAsGroup"]
+    tag = uuid.uuid4().hex[:8]
+    net = f"logout-{tag}"
+    names = {part: f"logout-{part}-{tag}" for part in ("dashboard", "proxy")}
+    try:
+        run([tool, "network", "create", "--internal", net])
+        run([tool, "run", "-d", "--name", names["dashboard"], "--network", net, "--network-alias", "dashboard",
+             "--read-only", "--cap-drop", "ALL", "--user", "65534", "-v", f"{work}/dashboard.py:/dashboard.py:ro",
+             PYTHON, "python3", "-I", "/dashboard.py"])
+        tmpfs = [x for p in ("/tmp", "/var/cache/nginx") for x in ("--tmpfs", f"{p}:uid={user},gid={gid}")]
+        run([tool, "run", "-d", "--name", names["proxy"], "--network", net, "--network-alias", "proxy",
+             "--read-only", *tmpfs, "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+             "--user", f"{user}:{gid}", "-v", f"{work}/default.conf:/etc/nginx/conf.d/default.conf:ro",
+             container["image"]])
+        answer = run([tool, "run", "--rm", "--network", net, "--read-only", "--cap-drop", "ALL", "--user", "65534",
+                      "-v", f"{work}/client.py:/client.py:ro", PYTHON, "python3", "-I", "/client.py"])
+        logs = subprocess.run([tool, "logs", names["proxy"]], capture_output=True, text=True, check=False)
+        yield {"answer": json.loads(answer.strip().splitlines()[-1]), "logs": logs.stdout + logs.stderr}
+    finally:
+        for name in names.values():
+            subprocess.run([tool, "container", "remove", "-f", name], capture_output=True, check=False)
+        subprocess.run([tool, "network", "remove", net], capture_output=True, check=False)
+
+
+def test_the_logout_lab_sends_a_post_to_the_jwt_logout_with_its_headers(logout_lab):
+    answer, logs = logout_lab["answer"], logout_lab["logs"][-3000:]
+    post = answer["post"]
+    assert post["status"] == 200, (answer, logs)
+    seen = json.loads(post["body"])
+    assert (seen["method"], seen["path"]) == ("POST", "/api/v1/auth/logout?lab=1")
+    assert seen["headers"]["authorization"] == "Bearer lab-token"
+    assert seen["headers"]["host"] == "wazuh.example.invalid"
+    assert seen["headers"]["osd-xsrf"] == "true"
+    assert post["cookies"] == ["security_authentication=; Path=/; Max-Age=0"] + [
+        f"{name}=; Path=/; Max-Age=0; HttpOnly; Secure" for name in ("wz-token", "wz-user", "wz-api")]
+
+
+def test_the_logout_lab_refuses_another_method_and_other_paths(logout_lab):
+    answer, logs = logout_lab["answer"], logout_lab["logs"][-3000:]
+    assert (answer["get"]["status"], answer["get"]["allow"], answer["get"]["cookies"]) == (405, "POST", []), (
+        answer, logs)
+    assert (answer["other"]["status"], answer["other"]["cookies"]) == (404, []), answer
+    assert answer["health"] == 200
 
 
 def test_dashboard_reader_has_only_the_declared_index_reads():
