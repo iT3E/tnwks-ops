@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.367.0 - 2026-11-29
+
+### Changed
+
+* cilium: homelab-wsl upgrades Cilium from 1.19.4 to 1.19.11, the latest patch of 1.19, after homelab-wsl-02 and before the upgrade to 1.20.5; the chart pins each image by digest, and Envoy goes from 1.36.6 to 1.38.9.
+
 ## v2.366.0 - 2026-11-29
 
 ### Changed
