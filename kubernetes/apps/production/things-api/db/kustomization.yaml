@@ -9,5 +9,3 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ./secret-things-api-role.sops.yaml
-  # The restore check before the database rename (removed by the next change).
-  - ./restore-check.yaml
