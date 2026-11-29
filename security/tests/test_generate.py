@@ -233,6 +233,7 @@ def test_the_wazuh_map_carries_each_tag_and_lists_the_checks_with_none(registry)
     result = generate.wazuh_map(registry)
     catalog = registry["catalog"]["wazuh"]
     assert result["release"] == catalog["release"]
+    assert result["tags_release"] == catalog.get("tags_release", catalog["release"])
     for system_type, checks in catalog["checks"].items():
         tagged, untagged = result["checks"][system_type], result["untagged"][system_type]
         assert sorted([*tagged, *untagged]) == sorted(checks)

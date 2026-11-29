@@ -1,5 +1,6 @@
 {
-  "release": "v4.14.10",
+  "release": "v5.0.0-rc2",
+  "tags_release": "v4.14.10",
   "checks": {
     "windows-host": {
       "inventory-hardware": [

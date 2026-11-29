@@ -431,10 +431,13 @@ def scan_lists(registry):
 
 
 def wazuh_map(registry):
-    """The safeguards of each host check: the CIS tags of the pinned release, carried to
-    the same check IDs, with the lines of the registry. And the checks with no tag."""
+    """The safeguards of each host check: the CIS tags of the catalogue, carried to the
+    same check IDs of the pinned release, with the lines of the registry. And the checks
+    with no tag. The tags can come from an older release (`tags_release`): the policies
+    of Wazuh 5.0 have the same check IDs and no `cis_csc_v8` tag."""
     catalog = registry["catalog"]["wazuh"]
-    result = {"release": catalog["release"], "checks": {}, "untagged": {}}
+    tags_release = catalog.get("tags_release", catalog["release"])
+    result = {"release": catalog["release"], "tags_release": tags_release, "checks": {}, "untagged": {}}
     for system_type, checks in catalog["checks"].items():
         tags = {check: set(catalog["tags"].get(check, [])) for check in checks}
         for safeguard, checked, source, check in named(registry):
