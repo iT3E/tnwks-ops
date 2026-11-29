@@ -61,7 +61,7 @@ spec:
               value: "raines"
             # --- Public base URL (Stripe success/cancel + email links) ---
             - name: PUBLIC_BASE_URL
-              value: "https://sites.${SECRET_DOMAIN}/raines-things"
+              value: "https://sites.${SECRET_DOMAIN}/things"
             # --- Stripe (our own SOPS secret; test-mode keys for now) ---
             - name: STRIPE_SECRET_KEY
               valueFrom:
@@ -83,7 +83,7 @@ spec:
             - name: SMTP_PASSWORD
               value: "${SMTP_PASSWORD}"
             - name: SMTP_FROM
-              value: "Raine's Things <raines-things@${SECRET_DOMAIN}>"
+              value: "Things <things@${SECRET_DOMAIN}>"
           livenessProbe:
             httpGet:
               path: /healthz
