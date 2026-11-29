@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Windows hosts: the owner''s account may change and delete all of the host folder of the backups (tnwks_win_dir_acl, new option editor), so "Sync with Google Drive" in Google Drive for desktop can sync it both ways. The rights of the account of the distro are as before.'
-time: 2026-11-29T12:00:00.000000000-08:00

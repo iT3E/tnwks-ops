@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.393.1 - 2026-11-29
+
+### Fixed
+
+* Windows hosts: the owner's account may change and delete all of the host folder of the backups (tnwks_win_dir_acl, new option editor), so "Sync with Google Drive" in Google Drive for desktop can sync it both ways. The rights of the account of the distro are as before.
+
 ## v2.393.0 - 2026-11-29
 
 ### Added
