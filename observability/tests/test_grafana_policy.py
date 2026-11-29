@@ -112,7 +112,8 @@ def test_the_ingress_of_the_other_site_reaches_grafana_through_its_global_servic
     the Ingresses go to it, not to its EndpointSlices."""
     assert values()["service"]["annotations"]["service.cilium.io/global"] == "true"
     assert values()["ingress"]["annotations"]["nginx.ingress.kubernetes.io/service-upstream"] == "true"
-    embed = yaml.safe_load((APP / "ingress-embed.yaml").read_text())
+    (embed,) = [d for d in yaml.safe_load_all((APP / "ingress-embed.yaml").read_text())
+                if d and d["metadata"]["name"] == "grafana-embed"]
     assert embed["spec"]["ingressClassName"] == "nginx-internal"
     assert embed["metadata"]["annotations"]["nginx.ingress.kubernetes.io/service-upstream"] == "true"
 

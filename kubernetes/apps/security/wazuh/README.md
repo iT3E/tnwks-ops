@@ -189,7 +189,10 @@ applied. The manager and the dashboard have no route out of the cluster, so
 neither reaches an update service.
 
 The dashboard's ClusterIP Service receives HTTPS from the internal ingress
-controller under `wazuh-dashboard-ingress`. The indexer reaches the
+controller and from the logout proxy (`app/logout-proxy`) under
+`wazuh-dashboard-ingress`. The logout proxy has its own rule: in from the
+internal ingress controller, out to the dashboard on 443 and to DNS for its
+one name. The indexer reaches the
 Cognito discovery and signing-key endpoints over HTTPS under
 `wazuh-indexer-cognito`. See "Dashboard sign-in" for the access rule.
 
@@ -439,9 +442,13 @@ and Cilium permits web ingress only from the local internal ingress controller.
 The local readiness check verifies the certificate and checks `/api/status`
 in JWT mode.
 
-The dashboard ingress routes the logout button's request to the JWT logout
-handler and expires the manager session cookies. The browser then signs out
-through Cognito and the shared OAuth2 proxy.
+The logout button's request (`POST /auth/logout`) has an Ingress of its
+own, `wazuh-dashboard-logout`, with the same sign-in check. It goes to a
+small nginx pod, `app/logout-proxy`, which sends it to the JWT logout
+handler and expires the manager session cookies. Any other method gets a
+405. The browser then signs out through Cognito and the shared OAuth2 proxy.
+No Ingress of the dashboard has a snippet: the internal controller takes
+none.
 
 The startup hook of the indexer runs two steps: `app/config/indexer-notifications.sh`
 reconciles the notifications channel, then `app/config/dashboard/indexer-auth.sh`

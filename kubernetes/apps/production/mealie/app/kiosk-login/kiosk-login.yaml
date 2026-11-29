@@ -1,0 +1,128 @@
+---
+# mealie-embed's /kiosk-login (./default.conf). One replica on each site
+# that runs the Mealie app: it holds no state and no credential, and reaches
+# nothing.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mealie-kiosk-login
+  labels:
+    app.kubernetes.io/name: mealie-kiosk-login
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mealie-kiosk-login
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mealie-kiosk-login
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: nginx
+          image: docker.io/nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+            - name: health
+              containerPort: 8081
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            periodSeconds: 30
+            timeoutSeconds: 2
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: conf
+              mountPath: /etc/nginx/conf.d
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            - name: cache
+              mountPath: /var/cache/nginx
+      volumes:
+        - name: conf
+          configMap:
+            name: mealie-kiosk-login
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: cache
+          emptyDir:
+            sizeLimit: 16Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mealie-kiosk-login
+  labels:
+    app.kubernetes.io/name: mealie-kiosk-login
+spec:
+  selector:
+    app.kubernetes.io/name: mealie-kiosk-login
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
+---
+# In: the internal ingress of this site on 8080. A Kubernetes NetworkPolicy,
+# not a Cilium one: the apply of this app (outside the class of the Flux
+# lockdown) may write only the kinds of its role, and Cilium enforces this
+# kind too. A selector with no cluster selects this cluster only
+# (policy-default-local-cluster). The kubelet probes on 8081 come from the
+# local host, which Cilium allows (allow-localhost). Egress is not in this
+# rule: the pod opens no connection.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mealie-kiosk-login
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mealie-kiosk-login
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: networking
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: ingress-nginx
+              app.kubernetes.io/instance: ingress-nginx-internal
+              app.kubernetes.io/component: controller
+      ports:
+        - port: 8080
+          protocol: TCP
