@@ -1227,10 +1227,15 @@ it off.
   with no restart starts only `wsl_move_present_start_tasks`: the
   long-running tasks, with no time limit. The compaction and each periodic
   task wait for their own triggers.
-- **The version of WSL.** `wsl_move_rehearsed_wsl_version`, in the
-  encrypted variables of the host, is the version of WSL that the rehearsal
-  of the move ran on. At each apply, before any write, the play reads the
-  installed version and stops on another one.
+- **The version of WSL.** At each apply, before any write, the play reads
+  the installed version and stops unless it is the WSL version of the patch
+  rule of the host (`inventory/patch-rules/<windows_patch_host_key>.yml`,
+  `wsl.version`) or the one before it (`wsl.previous`), compared in three
+  parts. The patch window installs the version of the rule, so the guard and
+  the approval can not differ. While the move is not done, the installed
+  version must also be `wsl_move_rehearsed_wsl_version`, in the encrypted
+  variables of the host: the version of WSL that the rehearsal of the move
+  ran on. A missing rule file stops the play.
 - **Paths.** The role folder is `C:\ProgramData\tnwks-wsl-move`, with
   `disk`, `state` and `log` under it. On site 1 the disk file is on `E:`, so
   its host variables put the role folder at `E:\tnwks-wsl-move`. Each path is in the long, normalized

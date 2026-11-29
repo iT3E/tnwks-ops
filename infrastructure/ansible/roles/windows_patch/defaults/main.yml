@@ -39,8 +39,11 @@ windows_patch_tasks:
   status: tnwks-patch-status
   restore: tnwks-patch-restore
 
-# The neutral key of the host (host_vars): site1 or site2. The request of a
-# window names it, and the executor refuses a request for another host.
+# The neutral key of the host, site1 or site2: windows_patch_host_key, in the
+# group vars of its site (group_vars/site_wsl.yml, group_vars/site_wsl02.yml),
+# the key of its rule file and of the workflow. The request of a window names
+# it, and the executor refuses a request for another host. With no key, the
+# role stops before any change.
 windows_patch_host_key: ""
 
 # Site 1: the window stops at its precheck while a user session is on the

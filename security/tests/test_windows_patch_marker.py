@@ -10,6 +10,7 @@ a play that started before the window, or a run of one role, holds as well.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import yaml
@@ -196,3 +197,61 @@ def test_the_hold_comes_before_any_read_or_change_of_the_task():
     hold = code.index("if (Test-TnwksHeld $module.Params.hold_marker) {")
     for word in ("Get-ScheduledTask", "Register-ScheduledTask", "Unregister-ScheduledTask", "Start-ScheduledTask"):
         assert hold < code.index(word), word
+
+
+# --- The WSL guard of windows_wsl_move (the last part of task 2.5) --------------------------
+
+RULES = ANSIBLE / "inventory/patch-rules"
+# The form of a rule file (Appendix B; the plan script of the workflow owns it).
+SAMPLE_RULE = """
+version: 1
+host_key: site2
+classes: [Security Updates, Critical Updates, Update Rollups, Updates]
+excluded_classes: [Drivers, Upgrades, Feature Packs, Definition Updates]
+skip_optional: true
+min_age_days: 2
+soak: null
+max_updates: 10
+extra: []
+wsl:
+  version: 3.0.5
+  msi_sha256: 2313efc5873e3f8552f42e77f950fabd913c0289078fa89d2100f3421a525eaa
+  previous: 3.0.3
+  previous_msi_sha256: ae977286974255bd26bf925f00f40f5692c6b2084155cbc0563c09aea091f211
+"""
+
+
+def guard_holds(rule: dict, key: str) -> bool:
+    """The assert of windows_wsl_move on the rule file, as Python."""
+    three = re.compile(r"^\d+\.\d+\.\d+$")
+    return (rule.get("version") == 1 and rule.get("host_key") == key
+            and bool(three.match(str(rule["wsl"]["version"]))) and bool(three.match(str(rule["wsl"]["previous"]))))
+
+
+def test_the_guard_reads_the_version_and_the_previous_version_of_the_rule_file():
+    tasks = yaml.safe_load((ROLES / "windows_wsl_move/tasks/main.yml").read_text())
+    check = next(t for t in tasks if t.get("name") == "The patch rule names this host, its WSL version and the one before it")
+    assert check["ansible.builtin.assert"]["that"] == [
+        "wsl_move_patch_rule.version == 1",
+        "wsl_move_patch_rule.host_key == windows_patch_host_key",
+        "wsl_move_patch_rule.wsl.version | string is match('^\\d+\\.\\d+\\.\\d+$')",
+        "wsl_move_patch_rule.wsl.previous | string is match('^\\d+\\.\\d+\\.\\d+$')",
+    ]
+    rule = yaml.safe_load(SAMPLE_RULE)
+    assert guard_holds(rule, "site2") and not guard_holds(rule, "site1")
+    assert not guard_holds({**rule, "wsl": {**rule["wsl"], "previous": "3.0"}}, "site2")
+    assert not guard_holds({**rule, "version": 2}, "site2")
+
+
+def test_each_rule_file_in_the_inventory_passes_the_guard_of_its_host():
+    # The rule files come with the plan script of the workflow; once they are there, each one holds.
+    for path in sorted(RULES.glob("*.yml")) if RULES.is_dir() else []:
+        assert guard_holds(yaml.safe_load(path.read_text()), path.stem), path.name
+
+
+def test_the_key_of_the_host_is_set_in_one_place_only():
+    # The group vars of its site (with the workflow), never the host vars.
+    for path in sorted((ANSIBLE / "inventory/host_vars").glob("*/*.yml")):
+        if "sops" in path.name:
+            continue
+        assert "windows_patch_host_key" not in (yaml.safe_load(path.read_text()) or {}), path

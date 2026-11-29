@@ -86,11 +86,6 @@ wsl_move: true
 # session of the present account is on the host, and its way back does not
 # restart the host while one is on.
 wsl_move_session_check: true
-# The patch window (role windows_patch): the neutral key that the rule file
-# and the request of this host name. The window stops at its precheck while a
-# user session is on the host (wsl_move_session_check), unless the request
-# says end.
-windows_patch_host_key: site1
 # The done switch of the move (section 9, step 6), only after a window that
 # ended done and the check play of step 6 that passed
 # (playbooks/windows-move-window.yml, -e wsl_move_window=check), with the

@@ -169,7 +169,9 @@ role that changes a task of the drain list holds that change too (option
 bridge and the UDP relays), so no apply enables a drained task while a window
 is open. WSL stops through the stop task of the account that owns the distro
 and starts again through the keepalive task: nothing starts it from the
-elevated session. The series of the textfile `tnwks_windows_patch.prom` are
+elevated session. Each apply of `windows_wsl_move` stops before any write
+unless the installed WSL is `wsl.version` or `wsl.previous` of the rule file
+of the host. The series of the textfile `tnwks_windows_patch.prom` are
 in Appendix E of the Design Doc; it holds counts and states only.
 
 The workflow calls the role through `tasks_from`: `plan.yml` (the offered

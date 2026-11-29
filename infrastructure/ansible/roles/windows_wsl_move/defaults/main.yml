@@ -24,6 +24,12 @@
 #                             another one
 # The play stops before any change when one is not set.
 
+# The patch rule of the host (Design Doc 0008, Appendix B): its WSL version
+# and the one before it are the versions that each apply accepts once the
+# move is done. The rule file is the one of the patch workflow, so the guard
+# and the approval can not differ.
+wsl_move_patch_rule_file: "{{ inventory_dir }}/patch-rules/{{ windows_patch_host_key | default('') }}.yml"
+
 wsl_move_dir: 'C:\ProgramData\tnwks-wsl-move'
 # The folder of the disk file of the new account. The move is a rename in one
 # volume and never a copy: the play stops when this is not on the volume of
