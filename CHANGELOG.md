@@ -3,6 +3,30 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.361.0 - 2026-11-29
+
+### Added
+
+* Security platform: the canary of the host check, one test finding of high severity for the alert path on each Windows host, on for one test.
+
+## v2.360.0 - 2026-11-29
+
+### Added
+
+* Security platform: the canary, one test finding of high severity for the alert path of Prowler, the API checks and Trivy Operator, on for one test.
+
+## v2.359.0 - 2026-11-29
+
+### Added
+
+* things-api: the storefront API also answers on its new path, /things/api, through two new Ingresses, things-api and things-api-admin (the admin one behind the same sign-in). The Ingresses of the old path stay, as they are, until the redirect step.
+
+## v2.358.0 - 2026-11-29
+
+### Changed
+
+* The planned stop of the audit sink of homelab-wsl-02 ends: the sink gets its address again (kubernetes/apps/monitoring/vector/README.md, "A planned stop of a security sink")
+
 ## v2.357.0 - 2026-11-29
 
 ### Changed
