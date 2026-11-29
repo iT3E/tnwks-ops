@@ -106,23 +106,29 @@
           if (-not (Test-Path -LiteralPath $Request)) { return $out }
           $out.staged = $true
           try { $r = Get-Content -LiteralPath $Request -Raw | ConvertFrom-Json } catch { $out.reason = 'the request is not JSON'; return $out }
-          function Get-Local($v) { if ($v -is [datetime]) { $v.ToString("yyyy-MM-dd'T'HH:mm:ss") } else { "$v" } }
-          $form = "yyyy-MM-dd'T'HH:mm:ss"
+          # The local times of the request carry the UTC offset of the host
+          # (2026-12-10T03:00:00-08:00). The trigger takes the clock time of
+          # the host, with no offset.
           $culture = [Globalization.CultureInfo]::InvariantCulture
+          function Get-Local($v) {
+              if ($v -is [datetime]) { return ([DateTimeOffset]$v).ToString("yyyy-MM-dd'T'HH:mm:sszzz", $culture) }
+              "$v"
+          }
+          $form = "yyyy-MM-dd'T'HH:mm:ss"
           if ($r.version -ne 1) { $out.reason = 'another version'; return $out }
           if ("$($r.host_key)" -cne $HostKey) { $out.reason = 'another host'; return $out }
           if ("$($r.window_id)" -cnotmatch '^\d{4}-\d{2}-\d{2}-\d{1,20}$') { $out.reason = 'no window id'; return $out }
           if (Test-Path -LiteralPath (Join-Path $WindowsDir "$($r.window_id)")) { $out.reason = 'the window id is used'; return $out }
           try {
-              $nb = [datetime]::ParseExact((Get-Local $r.not_before_local), $form, $culture)
-              $dl = [datetime]::ParseExact((Get-Local $r.start_deadline_local), $form, $culture)
+              $nb = [DateTimeOffset]::ParseExact((Get-Local $r.not_before_local), "yyyy-MM-dd'T'HH:mm:sszzz", $culture, 'None')
+              $dl = [DateTimeOffset]::ParseExact((Get-Local $r.start_deadline_local), "yyyy-MM-dd'T'HH:mm:sszzz", $culture, 'None')
           } catch { $out.reason = 'a time is not in the form'; return $out }
           if ($dl -le $nb -or ($dl - $nb).TotalMinutes -gt 60) { $out.reason = 'the deadline is not within an hour'; return $out }
-          if ([datetime]::Now -gt $dl) { $out.reason = 'expired'; return $out }
+          if ([DateTimeOffset]::UtcNow -gt $dl) { $out.reason = 'expired'; return $out }
           $out.valid = $true
           $out.reason = 'valid'
-          $out.not_before_local = $nb.ToString($form)
-          $out.start_deadline_local = $dl.ToString($form)
+          $out.not_before_local = $nb.ToLocalTime().ToString($form, $culture)
+          $out.start_deadline_local = $dl.ToLocalTime().ToString($form, $culture)
           $out
       check_mode: false
       register: windows_patch_request_read

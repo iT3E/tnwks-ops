@@ -41,7 +41,7 @@ $ErrorActionPreference = 'Stop'
 
 $TnwksRequestVersion = 1
 $TnwksConfigVersion = 1
-$TnwksStates = @('prechecking', 'downloading', 'installing', 'draining', 'restarting', 'resuming', 'verifying',
+$TnwksStates = @('armed', 'prechecking', 'downloading', 'installing', 'draining', 'restarting', 'resuming', 'verifying',
     'restoring', 'done', 'failed', 'aborted', 'dry-run', 'expired')
 $TnwksTerminal = @('done', 'failed', 'aborted', 'dry-run', 'expired')
 # The installs of the Defender client: definitions, the platform, and the
@@ -61,7 +61,9 @@ function ConvertTo-TnwksText($Value, [string]$Format) {
     if ($Value -is [datetime]) {
         if ($Format -eq 'utc') { return $Value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'") }
         if ($Format -eq 'date') { return $Value.ToString('yyyy-MM-dd') }
-        return $Value.ToString("yyyy-MM-dd'T'HH:mm:ss")
+        # PowerShell 7 makes a local DateTime of a time with an offset: the
+        # same moment, in the offset of the host.
+        return ([DateTimeOffset]$Value).ToString("yyyy-MM-dd'T'HH:mm:sszzz", [Globalization.CultureInfo]::InvariantCulture)
     }
     if ($null -eq $Value) { return $null }
     "$Value"
@@ -73,9 +75,11 @@ function Format-TnwksUtc([datetime]$Moment) { $Moment.ToUniversalTime().ToString
 function ConvertTo-TnwksUnix([datetime]$Moment) {
     [int64][math]::Floor(($Moment.ToUniversalTime() - [datetime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalSeconds)
 }
+# A local time of the request: the clock time and the UTC offset of the host
+# on that date (2026-12-10T03:00:00-08:00).
 function ConvertFrom-TnwksLocal([string]$Text) {
-    [datetime]::ParseExact($Text, "yyyy-MM-dd'T'HH:mm:ss", [Globalization.CultureInfo]::InvariantCulture,
-        [Globalization.DateTimeStyles]::AssumeLocal)
+    [DateTimeOffset]::ParseExact($Text, "yyyy-MM-dd'T'HH:mm:sszzz", [Globalization.CultureInfo]::InvariantCulture,
+        [Globalization.DateTimeStyles]::None)
 }
 function ConvertFrom-TnwksUtc([string]$Text) {
     [datetime]::ParseExact($Text, "yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture,
@@ -126,46 +130,23 @@ function Exit-TnwksLock { if ($script:Lock) { $script:Lock.Dispose(); $script:Lo
 
 # --- The request ----------------------------------------------------------------------
 
-function Get-TnwksDigestText([string]$Text) {
-    # JSON text as Python's json.dumps(ensure_ascii=True) writes it: \u for a
-    # control character, and for 0x7f and each character above it.
-    $out = New-Object Text.StringBuilder
-    [void]$out.Append('"')
-    # By the code of each character: a switch on text compares with the
-    # culture, where the control characters may all compare equal.
-    $short = @{ 0x22 = '\"'; 0x5c = '\\'; 0x0a = '\n'; 0x0d = '\r'; 0x09 = '\t'; 0x08 = '\b'; 0x0c = '\f' }
-    foreach ($ch in $Text.ToCharArray()) {
-        $code = [int]$ch
-        if ($short.ContainsKey($code)) { [void]$out.Append($short[$code]) }
-        elseif ($code -lt 0x20 -or $code -gt 0x7e) { [void]$out.Append(('\u{0:x4}' -f $code)) }
-        else { [void]$out.Append($ch) }
-    }
-    [void]$out.Append('"')
-    $out.ToString()
-}
-
-# The SHA-256 of the canonical list: {"updates": [...], "wsl": ...}, the keys
-# sorted, no space, the updates sorted by update_id (the contract with the
-# plan script of the workflow).
+# The digest of the plan (the contract of the plan script of the workflow):
+# the SHA-256 of ASCII lines, each ended by one LF, no BOM:
+#   tnwks-windows-patch-plan 1
+#   update <update_id> <revision> <kb>     each update, in the order of the request
+#   wsl <version> <msi_sha256>             or: wsl none
+# The order is the order of the request: no sort, so no compare of text.
 function Get-TnwksPlanDigest($Updates, $Wsl) {
-    # Ordinal, as Python sorts text: a culture order may skip the dashes. The
-    # ids are unique (the rules of the request come first).
-    $sorted = New-Object 'System.Collections.Generic.List[object]'
-    foreach ($u in @($Updates | Where-Object { $null -ne $_ })) { $sorted.Add($u) }
-    $sorted.Sort([Comparison[object]] { param($a, $b) [string]::CompareOrdinal("$($a.update_id)", "$($b.update_id)") })
-    $items = foreach ($u in $sorted) {
-        '{{"class":{0},"kb":{1},"release_date":{2},"revision":{3},"update_id":{4}}}' -f `
-            (Get-TnwksDigestText "$($u.class)"), (Get-TnwksDigestText "$($u.kb)"),
-            (Get-TnwksDigestText (ConvertTo-TnwksText $u.release_date 'date')), ([int64]$u.revision),
-            (Get-TnwksDigestText "$($u.update_id)")
+    $culture = [Globalization.CultureInfo]::InvariantCulture
+    $text = New-Object Text.StringBuilder
+    [void]$text.Append("tnwks-windows-patch-plan 1`n")
+    foreach ($u in @($Updates | Where-Object { $null -ne $_ })) {
+        [void]$text.Append(('update {0} {1} {2}' -f "$($u.update_id)", ([int64]$u.revision).ToString($culture), "$($u.kb)") + "`n")
     }
-    $wslText = if ($null -eq $Wsl) { 'null' } else {
-        '{{"sha256":{0},"url":{1},"version":{2}}}' -f (Get-TnwksDigestText "$($Wsl.sha256)"),
-            (Get-TnwksDigestText "$($Wsl.url)"), (Get-TnwksDigestText "$($Wsl.version)")
-    }
-    $text = '{"updates":[' + (@($items) -join ',') + '],"wsl":' + $wslText + '}'
+    if ($null -eq $Wsl) { [void]$text.Append("wsl none`n") }
+    else { [void]$text.Append(('wsl {0} {1}' -f "$($Wsl.version)", "$($Wsl.msi_sha256)") + "`n") }
     $sha = [Security.Cryptography.SHA256]::Create()
-    try { $hash = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($text)) } finally { $sha.Dispose() }
+    try { $hash = $sha.ComputeHash([Text.Encoding]::ASCII.GetBytes($text.ToString())) } finally { $sha.Dispose() }
     -join ($hash | ForEach-Object { $_.ToString('x2') })
 }
 
@@ -179,6 +160,7 @@ function Test-TnwksUsedId([string]$Id) { Test-Path -LiteralPath (Get-TnwksWindow
 # request is valid, else the first rule that it breaks. -Expired gives
 # 'expired' when the only fault is the start deadline.
 function Get-TnwksRequestFault($Req, [datetime]$NowLocal, [datetime]$NowUtc) {
+    # NowLocal is kept for the callers; each compare of time is in UTC.
     if ($null -eq $Req) { return 'no request' }
     if (-not (Test-TnwksWhole $Req.version) -or $Req.version -ne $TnwksRequestVersion) { return "the request has version $($Req.version), not $TnwksRequestVersion" }
     if ("$($Req.host_key)" -cne "$($cfg.host_key)") { return 'the request is for another host' }
@@ -194,12 +176,17 @@ function Get-TnwksRequestFault($Req, [datetime]$NowLocal, [datetime]$NowUtc) {
         $dl = ConvertFrom-TnwksLocal $deadline
         $he = ConvertFrom-TnwksUtc $hardEnd
     } catch { return 'a time of the request is not in the form of the contract' }
-    if ($id.Substring(0, 10) -ne $nb.ToString('yyyy-MM-dd')) { return 'the window id does not start with the local date of the start' }
+    foreach ($t in @($nb, $dl)) {
+        if ([TimeZoneInfo]::Local.GetUtcOffset($t.UtcDateTime) -ne $t.Offset) { return 'a local time of the request has another offset than the host' }
+    }
+    if ($id.Substring(0, 10) -ne $nb.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)) { return 'the window id does not start with the local date of the start' }
     if ($dl -le $nb -or ($dl - $nb).TotalMinutes -gt 60) { return 'the start deadline is not within one hour after the start' }
-    $span = ($he - $nb.ToUniversalTime()).TotalMinutes
+    $span = ($he - $nb.UtcDateTime).TotalMinutes
     if ($span -le 0 -or $span -gt 360) { return 'the hard end of the marker is not within 6 hours after the start' }
     if (-not (Test-TnwksWhole $Req.max_boots) -or $Req.max_boots -lt 1 -or $Req.max_boots -gt [int]$cfg.max_boots) { return "max_boots is not 1 to $($cfg.max_boots)" }
-    if ("$($Req.session)" -notin @('stop', 'end')) { return 'session is not stop or end' }
+    # stop or end on a host with the session check (site 1), null elsewhere.
+    if ($cfg.session_check) { if ("$($Req.session)" -cnotin @('stop', 'end')) { return 'session is not stop or end' } }
+    elseif ($null -ne $Req.session) { return 'session is set for a host with no session check' }
     if ($Req.dry_run -isnot [bool]) { return 'dry_run is not true or false' }
     $updates = @($Req.updates)
     if ($null -eq $Req.updates) { $updates = @() }
@@ -211,19 +198,19 @@ function Get-TnwksRequestFault($Req, [datetime]$NowLocal, [datetime]$NowUtc) {
         $ids["$($u.update_id)"] = $true
         if (-not (Test-TnwksWhole $u.revision) -or $u.revision -lt 1) { return 'a revision is not a whole number above 0' }
         if ("$($u.kb)" -cnotmatch '^KB\d{6,8}$') { return 'a KB is not KB and its number' }
-        if (-not "$($u.class)".Trim()) { return 'an update has no class' }
+        if (-not "$($u.classification)".Trim()) { return 'an update has no classification' }
         if ((ConvertTo-TnwksText $u.release_date 'date') -notmatch '^\d{4}-\d{2}-\d{2}$') { return 'a release date is not YYYY-MM-DD' }
     }
     $wsl = $Req.wsl
     if ($null -ne $wsl) {
         if ("$($wsl.version)" -notmatch '^\d+(\.\d+){1,3}$') { return 'the WSL version is not a version' }
         if (-not "$($wsl.url)".StartsWith("$($cfg.wsl_url_prefix)", [StringComparison]::Ordinal) -or "$($wsl.url)" -notmatch '\.msi$') { return 'the WSL MSI is not from the release page of WSL' }
-        if ("$($wsl.sha256)" -cnotmatch '^[0-9a-f]{64}$') { return 'the WSL SHA-256 is not 64 lowercase hex' }
+        if ("$($wsl.msi_sha256)" -cnotmatch '^[0-9a-f]{64}$') { return 'the WSL SHA-256 is not 64 lowercase hex' }
     }
     if ($updates.Count -eq 0 -and $null -eq $wsl) { return 'the request lists nothing to install' }
     if ("$($Req.plan_digest)" -cne (Get-TnwksPlanDigest $updates $wsl)) { return 'the digest is not the digest of the list' }
-    if ($NowLocal -lt $nb.AddMinutes(-5)) { return 'the window starts before the start time of the request' }
-    if ($NowLocal -gt $dl) { return 'expired' }
+    if ($NowUtc -lt $nb.UtcDateTime.AddMinutes(-5)) { return 'the window starts before the start time of the request' }
+    if ($NowUtc -gt $dl.UtcDateTime) { return 'expired' }
     if ($NowUtc -ge $he) { return 'expired' }
     ''
 }
@@ -521,7 +508,7 @@ function Format-TnwksTextfile([bool]$Open, [string]$State, $Last, [int64]$Unappr
     Add-Family 'tnwks_windows_patch_last_end_timestamp_seconds' 'The end of the last patch window, Unix seconds; 0 before the first.' @("tnwks_windows_patch_last_end_timestamp_seconds $(& $n $Last.ended_unix)")
     Add-Family 'tnwks_windows_patch_last_done_timestamp_seconds' 'The end of the last patch window that ended done, Unix seconds; 0 before the first.' @("tnwks_windows_patch_last_done_timestamp_seconds $(& $n $Last.done_unix)")
     foreach ($count in @('approved', 'installed', 'failed', 'skipped')) {
-        Add-Family "tnwks_windows_patch_updates_$count" "The updates $count in the last patch window." @("tnwks_windows_patch_updates_$count $(& $n $Last.$count)")
+        Add-Family "tnwks_windows_patch_updates_$count" "The updates $count in the last patch window." @("tnwks_windows_patch_updates_$count $(& $n $Last."updates_$count")")
     }
     Add-Family 'tnwks_windows_patch_boots' 'The boots of the last patch window.' @("tnwks_windows_patch_boots $(& $n $Last.boots)")
     Add-Family 'tnwks_windows_patch_outage_seconds' 'From the drain to the end of the restore of the last patch window.' @("tnwks_windows_patch_outage_seconds $(& $n $Last.outage_seconds)")
@@ -529,9 +516,16 @@ function Format-TnwksTextfile([bool]$Open, [string]$State, $Last, [int64]$Unappr
     ($lines -join "`n") + "`n"
 }
 
+# A request waits: its window id is valid and unused, and no window is open.
+function Test-TnwksArmed {
+    if (Test-Path -LiteralPath $cfg.marker_file) { return $false }
+    $req = Read-TnwksRequestFile
+    $null -ne $req -and (Test-TnwksWindowId "$($req.window_id)") -and -not (Test-TnwksUsedId "$($req.window_id)")
+}
+
 function Write-TnwksTextfile {
     $last = Read-TnwksLastResult
-    $state = if ($script:St) { $script:St.state } elseif ($last) { "$($last.state)" } else { '' }
+    $state = if ($script:St) { $script:St.state } elseif (Test-TnwksArmed) { 'armed' } elseif ($last) { "$($last.state)" } else { '' }
     $text = Format-TnwksTextfile (Test-Path -LiteralPath $cfg.marker_file) $state $last (Read-TnwksUnapproved)
     $final = Join-Path $cfg.textfile_dir $cfg.textfile_name
     $partial = "$final.partial"
@@ -540,25 +534,35 @@ function Write-TnwksTextfile {
     else { [IO.File]::Move($partial, $final) }
 }
 
-# The end of a window: its result, in its folder and as the last result.
+# The end of a window: its result, in its folder and as the last result
+# (state\last-result.json). A window that ended done also writes
+# state\last-done.json: the installed list that the soak of the other host
+# reads (the plan script of the workflow).
 function Complete-TnwksWindow([string]$State, [string]$Why) {
     $now = Get-TnwksUtcNow
     $st = $script:St
-    $approved = @($script:Req.updates).Count
+    $approved = @($script:Req.updates | Where-Object { $null -ne $_ }).Count
     $outage = 0
     if ($st.drain_started_utc) { $outage = [int64]($now - (ConvertFrom-TnwksUtc (ConvertTo-TnwksText $st.drain_started_utc 'utc'))).TotalSeconds }
     $last = Read-TnwksLastResult
     $result = [ordered]@{
         version = 1; window_id = $st.window_id; state = $State; reason = $Why
-        approved = $approved; installed = [int]$st.installed; failed = [int]$st.failed
-        skipped = [math]::Max(0, $approved - [int]$st.installed - [int]$st.failed)
+        dry_run = [bool]$script:Req.dry_run; approver = "$($script:Req.approver)"; run_id = "$($script:Req.run_id)"
+        updates_approved = $approved; updates_installed = [int]$st.installed; updates_failed = [int]$st.failed
+        updates_skipped = [math]::Max(0, $approved - [int]$st.installed - [int]$st.failed)
         boots = [int]$st.boots; outage_seconds = $outage
         ended_utc = (Format-TnwksUtc $now); ended_unix = (ConvertTo-TnwksUnix $now)
         done_unix = $(if ($State -eq 'done') { ConvertTo-TnwksUnix $now } elseif ($last) { [int64]$last.done_unix } else { 0 })
-        approved_update_ids = @($script:Req.updates | ForEach-Object { "$($_.update_id)" })
+        approved_update_ids = @($script:Req.updates | Where-Object { $null -ne $_ } | ForEach-Object { "$($_.update_id)" })
     }
     Write-TnwksJson (Join-Path $script:WindowDir 'result.json') $result
     Write-TnwksJson (Join-Path $cfg.state_dir 'last-result.json') $result
+    if ($State -eq 'done') {
+        Write-TnwksJson (Join-Path $cfg.state_dir 'last-done.json') ([ordered]@{
+                version = 1; window_id = $st.window_id; state = 'done'; ended_utc = (Format-TnwksUtc $now)
+                installed = @($script:Req.updates | Where-Object { $null -ne $_ } | ForEach-Object {
+                        [ordered]@{ update_id = "$($_.update_id)"; revision = [int64]$_.revision; kb = "$($_.kb)" } }) })
+    }
     Set-TnwksState $State $Why
 }
 
@@ -716,7 +720,7 @@ function Invoke-TnwksWindow {
         if ($null -ne $req.wsl) {
             $script:Msi = Join-Path $script:WindowDir 'wsl.msi'
             Save-TnwksMsi "$($req.wsl.url)" $script:Msi
-            if ((Get-TnwksSha256 $script:Msi) -cne "$($req.wsl.sha256)") {
+            if ((Get-TnwksSha256 $script:Msi) -cne "$($req.wsl.msi_sha256)") {
                 Remove-Item -LiteralPath $script:Msi -Force
                 throw 'the WSL MSI has another SHA-256 than the request'
             }
@@ -749,7 +753,7 @@ function Invoke-TnwksWindow {
         Invoke-TnwksDrain
         Assert-TnwksDrained 'before the WSL MSI'
         if ($null -ne $req.wsl) {
-            if ((Get-TnwksSha256 $script:Msi) -cne "$($req.wsl.sha256)") { throw 'the WSL MSI changed after its download' }
+            if ((Get-TnwksSha256 $script:Msi) -cne "$($req.wsl.msi_sha256)") { throw 'the WSL MSI changed after its download' }
             $code = Install-TnwksMsi $script:Msi (Join-Path $script:WindowDir 'wsl-msi.log')
             if ($code -notin 0, 3010) { throw "the WSL MSI ended with $code" }
             Write-TnwksWindowLog "the WSL MSI installed ($code)"
@@ -836,31 +840,48 @@ function Get-TnwksVerify {
 
 # --- The other modes -----------------------------------------------------------------
 
+# The offered list (the contract of the plan script of the workflow): the
+# software updates that are not installed and not hidden. A search that
+# fails, or a window that is open, writes its reason in error and no update.
 function Invoke-TnwksPlan {
-    if (Test-Path -LiteralPath $cfg.marker_file) { Write-Log 'stop: a window is open. Nothing is searched.'; return 'refused' }
-    $searcher = (Get-TnwksUpdateSession).CreateUpdateSearcher()
-    $found = $searcher.Search('IsInstalled=0')
     $updates = @()
-    for ($i = 0; $i -lt $found.Updates.Count; $i++) {
-        $u = $found.Updates.Item($i)
-        $cats = @(); $class = $null
-        for ($c = 0; $c -lt $u.Categories.Count; $c++) {
-            $cat = $u.Categories.Item($c)
-            $cats += "$($cat.Name)"
-            if ("$($cat.Type)" -eq 'UpdateClassification') { $class = "$($cat.Name)" }
-        }
-        $kb = @($u.KBArticleIDs) | Select-Object -First 1
-        $updates += [ordered]@{
-            update_id = "$($u.Identity.UpdateID)".ToLowerInvariant(); revision = [int64]$u.Identity.RevisionNumber
-            kb = $(if ($kb) { "KB$kb" } else { $null }); title = "$($u.Title)"; class = $class; categories = $cats
-            release_date = $(if ($u.LastDeploymentChangeTime) { ([datetime]$u.LastDeploymentChangeTime).ToString('yyyy-MM-dd') } else { $null })
-            browse_only = [bool]$u.BrowseOnly; is_hidden = [bool]$u.IsHidden; is_downloaded = [bool]$u.IsDownloaded
-            type = $(if ([int]$u.Type -eq 2) { 'driver' } else { 'software' })
-        }
+    $why = $null
+    if (Test-Path -LiteralPath $cfg.marker_file) { $why = 'a patch window is open' }
+    else {
+        try {
+            $searcher = (Get-TnwksUpdateSession).CreateUpdateSearcher()
+            $found = $searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'")
+            for ($i = 0; $i -lt $found.Updates.Count; $i++) {
+                $u = $found.Updates.Item($i)
+                $class = $null
+                for ($c = 0; $c -lt $u.Categories.Count; $c++) {
+                    $cat = $u.Categories.Item($c)
+                    if ("$($cat.Type)" -eq 'UpdateClassification') { $class = "$($cat.Name)" }
+                }
+                $kb = @($u.KBArticleIDs) | Select-Object -First 1
+                $date = $null
+                if ($u.LastDeploymentChangeTime) {
+                    $d = [datetime]$u.LastDeploymentChangeTime
+                    # The update agent gives the time in UTC, with no kind.
+                    if ($d.Kind -ne [DateTimeKind]::Unspecified) { $d = $d.ToUniversalTime() }
+                    $date = $d.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+                }
+                $updates += [ordered]@{
+                    update_id = "$($u.Identity.UpdateID)".ToLowerInvariant(); revision = [int64]$u.Identity.RevisionNumber
+                    kb = $(if ($kb) { "KB$kb" } else { $null }); title = "$($u.Title)"; classification = $class
+                    release_date = $date; browse_only = [bool]$u.BrowseOnly
+                }
+            }
+        } catch { $why = "the search failed: $($_.Exception.Message)"; $updates = @() }
     }
-    Write-TnwksJson $cfg.offered_file ([ordered]@{ version = 1; searched_utc = (Format-TnwksUtc (Get-TnwksUtcNow))
-            os_build = (Get-TnwksOsBuild); wsl_installed = (Get-TnwksWslVersion); reboot_pending = [bool](Test-TnwksRestartPending)
+    $wsl = Get-TnwksWslVersion
+    $pending = $false
+    try { $pending = [bool](Test-TnwksRestartPending) } catch { }
+    Write-TnwksJson $cfg.offered_file ([ordered]@{ version = 1; searched_at_utc = (Format-TnwksUtc (Get-TnwksUtcNow))
+            local_date = (Get-TnwksNow).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+            error = $why; reboot_pending = $pending; wsl_installed_version = $(if ($wsl) { $wsl } else { $null })
             updates = @($updates) })
+    if ($why) { Write-Log "offered list written with no update: $why"; return 'refused' }
     Write-Log "offered list written: $($updates.Count) update(s)"
     'done'
 }

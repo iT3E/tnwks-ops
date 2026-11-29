@@ -150,12 +150,16 @@ SHA-256 on the host, writes its `config.json` and its drain list
 | `tnwks-patch-restore` | none | the restore mode: enables the drained tasks and starts the keepalive task |
 
 The request is `state\request.json`, staged only by the arm of the workflow
-with the owner's approval. The executor refuses, with no change, a request
+with the owner's approval. Its local times carry the UTC offset of the host,
+and its digest is the digest of the plan script (the lines of the list, in
+its order). The executor refuses, with no change, a request
 for another host, with a window id that a window used, past its start
 deadline, or whose list does not match its digest. It installs only the
 updates of the request, by update ID and revision through the Windows Update
 Agent, and the WSL MSI only with the SHA-256 of the request. A dry run stops
-after the download.
+after the download. A window that ends writes `state\last-result.json`; one
+that ends done also writes `state\last-done.json`, the installed list that
+the soak of the other host reads.
 
 The window-open marker (`state\window.open`) exists from the precheck to the
 end of the restore. While it is there, `windows-host.yml` ends for that host

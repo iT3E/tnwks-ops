@@ -30,12 +30,12 @@ SCRIPT = ROLE / "files/Invoke-TnwksPatchWindow.ps1"
 COMPACT = ROOT / "infrastructure/ansible/roles/windows_wsl_maintenance/files/Compact-WslVhdxSystem.ps1"
 
 UPDATE_A = {"update_id": "0b6c1f2e-1111-4a2b-9c3d-000000000001", "revision": 200, "kb": "KB5070001",
-            "class": "Security Updates", "release_date": "2026-11-10"}
+            "classification": "Security Updates", "release_date": "2026-11-10"}
 UPDATE_B = {"update_id": "0b6c1f2e-1111-4a2b-9c3d-00000000000b", "revision": 1, "kb": "KB5070002",
-            "class": "Updates", "release_date": "2026-11-10"}
+            "classification": "Updates", "release_date": "2026-11-10"}
 # Offered on the host, in no request.
 UPDATE_C = {"update_id": "0b6c1f2e-1111-4a2b-9c3d-00000000000c", "revision": 3, "kb": "KB5070003",
-            "class": "Updates", "release_date": "2026-11-10"}
+            "classification": "Updates", "release_date": "2026-11-10"}
 DRAIN = ["tnwks-wsl-service", "tnwks-wsl-watchdog-account", "tnwks-wsl-keepalive-account",
          "tnwks-udp-relay-syslog-account"]
 START_AFTER = ["tnwks-wsl-keepalive-account", "tnwks-udp-relay-syslog-account"]
@@ -43,18 +43,25 @@ NOW = datetime(2026, 12, 8, 3, 0, 0)
 
 
 def digest(updates: list[dict], wsl: dict | None) -> str:
-    """The digest as the plan script of the workflow writes it (the contract)."""
-    canonical = {"updates": sorted(updates, key=lambda u: u["update_id"]), "wsl": wsl}
-    text = json.dumps(canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
-    return hashlib.sha256(text.encode()).hexdigest()
+    """The digest as the plan script of the workflow writes it (the contract of task 2.2):
+    ASCII lines, each ended by LF, the updates in the order of the list."""
+    lines = ["tnwks-windows-patch-plan 1"]
+    lines += [f"update {u['update_id']} {u['revision']} {u['kb']}" for u in updates]
+    lines.append("wsl none" if wsl is None else f"wsl {wsl['version']} {wsl['msi_sha256']}")
+    return hashlib.sha256(("\n".join(lines) + "\n").encode("ascii")).hexdigest()
+
+
+def local(moment: datetime) -> str:
+    """A local time of the request, with the UTC offset of the host (the tests run with TZ=UTC)."""
+    return f"{moment:%Y-%m-%dT%H:%M:%S}+00:00"
 
 
 def request(updates: list[dict] | None = None, wsl: dict | None = None, **over) -> dict:
     updates = [UPDATE_A, UPDATE_B] if updates is None else updates
     start = NOW - timedelta(minutes=1)
     req = {"version": 1, "host_key": "site2", "window_id": f"{start:%Y-%m-%d}-123456", "run_id": "123456",
-           "approver": "owner", "not_before_local": f"{start:%Y-%m-%dT%H:%M:%S}",
-           "start_deadline_local": f"{start + timedelta(minutes=30):%Y-%m-%dT%H:%M:%S}",
+           "approver": "owner", "not_before_local": local(start),
+           "start_deadline_local": local(start + timedelta(minutes=30)),
            "marker_hard_end_utc": f"{start + timedelta(hours=4):%Y-%m-%dT%H:%M:%SZ}",
            "max_boots": 3, "session": "stop", "dry_run": False, "updates": updates, "wsl": wsl}
     req["plan_digest"] = digest(updates, wsl)
@@ -118,7 +125,7 @@ function Start-TnwksService([string]$Name) { $global:Calls.Add("service $Name") 
 
 def run(tmp_path: Path, mode: str, call: str, req: dict | None = None, setup: str = "",
         offered: list[dict] | None = None, msi_sha: str = "", pending: list[bool] | None = None,
-        memory: int = 64, session: bool = False) -> dict:
+        memory: int = 64, session: bool = False, session_check: bool = True) -> dict:
     """Dot-sources the executor with its config in tmp_path, runs `call`, gives the state."""
     state = tmp_path / "state"
     (state / "windows").mkdir(parents=True, exist_ok=True)
@@ -129,7 +136,7 @@ def run(tmp_path: Path, mode: str, call: str, req: dict | None = None, setup: st
            "offered_file": str(state / "offered.json"), "baseline_file": str(state / "baseline.json"),
            "drain_file": str(tmp_path / "drain.json"), "textfile_dir": str(text),
            "textfile_name": "tnwks_windows_patch.prom", "window_task": "tnwks-patch-window",
-           "resume_task": "tnwks-patch-resume", "session_check": True, "memory_min_bytes": 48,
+           "resume_task": "tnwks-patch-resume", "session_check": session_check, "memory_min_bytes": 48,
            "max_updates": 10, "max_boots": 5, "history_days": 35, "update_work_wait_seconds": 1,
            "restore_wait_seconds": 1, "wsl_url_prefix": "https://github.com/microsoft/WSL/releases/download/",
            "wsl_binary": str(tmp_path / "wslservice.exe"), "services": ["sshd", "windows_exporter"]}
@@ -189,17 +196,25 @@ def changes(calls: list[str]) -> list[str]:
 
 # --- The digest --------------------------------------------------------------------------
 
+VECTOR = [{"update_id": "00000001-0000-4000-8000-000000000001", "revision": 200, "kb": "KB5000001"},
+          {"update_id": "00000002-0000-4000-8000-000000000002", "revision": 1, "kb": "KB5000002"}]
+
+
 @needs_pwsh
 def test_the_digest_of_the_executor_is_the_digest_of_the_plan_script(tmp_path):
-    # The order of the ids is the order of Python: ordinal, a dash before a digit.
-    updates = [UPDATE_B, {**UPDATE_A, "update_id": "0b6c1f2e-1111-4a2b-9c3d-0000000000-1"},
-               {**UPDATE_A, "class": "Mises \u00e0 jour \"x\"\\\u007f\t"}, UPDATE_C]
-    wsl = {"version": "2.6.2", "url": "https://github.com/microsoft/WSL/releases/download/2.6.2/wsl.2.6.2.0.x64.msi",
-           "sha256": "a" * 64}
-    for case_updates, case_wsl in ((updates, wsl), (updates, None), ([], wsl)):
+    # The test vector of the plan script (test_digest_vector of task 2.2).
+    setup = f"$u = '{json.dumps(VECTOR)}' | ConvertFrom-Json; $w = $null"
+    doc = run(tmp_path, "status", "Get-TnwksPlanDigest $u $w", setup=setup)
+    assert doc["outcome"] == "2e3ef727a40a5349ab45ba4b8cf9a38cc1750486ff02e9e82487d5831a239c83"
+    assert digest(VECTOR, None) == doc["outcome"]
+    # The order of the list counts (no sort), and the WSL line.
+    wsl = {"version": "3.0.5", "url": "https://github.com/microsoft/WSL/releases/download/3.0.5/wsl.3.0.5.0.x64.msi",
+           "msi_sha256": "a" * 64}
+    for case_updates, case_wsl in ((VECTOR[::-1], None), (VECTOR, wsl), ([], wsl), ([UPDATE_B, UPDATE_A, UPDATE_C], wsl)):
         setup = f"$u = '{json.dumps(case_updates)}' | ConvertFrom-Json; $w = '{json.dumps(case_wsl)}' | ConvertFrom-Json"
         doc = run(tmp_path, "status", "Get-TnwksPlanDigest $u $w", setup=setup)
         assert doc["outcome"] == digest(case_updates, case_wsl)
+    assert digest(VECTOR[::-1], None) != digest(VECTOR, None)
 
 
 # --- The window: what it refuses ---------------------------------------------------------
@@ -246,8 +261,7 @@ def test_more_than_ten_updates_or_a_driver_never_install(tmp_path):
 @needs_pwsh
 def test_an_expired_request_stops_with_no_change(tmp_path):
     start = NOW - timedelta(hours=2)
-    req = request(not_before_local=f"{start:%Y-%m-%dT%H:%M:%S}",
-                  start_deadline_local=f"{start + timedelta(minutes=30):%Y-%m-%dT%H:%M:%S}",
+    req = request(not_before_local=local(start), start_deadline_local=local(start + timedelta(minutes=30)),
                   marker_hard_end_utc=f"{start + timedelta(hours=4):%Y-%m-%dT%H:%M:%SZ}")
     doc = run(tmp_path, "window", "Invoke-TnwksWindow", req)
     assert doc["outcome"] == "expired" and doc["last"]["state"] == "expired"
@@ -279,6 +293,18 @@ def test_a_session_on_site_1_stops_the_window_unless_the_request_says_end(tmp_pa
     assert changes(doc["calls"]) == []
     doc = run(tmp_path / "end", "window", "Invoke-TnwksWindow", request(session="end"), session=True)
     assert doc["outcome"] == "restarting"
+    # A host with no session check (site 2) takes session null, and only null.
+    doc = run(tmp_path / "s2", "window", "Invoke-TnwksWindow", request(session=None), session=True, session_check=False)
+    assert doc["outcome"] == "restarting"
+    doc = run(tmp_path / "s2stop", "window", "Invoke-TnwksWindow", request(), session_check=False)
+    assert doc["outcome"] == "aborted" and doc["last"]["reason"] == "session is set for a host with no session check"
+    # A local time with another offset than the host is refused. The host runs Windows PowerShell 5.1,
+    # whose ConvertFrom-Json keeps the time as text; PowerShell 7 here makes a DateTime of it, so the
+    # test sets the text itself.
+    other = request()["not_before_local"].replace("+00:00", "-08:00")
+    setup = f"$r = Read-TnwksRequestFile; $r.not_before_local = '{other}'"
+    doc = run(tmp_path / "offset", "window", "Get-TnwksRequestFault $r (Get-TnwksNow) (Get-TnwksUtcNow)", request(), setup=setup)
+    assert doc["outcome"] == "a local time of the request has another offset than the host"
 
 
 @needs_pwsh
@@ -316,8 +342,14 @@ def test_the_resume_restarts_while_windows_needs_it_then_verifies_and_restores(t
     assert doc["outcome"] == "done", doc["last"]
     assert changes(doc["calls"]) == [*[f"enable {t}" for t in DRAIN], *[f"start {t}" for t in START_AFTER]]
     assert not doc["marker"]
-    assert doc["last"]["state"] == "done" and doc["last"]["installed"] == 2 and doc["last"]["boots"] == 2
+    assert doc["last"]["state"] == "done" and doc["last"]["updates_installed"] == 2 and doc["last"]["boots"] == 2
     assert doc["last"]["approved_update_ids"] == [UPDATE_A["update_id"], UPDATE_B["update_id"]]
+    assert doc["last"]["updates_approved"] == 2 and doc["last"]["updates_skipped"] == 0
+    assert doc["last"]["dry_run"] is False and doc["last"]["run_id"] == "123456" and doc["last"]["approver"] == "owner"
+    # The soak of the other host reads the installed list of the last window that ended done.
+    done = json.loads((tmp_path / "state/last-done.json").read_text())
+    assert done == {"version": 1, "window_id": doc["last"]["window_id"], "state": "done", "ended_utc": doc["last"]["ended_utc"],
+                    "installed": [{k: u[k] for k in ("update_id", "revision", "kb")} for u in (UPDATE_A, UPDATE_B)]}
     assert 'tnwks_windows_patch_state{state="done"} 1' in doc["textfile"]
     assert "tnwks_windows_patch_window_open 0" in doc["textfile"]
     # A resume with no marker does nothing.
@@ -354,7 +386,7 @@ def test_a_dry_run_stops_after_the_download(tmp_path):
 
 
 WSL = {"version": "2.6.2", "url": "https://github.com/microsoft/WSL/releases/download/2.6.2/wsl.2.6.2.0.x64.msi",
-       "sha256": "b" * 64}
+       "msi_sha256": "b" * 64}
 
 
 @needs_pwsh
@@ -377,7 +409,8 @@ def test_the_wsl_msi_installs_only_with_the_sha256_of_the_request(tmp_path):
 def test_a_failed_install_restores_with_no_restart(tmp_path):
     setup = "function Invoke-TnwksInstall($Listed) { $global:Calls.Add('install x'); @(2, 5) }"
     doc = run(tmp_path, "window", "Invoke-TnwksWindow", request(), setup=setup)
-    assert doc["outcome"] == "failed" and doc["last"]["failed"] == 1
+    assert doc["outcome"] == "failed" and doc["last"]["updates_failed"] == 1
+    assert not (tmp_path / "state/last-done.json").exists()
     assert "restart" not in doc["calls"] and not any(c.startswith("disable") for c in doc["calls"])
     assert not doc["marker"]
 
@@ -438,15 +471,23 @@ function Get-TnwksUpdateSession {
 def test_the_plan_searches_and_writes_the_offered_list_and_nothing_else(tmp_path):
     doc = run(tmp_path, "plan", "Invoke-TnwksPlan", setup=PLAN_SETUP)
     assert doc["outcome"] == "done" and changes(doc["calls"]) == []
-    assert doc["calls"] == ["search IsInstalled=0"]
-    offered = json.loads((tmp_path / "state/offered.json").read_text(encoding="utf-8-sig"))
-    assert offered["version"] == 1 and offered["updates"][0]["update_id"] == UPDATE_A["update_id"]
-    assert offered["updates"][0]["kb"] == "KB5070001" and offered["updates"][0]["class"] == "Security Updates"
-    assert offered["updates"][0]["release_date"] == "2026-11-10" and offered["updates"][0]["type"] == "software"
-    # While a window is open, the plan searches nothing.
+    assert doc["calls"] == ["search IsInstalled=0 and IsHidden=0 and Type='Software'"]
+    raw = (tmp_path / "state/offered.json").read_bytes()
+    assert not raw.startswith(b"\xef\xbb\xbf")
+    offered = json.loads(raw)
+    assert set(offered) == {"version", "searched_at_utc", "local_date", "error", "reboot_pending",
+                            "wsl_installed_version", "updates"}
+    assert offered["version"] == 1 and offered["error"] is None and offered["local_date"] == f"{NOW:%Y-%m-%d}"
+    assert offered["searched_at_utc"] == f"{NOW:%Y-%m-%dT%H:%M:%S}Z" and offered["wsl_installed_version"] == "2.6.1.0"
+    assert offered["updates"] == [{"update_id": UPDATE_A["update_id"], "revision": 200, "kb": "KB5070001", "title": "x",
+                                   "classification": "Security Updates", "release_date": "2026-11-10",
+                                   "browse_only": False}]
+    # While a window is open, the plan searches nothing and says why.
     (tmp_path / "state/window.open").write_text("{}")
     doc = run(tmp_path, "plan", "Invoke-TnwksPlan", setup=PLAN_SETUP)
     assert doc["outcome"] == "refused" and doc["calls"] == []
+    offered = json.loads((tmp_path / "state/offered.json").read_text())
+    assert offered["error"] == "a patch window is open" and offered["updates"] == []
 
 
 @needs_pwsh
@@ -470,13 +511,15 @@ function Get-TnwksHistory {
     assert "tnwks_windows_patch_unapproved_installs 1" in doc["textfile"]
     # The textfile holds counts and states only: no update id and no KB.
     assert "KB" not in doc["textfile"] and "0b6c1f2e" not in doc["textfile"]
+    # A staged request that waits for its window: armed.
+    doc = run(tmp_path, "status", "Invoke-TnwksStatus", request(), setup=setup)
+    assert 'tnwks_windows_patch_state{state="armed"} 1' in doc["textfile"] and doc["windows"] == ["2026-12-01-1"]
 
 
 @needs_pwsh
 def test_the_status_marks_a_request_that_expired_with_no_start(tmp_path):
     start = NOW - timedelta(hours=2)
-    req = request(not_before_local=f"{start:%Y-%m-%dT%H:%M:%S}",
-                  start_deadline_local=f"{start + timedelta(minutes=30):%Y-%m-%dT%H:%M:%S}")
+    req = request(not_before_local=local(start), start_deadline_local=local(start + timedelta(minutes=30)))
     (tmp_path / "state").mkdir()
     (tmp_path / "state/baseline.json").write_text('{"version": 1, "since_utc": "2026-11-20T00:00:00Z"}')
     doc = run(tmp_path, "status", "Invoke-TnwksStatus", req, setup="function Get-TnwksHistory { @() }")
