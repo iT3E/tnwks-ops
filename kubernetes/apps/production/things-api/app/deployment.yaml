@@ -22,8 +22,11 @@ metadata:
     # Postgres login) rotates.
     reloader.stakater.com/auto: "true"
 spec:
-  # Which site runs it (docs/wsl/multi-site.md, "Switching an app").
-  replicas: ${THINGS_API_REPLICAS:=1}
+  # Pinned to 1 for the database rename, as ks.yaml still has the override
+  # THINGS_API_REPLICAS "0". A cleanup puts the variable back (which site
+  # runs it, docs/wsl/multi-site.md, "Switching an app") and removes the
+  # override.
+  replicas: 1
   selector:
     matchLabels:
       app.kubernetes.io/name: things-api
@@ -42,7 +45,7 @@ spec:
               containerPort: 8080
               protocol: TCP
           env:
-            # --- Postgres (own cnpg role `things_api`, `raines` db) ---
+            # --- Postgres (own cnpg role `things_api`, `things_api` db) ---
             - name: POSTGRES_USER
               valueFrom:
                 secretKeyRef:
@@ -58,7 +61,7 @@ spec:
             - name: POSTGRES_PORT
               value: "5432"
             - name: POSTGRES_DB
-              value: "raines"
+              value: "things_api"
             # --- Public base URL (Stripe success/cancel + email links) ---
             - name: PUBLIC_BASE_URL
               value: "https://sites.${SECRET_DOMAIN}/things"
