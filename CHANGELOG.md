@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.357.0 - 2026-11-29
+
+### Changed
+
+* things-api: the Deployment and the Service of the old name are gone, and the Secret of the app is now things-api-secret. The Deployment things-api rolls once for the new Secret name. The Ingresses keep their names and send to things-api, as before.
+
 ## v2.356.0 - 2026-11-28
 
 ### Added
