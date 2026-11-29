@@ -178,6 +178,7 @@ spec:
           'flux-system/cilium-bgp': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/cilium-clustermesh': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/cilium-config': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
+          'flux-system/cilium-prepull': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/cloudflared': ['flux-system/cluster-apps'],
           'flux-system/cloudnative-pg-app': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/cloudnative-pg-cluster-prometheusrules': ['flux-system/cluster-apps'],
