@@ -58,6 +58,8 @@ FOLDERS = {
     # and the account of the distro read it, and the distro writes to the
     # folder of each backup (test_windows_backups.py).
     "backups_dir": "backups",
+    # The script of the status task of the backups.
+    "backups_status_dir": "module",
 }
 # The folders below a role folder that the account writes to, with their own call
 # of the module and a writer. The SYSTEM log of the watchdog has its own call too.

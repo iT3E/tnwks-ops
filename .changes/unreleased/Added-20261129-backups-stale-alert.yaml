@@ -1,0 +1,3 @@
+kind: Added
+body: 'Backups: an alert, DesktopBackupStale, when no run of a desktop backup timer (the switch config, the copy of the gdrive-sync export) succeeded for 36 hours. Each timer writes .last-success after a good run, and the SYSTEM task tnwks-backup-status of role windows_backups writes when each folder last succeeded to the textfile collector of windows_exporter.'
+time: 2026-11-29T13:00:00.000000000-08:00

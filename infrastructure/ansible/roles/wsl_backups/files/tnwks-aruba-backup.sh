@@ -63,3 +63,8 @@ ls -1t "$DEST"/sw03-*.cfg | tail -n +"$((KEEP + 1))" | while read -r old; do
   rm -- "$old"
   echo "pruned $(basename "$old")"
 done
+
+# The time of this run, the last one that succeeded: the status task of the
+# host (role windows_backups) reads when this file was written, and an alert
+# fires when that is over 36 hours ago.
+date +%s >"$DEST/.last-success"
