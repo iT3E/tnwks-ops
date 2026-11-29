@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.389.0 - 2026-11-29
+
+### Changed
+
+* kustomize-controller of homelab-wsl runs with --default-service-account=default, as on homelab-wsl-02: a Flux Kustomization that names no account applies nothing (step 2e of docs/operations/flux-lockdown.md, "The flag")
+
 ## v2.388.1 - 2026-11-29
 
 ### Fixed
