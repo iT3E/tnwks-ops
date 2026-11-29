@@ -618,13 +618,30 @@ fails too, `SecurityWazuhReadFailing` fires, and this alert stays quiet.
 
 **What it means.** The Wazuh indexer on homelab-wsl-02 has a new finding of
 level `high` or `critical` in its findings streams
-(`wazuh-findings-v5-*`) in the last 5 minutes. Two monitors of the indexer,
+(`wazuh-findings-v5-*`) in the last 24 hours. Two monitors of the indexer,
 one for each level, search each minute and group the findings by the ID of
-the Wazuh rule. Each one sends one alert to the Alertmanager of site 2 for
-a rule that is new in its search, and not again while the rule stays in
-it. The level gives the severity: `high` is `warning`, and `critical` is
-`critical`. The label `rule_id` has the IDs of the new rules, and the label
-`cluster` the site. The alert carries no field of the finding.
+the Wazuh rule and the name of the agent. Each one sends one alert to the
+Alertmanager of site 2 for a rule and an agent that are new in its search,
+and not again while they stay in it. The search goes back 24 hours by the
+`@timestamp` of the finding, the time the engine received its event, so it
+also takes a finding that the indexer wrote late. The level gives the
+severity: `high` is `warning`, and `critical` is `critical`. The label
+`rule_agent` has the rule ID and the agent name, with a comma between them,
+and the label `cluster` the site. The agent name is the system: its line in
+`security/registry/systems.yaml` names it as `wazuh_agent`. A finding with
+no agent name has the agent `none`. The alert carries no other field of the
+finding.
+
+Each new rule and agent stays its own alert in a run with many: the indexer
+sets `plugins.alerting.max_actionable_alert_count` to `-1` (no bound) as a
+node setting, in the patch of the StatefulSet `wazuh-indexer` in
+`kubernetes/apps/security/wazuh/ks.yaml`. With the default of 50, a run with
+more alerts would send one message with all the keys. Alertmanager bounds
+the messages: it groups the WazuhFinding alerts by `alertname` and sends a
+group at most each 5 minutes (`group_interval`), and the Telegram message
+prints 8 alerts of a group and the total. A persistent or transient cluster
+setting that `admin` writes overrides the node setting: read
+`GET _cluster/settings` when one run sends one message with many keys.
 
 The monitor sends no end time, so Alertmanager resolves the alert after its
 resolve timeout (5 minutes, the default). While a `critical` WazuhFinding is
@@ -639,9 +656,10 @@ indexer writes the monitors from git when `notifications-enabled` is `true`
 **First reads.**
 
 1. In the Wazuh dashboard of site 2 (`wazuh.<internal domain>`, the Wazuh
-   reader group), the findings of the time of the alert, with
-   `wazuh.rule.id` of the label `rule_id`: the agent, the host and the text
-   of the finding.
+   reader group), the findings of the 24 hours before the alert, with
+   `wazuh.rule.id` and `wazuh.agent.name` of the label `rule_agent`: the
+   host and the text of the finding. The time of the finding can be up to
+   24 hours before the alert, when the indexer wrote it late.
 2. The rule of that ID in the ruleset of the pinned release: what it
    detects.
 3. For an agent of a Windows host or a distro, the state of that host in
@@ -652,8 +670,10 @@ the finding names. A step on a host waits for the owner (see "Rules for
 every step"). A change of a rule of Wazuh is a change of the manager in
 git. The finding stays out of the text of the pull request.
 
-**When it ends.** 5 minutes after Alertmanager gets it. A rule that is new
-in a later search sends a new alert.
+**When it ends.** 5 minutes after Alertmanager gets it. A rule and an agent
+send a new alert only after a search with no finding of them. So a later
+finding of the same rule and agent, while an earlier one is still in the
+24 hours of the search, sends no alert: read it on the dashboard.
 
 **Who decides.** The owner: whether a finding is fixed, and each step on a
 host.

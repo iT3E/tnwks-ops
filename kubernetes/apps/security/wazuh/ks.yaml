@@ -297,6 +297,16 @@ spec:
                       value: "0"
                     - name: opensearch.notifications.general.filter_by_backend_roles
                       value: "false"
+                    # The findings monitors send each new rule and agent as its
+                    # own alert. Above this count of alerts in one run of a
+                    # trigger (default 50), the alerting plugin runs a per-alert
+                    # action once per run, with all keys in one message
+                    # (wazuh-indexer-alerting v5.0.0-rc2, AlertingUtils.kt,
+                    # defaultToPerExecutionAction). -1 is no bound. A node
+                    # setting, so the settings user needs no right to write
+                    # cluster settings.
+                    - name: plugins.alerting.max_actionable_alert_count
+                      value: "-1"
                     # Preserve the RC2 destination deny list except the webhook Service.
                     - name: opensearch.notifications.core.http.host_deny_list
                       value: >-
