@@ -79,7 +79,8 @@ data:
   # CNI: Cilium (talos/wsl-02/README.md, "Why Cilium works here"). Read by
   # 02-cni-bootstrap.yml and the Cilium HelmRelease.
   CNI: "cilium"
-  CILIUM_VERSION: "1.19.4"
+  # renovate: datasource=helm depName=cilium registryUrl=https://helm.cilium.io
+  CILIUM_VERSION: "1.20.5"
   CILIUM_L2_ANNOUNCEMENTS_ENABLED: "true"
   # L2 announcements ignore externalTrafficPolicy, so ingress and
   # k8s-gateway use Cluster here (any node forwards to a pod).
