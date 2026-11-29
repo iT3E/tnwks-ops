@@ -32,12 +32,13 @@ backups_writer_dirs: "{{ [backups_aruba_dir] + backups_gdrive_subdir_paths }}"
 backups_writers: >-
   {{ [windows_desktop_user]
      + ([wsl_move_new_account] if (wsl_move_phase | default('off')) == 'move' else []) }}
-# The owner's account, where Google Drive for desktop runs: on a host with
-# the move of the distro, the account that owned the distro before it
-# (wsl_move_present_account, in the encrypted variables of the host); on
-# another host, the account that owns the distro.
-backups_reader: >-
-  {{ wsl_move_present_account if (wsl_move | default(false) | bool) else windows_desktop_user }}
+# The owner's account, where Google Drive for desktop runs: backups_owner_account,
+# which the host_vars of each host with the role set (site 1: the account
+# that owned the distro before its move, wsl_move_present_account). It is its
+# own variable, so a change of the account that owns the distro, or of the
+# move switches, never takes the read from the owner. The role stops
+# before any change when it is not set.
+backups_reader: "{{ backups_owner_account }}"
 
 # The distro of this host in the inventory (wsl_distro_windows_host), and
 # whether it has backup timers: its wsl_backups_timers, or the default of

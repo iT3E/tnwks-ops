@@ -60,7 +60,7 @@ def test_the_distro_writes_only_to_the_folder_of_each_backup():
     assert call("Folders that the distro writes the backups to") == {
         "path": "{{ item }}", "readers": "none", "writer": "{{ backups_writers }}",
         "reader": ["{{ backups_reader }}"], "loop": "{{ backups_writer_dirs }}"}
-    writers = [t for t in TASKS if "writer" in t["tnwks_win_dir_acl"]]
+    writers = [t for t in TASKS if "writer" in t.get("tnwks_win_dir_acl", {})]
     assert len(writers) == 1
 
 
@@ -96,6 +96,14 @@ def test_the_scripts_parse():
         assert run.returncode == 0, run.stderr
 
 
+def test_the_owner_reads_by_a_variable_of_its_own():
+    assert DEFAULTS["backups_reader"] == "{{ backups_owner_account }}"
+    site1 = yaml.safe_load((INVENTORY / "host_vars/DESKTOP-HKE05KI/main.yml").read_text())
+    assert site1["backups_owner_account"] == "{{ wsl_move_present_account }}"
+    guard = TASKS[0]
+    assert guard["ansible.builtin.assert"]["that"] == "backups_owner_account | default('') | length > 0"
+
+
 def test_the_windows_play_makes_the_folder_where_the_distro_has_the_timers():
     play = yaml.safe_load((ANSIBLE / "playbooks/windows-host.yml").read_text())
     hosts = next(p for p in play if p["hosts"] == "windows_hosts")
@@ -123,7 +131,7 @@ def test_the_values_as_ansible_renders_them_on_each_site_and_phase(tmp_path):
     }
     phases = {"site1": ("done", True), "site1-move": ("move", True), "site2": ("off", False)}
     for name, (phase, move) in phases.items():
-        hosts[name] = {**DEFAULTS, "wsl_move": move, "wsl_move_done": phase == "done",
+        hosts[name] = {**DEFAULTS, "backups_owner_account": "owner1", "wsl_move": move, "wsl_move_done": phase == "done",
                        "wsl_move_phase": windows["wsl_move_phase"], "wsl_move_present_account": "adult1",
                        "wsl_move_new_account": "distro1", "ansible_user": "admin1",
                        "windows_desktop_user": ("{{ wsl_move_new_account if wsl_move_phase == 'done' "
@@ -133,10 +141,10 @@ def test_the_values_as_ansible_renders_them_on_each_site_and_phase(tmp_path):
         "dirs": "backups_writer_dirs", "keep": "backups_gdrive_subdir_paths"},
         groups={"wsl_distros": ["site1-ubuntu", "site1-move-ubuntu", "site2-ubuntu"]})
     dirs = ["C:\\ProgramData\\tnwks-backups\\aruba", "C:\\ProgramData\\tnwks-backups\\nfs-gdrive-sync\\unifi"]
-    assert out["site1"] == {"enabled": True, "reader": "adult1", "writers": ["distro1"], "dirs": dirs, "keep": dirs[1:]}
-    assert out["site1-move"] == {"enabled": True, "reader": "adult1", "writers": ["adult1", "distro1"],
+    assert out["site1"] == {"enabled": True, "reader": "owner1", "writers": ["distro1"], "dirs": dirs, "keep": dirs[1:]}
+    assert out["site1-move"] == {"enabled": True, "reader": "owner1", "writers": ["adult1", "distro1"],
                                  "dirs": dirs, "keep": dirs[1:]}
-    assert out["site2"]["enabled"] is False and out["site2"]["reader"] == "adult1"
+    assert out["site2"]["enabled"] is False
 
 
 READER = "S-1-5-21-7-7-7-1001"

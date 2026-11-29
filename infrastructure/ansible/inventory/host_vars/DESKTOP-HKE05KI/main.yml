@@ -8,6 +8,11 @@
 windows_desktop_user: >-
   {{ wsl_move_new_account if wsl_move_phase == 'done' else wsl_move_present_account }}
 
+# The owner's account, whose Google Drive for desktop backs up the host
+# folder of the backups (role windows_backups): the account that owned the
+# distro before its move. Its name is in secrets.sops.yml.
+backups_owner_account: "{{ wsl_move_present_account }}"
+
 # The vEthernet (WSL) address: WINDOWS_HOST_IP in
 # kubernetes/clusters/wsl/cluster-settings.yaml.
 ansible_host: 172.26.80.1

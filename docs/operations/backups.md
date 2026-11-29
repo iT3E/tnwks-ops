@@ -544,8 +544,10 @@ the host whose distro has the timers) makes it:
 The switch config holds the admin password hash and the SNMP community, so
 Users get no rule: no other account on the host, the account of the host
 server of the main agent included, can read the folder. The owner's account
-is `wsl_move_present_account` (encrypted host vars), the account that owned
-the distro before its move. The rules come from the module
+is `backups_owner_account` in the host vars of site 1, which names
+`wsl_move_present_account` (encrypted host vars), the account that owned the
+distro before its move. It is its own variable, so a change of the move
+switches never takes the read from the owner. The rules come from the module
 `tnwks_win_dir_acl` (`reader`, `writer`, `readers: none`).
 
 **The owner's one step** (his own Google sign-in, so only he does it): on the
@@ -566,6 +568,11 @@ Drive", then Done and Save. The folder then shows in Google Drive under
    lists a `sw03-*.cfg` and the newest `.unf` files.
 3. In Google Drive on the web, "Computers", this computer, `tnwks-backups`
    holds the same files, with a time after the run.
+
+The owner's account may only read the folder. A file deleted in Google Drive
+on the web is not deleted on the host: Drive for desktop shows a sync error
+for it, and the next run of the distro keeps the folder as the timers want
+it. Remove a copy on the host as an Administrator, or let the rotation do it.
 
 The older copies stay where they were, in `G:\My Drive\Backup` (`aruba`,
 `nfs-gdrive-sync\unifi`, `unifi`). Nothing removes them.
