@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.381.0 - 2026-11-29
+
+### Changed
+
+* things-api: the two Ingresses of the old API path are removed, so the old API path reaches the sites nginx through the catch-all of the sites Ingress and gets the 308 to /things/api with the same rest of the path and the same query. The Stripe webhook on the old path keeps going to things-api through a small Ingress of its own, things-api-old-webhook, until the webhook URL in the Stripe dashboard names the new path.
+
 ## v2.380.0 - 2026-11-29
 
 ### Changed
