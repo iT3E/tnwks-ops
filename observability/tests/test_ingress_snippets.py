@@ -31,7 +31,11 @@ SNIPPET = re.compile(r"nginx\.ingress\.kubernetes\.io/[a-z-]*snippet")
 def test_the_controller_refuses_snippets_and_critical_annotations(name):
     release = yaml.safe_load(CONTROLLERS[name].read_text())
     assert release["spec"]["chart"]["spec"]["chart"] == "ingress-nginx"
-    config = release["spec"]["values"]["controller"]["config"]
+    controller = release["spec"]["values"]["controller"]
+    # The value of the chart that writes the same key into the ConfigMap
+    # (controller.allowSnippetAnnotations): absent or false.
+    assert controller.get("allowSnippetAnnotations", False) in (False, "false")
+    config = controller["config"]
     assert config["allow-snippet-annotations"] == "false"
     assert config["annotations-risk-level"] == "High"
     # No snippet of the admin either (http-, server-, location-, main- and
