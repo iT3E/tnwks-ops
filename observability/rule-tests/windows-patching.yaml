@@ -1,0 +1,70 @@
+# Cases for the alerts of the patching of the Windows hosts
+# (kubernetes/apps/monitoring/kube-prometheus-stack/addons/alerts/windows-patching.yaml).
+# windows_system_boot_time_timestamp is the boot time in Unix seconds; the
+# test clock starts at 0, so a host up for a day has the boot time -86400.
+# Samples are 1 minute apart: "x99" is 100 samples, minutes 0 to 99, and
+# "_x4" is 4 missing samples.
+rule_files:
+  - kubernetes/apps/monitoring/kube-prometheus-stack/addons/alerts/windows-patching.yaml
+evaluation_interval: 1m
+tests:
+  - name: a restart fires at once and resolves an hour after the boot
+    interval: 1m
+    input_series:
+      # Up for a day, down from minute 100, booted at minute 102 (6120 s),
+      # scraped again from minute 104.
+      - series: 'windows_system_boot_time_timestamp{job="windows-exporter",instance="host2"}'
+        values: "-86400x99 _x4 6120x120"
+      # The other host never restarts.
+      - series: 'windows_system_boot_time_timestamp{job="windows-exporter",instance="host1"}'
+        values: "-86400x224"
+    alert_rule_test:
+      - alertname: WindowsHostRestarted
+        eval_time: 99m
+        exp_alerts: []
+      - alertname: WindowsHostRestarted
+        eval_time: 105m
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: windows-exporter
+              instance: host2
+      - alertname: WindowsHostRestarted
+        eval_time: 161m
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: windows-exporter
+              instance: host2
+      # 162 minutes is 9720 s, an hour after the boot.
+      - alertname: WindowsHostRestarted
+        eval_time: 163m
+        exp_alerts: []
+  - name: a restart that the Prometheus of the same host sees only after it comes back
+    interval: 1m
+    input_series:
+      # No sample from minute 60 to 89 (the host and its cluster are down),
+      # booted at minute 62 (3720 s); the first scrape after it is at
+      # minute 90.
+      - series: 'windows_system_boot_time_timestamp{job="windows-exporter",instance="host1"}'
+        values: "-86400x59 _x30 3720x60"
+    alert_rule_test:
+      - alertname: WindowsHostRestarted
+        eval_time: 59m
+        exp_alerts: []
+      - alertname: WindowsHostRestarted
+        eval_time: 91m
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: windows-exporter
+              instance: host1
+  - name: a scrape of another job does not fire it
+    interval: 1m
+    input_series:
+      - series: 'windows_system_boot_time_timestamp{job="windows-exporter-security",instance="host2"}'
+        values: "0x30"
+    alert_rule_test:
+      - alertname: WindowsHostRestarted
+        eval_time: 10m
+        exp_alerts: []

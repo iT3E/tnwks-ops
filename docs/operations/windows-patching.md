@@ -1,6 +1,8 @@
 # Windows patching (wsl-01, wsl-02)
 
-**Status: design.** Nothing here is built yet. It depends on the second WSL
+**Status: design.** Only [the brakes](#the-brakes) and the restart alert
+are built (site 2 first, site 1 next); effort 0008 of the CoE will replace
+this design with its Design Doc. The rest depends on the second WSL
 cluster (`homelab-wsl-02` on `WSL-02`) and the multi-site design in
 [multi-site.md](../wsl/multi-site.md): Cluster Mesh, the routed network and
 `task failover`. See [Dependencies](#dependencies) and
@@ -78,26 +80,57 @@ from [ansible.md](ansible.md): the site that patches `DESKTOP-HKE05KI` is
 
 ## The brakes
 
-Role `windows_updates` writes these keys on both hosts. They are the only
-thing that stops Windows from patching itself, so drift on them fails the
-nightly check like any other managed setting.
+**Built for site 2; site 1 next**, in a pull request of its own. Role
+`windows_updates` (tag `updates`) writes these keys on each host with
+`windows_updates_brake: true` in its host_vars. They are the only thing that
+stops Windows from patching itself, so drift on them fails the nightly check
+like any other managed setting. The way back is the switch off and an
+apply: the role then removes each of these values by name (never a whole
+key) and skips the guard and the check below. A host that never had the
+brake has none of them, so the role changes nothing there.
 
 | Key (under `HKLM\SOFTWARE\Policies\Microsoft\...`) | Value | Why |
 | --- | --- | --- |
 | `Windows\WindowsUpdate\AU\NoAutoUpdate` | `1` | no automatic download, install or reboot; the Windows Update API still works for Ansible |
-| `Windows\WindowsUpdate\AU\NoAutoRebootWithLoggedOnUsers` | `1` | belt and braces for the reboot |
 | `Windows\WindowsUpdate\ExcludeWUDriversInQualityUpdate` | `1` | drivers never come through Windows Update. A NIC driver update resets the Ethernet advanced properties `windows_host_settings` checks |
 | `Windows\WindowsUpdate\TargetReleaseVersion` / `TargetReleaseVersionInfo` / `ProductVersion` | `1` / `25H2` / `Windows 11` | a feature update happens only when this pin changes in a PR |
 | `WindowsStore\AutoDownload` | `2` | no Store app updates, which is how WSL updated itself in July |
+| `Windows Defender\Signature Updates\SignatureUpdateInterval` | `4` | Defender checks for definitions every 4 hours on its own schedule. Microsoft's pages disagree on the default (8 hours or none), so the value is explicit |
+
+Not set: `NoAutoRebootWithLoggedOnUsers`. Microsoft says it needs
+`AUOptions=4` and "doesn't work exactly as per description", so with
+`NoAutoUpdate=1` it does nothing.
+
+The guard: a deadline or a maintenance window overrides `NoAutoUpdate`. The
+role removes every value under `Windows\WindowsUpdate` and its `AU` key whose
+name starts with `ConfigureDeadline`, `SetComplianceDeadline` or
+`MaintenanceWindow` (the names in `WindowsUpdate.admx` of 25H2). A value with
+one of those prefixes that device management writes
+(`HKLM\SOFTWARE\Microsoft\PolicyManager\current\device\Update`) fails
+the check, since Ansible doesn't own that key.
+
+The check: the role reads each value back, and reads the setting the update
+agent itself uses, `Microsoft.Update.AutoUpdate`'s
+`Settings.NotificationLevel`, as SYSTEM (the SSH session gets no answer from
+it). Anything but `1` (disabled) fails the host, in check mode too, so the
+nightly drift check reports a brake that doesn't hold. The update agent reads
+a policy written to the registry on its own time, so an apply polls the level
+for up to 5 minutes (`windows_updates_level_wait_seconds`) with no service
+restart, no `gpupdate` and no scan. A first apply that fails with "each
+value of the brake is in place, but the update agent still reports
+notification level N" means the agent has not read the policy yet; the
+nightly check shows when it has. A failure that lists values is drift.
 
 Exceptions, on purpose: Defender security intelligence (definitions) keeps
 updating itself. It needs no reboot and blocking it only weakens the host.
+Whether definitions keep flowing with `NoAutoUpdate=1` is not proven yet;
+the host check's `defender-signatures` check fails at 7 days.
 
 Spike these before trusting them (see [Open questions](#open-questions)):
 whether 25H2's update orchestrator honours `NoAutoUpdate`, whether
 `AutoDownload` works on Pro, and how WSL 3.x is updated now. The
-`WindowsUnplannedReboot` and `WindowsUnapprovedUpdateInstalled` alerts
-catch a brake that doesn't hold.
+`WindowsHostRestarted` alert (built, below) and
+`WindowsUnapprovedUpdateInstalled` catch a brake that doesn't hold.
 
 ## Approval
 
@@ -395,11 +428,51 @@ host's own cluster is down while it reboots.
 
 | Alert | Fires when |
 | --- | --- |
-| `WindowsUnplannedReboot` | `windows_system_boot_time_timestamp` changed while no window was open |
+| `WindowsHostRestarted` (built, `addons/alerts/windows-patching.yaml`, critical like `WindowsHostDown`) | the host booted less than an hour ago. No window record exists yet, so every restart fires it; later it fires only while no window was open. On homelab-wsl only, like the other Windows alerts: a site 1 restart shows once its Prometheus is back, inside that hour |
 | `WindowsUnapprovedUpdateInstalled` | `tnwks_windows_unapproved_updates > 0` |
 | `WindowsPatchRunFailed` | the window run failed (the workflow writes it) |
 | `WindowsRebootPendingOutsideWindow` | a reboot is pending and no window is open, for 1 hour |
 | `WindowsSecurityUpdatesUnapproved` | a security update has been available and unapproved for 21 days |
+
+### When WindowsHostRestarted fires
+
+Every restart of a Windows host fires it for an hour, so first tell why the
+host restarted. Each step is a read: through the controller (an
+`ansible.windows.win_powershell` task with `changed_when: false`), or at the
+host.
+
+1. **The boot time.** The Grafana board of the hosts shows
+   `windows_system_boot_time_timestamp`. One update restart can be two or
+   three boots a few minutes apart: wait for the last one.
+2. **The restart events**, in the System log around the boot time:
+   `Get-WinEvent -FilterHashtable @{LogName='System'; Id=1074,6005,6006,6008,41; StartTime=<boot time - 1h>}`.
+   1074 names the process and the reason of a restart that was asked for;
+   6006 is a clean stop, 6008 and Kernel-Power 41 a stop with no clean
+   shutdown (a power loss, a crash). An update restart does not always log
+   1074, so do not rule an update out on that alone.
+3. **The update history**, the same window:
+   `Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-WindowsUpdateClient'; StartTime=<boot time - 1d>}`
+   (19 installed, 20 failed, 43 install started, 44 download started), and
+   `Get-HotFix | Sort-Object InstalledOn`.
+
+A planned restart is one a person or a run made: a restart by hand, a
+rehearsal step, or the second boot of a host that came up with half its
+memory. Silence it before it starts, in the Alertmanager of site 1:
+`alertname="WindowsHostRestarted",instance="<host>"` for an hour. A power
+loss shows 41 or 6008 with no update events, often on both hosts at once.
+
+If an update installed and restarted the host by itself, the brake did not
+hold:
+
+- Record the time, the update numbers from the history, and the events. They
+  are the proof for or against the brake, kept with the effort, not in this
+  public repo.
+- Run the check of the brake: `task wsl-host:windows-check -- --tags updates --limit <host>`.
+  A drifted value or a level other than `1` fails it with the reason.
+- Leave the update installed unless it breaks the host; a rollback is its
+  own step ([Rollback](#rollback)).
+- If the brake itself causes harm, the way back is the switch off
+  (`windows_updates_brake: false`) and an apply, in a pull request.
 
 ## Rollback
 
@@ -438,9 +511,10 @@ chooses it.
    and a feature update costs nothing on an empty host. It also puts both
    hosts on the same KBs.
 2. Role `windows_updates` (the brakes) and the `update` collector on both
-   hosts, plus `WindowsUnplannedReboot` and
+   hosts, plus `WindowsHostRestarted` and
    `WindowsUnapprovedUpdateInstalled`. Watch one Patch Tuesday to prove the
-   brakes hold.
+   brakes hold. Built: the role (site 2 first, site 1 next) and
+   `WindowsHostRestarted`.
 3. `patches.yml` and the nightly scan opening approval PRs.
 4. `windows-patch.yml` phases 0, 1, 3 to 6 with `failover: none`, the arm
    and the lock. First runs on `WSL-02`.

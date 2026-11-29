@@ -1,0 +1,38 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: windows-patching-alerts
+# The patching of the Windows hosts (docs/operations/windows-patching.md).
+# homelab-wsl scrapes both hosts (job windows-exporter, per `instance`, the
+# Windows computer name), like windows.yaml. Cases in
+# observability/rule-tests/windows-patching.yaml.
+spec:
+  groups:
+    - name: windows-patching
+      rules:
+        # A restart of a Windows host stops the WSL VM and the cluster on it.
+        # The brake (role windows_updates) stops Windows from restarting a
+        # host for updates by itself; this catches a brake that does not
+        # hold. It reads the boot time, not a shutdown event: an update
+        # restart does not always log one. It fires for the first hour after
+        # a boot, so it also fires when the Prometheus on the same host comes
+        # back inside that hour, with no sample from before. No window record
+        # exists yet, so every restart fires it; an armed window will
+        # silence it later. Critical, like WindowsHostDown: a restart takes
+        # the whole site down, as a host that is down does.
+        - alert: WindowsHostRestarted
+          expr: time() - windows_system_boot_time_timestamp{job="windows-exporter"} < 3600
+          labels:
+            severity: critical
+          annotations:
+            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-hosts?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/windows-patching.md#when-windowshostrestarted-fires"
+            summary: "Windows host restarted"
+            description: >-
+              {{ $labels.instance }} booted {{ $value | humanizeDuration }} ago, and with it
+              the WSL VM and its cluster. No patch window record exists yet, so every
+              restart fires this alert: an update restart, a power loss, or a restart by
+              hand. If nobody restarted the host and the power held, the Windows Update
+              brake did not hold: the runbook says what to read and what to do. It
+              resolves an hour after the boot.

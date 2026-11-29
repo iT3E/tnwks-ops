@@ -84,6 +84,9 @@ wsl_move_present_removed: true
 # Never sleeps: something put it to sleep three times in two weeks (role
 # windows_power).
 power_no_sleep: true
+# The brake on Windows Update (role windows_updates): this site first, site 1
+# in a later pull request.
+windows_updates_brake: true
 # The distro's disk, for the on-demand compaction task and the host check:
 # the moved file in the folder of the move from the done switch, and before
 # it the file where `wsl --install` put it, on C: in the folder of the
