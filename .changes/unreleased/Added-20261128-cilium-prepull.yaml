@@ -1,3 +1,0 @@
-kind: Added
-body: 'cilium: both WSL clusters run cilium-prepull (Flux Kustomization, wait), a DaemonSet that pulls the agent and Envoy images of Cilium 1.19.11 and 1.20.5 onto every node before those upgrades and keeps them there; it only sleeps, as nobody (UID 65534) with no capability, and goes again once both sites run 1.20.5. The Flux admission class lists name the new Kustomization.'
-time: 2026-11-28T16:26:05.382485894-08:00

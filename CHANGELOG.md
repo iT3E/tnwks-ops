@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.362.0 - 2026-11-29
+
+### Added
+
+* cilium: both WSL clusters run cilium-prepull (Flux Kustomization, wait), a DaemonSet that pulls the agent and Envoy images of Cilium 1.19.11 and 1.20.5 onto every node before those upgrades and keeps them there; it only sleeps, as nobody (UID 65534) with no capability, and goes again once both sites run 1.20.5. The Flux admission class lists name the new Kustomization.
+
 ## v2.361.0 - 2026-11-29
 
 ### Added
