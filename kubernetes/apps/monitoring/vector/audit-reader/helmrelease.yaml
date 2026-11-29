@@ -87,9 +87,9 @@ spec:
               requests:
                 cpu: 10m
                 memory: 64Mi
-              # The peak during a first backlog (README.md), with headroom.
+              # The peak while it sends a backlog (README.md), with headroom.
               limits:
-                memory: 192Mi
+                memory: 256Mi
     persistence:
       config:
         type: configMap

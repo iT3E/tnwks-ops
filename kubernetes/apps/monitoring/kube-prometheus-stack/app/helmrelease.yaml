@@ -134,8 +134,10 @@ spec:
         requests:
           cpu: 15m
           memory: 127M
+        # It uses about 80 to 90 MiB, and more for a short time when its
+        # watches start again (a Cilium agent roll took it over 153M).
         limits:
-          memory: 153M
+          memory: 256M
 
     nodeExporter:
       enabled: false
