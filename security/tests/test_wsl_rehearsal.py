@@ -1215,10 +1215,17 @@ def test_only_the_tasks_that_act_on_a_task_of_the_account_run_as_system():
                 assert task in becoming.get(path.relative_to(ANSIBLE).as_posix(), []), (path, task.get("name"))
     rehearsal = "roles/windows_wsl_rehearsal/tasks/main.yml"
     check = "playbooks/windows-rehearsal-check.yml"
+    # The brake on Windows Update reads the update agent's setting as SYSTEM, read only: the
+    # agent's COM object answers no setting to the SSH session.
+    updates = "roles/windows_updates/tasks/main.yml"
     # The rehearsal of the move, the move of the distro and the WSL roles have their own lists
     # (test_wsl_move_rehearsal.py, test_wsl_move_role.py and test_wsl_move_start_tasks.py).
     assert sorted(path for path in becoming if "windows_wsl_move" not in path
-                  and path.split("/")[1] not in START_ROLES) == [check, rehearsal]
+                  and path.split("/")[1] not in START_ROLES) == [check, updates, rehearsal]
+    assert [task["name"] for task in becoming[updates]] == [
+        "Read the brake back, and the setting the update agent uses"]
+    for task in becoming[updates]:
+        assert task["changed_when"] is False and task["check_mode"] is False, task["name"]
     assert sorted(task["name"] for task in becoming[rehearsal]) == sorted([
         "Tasks of the temporary account",
         "The import of the distro",
@@ -1230,7 +1237,7 @@ def test_only_the_tasks_that_act_on_a_task_of_the_account_run_as_system():
         "No task of the account",
     ])
     assert [task["name"] for task in becoming[check]] == ["Run the checks"]
-    for task in becoming[rehearsal] + becoming[check]:
+    for task in becoming[rehearsal] + becoming[check] + becoming[updates]:
         become = {key: value for key, value in task["vars"].items() if key.startswith("ansible_become")}
         assert become == SYSTEM_BECOME, task["name"]
         assert not BECOME_KEYS & set(task.keys()), task["name"]
