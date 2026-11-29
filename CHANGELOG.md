@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.378.0 - 2026-11-29
+
+### Changed
+
+* Security platform: the canary test ends; each switch of the canary is off, and the test Role of Trivy Operator is gone.
+
 ## v2.377.0 - 2026-11-29
 
 ### Changed
