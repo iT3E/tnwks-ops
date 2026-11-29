@@ -43,7 +43,7 @@ ROOT = lockdown.ROOT
 
 # The sites whose accounts are in git: site 2 first (step 2a goes site by
 # site).
-SITES = ("wsl-02",)
+SITES = ("wsl-02", "wsl")
 # The sites whose children outside the class name their accounts (step 2c),
 # each in SITES.
 NAMED = ("wsl-02",)

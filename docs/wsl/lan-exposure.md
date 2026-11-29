@@ -226,9 +226,11 @@ kubectl -n kube-system delete "$pod"
 
 The DaemonSet starts a new agent, which takes the leases again and answers
 ARP within seconds. Read `ip neigh show dev br-site1` again after it.
-Upstream, the fault matches cilium/cilium#48626. Fixes in the L2 announcer
-land in newer releases (for example cilium/cilium#49645, a deadlock and
-late leader events); check the release notes before an upgrade.
+Upstream, the fault matches cilium/cilium#48626. Cilium 1.20.5 carries the
+fix of cilium/cilium#49645 (a deadlock between the stop of the announcer and
+its leader events). From 1.20.5 the Lease of a Service is
+`cilium-l2announce-<namespace>.<service>` (cilium/cilium#48138), so the
+`grep` of step 2 still finds it.
 
 **When it ends.** At the first probe that passes.
 
