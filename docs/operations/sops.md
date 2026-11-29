@@ -35,6 +35,23 @@ with the `tnwks-sops` AWS profile for that process only; set it up once with
 New files: name them `*.sops.yaml` under a path `.sops.yaml` covers, then
 `sops -e -i <file>`.
 
+## A new value
+
+Before you write a new value into an encrypted file, give the file a new
+data key:
+
+```bash
+bin/sops --rotate --in-place path/to/secrets.sops.yaml
+sops path/to/secrets.sops.yaml                       # then write the value
+```
+
+Each file has one data key, and its recipients only wrap that key.
+`sops updatekeys`, `sops --set` and `sops <file>` keep it. So without the
+rotate, whoever can open an older version of the file (a recipient that has
+since left the rule, through the history of git) can open the new value
+too. The rotate needs the KMS recipient, so run it with `bin/sops`. Rotate
+and write the value in the same commit.
+
 ## After changing recipients
 
 Re-key every file so its recipients match `.sops.yaml` again:
