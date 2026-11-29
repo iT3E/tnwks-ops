@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.363.0 - 2026-11-29
+
+### Changed
+
+* cilium: homelab-wsl-02 upgrades Cilium from 1.19.4 to 1.19.11, the latest patch of 1.19, before the upgrade to 1.20.5 (the Upgrade Guide: always update to the latest patch release of the current version first); the chart pins each image by digest, and Envoy goes from 1.36.6 to 1.38.9. The Cilium HelmRelease gives an upgrade 15 minutes, and a failed upgrade rolls back to the last good release once and then stays failed until a person resets it (upgrade.remediation retries 0, remediateLastFailure).
+
 ## v2.362.0 - 2026-11-29
 
 ### Added
