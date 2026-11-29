@@ -1,3 +1,0 @@
-kind: Added
-body: 'Security platform: the runbook has a section for WazuhFinding and the four alerts of the Wazuh indexer settings (active-response channel, its count, indices off their retention policy, their count), and each of the five alerts links to its section (runbook_url); the findings monitors send the link, so the settings Job runs again under its new name.'
-time: 2026-11-29T05:00:00.000000000-08:00

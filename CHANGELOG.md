@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.387.0 - 2026-11-29
+
+### Added
+
+* Security platform: the runbook has a section for WazuhFinding and the four alerts of the Wazuh indexer settings (active-response channel, its count, indices off their retention policy, their count), and each of the five alerts links to its section (runbook_url); the findings monitors send the link, so the settings Job runs again under its new name.
+
 ## v2.386.0 - 2026-11-29
 
 ### Changed
