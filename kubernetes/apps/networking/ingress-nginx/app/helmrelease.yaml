@@ -66,12 +66,12 @@ spec:
         # CLUSTER_CIDR_EXTRA (",<cidr>"): a second pod range while a cluster
         # moves CNI (homelab-wsl, Flannel -> Cilium); empty elsewhere.
         proxy-real-ip-cidr: "${CLUSTER_CIDR}${CLUSTER_CIDR_EXTRA:=}"
-        # ingress-nginx 1.9+ disables snippet annotations by default after
-        # CVE-2024-7646. Ombi uses a server-snippet for a legacy hostname
-        # redirect; flip this back on rather than rip it out. Re-evaluate
-        # when that app is reworked.
-        allow-snippet-annotations: "true"
-        annotations-risk-level: "Critical"
+        # No snippet annotations, and no annotation above the risk level
+        # High: the defaults of ingress-nginx v1.15.1, spelled out here, as on
+        # the internal controller. The old Ombi name redirects with a
+        # standard annotation (production/ombi/app/helmrelease.yaml).
+        allow-snippet-annotations: "false"
+        annotations-risk-level: "High"
       metrics:
         enabled: ${SERVICE_MONITOR_ENABLED}
         serviceMonitor:
