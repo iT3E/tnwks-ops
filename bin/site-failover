@@ -15,7 +15,8 @@ stays the default and Flux is still the only thing that applies manifests):
   2. old: <P>_REPLICAS=0 (and the backup schedule suspended); wait until the
      app's pods are gone
   3. each PVC: one-off kopiur Snapshot on the old site, Restore on the new
-     site from the old site's repository (read-only peer ClusterRepository)
+     site from the old site's repository (read-only peer ClusterRepository);
+     the Restore is removed once it completes
   4. old: <P>_PG_PRIMARY=new; wait for the demotion token
   5. new: <P>_PG_PRIMARY=new + <P>_PG_PROMOTION_TOKEN + <P>_REPLICAS=1 (+
      schedule on); wait for the primary, then the app
@@ -406,6 +407,14 @@ def prebind(site, app, name):
     log(f"{site.name}: {name}'s PVCs are bound; copying")
 
 
+def remove_restore(site, ns, rst):
+    """A Restore that has ended does nothing more, and the PVC that it filled
+    is not its own (kopiur gives a restore target no owner reference), so it
+    goes once its status is in the log."""
+    log(f"{site.name}: deleting Restore {ns}/{rst}")
+    site.kubectl("delete", "restore.kopiur.home-operations.com", rst, "-n", ns, "--wait=false")
+
+
 def copy_pvc(old, new, app, pvc, stamp):
     ns = app["namespace"]
     snap = f"{pvc['policy']}-switchover-{stamp}"
@@ -466,6 +475,7 @@ def copy_pvc(old, new, app, pvc, stamp):
 
     o = wait(f"Restore {rst}", restored, timeout=3600, every=15)
     log(f"{new.name}: restored {json.dumps(o['status'].get('progress', {}))}")
+    remove_restore(new, ns, rst)
     if pvc.get("transfer_only"):
         log(f"{old.name}: transfer-only PVC: deleting Snapshot {snap} (and its kopia snapshot)")
         old.kubectl("delete", "snapshot.kopiur.home-operations.com", snap, "-n", ns, "--wait=false")
@@ -636,8 +646,10 @@ def promote(args, app, old, new):
             ph = o.get("status", {}).get("phase")
             if ph == "Failed":
                 die(f"{new.name}: Restore {rst} failed: {json.dumps(o['status'].get('failure', {}))[:300]}")
-            return ph in ("Completed", "Succeeded")
-        wait(f"Restore {rst}", restored)
+            return o if ph in ("Completed", "Succeeded") else None
+        o = wait(f"Restore {rst}", restored)
+        log(f"{new.name}: restored {json.dumps(o['status'].get('progress', {}))}")
+        remove_restore(new, app["namespace"], rst)
     new_ov = {f"{p}_REPLICAS": "1"}
     new_ov.update({f"{pp}_PG_PRIMARY": new.name for _, pp in pg_list(app)})
     if app.get("backup_schedule"):
