@@ -167,19 +167,26 @@ cancelled). With one group for both, a PR check could cancel an apply of
 `main` that waited behind another check; with two, a check only ever
 replaces a check.
 
-- **Two applies.** A newer apply replaces a pending older one. That is
-  safe: each applies its own commit of `main` (`github.sha`), and `main`
-  only moves forward (the ruleset refuses a non-fast-forward push), so the
-  newer commit holds the older change.
-- **Two checks.** A newer check replaces a pending older one, also of
+- **Two applies.** An apply that queues later replaces a pending one. Each
+  applies its own commit of `main` (`github.sha`), and `main` only moves
+  forward (the ruleset refuses a non-fast-forward push), so in the usual
+  order the later push holds the earlier change. "Later" is the time it
+  queued, not the age of its commit: a re-run of an old apply, a dispatch
+  apply, or a push whose plan job ran long can cancel a pending apply of a
+  newer commit, or run after it and apply an older commit. That was true
+  with one group too. The fix, an apply that refuses a commit that is not
+  the tip of `main`, is not part of this change; until then, after such a
+  run, dispatch `apply` on `main`.
+- **Two checks.** A check that queues later replaces a pending one, also of
   another PR: re-run the cancelled one.
 - **A check beside an apply** on the same site can run. `--check` changes
   nothing on the host: its `check_mode: false` tasks only read or print what
-  they would do, Ansible's remote temp folders are per task, and the log
-  artifact and PR comment are per run and per PR. A check that overlaps an
-  apply can report the host halfway through the change; run it again after
-  the apply. For the nightly drift run, dispatch `drift` to write fresh
-  counts.
+  they would do, the handlers that start a scheduled task skip through
+  `ShouldProcess` (WhatIf), Ansible's remote temp folders are per task, and
+  the log artifact and PR comment are per run and per PR. A check that
+  overlaps an apply can report the host halfway through the change; run it
+  again after the apply. For the nightly drift run, dispatch `drift` to write
+  fresh counts.
 
 **Public logs.** The repo is public, and so are its Actions logs and PR
 comments. The job log, job summary and PR comment carry only the per-host
