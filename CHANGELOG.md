@@ -3,6 +3,54 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.364.0 - 2026-11-29
+
+### Changed
+
+* The planned stop of the second sink of the router log of homelab-wsl starts, for 30 minutes: the sink gets an address that no host answers and drops when its buffer is full, while the router log goes on to the Loki of homelab-wsl. Its end is the revert of this change (kubernetes/apps/monitoring/vector/README.md, "A planned stop of a security sink")
+
+## v2.363.0 - 2026-11-29
+
+### Changed
+
+* cilium: homelab-wsl-02 upgrades Cilium from 1.19.4 to 1.19.11, the latest patch of 1.19, before the upgrade to 1.20.5 (the Upgrade Guide: always update to the latest patch release of the current version first); the chart pins each image by digest, and Envoy goes from 1.36.6 to 1.38.9. The Cilium HelmRelease gives an upgrade 15 minutes, and a failed upgrade rolls back to the last good release once and then stays failed until a person resets it (upgrade.remediation retries 0, remediateLastFailure).
+
+## v2.362.0 - 2026-11-29
+
+### Added
+
+* cilium: both WSL clusters run cilium-prepull (Flux Kustomization, wait), a DaemonSet that pulls the agent and Envoy images of Cilium 1.19.11 and 1.20.5 onto every node before those upgrades and keeps them there; it only sleeps, as nobody (UID 65534) with no capability, and goes again once both sites run 1.20.5. The Flux admission class lists name the new Kustomization.
+
+## v2.361.0 - 2026-11-29
+
+### Added
+
+* Security platform: the canary of the host check, one test finding of high severity for the alert path on each Windows host, on for one test.
+
+## v2.360.0 - 2026-11-29
+
+### Added
+
+* Security platform: the canary, one test finding of high severity for the alert path of Prowler, the API checks and Trivy Operator, on for one test.
+
+## v2.359.0 - 2026-11-29
+
+### Added
+
+* things-api: the storefront API also answers on its new path, /things/api, through two new Ingresses, things-api and things-api-admin (the admin one behind the same sign-in). The Ingresses of the old path stay, as they are, until the redirect step.
+
+## v2.358.0 - 2026-11-29
+
+### Changed
+
+* The planned stop of the audit sink of homelab-wsl-02 ends: the sink gets its address again (kubernetes/apps/monitoring/vector/README.md, "A planned stop of a security sink")
+
+## v2.357.0 - 2026-11-29
+
+### Changed
+
+* things-api: the Deployment and the Service of the old name are gone, and the Secret of the app is now things-api-secret. The Deployment things-api rolls once for the new Secret name. The Ingresses keep their names and send to things-api, as before.
+
 ## v2.356.0 - 2026-11-28
 
 ### Added

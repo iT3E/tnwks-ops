@@ -24,6 +24,15 @@
       "enabled": false
     },
     {
+      // The pre-pull of the Cilium upgrades holds the exact images of
+      // Cilium 1.19.11 and 1.20.5 until both sites run 1.20.5, then goes.
+      // A bump would pull other images than the upgrades use, and the
+      // path is in the MS-01-only automerge rule (autoMerge.json5).
+      "description": "No bumps of the Cilium pre-pull images",
+      "matchFileNames": ["kubernetes/apps/kube-system/cilium/prepull/**"],
+      "enabled": false
+    },
+    {
       // The ARC controller deletes any AutoscalingRunnerSet whose chart
       // major.minor differs from its own (IsVersionAllowed), in both
       // directions. Controller and scale sets must land in one commit.
