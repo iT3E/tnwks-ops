@@ -53,3 +53,31 @@ tests:
               severity: warning
               instance: host1
               backup: aruba
+  - name: a series that is gone while windows_exporter answers fires, and not while the host is down
+    interval: 1m
+    input_series:
+      # Fresh until minute 60, then gone.
+      - series: 'tnwks_backup_last_success_timestamp_seconds{job="windows-exporter",instance="host1",backup="aruba"}'
+        values: "0x60"
+      - series: 'up{job="windows-exporter",instance="host1"}'
+        values: "1x200"
+      # The same on a host that is down from minute 61.
+      - series: 'tnwks_backup_last_success_timestamp_seconds{job="windows-exporter",instance="host2",backup="aruba"}'
+        values: "0x60"
+      - series: 'up{job="windows-exporter",instance="host2"}'
+        values: "1x60 0x140"
+      # A host with no backups: never a series, never an alert.
+      - series: 'up{job="windows-exporter",instance="host3"}'
+        values: "1x200"
+    alert_rule_test:
+      - alertname: DesktopBackupStale
+        eval_time: 60m
+        exp_alerts: []
+      # Gone after the lookback of 5 minutes, then the wait of 15.
+      - alertname: DesktopBackupStale
+        eval_time: 85m
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: host1
+              backup: aruba

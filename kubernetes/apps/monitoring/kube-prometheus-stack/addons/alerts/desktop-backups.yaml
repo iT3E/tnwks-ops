@@ -9,15 +9,21 @@ metadata:
 # each hour, when the backup of each folder last succeeded, 0 for never, to
 # the textfile collector of windows_exporter (job windows-exporter). Both
 # timers run daily (02:30, 02:45), so 36 hours is one missed run and half a
-# day more.
+# day more. The second arm fires for a series that the last 7 days had and
+# that is gone while windows_exporter answers: the status file or its task is
+# gone. A host that never had the role (site 2) has no such series.
 spec:
   groups:
     - name: desktop-backups
       rules:
         - alert: DesktopBackupStale
           expr: >-
-            time() - max by (instance, backup) (tnwks_backup_last_success_timestamp_seconds{job="windows-exporter"})
-            > 36 * 3600
+            (time() - max by (instance, backup) (tnwks_backup_last_success_timestamp_seconds{job="windows-exporter"})
+              > 36 * 3600)
+            or (
+              max by (instance, backup) (max_over_time(tnwks_backup_last_success_timestamp_seconds{job="windows-exporter"}[7d]))
+              unless max by (instance, backup) (tnwks_backup_last_success_timestamp_seconds{job="windows-exporter"})
+            ) and on (instance) (max by (instance) (up{job="windows-exporter"}) == 1)
           for: 15m
           labels:
             severity: warning
@@ -26,7 +32,8 @@ spec:
             summary: "The backup into {{ $labels.backup }} has not succeeded for over 36 hours"
             description: >-
               No run of the backup that writes {{ $labels.backup }} in the host folder of the
-              backups on {{ $labels.instance }} has succeeded for over 36 hours (or ever).
+              backups on {{ $labels.instance }} has succeeded for over 36 hours (or ever), or
+              its series is gone (the status task tnwks-backup-status or its file).
               In the distro: `systemctl list-timers 'tnwks-*.timer'` and
               `journalctl -u tnwks-gdrive-sync -u tnwks-aruba-backup -n 50`
               (docs/operations/backups.md, "Checking backups").
