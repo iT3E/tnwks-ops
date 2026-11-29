@@ -9,10 +9,10 @@
 # The rewrite strips the /things/api prefix, so the Go service sees bare
 # paths (/products, /checkout, /webhooks/stripe, /order/{token}, /healthz).
 #
-# The Ingress of the old path stays until its redirect time ends. An Ingress
-# can not be renamed in place: the admission check of ingress-nginx refuses
-# a new Ingress whose host and path another Ingress already has. So this one
-# has a new name and only the new path.
+# The sites nginx redirects the old path here (../sites-redirect/). An
+# Ingress can not be renamed in place: the admission check of ingress-nginx
+# refuses a new Ingress whose host and path another Ingress already has. So
+# this one has a new name and only the new path.
 #
 # ingress-things-api-admin.yaml has the longer prefix /things/api/admin with
 # the oauth2 annotations, so ingress-nginx sends admin traffic there (gated)
