@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.384.0 - 2026-11-29
+
+### Added
+
+* Windows hosts: a windows_updates role puts the brake on Windows Update (no automatic install or restart, no drivers, the feature release pinned, no Store app updates, an explicit Defender definition interval, no deadline or maintenance window value), on for site 2 first; a WindowsHostRestarted alert fires for every restart of a Windows host.
+
 ## v2.383.1 - 2026-11-29
 
 ### Fixed
