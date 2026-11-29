@@ -778,11 +778,14 @@ class FluxAdmission(unittest.TestCase):
         self.assertEqual(failures, [], "\n" + "\n".join(failures))
         self.assertGreater(len(GIT_KUSTOMIZATIONS), 200)
         self.assertGreater(len(GIT_HELMRELEASES), 100)
-        # Steps 2d and 2d-root of site 2: the Kustomizations above name the
-        # class key and the apps key, and none the old Secret.
-        secrets = {(e["doc"]["spec"].get("decryption") or {}).get("secretRef", {}).get("name")
-                   for e in GIT_KUSTOMIZATIONS if e["site"] == "wsl-02"}
-        self.assertEqual(secrets - {None}, {"sops-age-class", "sops-age-apps"})
+        # Steps 2d and 2d-root, site by site: the Kustomizations above name
+        # the class key and the apps key, and none the old Secret. The root
+        # of site 1 moves in its 2d-root.
+        for site, with_root in (("wsl-02", True), ("wsl", False)):
+            secrets = {(e["doc"]["spec"].get("decryption") or {}).get("secretRef", {}).get("name")
+                       for e in GIT_KUSTOMIZATIONS
+                       if e["site"] == site and (with_root or e["doc"]["metadata"]["name"] != "flux-system")}
+            self.assertEqual(secrets - {None}, {"sops-age-class", "sops-age-apps"}, site)
 
     def test_11_each_child_applies_what_it_owns_as_its_account(self):
         """Step 2c: each object of a child outside the class that names its
