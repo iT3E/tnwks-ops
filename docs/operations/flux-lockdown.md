@@ -63,13 +63,17 @@ Two reads of the source of the controllers of git add to this:
 
 ## The policy
 
-The rule `kustomization-spec` refuses a Kustomization outside the class
-that decrypts with `sops-age-class`. No child names that Secret before 2d,
-so the rule changes nothing at its merge. The cases of the harness:
+The rule `kustomization-spec` lets a Kustomization outside the class
+decrypt only with `sops-age-apps`. It refused `sops-age-class` from the
+start, and since step 3 it refuses each other Secret too, the old
+`sops-age` among them, and a decryption that names no Secret. The cases of
+the harness:
 
-- a child outside the class that names `kustomize-controller`, or
-  `sops-age-class`, is refused;
-- a child outside the class with `sops-age-apps` passes;
+- a child outside the class that names `kustomize-controller`,
+  `sops-age-class`, `sops-age` or another Secret of `flux-system`, or a
+  decryption with no Secret, is refused;
+- a child outside the class with `sops-age-apps`, or with no decryption,
+  passes;
 - a Kustomization of the class, and the parent of the apps from the root,
   with `kustomize-controller` and `sops-age-class`, pass;
 - a HelmRelease of the class with an account of its namespace passes.
@@ -221,7 +225,7 @@ of its side.
 - The parent of the apps and each child of the class: `sops-age-class`.
 - Each child outside the class: `sops-age-apps`.
 - The root: `sops-age-class` too, in step 2d-root (below).
-- The Secret `sops-age` stays on the site until step 3 has soaked, so a
+- The Secret `sops-age` stays on the site until 7 days after step 3, so a
   revert decrypts again.
 
 The files of the site set them: the spec of the parent of the apps, and its
@@ -305,7 +309,7 @@ its parent, and for the root the patches of
 The map holds the public keys only: git never holds a private key, and the
 test reads the public recipients of the sops block of each file, no value.
 Step 1 adds the class key and the apps key of each site to `KEYS` and to
-`.sops.yaml`; step 3 removes `sops-age`.
+`.sops.yaml`; step 3 removes `sops-age` (below).
 
 In `.sops.yaml`, the general rule of `kubernetes/` is for the class, so it
 gets the class keys of both sites. Two rules come before it:
@@ -321,6 +325,45 @@ The rule of `kubernetes/clusters/wsl-02/` gets the class key of site 2.
 After the merge, the owner runs `sops updatekeys` over the encrypted files
 under `kubernetes/`, so each file holds the keys of its rule. Until then
 nothing reads the new keys: each Kustomization still names `sops-age`.
+
+## The old key (step 3)
+
+Step 3 comes once both sites decrypt with the class key and the apps key
+only (2d-root of each site): no Kustomization names `sops-age`. It is for
+the whole repository, in two pull requests, as step 1.
+
+1. **The rules.** The old key of each site (the key of the Secret
+   `sops-age`, `RETIRED` in `lockdown.py`) leaves each rule of `.sops.yaml`:
+   the key of site 1 was on every rule, and the key of site 2 on the rules
+   of `kubernetes/`. Each rule keeps its other age keys and its KMS line.
+   `KEYS` holds the class key and the apps key of each site only. The rule
+   `kustomization-spec` lets a Kustomization outside the class decrypt with
+   `sops-age-apps` only (above). The CI tests hold that the old keys are on
+   no rule and in no file of git but `lockdown.py` and the encrypted files,
+   and that no Kustomization names `sops-age`.
+2. **The files.** After the merge, `sops updatekeys` runs with the KMS
+   profile over each encrypted file whose rule changed, so each file holds
+   the keys of its rule and no old key. No value and no MAC changes, only
+   the `sops` metadata. A check reads the recipients of each file, no
+   value, against its rule. The CI test of the old keys then covers the
+   encrypted files too.
+
+After the second pull request, Flux no longer reads the old key. The old
+key still opens each value through the history of git until the value
+itself changes: `sops updatekeys` keeps the data key of each file, and a
+new data key (`sops --rotate`) does not change the values either. So the
+offline copy of the old key files stays as sensitive as before. Step 3
+does not change the values.
+
+The Secret `sops-age` stays on each site for 7 days after the second pull
+request, as the way back of the sites. Then the owner deletes it, with the
+offline copy of the old key files kept.
+
+The way back of step 3 is a revert of each pull request, the files first;
+the revert of the files puts the old keys back. Until then the way back
+of 2d and 2d-root is not `sops-age` (below). If a file changed after the
+second pull request, its revert conflicts: keep its new value and run
+`sops updatekeys` on it with the old rules.
 
 ## The flags on the Flux of git
 
@@ -390,8 +433,11 @@ only, so no data reaches the client: each row must show `Opaque` and 1 key
 kubectl --context <site> -n flux-system get secret sops-age-class sops-age-apps
 ```
 
-Then revert 2d. The old Secret `sops-age` stays on each site until both
-sites have soaked after step 3, so a revert of 2d decrypts again.
+Then revert 2d. The old Secret `sops-age` stays on each site until 7 days
+after the files of step 3, so a revert of 2d decrypts again. After the
+files of step 3 are merged, Flux can not open a file with `sops-age`:
+revert the files of step 3 first (the old keys come back on each file),
+then 2d.
 
 **The root can not decrypt after 2d-root.** The root fails its own build,
 so it can not apply the revert. Revert the pull request of 2d-root, then:
@@ -406,6 +452,10 @@ so it can not apply the revert. Revert the pull request of 2d-root, then:
    `flux --context <site> resume kustomization flux-system -n flux-system`.
    The root then applies the revert with `sops-age`, and the parent and the
    children follow.
+
+After the files of step 3 are merged, step 2 does not help: the file of
+the root no longer holds the old key. The revert of the files of step 3
+must be on `main` first.
 
 **The policy refuses a child of the class.** Use the break-glass of
 [`flux-admission.md`](flux-admission.md#break-glass).

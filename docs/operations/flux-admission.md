@@ -111,7 +111,7 @@ For each request that the policy matches:
 
 | Rule | What it checks |
 | --- | --- |
-| `kustomization-spec` | A Kustomization outside the class has a path in the form `a/b/c`, not in a class path and not above one (so not the root). It has no service account but its own (`flux-child-<its name>`, in `flux-system`), no kubeconfig, no `commonMetadata` key of Flux and no decryption with the Secret of the class key `sops-age-class` ([`flux-lockdown.md`](flux-lockdown.md)). It substitutes from `cluster-settings`, `site-overrides` and the reduced Secret `cluster-secrets-apps` only |
+| `kustomization-spec` | A Kustomization outside the class has a path in the form `a/b/c`, not in a class path and not above one (so not the root). It has no service account but its own (`flux-child-<its name>`, in `flux-system`), no kubeconfig, no `commonMetadata` key of Flux, and a decryption, if it has one, names the Secret of the apps key, `sops-age-apps` ([`flux-lockdown.md`](flux-lockdown.md)). It substitutes from `cluster-settings`, `site-overrides` and the reduced Secret `cluster-secrets-apps` only |
 | `kustomization-class` | A Kustomization of the class comes from one of its parents in git, as `kustomize-controller`, with a path of the class |
 | `helmrelease-class` | A HelmRelease of the class comes from a Kustomization of the class, as `kustomize-controller` |
 | `parent-objects` | A parent of the apps applies Kustomizations and the objects of its build in git only |

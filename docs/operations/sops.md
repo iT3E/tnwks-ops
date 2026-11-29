@@ -5,7 +5,8 @@ recipients per path; first match wins:
 
 | Recipient | Decrypts | Used by |
 | --- | --- | --- |
-| the three age keys (named in `.sops.yaml`'s header) | every file | you; Flux on the WSL cluster (`sops-age` Secret) |
+| the legacy age key and the homelab-ms-01 age key (`.sops.yaml`'s header) | every file | you |
+| the Flux class key and apps key of each WSL site | the files of `kubernetes/`, by side ([`flux-lockdown.md`](flux-lockdown.md)) | Flux (Secrets `sops-age-class` and `sops-age-apps`) |
 | AWS KMS `kms-sops` via `iam-role-sops` | every file | you, through IAM Roles Anywhere |
 | CI age key | `environments/prod/mikrotik/` and `infrastructure/edgeos/` only | the self-hosted runner ([`../network/ci.md`](../network/ci.md)) |
 

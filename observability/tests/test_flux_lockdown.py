@@ -29,6 +29,7 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 import yaml
@@ -76,26 +77,19 @@ def test_each_encrypted_file_holds_the_key_of_the_secret_that_decrypts_it(site):
 
 @pytest.mark.parametrize("site", SITES)
 def test_a_keyed_site_decrypts_with_the_class_key_and_the_apps_key(site):
-    """Step 2d, site by site: on a site of lockdown.KEYED, each Kustomization
-    that names a decryption Secret, or builds an encrypted file, names the
-    class key in the class and the apps key outside it, and none names the
-    old sops-age, but the root until its site is in lockdown.KEYED_ROOTS
-    (step 2d-root). On another site, none names the new Secrets yet. The
-    map test above checks that each file holds the key of the Secret named."""
-    assert set(lockdown.KEYED_ROOTS) <= set(lockdown.KEYED)
+    """Steps 2d and 2d-root of each site, then phase 3: each site is in
+    lockdown.KEYED and lockdown.KEYED_ROOTS. Each Kustomization that names a
+    decryption Secret, or builds an encrypted file, names the class key in
+    the class (the root too) and the apps key outside it, so none names the
+    old sops-age. The map test above checks that each file holds the key
+    of the Secret named."""
+    assert set(lockdown.KEYED) == set(lockdown.KEYED_ROOTS) == set(SITES)
     wrong = []
     for key, spec, files, in_class in lockdown.kustomizations(site):
         secret = secret_of(spec)
-        if key == "flux-system/flux-system":
-            want = CLASS_KEY if site in lockdown.KEYED_ROOTS else "sops-age"
-            if secret != want:
-                wrong.append(f"{key}: names {secret}, not {want}")
-        elif site in lockdown.KEYED:
-            want = CLASS_KEY if in_class else APPS_KEY
-            if (secret or files) and secret != want:
-                wrong.append(f"{key}: names {secret}, not {want}")
-        elif secret in (CLASS_KEY, APPS_KEY):
-            wrong.append(f"{key}: names {secret} before step 2d of {site}")
+        want = CLASS_KEY if in_class else APPS_KEY
+        if (secret or files) and secret != want:
+            wrong.append(f"{key}: names {secret}, not {want}")
     assert not wrong, "\n".join(wrong)
 
 
@@ -110,15 +104,50 @@ def test_the_map_finds_the_encrypted_files_of_the_site(site):
 
 def test_the_keys_of_the_map_are_public_keys_and_recipients_of_the_rules():
     """Each key of the map is an age public key (never a private key) and a
-    recipient of a rule of kubernetes/ in .sops.yaml."""
+    recipient of a rule of kubernetes/ in .sops.yaml. The map holds the
+    class key and the apps key of each site, and no other Secret."""
     rules = yaml.safe_load((ROOT / ".sops.yaml").read_text())["creation_rules"]
     recipients = {r.strip() for rule in rules if rule["path_regex"].startswith("kubernetes/")
                   for r in rule.get("age", "").split(",")}
+    assert set(lockdown.KEYS) == set(SITES)
     for site, keys in lockdown.KEYS.items():
-        assert site in SITES
+        assert set(keys) == {CLASS_KEY, APPS_KEY}, (site, sorted(keys))
         for secret, key in keys.items():
             assert lockdown.AGE_PUBLIC_KEY.fullmatch(key), (site, secret)
             assert key in recipients, (site, secret)
+
+
+def test_the_old_key_of_each_site_is_on_no_rule_and_in_no_text_of_git():
+    """Phase 3: the old key of each site (lockdown.RETIRED, the key of the
+    Secret sops-age) is a public key, on no rule of .sops.yaml, for any
+    path, and in no file of git but lockdown.py and the encrypted files,
+    which sops updatekeys rewrites. Each rule keeps its KMS line and two
+    age keys or more, so the owner can still decrypt and rekey each file.
+    No Kustomization of a site names sops-age."""
+    rules = yaml.safe_load((ROOT / ".sops.yaml").read_text())["creation_rules"]
+    assert set(lockdown.RETIRED) == set(SITES)
+    retired = set(lockdown.RETIRED.values())
+    for key in retired:
+        assert lockdown.AGE_PUBLIC_KEY.fullmatch(key), key
+    for rule in rules:
+        keys = {k.strip() for k in rule.get("age", "").split(",") if k.strip()}
+        assert not keys & retired, rule["path_regex"]
+        assert rule.get("kms") and len(keys) >= 2, rule["path_regex"]
+    found = []
+    for top, dirs, names in os.walk(ROOT):
+        dirs[:] = [d for d in dirs if d not in (".git", ".venv", "node_modules", "__pycache__")]
+        for name in names:
+            path = Path(top) / name
+            rel = path.relative_to(ROOT).as_posix()
+            if ".sops." in name or rel == "kubernetes/apps/flux-system/lockdown/lockdown.py" or not path.is_file():
+                continue
+            text = path.read_bytes()
+            if any(key.encode() in text for key in retired):
+                found.append(rel)
+    assert found == [], found
+    for site in SITES:
+        named = [key for key, spec, _, _ in lockdown.kustomizations(site) if secret_of(spec) == lockdown.RETIRED_SECRET]
+        assert named == [], (site, named)
 
 
 def first_rule(path, rules):
@@ -385,7 +414,7 @@ def test_the_install_of_git_reads_as_flux_applies_it(site):
     the Secret of the patch (the class key once the root of its site is
     keyed, step 2d-root), and kustomize-controller has the patch that
     refuses remote bases."""
-    assert secret_of(lockdown.root(site)["spec"]) == (CLASS_KEY if site in lockdown.KEYED_ROOTS else "sops-age")
+    assert secret_of(lockdown.root(site)["spec"]) == CLASS_KEY
     assert lockdown.flag(lockdown.controller_args(site, "kustomize-controller"), "--no-remote-bases") == "true"
 
 
@@ -426,12 +455,14 @@ def test_no_kustomize_patch_sets_the_account_or_the_decryption_of_a_kustomizatio
 
 
 def test_the_class_key_is_for_the_class_only():
-    """The admission policy refuses the Secret of the class key in a
-    Kustomization outside the class: the controller reads the decryption
-    Secret as itself, not as the account of the child (the throwaway API
-    server shows it), so an account of its own does not hold the key back."""
+    """The admission policy lets a Kustomization outside the class decrypt
+    with the Secret of the apps key only, so not with the class key or the
+    old sops-age: the controller reads the decryption Secret as itself, not
+    as the account of the child (the throwaway API server shows it), so an
+    account of its own does not hold the key back."""
     policy = (ROOT / "kubernetes/apps/flux-system/admission/app/policy.yaml").read_text()
-    assert f"'{CLASS_KEY}'" in policy
+    assert ("(!has(object.spec.decryption) ||\n"
+            f"            object.spec.decryption.?secretRef.?name.orValue('') == '{APPS_KEY}') &&") in policy
     for site in SITES:
         for key, spec, _, in_class in lockdown.kustomizations(site):
             assert in_class or secret_of(spec) != CLASS_KEY, (site, key)
