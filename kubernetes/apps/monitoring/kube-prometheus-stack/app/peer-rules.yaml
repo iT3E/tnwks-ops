@@ -24,6 +24,36 @@ spec:
               down, or its LAN bridge (port 9090) or Prometheus is. Its own
               alerts can't reach anyone if it's down; healthchecks.io covers
               that case too.
+        # An address of the LAN bridge of the other site stops answering
+        # (the job lan-bridge-probe, helmrelease.yaml and the overlay of
+        # homelab-wsl-02): a VIP whose L2 announcement stopped, a socat
+        # unit, a portproxy entry, or the service itself. Not while the
+        # Windows host of that site is away: its windows_exporter missed more
+        # than a tenth of its scrapes in the last 20 minutes (a lost host, or
+        # the link between the sites). A host that just came back gets 20
+        # minutes for its cluster to start. WindowsHostDown (homelab-wsl) and
+        # SecurityHostUnreachable (homelab-wsl-02) report that outage, and
+        # Alertmanager holds this alert behind them too. The probe of port
+        # 9090 holds PeerSiteUnreachable of the same site (alertmanager.yml):
+        # same path, one alert.
+        - alert: LanServiceUnreachable
+          expr: >-
+            (probe_success{job="lan-bridge-probe"} == 0)
+            unless on (k8s_cluster)
+            (avg_over_time(up{job=~"windows-exporter|windows-exporter-security"}[20m]) < 0.9)
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-sites?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/wsl/lan-exposure.md#lanserviceunreachable"
+            summary: "{{ $labels.service }} of {{ $labels.k8s_cluster }} doesn't answer on its LAN bridge ({{ $labels.instance }})."
+            description: >-
+              The {{ $labels.module }} probe of {{ $labels.instance }} has
+              failed for 5 minutes while the Windows host of
+              {{ $labels.k8s_cluster }} answers. LAN clients of that service
+              get no answer. The usual cause is a VIP whose L2 announcement
+              stopped: the node that holds its lease no longer answers ARP.
         # A standby replica cluster here falls behind the primary on the other
         # site. Both archive WAL (the replica re-archives what it replays,
         # archive_mode=always), so compare the last archived WAL segments: on

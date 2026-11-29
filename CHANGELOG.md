@@ -3,6 +3,36 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.357.0 - 2026-11-29
+
+### Changed
+
+* things-api: the Deployment and the Service of the old name are gone, and the Secret of the app is now things-api-secret. The Deployment things-api rolls once for the new Secret name. The Ingresses keep their names and send to things-api, as before.
+
+## v2.356.0 - 2026-11-28
+
+### Added
+
+* monitoring: each WSL site probes the LAN bridge of the other one through the blackbox exporter (job lan-bridge-probe: the internal ingress and the peer Prometheus of each site, and MQTT, LiteLLM and RTSP of homelab-wsl), with an answer of each service, not a TCP connect; LanServiceUnreachable (critical, 5 minutes) pages when an address stops answering while the Windows host of its site answers, Alertmanager holds it behind WindowsHostDown and SecurityHostUnreachable and holds PeerSiteUnreachable behind its probe of port 9090, homelab-wsl-02 runs the blackbox exporter (no ingress, no WAN ping), and docs/wsl/lan-exposure.md has the runbook.
+
+## v2.355.1 - 2026-11-28
+
+### Fixed
+
+* trail-copy: an S3 request of the trail copy is tried again on a reset connection, a timeout, a temporary DNS failure, or an answer of 429 or 5xx, with up to 4 tries and the full jitter of the AWS SDKs. A run whose S3 request still fails ends with its counts and the kind of the fault on its last line, and the next run takes the same files. Each .bad file is in the log at the moment it is set aside, and a run that sets one aside fails its Job at once (podFailurePolicy), so KubeJobFailed fires one time for it
+
+## v2.355.0 - 2026-11-28
+
+### Changed
+
+* things-api: the two Ingresses of the storefront API send to the Service things-api. Their names, paths and annotations stay. The Deployment and Service of the old name get no traffic now, and the next step removes them.
+
+## v2.354.0 - 2026-11-28
+
+### Added
+
+* things-api: a Deployment and a Service named things-api, with the label things-api, run next to the ones of the old name. They run the same release with the same settings. No traffic goes to them yet: the Ingresses still send to the old Service.
+
 ## v2.353.0 - 2026-11-28
 
 ### Changed
