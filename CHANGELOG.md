@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.392.0 - 2026-11-29
+
+### Added
+
+* github: the environments patch-site1 and patch-site2 of tnwks-ops, the approval of each Windows patch window: the owner as the one reviewer, no admin bypass, protected branches only.
+
 ## v2.391.0 - 2026-11-29
 
 ### Changed
