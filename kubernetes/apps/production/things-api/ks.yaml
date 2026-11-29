@@ -66,9 +66,3 @@ spec:
   interval: 30m
   retryInterval: 1m
   timeout: 5m
-  # The app is stopped while its database is renamed. The next change pins
-  # one replica in the Deployment and starts the app on the new name; a
-  # later cleanup removes this override and the pin.
-  postBuild:
-    substitute:
-      THINGS_API_REPLICAS: "0"
