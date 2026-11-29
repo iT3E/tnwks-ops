@@ -1,3 +1,0 @@
-kind: Changed
-body: 'The planned stop of the second router log sink of homelab-wsl ends: the sink gets its address again (kubernetes/apps/monitoring/vector/README.md, "A planned stop of a security sink")'
-time: 2026-11-29T02:36:42.000000000+00:00
