@@ -264,6 +264,23 @@ def test_the_live_check_sends_the_count_of_its_doc():
     assert f"at least {len(sent)} each" in re.sub(r"\s+", " ", text)
 
 
+def test_the_rule_ingress_snippet_matches_each_snippet_key_of_the_version():
+    """ingress-snippet refuses each key nginx.ingress.kubernetes.io/<name>-snippet
+    on an Ingress outside the class, which holds each snippet annotation of
+    ingress-nginx v1.15.1. That no manifest of git has one, and that both
+    controllers refuse them, is test_ingress_snippets.py."""
+    policy = (ADMISSION / "app/policy.yaml").read_text()
+    assert "k.startsWith('nginx.ingress.kubernetes.io/') && k.endsWith('-snippet')" in policy
+    # The harness sends an Ingress with each of the five keys.
+    harness = (ADMISSION / "tests/test_flux_admission.py").read_text()
+    assert 'SNIPPET_KINDS = ("configuration", "server", "stream", "auth", "modsecurity")' in harness
+    versions = {yaml.safe_load((ROOT / f"kubernetes/apps/networking/{app}/app/helmrelease.yaml").read_text())
+                ["spec"]["chart"]["spec"]["version"] for app in ("ingress-nginx", "ingress-nginx-internal")}
+    # Chart 4.15.1 is controller v1.15.1. A new version needs a new read of
+    # its snippet annotations, then a new pin here.
+    assert versions == {"4.15.1"}, versions
+
+
 # The release fields that helmrelease-spec refuses outside the class.
 RELEASE_FIELDS = ("releaseName", "targetNamespace", "storageNamespace")
 

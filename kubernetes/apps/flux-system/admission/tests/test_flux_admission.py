@@ -473,7 +473,55 @@ def cases():
         ("work", "the release storage of the helm controller in kube-system", HELM, "allow",
          obj("Secret", "sh.helm.release.v1.cilium.v2", "kube-system", {"owner": "helm", "name": "cilium"},
              type="helm.sh/release.v1", stringData={"release": "x"})),
-    ] + privileged_cases() + operator_cases() + account_cases()
+    ] + privileged_cases() + operator_cases() + account_cases() + snippet_cases()
+
+
+SNIPPET = "nginx.ingress.kubernetes.io/{}-snippet"
+# The snippet annotations of ingress-nginx v1.15.1.
+SNIPPET_KINDS = ("configuration", "server", "stream", "auth", "modsecurity")
+
+
+def ingress(key, labels, **annotations):
+    namespace, name = key.split("/")
+    doc = obj("Ingress", name, namespace, labels, spec={"rules": [{"host": f"{name}.example.invalid", "http": {
+        "paths": [{"path": "/", "pathType": "Prefix",
+                   "backend": {"service": {"name": name, "port": {"number": 80}}}}]}}]})
+    if annotations:
+        doc["metadata"]["annotations"] = {SNIPPET.format(k) if k in SNIPPET_KINDS else k: v
+                                          for k, v in annotations.items()}
+    return doc
+
+
+def snippet_cases():
+    """No snippet annotation of ingress-nginx on an Ingress outside the
+    class."""
+    text = "return 204;"
+    cases = [
+        ("ingress-snippet", f"a new Ingress with a {kind} snippet", KUSTOMIZE, "deny",
+         ingress("production/new-app", OUT_K, **{kind: text}))
+        for kind in SNIPPET_KINDS
+    ]
+    cases += [
+        ("ingress-snippet", "a new Ingress with a snippet from a HelmRelease outside the class", HELM, "deny",
+         ingress("production/new-app", OUT_H, configuration=text)),
+        ("ingress-snippet", "a new Ingress with a snippet from the account of a Kustomization", CHILD, "deny",
+         ingress("production/new-app", None, configuration=text)),
+        ("ingress-snippet", "a new Ingress with a snippet from the account of a HelmRelease", RELEASE, "deny",
+         ingress("production/new-app", None, server=text)),
+        ("ingress-snippet", "an Ingress with a snippet and plain annotations", KUSTOMIZE, "deny",
+         ingress("production/new-app", OUT_K, auth=text, **{"nginx.ingress.kubernetes.io/proxy-body-size": "10m"})),
+        # No snippet, or the class, or a person.
+        ("ingress-snippet", "an Ingress outside the class with plain annotations", KUSTOMIZE, "allow",
+         ingress("production/new-app", OUT_K, **{"nginx.ingress.kubernetes.io/service-upstream": "true",
+                                                 "nginx.ingress.kubernetes.io/proxy-body-size": "10m"})),
+        ("ingress-snippet", "an Ingress outside the class with no annotation", HELM, "allow",
+         ingress("production/new-app", OUT_H)),
+        ("ingress-snippet", "an Ingress of a child of the class with a snippet", KUSTOMIZE, "allow",
+         ingress("production/class-app", CLASS_K, configuration=text)),
+        ("ingress-snippet", "an Ingress with a snippet from a person", None, "allow",
+         ingress("production/person-app", OUT_K, configuration=text)),
+    ]
+    return cases
 
 
 # The accounts of the children outside the class, as the API server names
@@ -652,9 +700,9 @@ def apply_policy(actions, drop=None, mutate=None, match=None):
     for doc in docs:
         if doc["kind"] == "ValidatingAdmissionPolicyBinding":
             doc["spec"]["validationActions"] = actions
-        status, _, _ = call("PATCH", f"{ADMISSION}/{KINDS[doc['kind']][0]}/{doc['metadata']['name']}?fieldManager=test&force=true",
-                            doc, content_type="application/apply-patch+yaml")
-        assert status in (200, 201), (doc["kind"], status)
+        status, body, _ = call("PATCH", f"{ADMISSION}/{KINDS[doc['kind']][0]}/{doc['metadata']['name']}?fieldManager=test&force=true",
+                               doc, content_type="application/apply-patch+yaml")
+        assert status in (200, 201), (doc["kind"], status, body.get("message"))
 
 
 # The object that the cases of the rule takeover change: a child of the
@@ -843,7 +891,7 @@ class FluxAdmission(unittest.TestCase):
 
     def test_7_each_rule_can_fail(self):
         rules = sorted({c[0] for c in cases() if c[3] == "deny"})
-        self.assertEqual(len(rules), 14)
+        self.assertEqual(len(rules), 15)
         try:
             for rule in rules:
                 apply_policy(GIT_ACTIONS)
