@@ -235,7 +235,8 @@ def run_status(tmp_path: Path, setup: str, folders: str = "aruba;nfs-gdrive-sync
     for folder in ("aruba", "nfs-gdrive-sync/unifi"):
         (root / folder).mkdir(parents=True)
     textfile.mkdir()
-    body = setup.replace("ROOT", str(root)) + f"""
+    # A step of the setup that fails stops the test (a dot file is hidden to Get-Item without -Force).
+    body = "$ErrorActionPreference = 'Stop'\n" + setup.replace("ROOT", str(root)) + f"""
 $thrown = $null
 try {{ & '{STATUS_SCRIPT}' -Root '{root}' -Folders '{folders}' -TextfileDir '{textfile}' -FileName 'status.prom' -Now {now} }}
 catch {{ $thrown = $_.Exception.Message }}
@@ -252,7 +253,7 @@ def test_the_status_gives_the_time_of_each_last_success_and_0_for_none(tmp_path)
     from textfile import parse, value
     thrown, text, files = run_status(tmp_path, """
 Set-Content -LiteralPath 'ROOT/aruba/.last-success' -Value '1'
-(Get-Item -LiteralPath 'ROOT/aruba/.last-success').LastWriteTimeUtc = [DateTimeOffset]::FromUnixTimeSeconds(1900000000).UtcDateTime
+(Get-Item -LiteralPath 'ROOT/aruba/.last-success' -Force).LastWriteTimeUtc = [DateTimeOffset]::FromUnixTimeSeconds(1900000000).UtcDateTime
 """)
     assert thrown == "thrown: " and [f.name for f in files] == ["status.prom"]
     families = parse(text)
@@ -266,7 +267,7 @@ def test_a_time_after_now_counts_as_now_and_a_link_as_none(tmp_path):
     from textfile import parse, value
     _, text, _ = run_status(tmp_path, """
 Set-Content -LiteralPath 'ROOT/aruba/.last-success' -Value '1'
-(Get-Item -LiteralPath 'ROOT/aruba/.last-success').LastWriteTimeUtc = [DateTimeOffset]::FromUnixTimeSeconds(2100000000).UtcDateTime
+(Get-Item -LiteralPath 'ROOT/aruba/.last-success' -Force).LastWriteTimeUtc = [DateTimeOffset]::FromUnixTimeSeconds(2100000000).UtcDateTime
 Set-Content -LiteralPath 'ROOT/elsewhere' -Value '1'
 New-Item -ItemType SymbolicLink -Path 'ROOT/nfs-gdrive-sync/unifi/.last-success' -Target 'ROOT/elsewhere' | Out-Null
 """)
