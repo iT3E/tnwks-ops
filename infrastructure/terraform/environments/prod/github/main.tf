@@ -110,6 +110,11 @@ locals {
             custom_branch_policies = false
           }
         }
+        # The owner's approval of each patch window of a Windows host, by its
+        # neutral key (.github/workflows/windows-patch.yaml,
+        # docs/operations/windows-patching.md).
+        patch-site1 = local.patch_environment
+        patch-site2 = local.patch_environment
       }
 
       # Flux's notification receiver: a push reconciles the clusters without
@@ -343,6 +348,24 @@ locals {
     private5 = {
       visibility = "private"
       has_wiki   = false
+    }
+  }
+
+  # The environment of the patch windows of each Windows host (Design Doc
+  # 0008 of the CoE, Appendix F). The owner is the one reviewer: required
+  # reviewers work on a public repository on this plan. He starts each run and
+  # approves it, so prevent_self_review stays false: true would stop the user
+  # who started a run from approving it. can_admins_bypass is false, so no
+  # run skips the approval (the module default is true). Only protected
+  # branches deploy, so only main arms a window. The workflow checks these
+  # values before its gate.
+  patch_environment = {
+    reviewer_users      = [local.owner_user_id]
+    prevent_self_review = false
+    can_admins_bypass   = false
+    deployment_branch_policy = {
+      protected_branches     = true
+      custom_branch_policies = false
     }
   }
 
