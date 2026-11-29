@@ -3,6 +3,48 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.368.0 - 2026-11-29
+
+### Changed
+
+* cilium: homelab-wsl-02 upgrades Cilium from 1.19.4 to 1.20.5 (the chart pins each image by digest), the first of the two WSL sites; 1.20.5 carries the L2 announcer fixes cilium/cilium#49645 and cilium/cilium#47579. The Cilium HelmRelease gives an upgrade 15 minutes before Flux rolls it back, and Renovate tracks CILIUM_VERSION again (# renovate comment, one PR per minor).
+
+## v2.367.0 - 2026-11-29
+
+### Changed
+
+* cilium: homelab-wsl upgrades Cilium from 1.19.4 to 1.19.11, the latest patch of 1.19, after homelab-wsl-02 and before the upgrade to 1.20.5; the chart pins each image by digest, and Envoy goes from 1.36.6 to 1.38.9.
+
+## v2.366.0 - 2026-11-29
+
+### Changed
+
+* The planned stop of the second router log sink of homelab-wsl ends: the sink gets its address again (kubernetes/apps/monitoring/vector/README.md, "A planned stop of a security sink")
+
+## v2.365.0 - 2026-11-29
+
+### Changed
+
+* things-api: the app now builds its links on the new path /things (the Stripe success and cancel pages and the order link in mails), and sends mail as "Things <things@...>". One rolling update. Links of earlier mails use the old path, which still serves until the redirect step ends.
+
+## v2.364.0 - 2026-11-29
+
+### Changed
+
+* The planned stop of the second sink of the router log of homelab-wsl starts, for 30 minutes: the sink gets an address that no host answers and drops when its buffer is full, while the router log goes on to the Loki of homelab-wsl. Its end is the revert of this change (kubernetes/apps/monitoring/vector/README.md, "A planned stop of a security sink")
+
+## v2.363.0 - 2026-11-29
+
+### Changed
+
+* cilium: homelab-wsl-02 upgrades Cilium from 1.19.4 to 1.19.11, the latest patch of 1.19, before the upgrade to 1.20.5 (the Upgrade Guide: always update to the latest patch release of the current version first); the chart pins each image by digest, and Envoy goes from 1.36.6 to 1.38.9. The Cilium HelmRelease gives an upgrade 15 minutes, and a failed upgrade rolls back to the last good release once and then stays failed until a person resets it (upgrade.remediation retries 0, remediateLastFailure).
+
+## v2.362.0 - 2026-11-29
+
+### Added
+
+* cilium: both WSL clusters run cilium-prepull (Flux Kustomization, wait), a DaemonSet that pulls the agent and Envoy images of Cilium 1.19.11 and 1.20.5 onto every node before those upgrades and keeps them there; it only sleeps, as nobody (UID 65534) with no capability, and goes again once both sites run 1.20.5. The Flux admission class lists name the new Kustomization.
+
 ## v2.361.0 - 2026-11-29
 
 ### Added

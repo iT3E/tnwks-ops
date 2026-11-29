@@ -24,6 +24,15 @@
       "enabled": false
     },
     {
+      // The pre-pull of the Cilium upgrades holds the exact images of
+      // Cilium 1.19.11 and 1.20.5 until both sites run 1.20.5, then goes.
+      // A bump would pull other images than the upgrades use, and the
+      // path is in the MS-01-only automerge rule (autoMerge.json5).
+      "description": "No bumps of the Cilium pre-pull images",
+      "matchFileNames": ["kubernetes/apps/kube-system/cilium/prepull/**"],
+      "enabled": false
+    },
+    {
       // The ARC controller deletes any AutoscalingRunnerSet whose chart
       // major.minor differs from its own (IsVersionAllowed), in both
       // directions. Controller and scale sets must land in one commit.
@@ -59,6 +68,19 @@
       "groupName": "Talos",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ghcr.io/siderolabs/talos"],
+      "separateMultipleMinor": true,
+      "separateMinorPatch": true
+    },
+    {
+      // CILIUM_VERSION in each cluster's cluster-settings.yaml (the chart of
+      // the shared HelmRelease) moves in one PR. Cilium upgrades and rolls
+      // back one minor at a time (docs.cilium.io, Upgrade Guide), so each
+      // minor gets its own PR, and a patch of the running minor is never
+      // bundled with the next minor.
+      "description": "Cilium version: one PR per minor, every cluster together",
+      "groupName": "Cilium",
+      "matchDatasources": ["helm"],
+      "matchPackageNames": ["cilium"],
       "separateMultipleMinor": true,
       "separateMinorPatch": true
     },

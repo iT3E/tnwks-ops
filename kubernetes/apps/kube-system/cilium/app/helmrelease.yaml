@@ -15,14 +15,23 @@ spec:
         name: cilium
         namespace: flux-system
   maxHistory: 2
+  # A Cilium upgrade rolls the agent and Envoy DaemonSets two nodes at a time,
+  # and each new pod pulls its image first. Helm's wait gets 15 minutes before
+  # Flux counts the upgrade as failed and rolls it back (upgrade.remediation).
+  timeout: 15m
   install:
     createNamespace: true
     remediation:
       retries: 3
   upgrade:
     cleanupOnFail: true
+    # A failed upgrade rolls back to the last good release once, and then the
+    # HelmRelease stays failed until a person resets it: no second try, and no
+    # loop of upgrades and rollbacks that restarts every agent each time.
+    # (retries 0 with remediateLastFailure: Flux docs, "Upgrade remediation".)
     remediation:
-      retries: 3
+      retries: 0
+      remediateLastFailure: true
   uninstall:
     keepHistory: false
   values:
