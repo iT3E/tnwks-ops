@@ -120,8 +120,8 @@ def test_the_keys_of_the_map_are_public_keys_and_recipients_of_the_rules():
 def test_the_old_key_of_each_site_is_on_no_rule_and_in_no_text_of_git():
     """Phase 3: the old key of each site (lockdown.RETIRED, the key of the
     Secret sops-age) is a public key, on no rule of .sops.yaml, for any
-    path, and in no file of git but lockdown.py and the encrypted files,
-    which sops updatekeys rewrites. Each rule keeps its KMS line and two
+    path, and in no file of git but lockdown.py: not in the recipients of
+    an encrypted file either, since sops updatekeys. Each rule keeps its KMS line and two
     age keys or more, so the owner can still decrypt and rekey each file.
     No Kustomization of a site names sops-age."""
     rules = yaml.safe_load((ROOT / ".sops.yaml").read_text())["creation_rules"]
@@ -139,7 +139,7 @@ def test_the_old_key_of_each_site_is_on_no_rule_and_in_no_text_of_git():
         for name in names:
             path = Path(top) / name
             rel = path.relative_to(ROOT).as_posix()
-            if ".sops." in name or rel == "kubernetes/apps/flux-system/lockdown/lockdown.py" or not path.is_file():
+            if rel == "kubernetes/apps/flux-system/lockdown/lockdown.py" or not path.is_file():
                 continue
             text = path.read_bytes()
             if any(key.encode() in text for key in retired):
