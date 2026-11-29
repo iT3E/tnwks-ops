@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.388.0 - 2026-11-29
+
+### Added
+
+* The admission policy flux-child-scope has the rule ingress-snippet: children outside the "ask first" class may not set a snippet annotation of ingress-nginx (nginx.ingress.kubernetes.io/<name>-snippet) on an Ingress
+
 ## v2.387.3 - 2026-11-29
 
 ### Fixed

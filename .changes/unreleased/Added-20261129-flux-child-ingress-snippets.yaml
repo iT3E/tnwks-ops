@@ -1,3 +1,0 @@
-kind: Added
-body: 'The admission policy flux-child-scope has the rule ingress-snippet: children outside the "ask first" class may not set a snippet annotation of ingress-nginx (nginx.ingress.kubernetes.io/<name>-snippet) on an Ingress'
-time: 2026-11-29T10:00:00.000000000+00:00
