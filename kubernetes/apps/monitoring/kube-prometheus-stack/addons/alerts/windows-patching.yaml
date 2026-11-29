@@ -70,8 +70,9 @@ spec:
               while it fires. Never sent to a person.
 
         # The last window ended failed or aborted. A dry run ends dry-run, an
-        # arm that never started ends expired: neither fires. It fires until
-        # the next window, or the restore mode, writes another state.
+        # arm that never started ends expired: neither fires. A restore keeps
+        # the state failed, so it fires until the next arm is staged (the
+        # state armed) or the next window writes another state.
         - alert: WindowsPatchWindowFailed
           expr: tnwks_windows_patch_state{job="windows-exporter",state=~"failed|aborted"} == 1
           labels:

@@ -158,7 +158,7 @@ The modes of the workflow (inputs `mode`, `host`, and for an arm `date`,
 | Mode | Jobs | What it does |
 | --- | --- | --- |
 | `check` | resolve, check | Reads the staged request, the window-open marker and the last result. Prints counts, states and the approver. No approval |
-| `arm` | resolve, plan, gate, apply | The plan task searches the host as SYSTEM, the rule selects the list, and the summary prints its KB numbers, counts and digest. The owner reads it and approves in `patch-<key>`. The arm checks the plan (the printed digest, less than 24 hours old, the start not passed) and the host (no open window, no request that can still start, no pending restart), writes the request file, and applies the role `windows_patch`, which sets the trigger at the host's clock time of the start |
+| `arm` | resolve, plan, gate, apply | The plan task searches the host as SYSTEM, the rule selects the list, and the summary prints its KB numbers, counts and digest. The owner reads it and approves in `patch-<key>`. The arm checks the plan (the printed digest, less than 24 hours old, the start not passed), the host (no open window, no request that can still start, no pending restart) and the other hosts (below), writes the request file, and applies the role `windows_patch`, which sets the trigger at the host's clock time of the start. If a step fails once the request is in place, the cancel of the role removes the request and the trigger: a failed arm starts no window |
 | `cancel` | resolve, gate, apply | After the approval: the cancel of the role `windows_patch` (`tasks_from: cancel.yml`). It removes the request only if its window did not start, and the trigger goes with it |
 | `restore` | resolve, gate, apply | After the approval: the restore of the role (`tasks_from: restore.yml`), one start of its SYSTEM restore task. It ends 0 (restored), 3 (refused: a window holds the lock, or its task runs) or 1 (failed); the summary prints the code. Nothing runs the executor over SSH |
 
@@ -166,9 +166,23 @@ The gate is a job of its own on a hosted runner, outside the concurrency
 group. Only the apply job after it joins `ansible-hosts-<site group>`, the
 group of the host runs, so no apply runs on the host during an arm. The arm
 refuses a date more than 7 days ahead. A dry run (`dry_run`) stops after the
-download and ends `dry-run`, with no outage and no failure alert. Only the
-owner approves an arm, a cancel or a restore, with his own login; the gate
-checks that the approval is his. The run summary never holds a time, a host
+download and ends `dry-run`, with no outage and no failure alert; it needs a
+list to download, so a plan with no update and no WSL change arms nothing,
+a dry run too. Only the owner approves an arm, a cancel or a restore, with
+his own login; the gate checks that the approval is his, and the job after
+it checks that the approval is of the same run attempt, so "Re-run failed
+jobs" asks for a new approval.
+
+One host takes updates at a time. The arm reads each other host the way the
+plan reads the host that it soaks after: its window-open marker, its staged
+request, and whether the window of that request started. It refuses while
+another host has a window open, or a request that can still start whose
+span (the start to the hard end of the marker, 6 hours) overlaps this one.
+
+The check summary leaves the window state out on the day before, the day of
+and the day after the window date of the staged request: next to the public
+time of the run it would show the start time (R1). The encrypted log has
+it. The run summary never holds a time, a host
 name, a title or a blocked update; the full output is an artifact encrypted
 to the owner's age key.
 
@@ -500,8 +514,11 @@ and the counts of the last window. The window log on the host
 which phase stopped. A window that failed after the drain can leave the WSL
 start tasks disabled: run the `restore` mode (it needs the owner's
 approval). An `aborted` window changed nothing: fix the cause (a pending
-restart, no download) and arm again. The alert ends when the next window or
-the restore writes another state.
+restart, no download) and arm again. A restore keeps the state `failed`, so
+the alert holds until the next arm is staged (the state `armed`) or the next
+window writes another state: after the restore, silence it until that arm.
+An arm after an `aborted` window inside its start hour needs no cancel: the
+arm takes a request whose window started as over.
 
 ### WindowsPatchWindowLong
 

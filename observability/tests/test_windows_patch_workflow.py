@@ -198,3 +198,53 @@ def test_no_play_var_overrides_a_default_of_the_role():
         role = set(yaml.safe_load(defaults.read_text()))
         role |= set(yaml.safe_load((defaults.parent.parent / "vars/main.yml").read_text()) or {})
         assert not mine & role, sorted(mine & role)
+
+
+def test_a_re_run_of_a_job_after_the_gate_needs_a_new_approval():
+    """"Re-run failed jobs" keeps a gate job that passed. The job after it
+    checks that the approval is of its own attempt."""
+    assert jobs()["gate"]["outputs"]["attempt"] == "${{ github.run_attempt }}"
+    assert jobs()["apply"]["env"]["APPROVED_ATTEMPT"] == "${{ needs.gate.outputs.attempt }}"
+    first = jobs()["apply"]["steps"][0]
+    assert first["name"] == "The approval is of this attempt"
+    assert first["env"] == {"ATTEMPT": "${{ github.run_attempt }}"}
+    for mode in ("arm", "cancel", "restore"):
+        assert f"env.MODE == '{mode}'" in first["if"]
+    assert '[ "$APPROVED_ATTEMPT" != "$ATTEMPT" ]' in first["run"] and "exit 1" in first["run"]
+
+
+def test_the_sops_and_age_pins_are_those_of_the_host_workflow():
+    hosts = yaml.safe_load(HOSTS_WORKFLOW.read_text())["jobs"]["run"]["env"]
+    mine = workflow()["env"]
+    for name in ("SOPS_VERSION", "SOPS_SHA256", "AGE_VERSION", "AGE_SHA256"):
+        assert mine[name] == hosts[name], name
+
+
+def test_a_failed_arm_removes_its_request():
+    """Once the request of the arm is in place, a failure runs the cancel of
+    the role (the request and the trigger go), and only then."""
+    play = yaml.safe_load(PLAYBOOK.read_text())[0]
+    (arm,) = [t for t in play["tasks"] if t.get("name") == "Arm"]
+    assert arm["timeout"] <= 600
+    names = [t["name"] for t in arm["block"]]
+    staged = names.index("The request of this arm is in place")
+    assert names[staged - 1] == "Put the request in place"
+    assert arm["block"][staged]["ansible.builtin.set_fact"] == {"windows_patch_play_staged": True}
+    cancel = arm["rescue"][0]
+    assert cancel["ansible.builtin.include_role"] == {"name": "windows_patch", "tasks_from": "cancel.yml"}
+    assert cancel["when"] == "windows_patch_play_staged | default(false)"
+    assert "ansible.builtin.fail" in arm["rescue"][-1]
+    # The public summary says armed only after the trigger is read back.
+    assert names[-2:] == ["Read the trigger back", "Summary of the arm"]
+
+
+def test_the_arm_reads_the_other_hosts_before_it_writes_the_request():
+    play = yaml.safe_load(PLAYBOOK.read_text())[0]
+    (arm,) = [t for t in play["tasks"] if t.get("name") == "Arm"]
+    names = [t["name"] for t in arm["block"]]
+    assert names.index("The other hosts") < names.index("Check the plan, and write the request")
+    other = arm["block"][names.index("The other hosts")]
+    assert other["delegate_to"] == "{{ item }}" and other["loop"] == "{{ windows_patch_play_others }}"
+    argv = arm["block"][names.index("Check the plan, and write the request")]["ansible.builtin.command"]["argv"]
+    assert argv[argv.index("--others") + 1] == "{{ windows_patch_out }}/others.json"
+    assert "--allow-empty" not in PLAYBOOK.read_text()

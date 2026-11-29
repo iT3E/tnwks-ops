@@ -7,12 +7,12 @@ It reads files that the play fetched from the host and writes files that the
 play copies back. It reaches no host and no network itself.
 
     windows-patch-plan.py plan --rule R --offered O --blocked B [--soak S]
-        --host-key K --window-date D --window-start-utc T [--allow-empty]
+        --host-key K --window-date D --window-start-utc T
         --plan-out P --summary-out M --digest-out G
     windows-patch-plan.py request --plan P --digest G --host-key K
-        --window-date D --now-local N --not-before-local L --run-id I
-        --approver A --session stop|end --dry-run true|false --out R
-        --summary-out M
+        --window-date D --now-local N --not-before-local L --deadline-local E
+        --others H --run-id I --approver A --session stop|end
+        --dry-run true|false --out R --summary-out M
     windows-patch-plan.py check [--request R] [--marker W] [--result S]
         --host-key K --now-utc N --summary-out M
 
@@ -20,8 +20,9 @@ play copies back. It reaches no host and no network itself.
 to the updates that the host offers (offered.json, from the plan task on the
 host) and writes the plan file. The same inputs give the same bytes: the
 plan holds no clock time of its own. `request` checks a plan before the arm
-writes its request file: its digest, its age, its date. `check` sums up the
-state of a host for the check mode.
+writes its request file: its digest, its age, its date, and that no other
+host has a window open or armed that overlaps it. `check` sums up the state
+of a host for the check mode.
 
 The repository is public, and so is the run log. A summary holds the host
 key, the window date, the KB numbers of the selected list, counts and the
@@ -48,7 +49,13 @@ from pathlib import Path
 import yaml
 
 FORMAT = 1
-KB = re.compile(r"KB[0-9]{4,8}")
+# The limits of a request, the same in the executor (contracts-B2.md, the
+# limits table): a KB of 6 to 8 digits, a revision of 1 or more, a
+# classification and a release date on each selected update, and at most 10
+# updates (Appendix C).
+KB = re.compile(r"KB[0-9]{6,8}")
+MAX_UPDATES = 10
+MAX_REVISION = 2**31 - 1
 GUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 HOST_KEY = re.compile(r"site[0-9]+")
@@ -71,8 +78,8 @@ MAX_BOOTS = 5
 # Appendix C: the arm input `session` is for the host with a desktop session.
 SESSION_HOSTS = {"site1"}
 MSI_URL = "https://github.com/microsoft/WSL/releases/download/{0}/wsl.{0}.0.x64.msi"
-REASONS = ("excluded_class", "not_in_classes", "optional", "no_kb", "blocked", "too_new",
-           "not_soaked", "over_cap")
+REASONS = ("no_classification", "excluded_class", "not_in_classes", "optional", "no_kb",
+           "no_release_date", "blocked", "too_new", "not_soaked", "over_cap")
 
 
 class PlanError(Exception):
@@ -141,7 +148,7 @@ def validate_rule(rule, host_key):
         skip_optional: true                # leave out BrowseOnly (optional, preview)
         min_age_days: 2                    # days from release to the window date, or null
         soak: null                         # or {after: site2, hours: 72}
-        max_updates: 10                    # the cap of one window
+        max_updates: 10                    # the cap of one window, 1 to 10
         extra: []                          # [{kb: KB..., reason: ...}]: outside the classes
         wsl: {version, msi_sha256, previous, previous_msi_sha256}
 
@@ -169,7 +176,7 @@ def validate_rule(rule, host_key):
         integer(rule["soak"]["hours"], "rule.soak.hours", 1, 24 * 14)
     if rule["min_age_days"] is None and rule["soak"] is None:
         fail("rule: neither min_age_days nor soak is set")
-    integer(rule["max_updates"], "rule.max_updates", 1, 50)
+    integer(rule["max_updates"], "rule.max_updates", 1, MAX_UPDATES)
     if not isinstance(rule["extra"], list):
         fail("rule.extra: not a list")
     for index, item in enumerate(rule["extra"]):
@@ -198,9 +205,12 @@ def validate_offered(offered):
          "updates": [{"update_id": "<lowercase GUID>", "revision": 200,
                       "kb": "KB5099999" | null, "title": "...",
                       "classification": "Security Updates" | null,
-                      "release_date": "YYYY-MM-DD", "browse_only": false}]}
+                      "release_date": "YYYY-MM-DD" | null, "browse_only": false}]}
 
-    An update ID may appear once only."""
+    An update ID may appear once only, and a revision is 1 or more. A KB that
+    is not KB and 6 to 8 digits, no classification or no release date leaves
+    that update out of the plan (with its reason); the rest of the list
+    still counts."""
     keys(offered, "offered", ("version", "searched_at_utc", "local_date", "error", "reboot_pending",
                               "wsl_installed_version", "updates"))
     if offered["version"] != FORMAT:
@@ -228,14 +238,15 @@ def validate_offered(offered):
         if item["update_id"] in seen:
             fail(f"{field}.update_id: listed twice")
         seen.add(item["update_id"])
-        integer(item["revision"], f"{field}.revision", 0, 2**31 - 1)
-        if item["kb"] is not None and (not isinstance(item["kb"], str) or not KB.fullmatch(item["kb"])):
-            fail(f"{field}.kb: not KB and digits, or null")
+        integer(item["revision"], f"{field}.revision", 1, MAX_REVISION)
+        if item["kb"] is not None and not isinstance(item["kb"], str):
+            fail(f"{field}.kb: not text, or null")
         if not isinstance(item["title"], str):
             fail(f"{field}.title: not text")
         if item["classification"] is not None and not isinstance(item["classification"], str):
             fail(f"{field}.classification: not text, or null")
-        day(item["release_date"], f"{field}.release_date")
+        if item["release_date"] is not None:
+            day(item["release_date"], f"{field}.release_date")
         if not isinstance(item["browse_only"], bool):
             fail(f"{field}.browse_only: not true or false")
     return offered
@@ -330,10 +341,11 @@ def plan(rule, rule_bytes, offered, offered_bytes, blocked, soak_record, host_ke
          "plan_digest"}
 
     Each offered update, in the order of its ID, goes through these steps,
-    and the first that applies decides: its class is excluded (unless it is
-    an extra), its class is not a class of the rule (unless it is an extra),
-    it is optional and the rule skips optional updates (unless an extra), it
-    has no KB, it is blocked, it is younger than min_age_days at the window
+    and the first that applies decides: it has no classification, its class
+    is excluded (unless it is an extra), its class is not a class of the rule
+    (unless it is an extra), it is optional and the rule skips optional
+    updates (unless an extra), it has no KB of 6 to 8 digits, it has no
+    release date, it is blocked, it is younger than min_age_days at the window
     date, it is not in a soaked green window of soak.after. The rest is
     selected. Over the cap, the oldest releases stay in (the 14 days of the
     host check run from release) and the rest are "over_cap". WSL is in the
@@ -362,14 +374,18 @@ def plan(rule, rule_bytes, offered, offered_bytes, blocked, soak_record, host_ke
         kb, cls = item["kb"], item["classification"]
         is_extra = kb in extra
         reason = None
-        if not is_extra and cls in rule["excluded_classes"]:
+        if cls is None:
+            reason = "no_classification"
+        elif not is_extra and cls in rule["excluded_classes"]:
             reason = "excluded_class"
         elif not is_extra and cls not in rule["classes"]:
             reason = "not_in_classes"
         elif not is_extra and rule["skip_optional"] and item["browse_only"]:
             reason = "optional"
-        elif kb is None:
+        elif kb is None or not KB.fullmatch(kb):
             reason = "no_kb"
+        elif item["release_date"] is None:
+            reason = "no_release_date"
         elif kb in blocks:
             reason = "blocked"
         elif rule["min_age_days"] is not None and \
@@ -459,9 +475,14 @@ def check_plan(found, want_digest, host_key, window_date):
                                                "release_date"))
         if not isinstance(item["update_id"], str) or not GUID.fullmatch(item["update_id"]):
             fail(f"plan.updates[{index}].update_id: not a lowercase GUID")
-        integer(item["revision"], f"plan.updates[{index}].revision", 0, 2**31 - 1)
+        integer(item["revision"], f"plan.updates[{index}].revision", 1, MAX_REVISION)
         if not isinstance(item["kb"], str) or not KB.fullmatch(item["kb"]):
-            fail(f"plan.updates[{index}].kb: not KB and digits")
+            fail(f"plan.updates[{index}].kb: not KB and 6 to 8 digits")
+        if not isinstance(item["classification"], str) or not item["classification"].strip():
+            fail(f"plan.updates[{index}].classification: empty")
+        day(item["release_date"], f"plan.updates[{index}].release_date")
+    if len(found["updates"]) > MAX_UPDATES:
+        fail(f"plan.updates: more than {MAX_UPDATES}")
     if found["wsl"] is not None:
         keys(found["wsl"], "plan.wsl", ("version", "url", "msi_sha256"))
         if found["wsl"]["url"] != MSI_URL.format(found["wsl"]["version"]) \
@@ -474,8 +495,45 @@ def check_plan(found, want_digest, host_key, window_date):
     return found
 
 
-def request(found, want_digest, host_key, window_date, now_local, not_before, run_id, approver,
-            session, dry_run):
+def check_others(others, not_before, hard_end, now):
+    """One host takes updates at a time (Design Doc 0008, section 5). The
+    play reads each other host as the soak does: whether its window-open
+    marker exists, its staged request.json, and whether the window folder of
+    that request exists (the window started). As JSON:
+
+        [{"host_key": "site1", "marker": false, "request": "<text>" | null,
+          "used": false}]
+
+    The arm refuses while another host has a window open, or a request that
+    can still start (not used, start deadline not passed) whose span from
+    not_before_local to marker_hard_end_utc overlaps this one."""
+    if not isinstance(others, list):
+        fail("others: not a list")
+    for index, other in enumerate(others):
+        keys(other, f"others[{index}]", ("host_key", "marker", "request", "used"))
+        key = other["host_key"]
+        if not isinstance(key, str) or not HOST_KEY.fullmatch(key):
+            fail(f"others[{index}].host_key: not site and a number")
+        if other["marker"] is not False:
+            fail(f"the host {key} has a window open: one host takes updates at a time")
+        if other["request"] is None or other["used"] is True:
+            continue
+        try:
+            staged = json.loads(other["request"])
+            start = local(staged["not_before_local"], "request.not_before_local")
+            deadline = local(staged["start_deadline_local"], "request.start_deadline_local")
+            end = utc(staged["marker_hard_end_utc"], "request.marker_hard_end_utc")
+        except (TypeError, KeyError, ValueError, PlanError):
+            fail(f"the host {key} has a staged request that does not parse: cancel it first")
+        if deadline <= now:
+            continue
+        if start < hard_end and not_before < end:
+            fail(f"the host {key} has a window armed that overlaps this one: one host takes updates "
+                 "at a time")
+
+
+def request(found, want_digest, host_key, window_date, now_local, not_before, deadline, others,
+            run_id, approver, session, dry_run):
     """The request file (Design Doc 0008, Appendix C):
 
         {"version": 1, "window_id": "<window date>-<run id>", "host_key",
@@ -484,8 +542,11 @@ def request(found, want_digest, host_key, window_date, now_local, not_before, ru
          "updates": [...the plan's, in its order...], "wsl": {...} | null,
          "plan_digest", "run_id", "approver"}
 
-    not_before_local comes from the host: the window date at the encrypted
-    start time, with the host's offset. The deadline keeps that offset."""
+    not_before_local and start_deadline_local come from the host: the window
+    date at the encrypted start time, and one hour later, each with the
+    host's offset at that moment (a clock change in that hour moves it).
+    A plan with no update and no WSL change arms nothing, a dry run too: the
+    dry run stops after the download (section 4.1.5), so it needs a list."""
     check_plan(found, want_digest, host_key, window_date)
     searched = utc(found["searched_at_utc"], "plan.searched_at_utc")
     age = now_local - searched
@@ -505,16 +566,19 @@ def request(found, want_digest, host_key, window_date, now_local, not_before, ru
         fail("approver: not a GitHub login")
     if session not in ("stop", "end"):
         fail("session: not stop or end")
-    if not found["updates"] and not found["wsl"] and not dry_run:
-        fail("plan: nothing to install; only a dry run arms an empty plan")
-    deadline = not_before + DEADLINE
+    if not found["updates"] and not found["wsl"]:
+        fail("plan: nothing to install, and a dry run downloads its list: nothing to arm")
+    if deadline - not_before != DEADLINE:
+        fail("start_deadline_local: not one hour after not_before_local")
+    hard_end = not_before + HARD_END
+    check_others(others, not_before, hard_end, now_local)
     return {
         "version": FORMAT,
         "window_id": f"{window_date.isoformat()}-{run_id}",
         "host_key": host_key,
         "not_before_local": not_before.isoformat(),
         "start_deadline_local": deadline.isoformat(),
-        "marker_hard_end_utc": utc_text(not_before + HARD_END),
+        "marker_hard_end_utc": utc_text(hard_end),
         "max_boots": MAX_BOOTS,
         "session": session if host_key in SESSION_HOSTS else None,
         "dry_run": dry_run,
@@ -542,24 +606,37 @@ def request_summary(req):
     ])
 
 
+def near(node, now):
+    """Whether the window of a request or a marker is on the day before, the
+    day of, or the day after now (UTC), or can not be read."""
+    try:
+        date = day(str(node["window_id"])[:10], "window_id")
+    except (KeyError, TypeError, PlanError):
+        return True
+    return abs((date - now.date()).days) <= 1
+
+
 def check_summary(host_key, now, req, marker, result):
     """The check mode: what is staged, whether a window is open, and the
-    counts of the last window. No time of day: only whether a deadline or a
-    hard end has passed."""
+    counts of the last window. No time of day. Next to the public time of the
+    run, whether a window is open would show its start time (R1), so near the
+    window date of the request or the marker (a day either side) the summary
+    leaves the window state out: the encrypted log has it."""
     rows = []
+    hide = (req is not None and near(req, now)) or (marker is not None and near(marker, now))
     if req is None:
         rows.append("| Request | none staged |")
     else:
         try:
-            ended = local(req["start_deadline_local"], "request.start_deadline_local") <= now
             kbs = sorted(u["kb"] for u in req["updates"])
             rows.append(f"| Request | window {req['window_id']}, {len(kbs)} updates"
                         f"{', WSL ' + req['wsl']['version'] if req['wsl'] else ''}"
-                        f"{', dry run' if req['dry_run'] else ''}, approved by {req['approver']}"
-                        f"{', start deadline passed' if ended else ''} |")
-        except (KeyError, TypeError, PlanError):
+                        f"{', dry run' if req['dry_run'] else ''}, approved by {req['approver']} |")
+        except (KeyError, TypeError):
             rows.append("| Request | present, unreadable |")
-    if marker is None:
+    if hide:
+        rows.append("| Window open | not shown near the window date: the encrypted log has it |")
+    elif marker is None:
         rows.append("| Window open | no |")
     else:
         try:
@@ -614,7 +691,6 @@ def main(argv=None):
     p.add_argument("--host-key", required=True)
     p.add_argument("--window-date", required=True)
     p.add_argument("--window-start-utc", required=True)
-    p.add_argument("--allow-empty", action="store_true")
     p.add_argument("--plan-out", required=True)
     p.add_argument("--summary-out", required=True)
     p.add_argument("--digest-out", required=True)
@@ -625,6 +701,8 @@ def main(argv=None):
     r.add_argument("--window-date", required=True)
     r.add_argument("--now-local", required=True)
     r.add_argument("--not-before-local", required=True)
+    r.add_argument("--deadline-local", required=True)
+    r.add_argument("--others", required=True)
     r.add_argument("--run-id", required=True)
     r.add_argument("--approver", required=True)
     r.add_argument("--session", required=True)
@@ -657,15 +735,17 @@ def main(argv=None):
             write(args.plan_out, dumps(result))
             write(args.summary_out, plan_summary(result))
             write(args.digest_out, result["plan_digest"] + "\n")
-            if not result["updates"] and not result["wsl"] and not args.allow_empty:
+            if not result["updates"] and not result["wsl"]:
                 print("the plan selects no update and no WSL change: nothing to arm "
-                      "(a dry run arms an empty plan)", file=sys.stderr)
+                      "(a dry run downloads its list, so it needs one too)", file=sys.stderr)
                 return 2
         elif args.command == "request":
             found, _ = read_json(args.plan)
+            others, _ = read_json(args.others)
             req = request(found, args.digest, args.host_key, day(args.window_date, "window date"),
                           local(args.now_local, "now"), local(args.not_before_local, "not before"),
-                          args.run_id, args.approver, args.session, args.dry_run == "true")
+                          local(args.deadline_local, "deadline"), others, args.run_id, args.approver,
+                          args.session, args.dry_run == "true")
             write(args.out, dumps(req))
             write(args.summary_out, request_summary(req))
         else:
@@ -679,7 +759,11 @@ def main(argv=None):
             write(args.summary_out, check_summary(args.host_key, utc(args.now_utc, "now"), req, marker,
                                                   result))
     except PlanError as error:
+        # A refusal names a field, an index or a host key, never a blocked KB
+        # or a time, so the plan's public summary may carry it.
         print(f"refused: {error}", file=sys.stderr)
+        if args.command == "plan":
+            write(args.summary_out, f"### Windows patch plan: {args.host_key}\n\nRefused: {error}\n")
         return 1
     return 0
 

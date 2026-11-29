@@ -91,8 +91,7 @@ class Run:
         return subprocess.run([sys.executable, "-I", str(SCRIPT), *args], env=self.env, cwd=self.folder,
                               capture_output=True, text=True, timeout=60, check=False)
 
-    def plan(self, offer, the_rule=None, blocked=(), soak=None, host_key="site2", window=WINDOW, start=START,
-             allow_empty=False):
+    def plan(self, offer, the_rule=None, blocked=(), soak=None, host_key="site2", window=WINDOW, start=START):
         the_rule = the_rule if the_rule is not None else rule()
         args = ["plan", "--rule", self.file("rule.yml", the_rule), "--offered", self.file("offered.json", offer),
                 "--blocked", self.file("blocked.json", list(blocked)), "--host-key", host_key,
@@ -101,8 +100,6 @@ class Run:
                 "--digest-out", str(self.folder / "digest")]
         if soak is not None:
             args += ["--soak", self.file("soak.json", soak)]
-        if allow_empty:
-            args.append("--allow-empty")
         result = self(*args)
         plan = json.loads((self.folder / "plan.json").read_text()) if result.returncode in (0, 2) else None
         summary = (self.folder / "summary.md").read_text() if (self.folder / "summary.md").exists() else ""
@@ -205,7 +202,8 @@ def test_each_reason(run):
         "KB5000001": "class Security Updates", "KB5000002": "excluded_class", "KB5000003": "not_in_classes",
         "KB5000004": "optional", None: "no_kb", "KB5000006": "too_new", "KB5000007": "excluded_class",
         "KB5000009": "extra: a made-up fix outside the classes"}
-    assert plan["counts"] == {"offered": 8, "selected": 2, "excluded_class": 2, "not_in_classes": 1,
+    assert plan["counts"] == {"offered": 8, "selected": 2, "no_classification": 0, "no_release_date": 0,
+                              "excluded_class": 2, "not_in_classes": 1,
                               "optional": 1, "no_kb": 1, "blocked": 0, "too_new": 1, "not_soaked": 0,
                               "over_cap": 0}
 
@@ -347,12 +345,58 @@ def test_seven_days_ahead_passes(run):
     assert result.returncode == 0, result.stderr
 
 
-def test_an_empty_plan_arms_only_a_dry_run(run):
+def test_an_empty_plan_arms_nothing(run):
+    """A dry run stops after the download (section 4.1.5), so it needs a list
+    too: the executor refuses a request with nothing to install."""
     result, _, summary = run.plan(offered())
     assert result.returncode == 2 and "nothing to arm" in result.stderr
     assert "no update" in summary
-    result, _, _ = run.plan(offered(), allow_empty=True)
-    assert result.returncode == 0
+
+
+@pytest.mark.parametrize("change", [
+    {"classification": None}, {"release_date": None}, {"kb": "KB12345"}, {"kb": "KB123456789"}, {"kb": "5000001"},
+])
+def test_an_update_out_of_the_limits_is_left_out_and_the_rest_counts(run, change):
+    odd = {**update(2, "KB5000002"), **change}
+    result, plan, _ = run.plan(offered(update(1, "KB5000001"), odd))
+    assert result.returncode == 0, result.stderr
+    assert kbs(plan) == ["KB5000001"]
+    (decision,) = [d for d in plan["decisions"] if d["update_id"] == guid(2)]
+    assert decision["reason"] == {"classification": "no_classification", "release_date": "no_release_date"}.get(
+        next(iter(change)), "no_kb")
+
+
+def test_an_extra_with_no_classification_is_left_out(run):
+    the_rule = rule(extra=[{"kb": "KB5000002", "reason": "made up"}])
+    result, plan, _ = run.plan(offered(update(1, "KB5000001"), update(2, "KB5000002", cls=None)), the_rule=the_rule)
+    assert result.returncode == 0 and kbs(plan) == ["KB5000001"]
+    assert reasons(plan)["KB5000002"] == "no_classification"
+
+
+def test_a_revision_of_0_fails_the_offered_list(run):
+    result, _, summary = run.plan(offered(update(1, "KB5000001", revision=0)))
+    assert result.returncode == 1 and "offered.updates[0].revision" in result.stderr
+    assert "Refused: offered.updates[0].revision" in summary
+
+
+@pytest.mark.parametrize("cap", [11, 50])
+def test_a_cap_above_10_fails_the_rule(run, cap):
+    result, _, _ = run.plan(offered(update(1, "KB5000001")), the_rule=rule(max_updates=cap))
+    assert result.returncode == 1 and "rule.max_updates" in result.stderr
+
+
+@pytest.mark.parametrize(("field", "value", "why"), [
+    ("revision", 0, "revision"), ("kb", "KB1234", "kb"), ("classification", None, "classification"),
+    ("release_date", None, "release_date"),
+])
+def test_the_request_refuses_a_plan_out_of_the_limits(run, field, value, why):
+    plan = make_plan(run, update(1, "KB5000001"))
+    plan["updates"][0][field] = value
+    plan["plan_digest"] = __import__("hashlib").sha256(
+        f"tnwks-windows-patch-plan 1\nupdate {guid(1)} {plan['updates'][0]['revision']} "
+        f"{plan['updates'][0]['kb']}\nwsl none\n".encode()).hexdigest()
+    result, _ = request(run, plan)
+    assert result.returncode == 1 and f"plan.updates[0].{why}" in result.stderr, result.stderr
 
 
 @pytest.mark.parametrize("change", [
@@ -384,18 +428,24 @@ def test_an_offered_list_with_an_error_or_a_duplicate_fails(run):
 def make_plan(run, *items, wsl="3.0.5.0", host_key="site2"):
     the_rule = yaml.safe_load((RULES / f"{host_key}.yml").read_text())
     soak = soak_record(ids=range(1, 10)) if host_key == "site1" else None
-    result, plan, _ = run.plan(offered(*items, wsl=wsl), the_rule=the_rule, host_key=host_key, soak=soak,
-                               allow_empty=True)
-    assert result.returncode == 0, result.stderr
+    result, plan, _ = run.plan(offered(*items, wsl=wsl), the_rule=the_rule, host_key=host_key, soak=soak)
+    assert result.returncode in (0, 2), result.stderr
     return plan
 
 
+def plus_hour(text):
+    moment = dt.datetime.fromisoformat(text) + dt.timedelta(hours=1)
+    return moment.isoformat()
+
+
 def request(run, plan, digest=None, host_key="site2", now="2026-12-09T20:00:00-08:00",
-            not_before="2026-12-10T03:00:00-08:00", run_id="12345678901", approver="owner-login",
-            session="stop", dry_run="false", window=WINDOW):
+            not_before="2026-12-10T03:00:00-08:00", deadline=None, others=(), run_id="12345678901",
+            approver="owner-login", session="stop", dry_run="false", window=WINDOW):
     path = run.file("plan.json", plan)
     result = run("request", "--plan", path, "--digest", digest or plan["plan_digest"], "--host-key", host_key,
                  "--window-date", window, "--now-local", now, "--not-before-local", not_before,
+                 "--deadline-local", deadline or plus_hour(not_before),
+                 "--others", run.file("others.json", list(others)),
                  "--run-id", run_id, "--approver", approver, "--session", session, "--dry-run", dry_run,
                  "--out", str(run.folder / "request.json"), "--summary-out", str(run.folder / "armed.md"))
     req = json.loads((run.folder / "request.json").read_text()) if result.returncode == 0 else None
@@ -461,12 +511,66 @@ def test_a_plan_for_another_host_or_date_fails(run):
     assert result.returncode == 1 and "another window date" in result.stderr
 
 
-def test_an_empty_plan_arms_only_as_a_dry_run(run):
+def test_an_empty_plan_arms_nothing_and_a_dry_run_arms_its_list(run):
     plan = make_plan(run)
-    result, _ = request(run, plan)
-    assert result.returncode == 1 and "only a dry run" in result.stderr
-    result, req = request(run, plan, dry_run="true")
-    assert result.returncode == 0 and req["dry_run"] is True and req["updates"] == []
+    for dry_run in ("false", "true"):
+        result, _ = request(run, plan, dry_run=dry_run)
+        assert result.returncode == 1 and "nothing to arm" in result.stderr
+    result, req = request(run, make_plan(run, update(1, "KB5000001")), dry_run="true")
+    assert result.returncode == 0 and req["dry_run"] is True and len(req["updates"]) == 1
+    result, req = request(run, make_plan(run, wsl="3.0.3.0"), dry_run="true")
+    assert result.returncode == 0 and req["updates"] == [] and req["wsl"]
+
+
+def test_the_deadline_is_the_host_time_one_hour_later_across_a_clock_change(run):
+    plan = make_plan(run, update(1, "KB5000001"))
+    # A start of 01:30 on a night the clock goes back at 02:00: the deadline
+    # is 01:30 again, with the new offset.
+    result, req = request(run, plan, not_before="2026-12-10T01:30:00-07:00",
+                          deadline="2026-12-10T01:30:00-08:00")
+    assert result.returncode == 0, result.stderr
+    assert req["start_deadline_local"] == "2026-12-10T01:30:00-08:00"
+    result, _ = request(run, plan, deadline="2026-12-10T04:30:00-08:00")
+    assert result.returncode == 1 and "not one hour after" in result.stderr
+
+
+def other(key="site1", marker=False, request_=None, used=False):
+    return {"host_key": key, "marker": marker, "used": used,
+            "request": None if request_ is None else json.dumps(request_)}
+
+
+def staged(not_before="2026-12-10T02:00:00-08:00", deadline=None, hard_end="2026-12-10T16:00:00Z"):
+    return {"version": 1, "window_id": "2026-12-10-1", "not_before_local": not_before,
+            "start_deadline_local": deadline or plus_hour(not_before), "marker_hard_end_utc": hard_end}
+
+
+@pytest.mark.parametrize(("others", "why"), [
+    ([other(marker=True)], "has a window open"),
+    ([other(request_=staged())], "overlaps this one"),
+    # It ends 5 minutes after this one starts.
+    ([other(request_=staged("2026-12-09T23:00:00-08:00", hard_end="2026-12-10T11:05:00Z"))], "overlaps"),
+    ([other(request_="not json")], "does not parse"),
+])
+def test_one_host_takes_updates_at_a_time(run, others, why):
+    plan = make_plan(run, update(1, "KB5000001"))
+    result, _ = request(run, plan, others=others)
+    assert result.returncode == 1 and why in result.stderr and "site1" in result.stderr, result.stderr
+
+
+@pytest.mark.parametrize("others", [
+    [other()],
+    [other(request_=staged(), used=True)],
+    # Its window ends when this one starts.
+    [other(request_=staged("2026-12-09T23:00:00-08:00", hard_end="2026-12-10T11:00:00Z"))],
+    # Another night.
+    [other(request_=staged("2026-12-11T02:00:00-08:00", hard_end="2026-12-11T16:00:00Z"))],
+    # Its start deadline passed, so it never starts.
+    [other(request_=staged("2026-12-09T18:00:00-08:00", hard_end="2026-12-10T08:00:00Z"))],
+])
+def test_another_window_that_does_not_overlap_passes(run, others):
+    plan = make_plan(run, update(1, "KB5000001"))
+    result, _ = request(run, plan, others=others)
+    assert result.returncode == 0, result.stderr
 
 
 @pytest.mark.parametrize(("field", "value"), [("approver", "not a login"), ("run_id", "12a"), ("session", "x")])
@@ -479,32 +583,45 @@ def test_bad_inputs_fail(run, field, value):
 # --- The check summary -----------------------------------------------------------------------
 
 
-def test_the_check_summary_has_counts_and_no_time(run):
-    plan = make_plan(run, update(1, "KB5000001"))
-    _, req = request(run, plan)
-    marker = {"window_id": req["window_id"], "hard_end_utc": "2026-12-10T17:00:00Z"}
-    result_file = {"window_id": "2026-11-12-1", "state": "done", "dry_run": False, "updates_approved": 2,
-                   "updates_installed": 2, "updates_failed": 0, "updates_skipped": 0, "boots": 3,
-                   "outage_seconds": 2400, "approver": "owner-login", "run_id": "1",
-                   "ended_utc": "2026-11-12T12:34:56Z"}
+def check(run, req=None, marker=None, result=None, now="2026-12-13T18:00:00Z"):
     out = run.folder / "check.md"
-    result = run("check", "--request", run.file("request.json", req), "--marker", run.file("window.open", marker),
-                 "--result", run.file("last-result.json", result_file), "--host-key", "site2",
-                 "--now-utc", "2026-12-10T18:00:00Z", "--summary-out", str(out))
-    assert result.returncode == 0, result.stderr
-    text = out.read_text()
-    assert "HARD END PASSED" in text and "start deadline passed" in text
+    args = ["check", "--host-key", "site2", "--now-utc", now, "--summary-out", str(out)]
+    for flag, name, node in (("--request", "request.json", req), ("--marker", "window.open", marker),
+                             ("--result", "last-result.json", result)):
+        if node is not None:
+            args += [flag, run.file(name, node)]
+    done = run(*args)
+    assert done.returncode == 0, done.stderr
+    return out.read_text()
+
+
+LAST = {"window_id": "2026-11-12-1", "state": "done", "dry_run": False, "updates_approved": 2,
+        "updates_installed": 2, "updates_failed": 0, "updates_skipped": 0, "boots": 3,
+        "outage_seconds": 2400, "approver": "owner-login", "run_id": "1", "ended_utc": "2026-11-12T12:34:56Z"}
+
+
+def test_the_check_summary_has_counts_and_no_time(run):
+    _, req = request(run, make_plan(run, update(1, "KB5000001")))
+    marker = {"version": 1, "window_id": req["window_id"], "hard_end_utc": "2026-12-10T17:00:00Z"}
+    text = check(run, req, marker, LAST)
+    assert "HARD END PASSED" in text and "window 2026-12-10-12345678901, 1 updates" in text
     assert "installed 2" in text and "40 minutes" in text and "owner-login" in text
-    for secret in ("03:00", "04:00", "17:00", "12:34", "T1", "T0"):
+    for secret in ("03:00", "04:00", "17:00", "12:34", "T1", "T0", "deadline"):
         assert secret not in text, secret
 
 
+@pytest.mark.parametrize("now", ["2026-12-09T08:00:00Z", "2026-12-10T12:00:00Z", "2026-12-11T20:00:00Z"])
+def test_the_check_summary_leaves_the_window_state_out_near_the_window_date(run, now):
+    _, req = request(run, make_plan(run, update(1, "KB5000001")))
+    marker = {"version": 1, "window_id": req["window_id"], "hard_end_utc": "2026-12-10T17:00:00Z"}
+    for with_marker in (marker, None):
+        text = check(run, req, with_marker, LAST, now=now)
+        assert "not shown near the window date" in text
+        assert "| Window open | no |" not in text and "HARD END" not in text
+
+
 def test_the_check_summary_of_a_host_with_nothing_and_with_an_unreadable_marker(run):
-    out = run.folder / "check.md"
-    result = run("check", "--host-key", "site2", "--now-utc", "2026-12-10T18:00:00Z", "--summary-out", str(out))
-    assert result.returncode == 0
-    assert "none staged" in out.read_text() and "| Window open | no |" in out.read_text()
-    result = run("check", "--marker", run.file("window.open", "2026-12-10-1 2026-12-10T17:00:00Z"),
-                 "--host-key", "site2", "--now-utc", "2026-12-10T18:00:00Z", "--summary-out", str(out))
-    assert result.returncode == 0 and "marker unreadable" in out.read_text()
-    assert dt.date.fromisoformat(WINDOW)
+    text = check(run)
+    assert "none staged" in text and "| Window open | no |" in text
+    text = check(run, marker="2026-12-10-1 2026-12-10T17:00:00Z")
+    assert "not shown near the window date" in text

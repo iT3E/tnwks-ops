@@ -251,3 +251,34 @@ tests:
               job: windows-exporter
               instance: host2
               system: host2
+  - name: the window of a host counts in its own cluster only, as each Prometheus labels it
+    interval: 1m
+    input_series:
+      # The same host name scraped in two clusters (task 3.1 adds the watch
+      # of the other site): a window open in homelab-wsl02 holds the restart
+      # alert there, not in homelab-wsl, whose scrape has no window series.
+      - series: 'windows_system_boot_time_timestamp{job="windows-exporter",instance="host2",k8s_cluster="homelab-wsl02"}'
+        values: "1200x60"
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host2",k8s_cluster="homelab-wsl02"}'
+        values: "1x60"
+      - series: 'windows_system_boot_time_timestamp{job="windows-exporter",instance="host2",k8s_cluster="homelab-wsl"}'
+        values: "1200x60"
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host2",k8s_cluster="homelab-wsl"}'
+        values: "0x60"
+    alert_rule_test:
+      - alertname: WindowsHostRestarted
+        eval_time: 30m
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: windows-exporter
+              instance: host2
+              k8s_cluster: homelab-wsl
+      - alertname: WindowsPatchWindowOpen
+        eval_time: 30m
+        exp_alerts:
+          - exp_labels:
+              severity: none
+              job: windows-exporter
+              instance: host2
+              k8s_cluster: homelab-wsl02
