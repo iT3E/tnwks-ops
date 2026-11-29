@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.391.0 - 2026-11-29
+
+### Changed
+
+* Windows hosts: the windows_updates brake on Windows Update is on for site 1 too, so both hosts have the same policy.
+
 ## v2.390.1 - 2026-11-29
 
 ### Fixed
