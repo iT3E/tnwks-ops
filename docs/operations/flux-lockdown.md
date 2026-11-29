@@ -105,8 +105,8 @@ The policy also matches the accounts of the children outside the class
 
 ## The accounts
 
-Step 2a adds the accounts and their role, site by site, site 2 first. No
-child names one until step 2c.
+Step 2a adds the accounts and their role, site by site: site 2 first,
+then site 1. No child names one until the step 2c of its site.
 
 - The role `flux-child`
   ([`accounts/role/clusterrole.yaml`](../../kubernetes/apps/flux-system/accounts/role/clusterrole.yaml))

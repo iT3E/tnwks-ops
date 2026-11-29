@@ -67,6 +67,9 @@ resources:
   - ../../../apps/flux-system/admission/ks.yaml
   # The reduced substitution Secret of the children outside the class.
   - ../../../apps/flux-system/substitution/ks.yaml
+  # The accounts of the Flux children outside the class and their role
+  # (docs/operations/flux-lockdown.md, step 2a).
+  - ../../../apps/flux-system/accounts/ks-wsl.yaml
   - ../../../apps/kube-system
   # CNI: Cilium (shared HelmRelease; IPAM mode and pool from cluster-settings).
   - ../../../apps/kube-system/cilium/ks.yaml
