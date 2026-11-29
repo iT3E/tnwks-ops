@@ -1,8 +1,11 @@
 ---
-# raines-things-api — the write-backend for the "Raine's Things" storefront on
-# the sites platform (sites.tnwks.us/raines-things/). The site itself is static
-# (nginx off NFS); this is the stateful piece: products + images (Postgres),
-# orders, Stripe Checkout, and buyer email.
+# things-api: the write-backend of the storefront on the sites platform. The
+# site itself is static (nginx off NFS); this is the stateful piece: products
+# and images (Postgres), orders, Stripe Checkout, and buyer email.
+#
+# The app keeps no state in the process (the Stripe ledger, the order
+# status guard and the mail outbox are rows in Postgres), so two pods at
+# once, as in a rolling update, are safe.
 #
 # Source + image build: github.com/iT3E/tnwks-things-api. Pinned to a release
 # (<version>@sha256); every release becomes a Renovate PR here that
@@ -10,12 +13,12 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: raines-things-api
+  name: things-api
   namespace: production
   labels:
-    app.kubernetes.io/name: raines-things-api
+    app.kubernetes.io/name: things-api
   annotations:
-    # Roll the pod when raines-things-secret (Stripe keys and the
+    # Roll the pod when things-api-secret (Stripe keys and the
     # Postgres login) rotates.
     reloader.stakater.com/auto: "true"
 spec:
@@ -23,14 +26,14 @@ spec:
   replicas: ${THINGS_API_REPLICAS:=1}
   selector:
     matchLabels:
-      app.kubernetes.io/name: raines-things-api
+      app.kubernetes.io/name: things-api
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: raines-things-api
+        app.kubernetes.io/name: things-api
     spec:
       containers:
-        - name: raines-things-api
+        - name: things-api
           # A release, by digest: what runs only changes through git.
           image: ghcr.io/it3e/tnwks-things-api:0.2.0@sha256:daddb293499208feab040e8dc4f726ae0e5c87f5a17dfe72d559b2f9d15f1e03
           imagePullPolicy: IfNotPresent
@@ -43,12 +46,12 @@ spec:
             - name: POSTGRES_USER
               valueFrom:
                 secretKeyRef:
-                  name: raines-things-secret
+                  name: things-api-secret
                   key: POSTGRES_USER
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: raines-things-secret
+                  name: things-api-secret
                   key: POSTGRES_PASSWORD
             - name: POSTGRES_SERVER
               value: "things-api-pg-rw.databases.svc.cluster.local"
@@ -63,12 +66,12 @@ spec:
             - name: STRIPE_SECRET_KEY
               valueFrom:
                 secretKeyRef:
-                  name: raines-things-secret
+                  name: things-api-secret
                   key: STRIPE_SECRET_KEY
             - name: STRIPE_WEBHOOK_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: raines-things-secret
+                  name: things-api-secret
                   key: STRIPE_WEBHOOK_SECRET
             # --- SMTP (shared cluster SES creds via Flux var substitution) ---
             - name: SMTP_HOST
