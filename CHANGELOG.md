@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.369.0 - 2026-11-29
+
+### Added
+
+* homelab-wsl gets an account for each Flux child outside the class, bound to the role flux-child in the namespaces where the child applies objects, as homelab-wsl-02 has; no child names one yet (docs/operations/flux-lockdown.md, "The accounts")
+
 ## v2.368.0 - 2026-11-29
 
 ### Changed

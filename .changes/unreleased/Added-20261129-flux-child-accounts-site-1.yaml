@@ -1,3 +1,0 @@
-kind: Added
-body: 'homelab-wsl gets an account for each Flux child outside the class, bound to the role flux-child in the namespaces where the child applies objects, as homelab-wsl-02 has; no child names one yet (docs/operations/flux-lockdown.md, "The accounts")'
-time: 2026-11-29T02:55:00.000000000+00:00
