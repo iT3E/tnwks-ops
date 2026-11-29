@@ -1,24 +1,28 @@
 #!/bin/bash
-# tnwks-aruba-backup — save the Aruba S2500 (SW03) running-config to the Google
-# Drive sync folder whenever it changes. The switch isn't managed as code, so
-# this is its only backup (docs/operations/backups.md). ArubaOS masks the
-# enable secret, but the file still holds the admin password hash and the SNMP
-# community, so the folder is as sensitive as the other break-glass files.
+# tnwks-aruba-backup — save the Aruba S2500 (SW03) running-config to the host
+# folder C:\ProgramData\tnwks-backups\aruba (role windows_backups), which
+# Google Drive for desktop backs up, whenever it changes. The switch isn't
+# managed as code, so this is its only backup (docs/operations/backups.md).
+# ArubaOS masks the enable secret, but the file still holds the admin password
+# hash and the SNMP community, so the folder is as sensitive as the other
+# break-glass files: only the account of the distro and the owner's account
+# may read it on the host.
 #
 # Credentials: /etc/tnwks/aruba.env (mode 600), written by
 # the role wsl_backups from infrastructure/aruba/secrets.sops.yaml.
 set -euo pipefail
 
-DEST="${DEST:-/mnt/g/My Drive/Backup/aruba}"
+# The host folder through the automount of C:. The account of the distro may
+# make and change files in it, but not make it.
+DEST="${DEST:-/mnt/c/ProgramData/tnwks-backups/aruba}"
 KEEP="${KEEP:-60}"
 # shellcheck disable=SC1091
 source /etc/tnwks/aruba.env
 
-if ! mountpoint -q /mnt/g; then
-  sudo mkdir -p /mnt/g
-  sudo mount -t drvfs G: /mnt/g -o "uid=$(id -u),gid=$(id -g)"
+if [[ ! -d "$DEST" ]]; then
+  echo "no host folder $DEST (role windows_backups), not saving" >&2
+  exit 1
 fi
-mkdir -p "$DEST"
 
 tmp=$(mktemp)
 trap 'rm -f "$tmp" "$tmp.cfg"' EXIT

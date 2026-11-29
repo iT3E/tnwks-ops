@@ -13,10 +13,10 @@ spec:
       storage: 10Gi
 ---
 # The /gdrive-sync export: a drop box for backups that end up in the
-# desktop's Google Drive (G:\My Drive\Backup\nfs-gdrive-sync). Writers are the
-# cluster nodes (squashed to one uid); the desktop distro reads it and copies
-# to the Drive (role wsl_backups, tnwks-gdrive-sync). Nothing here can reach
-# the Drive itself.
+# desktop's Google Drive. Writers are the cluster nodes (squashed to one uid);
+# the desktop distro reads it and copies to the host folder that Google Drive
+# for desktop backs up (roles wsl_backups and windows_backups,
+# tnwks-gdrive-sync). Nothing here can reach the folder or the Drive itself.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

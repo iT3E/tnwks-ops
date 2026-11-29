@@ -13,8 +13,8 @@ it back. The scenario playbooks that use these backups are in
 | Agent platform PVCs (list below) | kopiur (Kopia), repository `agents` | daily, by each policy | S3 `kopiur-agents/` | 3 latest, 7 daily, 4 weekly, 6 monthly | 24 h |
 | Finance agent PVC (list below, not yet applied) | kopiur (Kopia), repository `agents-finance` | daily | S3 `kopiur-finance/` | 3 latest, 7 daily, 4 weekly, 6 monthly | 24 h |
 | Main agent PVC (list below, no backup yet) | kopiur (Kopia), repository `agents-main` (not in git yet) | daily | Its own prefix | 3 latest, 7 daily, 4 weekly, 6 monthly | 24 h |
-| UniFi controller | controller auto-backup (`.unf`), `unifi-gdrive-copy` → nfs-server `/gdrive-sync` → `tnwks-gdrive-sync` | 02:00, 02:15, copied 02:30 | controller PVC + Google Drive `Backup/nfs-gdrive-sync/unifi` | 14 on the controller, 30 on the export, 30 in Drive | 24 h |
-| Aruba SW03 config | `tnwks-aruba-backup` | 02:45, saved when changed | Google Drive `Backup/aruba` | 60 versions | 24 h |
+| UniFi controller | controller auto-backup (`.unf`), `unifi-gdrive-copy` → nfs-server `/gdrive-sync` → `tnwks-gdrive-sync` | 02:00, 02:15, copied 02:30 | controller PVC + host folder `tnwks-backups\nfs-gdrive-sync\unifi`, backed up to Google Drive | 14 on the controller, 30 on the export, 30 in the folder | 24 h |
+| Aruba SW03 config | `tnwks-aruba-backup` | 02:45, saved when changed | host folder `tnwks-backups\aruba`, backed up to Google Drive | 60 versions | 24 h |
 | Everything declarative | git | every merge | GitHub | full history | 0 |
 | Terraform state | Terraform Cloud | every apply | TFC workspaces | TFC history | 0 |
 
@@ -26,9 +26,12 @@ S3 is `tnwks-homelab-backups-654654262098` in the prod AWS account,
 - **AWS S3 in the prod account** for anything in the cluster. It is off the
   desktop, already managed by Terraform, and both tools treat S3 as their
   reference backend. Cost is cents a month at this size.
-- **Google Drive** (the desktop's Drive for desktop sync, `G:\My Drive\Backup`)
-  for single-file artefacts produced outside the cluster: the UniFi `.unf` and
-  the switch config. Drive handles a few files well and a Kopia repository
+- **Google Drive** for single-file artefacts produced outside the cluster: the
+  UniFi `.unf` and the switch config. The distro writes them to a host folder,
+  `C:\ProgramData\tnwks-backups`, and Google Drive for desktop in the owner's
+  session backs that folder up ([below](#the-host-folder-of-the-backups)). The
+  distro runs as its own standard Windows account, which can not open the
+  owner's Drive, so the folder is the hand-off. Drive handles a few files well and a Kopia repository
   (thousands of small blobs over WSL's drvfs) badly, so it is never a
   repository target.
 - **barman-cloud for Postgres**, the CloudNativePG plugin (bjw-s runs the same).
@@ -375,9 +378,11 @@ kubectl -n databases get secret aws-backup-sts -o jsonpath='{.metadata.annotatio
 kubectl -n kopiur-system get secret aws-backup-sts-agents -o jsonpath='{.metadata.annotations.backups\.tnwks\.us/expires}'
 kubectl -n kopiur-system get secret aws-backup-sts-agents-finance -o jsonpath='{.metadata.annotations.backups\.tnwks\.us/expires}'
 kubectl get clusterrepositories
-# Desktop timers (Drive copy of the gdrive-sync export, switch config)
+# Desktop timers (copy of the gdrive-sync export, switch config), in the site 1 distro
 systemctl list-timers 'tnwks-*.timer'
+systemctl show -p Result -p ExecMainExitTimestamp tnwks-gdrive-sync tnwks-aruba-backup
 journalctl -u tnwks-gdrive-sync -u tnwks-aruba-backup -n 20
+ls -lt /mnt/c/ProgramData/tnwks-backups/aruba | head -3
 # The writer on the site that runs UniFi
 kubectl -n networking get cronjob unifi-gdrive-copy
 ```
@@ -481,35 +486,87 @@ agent"), which also restore a snapshot taken before the move.
 
 ### UniFi
 
-Upload the newest `.unf` (Google Drive `Backup/unifi`, or the controller's
+Upload the newest `.unf` (the host folder `tnwks-backups\nfs-gdrive-sync\unifi`,
+its copy in Google Drive, older copies in Drive `Backup/nfs-gdrive-sync/unifi` and
+`Backup/unifi`, or the controller's
 `/config/data/backup/autobackup`) under Settings, System, Backups, Restore. It
 keeps the APs' device keys, so nothing needs re-adopting. Without a `.unf`, see
 "The controller database is lost" in [`../network/unifi.md`](../network/unifi.md).
 
 ### Aruba SW03
 
-The files in Drive `Backup/aruba` are `show running-config` output. To restore,
+The files in the host folder `tnwks-backups\aruba` (and its copy in Google Drive;
+older ones in Drive `Backup/aruba`) are `show running-config` output. To restore,
 paste the relevant sections in config mode, or copy the file to the switch as
 its startup config over TFTP/SCP and reload. The `enable secret` is masked in
 the file and has to be set again.
 
 ## Into Google Drive: the gdrive-sync drop box
 
-Backups bound for the desktop's Google Drive (`G:\My Drive\Backup\nfs-gdrive-sync`)
-go through one NFS export, so nothing in the clusters ever touches the Drive:
+Backups bound for the desktop's Google Drive go through one NFS export, so
+nothing in the clusters ever touches the Drive or the host folder:
 
 1. **Writers** (cluster jobs on either site) write to nfs-server's `/gdrive-sync`
    export (`10.5.0.3:/gdrive-sync`, host network on homelab-wsl's worker-1). Only
    the six cluster nodes may write, and every client is squashed to uid/gid 1000,
    the owner of the `0700` export root. Today: `networking/unifi-gdrive-copy`
    (02:15, on the site that runs UniFi), the newest `.unf` into `unifi/`.
-2. **The desktop** (`tnwks-gdrive-sync.timer`, 02:30, role `wsl_backups`) mounts the
-   export read-only and only that one Drive folder, both inside the unit's own
+2. **The desktop** (`tnwks-gdrive-sync.timer`, 02:30, role `wsl_backups`) mounts
+   the export read-only and only the host folder
+   `C:\ProgramData\tnwks-backups\nfs-gdrive-sync`, both inside the unit's own
    mount namespace, copies files it doesn't have yet (never rewriting one), and
-   keeps the newest 30 per subfolder. The mounts go away with the run.
+   keeps the newest 30 per subfolder. The mounts go away with the run. Google
+   Drive for desktop backs the folder up
+   ([below](#the-host-folder-of-the-backups)).
 
 Adding a writer: a job (or CronJob) with an `nfs:` volume on
 `10.5.0.3:/gdrive-sync`, its own subfolder, umask 077. The node it runs on must
-be in the export's client list (`storage/nfs-server` ConfigMap). The Drive copy
-picks it up on the next run.
+be in the export's client list (`storage/nfs-server` ConfigMap). Add the
+subfolder to `backups_gdrive_subdirs` (role `windows_backups`) in the same
+change: the distro may make no folder on the host, so the copy fails, and
+copies nothing of that subfolder, until the Windows play makes it.
+
+## The host folder of the backups
+
+The site 1 distro runs as its own standard Windows account (D19), which can
+not open the Google Drive of the owner's session (`G:`). So the two timers
+write to a host folder, and Google Drive for desktop, signed in as the owner,
+backs that folder up. Role `windows_backups` (in `windows-host.yml`, only on
+the host whose distro has the timers) makes it:
+
+| Folder | Written by | Rules |
+| --- | --- | --- |
+| `C:\ProgramData\tnwks-backups` | nobody (the play) | SYSTEM and the Administrators full control; the owner's account and the account of the distro read; Users nothing |
+| `...\aruba` | `tnwks-aruba-backup`, as `wsl_distro_user`, through `/mnt/c` | as above, and the account of the distro makes and changes files (no folder, no link) |
+| `...\nfs-gdrive-sync` | nobody (the play) | as the top folder |
+| `...\nfs-gdrive-sync\unifi` | `tnwks-gdrive-sync`, as root, in its own mount | as `aruba` |
+
+The switch config holds the admin password hash and the SNMP community, so
+Users get no rule: no other account on the host, the account of the host
+server of the main agent included, can read the folder. The owner's account
+is `wsl_move_present_account` (encrypted host vars), the account that owned
+the distro before its move. The rules come from the module
+`tnwks_win_dir_acl` (`reader`, `writer`, `readers: none`).
+
+**The owner's one step** (his own Google sign-in, so only he does it): on the
+site 1 host, signed in to Windows as himself, open Google Drive for desktop,
+then Settings (the gear), Preferences, "Folders from your computer", "Add
+folder", and pick `C:\ProgramData\tnwks-backups` (type the path in the
+address bar of the picker: `ProgramData` is hidden). Choose "Sync with Google
+Drive", then Done and Save. The folder then shows in Google Drive under
+"Computers", the name of this computer, `tnwks-backups`.
+
+**Check it:**
+
+1. After the next 02:30 and 02:45 runs, in the site 1 distro:
+   `systemctl show -p Result tnwks-gdrive-sync tnwks-aruba-backup` gives
+   `Result=success` for each, and the journal says `saved` or `unchanged`
+   (Aruba) and `N new file(s)` (gdrive-sync).
+2. `ls -lt /mnt/c/ProgramData/tnwks-backups/aruba /mnt/c/ProgramData/tnwks-backups/nfs-gdrive-sync/unifi`
+   lists a `sw03-*.cfg` and the newest `.unf` files.
+3. In Google Drive on the web, "Computers", this computer, `tnwks-backups`
+   holds the same files, with a time after the run.
+
+The older copies stay where they were, in `G:\My Drive\Backup` (`aruba`,
+`nfs-gdrive-sync\unifi`, `unifi`). Nothing removes them.
 

@@ -32,8 +32,9 @@ def load(*paths: str) -> dict:
 
 
 def render(tmp_path: Path, hosts: dict[str, dict], targets: list[str], expressions: dict[str, str],
-           extra: dict | None = None) -> dict[str, dict]:
-    """Each expression (Jinja, with no braces) as Ansible renders it on each host of targets."""
+           extra: dict | None = None, groups: dict[str, list[str]] | None = None) -> dict[str, dict]:
+    """Each expression (Jinja, with no braces) as Ansible renders it on each host of targets.
+    groups puts hosts in inventory groups, for an expression that reads groups[...]."""
     root = tmp_path / f"render-{uuid.uuid4().hex[:8]}"
     root.mkdir()
     (root / "ansible.cfg").write_text("[defaults]\nlocalhost_warning = false\nretry_files_enabled = false\n")
@@ -42,6 +43,9 @@ def render(tmp_path: Path, hosts: dict[str, dict], targets: list[str], expressio
              "ansible_python_interpreter": "{{ ansible_playbook_python }}"}
     inventory = {"all": {"hosts": {name: {**values, **(local if name in targets else {})}
                                    for name, values in hosts.items()}}}
+    if groups:
+        inventory["all"]["children"] = {group: {"hosts": {name: None for name in names}}
+                                        for group, names in groups.items()}
     (root / "hosts.yml").write_text(yaml.safe_dump(inventory, sort_keys=False))
     content = "{{ {" + ", ".join(f"{json.dumps(k)}: ({v})" for k, v in expressions.items()) + "} | to_json }}"
     play = [{"name": "render", "hosts": ":".join(targets), "gather_facts": False, "tasks": [{
