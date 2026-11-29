@@ -68,7 +68,7 @@ KEYED = ("wsl-02", "wsl")
 # The sites whose root decrypts with the class key too (step 2d-root, after
 # the children of the class have decrypted with it): until then the root
 # names sops-age, so it can decrypt its own build and apply a revert.
-KEYED_ROOTS = ("wsl-02",)
+KEYED_ROOTS = ("wsl-02", "wsl")
 # The sites whose kustomize-controller has --default-service-account=default
 # (step 2e, site by site): a Kustomization that names no account runs as
 # flux-system/default, which has no right. The value of the flag of git.
