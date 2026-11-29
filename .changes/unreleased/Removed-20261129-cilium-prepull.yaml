@@ -1,0 +1,3 @@
+kind: Removed
+body: 'cilium: the image pre-pull DaemonSet cilium-prepull and its Flux Kustomization go from both WSL clusters, now that both run Cilium 1.20.5. The Flux admission class lists and the Renovate rule for its files go with it.'
+time: 2026-11-29T04:12:22.000000000+00:00
