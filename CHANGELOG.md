@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.370.0 - 2026-11-29
+
+### Changed
+
+* cilium: homelab-wsl upgrades Cilium from 1.19.4 to 1.20.5 (the chart pins each image by digest), after homelab-wsl-02, so both WSL sites run 1.20.5; homelab-ms-01's settings move with them. docs/wsl/lan-exposure.md names the fix cilium/cilium#49645 in 1.20.5 and the new Lease name of the L2 announcer (cilium/cilium#48138).
+
 ## v2.369.0 - 2026-11-29
 
 ### Added
