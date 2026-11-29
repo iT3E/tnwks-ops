@@ -158,7 +158,7 @@ The ks.yaml files of the apps are shared by both sites, so 2b changes none
 of them. The test "The class account" holds it: once the root of a site
 names the account, each Kustomization of the class does too.
 
-Site 2 has it first. Site 1 follows with the same three places in
+Site 2 had it first. Site 1 has the same three places in
 `kubernetes/clusters/wsl/`.
 
 ## The own accounts
