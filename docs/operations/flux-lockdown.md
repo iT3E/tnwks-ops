@@ -253,6 +253,14 @@ recipients of phase 1). Both Secrets must be on the site, with the key
 Site 2 had it first, then site 1. On site 1, `cluster-apps` builds no
 encrypted file itself, so it moves with the children in 2d.
 
+A new or rebuilt site gets both Secrets from `03-sops-keys.yml`, out of
+the key files of the site (`class-homelab-<site>.txt` and
+`apps-homelab-<site>.txt` in `~/.config/sops/age/`, from the off-site kit).
+The play checks the public key of each file against `KEYS` and makes no
+key ([`../wsl/bootstrap.md`](../wsl/bootstrap.md)). A cluster outside
+`KEYS` (MS-01) gets no Secret: its Flux keys must be named in `KEYS`
+before its bootstrap.
+
 ## The flag
 
 Step 2e, site by site: kustomize-controller gets

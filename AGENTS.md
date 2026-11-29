@@ -263,8 +263,12 @@ fragment; the `changelog` check skips it.
    USB device passthrough and a `/mnt/e/k8s-storage` bind mount via a
    Docker container recreate that preserves the original named volumes.
 2. `02-cni-bootstrap.yml` — installs Cilium (from each cluster's `CNI` setting).
-3. `03-sops-keys.yml` — generates `~/.config/sops/age/homelab-<cluster>.txt`
-   and creates the `sops-age` Secret in `flux-system`. **Back this key up.**
+3. `03-sops-keys.yml`: creates the decryption Secrets of Flux in
+   `flux-system` from the key files of the cluster, which come from the
+   off-site kit: `sops-age-class` and `sops-age-apps`, each checked against
+   `KEYS` in `kubernetes/apps/flux-system/lockdown/lockdown.py`. It never
+   makes a key. MS-01 needs its Flux keys named in `KEYS` before its
+   bootstrap; until then the play refuses it.
 4. `04-flux-install.yml` — `flux bootstrap github` against the cluster's
    path. Requires `GITHUB_TOKEN`.
 
@@ -274,8 +278,8 @@ After step 4, **all changes are GitOps** — push to `main` and Flux reconciles.
 
 `.sops.yaml` defines per-path rules with multiple recipients: legacy age
 keys, an AWS KMS MRK in account `654654220436` (assumed via
-`role/iam-role-sops`), and per-cluster age keys provisioned by
-`03-sops-keys.yml`. When adding a new SOPS file, name it `*.sops.yaml`
+`role/iam-role-sops`), and the Flux age keys of each cluster,
+whose Secrets `03-sops-keys.yml` creates. When adding a new SOPS file, name it `*.sops.yaml`
 under one of the matched path prefixes (`kubernetes/`, `ansible/`,
 `terraform/`, `infrastructure/terraform/`, `packer/`) so the rules apply.
 For Kubernetes paths only, `data` and `stringData` are encrypted (key
