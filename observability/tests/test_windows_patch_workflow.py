@@ -157,3 +157,44 @@ def test_the_playbook_names_the_modes_of_the_workflow():
     assert "windows_patch_mode in ['plan', 'arm', 'cancel', 'restore', 'check']" in assertion["ansible.builtin.assert"]["that"]
     blocks = {t["name"] for t in play["tasks"] if "block" in t}
     assert blocks == {"Plan", "Arm", "Cancel", "Restore", "Check"}
+
+
+def _tasks(tasks):
+    for task in tasks:
+        yield task
+        for key in ("block", "rescue", "always"):
+            yield from _tasks(task.get(key, []))
+
+
+def test_cancel_and_restore_are_the_entry_points_of_the_role():
+    """The cancel and the restore are the role's (tasks_from cancel.yml and
+    restore.yml): the play runs no executor over SSH and removes no request
+    itself."""
+    play = yaml.safe_load(PLAYBOOK.read_text())[0]
+    blocks = {t["name"]: t for t in play["tasks"] if "block" in t}
+    for name, tasks_from in (("Cancel", "cancel.yml"), ("Restore", "restore.yml")):
+        includes = [t["ansible.builtin.include_role"] for t in _tasks(blocks[name]["block"])
+                    if "ansible.builtin.include_role" in t]
+        assert includes == [{"name": "windows_patch", "tasks_from": tasks_from}], name
+    (arm,) = [t["ansible.builtin.include_role"] for t in _tasks(blocks["Arm"]["block"])
+              if "ansible.builtin.include_role" in t]
+    assert arm == {"name": "windows_patch"}
+    text = PLAYBOOK.read_text()
+    assert "Invoke-" not in text and "-Mode Restore" not in text
+    assert "Remove-Item -LiteralPath $request" not in text
+
+
+def test_no_play_var_overrides_a_default_of_the_role():
+    """Play vars and registered names win over role defaults, so a shared name
+    would change the role that the play includes."""
+    play = yaml.safe_load(PLAYBOOK.read_text())[0]
+    mine = set(play["vars"]) | {t["register"] for t in _tasks(play["tasks"]) if "register" in t}
+    assert all(name.startswith("windows_patch_play_") or not name.startswith("windows_patch_")
+               or name in {"windows_patch_rules", "windows_patch_rule", "windows_patch_dry_run",
+                           "windows_patch_clock", "windows_patch_files", "windows_patch_after_done"}
+               for name in mine), sorted(mine)
+    defaults = INVENTORY.parent / "roles/windows_patch/defaults/main.yml"
+    if defaults.is_file():
+        role = set(yaml.safe_load(defaults.read_text()))
+        role |= set(yaml.safe_load((defaults.parent.parent / "vars/main.yml").read_text()) or {})
+        assert not mine & role, sorted(mine & role)
