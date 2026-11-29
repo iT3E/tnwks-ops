@@ -1,0 +1,38 @@
+---
+# The cancel mode of the workflow (Appendix F of the Design Doc 0008): the
+# staged request goes, only when its window did not start, and the role then
+# removes the trigger of the window task (main.yml).
+
+- name: The window-open marker
+  ansible.builtin.include_tasks: marker.yml
+
+- name: No window is open
+  ansible.builtin.assert:
+    that: not windows_patch_marker.present
+    fail_msg: A patch window is open; a cancel ends no window. Nothing is changed.
+    quiet: true
+
+- name: Remove the staged request of a window that did not start
+  ansible.windows.win_powershell:
+    parameters:
+      Request: "{{ windows_patch_request_file }}"
+      WindowsDir: "{{ windows_patch_windows_dir }}"
+      Task: "{{ windows_patch_tasks.window }}"
+    script: |
+      [CmdletBinding(SupportsShouldProcess)]
+      param([string]$Request, [string]$WindowsDir, [string]$Task)
+      $ErrorActionPreference = 'Stop'
+      $Ansible.Changed = $false
+      if (-not (Test-Path -LiteralPath $Request)) { return 'no request' }
+      if ("$((Get-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue).State)" -eq 'Running') { throw 'the window task runs. Nothing is changed.' }
+      $id = ''
+      try { $id = "$((Get-Content -LiteralPath $Request -Raw | ConvertFrom-Json).window_id)" } catch { }
+      if ($id -match '^\d{4}-\d{2}-\d{2}-\d{1,20}$' -and (Test-Path -LiteralPath (Join-Path $WindowsDir $id))) {
+          throw 'the window of the request started. Nothing is changed.'
+      }
+      $Ansible.Changed = $true
+      if ($PSCmdlet.ShouldProcess($Request, 'remove the request')) { Remove-Item -LiteralPath $Request -Force }
+      'removed'
+
+- name: The tasks with no request
+  ansible.builtin.include_tasks: main.yml

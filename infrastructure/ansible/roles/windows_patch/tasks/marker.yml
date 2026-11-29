@@ -1,0 +1,39 @@
+---
+# The read of the window-open marker of a patch window (Appendix C of the
+# Design Doc 0008): the host play reads it first, and the role windows_patch
+# before its changes. It changes nothing, in check mode too. The roles of the
+# drained tasks read it at each change itself (the option hold_marker of
+# tnwks_win_scheduled_task, and their handlers).
+#
+#   present   the marker file exists
+#   open      it exists and its hard end has not passed
+#   past_end  it exists, and its hard end passed or it can not be read
+- name: Read the window-open marker of the patch window
+  ansible.windows.win_powershell:
+    parameters:
+      Marker: "{{ windows_patch_marker_file }}"
+    script: |
+      param([string]$Marker)
+      $ErrorActionPreference = 'Stop'
+      $Ansible.Changed = $false
+      if (-not (Test-Path -LiteralPath $Marker)) {
+          return @{ present = $false; open = $false; past_end = $false; readable = $true; window_id = ''; hard_end_utc = '' }
+      }
+      try {
+          $m = Get-Content -LiteralPath $Marker -Raw | ConvertFrom-Json
+          $text = if ($m.hard_end_utc -is [datetime]) { $m.hard_end_utc.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'") } else { "$($m.hard_end_utc)" }
+          $end = [datetime]::ParseExact($text, "yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture,
+              [Globalization.DateTimeStyles]::AssumeUniversal -bor [Globalization.DateTimeStyles]::AdjustToUniversal)
+      } catch {
+          return @{ present = $true; open = $true; past_end = $true; readable = $false; window_id = ''; hard_end_utc = '' }
+      }
+      $past = [datetime]::UtcNow -ge $end
+      @{ present = $true; open = -not $past; past_end = $past; readable = $true; window_id = "$($m.window_id)"; hard_end_utc = $text }
+  check_mode: false
+  register: windows_patch_marker_read
+  tags: [always]
+
+- name: The window-open marker of the patch window
+  ansible.builtin.set_fact:
+    windows_patch_marker: "{{ windows_patch_marker_read.output | last }}"
+  tags: [always]

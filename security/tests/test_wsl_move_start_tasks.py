@@ -417,7 +417,9 @@ def test_the_handler_restarts_the_relays_of_the_phase_that_are_enabled():
                      "+ (udp_relays | map(attribute='task') | map('regex_replace', '$', wsl_move_task_suffix) | list "
                      "if wsl_move_phase != 'off' else []) }}")
     handler = yaml.safe_load((ROLES / UDP / "handlers/main.yml").read_text())[0]["ansible.windows.win_powershell"]
-    assert handler["parameters"] == {"Tasks": "{{ udp_relay_task_names }}", "SkipDisabled": MOVE}
+    # The marker of a patch window holds the restart (test_windows_patch_marker.py).
+    assert handler["parameters"] == {"Tasks": "{{ udp_relay_task_names }}", "SkipDisabled": MOVE,
+                                     "Marker": "{{ windows_patch_marker_file }}"}
     script = handler["script"]
     assert script.index("if ($SkipDisabled -and $task.State -eq 'Disabled') { continue }") < script.index("Stop-ScheduledTask")
 

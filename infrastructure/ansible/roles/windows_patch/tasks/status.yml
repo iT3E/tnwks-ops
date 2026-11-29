@@ -1,0 +1,47 @@
+---
+# Read only, in check mode too: the check mode of the workflow. The fact
+# windows_patch_status holds the marker, the staged request (no times), the
+# last result, the state of an open window, and the tail of its window log.
+# The log names update numbers: no_log, and the play that calls this prints
+# only counts and states.
+
+- name: The window-open marker
+  ansible.builtin.include_tasks: marker.yml
+
+- name: Read the state of the patch windows
+  ansible.windows.win_powershell:
+    parameters:
+      StateDir: "{{ windows_patch_state_dir }}"
+      Request: "{{ windows_patch_request_file }}"
+      WindowsDir: "{{ windows_patch_windows_dir }}"
+      Lines: 60
+    script: |
+      param([string]$StateDir, [string]$Request, [string]$WindowsDir, [int]$Lines)
+      $ErrorActionPreference = 'Stop'
+      $Ansible.Changed = $false
+      function Read-Json([string]$Path) { if (Test-Path -LiteralPath $Path) { Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json } else { $null } }
+      $marker = Read-Json (Join-Path $StateDir 'window.open')
+      $last = Read-Json (Join-Path $StateDir 'last-result.json')
+      $req = Read-Json $Request
+      $id = if ($marker) { "$($marker.window_id)" } elseif ($last) { "$($last.window_id)" } else { '' }
+      $state = $null; $log = @()
+      if ($id -and $id -match '^\d{4}-\d{2}-\d{2}-\d{1,20}$') {
+          $state = Read-Json (Join-Path (Join-Path $WindowsDir $id) 'state.json')
+          $path = Join-Path (Join-Path $WindowsDir $id) 'window.log'
+          if (Test-Path -LiteralPath $path) { $log = @(Get-Content -LiteralPath $path -Tail $Lines) }
+      }
+      @{
+          window_id = $id
+          request = $(if ($req) {
+                  @{ window_id = "$($req.window_id)"; dry_run = $req.dry_run; updates = @($req.updates).Count; wsl = [bool]$req.wsl }
+              } else { $null })
+          state = $state; last_result = $last; status = (Read-Json (Join-Path $StateDir 'status.json')); log = $log
+      }
+  check_mode: false
+  register: windows_patch_status_read
+  no_log: true
+
+- name: The state of the patch windows
+  ansible.builtin.set_fact:
+    windows_patch_status: "{{ windows_patch_status_read.output | last | combine({'marker': windows_patch_marker}) }}"
+  no_log: true

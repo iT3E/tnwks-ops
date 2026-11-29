@@ -1,0 +1,3 @@
+kind: Added
+body: 'windows: the window of Windows patching on the host (role windows_patch): the executor, its SYSTEM tasks with no request staged, and the hold of the drained tasks while a window is open'
+time: 2026-11-29T12:00:00.000000000Z

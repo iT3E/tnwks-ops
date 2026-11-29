@@ -1,0 +1,162 @@
+---
+# The window of Windows patching (defaults/main.yml). While the window-open
+# marker exists, the role changes nothing: a window never runs another
+# executor, config or task than the one that it started with.
+
+- name: The window-open marker
+  ansible.builtin.include_tasks: marker.yml
+
+- name: The executor and its tasks, while no window is open
+  when: not windows_patch_marker.present
+  block:
+    # The drain list is the start tasks of the account that owns the distro,
+    # and the restore starts its keepalive: only once the move is done.
+    - name: The host has what the window needs
+      ansible.builtin.assert:
+        that:
+          - windows_patch_host_key in ['site1', 'site2']
+          - wsl_move_phase == 'done'
+          - wsl_keepalive_enabled | default(false) | bool
+          - wsl_start_unelevated | bool
+          - windows_patch_drain_tasks | length > 1
+          - (windows_patch_drain_tasks + windows_patch_start_after + [windows_patch_stop_task]) | reject('match', '^tnwks-') | list | length == 0
+          - windows_patch_start_after is subset(windows_patch_drain_tasks)
+          - windows_patch_drain_tasks | first == 'tnwks-wsl-service'
+        fail_msg: >-
+          The patch window needs windows_patch_host_key (site1 or site2), the move of the distro done
+          (wsl_move_phase done), the keepalive and the start with no elevation, and a drain list of tnwks- tasks
+          that starts with the WSL service task. Nothing is changed.
+        quiet: true
+
+    # Only SYSTEM and the Administrators; Users get no rule (readers: none):
+    # the request and the offered list are an open weakness while they wait.
+    - name: Folder of the executor
+      tnwks_win_dir_acl:
+        path: "{{ windows_patch_dir }}"
+        readers: none
+        items: reset
+
+    - name: Folders of the state and of the windows
+      ansible.windows.win_file:
+        path: "{{ item }}"
+        state: directory
+      loop:
+        - "{{ windows_patch_state_dir }}"
+        - "{{ windows_patch_windows_dir }}"
+
+    - name: The executor
+      ansible.windows.win_copy:
+        src: "{{ windows_patch_script }}"
+        dest: '{{ windows_patch_dir }}\{{ windows_patch_script }}'
+      register: windows_patch_copy
+
+    # The text of each file as to_nice_json writes it, as base64.
+    - name: The config and the drain list of the executor
+      ansible.windows.win_powershell:
+        parameters:
+          Path: "{{ item.path }}"
+          Content: "{{ item.value | to_nice_json | b64encode }}"
+        script: |
+          [CmdletBinding(SupportsShouldProcess)]
+          param([string]$Path, [string]$Content)
+          $ErrorActionPreference = 'Stop'
+          $Ansible.Changed = $false
+          $bytes = [Convert]::FromBase64String($Content)
+          if ((Test-Path -LiteralPath $Path) -and
+              [Convert]::ToBase64String([IO.File]::ReadAllBytes($Path)) -eq [Convert]::ToBase64String($bytes)) { return }
+          $Ansible.Changed = $true
+          if ($PSCmdlet.ShouldProcess($Path, 'write the file')) { [IO.File]::WriteAllBytes($Path, $bytes) }
+      loop:
+        - { path: "{{ windows_patch_config_file }}", value: "{{ windows_patch_config }}" }
+        - { path: "{{ windows_patch_drain_file }}", value: "{{ windows_patch_drain }}" }
+      loop_control:
+        label: "{{ item.path | win_basename }}"
+
+    # The daily count reads the installs from this time on: the updates that
+    # came before the role are no install with no approval.
+    - name: The baseline of the count, only when absent
+      ansible.windows.win_powershell:
+        parameters:
+          Path: "{{ windows_patch_baseline_file }}"
+        script: |
+          [CmdletBinding(SupportsShouldProcess)]
+          param([string]$Path)
+          $ErrorActionPreference = 'Stop'
+          $Ansible.Changed = $false
+          if (Test-Path -LiteralPath $Path) { return }
+          $Ansible.Changed = $true
+          $text = @{ version = 1; since_utc = [datetime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'") } | ConvertTo-Json
+          if ($PSCmdlet.ShouldProcess($Path, 'write the baseline')) { [IO.File]::WriteAllText($Path, $text) }
+
+    # Whether a request is staged that may still start: its version, its host,
+    # a window id that no window used, and a start deadline that has not passed.
+    # The executor checks the rest (the digest, the list) at its start. The
+    # times are household-private for site 2 (R1): no_log.
+    - name: Read the staged request
+      ansible.windows.win_powershell:
+        parameters:
+          Request: "{{ windows_patch_request_file }}"
+          WindowsDir: "{{ windows_patch_windows_dir }}"
+          HostKey: "{{ windows_patch_host_key }}"
+        script: |
+          param([string]$Request, [string]$WindowsDir, [string]$HostKey)
+          $ErrorActionPreference = 'Stop'
+          $Ansible.Changed = $false
+          $out = @{ staged = $false; valid = $false; reason = 'no request'; not_before_local = ''; start_deadline_local = '' }
+          if (-not (Test-Path -LiteralPath $Request)) { return $out }
+          $out.staged = $true
+          try { $r = Get-Content -LiteralPath $Request -Raw | ConvertFrom-Json } catch { $out.reason = 'the request is not JSON'; return $out }
+          function Get-Local($v) { if ($v -is [datetime]) { $v.ToString("yyyy-MM-dd'T'HH:mm:ss") } else { "$v" } }
+          $form = "yyyy-MM-dd'T'HH:mm:ss"
+          $culture = [Globalization.CultureInfo]::InvariantCulture
+          if ($r.version -ne 1) { $out.reason = 'another version'; return $out }
+          if ("$($r.host_key)" -cne $HostKey) { $out.reason = 'another host'; return $out }
+          if ("$($r.window_id)" -cnotmatch '^\d{4}-\d{2}-\d{2}-\d{1,20}$') { $out.reason = 'no window id'; return $out }
+          if (Test-Path -LiteralPath (Join-Path $WindowsDir "$($r.window_id)")) { $out.reason = 'the window id is used'; return $out }
+          try {
+              $nb = [datetime]::ParseExact((Get-Local $r.not_before_local), $form, $culture)
+              $dl = [datetime]::ParseExact((Get-Local $r.start_deadline_local), $form, $culture)
+          } catch { $out.reason = 'a time is not in the form'; return $out }
+          if ($dl -le $nb -or ($dl - $nb).TotalMinutes -gt 60) { $out.reason = 'the deadline is not within an hour'; return $out }
+          if ([datetime]::Now -gt $dl) { $out.reason = 'expired'; return $out }
+          $out.valid = $true
+          $out.reason = 'valid'
+          $out.not_before_local = $nb.ToString($form)
+          $out.start_deadline_local = $dl.ToString($form)
+          $out
+      check_mode: false
+      register: windows_patch_request_read
+      no_log: true
+
+    - name: The staged request
+      ansible.builtin.set_fact:
+        windows_patch_request: "{{ windows_patch_request_read.output | last }}"
+      no_log: true
+
+    - name: The tasks of the executor (SYSTEM)
+      tnwks_win_scheduled_task:
+        name: "{{ windows_patch_tasks[item] }}"
+        xml: "{{ lookup('ansible.builtin.template', 'patch-task.xml.j2') }}"
+        hold_marker: "{{ windows_patch_marker_file }}"
+      loop: [window, resume, plan, status, restore]
+
+    - name: Read the SHA-256 of the executor on the host
+      ansible.windows.win_powershell:
+        parameters:
+          Path: '{{ windows_patch_dir }}\{{ windows_patch_script }}'
+        script: |
+          param([string]$Path)
+          $ErrorActionPreference = 'Stop'
+          $Ansible.Changed = $false
+          if (Test-Path -LiteralPath $Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() } else { 'none' }
+      check_mode: false
+      register: windows_patch_host_sha256
+
+    # A check run copied nothing: there, a copy that an apply would change is
+    # the change that the recap counts.
+    - name: The executor on the host is the role's
+      ansible.builtin.assert:
+        that: (windows_patch_host_sha256.output | last) == windows_patch_script_sha256
+        fail_msg: The executor on the host is not the role's (SHA-256). The window tasks would run another script.
+        quiet: true
+      when: not (ansible_check_mode and windows_patch_copy is changed)

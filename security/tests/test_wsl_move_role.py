@@ -806,7 +806,9 @@ def test_the_deletion_unregisters_each_task_of_the_present_account_and_the_boot_
     assert VARS["wsl_move_removed_tasks"].strip() == (
         "{{ wsl_move_present_tasks + (wsl_move_window_tasks.present.values() | list) + [wsl_move_boot_task] }}")
     remove = tasks("remove_present.yml")
-    assert remove[0]["tnwks_win_scheduled_task"] == {"name": "{{ item }}", "state": "absent"}
+    # While a patch window is open, the deletion holds (test_windows_patch_marker.py).
+    assert remove[0]["tnwks_win_scheduled_task"] == {"name": "{{ item }}", "state": "absent",
+                                                     "hold_marker": "{{ windows_patch_marker_file }}"}
     assert remove[0]["loop"] == "{{ wsl_move_removed_tasks }}"
     assert remove[1]["ansible.windows.win_powershell"]["parameters"] == {"Names": "{{ wsl_move_removed_tasks }}"}
     assert remove[1]["check_mode"] is False

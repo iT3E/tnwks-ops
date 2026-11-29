@@ -13,6 +13,7 @@
 - name: Unregister each task of the present account and the boot task of the way back
   tnwks_win_scheduled_task:
     name: "{{ item }}"
+    hold_marker: "{{ windows_patch_marker_file }}"
     state: absent
   loop: "{{ wsl_move_removed_tasks }}"
 

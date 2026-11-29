@@ -51,6 +51,7 @@
 - name: Relay tasks (desktop user, at boot and logon, restarted on exit)
   tnwks_win_scheduled_task:
     name: "{{ item.task }}"
+    hold_marker: "{{ windows_patch_marker_file }}"
     xml: "{{ lookup('ansible.builtin.template', 'udp-relay.xml.j2') }}"
     running: true
     keep_task_enabled_state: "{{ wsl_move_phase == 'move' }}"
@@ -68,6 +69,7 @@
 - name: Relay tasks of the account that owns the distro
   tnwks_win_scheduled_task:
     name: "{{ item.task }}{{ wsl_move_task_suffix }}"
+    hold_marker: "{{ windows_patch_marker_file }}"
     xml: >-
       {{ lookup('ansible.builtin.template', 'udp-relay.xml.j2')
          | regex_replace('<Settings>', '<Settings><Enabled>false</Enabled>' if wsl_move_phase == 'move' else '<Settings>', count=1) }}

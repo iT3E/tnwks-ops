@@ -94,6 +94,7 @@
 - name: Sync task (desktop user; logon, every 15 min, after a WSL vNIC reset)
   tnwks_win_scheduled_task:
     name: "{{ usb_attach_task }}"
+    hold_marker: "{{ windows_patch_marker_file }}"
     xml: "{{ lookup('ansible.builtin.template', 'usb-attach.xml.j2') }}"
     keep_task_enabled_state: "{{ wsl_move_phase == 'move' }}"
   when: wsl_move_phase != 'done'
@@ -106,6 +107,7 @@
 - name: Sync task of the account that owns the distro
   tnwks_win_scheduled_task:
     name: "{{ usb_attach_task_account }}"
+    hold_marker: "{{ windows_patch_marker_file }}"
     xml: >-
       {{ lookup('ansible.builtin.template', 'usb-attach.xml.j2')
          | regex_replace('<Settings>', '<Settings><Enabled>false</Enabled>' if wsl_move_phase == 'move' else '<Settings>', count=1) }}

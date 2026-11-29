@@ -53,6 +53,10 @@ FOLDERS = {
     # The key file of the user of the host server of the main agent
     # (test_host_mcp_user.py): only SYSTEM and the Administrators change it.
     "host_mcp_agent_windows_dir": "module",
+    # The executor of the patch window: SYSTEM and the Administrators only, and
+    # Users get no rule (readers none), in the block that holds while a window
+    # is open (test_windows_patch_executor.py).
+    "windows_patch_dir": "patch",
 }
 # The folders below a role folder that the account writes to, with their own call
 # of the module and a writer. The SYSTEM log of the watchdog has its own call too.

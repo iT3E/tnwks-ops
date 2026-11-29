@@ -1,0 +1,58 @@
+---
+# The config and the drain list of the executor, as the role writes them on
+# the host (to_nice_json). The executor refuses a version that it does not
+# know.
+windows_patch_config:
+  version: 1
+  host_key: "{{ windows_patch_host_key }}"
+  state_dir: "{{ windows_patch_state_dir }}"
+  request_file: "{{ windows_patch_request_file }}"
+  marker_file: "{{ windows_patch_marker_file }}"
+  lock_file: "{{ windows_patch_lock_file }}"
+  offered_file: "{{ windows_patch_offered_file }}"
+  baseline_file: "{{ windows_patch_baseline_file }}"
+  drain_file: "{{ windows_patch_drain_file }}"
+  textfile_dir: "{{ windows_patch_textfile_dir }}"
+  textfile_name: "{{ windows_patch_textfile_name }}"
+  window_task: "{{ windows_patch_tasks.window }}"
+  resume_task: "{{ windows_patch_tasks.resume }}"
+  session_check: "{{ windows_patch_session_check | bool }}"
+  memory_min_bytes: "{{ windows_patch_memory_min_bytes | int }}"
+  max_updates: "{{ windows_patch_max_updates | int }}"
+  max_boots: "{{ windows_patch_max_boots | int }}"
+  history_days: "{{ windows_patch_history_days | int }}"
+  update_work_wait_seconds: "{{ windows_patch_update_work_wait_seconds | int }}"
+  restore_wait_seconds: "{{ windows_patch_restore_wait_seconds | int }}"
+  wsl_url_prefix: "{{ windows_patch_wsl_url_prefix }}"
+  wsl_binary: "{{ windows_patch_wsl_binary }}"
+  services: "{{ windows_patch_services }}"
+
+windows_patch_drain:
+  version: 1
+  disable: "{{ windows_patch_drain_tasks }}"
+  start_after: "{{ windows_patch_start_after }}"
+  keepalive_task: "{{ windows_patch_keepalive_task }}"
+  stop_task: "{{ windows_patch_stop_task }}"
+
+# The SHA-256 of the executor, as the role copies it.
+windows_patch_script_sha256: >-
+  {{ lookup('ansible.builtin.file', windows_patch_script, rstrip=false) | hash('sha256') }}
+
+windows_patch_task_descriptions:
+  window: >-
+    Windows patching: the window of a request that the owner approved (docs/operations/windows-patching.md).
+    Disabled and with no trigger while no valid request is staged.
+  resume: >-
+    Windows patching: the resume of a window after each of its boots. It acts only while the window-open marker exists.
+  plan: >-
+    Windows patching: the search of the updates that the host offers, for the plan of the workflow. It installs nothing.
+  status: >-
+    Windows patching: the daily count of installs with no approval, and the textfile. It installs nothing.
+  restore: >-
+    Windows patching: the restore mode of the workflow. It enables the drained tasks and starts the keepalive task.
+windows_patch_task_limits:
+  window: PT6H
+  resume: PT6H
+  plan: PT1H
+  status: PT30M
+  restore: PT1H

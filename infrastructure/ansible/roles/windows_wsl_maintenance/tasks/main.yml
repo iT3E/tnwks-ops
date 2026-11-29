@@ -56,6 +56,7 @@
 - name: Watchdog task (every 5 min and at boot)
   tnwks_win_scheduled_task:
     name: "{{ wsl_watchdog_task }}"
+    hold_marker: "{{ windows_patch_marker_file }}"
     xml: "{{ lookup('ansible.builtin.template', 'wsl-watchdog.xml.j2') }}"
     keep_task_enabled_state: "{{ wsl_move_phase == 'move' }}"
   when: wsl_move_phase != 'done'
@@ -66,12 +67,14 @@
 - name: WSL service task (SYSTEM, every 5 min and at boot)
   tnwks_win_scheduled_task:
     name: "{{ wsl_service_task }}"
+    hold_marker: "{{ windows_patch_marker_file }}"
     xml: "{{ lookup('ansible.builtin.template', 'wsl-service.xml.j2') }}"
   when: wsl_start_unelevated | bool
 
 - name: No WSL service task while the watchdog is elevated
   tnwks_win_scheduled_task:
     name: "{{ wsl_service_task }}"
+    hold_marker: "{{ windows_patch_marker_file }}"
     state: absent
   when: not (wsl_start_unelevated | bool)
 
@@ -85,6 +88,7 @@
 - name: Keepalive task (one wsl.exe client from boot)
   tnwks_win_scheduled_task:
     name: "{{ wsl_keepalive_task }}"
+    hold_marker: "{{ windows_patch_marker_file }}"
     xml: "{{ lookup('ansible.builtin.template', 'wsl-keepalive.xml.j2') }}"
     running: true
     keep_task_enabled_state: "{{ wsl_move_phase == 'move' }}"
@@ -97,6 +101,7 @@
 - name: Watchdog and keepalive tasks of the account that owns the distro
   tnwks_win_scheduled_task:
     name: "{{ item.name }}"
+    hold_marker: "{{ windows_patch_marker_file }}"
     xml: >-
       {{ lookup('ansible.builtin.template', item.template)
          | regex_replace('<Settings>', '<Settings><Enabled>false</Enabled>' if wsl_move_phase == 'move' else '<Settings>', count=1) }}
@@ -122,6 +127,7 @@
 - name: vhdx compaction task (on demand)
   tnwks_win_scheduled_task:
     name: "{{ vhdx_compact_task }}"
+    hold_marker: "{{ windows_patch_marker_file }}"
     xml: "{{ lookup('ansible.builtin.template', 'vhdx-compact.xml.j2') }}"
     keep_task_enabled_state: "{{ wsl_move_phase == 'move' }}"
   when: wsl_move_phase != 'done'
@@ -132,6 +138,7 @@
 - name: Stop task of the account that owns the distro
   tnwks_win_scheduled_task:
     name: "{{ wsl_stop_task_account }}"
+    hold_marker: "{{ windows_patch_marker_file }}"
     xml: "{{ lookup('ansible.builtin.template', 'wsl-stop.xml.j2') }}"
     s4u_user: "{{ wsl_move_new_account }}"
     s4u_description: "{{ wsl_move_new_description }}"
@@ -151,6 +158,7 @@
 - name: vhdx compaction task of SYSTEM, once the move is done
   tnwks_win_scheduled_task:
     name: "{{ vhdx_compact_system_task }}"
+    hold_marker: "{{ windows_patch_marker_file }}"
     xml: "{{ lookup('ansible.builtin.template', 'vhdx-compact-system.xml.j2') }}"
   when: wsl_move_phase == 'done'
   no_log: true

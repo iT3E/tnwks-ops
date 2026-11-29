@@ -90,6 +90,13 @@ wsl_move_new_start_tasks: >-
       + (['tnwks-usb-attach'] if usb_attach_bound_devices | default(['the default of the role']) | length > 0 else []))
      | map('regex_replace', '$', wsl_move_task_suffix) | list }}
 
+# The window-open marker of a patch window (role windows_patch, Design Doc
+# 0008, Appendix C). It exists from the precheck of a window to the end of its
+# restore. The host play ends for a host while it is there and fails after its
+# hard end; each role that changes a task of the drain list holds that change
+# while it is there (tnwks_win_scheduled_task, hold_marker, and the handlers).
+windows_patch_marker_file: 'C:\ProgramData\tnwks-patch\state\window.open'
+
 # Folders under C:\ProgramData that no role owns. The play gives each the
 # rules for SYSTEM and the Administrators only (tnwks_win_dir_acl, no writer,
 # readers: none): Users get no rule, and each item takes the owner

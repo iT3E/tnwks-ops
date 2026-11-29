@@ -1,0 +1,580 @@
+"""The executor of a Windows patch window (Design Doc 0008, section 4.1 and Appendices C to E).
+
+The executor runs as SYSTEM on the host. These tests run it in PowerShell with fakes for the
+Windows Update Agent, the scheduled tasks, the Host Compute Service and the restart, and check
+what the window may do: it refuses a request that is not valid, has expired, or names a used
+window id; it installs only the updates of the request; it never installs the WSL MSI with another
+SHA-256; a dry run stops after the download; the plan and the status install nothing; the restore
+refuses while a window holds the lock. The digest of the request is the digest of the plan script.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+import re
+import subprocess
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import ansible_render
+import pytest
+import yaml
+from test_wsl_start_unelevated import PWSH, needs_pwsh
+
+ROOT = Path(__file__).resolve().parents[2]
+ROLE = ROOT / "infrastructure/ansible/roles/windows_patch"
+SCRIPT = ROLE / "files/Invoke-TnwksPatchWindow.ps1"
+COMPACT = ROOT / "infrastructure/ansible/roles/windows_wsl_maintenance/files/Compact-WslVhdxSystem.ps1"
+
+UPDATE_A = {"update_id": "0b6c1f2e-1111-4a2b-9c3d-000000000001", "revision": 200, "kb": "KB5070001",
+            "class": "Security Updates", "release_date": "2026-11-10"}
+UPDATE_B = {"update_id": "0b6c1f2e-1111-4a2b-9c3d-00000000000b", "revision": 1, "kb": "KB5070002",
+            "class": "Updates", "release_date": "2026-11-10"}
+# Offered on the host, in no request.
+UPDATE_C = {"update_id": "0b6c1f2e-1111-4a2b-9c3d-00000000000c", "revision": 3, "kb": "KB5070003",
+            "class": "Updates", "release_date": "2026-11-10"}
+DRAIN = ["tnwks-wsl-service", "tnwks-wsl-watchdog-account", "tnwks-wsl-keepalive-account",
+         "tnwks-udp-relay-syslog-account"]
+START_AFTER = ["tnwks-wsl-keepalive-account", "tnwks-udp-relay-syslog-account"]
+NOW = datetime(2026, 12, 8, 3, 0, 0)
+
+
+def digest(updates: list[dict], wsl: dict | None) -> str:
+    """The digest as the plan script of the workflow writes it (the contract)."""
+    canonical = {"updates": sorted(updates, key=lambda u: u["update_id"]), "wsl": wsl}
+    text = json.dumps(canonical, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def request(updates: list[dict] | None = None, wsl: dict | None = None, **over) -> dict:
+    updates = [UPDATE_A, UPDATE_B] if updates is None else updates
+    start = NOW - timedelta(minutes=1)
+    req = {"version": 1, "host_key": "site2", "window_id": f"{start:%Y-%m-%d}-123456", "run_id": "123456",
+           "approver": "owner", "not_before_local": f"{start:%Y-%m-%dT%H:%M:%S}",
+           "start_deadline_local": f"{start + timedelta(minutes=30):%Y-%m-%dT%H:%M:%S}",
+           "marker_hard_end_utc": f"{start + timedelta(hours=4):%Y-%m-%dT%H:%M:%SZ}",
+           "max_boots": 3, "session": "stop", "dry_run": False, "updates": updates, "wsl": wsl}
+    req["plan_digest"] = digest(updates, wsl)
+    req.update(over)
+    return req
+
+
+def ps_quote(text: str) -> str:
+    return "'" + text.replace("'", "''") + "'"
+
+
+FAKES = r"""
+$global:Calls = New-Object System.Collections.Generic.List[string]
+$global:Tasks = @{}
+foreach ($t in $global:TaskNames) { $global:Tasks[$t] = @{ Enabled = $true; State = 'Ready' } }
+$global:Tasks['tnwks-wsl-stop-account'] = @{ Enabled = $true; State = 'Ready' }
+$global:Tasks['tnwks-patch-window'] = @{ Enabled = $true; State = 'Ready' }
+$global:Tasks['tnwks-patch-resume'] = @{ Enabled = $true; State = 'Ready' }
+$global:Hcs = 1
+function Get-ScheduledTask([string]$TaskName, $ErrorAction) {
+    if (-not $global:Tasks.ContainsKey($TaskName)) { return $null }
+    $t = $global:Tasks[$TaskName]
+    [pscustomobject]@{ State = $(if (-not $t.Enabled) { 'Disabled' } else { $t.State }); Settings = [pscustomobject]@{ Enabled = $t.Enabled } }
+}
+function Get-ScheduledTaskInfo([string]$TaskName) { [pscustomobject]@{ LastTaskResult = 0 } }
+function Disable-ScheduledTask([string]$TaskName) { $global:Calls.Add("disable $TaskName"); $global:Tasks[$TaskName].Enabled = $false }
+function Enable-ScheduledTask([string]$TaskName) { $global:Calls.Add("enable $TaskName"); $global:Tasks[$TaskName].Enabled = $true }
+function Stop-ScheduledTask([string]$TaskName, $ErrorAction) { }
+function Start-ScheduledTask([string]$TaskName) {
+    $global:Calls.Add("start $TaskName")
+    if ($TaskName -eq 'tnwks-wsl-stop-account') { $global:Hcs = 0 }
+    if ($TaskName -eq 'tnwks-wsl-keepalive-account') { $global:Tasks[$TaskName].State = 'Running'; $global:Hcs = 1 }
+}
+function Start-Sleep { }
+function Get-TnwksComputeSystem { if ($global:Hcs) { @([pscustomobject]@{ Id = 'vm' }) } else { @() } }
+function Get-TnwksNow { $global:Now }
+function Get-TnwksUtcNow { $global:Now.ToUniversalTime() }
+function Test-TnwksRestartPending { if ($global:Pending.Count) { $global:Pending.Dequeue() } else { $false } }
+function Test-TnwksUpdateBusy { $false }
+function Test-TnwksUserSession { $global:Session }
+function Find-TnwksUpdate([string]$Id, [int64]$Revision) {
+    $u = $global:Offered | Where-Object { $_.update_id -eq $Id -and $_.revision -eq $Revision }
+    if (-not $u) { return $null }
+    [pscustomobject]@{ Identity = [pscustomobject]@{ UpdateID = $u.update_id; RevisionNumber = $u.revision }
+        KBArticleIDs = @($u.kb.Substring(2)); Type = 1 }
+}
+function Invoke-TnwksDownload($Listed) { $global:Calls.Add('download ' + (@($Listed | ForEach-Object { $_.listed.kb }) -join ',')); @($Listed | ForEach-Object { 2 }) }
+function Invoke-TnwksInstall($Listed) { $global:Calls.Add('install ' + (@($Listed | ForEach-Object { $_.listed.kb }) -join ',')); @($Listed | ForEach-Object { 2 }) }
+function Test-TnwksInstalled($Update) { $true }
+function Save-TnwksMsi([string]$Url, [string]$Path) { $global:Calls.Add("save $Url"); Set-Content -LiteralPath $Path -Value 'msi' }
+function Get-TnwksSha256([string]$Path) { $global:MsiSha }
+function Install-TnwksMsi([string]$Path, [string]$Log) { $global:Calls.Add('msi'); 0 }
+function Restart-TnwksHost([string]$Message) { $global:Calls.Add('restart') }
+function Get-TnwksWslVersion { '2.6.1.0' }
+function Get-TnwksOsBuild { '26100.1' }
+function Get-TnwksMemoryBytes { $global:Memory }
+function Get-TnwksServiceState([string]$Name) { 'Running' }
+function Start-TnwksService([string]$Name) { $global:Calls.Add("service $Name") }
+"""
+
+
+def run(tmp_path: Path, mode: str, call: str, req: dict | None = None, setup: str = "",
+        offered: list[dict] | None = None, msi_sha: str = "", pending: list[bool] | None = None,
+        memory: int = 64, session: bool = False) -> dict:
+    """Dot-sources the executor with its config in tmp_path, runs `call`, gives the state."""
+    state = tmp_path / "state"
+    (state / "windows").mkdir(parents=True, exist_ok=True)
+    text = tmp_path / "textfile"
+    text.mkdir(exist_ok=True)
+    cfg = {"version": 1, "host_key": "site2", "state_dir": str(state), "request_file": str(state / "request.json"),
+           "marker_file": str(state / "window.open"), "lock_file": str(state / "window.lock"),
+           "offered_file": str(state / "offered.json"), "baseline_file": str(state / "baseline.json"),
+           "drain_file": str(tmp_path / "drain.json"), "textfile_dir": str(text),
+           "textfile_name": "tnwks_windows_patch.prom", "window_task": "tnwks-patch-window",
+           "resume_task": "tnwks-patch-resume", "session_check": True, "memory_min_bytes": 48,
+           "max_updates": 10, "max_boots": 5, "history_days": 35, "update_work_wait_seconds": 1,
+           "restore_wait_seconds": 1, "wsl_url_prefix": "https://github.com/microsoft/WSL/releases/download/",
+           "wsl_binary": str(tmp_path / "wslservice.exe"), "services": ["sshd", "windows_exporter"]}
+    (tmp_path / "config.json").write_text(json.dumps(cfg))
+    (tmp_path / "drain.json").write_text(json.dumps({
+        "version": 1, "disable": DRAIN, "start_after": START_AFTER,
+        "keepalive_task": "tnwks-wsl-keepalive-account", "stop_task": "tnwks-wsl-stop-account"}))
+    if req is not None:
+        (state / "request.json").write_text(json.dumps(req))
+    offered = [UPDATE_A, UPDATE_B, UPDATE_C] if offered is None else offered
+    pend = "; ".join(f"$global:Pending.Enqueue(${str(p).lower()})" for p in (pending or []))
+    body = f"""
+$ErrorActionPreference = 'Stop'
+$global:TaskNames = @({", ".join(ps_quote(t) for t in DRAIN)})
+$global:Offered = '{json.dumps(offered)}' | ConvertFrom-Json
+$global:MsiSha = {ps_quote(msi_sha)}
+$global:Memory = [int64]{memory}
+$global:Session = ${str(session).lower()}
+$global:Pending = New-Object System.Collections.Generic.Queue[bool]
+{pend}
+$global:Now = [datetime]::ParseExact('{NOW:%Y-%m-%dT%H:%M:%S}', "yyyy-MM-dd'T'HH:mm:ss", [Globalization.CultureInfo]::InvariantCulture)
+$env:TNWKS_PATCH_LIBRARY = '1'
+. {ps_quote(str(SCRIPT))} -Mode {mode} -Config {ps_quote(str(tmp_path / 'config.json'))}
+{FAKES}
+{setup}
+$outcome = {call}
+# (PowerShell names are case-insensitive: not $tasks, which is $global:Tasks here.)
+$enabledNow = @{{}}; foreach ($k in $global:Tasks.Keys) {{ $enabledNow[$k] = $global:Tasks[$k].Enabled }}
+[Console]::Out.Write((ConvertTo-Json -Depth 6 -Compress @{{ outcome = "$outcome"; calls = @($global:Calls); tasks = $enabledNow }}))
+"""
+    encoded = base64.b64encode(body.encode("utf-16le")).decode()
+    assert PWSH, "CI has pwsh on its runners"
+    result = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], check=False,
+                            capture_output=True, text=True, timeout=120, env={**os.environ, "TZ": "UTC"})
+    assert result.returncode == 0, result.stderr + result.stdout[-2000:]
+    doc = json.loads(result.stdout.strip().splitlines()[-1])
+    doc["marker"] = (state / "window.open").exists()
+    windows = sorted(p.name for p in (state / "windows").iterdir())
+    doc["windows"] = windows
+    doc["state"] = None
+    if windows:
+        path = state / "windows" / windows[-1] / "state.json"
+        doc["state"] = json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else None
+    last = state / "last-result.json"
+    doc["last"] = json.loads(last.read_text(encoding="utf-8-sig")) if last.exists() else None
+    prom = text / "tnwks_windows_patch.prom"
+    doc["textfile"] = prom.read_text() if prom.exists() else ""
+    return doc
+
+
+CHANGES = ("download", "install", "disable", "enable", "start", "msi", "restart", "save")
+
+
+def changes(calls: list[str]) -> list[str]:
+    return [c for c in calls if c.split(" ")[0] in CHANGES]
+
+
+# --- The digest --------------------------------------------------------------------------
+
+@needs_pwsh
+def test_the_digest_of_the_executor_is_the_digest_of_the_plan_script(tmp_path):
+    # The order of the ids is the order of Python: ordinal, a dash before a digit.
+    updates = [UPDATE_B, {**UPDATE_A, "update_id": "0b6c1f2e-1111-4a2b-9c3d-0000000000-1"},
+               {**UPDATE_A, "class": "Mises \u00e0 jour \"x\"\\\u007f\t"}, UPDATE_C]
+    wsl = {"version": "2.6.2", "url": "https://github.com/microsoft/WSL/releases/download/2.6.2/wsl.2.6.2.0.x64.msi",
+           "sha256": "a" * 64}
+    for case_updates, case_wsl in ((updates, wsl), (updates, None), ([], wsl)):
+        setup = f"$u = '{json.dumps(case_updates)}' | ConvertFrom-Json; $w = '{json.dumps(case_wsl)}' | ConvertFrom-Json"
+        doc = run(tmp_path, "status", "Get-TnwksPlanDigest $u $w", setup=setup)
+        assert doc["outcome"] == digest(case_updates, case_wsl)
+
+
+# --- The window: what it refuses ---------------------------------------------------------
+
+@needs_pwsh
+def test_a_request_whose_list_changed_after_the_approval_stops_before_any_change(tmp_path):
+    req = request()
+    req["updates"] = [UPDATE_A, UPDATE_B, UPDATE_C]
+    doc = run(tmp_path, "window", "Invoke-TnwksWindow", req)
+    assert doc["outcome"] == "aborted"
+    assert doc["last"]["reason"] == "the digest is not the digest of the list"
+    assert changes(doc["calls"]) == [] and not doc["marker"]
+    assert all(doc["tasks"].values())
+
+
+@needs_pwsh
+@pytest.mark.parametrize(("over", "reason"), [
+    ({"host_key": "site1"}, "the request is for another host"),
+    ({"version": 2}, "the request has version 2, not 1"),
+    ({"run_id": "999"}, "the window id does not end with the run id"),
+    ({"max_boots": 6}, "max_boots is not 1 to 5"),
+    ({"dry_run": "no"}, "dry_run is not true or false"),
+    ({"approver": " "}, "the request names no approver"),
+])
+def test_a_request_that_breaks_a_rule_stops_before_any_change(tmp_path, over, reason):
+    doc = run(tmp_path, "window", "Invoke-TnwksWindow", request(**over))
+    assert doc["outcome"] == "aborted" and doc["last"]["reason"] == reason
+    assert changes(doc["calls"]) == [] and not doc["marker"]
+
+
+@needs_pwsh
+def test_more_than_ten_updates_or_a_driver_never_install(tmp_path):
+    many = [{**UPDATE_A, "update_id": f"0b6c1f2e-1111-4a2b-9c3d-{i:012x}"} for i in range(11)]
+    doc = run(tmp_path, "window", "Invoke-TnwksWindow", request(updates=many))
+    assert doc["outcome"] == "aborted" and doc["last"]["reason"] == "the request lists more than 10 updates"
+    assert changes(doc["calls"]) == []
+    # A listed update that Windows gives as a driver stops at the download, before the drain.
+    setup = "function Find-TnwksUpdate([string]$Id, [int64]$Revision) { [pscustomobject]@{ Identity = [pscustomobject]@{ UpdateID = $Id; RevisionNumber = $Revision }; KBArticleIDs = @('5070001', '5070002'); Type = 2 } }"
+    doc = run(tmp_path / "driver", "window", "Invoke-TnwksWindow", request(), setup=setup)
+    assert doc["outcome"] == "aborted" and "is not a software update" in doc["last"]["reason"]
+    assert changes(doc["calls"]) == [] and not doc["marker"]
+
+
+@needs_pwsh
+def test_an_expired_request_stops_with_no_change(tmp_path):
+    start = NOW - timedelta(hours=2)
+    req = request(not_before_local=f"{start:%Y-%m-%dT%H:%M:%S}",
+                  start_deadline_local=f"{start + timedelta(minutes=30):%Y-%m-%dT%H:%M:%S}",
+                  marker_hard_end_utc=f"{start + timedelta(hours=4):%Y-%m-%dT%H:%M:%SZ}")
+    doc = run(tmp_path, "window", "Invoke-TnwksWindow", req)
+    assert doc["outcome"] == "expired" and doc["last"]["state"] == "expired"
+    assert changes(doc["calls"]) == [] and not doc["marker"]
+    assert 'tnwks_windows_patch_state{state="expired"} 1' in doc["textfile"]
+
+
+@needs_pwsh
+def test_a_used_window_id_and_an_open_marker_are_refused_and_keep_the_earlier_record(tmp_path):
+    req = request()
+    used = tmp_path / "state/windows" / req["window_id"]
+    used.mkdir(parents=True)
+    (used / "state.json").write_text('{"state": "done"}')
+    doc = run(tmp_path, "window", "Invoke-TnwksWindow", req)
+    assert doc["outcome"] == "refused" and changes(doc["calls"]) == []
+    assert doc["state"] == {"state": "done"} and doc["last"] is None
+    # Another window's marker: refused, and no window folder.
+    other = tmp_path / "other"
+    (other / "state").mkdir(parents=True)
+    (other / "state/window.open").write_text('{"version": 1, "window_id": "2026-12-01-1", "hard_end_utc": "2026-12-08T09:00:00Z"}')
+    doc = run(other, "window", "Invoke-TnwksWindow", request())
+    assert doc["outcome"] == "refused" and doc["windows"] == [] and changes(doc["calls"]) == []
+
+
+@needs_pwsh
+def test_a_session_on_site_1_stops_the_window_unless_the_request_says_end(tmp_path):
+    doc = run(tmp_path, "window", "Invoke-TnwksWindow", request(), session=True)
+    assert doc["outcome"] == "aborted" and "user session" in doc["last"]["reason"]
+    assert changes(doc["calls"]) == []
+    doc = run(tmp_path / "end", "window", "Invoke-TnwksWindow", request(session="end"), session=True)
+    assert doc["outcome"] == "restarting"
+
+
+@needs_pwsh
+def test_a_pending_restart_stops_the_window_before_the_marker(tmp_path):
+    doc = run(tmp_path, "window", "Invoke-TnwksWindow", request(), pending=[True])
+    assert doc["outcome"] == "aborted" and doc["last"]["reason"] == "a restart is pending"
+    assert changes(doc["calls"]) == [] and not doc["marker"]
+
+
+# --- The window: what it does ------------------------------------------------------------
+
+@needs_pwsh
+def test_the_window_installs_only_the_listed_updates_then_drains_and_restarts(tmp_path):
+    doc = run(tmp_path, "window", "Invoke-TnwksWindow", request())
+    assert doc["outcome"] == "restarting"
+    # UPDATE_C is offered on the host and not in the request: never downloaded, never installed.
+    assert changes(doc["calls"]) == [
+        "download KB5070001,KB5070002", "install KB5070001,KB5070002",
+        *[f"disable {t}" for t in DRAIN], "start tnwks-wsl-stop-account", "restart"]
+    assert doc["marker"] and doc["state"]["state"] == "restarting" and doc["state"]["boots"] == 1
+    assert doc["state"]["drained"] == DRAIN
+    assert not any(doc["tasks"][t] for t in DRAIN)
+    assert "tnwks_windows_patch_window_open 1" in doc["textfile"]
+
+
+@needs_pwsh
+def test_the_resume_restarts_while_windows_needs_it_then_verifies_and_restores(tmp_path):
+    run(tmp_path, "window", "Invoke-TnwksWindow", request())
+    # The drained state after the boot.
+    setup = "foreach ($t in $global:TaskNames) { $global:Tasks[$t].Enabled = $false }; $global:Hcs = 0"
+    doc = run(tmp_path, "resume", "Invoke-TnwksResume", request(), setup=setup, pending=[True])
+    assert doc["outcome"] == "restarting" and doc["state"]["boots"] == 2 and doc["marker"]
+    assert changes(doc["calls"]) == ["restart"]
+    doc = run(tmp_path, "resume", "Invoke-TnwksResume", request(), setup=setup)
+    assert doc["outcome"] == "done", doc["last"]
+    assert changes(doc["calls"]) == [*[f"enable {t}" for t in DRAIN], *[f"start {t}" for t in START_AFTER]]
+    assert not doc["marker"]
+    assert doc["last"]["state"] == "done" and doc["last"]["installed"] == 2 and doc["last"]["boots"] == 2
+    assert doc["last"]["approved_update_ids"] == [UPDATE_A["update_id"], UPDATE_B["update_id"]]
+    assert 'tnwks_windows_patch_state{state="done"} 1' in doc["textfile"]
+    assert "tnwks_windows_patch_window_open 0" in doc["textfile"]
+    # A resume with no marker does nothing.
+    doc = run(tmp_path, "resume", "Invoke-TnwksResume", request(), setup=setup)
+    assert doc["outcome"] == "no-action" and changes(doc["calls"]) == []
+
+
+@needs_pwsh
+def test_the_cap_of_boots_ends_the_window_failed_and_restores(tmp_path):
+    run(tmp_path, "window", "Invoke-TnwksWindow", request(max_boots=1))
+    setup = "foreach ($t in $global:TaskNames) { $global:Tasks[$t].Enabled = $false }; $global:Hcs = 0"
+    doc = run(tmp_path, "resume", "Invoke-TnwksResume", request(max_boots=1), setup=setup, pending=[True])
+    assert doc["outcome"] == "failed" and "cap of boots" in doc["last"]["reason"]
+    assert "restart" not in doc["calls"] and not doc["marker"]
+    assert all(doc["tasks"][t] for t in DRAIN)
+
+
+@needs_pwsh
+def test_a_boot_with_less_memory_restarts_once_more(tmp_path):
+    run(tmp_path, "window", "Invoke-TnwksWindow", request())
+    setup = "foreach ($t in $global:TaskNames) { $global:Tasks[$t].Enabled = $false }; $global:Hcs = 0"
+    doc = run(tmp_path, "resume", "Invoke-TnwksResume", request(), setup=setup, memory=32)
+    assert doc["outcome"] == "restarting" and doc["state"]["memory_restart"] is True
+    # Once only: a second boot with less memory ends failed, restored.
+    doc = run(tmp_path, "resume", "Invoke-TnwksResume", request(), setup=setup, memory=32)
+    assert doc["outcome"] == "failed" and "less memory" in doc["last"]["reason"] and not doc["marker"]
+
+
+@needs_pwsh
+def test_a_dry_run_stops_after_the_download(tmp_path):
+    doc = run(tmp_path, "window", "Invoke-TnwksWindow", request(dry_run=True))
+    assert doc["outcome"] == "dry-run" and doc["last"]["state"] == "dry-run"
+    assert changes(doc["calls"]) == ["download KB5070001,KB5070002"] and not doc["marker"]
+
+
+WSL = {"version": "2.6.2", "url": "https://github.com/microsoft/WSL/releases/download/2.6.2/wsl.2.6.2.0.x64.msi",
+       "sha256": "b" * 64}
+
+
+@needs_pwsh
+def test_the_wsl_msi_installs_only_with_the_sha256_of_the_request(tmp_path):
+    doc = run(tmp_path, "window", "Invoke-TnwksWindow", request(wsl=WSL), msi_sha="c" * 64)
+    assert doc["outcome"] == "aborted" and "another SHA-256" in doc["last"]["reason"]
+    assert "msi" not in doc["calls"] and not any(c.startswith("install") for c in doc["calls"])
+    assert not any(c.startswith("disable") for c in doc["calls"]) and not doc["marker"]
+    doc = run(tmp_path / "ok", "window", "Invoke-TnwksWindow", request(wsl=WSL), msi_sha="b" * 64)
+    assert doc["outcome"] == "restarting"
+    calls = changes(doc["calls"])
+    assert calls.index("start tnwks-wsl-stop-account") < calls.index("msi") < calls.index("restart")
+    # A WSL MSI from another place is no valid request.
+    other = {**WSL, "url": "https://example.invalid/wsl.msi"}
+    doc = run(tmp_path / "url", "window", "Invoke-TnwksWindow", request(wsl=other), msi_sha="b" * 64)
+    assert doc["outcome"] == "aborted" and changes(doc["calls"]) == []
+
+
+@needs_pwsh
+def test_a_failed_install_restores_with_no_restart(tmp_path):
+    setup = "function Invoke-TnwksInstall($Listed) { $global:Calls.Add('install x'); @(2, 5) }"
+    doc = run(tmp_path, "window", "Invoke-TnwksWindow", request(), setup=setup)
+    assert doc["outcome"] == "failed" and doc["last"]["failed"] == 1
+    assert "restart" not in doc["calls"] and not any(c.startswith("disable") for c in doc["calls"])
+    assert not doc["marker"]
+
+
+# --- The restore, the plan and the status --------------------------------------------------
+
+@needs_pwsh
+def test_the_restore_refuses_while_a_window_holds_the_lock_or_its_task_runs(tmp_path):
+    marker = tmp_path / "state/window.open"
+    marker.parent.mkdir(parents=True)
+    marker.write_text('{"version": 1, "window_id": "2026-12-08-1", "hard_end_utc": "2026-12-08T09:00:00Z"}')
+    setup = (f"$held = [IO.File]::Open({ps_quote(str(tmp_path / 'state/window.lock'))}, 'OpenOrCreate', 'ReadWrite', 'None')\n"
+             "foreach ($t in $global:TaskNames) { $global:Tasks[$t].Enabled = $false }")
+    doc = run(tmp_path, "restore", "Invoke-TnwksRestoreMode", setup=setup)
+    assert doc["outcome"] == "refused" and changes(doc["calls"]) == [] and doc["marker"]
+    setup = "$global:Tasks['tnwks-patch-resume'].State = 'Running'"
+    doc = run(tmp_path, "restore", "Invoke-TnwksRestoreMode", setup=setup)
+    assert doc["outcome"] == "refused" and changes(doc["calls"]) == [] and doc["marker"]
+    # Free: a marker with no window folder enables the whole drain list and starts the keepalive.
+    setup = "foreach ($t in $global:TaskNames) { $global:Tasks[$t].Enabled = $false }; $global:Hcs = 0"
+    doc = run(tmp_path, "restore", "Invoke-TnwksRestoreMode", setup=setup)
+    assert doc["outcome"] == "done" and not doc["marker"]
+    assert changes(doc["calls"]) == [*[f"enable {t}" for t in DRAIN], *[f"start {t}" for t in START_AFTER]]
+
+
+@needs_pwsh
+def test_the_restore_with_no_marker_changes_nothing(tmp_path):
+    doc = run(tmp_path, "restore", "Invoke-TnwksRestoreMode")
+    assert doc["outcome"] == "no-action" and changes(doc["calls"]) == []
+
+
+PLAN_SETUP = r"""
+function New-Coll($items) {
+    $c = [pscustomobject]@{ Items = @($items) }
+    $c | Add-Member -MemberType ScriptProperty -Name Count -Value { $this.Items.Count } -Force
+    $c | Add-Member -MemberType ScriptMethod -Name Item -Value { param($i) $this.Items[$i] }
+    $c
+}
+function Get-TnwksUpdateSession {
+    $s = [pscustomobject]@{}
+    $s | Add-Member -MemberType ScriptMethod -Name CreateUpdateSearcher -Value {
+        $r = [pscustomobject]@{}
+        $r | Add-Member -MemberType ScriptMethod -Name Search -Value {
+            param($q) $global:Calls.Add("search $q")
+            $u = [pscustomobject]@{ Identity = [pscustomobject]@{ UpdateID = '0B6C1F2E-1111-4A2B-9C3D-000000000001'; RevisionNumber = 200 }
+                KBArticleIDs = @('5070001'); Title = 'x'; Categories = (New-Coll @([pscustomobject]@{ Name = 'Security Updates'; Type = 'UpdateClassification' }))
+                LastDeploymentChangeTime = [datetime]'2026-11-10'; BrowseOnly = $false; IsHidden = $false; IsDownloaded = $false; Type = 1 }
+            [pscustomobject]@{ Updates = (New-Coll @($u)) }
+        }
+        $r
+    }
+    $s
+}
+"""
+
+
+@needs_pwsh
+def test_the_plan_searches_and_writes_the_offered_list_and_nothing_else(tmp_path):
+    doc = run(tmp_path, "plan", "Invoke-TnwksPlan", setup=PLAN_SETUP)
+    assert doc["outcome"] == "done" and changes(doc["calls"]) == []
+    assert doc["calls"] == ["search IsInstalled=0"]
+    offered = json.loads((tmp_path / "state/offered.json").read_text(encoding="utf-8-sig"))
+    assert offered["version"] == 1 and offered["updates"][0]["update_id"] == UPDATE_A["update_id"]
+    assert offered["updates"][0]["kb"] == "KB5070001" and offered["updates"][0]["class"] == "Security Updates"
+    assert offered["updates"][0]["release_date"] == "2026-11-10" and offered["updates"][0]["type"] == "software"
+    # While a window is open, the plan searches nothing.
+    (tmp_path / "state/window.open").write_text("{}")
+    doc = run(tmp_path, "plan", "Invoke-TnwksPlan", setup=PLAN_SETUP)
+    assert doc["outcome"] == "refused" and doc["calls"] == []
+
+
+@needs_pwsh
+def test_the_status_counts_only_installs_in_no_approved_list_and_not_defender(tmp_path):
+    state = tmp_path / "state"
+    (state / "windows/2026-12-01-1").mkdir(parents=True)
+    (state / "windows/2026-12-01-1/request.json").write_text(json.dumps(request(window_id="2026-12-01-1")))
+    (state / "baseline.json").write_text('{"version": 1, "since_utc": "2026-11-20T00:00:00Z"}')
+    setup = r"""
+function Get-TnwksHistory {
+    $d = $global:Now.ToUniversalTime()
+    @([pscustomobject]@{ update_id = '0b6c1f2e-1111-4a2b-9c3d-000000000001'; title = 'a'; date_utc = $d; operation = 1; result = 2; categories = @() },
+      [pscustomobject]@{ update_id = 'ffffffff-0000-0000-0000-000000000001'; title = 'Security Intelligence Update (KB2267602)'; date_utc = $d; operation = 1; result = 2; categories = @('Definition Updates') },
+      [pscustomobject]@{ update_id = 'ffffffff-0000-0000-0000-000000000002'; title = 'unapproved'; date_utc = $d; operation = 1; result = 2; categories = @() },
+      [pscustomobject]@{ update_id = 'ffffffff-0000-0000-0000-000000000003'; title = 'failed'; date_utc = $d; operation = 1; result = 4; categories = @() },
+      [pscustomobject]@{ update_id = 'ffffffff-0000-0000-0000-000000000004'; title = 'before the baseline'; date_utc = $d.AddDays(-30); operation = 1; result = 2; categories = @() })
+}
+"""
+    doc = run(tmp_path, "status", "Invoke-TnwksStatus", setup=setup)
+    assert doc["outcome"] == "done" and changes(doc["calls"]) == []
+    assert "tnwks_windows_patch_unapproved_installs 1" in doc["textfile"]
+    # The textfile holds counts and states only: no update id and no KB.
+    assert "KB" not in doc["textfile"] and "0b6c1f2e" not in doc["textfile"]
+
+
+@needs_pwsh
+def test_the_status_marks_a_request_that_expired_with_no_start(tmp_path):
+    start = NOW - timedelta(hours=2)
+    req = request(not_before_local=f"{start:%Y-%m-%dT%H:%M:%S}",
+                  start_deadline_local=f"{start + timedelta(minutes=30):%Y-%m-%dT%H:%M:%S}")
+    (tmp_path / "state").mkdir()
+    (tmp_path / "state/baseline.json").write_text('{"version": 1, "since_utc": "2026-11-20T00:00:00Z"}')
+    doc = run(tmp_path, "status", "Invoke-TnwksStatus", req, setup="function Get-TnwksHistory { @() }")
+    assert doc["last"]["state"] == "expired" and changes(doc["calls"]) == []
+
+
+# --- The text of the executor -------------------------------------------------------------
+
+def test_the_read_of_the_compute_systems_is_the_compactions_word_for_word():
+    text = COMPACT.read_text()
+    copy = text[text.index("$TnwksHcsSource = @'"):text.index("# --- END compute systems")]
+    assert copy.strip() in SCRIPT.read_text()
+
+
+def test_the_executor_never_starts_wsl_or_a_process_in_the_distro():
+    text = SCRIPT.read_text()
+    code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    code = code[code.index("[CmdletBinding()]"):]
+    for word in ("wsl.exe", "& wsl", "Start-Process wsl", "-FilePath wsl", "--exec", "--distribution"):
+        assert word not in code, word
+    assert not re.search(r"(?im)^\s*wsl\b", code)
+    # WSL stops only through the stop task of the account that owns the distro, and starts only
+    # through the start tasks of the drain list (the keepalive).
+    assert "Start-ScheduledTask -TaskName $drain.stop_task" in code
+    # Updates install only through the listed collection, after the checks of the request.
+    window = code[code.index("function Invoke-TnwksWindow {"):code.index("function Read-TnwksWindowOfMarker {")]
+    assert window.index("Get-TnwksRequestFault") < window.index("Get-TnwksListedUpdates") < window.index("Invoke-TnwksInstall $listed")
+    assert code.count("CreateUpdateInstaller()") == 1 and code.count("Invoke-TnwksInstall ") == 1
+
+
+def test_the_textfile_has_each_series_of_appendix_e():
+    text = SCRIPT.read_text()
+    for name in ("tnwks_windows_patch_window_open", "tnwks_windows_patch_state", "tnwks_windows_patch_last_end_timestamp_seconds",
+                 "tnwks_windows_patch_last_done_timestamp_seconds", "tnwks_windows_patch_updates_", "tnwks_windows_patch_boots",
+                 "tnwks_windows_patch_outage_seconds", "tnwks_windows_patch_unapproved_installs"):
+        assert f"'{name}" in text or f'"{name}' in text, name
+
+
+# --- The role: the tasks that it registers --------------------------------------------------
+
+DEFAULTS = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
+VARS = yaml.safe_load((ROLE / "vars/main.yml").read_text())
+
+
+@ansible_render.no_ansible
+def test_the_window_task_is_disabled_with_no_trigger_until_a_valid_request(tmp_path):
+    template = str(ROLE / "templates/patch-task.xml.j2")
+    values = {**DEFAULTS, **VARS}
+    expressions = {
+        f"{item}_{valid}": f"lookup('ansible.builtin.template', {template!r}, template_vars={{'item': {item!r}, "
+                           f"'windows_patch_request': {{'valid': {valid}, 'not_before_local': '2026-12-08T02:59:00', "
+                           f"'start_deadline_local': '2026-12-08T03:29:00'}}}})"
+        for item in ("window", "resume", "plan", "status", "restore") for valid in (True, False)}
+    out = ansible_render.render(tmp_path, {"h": values}, ["h"], expressions)["h"]
+    off = out["window_False"]
+    assert "<Enabled>false</Enabled>" in off and "<Triggers />" in off and "TimeTrigger" not in off
+    on = out["window_True"]
+    assert "<Enabled>" not in on and "<StartBoundary>2026-12-08T02:59:00</StartBoundary>" in on
+    assert "<EndBoundary>2026-12-08T03:29:00</EndBoundary>" in on and "<ExecutionTimeLimit>PT6H</ExecutionTimeLimit>" in on
+    for item in ("resume", "plan", "status", "restore"):
+        # A request changes only the window task.
+        assert out[f"{item}_True"] == out[f"{item}_False"]
+        assert "<Enabled>false</Enabled>" not in out[f"{item}_True"]
+    assert "<BootTrigger>" in out["resume_True"] and "<Triggers />" in out["plan_True"] and "<Triggers />" in out["restore_True"]
+    for text in out.values():
+        assert "<UserId>S-1-5-18</UserId>" in text and "-Mode " in text
+        assert "C:\\ProgramData\\tnwks-patch\\Invoke-TnwksPatchWindow.ps1" in text
+
+
+def test_the_role_holds_while_a_window_is_open_and_checks_the_executors_hash():
+    tasks = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
+    assert tasks[0]["ansible.builtin.include_tasks"] == "marker.yml"
+    block = tasks[1]
+    assert block["when"] == "not windows_patch_marker.present"
+    names = [next(k for k in t if "." in k or k.startswith("tnwks_")) for t in block["block"]]
+    register = next(t for t in block["block"] if "tnwks_win_scheduled_task" in t)
+    assert register["tnwks_win_scheduled_task"]["hold_marker"] == "{{ windows_patch_marker_file }}"
+    assert register["loop"] == ["window", "resume", "plan", "status", "restore"]
+    assert names[-1] == "ansible.builtin.assert" and "windows_patch_script_sha256" in block["block"][-1]["ansible.builtin.assert"]["that"]
+    # Each read of the role changes nothing, in check mode too.
+    for t in block["block"]:
+        if t.get("check_mode") is False:
+            assert "$Ansible.Changed = $false" in t["ansible.windows.win_powershell"]["script"]
+            assert "ShouldProcess" not in t["ansible.windows.win_powershell"]["script"]
+
+
+def test_the_folder_of_the_executor_lets_only_system_and_the_administrators_read_it():
+    block = yaml.safe_load((ROLE / "tasks/main.yml").read_text())[1]["block"]
+    calls = [t["tnwks_win_dir_acl"] for t in block if "tnwks_win_dir_acl" in t]
+    assert calls == [{"path": "{{ windows_patch_dir }}", "readers": "none", "items": "reset"}]
+    # Each file of the executor, its state and its windows is below it.
+    for name, value in DEFAULTS.items():
+        if name.endswith(("_file", "_dir")) and name not in ("windows_patch_dir", "windows_patch_textfile_dir"):
+            assert value.startswith("{{ windows_patch_dir }}\\") or value.startswith("{{ windows_patch_state_dir }}\\"), name
+
+
+def test_the_role_runs_nothing_as_system_through_become():
+    # The executor runs as SYSTEM only through its scheduled tasks; no task of the role uses runas.
+    for path in sorted((ROLE / "tasks").glob("*.yml")):
+        text = path.read_text()
+        assert "become" not in text and "runas" not in text, path.name
