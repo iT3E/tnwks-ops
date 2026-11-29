@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.379.0 - 2026-11-29
+
+### Changed
+
+* things-api: its database is named things_api. The things-api-db Kustomization sets CNPG_DATABASE to things_api, the database was renamed in place with ALTER DATABASE (same data, owner and backups), and the app connects with POSTGRES_DB things_api. The app was stopped for the rename and runs again with one replica.
+
 ## v2.378.0 - 2026-11-29
 
 ### Changed
