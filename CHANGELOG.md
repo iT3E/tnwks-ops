@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.385.1 - 2026-11-29
+
+### Fixed
+
+* Security registry: the Wazuh catalogue and the generated Wazuh map name v5.0.0-rc2, the release that runs, whose SCA policies have the same check IDs; the CIS tags keep their source, v4.14.10, as tags_release, because the 5.0 policies carry no cis_csc_v8 tag.
+
 ## v2.385.0 - 2026-11-29
 
 ### Added

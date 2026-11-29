@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Security registry: the Wazuh catalogue and the generated Wazuh map name v5.0.0-rc2, the release that runs, whose SCA policies have the same check IDs; the CIS tags keep their source, v4.14.10, as tags_release, because the 5.0 policies carry no cis_csc_v8 tag.'
-time: 2026-11-29T05:10:00.000000000-08:00
