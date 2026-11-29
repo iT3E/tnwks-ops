@@ -109,8 +109,8 @@ where it is:
 | Name | Meaning |
 | --- | --- |
 | `<file>.json.gz` | Loki has each event of the file |
-| `<file>.json.gz.part` | The download or the send did not finish, or Loki refused the request. The next run takes the file again |
-| `<file>.json.gz.bad` | Loki does not have each event of the file: the file can not be read as a trail file, Loki refused a line of it for its time, or Loki refused a batch after it took others of the file. The run that found it failed, and its log names the key. The next runs pass it |
+| `<file>.json.gz.part` | The download or the send did not finish, S3 failed after its tries, or Loki refused the request. The next run takes the file again |
+| `<file>.json.gz.bad` | Loki does not have each event of the file: the file can not be read as a trail file, Loki refused a line of it for its time, or Loki refused a batch after it took others of the file. The log of the run names the key when the run sets the file aside, and the Job fails. The next runs pass it |
 
 So the volume is also the record of what the job has done. The job deletes a
 copy 7 days after its download. The object stays in the bucket for 90 days.
@@ -144,14 +144,79 @@ next run sends the same file again, and a query of Loki gives a line one
 time (the same time and the same text).
 
 The last line of the log of a run counts the files, the events, the files set
-aside as `.bad`, the files left (with `(stopped)` when the run stopped at a
-file), the prefixes listed, and the list and get requests to S3.
+aside as `.bad`, the files left (with `(stopped)` when the run stopped), the
+prefixes listed, and the list and get requests to S3 (each try counts). A run
+that stopped ends the line with what stopped it, such as
+`stopped by S3 connection reset`, `stopped by S3 HTTP 403` or `stopped by Loki`.
+The line before it has the error. Each file set aside has its own line,
+`a file set aside as .bad: <key>: <why>`, at the moment the run sets it aside,
+so the log names it also when the run ends early.
+
+### Faults of S3
+
+An S3 request (a list, or the download of a file) has 4 tries for a transient
+fault: a reset or closed connection (in the TLS handshake too, or while the
+body comes), a timeout, a temporary DNS failure (`EAI_AGAIN`), another fault
+of the socket or of TLS, a status line or header that HTTP can not read, a
+download that ends before its `Content-Length`, and an answer of 429, 500,
+502, 503 (also `SlowDown`) or 504. Before each next try it waits
+`random(0, 1) × min(20 s, 1 s × 2^retry)`,
+with `retry` 0 before the second try: the full jitter of the standard retry
+mode of the AWS SDKs ([Retry behavior](https://docs.aws.amazon.com/sdkref/latest/guide/feature-retry-behavior.html),
+AWS SDKs and Tools Reference Guide, read on 2026-11-28). The SDKs make 3
+tries by default, and wait from a base of 50 ms for a transient fault and 1 s
+for throttling. The job makes one try more, and waits from 1 s for each
+fault, so a short fault of the network has some seconds to end. The waits
+are at most 1, 2 and 4 seconds, and no try starts 60 seconds after the first.
+With the timeout of 60 seconds of a try, one request ends within 2 minutes,
+so a file taken just before the 10 minutes of a run still ends before
+`activeDeadlineSeconds` (14 minutes). The log has a line for each next try
+(`S3: connection reset, try 2 of 4 in 0.7 s: ...`).
+
+Each other answer fails at once: a 403, a 400 such as `ExpiredToken`, a 404,
+a DNS name that does not exist, a certificate that does not verify, or
+another answer that HTTP can not take. The same request gets the same
+answer. A copy that can not be written on the volume (a full volume) is not
+a fault of S3: the run fails on it, with its error.
+
+When the tries of a request end, the run stops there and ends with its last
+line:
+
+- A list: the run takes no file, and does not write `state.json`. The next
+  run lists what this one would have listed.
+- The download of a file: the files before it are done, with their final
+  names. The file and the ones after it have no final name, so the next list
+  of their prefix finds them again: it starts at the newest final copy of the
+  prefix, less 2 hours. No file is skipped, and Loki gets no file twice. The
+  order of each stream stays, for the same reason as a stop for Loki.
+
+The record of what is done is the names of the copies on the volume, not
+`state.json`, so a run that stops keeps each file that it finished.
+
+### The exit code and KubeJobFailed
+
+`KubeJobFailed` fires when a Job has the condition `Failed`, for 15 minutes
+(the rule of kube-prometheus-stack on `kube_job_failed`). A Job of this
+CronJob has `backoffLimit: 1`: a failed pod gets a second pod, and a Job
+whose second pod ends well does not fail. The failed Job stays 2 hours
+(`ttlSecondsAfterFinished`), or until a newer Job fails.
+`activeDeadlineSeconds` (14 minutes) is for the whole Job, both pods
+together: after a late stop of the first pod, the second pod has less time.
+If it reaches the deadline, the Job fails (`DeadlineExceeded`) and
+`KubeJobFailed` fires. No data is lost: the next run takes the files left.
+
+| The run | Exit code | The Job |
+| --- | --- | --- |
+| Ends well | 0 | Ends well |
+| Stopped by S3 after its tries, by Loki, or by a 400 of Loki for the request | 1 | A second pod runs. The Job fails, and `KubeJobFailed` fires, only when that pod fails too |
+| Set a file aside as `.bad` | 3 | Fails at once: the `podFailurePolicy` of `app/cronjob.yaml` (`FailJob` on exit code 3). A second pod would pass the file and end well, and the alert would not fire |
 
 | Case | What the job does |
 | --- | --- |
-| Loki or S3 does not answer, Loki answers 429, a 5xx or a 4xx that is not 400, or AWS refuses the session | The run fails (`KubeJobFailed`). The next run takes the same files |
-| Loki answers 400 about the request, and not about the time of a line: a label that it can not parse, or a limit. It took no batch of the file | The run stops at that file and fails, with the key and the answer in its log. Nothing is set aside: each next run fails at the same file until the cause is fixed, and then the backlog goes to Loki in its order, while it is less than 7 days old |
-| Loki refuses a line for its time: more than 1 hour behind the newest line of its stream, or older than 7 days | The other lines of the file go to Loki. The file gets `.bad`, and the run fails at its end with the key in its log. No later run sends it again, so `KubeJobFailed` fires one time for each case |
+| S3 resets the connection, does not answer in time, its DNS name fails for a moment, or it answers 429 or a 5xx | The request gets 4 tries ("Faults of S3"). After that, the same as the next row |
+| S3 fails after its tries, or answers another 4xx (AWS refuses the session), Loki does not answer, or Loki answers 429, a 5xx or a 4xx that is not 400 | The run stops and the pod fails (exit code 1). A second pod runs. When it fails too, the Job fails (`KubeJobFailed`). The next run takes the same files |
+| Loki answers 400 about the request, and not about the time of a line: a label that it can not parse, or a limit. It took no batch of the file | The run stops at that file and fails, with the key and the answer in its log. Nothing is set aside: each next run, and its second pod, fails at the same file until the cause is fixed, so `KubeJobFailed` fires. Then the backlog goes to Loki in its order, while it is less than 7 days old |
+| Loki refuses a line for its time: more than 1 hour behind the newest line of its stream, or older than 7 days | The other lines of the file go to Loki. The file gets `.bad`, the log names its key at once, and the run goes on with the next files. At its end the pod exits 3 and the Job fails at once. No later run sends it again, so `KubeJobFailed` fires one time for each case |
 | Loki answers another 400 for one batch, after it took other batches of the file | The same as a refusal for the time |
 | A file that can not be read as a trail file | The same |
 | An event over 200 KiB | The line goes without `requestParameters`, `responseElements`, `additionalEventData` and `serviceEventDetails`, with `"truncated": true`. If it is still over, it keeps only the small fields that name the event (`eventName`, `eventTime`, `eventID`, `userIdentity` and others). The local copy has the whole event |
@@ -218,7 +283,8 @@ of each run has the counts, so the first week measures `A` and `Q`.
 The script uses the Python standard library only, and signs its two kinds
 of S3 request (list, and read an object) itself. Its tests are in
 `security/tests/test_trail_copy.py`, with the two examples of a signature
-from the Amazon S3 API reference.
+from the Amazon S3 API reference, and a fake bucket behind the opener of
+urllib for the faults of S3 (no network).
 
 ## The way back
 

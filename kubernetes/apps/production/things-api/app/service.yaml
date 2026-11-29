@@ -1,15 +1,16 @@
 ---
+# The Service of things-api. The two Ingresses of the app send to it.
 apiVersion: v1
 kind: Service
 metadata:
-  name: raines-things-api
+  name: things-api
   namespace: production
   labels:
-    app.kubernetes.io/name: raines-things-api
+    app.kubernetes.io/name: things-api
 spec:
   type: ClusterIP
   selector:
-    app.kubernetes.io/name: raines-things-api
+    app.kubernetes.io/name: things-api
   ports:
     - name: http
       port: 80

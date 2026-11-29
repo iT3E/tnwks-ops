@@ -327,11 +327,17 @@ there, enable the tasks and start the keepalive (step 5).
 
 **Alerts during the window**, on site 1: `PeerSiteUnreachable` after 10
 minutes, `SecurityHostUnreachable` after 5, maybe `WindowsHostDown` (if
-site 1 reaches the host of site 2 through the tunnel in its distro), and
+site 1 reaches the host of site 2 through the tunnel in its distro),
+`LanServiceUnreachable` after 5 for each address of the LAN bridge of
+site 2 (the host still answers while its distro is down,
+[lan-exposure.md](lan-exposure.md#lanserviceunreachable)), and
 `SecurityResultLate` later if the window runs long. Before step 1, add a
 silence of one hour in the Alertmanager of site 1 with
-`alertname=~"PeerSiteUnreachable|SecurityHostUnreachable|WindowsHostDown"`,
-and expire it after step 6.
+`alertname=~"PeerSiteUnreachable|SecurityHostUnreachable|WindowsHostDown|LanServiceUnreachable"`,
+and expire it after step 6. The silence goes in the Alertmanager of the
+site that probes, which is the other site, not the site of the window. A
+planned restart of WSL on either site needs the same silence: for site 1,
+in the Alertmanager of site 2.
 
 The commands are for Windows PowerShell 5.1, the PowerShell of "Run as
 administrator". It does not escape a double quote inside an argument of a
