@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.377.0 - 2026-11-29
+
+### Changed
+
+* homelab-wsl: the parent of the apps and each Flux child of the "ask first" class decrypt with the class key (sops-age-class), and each child outside the class with the apps key (sops-age-apps), as on homelab-wsl-02; the root stays on sops-age until step 2d-root (docs/operations/flux-lockdown.md, "The decryption Secrets")
+
 ## v2.376.0 - 2026-11-29
 
 ### Changed
