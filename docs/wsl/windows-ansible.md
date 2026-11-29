@@ -338,7 +338,10 @@ silence of one hour in the Alertmanager of site 1 with
 and expire it after step 6. The silence goes in the Alertmanager of the
 site that probes, which is the other site, not the site of the window. A
 planned restart of WSL on either site needs the same silence: for site 1,
-in the Alertmanager of site 2.
+in the Alertmanager of site 2. A planned restart of Windows itself also
+fires `WindowsHostRestarted` for an hour: add
+`alertname="WindowsHostRestarted",instance="<host>"` to the silence in the
+Alertmanager of site 1 ([windows-patching.md](../operations/windows-patching.md#when-windowshostrestarted-fires)).
 
 The commands are for Windows PowerShell 5.1, the PowerShell of "Run as
 administrator". It does not escape a double quote inside an argument of a

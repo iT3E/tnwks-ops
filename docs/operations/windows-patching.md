@@ -113,7 +113,13 @@ The check: the role reads each value back, and reads the setting the update
 agent itself uses, `Microsoft.Update.AutoUpdate`'s
 `Settings.NotificationLevel`, as SYSTEM (the SSH session gets no answer from
 it). Anything but `1` (disabled) fails the host, in check mode too, so the
-nightly drift check reports a brake that doesn't hold.
+nightly drift check reports a brake that doesn't hold. The update agent reads
+a policy written to the registry on its own time, so an apply polls the level
+for up to 5 minutes (`windows_updates_level_wait_seconds`) with no service
+restart, no `gpupdate` and no scan. A first apply that fails with "each
+value of the brake is in place, but the update agent still reports
+notification level N" means the agent has not read the policy yet; the
+nightly check shows when it has. A failure that lists values is drift.
 
 Exceptions, on purpose: Defender security intelligence (definitions) keeps
 updating itself. It needs no reboot and blocking it only weakens the host.
@@ -427,6 +433,46 @@ host's own cluster is down while it reboots.
 | `WindowsPatchRunFailed` | the window run failed (the workflow writes it) |
 | `WindowsRebootPendingOutsideWindow` | a reboot is pending and no window is open, for 1 hour |
 | `WindowsSecurityUpdatesUnapproved` | a security update has been available and unapproved for 21 days |
+
+### When WindowsHostRestarted fires
+
+Every restart of a Windows host fires it for an hour, so first tell why the
+host restarted. Each step is a read: through the controller (an
+`ansible.windows.win_powershell` task with `changed_when: false`), or at the
+host.
+
+1. **The boot time.** The Grafana board of the hosts shows
+   `windows_system_boot_time_timestamp`. One update restart can be two or
+   three boots a few minutes apart: wait for the last one.
+2. **The restart events**, in the System log around the boot time:
+   `Get-WinEvent -FilterHashtable @{LogName='System'; Id=1074,6005,6006,6008,41; StartTime=<boot time - 1h>}`.
+   1074 names the process and the reason of a restart that was asked for;
+   6006 is a clean stop, 6008 and Kernel-Power 41 a stop with no clean
+   shutdown (a power loss, a crash). An update restart does not always log
+   1074, so do not rule an update out on that alone.
+3. **The update history**, the same window:
+   `Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-WindowsUpdateClient'; StartTime=<boot time - 1d>}`
+   (19 installed, 20 failed, 43 install started, 44 download started), and
+   `Get-HotFix | Sort-Object InstalledOn`.
+
+A planned restart is one a person or a run made: a restart by hand, a
+rehearsal step, or the second boot of a host that came up with half its
+memory. Silence it before it starts, in the Alertmanager of site 1:
+`alertname="WindowsHostRestarted",instance="<host>"` for an hour. A power
+loss shows 41 or 6008 with no update events, often on both hosts at once.
+
+If an update installed and restarted the host by itself, the brake did not
+hold:
+
+- Record the time, the update numbers from the history, and the events. They
+  are the proof for or against the brake, kept with the effort, not in this
+  public repo.
+- Run the check of the brake: `task wsl-host:windows-check -- --tags updates --limit <host>`.
+  A drifted value or a level other than `1` fails it with the reason.
+- Leave the update installed unless it breaks the host; a rollback is its
+  own step ([Rollback](#rollback)).
+- If the brake itself causes harm, the way back is the switch off
+  (`windows_updates_brake: false`) and an apply, in a pull request.
 
 ## Rollback
 

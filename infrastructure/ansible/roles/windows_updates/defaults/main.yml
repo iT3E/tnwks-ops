@@ -22,14 +22,21 @@ windows_updates_target_release: 25H2
 windows_updates_product_version: Windows 11
 
 # Hours between the checks of Defender for new security intelligence
-# (SignatureUpdateInterval, 1 to 24 in the Group Policy text of Microsoft's
-# schedule page; the Policy CSP table reads 0 to 24, and 0 turns the
-# scheduled check off). Microsoft's two pages disagree on the default (8
-# hours in the Policy CSP, 0, "doesn't schedule protection updates
-# automatically", on the schedule page), so the value is explicit. 4 is
-# twice the CSP default: definitions come out several times a day, and the
-# definition age check of the host (windows_host_check) fails at 7 days.
+# (SignatureUpdateInterval, 1 to 24 hours). Microsoft's two pages disagree
+# on the default (8 hours in the Policy CSP, 0, "doesn't schedule protection
+# updates automatically", on the schedule page), so the value is explicit.
+# 4 hours is half the CSP default, so the check runs twice as often:
+# definitions come out several times a day, and the definition age check of
+# the host (windows_host_check) fails at 7 days.
 windows_updates_signature_interval_hours: 4
+
+# How long an apply waits for the update agent to report the new level
+# (1, disabled) after the values are written. The agent reads a policy
+# written to the registry on its own time, and the role starts no service
+# restart, no gpupdate and no scan to hurry it. When the wait runs out with
+# each value in place, the check fails with a message that says so; the
+# nightly check shows when the agent has read the policy.
+windows_updates_level_wait_seconds: 300
 
 # The values the brake writes. Key names as in the ADMX files of Windows 11
 # 25H2 (WindowsUpdate.admx, WindowsDefender.admx) and the Policy CSP.

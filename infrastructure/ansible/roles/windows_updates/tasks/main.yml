@@ -55,8 +55,10 @@
 # SYSTEM: its COM object answers no setting to the SSH session. Notification
 # level (AutomaticUpdatesNotificationLevel, wuapi.h): 0 not configured,
 # 1 disabled, 2 notify before download, 3 notify before install, 4 scheduled
-# install. The brake holds only at 1. The agent can take a few seconds to read
-# a new policy, so an apply reads again for up to a minute.
+# install. The brake holds only at 1. The agent reads a policy written to the
+# registry on its own time, so an apply polls the level for up to
+# windows_updates_level_wait_seconds (Refresh, no service restart, no
+# gpupdate, no scan); a check run reads it once.
 - name: Read the brake back, and the setting the update agent uses
   ansible.windows.win_powershell:
     error_action: stop
@@ -64,8 +66,9 @@
       Policy: "{{ windows_updates_policy }}"
       Prefixes: "{{ windows_updates_override_prefixes }}"
       MdmKey: "{{ windows_updates_mdm_key }}"
+      WaitSeconds: "{{ 0 if ansible_check_mode else windows_updates_level_wait_seconds | int }}"
     script: |
-      param([object[]]$Policy, [string[]]$Prefixes, [string]$MdmKey)
+      param([object[]]$Policy, [string[]]$Prefixes, [string]$MdmKey, [int]$WaitSeconds)
       $Ansible.Changed = $false
       $drift = @()
       foreach ($value in $Policy) {
@@ -82,21 +85,31 @@
               }
           }
       }
-      $level = (New-Object -ComObject Microsoft.Update.AutoUpdate).Settings.NotificationLevel
-      @{ drift = $drift; notification_level = $level }
+      # The level the agent reports; Refresh rereads its settings and starts
+      # no scan.
+      function Read-Level {
+          $settings = (New-Object -ComObject Microsoft.Update.AutoUpdate).Settings
+          try { $settings.Refresh() } catch { }
+          $settings.NotificationLevel
+      }
+      $start = [Diagnostics.Stopwatch]::StartNew()
+      $level = Read-Level
+      while ($level -ne 1 -and -not $drift -and $start.Elapsed.TotalSeconds -lt $WaitSeconds) {
+          Start-Sleep -Seconds 15
+          $level = Read-Level
+      }
+      $reason = if ($drift) { 'drift' } elseif ($level -ne 1) { 'old-level' } else { 'holds' }
+      @{ drift = $drift; notification_level = $level; waited_seconds = [int]$start.Elapsed.TotalSeconds; reason = $reason }
   vars:
     ansible_become: true
     ansible_become_method: ansible.builtin.runas
     ansible_become_user: SYSTEM
   check_mode: false
   changed_when: false
+  # The wait, and a minute more for a COM call that hangs.
+  timeout: "{{ windows_updates_level_wait_seconds | int + 60 }}"
   register: windows_updates_read
   when: windows_updates_brake | bool
-  until: >-
-    ansible_check_mode
-    or (windows_updates_read.output | default([{}]) | first).notification_level | default(-1) == 1
-  retries: 6
-  delay: 10
 
 # Skipped only in a check run with a change of the two tasks above pending:
 # the values are not on the host yet, and the recap counts the change.
@@ -106,9 +119,12 @@
       - windows_updates_found.drift | length == 0
       - windows_updates_found.notification_level == 1
     fail_msg: >-
-      On {{ inventory_hostname }}: {{ windows_updates_found.drift | join('; ') if windows_updates_found.drift else 'each value in place' }};
-      the update agent's notification level is {{ windows_updates_found.notification_level }}, want 1 (disabled).
-      Windows can install and restart by itself.
+      {% if windows_updates_found.reason == 'drift' %}On {{ inventory_hostname }} a value of the brake drifted:
+      {{ windows_updates_found.drift | join('; ') }}. Windows can install and restart by itself.
+      {% else %}On {{ inventory_hostname }} each value of the brake is in place, but the update agent still
+      reports notification level {{ windows_updates_found.notification_level }} (want 1, disabled) after
+      {{ windows_updates_found.waited_seconds }} s: it has not read the new policy yet. The nightly check
+      shows when it has (docs/operations/windows-patching.md, "The brakes").{% endif %}
     quiet: true
   vars:
     windows_updates_found: "{{ windows_updates_read.output | first }}"

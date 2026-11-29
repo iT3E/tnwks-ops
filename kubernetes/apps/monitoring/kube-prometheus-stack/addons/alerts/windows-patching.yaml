@@ -27,11 +27,12 @@ spec:
             severity: critical
           annotations:
             dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-hosts?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/windows-patching.md#when-windowshostrestarted-fires"
             summary: "Windows host restarted"
             description: >-
               {{ $labels.instance }} booted {{ $value | humanizeDuration }} ago, and with it
               the WSL VM and its cluster. No patch window record exists yet, so every
               restart fires this alert: an update restart, a power loss, or a restart by
               hand. If nobody restarted the host and the power held, the Windows Update
-              brake did not hold: read the update history of the host
-              (docs/operations/windows-patching.md). It resolves an hour after the boot.
+              brake did not hold: the runbook says what to read and what to do. It
+              resolves an hour after the boot.
