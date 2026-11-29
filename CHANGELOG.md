@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.374.0 - 2026-11-29
+
+### Changed
+
+* homelab-wsl: each of the 30 Flux Kustomizations outside the "ask first" class applies as its own account flux-child-<name>, and each of their 25 HelmReleases as flux-release-<name>, as on homelab-wsl-02 (docs/operations/flux-lockdown.md, "The own accounts")
+
 ## v2.373.0 - 2026-11-29
 
 ### Changed

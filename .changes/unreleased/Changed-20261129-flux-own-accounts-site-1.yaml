@@ -1,3 +1,0 @@
-kind: Changed
-body: 'homelab-wsl: each of the 30 Flux Kustomizations outside the "ask first" class applies as its own account flux-child-<name>, and each of their 25 HelmReleases as flux-release-<name>, as on homelab-wsl-02 (docs/operations/flux-lockdown.md, "The own accounts")'
-time: 2026-11-29T03:20:00.000000000+00:00
