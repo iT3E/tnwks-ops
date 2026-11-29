@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.390.0 - 2026-11-29
+
+### Added
+
+* Backups: an alert, DesktopBackupStale, when no run of a desktop backup timer (the switch config, the copy of the gdrive-sync export) succeeded for 36 hours. Each timer writes .last-success after a good run, and the SYSTEM task tnwks-backup-status of role windows_backups writes when each folder last succeeded to the textfile collector of windows_exporter.
+
 ## v2.389.0 - 2026-11-29
 
 ### Changed
