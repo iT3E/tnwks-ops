@@ -38,7 +38,7 @@ desktop, a dead desktop takes it too: that is what the off-site kit is for.
 | Key or account | Where it lives | Off-site copy |
 | --- | --- | --- |
 | GitHub account (2FA) | the owner | recovery codes in Drive `Backup/github-recovery-codes.txt` |
-| age keys: personal (`~/.config/sops/age/keys.txt`) and per-cluster (`homelab-wsl.txt`, Secret `flux-system/sops-age`) | desktop, cluster | **off-site kit** |
+| age keys: personal (`~/.config/sops/age/keys.txt`) and the Flux keys of each WSL site (`class-homelab-<site>.txt` and `apps-homelab-<site>.txt`, Secrets `flux-system/sops-age-class` and `flux-system/sops-age-apps`); the old `homelab-<site>.txt` stay in the kit ([`flux-lockdown.md`](flux-lockdown.md)) | desktop, cluster | **off-site kit** |
 | AWS KMS `kms-sops` (second way into every SOPS file) | AWS management account, via Roles Anywhere | n/a (needs the AWS account) |
 | Roles Anywhere CA key | `environments/prod/aws/rolesanywhere/ca-key.sops.yaml` | covered by the age keys |
 | `KOPIA_PASSWORD` (decrypts the kopiur backups) | Secret `kopiur-system/kopiur-repository` (SOPS) | **off-site kit** (the SOPS copy needs a working age key) |
@@ -114,11 +114,13 @@ with the demotion token, start, check.
 The house stays online (tier 1 is independent). To rebuild:
 
 1. Replace the disk or machine; reinstall Windows, WSL and Docker Desktop.
-2. Restore the personal age key to `~/.config/sops/age/keys.txt` from the
-   off-site kit, and reissue the workstation Roles Anywhere cert
-   (`task aws:ra-cert`).
+2. Restore the personal age key to `~/.config/sops/age/keys.txt` and the
+   Flux keys of the site (`class-homelab-wsl.txt`, `apps-homelab-wsl.txt`)
+   to the same folder from the off-site kit, mode 600, and reissue the
+   workstation Roles Anywhere cert (`task aws:ra-cert`).
 3. Rebuild the cluster: [`../wsl/bootstrap.md`](../wsl/bootstrap.md). Flux
-   recreates every app from git; the `sops-age` Secret comes from the kit.
+   recreates every app from git; `03-sops-keys.yml` makes the Secrets
+   `sops-age-class` and `sops-age-apps` from the key files of the kit.
 4. Postgres: switch the Cluster to `bootstrap.recovery`
    ([`backups.md`](backups.md#postgres)). Until then apps that need it fail
    their readiness checks; that is expected.

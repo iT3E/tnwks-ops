@@ -1,21 +1,25 @@
 ---
-# Phase 3 of bootstrap: provision SOPS age keys into the cluster
+# Phase 3 of bootstrap: the decryption Secrets of Flux, from the key files
+# of the site (docs/operations/flux-lockdown.md, "The decryption Secrets").
 #
-# Generates a per-cluster age keypair (if not already present) and creates
-# the sops-age secret in flux-system namespace so Flux can decrypt manifests.
+# - A site of lockdown.KEYS (kubernetes/apps/flux-system/lockdown/
+#   lockdown.py, the WSL sites): sops-age-class from
+#   ~/.config/sops/age/class-homelab-<site>.txt and sops-age-apps from
+#   ~/.config/sops/age/apps-homelab-<site>.txt.
+# - Any other cluster (MS-01) is refused: name its Flux keys in
+#   lockdown.KEYS before its bootstrap.
 #
-# Key location:    ~/.config/sops/age/{cluster_name}.txt
-# Cluster secret:  sops-age in flux-system namespace
-#
-# BACKUP: After this playbook runs, copy the age key file to your password
-# manager (1Password) under 'SOPS Age Key — {cluster_name}'. If lost, all
-# encrypted secrets in the repo become unrecoverable for this cluster.
+# The play makes no key. Each key file comes from the off-site kit
+# (docs/operations/disaster-recovery.md), and files/sops-key-secrets.py
+# checks its public key against git first: a new key would open no file of
+# the repository. No key is printed.
 #
 # Run via:
 #   ansible-playbook playbooks/03-sops-keys.yml                      # wsl
-#   ansible-playbook playbooks/03-sops-keys.yml -e talos_target=ms-01
+#   ansible-playbook playbooks/03-sops-keys.yml -e talos_target=wsl-02
+#   (ms-01: once its Flux keys are in lockdown.KEYS)
 
-- name: Provision SOPS age keys
+- name: Provision the decryption Secrets of Flux
   hosts: localhost
   connection: local
   gather_facts: true
@@ -25,7 +29,7 @@
     cluster_target: "{{ talos_target | default('wsl') }}"
     cluster_name: "homelab-{{ cluster_target }}"
     age_key_dir: "{{ ansible_env.HOME }}/.config/sops/age"
-    age_key_file: "{{ age_key_dir }}/{{ cluster_name }}.txt"
+    repo_root: "{{ playbook_dir }}/../../.."
     kubeconfig_path: "{{ ansible_env.HOME }}/.kube/config-{{ cluster_name }}"
 
   environment:
@@ -38,34 +42,11 @@
       changed_when: false
       failed_when: age_check.rc != 0
 
-    - name: Ensure age key directory exists
-      ansible.builtin.file:
-        path: "{{ age_key_dir }}"
-        state: directory
-        mode: "0700"
-
-    - name: Check if age key already exists
-      ansible.builtin.stat:
-        path: "{{ age_key_file }}"
-      register: age_key_stat
-
-    - name: Generate new age key for cluster
-      ansible.builtin.command: age-keygen -o {{ age_key_file }}
-      args:
-        creates: "{{ age_key_file }}"
-
-    - name: Set strict perms on age key
-      ansible.builtin.file:
-        path: "{{ age_key_file }}"
-        mode: "0600"
-
-    - name: Read age public key
-      ansible.builtin.shell: |
-        set -o pipefail
-        grep '^# public key:' {{ age_key_file }} | awk '{print $4}'
-      args:
-        executable: /bin/bash
-      register: age_pubkey
+    - name: Check the key files of the site against git
+      ansible.builtin.command: >-
+        {{ ansible_playbook_python }} {{ playbook_dir }}/files/sops-key-secrets.py
+        {{ repo_root }} {{ cluster_target }} {{ age_key_dir }}
+      register: sops_secrets
       changed_when: false
 
     - name: Ensure flux-system namespace exists
@@ -81,24 +62,24 @@
         executable: /bin/bash
       changed_when: true
 
-    - name: Create sops-age secret in flux-system
+    # Server-side apply, so the Secret holds its key once, in its data.
+    - name: Create the decryption Secrets in flux-system
       ansible.builtin.shell: |
         set -o pipefail
-        kubectl create secret generic sops-age \
+        kubectl create secret generic {{ item.name }} \
           --namespace=flux-system \
-          --from-file=age.agekey={{ age_key_file }} \
-          --dry-run=client -o yaml | kubectl apply -f -
+          --from-file=age.agekey={{ item.file }} \
+          --dry-run=client -o yaml | kubectl apply --server-side --field-manager=sops-keys -f -
       args:
         executable: /bin/bash
+      loop: "{{ sops_secrets.stdout | from_json }}"
+      loop_control:
+        label: "{{ item.name }}"
       changed_when: true
 
-    - name: Print backup reminder
+    - name: Print the Secrets made
       ansible.builtin.debug:
         msg:
-          - "════════════════════════════════════════════════════════════"
-          - "Age public key for {{ cluster_name }}: {{ age_pubkey.stdout }}"
-          - "Private key file:   {{ age_key_file }}"
-          - ""
-          - "IMPORTANT: Back up {{ age_key_file }} to 1Password NOW."
-          - "If lost, encrypted secrets cannot be recovered."
-          - "════════════════════════════════════════════════════════════"
+          - "flux-system: {{ (sops_secrets.stdout | from_json) | map(attribute='name') | join(', ') }}"
+          - "from: {{ (sops_secrets.stdout | from_json) | map(attribute='file') | join(', ') }}"
+          - "Keep these key files in the off-site kit: no other copy opens the files of git."

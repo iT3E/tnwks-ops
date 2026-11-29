@@ -53,9 +53,13 @@ This runs four Ansible playbooks in sequence:
    its values are read from `kubernetes/clusters/wsl/cluster-settings.yaml`
    (`CNI: cilium`, `CILIUM_IPAM_MODE: cluster-pool`). After
    this step, nodes go `Ready` and pods can be scheduled.
-3. **`03-sops-keys.yml`** — generates an age key at
-   `~/.config/sops/age/homelab-wsl.txt` and creates the `sops-age` Secret.
-   **Back this key up to 1Password immediately.**
+3. **`03-sops-keys.yml`**: creates the decryption Secrets of Flux,
+   `sops-age-class` and `sops-age-apps`, from
+   `~/.config/sops/age/class-homelab-wsl.txt` and `apps-homelab-wsl.txt`
+   ([`flux-lockdown.md`](../operations/flux-lockdown.md#the-decryption-secrets)).
+   It makes no key: restore both files from the off-site kit first
+   ([`disaster-recovery.md`](../operations/disaster-recovery.md)). It
+   refuses a file whose public key is not the one of git.
 4. **`04-flux-install.yml`** — `flux bootstrap github` against
    `kubernetes/clusters/wsl/`. Requires `GITHUB_TOKEN` with `repo` scope
    (or fine-grained: Contents RW + Administration RW + Metadata R on this
@@ -169,11 +173,11 @@ See [usb-passthrough.md](usb-passthrough.md).
 - Ports 50000–50099 must be free
 
 ### Flux can't decrypt SOPS secrets
-- Verify the `sops-age` Secret exists: `kubectl -n flux-system get secret sops-age`
-- Check the public key in `.sops.yaml` matches the one in
-  `~/.config/sops/age/homelab-wsl.txt`. If you regenerated the key, you'll
-  need to re-encrypt every `*.sops.yaml` file with the new pubkey, or add
-  the new key as an additional recipient.
+- Verify both Secrets exist:
+  `kubectl -n flux-system get secret sops-age-class sops-age-apps`
+- `03-sops-keys.yml` checks the public key of each key file against
+  `KEYS` in `kubernetes/apps/flux-system/lockdown/lockdown.py`. A new key
+  opens no file of git: restore the key files from the off-site kit.
 
 ### LoadBalancer services pending
 - Expected — no LB controller on this cluster. Use `kubectl port-forward`

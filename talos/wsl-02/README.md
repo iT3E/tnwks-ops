@@ -31,8 +31,10 @@ task bootstrap:wsl-02   # playbooks 01-04 with -e talos_target=wsl-02
 2. `02-cni-bootstrap.yml`: Cilium, with the values Flux will use
    (rendered from `kubernetes/apps/kube-system/cilium/app/helmrelease.yaml`
    and `kubernetes/clusters/wsl-02/cluster-settings.yaml`).
-3. `03-sops-keys.yml`: the `sops-age` Secret from
-   `~/.config/sops/age/homelab-wsl-02.txt` (a recipient in `.sops.yaml`).
+3. `03-sops-keys.yml`: the Secrets `sops-age-class` and `sops-age-apps`
+   from `~/.config/sops/age/class-homelab-wsl-02.txt` and
+   `apps-homelab-wsl-02.txt` on WSL-02's distro, each checked against the
+   public key of git. It makes no key.
 4. `04-flux-install.yml`: applies `kubernetes/clusters/wsl-02/flux-system`
    (no `flux bootstrap`: the repo is public, Flux pulls it over HTTPS, and
    nothing is pushed to `main`).
