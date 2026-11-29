@@ -626,6 +626,52 @@ def test_the_accounts_of_the_children_are_written_from_git(site):
     assert classlist.is_class_path(f"kubernetes/apps/flux-system/accounts/{site}")
 
 
+def test_a_child_keeps_its_accounts_only_in_a_namespace_that_it_leaves():
+    """classlist.LEAVING keeps the accounts of a child outside the class in a
+    namespace that it moves out of, for one pull request. Each entry names
+    a Kustomization outside the class of its site, a namespace where its
+    build no longer applies anything, and HelmReleases of its build, now in
+    another namespace. accounts.py writes their accounts there, and the
+    namespace stays outside the class of the policy."""
+    assert accounts.LEAVING is classlist.LEAVING
+    assert set(accounts.LEAVING) <= set(accounts.SITES)
+    class_namespaces = set(classlist.lists()["classNamespaces"])
+    for site, children in accounts.LEAVING.items():
+        kustomizations, helmreleases = accounts.children(site)
+        docs = accounts.manifests(site)
+        made = {(d["metadata"]["namespace"], d["metadata"]["name"]) for d in docs if d["kind"] == "ServiceAccount"}
+        bound = {(d["metadata"]["namespace"], d["subjects"][0]["name"]) for d in docs if d["kind"] == "RoleBinding"}
+        for name, namespaces in children.items():
+            assert name in kustomizations, (site, name)
+            child = classlist.walk(site)[f"flux-system/{name}"]
+            releases = {d["metadata"]["name"] for d in child.build.docs
+                        if classlist.is_kind(d, classlist.HELM_GROUP, "HelmRelease")}
+            for namespace, hrs in namespaces.items():
+                assert namespace not in kustomizations[name], (site, name, namespace)
+                assert namespace not in class_namespaces, (site, name, namespace)
+                assert (namespace, f"flux-child-{name}") in bound, (site, name, namespace)
+                for hr in hrs:
+                    assert hr in releases and f"{namespace}/{hr}" not in helmreleases, (site, name, hr)
+                    assert (namespace, f"flux-release-{hr}") in made, (site, name, hr)
+                    assert (namespace, f"flux-release-{hr}") in bound, (site, name, hr)
+
+
+def test_each_namespace_that_a_child_leaves_has_a_last_day_that_has_not_passed():
+    """An entry of classlist.LEAVING keeps the accounts of a child in a
+    namespace for one pull request. Each has a last day in LEAVING_UNTIL, at
+    most 14 days ahead when it is added; after that day this test fails, so
+    the entry can not stay."""
+    import datetime
+    assert {site: set(children) for site, children in classlist.LEAVING.items()} == {
+        site: set(children) for site, children in classlist.LEAVING_UNTIL.items()}
+    today = datetime.datetime.now(datetime.UTC).date()
+    for site, children in classlist.LEAVING_UNTIL.items():
+        for name, until in children.items():
+            assert today <= datetime.date.fromisoformat(until), (
+                f"{site}/{name}: the LEAVING entry ended on {until}; remove it "
+                "(docs/operations/flux-lockdown.md, \"A child that leaves a namespace\")")
+
+
 def test_a_child_gets_a_binding_where_only_a_sops_file_of_it_applies(tmp_path):
     """A namespace where a child applies only a SOPS file gets a binding:
     the namespace of the metadata of the file (SOPS leaves it in the clear),
