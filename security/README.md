@@ -509,7 +509,7 @@ uv run --project observability pytest security/tests -q
 | Rules | `kubernetes/apps/monitoring/security-registry/rules/rules.yaml` | One recording rule for each safeguard and type, the state of each safeguard over its systems, whether it has a result, and the rule for a late result |
 | Scan lists | `generated/scan-lists.json` | The checks that Prowler runs for each provider, in the form of its `--checks-file` |
 | The scan list of each provider | `kubernetes/apps/security/prowler/app/config/checks-<provider>.json` | The same checks, one file for each provider, for the ConfigMap of the Prowler runs (`kubernetes/apps/security/prowler/README.md`) |
-| The Wazuh map | `generated/wazuh-map.json` | The safeguards of each host check: the CIS tags of the release in `catalog/wazuh.json`, carried to the same check IDs, with the lines of the registry. And the checks with no tag |
+| The Wazuh map | `generated/wazuh-map.json` | The safeguards of each host check: the CIS tags of `catalog/wazuh.json` (from its `tags_release`), carried to the same check IDs of its `release`, with the lines of the registry. And the checks with no tag |
 | Board input | `generated/board.json` | The safeguards, the systems and the cycles that the board shows |
 | The list of gaps | `generated/gaps.json` | Each check of a tool that no line names. The quarterly review reads it |
 | The maps of the converter | `kubernetes/apps/security/converter/app/config/streams.json` and `registry.json` | Each security stream of each system that has it as a check, with its `late_after` and the Loki selector of its lines. And the names of the sources, the systems and the series, that the converter takes a value of a file against. The converter reads both |
@@ -621,11 +621,21 @@ check that the tool does not have.
 | --- | --- | --- |
 | `catalog/prowler.json` | Prowler 5.49.0 | The check directories of the AWS, Cloudflare and GitHub providers |
 | `catalog/trivy.json` | Trivy Operator 0.36.1 | The controls of the compliance report `k8s-cis-1.23` that have an automated check |
-| `catalog/wazuh.json` | Wazuh v4.14.10 | The check IDs of the SCA policies for Windows 11 and Ubuntu 24.04, and the `cis_csc_v8` tag of each |
+| `catalog/wazuh.json` | Wazuh v5.0.0-rc2, the tags from v4.14.10 | The check IDs of the SCA policies for Windows 11 and Ubuntu 24.04, and the `cis_csc_v8` tag of each |
 
 When a tool moves to a new release, update its catalogue in the same pull
 request. A check that the new release adds then shows in the list of gaps
 until a line names it.
+
+The SCA policies of Wazuh v5.0.0-rc2
+([`cis_win11_enterprise.yml`](https://github.com/wazuh/wazuh/blob/v5.0.0-rc2/ruleset/sca/windows/cis_win11_enterprise.yml),
+[`cis_ubuntu24-04.yml`](https://github.com/wazuh/wazuh/blob/v5.0.0-rc2/ruleset/sca/ubuntu/cis_ubuntu24-04.yml))
+have the same check IDs as those of v4.14.10, in the same order and with
+the same titles (one differs only in its quote marks), and no `cis_csc_v8`
+tag: their `compliance` lists other frameworks only. So `release` is the release that runs, for the check IDs,
+and `tags_release` is the release of the tags, v4.14.10. A later release
+that changes a check ID, or tags its checks again, changes both in the
+same pull request.
 
 ## The board
 

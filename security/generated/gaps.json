@@ -641,7 +641,7 @@
     }
   },
   "wazuh": {
-    "release": "v4.14.10",
+    "release": "v5.0.0-rc2",
     "checks": {
       "windows-host": [
         "26005",
