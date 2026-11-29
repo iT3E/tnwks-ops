@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.380.0 - 2026-11-29
+
+### Changed
+
+* sites: the sites nginx answers the old path of the things pages with a 308 to the same rest of the path and the same query under /things/. The redirect is one file in the things-api folder, which the sites nginx includes. The old API paths keep their Ingresses to things-api until the next change.
+
 ## v2.379.0 - 2026-11-29
 
 ### Changed
