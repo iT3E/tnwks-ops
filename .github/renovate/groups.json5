@@ -72,6 +72,19 @@
       "separateMinorPatch": true
     },
     {
+      // CILIUM_VERSION in each cluster's cluster-settings.yaml (the chart of
+      // the shared HelmRelease) moves in one PR. Cilium upgrades and rolls
+      // back one minor at a time (docs.cilium.io, Upgrade Guide), so each
+      // minor gets its own PR, and a patch of the running minor is never
+      // bundled with the next minor.
+      "description": "Cilium version: one PR per minor, every cluster together",
+      "groupName": "Cilium",
+      "matchDatasources": ["helm"],
+      "matchPackageNames": ["cilium"],
+      "separateMultipleMinor": true,
+      "separateMinorPatch": true
+    },
+    {
       // Immich's server and machine-learning images are released together
       // and must run the same version. The render-config init container
       // reuses the server image, so it moves with them.
