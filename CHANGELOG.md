@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.387.1 - 2026-11-29
+
+### Fixed
+
+* security: the GeoIP sync of the Wazuh manager is off (analysisd.geo_sync_interval=0 in a mounted internal options file), so the manager makes no call to the vendor's cloud. The engine keeps the GeoIP databases of the package, and vulnerability detection still reads its feed from the indexer.
+
 ## v2.387.0 - 2026-11-29
 
 ### Added
