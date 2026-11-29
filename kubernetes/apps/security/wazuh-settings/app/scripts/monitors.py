@@ -9,6 +9,8 @@ PREFIX = "tnwks-wazuh-findings-"
 CHANNEL_ID = "tnwks-wazuh-alertmanager"
 ALERTMANAGER_URL = "http://alertmanager-wazuh.monitoring.svc.cluster.local:9093/api/v2/alerts"
 LEVELS = {"high": ("warning", "2"), "critical": ("critical", "1")}
+# The section of the alert in the runbook of the security platform: a plain link.
+RUNBOOK_URL = "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/security-platform-runbook.md#wazuhfinding"
 
 
 def channel(url=ALERTMANAGER_URL):
@@ -26,7 +28,7 @@ def monitor(level, cluster, enabled=True):
     message = json.dumps([{
         "labels": {"alertname": "WazuhFinding", "cluster": cluster, "severity": severity,
                    "rule_id": "{{#ctx.newAlerts}}{{bucket_keys}}{{/ctx.newAlerts}}"},
-        "annotations": {"summary": f"Wazuh detected a {level} finding"},
+        "annotations": {"summary": f"Wazuh detected a {level} finding", "runbook_url": RUNBOOK_URL},
     }])
     return {
         "type": "monitor",
