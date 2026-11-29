@@ -38,6 +38,7 @@
   type: cloudflare-account
   site: none
   domain: infrastructure
+  sources: [prowler]
 - name: iT3E
   type: github-organization
   site: none
