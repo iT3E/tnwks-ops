@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.368.0 - 2026-11-29
+
+### Changed
+
+* cilium: homelab-wsl-02 upgrades Cilium from 1.19.4 to 1.20.5 (the chart pins each image by digest), the first of the two WSL sites; 1.20.5 carries the L2 announcer fixes cilium/cilium#49645 and cilium/cilium#47579. The Cilium HelmRelease gives an upgrade 15 minutes before Flux rolls it back, and Renovate tracks CILIUM_VERSION again (# renovate comment, one PR per minor).
+
 ## v2.367.0 - 2026-11-29
 
 ### Changed
