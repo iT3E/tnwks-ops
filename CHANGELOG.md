@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.393.0 - 2026-11-29
+
+### Added
+
+* Windows hosts: the local start time of a patch window (windows_patch_start_local) in the encrypted host variables of each host.
+
 ## v2.392.0 - 2026-11-29
 
 ### Added
