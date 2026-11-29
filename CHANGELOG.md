@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.376.0 - 2026-11-29
+
+### Changed
+
+* The planned stop of the audit sink of homelab-wsl ends: the sink gets its address again (kubernetes/apps/monitoring/vector/README.md, "A planned stop of a security sink")
+
 ## v2.375.0 - 2026-11-29
 
 ### Changed
