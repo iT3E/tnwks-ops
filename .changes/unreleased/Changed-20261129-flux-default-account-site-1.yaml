@@ -1,0 +1,3 @@
+kind: Changed
+body: 'kustomize-controller of homelab-wsl runs with --default-service-account=default, as on homelab-wsl-02: a Flux Kustomization that names no account applies nothing (step 2e of docs/operations/flux-lockdown.md, "The flag")'
+time: 2026-11-29T12:00:00.000000000+00:00

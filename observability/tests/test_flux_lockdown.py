@@ -386,6 +386,44 @@ def test_the_flag_of_kustomize_controller_is_on_a_flagged_site_only(site):
     assert lockdown.flag(lockdown.controller_args(site, "helm-controller"), "--default-service-account") is None
 
 
+def harness_render():
+    """render.py of the controller harness, by its path (the admission
+    harness has a render.py of its own)."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("lockdown_harness_render", LOCKDOWN / "tests/render.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_harness_runs_both_steps_of_the_flag_with_the_arguments_of_git():
+    """The controller harness runs NoFlag with the plain set and Flag with
+    the flagged set. With each site flagged (the 2e of site 1), the plain
+    set is the flagged set of git less the flag."""
+    render = harness_render()
+    flag = f"--default-service-account={lockdown.DEFAULT_ACCOUNT}"
+    args = {site: [a for a in lockdown.controller_args(site, "kustomize-controller")
+                   if not a.startswith(("--events-addr", "--enable-leader-election"))] for site in SITES}
+    kept, kept_flag = render.argument_sets(args, lockdown.FLAGGED, flag)
+    assert flag not in kept and kept_flag.count(flag) == 1
+    assert [a for a in kept_flag if a != flag] == kept
+    assert "--no-remote-bases=true" in kept
+    # A site with no flag gives the plain set itself, so it must be the same.
+    base = ["--watch-all-namespaces=true", "--no-remote-bases=true"]
+    assert render.argument_sets({"a": base + [flag], "b": base}, ("a",), flag) == (base, base + [flag])
+    assert render.argument_sets({"a": base + [flag], "b": base + [flag]}, ("a", "b"), flag) == (base, base + [flag])
+    for wrong, flagged in (
+        ({"a": base + [flag], "b": base + ["--concurrent=4"]}, ("a",)),  # the plain site differs beyond the flag
+        ({"a": base, "b": base}, ("a",)),  # a flagged site with no flag
+        ({"a": base + [flag], "b": base + [flag, "--concurrent=4"]}, ("a", "b")),  # two flagged sets
+        ({"a": base + [flag, flag], "b": base + [flag, flag]}, ("a", "b")),  # the flag twice
+        ({"a": base + [flag, "--default-service-account=other"], "b": base}, ("a",)),  # another value too
+    ):
+        with pytest.raises(AssertionError):
+            render.argument_sets(wrong, flagged, flag)
+
+
 @pytest.mark.parametrize("site", SITES)
 def test_the_list_of_lockdown_py_prints_each_kustomization(site):
     """lockdown.py list, which the reads of a step compare with the site:

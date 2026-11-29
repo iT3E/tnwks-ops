@@ -8,9 +8,9 @@ the Python of the repository (observability), writes:
 - image.txt, args.txt and args-flag.txt: the image of kustomize-controller
   and the arguments of its container in git, less the address of the
   events and the leader election, which the throwaway API server does not
-  need: args.txt those of a site with no flag, and args-flag.txt those of a
-  site of lockdown.FLAGGED (step 2e), the same with
-  --default-service-account;
+  need: args-flag.txt those of a site of lockdown.FLAGGED (step 2e), with
+  --default-service-account, and args.txt the same less the flag (also
+  the arguments of a site with no flag, which argument_sets checks);
 - srv/source.tar.gz and digest.txt: the artifact of a test tree, which a
   plain HTTP server gives to the controller as the GitRepository of
   flux-system would. It holds ConfigMaps and one ClusterRole, an object of
@@ -302,6 +302,25 @@ def encrypted(out: Path) -> dict[str, str]:
     return files
 
 
+def argument_sets(args: dict[str, list[str]], flagged: tuple[str, ...], flag: str) -> tuple[list[str], list[str]]:
+    """The arguments of kustomize-controller for the steps NoFlag and Flag
+    of the harness, from the arguments of git of each site: the flagged set
+    is the one of the sites of lockdown.FLAGGED, and the plain set is that
+    set less the flag. A site that is not flagged must give the plain set
+    itself. So once each site is flagged (the 2e of site 1), NoFlag still
+    runs, with the arguments of git less the flag."""
+    sets = {tuple(a) for site, a in args.items() if site in flagged}
+    assert len(sets) == 1, args
+    (kept_flag,) = sets
+    assert kept_flag.count(flag) == 1, kept_flag
+    kept = [a for a in kept_flag if a != flag]
+    assert all(not a.startswith("--default-service-account") for a in kept), kept
+    for site, a in args.items():
+        if site not in flagged:
+            assert a == kept, (site, a, kept)
+    return kept, list(kept_flag)
+
+
 def main(out: Path) -> None:
     components = lockdown.flux_system("wsl-02") / "gotk-components.yaml"
     docs = [d for d in yaml.safe_load_all(components.read_text()) if d]
@@ -313,15 +332,8 @@ def main(out: Path) -> None:
                    if not a.startswith(("--events-addr", "--enable-leader-election"))]
             for site in lockdown.classlist.SITES}
     flag = f"--default-service-account={lockdown.DEFAULT_ACCOUNT}"
-    # Once each site is in FLAGGED (the 2e of site 1), no site gives the
-    # plain set: NoFlag then needs a set of its own, the flagged one less
-    # the flag.
-    plain = {tuple(a) for site, a in args.items() if site not in lockdown.FLAGGED}
-    flagged = {tuple(a) for site, a in args.items() if site in lockdown.FLAGGED}
-    assert len(plain) == 1 and len(flagged) == 1, args
-    (kept,), (kept_flag,) = plain, flagged
-    assert lockdown.flag(list(kept), "--default-service-account") is None, "the case without the flag is gone"
-    assert [a for a in kept_flag if a != flag] == list(kept) and flag in kept_flag, (kept, kept_flag)
+    kept, kept_flag = argument_sets(args, lockdown.FLAGGED, flag)
+    assert lockdown.flag(kept, "--default-service-account") is None, "the case without the flag is gone"
     data = artifact({**tree(), **encrypted(out)})
     (out / "srv").mkdir()
     (out / "srv/source.tar.gz").write_bytes(data)
