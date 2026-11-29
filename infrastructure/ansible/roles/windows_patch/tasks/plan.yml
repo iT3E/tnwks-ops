@@ -38,7 +38,7 @@
       } while (("$($task.State)" -eq 'Running' -or $info.LastRunTime -eq $before) -and (Get-Date) -lt $deadline)
       if ("$($task.State)" -eq 'Running') { throw "$Task still runs after $WaitSeconds seconds" }
       if ($info.LastTaskResult -ne 0) { throw "$Task ended with $($info.LastTaskResult)" }
-      Get-Content -LiteralPath $Offered -Raw | ConvertFrom-Json
+      Get-Content -LiteralPath $Offered -Raw -Encoding UTF8 | ConvertFrom-Json
   # A search: it changes no setting of the host.
   changed_when: false
   timeout: "{{ windows_patch_plan_wait_seconds | int + 120 }}"

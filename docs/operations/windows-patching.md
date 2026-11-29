@@ -157,13 +157,17 @@ for another host, with a window id that a window used, past its start
 deadline, or whose list does not match its digest. It installs only the
 updates of the request, by update ID and revision through the Windows Update
 Agent, and the WSL MSI only with the SHA-256 of the request. A dry run stops
-after the download. A window that ends writes `state\last-result.json`; one
+after the download, and keeps the marker at least 3 minutes, so the textfile
+shows the open window to more than one scrape. After the hard end of the
+marker, the executor starts no install, no drain and no restart: it restores
+and ends the window failed. A window that ends writes `state\last-result.json`; one
 that ends done also writes `state\last-done.json`, the installed list that
 the soak of the other host reads.
 
 The window-open marker (`state\window.open`) exists from the precheck to the
 end of the restore. While it is there, `windows-host.yml` ends for that host
-before any role, and fails the host after the hard end of the marker. Each
+before any role, and `wsl-distro.yml` for the distro of that host. Both fail
+it after the hard end of the marker. Each
 role that changes a task of the drain list holds that change too (option
 `hold_marker` of `tnwks_win_scheduled_task`, and the handlers of the LAN
 bridge and the UDP relays), so no apply enables a drained task while a window
@@ -177,7 +181,9 @@ in Appendix E of the Design Doc; it holds counts and states only.
 The workflow calls the role through `tasks_from`: `plan.yml` (the offered
 list), `status.yml` (read only, the check mode), `cancel.yml` (removes a
 request whose window did not start) and `restore.yml` (starts the restore
-task).
+task). The restore mode refuses while a window holds its lock or its task
+runs, and between the boots of a window: from the restart to 10 minutes after
+the next boot.
 
 ## Approval
 

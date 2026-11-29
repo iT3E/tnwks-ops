@@ -19,7 +19,9 @@
       param([string]$StateDir, [string]$Request, [string]$WindowsDir, [int]$Lines)
       $ErrorActionPreference = 'Stop'
       $Ansible.Changed = $false
-      function Read-Json([string]$Path) { if (Test-Path -LiteralPath $Path) { Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json } else { $null } }
+      function Read-Json([string]$Path) {
+          if (Test-Path -LiteralPath $Path) { Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json } else { $null }
+      }
       $marker = Read-Json (Join-Path $StateDir 'window.open')
       $last = Read-Json (Join-Path $StateDir 'last-result.json')
       $req = Read-Json $Request
@@ -28,7 +30,7 @@
       if ($id -and $id -match '^\d{4}-\d{2}-\d{2}-\d{1,20}$') {
           $state = Read-Json (Join-Path (Join-Path $WindowsDir $id) 'state.json')
           $path = Join-Path (Join-Path $WindowsDir $id) 'window.log'
-          if (Test-Path -LiteralPath $path) { $log = @(Get-Content -LiteralPath $path -Tail $Lines) }
+          if (Test-Path -LiteralPath $path) { $log = @(Get-Content -LiteralPath $path -Tail $Lines -Encoding UTF8) }
       }
       @{
           window_id = $id

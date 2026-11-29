@@ -34,7 +34,7 @@
       # (task names and states only).
       $reason = ''
       if (Test-Path -LiteralPath $Log) {
-          $lines = @(Get-Content -LiteralPath $Log -Tail 40 | Where-Object { $_ -match '^\S+ restore ' -and $_ -notmatch ' result: ' })
+          $lines = @(Get-Content -LiteralPath $Log -Tail 40 -Encoding UTF8 | Where-Object { $_ -match '^\S+ restore ' -and $_ -notmatch ' result: ' })
           if ($lines.Count) { $reason = ($lines[-1] -split ' ', 3)[2] }
       }
       @{ result = [int]$info.LastTaskResult; reason = $reason }

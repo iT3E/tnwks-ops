@@ -64,6 +64,9 @@ windows_patch_history_days: 35
 # and how long the restore waits for WSL to run again.
 windows_patch_update_work_wait_seconds: 2700
 windows_patch_restore_wait_seconds: 600
+# A dry run keeps the window-open marker at least this long, so the textfile
+# shows the open window to more than two scrapes of windows_exporter.
+windows_patch_dry_run_hold_seconds: 180
 # How long the plan task and the restore task may take, for the plays that
 # start them and wait.
 windows_patch_plan_wait_seconds: 1800

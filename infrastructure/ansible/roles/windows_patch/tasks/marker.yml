@@ -20,7 +20,7 @@
           return @{ present = $false; open = $false; past_end = $false; readable = $true; window_id = ''; hard_end_utc = '' }
       }
       try {
-          $m = Get-Content -LiteralPath $Marker -Raw | ConvertFrom-Json
+          $m = Get-Content -LiteralPath $Marker -Raw -Encoding UTF8 | ConvertFrom-Json
           $text = if ($m.hard_end_utc -is [datetime]) { $m.hard_end_utc.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'") } else { "$($m.hard_end_utc)" }
           $end = [datetime]::ParseExact($text, "yyyy-MM-dd'T'HH:mm:ss'Z'", [Globalization.CultureInfo]::InvariantCulture,
               [Globalization.DateTimeStyles]::AssumeUniversal -bor [Globalization.DateTimeStyles]::AdjustToUniversal)

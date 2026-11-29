@@ -22,6 +22,36 @@
   hosts: wsl_distros
   become: true
   gather_facts: false
+  pre_tasks:
+    # A patch window on the Windows host of the distro (role windows_patch,
+    # Design Doc 0008): while its window-open marker is there, WSL may be
+    # stopped, so the play ends for the distro, with each tag. After the hard
+    # end of the marker, the distro fails, as the host does in
+    # windows-host.yml. The read is on the Windows host, and changes nothing.
+    - name: Read the window-open marker of the patch window on the Windows host
+      ansible.builtin.include_role:
+        name: windows_patch
+        tasks_from: marker.yml
+        apply:
+          delegate_to: "{{ wsl_distro_windows_host }}"
+          become: false
+      vars:
+        windows_patch_marker_file: "{{ hostvars[wsl_distro_windows_host].windows_patch_marker_file }}"
+      tags: [always]
+
+    - name: A patch window past its hard end fails the distro
+      ansible.builtin.assert:
+        that: not (windows_patch_marker.past_end | bool)
+        fail_msg: >-
+          The window-open marker of a patch window on {{ wsl_distro_windows_host }} is past its hard end, or can not
+          be read. Run the restore mode of the patch workflow. Nothing is changed.
+        quiet: true
+      tags: [always]
+
+    - name: The play ends for a distro while the patch window of its host is open
+      ansible.builtin.meta: end_host
+      when: windows_patch_marker.present | bool
+      tags: [always]
   roles:
     # Docker Engine, which runs the Talos nodes (docs/wsl/bootstrap.md).
     - role: wsl_docker

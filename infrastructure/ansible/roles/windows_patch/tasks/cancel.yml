@@ -26,7 +26,7 @@
       if (-not (Test-Path -LiteralPath $Request)) { return 'no request' }
       if ("$((Get-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue).State)" -eq 'Running') { throw 'the window task runs. Nothing is changed.' }
       $id = ''
-      try { $id = "$((Get-Content -LiteralPath $Request -Raw | ConvertFrom-Json).window_id)" } catch { }
+      try { $id = "$((Get-Content -LiteralPath $Request -Raw -Encoding UTF8 | ConvertFrom-Json).window_id)" } catch { }
       if ($id -match '^\d{4}-\d{2}-\d{2}-\d{1,20}$' -and (Test-Path -LiteralPath (Join-Path $WindowsDir $id))) {
           throw 'the window of the request started. Nothing is changed.'
       }

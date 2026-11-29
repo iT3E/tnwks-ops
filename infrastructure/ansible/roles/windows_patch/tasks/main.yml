@@ -105,7 +105,7 @@
           $out = @{ staged = $false; valid = $false; reason = 'no request'; not_before_local = ''; start_deadline_local = '' }
           if (-not (Test-Path -LiteralPath $Request)) { return $out }
           $out.staged = $true
-          try { $r = Get-Content -LiteralPath $Request -Raw | ConvertFrom-Json } catch { $out.reason = 'the request is not JSON'; return $out }
+          try { $r = Get-Content -LiteralPath $Request -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $out.reason = 'the request is not JSON'; return $out }
           # The local times of the request carry the UTC offset of the host
           # (2026-12-10T03:00:00-08:00). The trigger takes the clock time of
           # the host, with no offset.

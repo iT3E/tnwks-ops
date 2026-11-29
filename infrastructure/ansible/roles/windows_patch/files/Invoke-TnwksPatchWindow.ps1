@@ -43,14 +43,21 @@ $TnwksRequestVersion = 1
 $TnwksConfigVersion = 1
 $TnwksStates = @('armed', 'prechecking', 'downloading', 'installing', 'draining', 'restarting', 'resuming', 'verifying',
     'restoring', 'done', 'failed', 'aborted', 'dry-run', 'expired')
+# At most 10 updates in one request (Design Doc 0008, Appendix C).
+$TnwksMaxUpdates = 10
 $TnwksTerminal = @('done', 'failed', 'aborted', 'dry-run', 'expired')
 # The installs of the Defender client: definitions, the platform, and the
 # image updates. They stay outside the approved lists (Design Doc 0008, 4.1.2).
 $TnwksDefenderKbs = @('KB2267602', 'KB4052623', 'KB915597')
 
-$cfg = Get-Content -LiteralPath $Config -Raw | ConvertFrom-Json
+# Windows PowerShell 5.1 has an extra Count on System.Array, so ConvertTo-Json
+# writes an array it gets wrapped as {"value": [...], "Count": n}. PowerShell 7
+# has no such type data.
+if ($PSVersionTable.PSVersion.Major -lt 6) { Remove-TypeData -TypeName System.Array -ErrorAction SilentlyContinue }
+
+$cfg = Get-Content -LiteralPath $Config -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($cfg.version -ne $TnwksConfigVersion) { throw "the config has version $($cfg.version), not $TnwksConfigVersion" }
-$drain = Get-Content -LiteralPath $cfg.drain_file -Raw | ConvertFrom-Json
+$drain = Get-Content -LiteralPath $cfg.drain_file -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($drain.version -ne $TnwksConfigVersion) { throw "the drain list has version $($drain.version), not $TnwksConfigVersion" }
 
 # --- Text, time and files -------------------------------------------------------------
@@ -109,7 +116,7 @@ function Write-TnwksFile([string]$Path, [string]$Text) {
 }
 
 function Write-TnwksJson([string]$Path, $Value) { Write-TnwksFile $Path ($Value | ConvertTo-Json -Depth 8) }
-function Read-TnwksJson([string]$Path) { Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json }
+function Read-TnwksJson([string]$Path) { Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json }
 
 $script:LogFile = Join-Path $cfg.state_dir 'executor.log'
 function Write-Log([string]$Text) {
@@ -180,9 +187,10 @@ function Get-TnwksRequestFault($Req, [datetime]$NowLocal, [datetime]$NowUtc) {
         if ([TimeZoneInfo]::Local.GetUtcOffset($t.UtcDateTime) -ne $t.Offset) { return 'a local time of the request has another offset than the host' }
     }
     if ($id.Substring(0, 10) -ne $nb.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)) { return 'the window id does not start with the local date of the start' }
-    if ($dl -le $nb -or ($dl - $nb).TotalMinutes -gt 60) { return 'the start deadline is not within one hour after the start' }
-    $span = ($he - $nb.UtcDateTime).TotalMinutes
-    if ($span -le 0 -or $span -gt 360) { return 'the hard end of the marker is not within 6 hours after the start' }
+    # The limits of a request (contracts-B2.md, the limits table): the plan
+    # script applies the same.
+    if (($dl - $nb).TotalMinutes -ne 60) { return 'the start deadline is not one hour after the start' }
+    if (($he - $nb.UtcDateTime).TotalMinutes -ne 360) { return 'the hard end of the marker is not 6 hours after the start' }
     if (-not (Test-TnwksWhole $Req.max_boots) -or $Req.max_boots -lt 1 -or $Req.max_boots -gt [int]$cfg.max_boots) { return "max_boots is not 1 to $($cfg.max_boots)" }
     # stop or end on a host with the session check (site 1), null elsewhere.
     if ($cfg.session_check) { if ("$($Req.session)" -cnotin @('stop', 'end')) { return 'session is not stop or end' } }
@@ -190,16 +198,17 @@ function Get-TnwksRequestFault($Req, [datetime]$NowLocal, [datetime]$NowUtc) {
     if ($Req.dry_run -isnot [bool]) { return 'dry_run is not true or false' }
     $updates = @($Req.updates)
     if ($null -eq $Req.updates) { $updates = @() }
-    if ($updates.Count -gt [int]$cfg.max_updates) { return "the request lists more than $($cfg.max_updates) updates" }
+    $cap = [Math]::Min([int]$cfg.max_updates, $TnwksMaxUpdates)
+    if ($updates.Count -gt $cap) { return "the request lists more than $cap updates" }
     $ids = @{}
     foreach ($u in $updates) {
         if ("$($u.update_id)" -cnotmatch '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') { return 'an update id is not a lowercase GUID' }
         if ($ids.ContainsKey("$($u.update_id)")) { return 'an update is listed twice' }
         $ids["$($u.update_id)"] = $true
-        if (-not (Test-TnwksWhole $u.revision) -or $u.revision -lt 1) { return 'a revision is not a whole number above 0' }
-        if ("$($u.kb)" -cnotmatch '^KB\d{6,8}$') { return 'a KB is not KB and its number' }
+        if (-not (Test-TnwksWhole $u.revision) -or $u.revision -lt 1 -or $u.revision -gt [int]::MaxValue) { return 'a revision is not a whole number from 1 to 2147483647' }
+        if ("$($u.kb)" -cnotmatch '^KB[0-9]{6,8}$') { return 'a KB is not KB and its number' }
         if (-not "$($u.classification)".Trim()) { return 'an update has no classification' }
-        if ((ConvertTo-TnwksText $u.release_date 'date') -notmatch '^\d{4}-\d{2}-\d{2}$') { return 'a release date is not YYYY-MM-DD' }
+        if ((ConvertTo-TnwksText $u.release_date 'date') -notmatch '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') { return 'a release date is not YYYY-MM-DD' }
     }
     $wsl = $Req.wsl
     if ($null -ne $wsl) {
@@ -396,6 +405,8 @@ function Get-TnwksOsBuild {
     '{0}.{1}' -f $cv.CurrentBuild, $cv.UBR
 }
 
+function Get-TnwksBootTime { ([datetime](Get-CimInstance -ClassName Win32_OperatingSystem).LastBootUpTime).ToUniversalTime() }
+
 function Get-TnwksMemoryBytes { [int64](Get-CimInstance -ClassName Win32_ComputerSystem).TotalPhysicalMemory }
 
 function Get-TnwksServiceState([string]$Name) {
@@ -475,7 +486,14 @@ function Read-TnwksMarker {
 function Write-TnwksMarker($Req) {
     Write-TnwksJson $cfg.marker_file ([ordered]@{ version = 1; window_id = "$($Req.window_id)"
             opened_utc = (Format-TnwksUtc (Get-TnwksUtcNow)); hard_end_utc = (ConvertTo-TnwksText $Req.marker_hard_end_utc 'utc') })
+    $script:MarkerAt = Get-TnwksUtcNow
     Write-TnwksWindowLog 'marker written'
+}
+
+# Whether the hard end of the marker passed: from then on, no drain, no
+# install and no restart (the host play already fails the host).
+function Test-TnwksPastHardEnd {
+    (Get-TnwksUtcNow) -ge (ConvertFrom-TnwksUtc (ConvertTo-TnwksText $script:Req.marker_hard_end_utc 'utc'))
 }
 
 function Remove-TnwksMarker {
@@ -654,13 +672,14 @@ function Start-TnwksWindowState($Req) {
     New-Item -ItemType Directory -Path $script:WindowDir -Force | Out-Null
     Copy-Item -LiteralPath $cfg.request_file -Destination (Join-Path $script:WindowDir 'request.json') -Force
     $script:St = [pscustomobject][ordered]@{ version = 1; window_id = "$($Req.window_id)"; state = 'prechecking'; boots = 0
-        drained = @(); drain_started_utc = $null; memory_restart = $false; installed = 0; failed = 0
+        drained = @(); drain_started_utc = $null; install_started_utc = $null; memory_restart = $false; installed = 0; failed = 0
         opened_utc = (Format-TnwksUtc (Get-TnwksUtcNow)); updated_utc = $null }
     Set-TnwksState 'prechecking'
 }
 
 # The restart step: the drained state again, then one boot more.
 function Invoke-TnwksRestartStep([string]$Why) {
+    if (Test-TnwksPastHardEnd) { return (Invoke-TnwksFailRestore 'the hard end of the marker passed before the restart') }
     Assert-TnwksDrained 'before the restart'
     $script:St.boots = [int]$script:St.boots + 1
     Set-TnwksState 'restarting' "boot $($script:St.boots) of at most $($script:Req.max_boots): $Why"
@@ -732,12 +751,18 @@ function Invoke-TnwksWindow {
         return 'aborted'
     }
     if ($req.dry_run) {
+        # The marker stays at least dry_run_hold_seconds, so the textfile shows
+        # the open window to at least two scrapes.
+        $left = [Math]::Ceiling(($script:MarkerAt.AddSeconds([int]$cfg.dry_run_hold_seconds) - (Get-TnwksUtcNow)).TotalSeconds)
+        if ($left -gt 0) { Start-Sleep -Seconds ([int]$left) }
         Remove-TnwksMarker
         Complete-TnwksWindow 'dry-run' 'a dry run stops after the download'
         return 'dry-run'
     }
 
-    # Install, while WSL runs.
+    # Install, while WSL runs. Not past the hard end.
+    if (Test-TnwksPastHardEnd) { return (Invoke-TnwksFailRestore 'the hard end of the marker passed before the install') }
+    $script:St.install_started_utc = Format-TnwksUtc (Get-TnwksUtcNow)
     Set-TnwksState 'installing'
     try {
         $codes = @(Invoke-TnwksInstall $listed)
@@ -747,7 +772,8 @@ function Invoke-TnwksWindow {
         if ($script:St.failed) { return (Invoke-TnwksFailRestore "$($script:St.failed) update(s) did not install") }
     } catch { return (Invoke-TnwksFailRestore "the install: $($_.Exception.Message)") }
 
-    # Drain, then the WSL MSI, then the first restart.
+    # Drain, then the WSL MSI, then the first restart. Not past the hard end.
+    if (Test-TnwksPastHardEnd) { return (Invoke-TnwksFailRestore 'the hard end of the marker passed before the drain') }
     Set-TnwksState 'draining'
     try {
         Invoke-TnwksDrain
@@ -918,8 +944,13 @@ function Get-TnwksUnapprovedCount {
     $root = Join-Path $cfg.state_dir 'windows'
     if (Test-Path -LiteralPath $root) {
         foreach ($dir in @(Get-ChildItem -LiteralPath $root -Directory)) {
+            # Approved: the list of a window that came to its install. A request
+            # that expired, aborted or ran dry installed nothing, so its list
+            # approves nothing.
             $path = Join-Path $dir.FullName 'request.json'
-            if (-not (Test-Path -LiteralPath $path)) { continue }
+            $statePath = Join-Path $dir.FullName 'state.json'
+            if (-not (Test-Path -LiteralPath $path) -or -not (Test-Path -LiteralPath $statePath)) { continue }
+            if (-not (Read-TnwksJson $statePath).install_started_utc) { continue }
             foreach ($u in @((Read-TnwksJson $path).updates)) { if ($u) { $approved["$($u.update_id)".ToLowerInvariant()] = $true } }
         }
     }
@@ -957,6 +988,16 @@ function Invoke-TnwksRestoreMode {
         $marker = $null
         try { $marker = Read-TnwksWindowOfMarker } catch { Write-Log "the window of the marker is not read: $($_.Exception.Message)" }
         if (-not (Test-Path -LiteralPath $cfg.marker_file)) { Write-Log 'no action: no window is open'; return 'no-action' }
+        # Between the boots of a window, neither the lock nor a task shows it:
+        # from the restart to 10 minutes after the next boot, the restore waits.
+        if ($script:St -and $script:St.state -eq 'restarting') {
+            $now = Get-TnwksUtcNow
+            $asked = ConvertFrom-TnwksUtc (ConvertTo-TnwksText $script:St.updated_utc 'utc')
+            if (($now - $asked).TotalMinutes -lt 10 -or ($now - (Get-TnwksBootTime)).TotalMinutes -lt 10) {
+                Write-Log 'refused: a restart of the window is under way'
+                return 'refused'
+            }
+        }
         # With no state of the window, each task of the drain list.
         $names = if ($script:St -and $script:St.drain_started_utc) { @($script:St.drained) } elseif ($script:St) { @() } else { @($drain.disable) }
         Write-TnwksWindowLog 'the restore mode starts'

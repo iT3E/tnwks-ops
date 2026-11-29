@@ -16,6 +16,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -48,7 +49,7 @@ def digest(updates: list[dict], wsl: dict | None) -> str:
     lines = ["tnwks-windows-patch-plan 1"]
     lines += [f"update {u['update_id']} {u['revision']} {u['kb']}" for u in updates]
     lines.append("wsl none" if wsl is None else f"wsl {wsl['version']} {wsl['msi_sha256']}")
-    return hashlib.sha256(("\n".join(lines) + "\n").encode("ascii")).hexdigest()
+    return hashlib.sha256(("\n".join(lines) + "\n").encode("ascii", "replace")).hexdigest()
 
 
 def local(moment: datetime) -> str:
@@ -56,13 +57,13 @@ def local(moment: datetime) -> str:
     return f"{moment:%Y-%m-%dT%H:%M:%S}+00:00"
 
 
-def request(updates: list[dict] | None = None, wsl: dict | None = None, **over) -> dict:
+def request(updates: list[dict] | None = None, wsl: dict | None = None, start: datetime | None = None, **over) -> dict:
     updates = [UPDATE_A, UPDATE_B] if updates is None else updates
-    start = NOW - timedelta(minutes=1)
+    start = NOW - timedelta(minutes=1) if start is None else start
     req = {"version": 1, "host_key": "site2", "window_id": f"{start:%Y-%m-%d}-123456", "run_id": "123456",
            "approver": "owner", "not_before_local": local(start),
-           "start_deadline_local": local(start + timedelta(minutes=30)),
-           "marker_hard_end_utc": f"{start + timedelta(hours=4):%Y-%m-%dT%H:%M:%SZ}",
+           "start_deadline_local": local(start + timedelta(hours=1)),
+           "marker_hard_end_utc": f"{start + timedelta(hours=6):%Y-%m-%dT%H:%M:%SZ}",
            "max_boots": 3, "session": "stop", "dry_run": False, "updates": updates, "wsl": wsl}
     req["plan_digest"] = digest(updates, wsl)
     req.update(over)
@@ -118,6 +119,7 @@ function Restart-TnwksHost([string]$Message) { $global:Calls.Add('restart') }
 function Get-TnwksWslVersion { '2.6.1.0' }
 function Get-TnwksOsBuild { '26100.1' }
 function Get-TnwksMemoryBytes { $global:Memory }
+function Get-TnwksBootTime { $global:Now.ToUniversalTime().AddHours(-1) }
 function Get-TnwksServiceState([string]$Name) { 'Running' }
 function Start-TnwksService([string]$Name) { $global:Calls.Add("service $Name") }
 """
@@ -125,7 +127,7 @@ function Start-TnwksService([string]$Name) { $global:Calls.Add("service $Name") 
 
 def run(tmp_path: Path, mode: str, call: str, req: dict | None = None, setup: str = "",
         offered: list[dict] | None = None, msi_sha: str = "", pending: list[bool] | None = None,
-        memory: int = 64, session: bool = False, session_check: bool = True) -> dict:
+        memory: int = 64, session: bool = False, session_check: bool = True, config: dict | None = None) -> dict:
     """Dot-sources the executor with its config in tmp_path, runs `call`, gives the state."""
     state = tmp_path / "state"
     (state / "windows").mkdir(parents=True, exist_ok=True)
@@ -138,8 +140,9 @@ def run(tmp_path: Path, mode: str, call: str, req: dict | None = None, setup: st
            "textfile_name": "tnwks_windows_patch.prom", "window_task": "tnwks-patch-window",
            "resume_task": "tnwks-patch-resume", "session_check": session_check, "memory_min_bytes": 48,
            "max_updates": 10, "max_boots": 5, "history_days": 35, "update_work_wait_seconds": 1,
-           "restore_wait_seconds": 1, "wsl_url_prefix": "https://github.com/microsoft/WSL/releases/download/",
+           "restore_wait_seconds": 1, "dry_run_hold_seconds": 180, "wsl_url_prefix": "https://github.com/microsoft/WSL/releases/download/",
            "wsl_binary": str(tmp_path / "wslservice.exe"), "services": ["sshd", "windows_exporter"]}
+    cfg.update(config or {})
     (tmp_path / "config.json").write_text(json.dumps(cfg))
     (tmp_path / "drain.json").write_text(json.dumps({
         "version": 1, "disable": DRAIN, "start_after": START_AFTER,
@@ -245,6 +248,133 @@ def test_a_request_that_breaks_a_rule_stops_before_any_change(tmp_path, over, re
     assert changes(doc["calls"]) == [] and not doc["marker"]
 
 
+FAULT = "Get-TnwksRequestFault (Read-TnwksRequestFile) (Get-TnwksNow) (Get-TnwksUtcNow)"
+START = NOW - timedelta(minutes=1)
+
+
+def at(minutes: int) -> str:
+    return local(START + timedelta(minutes=minutes))
+
+
+def with_update(**change) -> dict:
+    return {"updates": [{**UPDATE_A, **change}]}
+
+
+def many(n: int) -> list[dict]:
+    return [{**UPDATE_A, "update_id": f"0b6c1f2e-1111-4a2b-9c3d-{i:012x}"} for i in range(n)]
+
+
+# The limits table of contracts-B2.md (version 2), row by row: the plan script applies the same.
+LIMITS = [
+    # KB: ^KB[0-9]{6,8}$
+    ("kb 6 digits", with_update(kb="KB123456"), ""),
+    ("kb 8 digits", with_update(kb="KB12345678"), ""),
+    ("kb 5 digits", with_update(kb="KB12345"), "a KB is not KB and its number"),
+    ("kb 9 digits", with_update(kb="KB123456789"), "a KB is not KB and its number"),
+    ("kb lowercase", with_update(kb="kb5070001"), "a KB is not KB and its number"),
+    ("kb other digits", with_update(kb="KB٥٠٧٠٠١"), "a KB is not KB and its number"),
+    # Revision: 1 to 2147483647.
+    ("revision 1", with_update(revision=1), ""),
+    ("revision max", with_update(revision=2147483647), ""),
+    ("revision 0", with_update(revision=0), "a revision is not a whole number from 1 to 2147483647"),
+    ("revision above max", with_update(revision=2147483648), "a revision is not a whole number from 1 to 2147483647"),
+    # Classification: required.
+    ("classification null", with_update(classification=None), "an update has no classification"),
+    ("classification empty", with_update(classification=" "), "an update has no classification"),
+    # Release date: required, YYYY-MM-DD.
+    ("release date null", with_update(release_date=None), "a release date is not YYYY-MM-DD"),
+    # Cap of updates: 10, also with a config that allows more.
+    ("10 updates", {"updates": many(10)}, ""),
+    ("11 updates", {"updates": many(11)}, "the request lists more than 10 updates"),
+    # Empty: refused, a dry run too; a WSL change alone is a list.
+    ("empty", {"updates": []}, "the request lists nothing to install"),
+    ("empty dry run", {"updates": [], "dry_run": True}, "the request lists nothing to install"),
+    ("wsl alone", {"updates": [], "wsl": {"version": "2.6.2", "msi_sha256": "b" * 64,
+                                            "url": "https://github.com/microsoft/WSL/releases/download/2.6.2/x.msi"}}, ""),
+    ("dry run with a list", {"dry_run": True}, ""),
+    # Deadline: exactly 1 hour after the start.
+    ("deadline 59 min", {"start_deadline_local": at(59)}, "the start deadline is not one hour after the start"),
+    ("deadline 61 min", {"start_deadline_local": at(61)}, "the start deadline is not one hour after the start"),
+    # Hard end: exactly 6 hours after the start.
+    ("hard end 5h59", {"marker_hard_end_utc": f"{START + timedelta(minutes=359):%Y-%m-%dT%H:%M:%SZ}"},
+     "the hard end of the marker is not 6 hours after the start"),
+    ("hard end 6h01", {"marker_hard_end_utc": f"{START + timedelta(minutes=361):%Y-%m-%dT%H:%M:%SZ}"},
+     "the hard end of the marker is not 6 hours after the start"),
+    # Boots: 5 (the cap of the config; fewer is stricter).
+    ("boots 5", {"max_boots": 5}, ""),
+    ("boots 6", {"max_boots": 6}, "max_boots is not 1 to 5"),
+    ("boots 0", {"max_boots": 0}, "max_boots is not 1 to 5"),
+]
+
+
+@needs_pwsh
+@pytest.mark.parametrize(("change", "reason"), [pytest.param(c, r, id=i) for i, c, r in LIMITS])
+def test_the_executor_applies_each_limit_of_the_request(tmp_path, change, reason):
+    change = dict(change)
+    req = request(updates=change.pop("updates", None), wsl=change.pop("wsl", None), **change)
+    doc = run(tmp_path, "window", FAULT, req, config={"max_updates": 50})
+    assert doc["outcome"] == reason
+
+
+# --- The plan script's request, end to end ------------------------------------------------
+# The plan script of the workflow (task 2.2) builds the request; the executor reads it. Skipped until
+# the script and the rule files are on the branch (they come with the arm of the workflow).
+
+PLAN_SCRIPT = ROOT / "infrastructure/ansible/scripts/windows-patch-plan.py"
+RULE_SITE2 = ROOT / "infrastructure/ansible/inventory/patch-rules/site2.yml"
+needs_plan_script = pytest.mark.skipif(not (PLAN_SCRIPT.exists() and RULE_SITE2.exists()),
+                                       reason="the plan script and the rule files are not on this branch yet")
+
+
+def plan_script(folder: Path, *args: str) -> None:
+    env = {k: v for k, v in os.environ.items() if k not in ("GH_TOKEN", "GITHUB_TOKEN")}
+    result = subprocess.run([sys.executable, "-I", str(PLAN_SCRIPT), *args], cwd=folder, env=env,
+                            capture_output=True, text=True, timeout=60, check=False)
+    assert result.returncode == 0, result.stderr
+
+
+def planned_request(folder: Path, wsl_installed: str, dry_run: bool) -> dict:
+    """The request of the plan script for UPDATE_A and UPDATE_B, at the start time of the tests."""
+    folder.mkdir(parents=True)
+    offered = {"version": 1, "searched_at_utc": f"{NOW - timedelta(hours=9):%Y-%m-%dT%H:%M:%SZ}",
+               "local_date": f"{NOW - timedelta(hours=9):%Y-%m-%d}", "error": None, "reboot_pending": False,
+               "wsl_installed_version": wsl_installed,
+               "updates": [{**u, "title": "Made-up title", "release_date": "2026-12-01", "browse_only": False,
+                            "classification": "Security Updates"} for u in (UPDATE_A, UPDATE_B)]}
+    (folder / "offered.json").write_text(json.dumps(offered))
+    (folder / "blocked.json").write_text("[]")
+    (folder / "others.json").write_text("[]")
+    date = f"{START:%Y-%m-%d}"
+    plan_script(folder, "plan", "--rule", str(RULE_SITE2), "--offered", "offered.json", "--blocked", "blocked.json",
+                "--host-key", "site2", "--window-date", date, "--window-start-utc", f"{START:%Y-%m-%dT%H:%M:%SZ}",
+                "--plan-out", "plan.json", "--summary-out", "plan.md", "--digest-out", "digest")
+    plan_script(folder, "request", "--plan", "plan.json", "--digest", (folder / "digest").read_text().strip(),
+                "--host-key", "site2", "--window-date", date, "--now-local", local(NOW - timedelta(hours=8)),
+                "--not-before-local", local(START), "--deadline-local", at(60), "--others", "others.json",
+                "--run-id", "123456", "--approver", "owner", "--session", "stop",
+                "--dry-run", "true" if dry_run else "false", "--out", "request.json", "--summary-out", "armed.md")
+    return json.loads((folder / "request.json").read_text())
+
+
+@needs_pwsh
+@needs_plan_script
+@pytest.mark.parametrize(("wsl_installed", "dry_run", "outcome"), [
+    ("3.0.5.0", False, "restarting"), ("3.0.3.0", False, "restarting"), ("3.0.5.0", True, "dry-run")])
+def test_the_request_of_the_plan_script_passes_the_executor(tmp_path, wsl_installed, dry_run, outcome):
+    req = planned_request(tmp_path / "plan", wsl_installed, dry_run)
+    assert [u["kb"] for u in req["updates"]] == ["KB5070001", "KB5070002"]
+    rule = yaml.safe_load(RULE_SITE2.read_text())
+    sha = rule["wsl"]["msi_sha256"]
+    assert (req["wsl"] is None) == wsl_installed.startswith(rule["wsl"]["version"] + ".")
+    # Site 2 has no session check, so the request has no session.
+    doc = run(tmp_path / "fault", "window", FAULT, req, session_check=False)
+    assert doc["outcome"] == ""
+    doc = run(tmp_path / "window", "window", "Invoke-TnwksWindow", req, session_check=False, msi_sha=sha)
+    assert doc["outcome"] == outcome, doc["last"]
+    assert changes(doc["calls"])[:1] == ["download KB5070001,KB5070002"]
+    assert ("msi" in doc["calls"]) == (req["wsl"] is not None and not dry_run)
+
+
 @needs_pwsh
 def test_more_than_ten_updates_or_a_driver_never_install(tmp_path):
     many = [{**UPDATE_A, "update_id": f"0b6c1f2e-1111-4a2b-9c3d-{i:012x}"} for i in range(11)]
@@ -261,8 +391,7 @@ def test_more_than_ten_updates_or_a_driver_never_install(tmp_path):
 @needs_pwsh
 def test_an_expired_request_stops_with_no_change(tmp_path):
     start = NOW - timedelta(hours=2)
-    req = request(not_before_local=local(start), start_deadline_local=local(start + timedelta(minutes=30)),
-                  marker_hard_end_utc=f"{start + timedelta(hours=4):%Y-%m-%dT%H:%M:%SZ}")
+    req = request(start=start)
     doc = run(tmp_path, "window", "Invoke-TnwksWindow", req)
     assert doc["outcome"] == "expired" and doc["last"]["state"] == "expired"
     assert changes(doc["calls"]) == [] and not doc["marker"]
@@ -380,9 +509,43 @@ def test_a_boot_with_less_memory_restarts_once_more(tmp_path):
 
 @needs_pwsh
 def test_a_dry_run_stops_after_the_download(tmp_path):
-    doc = run(tmp_path, "window", "Invoke-TnwksWindow", request(dry_run=True))
+    # The marker stays for the hold, so two scrapes see the open window.
+    setup = "function Start-Sleep([int]$Seconds) { $global:Calls.Add(\"sleep $Seconds marker $(Test-Path -LiteralPath $cfg.marker_file)\") }"
+    doc = run(tmp_path, "window", "Invoke-TnwksWindow", request(dry_run=True), setup=setup)
     assert doc["outcome"] == "dry-run" and doc["last"]["state"] == "dry-run"
     assert changes(doc["calls"]) == ["download KB5070001,KB5070002"] and not doc["marker"]
+    assert "sleep 180 marker True" in doc["calls"]
+
+
+# --- The hard end of the marker -------------------------------------------------------------
+# The host play fails a host past the hard end and the runbook says to restore: from then on the
+# window drains nothing and restarts nothing.
+
+LATE = "$global:Now = $global:Now.AddHours(7)"
+
+
+@needs_pwsh
+@pytest.mark.parametrize(("late_in", "where"), [("Invoke-TnwksDownload", "install"), ("Invoke-TnwksInstall", "drain")])
+def test_the_window_past_the_hard_end_installs_or_drains_nothing_and_never_restarts(tmp_path, late_in, where):
+    setup = (f"function {late_in}($Listed) {{ $global:Calls.Add('{late_in}'); {LATE}; @($Listed | ForEach-Object {{ 2 }}) }}")
+    doc = run(tmp_path, "window", "Invoke-TnwksWindow", request(), setup=setup)
+    assert doc["outcome"] == "failed" and doc["last"]["reason"] == f"the hard end of the marker passed before the {where}"
+    assert "restart" not in doc["calls"] and not any(c.split(" ")[0] in ("disable", "msi") for c in doc["calls"])
+    assert all(doc["tasks"][t] for t in DRAIN) and not doc["marker"]
+    if where == "install":
+        assert "Invoke-TnwksInstall" not in doc["calls"] and "install" not in " ".join(doc["calls"])
+
+
+@needs_pwsh
+def test_the_resume_past_the_hard_end_never_restarts_and_restores(tmp_path):
+    run(tmp_path, "window", "Invoke-TnwksWindow", request())
+    # The hard end passes while the resume waits for the update work.
+    setup = ("foreach ($t in $global:TaskNames) { $global:Tasks[$t].Enabled = $false }; $global:Hcs = 0\n"
+             f"function Test-TnwksUpdateBusy {{ {LATE}; $false }}")
+    doc = run(tmp_path, "resume", "Invoke-TnwksResume", request(), setup=setup, pending=[True])
+    assert doc["outcome"] == "failed" and doc["last"]["reason"] == "the hard end of the marker passed before the restart"
+    assert "restart" not in doc["calls"] and doc["state"]["boots"] == 1
+    assert all(doc["tasks"][t] for t in DRAIN) and not doc["marker"]
 
 
 WSL = {"version": "2.6.2", "url": "https://github.com/microsoft/WSL/releases/download/2.6.2/wsl.2.6.2.0.x64.msi",
@@ -433,6 +596,26 @@ def test_the_restore_refuses_while_a_window_holds_the_lock_or_its_task_runs(tmp_
     setup = "foreach ($t in $global:TaskNames) { $global:Tasks[$t].Enabled = $false }; $global:Hcs = 0"
     doc = run(tmp_path, "restore", "Invoke-TnwksRestoreMode", setup=setup)
     assert doc["outcome"] == "done" and not doc["marker"]
+    assert changes(doc["calls"]) == [*[f"enable {t}" for t in DRAIN], *[f"start {t}" for t in START_AFTER]]
+
+
+@needs_pwsh
+def test_the_restore_waits_between_the_boots_of_a_window(tmp_path):
+    run(tmp_path, "window", "Invoke-TnwksWindow", request())
+    drained = "foreach ($t in $global:TaskNames) { $global:Tasks[$t].Enabled = $false }; $global:Hcs = 0\n"
+    # Just after the restart: the host still runs, and nothing holds the lock or runs.
+    doc = run(tmp_path, "restore", "Invoke-TnwksRestoreMode", setup=drained)
+    assert doc["outcome"] == "refused" and changes(doc["calls"]) == [] and doc["marker"]
+    # 20 minutes on, the host booted 5 minutes ago and its resume did not start yet.
+    later = drained + ("$global:Now = $global:Now.AddMinutes(20)\n"
+                       "function Get-TnwksBootTime { $global:Now.ToUniversalTime().AddMinutes(-5) }")
+    doc = run(tmp_path, "restore", "Invoke-TnwksRestoreMode", setup=later)
+    assert doc["outcome"] == "refused" and changes(doc["calls"]) == [] and doc["marker"]
+    # The boot was 10 minutes ago or more, with no resume: the restore goes on.
+    later = drained + ("$global:Now = $global:Now.AddMinutes(30)\n"
+                       "function Get-TnwksBootTime { $global:Now.ToUniversalTime().AddMinutes(-15) }")
+    doc = run(tmp_path, "restore", "Invoke-TnwksRestoreMode", setup=later)
+    assert doc["outcome"] == "done" and not doc["marker"] and doc["last"]["state"] == "failed"
     assert changes(doc["calls"]) == [*[f"enable {t}" for t in DRAIN], *[f"start {t}" for t in START_AFTER]]
 
 
@@ -495,6 +678,12 @@ def test_the_status_counts_only_installs_in_no_approved_list_and_not_defender(tm
     state = tmp_path / "state"
     (state / "windows/2026-12-01-1").mkdir(parents=True)
     (state / "windows/2026-12-01-1/request.json").write_text(json.dumps(request(window_id="2026-12-01-1")))
+    (state / "windows/2026-12-01-1/state.json").write_text('{"version": 1, "install_started_utc": "2026-12-01T03:05:00Z"}')
+    # A request that aborted before its install approves nothing: its update installed out of a window counts.
+    unapproved = {**UPDATE_C, "update_id": "ffffffff-0000-0000-0000-000000000002"}
+    (state / "windows/2026-11-30-1").mkdir(parents=True)
+    (state / "windows/2026-11-30-1/request.json").write_text(json.dumps(request(window_id="2026-11-30-1", updates=[unapproved])))
+    (state / "windows/2026-11-30-1/state.json").write_text('{"version": 1, "state": "aborted", "install_started_utc": null}')
     (state / "baseline.json").write_text('{"version": 1, "since_utc": "2026-11-20T00:00:00Z"}')
     setup = r"""
 function Get-TnwksHistory {
@@ -513,13 +702,13 @@ function Get-TnwksHistory {
     assert "KB" not in doc["textfile"] and "0b6c1f2e" not in doc["textfile"]
     # A staged request that waits for its window: armed.
     doc = run(tmp_path, "status", "Invoke-TnwksStatus", request(), setup=setup)
-    assert 'tnwks_windows_patch_state{state="armed"} 1' in doc["textfile"] and doc["windows"] == ["2026-12-01-1"]
+    assert 'tnwks_windows_patch_state{state="armed"} 1' in doc["textfile"] and doc["windows"] == ["2026-11-30-1", "2026-12-01-1"]
 
 
 @needs_pwsh
 def test_the_status_marks_a_request_that_expired_with_no_start(tmp_path):
     start = NOW - timedelta(hours=2)
-    req = request(not_before_local=local(start), start_deadline_local=local(start + timedelta(minutes=30)))
+    req = request(start=start)
     (tmp_path / "state").mkdir()
     (tmp_path / "state/baseline.json").write_text('{"version": 1, "since_utc": "2026-11-20T00:00:00Z"}')
     doc = run(tmp_path, "status", "Invoke-TnwksStatus", req, setup="function Get-TnwksHistory { @() }")
@@ -621,3 +810,85 @@ def test_the_role_runs_nothing_as_system_through_become():
     for path in sorted((ROLE / "tasks").glob("*.yml")):
         text = path.read_text()
         assert "become" not in text and "runas" not in text, path.name
+
+
+# --- Windows PowerShell 5.1 ---------------------------------------------------------------
+# The tasks run the executor in Windows PowerShell 5.1 (powershell.exe), and win_powershell runs the
+# scripts of the role there too. The tests run PowerShell 7, so a syntax, a parameter or an API of
+# PowerShell 7 or .NET Core alone would pass here and fail on the host.
+
+PS7_SCAN = r"""
+param([string]$Dir)
+$found = New-Object System.Collections.Generic.List[string]
+$params = @('Parallel', 'AsHashtable', 'DateKind', 'AsByteStream', 'SkipCertificateCheck', 'NoProxy', 'AsArray', 'EscapeHandling')
+foreach ($file in @(Get-ChildItem -LiteralPath $Dir -File)) {
+    $text = [IO.File]::ReadAllText($file.FullName)
+    $tokens = $null; $errors = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$tokens, [ref]$errors)
+    foreach ($e in @($errors)) { $found.Add("parse: $($e.Message)") }
+    $nodes = $ast.FindAll({ $true }, $true)
+    foreach ($n in $nodes) {
+        $kind = $n.GetType().Name
+        if ($kind -in @('TernaryExpressionAst', 'PipelineChainAst')) { $found.Add($kind) }
+        if ($kind -eq 'BinaryExpressionAst' -and "$($n.Operator)" -eq 'QuestionQuestion') { $found.Add('??') }
+        if ($kind -eq 'AssignmentStatementAst' -and "$($n.Operator)" -eq 'QuestionQuestionEquals') { $found.Add('??=') }
+        if ($kind -in @('MemberExpressionAst', 'InvokeMemberExpressionAst', 'IndexExpressionAst') -and $n.NullConditional) { $found.Add('?.') }
+        if ($kind -eq 'CommandParameterAst' -and $n.ParameterName -in $params) { $found.Add("-$($n.ParameterName)") }
+        if ($kind -eq 'NamedBlockAst' -and "$($n.BlockKind)" -eq 'Clean') { $found.Add('clean block') }
+    }
+}
+[Console]::Out.Write((ConvertTo-Json -Compress @($found)))
+"""
+# APIs of .NET Core or PowerShell 7 that .NET Framework 4.x and 5.1 do not have.
+PS7_APIS = ("::HashData(", "UnixEpoch", "::GetRelativePath(", "[Math]::Clamp(", "utf8NoBOM", "$PSStyle", "Get-Error",
+            "Join-String", "Test-Json", "ConvertTo-CliXml", "[Text.Encoding]::Latin1", "Split-Path -Extension",
+            "Get-Content -AsByteStream", "[System.Text.Json", "Remove-Alias", "ForEach-Object -Parallel")
+
+
+def ps_texts() -> dict[str, str]:
+    """Each PowerShell text that runs on the host for windows_patch: the executor, the scripts of the
+    role's win_powershell tasks, and the module that registers its tasks."""
+    out = {"executor": SCRIPT.read_text(), "module": (ROOT / "infrastructure/ansible/playbooks/library/tnwks_win_scheduled_task.ps1").read_text()}
+    for path in sorted((ROLE / "tasks").glob("*.yml")):
+        for task in yaml.safe_load(path.read_text()):
+            for t in [task, *task.get("block", [])]:
+                script = (t.get("ansible.windows.win_powershell") or {}).get("script")
+                if script:
+                    out[f"{path.name}: {t['name']}"] = script
+    return out
+
+
+def scan_ps7(texts: list[str], where: Path) -> list[str]:
+    where.mkdir(parents=True)
+    for i, text in enumerate(texts):
+        (where / f"{i}.ps1").write_text(text)
+    body = f"$s = {{ {PS7_SCAN} }}\n& $s -Dir {ps_quote(str(where))}"
+    result = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-EncodedCommand",
+                             base64.b64encode(body.encode("utf-16le")).decode()],
+                            check=False, capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout.strip().splitlines()[-1] or "[]")
+
+
+@needs_pwsh
+def test_the_powershell_of_the_host_has_no_syntax_of_powershell_7(tmp_path):
+    for i, (name, text) in enumerate(ps_texts().items()):
+        assert scan_ps7([text], tmp_path / f"host{i}") == [], name
+    # The scan finds each one.
+    samples = ["$a = $b ? 1 : 2", "$a = $b ?? 1", "$a ??= 1", "${a}?.Name", "Get-Item x && Get-Item y",
+               "1..2 | ForEach-Object -Parallel { $_ }", "'{}' | ConvertFrom-Json -AsHashtable",
+               "function f { clean { } }"]
+    for i, sample in enumerate(samples):
+        assert scan_ps7([sample], tmp_path / f"sample{i}") != [], sample
+
+
+def test_the_powershell_of_the_host_uses_no_api_of_powershell_7_or_net_core():
+    for name, text in ps_texts().items():
+        if name == "module":
+            continue  # Only the hold of the module is new; its other parts run on the hosts today.
+        for api in PS7_APIS:
+            assert api not in text, (name, api)
+        # Windows PowerShell 5.1 reads a file with no BOM in the ANSI code page; PowerShell 7 in UTF-8.
+        for line in text.splitlines():
+            if "Get-Content" in line:
+                assert "-Encoding UTF8" in line, (name, line)
