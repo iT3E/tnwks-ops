@@ -6,17 +6,19 @@
     that: backups_owner_account | default('') | length > 0
     fail_msg: >-
       Set backups_owner_account in the host_vars of {{ inventory_hostname }}: the account whose
-      Google Drive for desktop backs the folder up. Nothing is changed.
+      Google Drive for desktop syncs the folder. Nothing is changed.
     quiet: true
 
-# The top folder: what Google Drive for desktop backs up. Each item below,
-# but for the folders with rules of their own, takes the owner
-# Administrators and the rules of the folder.
+# The top folder: what Google Drive for desktop syncs. The owner's account may
+# change and delete all of it (Drive syncs both ways), and the account of the
+# distro reads it. Each item below, but for the folders with rules of their
+# own, takes the owner Administrators and the rules of the folder.
 - name: Backups folder
   tnwks_win_dir_acl:
     path: "{{ backups_dir }}"
     readers: none
-    reader: "{{ [backups_reader] + backups_writers }}"
+    reader: "{{ backups_writers }}"
+    editor: ["{{ backups_editor }}"]
     items: reset
     keep: ["{{ backups_aruba_dir }}", "{{ backups_gdrive_dir }}"]
 
@@ -24,18 +26,19 @@
   tnwks_win_dir_acl:
     path: "{{ backups_gdrive_dir }}"
     readers: none
-    reader: "{{ [backups_reader] + backups_writers }}"
+    reader: "{{ backups_writers }}"
+    editor: ["{{ backups_editor }}"]
     items: reset
     keep: "{{ backups_gdrive_subdir_paths }}"
 
 # The account of the distro makes and changes the files of the backup here,
-# and the owner's account reads them.
+# and the owner's account may change and delete all of it.
 - name: Folders that the distro writes the backups to
   tnwks_win_dir_acl:
     path: "{{ item }}"
     readers: none
     writer: "{{ backups_writers }}"
-    reader: ["{{ backups_reader }}"]
+    editor: ["{{ backups_editor }}"]
   loop: "{{ backups_writer_dirs }}"
 
 # The status of the backups: the script, in a folder that only SYSTEM and the

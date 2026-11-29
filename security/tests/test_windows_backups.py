@@ -2,10 +2,11 @@
 
 The distro writes the switch config and the copy of the gdrive-sync export to
 C:\\ProgramData\\tnwks-backups, and Google Drive for desktop, in the session of the owner's
-account, backs the folder up (docs/operations/backups.md). Only SYSTEM, the Administrators,
-the owner's account and the account of the distro may read it, since the switch config
-holds secrets. The account of the distro makes and changes files in the folder of each
-backup, and makes no folder. These tests read the calls of the folder module, the paths
+account, syncs the folder both ways (docs/operations/backups.md). Only SYSTEM, the
+Administrators, the owner's account and the account of the distro may read it, since the
+switch config holds secrets. The owner's account may change and delete all of it. The
+account of the distro makes and changes files in the folder of each backup, and makes no
+folder. These tests read the calls of the folder module, the paths
 of the scripts, and the values as Ansible renders them for both sites.
 """
 
@@ -48,20 +49,29 @@ def windows_path(name: str) -> str:
     return value
 
 
-def test_the_folder_and_the_folder_of_the_copy_are_read_only_for_the_owner_and_the_distro():
+def test_the_owner_changes_the_folder_and_the_folder_of_the_copy_and_the_distro_reads_them():
     for name, path, keep in (
             ("Backups folder", "{{ backups_dir }}", ["{{ backups_aruba_dir }}", "{{ backups_gdrive_dir }}"]),
             ("Folder of the gdrive-sync copy", "{{ backups_gdrive_dir }}", "{{ backups_gdrive_subdir_paths }}")):
-        assert call(name) == {"path": path, "readers": "none", "reader": "{{ [backups_reader] + backups_writers }}",
-                              "items": "reset", "keep": keep}, name
+        assert call(name) == {"path": path, "readers": "none", "reader": "{{ backups_writers }}",
+                              "editor": ["{{ backups_editor }}"], "items": "reset", "keep": keep}, name
 
 
 def test_the_distro_writes_only_to_the_folder_of_each_backup():
     assert call("Folders that the distro writes the backups to") == {
         "path": "{{ item }}", "readers": "none", "writer": "{{ backups_writers }}",
-        "reader": ["{{ backups_reader }}"], "loop": "{{ backups_writer_dirs }}"}
+        "editor": ["{{ backups_editor }}"], "loop": "{{ backups_writer_dirs }}"}
     writers = [t for t in TASKS if "writer" in t.get("tnwks_win_dir_acl", {})]
     assert len(writers) == 1
+
+
+def test_the_owner_changes_each_folder_of_the_tree_and_no_other():
+    """Google Drive for desktop syncs the tree both ways, so the owner's account is an editor of
+    each folder with rules of its own, and of no folder outside the tree (the status script)."""
+    editors = [t["name"] for t in TASKS if "editor" in t.get("tnwks_win_dir_acl", {})]
+    assert editors == ["Backups folder", "Folder of the gdrive-sync copy",
+                       "Folders that the distro writes the backups to"]
+    assert "editor" not in call("Folder of the status script")
 
 
 def test_the_folder_is_under_programdata_and_each_folder_below_has_a_call():
@@ -96,8 +106,9 @@ def test_the_scripts_parse():
         assert run.returncode == 0, run.stderr
 
 
-def test_the_owner_reads_by_a_variable_of_its_own():
-    assert DEFAULTS["backups_reader"] == "{{ backups_owner_account }}"
+def test_the_owner_changes_the_tree_by_a_variable_of_its_own():
+    assert DEFAULTS["backups_editor"] == "{{ backups_owner_account }}"
+    assert "backups_reader" not in DEFAULTS
     site1 = yaml.safe_load((INVENTORY / "host_vars/DESKTOP-HKE05KI/main.yml").read_text())
     assert site1["backups_owner_account"] == "{{ wsl_move_present_account }}"
     guard = TASKS[0]
@@ -121,7 +132,7 @@ def test_the_windows_play_makes_the_folder_where_the_distro_has_the_timers():
 @ansible_render.no_ansible
 def test_the_values_as_ansible_renders_them_on_each_site_and_phase(tmp_path):
     """Site 1 has the timers (the default of wsl_backups) and site 2 none. The owner's
-    account reads, the account that owns the distro writes, both accounts while the move
+    account changes the tree, the account that owns the distro writes, both accounts while the move
     runs, and the paths of the folders keep their backslashes."""
     windows = yaml.safe_load((INVENTORY / "group_vars/windows_hosts.yml").read_text())
     hosts = {
@@ -137,14 +148,14 @@ def test_the_values_as_ansible_renders_them_on_each_site_and_phase(tmp_path):
                        "windows_desktop_user": ("{{ wsl_move_new_account if wsl_move_phase == 'done' "
                                                 "else wsl_move_present_account }}" if move else "adult1")}
     out = ansible_render.render(tmp_path, hosts, list(phases), {
-        "enabled": "backups_enabled | bool", "reader": "backups_reader", "writers": "backups_writers",
+        "enabled": "backups_enabled | bool", "editor": "backups_editor", "writers": "backups_writers",
         "dirs": "backups_writer_dirs", "keep": "backups_gdrive_subdir_paths", "status": "backups_status_folders"},
         groups={"wsl_distros": ["site1-ubuntu", "site1-move-ubuntu", "site2-ubuntu"]})
     dirs = ["C:\\ProgramData\\tnwks-backups\\aruba", "C:\\ProgramData\\tnwks-backups\\nfs-gdrive-sync\\unifi"]
     status = ["aruba", "nfs-gdrive-sync/unifi"]
-    assert out["site1"] == {"enabled": True, "reader": "owner1", "writers": ["distro1"], "dirs": dirs, "keep": dirs[1:],
+    assert out["site1"] == {"enabled": True, "editor": "owner1", "writers": ["distro1"], "dirs": dirs, "keep": dirs[1:],
                             "status": status}
-    assert out["site1-move"] == {"enabled": True, "reader": "owner1", "writers": ["adult1", "distro1"],
+    assert out["site1-move"] == {"enabled": True, "editor": "owner1", "writers": ["adult1", "distro1"],
                                  "dirs": dirs, "keep": dirs[1:], "status": status}
     assert out["site2"]["enabled"] is False
 
@@ -153,8 +164,8 @@ READER = "S-1-5-21-7-7-7-1001"
 KID = "S-1-5-21-7-7-7-1002"
 
 
-def run_reader(writers: list[str], readers: list[str], check: bool = False) -> dict:
-    """The logic of tnwks_win_dir_acl with readers none and named readers, with the fakes of winacl.py."""
+def run_reader(writers: list[str], readers: list[str], check: bool = False, editors: list[str] | None = None) -> dict:
+    """The logic of tnwks_win_dir_acl with readers none, named readers and editors, with the fakes of winacl.py."""
     text = MODULE.read_text()
     logic = text[text.index("# --- BEGIN logic"):text.index("# --- END logic")]
     encoded = base64.b64encode(logic.encode()).decode()
@@ -163,7 +174,7 @@ def run_reader(writers: list[str], readers: list[str], check: bool = False) -> d
 . ([scriptblock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{encoded}'))))
 $script:Have = New-TestAcl $true '{ADMINS}' @()
 $thrown = $null; $changed = $null
-try {{ $changed = Invoke-TnwksDirAcl -Path 'C:\\ProgramData\\x' -Writer {names(writers)} -Check ${str(check).lower()} -Readers 'none' -Reader {names(readers)} }}
+try {{ $changed = Invoke-TnwksDirAcl -Path 'C:\\ProgramData\\x' -Writer {names(writers)} -Check ${str(check).lower()} -Readers 'none' -Reader {names(readers)} -Editor {names(editors or [])} }}
 catch {{ $thrown = $_.Exception.Message }}
 $sets = @($script:Calls | Where-Object {{ $_ -is [hashtable] }} | ForEach-Object {{ @{{ rules = @(Get-TestKeys $_.Acl.Rules) }} }})
 [Console]::Out.Write((ConvertTo-Json -Depth 5 -Compress @{{ changed = $changed; thrown = $thrown; sets = $sets }}))
@@ -191,6 +202,35 @@ def test_a_reader_that_writes_gets_only_the_rules_of_a_writer():
         f"{READER}|ReadAndExecute, Synchronize|{ALL}|None",
         f"{KID}|WriteData, ReadAndExecute, Synchronize|None|None",
         f"{KID}|Modify, Synchronize|ObjectInherit|InheritOnly"])
+
+
+@needs_pwsh
+def test_an_editor_changes_the_folder_and_all_below_it_and_a_writer_keeps_its_rules():
+    out = run_reader(["kid1"], ["kid1"], editors=["adult1"])
+    assert out["thrown"] is None and out["changed"] is True
+    assert sorted(out["sets"][0]["rules"]) == sorted(BASE + [
+        f"{READER}|Modify, Synchronize|{ALL}|None",
+        f"{KID}|WriteData, ReadAndExecute, Synchronize|None|None",
+        f"{KID}|Modify, Synchronize|ObjectInherit|InheritOnly"])
+    assert not any(rule.startswith(USERS) for rule in out["sets"][0]["rules"])
+
+
+@needs_pwsh
+def test_an_editor_that_reads_or_writes_too_gets_only_the_rule_of_an_editor():
+    # While the move runs, the owner's account owns the distro too, so it is a writer and an editor.
+    out = run_reader(["adult1", "kid1"], ["adult1", "kid1"], editors=["adult1", "adult1", ""])
+    assert sorted(out["sets"][0]["rules"]) == sorted(BASE + [
+        f"{READER}|Modify, Synchronize|{ALL}|None",
+        f"{KID}|WriteData, ReadAndExecute, Synchronize|None|None",
+        f"{KID}|Modify, Synchronize|ObjectInherit|InheritOnly"])
+
+
+@needs_pwsh
+def test_an_editor_that_does_not_exist_yet_is_a_change_in_a_check_run_and_fails_an_apply():
+    checked = run_reader([], [], check=True, editors=["missing-editor"])
+    assert checked["changed"] is True and checked["thrown"] is None and checked["sets"] == []
+    applied = run_reader([], [], editors=["missing-editor"])
+    assert applied["thrown"] and "could not be translated" in applied["thrown"] and applied["sets"] == []
 
 
 @needs_pwsh

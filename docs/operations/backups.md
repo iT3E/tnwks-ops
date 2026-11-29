@@ -13,8 +13,8 @@ it back. The scenario playbooks that use these backups are in
 | Agent platform PVCs (list below) | kopiur (Kopia), repository `agents` | daily, by each policy | S3 `kopiur-agents/` | 3 latest, 7 daily, 4 weekly, 6 monthly | 24 h |
 | Finance agent PVC (list below, not yet applied) | kopiur (Kopia), repository `agents-finance` | daily | S3 `kopiur-finance/` | 3 latest, 7 daily, 4 weekly, 6 monthly | 24 h |
 | Main agent PVC (list below, no backup yet) | kopiur (Kopia), repository `agents-main` (not in git yet) | daily | Its own prefix | 3 latest, 7 daily, 4 weekly, 6 monthly | 24 h |
-| UniFi controller | controller auto-backup (`.unf`), `unifi-gdrive-copy` → nfs-server `/gdrive-sync` → `tnwks-gdrive-sync` | 02:00, 02:15, copied 02:30 | controller PVC + host folder `tnwks-backups\nfs-gdrive-sync\unifi`, backed up to Google Drive | 14 on the controller, 30 on the export, 30 in the folder | 24 h |
-| Aruba SW03 config | `tnwks-aruba-backup` | 02:45, saved when changed | host folder `tnwks-backups\aruba`, backed up to Google Drive | 60 versions | 24 h |
+| UniFi controller | controller auto-backup (`.unf`), `unifi-gdrive-copy` → nfs-server `/gdrive-sync` → `tnwks-gdrive-sync` | 02:00, 02:15, copied 02:30 | controller PVC + host folder `tnwks-backups\nfs-gdrive-sync\unifi`, synced with Google Drive | 14 on the controller, 30 on the export, 30 in the folder | 24 h |
+| Aruba SW03 config | `tnwks-aruba-backup` | 02:45, saved when changed | host folder `tnwks-backups\aruba`, synced with Google Drive | 60 versions | 24 h |
 | Everything declarative | git | every merge | GitHub | full history | 0 |
 | Terraform state | Terraform Cloud | every apply | TFC workspaces | TFC history | 0 |
 
@@ -29,7 +29,7 @@ S3 is `tnwks-homelab-backups-654654262098` in the prod AWS account,
 - **Google Drive** for single-file artefacts produced outside the cluster: the
   UniFi `.unf` and the switch config. The distro writes them to a host folder,
   `C:\ProgramData\tnwks-backups`, and Google Drive for desktop in the owner's
-  session backs that folder up ([below](#the-host-folder-of-the-backups)). The
+  session syncs that folder with Google Drive ([below](#the-host-folder-of-the-backups)). The
   distro runs as its own standard Windows account, which can not open the
   owner's Drive, so the folder is the hand-off. Drive handles a few files well and a Kopia repository
   (thousands of small blobs over WSL's drvfs) badly, so it is never a
@@ -517,7 +517,7 @@ nothing in the clusters ever touches the Drive or the host folder:
    `C:\ProgramData\tnwks-backups\nfs-gdrive-sync`, both inside the unit's own
    mount namespace, copies files it doesn't have yet (never rewriting one), and
    keeps the newest 30 per subfolder. The mounts go away with the run. Google
-   Drive for desktop backs the folder up
+   Drive for desktop syncs the folder with Google Drive
    ([below](#the-host-folder-of-the-backups)).
 
 Adding a writer: a job (or CronJob) with an `nfs:` volume on
@@ -532,12 +532,12 @@ copies nothing of that subfolder, until the Windows play makes it.
 The site 1 distro runs as its own standard Windows account (D19), which can
 not open the Google Drive of the owner's session (`G:`). So the two timers
 write to a host folder, and Google Drive for desktop, signed in as the owner,
-backs that folder up. Role `windows_backups` (in `windows-host.yml`, only on
+syncs that folder with Google Drive. Role `windows_backups` (in `windows-host.yml`, only on
 the host whose distro has the timers) makes it:
 
 | Folder | Written by | Rules |
 | --- | --- | --- |
-| `C:\ProgramData\tnwks-backups` | nobody (the play) | SYSTEM and the Administrators full control; the owner's account and the account of the distro read; Users nothing |
+| `C:\ProgramData\tnwks-backups` | nobody (the play) | SYSTEM and the Administrators full control; the owner's account may change and delete all of it (Modify, with no change of rules or owner); the account of the distro reads; Users nothing |
 | `...\aruba` | `tnwks-aruba-backup`, as `wsl_distro_user`, through `/mnt/c` | as above, and the account of the distro makes and changes files (no folder, no link) |
 | `...\nfs-gdrive-sync` | nobody (the play) | as the top folder |
 | `...\nfs-gdrive-sync\unifi` | `tnwks-gdrive-sync`, as root, in its own mount | as `aruba` |
@@ -548,16 +548,23 @@ server of the main agent included, can read the folder. The owner's account
 is `backups_owner_account` in the host vars of site 1, which names
 `wsl_move_present_account` (encrypted host vars), the account that owned the
 distro before its move. It is its own variable, so a change of the move
-switches never takes the read from the owner. The rules come from the module
-`tnwks_win_dir_acl` (`reader`, `writer`, `readers: none`).
+switches never takes the rights from the owner. The rules come from the module
+`tnwks_win_dir_acl` (`editor`, `reader`, `writer`, `readers: none`). The owner's
+account has Modify on each folder of the tree, since "Sync with Google Drive"
+syncs both ways and Drive for desktop refuses a folder that it can not write.
+A file or folder that it adds in the top folder or in `nfs-gdrive-sync` takes
+the owner Administrators and the rules of its folder at the next run of the
+play; the owner's account keeps Modify on it through those rules.
 
-**The owner's one step** (his own Google sign-in, so only he does it): on the
-site 1 host, signed in to Windows as himself, open Google Drive for desktop,
-then Settings (the gear), Preferences, "Folders from your computer", "Add
-folder", and pick `C:\ProgramData\tnwks-backups` (type the path in the
-address bar of the picker: `ProgramData` is hidden). Choose "Sync with Google
-Drive", then Done and Save. The folder then shows in Google Drive under
-"Computers", the name of this computer, `tnwks-backups`.
+**The owner's one step** (his own Google sign-in, so only he does it), after
+the Windows play gives his account Modify on the folder: on the site 1 host,
+signed in to Windows as himself, open Google Drive for desktop, then Settings
+(the gear), Preferences, "Folders from your computer", "Add folder", and pick
+`C:\ProgramData\tnwks-backups` (type the path in the address bar of the
+picker: `ProgramData` is hidden). Choose "Sync with Google Drive", then Done
+and Save. If the folder is in that list already, remove it, and add it
+again in the same way. The folder then shows in Google Drive under "Computers", the name of this
+computer, `tnwks-backups`.
 
 **Check it:**
 
@@ -570,10 +577,19 @@ Drive", then Done and Save. The folder then shows in Google Drive under
 3. In Google Drive on the web, "Computers", this computer, `tnwks-backups`
    holds the same files, with a time after the run.
 
-The owner's account may only read the folder. A file deleted in Google Drive
-on the web is not deleted on the host: Drive for desktop shows a sync error
-for it, and the next run of the distro keeps the folder as the timers want
-it. Remove a copy on the host as an Administrator, or let the rotation do it.
+**Deletes go both ways.** The owner's account may change and delete the
+copies in the folder, and the sync takes each change to the other side: a
+file deleted on the host is deleted in Google Drive, and a file deleted in
+Google Drive on the web is deleted on the host. A file deleted in Google
+Drive, by the sync or on the web, stays in the Google Drive trash for 30
+days, and can come back from there
+([Google Drive Help](https://support.google.com/drive/answer/2375102)). The next
+run of each timer writes the folder as it wants it: `tnwks-gdrive-sync`
+copies a file again that the export still has, and `tnwks-aruba-backup`
+saves the config again when the newest file left is not the same. A folder
+of a backup that is deleted is made again by the next run of the Windows
+play; until then the timer that writes to it fails. To remove a copy, delete
+it on the host or in Google Drive, or let the rotation do it.
 
 **The alert.** After each run that succeeds, each timer writes
 `.last-success` in each folder it wrote (`aruba`, `nfs-gdrive-sync\unifi`).
