@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Backups: the switch config and the copy of the gdrive-sync export write to a host folder, C:\ProgramData\tnwks-backups (new role windows_backups), that the account of the site 1 distro can write and the owner''s account can read, so Google Drive for desktop backs it up; no timer mounts the Drive any more. tnwks_win_dir_acl takes named readers (reader).'
-time: 2026-11-29T12:00:00.000000000-08:00

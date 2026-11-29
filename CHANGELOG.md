@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.387.3 - 2026-11-29
+
+### Fixed
+
+* Backups: the switch config and the copy of the gdrive-sync export write to a host folder, C:\ProgramData\tnwks-backups (new role windows_backups), that the account of the site 1 distro can write and the owner's account can read, so Google Drive for desktop backs it up; no timer mounts the Drive any more. tnwks_win_dir_acl takes named readers (reader).
+
 ## v2.387.2 - 2026-11-29
 
 ### Security
