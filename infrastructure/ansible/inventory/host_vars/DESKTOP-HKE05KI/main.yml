@@ -132,3 +132,5 @@ wsl_move_present_start_tasks:
   - tnwks-udp-relay
   - tnwks-udp-relay-syslog
   - tnwks-wsl-keepalive
+# The brake on Windows Update (role windows_updates), after site 2.
+windows_updates_brake: true
