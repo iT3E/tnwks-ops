@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.365.0 - 2026-11-29
+
+### Changed
+
+* things-api: the app now builds its links on the new path /things (the Stripe success and cancel pages and the order link in mails), and sends mail as "Things <things@...>". One rolling update. Links of earlier mails use the old path, which still serves until the redirect step ends.
+
 ## v2.364.0 - 2026-11-29
 
 ### Changed

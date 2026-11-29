@@ -1,3 +1,0 @@
-kind: Changed
-body: 'things-api: the app now builds its links on the new path /things (the Stripe success and cancel pages and the order link in mails), and sends mail as "Things <things@...>". One rolling update. Links of earlier mails use the old path, which still serves until the redirect step ends.'
-time: 2026-11-29T10:00:00.000000000-08:00
