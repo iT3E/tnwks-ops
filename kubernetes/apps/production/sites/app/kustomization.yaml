@@ -7,3 +7,5 @@ resources:
   - ./deployment.yaml
   - ./service.yaml
   - ./ingress.yaml
+  # Redirects of old paths of other apps (one folder per app).
+  - ../../things-api/sites-redirect

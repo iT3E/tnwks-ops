@@ -1,0 +1,12 @@
+---
+# The redirect of the old path of the things pages and API, for the sites
+# nginx. The sites Kustomization lists this folder, so the ConfigMap is
+# built and applied with the sites Deployment, and its hash suffix rolls
+# the Deployment when the file changes. It lives here, next to the app it
+# belongs to; the sites folder only includes it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+configMapGenerator:
+  - name: sites-nginx-old-paths
+    files:
+      - old-path.conf

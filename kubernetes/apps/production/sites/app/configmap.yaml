@@ -26,6 +26,12 @@ data:
             try_files $uri $uri/ /index.html;
         }
 
+        # Redirects of old project paths, from the ConfigMap sites-nginx-old-paths
+        # (one file per app, from that app's folder). They come before the
+        # regex locations below, as nginx tries regex locations in order and
+        # the first match wins.
+        include /etc/nginx/old-paths/*.conf;
+
         # Private data files: /<project>/private/* holds JSON (e.g. budget.json)
         # gated by oauth2-proxy at the ingress. These are DATA, not SPA routes —
         # they must NOT fall back to index.html (that would hand an authed client

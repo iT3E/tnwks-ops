@@ -34,6 +34,9 @@ spec:
               mountPath: /etc/nginx/conf.d/default.conf
               subPath: default.conf
               readOnly: true
+            - name: nginx-old-paths
+              mountPath: /etc/nginx/old-paths
+              readOnly: true
           livenessProbe:
             httpGet:
               path: /healthz
@@ -64,3 +67,7 @@ spec:
         - name: nginx-config
           configMap:
             name: sites-nginx
+        - name: nginx-old-paths
+          configMap:
+            name: sites-nginx-old-paths
+            optional: true
