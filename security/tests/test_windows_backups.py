@@ -73,11 +73,11 @@ def test_the_folder_is_under_programdata_and_each_folder_below_has_a_call():
 
 def test_the_scripts_of_the_distro_write_to_the_folders_of_the_role():
     aruba = (DISTRO / "files/tnwks-aruba-backup.sh").read_text()
-    dest = re.search(r'^DEST="\$\{DEST:-([^}]*)\}"$', aruba, re.M)[1]
+    dest = re.search(r'^DEST="\$\{DEST:-([^}]*)\}"$', aruba, re.MULTILINE)[1]
     automount = "/mnt/c/" + windows_path("backups_aruba_dir")[3:].replace("\\", "/")
     assert dest == automount
     sync = (DISTRO / "files/tnwks-gdrive-sync.sh").read_text()
-    assert re.search(r"^DRIVE_FOLDER='([^']*)'$", sync, re.M)[1] == windows_path("backups_gdrive_dir")
+    assert re.search(r"^DRIVE_FOLDER='([^']*)'$", sync, re.MULTILINE)[1] == windows_path("backups_gdrive_dir")
 
 
 def test_no_backup_mounts_a_personal_drive_or_makes_its_host_folder():
@@ -148,7 +148,7 @@ def run_reader(writers: list[str], readers: list[str], check: bool = False) -> d
     text = MODULE.read_text()
     logic = text[text.index("# --- BEGIN logic"):text.index("# --- END logic")]
     encoded = base64.b64encode(logic.encode()).decode()
-    names = lambda items: "@(" + ", ".join(f"'{i}'" for i in items) + ")"  # noqa: E731
+    names = lambda items: "@(" + ", ".join(f"'{i}'" for i in items) + ")"
     body = ACL_FAKES + f"""
 . ([scriptblock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{encoded}'))))
 $script:Have = New-TestAcl $true '{ADMINS}' @()
