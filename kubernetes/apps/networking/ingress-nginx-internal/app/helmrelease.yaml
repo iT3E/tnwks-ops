@@ -73,14 +73,16 @@ spec:
         keep-alive-requests: 10000
         proxy-body-size: "100M"
         ssl-protocols: "TLSv1.3 TLSv1.2"
-        # Snippet annotations (off by default since CVE-2024-7646; that CVE is
-        # about untrusted Ingress authors, and Ingresses here only come from
-        # git). grafana-embed needs a configuration-snippet to clear the
-        # oauth2-proxy identity headers and refuse /login; there's no
-        # non-snippet way to drop request headers per Ingress. mealie-embed
-        # uses one for its /kiosk-login redirect and to refuse logins.
-        allow-snippet-annotations: "true"
-        annotations-risk-level: "Critical"
+        # No snippet annotations: the controller refuses an Ingress with one
+        # (its webhook) and adds none to its config. No annotation above the
+        # risk level High (the snippets are the Critical ones). Both are the
+        # defaults of ingress-nginx v1.15.1, spelled out here.
+        # grafana-embed, mealie-embed, firefly-api and the Wazuh logout use
+        # standard annotations instead (their files say how);
+        # observability/tests/test_ingress_snippets.py holds that no manifest
+        # has one.
+        allow-snippet-annotations: "false"
+        annotations-risk-level: "High"
         # nginx's own resolver (auth-url to another site's oauth2-proxy by
         # name) asks for A and AAAA. The router answers AAAA for its static
         # names with NXDOMAIN, and nginx then calls the host not found, though
