@@ -31,9 +31,12 @@ own section here (`runbook_url`).
   Only the owner opens it, changes it and merges the change
   ([`security/README.md`](../../security/README.md#accepted-findings)). An
   agent can draft a line for the owner, outside the repository.
-- **Each alert has severity `warning`** and goes to the default Telegram
-  route of Alertmanager. The message links to the board of the site
-  (`dashboard_url`) and to its section here.
+- **Each alert has severity `warning`**, except `WazuhActiveResponseChannel`
+  (`critical`) and `WazuhFinding` (`warning` or `critical`, as the level of
+  the finding). Each one goes to the default Telegram route of
+  Alertmanager. The message links to its section here (`runbook_url`), and
+  each rule of Prometheus also links to the board of the site
+  (`dashboard_url`).
 - **Logs in Loki.** The parts of the platform run in the namespace
   `security` of homelab-wsl-02, and their logs are in its Loki:
   `{namespace="security", app="security-converter"}` (the converter),
@@ -48,7 +51,7 @@ own section here (`runbook_url`).
 
 ## The alerts
 
-19 alerts cover the platform:
+24 alerts cover the platform:
 
 - the 3 rules that `security/generate.py` writes from the registry
   (`SecurityResultLate`, `SecurityHostUnreachable`,
@@ -60,10 +63,20 @@ own section here (`runbook_url`).
   `WazuhIndexerVolumeNearFull`, `WazuhIndexStatsFailing`);
 - `PeerSiteUnreachable`, in
   `kubernetes/apps/monitoring/kube-prometheus-stack/app/peer-rules.yaml`,
-  which `SecurityHostUnreachable` holds.
+  which `SecurityHostUnreachable` holds;
+- the 4 rules of the settings of the Wazuh indexer, in
+  `kubernetes/apps/security/wazuh-settings/app/alerts.yaml`
+  (`WazuhActiveResponseChannel`, `WazuhActiveResponseChannelCountStale`,
+  `WazuhIndicesOffPolicy`, `WazuhIndicesCountStale`);
+- `WazuhFinding`, which the two findings monitors of the Wazuh indexer send
+  to the Alertmanager of site 2
+  (`kubernetes/apps/security/wazuh-settings/app/scripts/monitors.py`).
 
 The generated rule tests (`promtool test rules`, the `rule-tests` job) are
-the proof of each expression of the first 18. The text of an alert names no
+the proof of each expression of the first 18. The cases of
+`observability/rule-tests/wazuh-settings.yaml` are the proof of the 4 rules
+of the settings, and `security/tests/test_wazuh_findings_monitors.py` checks
+the text that the monitors send. The text of an alert names no
 check, finding or value ([`security/README.md`](../../security/README.md#the-text-of-an-alert)).
 
 ### SecurityResultLate
@@ -600,6 +613,187 @@ fails too, `SecurityWazuhReadFailing` fires, and this alert stays quiet.
 **When it ends.** In the cycle after a read of the index stats passes.
 
 **Who decides.** The owner, for a change of the rights of the user.
+
+### WazuhFinding
+
+**What it means.** The Wazuh indexer on homelab-wsl-02 has a new finding of
+level `high` or `critical` in its findings streams
+(`wazuh-findings-v5-*`) in the last 5 minutes. Two monitors of the indexer,
+one for each level, search each minute and group the findings by the ID of
+the Wazuh rule. Each one sends one alert to the Alertmanager of site 2 for
+a rule that is new in its search, and not again while the rule stays in
+it. The level gives the severity: `high` is `warning`, and `critical` is
+`critical`. The label `rule_id` has the IDs of the new rules, and the label
+`cluster` the site. The alert carries no field of the finding.
+
+The monitor sends no end time, so Alertmanager resolves the alert after its
+resolve timeout (5 minutes, the default). Step 2 of the settings of the
+indexer writes the monitors from git when `notifications-enabled` is `true`
+([`kubernetes/apps/security/wazuh/README.md`](../../kubernetes/apps/security/wazuh/README.md),
+"Findings notifications").
+
+**First reads.**
+
+1. In the Wazuh dashboard of site 2 (`wazuh.<internal domain>`, the Wazuh
+   reader group), the findings of the time of the alert, with
+   `wazuh.rule.id` of the label `rule_id`: the agent, the host and the text
+   of the finding.
+2. The rule of that ID in the ruleset of the pinned release: what it
+   detects.
+3. For an agent of a Windows host or a distro, the state of that host in
+   git (`infrastructure/ansible`) and on the board.
+
+**The fix.** Fix the cause through git, in the role or the setting that
+the finding names. A step on a host waits for the owner (see "Rules for
+every step"). A change of a rule of Wazuh is a change of the manager in
+git. The finding stays out of the text of the pull request.
+
+**When it ends.** 5 minutes after Alertmanager gets it. A rule that is new
+in a later search sends a new alert.
+
+**Who decides.** The owner: whether a finding is fixed, and each step on a
+host.
+
+### WazuhActiveResponseChannel
+
+**What it means.** The Wazuh indexer on homelab-wsl-02 has an
+active-response notification channel
+(`homelab_security_wazuh_active_response_channels` above 0). The design runs
+no active response: the indexer allows webhook channels only and sets the
+cap of active-response channels to zero
+([`kubernetes/apps/security/wazuh/README.md`](../../kubernetes/apps/security/wazuh/README.md),
+"Findings notifications"). So the indexer runs a setting that is not the
+one of git, or someone made the channel. The severity is `critical`. Step 2
+counts the channels before and after it writes the findings monitors, and
+stops with no write when the count is above 0, so the Job fails too
+(`KubeJobFailed`). That run writes no count of the indices, so
+`WazuhIndicesCountStale` follows after about a day.
+
+**First reads.**
+
+1. The log of step 2 in the Loki of site 2,
+   `{namespace="security", app="wazuh-settings"}`: the line with the count.
+2. In git, the settings of the indexer: the patch of the StatefulSet
+   `wazuh-indexer` in `kubernetes/apps/security/wazuh/ks.yaml`
+   (`plugins.notifications.max_active_responses`,
+   `opensearch.notifications.core.allowed_config_types`), and the startup
+   hook `kubernetes/apps/security/wazuh/app/config/indexer-notifications.sh`.
+3. `flux get kustomizations -A | grep wazuh` and
+   `kubectl -n security get statefulset wazuh-indexer -o yaml`: whether the
+   indexer runs the settings of git.
+4. The list of channels of the indexer, in the Wazuh dashboard, by the
+   owner as the Wazuh administrator: the channel, and who made it.
+
+**The fix.** Owner approval: the owner deletes the channel, and reads how
+it came. When the indexer does not run the settings of git, fix that
+through git. Treat a channel that nobody made as a security event.
+
+**When it ends.** At the next count of 0: the daily run of step 2 (08:22
+UTC), or a new Job after a merge. To count again at once, the owner
+deletes the failed Job, and Flux makes it again.
+
+**Who decides.** The owner: the delete of the channel, and each restart.
+
+### WazuhActiveResponseChannelCountStale
+
+**What it means.** For 15 minutes, the converter serves no count of the
+active-response channels, or the count is more than 26 hours old
+(`homelab_security_wazuh_active_response_channels_timestamp_seconds`). Step
+2 writes `wazuh-settings/channels.json` at each run, daily and after a
+merge ([`security/converter/README.md`](../../security/converter/README.md),
+"The count file of the Wazuh settings"). So the runs of the last day did
+not count, or the converter does not read the file. While it fires,
+`WazuhActiveResponseChannel` can not fire.
+
+**First reads.**
+
+1. The Jobs of step 2:
+   `kubectl -n security get jobs -l app.kubernetes.io/name=wazuh-settings`,
+   and `kubectl -n security get cronjob wazuh-settings`.
+2. The log of step 2, `{namespace="security", app="wazuh-settings"}`: a run
+   that stopped before the count. Step 2 counts the channels after the
+   policies and the moves, so a stop at the login, a policy write, a move
+   or the wait for the channel leaves no count.
+3. The log of the converter,
+   `{namespace="security", app="security-converter"}`, for the count file.
+4. `flux get kustomizations -A | grep wazuh-settings`.
+
+**The fix.** Through git, for the cause that the log names. To run step 2
+again after a failure, the owner deletes the failed Job, and Flux makes it
+again.
+
+**When it ends.** In the cycle of the converter after a run of step 2
+writes the count.
+
+**Who decides.** The owner: each delete of a Job, and each fix.
+
+### WazuhIndicesOffPolicy
+
+**What it means.** An index of a Wazuh stream on homelab-wsl-02 is not on
+the policy of tnwks of its stream, or has no policy
+(`homelab_security_wazuh_indices_off_policy` above 0, from
+`wazuh-settings/indices.json`). The age of the data of that index is not
+the age of git
+([`kubernetes/apps/security/wazuh/README.md`](../../kubernetes/apps/security/wazuh/README.md),
+"Retention"). Step 2 moves each index to its policy at each run. A move
+can miss: a kill or a crash during a move, a move that did not apply in
+time, or a run that moved nothing in the hour before a certificate
+renews. An index at a failed step of ISM also counts.
+
+**First reads.**
+
+1. In the Prometheus of site 2, the stream:
+   `homelab_security_wazuh_indices_off_policy > 0`, with
+   `homelab_security_wazuh_indices_no_policy` and
+   `homelab_security_wazuh_indices_failed`.
+2. The log of the last run of step 2,
+   `{namespace="security", app="wazuh-settings"}`: the moves (`applied`,
+   `pending` or `skipped`) and a failed step.
+3. "What step 2 does" in the Wazuh README.
+
+**The fix.** A missed move needs no fix: the next daily run (08:22 UTC)
+moves the index again. For an index at a failed step, fix the cause
+through git, then the owner, as `admin`, retries each failed index (the
+Wazuh README, "What step 2 does"). Step 2 does not retry.
+
+**When it ends.** At the next count of 0, in the cycle of the converter
+after the run.
+
+**Who decides.** The owner: each retry, and each age.
+
+### WazuhIndicesCountStale
+
+**What it means.** For 15 minutes, the converter serves no count of the
+indices off their policy, or the count is more than 26 hours old
+(`homelab_security_wazuh_indices_timestamp_seconds`). Step 2 writes
+`wazuh-settings/indices.json` at each run, daily and after a merge
+([`security/converter/README.md`](../../security/converter/README.md),
+"The count file of the Wazuh settings"). So the runs of the last day did
+not count, or the converter does not read the file. While it fires,
+`WazuhIndicesOffPolicy` can not fire.
+
+**First reads.**
+
+1. The Jobs of step 2:
+   `kubectl -n security get jobs -l app.kubernetes.io/name=wazuh-settings`,
+   and `kubectl -n security get cronjob wazuh-settings`.
+2. The log of step 2, `{namespace="security", app="wazuh-settings"}`: a run
+   that stopped before the count. Step 2 counts the indices last, so a stop
+   at the login, a policy write or the findings monitors leaves no count.
+   An active-response channel stops the run there
+   (`WazuhActiveResponseChannel`).
+3. The log of the converter,
+   `{namespace="security", app="security-converter"}`, for the count file.
+4. `flux get kustomizations -A | grep wazuh-settings`.
+
+**The fix.** Through git, for the cause that the log names. To run step 2
+again after a failure, the owner deletes the failed Job, and Flux makes it
+again.
+
+**When it ends.** In the cycle of the converter after a run of step 2
+writes the count.
+
+**Who decides.** The owner: each delete of a Job, and each fix.
 
 ### PeerSiteUnreachable
 

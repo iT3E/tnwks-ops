@@ -64,7 +64,10 @@ def test_monitor_sends_one_static_notification_per_new_rule(monitors, level):
     (payload,) = json.loads(action["message_template"]["source"])
     assert set(payload["labels"]) == {"alertname", "cluster", "severity", "rule_id"}
     assert payload["labels"]["rule_id"] == "{{#ctx.newAlerts}}{{bucket_keys}}{{/ctx.newAlerts}}"
-    assert set(payload["annotations"]) == {"summary"}
+    assert set(payload["annotations"]) == {"summary", "runbook_url"}
+    # The section of the alert in the runbook, as the other security alerts link theirs.
+    assert payload["annotations"]["runbook_url"] == (
+        "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/security-platform-runbook.md#wazuhfinding")
 
 
 def test_indexer_webhook_exception_is_only_for_its_alertmanager_service():
