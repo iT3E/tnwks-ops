@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.361.0 - 2026-11-29
+
+### Added
+
+* Security platform: the canary of the host check, one test finding of high severity for the alert path on each Windows host, on for one test.
+
 ## v2.360.0 - 2026-11-29
 
 ### Added
