@@ -1,0 +1,14 @@
+---
+# The results of the standby restore drill, one row per PVC (key
+# <namespace>.<pvc>: the Restore, its creation time, its phase and its Ready
+# time), written by scripts/restore_drill.py and read by the observability
+# collector. Flux only creates it (IfNotPresent) and never overwrites it, so
+# the drill owns the data.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: standby-restore-results
+  namespace: kopiur-system
+  annotations:
+    kustomize.toolkit.fluxcd.io/ssa: IfNotPresent
+data: {}

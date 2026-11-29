@@ -3,7 +3,8 @@
 # restored into this site's copy wherever the app is off here (the script
 # says what it skips). Keeps the standby's PVCs current and is the standing
 # restore drill. A failed run raises KubeJobFailed; no success for 8 days
-# raises StandbyRestoreDrillStale.
+# raises StandbyRestoreDrillStale. Each ended Restore leaves its row in the
+# ConfigMap standby-restore-results (results.yaml), and then goes.
 apiVersion: batch/v1
 kind: CronJob
 metadata:

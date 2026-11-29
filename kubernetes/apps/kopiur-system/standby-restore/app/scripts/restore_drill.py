@@ -11,6 +11,14 @@ replicas) or that has site-overrides here (a switchover is under way). A
 StatefulSet's PVC doesn't exist on the standby until its pod has run; an entry
 with `create` has the restore create it (as bin/site-failover does), and the
 StatefulSet adopts it when it scales up.
+
+When a Restore of a drill ends, the drill logs its phase, progress and log
+tail, writes its row into the ConfigMap kopiur-system/standby-restore-results
+(the key <namespace>.<pvc>: the Restore, its creation time, its phase and the
+time it became Ready), and then deletes each drill Restore of that PVC that has
+ended. The observability collector reads those rows as the drill's evidence.
+A Restore that is still running at the deadline stays, with the ones before
+it, and the next run that records a row removes it.
 """
 import datetime
 import json
@@ -24,14 +32,15 @@ import urllib.request
 SA = "/var/run/secrets/kubernetes.io/serviceaccount"
 RESTORE_API = "/apis/kopiur.home-operations.com/v1alpha1"
 LABEL = "app.kubernetes.io/name=standby-restore"
-KEEP = 2
+RESULTS = "/api/v1/namespaces/kopiur-system/configmaps/standby-restore-results"
+ENDED = ("Completed", "Succeeded", "Failed")
 
 
 def log(msg):
     print(f"{datetime.datetime.now(datetime.timezone.utc):%H:%M:%S} {msg}", flush=True)
 
 
-def api(method, path, body=None):
+def api(method, path, body=None, content_type="application/json"):
     with open(f"{SA}/token") as f:
         token = f.read()
     url = f"https://{os.environ['KUBERNETES_SERVICE_HOST']}:{os.environ['KUBERNETES_SERVICE_PORT']}{path}"
@@ -39,7 +48,7 @@ def api(method, path, body=None):
         url,
         method=method,
         data=json.dumps(body).encode() if body is not None else None,
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "Accept": "application/json"},
+        headers={"Authorization": f"Bearer {token}", "Content-Type": content_type, "Accept": "application/json"},
     )
     ctx = ssl.create_default_context(cafile=f"{SA}/ca.crt")
     try:
@@ -49,6 +58,39 @@ def api(method, path, body=None):
         if e.code == 404:
             return None
         raise RuntimeError(f"{method} {path}: {e.code} {e.read().decode()[:300]}") from e
+
+
+def result_row(restore):
+    """The evidence of a drill Restore: its name, its creation time, its phase,
+    and the time its Ready condition became True (empty if it did not)."""
+    st = restore.get("status") or {}
+    ready = next((c for c in st.get("conditions") or []
+                  if c.get("type") == "Ready" and c.get("status") == "True"), {})
+    return {"restore": restore["metadata"]["name"], "created": restore["metadata"].get("creationTimestamp", ""),
+            "phase": st.get("phase") or "", "ready": ready.get("lastTransitionTime", "")}
+
+
+def record(ns, pvc, restore):
+    """Write the row of a Restore into the results ConfigMap (a merge patch of
+    one key). An error stops the drill before any delete, so the Restore stays
+    as the evidence."""
+    st = restore.get("status") or {}
+    log(f"{ns}/{pvc}: {restore['metadata']['name']} phase {st.get('phase')} progress "
+        f"{json.dumps(st.get('progress') or {})} log {(st.get('logTail') or '')[-300:]!r}")
+    if api("PATCH", RESULTS, {"data": {f"{ns}.{pvc}": json.dumps(result_row(restore), sort_keys=True)}},
+           content_type="application/merge-patch+json") is None:
+        raise RuntimeError(f"{RESULTS}: not found")
+
+
+def remove_ended(ns, pvc):
+    """Delete each drill Restore of a PVC that has ended. Its row is in the
+    results ConfigMap, and kopiur gives a restore target no owner reference,
+    so the PVC stays."""
+    found = api("GET", f"{RESTORE_API}/namespaces/{ns}/restores?labelSelector={LABEL},tnwks.us/pvc={pvc}") or {}
+    for i in found.get("items", []):
+        if (i.get("status") or {}).get("phase") in ENDED:
+            log(f"{ns}/{pvc}: deleting the drill Restore {i['metadata']['name']}")
+            api("DELETE", f"{RESTORE_API}/namespaces/{ns}/restores/{i['metadata']['name']}")
 
 
 def drill(entry, repository):
@@ -109,11 +151,11 @@ def drill(entry, repository):
         log(f"{ns}/{pvc}: timed out (phase {phase})")
         ok = False
 
-    olds = api("GET", f"{RESTORE_API}/namespaces/{ns}/restores?labelSelector={LABEL},tnwks.us/pvc={pvc}") or {}
-    items = sorted(olds.get("items", []), key=lambda i: i["metadata"]["creationTimestamp"])
-    for i in items[:-KEEP]:
-        log(f"{ns}/{pvc}: deleting old drill {i['metadata']['name']}")
-        api("DELETE", f"{RESTORE_API}/namespaces/{ns}/restores/{i['metadata']['name']}")
+    # Only once this run's row is written: until then, the Restores of the
+    # drills before are the evidence.
+    if o.get("status", {}).get("phase") in ENDED:
+        record(ns, pvc, o)
+        remove_ended(ns, pvc)
     return ok
 
 

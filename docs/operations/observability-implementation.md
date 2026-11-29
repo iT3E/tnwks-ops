@@ -484,7 +484,12 @@ take it over, and the restore drill only runs where the app is off.
 
 `homelab_restore_last_success_timestamp_seconds` feeds the Sites & Failover board.
 Restore remains Unknown until a completed drill covers every required PVC. Its
-age is conservatively measured from the restore object's creation. The absence of
+age is conservatively measured from the restore object's creation. When a drill
+Restore ends, the drill writes its row (creation time, phase, Ready time) into
+`kopiur-system/standby-restore-results` and then removes it. The collector reads
+those rows and the drill Restores that are still there, and takes the newest
+one that has ended for each PVC: a restore still in work is no evidence, so
+the last result stays while a drill runs. The absence of
 copied PVCs does not prove a PostgreSQL database restore or an application RTO.
 
 Fence attestations: each minute the fence Job on each site records, per app whose
@@ -678,7 +683,8 @@ app shares the daily schedule and the weekly drill, so no app overrides them yet
   evidence, because a fresh backup of one piece can't stand in for another. A
   site with nothing scheduled, like a standby, has no row.
 - **Restore time.** The collector times each app's last successful standby
-  restore drill, from each Restore's creation to its Ready condition, taking
+  restore drill, from each Restore's creation to its Ready condition (from
+  its row in `standby-restore-results` once the Restore is removed), taking
   the slowest PVC (`homelab_restore_last_duration_seconds`).
   `homelab:app_rto_state` compares that with the objective and stays Unknown
   until a drill reports. The site that runs the app shows Not applicable (5),

@@ -688,6 +688,8 @@ task failover:clear APP=mealie                      # only once git matches
   It skips an app with `site-overrides` here (a switchover under way). It
   keeps the standby current and is the standing restore drill: a failure is
   `KubeJobFailed`, and no success for 8 days is `StandbyRestoreDrillStale`.
+  A restore drill removes its Restore when it ends, after it writes the
+  result of the PVC into the ConfigMap `kopiur-system/standby-restore-results`.
 - **Fix forward: `--no-rollback`.** By default a failed PVC copy starts the
   app again on the old site. With `--no-rollback` it stays stopped there; fix
   the cause and run the same switchover again (it stops, copies and starts as

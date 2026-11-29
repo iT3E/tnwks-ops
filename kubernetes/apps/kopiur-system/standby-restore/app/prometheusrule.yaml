@@ -27,4 +27,5 @@ spec:
             description: >-
               CronJob kopiur-system/standby-restore restores the other site's
               newest snapshot of each warm app's PVC here. Check its last Job's
-              log and the Restores it left (label app.kubernetes.io/name=standby-restore).
+              log and its results ConfigMap kopiur-system/standby-restore-results
+              (a row per PVC).
