@@ -378,7 +378,9 @@
       "type": "cloudflare-account",
       "site": "none",
       "domain": "infrastructure",
-      "sources": []
+      "sources": [
+        "prowler"
+      ]
     },
     {
       "name": "iT3E",
@@ -588,6 +590,11 @@
     {
       "source": "prowler",
       "system": "aws-prod",
+      "late_after_seconds": 129600
+    },
+    {
+      "source": "prowler",
+      "system": "cloudflare",
       "late_after_seconds": 129600
     },
     {
