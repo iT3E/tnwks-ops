@@ -53,7 +53,7 @@ spec:
     kind: GitRepository
     name: flux-system
   wait: false # no flux ks dependents
-  # Gate on the postgres cluster so the raines database and the
+  # Gate on the postgres cluster so the things_api database and the
   # `things_api` role exist before the pod starts.
   dependsOn:
     - name: things-api-db
