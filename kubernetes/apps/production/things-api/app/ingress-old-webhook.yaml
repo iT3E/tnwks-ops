@@ -1,0 +1,40 @@
+---
+# The Stripe webhook on the old path, sent to things-api directly, with no
+# redirect. Stripe counts a 3xx as a failed delivery and does not follow it,
+# so this path must keep its answer until the webhook URL in the Stripe
+# dashboard names /things/api/webhooks/stripe. The Stripe signature check in
+# the app secures it, as on the new path.
+#
+# Every other request under the old path reaches the sites nginx through the
+# catch-all of the sites Ingress, and gets a 308 there
+# (../sites-redirect/old-path.conf). This regex is longer than the catch-all,
+# so ingress-nginx tries it first (it sorts the locations of a host by path
+# length, longest first).
+#
+# Remove this Ingress after the Stripe webhook URL names the new path.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: things-api-old-webhook
+  namespace: production
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /webhooks/stripe
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    # The same limit as the open API path: Stripe posts small JSON events.
+    nginx.ingress.kubernetes.io/proxy-body-size: "1m"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - "sites.${SECRET_DOMAIN}"
+  rules:
+    - host: "sites.${SECRET_DOMAIN}"
+      http:
+        paths:
+          - path: /raines-things/api/webhooks/stripe$
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: things-api
+                port:
+                  name: http
