@@ -25,8 +25,13 @@ spec:
       retries: 3
   upgrade:
     cleanupOnFail: true
+    # A failed upgrade rolls back to the last good release once, and then the
+    # HelmRelease stays failed until a person resets it: no second try, and no
+    # loop of upgrades and rollbacks that restarts every agent each time.
+    # (retries 0 with remediateLastFailure: Flux docs, "Upgrade remediation".)
     remediation:
-      retries: 3
+      retries: 0
+      remediateLastFailure: true
   uninstall:
     keepHistory: false
   values:
