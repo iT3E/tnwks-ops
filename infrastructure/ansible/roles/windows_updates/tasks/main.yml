@@ -2,15 +2,16 @@
 # The brake (defaults/main.yml). Every value through win_regedit, which shows
 # the change in check mode, so the nightly drift check fails on drift here
 # like on any managed setting. No service start type changes: the Windows
-# Update Medic service sets them back.
+# Update Medic service sets them back. With the switch off, only the first
+# task runs: it removes each value of the brake by name.
 
 - name: Windows Update policy values of the brake
   ansible.windows.win_regedit:
     path: "{{ item.path }}"
     name: "{{ item.name }}"
-    type: "{{ item.type }}"
-    data: "{{ item.data }}"
-    state: present
+    type: "{{ item.type if windows_updates_brake | bool else omit }}"
+    data: "{{ item.data if windows_updates_brake | bool else omit }}"
+    state: "{{ 'present' if windows_updates_brake | bool else 'absent' }}"
   loop: "{{ windows_updates_policy }}"
   loop_control:
     label: "{{ item.name }}"
@@ -48,6 +49,7 @@
       $Ansible.Changed = [bool]$found
       @($found | ForEach-Object { "$($_.Key)\$($_.Name) -> absent" })
   register: windows_updates_overrides
+  when: windows_updates_brake | bool
 
 # Read only, in check mode too. The update agent's own setting is read as
 # SYSTEM: its COM object answers no setting to the SSH session. Notification
@@ -89,6 +91,7 @@
   check_mode: false
   changed_when: false
   register: windows_updates_read
+  when: windows_updates_brake | bool
   until: >-
     ansible_check_mode
     or (windows_updates_read.output | default([{}]) | first).notification_level | default(-1) == 1
@@ -109,4 +112,6 @@
     quiet: true
   vars:
     windows_updates_found: "{{ windows_updates_read.output | first }}"
-  when: not (ansible_check_mode and (windows_updates_values is changed or windows_updates_overrides is changed))
+  when:
+    - windows_updates_brake | bool
+    - not (ansible_check_mode and (windows_updates_values is changed or windows_updates_overrides is changed))

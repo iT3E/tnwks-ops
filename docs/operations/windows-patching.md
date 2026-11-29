@@ -84,8 +84,10 @@ from [ansible.md](ansible.md): the site that patches `DESKTOP-HKE05KI` is
 `windows_updates` (tag `updates`) writes these keys on each host with
 `windows_updates_brake: true` in its host_vars. They are the only thing that
 stops Windows from patching itself, so drift on them fails the nightly check
-like any other managed setting. The switch off skips the role and leaves the
-keys as they are (the role's defaults say how to undo it).
+like any other managed setting. The way back is the switch off and an
+apply: the role then removes each of these values by name (never a whole
+key) and skips the guard and the check below. A host that never had the
+brake has none of them, so the role changes nothing there.
 
 | Key (under `HKLM\SOFTWARE\Policies\Microsoft\...`) | Value | Why |
 | --- | --- | --- |

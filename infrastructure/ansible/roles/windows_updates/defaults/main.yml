@@ -8,9 +8,11 @@
 # pull request of its own. Merging the switch applies the policy on that
 # host's next apply.
 #
-# Not a toggle back: with the switch off the role is skipped and leaves the
-# policy values as they are. To let Windows Update run on its own again,
-# remove the values in windows_updates_policy from the host (and the switch).
+# The way back: turn the switch off and apply. Off, the role removes each
+# value in windows_updates_policy by name (never a whole key), so Windows
+# Update runs on its own again, and it skips the guard and the check. A host
+# that never had the brake has none of the values, and the role changes
+# nothing there.
 windows_updates_brake: false
 
 # The feature release the host stays on. Windows offers no other feature

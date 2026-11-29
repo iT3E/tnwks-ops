@@ -168,12 +168,12 @@
       when: windows_wazuh_rollout_name is defined
       tags: [wazuh-agent]
     # The brake on Windows Update (docs/operations/windows-patching.md), per
-    # host with windows_updates_brake: site 2 first. After the other roles
+    # host with windows_updates_brake: site 2 first. On each host: with the
+    # switch off it removes the values of the brake. After the other roles
     # that apply: its check fails the host when the brake does not hold, and
     # that stops only the roles below, which check only by default, for that
     # run.
     - role: windows_updates
-      when: windows_updates_brake | default(false) | bool
       tags: [updates]
     # Check-only by default (an sshd_config rewrite restarts sshd under the
     # session). Like host-settings, near the end: a failed assertion stops
