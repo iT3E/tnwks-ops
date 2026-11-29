@@ -361,7 +361,9 @@ key still opens each value through the history of git until the value
 itself changes: `sops updatekeys` keeps the data key of each file, and a
 new data key (`sops --rotate`) does not change the values either. So the
 offline copy of the old key files stays as sensitive as before. Step 3
-does not change the values.
+does not change the values. A value written later opens with the old key
+too, unless its file gets a new data key first ([sops.md](sops.md), "A new
+value").
 
 The Secret `sops-age` stays on each site for 7 days after the second pull
 request, as the way back of the sites. Then the owner deletes it, with the
