@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.383.1 - 2026-11-29
+
+### Fixed
+
+* 03-sops-keys.yml creates the decryption Secrets of Flux that each WSL site names (sops-age-class and sops-age-apps) from the key files of the site, checked against the public keys of git, and makes no key; the bootstrap and recovery docs name those key files
+
 ## v2.383.0 - 2026-11-29
 
 ### Removed

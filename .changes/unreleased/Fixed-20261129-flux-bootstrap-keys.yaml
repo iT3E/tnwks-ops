@@ -1,3 +1,0 @@
-kind: Fixed
-body: '03-sops-keys.yml creates the decryption Secrets of Flux that each WSL site names (sops-age-class and sops-age-apps) from the key files of the site, checked against the public keys of git, and makes no key; the bootstrap and recovery docs name those key files'
-time: 2026-11-29T08:00:00.000000000+00:00
