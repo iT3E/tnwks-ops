@@ -237,7 +237,10 @@ def test_a_helmrelease_of_a_child_with_its_own_account_names_its_own(site):
                 if account(lockdown.patched(d, spec.get("patches"))["spec"]) != own:
                     wrong.append(f"HelmRelease {d['metadata']['name']} of {child.key} names no {own}: the policy refuses it")
     assert not wrong, "\n".join(wrong)
-    assert held > 0 if site in accounts.NAMED else held == 0, (site, held)
+    # On a site of NAMED the rule holds each HelmRelease outside the class
+    # (20 on site 2, 25 on site 1); before its 2c, none.
+    outside = sum(1 for _, _, in_class in lockdown.helmreleases(site) if not in_class)
+    assert held == (outside if site in accounts.NAMED else 0), (site, held, outside)
 
 
 @pytest.mark.parametrize("site", SITES)
