@@ -42,12 +42,12 @@ while IFS= read -r -d '' f; do
   mv "$D/drive/$rel.part" "$D/drive/$rel"
   echo "copied $rel"
   copied=$((copied + 1))
-done < <(find "$D/nfs" -type f ! -name '*.part' -print0)
+done < <(find "$D/nfs" -type f ! -name '*.part' ! -name .last-success -print0)
 echo "$copied new file(s)"
 
 # Rotation per subfolder (unifi/, ...): keep the newest $KEEP.
 find "$D/drive" -mindepth 1 -maxdepth 1 -type d -print0 | while IFS= read -r -d '' dir; do
-  find "$dir" -maxdepth 1 -type f -printf '%T@ %p\n' | sort -rn | tail -n +"$((KEEP + 1))" | cut -d' ' -f2- |
+  find "$dir" -maxdepth 1 -type f ! -name .last-success -printf '%T@ %p\n' | sort -rn | tail -n +"$((KEEP + 1))" | cut -d' ' -f2- |
     while IFS= read -r old; do rm -- "$old"; echo "pruned ${old#"$D/drive/"}"; done
 done
 
@@ -55,3 +55,10 @@ if ((skipped > 0)); then
   echo "$skipped file(s) not copied" >&2
   exit 1
 fi
+
+# The time of this run, the last one that succeeded, in each subfolder: the
+# status task of the host (role windows_backups) reads when each file was
+# written, and an alert fires when that is over 36 hours ago.
+find "$D/drive" -mindepth 1 -maxdepth 1 -type d -print0 | while IFS= read -r -d '' dir; do
+  date +%s >"$dir/.last-success"
+done

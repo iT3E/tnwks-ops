@@ -27,6 +27,23 @@ backups_path_separator: '\'
 # The folders that the distro writes to.
 backups_writer_dirs: "{{ [backups_aruba_dir] + backups_gdrive_subdir_paths }}"
 
+# The status of the backups (docs/operations/backups.md): after each run that
+# succeeds, each backup writes .last-success in each folder it wrote. The
+# SYSTEM task tnwks-backup-status reads, each hour and at boot, when each of
+# those files was written, and writes it to the textfile collector of
+# windows_exporter (role windows_monitoring), 0 for a folder with none. The
+# alert DesktopBackupStale fires when that is over 36 hours ago. The script
+# is in a folder of its own, which only SYSTEM and the Administrators may
+# change, and which Google Drive for desktop does not back up.
+backups_status_dir: 'C:\ProgramData\tnwks-backup-status'
+backups_status_script: Write-TnwksBackupStatus.ps1
+backups_status_task: tnwks-backup-status
+backups_textfile_dir: 'C:\Program Files\windows_exporter\textfile_inputs'
+backups_status_file: tnwks_backup_status.prom
+# The folders of the status, below backups_dir: one series each.
+backups_status_folders: >-
+  {{ ['aruba'] + (backups_gdrive_subdirs | map('regex_replace', '^', 'nfs-gdrive-sync/') | list) }}
+
 # The account that owns the distro, and while its move runs (wsl_move_phase
 # move) the account that the move made too, as for the inbox of the host check.
 backups_writers: >-

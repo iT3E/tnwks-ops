@@ -1,0 +1,55 @@
+# Cases for the alert on the backups of the WSL distro
+# (kubernetes/apps/monitoring/kube-prometheus-stack/addons/alerts/desktop-backups.yaml).
+# The test clock starts at 0, so a value of 0 is a success at the start of the
+# test. Samples are 1 minute apart: "0x2500" is 2501 samples, minutes 0 to 2500.
+rule_files:
+  - kubernetes/apps/monitoring/kube-prometheus-stack/addons/alerts/desktop-backups.yaml
+evaluation_interval: 1m
+tests:
+  - name: a backup that stops succeeding fires 36 hours after its last success
+    interval: 1m
+    input_series:
+      # Succeeded at minute 0 and never again.
+      - series: 'tnwks_backup_last_success_timestamp_seconds{job="windows-exporter",instance="host1",backup="aruba"}'
+        values: "0x2500"
+      # Succeeds each day: the value moves to the time of each new run.
+      - series: 'tnwks_backup_last_success_timestamp_seconds{job="windows-exporter",instance="host1",backup="nfs-gdrive-sync/unifi"}'
+        values: "0x1439 86400x1439"
+    alert_rule_test:
+      - alertname: DesktopBackupStale
+        eval_time: 36h
+        exp_alerts: []
+      # Over 36 hours from 36h1m, and the rule waits 15 minutes.
+      - alertname: DesktopBackupStale
+        eval_time: 36h15m
+        exp_alerts: []
+      - alertname: DesktopBackupStale
+        eval_time: 36h17m
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: host1
+              backup: aruba
+      - alertname: DesktopBackupStale
+        eval_time: 40h
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: host1
+              backup: aruba
+  - name: a backup with no success for long (0, never, on the real clock) fires after the wait of the rule
+    interval: 1m
+    input_series:
+      - series: 'tnwks_backup_last_success_timestamp_seconds{job="windows-exporter",instance="host1",backup="aruba"}'
+        values: "-200000x60"
+    alert_rule_test:
+      - alertname: DesktopBackupStale
+        eval_time: 10m
+        exp_alerts: []
+      - alertname: DesktopBackupStale
+        eval_time: 20m
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: host1
+              backup: aruba

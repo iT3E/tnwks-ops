@@ -138,12 +138,14 @@ def test_the_values_as_ansible_renders_them_on_each_site_and_phase(tmp_path):
                                                 "else wsl_move_present_account }}" if move else "adult1")}
     out = ansible_render.render(tmp_path, hosts, list(phases), {
         "enabled": "backups_enabled | bool", "reader": "backups_reader", "writers": "backups_writers",
-        "dirs": "backups_writer_dirs", "keep": "backups_gdrive_subdir_paths"},
+        "dirs": "backups_writer_dirs", "keep": "backups_gdrive_subdir_paths", "status": "backups_status_folders"},
         groups={"wsl_distros": ["site1-ubuntu", "site1-move-ubuntu", "site2-ubuntu"]})
     dirs = ["C:\\ProgramData\\tnwks-backups\\aruba", "C:\\ProgramData\\tnwks-backups\\nfs-gdrive-sync\\unifi"]
-    assert out["site1"] == {"enabled": True, "reader": "owner1", "writers": ["distro1"], "dirs": dirs, "keep": dirs[1:]}
+    status = ["aruba", "nfs-gdrive-sync/unifi"]
+    assert out["site1"] == {"enabled": True, "reader": "owner1", "writers": ["distro1"], "dirs": dirs, "keep": dirs[1:],
+                            "status": status}
     assert out["site1-move"] == {"enabled": True, "reader": "owner1", "writers": ["adult1", "distro1"],
-                                 "dirs": dirs, "keep": dirs[1:]}
+                                 "dirs": dirs, "keep": dirs[1:], "status": status}
     assert out["site2"]["enabled"] is False
 
 
@@ -197,3 +199,83 @@ def test_a_reader_that_does_not_exist_yet_is_a_change_in_a_check_run_and_fails_a
     assert checked["changed"] is True and checked["thrown"] is None and checked["sets"] == []
     applied = run_reader([], ["missing-reader"])
     assert applied["thrown"] and "could not be translated" in applied["thrown"] and applied["sets"] == []
+
+
+# --- The status of the backups ------------------------------------------------
+
+STATUS_SCRIPT = ROLE / "files/Write-TnwksBackupStatus.ps1"
+METRIC = "tnwks_backup_last_success_timestamp_seconds"
+
+
+def test_each_backup_writes_its_last_success_after_a_good_run_only():
+    aruba = (DISTRO / "files/tnwks-aruba-backup.sh").read_text()
+    sync = (DISTRO / "files/tnwks-gdrive-sync.sh").read_text()
+    # The last line of each script, after each step that can fail.
+    assert aruba.rstrip().splitlines()[-1] == 'date +%s >"$DEST/.last-success"'
+    assert sync.rstrip().splitlines()[-2:] == ['  date +%s >"$dir/.last-success"', "done"]
+    assert sync.index("exit 1\nfi") < sync.index('date +%s >"$dir/.last-success"')
+    # The marker is never copied from the export, nor counted by the rotation.
+    assert sync.count("! -name .last-success") == 2
+
+
+def test_the_status_task_runs_the_script_as_system_with_the_folders_of_the_role():
+    text = (ROLE / "templates/backup-status.xml.j2").read_text()
+    assert "<UserId>S-1-5-18</UserId>" in text and "wsl.exe" not in text
+    arguments = re.search(r"<Arguments>(.*)</Arguments>", text)[1]
+    assert '-File "{{ backups_status_dir | e }}\\{{ backups_status_script | e }}"' in arguments
+    assert "-Folders \"{{ backups_status_folders | join(';') | e }}\"" in arguments
+    assert DEFAULTS["backups_textfile_dir"] == "C:\\Program Files\\windows_exporter\\textfile_inputs"
+    task = next(t for t in TASKS if t["name"] == "Status task (SYSTEM, each hour and at boot)")
+    assert task["tnwks_win_scheduled_task"]["name"] == "{{ backups_status_task }}"
+
+
+def run_status(tmp_path: Path, setup: str, folders: str = "aruba;nfs-gdrive-sync/unifi", now: int = 2_000_000_000):
+    root = tmp_path / "tnwks-backups"
+    textfile = tmp_path / "textfile"
+    for folder in ("aruba", "nfs-gdrive-sync/unifi"):
+        (root / folder).mkdir(parents=True)
+    textfile.mkdir()
+    body = setup.replace("ROOT", str(root)) + f"""
+$thrown = $null
+try {{ & '{STATUS_SCRIPT}' -Root '{root}' -Folders '{folders}' -TextfileDir '{textfile}' -FileName 'status.prom' -Now {now} }}
+catch {{ $thrown = $_.Exception.Message }}
+[Console]::Out.Write("thrown: $thrown")
+"""
+    run = pwsh(body)
+    assert run.returncode == 0, run.stderr
+    out = textfile / "status.prom"
+    return run.stdout.splitlines()[-1], (out.read_text() if out.exists() else None), list(textfile.iterdir())
+
+
+@needs_pwsh
+def test_the_status_gives_the_time_of_each_last_success_and_0_for_none(tmp_path):
+    from textfile import parse, value
+    thrown, text, files = run_status(tmp_path, """
+Set-Content -LiteralPath 'ROOT/aruba/.last-success' -Value '1'
+(Get-Item -LiteralPath 'ROOT/aruba/.last-success').LastWriteTimeUtc = [DateTimeOffset]::FromUnixTimeSeconds(1900000000).UtcDateTime
+""")
+    assert thrown == "thrown: " and [f.name for f in files] == ["status.prom"]
+    families = parse(text)
+    assert value(families, METRIC, backup="aruba") == 1900000000
+    assert value(families, METRIC, backup="nfs-gdrive-sync/unifi") == 0
+    assert len(families[METRIC]["samples"]) == 2
+
+
+@needs_pwsh
+def test_a_time_after_now_counts_as_now_and_a_link_as_none(tmp_path):
+    from textfile import parse, value
+    _, text, _ = run_status(tmp_path, """
+Set-Content -LiteralPath 'ROOT/aruba/.last-success' -Value '1'
+(Get-Item -LiteralPath 'ROOT/aruba/.last-success').LastWriteTimeUtc = [DateTimeOffset]::FromUnixTimeSeconds(2100000000).UtcDateTime
+Set-Content -LiteralPath 'ROOT/elsewhere' -Value '1'
+New-Item -ItemType SymbolicLink -Path 'ROOT/nfs-gdrive-sync/unifi/.last-success' -Target 'ROOT/elsewhere' | Out-Null
+""")
+    families = parse(text)
+    assert value(families, METRIC, backup="aruba") == 2_000_000_000
+    assert value(families, METRIC, backup="nfs-gdrive-sync/unifi") == 0
+
+
+@needs_pwsh
+def test_a_folder_name_that_is_not_plain_writes_no_file(tmp_path):
+    thrown, text, files = run_status(tmp_path, "", folders='aruba;x"} 1')
+    assert "Not a folder name" in thrown and text is None and files == []

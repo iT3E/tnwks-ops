@@ -1,0 +1,32 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: desktop-backup-alerts
+# The backups of the WSL distro into the host folder that Google Drive for
+# desktop backs up (roles wsl_backups and windows_backups,
+# docs/operations/backups.md). The SYSTEM task tnwks-backup-status writes,
+# each hour, when the backup of each folder last succeeded, 0 for never, to
+# the textfile collector of windows_exporter (job windows-exporter). Both
+# timers run daily (02:30, 02:45), so 36 hours is one missed run and half a
+# day more.
+spec:
+  groups:
+    - name: desktop-backups
+      rules:
+        - alert: DesktopBackupStale
+          expr: >-
+            time() - max by (instance, backup) (tnwks_backup_last_success_timestamp_seconds{job="windows-exporter"})
+            > 36 * 3600
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-hosts?var-cluster={{ $externalLabels.cluster }}"
+            summary: "The backup into {{ $labels.backup }} has not succeeded for over 36 hours"
+            description: >-
+              No run of the backup that writes {{ $labels.backup }} in the host folder of the
+              backups on {{ $labels.instance }} has succeeded for over 36 hours (or ever).
+              In the distro: `systemctl list-timers 'tnwks-*.timer'` and
+              `journalctl -u tnwks-gdrive-sync -u tnwks-aruba-backup -n 50`
+              (docs/operations/backups.md, "Checking backups").

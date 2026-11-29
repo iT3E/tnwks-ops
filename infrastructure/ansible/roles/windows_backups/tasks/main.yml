@@ -37,3 +37,20 @@
     writer: "{{ backups_writers }}"
     reader: ["{{ backups_reader }}"]
   loop: "{{ backups_writer_dirs }}"
+
+# The status of the backups: the script, in a folder that only SYSTEM and the
+# Administrators may change (Users read), and its SYSTEM task.
+- name: Folder of the status script
+  tnwks_win_dir_acl:
+    path: "{{ backups_status_dir }}"
+    items: reset
+
+- name: Status script
+  ansible.windows.win_copy:
+    src: "{{ backups_status_script }}"
+    dest: '{{ backups_status_dir }}\{{ backups_status_script }}'
+
+- name: Status task (SYSTEM, each hour and at boot)
+  tnwks_win_scheduled_task:
+    name: "{{ backups_status_task }}"
+    xml: "{{ lookup('ansible.builtin.template', 'backup-status.xml.j2') }}"

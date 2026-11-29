@@ -392,8 +392,9 @@ Alerts: `PostgresBackupStale` (no base backup in 30 h, per CNPG cluster), `Postg
 stale snapshots; `KopiurBackupStale` is patched in the HelmRelease to skip a
 policy whose schedule is suspended on a standby site, from the collector's
 `homelab_app_backup_scheduled`); `KubeJobFailed` for the credentials CronJobs
-(each refresher). The desktop
-timers have no alert yet: check the journal.
+(each refresher). `DesktopBackupStale` for the two desktop timers: no run
+that wrote a folder of the host folder of the backups succeeded for 36 h
+([below](#the-host-folder-of-the-backups)).
 
 ## Restoring
 
@@ -573,6 +574,29 @@ The owner's account may only read the folder. A file deleted in Google Drive
 on the web is not deleted on the host: Drive for desktop shows a sync error
 for it, and the next run of the distro keeps the folder as the timers want
 it. Remove a copy on the host as an Administrator, or let the rotation do it.
+
+**The alert.** After each run that succeeds, each timer writes
+`.last-success` in each folder it wrote (`aruba`, `nfs-gdrive-sync\unifi`).
+The SYSTEM task `tnwks-backup-status` (role `windows_backups`, each hour and
+at boot) reads when each of those files was written and writes
+`tnwks_backup_last_success_timestamp_seconds{backup="<folder>"}` (0 for
+none) to the textfile collector of windows_exporter. `DesktopBackupStale`
+fires when that is over 36 hours ago (one missed daily run and half a day
+more), and when a series that the last 7 days had is gone while
+windows_exporter is up (the status file or task is gone). The script and the
+task are in `C:\ProgramData\tnwks-backup-status`, outside the folder that
+Drive backs up.
+
+- **After the apply that adds it**, no folder has a `.last-success` yet, so
+  the alert fires from the first status run until the first good run of each
+  unit. Start each unit once by hand after the apply (a write on the host:
+  `sudo systemctl start tnwks-gdrive-sync tnwks-aruba-backup` in the site 1
+  distro), and the next status run, within the hour, clears it.
+- **What it does not see.** `tnwks-gdrive-sync` succeeds when the export has
+  nothing new, so a writer of the export that stalls (the UniFi copy,
+  `unifi-gdrive-copy`) does not fire this alert: `KubeJobFailed` covers a
+  failed CronJob, and the newest `.unf` in `nfs-gdrive-sync\unifi` shows its
+  date.
 
 The older copies stay where they were, in `G:\My Drive\Backup` (`aruba`,
 `nfs-gdrive-sync\unifi`, `unifi`). Nothing removes them.
