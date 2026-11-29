@@ -62,7 +62,7 @@ def test_hosts_workflow_reaches_only_approved_endpoints():
     plays = yaml.safe_load((ANSIBLE / "playbooks/wazuh-agents.yml").read_text())
     assert plays[0]["any_errors_fatal"]
     assert {role for play in plays for role in play.get("roles", [])} == AGENT_ROLES
-    # The enrolment playbook holds each play of a role to its one host.
+    # The enrollment playbook holds each play of a role to its one host.
     assert all(play["vars"] == {"wazuh_agent_single_host_guard": True} for play in plays if "roles" in play)
 
 
@@ -99,9 +99,9 @@ def guard(role):
 
 
 @ansible_render.no_ansible
-def test_the_one_host_guard_holds_only_the_enrolment_playbook(tmp_path):
+def test_the_one_host_guard_holds_only_the_enrollment_playbook(tmp_path):
     """A standing play (no guard) passes on each host of a group of two; the
-    enrolment playbook (the guard) fails on each of two and passes on one."""
+    enrollment playbook (the guard) fails on each of two and passes on one."""
     hosts = {"host-a": {}, "host-b": {}}
     for role in AGENT_ROLES:
         expression = {"pass": guard(role)}
@@ -136,6 +136,41 @@ def test_a_removal_skips_the_refusal_of_a_missing_package_record(tmp_path):
         out = ansible_render.render(tmp_path, hosts, list(hosts), expression)
         assert out == {"present": {"refuses": True}, "absent": {"refuses": False},
                        "unset": {"refuses": True}}, role
+
+
+# After the removal: the read of each role, and the states it may leave.
+REMOVED = {
+    "windows_wazuh_agent": ("ansible.windows.win_service_info", "windows_wazuh_service_removed", {
+        "gone": ({"exists": False}, True),
+        "another build": ({"exists": True}, False),
+    }),
+    "wsl_wazuh_agent": ("ansible.builtin.command", "wsl_wazuh_package_removed", {
+        "purged": ({"rc": 1, "stdout": ""}, True),
+        "config files": ({"rc": 0, "stdout": "deinstall ok config-files"}, True),
+        "installed": ({"rc": 0, "stdout": "install ok installed"}, False),
+    }),
+}
+
+
+@ansible_render.no_ansible
+def test_a_removal_fails_when_the_agent_stays(tmp_path):
+    """win_package reports success for a product code that is not installed, and apt
+    removes any version: each role reads the host after the removal, and fails
+    when the service (Windows) or the package (WSL) stays. A check run reads nothing."""
+    for role, (module, register, states) in REMOVED.items():
+        main = role_tasks(role, "main.yml")
+        (_, module_name) = REFUSAL[role]
+        (removal,) = [t for t in main if t.get(module_name, {}).get("state") == "absent"]
+        after = main[main.index(removal) + 1:main.index(removal) + 3]
+        read, check = after
+        assert module in read and read["register"] == register
+        assert "ansible.builtin.assert" in check
+        for task in after:
+            assert task["when"] == "wazuh_agent_state | default('present') == 'absent' and not ansible_check_mode"
+        that = check["ansible.builtin.assert"]["that"]
+        hosts = {name.replace(" ", "-"): {register: value} for name, (value, _) in states.items()}
+        out = ansible_render.render(tmp_path, hosts, list(hosts), {"passes": that})
+        assert out == {name.replace(" ", "-"): {"passes": passes} for name, (_, passes) in states.items()}, role
 
 
 def test_both_agent_templates_leave_an_endpoint_for_rc2_token_enrollment():

@@ -3,7 +3,7 @@
   ansible.builtin.assert:
     that:
       - wazuh_rollout_host | default('') == inventory_hostname
-      # The enrolment playbook (wazuh-agents.yml) sets the guard: its play must
+      # The enrollment playbook (wazuh-agents.yml) sets the guard: its play must
       # hold this one host. The standing plays run over each host of the group.
       - >-
         not (wazuh_agent_single_host_guard | default(false) | bool)
@@ -45,6 +45,22 @@
     provider: msi
     state: absent
   when: wazuh_agent_state | default('present') == 'absent'
+
+# win_package reports a removal of a product code that is not installed as a
+# success, so an agent of another build would stay: read that the service is
+# gone. A check run removes nothing, so it reads nothing here.
+- name: Read the Windows agent service after the removal
+  ansible.windows.win_service_info:
+    name: WazuhSvc
+  register: windows_wazuh_service_removed
+  when: wazuh_agent_state | default('present') == 'absent' and not ansible_check_mode
+
+- name: Require that the Windows agent service is gone
+  ansible.builtin.assert:
+    that: not windows_wazuh_service_removed.exists
+    fail_msg: The Wazuh service remains after the removal; another package holds it and needs a reviewed removal.
+    quiet: true
+  when: wazuh_agent_state | default('present') == 'absent' and not ansible_check_mode
 
 - name: Install or verify the selected agent
   ansible.builtin.include_tasks: present.yml

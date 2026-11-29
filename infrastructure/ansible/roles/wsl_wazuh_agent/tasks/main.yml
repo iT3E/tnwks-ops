@@ -8,7 +8,7 @@
   ansible.builtin.assert:
     that:
       - wazuh_rollout_host | default('') == inventory_hostname
-      # The enrolment playbook (wazuh-agents.yml) sets the guard: its play must
+      # The enrollment playbook (wazuh-agents.yml) sets the guard: its play must
       # hold this one host. The standing plays run over each host of the group.
       - >-
         not (wazuh_agent_single_host_guard | default(false) | bool)
@@ -56,6 +56,25 @@
     name: wazuh-agent
     state: absent
   when: wazuh_agent_state | default('present') == 'absent'
+
+# Read that no version of the package stays installed. A check run removes
+# nothing, so it reads nothing here.
+- name: Read the Wazuh package after the removal
+  ansible.builtin.command:
+    argv: [dpkg-query, --show, '--showformat=${Status}', wazuh-agent]
+  register: wsl_wazuh_package_removed
+  changed_when: false
+  failed_when: wsl_wazuh_package_removed.rc not in [0, 1]
+  when: wazuh_agent_state | default('present') == 'absent' and not ansible_check_mode
+
+- name: Require that the Wazuh package is not installed
+  ansible.builtin.assert:
+    that: >-
+      wsl_wazuh_package_removed.rc == 1
+      or wsl_wazuh_package_removed.stdout == 'deinstall ok config-files'
+    fail_msg: The Wazuh package is still installed after the removal.
+    quiet: true
+  when: wazuh_agent_state | default('present') == 'absent' and not ansible_check_mode
 
 - name: Install or verify the selected agent
   ansible.builtin.include_tasks: present.yml

@@ -56,7 +56,9 @@ To roll back an endpoint enrolled through GitOps, remove the host opt-in
 through a PR before removing the package. To remove the package, run the
 one-host operator play with
 `wazuh_agent_state=absent`. This removes the verified package without a
-token, also when its package record is missing. Remove its registered
+token, also when its package record is missing. After the removal the
+play fails when the `WazuhSvc` service (Windows) or an installed
+`wazuh-agent` package (WSL) stays. Remove its registered
 identity through the approved manager procedure after the package is gone.
 
 See the [pinned manager API](https://github.com/wazuh/wazuh/blob/v5.0.0-rc2/api/api/spec/spec.yaml) and [pinned installation guide](https://github.com/wazuh/wazuh/blob/v5.0.0-rc2/docs/ref/getting-started/installation.md).
