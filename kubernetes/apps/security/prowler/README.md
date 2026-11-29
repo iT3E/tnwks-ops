@@ -408,10 +408,9 @@ in the past, so the alert fires at once.
   fails says why.
 
 The next run is the next day. The time of the last result then ages, and
-`SecurityResultLate` fires after 36 hours: `aws-prod` and `aws-management`
-list `prowler` in `sources` of `security/registry/systems.yaml`. The
-Cloudflare account lists it in the pull request after its first result
-("To start a provider").
+`SecurityResultLate` fires after 36 hours: `aws-prod`, `aws-management`
+and `cloudflare` list `prowler` in `sources` of
+`security/registry/systems.yaml`.
 
 ## The stop test
 
