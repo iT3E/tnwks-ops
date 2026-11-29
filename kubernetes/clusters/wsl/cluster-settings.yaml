@@ -108,7 +108,7 @@ data:
   # the Cilium HelmRelease. It keeps Cilium's own IPAM pool (CLUSTER_CIDR),
   # so a rebuild comes up the way it runs.
   CNI: "cilium"
-  CILIUM_VERSION: "1.19.4"
+  CILIUM_VERSION: "1.19.11"
   CILIUM_CLUSTER_ID: "1"
   CILIUM_IPAM_MODE: "cluster-pool"
   # BGP to the distro's FRR at the bridge gateway (docs/wsl/multi-site.md,
