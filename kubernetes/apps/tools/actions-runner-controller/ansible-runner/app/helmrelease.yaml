@@ -43,8 +43,9 @@ spec:
     githubConfigSecret: sites-runner-github-app
     # Idle costs nothing. One runner per site that names this scale set as
     # its ci_runner (group_vars/site_*.yml; two today), so the matrix runs the
-    # sites side by side instead of queueing them. The workflow's per-site
-    # concurrency group, not this cap, keeps two runs off one host.
+    # sites side by side instead of queueing them. The workflow's
+    # concurrency groups, not this cap, order the runs of a site: one apply
+    # and one check at a time (docs/operations/ansible.md, "The queue").
     # Trade-off: a site_wsl apply that restarts dockerd (a wsl_docker pin
     # bump) restarts this cluster's nodes, and with them any other site's job
     # running here at the time; re-run it.
