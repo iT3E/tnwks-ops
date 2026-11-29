@@ -1,0 +1,39 @@
+---
+# Check-mode safe: tnwks_win_dir_acl changes nothing in a check run.
+
+- name: The owner's account is named for the host
+  ansible.builtin.assert:
+    that: backups_owner_account | default('') | length > 0
+    fail_msg: >-
+      Set backups_owner_account in the host_vars of {{ inventory_hostname }}: the account whose
+      Google Drive for desktop backs the folder up. Nothing is changed.
+    quiet: true
+
+# The top folder: what Google Drive for desktop backs up. Each item below,
+# but for the folders with rules of their own, takes the owner
+# Administrators and the rules of the folder.
+- name: Backups folder
+  tnwks_win_dir_acl:
+    path: "{{ backups_dir }}"
+    readers: none
+    reader: "{{ [backups_reader] + backups_writers }}"
+    items: reset
+    keep: ["{{ backups_aruba_dir }}", "{{ backups_gdrive_dir }}"]
+
+- name: Folder of the gdrive-sync copy
+  tnwks_win_dir_acl:
+    path: "{{ backups_gdrive_dir }}"
+    readers: none
+    reader: "{{ [backups_reader] + backups_writers }}"
+    items: reset
+    keep: "{{ backups_gdrive_subdir_paths }}"
+
+# The account of the distro makes and changes the files of the backup here,
+# and the owner's account reads them.
+- name: Folders that the distro writes the backups to
+  tnwks_win_dir_acl:
+    path: "{{ item }}"
+    readers: none
+    writer: "{{ backups_writers }}"
+    reader: ["{{ backups_reader }}"]
+  loop: "{{ backups_writer_dirs }}"

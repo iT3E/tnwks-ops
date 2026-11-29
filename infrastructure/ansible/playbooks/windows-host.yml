@@ -148,6 +148,12 @@
       tags: [usb-attach]
     - role: windows_wsl_maintenance
       tags: [wsl-maintenance]
+    # The host folder that the backup timers of the distro write to, and that
+    # Google Drive for desktop backs up (role wsl_backups,
+    # docs/operations/backups.md). Only where the distro has the timers.
+    - role: windows_backups
+      when: backups_enabled | bool
+      tags: [backups]
     - role: windows_observability_storage
       when: observability_storage_enabled | default(false) | bool
       tags: [observability-storage]

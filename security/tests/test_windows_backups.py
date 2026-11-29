@@ -1,0 +1,199 @@
+"""The host folder of the backups of the distro (roles windows_backups and wsl_backups).
+
+The distro writes the switch config and the copy of the gdrive-sync export to
+C:\\ProgramData\\tnwks-backups, and Google Drive for desktop, in the session of the owner's
+account, backs the folder up (docs/operations/backups.md). Only SYSTEM, the Administrators,
+the owner's account and the account of the distro may read it, since the switch config
+holds secrets. The account of the distro makes and changes files in the folder of each
+backup, and makes no folder. These tests read the calls of the folder module, the paths
+of the scripts, and the values as Ansible renders them for both sites.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import re
+import subprocess
+from pathlib import Path
+
+import ansible_render
+import yaml
+from test_wsl_start_unelevated import MODULE, needs_pwsh, pwsh
+from winacl import ACL_FAKES
+
+ROOT = Path(__file__).resolve().parents[2]
+ANSIBLE = ROOT / "infrastructure/ansible"
+ROLES = ANSIBLE / "roles"
+INVENTORY = ANSIBLE / "inventory"
+ROLE = ROLES / "windows_backups"
+DISTRO = ROLES / "wsl_backups"
+DEFAULTS = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
+TASKS = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
+SYSTEM = "S-1-5-18"
+ADMINS = "S-1-5-32-544"
+USERS = "S-1-5-32-545"
+
+
+def call(name: str) -> dict:
+    task = next(t for t in TASKS if t["name"] == name)
+    return {**task["tnwks_win_dir_acl"], **({"loop": task["loop"]} if "loop" in task else {})}
+
+
+def windows_path(name: str) -> str:
+    """A path of the defaults with each {{ backups_* }} it names put in."""
+    value = DEFAULTS[name]
+    while (match := re.search(r"\{\{ (backups_\w+) \}\}", value)):
+        value = value.replace(match[0], DEFAULTS[match[1]])
+    return value
+
+
+def test_the_folder_and_the_folder_of_the_copy_are_read_only_for_the_owner_and_the_distro():
+    for name, path, keep in (
+            ("Backups folder", "{{ backups_dir }}", ["{{ backups_aruba_dir }}", "{{ backups_gdrive_dir }}"]),
+            ("Folder of the gdrive-sync copy", "{{ backups_gdrive_dir }}", "{{ backups_gdrive_subdir_paths }}")):
+        assert call(name) == {"path": path, "readers": "none", "reader": "{{ [backups_reader] + backups_writers }}",
+                              "items": "reset", "keep": keep}, name
+
+
+def test_the_distro_writes_only_to_the_folder_of_each_backup():
+    assert call("Folders that the distro writes the backups to") == {
+        "path": "{{ item }}", "readers": "none", "writer": "{{ backups_writers }}",
+        "reader": ["{{ backups_reader }}"], "loop": "{{ backups_writer_dirs }}"}
+    writers = [t for t in TASKS if "writer" in t.get("tnwks_win_dir_acl", {})]
+    assert len(writers) == 1
+
+
+def test_the_folder_is_under_programdata_and_each_folder_below_has_a_call():
+    assert DEFAULTS["backups_dir"] == "C:\\ProgramData\\tnwks-backups"
+    assert windows_path("backups_aruba_dir") == "C:\\ProgramData\\tnwks-backups\\aruba"
+    assert windows_path("backups_gdrive_dir") == "C:\\ProgramData\\tnwks-backups\\nfs-gdrive-sync"
+    assert DEFAULTS["backups_gdrive_subdirs"] == ["unifi"]
+
+
+def test_the_scripts_of_the_distro_write_to_the_folders_of_the_role():
+    aruba = (DISTRO / "files/tnwks-aruba-backup.sh").read_text()
+    dest = re.search(r'^DEST="\$\{DEST:-([^}]*)\}"$', aruba, re.MULTILINE)[1]
+    automount = "/mnt/c/" + windows_path("backups_aruba_dir")[3:].replace("\\", "/")
+    assert dest == automount
+    sync = (DISTRO / "files/tnwks-gdrive-sync.sh").read_text()
+    assert re.search(r"^DRIVE_FOLDER='([^']*)'$", sync, re.MULTILINE)[1] == windows_path("backups_gdrive_dir")
+
+
+def test_no_backup_mounts_a_personal_drive_or_makes_its_host_folder():
+    aruba = (DISTRO / "files/tnwks-aruba-backup.sh").read_text()
+    sync = (DISTRO / "files/tnwks-gdrive-sync.sh").read_text()
+    for text in (aruba, sync):
+        assert "/mnt/g" not in text and "My Drive" not in text and "sudo" not in text
+    # The account of the distro may make no folder on the host: no mkdir into it.
+    assert "mkdir" not in aruba
+    assert re.findall(r"mkdir[^\n]*", sync) == ['mkdir -p "$D/drive" "$D/nfs"']
+
+
+def test_the_scripts_parse():
+    for name in ("tnwks-aruba-backup.sh", "tnwks-gdrive-sync.sh"):
+        run = subprocess.run(["bash", "-n", str(DISTRO / "files" / name)], capture_output=True, text=True, check=False)
+        assert run.returncode == 0, run.stderr
+
+
+def test_the_owner_reads_by_a_variable_of_its_own():
+    assert DEFAULTS["backups_reader"] == "{{ backups_owner_account }}"
+    site1 = yaml.safe_load((INVENTORY / "host_vars/DESKTOP-HKE05KI/main.yml").read_text())
+    assert site1["backups_owner_account"] == "{{ wsl_move_present_account }}"
+    guard = TASKS[0]
+    assert guard["ansible.builtin.assert"]["that"] == "backups_owner_account | default('') | length > 0"
+
+
+def test_the_windows_play_makes_the_folder_where_the_distro_has_the_timers():
+    play = yaml.safe_load((ANSIBLE / "playbooks/windows-host.yml").read_text())
+    hosts = next(p for p in play if p["hosts"] == "windows_hosts")
+    role = next(r for r in hosts["roles"] if r["role"] == "windows_backups")
+    assert role == {"role": "windows_backups", "when": "backups_enabled | bool", "tags": ["backups"]}
+    distro = yaml.safe_load((DISTRO / "defaults/main.yml").read_text())
+    assert distro["wsl_backups_timers"] == ["tnwks-gdrive-sync", "tnwks-aruba-backup"]
+    site2 = yaml.safe_load((INVENTORY / "host_vars/WSL-02-ubuntu/main.yml").read_text())
+    assert site2["wsl_backups_timers"] == []
+    site1 = yaml.safe_load((INVENTORY / "host_vars/DESKTOP-HKE05KI-ubuntu/main.yml").read_text())
+    assert "wsl_backups_timers" not in site1
+
+
+@needs_pwsh  # In the job of the pwsh tests, which runs ansible-playbook too.
+@ansible_render.no_ansible
+def test_the_values_as_ansible_renders_them_on_each_site_and_phase(tmp_path):
+    """Site 1 has the timers (the default of wsl_backups) and site 2 none. The owner's
+    account reads, the account that owns the distro writes, both accounts while the move
+    runs, and the paths of the folders keep their backslashes."""
+    windows = yaml.safe_load((INVENTORY / "group_vars/windows_hosts.yml").read_text())
+    hosts = {
+        "site1-ubuntu": {"wsl_distro_windows_host": "site1"},
+        "site1-move-ubuntu": {"wsl_distro_windows_host": "site1-move"},
+        "site2-ubuntu": {"wsl_distro_windows_host": "site2", "wsl_backups_timers": []},
+    }
+    phases = {"site1": ("done", True), "site1-move": ("move", True), "site2": ("off", False)}
+    for name, (phase, move) in phases.items():
+        hosts[name] = {**DEFAULTS, "backups_owner_account": "owner1", "wsl_move": move, "wsl_move_done": phase == "done",
+                       "wsl_move_phase": windows["wsl_move_phase"], "wsl_move_present_account": "adult1",
+                       "wsl_move_new_account": "distro1", "ansible_user": "admin1",
+                       "windows_desktop_user": ("{{ wsl_move_new_account if wsl_move_phase == 'done' "
+                                                "else wsl_move_present_account }}" if move else "adult1")}
+    out = ansible_render.render(tmp_path, hosts, list(phases), {
+        "enabled": "backups_enabled | bool", "reader": "backups_reader", "writers": "backups_writers",
+        "dirs": "backups_writer_dirs", "keep": "backups_gdrive_subdir_paths"},
+        groups={"wsl_distros": ["site1-ubuntu", "site1-move-ubuntu", "site2-ubuntu"]})
+    dirs = ["C:\\ProgramData\\tnwks-backups\\aruba", "C:\\ProgramData\\tnwks-backups\\nfs-gdrive-sync\\unifi"]
+    assert out["site1"] == {"enabled": True, "reader": "owner1", "writers": ["distro1"], "dirs": dirs, "keep": dirs[1:]}
+    assert out["site1-move"] == {"enabled": True, "reader": "owner1", "writers": ["adult1", "distro1"],
+                                 "dirs": dirs, "keep": dirs[1:]}
+    assert out["site2"]["enabled"] is False
+
+
+READER = "S-1-5-21-7-7-7-1001"
+KID = "S-1-5-21-7-7-7-1002"
+
+
+def run_reader(writers: list[str], readers: list[str], check: bool = False) -> dict:
+    """The logic of tnwks_win_dir_acl with readers none and named readers, with the fakes of winacl.py."""
+    text = MODULE.read_text()
+    logic = text[text.index("# --- BEGIN logic"):text.index("# --- END logic")]
+    encoded = base64.b64encode(logic.encode()).decode()
+    names = lambda items: "@(" + ", ".join(f"'{i}'" for i in items) + ")"
+    body = ACL_FAKES + f"""
+. ([scriptblock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{encoded}'))))
+$script:Have = New-TestAcl $true '{ADMINS}' @()
+$thrown = $null; $changed = $null
+try {{ $changed = Invoke-TnwksDirAcl -Path 'C:\\ProgramData\\x' -Writer {names(writers)} -Check ${str(check).lower()} -Readers 'none' -Reader {names(readers)} }}
+catch {{ $thrown = $_.Exception.Message }}
+$sets = @($script:Calls | Where-Object {{ $_ -is [hashtable] }} | ForEach-Object {{ @{{ rules = @(Get-TestKeys $_.Acl.Rules) }} }})
+[Console]::Out.Write((ConvertTo-Json -Depth 5 -Compress @{{ changed = $changed; thrown = $thrown; sets = $sets }}))
+"""
+    return json.loads(pwsh(body).stdout.splitlines()[-1])
+
+
+ALL = "ContainerInherit, ObjectInherit"
+BASE = [f"{SYSTEM}|FullControl|{ALL}|None", f"{ADMINS}|FullControl|{ALL}|None"]
+
+
+@needs_pwsh
+def test_a_named_reader_reads_the_folder_and_all_below_it_and_users_do_not():
+    # The fakes translate kid1 to ...-1002 and each other name to ...-1001.
+    out = run_reader([], ["adult1"])
+    assert out["thrown"] is None and out["changed"] is True
+    assert sorted(out["sets"][0]["rules"]) == sorted(BASE + [f"{READER}|ReadAndExecute, Synchronize|{ALL}|None"])
+    assert not any(rule.startswith(USERS) for rule in out["sets"][0]["rules"])
+
+
+@needs_pwsh
+def test_a_reader_that_writes_gets_only_the_rules_of_a_writer():
+    out = run_reader(["kid1"], ["adult1", "kid1"])
+    assert sorted(out["sets"][0]["rules"]) == sorted(BASE + [
+        f"{READER}|ReadAndExecute, Synchronize|{ALL}|None",
+        f"{KID}|WriteData, ReadAndExecute, Synchronize|None|None",
+        f"{KID}|Modify, Synchronize|ObjectInherit|InheritOnly"])
+
+
+@needs_pwsh
+def test_a_reader_that_does_not_exist_yet_is_a_change_in_a_check_run_and_fails_an_apply():
+    checked = run_reader([], ["missing-reader"], check=True)
+    assert checked["changed"] is True and checked["thrown"] is None and checked["sets"] == []
+    applied = run_reader([], ["missing-reader"])
+    assert applied["thrown"] and "could not be translated" in applied["thrown"] and applied["sets"] == []

@@ -250,8 +250,9 @@ def test_the_folder_module_gives_each_writer_of_a_list_the_rules_of_a_writer():
 def test_the_folder_module_takes_one_writer_or_a_list():
     text = DIR_MODULE.read_text()
     assert "writer = @{ type = 'list'; elements = 'str'; default = @() }" in text
-    assert "param([string]$Path, [string[]]$Writer, [bool]$Check, [string]$Readers = 'users')" in text
-    assert "foreach ($writer in @($WriterSid | Where-Object { $_ } | Select-Object -Unique)) {" in text
+    assert "param([string]$Path, [string[]]$Writer, [bool]$Check, [string]$Readers = 'users', [string[]]$Reader = @())" in text
+    assert "$writers = @($WriterSid | Where-Object { $_ } | Select-Object -Unique)" in text
+    assert "reader = @{ type = 'list'; elements = 'str'; default = @() }" in text
 
 
 # --- windows_lan_bridge ----------------------------------------------------------------
