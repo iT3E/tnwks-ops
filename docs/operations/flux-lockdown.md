@@ -268,7 +268,10 @@ Step 2e, site by site: kustomize-controller gets
 `kubernetes/clusters/<site>/flux-system/kustomization.yaml`. A Kustomization
 that names no account then runs as `flux-system/default`, which no binding
 of git names, so it applies nothing. Its apply fails and prunes nothing.
-`FLAGGED` in `lockdown.py` lists the sites.
+`FLAGGED` in `lockdown.py` lists the sites. Site 2 had it first, then
+site 1, so each site has it now. The controller harness then runs its
+step NoFlag with the arguments of git less the flag (`argument_sets` in
+its `render.py`).
 
 - Each Kustomization of the site names an account before the flag: the
   root, the parent of the apps, the meta Kustomization and each child of
