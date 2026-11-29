@@ -178,6 +178,13 @@ plan reads the host that it soaks after: its window-open marker, its staged
 request, and whether the window of that request started. It refuses while
 another host has a window open, or a request that can still start whose
 span (the start to the hard end of the marker, 6 hours) overlaps this one.
+So the arm needs every other host with a key reachable from the runner: a
+site 2 arm fails while the site 1 host is unreachable, a dry arm too. The
+owner sees the apply job red, with "Windows patch arm failed" in the run
+summary and "This arm staged no request". The task that failed ("The other
+hosts") is in the encrypted log. The way on is to make the other host
+reachable again, then arm again. There is no override: an arm that can not
+read the other host does not know whether that host has a window armed.
 
 The check summary leaves the window state out on the day before, the day of
 and the day after the window date of the staged request: next to the public
@@ -442,6 +449,7 @@ by a day.
 | Fails in | State it leaves | Then |
 | --- | --- | --- |
 | 0, 1 | nothing changed | fix the cause; re-arm |
+| The arm, reading the other host | nothing changed: no request staged | make the other host reachable again, then re-arm. No override |
 | 2 | some apps moved, host untouched | the failed app goes back to its home site (both sides are up); the others stay or go back, owner's call |
 | 3 | apps on the other site, host partly drained | unpause the tasks, start WSL; fail back |
 | 4, 5 | apps on the other site, host patched or half patched | apps stay on the other site. Page. Roll back the KB (below) or fix forward, then rerun from phase 5 |
