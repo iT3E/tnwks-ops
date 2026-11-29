@@ -1,3 +1,0 @@
-kind: Changed
-body: 'homelab-wsl: the root Flux Kustomization and each Flux Kustomization of the "ask first" class name the account kustomize-controller, the user they apply as today, so their rights do not change, as on homelab-wsl-02 (docs/operations/flux-lockdown.md, "The class account")'
-time: 2026-11-29T03:10:00.000000000+00:00
