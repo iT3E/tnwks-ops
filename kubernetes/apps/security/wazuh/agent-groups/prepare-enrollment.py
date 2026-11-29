@@ -8,6 +8,7 @@ import json
 import os
 import socket
 import ssl
+import subprocess
 import warnings
 from pathlib import Path
 
@@ -50,6 +51,27 @@ def prepare(api, user: str, password: str, group: str, address: str, config: byt
     return call(api, "POST", "/agents/enrollment-tokens", auth, body)["token"]
 
 
+def git(directory: Path, *argv: str) -> str:
+    run = subprocess.run(["git", "-C", str(directory), *argv], check=False, capture_output=True, text=True)
+    if run.returncode:
+        raise SystemExit(f"git {argv[0]} failed in {directory}: {run.stderr.strip()}")
+    return run.stdout.strip()
+
+
+def require_main_checkout(directory: Path) -> None:
+    """The group files change only through git: publish them only from a clean
+    checkout of this directory at the commit of origin/main, fetched now."""
+    git(directory, "fetch", "--quiet", "origin", "main")
+    head = git(directory, "rev-parse", "--verify", "HEAD^{commit}")
+    main = git(directory, "rev-parse", "--verify", "FETCH_HEAD^{commit}")
+    if head != main:
+        raise SystemExit(f"refusing to publish: HEAD {head[:12]} is not origin/main {main[:12]};"
+                         " check out origin/main first")
+    if git(directory, "status", "--porcelain", "--untracked-files=all", "--", "."):
+        raise SystemExit(f"refusing to publish: {directory} has changes that are not on origin/main;"
+                         " commit them through a pull request, or remove them")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=15500)
@@ -60,8 +82,10 @@ def main():
     parser.add_argument("--token-file", required=True, type=Path)
     args = parser.parse_args()
 
+    here = Path(__file__).resolve().parent
+    require_main_checkout(here)
     context = ssl.create_default_context(cafile=str(args.ca))
-    config = Path(__file__).with_name(args.group).joinpath("agent.conf").read_bytes()
+    config = here.joinpath(args.group, "agent.conf").read_bytes()
     api = ForwardedAPI(args.port, context)
     fd = os.open(args.token_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:

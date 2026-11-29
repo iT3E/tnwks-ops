@@ -2,15 +2,18 @@
 
 The Ansible Hosts workflow manages agents on hosts that set
 `windows_wazuh_rollout_name` or `wsl_wazuh_rollout_name` in their inventory
-host variables. Each role requires a play limited to one endpoint of its
-type. The operator playbook also
-requires a one-host limit and an explicit matching `wazuh_rollout_host`.
+host variables. The standing plays run each role on each host of the
+group that opts in. The operator playbook requires a one-host limit and an
+explicit matching `wazuh_rollout_host`, and it sets
+`wazuh_agent_single_host_guard`, so each role also refuses a play of more
+than that one host.
 
 The Windows and amd64 Debian packages match the
 [Wazuh 5.0.0 RC2 artifact manifest](https://packages-staging.xdrsiem.wazuh.info/pre-release/5.x/artifact-urls/artifact_urls_5.0.0-rc2.yaml).
 Both roles check the deployed artifact's SHA-256 before installation and
 record the package pin. Review and rehearse an upgrade separately. A role
-refuses an existing agent with a different or missing package record.
+refuses an existing agent with a different or missing package record, except
+for a removal (`wazuh_agent_state=absent`).
 
 Before an enrollment, review the selected group file. Both Windows hosts
 use `windows-host`. The Windows group enables CIS assessment and records
@@ -27,7 +30,10 @@ Both configurations disable active response.
    agent-facing manager DNS name, the CA path, and a new file in a private
    directory as its token output. The script prompts for the manager API
    account's password, publishes the group configuration from this checkout,
-   and requests a one-use token valid for one hour.
+   and requests a one-use token valid for one hour. The group files change
+   only through git: the script first fetches `origin main`, and it refuses
+   to start when `HEAD` is not that commit or when this directory has a
+   change or a file that is not committed.
 3. For an approved GitOps rollout, put the agent alias in the
    host's inventory and the one-use token in its SOPS host variables as
    `windows_wazuh_agent_enrollment_token` or
@@ -50,7 +56,7 @@ To roll back an endpoint enrolled through GitOps, remove the host opt-in
 through a PR before removing the package. To remove the package, run the
 one-host operator play with
 `wazuh_agent_state=absent`. This removes the verified package without a
-token. Remove its registered identity through the approved manager
-procedure after the package is gone.
+token, also when its package record is missing. Remove its registered
+identity through the approved manager procedure after the package is gone.
 
 See the [pinned manager API](https://github.com/wazuh/wazuh/blob/v5.0.0-rc2/api/api/spec/spec.yaml) and [pinned installation guide](https://github.com/wazuh/wazuh/blob/v5.0.0-rc2/docs/ref/getting-started/installation.md).

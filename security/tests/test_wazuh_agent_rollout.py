@@ -1,9 +1,12 @@
 """Standing host workflows reach agents only through inventory opt-ins."""
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
 from xml.etree import ElementTree
 
+import ansible_render
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -44,10 +47,8 @@ def test_hosts_workflow_reaches_only_approved_endpoints():
             "wazuh_rollout_host": "{{ inventory_hostname }}",
             "wazuh_agent_name": "{{ " + flag + " }}",
         }
-        assert any(
-            "ansible_play_hosts_all == [inventory_hostname]" in task["ansible.builtin.assert"]["that"]
-            for task in role_tasks(role, "main.yml") if "ansible.builtin.assert" in task
-        )
+        assert "wazuh_agent_single_host_guard" not in text
+        assert guard(role) == GUARD
 
     opt_ins = {}
     flags = {flag for _, _, flag in STANDING.values()}
@@ -61,6 +62,8 @@ def test_hosts_workflow_reaches_only_approved_endpoints():
     plays = yaml.safe_load((ANSIBLE / "playbooks/wazuh-agents.yml").read_text())
     assert plays[0]["any_errors_fatal"]
     assert {role for play in plays for role in play.get("roles", [])} == AGENT_ROLES
+    # The enrolment playbook holds each play of a role to its one host.
+    assert all(play["vars"] == {"wazuh_agent_single_host_guard": True} for play in plays if "roles" in play)
 
 
 def test_both_endpoint_groups_disable_response_and_file_content_collection():
@@ -73,6 +76,66 @@ def test_both_endpoint_groups_disable_response_and_file_content_collection():
 
 def role_tasks(role, name):
     return yaml.safe_load((ANSIBLE / "roles" / role / "tasks" / name).read_text())
+
+
+GUARD = ("not (wazuh_agent_single_host_guard | default(false) | bool)"
+         " or ansible_play_hosts_all == [inventory_hostname]")
+# The refusal of an existing agent with no current package record, and the module of
+# the removal, on each role.
+REFUSAL = {
+    "windows_wazuh_agent": ("Refuse an existing Windows agent without the current package record",
+                            "ansible.windows.win_package"),
+    "wsl_wazuh_agent": ("Refuse an existing WSL agent without the current package record",
+                        "ansible.builtin.apt"),
+}
+
+
+def guard(role):
+    """The one condition of the first assert of the role that reads the hosts of the play."""
+    (task,) = [t for t in role_tasks(role, "main.yml") if "ansible.builtin.assert" in t
+               and t["name"].startswith("Require approval")]
+    (condition,) = [c for c in task["ansible.builtin.assert"]["that"] if "ansible_play_hosts_all" in c]
+    return condition
+
+
+@ansible_render.no_ansible
+def test_the_one_host_guard_holds_only_the_enrolment_playbook(tmp_path):
+    """A standing play (no guard) passes on each host of a group of two; the
+    enrolment playbook (the guard) fails on each of two and passes on one."""
+    hosts = {"host-a": {}, "host-b": {}}
+    for role in AGENT_ROLES:
+        expression = {"pass": guard(role)}
+        both = ansible_render.render(tmp_path, hosts, ["host-a", "host-b"], expression)
+        assert both == {"host-a": {"pass": True}, "host-b": {"pass": True}}, role
+        held = ansible_render.render(tmp_path, hosts, ["host-a", "host-b"], expression,
+                                     {"wazuh_agent_single_host_guard": True})
+        assert held == {"host-a": {"pass": False}, "host-b": {"pass": False}}, role
+        one = ansible_render.render(tmp_path, hosts, ["host-a"], expression,
+                                    {"wazuh_agent_single_host_guard": True})
+        assert one == {"host-a": {"pass": True}}, role
+
+
+@ansible_render.no_ansible
+def test_a_removal_skips_the_refusal_of_a_missing_package_record(tmp_path):
+    """An agent with no current package record: an install or a check refuses it,
+    and a removal (wazuh_agent_state=absent) runs past that check to the removal."""
+    found = {
+        "windows_wazuh_agent": {"windows_wazuh_service": {"exists": True},
+                                "windows_wazuh_package_record": {"stat": {"exists": False}}},
+        "wsl_wazuh_agent": {"wsl_wazuh_package": {"rc": 0, "stdout": "install ok installed"}},
+    }
+    for role, (name, module) in REFUSAL.items():
+        main = role_tasks(role, "main.yml")
+        (refusal,) = [t for t in main if t.get("name") == name]
+        (removal,) = [t for t in main if t.get(module, {}).get("state") == "absent"]
+        assert main.index(refusal) < main.index(removal)
+        expression = {"refuses": " and ".join(f"({c})" for c in refusal["when"])}
+        hosts = {"present": {**found[role], "wazuh_agent_state": "present"},
+                 "absent": {**found[role], "wazuh_agent_state": "absent"},
+                 "unset": found[role]}
+        out = ansible_render.render(tmp_path, hosts, list(hosts), expression)
+        assert out == {"present": {"refuses": True}, "absent": {"refuses": False},
+                       "unset": {"refuses": True}}, role
 
 
 def test_both_agent_templates_leave_an_endpoint_for_rc2_token_enrollment():
@@ -138,3 +201,81 @@ def test_wsl_role_verifies_configuration_before_starting(tmp_path):
         options.write_text(flags)
         result = subprocess.run([sys.executable, "-c", script], check=False, capture_output=True)
         assert result.returncode == expected, result.stderr
+
+
+def prepare_enrollment():
+    spec = importlib.util.spec_from_file_location("prepare_enrollment", GROUPS / "prepare-enrollment.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def git(directory, *argv):
+    subprocess.run(["git", "-C", str(directory), *argv], check=True, capture_output=True)
+
+
+@pytest.fixture
+def checkout(tmp_path, monkeypatch):
+    """A clone of a stand-in origin whose main holds the agent groups, as the
+    operator's checkout holds them: (origin, the groups directory of the clone)."""
+    for key, value in {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
+                       "GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
+                       "GIT_COMMITTER_NAME": "test", "GIT_COMMITTER_EMAIL": "test@example.invalid"}.items():
+        monkeypatch.setenv(key, value)
+    origin = tmp_path / "origin"
+    git(tmp_path, "init", "-q", "-b", "main", str(origin))
+    groups = origin / "groups"
+    (groups / "windows-host").mkdir(parents=True)
+    (groups / "windows-host" / "agent.conf").write_text("<agent_config/>\n")
+    git(origin, "add", ".")
+    git(origin, "commit", "-q", "-m", "groups")
+    git(tmp_path, "clone", "-q", str(origin), str(tmp_path / "clone"))
+    return origin, tmp_path / "clone" / "groups"
+
+
+def test_enrollment_publishes_group_files_only_from_origin_main(checkout):
+    origin, groups = checkout
+    module = prepare_enrollment()
+    module.require_main_checkout(groups)
+
+    conf = groups / "windows-host" / "agent.conf"
+    conf.write_text("<agent_config><changed/></agent_config>\n")
+    with pytest.raises(SystemExit, match="changes that are not on origin/main"):
+        module.require_main_checkout(groups)
+    git(groups, "checkout", "-q", "--", ".")
+
+    (groups / "windows-host" / "extra.conf").write_text("x\n")
+    with pytest.raises(SystemExit, match="changes that are not on origin/main"):
+        module.require_main_checkout(groups)
+    (groups / "windows-host" / "extra.conf").unlink()
+
+    conf.write_text("<agent_config><local/></agent_config>\n")
+    git(groups, "commit", "-q", "-am", "a local commit")
+    with pytest.raises(SystemExit, match="is not origin/main"):
+        module.require_main_checkout(groups)
+    git(groups, "reset", "-q", "--hard", "origin/main")
+    module.require_main_checkout(groups)
+
+    # A merge to main after the clone: the checkout is behind, and the fetch sees it.
+    (origin / "groups" / "windows-host" / "agent.conf").write_text("<agent_config><merged/></agent_config>\n")
+    git(origin, "commit", "-q", "-am", "a merge")
+    with pytest.raises(SystemExit, match="is not origin/main"):
+        module.require_main_checkout(groups)
+
+
+def test_enrollment_checks_the_checkout_before_the_password_and_the_token_file(tmp_path, monkeypatch):
+    module = prepare_enrollment()
+
+    def refuse(directory):
+        assert directory == GROUPS
+        raise SystemExit("refused")
+
+    monkeypatch.setattr(module, "require_main_checkout", refuse)
+    monkeypatch.setattr(module.getpass, "getpass", lambda prompt: pytest.fail("asked for the password"))
+    token = tmp_path / "token"
+    monkeypatch.setattr(sys, "argv", ["prepare-enrollment.py", "--ca", str(tmp_path / "ca.pem"), "--user", "u",
+                                      "--group", "windows-host", "--manager-name", "manager.test",
+                                      "--token-file", str(token)])
+    with pytest.raises(SystemExit, match="refused"):
+        module.main()
+    assert not token.exists()

@@ -8,7 +8,11 @@
   ansible.builtin.assert:
     that:
       - wazuh_rollout_host | default('') == inventory_hostname
-      - ansible_play_hosts_all == [inventory_hostname]
+      # The enrolment playbook (wazuh-agents.yml) sets the guard: its play must
+      # hold this one host. The standing plays run over each host of the group.
+      - >-
+        not (wazuh_agent_single_host_guard | default(false) | bool)
+        or ansible_play_hosts_all == [inventory_hostname]
       - ansible_facts.architecture == 'x86_64'
       - ansible_facts.os_family == 'Debian'
       - wsl_wazuh_agent_group == 'wsl-distro'
@@ -40,7 +44,11 @@
       ((wsl_wazuh_agent_package_sha256 ~ '\n') | hash('sha256'))
     fail_msg: An existing Wazuh installation needs a reviewed upgrade or recovery before running this role.
     quiet: true
-  when: wsl_wazuh_package.rc == 0 and wsl_wazuh_package.stdout != 'deinstall ok config-files'
+  # A removal takes the exact package with no record: the refusal is for an
+  # install or a check only.
+  when:
+    - wazuh_agent_state | default('present') != 'absent'
+    - wsl_wazuh_package.rc == 0 and wsl_wazuh_package.stdout != 'deinstall ok config-files'
 
 - name: Remove the verified WSL agent
   become: true
