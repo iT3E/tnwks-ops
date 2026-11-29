@@ -1,11 +1,14 @@
 ---
 # Every 15 minutes, the cycle of the stream in security/registry/sources.yaml:
 # the new files of the trail bucket -> the volume -> this site's Loki
-# (scripts/trail_copy.py). A failed run raises KubeJobFailed. After a failure of
-# S3 or Loki, or a 400 of Loki for the request, the next run takes the same
-# files again, in their order. A file with a line that Loki refused for its
-# time, or that can't be read, gets the name .bad: the run that found it fails
-# one time, and the next runs pass it.
+# (scripts/trail_copy.py). The script tries an S3 request again after a
+# transient fault. After a failure of S3 or Loki, or a 400 of Loki for the
+# request, the pod fails, a second pod tries once more (backoffLimit), and the
+# Job fails and raises KubeJobFailed only when that pod fails too. The next run
+# takes the same files again, in their order. A file with a line that Loki
+# refused for its time, or that can't be read, gets the name .bad: the pod
+# exits 3 and the Job fails at once (podFailurePolicy), so KubeJobFailed fires
+# one time for it, and the next runs pass it.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -19,6 +22,15 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 1
+      # Exit code 3 (BAD_EXIT of the script): the run set a file aside as .bad.
+      # A second pod would pass the file and end well, and the Job would hide it.
+      podFailurePolicy:
+        rules:
+          - action: FailJob
+            onExitCodes:
+              containerName: trail-copy
+              operator: In
+              values: [3]
       ttlSecondsAfterFinished: 7200
       # The script stops taking files after RUN_SECONDS, well before this.
       activeDeadlineSeconds: 840

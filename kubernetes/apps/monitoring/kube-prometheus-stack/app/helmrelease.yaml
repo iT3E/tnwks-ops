@@ -227,6 +227,41 @@ spec:
                   source_site: ${PEER_CLUSTER_NAME}
                   k8s_cluster: ${PEER_CLUSTER_NAME}
 
+          # The LAN bridge of the other WSL site, from here through the
+          # blackbox exporter (LanServiceUnreachable, peer-rules.yaml;
+          # docs/wsl/lan-exposure.md). From the LAN, as a client of that
+          # site: its portproxy, its socat and the ARP answer for each VIP.
+          # A probe from inside that cluster would not cross that path. The
+          # ports of homelab-wsl-02's bridge that admit this site
+          # (lan_bridge_tcp_ports in its host_vars); homelab-wsl-02 probes
+          # this site's in its overlay. module: the blackbox module.
+          - job_name: lan-bridge-probe
+            metrics_path: /probe
+            scrape_interval: 30s
+            scrape_timeout: 10s
+            static_configs:
+              - targets:
+                  - ${PEER_WINDOWS_HOST_ADDR}:443
+                labels:
+                  module: tls_handshake
+                  service: ingress
+                  k8s_cluster: ${PEER_CLUSTER_NAME}
+              - targets:
+                  - http://${PEER_WINDOWS_HOST_ADDR}:9090/-/ready
+                labels:
+                  module: http_2xx
+                  service: prometheus
+                  k8s_cluster: ${PEER_CLUSTER_NAME}
+            relabel_configs:
+              - source_labels: [__address__]
+                target_label: __param_target
+              - source_labels: [module]
+                target_label: __param_module
+              - source_labels: [__address__]
+                target_label: instance
+              - target_label: __address__
+                replacement: blackbox-exporter.monitoring.svc.cluster.local:9115
+
           # This site's Windows host over vEthernet, and the other site's over
           # the LAN (docs/wsl/multi-site.md: each site watches the other).
           # instance = the Windows computer name (cluster-settings).

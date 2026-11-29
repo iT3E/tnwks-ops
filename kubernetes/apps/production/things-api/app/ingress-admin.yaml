@@ -1,7 +1,7 @@
 ---
 # raines-things-api ADMIN ingress — gates the shopkeeper's surface (/admin/*)
 # behind the SAME oauth2-proxy auth-subrequest that protects /<project>/private/*
-# and the packing-api. Only a signed-in Cognito user (the dad/daughter) can
+# and the packing-api. Only a signed-in Cognito user can
 # manage products, upload images, or update orders. A public visitor is bounced
 # to sign-in; the frontend treats that as "not admin" and never shows the
 # manage UI.
@@ -44,6 +44,6 @@ spec:
             pathType: ImplementationSpecific
             backend:
               service:
-                name: raines-things-api
+                name: things-api
                 port:
                   name: http

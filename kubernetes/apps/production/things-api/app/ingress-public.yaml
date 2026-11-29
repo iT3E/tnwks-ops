@@ -37,6 +37,6 @@ spec:
             pathType: ImplementationSpecific
             backend:
               service:
-                name: raines-things-api
+                name: things-api
                 port:
                   name: http

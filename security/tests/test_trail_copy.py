@@ -4,17 +4,23 @@ kubernetes/apps/security/trail-copy: the script signs its S3 requests, reads a
 trail file one event at a time, sends each event to Loki as a line of the
 stream of its account and Region, with security_stream="cloudtrail", and gives
 a local copy its final name only when Loki has its events. A file with a line
-that Loki refused gets the name .bad and fails the run. A quiet prefix is
-listed less often. Its manifests agree with each other.
+that Loki refused gets the name .bad, the log names it at once, and the Job
+fails at once. An S3 request is tried again after a transient fault, and a run
+whose S3 request fails after its tries ends with its counts and keeps its place.
+A quiet prefix is listed less often. Its manifests agree with each other.
 """
 
 import datetime
 import gzip
+import http.client
 import importlib.util
 import io
 import json
 import os
+import socket
+import ssl
 import urllib.error
+import urllib.parse
 from pathlib import Path
 
 import pytest
@@ -592,7 +598,8 @@ def test_a_run_with_a_file_set_aside_fails_counts_it_last_and_shows_no_credentia
         monkeypatch.setenv(name, value)
     with pytest.raises(SystemExit) as end:
         trail_copy.main()
-    assert end.value.code == 1
+    # The exit code that the podFailurePolicy of the CronJob fails the Job at once for.
+    assert end.value.code == trail_copy.BAD_EXIT
     out, err = capsys.readouterr()
     last = out.strip().splitlines()[-1]
     assert "0 of 2 new files copied" in last and "2 files set aside as .bad (1 with lines that Loki refused)" in last
@@ -618,6 +625,265 @@ def test_a_run_that_stops_for_the_request_fails_and_says_so_last(trail_copy, tmp
     out, err = capsys.readouterr()
     assert "0 files set aside as .bad" in out.splitlines()[-1] and "1 files left for the next run (stopped)" in out
     assert "the run stopped" in err and name in err and "a-secret-access-key" not in out + err
+
+
+# --- a transient fault of S3 ---
+
+CREDS = {"access_key": "an-access-key-id", "secret_key": "a-secret-access-key", "token": "a-session-token"}
+
+
+def reset():
+    """The usual fault of this path: a reset in the TLS handshake, which urllib wraps in URLError."""
+    return urllib.error.URLError(ConnectionResetError(104, "Connection reset by peer"))
+
+
+def http_error(code: int, error_code: str):
+    def fault(request):
+        body = f"<Error><Code>{error_code}</Code><Message>m</Message><AWSAccessKeyId>an-access-key-id</AWSAccessKeyId></Error>"
+        return urllib.error.HTTPError(request.full_url, code, "", {}, io.BytesIO(body.encode()))
+    return fault
+
+
+class ResetBody(io.BytesIO):
+    """An answer whose body is reset while it comes: the socket raises as it is, not in URLError."""
+
+    def read(self, *args):
+        raise ConnectionResetError(104, "Connection reset by peer")
+
+
+def http_error_with_a_reset_body(code: int):
+    def fault(request):
+        return urllib.error.HTTPError(request.full_url, code, "", {}, ResetBody())
+    return fault
+
+
+class Bucket:
+    """The bucket behind a fake opener of urllib, for the real S3 class: it answers a list as
+    ListObjectsV2 does and a get with the object and its Content-Length. No network.
+    `fault(request)` gives an exception to raise for one try, an answer to give in its place, or
+    None for the answer of the bucket."""
+
+    def __init__(self, objects: dict, fault=None):
+        self.objects = objects
+        self.fault = fault
+        self.tries = []
+
+    def __call__(self, request, timeout):
+        self.tries.append(request.full_url)
+        problem = self.fault(request) if self.fault else None
+        if isinstance(problem, BaseException):
+            raise problem
+        if problem is not None:
+            return problem
+        url = urllib.parse.urlsplit(request.full_url)
+        query = dict(urllib.parse.parse_qsl(url.query))
+        if "list-type" in query:
+            keys, prefixes = FakeS3(self.objects).list(query["prefix"], query.get("start-after", ""),
+                                                       query.get("delimiter", ""))
+            ns = "http://s3.amazonaws.com/doc/2006-03-01/"
+            body = (f'<ListBucketResult xmlns="{ns}"><IsTruncated>false</IsTruncated>'
+                    + "".join(f"<Contents><Key>{name}</Key></Contents>" for name in keys)
+                    + "".join(f"<CommonPrefixes><Prefix>{name}</Prefix></CommonPrefixes>" for name in prefixes)
+                    + "</ListBucketResult>")
+            return answer(body.encode())
+        body = self.objects[urllib.parse.unquote(url.path[1:])]
+        response = answer(body)
+        response.headers = {"Content-Length": str(len(body))}
+        return response
+
+
+def first(count: int, make):
+    """A fault for the first `count` tries, then the answers."""
+    tries = []
+
+    def fault(request):
+        tries.append(request)
+        return make(request) if len(tries) <= count else None
+    return fault
+
+
+def s3_of(trail_copy, bucket, clock=lambda: 0.0):
+    """The real S3 class on the fake bucket. Its waits are recorded, not slept, with a jitter of 0.5."""
+    sleeps = []
+    s3 = trail_copy.S3("the-bucket", "us-west-2", CREDS, bucket, sleep=sleeps.append, clock=clock,
+                       jitter=lambda: 0.5)
+    return s3, sleeps
+
+
+@pytest.mark.parametrize(("fault", "kind"), [
+    (lambda request: reset(), "connection reset"),
+    (lambda request: urllib.error.URLError(TimeoutError("_ssl.c:1011: The handshake operation timed out")), "timeout"),
+    (lambda request: urllib.error.URLError(socket.gaierror(socket.EAI_AGAIN, "Try again")), "temporary DNS failure"),
+    (lambda request: TimeoutError("The read operation timed out"), "timeout"),
+    (lambda request: http.client.RemoteDisconnected("Remote end closed connection without response"),
+     "connection reset"),
+    (lambda request: ResetBody(), "connection reset"),
+    (lambda request: urllib.error.URLError(ssl.SSLEOFError(8, "EOF occurred in violation of protocol")),
+     "connection closed"),
+    (lambda request: ssl.SSLError(1, "[SSL: DECRYPTION_FAILED_OR_BAD_RECORD_MAC]"), "TLS error"),
+    (lambda request: http.client.BadStatusLine(""), "bad answer"),
+    (lambda request: http.client.LineTooLong("header line"), "bad answer"),
+    (lambda request: urllib.error.URLError(OSError(113, "No route to host")), "network error"),
+    (http_error(429, "TooManyRequests"), "HTTP 429"),
+    (http_error(500, "InternalError"), "HTTP 500"),
+    (http_error(502, "BadGateway"), "HTTP 502"),
+    (http_error(503, "SlowDown"), "HTTP 503"),
+    (http_error(504, "GatewayTimeout"), "HTTP 504"),
+    (http_error_with_a_reset_body(503), "HTTP 503"),
+])
+def test_an_s3_request_is_tried_again_after_a_transient_fault(trail_copy, fault, kind, capsys):
+    s3, sleeps = s3_of(trail_copy, Bucket({"a/1": b""}, first(2, fault)))
+    assert s3.list("a/") == (["a/1"], [])
+    # The full jitter of the AWS SDKs: random(0, 1) x min(20, 1 x 2^retry) seconds.
+    assert sleeps == [0.5, 1.0] and s3.requests["list"] == 3
+    err = capsys.readouterr().err
+    assert f"S3: {kind}, try 2 of 4 in 0.5 s" in err and "an-access-key-id" not in err
+
+
+def test_an_s3_request_that_always_resets_fails_after_its_tries(trail_copy):
+    bucket = Bucket({"a/1": b""}, lambda request: reset())
+    s3, sleeps = s3_of(trail_copy, bucket)
+    with pytest.raises(trail_copy.S3Error) as failure:
+        s3.list("a/")
+    assert failure.value.kind == "connection reset" and "after 4 tries" in str(failure.value)
+    assert len(bucket.tries) == trail_copy.S3_TRIES == 4 and sleeps == [0.5, 1.0, 2.0]
+    # No try starts more than S3_RETRY_SECONDS after the first, inside the time of the run.
+    ticks = iter([0.0, 50.0, 70.0])
+    bucket = Bucket({"a/1": b""}, lambda request: reset())
+    s3, sleeps = s3_of(trail_copy, bucket, clock=lambda: next(ticks))
+    with pytest.raises(trail_copy.S3Error, match="after 2 tries"):
+        s3.list("a/")
+    assert len(bucket.tries) == 2 and sleeps == [0.5]
+
+
+@pytest.mark.parametrize(("fault", "kind"), [
+    (http_error(403, "AccessDenied"), "HTTP 403"),
+    (http_error(400, "ExpiredToken"), "HTTP 400"),
+    (http_error(404, "NoSuchKey"), "HTTP 404"),
+    (http_error_with_a_reset_body(403), "HTTP 403"),
+    (lambda request: urllib.error.URLError(socket.gaierror(socket.EAI_NONAME, "Name does not resolve")), "DNS failure"),
+    (lambda request: urllib.error.URLError(ssl.SSLCertVerificationError(1, "[SSL: CERTIFICATE_VERIFY_FAILED]")),
+     "certificate error"),
+    (lambda request: http.client.UnknownProtocol("HTTP/9"), "bad answer"),
+    (lambda request: urllib.error.URLError("unknown url type: htps"), "no answer"),
+])
+def test_an_answer_that_a_later_try_does_not_change_fails_at_once(trail_copy, fault, kind):
+    bucket = Bucket({"a/1": b""}, fault)
+    s3, sleeps = s3_of(trail_copy, bucket)
+    with pytest.raises(trail_copy.S3Error) as failure:
+        s3.list("a/")
+    assert failure.value.kind == kind and len(bucket.tries) == 1 and sleeps == []
+    assert "an-access-key-id" not in str(failure.value)
+
+
+def test_a_download_cut_short_is_tried_again_from_its_start(trail_copy, tmp_path):
+    body = trail_file([event(NOW, name) for name in "ABC"])
+    bucket = Bucket({"AWSLogs/a.json.gz": body}, first(1, lambda request: reset()))
+    cut = []
+
+    def opener(request, timeout):
+        response = bucket(request, timeout)
+        if not cut:
+            # The second try: the connection closes after half the body, with no error.
+            cut.append(True)
+            response = answer(body[:len(body) // 2])
+            response.headers = {"Content-Length": str(len(body))}
+        return response
+
+    s3, sleeps = s3_of(trail_copy, opener)
+    path = tmp_path / "a.json.gz.part"
+    s3.download("AWSLogs/a.json.gz", str(path))
+    assert path.read_bytes() == body and s3.requests["get"] == 3 and sleeps == [0.5, 1.0]
+
+
+def test_a_local_file_that_cannot_be_written_is_not_a_fault_of_s3(trail_copy, tmp_path):
+    bucket = Bucket({"AWSLogs/a.json.gz": b"data"})
+    s3, sleeps = s3_of(trail_copy, bucket)
+    # The directory of the copy is not there, as a volume that is gone: the error is raised as it
+    # is, with no second try, and is no S3Error.
+    with pytest.raises(trail_copy.LocalFileError) as failure:
+        s3.download("AWSLogs/a.json.gz", str(tmp_path / "gone" / "a.json.gz.part"))
+    assert isinstance(failure.value, OSError) and not isinstance(failure.value, trail_copy.S3Error)
+    assert len(bucket.tries) == 1 and sleeps == []
+
+
+def test_a_run_whose_s3_fails_after_its_tries_keeps_its_place(trail_copy, tmp_path):
+    moments = [NOW - datetime.timedelta(minutes=minutes) for minutes in (50, 40, 30)]
+    names = [key(PREFIX_A, moment) for moment in moments]
+    objects = {name: trail_file([event(moment, f"E{number}")]) for number, (name, moment)
+               in enumerate(zip(names, moments))}
+    # Each handshake for the second file is reset: the run copies the first one and stops there.
+    second = urllib.parse.quote(names[1], safe="/")
+    bucket = Bucket(objects, lambda request: reset() if request.full_url.endswith(second) else None)
+    s3, _ = s3_of(trail_copy, bucket)
+    loki = FakeLoki()
+    result = trail_copy.run(s3, loki, str(tmp_path), NOW, SETTINGS)
+    assert (result["new"], result["files"], result["left"], result["bad"]) == (3, 1, 2, [])
+    assert result["stopped_by"] == "S3 connection reset" and names[1] in result["stopped"]
+    assert Path(trail_copy.local_path(str(tmp_path), names[0])).exists()
+    assert not any(Path(trail_copy.local_path(str(tmp_path), name)).exists() for name in names[1:])
+    # The next run takes the other two, from where this one stopped: no file is
+    # skipped, and none goes to Loki twice.
+    bucket.fault = None
+    later = NOW + datetime.timedelta(minutes=15)
+    again = trail_copy.run(s3, loki, str(tmp_path), later, SETTINGS)
+    assert (again["new"], again["files"], again["stopped"]) == (2, 2, "")
+    assert [line["eventName"] for line in loki.lines] == ["E0", "E1", "E2"]
+    assert not list(tmp_path.rglob("*.part")) and not list(tmp_path.rglob("*.bad"))
+
+
+def test_a_run_whose_list_fails_takes_no_file_and_keeps_the_state(trail_copy, tmp_path):
+    moment = NOW - datetime.timedelta(minutes=20)
+    name = key(PREFIX_A, moment)
+    bucket = Bucket({name: trail_file([event(moment, "A")])}, lambda request: reset())
+    s3, _ = s3_of(trail_copy, bucket)
+    loki = FakeLoki()
+    result = trail_copy.run(s3, loki, str(tmp_path), NOW, SETTINGS)
+    assert (result["new"], result["files"], result["stopped_by"]) == (0, 0, "S3 connection reset")
+    assert "a list of S3 failed" in result["stopped"] and not loki.batches
+    assert not (tmp_path / "state.json").exists()
+    bucket.fault = None
+    assert trail_copy.run(s3, loki, str(tmp_path), NOW + datetime.timedelta(minutes=15), SETTINGS)["files"] == 1
+    assert [line["eventName"] for line in loki.lines] == ["A"]
+
+
+def test_a_run_that_s3_stops_ends_with_its_counts_and_the_kind_of_the_fault(trail_copy, tmp_path, monkeypatch,
+                                                                            capsys):
+    bucket = Bucket({}, lambda request: reset())
+    s3, _ = s3_of(trail_copy, bucket)
+    monkeypatch.setattr(trail_copy, "S3", lambda *args: s3)
+    monkeypatch.setattr(trail_copy, "Loki", lambda *args: FakeLoki())
+    for variable, value in {"AWS_ACCESS_KEY_ID": "an-access-key-id", "AWS_SECRET_ACCESS_KEY": "a-secret-access-key",
+                            "AWS_SESSION_TOKEN": "a-session-token", "TRAIL_BUCKET": "the-bucket",
+                            "AWS_REGION": "us-west-2", "LOKI_URL": "http://loki", "DATA_DIR": str(tmp_path)}.items():
+        monkeypatch.setenv(variable, value)
+    with pytest.raises(SystemExit) as end:
+        trail_copy.main()
+    # A stop fails the pod, and the Job tries once more (backoffLimit 1).
+    assert end.value.code == 1
+    out, err = capsys.readouterr()
+    last = out.strip().splitlines()[-1]
+    assert last.startswith("0 of 0 new files copied") and "S3 requests: 4 list and 0 get" in last
+    assert last.endswith("(stopped), 0 old copies deleted, 0 of 0 prefixes listed, S3 requests: 4 list and 0 get,"
+                         " stopped by S3 connection reset")
+    assert "the run stopped" in err and "Traceback" not in err
+    assert not any(value in out + err for value in CREDS.values())
+
+
+def test_a_file_set_aside_is_in_the_log_at_once(trail_copy, tmp_path, monkeypatch, capsys):
+    name = key(PREFIX_A, NOW - datetime.timedelta(hours=1))
+    s3 = FakeS3({name: b"not a gzip file"})
+
+    def crash(*args):
+        raise OSError("the volume is gone")
+
+    # The run ends before its last line, after the file was set aside.
+    monkeypatch.setattr(trail_copy, "clean", crash)
+    with pytest.raises(OSError, match="the volume is gone"):
+        trail_copy.run(s3, FakeLoki(), str(tmp_path), NOW, SETTINGS)
+    assert Path(trail_copy.local_path(str(tmp_path), name) + ".bad").exists()
+    (line,) = capsys.readouterr().err.splitlines()
+    assert line.startswith("a file set aside as .bad: ") and name in line
 
 
 # --- the requests to S3 ---
@@ -712,11 +978,17 @@ def documents(name: str) -> list:
     return [item for item in yaml.safe_load_all((APP / name).read_text()) if item]
 
 
-def test_the_job_runs_on_the_security_node_inside_its_memory_line():
+def test_the_job_runs_on_the_security_node_inside_its_memory_line(trail_copy):
     (cronjob,) = documents("cronjob.yaml")
     assert cronjob["spec"]["schedule"] == "*/15 * * * *"
     pod = cronjob["spec"]["jobTemplate"]["spec"]["template"]
     (container,) = pod["spec"]["containers"]
+    # A failed pod gets a second pod, and a file set aside fails the Job at once:
+    # its exit code is the one of the script, and only for this container.
+    job = cronjob["spec"]["jobTemplate"]["spec"]
+    assert job["backoffLimit"] == 1 and pod["spec"]["restartPolicy"] == "Never"
+    assert job["podFailurePolicy"] == {"rules": [{"action": "FailJob", "onExitCodes": {
+        "containerName": container["name"], "operator": "In", "values": [trail_copy.BAD_EXIT]}}]}
     assert pod["spec"]["nodeSelector"] == {"kubernetes.io/hostname": "${SECURITY_NODE}"}
     assert pod["spec"]["automountServiceAccountToken"] is False
     assert container["resources"]["limits"] == {"memory": "128Mi"}

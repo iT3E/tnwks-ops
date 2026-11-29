@@ -143,6 +143,27 @@ inhibit_rules:
     target_matchers:
       - alertname = "PeerSiteUnreachable"
     equal: ["k8s_cluster"]
+  # LanServiceUnreachable (kube-prometheus-stack/app/peer-rules.yaml): an
+  # address of the LAN bridge of a site stops answering. When the Windows
+  # host of that site is away, its rule is quiet already; these two hold it
+  # for the rest of that outage too (SecurityHostUnreachable keeps firing
+  # for 20 minutes after the host comes back). k8s_cluster is the site that
+  # both describe. homelab-wsl raises WindowsHostDown, homelab-wsl-02
+  # SecurityHostUnreachable.
+  - source_matchers:
+      - alertname =~ "WindowsHostDown|SecurityHostUnreachable"
+    target_matchers:
+      - alertname = "LanServiceUnreachable"
+    equal: ["k8s_cluster"]
+  # The probe of port 9090 takes the path of the federation: while it
+  # fails, PeerSiteUnreachable of the same site has the same cause, and the
+  # probe names the address and its runbook.
+  - source_matchers:
+      - alertname = "LanServiceUnreachable"
+      - service = "prometheus"
+    target_matchers:
+      - alertname = "PeerSiteUnreachable"
+    equal: ["k8s_cluster"]
   # The security converter can not read the Wazuh indexer
   # (SecurityWazuhReadFailing, observability/rules.py): it serves no time of
   # the source wazuh, so each system that lists it is late for the same cause.
