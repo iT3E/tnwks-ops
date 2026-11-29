@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.386.0 - 2026-11-29
+
+### Changed
+
+* ingress: the Ingresses with a snippet annotation get standard annotations instead, before snippets go off on the controllers. grafana-embed and the Firefly API set the sign-in headers (and, on grafana-embed, Authorization) from the answer of the controller's own health location, so the client's copy never passes, and grafana-embed refuses /login through a deny-all Ingress. mealie-embed refuses its logins the same way, and a small nginx pod answers /kiosk-login. The logout button of the Wazuh dashboard goes through an Ingress of its own to a small nginx pod that sends it to the JWT logout and expires the manager cookies. The old Ombi name is a permanent redirect of its own Ingress, to the home page of the new name.
+
 ## v2.385.1 - 2026-11-29
 
 ### Fixed
