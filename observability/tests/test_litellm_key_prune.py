@@ -7,8 +7,9 @@ old key must stop working: ensure_keys.py deletes each other key with that
 alias once the key of the file is in LiteLLM.
 
 - On a fake API: the other keys of the alias are deleted by their tokens
-  (the SHA-256 of the key), an entry with no key value is refused before
-  any call, and nothing is deleted when the entry has no key value, when the list fails, or when the key of the file is not listed; an
+  (the SHA-256 of the key), before ensure() makes the new key (LiteLLM
+  takes one key for each alias); an entry with no key value is refused
+  before any call, and nothing is deleted when the list fails; an
   alias that is not an agent key is never listed or deleted; the log names
   the alias and a count, never a key or a token.
 - On a throwaway LiteLLM of the pinned image, with its own Postgres: the
@@ -111,14 +112,15 @@ def test_nothing_is_deleted_when_the_list_fails(monkeypatch):
     assert [c[0] for c in api.calls] == ["GET"]
 
 
-def test_nothing_is_deleted_when_the_key_of_the_file_is_not_listed(monkeypatch):
+def test_a_new_value_deletes_each_key_of_the_alias(monkeypatch):
+    """The key of the file is not in LiteLLM yet: each key of the alias
+    goes, and ensure() then makes the new one."""
     module = load(monkeypatch)
-    api = FakeApi({token("sk-test-a"): "agents-infra"})
+    api = FakeApi({token("sk-test-a"): "agents-infra", token("sk-test-h"): "agents-health"})
     monkeypatch.setattr(module, "call", api)
-    with pytest.raises(RuntimeError, match="not listed, nothing deleted"):
-        module.prune({"alias": "agents-infra", "key": "sk-test-b", "models": INFRA})
-    assert [c[0] for c in api.calls] == ["GET"]
-    assert api.keys == {token("sk-test-a"): "agents-infra"}
+    assert module.prune({"alias": "agents-infra", "key": "sk-test-b", "models": INFRA}) == (
+        "agents-infra: deleted 1 other key(s)")
+    assert api.keys == {token("sk-test-h"): "agents-health"}
 
 
 @pytest.mark.parametrize("alias", ["agents-main", "agents-finance", "transcriber", "metrics-scrape"])
@@ -137,8 +139,9 @@ def test_the_aliases_are_the_four_agent_keys(monkeypatch):
 
 
 def test_a_run_makes_the_key_then_retires_the_others(monkeypatch, tmp_path, capsys):
-    """run_once: ensure() first, prune() after, one line each; a failed
-    prune fails the run and the next entries still run."""
+    """run_once: prune() first (LiteLLM takes one key for each alias), then
+    ensure(), one line each; a refused entry fails the run, and the next
+    entries still run."""
     module = load(monkeypatch)
     new, old = "sk-test-new-" + "3" * 20, "sk-test-old-" + "4" * 20
     api = FakeApi({token(old): "agents-infra"})
@@ -160,11 +163,12 @@ def test_a_run_makes_the_key_then_retires_the_others(monkeypatch, tmp_path, caps
     monkeypatch.setattr(module, "KEYS_FILE", str(keys))
     assert module.run_once() is False
     out = capsys.readouterr().out.splitlines()
-    assert out[:2] == ["agents-infra: created (models: agents-infra, agents-infra-embeddings)",
-                       "agents-infra: deleted 1 other key(s)"]
-    assert out[2] == "ERROR agents-health: refused, no key value in the file"
+    assert out[:2] == ["agents-infra: deleted 1 other key(s)",
+                       "agents-infra: created (models: agents-infra, agents-infra-embeddings)"]
+    assert out[2] == "ERROR agents-health: no key value in the file, nothing deleted"
     assert out[-1] == "transcriber: created (models: x)"
     assert set(api.keys) == {token(new), token("sk-test-transcriber")}
+    assert token(old) not in api.keys
     for secret in (new, old):
         assert all(secret not in line for line in out)
 
@@ -284,5 +288,5 @@ print(urllib.request.urlopen(req, timeout=10).status)
     # A file with no value for the alias makes and deletes nothing.
     third = one_pass(lab, [{"alias": "agents-infra", "key": "", "models": INFRA}])
     assert third.returncode != 0
-    assert "ERROR agents-infra: refused, no key value in the file" in third.stdout
+    assert "ERROR agents-infra: no key value in the file, nothing deleted" in third.stdout
     assert status(lab, "/key/info", b) == "200"

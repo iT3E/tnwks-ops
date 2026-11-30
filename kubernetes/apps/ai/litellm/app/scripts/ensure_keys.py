@@ -19,10 +19,12 @@ domains can do without a decrypt (tests/test_model_gateway_metrics.py).
 For each entry the key is created (POST /key/generate with that exact key
 value) or, if it exists, updated (models, alias, and the limit when the entry
 sets one). Keys LiteLLM has that are not in the file are left alone, but for
-the aliases of AGENT_KEYS: once the key of the file is in LiteLLM, each other
-key with that alias is deleted, so a new value in the file retires the old
-one (prune()). An entry of those aliases with no key value deletes nothing.
-Key values are never logged.
+the aliases of AGENT_KEYS: before the key of the file is made or updated,
+each other key with that alias is deleted (prune()), so a new value in the
+file retires the old one. LiteLLM takes one key for each alias, so the old
+key goes first, and the agent of that alias has no key until the new one is
+made, a moment later in the same pass. An entry of those aliases with no
+key value is refused and deletes nothing. Key values are never logged.
 """
 
 import hashlib
@@ -124,9 +126,9 @@ def ensure(entry: dict) -> str:
 def prune(entry: dict) -> str:
     """For an alias of AGENT_KEYS: delete each key of LiteLLM with that alias
     that is not the key of the entry. LiteLLM keeps the SHA-256 of a key as
-    its token. Nothing is deleted while the entry has no key value, while the
-    list fails, or while the key of the entry is not among the listed ones
-    (ensure() made or updated it first). Logs the alias and a count only."""
+    its token. Nothing is deleted while the entry has no key value or while
+    the list fails; either error stops the entry before ensure(). Logs the
+    alias and a count only."""
     alias, key = entry.get("alias"), entry.get("key")
     if alias not in AGENT_KEYS:
         return ""
@@ -138,8 +140,6 @@ def prune(entry: dict) -> str:
     if status != 200 or not isinstance(body.get("keys"), list):
         raise RuntimeError(f"{alias}: key list failed ({status}), nothing deleted")
     tokens = [k.get("token") for k in body["keys"] if isinstance(k, dict) and k.get("key_alias") == alias]
-    if own not in tokens:
-        raise RuntimeError(f"{alias}: the key of the file is not listed, nothing deleted")
     other = sorted(t for t in tokens if t and t != own)
     if not other:
         return f"{alias}: no other key"
@@ -155,10 +155,12 @@ def run_once() -> bool:
     ok = True
     for entry in entries:
         try:
-            print(ensure(entry), flush=True)
+            # The other keys of an agent alias go first: LiteLLM refuses a
+            # second key with the same alias.
             line = prune(entry)
             if line:
                 print(line, flush=True)
+            print(ensure(entry), flush=True)
         except Exception as e:  # keep going: one bad entry shouldn't block the rest
             ok = False
             print(f"ERROR {e}", flush=True)
