@@ -656,20 +656,41 @@ def test_a_child_keeps_its_accounts_only_in_a_namespace_that_it_leaves():
                     assert (namespace, f"flux-release-{hr}") in bound, (site, name, hr)
 
 
+def leaving_problems(leaving, until, today):
+    """What is wrong with the last days of classlist.LEAVING on a day: an
+    entry with no last day (or a last day with no entry), a last day that
+    has passed, or one more than 14 days ahead."""
+    import datetime
+    problems = []
+    if {site: set(c) for site, c in leaving.items()} != {site: set(c) for site, c in until.items()}:
+        problems.append("LEAVING and LEAVING_UNTIL name other children")
+    for site, children in until.items():
+        for name, day in children.items():
+            day = datetime.date.fromisoformat(day)
+            if day < today:
+                problems.append(f"{site}/{name}: the LEAVING entry ended on {day}; remove it")
+            if day > today + datetime.timedelta(days=14):
+                problems.append(f"{site}/{name}: the last day {day} is more than 14 days ahead")
+    return problems
+
+
 def test_each_namespace_that_a_child_leaves_has_a_last_day_that_has_not_passed():
     """An entry of classlist.LEAVING keeps the accounts of a child in a
     namespace for one pull request. Each has a last day in LEAVING_UNTIL, at
-    most 14 days ahead when it is added; after that day this test fails, so
-    the entry can not stay."""
+    most 14 days ahead; after that day this test fails, so the entry can not
+    stay (docs/operations/flux-lockdown.md, "A child that leaves a namespace").
+    """
     import datetime
-    assert {site: set(children) for site, children in classlist.LEAVING.items()} == {
-        site: set(children) for site, children in classlist.LEAVING_UNTIL.items()}
     today = datetime.datetime.now(datetime.UTC).date()
-    for site, children in classlist.LEAVING_UNTIL.items():
-        for name, until in children.items():
-            assert today <= datetime.date.fromisoformat(until), (
-                f"{site}/{name}: the LEAVING entry ended on {until}; remove it "
-                "(docs/operations/flux-lockdown.md, \"A child that leaves a namespace\")")
+    assert leaving_problems(classlist.LEAVING, classlist.LEAVING_UNTIL, today) == []
+    # The rule itself, on a made-up entry.
+    entry = {"wsl": {"child": {"default": ["release"]}}}
+    day = datetime.date(2033, 5, 18)
+    assert leaving_problems(entry, {"wsl": {"child": "2033-06-01"}}, day) == []
+    assert leaving_problems(entry, {"wsl": {"child": "2033-05-17"}}, day) != []
+    assert leaving_problems(entry, {"wsl": {"child": "2033-06-02"}}, day) != []
+    assert leaving_problems(entry, {}, day) != []
+    assert leaving_problems({}, {"wsl": {"child": "2033-05-20"}}, day) != []
 
 
 def test_a_child_gets_a_binding_where_only_a_sops_file_of_it_applies(tmp_path):
