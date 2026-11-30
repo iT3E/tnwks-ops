@@ -272,7 +272,16 @@
                       throw 'a request is staged that can still start: cancel it first'
                   }
               }
-              if ((New-Object -ComObject Microsoft.Update.SystemInfo).RebootRequired) { throw 'a restart is pending on this host' }
+              # A pending restart: the keys of Component Based Servicing and of
+              # Windows Update (the PendingReboot resource of ComputerManagementDsc
+              # reads the same). A remote logon can not create the Windows Update
+              # system info object, so the WUA API is not read here; the executor
+              # reads it as SYSTEM. PendingFileRenameOperations is left out: it
+              # often holds entries that need no restart.
+              foreach ($key in @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending',
+                      'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired')) {
+                  if (Test-Path -LiteralPath $key) { throw 'a restart is pending on this host' }
+              }
 
         # Read as the soak reads the host it waits for: the marker, the staged
         # request, and whether the window of that request started.
