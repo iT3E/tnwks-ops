@@ -1,0 +1,169 @@
+"""The infra tool servers in agents-infra (Design Doc of effort 0007 in
+tnwks-coe, sections 4.1.5 and 4.3.1).
+
+The servers of agents-main move to the infra trust domain as they are: the
+same images, args, configs, accounts, limits and policies, with the names of
+infra (the namespace agents-infra, the routes infra-*). Until main runs no
+pod, both sets run, and the deep checks of each server stay in
+test_main_read_servers.py, test_main_read_servers_site2.py and
+test_main_host_server.py, on the files of main. This file holds each folder
+of infra to its folder of main, so a change of one without the other fails:
+
+- each folder renders to the objects of its folder of main, with each
+  agents-main and main-<route> of that render set to agents-infra and
+  infra-<route>, and each Flux Kustomization is its one of main the same way;
+- the read accounts of infra have the role view in each namespace but
+  agents-finance, agents-household, agents-main and ai at site 1, and but
+  ai, security, photo-archive and agents-main at site 2, the list of the namespaces, and
+  nothing else (OQ-023 of effort 0007);
+- site 1 lists the folders of site 1 and the global Services, and only
+  site 2 lists the copies of site 2 and their read rights.
+
+The render needs kustomize (or kubectl): without it the render tests are
+skipped, except in CI, where they fail.
+"""
+
+import json
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+from test_agent_rollout import kustomize
+from test_main_read_servers import namespaces_of_the_cluster
+from test_main_read_servers_site2 import namespaces_of_site_2, site_docs
+
+ROOT = Path(__file__).resolve().parents[2]
+AGENTS = ROOT / "kubernetes/apps/ai/agents"
+MAIN = AGENTS / "main"
+INFRA = AGENTS / "infra"
+
+# Each folder of infra that is a folder of main with the names of infra.
+FOLDERS = ["sandbox-gateway", "cluster-mcp", "flux-mcp", "terraform-mcp", "site2/services", "site2/cluster-mcp",
+           "site2/flux-mcp"]
+# The folders with read rights of their own, with the namespaces that get
+# no binding: at site 1 the data of finance and of the household, the log of
+# the MCP gateway, and the test run of main (its agent log can hold chat
+# content); at site 2 the same, and security, the home of the security
+# platform there, and photo-archive (its AWS sessions and Drive token).
+READ_ACCESS = {
+    "read-access": ({"agents-finance", "agents-household", "agents-main", "ai"}, namespaces_of_the_cluster,
+                    ["cluster-mcp", "flux-mcp"], "agents-infra-read"),
+    "site2/read-access": ({"ai", "security", "photo-archive", "agents-main", "agents-household"}, namespaces_of_site_2,
+                          ["cluster-mcp-site2", "flux-mcp-site2"], "agents-infra-read-site2"),
+}
+ROUTES = r"\bmain-(cluster|flux|terraform|github|host)"
+
+
+def as_infra(text: str) -> str:
+    """The text of main with the names of infra."""
+    text = text.replace("agents-main", "agents-infra").replace("/agents/main/", "/agents/infra/")
+    return re.sub(ROUTES, r"infra-\1", text)
+
+
+def without_hash(text: str) -> str:
+    """A generated name with the hash of its content taken out: a config of
+    infra has comments of its own."""
+    return re.sub(r"(-config)-[a-z0-9]{10}\b", r"\1-HASH", text)
+
+
+def render(path: Path) -> list[dict]:
+    result = subprocess.run([*kustomize(), "--load-restrictor=LoadRestrictionsNone", str(path)],
+                            capture_output=True, text=True, check=True)
+    return [d for d in yaml.safe_load_all(result.stdout) if d]
+
+
+def without_comment_data(docs: list[dict]) -> list[dict]:
+    """The objects, with each line of a ConfigMap that is a comment taken
+    out: the comments of a config of infra name infra."""
+    out = json.loads(json.dumps(docs))
+    for d in out:
+        if d["kind"] == "ConfigMap":
+            d["data"] = {k: "\n".join(x for x in v.splitlines() if not x.lstrip().startswith("#"))
+                         for k, v in d["data"].items()}
+    return out
+
+
+@pytest.mark.parametrize("folder", FOLDERS)
+def test_the_folder_renders_the_objects_of_main_with_the_names_of_infra(folder):
+    mine = without_comment_data(render(INFRA / folder / "app"))
+    theirs = without_comment_data(render(MAIN / folder / "app"))
+    assert without_hash(json.dumps(mine, sort_keys=True)) == without_hash(as_infra(json.dumps(theirs, sort_keys=True)))
+    assert "agents-main" not in json.dumps(mine)
+
+
+@pytest.mark.parametrize("folder", FOLDERS + list(READ_ACCESS))
+def test_the_flux_entry_is_the_entry_of_main_with_the_names_of_infra(folder):
+    (mine,) = [d for d in yaml.safe_load_all((INFRA / folder / "ks.yaml").read_text()) if d]
+    (theirs,) = [d for d in yaml.safe_load_all((MAIN / folder / "ks.yaml").read_text()) if d]
+    assert mine == json.loads(as_infra(json.dumps(theirs)))
+    assert mine["metadata"]["name"].startswith("agents-infra-")
+
+
+def test_the_namespace_is_the_namespace_of_main_with_the_names_of_infra():
+    mine = [d for d in yaml.safe_load_all((INFRA / "namespace.yaml").read_text()) if d]
+    theirs = [d for d in yaml.safe_load_all((MAIN / "namespace.yaml").read_text()) if d]
+    want = json.loads(as_infra(json.dumps(theirs)))
+    want[0]["metadata"]["labels"]["agents.home.arpa/trust-domain"] = "infra"
+    assert mine == want
+    for name in ("backup-mover.yaml",):
+        assert [d for d in yaml.safe_load_all((INFRA / name).read_text()) if d] == json.loads(
+            as_infra(json.dumps([d for d in yaml.safe_load_all((MAIN / name).read_text()) if d])))
+
+
+@pytest.mark.parametrize("folder", list(READ_ACCESS))
+def test_the_read_accounts_have_view_in_each_namespace_but_those_with_data_of_others(folder):
+    """A namespace that comes later fails here until a PR adds its binding
+    or names it in READ_ACCESS."""
+    no_read, namespaces, accounts, binding_name = READ_ACCESS[folder]
+    docs = [d for d in yaml.safe_load_all((INFRA / folder / "app/rbac.yaml").read_text()) if d]
+    readers = [{"kind": "ServiceAccount", "name": a, "namespace": "agents-infra"} for a in accounts]
+    bindings = [d for d in docs if d["kind"] == "RoleBinding"]
+    bound = [b["metadata"]["namespace"] for b in bindings]
+    assert len(bound) == len(set(bound))
+    assert namespaces() - set(bound) == no_read & namespaces()
+    assert set(bound) <= namespaces()
+    assert not set(bound) & no_read
+    for b in bindings:
+        assert b["metadata"]["name"] == binding_name
+        assert b["roleRef"] == {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "view"}
+        assert b["subjects"] == readers
+    (role,) = [d for d in docs if d["kind"] == "ClusterRole"]
+    assert role["rules"] == [{"apiGroups": [""], "resources": ["namespaces"], "verbs": ["get", "list", "watch"]}]
+    (binding,) = [d for d in docs if d["kind"] == "ClusterRoleBinding"]
+    assert binding["roleRef"]["name"] == role["metadata"]["name"]
+    assert binding["subjects"] == readers
+    assert {d["kind"] for d in docs} == {"ClusterRole", "ClusterRoleBinding", "RoleBinding"}
+
+
+def test_no_other_binding_names_a_read_account_of_infra():
+    accounts = {a for _, _, names, _ in READ_ACCESS.values() for a in names}
+    own = {INFRA / f / "app/rbac.yaml" for f in READ_ACCESS}
+    for path in (ROOT / "kubernetes").rglob("*.yaml"):
+        if path in own or path.name.endswith(".sops.yaml") or "Binding" not in path.read_text():
+            continue
+        for d in yaml.safe_load_all(path.read_text()):
+            if isinstance(d, dict) and d.get("kind") in {"RoleBinding", "ClusterRoleBinding"}:
+                for s in d.get("subjects") or []:
+                    assert not (s.get("namespace") == "agents-infra" and s.get("name") in accounts), path
+
+
+def test_each_site_lists_its_own_parts():
+    """The walk of each app list, with each Flux entry followed."""
+    site1 = {(ns, d["kind"], d["metadata"]["name"]) for ns, d in site_docs("homelab-wsl")}
+    site2 = {(ns, d["kind"], d["metadata"]["name"]) for ns, d in site_docs("homelab-wsl-02")}
+    for name in ("cluster-mcp", "flux-mcp", "terraform-mcp"):
+        assert ("agents-infra", "Deployment", name) in site1, name
+        assert ("agents-infra", "Deployment", name) not in site2, name
+    assert ("agents-infra", "HelmRelease", "openshell") in site1
+    assert ("agents-infra", "HelmRelease", "openshell") not in site2
+    for name in ("cluster-mcp-site2", "flux-mcp-site2"):
+        assert ("agents-infra", "Deployment", name) in site2, name
+        assert ("agents-infra", "Deployment", name) not in site1, name
+        # The global Service, on both sites.
+        assert ("agents-infra", "Service", name) in site1 and ("agents-infra", "Service", name) in site2
+    assert ("", "ClusterRole", "agents-infra-read-namespaces-site2") in site2
+    assert ("", "ClusterRole", "agents-infra-read-namespaces-site2") not in site1
+    assert ("", "ClusterRole", "agents-infra-read-namespaces") not in site2
+    assert ("", "Namespace", "agents-infra") in site1 and ("", "Namespace", "agents-infra") in site2

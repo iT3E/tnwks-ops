@@ -59,8 +59,10 @@ COPIES = {"cluster": "cluster2", "flux": "flux2"}
 # The namespaces of site 2 with no binding of the read account: ai (the
 # gateway and its log, as at site 1), security (at site 2 the home of the
 # security platform) and photo-archive (the AWS sessions and the Drive token
-# of the archive, as security). Site 2 has no agents-finance.
-NO_READ = {"ai", "security", "photo-archive"}
+# of the archive, as security). Site 2 has no agents-finance. agents-infra:
+# the infra trust domain (effort 0007), which takes over these copies
+# (test_infra_servers.py).
+NO_READ = {"ai", "security", "photo-archive", "agents-infra"}
 PEER = "${PEER_CLUSTER_NAME}"
 
 
