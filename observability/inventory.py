@@ -112,6 +112,8 @@ AI_PARTS = [
      "kind": "deployment", "workload": "flux-mcp-site2", "clusters": ["homelab-wsl-02"]},
     {"trust_domain": "infra", "part": "Terraform MCP server", "namespace": "agents-infra", "kind": "deployment",
      "workload": "terraform-mcp"},
+    {"trust_domain": "infra", "part": "Host MCP server", "namespace": "agents-infra", "kind": "deployment",
+     "workload": "host-mcp"},
     {"trust_domain": "finance", "part": "Finance MCP server", "namespace": "agents-finance", "kind": "deployment",
      "workload": "firefly-mcp"},
     {"trust_domain": "finance", "part": "Finance proxy", "namespace": "agents-finance", "kind": "deployment",
