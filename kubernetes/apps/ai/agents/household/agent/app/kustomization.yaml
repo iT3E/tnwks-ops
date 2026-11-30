@@ -18,8 +18,8 @@
 # gateway.bind lan in openclaw.json. The network policy of the agent admits
 # the sign-in check only.
 #
-# Then, in its own pull request: ./backup.yaml, the backup policy of the
-# state on the repository agents-household, once the volume is bound.
+# The backup policy of the state on the repository agents-household
+# (./backup.yaml), listed once the volume was bound on its node.
 #
 # The pod form of the new trust domains (../../../infra/agent/app): the steps
 # of the main agent, the policy check of the Component (second, after the
@@ -30,6 +30,7 @@ resources:
   - ./secret.sops.yaml
   - ./secret-search.sops.yaml
   - ./pvc.yaml
+  - ./backup.yaml
   - ./networkpolicy.yaml
   - ./deployment.yaml
   - ./service.yaml

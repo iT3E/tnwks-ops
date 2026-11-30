@@ -199,6 +199,9 @@ AI_BACKUPS = [
     {"trust_domain": "pilot", "namespace": "agents-pilot", "policy": "agent-state-v2"},
     *[{"trust_domain": domain, "namespace": f"agents-{domain}", "policy": policy}
       for domain in ("main", "finance") for policy in ("agent-state", "vault")],
+    # The state of the household agent (effort 0007). Its vault policy comes
+    # with the vault server of the coordinator.
+    {"trust_domain": "household", "namespace": "agents-household", "policy": "agent-state"},
 ]
 # The checks of the restore tests. A result line lives 5 minutes in
 # Prometheus, so a recording rule keeps the time of the newest one.
