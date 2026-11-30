@@ -266,8 +266,10 @@ patches:
         name: cert-manager-prometheusrules
         namespace: flux-system
   # kube-prometheus-stack here: homelab-wsl scrapes both Windows hosts and
-  # alerts on them; this site scrapes only their security series. A smaller
-  # Prometheus, and only the cluster-level addon alerts (monitoring-addons/).
+  # alerts on them; this site scrapes only their security series, and the
+  # patch series and boot time of the site 1 host. A smaller Prometheus, and
+  # only the cluster-level addon alerts and the patch alerts
+  # (monitoring-addons/).
   - patch: |-
       apiVersion: kustomize.toolkit.fluxcd.io/v1
       kind: Kustomization
@@ -280,8 +282,9 @@ patches:
               kind: HelmRelease
               name: kube-prometheus-stack
             patch: |-
-              # The other site's federation (peer-rules.yaml), and the
-              # security series of both Windows hosts.
+              # The other site's federation (peer-rules.yaml), the
+              # security series of both Windows hosts, and the patch series
+              # of the site 1 host.
               - op: replace
                 path: /spec/values/prometheus/prometheusSpec/additionalScrapeConfigs
                 value:
@@ -367,6 +370,15 @@ patches:
                   # that the host sits behind. SecurityHostUnreachable fires
                   # on its `up`, and the inhibit rules of Alertmanager hold
                   # the late results behind that site with it.
+                  # Of the host of the other site only (the target with
+                  # behind_site), also the series of its patch windows and
+                  # its boot time: the alerts of
+                  # addons/alerts/windows-patching.yaml watch that host from
+                  # here, as its own cluster is down in its window (Design
+                  # Doc 0008 of the CoE, section 4.1.7). They carry the
+                  # instance and k8s_cluster that homelab-wsl gives the same
+                  # host. This site's own host keeps no such series here:
+                  # homelab-wsl watches it.
                   - job_name: windows-exporter-security
                     scrape_interval: 30s
                     scrape_timeout: 10s
@@ -383,8 +395,8 @@ patches:
                           k8s_cluster: ${PEER_CLUSTER_NAME}
                           behind_site: ${PEER_CLUSTER_NAME}
                     metric_relabel_configs:
-                      - source_labels: [__name__]
-                        regex: homelab_security_.+
+                      - source_labels: [__name__, behind_site]
+                        regex: "homelab_security_.+;.*|(tnwks_windows_patch_.+|windows_system_boot_time_timestamp);.+"
                         action: keep
               # The kubelet's own figure of its node's memory (the working
               # set of the node's root cgroup, which here is the node

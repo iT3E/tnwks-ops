@@ -1,13 +1,10 @@
 ---
 # The infra agent (Design Doc of effort 0007 in tnwks-coe, sections 4.1.2 and
-# 4.2.2). Listed now: the state volume, the network policy, the config, the
-# Secret and the Deployment at replicas 0, so no pod runs and the volume
-# stays Pending (it is made on the node of the first pod).
-#
-# Task 5.7 of the plan of effort 0007, one pull request: the token of the
-# bot of infra in ./secret.sops.yaml (the owner's value), replicas 1 in
-# ./deployment.yaml, and then ./backup.yaml, the backup policy of the state
-# on the repository agents-infra, once the volume is bound.
+# 4.2.2): the state volume, the network policy, the config, the Secret, the
+# Deployment at one replica, and ./backup.yaml, the backup policy of the
+# state on the repository agents-infra. The volume is made on the node of
+# the first pod, and the schedule does not run on create, so the agent pod
+# binds it first (task 5.7 of the plan of effort 0007).
 #
 # The pod form of the new trust domains: the steps of the main agent, the
 # policy check of the Component (second, after the values check), and the
@@ -19,6 +16,7 @@ resources:
   - ./networkpolicy.yaml
   - ./secret.sops.yaml
   - ./deployment.yaml
+  - ./backup.yaml
   # The Control UI of infra, for the owner only (the owner's answer of
   # 2026-11-30): the Ingress for the group admins (./ingress.yaml), the
   # sign-in check in front of it (./ui-proxy), and a Service at the gateway

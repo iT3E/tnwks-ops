@@ -3,6 +3,24 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.446.0 - 2026-11-30
+
+### Added
+
+* agents: the infra agent runs at one replica, and its state volume has a nightly backup to the repository agents-infra
+
+## v2.445.0 - 2026-11-30
+
+### Added
+
+* homelab-wsl-02 watches the patch windows of the site 1 host: it keeps that host's `tnwks_windows_patch_*` series and boot time, and loads the patch alerts and `WindowsHostRestarted`. homelab-wsl holds its own alerts about that host while it has the federated heartbeat of that watch from site 2, so one event gives one alert. A patch window of a host and the 25 minutes after it hold SecurityHostUnreachable of that host (WindowsPatchWindowRecent).
+
+## v2.444.0 - 2026-11-30
+
+### Changed
+
+* agents: the main agent runs no pod, and its config has no infra tool; the infra agent has them
+
 ## v2.443.0 - 2026-11-30
 
 ### Added

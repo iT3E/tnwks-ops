@@ -14,9 +14,12 @@
 # the share: the seed stops at a share that is not empty. M7b, the read
 # step: the read tools of the cluster, Flux, Terraform and code host
 # servers, through the same gateway with the same key (Design Doc, section
-# 4.2.6). The host approval plugin of the image (task 6.22), with no host
-# tool yet (docs/apps/agent-platform-runbook.md, "The host approval plugin
-# (main)"). No finance app, no Signal and no scheduled job (the Monday job
+# 4.2.6); since phase 3 of effort 0007 those tools and the host tools are
+# in the infra agent only, and this agent runs no pod (replicas below). The
+# host approval plugin of the image (task 6.22) stays for the asks of the
+# browser form tools; with no key of the host route in the Secret it gives
+# no host server (docs/apps/agent-platform-runbook.md, "The host approval
+# plugin (main)"). No finance app, no Signal and no scheduled job (the Monday job
 # comes with the Signal step). Each command it runs goes to a sandbox of this trust domain,
 # through the sandbox gateway; each model call goes to the model gateway,
 # with the key of this trust domain.
@@ -39,10 +42,14 @@ metadata:
     # a second one.
     secret.reloader.stakater.com/auto: "true"
 spec:
-  # One since step 5. In the test run beside the host the pod polls the test
-  # bot, which moved here from the pilot, and the host keeps its bot (one
-  # poller for each bot token).
-  replicas: 1
+  # Zero: the test run of the main agent ended at phase 3 of effort 0007
+  # (task 5.8 of its plan). The infra tools are in the infra agent
+  # (../../../infra/agent) and left this config. The state volume and its
+  # backup stay until the removal of agents-main (WS8). The way back is
+  # replicas 1 with the tools of the infra servers put back in
+  # ../config/openclaw.json, and a key of the route main-host in
+  # ./secret.sops.yaml.
+  replicas: 0
   revisionHistoryLimit: 2
   # The old pod stops before the new one starts: one process holds the state,
   # and the archive step reads it with no writer.

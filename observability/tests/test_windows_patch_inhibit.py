@@ -108,3 +108,28 @@ def test_an_open_window_holds_the_lan_and_peer_alerts_of_its_site_only(alertmana
                 f"WindowsPatchWindowOpen/{SITE_2}/host2"):
         assert held[key] == [], (key, held)
 
+
+
+def test_a_recent_window_of_the_site_1_host_holds_the_unreachable_alert_of_that_host_only(alertmanager):
+    binary, name = alertmanager
+    # 10 to 20 minutes after a window of the site 1 host, as the Prometheus of
+    # site 2 raises it: the window is closed (no WindowsPatchWindowOpen), and
+    # SecurityHostUnreachable still fires for the boots of the window (its
+    # keep_firing_for). WindowsPatchWindowRecent holds it.
+    window = {"alertname": "WindowsPatchWindowRecent", "severity": "none", "job": "windows-exporter-security",
+              "instance": "host1", "k8s_cluster": SITE_1, "behind_site": SITE_1}
+    post(binary, name, window)
+    unreachable = {"alertname": "SecurityHostUnreachable", "severity": "warning", "job": "windows-exporter-security",
+                   "behind_site": SITE_1}
+    post(binary, name, {**unreachable, "instance": "host1", "k8s_cluster": SITE_1})
+    # Another host of the same site, and the same host name on another site.
+    post(binary, name, {**unreachable, "instance": "host3", "k8s_cluster": SITE_1})
+    post(binary, name, {**unreachable, "instance": "host1", "k8s_cluster": SITE_2, "behind_site": SITE_2})
+    # WindowsPatchWindowOpen alone is not its source: host4 has only that one.
+    post(binary, name, {**window, "alertname": "WindowsPatchWindowOpen", "instance": "host4"})
+    post(binary, name, {**unreachable, "instance": "host4", "k8s_cluster": SITE_1})
+    held = held_by(binary, name)
+    assert held[f"SecurityHostUnreachable/{SITE_1}/host1"], held
+    assert held[f"SecurityHostUnreachable/{SITE_1}/host3"] == [], held
+    assert held[f"SecurityHostUnreachable/{SITE_2}/host1"] == [], held
+    assert held[f"SecurityHostUnreachable/{SITE_1}/host4"] == [], held

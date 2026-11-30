@@ -43,9 +43,9 @@ metadata:
     # the one rollout.
     secret.reloader.stakater.com/auto: "true"
 spec:
-  # 1 at task 5.7 of the plan of effort 0007, with the bot token in the
-  # Secret.
-  replicas: 0
+  # One, with the bot token in the Secret (task 5.7 of the plan of effort
+  # 0007).
+  replicas: 1
   revisionHistoryLimit: 2
   # The old pod stops before the new one starts: one process holds the state,
   # and the archive step reads it with no writer.
@@ -71,7 +71,8 @@ spec:
       # only see the gateway process in the same PID namespace. As main.
       shareProcessNamespace: true
       # The state volume (local-path) stays on the node of the first start.
-      # The node of main, which runs no pod from M3 of effort 0007.
+      # Worker 2, the node of main, which runs no pod from phase 3 of effort
+      # 0007: its pod makes the room for this one there.
       nodeSelector:
         kubernetes.io/hostname: homelab-wsl-worker-2
       # The gateway drains running work for up to 330 seconds after SIGTERM.
@@ -363,13 +364,18 @@ spec:
         # infra in the state, with the CLI offline, and the order of the
         # profiles of the provider is that one profile. The config names the
         # profile and no key (auth.profiles in ../config/openclaw.json). The
-        # order step leaves a state lease, which the step recovers with the
-        # fingerprint of its own inspection; an order step that meets a lease
-        # (the paste can leave one) is tried again after that recovery, three
-        # times at the most, as in the household. Its one secret is that key, and
-        # it prints no value and no output of the CLI: `auth-keys
-        # result=done`, or `auth-keys result=failed step=paste|order`, which
-        # stops the start.
+        # paste exits 1 with the read-only config, and still saves the key; a
+        # process of a step can leave a state lease behind (OBS-346 of the
+        # design), and a paste or an order step then fails. So each try runs
+        # the three steps in turn, the form of the session lab
+        # (observability/tests/test_session_check.py) and of the household:
+        # recover a stale lease with the fingerprint of its own inspection,
+        # paste the key, and set the order, which is the test of the try (it
+        # fails with no saved profile). Ten tries, and a last recover lets the
+        # gateway start at once. Its one secret is that key, and it prints no
+        # value and no output of the CLI: `auth-keys result=done`, or
+        # `auth-keys result=failed step=order agent=infra`, which stops the
+        # start.
         - name: auth-keys
           image: *image
           imagePullPolicy: IfNotPresent
@@ -382,16 +388,18 @@ spec:
                 fp=$(node /app/openclaw.mjs gateway recover-lock --json 2> /dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s.slice(s.indexOf("{")));console.log(j.present?j.confirmation||"":"")}catch{console.log("")}})')
                 if [ -n "$fp" ]; then node /app/openclaw.mjs gateway recover-lock --confirm "$fp" --json > /dev/null 2>&1 || true; fi
               }
-              printf %s "$LITELLM_KEY_INFRA" | node /app/openclaw.mjs models auth paste-api-key --provider litellm \
-                --agent infra --profile-id litellm:infra > /dev/null 2>&1 \
-                || { echo "auth-keys result=failed step=paste"; exit 1; }
-              n=0
-              until node /app/openclaw.mjs models auth order set --provider litellm --agent infra litellm:infra > /dev/null 2>&1; do
-                n=$((n + 1))
+              ok=
+              for t in 1 2 3 4 5 6 7 8 9 10; do
                 recover
-                if [ "$n" -ge 3 ]; then echo "auth-keys result=failed step=order"; exit 1; fi
-                sleep 2
+                printf %s "$LITELLM_KEY_INFRA" | node /app/openclaw.mjs models auth paste-api-key --provider litellm \
+                  --agent infra --profile-id litellm:infra > /dev/null 2>&1 || true
+                if node /app/openclaw.mjs models auth order set --provider litellm --agent infra litellm:infra > /dev/null 2>&1; then
+                  ok=1
+                  break
+                fi
+                sleep 3
               done
+              if [ -z "$ok" ]; then echo "auth-keys result=failed step=order agent=infra"; exit 1; fi
               recover
               echo "auth-keys result=done"
           env:
