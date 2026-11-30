@@ -1780,8 +1780,8 @@ tools of the main agent, and the main agent then goes to zero replicas.
 - **Channel:** Telegram, direct messages from the owner only
   (`TELEGRAM_ALLOW_FROM`), no groups.
 - **The web app** (the Control UI), for the owner only, is at
-  [infra.internal.tnwks.us](https://infra.internal.tnwks.us), on the shared
-  VIP of site 1 (the router record `vip_infra` in `dns-sites.tf`). Its
+  [infra-agents.internal.tnwks.us](https://infra-agents.internal.tnwks.us), on the shared
+  VIP of site 1 (the router record `vip_infra_agents` in `dns-sites.tf`). Its
   Ingress lets in the Cognito group `admins`, and the gateway admits one
   user, `OPENCLAW_UI_ALLOW_USER` of the Secret, as main. The gateway auth
   is main's: trusted-proxy, with `OPENCLAW_GATEWAY_TOKEN` empty in each

@@ -43,7 +43,7 @@ configMapGenerator:
   # host of ./ingress.yaml, and the trusted proxies of the gateway.
   - name: agent-ui-settings
     literals:
-      - OPENCLAW_UI_ORIGIN=https://infra.${INTERNAL_DOMAIN}
+      - OPENCLAW_UI_ORIGIN=https://infra-agents.${INTERNAL_DOMAIN}
       # The trusted proxies of the gateway: the pod range, as the address of
       # a pod changes (Cilium's cluster pool gives no fixed address). The
       # network policy of the agent limits this range to the pod identity of

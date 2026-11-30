@@ -576,8 +576,8 @@
       "vip": "10.10.95.200"
     },
     {
-      "name": "infra",
-      "host": "infra.internal.tnwks.us",
+      "name": "infra-agents",
+      "host": "infra-agents.internal.tnwks.us",
       "vip": "10.10.95.10",
       "clusters": [
         "homelab-wsl"

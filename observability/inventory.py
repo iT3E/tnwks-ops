@@ -243,7 +243,7 @@ SITE_RECORDS = ROOT / "infrastructure/terraform/environments/prod/mikrotik/dns-s
 # each site). The Control UI of the main agent runs on homelab-wsl only, and
 # the media apps on homelab-wsl-02 only.
 INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "openclaw": ["homelab-wsl"], "agents": ["homelab-wsl"],
-                    "infra": ["homelab-wsl"], "qbittorrent": ["homelab-wsl-02"]}
+                    "infra-agents": ["homelab-wsl"], "qbittorrent": ["homelab-wsl-02"]}
 
 
 def shared_vips():

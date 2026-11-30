@@ -22,7 +22,7 @@ spec:
   ingressClassName: nginx-internal
   tls:
     - hosts:
-        - &host "infra.${INTERNAL_DOMAIN}"
+        - &host "infra-agents.${INTERNAL_DOMAIN}"
   rules:
     - host: *host
       http:
