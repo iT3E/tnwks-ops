@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.437.0 - 2026-11-30
+
+### Added
+
+* agents: the restore test of the household state, a template for one run
+
 ## v2.436.0 - 2026-11-30
 
 ### Added
