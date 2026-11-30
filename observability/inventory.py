@@ -211,8 +211,9 @@ SITE_RECORDS = ROOT / "infrastructure/terraform/environments/prod/mikrotik/dns-s
 # Entries here are probed only at the sites that run the service: a client
 # of a site reaches the ingress of its own site, so the other site answers
 # 404 (tests/test_internal_dns_records.py holds this map to the Ingresses of
-# each site). The Control UI of the main agent runs on homelab-wsl only.
-INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "openclaw": ["homelab-wsl"]}
+# each site). The Control UI of the main agent runs on homelab-wsl only, and
+# the media apps on homelab-wsl-02 only.
+INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "openclaw": ["homelab-wsl"], "qbittorrent": ["homelab-wsl-02"]}
 
 
 def shared_vips():
@@ -254,8 +255,9 @@ def inventory():
             dbs = [db["cluster"] for db in dbs]
         apps.append({"name": name, "namespace": spec["namespace"], "prefix": spec["prefix"],
                      "workloads": spec.get("workloads", ["deployment/" + item for item in spec.get("deployments", [name])]),
-                     "clusters": [site["cluster"] for site in sites], "databases": dbs,
-                     "tier": "warm" if spec.get("lease") else "movable",
+                     # An app with "sites" runs there only (the media apps).
+                     "clusters": spec.get("sites", [site["cluster"] for site in sites]), "databases": dbs,
+                     "tier": "warm" if spec.get("lease") else "pinned" if len(spec.get("sites", sites)) == 1 else "movable",
                      "fencing_required": bool(spec.get("lease")),
                      # PVCs the weekly standby restore copies (restore evidence).
                      "pvcs": [pvc["name"] for pvc in spec.get("pvcs", []) if not pvc.get("transfer_only")],
@@ -263,6 +265,7 @@ def inventory():
         if name in PROBES:
             url, expect = PROBES[name]
             apps[-1]["probe"] = {"url": url, "expect": expect}
+    assert all(set(app["clusters"]) <= {site["cluster"] for site in sites} for app in apps)
     vips, ingress = shared_vips()
     assert all(set(name.get("clusters", ())) <= {site["cluster"] for site in sites} for name in ingress)
     return {"version": 1, "sites": sites, "apps": apps, "databases": databases(sites), "objectives": OBJECTIVES,

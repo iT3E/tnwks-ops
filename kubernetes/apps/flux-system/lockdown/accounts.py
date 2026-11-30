@@ -15,7 +15,8 @@ A child outside the class that moves its objects to another namespace keeps
 its accounts in the namespace it leaves for one pull request (LEAVING): its
 binding there, and flux-release-<name> with its binding for each of its
 HelmReleases there. So the child prunes its objects there, and helm-controller
-uninstalls its releases there, as their accounts.
+uninstalls its releases there, as their accounts. A child that leaves the
+site keeps its account flux-child-<name> too, for that pull request.
 
 For each site in NAMED (step 2c), it also writes the patches of the parent
 of the apps (kubernetes/clusters/<site>/apps.yaml, between the markers of
@@ -140,7 +141,10 @@ def manifests(site: str) -> list[dict]:
     kustomizations, helmreleases = children(site)
     docs = []
     leaving = LEAVING.get(site, {})
-    for name, namespaces in sorted(kustomizations.items()):
+    # A child of LEAVING that is not in the tree of the site left the site:
+    # its account stays, bound in the namespaces that it leaves.
+    for name in sorted({*kustomizations, *leaving}):
+        namespaces = kustomizations.get(name, [])
         sa = f"flux-child-{name}"
         docs.append(account(sa, "flux-system"))
         docs += [binding(sa, n, sa, "flux-system") for n in sorted({*namespaces, *leaving.get(name, {})})]

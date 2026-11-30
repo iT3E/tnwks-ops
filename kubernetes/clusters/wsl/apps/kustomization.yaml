@@ -80,7 +80,10 @@ resources:
   # BGP to the distro's FRR (role wsl_site_routing) and the shared VIP pool.
   - ../../../apps/kube-system/cilium/bgp-ks.yaml
   - ../../../apps/kube-system/local-path-provisioner/ks.yaml
-  - ../../../apps/media
+  # The media apps run on site 2 only. Their namespace stays here for one
+  # pull request, without the label that keeps Flux from pruning it (the
+  # first patch below), so that the next pull request lets Flux prune it.
+  - ../../../apps/media/namespace.yaml
   - ../../../apps/monitoring
   # Job pods' logs to Loki (VECTOR_AGENT_POD_SELECTOR in cluster-settings).
   - ../../../apps/monitoring/vector/ks-agent.yaml
@@ -159,6 +162,15 @@ resources:
 # (kubernetes/components/cnpg-cluster). Its last base backup and WAL stay in S3
 # under cnpg/homelab-wsl/. homelab-ms-01 (down) still lists it.
 patches:
+  # The namespace of the media apps, without the label that keeps Flux from
+  # pruning it (the comment of its entry above).
+  - patch: |-
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: media
+        labels:
+          kustomize.toolkit.fluxcd.io/prune: null
   # Prometheus on its own disk on C: (docs/operations/observability-implementation.md).
   # The class only exists on worker-1. No subPath: kubelet would create it
   # root-owned, and hostPath volumes ignore fsGroup.
