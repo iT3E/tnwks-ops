@@ -3,6 +3,24 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.432.0 - 2026-11-30
+
+### Changed
+
+* agents: the agents run agent image 0.8.0 (OpenClaw 2026.11.12). Its household mode adds an always-ask list; main, finance and pilot keep the host mode.
+
+## v2.431.0 - 2026-11-30
+
+### Added
+
+* agents: the infra agent in agents-infra at zero replicas, with its state volume, its network policy, its Secret and config, and its keys at the model gateway and the MCP gateway
+
+## v2.430.0 - 2026-11-30
+
+### Added
+
+* agents: the checks of agents-infra, with a gateway probe that lists the tools of each read route of infra with a key of its own (client infra-probe, list only), gets a 401 on the routes that are not its own, and tries each infra server straight; platform_checks.py takes READ_ROUTES and REFUSED_ROUTES for it
+
 ## v2.429.0 - 2026-11-30
 
 ### Added

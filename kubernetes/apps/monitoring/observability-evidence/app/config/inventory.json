@@ -660,6 +660,16 @@
         ]
       },
       {
+        "trust_domain": "infra",
+        "part": "Agent pod",
+        "namespace": "agents-infra",
+        "kind": "deployment",
+        "workload": "agent",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
         "trust_domain": "pilot",
         "part": "Sandbox gateway",
         "namespace": "agents-pilot",
@@ -1034,6 +1044,24 @@
         ]
       },
       {
+        "trust_domain": "infra",
+        "namespace": "agents-infra",
+        "cronjob": "platform-check-isolation",
+        "within": 93600,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "infra",
+        "namespace": "agents-infra",
+        "cronjob": "platform-check-probe",
+        "within": 93600,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
         "trust_domain": "finance",
         "namespace": "agents-finance",
         "cronjob": "platform-check-firefly-probe",
@@ -1063,6 +1091,15 @@
       {
         "trust_domain": "finance",
         "namespace": "agents-finance",
+        "cronjob": "platform-check-mcp-gateway-probe",
+        "within": 93600,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "infra",
+        "namespace": "agents-infra",
         "cronjob": "platform-check-mcp-gateway-probe",
         "within": 93600,
         "clusters": [

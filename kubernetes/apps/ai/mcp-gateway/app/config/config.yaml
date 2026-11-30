@@ -1032,7 +1032,9 @@ routes:
   # plugin (client infra-host) on the host route. Each route is the route of
   # main of the same server, at the server in agents-infra: the same tools,
   # the same times, no credential from the gateway. No household key opens a
-  # route of infra. The servers come with the infra domain; until then a
+  # route of infra. The probe key of infra (client infra-probe) may list the
+  # tools of each read route and call none, as household-probe on the
+  # browser route. The servers come with the infra domain; until then a
   # call gets the error of a target that does not answer.
   - name: infra-cluster
     gateways: mcp
@@ -1047,8 +1049,13 @@ routes:
             name: Authorization
             prefix: "Bearer "
         keys:
-          - keyHash: "sha256:3488bf4f4e55d45740dd445bc4df7adf0a3b5171617b363b66a32f7da0d48f65"
+          - keyHash: "sha256:03e413d8fa40dcefffe576b8d6132ed11cfd734fc842bd8d2e8c06c1656e19c3"
             metadata: {client: infra, route: infra-cluster}
+          # The gateway probe of infra (agents-infra/checks): it lists the
+          # tools and calls none (SPK-08). A key of its own (PROBE_KEY of
+          # agents/infra/checks/app).
+          - keyHash: "sha256:31598a5c14cc9badac2c9ee58c64fd6232bc7d2c3dbc6ce82cc9bec377a989d5"
+            metadata: {client: infra-probe, route: infra-cluster}
       # A large list or a long log can take longer than the 10 s of the
       # gateway: 30 s, the proposal of the design. The rehearsal measures
       # the slowest read.
@@ -1073,7 +1080,10 @@ routes:
                 "pods_log",
                 "resources_get",
                 "resources_list"
-              ] && apiKey.client == "infra"
+              ] && (
+                apiKey.client == "infra" ||
+                (apiKey.client == "infra-probe" && mcp.methodName == "tools/list")
+              )
     backends:
       - mcp:
           statefulMode: stateless
@@ -1101,8 +1111,13 @@ routes:
             name: Authorization
             prefix: "Bearer "
         keys:
-          - keyHash: "sha256:3488bf4f4e55d45740dd445bc4df7adf0a3b5171617b363b66a32f7da0d48f65"
+          - keyHash: "sha256:03e413d8fa40dcefffe576b8d6132ed11cfd734fc842bd8d2e8c06c1656e19c3"
             metadata: {client: infra, route: infra-flux}
+          # The gateway probe of infra (agents-infra/checks): it lists the
+          # tools and calls none (SPK-08). A key of its own (PROBE_KEY of
+          # agents/infra/checks/app).
+          - keyHash: "sha256:31598a5c14cc9badac2c9ee58c64fd6232bc7d2c3dbc6ce82cc9bec377a989d5"
+            metadata: {client: infra-probe, route: infra-flux}
       # A trace or a long log can take longer than the 10 s of the gateway:
       # 30 s, as for the cluster server.
       timeout:
@@ -1128,7 +1143,10 @@ routes:
                 "read_flux_doc",
                 "search_flux_docs",
                 "trace_kubernetes_resource"
-              ] && apiKey.client == "infra"
+              ] && (
+                apiKey.client == "infra" ||
+                (apiKey.client == "infra-probe" && mcp.methodName == "tools/list")
+              )
     backends:
       - mcp:
           statefulMode: stateless
@@ -1156,8 +1174,13 @@ routes:
             name: Authorization
             prefix: "Bearer "
         keys:
-          - keyHash: "sha256:3488bf4f4e55d45740dd445bc4df7adf0a3b5171617b363b66a32f7da0d48f65"
+          - keyHash: "sha256:03e413d8fa40dcefffe576b8d6132ed11cfd734fc842bd8d2e8c06c1656e19c3"
             metadata: {client: infra, route: infra-cluster-site2}
+          # The gateway probe of infra (agents-infra/checks): it lists the
+          # tools and calls none (SPK-08). A key of its own (PROBE_KEY of
+          # agents/infra/checks/app).
+          - keyHash: "sha256:31598a5c14cc9badac2c9ee58c64fd6232bc7d2c3dbc6ce82cc9bec377a989d5"
+            metadata: {client: infra-probe, route: infra-cluster-site2}
       # A large list or a long log can take longer than the 10 s of the
       # gateway: 30 s, the proposal of the design. The rehearsal measures
       # the slowest read.
@@ -1182,7 +1205,10 @@ routes:
                 "pods_log",
                 "resources_get",
                 "resources_list"
-              ] && apiKey.client == "infra"
+              ] && (
+                apiKey.client == "infra" ||
+                (apiKey.client == "infra-probe" && mcp.methodName == "tools/list")
+              )
     backends:
       - mcp:
           statefulMode: stateless
@@ -1210,8 +1236,13 @@ routes:
             name: Authorization
             prefix: "Bearer "
         keys:
-          - keyHash: "sha256:3488bf4f4e55d45740dd445bc4df7adf0a3b5171617b363b66a32f7da0d48f65"
+          - keyHash: "sha256:03e413d8fa40dcefffe576b8d6132ed11cfd734fc842bd8d2e8c06c1656e19c3"
             metadata: {client: infra, route: infra-flux-site2}
+          # The gateway probe of infra (agents-infra/checks): it lists the
+          # tools and calls none (SPK-08). A key of its own (PROBE_KEY of
+          # agents/infra/checks/app).
+          - keyHash: "sha256:31598a5c14cc9badac2c9ee58c64fd6232bc7d2c3dbc6ce82cc9bec377a989d5"
+            metadata: {client: infra-probe, route: infra-flux-site2}
       # A trace or a long log can take longer than the 10 s of the gateway:
       # 30 s, as for the cluster server.
       timeout:
@@ -1237,7 +1268,10 @@ routes:
                 "read_flux_doc",
                 "search_flux_docs",
                 "trace_kubernetes_resource"
-              ] && apiKey.client == "infra"
+              ] && (
+                apiKey.client == "infra" ||
+                (apiKey.client == "infra-probe" && mcp.methodName == "tools/list")
+              )
     backends:
       - mcp:
           statefulMode: stateless
@@ -1265,8 +1299,13 @@ routes:
             name: Authorization
             prefix: "Bearer "
         keys:
-          - keyHash: "sha256:3488bf4f4e55d45740dd445bc4df7adf0a3b5171617b363b66a32f7da0d48f65"
+          - keyHash: "sha256:03e413d8fa40dcefffe576b8d6132ed11cfd734fc842bd8d2e8c06c1656e19c3"
             metadata: {client: infra, route: infra-terraform}
+          # The gateway probe of infra (agents-infra/checks): it lists the
+          # tools and calls none (SPK-08). A key of its own (PROBE_KEY of
+          # agents/infra/checks/app).
+          - keyHash: "sha256:31598a5c14cc9badac2c9ee58c64fd6232bc7d2c3dbc6ce82cc9bec377a989d5"
+            metadata: {client: infra-probe, route: infra-terraform}
       # A search of the registry can take longer than the 10 s of the
       # gateway: 30 s, as for the other read servers.
       timeout:
@@ -1291,7 +1330,10 @@ routes:
                 "search_modules",
                 "search_policies",
                 "search_provider_docs"
-              ] && apiKey.client == "infra"
+              ] && (
+                apiKey.client == "infra" ||
+                (apiKey.client == "infra-probe" && mcp.methodName == "tools/list")
+              )
     backends:
       - mcp:
           statefulMode: stateless
@@ -1319,8 +1361,13 @@ routes:
             name: Authorization
             prefix: "Bearer "
         keys:
-          - keyHash: "sha256:3488bf4f4e55d45740dd445bc4df7adf0a3b5171617b363b66a32f7da0d48f65"
+          - keyHash: "sha256:03e413d8fa40dcefffe576b8d6132ed11cfd734fc842bd8d2e8c06c1656e19c3"
             metadata: {client: infra, route: infra-github}
+          # The gateway probe of infra (agents-infra/checks): it lists the
+          # tools and calls none (SPK-08). A key of its own (PROBE_KEY of
+          # agents/infra/checks/app).
+          - keyHash: "sha256:31598a5c14cc9badac2c9ee58c64fd6232bc7d2c3dbc6ce82cc9bec377a989d5"
+            metadata: {client: infra-probe, route: infra-github}
       # A long job log can take longer than the 10 s of the gateway: 30 s,
       # as for the other read servers.
       timeout:
@@ -1354,7 +1401,10 @@ routes:
                 "list_releases",
                 "list_tags",
                 "pull_request_read"
-              ] && apiKey.client == "infra"
+              ] && (
+                apiKey.client == "infra" ||
+                (apiKey.client == "infra-probe" && mcp.methodName == "tools/list")
+              )
       # Each of those reads takes the owner and the repository: a call for
       # another repository gets a refusal and is not sent on. The token of
       # the server reaches the ops repository only, but a public repository
@@ -1403,7 +1453,7 @@ routes:
             name: Authorization
             prefix: "Bearer "
         keys:
-          - keyHash: "sha256:5a58894d4107c880dc8f44e0966b6b8ea1a61ca25479ee8fa8f20e64519813ec"
+          - keyHash: "sha256:87d267f7cdd19b577e4c723c6aa282330ed80cd2218fb843aa7ad60375c8336f"
             metadata: {client: infra-host, route: infra-host}
       # A read on a host waits up to the command timeout of the server (30 s).
       timeout:
