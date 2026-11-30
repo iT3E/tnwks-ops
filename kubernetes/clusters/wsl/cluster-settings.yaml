@@ -197,6 +197,14 @@ data:
   # "The main repository").
   RA_AGENTS_MAIN_BACKUPS_PROFILE_ARN: "arn:aws:rolesanywhere:us-west-2:654654262098:profile/f370d2a4-40a6-4b23-946c-24ca83bd308a"
   RA_AGENTS_MAIN_BACKUPS_ROLE_ARN: "arn:aws:iam::654654262098:role/tnwks-rolesanywhere-backups-agents-main"
+  # The household and infra repositories (kopiur-system/agents-household-
+  # repository, agents-infra-repository): the same, for the roles kept to
+  # kopiur-household/ and kopiur-infra/. The outputs of environments/prod/aws
+  # for "agents-household" and "agents-infra" (effort 0007).
+  RA_AGENTS_HOUSEHOLD_BACKUPS_PROFILE_ARN: "arn:aws:rolesanywhere:us-west-2:654654262098:profile/37df744e-4b83-4739-9372-985bc85e21f8"
+  RA_AGENTS_HOUSEHOLD_BACKUPS_ROLE_ARN: "arn:aws:iam::654654262098:role/tnwks-rolesanywhere-backups-agents-household"
+  RA_AGENTS_INFRA_BACKUPS_PROFILE_ARN: "arn:aws:rolesanywhere:us-west-2:654654262098:profile/9b77b6f2-300e-43e9-badf-d8932e26c403"
+  RA_AGENTS_INFRA_BACKUPS_ROLE_ARN: "arn:aws:iam::654654262098:role/tnwks-rolesanywhere-backups-agents-infra"
   # Apps homelab-wsl-02 serves (docs/wsl/multi-site.md): off here, their names
   # resolve to WSL-02 (infrastructure/terraform/environments/prod/mikrotik/dns-sites.tf).
   # The transcriber: on homelab-wsl-02 since 2026-11-05; here its standby (the
