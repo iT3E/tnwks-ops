@@ -688,9 +688,11 @@ def test_the_account_updates_the_one_secret_by_name_and_nothing_else():
         {"apiGroups": [""], "resources": ["secrets"], "resourceNames": ["github-mcp-app-token"], "verbs": ["update"]}]
     assert by[("RoleBinding", "github-token")]["subjects"] == [{"kind": "ServiceAccount", "name": "github-token"}]
     assert pod()["serviceAccountName"] == "github-token"
-    # No other pod of the repository runs as that account.
+    # No other pod of the repository runs as that account, but the copy of
+    # infra, with its own account in its own namespace (test_infra_servers.py).
+    infra = ROOT / "kubernetes/apps/ai/agents/infra/github-token/app"
     users = [str(p.relative_to(ROOT)) for p in (ROOT / "kubernetes").rglob("*.yaml")
-             if re.search(r"serviceAccountName: github-token\b", p.read_text()) and p.parent != APP]
+             if re.search(r"serviceAccountName: github-token\b", p.read_text()) and p.parent not in (APP, infra)]
     assert users == []
 
 

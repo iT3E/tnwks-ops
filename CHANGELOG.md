@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.442.0 - 2026-11-30
+
+### Added
+
+* agents: the code host server of infra and the token job of its App in agents-infra, behind the MCP gateway on the route infra-github, the server and job of main with the names of infra and the same App key
+
 ## v2.441.0 - 2026-11-30
 
 ### Added
