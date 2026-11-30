@@ -633,6 +633,72 @@ the next pass runs within the hour. A failed pass leaves each job as it
 was, so to stop the jobs while the fault lasts, stop them in a chat
 ([Turn off the scheduled jobs](#turn-off-the-scheduled-jobs)).
 
+### AgentSessionCheckFailed
+
+**What it means.** The newest `session-check result=` line of a trust
+domain says `failed`, for 5 minutes. The session check runs in the
+`automations-sync` container of an agent pod whose config has `homes.json`
+(the household), after each pass of the sync. It writes the Home overrides
+of `homes.json`, then compares the live settings with git
+([agent-platform.md](agent-platform.md), "Scheduled jobs"). A failed check
+comes again after a minute, then twice as long each time, and an ok check
+clears the alert.
+
+**First checks.**
+
+```sh
+kubectl -n agents-household logs deploy/agent -c automations-sync --tail=20
+kubectl -n agents-household exec deploy/agent -c automations-sync -- sh /scripts/automations-sync.sh session-check
+```
+
+The second command runs one check now. The `reason=` and `agent=` of the
+line:
+
+- `override`: a session of that agent that is not a Home has a
+  communication override (`overrides=` counts them).
+- `no-home`: a Home of `homes.json` has no override, or another value.
+- `default-receive`: the live default receive is not `never`.
+- `sends` or `visibility`: the live `agentToAgent` or session visibility
+  values differ from `openclaw.json`.
+- `profiles`: an agent has a model profile that is not its own, or one from
+  the shared store.
+- `bad-homes`, `config`, `sessions`, `home`: `homes.json` does not parse,
+  or a gateway call failed.
+
+The line holds no session key and no value.
+
+**Seen so far.** Not fired yet.
+
+**Fix.** `override`: find the session with `sessions.list` for that agent,
+with the archived ones (`node /app/openclaw.mjs gateway call sessions.list
+--params '{"agentId":"<agent>","archived":"all"}' --json` in the agent
+container), and clear its override with `sessions.patch` and
+`"communication": null` (owner approval). `no-home`: the next check writes
+it again from git. `sends`, `visibility`, `default-receive`: the live config
+is not the config of git, so start the pod again (owner approval).
+`profiles`: the auth-keys step of the pod writes the profiles; remove the
+other profile with the gateway offline, then start the pod again.
+
+### AgentSessionCheckStale
+
+**What it means.** No `session-check result=` line from `agents-household`
+in 2 hours, once its `automations-sync` container has run that long. The
+check runs each hour, so one check is missing.
+
+**First checks.**
+
+```sh
+kubectl -n agents-household logs deploy/agent -c automations-sync --tail=20
+```
+
+**Seen so far.** Not fired yet.
+
+**Fix.** With no line at all, the container waits on the gateway (the
+`automations-sync result=failed reason=connect` line), or its log does not
+ship: check the pod label `logs.home.arpa/ship` and the Vector aggregator.
+A sync that fails for `no-zone` or `no-chat` stops before the check: fix the
+env.
+
 ### AgentBackupMoverConfigMapDenied
 
 **What it means.** The admission policy `agents-backup-mover-configmaps`

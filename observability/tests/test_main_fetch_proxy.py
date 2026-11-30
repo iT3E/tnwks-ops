@@ -238,11 +238,13 @@ def test_the_log_of_host_names_stays_on_the_pod():
     settings = yaml.safe_load((ROOT / "kubernetes/clusters/wsl/cluster-settings.yaml").read_text())
     assert settings["data"]["VECTOR_AGENT_POD_SELECTOR"] == "batch.kubernetes.io/job-name"
     # The agents run on this cluster only: MS-01 ships every pod. Site 2
-    # runs the namespace of main and the copies of two read servers
-    # (test_main_read_servers_site2.py), no proxy, and its shared agent takes
-    # Job pods only too.
+    # runs the namespaces of main and infra and the copies of two read
+    # servers of each (test_main_read_servers_site2.py,
+    # test_infra_servers.py), no proxy, and its shared agent takes Job pods
+    # only too.
     clusters = ROOT / "kubernetes/clusters"
-    site2 = {"../../../apps/ai/agents/main/namespace.yaml", "../../../apps/ai/agents/main/site2"}
+    site2 = {"../../../apps/ai/agents/main/namespace.yaml", "../../../apps/ai/agents/main/site2",
+             "../../../apps/ai/agents/infra/namespace.yaml", "../../../apps/ai/agents/infra/site2"}
     for path in clusters.glob("*/apps/kustomization.yaml"):
         entries = {e for e in yaml.safe_load(path.read_text())["resources"] if "apps/ai/agents" in e}
         if path.parts[-3] == "wsl-02":

@@ -1,0 +1,33 @@
+---
+# The infra trust domain (Design Doc of effort 0007 in tnwks-coe, sections
+# 4.1.1, 4.1.5 and 4.3.1): the infra agent of the owner, and the infra tool
+# servers, each behind the central MCP gateway on an infra-* route with the
+# key of the client infra. The servers are those of agents-main, with the
+# names of infra (observability/tests/test_infra_servers.py holds each file
+# to its file in ../main). The servers of main stay until main runs no pod.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./namespace.yaml
+  # The network policy of the backup movers. It selects no pod until the
+  # backup policy of the agent is applied.
+  - ./backup-mover.yaml
+  - ./sandbox-gateway/ks.yaml
+  # The read rights of the read servers of infra (read-access/ks.yaml): the
+  # role view in each namespace but agents-finance, agents-household,
+  # agents-main and ai.
+  - ./read-access/ks.yaml
+  # The read servers, each behind the central MCP gateway with a route of
+  # its own (infra-cluster, infra-flux, infra-terraform).
+  - ./cluster-mcp/ks.yaml
+  - ./flux-mcp/ks.yaml
+  # The global Services of the copies at site 2 (./site2), on both sites
+  # (routes infra-cluster-site2 and infra-flux-site2).
+  - ./site2/services/ks.yaml
+  - ./terraform-mcp/ks.yaml
+  # The host server of infra (host-mcp/ks.yaml), behind the central MCP
+  # gateway (route infra-host, the key of the client infra-host), with the
+  # host approval plugin of the infra agent as its prompt
+  # (docs/apps/host-mcp.md). The way back is to remove this line: Flux then
+  # prunes its pod, Service, policy and Secret.
+  - ./host-mcp/ks.yaml

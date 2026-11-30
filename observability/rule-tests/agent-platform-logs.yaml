@@ -348,6 +348,87 @@ tests:
         eval_time: 126m
         exp_alerts: []
 
+  - name: a failed session check fires after 5 minutes of failed checks, and an ok check clears it
+    interval: 1m
+    input_series:
+      # An ok check at 2m. Failed checks at 60m, 61m, 63m and 67m (a minute,
+      # then twice as long each time), then ok at 75m.
+      - series: homelab_agent_platform_result_timestamp_seconds{pod_namespace="agents-household", app="agent", check="session-check", result="ok"}
+        values: _x2 120 _x72 4500 _x30
+      - series: homelab_agent_platform_result_timestamp_seconds{pod_namespace="agents-household", app="agent", check="session-check", result="failed"}
+        values: _x60 3600 3660 _ 3780 _x3 4020 _x40
+    alert_rule_test:
+      - alertname: AgentSessionCheckFailed
+        eval_time: 30m
+        exp_alerts: []
+      - alertname: AgentSessionCheckFailed
+        eval_time: 64m
+        exp_alerts: []
+      - alertname: AgentSessionCheckFailed
+        eval_time: 66m
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-household}
+      - alertname: AgentSessionCheckFailed
+        eval_time: 74m
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-household}
+      - alertname: AgentSessionCheckFailed
+        eval_time: 76m
+        exp_alerts: []
+
+  - name: a session check that fails once at the start of the pod and then passes never fires
+    interval: 1m
+    input_series:
+      - series: homelab_agent_platform_result_timestamp_seconds{pod_namespace="agents-household", app="agent", check="session-check", result="failed"}
+        values: _x3 180 _x60
+      - series: homelab_agent_platform_result_timestamp_seconds{pod_namespace="agents-household", app="agent", check="session-check", result="ok"}
+        values: _x4 240 _x59
+    alert_rule_test:
+      - alertname: AgentSessionCheckFailed
+        eval_time: 4m
+        exp_alerts: []
+      - alertname: AgentSessionCheckFailed
+        eval_time: 10m
+        exp_alerts: []
+
+  - name: no session check of the household in 2 hours fires; a sync container with no Home never does
+    interval: 2m
+    input_series:
+      # The sync containers started at 0. The household checks at 2m and
+      # 62m, then none. Finance has a sync container and no homes.json.
+      - series: kube_pod_container_state_started{namespace="agents-household", pod="agent-1", container="automations-sync"}
+        values: 0x120
+      - series: kube_pod_container_state_started{namespace="agents-finance", pod="agent-1", container="automations-sync"}
+        values: 0x120
+      - series: homelab_agent_platform_result_timestamp_seconds{pod_namespace="agents-household", app="agent", check="session-check", result="ok"}
+        values: _x1 120 _x29 3720 _x80
+    alert_rule_test:
+      - alertname: AgentSessionCheckStale
+        eval_time: 150m
+        exp_alerts: []
+      - alertname: AgentSessionCheckStale
+        eval_time: 190m
+        exp_alerts: []
+      - alertname: AgentSessionCheckStale
+        eval_time: 200m
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-household}
+
+  - name: a new sync container waits 2 hours before the session check counts as late
+    interval: 2m
+    input_series:
+      # The household pod started at 0 and its container logs nothing.
+      - series: kube_pod_container_state_started{namespace="agents-household", pod="agent-2", container="automations-sync"}
+        values: 0x120
+    alert_rule_test:
+      - alertname: AgentSessionCheckStale
+        eval_time: 110m
+        exp_alerts: []
+      - alertname: AgentSessionCheckStale
+        eval_time: 140m
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-household}
+
   - name: a failed pass with no later line stops firing after 3 hours
     interval: 1m
     input_series:

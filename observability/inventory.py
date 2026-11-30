@@ -74,9 +74,9 @@ OTHER_DATABASES = [
 AI_SITE = "homelab-wsl"
 AI_PARTS = [
     *[{"trust_domain": domain, "part": "Agent pod", "namespace": f"agents-{domain}", "kind": "deployment",
-       "workload": "agent"} for domain in ("pilot", "main", "finance")],
+       "workload": "agent"} for domain in ("pilot", "main", "finance", "household")],
     *[{"trust_domain": domain, "part": "Sandbox gateway", "namespace": f"agents-{domain}", "kind": "statefulset",
-       "workload": "openshell"} for domain in ("pilot", "main", "finance", "workflows", "household")],
+       "workload": "openshell"} for domain in ("pilot", "main", "finance", "workflows", "infra", "household")],
     *[{"trust_domain": domain, "part": "Vault server", "namespace": f"agents-{domain}", "kind": "deployment",
        "workload": "vault-server"} for domain in ("main", "finance")],
     {"trust_domain": "main", "part": "Fetch proxy", "namespace": "agents-main", "kind": "deployment",
@@ -103,6 +103,20 @@ AI_PARTS = [
     {"trust_domain": "main", "part": "Code host MCP server", "namespace": "agents-main", "kind": "deployment",
      "workload": "github-mcp"},
     {"trust_domain": "main", "part": "Host MCP server", "namespace": "agents-main", "kind": "deployment",
+     "workload": "host-mcp"},
+    # The infra trust domain (effort 0007): the read servers of main, moved
+    # as they are (kubernetes/apps/ai/agents/infra).
+    {"trust_domain": "infra", "part": "Cluster MCP server", "namespace": "agents-infra", "kind": "deployment",
+     "workload": "cluster-mcp"},
+    {"trust_domain": "infra", "part": "Flux MCP server", "namespace": "agents-infra", "kind": "deployment",
+     "workload": "flux-mcp"},
+    {"trust_domain": "infra", "part": "Cluster MCP server, site 2 copy", "namespace": "agents-infra",
+     "kind": "deployment", "workload": "cluster-mcp-site2", "clusters": ["homelab-wsl-02"]},
+    {"trust_domain": "infra", "part": "Flux MCP server, site 2 copy", "namespace": "agents-infra",
+     "kind": "deployment", "workload": "flux-mcp-site2", "clusters": ["homelab-wsl-02"]},
+    {"trust_domain": "infra", "part": "Terraform MCP server", "namespace": "agents-infra", "kind": "deployment",
+     "workload": "terraform-mcp"},
+    {"trust_domain": "infra", "part": "Host MCP server", "namespace": "agents-infra", "kind": "deployment",
      "workload": "host-mcp"},
     {"trust_domain": "finance", "part": "Finance MCP server", "namespace": "agents-finance", "kind": "deployment",
      "workload": "firefly-mcp"},

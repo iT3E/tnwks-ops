@@ -650,6 +650,16 @@
         ]
       },
       {
+        "trust_domain": "household",
+        "part": "Agent pod",
+        "namespace": "agents-household",
+        "kind": "deployment",
+        "workload": "agent",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
         "trust_domain": "pilot",
         "part": "Sandbox gateway",
         "namespace": "agents-pilot",
@@ -683,6 +693,16 @@
         "trust_domain": "workflows",
         "part": "Sandbox gateway",
         "namespace": "agents-workflows",
+        "kind": "statefulset",
+        "workload": "openshell",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "infra",
+        "part": "Sandbox gateway",
+        "namespace": "agents-infra",
         "kind": "statefulset",
         "workload": "openshell",
         "clusters": [
@@ -813,6 +833,66 @@
         "trust_domain": "main",
         "part": "Host MCP server",
         "namespace": "agents-main",
+        "kind": "deployment",
+        "workload": "host-mcp",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "infra",
+        "part": "Cluster MCP server",
+        "namespace": "agents-infra",
+        "kind": "deployment",
+        "workload": "cluster-mcp",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "infra",
+        "part": "Flux MCP server",
+        "namespace": "agents-infra",
+        "kind": "deployment",
+        "workload": "flux-mcp",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "infra",
+        "part": "Cluster MCP server, site 2 copy",
+        "namespace": "agents-infra",
+        "kind": "deployment",
+        "workload": "cluster-mcp-site2",
+        "clusters": [
+          "homelab-wsl-02"
+        ]
+      },
+      {
+        "trust_domain": "infra",
+        "part": "Flux MCP server, site 2 copy",
+        "namespace": "agents-infra",
+        "kind": "deployment",
+        "workload": "flux-mcp-site2",
+        "clusters": [
+          "homelab-wsl-02"
+        ]
+      },
+      {
+        "trust_domain": "infra",
+        "part": "Terraform MCP server",
+        "namespace": "agents-infra",
+        "kind": "deployment",
+        "workload": "terraform-mcp",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "infra",
+        "part": "Host MCP server",
+        "namespace": "agents-infra",
         "kind": "deployment",
         "workload": "host-mcp",
         "clusters": [

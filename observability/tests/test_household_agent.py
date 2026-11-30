@@ -355,6 +355,17 @@ def control_9(h):
     assert cfg["answerAgents"] == ["finance", "health"]
     assert {"message", "web_fetch", "coord_browser__*"} <= set(cfg["askTools"])
     assert c["approvals"]["plugin"]["mode"] == "session"
+    # Recall across conversations (owner item 3, OQ-005: yes) for the
+    # coordinator only: its private recall of each adult's chats is the third
+    # path of section 7, row 13. Finance and health keep each adult's chats
+    # apart. The value of an entry is over the top level (the product's
+    # resolveRememberAcrossConversations), and the top level says false, so
+    # no agent rests on the default.
+    top = c["memory"]["search"]["rememberAcrossConversations"]
+    assert top is False
+    for i in IDS:
+        own = entry(c, i).get("memory", {}).get("search", {}).get("rememberAcrossConversations")
+        assert (top if own is None else own) is (i == "coordinator"), i
 
 
 def control_10(h):
@@ -605,6 +616,11 @@ BREAKS = [
     ("web fetch after an answer asks no one", 9, _remove((*P, "askTools"), "web_fetch")),
     ("the browser after an answer asks no one", 9, _remove((*P, "askTools"), "coord_browser__*")),
     ("cards outside the session", 9, _set((*C, "approvals", "plugin", "mode"), "targets")),
+    ("recall across chats at finance", 9,
+     _set((*E, "finance", "memory", "search", "rememberAcrossConversations"), True)),
+    ("recall across chats at health", 9,
+     _set((*E, "health", "memory", "search", "rememberAcrossConversations"), True)),
+    ("recall across chats at the top level", 9, _set((*C, "memory", "search", "rememberAcrossConversations"), True)),
     ("web fetch off the proxy", 10, _set((*T, "web", "fetch", "useTrustedEnvProxy"), False)),
     ("no proxy setting", 10, _drop((*T, "web", "fetch", "useTrustedEnvProxy"))),
     ("health may use the coordinator's tools", 11, _remove((*E, "health", "tools", "deny"), "coord_*")),

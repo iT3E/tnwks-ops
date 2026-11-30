@@ -1,7 +1,7 @@
 {
   "gateway": {
     "mode": "local",
-    "bind": "lan",
+    "bind": "loopback",
     "port": 18789,
     "trustedProxies": [
       "${OPENCLAW_INGRESS_CIDR}"
@@ -325,6 +325,7 @@
         },
         "memory": {
           "search": {
+            "rememberAcrossConversations": true,
             "model": "agents-coordinator-embeddings",
             "remote": {
               "baseUrl": "http://litellm-app.ai.svc.cluster.local:4000/v1",
