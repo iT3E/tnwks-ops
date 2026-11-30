@@ -1,6 +1,8 @@
 ---
-# The infra agent pod: nothing calls it (the gateway binds loopback, and
-# there is no Service), and it calls the model gateway, the sandbox gateway
+# The infra agent pod. In: the sign-in check of the Control UI (ui-proxy)
+# on the gateway port, the one caller that the trusted proxy mode of the
+# gateway trusts. No other pod, the ingress controllers included, reaches
+# the gateway port. It calls the model gateway, the sandbox gateway
 # of this trust domain, the trace collector (its ingress line is in
 # kubernetes/apps/monitoring/alloy/app/networkpolicy.yaml), the MCP gateway
 # and the Telegram API. No web, no fetch proxy and no search API: the agent has no
@@ -14,8 +16,16 @@ spec:
   endpointSelector:
     matchLabels:
       app.kubernetes.io/name: agent
-  # No ingress rule: with the default deny of the namespace, each
-  # connection to the pod is dropped (as the finance agent).
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+            app.kubernetes.io/name: ui-proxy
+      toPorts:
+        - ports:
+            - port: "18789"
+              protocol: TCP
   egress:
     - toEndpoints:
         - matchLabels:

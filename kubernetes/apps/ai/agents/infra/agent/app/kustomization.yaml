@@ -19,6 +19,14 @@ resources:
   - ./networkpolicy.yaml
   - ./secret.sops.yaml
   - ./deployment.yaml
+  # The Control UI of infra, for the owner only (the owner's answer of
+  # 2026-11-30): the Ingress for the group admins (./ingress.yaml), the
+  # sign-in check in front of it (./ui-proxy), and a Service at the gateway
+  # port (./service.yaml), with gateway.bind lan in openclaw.json. The
+  # network policy of the agent admits the sign-in check only.
+  - ./service.yaml
+  - ./ingress.yaml
+  - ./ui-proxy
 components:
   - ../../../../../../components/agent-policy-check
 # The ConfigMaps of the pod. Each name gets a hash of its content, and
@@ -31,6 +39,16 @@ configMapGenerator:
   - name: agent-mcp-gateway-config
     files:
       - config.yaml=../../../../mcp-gateway/app/config/config.yaml
+  # The values of the Control UI that openclaw.json names: its origin, the
+  # host of ./ingress.yaml, and the trusted proxies of the gateway.
+  - name: agent-ui-settings
+    literals:
+      - OPENCLAW_UI_ORIGIN=https://infra.${INTERNAL_DOMAIN}
+      # The trusted proxies of the gateway: the pod range, as the address of
+      # a pod changes (Cilium's cluster pool gives no fixed address). The
+      # network policy of the agent limits this range to the pod identity of
+      # the sign-in check, the one pod that reaches the gateway port.
+      - OPENCLAW_INGRESS_CIDR=${CLUSTER_CIDR}
   # The config of the agent (../config), with no ${VAR} substitution: each
   # ${NAME} in openclaw.json is for the product, which reads it from an env
   # var of the pod. policy.jsonc is the policy of the policy plugin and of
