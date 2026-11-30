@@ -1,3 +1,0 @@
-kind: Changed
-body: "agents: the agents run agent image 0.8.0 (OpenClaw 2026.11.12). Its household mode adds an always-ask list; main, finance and pilot keep the host mode."
-time: 2026-11-30T10:30:00.000000000Z
