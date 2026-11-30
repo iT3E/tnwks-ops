@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.426.0 - 2026-11-30
+
+### Added
+
+* agents: the host server of infra in agents-infra, behind the MCP gateway on the route infra-host, the host server of main with the names of infra and the same Secret values
+
 ## v2.425.0 - 2026-11-30
 
 ### Added
