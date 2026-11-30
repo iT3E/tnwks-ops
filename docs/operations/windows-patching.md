@@ -160,7 +160,7 @@ The modes of the workflow (inputs `mode`, `host`, and for an arm `date`,
 | Mode | Jobs | What it does |
 | --- | --- | --- |
 | `check` | resolve, check | Reads the staged request, the window-open marker and the last result. Prints counts, states and the approver. No approval |
-| `arm` | resolve, plan, gate, apply | The plan task searches the host as SYSTEM, the rule selects the list, and the summary prints its KB numbers, counts and digest. The owner reads it and approves in `patch-<key>`. The arm checks the plan (the printed digest, less than 24 hours old, the start not passed), the host (no open window, no request that can still start, no pending restart) and the other hosts (below), writes the request file, and applies the role `windows_patch`, which sets the trigger at the host's clock time of the start. If a step fails once the request is in place, the cancel of the role removes the request and the trigger: a failed arm starts no window |
+| `arm` | resolve, plan, gate, apply | The plan task searches the host as SYSTEM, the rule selects the list, and the summary prints its KB numbers, counts and digest. The owner reads it and approves in `patch-<key>`. The arm checks the plan (the printed digest, less than 24 hours old, the start not passed), the host (no open window, no request that can still start, no pending restart in the keys of Component Based Servicing and Windows Update: a remote logon can not create the Windows Update system info object) and the other hosts (below), writes the request file, and applies the role `windows_patch`, which sets the trigger at the host's clock time of the start. If a step fails once the request is in place, the cancel of the role removes the request and the trigger: a failed arm starts no window |
 | `cancel` | resolve, gate, apply | After the approval: the cancel of the role `windows_patch` (`tasks_from: cancel.yml`). It removes the request only if its window did not start, and the trigger goes with it |
 | `restore` | resolve, gate, apply | After the approval: the restore of the role (`tasks_from: restore.yml`), one start of its SYSTEM restore task. It ends 0 (restored), 3 (refused: a window holds the lock, or its task runs) or 1 (failed); the summary prints the code. Nothing runs the executor over SSH |
 
@@ -625,8 +625,8 @@ repository.
 
 ### WindowsRebootPendingOutsideWindow
 
-A restart waits, and the precheck of the next window stops on it. Restart
-the host with the owner's go (R4), then arm again.
+A restart waits: the plan refuses, and the precheck of a window stops on
+it. Restart the host with the owner's go (R4), then arm again.
 
 ### When WindowsHostRestarted fires
 

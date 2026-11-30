@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'The arm of a Windows patch window reads a pending restart from the registry keys of Component Based Servicing and Windows Update: a remote logon can not create the Windows Update system info object. The plan refuses an offered list with a pending restart'
+time: 2026-11-30T06:46:22.000000000+00:00
