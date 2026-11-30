@@ -570,7 +570,7 @@ host's own cluster is down while it reboots.
 
 | Alert | Fires when |
 | --- | --- |
-| `WindowsHostRestarted` (built, `addons/alerts/windows-patching.yaml`, critical like `WindowsHostDown`) | the host booted less than an hour ago, and no patch window was open in the hour before. On homelab-wsl only, like the other Windows alerts: a site 1 restart shows once its Prometheus is back, inside that hour |
+| `WindowsHostRestarted` (built, `addons/alerts/windows-patching.yaml`, critical like `WindowsHostDown`) | the host booted less than an hour ago, and no patch window was open in the hour before. From the site that watches the host, as the patch alerts below: a site 1 restart shows on site 2 at once |
 | `WindowsUnapprovedUpdateInstalled` | `tnwks_windows_unapproved_updates > 0` |
 | `WindowsPatchRunFailed` | the window run failed (the workflow writes it) |
 | `WindowsRebootPendingOutsideWindow` | a reboot is pending and no window is open, for 1 hour |
@@ -578,10 +578,23 @@ host's own cluster is down while it reboots.
 
 ### Patch alerts
 
-From slice 2, in `addons/alerts/windows-patching.yaml`, on homelab-wsl only
-until site 2 watches the site 1 host (task 3.1 of effort 0008). They read
-the `tnwks_windows_patch_*` series that the executor writes through the
-textfile collector of the host.
+From slice 2, in `addons/alerts/windows-patching.yaml`. They read the
+`tnwks_windows_patch_*` series that the executor writes through the textfile
+collector of the host. Each site watches the host of the other site, as the
+cluster of a host is down in its window (task 3.1 of effort 0008):
+
+- homelab-wsl scrapes both hosts (job `windows-exporter`) and raises the
+  alerts of the site 2 host.
+- homelab-wsl-02 keeps the patch series and the boot time of the site 1 host
+  in its job `windows-exporter-security` (the target with `behind_site`),
+  and raises the alerts of the site 1 host. It keeps no such series of its
+  own host.
+- homelab-wsl holds its own alerts about the site 1 host while site 2 watches
+  it: while the federated `up` of that scrape of site 2 was 1 in the last
+  hour. So one event gives one alert, from site 2. When site 2 or its scrape
+  of the host stops, site 1 alerts on its own host again at most an hour
+  later. `WindowsPatchWindowOpen` never holds: on each site it is the source
+  of the inhibit of that site's Alertmanager.
 
 | Alert | Fires when | Severity |
 | --- | --- | --- |
@@ -653,7 +666,8 @@ host.
 
 A planned restart is one a person or a run made: a restart by hand, a
 rehearsal step, or the second boot of a host that came up with half its
-memory. Silence it before it starts, in the Alertmanager of site 1:
+memory. Silence it before it starts, in the Alertmanager of the site that
+watches the host (site 2 for the site 1 host, site 1 for the site 2 host):
 `alertname="WindowsHostRestarted",instance="<host>"` for an hour. A power
 loss shows 41 or 6008 with no update events, often on both hosts at once.
 

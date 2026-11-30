@@ -83,10 +83,32 @@ def test_site_2_scrapes_the_security_series_of_both_hosts_and_no_other():
     assert groups[0]["labels"] == {"instance": "${WINDOWS_HOST_NAME}", "k8s_cluster": "${CLUSTER_NAME}"}
     assert groups[1]["labels"] == {"instance": "${PEER_WINDOWS_HOST_NAME}", "k8s_cluster": "${PEER_CLUSTER_NAME}",
                                    "behind_site": "${PEER_CLUSTER_NAME}"}
+    # The security series of both hosts, and the patch series and the boot time of
+    # the host behind the other site only (the patch alerts, Design Doc 0008 of the
+    # CoE): homelab-wsl watches this site's own host.
     assert job["metric_relabel_configs"] == [
-        {"source_labels": ["__name__"], "regex": "homelab_security_.+", "action": "keep"}]
+        {"source_labels": ["__name__", "behind_site"],
+         "regex": "homelab_security_.+;.*|(tnwks_windows_patch_.+|windows_system_boot_time_timestamp);.+",
+         "action": "keep"}]
+    keep = re.compile(job["metric_relabel_configs"][0]["regex"])
+    for name, site, kept in (("homelab_security_check_result", "", True),
+                             ("homelab_security_check_result", "homelab-wsl", True),
+                             ("tnwks_windows_patch_state", "homelab-wsl", True),
+                             ("windows_system_boot_time_timestamp", "homelab-wsl", True),
+                             ("tnwks_windows_patch_state", "", False),
+                             ("windows_system_boot_time_timestamp", "", False),
+                             ("windows_cpu_time_total", "homelab-wsl", False)):
+        assert bool(keep.fullmatch(f"{name};{site}")) is kept, (name, site)
     assert "honor_labels" not in job, "the target sets system of no series: the file does"
     assert "windows-exporter" not in scrape_jobs_of_site_2(), "site 2 does not scrape the other series of the hosts"
+
+
+def test_peer_federate_of_site_2_brings_no_scrape_state():
+    """The patch alerts of site 1 hold for its own host while the federated `up` of
+    this job is 1 (addons/alerts/windows-patching.yaml). Site 2 must have no such
+    copy, or it would hold its watch of the site 1 host."""
+    match = scrape_jobs_of_site_2()["peer-federate"]["params"]["match[]"]
+    assert not [line for line in match if line.startswith("up") or "__name__" in line], match
 
 
 @pytest.mark.parametrize("name", ["observability/rules.py", "security/generate.py"])

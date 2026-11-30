@@ -4,11 +4,28 @@ kind: PrometheusRule
 metadata:
   name: windows-patching-alerts
 # The patching of the Windows hosts (docs/operations/windows-patching.md).
-# homelab-wsl scrapes both hosts (job windows-exporter, per `instance`, the
-# Windows computer name, and `k8s_cluster`, the site of the host), like
-# windows.yaml. So these rules watch the site 2 host from site 1 today; the
-# watch of the site 1 host from site 2 comes with the site 2 watch (effort
-# 0008 of the CoE, task 3.1). Cases in
+# Each site watches the host of the other site, as the cluster of a host is
+# down in its window (Design Doc 0008 of the CoE, section 4.1.7). Both sites
+# load this file:
+#
+# - homelab-wsl scrapes both hosts (job windows-exporter, per `instance`, the
+#   Windows computer name, and `k8s_cluster`, the site of the host), like
+#   windows.yaml.
+# - homelab-wsl-02 keeps the patch series and the boot time of the site 1
+#   host only, in its job windows-exporter-security (with behind_site), with
+#   the same `instance` and `k8s_cluster` (its overlay,
+#   kubernetes/clusters/wsl-02/apps/kustomization.yaml).
+#
+# One page for one event: an alert of homelab-wsl about its own host holds
+# while homelab-wsl-02 watches that host, that is while the `up` of that
+# scrape, which homelab-wsl federates (source_site), was 1 in the last hour.
+# Only the site 1 host has that series (behind_site), and only on site 1, so
+# no other alert holds. The hour bridges the outage of site 1 itself: when
+# its Prometheus comes back after a boot of its host, it has the samples from
+# before the boot until its first federation scrape. If site 2 stops
+# watching, site 1 alerts on its own host again at most an hour later.
+# WindowsPatchWindowOpen never holds: it is the source of the inhibit of the
+# Alertmanager of each site, and goes to no person. Cases in
 # observability/rule-tests/windows-patching.yaml.
 #
 # The executor of a window writes the tnwks_windows_patch_* series through the
@@ -26,16 +43,19 @@ spec:
         # hold. It reads the boot time, not a shutdown event: an update
         # restart does not always log one. It fires for the first hour after
         # a boot, so it also fires when the Prometheus on the same host comes
-        # back inside that hour, with no sample from before. Not for a boot
+        # back inside that hour, with no sample from before (site 1 holds
+        # that one for its own host while site 2 watches it). Not for a boot
         # while a patch window was open in the hour before: the owner armed
         # that window, and its boots are its own. Critical, like
         # WindowsHostDown: a restart takes the whole site down, as a host that
         # is down does.
         - alert: WindowsHostRestarted
           expr: >-
-            (time() - windows_system_boot_time_timestamp{job="windows-exporter"} < 3600)
+            (time() - windows_system_boot_time_timestamp{job=~"windows-exporter|windows-exporter-security"} < 3600)
             unless on (instance, k8s_cluster)
-            (max_over_time(tnwks_windows_patch_window_open{job="windows-exporter"}[1h]) == 1)
+            (max_over_time(tnwks_windows_patch_window_open{job=~"windows-exporter|windows-exporter-security"}[1h]) == 1)
+            unless on (instance, k8s_cluster)
+            (max_over_time(up{job="windows-exporter-security",source_site!="",behind_site!=""}[1h]) == 1)
           labels:
             severity: critical
           annotations:
@@ -57,9 +77,9 @@ spec:
         # it an hour after its last sample.
         - alert: WindowsPatchWindowOpen
           expr: >-
-            (max_over_time(tnwks_windows_patch_window_open{job="windows-exporter"}[1h]) == 1)
+            (max_over_time(tnwks_windows_patch_window_open{job=~"windows-exporter|windows-exporter-security"}[1h]) == 1)
             unless on (instance, k8s_cluster)
-            (tnwks_windows_patch_window_open{job="windows-exporter"} == 0)
+            (tnwks_windows_patch_window_open{job=~"windows-exporter|windows-exporter-security"} == 0)
           labels:
             severity: none
           annotations:
@@ -74,7 +94,10 @@ spec:
         # the state failed, so it fires until the next arm is staged (the
         # state armed) or the next window writes another state.
         - alert: WindowsPatchWindowFailed
-          expr: tnwks_windows_patch_state{job="windows-exporter",state=~"failed|aborted"} == 1
+          expr: >-
+            (tnwks_windows_patch_state{job=~"windows-exporter|windows-exporter-security",state=~"failed|aborted"} == 1)
+            unless on (instance, k8s_cluster)
+            (max_over_time(up{job="windows-exporter-security",source_site!="",behind_site!=""}[1h]) == 1)
           labels:
             severity: critical
           annotations:
@@ -93,9 +116,11 @@ spec:
         # 6 hours after the start, and after it the host play fails.
         - alert: WindowsPatchWindowLong
           expr: >-
-            (max_over_time(tnwks_windows_patch_window_open{job="windows-exporter"}[1h]) == 1)
+            (max_over_time(tnwks_windows_patch_window_open{job=~"windows-exporter|windows-exporter-security"}[1h]) == 1)
             unless on (instance, k8s_cluster)
-            (tnwks_windows_patch_window_open{job="windows-exporter"} == 0)
+            (tnwks_windows_patch_window_open{job=~"windows-exporter|windows-exporter-security"} == 0)
+            unless on (instance, k8s_cluster)
+            (max_over_time(up{job="windows-exporter-security",source_site!="",behind_site!=""}[1h]) == 1)
           for: 4h
           labels:
             severity: critical
@@ -113,7 +138,10 @@ spec:
         # list, apart from the Defender client's definitions and platform
         # updates: the executor counts them after each window and each day.
         - alert: WindowsPatchUnapprovedInstall
-          expr: tnwks_windows_patch_unapproved_installs{job="windows-exporter"} > 0
+          expr: >-
+            (tnwks_windows_patch_unapproved_installs{job=~"windows-exporter|windows-exporter-security"} > 0)
+            unless on (instance, k8s_cluster)
+            (max_over_time(up{job="windows-exporter-security",source_site!="",behind_site!=""}[1h]) == 1)
           labels:
             severity: warning
           annotations:
@@ -129,16 +157,20 @@ spec:
         # precheck, and Windows may want to restart. The host check of the
         # security platform reads it (homelab_security_host_reboot_pending);
         # its series of the Windows host itself has the label system equal to
-        # the instance, and the one of its distro does not.
+        # the instance, and the one of its distro does not. Only for a host
+        # whose boot time this site keeps: homelab-wsl-02 scrapes the host
+        # check of its own host too, and homelab-wsl watches that host.
         - alert: WindowsRebootPendingOutsideWindow
           expr: >-
             (
-              homelab_security_host_reboot_pending{job="windows-exporter"} == 1
+              homelab_security_host_reboot_pending{job=~"windows-exporter|windows-exporter-security"} == 1
               and on (instance, system)
-              label_replace(up{job="windows-exporter"}, "system", "$1", "instance", "(.+)")
+              label_replace(windows_system_boot_time_timestamp{job=~"windows-exporter|windows-exporter-security"}, "system", "$1", "instance", "(.+)")
             )
             unless on (instance, k8s_cluster)
-            (max_over_time(tnwks_windows_patch_window_open{job="windows-exporter"}[1h]) == 1)
+            (max_over_time(tnwks_windows_patch_window_open{job=~"windows-exporter|windows-exporter-security"}[1h]) == 1)
+            unless on (instance, k8s_cluster)
+            (max_over_time(up{job="windows-exporter-security",source_site!="",behind_site!=""}[1h]) == 1)
           for: 6h
           labels:
             severity: warning

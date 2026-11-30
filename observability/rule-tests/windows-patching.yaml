@@ -4,6 +4,15 @@
 # test clock starts at 0, so a host up for a day has the boot time -86400.
 # Samples are 1 minute apart: "x99" is 100 samples, minutes 0 to 99, and
 # "_x4" is 4 missing samples.
+#
+# Both sites load the rules, and each case is one Prometheus. homelab-wsl
+# scrapes both hosts in the job windows-exporter. homelab-wsl-02 keeps the
+# patch series and the boot time of the site 1 host (here host1, k8s_cluster
+# homelab-wsl) in its job windows-exporter-security, with behind_site, and
+# the host check of its own host (host2, k8s_cluster homelab-wsl-02) in the
+# same job, with no boot time. homelab-wsl federates the `up` of that job
+# (source_site): while it was 1 in the last hour for the site 1 host, site 1
+# holds its alerts about that host, as site 2 raises them.
 rule_files:
   - kubernetes/apps/monitoring/kube-prometheus-stack/addons/alerts/windows-patching.yaml
 evaluation_interval: 1m
@@ -62,7 +71,7 @@ tests:
   - name: a scrape of another job does not fire it
     interval: 1m
     input_series:
-      - series: 'windows_system_boot_time_timestamp{job="windows-exporter-security",instance="host2"}'
+      - series: 'windows_system_boot_time_timestamp{job="node-exporter",instance="host2"}'
         values: "0x30"
     alert_rule_test:
       - alertname: WindowsHostRestarted
@@ -226,7 +235,7 @@ tests:
       - series: 'tnwks_windows_patch_state{job="windows-exporter",instance="host-each",state="done"}'
         values: "1x10"
       # Another job: not the scrape of the host.
-      - series: 'tnwks_windows_patch_state{job="windows-exporter-security",instance="host-other",state="failed"}'
+      - series: 'tnwks_windows_patch_state{job="node-exporter",instance="host-other",state="failed"}'
         values: "1x10"
     alert_rule_test:
       - alertname: WindowsPatchWindowFailed
@@ -263,8 +272,8 @@ tests:
   - name: a restart pending for 6 hours outside a window fires, for the host and not its distro
     interval: 1m
     input_series:
-      - series: 'up{job="windows-exporter",instance="host2"}'
-        values: "1x420"
+      - series: 'windows_system_boot_time_timestamp{job="windows-exporter",instance="host2"}'
+        values: "-86400x420"
       - series: 'homelab_security_host_reboot_pending{job="windows-exporter",instance="host2",system="host2"}'
         values: "1x420"
       # The distro of host2 relays its own series through the host.
@@ -273,8 +282,8 @@ tests:
       - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host2"}'
         values: "0x420"
       # host1: pending, but its window is open the whole time.
-      - series: 'up{job="windows-exporter",instance="host1"}'
-        values: "1x420"
+      - series: 'windows_system_boot_time_timestamp{job="windows-exporter",instance="host1"}'
+        values: "-86400x420"
       - series: 'homelab_security_host_reboot_pending{job="windows-exporter",instance="host1",system="host1"}'
         values: "1x420"
       - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host1"}'
@@ -322,3 +331,201 @@ tests:
               job: windows-exporter
               instance: host2
               k8s_cluster: homelab-wsl02
+
+  # The watch of the site 1 host from site 2 (Design Doc 0008 of the CoE,
+  # section 4.1.7). The labels of host1 here are those that site 2 gives it.
+  - name: "site 2: a window of the site 1 host opens, and its boots do not fire"
+    interval: 1m
+    input_series:
+      # A window from minute 30 to 89; the host boots at minute 52 (3120 s),
+      # with no sample from minute 50 to 69 while it starts.
+      - series: 'windows_system_boot_time_timestamp{job="windows-exporter-security",instance="host1",k8s_cluster="homelab-wsl",behind_site="homelab-wsl"}'
+        values: "-86400x49 _x20 3120x129"
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter-security",instance="host1",k8s_cluster="homelab-wsl",behind_site="homelab-wsl"}'
+        values: "0x29 1x19 _x20 1x19 0x110"
+      # The scrape of site 2 itself (no source_site): it holds nothing.
+      - series: 'up{job="windows-exporter-security",instance="host1",k8s_cluster="homelab-wsl",behind_site="homelab-wsl"}'
+        values: "1x49 0x20 1x129"
+    alert_rule_test:
+      - alertname: WindowsPatchWindowOpen
+        eval_time: 25m
+        exp_alerts: []
+      - alertname: WindowsPatchWindowOpen
+        eval_time: 35m
+        exp_alerts:
+          - exp_labels:
+              severity: none
+              job: windows-exporter-security
+              instance: host1
+              k8s_cluster: homelab-wsl
+              behind_site: homelab-wsl
+      - alertname: WindowsPatchWindowOpen
+        eval_time: 65m
+        exp_alerts:
+          - exp_labels:
+              severity: none
+              job: windows-exporter-security
+              instance: host1
+              k8s_cluster: homelab-wsl
+              behind_site: homelab-wsl
+      - alertname: WindowsHostRestarted
+        eval_time: 75m
+        exp_alerts: []
+      - alertname: WindowsPatchWindowOpen
+        eval_time: 95m
+        exp_alerts: []
+      - alertname: WindowsHostRestarted
+        eval_time: 95m
+        exp_alerts: []
+  - name: "site 2: a failed window of the site 1 host fires at once"
+    interval: 1m
+    input_series:
+      - series: 'tnwks_windows_patch_state{job="windows-exporter-security",instance="host1",k8s_cluster="homelab-wsl",behind_site="homelab-wsl",state="failed"}'
+        values: "0x4 1x10"
+      - series: 'tnwks_windows_patch_state{job="windows-exporter-security",instance="host1",k8s_cluster="homelab-wsl",behind_site="homelab-wsl",state="restoring"}'
+        values: "1x4 0x10"
+      - series: 'up{job="windows-exporter-security",instance="host1",k8s_cluster="homelab-wsl",behind_site="homelab-wsl"}'
+        values: "1x14"
+    alert_rule_test:
+      - alertname: WindowsPatchWindowFailed
+        eval_time: 3m
+        exp_alerts: []
+      - alertname: WindowsPatchWindowFailed
+        eval_time: 6m
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: windows-exporter-security
+              instance: host1
+              k8s_cluster: homelab-wsl
+              behind_site: homelab-wsl
+              state: failed
+  - name: "site 2: a restart of the site 1 host outside a window fires at once"
+    interval: 1m
+    input_series:
+      # Booted at minute 102 (6120 s), scraped again from minute 104.
+      - series: 'windows_system_boot_time_timestamp{job="windows-exporter-security",instance="host1",k8s_cluster="homelab-wsl",behind_site="homelab-wsl"}'
+        values: "-86400x99 _x4 6120x60"
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter-security",instance="host1",k8s_cluster="homelab-wsl",behind_site="homelab-wsl"}'
+        values: "0x99 _x4 0x60"
+      - series: 'up{job="windows-exporter-security",instance="host1",k8s_cluster="homelab-wsl",behind_site="homelab-wsl"}'
+        values: "1x99 0x4 1x60"
+    alert_rule_test:
+      - alertname: WindowsHostRestarted
+        eval_time: 99m
+        exp_alerts: []
+      - alertname: WindowsHostRestarted
+        eval_time: 105m
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: windows-exporter-security
+              instance: host1
+              k8s_cluster: homelab-wsl
+              behind_site: homelab-wsl
+  - name: "site 2: a restart pending on the site 1 host fires, and on its own host does not"
+    interval: 1m
+    input_series:
+      - series: 'homelab_security_host_reboot_pending{job="windows-exporter-security",instance="host1",k8s_cluster="homelab-wsl",behind_site="homelab-wsl",system="host1"}'
+        values: "1x420"
+      - series: 'windows_system_boot_time_timestamp{job="windows-exporter-security",instance="host1",k8s_cluster="homelab-wsl",behind_site="homelab-wsl"}'
+        values: "-86400x420"
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter-security",instance="host1",k8s_cluster="homelab-wsl",behind_site="homelab-wsl"}'
+        values: "0x420"
+      # Its own host: the host check only, no boot time. Site 1 watches it.
+      - series: 'homelab_security_host_reboot_pending{job="windows-exporter-security",instance="host2",k8s_cluster="homelab-wsl-02",system="host2"}'
+        values: "1x420"
+      - series: 'up{job="windows-exporter-security",instance="host2",k8s_cluster="homelab-wsl-02"}'
+        values: "1x420"
+    alert_rule_test:
+      - alertname: WindowsRebootPendingOutsideWindow
+        eval_time: 361m
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: windows-exporter-security
+              instance: host1
+              k8s_cluster: homelab-wsl
+              behind_site: homelab-wsl
+              system: host1
+  - name: "site 1: no second alert about its own host while site 2 watches it, and its watch of the site 2 host stays"
+    interval: 1m
+    input_series:
+      # host1, the site 1 host: booted at minute 10 (600 s), its last window
+      # failed, and an install with no approval.
+      - series: 'windows_system_boot_time_timestamp{job="windows-exporter",instance="host1",k8s_cluster="homelab-wsl"}'
+        values: "-86400x9 600x420"
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host1",k8s_cluster="homelab-wsl"}'
+        values: "0x430"
+      - series: 'tnwks_windows_patch_state{job="windows-exporter",instance="host1",k8s_cluster="homelab-wsl",state="failed"}'
+        values: "1x430"
+      - series: 'tnwks_windows_patch_unapproved_installs{job="windows-exporter",instance="host1",k8s_cluster="homelab-wsl"}'
+        values: "2x430"
+      - series: 'homelab_security_host_reboot_pending{job="windows-exporter",instance="host1",k8s_cluster="homelab-wsl",system="host1",standby="true"}'
+        values: "1x430"
+      # The scrape of the site 1 host on site 2, federated.
+      - series: 'up{job="windows-exporter-security",instance="host1",k8s_cluster="homelab-wsl",behind_site="homelab-wsl",source_site="homelab-wsl-02"}'
+        values: "1x430"
+      # host2, the site 2 host: its last window failed too. Site 2 scrapes the
+      # host check of its own host, with no behind_site: that holds nothing.
+      - series: 'tnwks_windows_patch_state{job="windows-exporter",instance="host2",k8s_cluster="homelab-wsl-02",state="failed"}'
+        values: "1x430"
+      - series: 'up{job="windows-exporter-security",instance="host2",k8s_cluster="homelab-wsl-02",source_site="homelab-wsl-02"}'
+        values: "1x430"
+    alert_rule_test:
+      - alertname: WindowsHostRestarted
+        eval_time: 20m
+        exp_alerts: []
+      - alertname: WindowsPatchUnapprovedInstall
+        eval_time: 20m
+        exp_alerts: []
+      - alertname: WindowsPatchWindowFailed
+        eval_time: 20m
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: windows-exporter
+              instance: host2
+              k8s_cluster: homelab-wsl-02
+              state: failed
+      - alertname: WindowsRebootPendingOutsideWindow
+        eval_time: 420m
+        exp_alerts: []
+  - name: "site 1: back after a boot of its host, the federated samples from before the boot hold the restart"
+    interval: 1m
+    input_series:
+      # Site 1 is down from minute 30 to 44 with its host, which boots at
+      # minute 35 (2100 s). Its first federation scrape after it is back is
+      # at minute 46, a minute after its own scrape of the host.
+      - series: 'windows_system_boot_time_timestamp{job="windows-exporter",instance="host1",k8s_cluster="homelab-wsl"}'
+        values: "-86400x29 _x15 2100x60"
+      - series: 'up{job="windows-exporter-security",instance="host1",k8s_cluster="homelab-wsl",behind_site="homelab-wsl",source_site="homelab-wsl-02"}'
+        values: "1x29 _x16 1x58"
+    alert_rule_test:
+      - alertname: WindowsHostRestarted
+        eval_time: 45m
+        exp_alerts: []
+      - alertname: WindowsHostRestarted
+        eval_time: 50m
+        exp_alerts: []
+  - name: "site 1: alerts on its own host again an hour after site 2 stops watching it"
+    interval: 1m
+    input_series:
+      - series: 'tnwks_windows_patch_state{job="windows-exporter",instance="host1",k8s_cluster="homelab-wsl",state="failed"}'
+        values: "1x120"
+      # Site 2 or its scrape of the host goes away after minute 30.
+      - series: 'up{job="windows-exporter-security",instance="host1",k8s_cluster="homelab-wsl",behind_site="homelab-wsl",source_site="homelab-wsl-02"}'
+        values: "1x30"
+    alert_rule_test:
+      - alertname: WindowsPatchWindowFailed
+        eval_time: 85m
+        exp_alerts: []
+      - alertname: WindowsPatchWindowFailed
+        eval_time: 95m
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: windows-exporter
+              instance: host1
+              k8s_cluster: homelab-wsl
+              state: failed

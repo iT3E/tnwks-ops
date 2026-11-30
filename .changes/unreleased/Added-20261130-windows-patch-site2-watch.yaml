@@ -1,0 +1,3 @@
+kind: Added
+body: 'homelab-wsl-02 watches the patch windows of the site 1 host: it keeps that host''s `tnwks_windows_patch_*` series and boot time, and loads the patch alerts and `WindowsHostRestarted`. homelab-wsl holds its own alerts about that host while site 2 watches it, so one event gives one alert.'
+time: 2026-11-30T09:04:35.540574396-08:00
