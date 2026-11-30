@@ -267,6 +267,7 @@ spec:
           'flux-system/security-prowler': ['flux-system/cluster-apps-wsl-02'],
           'flux-system/security-registry-rules': ['flux-system/cluster-apps-wsl-02'],
           'flux-system/security-trail-copy': ['flux-system/cluster-apps-wsl-02'],
+          'flux-system/security-trail-rules': ['flux-system/cluster-apps-wsl-02'],
           'flux-system/security-trivy-operator': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/security-wazuh': ['flux-system/cluster-apps-wsl-02'],
           'flux-system/security-wazuh-accounts': ['flux-system/cluster-apps-wsl-02'],

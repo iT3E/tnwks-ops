@@ -78,6 +78,9 @@ CASES = [
     # patch alerts do (test_windows_patch_inhibit.py has the inhibit).
     ({"alertname": "WindowsPatchWindowOpen", "namespace": "monitoring", "severity": "none", "k8s_cluster": "homelab-wsl-02"}, "null"),
     ({"alertname": "WindowsPatchWindowFailed", "namespace": "monitoring", "severity": "critical", "k8s_cluster": "homelab-wsl-02"}, "telegram"),
+    # The notice of the photo archive reaches the owner, with severity info.
+    ({"alertname": "PhotoArchiveExportSafeToDelete", "namespace": "monitoring", "severity": "info", "user_key": "adult1",
+      "export": "2026-12-10"}, "telegram"),
 ]
 
 

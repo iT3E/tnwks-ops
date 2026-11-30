@@ -2294,6 +2294,459 @@ tests:
         description: 'The AWS sessions of one tool of the security platform come from this certificate, and stop
           when it ends. Make a new certificate and put it in its SOPS Secret: kubernetes/apps/security/aws-credentials/README.md
           has the steps. The alert ends at the next run of the refresher.'
+- name: 'photo archive: the seed alerts after 3 nights with no good run while zips wait, or with no good run ever;
+    not when nothing waits, or after a good night'
+  interval: 1m
+  input_series:
+  - series: kube_cronjob_status_last_successful_time{k8s_cluster="one",namespace="photo-archive",cronjob="archive-seed"}
+    values: -267000+0x90
+  - series: photo_archive_seed_zips_left{k8s_cluster="one",job="pushgateway",namespace="monitoring",user_key="adult1"}
+    values: 2+0x90
+  - series: photo_archive_seed_zips_left{k8s_cluster="one",job="pushgateway",namespace="monitoring",user_key="adult2"}
+    values: 0+0x90
+  - series: kube_cronjob_status_last_successful_time{k8s_cluster="two",namespace="photo-archive",cronjob="archive-seed"}
+    values: -267000+0x90
+  - series: photo_archive_seed_zips_left{k8s_cluster="two",job="pushgateway",namespace="monitoring",user_key="adult1"}
+    values: 0+0x90
+  - series: photo_archive_seed_zips_left{k8s_cluster="two",job="pushgateway",namespace="monitoring",user_key="adult2"}
+    values: 0+0x90
+  - series: kube_cronjob_created{k8s_cluster="three",namespace="photo-archive",cronjob="archive-seed"}
+    values: -267000+0x90
+  - series: kube_cronjob_status_last_successful_time{k8s_cluster="four",namespace="photo-archive",cronjob="archive-seed"}
+    values: -3600+0x90
+  - series: photo_archive_seed_zips_left{k8s_cluster="four",job="pushgateway",namespace="monitoring",user_key="adult1"}
+    values: 5+0x90
+  alert_rule_test:
+  - alertname: PhotoArchiveSeedStale
+    eval_time: 70m
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        k8s_cluster: one
+        namespace: photo-archive
+        cronjob: archive-seed
+      exp_annotations:
+        summary: The seed of the photo archive on one has not ended well for 3 nights
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=one&dtab=backups
+        description: 'The nightly Job archive-seed has not ended well for 3 nights, and zip files wait in Drive
+          (or the Job could not list them). A night that site 2 slept counts as missed. The log of the newest Job
+          (kubectl -n photo-archive logs job/<archive-seed-...>) says why: a session that is still pending, a Drive
+          grant that ended (give consent again), or S3. kubernetes/apps/photo-archive/README.md, "A night", has
+          the rules. The alert ends after the next good night.'
+    - exp_labels:
+        severity: warning
+        k8s_cluster: three
+        namespace: photo-archive
+        cronjob: archive-seed
+      exp_annotations:
+        summary: The seed of the photo archive on three has not ended well for 3 nights
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=three&dtab=backups
+        description: 'The nightly Job archive-seed has not ended well for 3 nights, and zip files wait in Drive
+          (or the Job could not list them). A night that site 2 slept counts as missed. The log of the newest Job
+          (kubectl -n photo-archive logs job/<archive-seed-...>) says why: a session that is still pending, a Drive
+          grant that ended (give consent again), or S3. kubernetes/apps/photo-archive/README.md, "A night", has
+          the rules. The alert ends after the next good night.'
+- name: 'photo archive: an export that is done and in Drive gets the notice; one not done, or gone from Drive, does
+    not'
+  interval: 1m
+  input_series:
+  - series: photo_archive_export_done{k8s_cluster="one",job="pushgateway",namespace="monitoring",user_key="adult1",prefix="takeout",export="2026-12-10"}
+    values: 1+0x90
+  - series: photo_archive_drive_export_bytes{k8s_cluster="one",job="pushgateway",namespace="monitoring",user_key="adult1",export="2026-12-10"}
+    values: 4096+0x90
+  - series: photo_archive_export_done{k8s_cluster="one",job="pushgateway",namespace="monitoring",user_key="adult2",prefix="takeout",export="2026-12-12"}
+    values: 0+0x90
+  - series: photo_archive_drive_export_bytes{k8s_cluster="one",job="pushgateway",namespace="monitoring",user_key="adult2",export="2026-12-12"}
+    values: 4096+0x90
+  - series: photo_archive_export_done{k8s_cluster="one",job="pushgateway",namespace="monitoring",user_key="adult1",prefix="takeout",export="2026-10-01"}
+    values: 1+0x90
+  alert_rule_test:
+  - alertname: PhotoArchiveExportSafeToDelete
+    eval_time: 15m
+    exp_alerts:
+    - exp_labels:
+        severity: info
+        k8s_cluster: one
+        user_key: adult1
+        prefix: takeout
+        export: '2026-12-10'
+      exp_annotations:
+        summary: 'The export 2026-12-10 of adult1 is in the photo archive: it can go from Drive'
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=one&dtab=backups
+        description: Each zip file of this export is in the archive bucket, with its done record (seed-records/adult1/2026-12-10.json).
+          Compare the counts of the record with the Google Dashboard of the account, then the account holder deletes
+          the export from the Takeout folder of Drive. The notice ends at the first night after the delete.
+- name: 'photo archive: a Drive more than 90% full alerts'
+  interval: 1m
+  input_series:
+  - series: photo_archive_drive_used_ratio{k8s_cluster="one",job="pushgateway",namespace="monitoring"}
+    values: 0.95+0x90
+  - series: photo_archive_drive_used_ratio{k8s_cluster="two",job="pushgateway",namespace="monitoring"}
+    values: 0.5+0x90
+  alert_rule_test:
+  - alertname: PhotoArchiveDriveFull
+    eval_time: 70m
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        k8s_cluster: one
+      exp_annotations:
+        summary: The Drive of the photo archive token on one is more than 90% full
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=one&dtab=backups
+        description: The quota of the Drive whose token the seed Job uses (Drive, Gmail and Photos) is more than
+          90% in use. When it is full, the photo backup of the phone stops, and a new Takeout export does not fit.
+          Delete each export that has its notice, and empty the trash of Drive.
+- name: 'photo archive: an export skipped for its size or its index alerts; one that is not Photos does not'
+  interval: 1m
+  input_series:
+  - series: photo_archive_seed_skipped_exports{k8s_cluster="one",job="pushgateway",namespace="monitoring",user_key="adult1",export="2027-02-10",reason="size"}
+    values: 1+0x90
+  - series: photo_archive_seed_skipped_exports{k8s_cluster="one",job="pushgateway",namespace="monitoring",user_key="adult2",export="2027-02-11",reason="not_photos"}
+    values: 1+0x90
+  alert_rule_test:
+  - alertname: PhotoArchiveExportSkipped
+    eval_time: 70m
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        k8s_cluster: one
+        user_key: adult1
+        export: '2027-02-10'
+        reason: size
+      exp_annotations:
+        summary: 'The seed skips the export 2027-02-10 of adult1: size'
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=one&dtab=backups
+        description: 'reason size: a later export is more than half the size of the seed export, so it is a full
+          copy and the seed does not copy it. The owner decides: delete it from Drive and cancel the schedule, or
+          set SIZE_RATIO for one export. reason bad_index: the index of a zip of the export can not be read; the
+          log of the seed Job names the zip. kubernetes/apps/photo-archive/README.md, "A night", step 5.'
+- name: 'photo archive: an extension with failed versions alerts'
+  interval: 1m
+  input_series:
+  - series: photo_archive_extend_failed{k8s_cluster="one",job="pushgateway",namespace="monitoring"}
+    values: 2+0x90
+  - series: photo_archive_extend_failed{k8s_cluster="two",job="pushgateway",namespace="monitoring"}
+    values: 0+0x90
+  alert_rule_test:
+  - alertname: PhotoArchiveExtendFailed
+    eval_time: 70m
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        k8s_cluster: one
+      exp_annotations:
+        summary: The extension of the photo archive locks on one failed for some versions
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=one&dtab=backups
+        description: 'The last run of archive-extend could not set the retention of 2 object versions (or list a
+          prefix). Their locks end earlier than one year from the run. The log of the Job names each version and
+          the answer of S3. Fix the cause, then run the extension again: a pull request that moves the schedule
+          of the CronJob, or the next run on 1 January or 1 July. A lock has six months of slack.'
+- name: 'photo archive: an extension with no good run for 190 days, or none since its CronJob came, alerts'
+  interval: 1m
+  input_series:
+  - series: kube_cronjob_status_last_successful_time{k8s_cluster="one",namespace="photo-archive",cronjob="archive-extend"}
+    values: -16416600+0x90
+  - series: kube_cronjob_status_last_successful_time{k8s_cluster="two",namespace="photo-archive",cronjob="archive-extend"}
+    values: -8640000+0x90
+  - series: kube_cronjob_created{k8s_cluster="three",namespace="photo-archive",cronjob="archive-extend"}
+    values: -16416600+0x90
+  - series: kube_cronjob_created{k8s_cluster="four",namespace="photo-archive",cronjob="archive-extend"}
+    values: -864000+0x90
+  alert_rule_test:
+  - alertname: PhotoArchiveExtendStale
+    eval_time: 70m
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        k8s_cluster: one
+        namespace: photo-archive
+        cronjob: archive-extend
+      exp_annotations:
+        summary: The extension of the photo archive locks on one has not run well for 190 days
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=one&dtab=backups
+        description: archive-extend runs on 1 January and 1 July. With no good run, each lock ends one year after
+          its last extension or its upload. The Job and its log say why; PhotoArchiveLockShort fires when a lock
+          has less than 150 days left.
+    - exp_labels:
+        severity: warning
+        k8s_cluster: three
+        namespace: photo-archive
+        cronjob: archive-extend
+      exp_annotations:
+        summary: The extension of the photo archive locks on three has not run well for 190 days
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=three&dtab=backups
+        description: archive-extend runs on 1 January and 1 July. With no good run, each lock ends one year after
+          its last extension or its upload. The Job and its log say why; PhotoArchiveLockShort fires when a lock
+          has less than 150 days left.
+- name: 'photo archive: a lock with less than 150 days left alerts'
+  interval: 1m
+  input_series:
+  - series: photo_archive_lock_days_min{k8s_cluster="one",job="pushgateway",namespace="monitoring"}
+    values: 149.5+0x90
+  - series: photo_archive_lock_days_min{k8s_cluster="two",job="pushgateway",namespace="monitoring"}
+    values: 200+0x90
+  alert_rule_test:
+  - alertname: PhotoArchiveLockShort
+    eval_time: 70m
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        k8s_cluster: one
+      exp_annotations:
+        summary: A lock of the photo archive on one ends within 150 days
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=one&dtab=backups
+        description: The inventory shows an object version outside pilot/ whose COMPLIANCE retention ends within
+          150 days. The extension Job did not run, or failed for it (PhotoArchiveExtendFailed). After the lock ends,
+          a credential that can delete can remove the object. Run the extension.
+- name: 'photo archive: a lock of more than 400 days alerts'
+  interval: 1m
+  input_series:
+  - series: photo_archive_lock_days_max{k8s_cluster="one",job="pushgateway",namespace="monitoring"}
+    values: 401+0x90
+  - series: photo_archive_lock_days_max{k8s_cluster="two",job="pushgateway",namespace="monitoring"}
+    values: 365+0x90
+  alert_rule_test:
+  - alertname: PhotoArchiveLockTooLong
+    eval_time: 70m
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        k8s_cluster: one
+      exp_annotations:
+        summary: A lock of the photo archive on one ends more than 400 days from now
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=one&dtab=backups
+        description: 'The bucket policy refuses each retention request of more than 400 days, so a longer lock came
+          from a path that can change the policy: the Terraform role or the root user (design section 7, row 3).
+          Nobody can shorten a COMPLIANCE lock. Check the trail for the policy changes (PhotoArchiveBucketSettingsChanged)
+          and the plans of modules/aws/photo-archive.'
+- name: 'photo archive: keys outside the prefixes alert'
+  interval: 1m
+  input_series:
+  - series: photo_archive_keys_outside_prefixes{k8s_cluster="one",job="pushgateway",namespace="monitoring"}
+    values: 3+0x90
+  - series: photo_archive_keys_outside_prefixes{k8s_cluster="two",job="pushgateway",namespace="monitoring"}
+    values: 0+0x90
+  alert_rule_test:
+  - alertname: PhotoArchiveKeysOutsidePrefixes
+    eval_time: 70m
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        k8s_cluster: one
+      exp_annotations:
+        summary: The photo archive on one has keys outside its prefixes
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=one&dtab=backups
+        description: The inventory has 3 keys that are not takeout/<user key>/<date>/, immich/<user key>/, immich-db/
+          or pilot/, with the neutral user keys of the audit (USER_KEYS). A key outside them can name a person.
+          The log of archive-audit counts them; the restore role can list them. After the lock, the object stays
+          until its lock ends.
+- name: 'photo archive: delete markers outside pilot/ alert'
+  interval: 1m
+  input_series:
+  - series: photo_archive_delete_markers{k8s_cluster="one",job="pushgateway",namespace="monitoring"}
+    values: 1+0x90
+  - series: photo_archive_delete_markers{k8s_cluster="two",job="pushgateway",namespace="monitoring"}
+    values: 0+0x90
+  alert_rule_test:
+  - alertname: PhotoArchiveDeleteMarkers
+    eval_time: 70m
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        k8s_cluster: one
+      exp_annotations:
+        summary: The photo archive on one has delete markers outside pilot/
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=one&dtab=backups
+        description: 'The inventory has 1 delete markers outside pilot/. No role of a cluster may delete, so a delete
+          marker came from another principal. A delete marker hides a version and does not remove it: the locked
+          version stays. Check the trail for the principal (S3 data events are not in it), and the restore role
+          can read the version under the marker.'
+- name: 'photo archive: versions with no lock alert only once the default retention is on (phase 3)'
+  interval: 1m
+  input_series:
+  - series: photo_archive_unlocked_versions{k8s_cluster="one",job="pushgateway",namespace="monitoring"}
+    values: 2+0x90
+  - series: photo_archive_default_retention_days{k8s_cluster="one",job="pushgateway",namespace="monitoring"}
+    values: 365+0x90
+  - series: photo_archive_unlocked_versions{k8s_cluster="two",job="pushgateway",namespace="monitoring"}
+    values: 2+0x90
+  - series: photo_archive_default_retention_days{k8s_cluster="two",job="pushgateway",namespace="monitoring"}
+    values: 0+0x90
+  alert_rule_test:
+  - alertname: PhotoArchiveVersionsUnlocked
+    eval_time: 70m
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        k8s_cluster: one
+      exp_annotations:
+        summary: The photo archive on one has versions with no COMPLIANCE lock
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=one&dtab=backups
+        description: 'The default retention is on (DEFAULT_RETENTION_DAYS of archive-audit), and the inventory has
+          2 object versions outside pilot/ with no COMPLIANCE retention. Check GetObjectLockConfiguration of the
+          bucket. The extension Job does not lock a version that has no lock: the default retention does.'
+- name: 'photo archive: an audit with no good run for 9 days, or none since its CronJob came, alerts'
+  interval: 1m
+  input_series:
+  - series: kube_cronjob_status_last_successful_time{k8s_cluster="one",namespace="photo-archive",cronjob="archive-audit"}
+    values: -778200+0x90
+  - series: kube_cronjob_created{k8s_cluster="two",namespace="photo-archive",cronjob="archive-audit"}
+    values: -778200+0x90
+  - series: kube_cronjob_status_last_successful_time{k8s_cluster="three",namespace="photo-archive",cronjob="archive-audit"}
+    values: -172800+0x90
+  alert_rule_test:
+  - alertname: PhotoArchiveAuditStale
+    eval_time: 70m
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        k8s_cluster: one
+        namespace: photo-archive
+        cronjob: archive-audit
+      exp_annotations:
+        summary: The audit of the photo archive on one has not run well for 9 days
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=one&dtab=backups
+        description: 'archive-audit runs each Monday. With no good run, the lock, prefix and count gauges are old.
+          The log of the newest Job says why: the session of the audit role, or the inventory bucket.'
+    - exp_labels:
+        severity: warning
+        k8s_cluster: two
+        namespace: photo-archive
+        cronjob: archive-audit
+      exp_annotations:
+        summary: The audit of the photo archive on two has not run well for 9 days
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=two&dtab=backups
+        description: 'archive-audit runs each Monday. With no good run, the lock, prefix and count gauges are old.
+          The log of the newest Job says why: the session of the audit role, or the inventory bucket.'
+- name: 'photo archive: an inventory older than 9 days, or none 9 days after the audit came, alerts; the first days
+    do not'
+  interval: 1m
+  input_series:
+  - series: photo_archive_inventory_age_seconds{k8s_cluster="one",job="pushgateway",namespace="monitoring"}
+    values: 864000+0x90
+  - series: photo_archive_inventory_present{k8s_cluster="two",job="pushgateway",namespace="monitoring"}
+    values: 0+0x90
+  - series: kube_cronjob_created{k8s_cluster="two",namespace="photo-archive",cronjob="archive-audit"}
+    values: -864000+0x90
+  - series: photo_archive_inventory_present{k8s_cluster="three",job="pushgateway",namespace="monitoring"}
+    values: 0+0x90
+  - series: kube_cronjob_created{k8s_cluster="three",namespace="photo-archive",cronjob="archive-audit"}
+    values: -86400+0x90
+  - series: photo_archive_inventory_age_seconds{k8s_cluster="four",job="pushgateway",namespace="monitoring"}
+    values: 172800+0x90
+  alert_rule_test:
+  - alertname: PhotoArchiveInventoryStale
+    eval_time: 70m
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        k8s_cluster: one
+      exp_annotations:
+        summary: The S3 Inventory of the photo archive on one is more than 9 days old
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=one&dtab=backups
+        description: S3 writes the inventory of the archive bucket each week, to inventory/ of the inventory bucket.
+          The newest report the audit found is older than 9 days, or there is none 9 days after the audit Job came.
+          Check the inventory configuration weekly-all-versions of the archive bucket and the bucket policy of the
+          inventory bucket (modules/aws/photo-archive, s3_inventory.tf).
+    - exp_labels:
+        severity: warning
+        k8s_cluster: two
+      exp_annotations:
+        summary: The S3 Inventory of the photo archive on two is more than 9 days old
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=two&dtab=backups
+        description: S3 writes the inventory of the archive bucket each week, to inventory/ of the inventory bucket.
+          The newest report the audit found is older than 9 days, or there is none 9 days after the audit Job came.
+          Check the inventory configuration weekly-all-versions of the archive bucket and the bucket policy of the
+          inventory bucket (modules/aws/photo-archive, s3_inventory.tf).
+- name: 'photo archive: exports and done records that do not match alert'
+  interval: 1m
+  input_series:
+  - series: photo_archive_records_missing{k8s_cluster="one",job="pushgateway",namespace="monitoring",user_key="adult2"}
+    values: 1+0x90
+  - series: photo_archive_records_missing{k8s_cluster="one",job="pushgateway",namespace="monitoring",user_key="adult1"}
+    values: 0+0x90
+  alert_rule_test:
+  - alertname: PhotoArchiveRecordsMissing
+    eval_time: 70m
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        k8s_cluster: one
+        user_key: adult2
+      exp_annotations:
+        summary: The done records of adult2 in the photo archive do not match the inventory
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=one&dtab=backups
+        description: The audit found 1 exports of adult2 under takeout/ with zip files and no done record for 7
+          days, or a done record whose zip files are not all in the inventory. The log of archive-audit names the
+          counts; the seed writes a record only when each zip of its export is in.
+- name: 'photo archive: a newest archived export of more than 70 days alerts'
+  interval: 1m
+  input_series:
+  - series: photo_archive_newest_export_seconds{k8s_cluster="one",job="pushgateway",namespace="monitoring",user_key="adult1"}
+    values: -6134400+0x90
+  - series: photo_archive_newest_export_seconds{k8s_cluster="one",job="pushgateway",namespace="monitoring",user_key="adult2"}
+    values: -864000+0x90
+  alert_rule_test:
+  - alertname: PhotoArchiveNewestExportOld
+    eval_time: 70m
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        k8s_cluster: one
+        user_key: adult1
+      exp_annotations:
+        summary: The newest archived export of adult1 is more than 70 days old
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=one&dtab=backups
+        description: 'Scheduled Takeout exports come every two months, and the seed copies each one. No new export
+          of this user key is done in the archive for 70 days: the schedule ended (a schedule of Takeout lasts one
+          year), the export waits in Drive (PhotoArchiveSeedStale, PhotoArchiveExportSkipped), or the feed changed
+          (design section 9, phase 5).'
+- name: 'photo archive: a failed cap test alerts'
+  interval: 1m
+  input_series:
+  - series: photo_archive_cap_test_passed{k8s_cluster="one",job="pushgateway",namespace="monitoring"}
+    values: 0+0x90
+  - series: photo_archive_cap_test_passed{k8s_cluster="two",job="pushgateway",namespace="monitoring"}
+    values: 1+0x90
+  alert_rule_test:
+  - alertname: PhotoArchiveCapTestFailed
+    eval_time: 70m
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        k8s_cluster: one
+      exp_annotations:
+        summary: The cap test of the photo archive bucket policy failed on one
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=one&dtab=backups
+        description: 'The run of archive-extend in MODE cap-test (phase 2) did not see 1 day in GOVERNANCE accepted
+          and 500 days refused. Its log says which. If 500 days was accepted, the bucket policy does not cap a retention:
+          fix modules/aws/photo-archive before phase 3, and remove the GOVERNANCE lock of the pilot version as an
+          administrator.'
+- name: 'photo archive: a certificate of the archive with 29 days left alerts; 40 days, or another namespace, does
+    not'
+  interval: 1m
+  input_series:
+  - series: kube_lease_renew_time{k8s_cluster="one",namespace="photo-archive",lease="photo-archive-extend-certificate"}
+    values: 2505600+0x90
+  - series: kube_lease_renew_time{k8s_cluster="one",namespace="photo-archive",lease="photo-archive-audit-certificate"}
+    values: 3456000+0x90
+  - series: kube_lease_renew_time{k8s_cluster="one",namespace="security",lease="photo-archive-upload-certificate"}
+    values: 86400+0x90
+  alert_rule_test:
+  - alertname: PhotoArchiveCertificateExpiring
+    eval_time: 70m
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        k8s_cluster: one
+        namespace: photo-archive
+        lease: photo-archive-extend-certificate
+      exp_annotations:
+        summary: 'A certificate of the photo archive on one ends within 30 days: photo-archive-extend-certificate'
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=one&dtab=backups
+        description: 'The AWS sessions of one Job of the photo archive come from this certificate, and stop when
+          it ends. Make a new certificate for the same CN and put it in its SOPS Secret: kubernetes/apps/photo-archive/README.md,
+          "When a certificate ends". The alert ends at the next run of the refresher.'
 - name: a fail of defender-signatures at high starts SecurityFindingNew, and at medium it does not
   interval: 1m
   input_series:

@@ -119,6 +119,15 @@ route:
       matchers:
         - alertname = "FinanceBankConnectionBroken"
       repeat_interval: 24h
+    # The notice of the photo archive (severity info, observability/rules.py):
+    # an export is in the archive and can go from Drive. It is a reminder, so
+    # once a day while the export stays, not each 6 hours. One message for each
+    # export (group_by), as each one is a step of its account holder.
+    - receiver: "telegram"
+      matchers:
+        - alertname = "PhotoArchiveExportSafeToDelete"
+      group_by: ["alertname", "user_key", "export"]
+      repeat_interval: 24h
     - receiver: "telegram"
       matchers:
         - severity = critical

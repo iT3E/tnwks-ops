@@ -1,0 +1,22 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: photo-archive
+resources:
+  - ./networkpolicy.yaml
+  - ./cronjob.yaml
+configMapGenerator:
+  # The script, and the S3 client and the push that it shares with the
+  # extension Job (../../lib/archive_s3.py).
+  - name: archive-audit-scripts
+    files:
+      - ./scripts/audit.py
+      - archive_s3.py=../../lib/archive_s3.py
+generatorOptions:
+  disableNameSuffixHash: true
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
+labels:
+  - pairs:
+      app.kubernetes.io/name: archive-audit
+      app.kubernetes.io/instance: archive-audit

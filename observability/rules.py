@@ -1259,6 +1259,201 @@ def security_alerts():
     ]
 
 
+# The photo archive on homelab-wsl-02 (kubernetes/apps/photo-archive/README.md,
+# "Alerts"; design effort 0009, sections 6 and 8). Its Jobs push to the
+# Pushgateway of the site; the times of the last good run of each Job come from
+# the status of its CronJob (kube-state-metrics), which a restart of the
+# Pushgateway does not lose. The certificates end on the renew time of their
+# Leases, as for the security platform. No series of the archive leave the site,
+# so on homelab-wsl these rules have nothing to read.
+PHOTO_ARCHIVE_NAMESPACE = "photo-archive"
+PHOTO_ARCHIVE_BOARD = 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}&dtab=backups'
+# The seed runs each night: three nights with no good run, plus the hours of a
+# night, while zips wait.
+PHOTO_ARCHIVE_SEED_STALE_HOURS = 74
+# An export that is done and still in Drive after this many days.
+PHOTO_ARCHIVE_DRIVE_WAIT = "7d"
+PHOTO_ARCHIVE_DRIVE_FULL = 0.9
+# The extension runs on 1 January and 1 July: at most 184 days apart.
+PHOTO_ARCHIVE_EXTEND_STALE_DAYS = 190
+# The lock of each version outside pilot/: 150 to 400 days (design section 1).
+PHOTO_ARCHIVE_LOCK_DAYS_MIN = 150
+PHOTO_ARCHIVE_LOCK_DAYS_MAX = 400
+# The audit runs each Monday, and S3 writes the inventory each week.
+PHOTO_ARCHIVE_AUDIT_STALE_DAYS = 9
+# Scheduled exports come every two months (design section 1, "Last successful
+# upload of new items").
+PHOTO_ARCHIVE_NEWEST_EXPORT_DAYS = 70
+PHOTO_ARCHIVE_CERTIFICATE_LEASES = "photo-archive-.+-certificate"
+
+
+def photo_archive_cronjob_stale(cronjob, seconds):
+    """The CronJob has had no good run for `seconds`, or none since it was made that long ago."""
+    scope = f'namespace="{PHOTO_ARCHIVE_NAMESPACE}",cronjob="{cronjob}"'
+    success = f"max by (k8s_cluster, namespace, cronjob) (kube_cronjob_status_last_successful_time{{{scope}}})"
+    created = f"max by (k8s_cluster, namespace, cronjob) (kube_cronjob_created{{{scope}}})"
+    return (f"(time() - {success} > {seconds})"
+            f" or ((time() - {created} > {seconds}) unless on (k8s_cluster, namespace, cronjob) {success})")
+
+
+def photo_archive_alerts():
+    def alert(name, expr, summary, description, for_="1h", severity="warning"):
+        rule = {"alert": name, "expr": expr, "labels": {"severity": severity},
+                "annotations": {"summary": summary, "dashboard_url": PHOTO_ARCHIVE_BOARD,
+                                "description": description}}
+        if for_:
+            rule["for"] = for_
+        return rule
+
+    day = 86400
+    gauge = "max by (k8s_cluster)"
+    done = "photo_archive_export_done"
+    in_drive = "photo_archive_drive_export_bytes"
+    export = "k8s_cluster, user_key, prefix, export"
+    return [
+        alert("PhotoArchiveSeedStale",
+              f"({photo_archive_cronjob_stale('archive-seed', PHOTO_ARCHIVE_SEED_STALE_HOURS * 3600)})"
+              # Nothing to copy: the last push says that no zip waits.
+              " unless on (k8s_cluster) (sum by (k8s_cluster) (photo_archive_seed_zips_left) == 0)",
+              "The seed of the photo archive on {{ $labels.k8s_cluster }} has not ended well for 3 nights",
+              ("The nightly Job archive-seed has not ended well for 3 nights, and zip files wait in Drive (or the"
+               " Job could not list them). A night that site 2 slept counts as missed. The log of the newest Job"
+               " (kubectl -n photo-archive logs job/<archive-seed-...>) says why: a session that is still pending,"
+               " a Drive grant that ended (give consent again), or S3. kubernetes/apps/photo-archive/README.md,"
+               " \"A night\", has the rules. The alert ends after the next good night.")),
+        # The notice of the design (section 4.1, callout 6): to the owner, by the
+        # route of info in alertmanager.yml.
+        alert("PhotoArchiveExportSafeToDelete",
+              f"max by ({export}) ({done} == 1) and on (k8s_cluster, user_key, export) ({in_drive} > 0)",
+              "The export {{ $labels.export }} of {{ $labels.user_key }} is in the photo archive: it can go from Drive",
+              ("Each zip file of this export is in the archive bucket, with its done record"
+               " (seed-records/{{ $labels.user_key }}/{{ $labels.export }}.json). Compare the counts of the record"
+               " with the Google Dashboard of the account, then the account holder deletes the export from the"
+               " Takeout folder of Drive. The notice ends at the first night after the delete."),
+              for_="10m", severity="info"),
+        alert("PhotoArchiveExportNotDeleted",
+              (f"max by ({export}) (min_over_time({done}[{PHOTO_ARCHIVE_DRIVE_WAIT}]) == 1"
+               f" and {done} offset {PHOTO_ARCHIVE_DRIVE_WAIT} == 1)"
+               # In Drive now, and at the time of the notice.
+               f" and on (k8s_cluster, user_key, export) ({in_drive} > 0"
+               f" and {in_drive} offset {PHOTO_ARCHIVE_DRIVE_WAIT} > 0)"),
+              "The export {{ $labels.export }} of {{ $labels.user_key }} is still in Drive 7 days after its notice",
+              ("The export is in the archive, and has been in Drive for 7 days since its notice"
+               " (PhotoArchiveExportSafeToDelete). Drive fills, and the photo backup of a phone stops when it is full."
+               " The account holder deletes the export from the Takeout folder of Drive."),
+              for_="10m"),
+        alert("PhotoArchiveDriveFull",
+              f"{gauge} (photo_archive_drive_used_ratio) > {PHOTO_ARCHIVE_DRIVE_FULL}",
+              "The Drive of the photo archive token on {{ $labels.k8s_cluster }} is more than 90% full",
+              ("The quota of the Drive whose token the seed Job uses (Drive, Gmail and Photos) is more than 90% in"
+               " use. When it is full, the photo backup of the phone stops, and a new Takeout export does not fit."
+               " Delete each export that has its notice, and empty the trash of Drive.")),
+        alert("PhotoArchiveExportSkipped",
+              ('max by (k8s_cluster, user_key, export, reason) '
+               '(photo_archive_seed_skipped_exports{reason=~"size|bad_index"}) == 1'),
+              "The seed skips the export {{ $labels.export }} of {{ $labels.user_key }}: {{ $labels.reason }}",
+              ("reason size: a later export is more than half the size of the seed export, so it is a full copy and"
+               " the seed does not copy it. The owner decides: delete it from Drive and cancel the schedule, or set"
+               " SIZE_RATIO for one export. reason bad_index: the index of a zip of the export can not be read; the"
+               " log of the seed Job names the zip. kubernetes/apps/photo-archive/README.md, \"A night\", step 5.")),
+        alert("PhotoArchiveExtendFailed",
+              f"{gauge} (photo_archive_extend_failed) > 0",
+              "The extension of the photo archive locks on {{ $labels.k8s_cluster }} failed for some versions",
+              ("The last run of archive-extend could not set the retention of {{ $value }} object versions (or list"
+               " a prefix). Their locks end earlier than one year from the run. The log of the Job names each"
+               " version and the answer of S3. Fix the cause, then run the extension again: a pull request that"
+               " moves the schedule of the CronJob, or the next run on 1 January or 1 July. A lock has six"
+               " months of slack.")),
+        alert("PhotoArchiveExtendStale",
+              photo_archive_cronjob_stale("archive-extend", PHOTO_ARCHIVE_EXTEND_STALE_DAYS * day),
+              "The extension of the photo archive locks on {{ $labels.k8s_cluster }} has not run well for 190 days",
+              ("archive-extend runs on 1 January and 1 July. With no good run, each lock ends one year after its"
+               " last extension or its upload. The Job and its log say why; PhotoArchiveLockShort fires when a"
+               " lock has less than 150 days left.")),
+        alert("PhotoArchiveLockShort",
+              f"min by (k8s_cluster) (photo_archive_lock_days_min) < {PHOTO_ARCHIVE_LOCK_DAYS_MIN}",
+              "A lock of the photo archive on {{ $labels.k8s_cluster }} ends within 150 days",
+              ("The inventory shows an object version outside pilot/ whose COMPLIANCE retention ends within 150"
+               " days. The extension Job did not run, or failed for it (PhotoArchiveExtendFailed). After the lock"
+               " ends, a credential that can delete can remove the object. Run the extension.")),
+        alert("PhotoArchiveLockTooLong",
+              f"max by (k8s_cluster) (photo_archive_lock_days_max) > {PHOTO_ARCHIVE_LOCK_DAYS_MAX}",
+              "A lock of the photo archive on {{ $labels.k8s_cluster }} ends more than 400 days from now",
+              ("The bucket policy refuses each retention request of more than 400 days, so a longer lock came from"
+               " a path that can change the policy: the Terraform role or the root user (design section 7, row 3)."
+               " Nobody can shorten a COMPLIANCE lock. Check the trail for the policy changes"
+               " (PhotoArchiveBucketSettingsChanged) and the plans of modules/aws/photo-archive.")),
+        alert("PhotoArchiveKeysOutsidePrefixes",
+              f"{gauge} (photo_archive_keys_outside_prefixes) > 0",
+              "The photo archive on {{ $labels.k8s_cluster }} has keys outside its prefixes",
+              ("The inventory has {{ $value }} keys that are not takeout/<user key>/<date>/, immich/<user key>/,"
+               " immich-db/ or pilot/, with the neutral user keys of the audit (USER_KEYS). A key outside them can"
+               " name a person. The log of archive-audit counts them; the restore role can list them. After the"
+               " lock, the object stays until its lock ends.")),
+        alert("PhotoArchiveDeleteMarkers",
+              f"{gauge} (photo_archive_delete_markers) > 0",
+              "The photo archive on {{ $labels.k8s_cluster }} has delete markers outside pilot/",
+              ("The inventory has {{ $value }} delete markers outside pilot/. No role of a cluster may delete, so a"
+               " delete marker came from another principal. A delete marker hides a version and does not remove it:"
+               " the locked version stays. Check the trail for the principal (S3 data events are not in it), and"
+               " the restore role can read the version under the marker.")),
+        alert("PhotoArchiveVersionsUnlocked",
+              (f"{gauge} (photo_archive_unlocked_versions) > 0"
+               f" and on (k8s_cluster) {gauge} (photo_archive_default_retention_days) > 0"),
+              "The photo archive on {{ $labels.k8s_cluster }} has versions with no COMPLIANCE lock",
+              ("The default retention is on (DEFAULT_RETENTION_DAYS of archive-audit), and the inventory has"
+               " {{ $value }} object versions outside pilot/ with no COMPLIANCE retention. Check"
+               " GetObjectLockConfiguration of the bucket. The extension Job does not lock a version that has no"
+               " lock: the default retention does.")),
+        alert("PhotoArchiveAuditStale",
+              photo_archive_cronjob_stale("archive-audit", PHOTO_ARCHIVE_AUDIT_STALE_DAYS * day),
+              "The audit of the photo archive on {{ $labels.k8s_cluster }} has not run well for 9 days",
+              ("archive-audit runs each Monday. With no good run, the lock, prefix and count gauges are old. The"
+               " log of the newest Job says why: the session of the audit role, or the inventory bucket.")),
+        alert("PhotoArchiveInventoryStale",
+              (f"{gauge} (photo_archive_inventory_age_seconds) > {PHOTO_ARCHIVE_AUDIT_STALE_DAYS * day}"
+               f" or ({gauge} (photo_archive_inventory_present) == 0 and on (k8s_cluster)"
+               f' (time() - max by (k8s_cluster) (kube_cronjob_created{{namespace="{PHOTO_ARCHIVE_NAMESPACE}",'
+               f'cronjob="archive-audit"}}) > {PHOTO_ARCHIVE_AUDIT_STALE_DAYS * day}))'),
+              "The S3 Inventory of the photo archive on {{ $labels.k8s_cluster }} is more than 9 days old",
+              ("S3 writes the inventory of the archive bucket each week, to inventory/ of the inventory bucket. The"
+               " newest report the audit found is older than 9 days, or there is none 9 days after the audit Job"
+               " came. Check the inventory configuration weekly-all-versions of the archive bucket and the bucket"
+               " policy of the inventory bucket (modules/aws/photo-archive, s3_inventory.tf).")),
+        alert("PhotoArchiveRecordsMissing",
+              "max by (k8s_cluster, user_key) (photo_archive_records_missing) > 0",
+              "The done records of {{ $labels.user_key }} in the photo archive do not match the inventory",
+              ("The audit found {{ $value }} exports of {{ $labels.user_key }} under takeout/ with zip files and no"
+               " done record for 7 days, or a done record whose zip files are not all in the inventory. The log of"
+               " archive-audit names the counts; the seed writes a record only when each zip of its export is in.")),
+        alert("PhotoArchiveNewestExportOld",
+              (f"time() - max by (k8s_cluster, user_key) (photo_archive_newest_export_seconds)"
+               f" > {PHOTO_ARCHIVE_NEWEST_EXPORT_DAYS * day}"),
+              "The newest archived export of {{ $labels.user_key }} is more than 70 days old",
+              ("Scheduled Takeout exports come every two months, and the seed copies each one. No new export of"
+               " this user key is done in the archive for 70 days: the schedule ended (a schedule of Takeout lasts"
+               " one year), the export waits in Drive (PhotoArchiveSeedStale, PhotoArchiveExportSkipped), or the"
+               " feed changed (design section 9, phase 5).")),
+        alert("PhotoArchiveCapTestFailed",
+              f"{gauge} (photo_archive_cap_test_passed) == 0",
+              "The cap test of the photo archive bucket policy failed on {{ $labels.k8s_cluster }}",
+              ("The run of archive-extend in MODE cap-test (phase 2) did not see 1 day in GOVERNANCE accepted and"
+               " 500 days refused. Its log says which. If 500 days was accepted, the bucket policy does not cap a"
+               " retention: fix modules/aws/photo-archive before phase 3, and remove the GOVERNANCE lock of the"
+               " pilot version as an administrator.")),
+        alert("PhotoArchiveCertificateExpiring",
+              ('min by (k8s_cluster, namespace, lease) (kube_lease_renew_time'
+               f'{{namespace="{PHOTO_ARCHIVE_NAMESPACE}",lease=~"{PHOTO_ARCHIVE_CERTIFICATE_LEASES}"}}) - time()'
+               f' < {SECURITY_CERTIFICATE_DAYS} * 86400'),
+              (f"A certificate of the photo archive on {{{{ $labels.k8s_cluster }}}} ends within"
+               f" {SECURITY_CERTIFICATE_DAYS} days: {{{{ $labels.lease }}}}"),
+              ("The AWS sessions of one Job of the photo archive come from this certificate, and stop when it ends."
+               " Make a new certificate for the same CN and put it in its SOPS Secret:"
+               " kubernetes/apps/photo-archive/README.md, \"When a certificate ends\". The alert ends at the next"
+               " run of the refresher.")),
+    ]
+
+
 # The labels of one Flux object of one site in the series of the collector.
 FLUX = "k8s_cluster, namespace, kind, resource"
 
@@ -1336,7 +1531,8 @@ def rule_resource():
             "spec": {"groups": [{"name": "homelab.evidence", "interval": "1m", "rules": rules},
                                 {"name": "homelab.capacity", "interval": "1m", "rules": capacity_alerts()},
                                 {"name": "homelab.security", "interval": "1m",
-                                 "rules": security_records() + security_finding_records() + security_alerts()}]}}
+                                 "rules": security_records() + security_finding_records() + security_alerts()},
+                                {"name": "homelab.photo-archive", "interval": "1m", "rules": photo_archive_alerts()}]}}
 
 
 def flux_fixtures():
@@ -1746,6 +1942,7 @@ def fixtures():
         *host_fixtures(),
         *capacity_fixtures(),
         *security_fixtures(),
+        *photo_archive_fixtures(),
         *high_check_fixtures(),
         *wazuh_vulnerability_fixtures(),
         *audit_sink_fixtures(),
@@ -1759,7 +1956,8 @@ def week_fixtures():
     """The tests that span a week, with one evaluation each WEEK_EVALUATION
     (observability/tests/test_week_rule_tests.py runs them)."""
     return {"rule_files": ["rules-for-test.yaml"], "evaluation_interval": WEEK_EVALUATION,
-            "tests": [test for test in trivy_fixtures() if test["name"] == TRIVY_BY_REFERENCE_WEEK_TEST]}
+            "tests": [test for test in trivy_fixtures() if test["name"] == TRIVY_BY_REFERENCE_WEEK_TEST]
+            + photo_archive_week_fixtures()}
 
 
 def security_fixtures():
@@ -1811,6 +2009,197 @@ def security_fixtures():
                  expected("aws-security-trail-certificate")]},
          ]},
     ]
+
+
+PHOTO_ARCHIVE_WEEK_TEST = "an export done and still in Drive for 7 days alerts; one deleted or done later does not"
+
+
+def photo_archive_fixtures():
+    """A case that fires and one that does not for each alert of photo_archive_alerts(). Each
+    site of a case is its own k8s_cluster, so the cases of one test do not meet."""
+    rules = {rule["alert"]: rule for rule in photo_archive_alerts()}
+    day, hour = 86400, 3600
+    gateway = 'job="pushgateway",namespace="monitoring"'
+
+    def pushed(name, site, value, **labels):
+        extra = "".join(f',{k}="{v}"' for k, v in labels.items())
+        return {"series": f'{name}{{k8s_cluster="{site}",{gateway}{extra}}}', "values": f"{value}+0x90"}
+
+    def cronjob(metric, site, name, value):
+        return {"series": (f'{metric}{{k8s_cluster="{site}",namespace="{PHOTO_ARCHIVE_NAMESPACE}",'
+                           f'cronjob="{name}"}}'), "values": f"{value}+0x90"}
+
+    def expected(name, labels, value=None):
+        rule = rules[name]
+        annotations = {}
+        for key, text in rule["annotations"].items():
+            for label, label_value in labels.items():
+                text = text.replace("{{ $labels." + label + " }}", label_value)
+            if value is not None:
+                text = text.replace("{{ $value }}", str(value))
+            annotations[key] = text
+        return {"exp_labels": {"severity": rule["labels"]["severity"], **labels}, "exp_annotations": annotations}
+
+    def job(site, name):
+        return {"k8s_cluster": site, "namespace": PHOTO_ARCHIVE_NAMESPACE, "cronjob": name}
+
+    def case(title, series, name, fired, eval_time="70m"):
+        return {"name": f"photo archive: {title}", "interval": "1m", "input_series": series,
+                "alert_rule_test": [{"alertname": name, "eval_time": eval_time, "exp_alerts": fired}]}
+
+    stale = PHOTO_ARCHIVE_SEED_STALE_HOURS * hour
+    extend_stale = PHOTO_ARCHIVE_EXTEND_STALE_DAYS * day
+    audit_stale = PHOTO_ARCHIVE_AUDIT_STALE_DAYS * day
+    return [
+        case("the seed alerts after 3 nights with no good run while zips wait, or with no good run ever;"
+             " not when nothing waits, or after a good night", [
+                 cronjob("kube_cronjob_status_last_successful_time", "one", "archive-seed", -stale - 600),
+                 pushed("photo_archive_seed_zips_left", "one", 2, user_key="adult1"),
+                 pushed("photo_archive_seed_zips_left", "one", 0, user_key="adult2"),
+                 cronjob("kube_cronjob_status_last_successful_time", "two", "archive-seed", -stale - 600),
+                 pushed("photo_archive_seed_zips_left", "two", 0, user_key="adult1"),
+                 pushed("photo_archive_seed_zips_left", "two", 0, user_key="adult2"),
+                 # No good run since the CronJob came, and no push (the session is pending).
+                 cronjob("kube_cronjob_created", "three", "archive-seed", -stale - 600),
+                 cronjob("kube_cronjob_status_last_successful_time", "four", "archive-seed", -hour),
+                 pushed("photo_archive_seed_zips_left", "four", 5, user_key="adult1"),
+             ], "PhotoArchiveSeedStale",
+             [expected("PhotoArchiveSeedStale", job("one", "archive-seed")),
+              expected("PhotoArchiveSeedStale", job("three", "archive-seed"))]),
+        case("an export that is done and in Drive gets the notice; one not done, or gone from Drive, does not", [
+            pushed("photo_archive_export_done", "one", 1, user_key="adult1", prefix="takeout", export="2026-12-10"),
+            pushed("photo_archive_drive_export_bytes", "one", 4096, user_key="adult1", export="2026-12-10"),
+            pushed("photo_archive_export_done", "one", 0, user_key="adult2", prefix="takeout", export="2026-12-12"),
+            pushed("photo_archive_drive_export_bytes", "one", 4096, user_key="adult2", export="2026-12-12"),
+            pushed("photo_archive_export_done", "one", 1, user_key="adult1", prefix="takeout", export="2026-10-01"),
+        ], "PhotoArchiveExportSafeToDelete",
+            [expected("PhotoArchiveExportSafeToDelete",
+                      {"k8s_cluster": "one", "user_key": "adult1", "prefix": "takeout", "export": "2026-12-10"})],
+            eval_time="15m"),
+        case("a Drive more than 90% full alerts", [
+            pushed("photo_archive_drive_used_ratio", "one", 0.95),
+            pushed("photo_archive_drive_used_ratio", "two", 0.5),
+        ], "PhotoArchiveDriveFull", [expected("PhotoArchiveDriveFull", {"k8s_cluster": "one"})]),
+        case("an export skipped for its size or its index alerts; one that is not Photos does not", [
+            pushed("photo_archive_seed_skipped_exports", "one", 1, user_key="adult1", export="2027-02-10", reason="size"),
+            pushed("photo_archive_seed_skipped_exports", "one", 1, user_key="adult2", export="2027-02-11",
+                   reason="not_photos"),
+        ], "PhotoArchiveExportSkipped",
+            [expected("PhotoArchiveExportSkipped",
+                      {"k8s_cluster": "one", "user_key": "adult1", "export": "2027-02-10", "reason": "size"})]),
+        case("an extension with failed versions alerts", [
+            pushed("photo_archive_extend_failed", "one", 2),
+            pushed("photo_archive_extend_failed", "two", 0),
+        ], "PhotoArchiveExtendFailed", [expected("PhotoArchiveExtendFailed", {"k8s_cluster": "one"}, 2)]),
+        case("an extension with no good run for 190 days, or none since its CronJob came, alerts", [
+            cronjob("kube_cronjob_status_last_successful_time", "one", "archive-extend", -extend_stale - 600),
+            cronjob("kube_cronjob_status_last_successful_time", "two", "archive-extend", -100 * day),
+            cronjob("kube_cronjob_created", "three", "archive-extend", -extend_stale - 600),
+            cronjob("kube_cronjob_created", "four", "archive-extend", -10 * day),
+        ], "PhotoArchiveExtendStale",
+            [expected("PhotoArchiveExtendStale", job("one", "archive-extend")),
+             expected("PhotoArchiveExtendStale", job("three", "archive-extend"))]),
+        case("a lock with less than 150 days left alerts", [
+            pushed("photo_archive_lock_days_min", "one", 149.5),
+            pushed("photo_archive_lock_days_min", "two", 200),
+        ], "PhotoArchiveLockShort", [expected("PhotoArchiveLockShort", {"k8s_cluster": "one"})]),
+        case("a lock of more than 400 days alerts", [
+            pushed("photo_archive_lock_days_max", "one", 401),
+            pushed("photo_archive_lock_days_max", "two", 365),
+        ], "PhotoArchiveLockTooLong", [expected("PhotoArchiveLockTooLong", {"k8s_cluster": "one"})]),
+        case("keys outside the prefixes alert", [
+            pushed("photo_archive_keys_outside_prefixes", "one", 3),
+            pushed("photo_archive_keys_outside_prefixes", "two", 0),
+        ], "PhotoArchiveKeysOutsidePrefixes", [expected("PhotoArchiveKeysOutsidePrefixes", {"k8s_cluster": "one"}, 3)]),
+        case("delete markers outside pilot/ alert", [
+            pushed("photo_archive_delete_markers", "one", 1),
+            pushed("photo_archive_delete_markers", "two", 0),
+        ], "PhotoArchiveDeleteMarkers", [expected("PhotoArchiveDeleteMarkers", {"k8s_cluster": "one"}, 1)]),
+        case("versions with no lock alert only once the default retention is on (phase 3)", [
+            pushed("photo_archive_unlocked_versions", "one", 2),
+            pushed("photo_archive_default_retention_days", "one", 365),
+            pushed("photo_archive_unlocked_versions", "two", 2),
+            pushed("photo_archive_default_retention_days", "two", 0),
+        ], "PhotoArchiveVersionsUnlocked", [expected("PhotoArchiveVersionsUnlocked", {"k8s_cluster": "one"}, 2)]),
+        case("an audit with no good run for 9 days, or none since its CronJob came, alerts", [
+            cronjob("kube_cronjob_status_last_successful_time", "one", "archive-audit", -audit_stale - 600),
+            cronjob("kube_cronjob_created", "two", "archive-audit", -audit_stale - 600),
+            cronjob("kube_cronjob_status_last_successful_time", "three", "archive-audit", -2 * day),
+        ], "PhotoArchiveAuditStale",
+            [expected("PhotoArchiveAuditStale", job("one", "archive-audit")),
+             expected("PhotoArchiveAuditStale", job("two", "archive-audit"))]),
+        case("an inventory older than 9 days, or none 9 days after the audit came, alerts; the first days do not", [
+            pushed("photo_archive_inventory_age_seconds", "one", 10 * day),
+            pushed("photo_archive_inventory_present", "two", 0),
+            cronjob("kube_cronjob_created", "two", "archive-audit", -10 * day),
+            pushed("photo_archive_inventory_present", "three", 0),
+            cronjob("kube_cronjob_created", "three", "archive-audit", -day),
+            pushed("photo_archive_inventory_age_seconds", "four", 2 * day),
+        ], "PhotoArchiveInventoryStale",
+            [expected("PhotoArchiveInventoryStale", {"k8s_cluster": "one"}),
+             expected("PhotoArchiveInventoryStale", {"k8s_cluster": "two"})]),
+        case("exports and done records that do not match alert", [
+            pushed("photo_archive_records_missing", "one", 1, user_key="adult2"),
+            pushed("photo_archive_records_missing", "one", 0, user_key="adult1"),
+        ], "PhotoArchiveRecordsMissing",
+            [expected("PhotoArchiveRecordsMissing", {"k8s_cluster": "one", "user_key": "adult2"}, 1)]),
+        case("a newest archived export of more than 70 days alerts", [
+            pushed("photo_archive_newest_export_seconds", "one", -71 * day, user_key="adult1"),
+            pushed("photo_archive_newest_export_seconds", "one", -10 * day, user_key="adult2"),
+        ], "PhotoArchiveNewestExportOld",
+            [expected("PhotoArchiveNewestExportOld", {"k8s_cluster": "one", "user_key": "adult1"})]),
+        case("a failed cap test alerts", [
+            pushed("photo_archive_cap_test_passed", "one", 0),
+            pushed("photo_archive_cap_test_passed", "two", 1),
+        ], "PhotoArchiveCapTestFailed", [expected("PhotoArchiveCapTestFailed", {"k8s_cluster": "one"})]),
+        case("a certificate of the archive with 29 days left alerts; 40 days, or another namespace, does not", [
+            {"series": (f'kube_lease_renew_time{{k8s_cluster="one",namespace="{PHOTO_ARCHIVE_NAMESPACE}",'
+                        'lease="photo-archive-extend-certificate"}'), "values": f"{29 * day}+0x90"},
+            {"series": (f'kube_lease_renew_time{{k8s_cluster="one",namespace="{PHOTO_ARCHIVE_NAMESPACE}",'
+                        'lease="photo-archive-audit-certificate"}'), "values": f"{40 * day}+0x90"},
+            {"series": 'kube_lease_renew_time{k8s_cluster="one",namespace="security",lease="photo-archive-upload-certificate"}',
+             "values": f"{day}+0x90"},
+        ], "PhotoArchiveCertificateExpiring",
+            [expected("PhotoArchiveCertificateExpiring",
+                      {"k8s_cluster": "one", "namespace": PHOTO_ARCHIVE_NAMESPACE,
+                       "lease": "photo-archive-extend-certificate"})]),
+    ]
+
+
+def photo_archive_week_fixtures():
+    """The notice that waits 7 days, with one evaluation each WEEK_EVALUATION."""
+    rule = next(rule for rule in photo_archive_alerts() if rule["alert"] == "PhotoArchiveExportNotDeleted")
+    gateway = 'job="pushgateway",namespace="monitoring"'
+
+    def series(name, values, **labels):
+        extra = "".join(f',{k}="{v}"' for k, v in labels.items())
+        return {"series": f'{name}{{k8s_cluster="one",{gateway}{extra}}}', "values": values}
+
+    def expected(user, export):
+        labels = {"k8s_cluster": "one", "user_key": user, "prefix": "takeout", "export": export}
+        annotations = {}
+        for key, text in rule["annotations"].items():
+            for label, value in labels.items():
+                text = text.replace("{{ $labels." + label + " }}", value)
+            annotations[key] = text
+        return {"exp_labels": {"severity": "warning", **labels}, "exp_annotations": annotations}
+
+    # 30 minutes a step: 48 steps a day.
+    return [{"name": PHOTO_ARCHIVE_WEEK_TEST, "interval": WEEK_EVALUATION, "input_series": [
+        series("photo_archive_export_done", "1+0x400", user_key="adult1", prefix="takeout", export="2026-12-10"),
+        series("photo_archive_drive_export_bytes", "4096+0x400", user_key="adult1", export="2026-12-10"),
+        # Deleted from Drive on the third day.
+        series("photo_archive_export_done", "1+0x400", user_key="adult2", prefix="takeout", export="2026-12-12"),
+        series("photo_archive_drive_export_bytes", "4096+0x144 _x256", user_key="adult2", export="2026-12-12"),
+        # Done on the fourth day.
+        series("photo_archive_export_done", "0+0x192 1+0x208", user_key="adult1", prefix="takeout",
+               export="2027-02-10"),
+        series("photo_archive_drive_export_bytes", "4096+0x400", user_key="adult1", export="2027-02-10"),
+    ], "alert_rule_test": [
+        {"alertname": "PhotoArchiveExportNotDeleted", "eval_time": "6d", "exp_alerts": []},
+        {"alertname": "PhotoArchiveExportNotDeleted", "eval_time": "7d2h",
+         "exp_alerts": [expected("adult1", "2026-12-10")]},
+    ]}]
 
 
 def high_check_fixtures():

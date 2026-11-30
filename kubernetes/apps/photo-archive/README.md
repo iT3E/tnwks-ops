@@ -4,12 +4,13 @@ The write-once archive of the household photo libraries, on homelab-wsl-02.
 Each account holder requests a Google Takeout of Photos, as zip files of 4 GB,
 to a `Takeout` folder in Drive. A nightly Job copies each new zip file from
 Drive to an S3 bucket in Deep Archive, where Object Lock keeps it for a year.
-The buckets, the roles and their policies are Terraform:
-`infrastructure/terraform/modules/aws/photo-archive`.
+A Job each six months extends the locks, and a Job each week checks the
+archive from its S3 Inventory. The buckets, the roles and their policies are
+Terraform: `infrastructure/terraform/modules/aws/photo-archive`.
 
 This file is the contract of the namespace: its parts, its Secrets, the
-settings it reads, the metrics it sends, and what must exist before a cluster
-lists it.
+settings it reads, the metrics it sends, its alerts, and what must exist
+before a cluster lists it.
 
 ## The parts
 
@@ -26,6 +27,13 @@ lists it.
 | `archive-seed/app/cronjob.yaml` | Its schedule, settings, image and volumes |
 | `archive-seed/app/scripts/seed.py` | The rules of a night ("A night", below), with the Python standard library and rclone. It never prints a credential. Tests: `observability/tests/test_photo_archive_seed.py` |
 | `archive-seed/app/networkpolicy.yaml` | Out: DNS, the Drive API hosts, the two buckets, and the Pushgateway ("The network") |
+| `archive-extend/` | The extension of the locks, on 1 January and 1 July at 03:00 local time ("The extension") |
+| `archive-extend/app/scripts/extend.py` | The loop over the object versions, and the cap test of phase 2. Tests: `observability/tests/test_photo_archive_extend.py` |
+| `archive-extend/app/networkpolicy.yaml` | Out: DNS, the archive bucket, and the Pushgateway |
+| `archive-audit/` | The audit, each Monday at 06:00 local time ("The audit") |
+| `archive-audit/app/scripts/audit.py` | The newest S3 Inventory and the done records, to the lock, prefix and count gauges. Tests: `observability/tests/test_photo_archive_audit.py` |
+| `archive-audit/app/networkpolicy.yaml` | Out: DNS, the inventory bucket, and the Pushgateway |
+| `lib/archive_s3.py` | The parts that the extension and the audit share: the session from the Secret files, a small S3 client (Signature Version 4 with the Python standard library, in the form of `kubernetes/apps/security/trail-copy`), and the push to the Pushgateway. Each `kustomization.yaml` puts it next to its script |
 
 `observability/tests/test_photo_archive_credentials.py` checks that the
 manifests of the refresher name the same Secrets, Leases and certificates.
@@ -41,8 +49,8 @@ So their SOPS files take the rule `kubernetes/.*\.sops\.ya?ml` of
 | Job | Secret (namespace `photo-archive`) | Role of the session | What the role can do |
 | --- | --- | --- | --- |
 | `archive-seed` | `photo-archive-upload-sts` | upload | List the archive bucket, put objects under its prefixes, put the done records under `seed-records/` of the inventory bucket. No read of an object |
-| `archive-extend` (WS3) | `photo-archive-extend-sts` | extend | List the object versions, and set retention |
-| `archive-audit` (WS3) | `photo-archive-audit-sts` | audit | Read the inventory bucket |
+| `archive-extend` | `photo-archive-extend-sts` | extend | List the object versions, and read and set retention under the archive prefixes (`pilot/` too until phase 3) |
+| `archive-audit` | `photo-archive-audit-sts` | audit | Read the inventory bucket |
 
 Each Secret has the four keys of `kubernetes/apps/security/aws-credentials/README.md`:
 `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` and
@@ -66,13 +74,13 @@ ones as outputs of `environments/prod/aws`:
 
 | Setting | Used by |
 | --- | --- |
-| `PHOTO_ARCHIVE_BUCKET` | The seed Job and its network policy |
-| `PHOTO_ARCHIVE_INVENTORY_BUCKET` | The seed Job (done records) and its network policy |
+| `PHOTO_ARCHIVE_BUCKET` | The seed and extension Jobs and their network policies; the audit Job (the inventory path); the Loki rule of `kubernetes/apps/security/trail-copy/rules` |
+| `PHOTO_ARCHIVE_INVENTORY_BUCKET` | The seed Job (done records), the audit Job, and their network policies |
 | `RA_PHOTO_ARCHIVE_UPLOAD_PROFILE_ARN`, `RA_PHOTO_ARCHIVE_UPLOAD_ROLE_ARN` | The refresher, entry `upload` |
 | `RA_PHOTO_ARCHIVE_EXTEND_PROFILE_ARN`, `RA_PHOTO_ARCHIVE_EXTEND_ROLE_ARN` | The refresher, entry `extend` |
 | `RA_PHOTO_ARCHIVE_AUDIT_PROFILE_ARN`, `RA_PHOTO_ARCHIVE_AUDIT_ROLE_ARN` | The refresher, entry `audit` |
 | `RA_TRUST_ANCHOR_ARN` (exists) | The refresher |
-| `TIMEZONE` (exists) | The schedule of the seed Job, and its night window |
+| `TIMEZONE` (exists) | The schedules of the three Jobs, and the night window of the seed |
 | `CLUSTER_NAME` (exists) | The network policies |
 
 The seed Job has its own settings in `archive-seed/app/cronjob.yaml`:
@@ -221,11 +229,155 @@ gauges of a `photo-archive-<job>` group, with the labels `user_key`, `prefix`,
 | `photo_archive_newest_export_seconds{user_key}` | `photo-archive-seed` | The timestamp of the newest done export under `takeout/` |
 | `photo_archive_drive_used_ratio` | `photo-archive-seed` | The part of the Drive quota of the token's account in use (`rclone about`: total less free, over total) |
 | `photo_archive_drive_waiting_bytes{user_key}` | `photo-archive-seed` | The bytes of the Takeout zip files in the folder of each source |
+| `photo_archive_drive_export_bytes{user_key,export}` | `photo-archive-seed` | The bytes of each export that is still in Drive, by its date. With `photo_archive_export_done`, the notice that an export can go |
 | `photo_archive_seed_uploaded_bytes{user_key}`, `photo_archive_seed_uploaded_files{user_key}` | `photo-archive-seed` | What the run copied |
 | `photo_archive_seed_zips_left{user_key}` | `photo-archive-seed` | The zips of the admitted exports that are not in the bucket yet |
 | `photo_archive_seed_skipped_exports{user_key,export,reason}` | `photo-archive-seed` | 1 for each export that is skipped: `not_photos`, `size`, or `bad_index` (a zip index that can not be read) |
 
-The alerts on them are WS3 (`observability/rules.py`).
+The extension Job, in `photo-archive-extend` and its success group:
+
+| Metric | Group | Value |
+| --- | --- | --- |
+| `photo_archive_extend_last_success` | `photo-archive-extend/result/success` | The time of the last run with no failure |
+| `photo_archive_extend_versions` | `photo-archive-extend` | The object versions it saw, delete markers not counted |
+| `photo_archive_extend_set` | `photo-archive-extend` | The versions whose retention it set |
+| `photo_archive_extend_later` | `photo-archive-extend` | The versions whose lock already ended at or after the target: left as they are |
+| `photo_archive_extend_unlocked` | `photo-archive-extend` | The versions with no retention: left for the default retention |
+| `photo_archive_extend_failed` | `photo-archive-extend` | The versions whose request failed, and one for each prefix whose list failed |
+| `photo_archive_extend_retain_until_seconds` | `photo-archive-extend` | The target date of the run |
+| `photo_archive_cap_test_short_set`, `photo_archive_cap_test_long_refused`, `photo_archive_cap_test_passed`, `photo_archive_cap_test_time_seconds` | `photo-archive-extend/mode/cap-test` | The cap test ("The cap test"): 1 when 1 day was accepted, when 500 days was refused, when both; and its time |
+
+The audit Job, in `photo-archive-audit` and its success group. Each lock and
+count is of the versions outside `pilot/`:
+
+| Metric | Value |
+| --- | --- |
+| `photo_archive_audit_last_success` | The time of the last run that ended well (group `photo-archive-audit/result/success`) |
+| `photo_archive_inventory_present` | 1 when the inventory bucket has a report, else 0 (the first report comes up to 48 hours after its setup) |
+| `photo_archive_inventory_age_seconds` | The age of the newest report |
+| `photo_archive_inventory_versions` | The object versions, delete markers not counted |
+| `photo_archive_locked_versions`, `photo_archive_unlocked_versions` | The versions with a COMPLIANCE retention, and the versions with none (or another mode) |
+| `photo_archive_lock_days_min`, `photo_archive_lock_days_max` | The fewest and the most days left on a lock. Only when a locked version exists |
+| `photo_archive_delete_markers` | The delete markers |
+| `photo_archive_keys_outside_prefixes` | The keys, `pilot/` too, that are not `takeout/<user key>/<YYYY-MM-DD>/<name>`, `immich/<user key>/...`, `immich-db/...` or `pilot/...`, with a user key of `USER_KEYS` |
+| `photo_archive_archived_exports{user_key}`, `photo_archive_archived_zips{user_key}`, `photo_archive_archived_bytes{user_key}` | The exports under `takeout/` in the report, their zips and bytes (current versions) |
+| `photo_archive_recorded_exports{user_key}` | The done records under `takeout/` |
+| `photo_archive_records_missing{user_key}` | The exports with zips and no record, and no new zip for `RECORD_GRACE_DAYS`; and the records, older than the report, whose zips are not all in it |
+| `photo_archive_default_retention_days` | `DEFAULT_RETENTION_DAYS` of the CronJob: 0 until phase 3, then 365 |
+
+## Alerts
+
+`observability/rules.py` (group `homelab.photo-archive`, with a test for each
+in `observability/generated/rule-tests*.yaml`), on the Prometheus of
+homelab-wsl-02. The times of the last good run come from the status of each
+CronJob (kube-state-metrics), which a restart of the Pushgateway does not
+lose. Each one goes to the owner, on the board Databases & Backups.
+
+| Alert | When | Design |
+| --- | --- | --- |
+| `PhotoArchiveSeedStale` | No good night of `archive-seed` for 74 hours (3 nights), while zips wait or the seed can not tell | Section 6: a pod that stops, a night that site 2 slept, the Drive grant |
+| `PhotoArchiveExportSafeToDelete` (info) | An export is done and still in Drive: the notice, once a day (the route in `kubernetes/apps/monitoring/alertmanager/app/config/alertmanager.yml`) | 4.1, callout 6 |
+| `PhotoArchiveExportNotDeleted` | That export is still in Drive 7 days after its notice | Section 6: Drive fills up |
+| `PhotoArchiveDriveFull` | The Drive that the seed Job reads is more than 90% full | Section 6: Drive fills up |
+| `PhotoArchiveExportSkipped` | The seed skips an export for its size, or for a zip index it can not read | Section 6: a full export |
+| `PhotoArchiveExtendFailed` | The last extension failed for a version or a list | Section 6: the extension fails |
+| `PhotoArchiveExtendStale` | No good run of `archive-extend` for 190 days | The same |
+| `PhotoArchiveLockShort` | A lock has less than 150 days left | Section 1, G2 |
+| `PhotoArchiveLockTooLong` | A lock has more than 400 days left | Section 7, row 3 |
+| `PhotoArchiveKeysOutsidePrefixes` | A key is outside the prefixes | Section 6: a wrong file or prefix |
+| `PhotoArchiveDeleteMarkers` | A delete marker outside `pilot/` | Section 7, row 1 |
+| `PhotoArchiveVersionsUnlocked` | A version with no COMPLIANCE lock, once `photo_archive_default_retention_days` is above 0 (phase 3) | 9, phase 4 |
+| `PhotoArchiveAuditStale` | No good run of `archive-audit` for 9 days | Section 8 |
+| `PhotoArchiveInventoryStale` | The newest inventory is more than 9 days old, or there is none 9 days after the audit CronJob came | Section 8 |
+| `PhotoArchiveRecordsMissing` | Exports and done records that do not match | 4.4 |
+| `PhotoArchiveNewestExportOld` | No new export of a user key done for 70 days | Section 1, the last upload of new items |
+| `PhotoArchiveCapTestFailed` | The cap test did not pass | Section 7, row 2 |
+| `PhotoArchiveCertificateExpiring` | A certificate of the three Leases ends within 30 days | Section 6: a certificate ends |
+| `PhotoArchiveBucketSettingsChanged` (Loki) | The trail has `PutBucketPolicy`, `DeleteBucketPolicy`, `PutBucketLifecycle`, `DeleteBucketLifecycle`, `PutBucketVersioning` or `PutBucketObjectLockConfiguration` on the archive bucket, in the last 3 hours | Section 7, row 3 |
+
+The last one is a rule of the Loki ruler on the security stream `cloudtrail`
+(`kubernetes/apps/security/trail-copy/rules/`, listed on homelab-wsl-02 with
+the trail copy). CloudTrail writes `PutBucketLifecycleConfiguration` as
+`PutBucketLifecycle` and `PutObjectLockConfiguration` as
+`PutBucketObjectLockConfiguration`; the rule takes both names. The first
+apply of the module fires it once, for each setting it makes. A failed Job of
+each CronJob also fires `KubeJobFailed`, as each Job does.
+
+## The extension
+
+`archive-extend` runs on 1 January and 1 July at 03:00 in `${TIMEZONE}`. A run
+that site 2 missed starts when it wakes, within a day
+(`startingDeadlineSeconds: 86400`). In `MODE` `extend`, for each prefix of
+`PREFIXES` (`takeout/`, `immich/`, `immich-db/`: the script refuses `pilot/`,
+where a COMPLIANCE lock would outlive the lifecycle rule of the pilot):
+
+1. It lists each object version (ListObjectVersions), and skips each delete
+   marker.
+2. It reads the retention of each version (GetObjectRetention).
+3. A date at or after the date of the run plus `RETAIN_DAYS` (365) stays. A run
+   never shortens a lock; S3 refuses that in COMPLIANCE mode anyway.
+4. An earlier date gets that date, in COMPLIANCE mode (PutObjectRetention,
+   with Content-MD5). The bucket policy refuses more than 400 days.
+5. A version with no retention stays as it is: the lock goes on by the merge
+   of the default retention (phase 3), never by this Job. After phase 3 the
+   audit alerts on such a version.
+
+A failed request counts as a failed version, and the run goes on with the
+next. A run with a failure ends with exit code 1, and does not push its last
+success. To run it again, a pull request moves the schedule for one run, or
+the next run takes it: each lock has six months of slack.
+
+## The cap test
+
+Phase 2 only, before the default retention (design section 7, row 2): the
+extension role on one `pilot/` version must get 1 day in GOVERNANCE mode, and
+must be refused 500 days by the bucket policy. GOVERNANCE, so that a wrong
+policy leaves a lock that an administrator can remove.
+
+It runs from git, never by hand:
+
+1. A pull request sets, in `archive-extend/app/cronjob.yaml`, `MODE` to
+   `cap-test`, `CAP_TEST_KEY` to the key of the pilot zip (or leaves it empty
+   for the first version under `pilot/`; it must have no retention yet), and
+   the schedule to a time in the next hour or two (for example
+   `"30 14 12 12 *"`).
+2. After the run, the log of the Job has the two lines and the result:
+
+   ```text
+   cap test: pilot/adult1/<date>/<zip> (<version>): 1 day in GOVERNANCE mode: accepted
+   cap test: pilot/adult1/<date>/<zip> (<version>): 500 days: refused (403 AccessDenied)
+   cap test: passed
+   ```
+
+   and `photo_archive_cap_test_passed` is 1. A failure ends the Job with exit
+   code 1 and fires `PhotoArchiveCapTestFailed`.
+3. A second pull request sets `MODE` back to `extend`, `CAP_TEST_KEY` to empty,
+   and the schedule back to `"0 3 1 1,7 *"`. The pilot's one day ends by
+   itself.
+
+## The audit
+
+`archive-audit` runs each Monday at 06:00 in `${TIMEZONE}`. The audit role
+reads the inventory bucket only, so the Job sees the archive through S3
+Inventory (weekly, all versions, CSV, with the lock fields):
+
+1. It takes the newest dated folder under
+   `inventory/<archive bucket>/weekly-all-versions/` that has a
+   `manifest.json`, and reads the CSV.gz files that it names. With none yet, it
+   pushes `photo_archive_inventory_present 0` and the counts of the done
+   records, and ends well.
+2. From the rows, it counts the gauges of "Metrics". Keys come URL-encoded in
+   the CSV; the script decodes them.
+3. It reads each done record under `seed-records/`, of the prefix `takeout/`
+   (a record of the pilot stays after the pilot's lifecycle rule removed its
+   zips), and compares them with the exports in the report.
+
+Its settings in `archive-audit/app/cronjob.yaml`: `USER_KEYS` (`adult1,adult2`,
+as the `SOURCES` of the seed), `INVENTORY_NAME` (`weekly-all-versions`, the
+name in the module), `RECORD_GRACE_DAYS` (7), and `DEFAULT_RETENTION_DAYS`:
+0, and 365 in the pull request of phase 3, with `default_retention_days` of
+the module. That pull request also takes `pilot/` from the extension role
+(`pilot_open = false`).
 
 ## The network
 
@@ -259,6 +411,8 @@ to `kubernetes/clusters/wsl-02/apps/kustomization.yaml`:
   - ../../../apps/photo-archive/namespace.yaml
   - ../../../apps/photo-archive/archive-credentials/ks.yaml
   - ../../../apps/photo-archive/archive-seed/ks.yaml
+  - ../../../apps/photo-archive/archive-extend/ks.yaml
+  - ../../../apps/photo-archive/archive-audit/ks.yaml
   - ../../../apps/monitoring/pushgateway/ks.yaml
 ```
 
@@ -305,8 +459,13 @@ If it merges early:
   and `KubeJobFailed` fires. The session Secrets keep `pending`.
 - With `pending` in the session, or no Drive Secret, the seed Job fails each
   night (`KubeJobFailed`), and copies nothing.
-- With no bucket settings, Flux leaves `${PHOTO_ARCHIVE_BUCKET}` empty: the
-  network policy names no bucket, and each S3 request fails.
+- With no bucket settings, the strict substitution of Flux stops the build
+  of each Kustomization that names `${PHOTO_ARCHIVE_BUCKET}`, and its objects
+  do not change. The Loki rule of the trail has a default that names no bucket.
+- With `pending` in the session of the extend or audit role, the Job fails
+  (`KubeJobFailed`), and `PhotoArchiveAuditStale` fires after 9 days.
+- Before the first inventory report, the audit pushes
+  `photo_archive_inventory_present 0` and ends well.
 
 After the merge, the first refresh comes within 30 minutes, and the first
 night at 23:00. To see them:
@@ -321,8 +480,8 @@ kubectl -n photo-archive logs job/<archive-seed-...>
 ## When a certificate ends
 
 A certificate lasts one year. The refresher writes its end to the renew time
-of its Lease, as for the security certificates, and the alert of its end is
-WS3. To renew, make a new certificate for the same CN, put it in its file with
+of its Lease, as for the security certificates, and
+`PhotoArchiveCertificateExpiring` fires 30 days before it. To renew, make a new certificate for the same CN, put it in its file with
 `sops <file>`, and merge. To end the access of a certificate at once, remove
 its CN from the allowlist of its role in Terraform and apply.
 

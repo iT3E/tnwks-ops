@@ -1,0 +1,25 @@
+---
+# The Loki rules on the security stream "cloudtrail" (rules/): today the alert
+# on a change of the settings of the photo archive bucket
+# (kubernetes/apps/photo-archive/README.md, "Alerts"). For the Loki of
+# homelab-wsl-02, whose ruler reads them through its rules sidecar. It names the
+# bucket by the setting PHOTO_ARCHIVE_BUCKET: with no setting yet, the rule
+# matches no event.
+# yaml-language-server: $schema=https://kubernetes-schemas.devbu.io/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: security-trail-rules
+  namespace: flux-system
+spec:
+  path: ./kubernetes/apps/security/trail-copy/rules
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: loki
+  wait: false # no flux ks dependents
+  interval: 30m
+  retryInterval: 1m
+  timeout: 3m
