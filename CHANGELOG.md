@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.410.0 - 2026-11-30
+
+### Changed
+
+* agents: the agents run agent image 0.7.0 (OpenClaw 2026.11.12). Its approval plugin keeps the host mode on these pods; the new household mode stays off.
+
 ## v2.409.0 - 2026-11-30
 
 ### Changed
