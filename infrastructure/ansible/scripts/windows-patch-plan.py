@@ -221,6 +221,9 @@ def validate_offered(offered):
     day(offered["local_date"], "offered.local_date")
     if not isinstance(offered["reboot_pending"], bool):
         fail("offered.reboot_pending: not true or false")
+    if offered["reboot_pending"]:
+        # The plan task reads it as SYSTEM. The window would abort on it.
+        fail("offered: a restart is pending on the host: restart it, then plan again")
     installed = offered["wsl_installed_version"]
     if installed is None:
         fail("offered.wsl_installed_version: the host does not report its WSL version")

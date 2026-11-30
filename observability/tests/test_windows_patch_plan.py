@@ -434,6 +434,13 @@ def test_an_offered_list_with_an_error_or_a_duplicate_fails(run):
     assert result.returncode == 0, result.stderr
 
 
+def test_an_offered_list_with_a_pending_restart_fails(run):
+    pending = offered(update(1, "KB5000001"))
+    pending["reboot_pending"] = True
+    result, _, _ = run.plan(pending)
+    assert result.returncode == 1 and "a restart is pending" in result.stderr, result.stderr
+
+
 # --- The request -----------------------------------------------------------------------------
 
 

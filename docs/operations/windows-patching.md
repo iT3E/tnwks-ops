@@ -625,8 +625,8 @@ repository.
 
 ### WindowsRebootPendingOutsideWindow
 
-A restart waits, and the precheck of the next window stops on it. Restart
-the host with the owner's go (R4), then arm again.
+A restart waits: the plan refuses, and the precheck of a window stops on
+it. Restart the host with the owner's go (R4), then arm again.
 
 ### When WindowsHostRestarted fires
 
