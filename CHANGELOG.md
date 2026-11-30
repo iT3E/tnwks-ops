@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.398.2 - 2026-11-30
+
+### Fixed
+
+* The plan search, the plan read and the restore of a Windows patch window wait for their task by its name: a variable that differed from the task name parameter only in case replaced it, and the wait failed
+
 ## v2.398.1 - 2026-11-30
 
 ### Fixed
