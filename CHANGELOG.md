@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.418.0 - 2026-11-30
+
+### Added
+
+* photo-archive: the three Roles Anywhere certificates of its Jobs on homelab-wsl-02 (upload, extension, audit), as SOPS Secrets of the refresher; the app is not listed on a cluster yet (#2705)
+
 ## v2.417.0 - 2026-11-30
 
 ### Added
