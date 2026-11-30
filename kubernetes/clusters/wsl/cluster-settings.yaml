@@ -89,6 +89,11 @@ data:
   # Peer services: reached by homelab-wsl-02 through the LAN bridge
   # (ports 8554 and 4000, admitted only from WSL-02).
   FRIGATE_RTSP_LB_ADDR: "10.5.0.207"
+  # The source of a connection that the LAN bridge makes to one of these:
+  # socat runs in the distro and dials from its address on the Docker
+  # network of the nodes (the gateway, as HOST_MCP_DISTRO_ADDR). The network
+  # policy of frigate names it for the RTSP port.
+  LAN_BRIDGE_SOURCE_ADDR: "10.5.0.1"
   LITELLM_LB_ADDR: "10.5.0.208"
   # The other site federates from this Prometheus (port 9090, admitted only
   # from WSL-02).

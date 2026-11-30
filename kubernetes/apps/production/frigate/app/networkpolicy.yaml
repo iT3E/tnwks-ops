@@ -12,10 +12,20 @@
 #     That Service is not global either, so only the pods of this site are
 #     named;
 #   - the kubelet probes (GET /api/version), from the local host.
-# Ports 8554 (RTSP of go2rtc, TCP) and 8555 (WebRTC, TCP and UDP) keep
-# their access as before: the transcriber of each site reads the RTSP
-# restream (on site 2 through the LoadBalancer rtsp-peer, which arrives as
-# world or as a node), and the WebRTC clients come from the LAN.
+# Port 8554, the RTSP restream of go2rtc. The clients, from git:
+#   - the transcriber of this site, by the Service frigate-app
+#     (transcriber/app/helmrelease.yaml, RTSP_BASE_URL);
+#   - Home Assistant of this site: the camera entities of its Frigate
+#     integration stream from it;
+#   - the transcriber of site 2, through the LAN bridge of this site
+#     (FRIGATE_RTSP_URL of site 2) and the LoadBalancer rtsp-peer. socat in
+#     the distro dials the address of the LoadBalancer from
+#     LAN_BRIDGE_SOURCE_ADDR. That address arrives as itself when the pod
+#     runs on the node that holds the address of the LoadBalancer, and as
+#     that node when it does not (remote-node; the control plane node also
+#     carries kube-apiserver).
+# Port 8555 (WebRTC, TCP and UDP) keeps its access as before: the WebRTC
+# clients come from the LAN.
 #
 # The processes of the pod call each other on its loopback, which no rule
 # sees, and so does a kubectl port-forward.
@@ -70,13 +80,42 @@ spec:
         - ports:
             - port: "5000"
               protocol: TCP
-    # The RTSP restream and WebRTC keep their access as before.
-    - fromEntities:
-        - all
+    # The RTSP restream: the transcriber and Home Assistant of this site.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: production
+            app.kubernetes.io/name: transcriber
+            app.kubernetes.io/instance: transcriber
+            app.kubernetes.io/component: transcriber
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        - matchLabels:
+            io.kubernetes.pod.namespace: home-automation
+            app.kubernetes.io/name: home-assistant
+            app.kubernetes.io/instance: home-assistant
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:
         - ports:
             - port: "8554"
               protocol: TCP
+    # The RTSP restream: the LAN bridge, for the transcriber of site 2.
+    - fromCIDR:
+        - ${LAN_BRIDGE_SOURCE_ADDR}/32
+      toPorts:
+        - ports:
+            - port: "8554"
+              protocol: TCP
+    - fromEntities:
+        - remote-node
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "8554"
+              protocol: TCP
+    # WebRTC keeps its access as before.
+    - fromEntities:
+        - all
+      toPorts:
+        - ports:
             - port: "8555"
               protocol: TCP
             - port: "8555"
