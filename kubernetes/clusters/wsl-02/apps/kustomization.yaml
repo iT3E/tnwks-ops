@@ -159,6 +159,9 @@ resources:
   # The copy of the AWS trail (apps/security/trail-copy/README.md): the new
   # files of the trail bucket, to a volume and to this site's Loki.
   - ../../../apps/security/trail-copy/ks.yaml
+  # The Loki rules on that stream (apps/security/trail-copy/rules-ks.yaml):
+  # the alert on a change of the settings of the photo archive bucket.
+  - ../../../apps/security/trail-copy/rules-ks.yaml
   # Trivy Operator (kubernetes/apps/security/trivy-operator/README.md): the
   # checks of this cluster and of its images. Each cluster runs it with the
   # same values.
@@ -476,6 +479,21 @@ patches:
                 values:
                   clusterLabelOverride: ${CLUSTER_NAME}
                   loki:
+                    # The ruler of the security streams: the rules that the
+                    # sidecar of the pod (loki-sc-rules) takes from the
+                    # ConfigMaps with the label loki_rule, in /rules/<tenant>
+                    # (kubernetes/apps/security/trail-copy/rules), to this
+                    # site's Alertmanager. Its own scratch files go to the
+                    # volume, not to /rules (the default rule_path).
+                    rulerConfig:
+                      wal:
+                        dir: /var/loki/ruler-wal
+                      storage:
+                        type: local
+                        local:
+                          directory: /rules
+                      rule_path: /var/loki/ruler-scratch
+                      alertmanager_url: http://alertmanager.monitoring.svc.cluster.local:9093
                     limits_config:
                       retention_stream:
                         - selector: '{security_stream=~".+"}'

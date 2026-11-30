@@ -603,6 +603,10 @@ def test_the_metrics_name_the_contract(seed):
     seconds = int(datetime.datetime(2026, 12, 10, tzinfo=UTC).timestamp())
     assert f'photo_archive_newest_export_seconds{{user_key="adult1"}} {seconds}' in text
     assert 'photo_archive_drive_waiting_bytes{user_key="adult1"} 123' in text
+    # The export in Drive, by its date: the notice joins it with photo_archive_export_done.
+    size = sum(len(d) for d, _ in drive.files.values())
+    assert f'photo_archive_drive_export_bytes{{export="2026-11-30",user_key="adult1"}} {size}' in text
+    assert 'photo_archive_drive_export_bytes{export="2026-12-10"' not in text
     assert "photo_archive_drive_used_ratio 0.42" in text
     assert 'photo_archive_seed_uploaded_bytes{user_key="adult1"} 0' in text
     assert "# TYPE photo_archive_export_done gauge" in text

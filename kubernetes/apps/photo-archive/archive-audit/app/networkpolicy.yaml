@@ -1,0 +1,46 @@
+---
+# The audit Job. Out: DNS through Cilium's DNS proxy, the inventory bucket by
+# its own host name, and this site's Pushgateway. Nothing else: no archive
+# bucket (the audit role can not read it; the inventory has its keys), no API
+# server, no IAM Roles Anywhere. Nothing calls it. default-deny
+# (../../namespace.yaml) denies the rest.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: archive-audit
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: archive-audit
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+            # Both WSL clusters are one Cilium Cluster Mesh: name this cluster.
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    # The inventory bucket, in its Region (virtual-hosted style).
+    - toFQDNs:
+        - matchName: ${PHOTO_ARCHIVE_INVENTORY_BUCKET}.s3.us-west-2.amazonaws.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    # This site's Pushgateway (kubernetes/apps/monitoring/pushgateway).
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus-pushgateway
+            app.kubernetes.io/instance: pushgateway
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "9091"
+              protocol: TCP

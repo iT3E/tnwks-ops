@@ -860,3 +860,232 @@ spec:
           that is not critical, high, medium, low or -, which counts as high. The log of the converter says which
           state. security/converter/README.md, "The Wazuh source", has the values. The alert ends in the cycle after
           the converter reads the new values.'
+  - name: homelab.photo-archive
+    interval: 1m
+    rules:
+    - alert: PhotoArchiveSeedStale
+      expr: ((time() - max by (k8s_cluster, namespace, cronjob) (kube_cronjob_status_last_successful_time{namespace="photo-archive",cronjob="archive-seed"})
+        > 266400) or ((time() - max by (k8s_cluster, namespace, cronjob) (kube_cronjob_created{namespace="photo-archive",cronjob="archive-seed"})
+        > 266400) unless on (k8s_cluster, namespace, cronjob) max by (k8s_cluster, namespace, cronjob) (kube_cronjob_status_last_successful_time{namespace="photo-archive",cronjob="archive-seed"})))
+        unless on (k8s_cluster) (sum by (k8s_cluster) (photo_archive_seed_zips_left) == 0)
+      labels:
+        severity: warning
+      annotations:
+        summary: The seed of the photo archive on {{ $labels.k8s_cluster }} has not ended well for 3 nights
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}&dtab=backups
+        description: 'The nightly Job archive-seed has not ended well for 3 nights, and zip files wait in Drive
+          (or the Job could not list them). A night that site 2 slept counts as missed. The log of the newest Job
+          (kubectl -n photo-archive logs job/<archive-seed-...>) says why: a session that is still pending, a Drive
+          grant that ended (give consent again), or S3. kubernetes/apps/photo-archive/README.md, "A night", has
+          the rules. The alert ends after the next good night.'
+      for: 1h
+    - alert: PhotoArchiveExportSafeToDelete
+      expr: max by (k8s_cluster, user_key, prefix, export) (photo_archive_export_done == 1) and on (k8s_cluster,
+        user_key, export) (photo_archive_drive_export_bytes > 0)
+      labels:
+        severity: info
+      annotations:
+        summary: 'The export {{ $labels.export }} of {{ $labels.user_key }} is in the photo archive: it can go from
+          Drive'
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}&dtab=backups
+        description: Each zip file of this export is in the archive bucket, with its done record (seed-records/{{
+          $labels.user_key }}/{{ $labels.export }}.json). Compare the counts of the record with the Google Dashboard
+          of the account, then the account holder deletes the export from the Takeout folder of Drive. The notice
+          ends at the first night after the delete.
+      for: 10m
+    - alert: PhotoArchiveExportNotDeleted
+      expr: max by (k8s_cluster, user_key, prefix, export) (min_over_time(photo_archive_export_done[7d]) == 1 and
+        photo_archive_export_done offset 7d == 1) and on (k8s_cluster, user_key, export) (photo_archive_drive_export_bytes
+        > 0 and photo_archive_drive_export_bytes offset 7d > 0)
+      labels:
+        severity: warning
+      annotations:
+        summary: The export {{ $labels.export }} of {{ $labels.user_key }} is still in Drive 7 days after its notice
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}&dtab=backups
+        description: The export is in the archive, and has been in Drive for 7 days since its notice (PhotoArchiveExportSafeToDelete).
+          Drive fills, and the photo backup of a phone stops when it is full. The account holder deletes the export
+          from the Takeout folder of Drive.
+      for: 10m
+    - alert: PhotoArchiveDriveFull
+      expr: max by (k8s_cluster) (photo_archive_drive_used_ratio) > 0.9
+      labels:
+        severity: warning
+      annotations:
+        summary: The Drive of the photo archive token on {{ $labels.k8s_cluster }} is more than 90% full
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}&dtab=backups
+        description: The quota of the Drive whose token the seed Job uses (Drive, Gmail and Photos) is more than
+          90% in use. When it is full, the photo backup of the phone stops, and a new Takeout export does not fit.
+          Delete each export that has its notice, and empty the trash of Drive.
+      for: 1h
+    - alert: PhotoArchiveExportSkipped
+      expr: max by (k8s_cluster, user_key, export, reason) (photo_archive_seed_skipped_exports{reason=~"size|bad_index"})
+        == 1
+      labels:
+        severity: warning
+      annotations:
+        summary: 'The seed skips the export {{ $labels.export }} of {{ $labels.user_key }}: {{ $labels.reason }}'
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}&dtab=backups
+        description: 'reason size: a later export is more than half the size of the seed export, so it is a full
+          copy and the seed does not copy it. The owner decides: delete it from Drive and cancel the schedule, or
+          set SIZE_RATIO for one export. reason bad_index: the index of a zip of the export can not be read; the
+          log of the seed Job names the zip. kubernetes/apps/photo-archive/README.md, "A night", step 5.'
+      for: 1h
+    - alert: PhotoArchiveExtendFailed
+      expr: max by (k8s_cluster) (photo_archive_extend_failed) > 0
+      labels:
+        severity: warning
+      annotations:
+        summary: The extension of the photo archive locks on {{ $labels.k8s_cluster }} failed for some versions
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}&dtab=backups
+        description: 'The last run of archive-extend could not set the retention of {{ $value }} object versions
+          (or list a prefix). Their locks end earlier than one year from the run. The log of the Job names each
+          version and the answer of S3. Fix the cause, then run the extension again: a pull request that moves the
+          schedule of the CronJob, or the next run on 1 January or 1 July. A lock has six months of slack.'
+      for: 1h
+    - alert: PhotoArchiveExtendStale
+      expr: (time() - max by (k8s_cluster, namespace, cronjob) (kube_cronjob_status_last_successful_time{namespace="photo-archive",cronjob="archive-extend"})
+        > 16416000) or ((time() - max by (k8s_cluster, namespace, cronjob) (kube_cronjob_created{namespace="photo-archive",cronjob="archive-extend"})
+        > 16416000) unless on (k8s_cluster, namespace, cronjob) max by (k8s_cluster, namespace, cronjob) (kube_cronjob_status_last_successful_time{namespace="photo-archive",cronjob="archive-extend"}))
+      labels:
+        severity: warning
+      annotations:
+        summary: The extension of the photo archive locks on {{ $labels.k8s_cluster }} has not run well for 190
+          days
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}&dtab=backups
+        description: archive-extend runs on 1 January and 1 July. With no good run, each lock ends one year after
+          its last extension or its upload. The Job and its log say why; PhotoArchiveLockShort fires when a lock
+          has less than 150 days left.
+      for: 1h
+    - alert: PhotoArchiveLockShort
+      expr: min by (k8s_cluster) (photo_archive_lock_days_min) < 150
+      labels:
+        severity: warning
+      annotations:
+        summary: A lock of the photo archive on {{ $labels.k8s_cluster }} ends within 150 days
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}&dtab=backups
+        description: The inventory shows an object version outside pilot/ whose COMPLIANCE retention ends within
+          150 days. The extension Job did not run, or failed for it (PhotoArchiveExtendFailed). After the lock ends,
+          a credential that can delete can remove the object. Run the extension.
+      for: 1h
+    - alert: PhotoArchiveLockTooLong
+      expr: max by (k8s_cluster) (photo_archive_lock_days_max) > 400
+      labels:
+        severity: warning
+      annotations:
+        summary: A lock of the photo archive on {{ $labels.k8s_cluster }} ends more than 400 days from now
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}&dtab=backups
+        description: 'The bucket policy refuses each retention request of more than 400 days, so a longer lock came
+          from a path that can change the policy: the Terraform role or the root user (design section 7, row 3).
+          Nobody can shorten a COMPLIANCE lock. Check the trail for the policy changes (PhotoArchiveBucketSettingsChanged)
+          and the plans of modules/aws/photo-archive.'
+      for: 1h
+    - alert: PhotoArchiveKeysOutsidePrefixes
+      expr: max by (k8s_cluster) (photo_archive_keys_outside_prefixes) > 0
+      labels:
+        severity: warning
+      annotations:
+        summary: The photo archive on {{ $labels.k8s_cluster }} has keys outside its prefixes
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}&dtab=backups
+        description: The inventory has {{ $value }} keys that are not takeout/<user key>/<date>/, immich/<user key>/,
+          immich-db/ or pilot/, with the neutral user keys of the audit (USER_KEYS). A key outside them can name
+          a person. The log of archive-audit counts them; the restore role can list them. After the lock, the object
+          stays until its lock ends.
+      for: 1h
+    - alert: PhotoArchiveDeleteMarkers
+      expr: max by (k8s_cluster) (photo_archive_delete_markers) > 0
+      labels:
+        severity: warning
+      annotations:
+        summary: The photo archive on {{ $labels.k8s_cluster }} has delete markers outside pilot/
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}&dtab=backups
+        description: 'The inventory has {{ $value }} delete markers outside pilot/. No role of a cluster may delete,
+          so a delete marker came from another principal. A delete marker hides a version and does not remove it:
+          the locked version stays. Check the trail for the principal (S3 data events are not in it), and the restore
+          role can read the version under the marker.'
+      for: 1h
+    - alert: PhotoArchiveVersionsUnlocked
+      expr: max by (k8s_cluster) (photo_archive_unlocked_versions) > 0 and on (k8s_cluster) max by (k8s_cluster)
+        (photo_archive_default_retention_days) > 0
+      labels:
+        severity: warning
+      annotations:
+        summary: The photo archive on {{ $labels.k8s_cluster }} has versions with no COMPLIANCE lock
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}&dtab=backups
+        description: 'The default retention is on (DEFAULT_RETENTION_DAYS of archive-audit), and the inventory has
+          {{ $value }} object versions outside pilot/ with no COMPLIANCE retention. Check GetObjectLockConfiguration
+          of the bucket. The extension Job does not lock a version that has no lock: the default retention does.'
+      for: 1h
+    - alert: PhotoArchiveAuditStale
+      expr: (time() - max by (k8s_cluster, namespace, cronjob) (kube_cronjob_status_last_successful_time{namespace="photo-archive",cronjob="archive-audit"})
+        > 777600) or ((time() - max by (k8s_cluster, namespace, cronjob) (kube_cronjob_created{namespace="photo-archive",cronjob="archive-audit"})
+        > 777600) unless on (k8s_cluster, namespace, cronjob) max by (k8s_cluster, namespace, cronjob) (kube_cronjob_status_last_successful_time{namespace="photo-archive",cronjob="archive-audit"}))
+      labels:
+        severity: warning
+      annotations:
+        summary: The audit of the photo archive on {{ $labels.k8s_cluster }} has not run well for 9 days
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}&dtab=backups
+        description: 'archive-audit runs each Monday. With no good run, the lock, prefix and count gauges are old.
+          The log of the newest Job says why: the session of the audit role, or the inventory bucket.'
+      for: 1h
+    - alert: PhotoArchiveInventoryStale
+      expr: max by (k8s_cluster) (photo_archive_inventory_age_seconds) > 777600 or (max by (k8s_cluster) (photo_archive_inventory_present)
+        == 0 and on (k8s_cluster) (time() - max by (k8s_cluster) (kube_cronjob_created{namespace="photo-archive",cronjob="archive-audit"})
+        > 777600))
+      labels:
+        severity: warning
+      annotations:
+        summary: The S3 Inventory of the photo archive on {{ $labels.k8s_cluster }} is more than 9 days old
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}&dtab=backups
+        description: S3 writes the inventory of the archive bucket each week, to inventory/ of the inventory bucket.
+          The newest report the audit found is older than 9 days, or there is none 9 days after the audit Job came.
+          Check the inventory configuration weekly-all-versions of the archive bucket and the bucket policy of the
+          inventory bucket (modules/aws/photo-archive, s3_inventory.tf).
+      for: 1h
+    - alert: PhotoArchiveRecordsMissing
+      expr: max by (k8s_cluster, user_key) (photo_archive_records_missing) > 0
+      labels:
+        severity: warning
+      annotations:
+        summary: The done records of {{ $labels.user_key }} in the photo archive do not match the inventory
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}&dtab=backups
+        description: The audit found {{ $value }} exports of {{ $labels.user_key }} under takeout/ with zip files
+          and no done record for 7 days, or a done record whose zip files are not all in the inventory. The log
+          of archive-audit names the counts; the seed writes a record only when each zip of its export is in.
+      for: 1h
+    - alert: PhotoArchiveNewestExportOld
+      expr: time() - max by (k8s_cluster, user_key) (photo_archive_newest_export_seconds) > 6048000
+      labels:
+        severity: warning
+      annotations:
+        summary: The newest archived export of {{ $labels.user_key }} is more than 70 days old
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}&dtab=backups
+        description: 'Scheduled Takeout exports come every two months, and the seed copies each one. No new export
+          of this user key is done in the archive for 70 days: the schedule ended (a schedule of Takeout lasts one
+          year), the export waits in Drive (PhotoArchiveSeedStale, PhotoArchiveExportSkipped), or the feed changed
+          (design section 9, phase 5).'
+      for: 1h
+    - alert: PhotoArchiveCapTestFailed
+      expr: max by (k8s_cluster) (photo_archive_cap_test_passed) == 0
+      labels:
+        severity: warning
+      annotations:
+        summary: The cap test of the photo archive bucket policy failed on {{ $labels.k8s_cluster }}
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}&dtab=backups
+        description: 'The run of archive-extend in MODE cap-test (phase 2) did not see 1 day in GOVERNANCE accepted
+          and 500 days refused. Its log says which. If 500 days was accepted, the bucket policy does not cap a retention:
+          fix modules/aws/photo-archive before phase 3, and remove the GOVERNANCE lock of the pilot version as an
+          administrator.'
+      for: 1h
+    - alert: PhotoArchiveCertificateExpiring
+      expr: min by (k8s_cluster, namespace, lease) (kube_lease_renew_time{namespace="photo-archive",lease=~"photo-archive-.+-certificate"})
+        - time() < 30 * 86400
+      labels:
+        severity: warning
+      annotations:
+        summary: 'A certificate of the photo archive on {{ $labels.k8s_cluster }} ends within 30 days: {{ $labels.lease
+          }}'
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}&dtab=backups
+        description: 'The AWS sessions of one Job of the photo archive come from this certificate, and stop when
+          it ends. Make a new certificate for the same CN and put it in its SOPS Secret: kubernetes/apps/photo-archive/README.md,
+          "When a certificate ends". The alert ends at the next run of the refresher.'
+      for: 1h

@@ -1,0 +1,109 @@
+---
+# Each Monday at 06:00 local time: the newest S3 Inventory of the archive bucket
+# and the done records -> the lock, prefix, delete marker and count gauges of
+# scripts/audit.py (the contract is ../../README.md). S3 writes the weekly
+# inventory in the days before; a run that site 2 missed while it slept starts
+# when it wakes, within a day (startingDeadlineSeconds).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: archive-audit
+spec:
+  schedule: "0 6 * * 1"
+  timeZone: "${TIMEZONE}"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 86400
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      ttlSecondsAfterFinished: 604800
+      # An inventory of a few hundred rows takes seconds.
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: archive-audit
+        spec:
+          # The job calls S3 and the Pushgateway, and never the API server.
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsUser: 65534
+            runAsGroup: 65534
+            runAsNonRoot: true
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: audit
+              # The image of the seed Job: the Python standard library only.
+              image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+              command: ["python3", "-u", "/app/audit.py"]
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+                # The neutral user keys of the archive prefixes (the seed
+                # Job's SOURCES). A key under takeout/ or immich/ with another
+                # user key counts as outside the prefixes.
+                - name: USER_KEYS
+                  value: adult1,adult2
+                # The outputs of the photo-archive module of
+                # environments/prod/aws (cluster-settings). The audit reads
+                # the archive bucket only through its inventory, under
+                # inventory/<archive bucket>/<inventory name>/ of the
+                # inventory bucket.
+                - name: ARCHIVE_BUCKET
+                  value: "${PHOTO_ARCHIVE_BUCKET}"
+                - name: INVENTORY_BUCKET
+                  value: "${PHOTO_ARCHIVE_INVENTORY_BUCKET}"
+                # The name of the inventory configuration in the module
+                # (s3_inventory.tf).
+                - name: INVENTORY_NAME
+                  value: weekly-all-versions
+                # An export with zips under takeout/ and no done record
+                # counts as missing its record after this many days with no
+                # new zip: the seed copies an export over some nights.
+                - name: RECORD_GRACE_DAYS
+                  value: "7"
+                # The default retention of the archive bucket, in days:
+                # default_retention_days of the module. 0 until phase 3 (M3),
+                # whose pull request sets 365 here with the module. The alert
+                # on versions with no lock waits for it.
+                - name: DEFAULT_RETENTION_DAYS
+                  value: "0"
+                - name: AWS_REGION
+                  value: us-west-2
+                - name: PUSHGATEWAY_URL
+                  value: http://pushgateway.monitoring.svc.cluster.local:9091
+                - name: STS_DIR
+                  value: /sts
+              # Design 10.1.
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: scripts
+                  mountPath: /app
+                  readOnly: true
+                # The session of the audit role, as files.
+                - name: sts
+                  mountPath: /sts
+                  readOnly: true
+          volumes:
+            - name: scripts
+              configMap:
+                name: archive-audit-scripts
+            - name: sts
+              secret:
+                secretName: photo-archive-audit-sts
+                defaultMode: 0440

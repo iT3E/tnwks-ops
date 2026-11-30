@@ -778,6 +778,11 @@ def samples(cfg: Config, plans: list[Plan], drive_ratio: float | None) -> list[t
             out.append(("photo_archive_newest_export_seconds", {"user_key": plan.user_key},
                         stamp_seconds(max(newest))))
         out.append(("photo_archive_drive_waiting_bytes", {"user_key": plan.user_key}, plan.waiting_bytes))
+        # Each export that is still in Drive, by its date: with photo_archive_export_done,
+        # the notice that it is safe to delete, and the alert when it stays 7 days after.
+        for stamp, export in sorted(plan.exports.items()):
+            out.append(("photo_archive_drive_export_bytes",
+                        {"user_key": plan.user_key, "export": export_date(stamp)}, export.size))
         out.append(("photo_archive_seed_uploaded_bytes", {"user_key": plan.user_key}, plan.uploaded_bytes))
         out.append(("photo_archive_seed_uploaded_files", {"user_key": plan.user_key}, plan.uploaded_files))
         out.append(("photo_archive_seed_zips_left", {"user_key": plan.user_key}, len(pending(plan))))

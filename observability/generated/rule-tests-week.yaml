@@ -51,3 +51,37 @@ tests:
       value: 1
     - labels: homelab:security_trivy_containers_by_reference:count{k8s_cluster="homelab-wsl-03"}
       value: 1
+- name: an export done and still in Drive for 7 days alerts; one deleted or done later does not
+  interval: 30m
+  input_series:
+  - series: photo_archive_export_done{k8s_cluster="one",job="pushgateway",namespace="monitoring",user_key="adult1",prefix="takeout",export="2026-12-10"}
+    values: 1+0x400
+  - series: photo_archive_drive_export_bytes{k8s_cluster="one",job="pushgateway",namespace="monitoring",user_key="adult1",export="2026-12-10"}
+    values: 4096+0x400
+  - series: photo_archive_export_done{k8s_cluster="one",job="pushgateway",namespace="monitoring",user_key="adult2",prefix="takeout",export="2026-12-12"}
+    values: 1+0x400
+  - series: photo_archive_drive_export_bytes{k8s_cluster="one",job="pushgateway",namespace="monitoring",user_key="adult2",export="2026-12-12"}
+    values: 4096+0x144 _x256
+  - series: photo_archive_export_done{k8s_cluster="one",job="pushgateway",namespace="monitoring",user_key="adult1",prefix="takeout",export="2027-02-10"}
+    values: 0+0x192 1+0x208
+  - series: photo_archive_drive_export_bytes{k8s_cluster="one",job="pushgateway",namespace="monitoring",user_key="adult1",export="2027-02-10"}
+    values: 4096+0x400
+  alert_rule_test:
+  - alertname: PhotoArchiveExportNotDeleted
+    eval_time: 6d
+    exp_alerts: []
+  - alertname: PhotoArchiveExportNotDeleted
+    eval_time: 7d2h
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        k8s_cluster: one
+        user_key: adult1
+        prefix: takeout
+        export: '2026-12-10'
+      exp_annotations:
+        summary: The export 2026-12-10 of adult1 is still in Drive 7 days after its notice
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=one&dtab=backups
+        description: The export is in the archive, and has been in Drive for 7 days since its notice (PhotoArchiveExportSafeToDelete).
+          Drive fills, and the photo backup of a phone stops when it is full. The account holder deletes the export
+          from the Takeout folder of Drive.

@@ -27,11 +27,19 @@ spec:
             io.kubernetes.pod.namespace: monitoring
             app.kubernetes.io/name: prometheus
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
-        # The seed Job of the photo archive (homelab-wsl-02,
-        # kubernetes/apps/photo-archive/README.md, "Metrics").
+        # The seed, extension and audit Jobs of the photo archive
+        # (homelab-wsl-02, kubernetes/apps/photo-archive/README.md, "Metrics").
         - matchLabels:
             io.kubernetes.pod.namespace: photo-archive
             app.kubernetes.io/name: archive-seed
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        - matchLabels:
+            io.kubernetes.pod.namespace: photo-archive
+            app.kubernetes.io/name: archive-extend
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        - matchLabels:
+            io.kubernetes.pod.namespace: photo-archive
+            app.kubernetes.io/name: archive-audit
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:
         - ports:

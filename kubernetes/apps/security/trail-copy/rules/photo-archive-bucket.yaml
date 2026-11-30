@@ -1,0 +1,66 @@
+---
+# A Loki rule on the security stream "cloudtrail" (../README.md, "The stream"):
+# a change of the settings that keep the photo archive write-once (design
+# effort 0009, section 7, row 3). The bucket policy denies these to each role of
+# the archive, so an event here comes from the Terraform role or the root user:
+# an apply of modules/aws/photo-archive (expected: once at each apply that
+# changes them) or a change outside git.
+#
+# The rules sidecar of the Loki pod (loki-sc-rules) takes each ConfigMap of the
+# namespace monitoring with the label loki_rule, into the folder of the tenant
+# "fake" (auth_enabled is false), where the ruler reads it (the ruler settings
+# are in the Loki patch of kubernetes/clusters/wsl-02/apps/kustomization.yaml).
+# The ruler sends the alert to this site's Alertmanager.
+#
+# The event names are the ones that CloudTrail writes for these API calls (the
+# AWS docs, "Amazon S3 bucket-level actions that are tracked by CloudTrail
+# logging"): PutBucketLifecycleConfiguration is written as PutBucketLifecycle,
+# and PutObjectLockConfiguration as PutBucketObjectLockConfiguration. The API
+# names are in the list too, in case a later trail writes them.
+#
+# The window is 3 hours: trail-copy sends an event up to 2 hours after it
+# happened (late_after of the stream), and the line has the time of the event.
+# So the alert fires for 3 hours after each change, then ends by itself.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: security-trail-rules
+  namespace: monitoring
+  labels:
+    loki_rule: "true"
+  annotations:
+    # The folder of the tenant, under the folder of the sidecar (/rules).
+    k8s-sidecar-target-directory: fake
+data:
+  photo-archive-bucket.yaml: |
+    groups:
+      - name: security-trail-photo-archive
+        interval: 5m
+        rules:
+          - alert: PhotoArchiveBucketSettingsChanged
+            expr: |
+              sum by (aws_account, eventName) (
+                count_over_time(
+                  {security_stream="cloudtrail"}
+                    |= "${PHOTO_ARCHIVE_BUCKET:=photo-archive-bucket-not-set}"
+                    | json eventSource="eventSource", eventName="eventName", bucket="requestParameters.bucketName"
+                    | eventSource = "s3.amazonaws.com"
+                    | eventName =~ "PutBucketPolicy|DeleteBucketPolicy|PutBucketLifecycle|PutBucketLifecycleConfiguration|DeleteBucketLifecycle|PutBucketVersioning|PutBucketObjectLockConfiguration|PutObjectLockConfiguration"
+                    | bucket = "${PHOTO_ARCHIVE_BUCKET:=photo-archive-bucket-not-set}"
+                  [3h]
+                )
+              ) > 0
+            labels:
+              severity: warning
+              k8s_cluster: ${CLUSTER_NAME}
+            annotations:
+              summary: "The settings of the photo archive bucket changed: {{ $labels.eventName }}"
+              description: >-
+                The trail has {{ $labels.eventName }} on the archive bucket in the account
+                {{ $labels.aws_account }} in the last 3 hours. The bucket policy denies it to each role
+                of the archive, so the Terraform role or the root user made it. An apply of
+                modules/aws/photo-archive that changes the policy, the lifecycle, versioning or the
+                Object Lock settings fires this once. Else find the principal in the event
+                ({security_stream="cloudtrail"} | json | eventName="{{ $labels.eventName }}") and
+                check the bucket: a change can lock each object for longer, or let a role read it.
+                The alert ends 3 hours after the event.
