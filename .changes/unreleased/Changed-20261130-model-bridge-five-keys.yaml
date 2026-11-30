@@ -1,0 +1,3 @@
+kind: Changed
+body: 'Model bridge 0.4.1: it serves the trust domains health and infra, with their own bridge keys (BRIDGE_KEY_HEALTH and BRIDGE_KEY_INFRA in model-bridge-secret), and stops at its start when two trust domains share a key. The release also brings the dependency updates since 0.3.0. No model gateway entry uses the two new keys yet.'
+time: 2026-11-29T22:04:20.962175571-08:00
