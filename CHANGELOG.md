@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.442.1 - 2026-11-30
+
+### Fixed
+
+* agents: the auth-keys step of the household tries recover, paste and order together
+
 ## v2.442.0 - 2026-11-30
 
 ### Added
