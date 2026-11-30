@@ -835,8 +835,8 @@ def main() -> None:
                 names = rclone.lsjson(f"s3:{cfg.inventory_bucket}/seed-records/{plan.user_key}/", s3=True)
                 plan.records = {n["Name"][:-5] for n in names if n["Name"].endswith(".json")}
             except RcloneError as error:
-                print(f"{plan.user_key}: the done records can not be listed, so each whole export"
-                      f" gets its record again: {error}")
+                print(f"{plan.user_key}: the list of the done records failed, so each whole export"
+                      f" gets its record again tonight: {error}")
             plan_source(cfg, plan, now, functools.partial(export_indexes, rclone, source["remote"]))
             print(f"{plan.user_key}: {len(plan.exports)} exports in Drive ({plan.waiting_bytes} bytes),"
                   f" {len(plan.archive)} zips in the bucket, {len(pending(plan))} to copy")

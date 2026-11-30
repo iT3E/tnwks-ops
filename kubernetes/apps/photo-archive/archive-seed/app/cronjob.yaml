@@ -73,8 +73,9 @@ spec:
                 - name: PYTHONDONTWRITEBYTECODE
                   value: "1"
                 # Each source: a neutral user key, and the rclone remote of
-                # its Takeout folder. The first is in the Drive of the token.
-                # The second is shared with that account as Viewer, so it is
+                # its Takeout folder. archive-drive:Takeout is in the Drive of
+                # the account of the token. The folder of the other account
+                # is shared with the account of the token as Viewer, so it is
                 # in its "Shared with me", and the same token reads it
                 # (shared_with_me is the connection string form of
                 # --drive-shared-with-me).

@@ -79,7 +79,7 @@ The seed Job has its own settings in `archive-seed/app/cronjob.yaml`:
 
 | Setting | Value | When it changes |
 | --- | --- | --- |
-| `SOURCES` | `adult1`: `archive-drive:Takeout`. `adult2`: `archive-drive,shared_with_me:Takeout`, the folder that is shared with the account of the token | A new source |
+| `SOURCES` | Two neutral user keys, each with the rclone remote of its `Takeout` folder: `archive-drive:Takeout` in the Drive of the account of the token, and `archive-drive,shared_with_me:Takeout`, the folder that the other account shares with it | A new source |
 | `PILOT_EXPORT` | Empty | Phase 2: the timestamp of the test export (as in its file names, `YYYYMMDDTHHMMSSZ`). It goes under `pilot/`. Empty again in phase 3, when the upload role loses `pilot/` |
 | `SEED_FROM` | Empty: nothing goes under `takeout/` | Phase 4: the timestamp of the first scheduled export. Each export with an older timestamp stays in Drive and is not copied |
 | `WINDOW_START`, `WINDOW_END` | `23:00`, `07:00` | No copy starts outside them |
@@ -105,8 +105,8 @@ token = (redacted: the JSON of rclone authorize)
 ```
 
 `rclone authorize "drive" "<client_id>" "<client_secret>"` on the workstation
-signs in as the account of `adult1`, in the browser. The JSON it prints is the
-token. The file goes to SOPS as `archive-seed/app/secret-drive.sops.yaml`:
+signs in, in the browser, as the account of the token. The JSON it prints is
+the token. The file goes to SOPS as `archive-seed/app/secret-drive.sops.yaml`:
 
 ```yaml
 apiVersion: v1
@@ -124,10 +124,11 @@ Only the seed Job mounts it, at `/drive`. rclone saves each new access token
 in its config, so the script copies the file to the scratch volume of the pod
 at its start. The refresh token in the Secret does not change.
 
-`adult2` shares its `Takeout` folder with the account of `adult1`, as Viewer.
-It is then in "Shared with me" of that account, and the same token reads it
+The other account shares its `Takeout` folder with the account of the token,
+as Viewer. It is then in "Shared with me" of the account of the token, and the same token reads it
 with the connection string `archive-drive,shared_with_me:Takeout` (the form of
-`--drive-shared-with-me`). Its first export in phase 4 shows that Takeout
+`--drive-shared-with-me`). The first export of the other account in phase 4
+shows that Takeout
 writes into the shared folder.
 
 ## A night
@@ -200,9 +201,10 @@ and no name of a photo:
 | `items` | `unique_media` less `motion_videos`: the count to compare with the Dashboard |
 | `written` | The time of the record |
 
-The Job lists `seed-records/<user key>/` to know which records exist. If the
-upload role can not list it, the Job writes the record of each whole export
-again each night while the export is in Drive.
+The Job lists `seed-records/<user key>/` to know which records exist: the
+upload role may list and put under `seed-records/` of the inventory bucket.
+If a list fails, the Job writes the record of each whole export again that
+night, which gives the same record.
 
 ## Metrics
 
@@ -291,8 +293,8 @@ and runs `classlist.py write` for the lists of the admission policy and of
 4. **The Drive token:** the OAuth app, `rclone authorize`, and
    `archive-seed/app/secret-drive.sops.yaml` ("The Drive token"), named under
    `resources` in `archive-seed/app/kustomization.yaml`.
-5. **The share:** `adult2`'s `Takeout` folder is shared with the account of
-   the token, as Viewer.
+5. **The share:** the `Takeout` folder of the other account is shared with
+   the account of the token, as Viewer.
 6. **`PILOT_EXPORT`** holds the timestamp of the test export, and
    `SEED_FROM` is still empty.
 
