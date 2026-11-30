@@ -125,9 +125,12 @@ LEAVING_UNTIL: dict[str, dict[str, str]] = {}
 KUSTOMIZE_FILES = ("kustomization.yaml", "kustomization.yml", "Kustomization")
 # The keys of a kustomization.yaml that this script reads. Another key that
 # adds or changes objects stops it.
+# replacements copies a field of one object to another (the image of the
+# policy check, kubernetes/components/agent-policy-check): it adds no object
+# and changes no kind, name or namespace, as patches and images.
 READ_KEYS = {"apiVersion", "kind", "resources", "patches", "namespace", "labels", "commonLabels",
              "commonAnnotations", "configMapGenerator", "secretGenerator", "generatorOptions",
-             "components", "images", "replicas", "configurations"}
+             "components", "images", "replicas", "configurations", "replacements"}
 
 
 class UnreadKustomization(Exception):

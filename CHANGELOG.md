@@ -3,6 +3,36 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.427.0 - 2026-11-30
+
+### Added
+
+* litellm: ensure-keys deletes the other keys of each agent alias of the household and infra trust domains before it makes the key of the file (LiteLLM takes one key for each alias), so a new value retires the old one; an agent entry with no value is refused and deletes nothing
+
+## v2.426.0 - 2026-11-30
+
+### Added
+
+* agents: the host server of infra in agents-infra, behind the MCP gateway on the route infra-host, the host server of main with the names of infra and the same Secret values
+
+## v2.425.0 - 2026-11-30
+
+### Added
+
+* agents: the infra trust domain agents-infra, with its sandbox gateway and the cluster, Flux and Terraform read servers of main on the infra-* routes of the MCP gateway, and the site 2 copies of the cluster and Flux servers
+
+## v2.424.0 - 2026-11-30
+
+### Added
+
+* windows patching: the mode arm-check runs the plan and the checks of an arm on the host, with no approval, and stages nothing
+
+## v2.423.0 - 2026-11-30
+
+### Added
+
+* agents: the alerts AgentSessionCheckFailed and AgentSessionCheckStale with their rule tests and runbook, and the household and infra namespaces in the isolation rows of the platform checks, where a gateway name that does not resolve passes until those domains are built
+
 ## v2.422.0 - 2026-11-30
 
 ### Added
