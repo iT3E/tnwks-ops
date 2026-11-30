@@ -1,8 +1,8 @@
 ---
 # The alerts of the agent platform (docs/apps/agent-platform.md, "Alerts").
 # Most read kube-state-metrics. WorkflowAppDrift, MainGithubAppDrift, AgentInstructionFileChanged,
-# AgentInstructionCheckStale, AgentMemoryIndexFailed, AgentAutomationsSyncFailed
-# and ModelBridgeRateLimited
+# AgentInstructionCheckStale, AgentMemoryIndexFailed, AgentAutomationsSyncFailed,
+# AgentSessionCheckFailed, AgentSessionCheckStale and ModelBridgeRateLimited
 # read the time of the newest line of a kind, a gauge that Vector serves: the
 # aggregator for the result lines (kubernetes/apps/monitoring/vector/aggregator),
 # the platform log agent for instruction-file and the model bridge
@@ -380,6 +380,62 @@ spec:
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentautomationssyncfailed"
             summary: "The scheduled jobs of the agent in {{ $labels.namespace }} are not as in git."
             description: "kubectl -n {{ $labels.namespace }} logs deploy/agent -c automations-sync shows the reason= of the last pass and the key of each failed job. The jobs stay as they were until a pass that ends ok."
+
+        - alert: AgentSessionCheckFailed
+          # The newest `session-check result=` line of a trust domain is
+          # result=failed: the session check of the automations-sync
+          # container (pilot/agent/config/scripts/automations-sync.sh, with
+          # homes.json in the config: the household) found a live session
+          # setting that is not as git. A receive override on a session that
+          # is not a Home, a Home with no override, a default receive that is
+          # not never, live sends or visibility that differ from
+          # openclaw.json, or a model profile that is not the agent's own
+          # (Design Doc of effort 0007 in tnwks-coe, control 13). A failed
+          # check comes again after a minute and then twice as long each
+          # time, so a passing fault at the start of the pod clears before
+          # the 5 minutes of `for`, and a real one fires. The ok line of a
+          # later check clears it. The window is 3 hours, as for the sync: a
+          # pod that stops logging stops firing then, and
+          # AgentSessionCheckStale fires instead.
+          expr: |
+            max by (namespace) (
+              label_replace(
+                max by (pod_namespace) (max_over_time(homelab_agent_platform_result_timestamp_seconds{pod_namespace=~"agents-.+", check="session-check", result="failed"}[3h]))
+                >= max by (pod_namespace) (max_over_time(homelab_agent_platform_result_timestamp_seconds{pod_namespace=~"agents-.+", check="session-check"}[3h])),
+                "namespace", "$1", "pod_namespace", "(.+)")
+            )
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentsessioncheckfailed"
+            summary: "A live session setting of the agents in {{ $labels.namespace }} is not as in git."
+            description: "kubectl -n {{ $labels.namespace }} logs deploy/agent -c automations-sync shows the reason= and agent= of the last session check. The runbook says how to set the session back to git."
+
+        - alert: AgentSessionCheckStale
+          # No `session-check result=` line of agents-household in 2 hours,
+          # once its automations-sync container has run for 2 hours. The
+          # check runs each hour, so this is one missed check and room. Only
+          # the household has homes.json, the file that turns the check on
+          # (Design Doc of effort 0007 in tnwks-coe, section 4.2.7): a
+          # domain with a sync container and no Home (finance) writes no
+          # session check line and must not fire. Before the household
+          # exists, or with no agent pod, there is no container and nothing
+          # fires. The newest line must be less than 2 hours old by its own
+          # time, as for AgentInstructionCheckStale.
+          expr: |
+            (time() - max by (namespace) (kube_pod_container_state_started{namespace="agents-household", container="automations-sync"})) > 2 * 3600
+            unless on (namespace)
+            label_replace(max by (pod_namespace) ((max_over_time(homelab_agent_platform_result_timestamp_seconds{pod_namespace="agents-household", check="session-check"}[2h]) > time() - 2 * 3600)), "namespace", "$1", "pod_namespace", "(.+)")
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentsessioncheckstale"
+            summary: "The session check of the agents in {{ $labels.namespace }} has not run in 2 hours."
+            description: "kubectl -n {{ $labels.namespace }} logs deploy/agent -c automations-sync shows the last automations-sync and session-check lines. With no line, the container waits on the gateway, or its log does not ship."
 
         - alert: AgentBackupMoverConfigMapDenied
           # The admission policy agents-backup-mover-configmaps
