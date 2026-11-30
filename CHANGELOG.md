@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.407.0 - 2026-11-30
+
+### Added
+
+* homelab-wsl-02: the cluster settings of the photo archive, its two buckets and the Roles Anywhere profiles and roles of its three Jobs (#2705)
+
 ## v2.406.0 - 2026-11-30
 
 ### Changed
