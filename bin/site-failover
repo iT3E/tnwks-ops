@@ -6,6 +6,9 @@
     site-failover switchover APP --to SITE --promote [--yes]   (old site dead)
     site-failover clear APP [--yes]
 
+An app with "sites" in site-failover-apps.json runs on those sites only (the
+media apps on homelab-wsl-02): switchover refuses it.
+
 What a switchover does, old site -> new site, through each site's
 `flux-system/site-overrides` ConfigMap (Flux's last substituteFrom source; git
 stays the default and Flux is still the only thing that applies manifests):
@@ -486,6 +489,11 @@ def cmd_switchover(args):
     p = app["prefix"]
     if args.to not in SITES:
         die(f"--to must be one of {SITES}")
+    # An app with "sites" runs there only: there is no site to move it to
+    # or from, planned or not.
+    sites = app.get("sites", list(SITES))
+    if set(sites) != set(SITES):
+        die(f"{args.app} runs on {', '.join(sites)} only: site-failover does not move it")
     new = Site(args.to)
     old = Site(next(s for s in SITES if s != args.to))
     log(f"{'PROMOTE' if args.promote else 'switchover'} {args.app}: {old.name} -> {new.name}")

@@ -629,25 +629,31 @@ def test_the_accounts_of_the_children_are_written_from_git(site):
 def test_a_child_keeps_its_accounts_only_in_a_namespace_that_it_leaves():
     """classlist.LEAVING keeps the accounts of a child outside the class in a
     namespace that it moves out of, for one pull request. Each entry names
-    a Kustomization outside the class of its site, a namespace where its
-    build no longer applies anything, and HelmReleases of its build, now in
-    another namespace. accounts.py writes their accounts there, and the
-    namespace stays outside the class of the policy."""
+    a Kustomization outside the class of its site, or one that left the
+    site (it is outside the class where a site still has it), a namespace
+    where its build no longer applies anything there, and HelmReleases of
+    its build, now in another namespace or on another site. accounts.py
+    writes their accounts there (and the account of a child that left the
+    site), and the namespace stays outside the class of the policy."""
     assert accounts.LEAVING is classlist.LEAVING
     assert set(accounts.LEAVING) <= set(accounts.SITES)
     class_namespaces = set(classlist.lists()["classNamespaces"])
+    walks = {site: classlist.walk(site) for site in classlist.SITES}
     for site, children in accounts.LEAVING.items():
         kustomizations, helmreleases = accounts.children(site)
         docs = accounts.manifests(site)
         made = {(d["metadata"]["namespace"], d["metadata"]["name"]) for d in docs if d["kind"] == "ServiceAccount"}
         bound = {(d["metadata"]["namespace"], d["subjects"][0]["name"]) for d in docs if d["kind"] == "RoleBinding"}
         for name, namespaces in children.items():
-            assert name in kustomizations, (site, name)
-            child = classlist.walk(site)[f"flux-system/{name}"]
-            releases = {d["metadata"]["name"] for d in child.build.docs
+            key = f"flux-system/{name}"
+            builds = [walk[key] for walk in walks.values() if key in walk]
+            assert builds and all(not classlist.is_class_path(child.path) for child in builds), (site, name)
+            assert name in kustomizations or key not in walks[site], (site, name)
+            assert ("flux-system", f"flux-child-{name}") in made, (site, name)
+            releases = {d["metadata"]["name"] for child in builds for d in child.build.docs
                         if classlist.is_kind(d, classlist.HELM_GROUP, "HelmRelease")}
             for namespace, hrs in namespaces.items():
-                assert namespace not in kustomizations[name], (site, name, namespace)
+                assert namespace not in kustomizations.get(name, []), (site, name, namespace)
                 assert namespace not in class_namespaces, (site, name, namespace)
                 assert (namespace, f"flux-child-{name}") in bound, (site, name, namespace)
                 for hr in hrs:

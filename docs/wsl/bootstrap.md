@@ -32,8 +32,7 @@ You also need:
   encrypted to the existing repo age recipient — to use it on this cluster,
   you'll either need to add the WSL cluster's age public key as an
   additional recipient OR re-encrypt the file with the WSL key after
-  `03-sops-keys.yml` has provisioned it. Until that's done, qbittorrent
-  and the *arr stack will fail to reconcile (they `dependsOn` pod-gateway).
+  `03-sops-keys.yml` has provisioned it.
 
 ## Bootstrap
 
@@ -112,11 +111,9 @@ address instead (nfs-server).
 - **`vpn/pod-gateway`** — relies on `CiliumNetworkPolicy` to force
   qbittorrent/*arr egress through the VPN. Without enforcement, traffic
   could leak via the host network (DMCA exposure for qbittorrent).
-- **`media/qbittorrent`** and **`media/prowlarr`** — both depend on
-  `pod-gateway` for VPN routing.
-
-`sonarr`, `radarr`, and `recyclarr` *are* deployed on WSL — they're
-indexers/coordinators that don't push traffic over the VPN.
+- **The media apps** (`prowlarr`, `qbittorrent`, `radarr`, `recyclarr`
+  and `sonarr`): they run on site 2 only
+  ([multi-site.md](multi-site.md#apps)).
 
 ## Verify
 
@@ -182,12 +179,6 @@ See [usb-passthrough.md](usb-passthrough.md).
 ### LoadBalancer services pending
 - Expected — no LB controller on this cluster. Use `kubectl port-forward`
   or NodePort.
-
-### qbittorrent / *arr pods stuck Pending
-- They `dependsOn: cluster-apps-pod-gateway-downloads`. Check
-  `flux get kustomizations -A | grep pod-gateway`. If pod-gateway can't
-  start, the *arr stack won't either. Most common cause: VPN secret not
-  decryptable on this cluster (see Prerequisites).
 
 ### Frigate / zwave-js-ui pods crash on startup
 - USB device probably isn't reaching the Talos container. Walk down the

@@ -105,18 +105,35 @@ CLASS_PATHS = (
 # server makes the first three, the chart of Cilium the last.
 EXTRA_NAMESPACES = ("kube-system", "kube-public", "kube-node-lease", "cilium-secrets")
 # The namespaces that a child outside the class leaves, by site and by the
-# name of the child: for each, the names of its HelmReleases there. The child
-# prunes its objects there and helm-controller uninstalls its releases there
-# as their accounts, so each stays a namespace outside the class, and
-# lockdown/accounts.py keeps those accounts there. The move and its entry go
-# in one pull request; the next pull request removes the entry, once the reads
-# show nothing of the child left in that namespace
+# name of the child: for each, the names of its HelmReleases there. A child
+# that leaves the site (its entry goes from the tree of the site) leaves each
+# namespace of its build. The child prunes its objects there and
+# helm-controller uninstalls its releases there as their accounts, so each
+# stays a namespace outside the class, and lockdown/accounts.py keeps those
+# accounts there (and the account of a child that left the site). The move
+# and its entry go in one pull request; the next pull request removes the
+# entry, once the reads show nothing of the child left in that namespace
 # (docs/operations/flux-lockdown.md, "A child that leaves a namespace").
-LEAVING: dict[str, dict[str, dict[str, list[str]]]] = {}
+LEAVING: dict[str, dict[str, dict[str, list[str]]]] = {
+    "wsl": {
+        # The media apps run on site 2 only.
+        "prowlarr": {"media": ["prowlarr"]},
+        "radarr": {"media": ["radarr"]},
+        "recyclarr": {"media": ["recyclarr"]},
+        "sonarr": {"media": ["sonarr"]},
+    },
+}
 # The last day (UTC) of each entry of LEAVING, by site and child: at most 14
 # days after the day the entry is added. After it, a test fails until the
 # entry goes.
-LEAVING_UNTIL: dict[str, dict[str, str]] = {}
+LEAVING_UNTIL: dict[str, dict[str, str]] = {
+    "wsl": {
+        "prowlarr": "2026-12-14",
+        "radarr": "2026-12-14",
+        "recyclarr": "2026-12-14",
+        "sonarr": "2026-12-14",
+    },
+}
 KUSTOMIZE_FILES = ("kustomization.yaml", "kustomization.yml", "Kustomization")
 # The keys of a kustomization.yaml that this script reads. Another key that
 # adds or changes objects stops it.

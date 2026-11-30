@@ -153,6 +153,13 @@ the entry, and `flux-accounts` prunes those accounts. Each entry has a last
 day in `LEAVING_UNTIL`, at most 14 days ahead. After that day a CI test
 fails on every pull request until the entry goes, so an entry can not stay.
 
+A child that leaves a site (its entry goes from the tree of the site, and
+another site keeps it) leaves each namespace of its build there. Its
+`LEAVING` entry names those namespaces and its HelmReleases, and
+`accounts.py` also keeps its account `flux-child-<name>` for that pull
+request, so the child can prune its objects as that account when the
+parent of the apps deletes it.
+
 ## The class account
 
 Step 2b, site by site: the class names `kustomize-controller`. Without the
@@ -328,7 +335,7 @@ its parent, and for the root the patches of
 | The list | `lockdown.py list <site>` prints a row for each Kustomization: side, account, decryption Secret, encrypted files, name | 2d, 2e |
 | The flags that stay off | No `--sops-age-secret`, `--default-decryption-service-account` or `--no-cross-namespace-refs` | all |
 | The accounts | `accounts.yaml` of each site is what `accounts.py` writes: an account for each child outside the class, with its bindings. No token is mounted | 2a |
-| A namespace that a child leaves | Each entry of `classlist.LEAVING` names a child outside the class, a namespace where its build applies nothing now, and HelmReleases of its build that are in another namespace now; their accounts and bindings stay there, and the namespace is not a namespace of the class. Each entry has a last day in `LEAVING_UNTIL` that has not passed and is at most 14 days ahead | 2a |
+| A namespace that a child leaves | Each entry of `classlist.LEAVING` names a child outside the class (or one that left the site, and is outside the class on another site), a namespace where its build applies nothing now, and HelmReleases of its build that are in another namespace or on another site now; their accounts and bindings stay there, and so does the account of a child that left the site, and the namespace is not a namespace of the class. Each entry has a last day in `LEAVING_UNTIL` that has not passed and is at most 14 days ahead | 2a |
 | The role | `flux-child` has the kinds of the builds outside the class and of the charts of their HelmReleases, and nothing else | 2a |
 | The default account | No binding of git names `flux-system/default`, and `flux-child` is bound to the accounts of the children only | 2a, 2e |
 | No other patch | No patch of a `kustomization.yaml` sets the account or the decryption of a Flux object where `lockdown.py` does not read it | all |
