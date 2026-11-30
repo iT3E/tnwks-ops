@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.419.1 - 2026-11-30
+
+### Fixed
+
+* The arm of a Windows patch window reads a pending restart from the registry keys of Component Based Servicing and Windows Update: a remote logon can not create the Windows Update system info object. The plan refuses an offered list with a pending restart
+
 ## v2.419.0 - 2026-11-30
 
 ### Added
