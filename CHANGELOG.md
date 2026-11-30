@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.425.0 - 2026-11-30
+
+### Added
+
+* agents: the infra trust domain agents-infra, with its sandbox gateway and the cluster, Flux and Terraform read servers of main on the infra-* routes of the MCP gateway, and the site 2 copies of the cluster and Flux servers
+
 ## v2.424.0 - 2026-11-30
 
 ### Added
