@@ -1,0 +1,161 @@
+---
+# The gateway probe of the household (scripts/platform_checks.py
+# mcp-gateway, in kubernetes/apps/ai/agents/checks/app; docs/apps/
+# mcp-gateway.md, "The probe"). With a key of its own (client
+# household-probe) and none of an agent's:
+# - on the browser route of the household (household-browser): no key and a
+#   random key get a 401 each; the probe key opens a session, lists exactly
+#   the tools of the rule of the route (the list in the gateway's config,
+#   mounted here), and a call is refused at the gateway;
+# - the probe key gets a 401 on the vault route of finance, and a straight
+#   connection to the vault server of finance times out (R6);
+# - the probe key gets a 401 on a route of finance, of main and of infra;
+# - a straight connection to the browser server times out: only the gateway
+#   may reach it. This pod is a pod of the agent's namespace that is not the
+#   gateway.
+# The vault route of the coordinator (coordinator-vault) joins this probe
+# with its vault server. It changes no data. A failed run alerts as the
+# other checks do (AgentPlatformCronJobFailed, AgentPlatformCheckStale).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: platform-check-mcp-gateway-probe
+  labels: &labels
+    app.kubernetes.io/name: platform-checks
+    app.kubernetes.io/component: mcp-gateway-probe
+spec:
+  # Sixteen minutes after the probe of infra, more than its deadline of
+  # 900 s, so the two never meet.
+  schedule: "25 6 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      # A finished Job goes after 26 hours, also a failed one
+      # (docs/apps/agent-platform.md, "A failed Job").
+      ttlSecondsAfterFinished: 93600
+      # The worst case, in seconds: two straight connections of 5 each (10),
+      # then eleven MCP requests of 30 each (330). The deadline only stops a
+      # Job that hangs.
+      activeDeadlineSeconds: 900
+      template:
+        metadata:
+          labels: *labels
+        spec:
+          restartPolicy: Never
+          serviceAccountName: platform-checks
+          # It calls no API of the cluster.
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: check
+              image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+              command: ["python3", "/scripts/platform_checks.py", "mcp-gateway"]
+              env:
+                - name: OWN_NAMESPACE
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.namespace
+                - name: TRUST_DOMAIN_NAMESPACES
+                  value: agents-household
+                - name: GATEWAY_CONFIG
+                  value: /gateway/config.yaml
+                - name: BROWSER_GATEWAY_URL
+                  value: http://mcp-gateway.ai.svc.cluster.local:3000/household-browser/mcp
+                - name: BROWSER_ROUTE
+                  value: household-browser
+                - name: OTHER_VAULT_GATEWAY_URL
+                  value: http://mcp-gateway.ai.svc.cluster.local:3000/finance-vault/mcp
+                - name: OTHER_VAULT_SERVER
+                  value: vault-server.agents-finance.svc.cluster.local:8080
+                - name: REFUSED_ROUTES
+                  value: >-
+                    http://mcp-gateway.ai.svc.cluster.local:3000/finance/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/main-vault/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-cluster/mcp
+                - name: GATEWAY_ONLY_SERVERS
+                  value: playwright-mcp.ai.svc.cluster.local:8000
+              envFrom:
+                - secretRef:
+                    name: mcp-gateway-probe-secret
+                    optional: true
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: gateway
+                  mountPath: /gateway
+                  readOnly: true
+          volumes:
+            - name: scripts
+              configMap:
+                name: platform-checks
+            # The config of the gateway, the same file (kustomization.yaml).
+            - name: gateway
+              configMap:
+                name: mcp-gateway-probe-config
+---
+# The gateway probe may call the MCP gateway, and may try the browser server
+# and the vault server of finance straight: the policy of each server, not
+# this one, must stop that.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: platform-check-mcp-gateway-probe
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: platform-checks
+      app.kubernetes.io/component: mcp-gateway-probe
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: ai
+            app.kubernetes.io/name: mcp-gateway
+            # Both WSL clusters are one Cilium Cluster Mesh: name this cluster.
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
+    # The browser server and the vault server of finance, straight: their
+    # own policies must stop that.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: ai
+            app.kubernetes.io/name: playwright-mcp
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8000"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-finance
+            app.kubernetes.io/name: vault-server
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP

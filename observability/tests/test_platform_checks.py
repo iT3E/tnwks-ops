@@ -1079,3 +1079,24 @@ def test_the_probe_of_infra_lists_on_each_route_of_its_key_and_is_refused_on_the
     assert set(names) == {"infra-host", "main-cluster", "coordinator-vault", "finance"}
     for name in names:
         assert name in clients and "infra-probe" not in clients[name]
+
+
+HOUSEHOLD_PROBE = ROOT / "kubernetes/apps/ai/agents/household/checks/app/mcp-gateway-probe.yaml"
+
+
+def test_the_probe_of_the_household_opens_its_browser_route_and_is_refused_on_the_others():
+    """BROWSER_ROUTE is a route of the client household-probe at its own URL;
+    the other vault and each REFUSED_ROUTES URL are routes where that client
+    has no key. The vault route of the coordinator joins with its server."""
+    env = probe_env(HOUSEHOLD_PROBE)
+    config = yaml.safe_load(GATEWAY_CONFIG.read_text())
+    clients = {r["name"]: {k["metadata"]["client"] for k in r["policies"]["apiKey"]["keys"]} for r in config["routes"]}
+    probe_routes = {name for name, c in clients.items() if "household-probe" in c}
+    assert probe_routes - {"coordinator-vault"} == {env["BROWSER_ROUTE"]} == {"household-browser"}
+    assert env["BROWSER_GATEWAY_URL"] == "http://mcp-gateway.ai.svc.cluster.local:3000/household-browser/mcp"
+    refused = [u.strip() for u in env["REFUSED_ROUTES"].split(",")] + [env["OTHER_VAULT_GATEWAY_URL"]]
+    names = [u.split("/")[-2] for u in refused]
+    assert set(names) == {"finance", "main-vault", "infra-cluster", "finance-vault"}
+    for name in names:
+        assert name in clients and "household-probe" not in clients[name]
+    assert env["TRUST_DOMAIN_NAMESPACES"] == "agents-household"
