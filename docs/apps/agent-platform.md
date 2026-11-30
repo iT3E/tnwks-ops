@@ -1341,8 +1341,13 @@ agent runs no pod (the memory of worker 2), on the test bots
   users of `allowUsers`. Each container that loads the config has
   `OPENCLAW_GATEWAY_TOKEN` empty and the value of the token as
   `OPENCLAW_GATEWAY_PASSWORD`, for the clients on loopback. The gateway
-  binds loopback for now. The Control UI comes with its sign-in check, its
-  ingress for the group `household`, a Service, and `gateway.bind: lan`.
+  binds the pod network (`gateway.bind: lan`), and its network policy admits
+  the sign-in check alone to the gateway port.
+- **The web app** (the Control UI) is at
+  [agents.internal.tnwks.us](https://agents.internal.tnwks.us), on the shared
+  VIP of site 1 (the router record `vip_agents` in `dns-sites.tf`). Its
+  Ingress lets in the Cognito group `household` only, and its sign-in check
+  (`agent/app/ui-proxy/`) is the form of main's.
 - **Recall across conversations** (`memory.search.rememberAcrossConversations`)
   is on for the coordinator only (its entry); the top level and finance and
   health are off.
@@ -1386,10 +1391,12 @@ order:
 3. **prepare**, **archive**, **recover-lock**, **doctor** and
    **official-plugins**, as for main.
 4. **auth-keys**: the model key of each agent into its auth profile
-   `litellm:<id>`, and the order of the provider for that agent. An order
-   step that meets a state lease is tried again after the lease is
-   recovered, three times at the most. One line: `auth-keys result=done`, or
-   `auth-keys result=failed step=paste|order`, which stops the start.
+   `litellm:<id>`, and the order of the provider for that agent. The paste
+   exits 1 with the read-only config and still saves the key, so each try
+   recovers a stale state lease, pastes, and sets the order, which is the
+   test of the try; ten tries for each agent, the form of the session lab.
+   One line: `auth-keys result=done`, or `auth-keys result=failed step=order
+   agent=<id>`, which stops the start.
 5. **memory-index**: the index of each of the three agents. One line,
    `memory-index result=ok` or `failed`; it never stops the start.
 
@@ -1743,19 +1750,17 @@ tools of the main agent, and the main agent then goes to zero replicas.
   a route of main, of the coordinator and of finance. A row of each result
   goes to Loki (label `app=platform-checks`).
 
-**What waits:**
-
-- **The code host server** waits for the owner's read of the rights of the
-  App (task 5.4). It uses the App of main and its key, moved with the same
-  value.
-- **The agent** (`agent/`) is in git at zero replicas, with no ingress and
-  the Control UI off. It waits for the bot of infra (task 5.6): the owner
-  puts its token into `TELEGRAM_BOT_TOKEN` of `agent/app/secret.sops.yaml`,
-  which is `pending` until then. The values check of the pod stops a start
-  on `pending`. The start steps are in the runbook
-  ([The infra agent](agent-platform-runbook.md#the-infra-agent)).
-- The backup policy of the state volume comes with the start: at zero
-  replicas the volume is not bound (local-path waits for the first pod).
+**Main at zero (phase 3 of effort 0007):** the main agent runs no pod
+(`replicas: 0` in `main/agent/app/deployment.yaml`). Its config has no
+entry of a read server, of a copy at site 2 or of the code host server,
+and its sandbox allow list names none of their tools nor a host tool.
+`MCP_HOST_KEY` is out of its Secret, so its host approval plugin gives no
+host server and asks for the browser form tools only. The servers of main,
+its `main-*` routes and its state stay until the removal of `agents-main`.
+The way back: the entries and the tool names back in the main config, a
+new key of the route `main-host` in its Secret (the hash on the route),
+and `replicas: 1`. The heartbeat check and the gateway rows of the
+platform checks list an agent only while it runs a pod.
 
 **The agent:**
 

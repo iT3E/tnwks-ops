@@ -3,6 +3,30 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.444.0 - 2026-11-30
+
+### Changed
+
+* agents: the main agent runs no pod, and its config has no infra tool; the infra agent has them
+
+## v2.443.0 - 2026-11-30
+
+### Added
+
+* agents: the Control UI of the household agents, signed in through the group household
+
+## v2.442.1 - 2026-11-30
+
+### Fixed
+
+* agents: the auth-keys step of the household tries recover, paste and order together
+
+## v2.442.0 - 2026-11-30
+
+### Added
+
+* agents: the code host server of infra and the token job of its App in agents-infra, behind the MCP gateway on the route infra-github, the server and job of main with the names of infra and the same App key
+
 ## v2.441.0 - 2026-11-30
 
 ### Added

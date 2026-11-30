@@ -38,7 +38,7 @@ spec:
     # own policy, not this one.
     - toEndpoints:
         - matchLabels:
-            io.kubernetes.pod.namespace: agents-main
+            io.kubernetes.pod.namespace: agents-household
             app.kubernetes.io/name: agent
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:

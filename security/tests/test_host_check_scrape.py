@@ -83,10 +83,46 @@ def test_site_2_scrapes_the_security_series_of_both_hosts_and_no_other():
     assert groups[0]["labels"] == {"instance": "${WINDOWS_HOST_NAME}", "k8s_cluster": "${CLUSTER_NAME}"}
     assert groups[1]["labels"] == {"instance": "${PEER_WINDOWS_HOST_NAME}", "k8s_cluster": "${PEER_CLUSTER_NAME}",
                                    "behind_site": "${PEER_CLUSTER_NAME}"}
+    # The security series of both hosts, and the patch series and the boot time of
+    # the host behind the other site only (the patch alerts, Design Doc 0008 of the
+    # CoE): homelab-wsl watches this site's own host.
     assert job["metric_relabel_configs"] == [
-        {"source_labels": ["__name__"], "regex": "homelab_security_.+", "action": "keep"}]
+        {"source_labels": ["__name__", "behind_site"],
+         "regex": "homelab_security_.+;.*|(tnwks_windows_patch_.+|windows_system_boot_time_timestamp);.+",
+         "action": "keep"}]
+    keep = re.compile(job["metric_relabel_configs"][0]["regex"])
+    for name, site, kept in (("homelab_security_check_result", "", True),
+                             ("homelab_security_check_result", "homelab-wsl", True),
+                             ("tnwks_windows_patch_state", "homelab-wsl", True),
+                             ("windows_system_boot_time_timestamp", "homelab-wsl", True),
+                             ("tnwks_windows_patch_state", "", False),
+                             ("windows_system_boot_time_timestamp", "", False),
+                             ("windows_cpu_time_total", "homelab-wsl", False)):
+        assert bool(keep.fullmatch(f"{name};{site}")) is kept, (name, site)
     assert "honor_labels" not in job, "the target sets system of no series: the file does"
     assert "windows-exporter" not in scrape_jobs_of_site_2(), "site 2 does not scrape the other series of the hosts"
+
+
+def test_peer_federate_of_site_2_brings_no_scrape_state():
+    """The patch alerts of site 1 hold for its own host on the federated heartbeat of
+    the watch of site 2 (addons/alerts/windows-patching.yaml). Site 2 must have no
+    such copy, or it would hold its watch of the site 1 host."""
+    match = scrape_jobs_of_site_2()["peer-federate"]["params"]["match[]"]
+    assert not [line for line in match if line.startswith(("up", "homelab:windows_patch_watch"))
+                or "__name__" in line], match
+
+
+def test_peer_federate_of_site_1_brings_the_heartbeat_of_the_patch_watch_of_site_2():
+    """The patch alerts of site 1 hold for its own host on the heartbeat that site 2
+    records while it loads them (addons/alerts/windows-patching.yaml)."""
+    match = scrape_jobs_of_site_1()["peer-federate"]["params"]["match[]"]
+    assert 'homelab:windows_patch_watch:up{source_site=""}' in match
+    rules_file = ROOT / "kubernetes/apps/monitoring/kube-prometheus-stack/addons/alerts/windows-patching.yaml"
+    records = [rule for group in yaml.safe_load(rules_file.read_text())["spec"]["groups"]
+               for rule in group["rules"] if "record" in rule]
+    assert [rule["record"] for rule in records] == ["homelab:windows_patch_watch:up"]
+    addons = (ROOT / "kubernetes/clusters/wsl-02/apps/monitoring-addons/kustomization.yaml").read_text()
+    assert "addons/alerts/windows-patching.yaml" in addons
 
 
 @pytest.mark.parametrize("name", ["observability/rules.py", "security/generate.py"])
@@ -228,3 +264,19 @@ def test_the_host_alert_is_not_held_by_the_rules_that_it_raises():
 def test_a_peer_site_unreachable_of_another_site_is_not_held():
     other = {**PEER, "k8s_cluster": SITE_2, "source_site": SITE_2}
     assert not held(other, [HOST])
+
+
+def test_a_recent_patch_window_of_the_site_1_host_holds_its_unreachable_alert_only():
+    """Each boot of a window stops the exporter of the host (Design Doc 0008 of the
+    CoE, section 4.1.7), and SecurityHostUnreachable keeps firing 20 minutes after
+    the host answers: WindowsPatchWindowRecent of site 2 for that host (the window
+    was open in the last 25 minutes) holds it for the same host and site, and no
+    other. WindowsPatchWindowOpen, which ends with the window, is not its source."""
+    assert generate.HOST_UNREACHABLE_KEEP == "20m", "the tail of WindowsPatchWindowRecent must outlast it"
+    window = {"alertname": "WindowsPatchWindowRecent", "severity": "none", "job": JOB,
+              "instance": "DESKTOP-HKE05KI", "k8s_cluster": SITE_1, "behind_site": SITE_1}
+    assert held(HOST, [window])
+    assert not held(HOST, [{**window, "alertname": "WindowsPatchWindowOpen"}])
+    assert not held({**HOST, "instance": "other-host"}, [window])
+    assert not held({**HOST, "k8s_cluster": SITE_2, "behind_site": SITE_2}, [window])
+    assert not held(HOST, [{**window, "alertname": "WindowsPatchWindowFailed", "severity": "critical"}])

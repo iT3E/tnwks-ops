@@ -3,6 +3,10 @@
 # this cluster itself (the chart's own Kubernetes rules come with the chart).
 # The Windows host, disk, router, Wi-Fi and app alerts stay on homelab-wsl,
 # which scrapes both Windows hosts; repeating them here would page twice.
+# The patch alerts of the Windows hosts load here too: this site watches the
+# site 1 host, whose cluster is down in its patch window, and homelab-wsl
+# holds its own alerts for that host while this site watches it (see the
+# file).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: monitoring
@@ -12,5 +16,6 @@ resources:
   - ../../../../apps/monitoring/kube-prometheus-stack/addons/alerts/oomkilled.yaml
   - ../../../../apps/monitoring/kube-prometheus-stack/addons/alerts/resource-pressure.yaml
   - ../../../../apps/monitoring/kube-prometheus-stack/addons/alerts/site-overrides.yaml
+  - ../../../../apps/monitoring/kube-prometheus-stack/addons/alerts/windows-patching.yaml
   - ../../../../apps/monitoring/kube-prometheus-stack/addons/servicemonitors/alertmanager.yaml
   - ../../../../apps/monitoring/kube-prometheus-stack/addons/servicemonitors/flux-controllers.yaml

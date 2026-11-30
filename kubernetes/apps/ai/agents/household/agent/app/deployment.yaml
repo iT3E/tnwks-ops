@@ -372,13 +372,19 @@ spec:
         # of each agent goes into its auth profile litellm:<id> in the state,
         # with the CLI offline, and the order of the profiles of the provider
         # for that agent is that one profile. The config names the profiles
-        # and no key (auth.profiles in ../config/openclaw.json). The order
-        # step leaves a state lease, which the step recovers with the
-        # fingerprint of its own inspection; an order step that meets a lease
-        # is tried again after that recovery, three times at the most. Its
-        # secrets are those three keys, and it prints no value and no output
-        # of the CLI: `auth-keys result=done`, or `auth-keys result=failed
-        # step=paste|order`, which stops the start.
+        # and no key (auth.profiles in ../config/openclaw.json). The paste
+        # exits 1 with the read-only config, and still saves the key; a
+        # process of a step can leave a state lease behind (OBS-346 of the
+        # design), and a paste or an order step then fails. So each try runs
+        # the three steps in turn, the form of the session lab
+        # (observability/tests/test_session_check.py): recover a stale lease
+        # with the fingerprint of its own inspection, paste the key, and set
+        # the order, which is the test of the try (it fails with no saved
+        # profile). Ten tries for each agent, and a last recover lets the
+        # gateway start at once. Its secrets are those three keys, and it
+        # prints no value and no output of the CLI: `auth-keys result=done`,
+        # or `auth-keys result=failed step=order agent=<id>`, which stops the
+        # start.
         - name: auth-keys
           image: *image
           imagePullPolicy: IfNotPresent
@@ -393,18 +399,20 @@ spec:
               }
               for id in coordinator finance health; do
                 key=$(printenv "LITELLM_KEY_$(printf %s "$id" | tr a-z A-Z)")
-                printf %s "$key" | node /app/openclaw.mjs models auth paste-api-key --provider litellm \
-                  --agent "$id" --profile-id "litellm:$id" > /dev/null 2>&1 \
-                  || { echo "auth-keys result=failed step=paste"; exit 1; }
-                n=0
-                until node /app/openclaw.mjs models auth order set --provider litellm --agent "$id" "litellm:$id" > /dev/null 2>&1; do
-                  n=$((n + 1))
+                ok=
+                for t in 1 2 3 4 5 6 7 8 9 10; do
                   recover
-                  if [ "$n" -ge 3 ]; then echo "auth-keys result=failed step=order"; exit 1; fi
-                  sleep 2
+                  printf %s "$key" | node /app/openclaw.mjs models auth paste-api-key --provider litellm \
+                    --agent "$id" --profile-id "litellm:$id" > /dev/null 2>&1 || true
+                  if node /app/openclaw.mjs models auth order set --provider litellm --agent "$id" "litellm:$id" > /dev/null 2>&1; then
+                    ok=1
+                    break
+                  fi
+                  sleep 3
                 done
-                recover
+                if [ -z "$ok" ]; then echo "auth-keys result=failed step=order agent=$id"; exit 1; fi
               done
+              recover
               echo "auth-keys result=done"
           env:
             - name: OPENCLAW_STATE_DIR

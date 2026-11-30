@@ -222,6 +222,10 @@ spec:
                 # windows-exporter here are the standby, and do not alert
                 # (SecurityFindingNew, observability/rules.py).
                 - 'up{job="windows-exporter-security",source_site=""}'
+                # The heartbeat of the watch of this site's Windows host on
+                # homelab-wsl-02: while it is there, the patch alerts here
+                # hold for that host (addons/alerts/windows-patching.yaml).
+                - 'homelab:windows_patch_watch:up{source_site=""}'
             static_configs:
               - targets:
                   - ${PEER_WINDOWS_HOST_ADDR}:9090

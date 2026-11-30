@@ -1,0 +1,28 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# The token job of the App of the infra agent (Design Doc of effort 0003,
+# section 4.2.6, "The credential of the code host server";
+# docs/apps/github-token.md). It writes the installation token that the
+# proxy of the code host server sets on each request.
+#
+# The App and its private key are those of the main agent (effort 0007,
+# task 5.5): the key moved into app/secret.sops.yaml by a scripted SOPS
+# step with the same value, on the owner's word. The copy of main stays
+# until main runs no pod.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-infra-github-token
+  namespace: flux-system
+spec:
+  targetNamespace: agents-infra
+  path: ./kubernetes/apps/ai/agents/infra/github-token/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  # A CronJob has no ready state to wait for.
+  wait: false
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

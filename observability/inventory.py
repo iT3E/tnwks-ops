@@ -92,6 +92,10 @@ AI_PARTS = [
     # The sign-in check in front of the Control UI of main (task 6.57).
     {"trust_domain": "main", "part": "Control UI sign-in check", "namespace": "agents-main", "kind": "deployment",
      "workload": "ui-proxy"},
+    # The sign-in check in front of the Control UI of the household (effort
+    # 0007).
+    {"trust_domain": "household", "part": "Control UI sign-in check", "namespace": "agents-household",
+     "kind": "deployment", "workload": "ui-proxy"},
     {"trust_domain": "main", "part": "Cluster MCP server", "namespace": "agents-main", "kind": "deployment",
      "workload": "cluster-mcp"},
     {"trust_domain": "main", "part": "Flux MCP server", "namespace": "agents-main", "kind": "deployment",
@@ -120,6 +124,8 @@ AI_PARTS = [
      "kind": "deployment", "workload": "flux-mcp-site2", "clusters": ["homelab-wsl-02"]},
     {"trust_domain": "infra", "part": "Terraform MCP server", "namespace": "agents-infra", "kind": "deployment",
      "workload": "terraform-mcp"},
+    {"trust_domain": "infra", "part": "Code host MCP server", "namespace": "agents-infra", "kind": "deployment",
+     "workload": "github-mcp"},
     {"trust_domain": "infra", "part": "Host MCP server", "namespace": "agents-infra", "kind": "deployment",
      "workload": "host-mcp"},
     {"trust_domain": "finance", "part": "Finance MCP server", "namespace": "agents-finance", "kind": "deployment",
@@ -156,6 +162,8 @@ AI_SCHEDULES = [
     # The token job of the App of main (docs/apps/github-token.md): two runs
     # an hour, as the providers job.
     {"trust_domain": "main", "namespace": "agents-main", "cronjob": "github-token", "within": 35 * 60},
+    # The token job of the App of infra, the same App and job (effort 0007).
+    {"trust_domain": "infra", "namespace": "agents-infra", "cronjob": "github-token", "within": 35 * 60},
     {"trust_domain": "shared", "namespace": "monitoring", "cronjob": "agent-heartbeat-check", "within": DAILY},
     {"trust_domain": "shared", "namespace": "monitoring", "cronjob": "trace-filter-check", "within": DAILY},
     # The network rule of Prometheus: a reader may not write (step 3 of the
@@ -236,7 +244,8 @@ SITE_RECORDS = ROOT / "infrastructure/terraform/environments/prod/mikrotik/dns-s
 # 404 (tests/test_internal_dns_records.py holds this map to the Ingresses of
 # each site). The Control UI of the main agent runs on homelab-wsl only, and
 # the media apps on homelab-wsl-02 only.
-INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "openclaw": ["homelab-wsl"], "qbittorrent": ["homelab-wsl-02"]}
+INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "openclaw": ["homelab-wsl"], "agents": ["homelab-wsl"],
+                    "qbittorrent": ["homelab-wsl-02"]}
 
 
 def shared_vips():
