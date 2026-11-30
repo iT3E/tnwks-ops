@@ -347,6 +347,12 @@ def control_8(h):
     assert "fs" not in entry(c, "coordinator")["tools"]
 
 
+# The browser form tools that always ask (plugin config alwaysAskTools, image
+# 0.8.0): a pattern for the tool on any server.
+ALWAYS_ASK = ("*__browser_click", "*__browser_drag", "*__browser_fill_form", "*__browser_handle_dialog",
+              "*__browser_press_key", "*__browser_select_option", "*__browser_type")
+
+
 def control_9(h):
     """Answers in a fixed shape from finance and health, and an ask before an
     outward send of the coordinator after one."""
@@ -354,6 +360,9 @@ def control_9(h):
     cfg = c["plugins"]["entries"]["host-approval"]["config"]
     assert cfg["answerAgents"] == ["finance", "health"]
     assert {"message", "web_fetch", "coord_browser__*"} <= set(cfg["askTools"])
+    # The seven browser form tools ask an adult at each call, with or without
+    # an answer in the session (section 4.2.5), on each browser server.
+    assert set(ALWAYS_ASK) <= set(cfg["alwaysAskTools"])
     assert c["approvals"]["plugin"]["mode"] == "session"
     # Recall across conversations (owner item 3, OQ-005: yes) for the
     # coordinator only: its private recall of each adult's chats is the third
@@ -616,6 +625,8 @@ BREAKS = [
     ("web fetch after an answer asks no one", 9, _remove((*P, "askTools"), "web_fetch")),
     ("the browser after an answer asks no one", 9, _remove((*P, "askTools"), "coord_browser__*")),
     ("cards outside the session", 9, _set((*C, "approvals", "plugin", "mode"), "targets")),
+    ("a browser form tool that does not always ask", 9, _remove((*P, "alwaysAskTools"), "*__browser_fill_form")),
+    ("no always-ask list", 9, _drop((*P, "alwaysAskTools"))),
     ("recall across chats at finance", 9,
      _set((*E, "finance", "memory", "search", "rememberAcrossConversations"), True)),
     ("recall across chats at health", 9,
