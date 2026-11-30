@@ -54,6 +54,10 @@ FOLDERS = {
     # The key file of the user of the host server of the main agent
     # (test_host_mcp_user.py): only SYSTEM and the Administrators change it.
     "host_mcp_agent_windows_dir": "module",
+    # The executor of the patch window: SYSTEM and the Administrators only, and
+    # Users get no rule (readers none), in the block that holds while a window
+    # is open (test_windows_patch_executor.py).
+    "windows_patch_dir": "patch",
     # The host folder of the backups of the distro: only the owner's account
     # and the account of the distro read it, and the distro writes to the
     # folder of each backup (test_windows_backups.py).

@@ -92,6 +92,33 @@
         quiet: true
       tags: [always]
 
+    # A patch window (role windows_patch, Design Doc 0008, section 4.1.5):
+    # while its window-open marker is on the host, the play ends for that host
+    # here, before any role and with each tag, so no apply enables a task that
+    # the window drained. After the hard end of the marker, or with a marker
+    # that can not be read, the host fails: a stuck window never stays hidden,
+    # and the restore mode of the workflow ends it. The roles that change a
+    # task of the drain list read the marker again at each change.
+    - name: Read the window-open marker of the patch window
+      ansible.builtin.include_role:
+        name: windows_patch
+        tasks_from: marker.yml
+      tags: [always]
+
+    - name: A patch window past its hard end fails the host
+      ansible.builtin.assert:
+        that: not (windows_patch_marker.past_end | bool)
+        fail_msg: >-
+          On {{ inventory_hostname }} the window-open marker of a patch window is past its hard end, or can not be
+          read. The drained tasks may still be disabled: run the restore mode of the patch workflow. Nothing is changed.
+        quiet: true
+      tags: [always]
+
+    - name: The play ends for a host while its patch window is open
+      ansible.builtin.meta: end_host
+      when: windows_patch_marker.present | bool
+      tags: [always]
+
     - name: Read the vEthernet (WSL) address and subnet
       ansible.windows.win_powershell:
         script: |
@@ -173,6 +200,12 @@
         wazuh_agent_name: "{{ windows_wazuh_rollout_name }}"
       when: windows_wazuh_rollout_name is defined
       tags: [wazuh-agent]
+    # The window of Windows patching (docs/operations/windows-patching.md):
+    # the executor, its config and drain list, and its SYSTEM tasks. No apply
+    # starts a window; the window task has a trigger only while a valid
+    # request that the arm of the workflow staged waits.
+    - role: windows_patch
+      tags: [patch]
     # The brake on Windows Update (docs/operations/windows-patching.md), per
     # host with windows_updates_brake: site 2 first. On each host: with the
     # switch off it removes the values of the brake. After the other roles

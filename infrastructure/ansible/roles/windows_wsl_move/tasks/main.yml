@@ -120,21 +120,50 @@
     wsl_move_as_present: "{{ ansible_user | lower == wsl_move_present_account | lower }}"
   no_log: true
 
-# The procedure runs only on the version of WSL that its rehearsal ran on
-# (section 9, step 3): at every apply, before any write.
-- name: The installed WSL is the version of the rehearsal of the move
+# The version of WSL, at every apply, before any write. Once the move is done,
+# the installed WSL is the version of the patch rule of the host or the one
+# before it (Design Doc 0008, section 4.2): the patch window installs the
+# version of the rule, and its way back is the one before, so the guard and
+# the approval can not differ. While the move is not done, the procedure runs
+# only on the version that its rehearsal ran on (section 9, step 3), and that
+# version is one of the rule too. A missing rule file stops the play.
+- name: The patch rule of the host
+  ansible.builtin.set_fact:
+    wsl_move_patch_rule: "{{ lookup('ansible.builtin.file', wsl_move_patch_rule_file) | from_yaml }}"
+
+- name: The patch rule names this host, its WSL version and the one before it
+  ansible.builtin.assert:
+    that:
+      - wsl_move_patch_rule.version == 1
+      - wsl_move_patch_rule.host_key == windows_patch_host_key
+      - wsl_move_patch_rule.wsl.version | string is match('^\d+\.\d+\.\d+$')
+      - wsl_move_patch_rule.wsl.previous | string is match('^\d+\.\d+\.\d+$')
+    fail_msg: >-
+      The patch rule {{ wsl_move_patch_rule_file | basename }} is version 1, names the key of this host
+      (windows_patch_host_key), and gives wsl.version and wsl.previous in three parts. Nothing is changed.
+    quiet: true
+
+- name: The installed WSL is a version of the patch rule of the host
   ansible.windows.win_powershell:
     parameters:
       Binary: "{{ wsl_move_service_binary }}"
-      Rehearsed: "{{ wsl_move_rehearsed_wsl_version }}"
+      Allowed: "{{ [wsl_move_patch_rule.wsl.version | string, wsl_move_patch_rule.wsl.previous | string] }}"
+      Rehearsed: "{{ '' if wsl_move_phase == 'done' else wsl_move_rehearsed_wsl_version }}"
     script: |
-      param([string]$Binary, [string]$Rehearsed)
+      param([string]$Binary, [string[]]$Allowed, [string]$Rehearsed)
       $ErrorActionPreference = 'Stop'
       $Ansible.Changed = $false
-      $installed = [Diagnostics.FileVersionInfo]::GetVersionInfo($Binary).FileVersion
-      if (-not $installed -or $installed.Trim() -ne $Rehearsed.Trim()) {
+      # BEGIN the WSL guard
+      $installed = "$([Diagnostics.FileVersionInfo]::GetVersionInfo($Binary).FileVersion)".Trim()
+      # The file version has four parts (3.0.5.0), a release three (3.0.5).
+      $release = (@($installed -split '\.') | Select-Object -First 3) -join '.'
+      if (-not $installed -or @($Allowed) -cnotcontains $release) {
+          throw 'The installed WSL is not the version of the patch rule of the host, nor the one before it. Nothing is changed.'
+      }
+      if ($Rehearsed -and $installed -ne $Rehearsed.Trim()) {
           throw 'The installed WSL is not the version of the rehearsal of the move. Nothing is changed.'
       }
+      # END the WSL guard
   check_mode: false
   no_log: true
 
@@ -293,17 +322,25 @@
       Log: "{{ wsl_move_log_file }}"
       Version: "{{ wsl_move_version_file }}"
       Binary: "{{ wsl_move_service_binary }}"
-      Rehearsed: "{{ wsl_move_rehearsed_wsl_version }}"
+      Allowed: "{{ [wsl_move_patch_rule.wsl.version | string, wsl_move_patch_rule.wsl.previous | string] }}"
+      Rehearsed: "{{ '' if wsl_move_phase == 'done' else wsl_move_rehearsed_wsl_version }}"
     script: |
       [CmdletBinding(SupportsShouldProcess)]
-      param([string]$State, [string]$Log, [string]$Version, [string]$Binary, [string]$Rehearsed)
+      param([string]$State, [string]$Log, [string]$Version, [string]$Binary, [string[]]$Allowed, [string]$Rehearsed)
       $ErrorActionPreference = 'Stop'
       $Ansible.Changed = $false
-      # The installed version first: no write on another one.
-      $installed = [Diagnostics.FileVersionInfo]::GetVersionInfo($Binary).FileVersion
-      if (-not $installed -or $installed.Trim() -ne $Rehearsed.Trim()) {
+      # The installed version first: no write on another one (the guard above).
+      # BEGIN the WSL guard
+      $installed = "$([Diagnostics.FileVersionInfo]::GetVersionInfo($Binary).FileVersion)".Trim()
+      # The file version has four parts (3.0.5.0), a release three (3.0.5).
+      $release = (@($installed -split '\.') | Select-Object -First 3) -join '.'
+      if (-not $installed -or @($Allowed) -cnotcontains $release) {
+          throw 'The installed WSL is not the version of the patch rule of the host, nor the one before it. Nothing is changed.'
+      }
+      if ($Rehearsed -and $installed -ne $Rehearsed.Trim()) {
           throw 'The installed WSL is not the version of the rehearsal of the move. Nothing is changed.'
       }
+      # END the WSL guard
       foreach ($path in @($State, $Log)) {
           if (-not (Test-Path -LiteralPath $path)) {
               $Ansible.Changed = $true

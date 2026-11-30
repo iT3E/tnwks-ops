@@ -49,6 +49,7 @@
     - name: Tasks of the new account
       tnwks_win_scheduled_task:
         name: "{{ wsl_move_prefix }}-{{ task.key }}-{{ task.step }}"
+        hold_marker: "{{ windows_patch_marker_file }}"
         xml: "{{ lookup('ansible.builtin.template', 'account-task.xml.j2') }}"
         s4u_user: "{{ wsl_move_new_account }}"
         s4u_description: "{{ wsl_move_new_description }}"
@@ -72,6 +73,7 @@
     - name: Tasks of the present account, while Ansible logs in as it
       tnwks_win_scheduled_task:
         name: "{{ wsl_move_prefix }}-{{ task.key }}-{{ task.step }}"
+        hold_marker: "{{ windows_patch_marker_file }}"
         xml: "{{ lookup('ansible.builtin.template', 'account-task.xml.j2') }}"
       loop: "{{ wsl_move_task_list | selectattr('key', 'equalto', 'present') | list }}"
       loop_control:
@@ -87,6 +89,7 @@
     - name: The window procedure and the boot task of the way back, tasks of SYSTEM
       tnwks_win_scheduled_task:
         name: "{{ wsl_move_window_task if item == 'window' else wsl_move_boot_task }}"
+        hold_marker: "{{ windows_patch_marker_file }}"
         xml: "{{ lookup('ansible.builtin.template', 'system-task.xml.j2') }}"
       loop: "{{ ['window'] if wsl_move_present_removed | bool else ['window', 'boot'] }}"
       when: not wsl_move_window_started | bool

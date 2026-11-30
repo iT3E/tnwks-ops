@@ -1,0 +1,97 @@
+---
+# windows_patch: the window of Windows patching on a host
+# (docs/operations/windows-patching.md). The role copies the executor
+# (files/Invoke-TnwksPatchWindow.ps1), checks its SHA-256 on the host, writes
+# its config and the drain list, and registers its tasks as SYSTEM:
+#
+#   tnwks-patch-window   disabled and with no trigger until a valid request
+#                        is staged; then one start at not_before_local
+#   tnwks-patch-resume   at each boot; acts only while a window is open
+#   tnwks-patch-plan     no trigger; the plan job of the workflow starts it
+#   tnwks-patch-status   each day and at boot: the count of installs with no
+#                        approval, an expired request, the textfile
+#   tnwks-patch-restore  no trigger; the restore mode of the workflow
+#
+# No apply starts a window: only the arm of the workflow stages a request
+# (state\request.json), with the owner's approval of its exact list. With no
+# request, the tasks do nothing. While the window-open marker exists
+# (windows_patch_marker_file, group_vars/windows_hosts.yml), the role changes
+# nothing.
+
+windows_patch_dir: 'C:\ProgramData\tnwks-patch'
+windows_patch_state_dir: '{{ windows_patch_dir }}\state'
+windows_patch_script: Invoke-TnwksPatchWindow.ps1
+windows_patch_config_file: '{{ windows_patch_dir }}\config.json'
+windows_patch_drain_file: '{{ windows_patch_dir }}\drain.json'
+windows_patch_request_file: '{{ windows_patch_state_dir }}\request.json'
+windows_patch_lock_file: '{{ windows_patch_state_dir }}\window.lock'
+windows_patch_offered_file: '{{ windows_patch_state_dir }}\offered.json'
+windows_patch_baseline_file: '{{ windows_patch_state_dir }}\baseline.json'
+windows_patch_windows_dir: '{{ windows_patch_state_dir }}\windows'
+# The textfile collector of windows_exporter (role windows_monitoring).
+windows_patch_textfile_dir: 'C:\Program Files\windows_exporter\textfile_inputs'
+windows_patch_textfile_name: tnwks_windows_patch.prom
+
+windows_patch_tasks:
+  window: tnwks-patch-window
+  resume: tnwks-patch-resume
+  plan: tnwks-patch-plan
+  status: tnwks-patch-status
+  restore: tnwks-patch-restore
+
+# The neutral key of the host, site1 or site2: windows_patch_host_key, in the
+# group vars of its site (group_vars/site_wsl.yml, group_vars/site_wsl02.yml),
+# the key of its rule file and of the workflow. The request of a window names
+# it, and the executor refuses a request for another host. With no key, the
+# role stops before any change.
+windows_patch_host_key: ""
+
+# Site 1: the window stops at its precheck while a user session is on the
+# host, unless the request says `end` (the arm input of the workflow).
+windows_patch_session_check: "{{ wsl_move_session_check | default(false) | bool }}"
+
+# The least memory of the host after the last boot of a window, in bytes.
+# Below it, the window restarts once more (once). 0: no check.
+windows_patch_memory_min_bytes: 0
+
+# Limits of a request (Appendix C of the Design Doc): at most 10 updates and
+# 5 boots in one window.
+windows_patch_max_updates: 10
+windows_patch_max_boots: 5
+# The installs of how many days the daily count reads.
+windows_patch_history_days: 35
+# How long the resume waits for Windows to end its update work after a boot,
+# and how long the restore waits for WSL to run again.
+windows_patch_update_work_wait_seconds: 2700
+windows_patch_restore_wait_seconds: 600
+# A dry run keeps the window-open marker at least this long, so the textfile
+# shows the open window to more than two scrapes of windows_exporter.
+windows_patch_dry_run_hold_seconds: 180
+# How long the plan task and the restore task may take, for the plays that
+# start them and wait.
+windows_patch_plan_wait_seconds: 1800
+# The WSL MSI comes only from the release page of WSL, with the SHA-256 of
+# the request.
+windows_patch_wsl_url_prefix: 'https://github.com/microsoft/WSL/releases/download/'
+windows_patch_wsl_binary: 'C:\Program Files\WSL\wslservice.exe'
+# The services that the check after the last boot reads, and starts when they
+# are stopped.
+windows_patch_services: [sshd, windows_exporter]
+# The local time of the daily status run. It is no window time.
+windows_patch_status_start: '2026-12-01T07:15:00'
+
+# The drain list (Appendix D of the Design Doc): the WSL service task first,
+# so it does not start the keepalive, then the start tasks of the account that
+# owns the distro (wsl_move_new_start_tasks, group_vars/windows_hosts.yml).
+# The executor reads it from the drain file, so a new start task needs no
+# change of the executor.
+windows_patch_drain_tasks: "{{ ['tnwks-wsl-service'] + wsl_move_new_start_tasks }}"
+# The long-running tasks that the restore starts: the keepalive (it starts WSL
+# with no elevation) and the UDP relays, which start at boot and logon only.
+windows_patch_keepalive_task: 'tnwks-wsl-keepalive{{ wsl_move_task_suffix }}'
+windows_patch_start_after: >-
+  {{ [windows_patch_keepalive_task]
+     + (udp_relays | default([]) | map(attribute='task') | map('regex_replace', '$', wsl_move_task_suffix) | list) }}
+# The stop task of the account that owns the distro: wsl --shutdown and
+# nothing else (role windows_wsl_maintenance).
+windows_patch_stop_task: 'tnwks-wsl-stop{{ wsl_move_task_suffix }}'

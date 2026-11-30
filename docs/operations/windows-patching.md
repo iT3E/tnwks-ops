@@ -1,10 +1,12 @@
 # Windows patching (wsl-01, wsl-02)
 
 **Status: being built.** [The brakes](#the-brakes) and the restart alert
-are built on both hosts (site 2 first). [The arm](#the-arm) (the rule files,
-the plan, the patch workflow and its environments, the patch alerts) is
-slice 2 of effort 0008 of the CoE, whose Design Doc replaces the earlier
-design from [Approval](#approval) on. The rest depends on the second WSL
+are built on both hosts (site 2 first). Slice 2 of effort 0008 of the CoE,
+whose Design Doc replaces the earlier design from [Approval](#approval) on,
+builds [the arm](#the-arm) (the rule files, the plan, the patch workflow and
+its environments, the patch alerts) and [the window on the
+host](#the-window-on-the-host) (the executor and its SYSTEM tasks). A host
+has no request until an arm stages one. The rest depends on the second WSL
 cluster (`homelab-wsl-02` on `WSL-02`) and the multi-site design in
 [multi-site.md](../wsl/multi-site.md): Cluster Mesh, the routed network and
 `task failover`. See [Dependencies](#dependencies) and
@@ -212,6 +214,58 @@ time of the run it would show the start time (R1). The encrypted log has
 it. The run summary never holds a time, a host
 name, a title or a blocked update; the full output is an artifact encrypted
 to the owner's age key.
+
+## The window on the host
+
+**Built, with no request staged.** Role `windows_patch` (tag `patch`, both
+hosts) copies the executor `Invoke-TnwksPatchWindow.ps1` to
+`C:\ProgramData\tnwks-patch` (SYSTEM and the Administrators only), checks its
+SHA-256 on the host, writes its `config.json` and its drain list
+`drain.json`, and registers five SYSTEM tasks:
+
+| Task | Trigger | What |
+| --- | --- | --- |
+| `tnwks-patch-window` | none, and disabled, until a valid request is staged; then one start at its `not_before_local`, until its `start_deadline_local` | the precheck, the download, the install, the drain, the WSL MSI, the first restart |
+| `tnwks-patch-resume` | each boot | only while the window-open marker exists: waits for the update work, restarts while Windows needs it (at most `max_boots`), the check, the restore |
+| `tnwks-patch-plan` | none | the search of the offered updates into `state\offered.json`; it installs nothing |
+| `tnwks-patch-status` | each day and at boot | the count of installs in no approved list (the Defender client apart), a request that expired with no start, the textfile |
+| `tnwks-patch-restore` | none | the restore mode: enables the drained tasks and starts the keepalive task |
+
+The request is `state\request.json`, staged only by the arm of the workflow
+with the owner's approval. Its local times carry the UTC offset of the host,
+and its digest is the digest of the plan script (the lines of the list, in
+its order). The executor refuses, with no change, a request
+for another host, with a window id that a window used, past its start
+deadline, or whose list does not match its digest. It installs only the
+updates of the request, by update ID and revision through the Windows Update
+Agent, and the WSL MSI only with the SHA-256 of the request. A dry run stops
+after the download, and keeps the marker at least 3 minutes, so the textfile
+shows the open window to more than one scrape. After the hard end of the
+marker, the executor starts no install, no drain and no restart: it restores
+and ends the window failed. A window that ends writes `state\last-result.json`; one
+that ends done also writes `state\last-done.json`, the installed list that
+the soak of the other host reads.
+
+The window-open marker (`state\window.open`) exists from the precheck to the
+end of the restore. While it is there, `windows-host.yml` ends for that host
+before any role, and `wsl-distro.yml` for the distro of that host. Both fail
+it after the hard end of the marker. Each
+role that changes a task of the drain list holds that change too (option
+`hold_marker` of `tnwks_win_scheduled_task`, and the handlers of the LAN
+bridge and the UDP relays), so no apply enables a drained task while a window
+is open. WSL stops through the stop task of the account that owns the distro
+and starts again through the keepalive task: nothing starts it from the
+elevated session. Each apply of `windows_wsl_move` stops before any write
+unless the installed WSL is `wsl.version` or `wsl.previous` of the rule file
+of the host. The series of the textfile `tnwks_windows_patch.prom` are
+in Appendix E of the Design Doc; it holds counts and states only.
+
+The workflow calls the role through `tasks_from`: `plan.yml` (the offered
+list), `status.yml` (read only, the check mode), `cancel.yml` (removes a
+request whose window did not start) and `restore.yml` (starts the restore
+task). The restore mode refuses while a window holds its lock or its task
+runs, and between the boots of a window: from the restart to 10 minutes after
+the next boot.
 
 ## Approval
 

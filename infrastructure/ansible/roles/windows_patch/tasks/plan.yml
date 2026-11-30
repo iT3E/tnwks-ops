@@ -1,0 +1,51 @@
+---
+# The plan job of the workflow (Design Doc 0008, section 4.1.4, step 1): one
+# start of the plan task, which searches the offered updates as SYSTEM (the
+# update API refuses part of its calls in the SSH session) and writes the
+# offered list. It installs and downloads nothing. The fact
+# windows_patch_offered holds the list (contract: docs/operations/windows-patching.md).
+# The list is an open weakness while the updates wait: no_log, and the play
+# that calls this prints only KB numbers and counts.
+
+- name: The window-open marker
+  ansible.builtin.include_tasks: marker.yml
+
+- name: No window is open, and this is no check run
+  ansible.builtin.assert:
+    that:
+      - not windows_patch_marker.present
+      - not ansible_check_mode
+    fail_msg: A patch window is open, or this is a check run. Nothing is searched.
+    quiet: true
+
+- name: Start the plan task and read the offered list
+  ansible.windows.win_powershell:
+    parameters:
+      Task: "{{ windows_patch_tasks.plan }}"
+      Offered: "{{ windows_patch_offered_file }}"
+      WaitSeconds: "{{ windows_patch_plan_wait_seconds | int }}"
+    script: |
+      param([string]$Task, [string]$Offered, [int]$WaitSeconds)
+      $ErrorActionPreference = 'Stop'
+      $Ansible.Changed = $false
+      $before = (Get-ScheduledTaskInfo -TaskName $Task).LastRunTime
+      Start-ScheduledTask -TaskName $Task
+      $deadline = (Get-Date).AddSeconds($WaitSeconds)
+      do {
+          Start-Sleep -Seconds 5
+          $task = Get-ScheduledTask -TaskName $Task
+          $info = Get-ScheduledTaskInfo -TaskName $Task
+      } while (("$($task.State)" -eq 'Running' -or $info.LastRunTime -eq $before) -and (Get-Date) -lt $deadline)
+      if ("$($task.State)" -eq 'Running') { throw "$Task still runs after $WaitSeconds seconds" }
+      if ($info.LastTaskResult -ne 0) { throw "$Task ended with $($info.LastTaskResult)" }
+      Get-Content -LiteralPath $Offered -Raw -Encoding UTF8 | ConvertFrom-Json
+  # A search: it changes no setting of the host.
+  changed_when: false
+  timeout: "{{ windows_patch_plan_wait_seconds | int + 120 }}"
+  register: windows_patch_plan_read
+  no_log: true
+
+- name: The offered list
+  ansible.builtin.set_fact:
+    windows_patch_offered: "{{ windows_patch_plan_read.output | last }}"
+  no_log: true

@@ -48,6 +48,12 @@ $spec = @{
         # tasks of the move window, Design Doc 0004, section 9). Off: the
         # template's state counts, as before.
         keep_task_enabled_state = @{ type = 'bool'; default = $false }
+        # The window-open marker of a patch window (role windows_patch,
+        # Design Doc 0008, Appendix D). While the file exists, the module
+        # changes nothing: no registration, no removal, no start. A task of
+        # the drain list stays as the window set it, and a play that started
+        # before the marker does not enable it again.
+        hold_marker = @{ type = 'str' }
     }
     required_if = @(, @('state', 'present', @(, 'xml')))
     required_by = @{ s4u_user = @(, 's4u_description') }
@@ -60,6 +66,16 @@ $path = $module.Params.path
 if (-not $path.StartsWith('\')) { $path = '\' + $path }
 if (-not $path.EndsWith('\')) { $path = $path + '\' }
 $check = $module.CheckMode
+
+# A patch window holds each task that names its marker: the read comes first,
+# before any read or change of the task.
+function Test-TnwksHeld([string]$Marker) { [bool]$Marker -and (Test-Path -LiteralPath $Marker) }
+if (Test-TnwksHeld $module.Params.hold_marker) {
+    $module.Result.changed = $false
+    $module.Result.held = $true
+    $module.Warn("a patch window is open: $path$name is left as the window set it")
+    $module.ExitJson()
+}
 
 function ConvertTo-Sid([string]$account) {
     if ([string]::IsNullOrWhiteSpace($account) -or $account -match '^S-1-') { return $account }

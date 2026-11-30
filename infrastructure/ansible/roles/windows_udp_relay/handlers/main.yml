@@ -7,9 +7,13 @@
       # While the move of the distro runs, the window disables the relays of
       # one account: the handler restarts the ones that are enabled.
       SkipDisabled: "{{ wsl_move_phase == 'move' }}"
+      # While a patch window is open (its marker exists), no task of the
+      # drain list starts (role windows_patch, Design Doc 0008, Appendix D).
+      Marker: "{{ windows_patch_marker_file }}"
     script: |
       [CmdletBinding(SupportsShouldProcess)]
-      param([string[]]$Tasks, [bool]$SkipDisabled)
+      param([string[]]$Tasks, [bool]$SkipDisabled, [string]$Marker)
+      if ($Marker -and (Test-Path -LiteralPath $Marker)) { $Ansible.Changed = $false; return }
       foreach ($t in $Tasks) {
           $task = Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue
           if (-not $task) { continue }

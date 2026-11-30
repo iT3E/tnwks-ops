@@ -87,6 +87,11 @@ power_no_sleep: true
 # The brake on Windows Update (role windows_updates): this site first, then
 # site 1.
 windows_updates_brake: true
+# The patch window (role windows_patch): the check after the last boot of a
+# window reads the memory of the host: below 48 GiB, the window restarts
+# once more. The neutral key of the host is windows_patch_host_key, in the
+# group vars of its site.
+windows_patch_memory_min_bytes: 51539607552
 # The distro's disk, for the on-demand compaction task and the host check:
 # the moved file in the folder of the move from the done switch, and before
 # it the file where `wsl --install` put it, on C: in the folder of the

@@ -1,0 +1,51 @@
+---
+# The restore mode of the workflow (Appendix F of the Design Doc 0008), after
+# the owner's approval: one start of the restore task, which refuses while
+# the executor holds the window lock or the window or resume task runs. It
+# enables the drained tasks, starts the keepalive task (it starts WSL with no
+# elevation), and removes the marker. Nothing in this session starts WSL.
+
+- name: The restore is no check run
+  ansible.builtin.assert:
+    that: not ansible_check_mode
+    fail_msg: The restore starts a task; a check run starts none.
+    quiet: true
+
+- name: Start the restore task and wait for its end
+  ansible.windows.win_powershell:
+    parameters:
+      Task: "{{ windows_patch_tasks.restore }}"
+      WaitSeconds: "{{ windows_patch_restore_wait_seconds | int + 300 }}"
+      Log: '{{ windows_patch_state_dir }}\executor.log'
+    script: |
+      param([string]$Task, [int]$WaitSeconds, [string]$Log)
+      $ErrorActionPreference = 'Stop'
+      $before = (Get-ScheduledTaskInfo -TaskName $Task).LastRunTime
+      Start-ScheduledTask -TaskName $Task
+      $deadline = (Get-Date).AddSeconds($WaitSeconds)
+      do {
+          Start-Sleep -Seconds 5
+          $task = Get-ScheduledTask -TaskName $Task
+          $info = Get-ScheduledTaskInfo -TaskName $Task
+      } while (("$($task.State)" -eq 'Running' -or $info.LastRunTime -eq $before) -and (Get-Date) -lt $deadline)
+      if ("$($task.State)" -eq 'Running') { throw "$Task still runs after $WaitSeconds seconds" }
+      # 0 restored or nothing to restore, 3 refused, 1 failed (the executor).
+      # The reason: the last line of the restore in the log of the executor
+      # (task names and states only).
+      $reason = ''
+      if (Test-Path -LiteralPath $Log) {
+          $lines = @(Get-Content -LiteralPath $Log -Tail 40 -Encoding UTF8 | Where-Object { $_ -match '^\S+ restore ' -and $_ -notmatch ' result: ' })
+          if ($lines.Count) { $reason = ($lines[-1] -split ' ', 3)[2] }
+      }
+      @{ result = [int]$info.LastTaskResult; reason = $reason }
+  timeout: "{{ windows_patch_restore_wait_seconds | int + 420 }}"
+  register: windows_patch_restore_run
+
+- name: The restore ended
+  ansible.builtin.assert:
+    that: (windows_patch_restore_run.output | last).result == 0
+    fail_msg: >-
+      The restore task ended with {{ (windows_patch_restore_run.output | last).result }}: 3 refused (a window holds the
+      lock, or its task runs), 1 failed. {{ (windows_patch_restore_run.output | last).reason }}. Read the state with the
+      check mode.
+    quiet: true

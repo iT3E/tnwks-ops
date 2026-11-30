@@ -24,6 +24,7 @@ run that shows drift.
 | `windows_wsl_move` (`wsl-move`) | hosts with `wsl_move` (none until the owner approves it for a host): step 3 of the account change, the account that owns the distro, its folder, and the tasks of the move window ([below](#the-move-of-the-distro)) |
 | `windows_power` (`power`)                   | hosts with `power_no_sleep` (WSL-02): standby (S1-S3) not allowed on the active scheme, plugged in or on battery, and hibernation off, so neither a program nor the Start menu can sleep the host. Skipped elsewhere; how to undo it is in the role's defaults |
 | `windows_updates` (`updates`)               | hosts with `windows_updates_brake` (both hosts): the brake on Windows Update, no automatic install or restart, no drivers, the feature release pinned, no Store app updates, an explicit Defender definition interval, and no deadline or maintenance window value. Its check reads the setting the update agent uses and fails the host when the brake does not hold. With the switch off (the default), it removes those values by name, the way back ([windows-patching.md](../operations/windows-patching.md#the-brakes)) |
+| `windows_patch` (`patch`)                   | the window of Windows patching: the executor `Invoke-TnwksPatchWindow.ps1`, its config and drain list, and the SYSTEM tasks `tnwks-patch-window` (disabled, no trigger until a request is staged), `-resume`, `-plan`, `-status` and `-restore`. While the window-open marker exists, the role and the play change nothing ([windows-patching.md](../operations/windows-patching.md#the-window-on-the-host)) |
 | `windows_host_mcp_user` (`host-mcp`)       | sites with `host_mcp_agent_enabled` (site 1, `group_vars/site_wsl.yml`): the local user of the host server of the main agent, its rights, the startup folders of its profile and its key file ([host-mcp-user.md](host-mcp-user.md)). Check only, as `windows_sshd`: it changes the host only with `-e host_mcp_agent_apply=true`, and a difference fails the run |
 | `windows_sshd` (`sshd`)                     | check only by default: the OpenSSH server as `Install-TnwksWindowsSshd.ps1` sets it up, with the `Match` block of the user of the host server where the site turns it on ([below](#sshd-bootstrap-once-and-after-a-wsl-subnet-change)) |
 | `windows_host_settings` (`host-settings`)   | check only: `.wslconfig`, Ethernet power settings, Wi-Fi off, power plan ([below](#check-only-settings)) |
@@ -1227,10 +1228,15 @@ it off.
   with no restart starts only `wsl_move_present_start_tasks`: the
   long-running tasks, with no time limit. The compaction and each periodic
   task wait for their own triggers.
-- **The version of WSL.** `wsl_move_rehearsed_wsl_version`, in the
-  encrypted variables of the host, is the version of WSL that the rehearsal
-  of the move ran on. At each apply, before any write, the play reads the
-  installed version and stops on another one.
+- **The version of WSL.** At each apply, before any write, the play reads
+  the installed version and stops unless it is the WSL version of the patch
+  rule of the host (`inventory/patch-rules/<windows_patch_host_key>.yml`,
+  `wsl.version`) or the one before it (`wsl.previous`), compared in three
+  parts. The patch window installs the version of the rule, so the guard and
+  the approval can not differ. While the move is not done, the installed
+  version must also be `wsl_move_rehearsed_wsl_version`, in the encrypted
+  variables of the host: the version of WSL that the rehearsal of the move
+  ran on. A missing rule file stops the play.
 - **Paths.** The role folder is `C:\ProgramData\tnwks-wsl-move`, with
   `disk`, `state` and `log` under it. On site 1 the disk file is on `E:`, so
   its host variables put the role folder at `E:\tnwks-wsl-move`. Each path is in the long, normalized

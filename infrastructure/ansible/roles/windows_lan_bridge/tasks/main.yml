@@ -80,6 +80,7 @@
 - name: Address task (desktop user, no elevation)
   tnwks_win_scheduled_task:
     name: "{{ lan_bridge_ip_task }}"
+    hold_marker: "{{ windows_patch_marker_file }}"
     xml: "{{ lookup('ansible.builtin.template', 'lan-bridge-ip.xml.j2') }}"
     keep_task_enabled_state: "{{ wsl_move_phase == 'move' }}"
   when: wsl_start_unelevated | bool and wsl_move_phase != 'done'
@@ -92,6 +93,7 @@
 - name: Address task of the account that owns the distro
   tnwks_win_scheduled_task:
     name: "{{ lan_bridge_ip_task_account }}"
+    hold_marker: "{{ windows_patch_marker_file }}"
     xml: >-
       {{ lookup('ansible.builtin.template', 'lan-bridge-ip.xml.j2')
          | regex_replace('<Settings>', '<Settings><Enabled>false</Enabled>' if wsl_move_phase == 'move' else '<Settings>', count=1) }}
@@ -110,11 +112,13 @@
 - name: No address task while the sync task is elevated
   tnwks_win_scheduled_task:
     name: "{{ lan_bridge_ip_task }}"
+    hold_marker: "{{ windows_patch_marker_file }}"
     state: absent
   when: not (wsl_start_unelevated | bool)
 
 - name: Sync task (desktop user elevated, or SYSTEM with no wsl.exe)
   tnwks_win_scheduled_task:
     name: "{{ lan_bridge_task }}"
+    hold_marker: "{{ windows_patch_marker_file }}"
     xml: "{{ lookup('ansible.builtin.template', 'lan-bridge-sync.xml.j2') }}"
   notify: Run the LAN bridge sync
