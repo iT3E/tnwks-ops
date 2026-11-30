@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.439.0 - 2026-11-30
+
+### Added
+
+* agents: the platform Vector counts the error lines of the chat channel and the refuse line of the approval plugin of the infra agent, as it does for main
+
 ## v2.438.1 - 2026-11-30
 
 ### Fixed
