@@ -660,3 +660,53 @@ def test_a_failed_pass_comes_again_after_retry_then_twice_as_long():
     # RETRY (1 s), then 2 s, then 4 s, each plus the time of a pass.
     for gap, pause in zip(gaps, (1, 2, 4)):
         assert pause <= gap < pause + 5, gaps
+
+
+# The retry of an add (add_job in the script), on a stand-in for the CLI: no
+# Docker. The stand-in fails with the given errors, one per try, then prints
+# the JSON of a job; sleep only counts its pauses.
+SUPERSEDED = ("invalid cron.add params: prepared model runtime publication was superseded"
+              " for /home/node/.openclaw/agents/finance/agent")
+
+
+def add_with(tmp_path, errors):
+    (function,) = re.findall(r"(?ms)^SUPERSEDED=.*?^add_job\(\) \{.*?^\}$", SCRIPT.read_text())
+    function = function.replace("/tmp/automations-add.err", str(tmp_path / "add.err"))
+    calls, pauses = tmp_path / "calls", tmp_path / "pauses"
+    program = "\n".join([
+        f"errors='{chr(10).join(errors)}'",
+        "oc() {",
+        f'  echo "$*" >> {calls}',
+        f'  n=$(wc -l < {calls})',
+        '  e=$(printf "%s\\n" "$errors" | sed -n "${n}p")',
+        '  if [ -n "$e" ]; then echo "$e" >&2; return 1; fi',
+        "  echo '{\"job\": {\"id\": \"j1\", \"enabled\": true}}'",
+        "}",
+        f'sleep() {{ echo "$1" >> {pauses}; }}',
+        function,
+        'if add_job --agent finance --json; then echo "ok $made"; else echo failed; fi',
+    ])
+    out = subprocess.run(["sh", "-c", program], capture_output=True, text=True, timeout=30, check=True).stdout
+    count = len(calls.read_text().splitlines())
+    waits = pauses.read_text().split() if pauses.exists() else []
+    return out.strip(), count, waits
+
+
+def test_an_add_tries_again_while_the_publication_is_superseded(tmp_path):
+    out, count, waits = add_with(tmp_path, [SUPERSEDED, SUPERSEDED])
+    assert out == 'ok {"job": {"id": "j1", "enabled": true}}'
+    assert (count, waits) == (3, ["2", "4"])
+
+
+def test_an_add_stops_after_five_tries(tmp_path):
+    out, count, waits = add_with(tmp_path, [SUPERSEDED] * 6)
+    assert (out, count, waits) == ("failed", 5, ["2", "4", "8", "16"])
+
+
+@pytest.mark.parametrize("error", [
+    "invalid cron.add params: job agentId outside caller scope",
+    "gateway closed (1006): no close reason",
+])
+def test_any_other_error_of_an_add_fails_at_once(tmp_path, error):
+    out, count, waits = add_with(tmp_path, [error])
+    assert (out, count, waits) == ("failed", 1, [])

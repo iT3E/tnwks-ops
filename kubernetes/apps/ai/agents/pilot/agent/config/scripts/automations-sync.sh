@@ -170,6 +170,28 @@ existing() {
 
 dec() { printf %s "$1" | base64 -d; }
 
+# The add of one job, with the arguments of automations add; the output goes
+# to $made. The gateway publishes the model runtime of its agents after it
+# is ready (the post-ready sidecars of OpenClaw 2026.11.12). An add in that
+# window fails before it stores anything, with "invalid cron.add params:
+# prepared model runtime publication was superseded". That error alone is
+# tried again, up to five tries in all, after 2, 4, 8 and 16 seconds. Any
+# other error fails the add at once.
+SUPERSEDED="prepared model runtime publication was superseded"
+add_job() {
+  tries=1
+  while true; do
+    if made=$(oc automations add "$@" 2> /tmp/automations-add.err); then
+      return 0
+    fi
+    if [ "$tries" -ge 5 ] || ! grep -q "$SUPERSEDED" /tmp/automations-add.err; then
+      return 1
+    fi
+    sleep $((1 << tries))
+    tries=$((tries + 1))
+  done
+}
+
 sync() {
   if ! list=$(declared); then
     echo "automations-sync result=failed reason=bad-list"
@@ -203,7 +225,7 @@ sync() {
       --description "git enabled=$enabled" --cron "$cron" --tz "$TZ" --session isolated \
       --message "$message" --announce --channel telegram --to "$TELEGRAM_ALLOW_FROM" --json
     if [ -z "$old" ] && [ "$enabled" = false ]; then set -- "$@" --disabled; fi
-    if ! made=$(oc automations add "$@" 2>/dev/null) \
+    if ! add_job "$@" \
       || ! now=$(printf '%s\n' "$made" | node -e '
           const j = JSON.parse(require("fs").readFileSync(0, "utf8")).job;
           console.log(j.id + " " + (j.enabled === true));' 2>/dev/null); then

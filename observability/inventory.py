@@ -76,10 +76,14 @@ AI_PARTS = [
     *[{"trust_domain": domain, "part": "Agent pod", "namespace": f"agents-{domain}", "kind": "deployment",
        "workload": "agent"} for domain in ("pilot", "main", "finance", "household", "infra")],
     *[{"trust_domain": domain, "part": "Sandbox gateway", "namespace": f"agents-{domain}", "kind": "statefulset",
-       "workload": "openshell"} for domain in ("pilot", "main", "finance", "workflows", "infra")],
+       "workload": "openshell"} for domain in ("pilot", "main", "finance", "workflows", "infra", "household")],
     *[{"trust_domain": domain, "part": "Vault server", "namespace": f"agents-{domain}", "kind": "deployment",
        "workload": "vault-server"} for domain in ("main", "finance")],
     {"trust_domain": "main", "part": "Fetch proxy", "namespace": "agents-main", "kind": "deployment",
+     "workload": "fetch-proxy"},
+    # The fetch proxy of the household trust domain (effort 0007), a copy of
+    # the proxy of main.
+    {"trust_domain": "household", "part": "Fetch proxy", "namespace": "agents-household", "kind": "deployment",
      "workload": "fetch-proxy"},
     # The stub finance server of the household test entry (effort 0007,
     # until the move of finance).

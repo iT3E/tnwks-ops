@@ -19,3 +19,9 @@ resources:
   # The stub finance server of the test entry finance (finance-stub/ks.yaml),
   # behind the route household-finance-stub: until the move of finance.
   - ./finance-stub/ks.yaml
+  # The sandbox gateway (OpenShell) of the three household agents, with the
+  # one sandbox policy of agent/config.
+  - ./sandbox-gateway/ks.yaml
+  # The fetch proxy of the household agents: the one way to a web site
+  # (control 10). The browser server goes through it from the cutover.
+  - ./fetch-proxy/ks.yaml
