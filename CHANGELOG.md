@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.401.0 - 2026-11-30
+
+### Added
+
+* flux: error alerts on site 2.
+
 ## v2.400.0 - 2026-11-30
 
 ### Added
