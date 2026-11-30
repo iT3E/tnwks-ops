@@ -1,3 +1,0 @@
-kind: Changed
-body: 'agents: a failed add of automations-sync names a code of a fixed set (add-superseded, add-invalid, add-timeout, add-gateway, add-output, add-other) on the line of its job'
-time: 2026-11-30T04:50:00.000000000-08:00
