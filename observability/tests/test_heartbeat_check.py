@@ -104,4 +104,5 @@ def test_services_are_the_running_agents_with_a_heartbeat():
     (job,) = cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"]
     services = {e["name"]: e["value"] for e in job["env"]}["SERVICES"].split(",")
     assert len(services) == len(set(services))
-    assert set(services) == running == {"openclaw-agents-pilot", "openclaw-agents-finance", "openclaw-agents-main"}
+    # The pilot agent is stopped (replicas 0).
+    assert set(services) == running == {"openclaw-agents-finance", "openclaw-agents-main"}

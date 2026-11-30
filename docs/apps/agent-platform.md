@@ -661,6 +661,16 @@ OpenClaw, in the agent image
 ([iT3E/tnwks-agent-image](https://github.com/iT3E/tnwks-agent-image)), whose
 README has the contract of the pod.
 
+**Stopped since 2026-11-30.** The agent Deployment is at `replicas: 0`, to
+free the memory of the second worker for the household and infra agent
+domains (effort 0007). The state volume `agent-state`, its daily snapshots
+(the mover copies the volume with no pod), the Secrets, the sandbox gateway
+and its checks stay. The heartbeat check leaves `openclaw-agents-pilot` out
+of `SERVICES`. The rows of the pilot agent on the AI board (its pod and its
+result lines) read as stopped or unknown, and no alert reads them. To start
+it again, set `replicas: 1`, and put the service back in `SERVICES` after
+its first heartbeat.
+
 **Telegram is off since 2026-11-19.** The owner moved the test bot of the
 pilot to the main agent, for the test run of main beside the host
 ([the runbook](agent-platform-runbook.md#the-test-run-beside-the-host)).
@@ -2271,7 +2281,8 @@ policy that `observability/inventory.py` declares
   run has `trigger=cron`, as each automation run has, so the `openclaw.exec`
   tells it from the others. The check runs for each service in its env `SERVICES`
   (comma separated:
-  `openclaw-agents-pilot,openclaw-agents-finance,openclaw-agents-main` now).
+  `openclaw-agents-finance,openclaw-agents-main` now; the pilot agent is
+  stopped).
   Add a service after the first heartbeat of a new agent is in Tempo; a
   domain with no agent is not in the list, so it never alerts. Each service
   gets its own tries and its own log line, and one missing service fails
