@@ -387,6 +387,9 @@ def test_the_sync_makes_each_job_of_the_list(lab):
     assert "automations-sync key=weekday-check result=ok state=on" in lab.first
     assert "automations-sync key=weekly-review result=ok state=off" in lab.first
     assert "automations-sync result=ok jobs=2" in lab.first
+    # No homes.json in the config of finance: no session check
+    # (test_session_check.py has the household).
+    assert not [line for line in lab.first if line.startswith("session-check")]
 
 
 def test_the_time_of_a_job_is_in_its_zone_not_in_the_zone_of_the_gateway(lab):
