@@ -3,12 +3,11 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: photo-archive
 resources:
-  # The three certificates for IAM Roles Anywhere, made by the owner
-  # (../../README.md, "Before the merge that lists it"). Each line goes in
-  # with its file:
-  # - ./secret-certificate-upload.sops.yaml
-  # - ./secret-certificate-extend.sops.yaml
-  # - ./secret-certificate-audit.sops.yaml
+  # The three certificates for IAM Roles Anywhere
+  # (../../README.md, "Before the merge that lists it").
+  - ./secret-certificate-upload.sops.yaml
+  - ./secret-certificate-extend.sops.yaml
+  - ./secret-certificate-audit.sops.yaml
   - ./secret-sts.yaml
   - ./lease.yaml
   - ./rbac.yaml
