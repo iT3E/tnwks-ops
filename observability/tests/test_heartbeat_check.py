@@ -104,8 +104,9 @@ def test_services_are_the_running_agents_with_a_heartbeat():
     (job,) = cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"]
     services = {e["name"]: e["value"] for e in job["env"]}["SERVICES"].split(",")
     assert len(services) == len(set(services))
-    # The pilot agent is stopped (replicas 0). The household agent is at
-    # replicas 0 too and has sent no heartbeat yet: its service name
-    # (openclaw-agents-household) joins SERVICES at task 3.8 of the plan of
-    # effort 0007, after its first heartbeat is in Tempo.
-    assert set(services) == running == {"openclaw-agents-finance", "openclaw-agents-main"}
+    # The pilot agent is stopped (replicas 0). The household agent runs on
+    # the test bots, but its service name (openclaw-agents-household) joins
+    # SERVICES at task 3.8 of the plan of effort 0007, after its first
+    # heartbeat is in Tempo: before that, the check would fail on it.
+    assert running == {"openclaw-agents-finance", "openclaw-agents-main", "openclaw-agents-household"}
+    assert set(services) == running - {"openclaw-agents-household"}

@@ -11,7 +11,8 @@ resources:
   # The network policy of the backup movers. It selects no pod until the
   # backup policy of the agent is applied.
   - ./backup-mover.yaml
-  # The household agent, at replicas 0 (agent/app/kustomization.yaml).
+  # The household agent, at replicas 1 on the test bots
+  # (agent/app/kustomization.yaml).
   - ./agent/ks.yaml
   # The restore test of the household state (agent/restore-test/) is not
   # listed: a template, listed for one run after the first nightly snapshot
