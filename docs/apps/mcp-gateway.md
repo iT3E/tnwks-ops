@@ -90,6 +90,33 @@ the MCP server and checks the headers that arrive.
 | `/main-browser/` | `main` | the 21 kept tools of the browser | the 21 kept tools of the browser |
 | `/main-browser/` | `main-probe` | the 21 kept tools of the browser | nothing |
 | `/main-host/` | `main-host` (the host approval plugin of main) | the six read tools of the host server | the six read tools of the host server |
+| `/finance/` | `household-finance` (the finance agent of the household) | the 73 kept tools | the 73 kept tools |
+| `/finance-vault/` | `household-finance` | the nine tools of the vault | the nine tools of the vault |
+| `/coordinator-vault/` | `coordinator` | the nine tools of the vault | the nine tools of the vault |
+| `/coordinator-vault/` | `household-probe` | the nine tools of the vault | `get_file_info` only |
+| `/household-browser/` | `coordinator`, `household-finance`, `health` | the 21 kept tools of the browser | the 21 kept tools of the browser |
+| `/household-browser/` | `household-probe` | the 21 kept tools of the browser | nothing |
+| `/infra-cluster/`, `/infra-flux/`, `/infra-cluster-site2/`, `/infra-flux-site2/`, `/infra-terraform/`, `/infra-github/` | `infra` | the kept reads of the route of main of the same server | the same, the code host for the ops repository only |
+| `/infra-host/` | `infra-host` (the host approval plugin of infra) | the six read tools of the host server | the six read tools of the host server |
+
+**The household and infra trust domains** (Design Doc of effort 0007,
+section 4.1.1) have their own clients and routes. The household agent runs
+the coordinator, finance and health in one pod, and each has its own key:
+the clients `coordinator`, `household-finance` and `health`. The finance
+agent of the household has its key on the routes `finance` and
+`finance-vault` beside the old client `finance`, which stays until its pod
+is gone. The three agents share one browser route with three keys, so the
+access log names the agent of each page. The infra agent has the key of
+`infra` on each `infra-*` read route, and its host approval plugin a key of
+its own on `infra-host`. Each `infra-*` route is the route of main of the
+same server, at the server in `agents-infra`: the same tools, times and
+guardrail (a test compares them). No household key opens a route of infra,
+and no key of infra or main opens a route of the household (a test lists
+the routes of each new client, and the container test sends each new key to
+each route: 401 on each route that is not its own). The `main-*` routes and
+the client `main` stay until `agents-main` goes. The servers of the
+household and of infra come with their domains: until then a call on their
+routes gets the error of a target that does not answer.
 
 **The vault of finance** has a route of its own, `/finance-vault/`, so the
 tool names of the finance app do not change. Its target is the vault server
@@ -345,6 +372,10 @@ its place for the container tests.
 | `main` | `MCP_GATEWAY_KEY` of `agent-secret` of main (`agents/main/agent/app/secret.sops.yaml`, for the agent pod only) | `config.yaml`, each route of main: `main-vault`, `main-cluster`, `main-flux`, `main-cluster-site2`, `main-flux-site2`, `main-terraform`, `main-github` and `main-browser` (the same hash; `metadata: {client: main, route: <the route>}`) |
 | `main-probe` | `PROBE_KEY` of `agents/main/checks/app/secret-mcp-gateway-probe.sops.yaml`, made on 2026-11-20 and listed in that `kustomization.yaml` | `config.yaml`, routes `main-vault` and `main-browser` (the same hash) |
 | `main-host` | `MCP_HOST_KEY` of `agent-secret` of main, a key of its own for the host approval plugin, made by `host-mcp-store.py gateway-key` of the lead | `config.yaml`, route `main-host` (`metadata: {client: main-host, route: main-host}`) ([host-mcp.md](host-mcp.md#the-go-live)) |
+| `coordinator`, `household-finance`, `health` | `MCP_KEY_COORDINATOR`, `MCP_KEY_FINANCE` and `MCP_KEY_HEALTH` of the Secret of the household agent, for the agent pod only | `config.yaml`, each route of the client (`metadata: {client: <client>, route: <the route>}`) |
+| `household-probe` | `PROBE_KEY` of the gateway probe of the household | `config.yaml`, routes `coordinator-vault` and `household-browser` |
+| `infra` | `MCP_KEY_INFRA` of the Secret of the infra agent | `config.yaml`, each `infra-*` read route |
+| `infra-host` | `MCP_HOST_KEY` of the Secret of the infra agent, a key of its own for the host approval plugin | `config.yaml`, route `infra-host` |
 
 **The hash and the value stay in step** in two ways: the owner changes both
 in one commit (below), and a check finds a difference. The values check of
@@ -357,6 +388,13 @@ of the route `finance-vault` has a second field
 (`metadata: {client: finance, route: finance-vault}`): one hash for the
 check, and a test checks that both routes have the same one. A new value of
 the key changes the hash on both routes in the same commit.
+
+The keys of the household and infra trust domains were made with their
+hashes, before their Secrets (effort 0007, workstream 4): each value is 64
+hex characters, made in the editor step of `sops` and never shown, and
+waits in an encrypted file for the workstream that makes the Secret of its
+domain. Until that Secret is in git, no pod holds the key, and the routes
+answer 401 to each caller.
 
 The keys of main are new: the main agent had no key at the gateway before
 its vault. The lead makes each value and its hash in one commit (D121 for
@@ -382,15 +420,18 @@ config of the agent has a route with another hash than `main-vault`.
 `app/networkpolicy.yaml`:
 
 - **In:** the MCP port from the agent pod of each domain that has a client
-  (`agents-finance` and `agents-main`, `app.kubernetes.io/name: agent`) and
-  from the gateway probe of each of those domains; the metrics port from Prometheus; the readiness port
+  (`agents-finance`, `agents-main`, `agents-household` and `agents-infra`,
+  `app.kubernetes.io/name: agent`) and from the gateway probe of each domain
+  with a probe key (finance, main and the household); the metrics port from Prometheus; the readiness port
   from the host. No sandbox: neither the workload pod nor the supervisor of
   a sandbox carries the labels of a client, and the sandboxes of finance
   keep their one way to the app, the read port of the proxy.
 - **Out:** the MCP server of each route (`firefly-mcp` in `agents-finance`,
-  port 3000, and `vault-server` in `agents-finance` and in `agents-main`,
-  port 8080, and the other servers of main, with the copies at site 2 in
-  the other cluster), and DNS for those names only. The pod sets `ndots` to 1, so it
+  port 3000, and `vault-server` in `agents-finance`, `agents-main` and
+  `agents-household`, port 8080, and the other servers of main and of
+  infra, with the copies at site 2 in the other cluster), and DNS for those
+  names only. The servers of infra carry the names of the servers of main
+  (`app.kubernetes.io/name: cluster-mcp` and so on) in `agents-infra`. The pod sets `ndots` to 1, so it
   asks for the full name as it is.
 - **The MCP server of finance** takes the gateway only. The agent pod has no
   way to it any more, and the gateway probe checks that a pod that is not
