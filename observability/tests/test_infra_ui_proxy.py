@@ -1,6 +1,6 @@
 """The Control UI of the infra agent, for the owner only (effort 0007 in
 tnwks-coe, the owner's answer of 2026-11-30): the form of the Control UI of
-main (test_main_ui_proxy.py), for agents-infra.
+main, now the one of the household (test_ui_proxy.py), for agents-infra.
 
 - The Ingress lets in the group admins, as main, and sends the UI to the
   sign-in check (ui-proxy), which asks the same URL with the same group and
@@ -8,14 +8,14 @@ main (test_main_ui_proxy.py), for agents-infra.
   user, the owner's sign-in email.
 - The sign-in check sets the user header of the gateway from the answer of
   the sign-in server only, and drops each identity header of the client:
-  the same nginx template as main.
+  the same nginx template as the household.
 - The policy of the agent admits the sign-in check alone to the gateway
   port; the sign-in check lets in the internal ingress controller and
   reaches the sign-in server and that gateway only.
 - The origin of the UI in the gateway config is the host of the Ingress.
 
 The lab of the sign-in check (a fake sign-in server and gateway in Docker)
-runs on main's template in test_main_ui_proxy.py; this test holds the
+runs on the household template in test_ui_proxy.py; this test holds the
 infra template to it, line for line but for the comments.
 """
 
@@ -23,14 +23,14 @@ import json
 from pathlib import Path
 
 import yaml
-from test_main_ui_proxy import IDENTITY, docs, one
+from test_ui_proxy import IDENTITY, docs, one
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/ai/agents/infra/agent/app"
 CONFIG = ROOT / "kubernetes/apps/ai/agents/infra/agent/config/openclaw.json"
 UI = APP / "ui-proxy"
 PROXY = UI / "ui-proxy.yaml"
-MAIN_UI = ROOT / "kubernetes/apps/ai/agents/main/agent/app/ui-proxy"
+HOUSEHOLD_UI = ROOT / "kubernetes/apps/ai/agents/household/agent/app/ui-proxy"
 NAMESPACE = "agents-infra"
 LABEL = "ui-proxy"
 AUTH_URL = ("${OAUTH2_PROXY_URL:=http://oauth2-proxy.auth.svc.cluster.local:80}"
@@ -93,11 +93,13 @@ def test_the_gateway_binds_the_pod_network_behind_the_trusted_proxy():
     assert service["spec"].get("type", "ClusterIP") == "ClusterIP"
 
 
-def test_the_proxy_is_the_one_of_main_but_for_its_namespace():
-    """The template is main's, line for line; the Deployment, Service and
-    policy are main's with agents-main read as agents-infra."""
-    assert code(UI / "default.conf.template") == code(MAIN_UI / "default.conf.template")
-    assert "".join(code(PROXY)) == "".join(code(MAIN_UI / "ui-proxy.yaml")).replace("agents-main", NAMESPACE)
+def test_the_proxy_is_the_one_of_the_household_but_for_its_namespace():
+    """The template is the household's, line for line; the Deployment,
+    Service and policy are the household's with agents-household read as
+    agents-infra."""
+    assert code(UI / "default.conf.template") == code(HOUSEHOLD_UI / "default.conf.template")
+    assert "".join(code(PROXY)) == "".join(code(HOUSEHOLD_UI / "ui-proxy.yaml")).replace("agents-household",
+                                                                                         NAMESPACE)
     template = (UI / "default.conf.template").read_text()
     lines = [line.strip() for line in template.splitlines()]
     for name in IDENTITY:

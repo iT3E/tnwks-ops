@@ -58,12 +58,9 @@ resources:
   # Step 3a, replicas 1 since step 5.
   - ./networkpolicy.yaml
   - ./deployment.yaml
-  - ./service.yaml
-  - ./ingress.yaml
-  # The sign-in check in front of the Control UI (task 6.57): the only pod
-  # that reaches the gateway port. In the same apply as the Ingress that
-  # points at it, with its own ConfigMaps (./ui-proxy/kustomization.yaml).
-  - ./ui-proxy
+  # The Control UI (its Ingress, Service and sign-in check) is gone since
+  # phase 3 of effort 0007: the agent runs no pod. The network policy still
+  # admits no pod but the sign-in check, which no manifest makes now.
   # Step 4.
   - ./secret.sops.yaml
   - ./secret-search.sops.yaml
