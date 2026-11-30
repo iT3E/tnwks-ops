@@ -4,7 +4,7 @@
 # 4.1.4 and Appendix F). One host, by its neutral key:
 #
 #   ansible-playbook playbooks/windows-patch.yml --limit '<site group>:&windows_hosts' \
-#     -e windows_patch_mode=<plan|arm|cancel|restore|check> -e windows_patch_key=site2 \
+#     -e windows_patch_mode=<plan|arm|arm-check|cancel|restore|check> -e windows_patch_key=site2 \
 #     -e windows_patch_out=<a private directory on the controller> [mode vars]
 #
 #   plan     -e windows_patch_date=YYYY-MM-DD
@@ -21,6 +21,12 @@
 #            step after the request is in place fails, the cancel of the role
 #            removes the request and the trigger: a failed arm starts no
 #            window.
+#   arm-check  the arm vars, after a plan run into the same windows_patch_out
+#            (the workflow runs both in one job, the digest from the plan).
+#            Runs the read steps of the arm against the host: the inputs, the
+#            host, the other hosts, the plan and the request (written to
+#            windows_patch_out only). It ends the host before the first write
+#            to a host: it stages no request and sets no trigger.
 #   cancel   The cancel of the role windows_patch (tasks_from cancel.yml): it
 #            removes the request if its window did not start, and the trigger
 #            with it. Then reads that the trigger is gone.
@@ -68,12 +74,12 @@
     - name: One host, a known mode, and a private output directory
       ansible.builtin.assert:
         that:
-          - windows_patch_mode in ['plan', 'arm', 'cancel', 'restore', 'check']
+          - windows_patch_mode in ['plan', 'arm', 'arm-check', 'cancel', 'restore', 'check']
           - windows_patch_key is match('^site[0-9]+$')
           - ansible_play_hosts | length == 1
           - windows_patch_out is defined and windows_patch_out is match('^/')
         fail_msg: >-
-          Give windows_patch_mode (plan, arm, cancel, restore or check), the key
+          Give windows_patch_mode (plan, arm, arm-check, cancel, restore or check), the key
           windows_patch_key of exactly one host in the limit, and windows_patch_out.
         quiet: true
 
@@ -86,7 +92,7 @@
           Give windows_patch_date (YYYY-MM-DD). The host needs the encrypted host variable
           windows_patch_start_local (HH:MM, local) in its secrets.sops.yml.
         quiet: true
-      when: windows_patch_mode in ['plan', 'arm']
+      when: windows_patch_mode in ['plan', 'arm', 'arm-check']
 
     - name: The role windows_patch is on the host
       ansible.windows.win_stat:
@@ -125,7 +131,7 @@
               now_local = [DateTimeOffset]::Now.ToString("yyyy-MM-dd'T'HH:mm:sszzz", $culture)
           }
       register: windows_patch_clock
-      when: windows_patch_mode in ['plan', 'arm']
+      when: windows_patch_mode in ['plan', 'arm', 'arm-check']
 
     - name: Plan
       when: windows_patch_mode == 'plan'
@@ -230,8 +236,11 @@
             src: "{{ windows_patch_out }}/plan.json"
             dest: '{{ windows_patch_play_state }}\plan.json'
 
+    # The arm check runs this block up to the request on the controller, and
+    # ends the host before "Stage the request under a temporary name", the
+    # first task that writes to a host.
     - name: Arm
-      when: windows_patch_mode == 'arm'
+      when: windows_patch_mode in ['arm', 'arm-check']
       # Each task of the arm, the role's too, ends in 10 minutes, so a task
       # that hangs fails into the rescue inside the 30 minutes of the job.
       timeout: 600
@@ -361,6 +370,24 @@
           delegate_to: localhost
           changed_when: false
 
+        # The plan summary of this run, then the result of the arm check.
+        - name: Summary of the arm check
+          ansible.builtin.copy:
+            content: |
+              {{ lookup('ansible.builtin.file', windows_patch_out ~ '/summary.md') }}
+
+              ### Windows patch arm check: {{ windows_patch_key }}
+
+              arm check: passed, nothing staged. No request and no trigger from this run.
+            dest: "{{ windows_patch_out }}/summary.md"
+            mode: "0600"
+          delegate_to: localhost
+          when: windows_patch_mode == 'arm-check'
+
+        - name: The arm check stages nothing
+          ansible.builtin.meta: end_host
+          when: windows_patch_mode == 'arm-check'
+
         - name: Stage the request under a temporary name
           ansible.windows.win_copy:
             src: "{{ windows_patch_out }}/request.json"
@@ -416,12 +443,12 @@
           ansible.builtin.include_role:
             name: windows_patch
             tasks_from: cancel.yml
-          when: windows_patch_play_staged | default(false)
+          when: windows_patch_mode == 'arm' and windows_patch_play_staged | default(false)
 
         - name: Summary of the failed arm
           ansible.builtin.copy:
             content: |
-              ### Windows patch arm failed: {{ windows_patch_key }}
+              ### Windows patch {{ 'arm check' if windows_patch_mode == 'arm-check' else 'arm' }} failed: {{ windows_patch_key }}
 
               {{ 'The request of this arm was in place; the cancel of the role removed it and the trigger.'
                  if windows_patch_play_staged | default(false) else 'This arm staged no request.' }}

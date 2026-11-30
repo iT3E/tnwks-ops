@@ -60,7 +60,7 @@ def test_it_starts_by_hand_only():
     triggers = on(workflow())
     assert set(triggers) == {"workflow_dispatch"}
     inputs = triggers["workflow_dispatch"]["inputs"]
-    assert inputs["mode"]["options"] == ["check", "arm", "cancel", "restore"]
+    assert inputs["mode"]["options"] == ["check", "arm", "arm-check", "cancel", "restore"]
     assert inputs["mode"]["default"] == "check"
     assert set(inputs["host"]["options"]) == set(host_keys())
     assert workflow()["permissions"] == {}
@@ -73,9 +73,10 @@ def test_the_gate_is_the_environment_of_the_host_outside_the_group():
     # A hosted runner: the wait holds no runner of a site.
     assert gate["runs-on"] == "ubuntu-26.04"
     assert set(gate["permissions"]) == {"actions"}
-    # It waits for each mode that changes a host.
-    assert "inputs.mode != 'check'" in gate["if"]
-    assert "needs.plan.result == 'success'" in gate["if"]
+    # It waits for each mode that changes a host, and for no other mode.
+    assert "inputs.mode == 'cancel' || inputs.mode == 'restore'" in gate["if"]
+    assert "inputs.mode == 'arm' && needs.plan.result == 'success'" in gate["if"]
+    assert "!=" not in gate["if"] and "check" not in gate["if"]
     # The approval is the owner's, read from the run.
     run = "\n".join(step.get("run", "") for step in gate["steps"])
     assert "actions/runs/$RUN_ID/approvals" in run
@@ -147,8 +148,8 @@ def test_the_plan_and_the_check_wait_for_nobody_and_hold_no_group():
 
 
 def test_the_jobs_on_a_host_run_the_same_steps():
-    plan, apply, check = (jobs()[name]["steps"] for name in ("plan", "apply", "check"))
-    assert plan == apply == check
+    plan, apply, check, arm_check = (jobs()[name]["steps"] for name in ("plan", "apply", "check", "arm-check"))
+    assert plan == apply == check == arm_check
     (play,) = [step for step in plan if step.get("id") == "play"]
     assert "playbooks/windows-patch.yml" in play["run"]
     assert '--limit "$SITE:&windows_hosts"' in play["run"]
@@ -160,7 +161,7 @@ def test_the_jobs_on_a_host_run_the_same_steps():
 def test_the_resolve_job_checks_the_environment_before_any_gate():
     resolve = jobs()["resolve"]
     (step,) = [s for s in resolve["steps"] if s.get("name") == "The environment of the host"]
-    assert step["if"] == "inputs.mode != 'check'"
+    assert step["if"] == "inputs.mode == 'arm' || inputs.mode == 'cancel' || inputs.mode == 'restore'"
     for need in (".can_admins_bypass == false", ".deployment_branch_policy.protected_branches == true",
                  '"required_reviewers"', "[$owner]"):
         assert need in step["run"], need
@@ -188,7 +189,7 @@ def test_the_public_summary_comes_from_the_play_only():
 def test_the_playbook_names_the_modes_of_the_workflow():
     play = yaml.safe_load(PLAYBOOK.read_text())[0]
     (assertion,) = [t for t in play["tasks"] if t["name"] == "One host, a known mode, and a private output directory"]
-    assert "windows_patch_mode in ['plan', 'arm', 'cancel', 'restore', 'check']" in assertion["ansible.builtin.assert"]["that"]
+    assert "windows_patch_mode in ['plan', 'arm', 'arm-check', 'cancel', 'restore', 'check']" in assertion["ansible.builtin.assert"]["that"]
     blocks = {t["name"] for t in play["tasks"] if "block" in t}
     assert blocks == {"Plan", "Arm", "Cancel", "Restore", "Check"}
 
@@ -266,7 +267,7 @@ def test_a_failed_arm_removes_its_request():
     assert arm["block"][staged]["ansible.builtin.set_fact"] == {"windows_patch_play_staged": True}
     cancel = arm["rescue"][0]
     assert cancel["ansible.builtin.include_role"] == {"name": "windows_patch", "tasks_from": "cancel.yml"}
-    assert cancel["when"] == "windows_patch_play_staged | default(false)"
+    assert cancel["when"] == "windows_patch_mode == 'arm' and windows_patch_play_staged | default(false)"
     assert "ansible.builtin.fail" in arm["rescue"][-1]
     # The public summary says armed only after the trigger is read back.
     assert names[-2:] == ["Read the trigger back", "Summary of the arm"]
@@ -330,3 +331,163 @@ def test_a_dry_run_plan_with_an_empty_list_passes_the_gate_as_a_list_does(tmp_pa
     digest = (out / "digest").read_text().strip()
     assert output.read_text() == f"digest={digest}\n"
     assert "The run failed" not in summary.read_text()
+
+
+# --- The arm check ---------------------------------------------------------------------------
+
+# What a read step of the arm may be: a check on the controller, a read on a
+# host, or a write to the private output directory on the controller.
+READ_MODULES = {"ansible.builtin.assert", "ansible.windows.win_powershell", "ansible.builtin.fetch"}
+CONTROLLER_MODULES = {"ansible.builtin.copy", "ansible.builtin.command"}
+# Commands that change a Windows host: a file, the registry, a service or a task.
+WRITES = re.compile(r"\b(Move-Item|Remove-Item|Copy-Item|New-Item|Set-Item|Set-Content|Add-Content|Out-File|"
+                    r"Rename-Item|Set-ItemProperty|New-ItemProperty|Remove-ItemProperty|Clear-Item|"
+                    r"Register-ScheduledTask|Set-ScheduledTask|Start-ScheduledTask|Stop-ScheduledTask|"
+                    r"Enable-ScheduledTask|Disable-ScheduledTask|Unregister-ScheduledTask|Start-Process|"
+                    r"Restart-Computer|Stop-Service|Start-Service|Set-Service|WriteAllText|WriteAllBytes|"
+                    r"\.RegisterTaskDefinition|\.Delete\(|\$Ansible\.Changed\s*=\s*\$true)", re.IGNORECASE)
+
+
+def module(task):
+    (name,) = [key for key in task if "." in key and key.split(".")[0] in ("ansible", "community")]
+    return name
+
+
+def arm_block():
+    play = yaml.safe_load(PLAYBOOK.read_text())[0]
+    (arm,) = [t for t in play["tasks"] if t.get("name") == "Arm"]
+    return arm
+
+
+def test_the_arm_check_ends_before_the_first_write_to_a_host():
+    """The arm check runs the Arm block up to the request on the controller,
+    and ends the host before "Stage the request under a temporary name". Each
+    task before the stop is read-only on every host: no win_copy, no role (the
+    trigger or the cancel), no command that changes a file, the registry, a
+    service or a scheduled task."""
+    arm = arm_block()
+    assert arm["when"] == "windows_patch_mode in ['arm', 'arm-check']"
+    block = arm["block"]
+    names = [t["name"] for t in block]
+    stop = names.index("The arm check stages nothing")
+    assert block[stop] == {"name": "The arm check stages nothing", "ansible.builtin.meta": "end_host",
+                           "when": "windows_patch_mode == 'arm-check'"}
+    assert names[stop + 1] == "Stage the request under a temporary name"
+    assert module(block[stop + 1]) == "ansible.windows.win_copy"
+    for task in block[:stop]:
+        assert "block" not in task and "include" not in str(list(task)), task["name"]
+        kind = module(task)
+        if kind in CONTROLLER_MODULES:
+            assert task.get("delegate_to") == "localhost", task["name"]
+            if kind == "ansible.builtin.copy":
+                assert task["ansible.builtin.copy"]["dest"].startswith("{{ windows_patch_out }}/"), task["name"]
+            continue
+        assert kind in READ_MODULES, (task["name"], kind)
+        if kind == "ansible.windows.win_powershell":
+            script = task[kind]["script"]
+            assert "$Ansible.Changed = $false" in script, task["name"]
+            assert not WRITES.search(script), (task["name"], WRITES.search(script).group(0))
+        if kind == "ansible.builtin.fetch":
+            assert task[kind]["dest"].startswith("{{ windows_patch_out }}/"), task["name"]
+    # The tasks of the arm check itself, and only of the arm check.
+    for name in ("Summary of the arm check", "The arm check stages nothing"):
+        assert block[names.index(name)]["when"] == "windows_patch_mode == 'arm-check'"
+    # Every task from the stop on writes to a host or depends on one that
+    # did; none of them runs in an arm check, since the host has ended.
+    assert "windows_patch_play_staged" in str(block[names.index("The request of this arm is in place")])
+    # A failed arm check staged nothing: the rescue never runs the cancel of the role.
+    cancel = arm["rescue"][0]
+    assert cancel["ansible.builtin.include_role"]["tasks_from"] == "cancel.yml"
+    assert cancel["when"].startswith("windows_patch_mode == 'arm' and ")
+    assert all("include_role" not in str(list(t)) for t in arm["rescue"][1:])
+
+
+def test_the_arm_check_summary_says_nothing_was_staged():
+    names = [t["name"] for t in arm_block()["block"]]
+    summary = arm_block()["block"][names.index("Summary of the arm check")]["ansible.builtin.copy"]
+    assert "arm check: passed, nothing staged" in summary["content"]
+    assert summary["dest"] == "{{ windows_patch_out }}/summary.md"
+    failed = next(t for t in arm_block()["rescue"] if t["name"] == "Summary of the failed arm")
+    assert "'arm check' if windows_patch_mode == 'arm-check'" in failed["ansible.builtin.copy"]["content"]
+
+
+def hosts_check_group():
+    group = yaml.safe_load(HOSTS_WORKFLOW.read_text())["jobs"]["run"]["concurrency"]["group"]
+    mode = re.compile(r"\$\{\{ needs\.plan\.outputs\.mode == 'apply' && '[a-z]+' \|\| '([a-z]+)' \}\}")
+    assert mode.search(group), group
+    group = mode.sub(lambda m: m.group(1), group)
+    return group.replace("${{ matrix.site.name }}", "${{ needs.resolve.outputs.site }}")
+
+
+def test_the_arm_check_job_waits_for_nobody_in_the_check_group():
+    """No environment and no gate: the arm check stages nothing. It runs in
+    the check group of ansible-hosts.yaml, never the apply group."""
+    job = jobs()["arm-check"]
+    assert "environment" not in job
+    assert job["needs"] == "resolve"
+    assert job["if"] == "inputs.mode == 'arm-check'"
+    assert job["env"]["MODE"] == "arm-check"
+    assert job["runs-on"] == "${{ needs.resolve.outputs.runner }}"
+    assert job["concurrency"] == {"group": "ansible-hosts-check-${{ needs.resolve.outputs.site }}",
+                                  "cancel-in-progress": False}
+    assert job["concurrency"]["group"] == hosts_check_group()
+    assert "apply" not in job["concurrency"]["group"]
+    assert set(job["permissions"]) == {"contents"} and job["permissions"]["contents"] == "read"
+    for name, other in jobs().items():
+        if "arm-check" in str(other.get("if", "")):
+            assert name == "arm-check", name
+    assert "arm-check" not in jobs()["gate"]["if"] and "arm-check" not in jobs()["apply"]["if"]
+    assert "arm-check" not in jobs()["plan"]["if"]
+
+
+def play_step():
+    (step,) = [s for s in jobs()["arm-check"]["steps"] if s.get("id") == "play"]
+    return step
+
+
+@pytest.mark.parametrize("plan_rc", [0, 2])
+def test_the_arm_check_runs_the_plan_then_the_arm_reads_with_its_digest(tmp_path, plan_rc):
+    """The play step runs mode plan, then mode arm-check with the digest of
+    that plan, the run id of the run and the actor as the approver. A plan
+    that fails ends the step before the arm check."""
+    import json
+    import subprocess
+
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    calls = tmp_path / "calls"
+    # A stand-in for uv: records the vars, and the plan writes its digest.
+    (stub / "uv").write_text(f"""#!/bin/bash
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = -e ]; then vars="$2"; shift; fi
+  shift
+done
+printf '%s\\n' "$vars" >> {calls}
+if [ "$(jq -r .windows_patch_mode <<< "$vars")" = plan ]; then
+  printf '%064d\\n' 7 > "$(jq -r .windows_patch_out <<< "$vars")/digest"
+  exit {plan_rc}
+fi
+exit 0
+""")
+    (stub / "uv").chmod(0o755)
+    output = tmp_path / "output"
+    env = {"PATH": f"{stub}:/usr/bin:/bin", "MODE": "arm-check", "HOST": "site2", "SITE": "site_wsl02",
+           "RUNNER_TEMP": str(tmp_path), "GITHUB_OUTPUT": str(output), "DATE": "2026-12-01", "DRY_RUN": "true",
+           "SESSION": "stop", "GITHUB_RUN_ID": "12345678901", "GITHUB_ACTOR": "owner-login",
+           "DIGEST": "", "APPROVER": ""}
+    result = subprocess.run(["bash", "-e", "-c", play_step()["run"]], env=env, capture_output=True, text=True,
+                            check=False, timeout=60)
+    assert result.returncode == 0, result.stderr
+    assert output.read_text() == f"rc={plan_rc}\n"
+    runs = [json.loads(line) for line in calls.read_text().splitlines()]
+    out = str(tmp_path / "windows-patch")
+    plan = {"windows_patch_mode": "plan", "windows_patch_key": "site2", "windows_patch_out": out,
+            "windows_patch_date": "2026-12-01", "windows_patch_dry_run": True}
+    assert runs[0] == plan
+    if plan_rc:
+        assert len(runs) == 1
+        return
+    assert runs[1:] == [{**plan, "windows_patch_mode": "arm-check", "windows_patch_digest": "7".zfill(64),
+                         "windows_patch_run_id": "12345678901", "windows_patch_approver": "owner-login",
+                         "windows_patch_session": "stop"}]
+
