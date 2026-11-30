@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.394.0 - 2026-11-30
+
+### Added
+
+* windows patching: the rule file of each host, the plan script that selects the exact list from what a host offers (with its tests), the playbook of the patch modes (check, arm, cancel, restore), the patch alerts of slice 2 (WindowsPatchWindowOpen, WindowsPatchWindowFailed, WindowsPatchWindowLong, WindowsPatchUnapprovedInstall, WindowsRebootPendingOutsideWindow), WindowsHostRestarted skips a boot in an open window, and Alertmanager holds LanServiceUnreachable and PeerSiteUnreachable of a site while its window is open. The patch workflow lands separately.
+
 ## v2.393.2 - 2026-11-30
 
 ### Fixed
