@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.395.0 - 2026-11-30
+
+### Changed
+
+* echo-server moves from the namespace default to selfhosted on site 1. A child outside the class that leaves a namespace keeps its accounts there, and the namespace stays outside the class, for one pull request (LEAVING in classlist.py, docs/operations/flux-lockdown.md, "A child that leaves a namespace"). Each entry has a last day in LEAVING_UNTIL, after which a test fails until the entry goes
+
 ## v2.394.0 - 2026-11-30
 
 ### Added
