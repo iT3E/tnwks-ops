@@ -9,15 +9,14 @@
 # gateway token, the bot tokens and the adults' channel ids and sign-in
 # emails (section 4.2.2), and agent-search-secret, with the search key (D2).
 #
-# Then, one pull request each:
-# 1. The sandbox gateway and the fetch proxy of this trust domain, and the
-#    dependsOn of ../ks.yaml on the sandbox gateway.
-# 2. Replicas 1 on test bots (task 6.7 of the plan of effort 0007), after the
+# The sandbox gateway and the fetch proxy of this trust domain are in
+# ../../sandbox-gateway and ../../fetch-proxy. Then, one pull request each:
+# 1. Replicas 1 on test bots (task 6.7 of the plan of effort 0007), after the
 #    main agent runs no pod: the coordinator on the test bot of the pilot
 #    (D3); the finance and health accounts of openclaw.json stay off until
 #    their bots exist. Then ./backup.yaml, the backup policy of the state on
 #    the repository agents-household, once the volume is bound.
-# 3. The Control UI: the sign-in check (ui-proxy) and its ingress for the
+# 2. The Control UI: the sign-in check (ui-proxy) and its ingress for the
 #    group household, a Service at the gateway port, gateway.bind lan in
 #    openclaw.json, and the gateway in AGENT_GATEWAYS of the platform checks.
 #

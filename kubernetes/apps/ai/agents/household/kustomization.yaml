@@ -19,3 +19,9 @@ resources:
   # The share of the vault of the coordinator: its two volumes on the export
   # of the vault of main, and their two claims (vault-share/ks.yaml). No pod.
   - ./vault-share/ks.yaml
+  # The sandbox gateway (OpenShell) of the three household agents, with the
+  # one sandbox policy of agent/config.
+  - ./sandbox-gateway/ks.yaml
+  # The fetch proxy of the household agents: the one way to a web site
+  # (control 10). The browser server goes through it from the cutover.
+  - ./fetch-proxy/ks.yaml
