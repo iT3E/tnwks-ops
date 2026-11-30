@@ -1341,8 +1341,13 @@ agent runs no pod (the memory of worker 2), on the test bots
   users of `allowUsers`. Each container that loads the config has
   `OPENCLAW_GATEWAY_TOKEN` empty and the value of the token as
   `OPENCLAW_GATEWAY_PASSWORD`, for the clients on loopback. The gateway
-  binds loopback for now. The Control UI comes with its sign-in check, its
-  ingress for the group `household`, a Service, and `gateway.bind: lan`.
+  binds the pod network (`gateway.bind: lan`), and its network policy admits
+  the sign-in check alone to the gateway port.
+- **The web app** (the Control UI) is at
+  [agents.internal.tnwks.us](https://agents.internal.tnwks.us), on the shared
+  VIP of site 1 (the router record `vip_agents` in `dns-sites.tf`). Its
+  Ingress lets in the Cognito group `household` only, and its sign-in check
+  (`agent/app/ui-proxy/`) is the form of main's.
 - **Recall across conversations** (`memory.search.rememberAcrossConversations`)
   is on for the coordinator only (its entry); the top level and finance and
   health are off.
@@ -1386,10 +1391,12 @@ order:
 3. **prepare**, **archive**, **recover-lock**, **doctor** and
    **official-plugins**, as for main.
 4. **auth-keys**: the model key of each agent into its auth profile
-   `litellm:<id>`, and the order of the provider for that agent. An order
-   step that meets a state lease is tried again after the lease is
-   recovered, three times at the most. One line: `auth-keys result=done`, or
-   `auth-keys result=failed step=paste|order`, which stops the start.
+   `litellm:<id>`, and the order of the provider for that agent. The paste
+   exits 1 with the read-only config and still saves the key, so each try
+   recovers a stale state lease, pastes, and sets the order, which is the
+   test of the try; ten tries for each agent, the form of the session lab.
+   One line: `auth-keys result=done`, or `auth-keys result=failed step=order
+   agent=<id>`, which stops the start.
 5. **memory-index**: the index of each of the three agents. One line,
    `memory-index result=ok` or `failed`; it never stops the start.
 

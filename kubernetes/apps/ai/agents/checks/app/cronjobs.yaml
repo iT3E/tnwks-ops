@@ -100,7 +100,7 @@ spec:
                 # Service has no ready pod, so a try is refused at once and
                 # proves nothing.
                 - name: AGENT_GATEWAYS
-                  value: ""
+                  value: agent.agents-household.svc.cluster.local:18789
                 - name: HOME
                   value: /tmp/home
                 - name: XDG_CONFIG_HOME
@@ -245,7 +245,7 @@ spec:
                 # Service has no ready pod, so a try is refused at once and
                 # proves nothing.
                 - name: AGENT_GATEWAYS
-                  value: ""
+                  value: agent.agents-household.svc.cluster.local:18789
                 - name: HOME
                   value: /tmp/home
                 - name: XDG_CONFIG_HOME

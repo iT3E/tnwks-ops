@@ -37,3 +37,9 @@ resources:
   # The infra agent (agent/ks.yaml), at replicas 0 until the bot of infra
   # exists (task 5.7 of the plan of effort 0007).
   - ./agent/ks.yaml
+  # The code host server of infra (github-mcp/ks.yaml), after the token job
+  # of the App, which makes the Secret of its token (dependsOn), and the
+  # token job with the key of the App of main, moved with the same value
+  # (github-token/ks.yaml).
+  - ./github-mcp/ks.yaml
+  - ./github-token/ks.yaml
