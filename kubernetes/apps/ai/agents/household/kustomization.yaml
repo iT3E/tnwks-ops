@@ -11,6 +11,23 @@ resources:
   # The network policy of the backup movers. It selects no pod until the
   # backup policy of the agent is applied.
   - ./backup-mover.yaml
-  # The household agent: so far its config and its Secrets, no pod
-  # (agent/app/kustomization.yaml).
+  # The household agent, at replicas 0 (agent/app/kustomization.yaml).
   - ./agent/ks.yaml
+  # The restore test of the household state (agent/restore-test/) is not
+  # listed: a template, listed for one run after the first nightly snapshot
+  # of the state, with the name of that snapshot.
+  # The share of the vault of the coordinator: its two volumes on the export
+  # of the vault of main, and their two claims (vault-share/ks.yaml). No pod.
+  - ./vault-share/ks.yaml
+  # The stub finance server of the test entry finance (finance-stub/ks.yaml),
+  # behind the route household-finance-stub: until the move of finance.
+  - ./finance-stub/ks.yaml
+  # The sandbox gateway (OpenShell) of the three household agents, with the
+  # one sandbox policy of agent/config.
+  - ./sandbox-gateway/ks.yaml
+  # The fetch proxy of the household agents: the one way to a web site
+  # (control 10). The browser server goes through it from the cutover.
+  - ./fetch-proxy/ks.yaml
+  # The checks of each trust domain, and the gateway probe of the routes of
+  # the household (checks/ks.yaml).
+  - ./checks/ks.yaml

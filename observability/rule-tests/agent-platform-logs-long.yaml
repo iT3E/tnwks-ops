@@ -1,0 +1,107 @@
+# The cases of agent-platform-logs.yaml whose time line runs a day or more
+# (the instruction check that is late after 26 hours). promtool evaluates
+# each rule at each step up to the last eval_time of a case, so these cases
+# run on a 5m step. Each eval_time is a multiple of 5m. Where a case
+# expects the alert, the 15m "for" of AgentInstructionCheckStale ends at
+# least 40 minutes before; where it expects none, the alert is not yet
+# pending. The cases and their series are as they were in that file.
+rule_files:
+  - kubernetes/apps/ai/agents/monitoring/app/prometheusrule.yaml
+evaluation_interval: 5m
+tests:
+  - name: no instruction check in 26 hours fires, once the container has run that long
+    # A 2m step, as kube-state-metrics is scraped often: a series with a
+    # longer step drops out between its samples.
+    interval: 2m
+    input_series:
+      # The backup container started at 0; its check lines came at 1h and
+      # 25h, then none.
+      - series: kube_pod_container_state_started{namespace="agents-pilot", pod="agent-1", container="backup"}
+        values: 0x1700
+      - series: homelab_agent_platform_result_timestamp_seconds{pod_namespace="agents-pilot", app="agent", check="instruction-check", result="ok"}
+        values: _x30 3600 _x719 90000 _x900
+    alert_rule_test:
+      - alertname: AgentInstructionCheckStale
+        eval_time: 50h
+        exp_alerts: []
+      - alertname: AgentInstructionCheckStale
+        eval_time: 52h
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-pilot}
+
+  - name: a new backup container waits 26 hours before the check counts as late
+    interval: 2m
+    input_series:
+      # The pod started again at 10h; the old lines are out of the window.
+      - series: kube_pod_container_state_started{namespace="agents-pilot", pod="agent-3", container="backup"}
+        values: _x300 36000x1000
+    alert_rule_test:
+      - alertname: AgentInstructionCheckStale
+        eval_time: 35h
+        exp_alerts: []
+      - alertname: AgentInstructionCheckStale
+        eval_time: 37h
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-pilot}
+
+  - name: an old line read again does not hide a check that stopped
+    interval: 2m
+    input_series:
+      - series: kube_pod_container_state_started{namespace="agents-pilot", pod="agent-1", container="backup"}
+        values: 0x1700
+      # The check ran at 1h, then stopped. The same line is read again at 40h.
+      - series: homelab_agent_platform_result_timestamp_seconds{pod_namespace="agents-pilot", app="agent", check="instruction-check", result="ok"}
+        values: _x30 3600 _x1169 3600 _x500
+    alert_rule_test:
+      - alertname: AgentInstructionCheckStale
+        eval_time: 52h
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-pilot}
+
+  - name: a check at 1h and again at 25h is late only at 51h
+    interval: 2m
+    input_series:
+      - series: kube_pod_container_state_started{namespace="agents-pilot", pod="agent-1", container="backup"}
+        values: 0x1700
+      - series: homelab_agent_platform_result_timestamp_seconds{pod_namespace="agents-pilot", app="agent", check="instruction-check", result="ok"}
+        values: _x30 3600 _x719 90000 _x900
+    alert_rule_test:
+      - alertname: AgentInstructionCheckStale
+        eval_time: 50h
+        exp_alerts: []
+      - alertname: AgentInstructionCheckStale
+        eval_time: 52h
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-pilot}
+
+  # Each trust domain with an agent pod counts apart. agents-finance has its
+  # namespace and no agent pod yet, or one at replicas: 0, so it has no
+  # backup container, no memory-index init container and no line.
+  - name: each trust domain counts apart, and a domain with no agent pod never fires
+    interval: 2m
+    input_series:
+      # The pilot: its check ran at 1h and 25h, so it is late only at 51h.
+      - series: kube_pod_container_state_started{namespace="agents-pilot", pod="agent-1", container="backup"}
+        values: 0x1700
+      - series: homelab_agent_platform_result_timestamp_seconds{pod_namespace="agents-pilot", app="agent", check="instruction-check", result="ok"}
+        values: _x30 3600 _x719 90000 _x900
+      # A second trust domain with an agent pod whose log does not ship: no
+      # line at all, so it is late once its container has run 26 hours.
+      - series: kube_pod_container_state_started{namespace="agents-main", pod="agent-2", container="backup"}
+        values: 0x1700
+      # agents-finance: a namespace with checks and no agent pod.
+      - series: kube_pod_container_state_started{namespace="agents-finance", pod="platform-check-probe-1", container="probe"}
+        values: 0x1700
+    alert_rule_test:
+      - alertname: AgentInstructionCheckStale
+        eval_time: 26h
+        exp_alerts: []
+      - alertname: AgentInstructionCheckStale
+        eval_time: 27h
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-main}
+      - alertname: AgentInstructionCheckStale
+        eval_time: 52h
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-main}
+          - exp_labels: {severity: warning, namespace: agents-pilot}

@@ -1,0 +1,608 @@
+{
+  "gateway": {
+    "mode": "local",
+    "bind": "loopback",
+    "port": 18789,
+    "auth": {
+      "mode": "token"
+    },
+    "controlUi": {
+      "enabled": false
+    }
+  },
+  "update": {
+    "checkOnStart": false
+  },
+  "telemetry": {
+    "enabled": false
+  },
+  "acp": {
+    "enabled": false
+  },
+  "commands": {
+    "config": false,
+    "ownerAllowFrom": [
+      "telegram:${TELEGRAM_ALLOW_FROM}"
+    ],
+    "allowFrom": {
+      "telegram": [
+        "${TELEGRAM_ALLOW_FROM}"
+      ],
+      "*": []
+    }
+  },
+  "approvals": {
+    "plugin": {
+      "enabled": true,
+      "mode": "targets",
+      "targets": [
+        {
+          "channel": "telegram",
+          "to": "${TELEGRAM_ALLOW_FROM}"
+        }
+      ]
+    }
+  },
+  "session": {
+    "dmScope": "per-channel-peer"
+  },
+  "tools": {
+    "elevated": {
+      "enabled": false
+    },
+    "exec": {
+      "host": "sandbox"
+    },
+    "codeMode": false,
+    "deny": [
+      "code_execution",
+      "file_fetch",
+      "file_write",
+      "dir_list",
+      "dir_fetch",
+      "gateway",
+      "github_publish",
+      "openclaw",
+      "plugins",
+      "terminal",
+      "portal",
+      "web_fetch",
+      "web_search",
+      "message",
+      "browser",
+      "browser__*",
+      "*_browser__*"
+    ],
+    "sandbox": {
+      "tools": {
+        "alsoAllow": [
+          "memory_search",
+          "memory_get",
+          "exec",
+          "cluster__api_resources_list",
+          "cluster__events_list",
+          "cluster__namespaces_list",
+          "cluster__pods_get",
+          "cluster__pods_list_in_namespace",
+          "cluster__pods_log",
+          "cluster__resources_get",
+          "cluster__resources_list",
+          "flux__get_kubernetes_api_versions",
+          "flux__get_kubernetes_events",
+          "flux__get_kubernetes_logs",
+          "flux__get_kubernetes_metrics",
+          "flux__get_kubernetes_resources",
+          "flux__read_flux_doc",
+          "flux__search_flux_docs",
+          "flux__trace_kubernetes_resource",
+          "cluster2__api_resources_list",
+          "cluster2__events_list",
+          "cluster2__namespaces_list",
+          "cluster2__pods_get",
+          "cluster2__pods_list_in_namespace",
+          "cluster2__pods_log",
+          "cluster2__resources_get",
+          "cluster2__resources_list",
+          "flux2__get_kubernetes_api_versions",
+          "flux2__get_kubernetes_events",
+          "flux2__get_kubernetes_logs",
+          "flux2__get_kubernetes_metrics",
+          "flux2__get_kubernetes_resources",
+          "flux2__read_flux_doc",
+          "flux2__search_flux_docs",
+          "flux2__trace_kubernetes_resource",
+          "terraform__get_latest_module_version",
+          "terraform__get_latest_provider_version",
+          "terraform__get_module_details",
+          "terraform__get_policy_details",
+          "terraform__get_provider_capabilities",
+          "terraform__get_provider_details",
+          "terraform__search_modules",
+          "terraform__search_policies",
+          "terraform__search_provider_docs",
+          "github__actions_get",
+          "github__actions_list",
+          "github__get_commit",
+          "github__get_file_contents",
+          "github__get_job_logs",
+          "github__get_label",
+          "github__get_latest_release",
+          "github__get_release_by_tag",
+          "github__get_tag",
+          "github__issue_read",
+          "github__list_branches",
+          "github__list_commits",
+          "github__list_issues",
+          "github__list_pull_requests",
+          "github__list_releases",
+          "github__list_tags",
+          "github__pull_request_read",
+          "host__list-connections",
+          "host__list-sessions",
+          "host__read-command",
+          "host__read-session-output",
+          "host__sftp-download",
+          "host__sftp-list"
+        ]
+      }
+    },
+    "web": {
+      "search": {
+        "enabled": false
+      },
+      "fetch": {
+        "enabled": false
+      }
+    }
+  },
+  "mcp": {
+    "servers": {
+      "cluster": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-cluster/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "api_resources_list",
+            "events_list",
+            "namespaces_list",
+            "pods_get",
+            "pods_list_in_namespace",
+            "pods_log",
+            "resources_get",
+            "resources_list"
+          ]
+        }
+      },
+      "flux": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-flux/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "get_kubernetes_api_versions",
+            "get_kubernetes_events",
+            "get_kubernetes_logs",
+            "get_kubernetes_metrics",
+            "get_kubernetes_resources",
+            "read_flux_doc",
+            "search_flux_docs",
+            "trace_kubernetes_resource"
+          ]
+        }
+      },
+      "cluster2": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-cluster-site2/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "api_resources_list",
+            "events_list",
+            "namespaces_list",
+            "pods_get",
+            "pods_list_in_namespace",
+            "pods_log",
+            "resources_get",
+            "resources_list"
+          ]
+        }
+      },
+      "flux2": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-flux-site2/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "get_kubernetes_api_versions",
+            "get_kubernetes_events",
+            "get_kubernetes_logs",
+            "get_kubernetes_metrics",
+            "get_kubernetes_resources",
+            "read_flux_doc",
+            "search_flux_docs",
+            "trace_kubernetes_resource"
+          ]
+        }
+      },
+      "terraform": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-terraform/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "get_latest_module_version",
+            "get_latest_provider_version",
+            "get_module_details",
+            "get_policy_details",
+            "get_provider_capabilities",
+            "get_provider_details",
+            "search_modules",
+            "search_policies",
+            "search_provider_docs"
+          ]
+        }
+      },
+      "github": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-github/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "actions_get",
+            "actions_list",
+            "get_commit",
+            "get_file_contents",
+            "get_job_logs",
+            "get_label",
+            "get_latest_release",
+            "get_release_by_tag",
+            "get_tag",
+            "issue_read",
+            "list_branches",
+            "list_commits",
+            "list_issues",
+            "list_pull_requests",
+            "list_releases",
+            "list_tags",
+            "pull_request_read"
+          ]
+        }
+      }
+    }
+  },
+  "memory": {
+    "search": {
+      "provider": "openai-compatible",
+      "model": "agents-infra-embeddings",
+      "remote": {
+        "baseUrl": "http://litellm-app.ai.svc.cluster.local:4000/v1",
+        "apiKey": {
+          "source": "env",
+          "provider": "default",
+          "id": "LITELLM_KEY_INFRA"
+        }
+      },
+      "sources": [
+        "memory"
+      ],
+      "rememberAcrossConversations": false
+    }
+  },
+  "agents": {
+    "ownership": "explicit",
+    "defaults": {
+      "systemAgent": {
+        "agentId": "infra"
+      },
+      "sandbox": {
+        "mode": "all",
+        "backend": "openshell",
+        "scope": "session",
+        "workspaceAccess": "rw",
+        "sessionToolsVisibility": "all"
+      },
+      "model": {
+        "primary": "litellm/agents-infra"
+      },
+      "thinkingDefault": "high",
+      "modelPolicy": {
+        "allow": [
+          "litellm/agents-infra"
+        ]
+      }
+    },
+    "entries": {
+      "infra": {
+        "name": "infra",
+        "workspace": "/home/node/data/state/workspace-infra",
+        "model": {
+          "primary": "litellm/agents-infra"
+        },
+        "modelPolicy": {
+          "allow": [
+            "litellm/agents-infra"
+          ]
+        },
+        "tools": {
+          "alsoAllow": [
+            "memory_search",
+            "memory_get",
+            "exec",
+            "cluster__api_resources_list",
+            "cluster__events_list",
+            "cluster__namespaces_list",
+            "cluster__pods_get",
+            "cluster__pods_list_in_namespace",
+            "cluster__pods_log",
+            "cluster__resources_get",
+            "cluster__resources_list",
+            "flux__get_kubernetes_api_versions",
+            "flux__get_kubernetes_events",
+            "flux__get_kubernetes_logs",
+            "flux__get_kubernetes_metrics",
+            "flux__get_kubernetes_resources",
+            "flux__read_flux_doc",
+            "flux__search_flux_docs",
+            "flux__trace_kubernetes_resource",
+            "cluster2__api_resources_list",
+            "cluster2__events_list",
+            "cluster2__namespaces_list",
+            "cluster2__pods_get",
+            "cluster2__pods_list_in_namespace",
+            "cluster2__pods_log",
+            "cluster2__resources_get",
+            "cluster2__resources_list",
+            "flux2__get_kubernetes_api_versions",
+            "flux2__get_kubernetes_events",
+            "flux2__get_kubernetes_logs",
+            "flux2__get_kubernetes_metrics",
+            "flux2__get_kubernetes_resources",
+            "flux2__read_flux_doc",
+            "flux2__search_flux_docs",
+            "flux2__trace_kubernetes_resource",
+            "terraform__get_latest_module_version",
+            "terraform__get_latest_provider_version",
+            "terraform__get_module_details",
+            "terraform__get_policy_details",
+            "terraform__get_provider_capabilities",
+            "terraform__get_provider_details",
+            "terraform__search_modules",
+            "terraform__search_policies",
+            "terraform__search_provider_docs",
+            "github__actions_get",
+            "github__actions_list",
+            "github__get_commit",
+            "github__get_file_contents",
+            "github__get_job_logs",
+            "github__get_label",
+            "github__get_latest_release",
+            "github__get_release_by_tag",
+            "github__get_tag",
+            "github__issue_read",
+            "github__list_branches",
+            "github__list_commits",
+            "github__list_issues",
+            "github__list_pull_requests",
+            "github__list_releases",
+            "github__list_tags",
+            "github__pull_request_read",
+            "host__list-connections",
+            "host__list-sessions",
+            "host__read-command",
+            "host__read-session-output",
+            "host__sftp-download",
+            "host__sftp-list"
+          ],
+          "exec": {
+            "host": "sandbox"
+          },
+          "deny": [
+            "web_fetch",
+            "web_search",
+            "message",
+            "browser",
+            "browser__*",
+            "*_browser__*",
+            "code_execution",
+            "gateway",
+            "openclaw",
+            "plugins",
+            "terminal",
+            "portal",
+            "file_fetch",
+            "file_write",
+            "dir_list",
+            "dir_fetch"
+          ]
+        }
+      }
+    }
+  },
+  "models": {
+    "mode": "replace",
+    "catalogRefresh": {
+      "enabled": false
+    },
+    "providers": {
+      "litellm": {
+        "baseUrl": "http://litellm-app.ai.svc.cluster.local:4000",
+        "api": "anthropic-messages",
+        "models": [
+          {
+            "id": "agents-infra",
+            "name": "Claude Opus 5.5 (agents-infra at the model gateway)",
+            "params": {
+              "canonicalModelId": "claude-opus-5-5"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 200000,
+            "maxTokens": 32000
+          }
+        ]
+      }
+    }
+  },
+  "auth": {
+    "profiles": {
+      "litellm:infra": {
+        "provider": "litellm",
+        "mode": "api_key"
+      }
+    },
+    "order": {
+      "litellm": [
+        "litellm:infra"
+      ]
+    }
+  },
+  "channels": {
+    "telegram": {
+      "enabled": true,
+      "botToken": "${TELEGRAM_BOT_TOKEN}",
+      "dmPolicy": "allowlist",
+      "allowFrom": [
+        "${TELEGRAM_ALLOW_FROM}"
+      ],
+      "groupPolicy": "disabled",
+      "historyLimit": 15,
+      "streaming": {
+        "mode": "partial"
+      },
+      "configWrites": false,
+      "execApprovals": {
+        "enabled": true,
+        "approvers": [
+          "${TELEGRAM_ALLOW_FROM}"
+        ]
+      }
+    }
+  },
+  "plugins": {
+    "allow": [
+      "active-memory",
+      "diagnostics-otel",
+      "host-approval",
+      "litellm",
+      "memory-core",
+      "openshell",
+      "policy",
+      "skill-workshop",
+      "telegram"
+    ],
+    "load": {
+      "paths": [
+        "/opt/openclaw/plugins/node_modules/@openclaw/openshell-sandbox",
+        "/opt/openclaw/local-plugins/host-approval"
+      ]
+    },
+    "entries": {
+      "openshell": {
+        "enabled": true,
+        "config": {
+          "mode": "mirror",
+          "from": "docker.io/library/python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90",
+          "gatewayEndpoint": "https://openshell.agents-infra.svc.cluster.local:8080",
+          "autoProviders": false,
+          "timeoutSeconds": 300
+        }
+      },
+      "host-approval": {
+        "enabled": true,
+        "config": {
+          "serverPrefixes": [
+            "host__"
+          ],
+          "readProfile": "agent",
+          "readList": [
+            "uptime",
+            "free -m",
+            "ps -eo comm,pcpu,pmem --sort=-pcpu",
+            "df -h",
+            "ip addr show",
+            "ip route show",
+            "ss -t -l -n",
+            "uname -r",
+            "systemctl status --no-pager --lines=0 tnwks-host-check.timer tnwks-gdrive-sync.timer tnwks-aruba-backup.timer tnwks-frr.service tnwks-site-routing.service"
+          ],
+          "promptTools": [],
+          "approverId": "${TELEGRAM_ALLOW_FROM}",
+          "approvalChannel": "telegram",
+          "timeoutMs": 600000,
+          "mcpUrl": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-host/mcp",
+          "mcpKeyEnv": "MCP_HOST_KEY"
+        }
+      },
+      "diagnostics-otel": {
+        "enabled": true
+      },
+      "litellm": {
+        "enabled": true
+      },
+      "active-memory": {
+        "enabled": true,
+        "config": {
+          "enabled": true,
+          "agents": [
+            "infra"
+          ],
+          "allowedChatTypes": [
+            "direct"
+          ],
+          "queryMode": "recent",
+          "promptStyle": "recall-heavy",
+          "timeoutMs": 25000,
+          "maxSummaryChars": 220,
+          "logging": true
+        }
+      },
+      "policy": {
+        "enabled": true,
+        "config": {
+          "enabled": true,
+          "path": "/home/node/config/policy.jsonc",
+          "expectedHash": "sha256:7102d1aa727151685c621bac620aa1d3b232dd406ab11f0749abeb64948e5b69"
+        }
+      }
+    }
+  },
+  "diagnostics": {
+    "otel": {
+      "enabled": true,
+      "endpoint": "http://alloy.monitoring.svc.cluster.local:4318",
+      "protocol": "http/protobuf",
+      "serviceName": "openclaw-agents-infra",
+      "traces": true,
+      "metrics": true,
+      "logs": false,
+      "sampleRate": 1.0
+    }
+  },
+  "meta": {
+    "migrations": {
+      "skillWorkshopPlugin": true
+    }
+  }
+}

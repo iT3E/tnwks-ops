@@ -660,6 +660,16 @@
         ]
       },
       {
+        "trust_domain": "infra",
+        "part": "Agent pod",
+        "namespace": "agents-infra",
+        "kind": "deployment",
+        "workload": "agent",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
         "trust_domain": "pilot",
         "part": "Sandbox gateway",
         "namespace": "agents-pilot",
@@ -710,6 +720,16 @@
         ]
       },
       {
+        "trust_domain": "household",
+        "part": "Sandbox gateway",
+        "namespace": "agents-household",
+        "kind": "statefulset",
+        "workload": "openshell",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
         "trust_domain": "main",
         "part": "Vault server",
         "namespace": "agents-main",
@@ -735,6 +755,26 @@
         "namespace": "agents-main",
         "kind": "deployment",
         "workload": "fetch-proxy",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
+        "part": "Fetch proxy",
+        "namespace": "agents-household",
+        "kind": "deployment",
+        "workload": "fetch-proxy",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
+        "part": "Finance stub server",
+        "namespace": "agents-household",
+        "kind": "deployment",
+        "workload": "finance-stub",
         "clusters": [
           "homelab-wsl"
         ]
@@ -1034,6 +1074,42 @@
         ]
       },
       {
+        "trust_domain": "infra",
+        "namespace": "agents-infra",
+        "cronjob": "platform-check-isolation",
+        "within": 93600,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "infra",
+        "namespace": "agents-infra",
+        "cronjob": "platform-check-probe",
+        "within": 93600,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
+        "namespace": "agents-household",
+        "cronjob": "platform-check-isolation",
+        "within": 93600,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
+        "namespace": "agents-household",
+        "cronjob": "platform-check-probe",
+        "within": 93600,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
         "trust_domain": "finance",
         "namespace": "agents-finance",
         "cronjob": "platform-check-firefly-probe",
@@ -1063,6 +1139,24 @@
       {
         "trust_domain": "finance",
         "namespace": "agents-finance",
+        "cronjob": "platform-check-mcp-gateway-probe",
+        "within": 93600,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "infra",
+        "namespace": "agents-infra",
+        "cronjob": "platform-check-mcp-gateway-probe",
+        "within": 93600,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
+        "namespace": "agents-household",
         "cronjob": "platform-check-mcp-gateway-probe",
         "within": 93600,
         "clusters": [

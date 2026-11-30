@@ -91,7 +91,7 @@ spec:
         # only, never a value. The policy check (the Component in
         # kustomization.yaml) runs next.
         - name: values-check
-          image: &image ghcr.io/it3e/tnwks-agent-image:0.7.0@sha256:8df2d588835030f1a9bbadef2d6022d1acbc2f288c7229fc3dd2f4a5c92ba6b8
+          image: &image ghcr.io/it3e/tnwks-agent-image:0.8.0@sha256:eb8bc648d73251bf23722de938167509bee45d584f12ba320e7323f1f9547282
           imagePullPolicy: IfNotPresent
           command:
             - sh
@@ -119,7 +119,7 @@ spec:
                 fi
               }
               check_hash MCP_KEY_COORDINATOR 'metadata: {client: coordinator, route: coordinator-vault}'
-              check_hash MCP_KEY_FINANCE 'metadata: {client: household-finance, route: finance}'
+              check_hash MCP_KEY_FINANCE 'metadata: {client: household-finance, route: household-finance-stub}'
               check_hash MCP_KEY_HEALTH 'metadata: {client: health, route: household-browser}'
               case "$TELEGRAM_ADULT1" in
                 *[!0-9]*) echo "values-check result=failed key=TELEGRAM_ADULT1 reason=form"; exit 1 ;;

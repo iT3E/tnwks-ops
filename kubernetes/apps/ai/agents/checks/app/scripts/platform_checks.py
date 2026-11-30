@@ -762,6 +762,13 @@ GATEWAY_ONLY_SERVERS = [s.strip() for s in os.environ.get("GATEWAY_ONLY_SERVERS"
 # may list and call nothing: the probe never drives the browser.
 BROWSER_GATEWAY_URL = os.environ.get("BROWSER_GATEWAY_URL", "")
 BROWSER_ROUTE = os.environ.get("BROWSER_ROUTE", "main-browser")
+# READ_ROUTES are routes where the probe key may list the tools and call
+# none (the read routes of infra, SPK-08 of effort 0007): "route=URL" pairs,
+# split by commas. REFUSED_ROUTES are URLs of routes that are not the
+# probe's: each gives the probe key a 401.
+READ_ROUTES = [tuple(p.strip().split("=", 1)) for p in os.environ.get("READ_ROUTES", "").split(",")
+               if p.strip()]
+REFUSED_ROUTES = [u.strip() for u in os.environ.get("REFUSED_ROUTES", "").split(",") if u.strip()]
 PENDING = "pending"
 SKIPPED = "skipped: the key is pending"
 
@@ -871,6 +878,39 @@ def mcp_gateway() -> None:
         gateway_only(check, server)
     if BROWSER_GATEWAY_URL:
         browser(check, probe_key)
+    for route, url in READ_ROUTES:
+        list_only(check, probe_key, route, url)
+    for url in REFUSED_ROUTES:
+        refused_route(check, probe_key, url)
+
+
+def list_only(check: str, probe_key: str, route: str, url: str) -> None:
+    """A route where the probe key may list and call nothing: no key and a
+    random key get a 401, the probe key sees exactly the tools of the rule
+    of the route, through the gateway and its server, and a call of the
+    first of them is refused at the gateway."""
+    report(check, f"{route}: no key: tools/list", "refused: HTTP 401", listed(None, url))
+    report(check, f"{route}: a key that is not in the config: tools/list", "refused: HTTP 401",
+           listed(secrets.token_hex(32), url))
+    if probe_key == PENDING:
+        report(check, f"{route}: probe key", SKIPPED, SKIPPED)
+        return
+    want = rule_tools(route)
+    got = listed_names(probe_key, url)
+    report(check, f"{route}: probe key: lists the {len(want)} tools of the rule", "same",
+           "same" if got == want else
+           f"differs: {'failed' if got is None else sorted(set(got) ^ set(want))[:10]}")
+    report(check, f"{route}: probe key: a call ({want[0]}), not the probe's", "refused: gateway",
+           called(probe_key, want[0], {}, url=url))
+
+
+def refused_route(check: str, probe_key: str, url: str) -> None:
+    """A route that is not the probe's: its key gets a 401."""
+    route = url.rstrip("/").split("/")[-2]
+    if probe_key == PENDING:
+        report(check, f"{route}: probe key", SKIPPED, SKIPPED)
+        return
+    report(check, f"{route}: probe key: tools/list", "refused: HTTP 401", listed(probe_key, url))
 
 
 def domain(check: str, probe_key: str, no_tools_key: str) -> None:

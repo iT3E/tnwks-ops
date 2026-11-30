@@ -152,12 +152,17 @@ def route_clients() -> dict[str, set[str]]:
 # finance stay until their pods are gone.
 NEW_CLIENTS = {
     "coordinator": {"coordinator-vault", "household-browser"},
-    "household-finance": {"finance", "finance-vault", "household-browser"},
+    # Until the move of finance (WS7): the stub route, not the routes finance
+    # and finance-vault (test_household_finance_stub.py).
+    "household-finance": {"household-finance-stub", "household-browser"},
     "health": {"household-browser"},
     "household-probe": {"coordinator-vault", "household-browser"},
     "infra": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
               "infra-github"},
     "infra-host": {"infra-host"},
+    # The gateway probe of infra: a list only on each read route (SPK-08).
+    "infra-probe": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
+                    "infra-github"},
 }
 
 
@@ -170,16 +175,26 @@ def test_each_new_client_has_its_routes_only():
         assert {r for r, c in clients.items() if client in c} == routes, client
     for name, c in clients.items():
         if name.startswith("infra-"):
-            assert c <= {"infra", "infra-host"}, name
+            assert c <= {"infra", "infra-host", "infra-probe"}, name
         if name in ("coordinator-vault", "household-browser"):
             assert c <= {"coordinator", "household-finance", "health", "household-probe"}, name
+
+
+# The list-only clause of a probe client in a tool rule, and the rule without
+# it: `] && ( apiKey.client == "X" || (apiKey.client == "X-probe" && ...
+# "tools/list") )` is `] && apiKey.client == "X"`.
+PROBE_CLAUSE = (r'\]\s*&&\s*\(\s*(apiKey\.client == "[a-z-]+")\s*\|\|\s*'
+                r'\(apiKey\.client == "[a-z-]+-probe" && mcp\.methodName == "tools/list"\)\s*\)')
 
 
 def without_keys(r: dict, domain: str) -> str:
     """A route with its keys, its clients, its name and the namespace and
     name of its target taken out."""
     r = json.loads(json.dumps(r))
-    r["policies"]["apiKey"]["keys"] = len(r["policies"]["apiKey"]["keys"])
+    r["policies"]["apiKey"]["keys"] = len([k for k in r["policies"]["apiKey"]["keys"]
+                                           if not k["metadata"]["client"].endswith("-probe")])
+    for rule in r["policies"].get("mcpAuthorization", {}).get("rules", []):
+        rule["allow"] = re.sub(PROBE_CLAUSE, r'] && \1', rule["allow"])
     text = re.sub(r'apiKey\.client == \\"[a-z-]+\\"', "CLIENT", json.dumps(r))
     return text.replace(f"agents-{domain}", "NS").replace(f"{domain}-", "ROUTE-")
 
@@ -195,6 +210,13 @@ def test_each_route_of_infra_is_the_route_of_main_at_the_server_of_infra():
         assert without_keys(route(mine), "infra") == without_keys(route(theirs), "main"), mine
     assert route_clients()["infra-host"] == {"infra-host"}
     assert route_clients()["main-host"] == {"main-host"}
+    # The probe of infra may list on each read route, and call nothing.
+    for mine, _ in pairs:
+        if mine == "infra-host":
+            continue
+        allow = " ".join(route(mine)["policies"]["mcpAuthorization"]["rules"][0]["allow"].split())
+        assert allow.endswith('] && ( apiKey.client == "infra" || '
+                              '(apiKey.client == "infra-probe" && mcp.methodName == "tools/list") )'), mine
 
 
 def test_the_household_routes_are_those_of_main_with_the_household_keys():
@@ -251,12 +273,12 @@ def test_each_route_denies_by_default():
 
 def test_the_finance_route_has_its_clients_only():
     keys = route("finance")["policies"]["apiKey"]["keys"]
-    # The finance agent of today, the finance agent of the household (its
-    # own key, the same tools), the probe of finance and the key with no tool.
-    assert [k["metadata"]["client"] for k in keys] == ["finance", "household-finance", "finance-probe", "no-tools"]
+    # The finance agent of today, the probe of finance and the key with no
+    # tool. The finance agent of the household joins at the move of finance
+    # (WS7 of effort 0007); until then it has the stub route only.
+    assert [k["metadata"]["client"] for k in keys] == ["finance", "finance-probe", "no-tools"]
     text = route("finance")["policies"]["mcpAuthorization"]["rules"][0]["allow"]
-    assert set(re.findall(r'apiKey\.client == "([^"]+)"', text)) == {"finance", "household-finance", "finance-probe"}
-    assert re.search(r'apiKey\.client == "finance" \|\|\s+apiKey\.client == "household-finance" \|\|', text)
+    assert set(re.findall(r'apiKey\.client == "([^"]+)"', text)) == {"finance", "finance-probe"}
     # The probe key may list, and call get_about only.
     assert '(mcp.methodName == "tools/list" || mcp.tool.name == "get_about")' in text
 
@@ -386,6 +408,7 @@ def test_the_gateway_takes_the_agent_and_its_probe_and_reaches_the_mcp_server_on
                     ("agents-household", "agent"): ["3000"],
                     ("agents-household", "mcp-gateway-probe"): ["3000"],
                     ("agents-infra", "agent"): ["3000"],
+                    ("agents-infra", "mcp-gateway-probe"): ["3000"],
                     ("monitoring", "prometheus"): ["15020"],
                     ("entity", "host"): ["15021"]}
     text = (GATEWAY / "app/networkpolicy.yaml").read_text()
@@ -413,6 +436,8 @@ def test_the_gateway_takes_the_agent_and_its_probe_and_reaches_the_mcp_server_on
                    # The vault server of the coordinator, and the servers of
                    # infra, the same as those of main.
                    ("agents-household", "vault-server"): ["8080"],
+                   # The stub finance server of the household test entry.
+                   ("agents-household", "finance-stub"): ["8080"],
                    ("agents-infra", "cluster-mcp"): ["8080"],
                    ("agents-infra", "flux-mcp"): ["8080"],
                    ("agents-infra", "cluster-mcp-site2"): ["8080"],
@@ -948,9 +973,9 @@ print(json.dumps(out))
 
 def test_each_new_key_is_taken_on_its_routes_only(lab):
     """The key of each new client is refused (401) on each route that is not
-    its own, and taken on each of its own routes. On the route finance, the
-    key of the finance agent of the household lists exactly the tools of the
-    rule, as the key of the finance agent of today."""
+    its own, and taken on each of its own routes. The key of the finance
+    agent of the household gets a 401 on the routes finance and
+    finance-vault until the move of finance."""
     routes = [r["name"] for r in config()["routes"]]
     keys = {c: lab["keys"][c] for c in NEW_CLIENTS}
     result = on_front(lab["tool"], lab["front"], lab["python"], "python3", "-I", "-c", EACH_ROUTE,
@@ -963,5 +988,33 @@ def test_each_new_key_is_taken_on_its_routes_only(lab):
                 assert value != "refused: HTTP 401", (client, name)
             else:
                 assert value == "refused: HTTP 401", (client, name, value)
-    assert got["household-finance finance"] == rule()
+    # Until the move of finance, the finance key of the household opens
+    # neither real finance route (test_household_finance_stub.py).
+    assert got["household-finance finance"] == "refused: HTTP 401"
+    assert got["household-finance finance-vault"] == "refused: HTTP 401"
     assert lab["keys"]["household-finance"] not in gateway_log(lab)
+
+
+# The clients of main (effort 0007, SPK-08): the keys of the main agent, of
+# its host plugin and of its probe.
+MAIN_CLIENTS = ("main", "main-host", "main-probe")
+
+
+def test_no_client_of_main_is_on_a_route_of_infra():
+    for name, clients in route_clients().items():
+        if name.startswith("infra-"):
+            assert not clients & set(MAIN_CLIENTS), name
+
+
+def test_each_key_of_main_is_refused_on_each_route_of_infra(lab):
+    """SPK-08: the gateway refuses (401) each key of main on each route of
+    infra, the host route infra-host too, with the real config."""
+    routes = [r["name"] for r in config()["routes"] if r["name"].startswith("infra-")]
+    assert "infra-host" in routes and len(routes) == 7, routes
+    keys = {c: lab["keys"][c] for c in MAIN_CLIENTS}
+    result = on_front(lab["tool"], lab["front"], lab["python"], "python3", "-I", "-c", EACH_ROUTE,
+                      json.dumps(keys), json.dumps(routes))
+    got = json.loads(result.stdout)
+    assert len(got) == len(MAIN_CLIENTS) * len(routes)
+    for pair, value in got.items():
+        assert value == "refused: HTTP 401", (pair, value)
