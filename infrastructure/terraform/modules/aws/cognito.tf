@@ -191,6 +191,18 @@ resource "aws_cognito_user_group" "transcriber" {
   precedence   = 30
 }
 
+# The household agents (kubernetes/apps/ai/agents/household): the sign-in
+# proxy of their web app lets in only this group. Its own group rather than
+# admins, for the same reason as transcriber: an admin does not get the
+# household conversations by that role alone. Both adults are members; the
+# account of the second adult comes in a later change.
+resource "aws_cognito_user_group" "household" {
+  name         = "household"
+  user_pool_id = aws_cognito_user_pool.tnwks_auth.id
+  description  = "The web app of the household agents"
+  precedence   = 32
+}
+
 resource "random_password" "admin_temp" {
   length           = 24
   special          = true
@@ -243,6 +255,12 @@ resource "aws_cognito_user_in_group" "admin_in_admins" {
 resource "aws_cognito_user_in_group" "admin_in_transcriber" {
   user_pool_id = aws_cognito_user_pool.tnwks_auth.id
   group_name   = aws_cognito_user_group.transcriber.name
+  username     = aws_cognito_user.admin.username
+}
+
+resource "aws_cognito_user_in_group" "admin_in_household" {
+  user_pool_id = aws_cognito_user_pool.tnwks_auth.id
+  group_name   = aws_cognito_user_group.household.name
   username     = aws_cognito_user.admin.username
 }
 

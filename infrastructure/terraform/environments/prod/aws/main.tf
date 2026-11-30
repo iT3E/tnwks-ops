@@ -64,6 +64,20 @@ module "aws" {
       prefix       = "kopiur-main/"
       exclusive    = true
     }
+    # The repositories of the household and infra trust domains, one for
+    # each, for the same reason (docs/apps/agent-platform.md, "Backups of
+    # the agent trust domains"). Not kopiur-agents-household/ or
+    # kopiur-agents-infra/, as above.
+    "agents-household" = {
+      common_names = ["homelab-wsl-agents-household-backups"]
+      prefix       = "kopiur-household/"
+      exclusive    = true
+    }
+    "agents-infra" = {
+      common_names = ["homelab-wsl-agents-infra-backups"]
+      prefix       = "kopiur-infra/"
+      exclusive    = true
+    }
   }
   # The owner's way into an exclusive prefix: the AdministratorAccess
   # permission set of IAM Identity Center in this account.
