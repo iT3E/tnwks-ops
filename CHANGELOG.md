@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.396.0 - 2026-11-30
+
+### Added
+
+* windows: the window of Windows patching on the host (role windows_patch): the executor, its SYSTEM tasks with no request staged, and the hold of the drained tasks while a window is open
+
 ## v2.395.0 - 2026-11-30
 
 ### Changed
