@@ -1,0 +1,20 @@
+---
+# The AWS sessions of the photo archive (../README.md): a CronJob turns each
+# of three IAM Roles Anywhere certificates into a 4-hour session in a Secret
+# of the namespace photo-archive. homelab-wsl-02 only.
+# yaml-language-server: $schema=https://kubernetes-schemas.devbu.io/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: photo-archive-credentials
+  namespace: flux-system
+spec:
+  path: ./kubernetes/apps/photo-archive/archive-credentials/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: false
+  interval: 30m
+  retryInterval: 1m
+  timeout: 3m

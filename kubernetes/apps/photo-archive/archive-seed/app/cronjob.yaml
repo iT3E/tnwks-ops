@@ -1,0 +1,187 @@
+---
+# Each night at 23:00 local time: the new Takeout zip files of each source in
+# Drive -> the archive bucket, by the rules of scripts/seed.py (the contract is
+# ../../README.md). A run that site 2 missed while it slept does not start in
+# the day (startingDeadlineSeconds), and the deadline stops the pod by 08:00
+# at the latest. The script starts a zip only when it can end by 07:00.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: archive-seed
+spec:
+  schedule: "0 23 * * *"
+  timeZone: "${TIMEZONE}"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 1800
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      # A second pod after a failed one (a node that restarted in the night)
+      # goes on with the zips left, inside the same window and deadline.
+      backoffLimit: 1
+      # The logs of a night stay until the next evening.
+      ttlSecondsAfterFinished: 72000
+      activeDeadlineSeconds: 30600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: archive-seed
+        spec:
+          # The job calls Drive, S3 and the Pushgateway, and never the API
+          # server: no token.
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsUser: 65534
+            runAsGroup: 65534
+            runAsNonRoot: true
+            # The Secrets are mounted root-owned; fsGroup plus 0440 makes them
+            # readable by this non-root user.
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            # rclone, from its own image pinned by digest (Renovate moves it):
+            # its binary is static, so it runs in the Python image. No
+            # download at the start, so the network policy needs no release
+            # host.
+            - name: rclone
+              image: docker.io/rclone/rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466
+              command: ["cp", "/usr/local/bin/rclone", "/tools/rclone"]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 16Mi
+                limits:
+                  memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: tools
+                  mountPath: /tools
+          containers:
+            - name: seed
+              # The image of the credential refresher (../../archive-credentials):
+              # the script uses the Python standard library only.
+              image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+              command: ["python3", "-u", "/app/seed.py"]
+              env:
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+                # Each source: a neutral user key, and the rclone remote of
+                # its Takeout folder. The first is in the Drive of the token.
+                # The second is shared with that account as Viewer, so it is
+                # in its "Shared with me", and the same token reads it
+                # (shared_with_me is the connection string form of
+                # --drive-shared-with-me).
+                - name: SOURCES
+                  value: |
+                    [
+                      {"user_key": "adult1", "remote": "archive-drive:Takeout"},
+                      {"user_key": "adult2", "remote": "archive-drive,shared_with_me:Takeout"}
+                    ]
+                # The Drive of the token, for its quota (rclone about).
+                - name: QUOTA_REMOTE
+                  value: "archive-drive:"
+                # The outputs of the photo-archive module of
+                # environments/prod/aws (cluster-settings).
+                - name: ARCHIVE_BUCKET
+                  value: "${PHOTO_ARCHIVE_BUCKET}"
+                - name: INVENTORY_BUCKET
+                  value: "${PHOTO_ARCHIVE_INVENTORY_BUCKET}"
+                - name: AWS_REGION
+                  value: us-west-2
+                # The first export of the seed: an export with an older
+                # timestamp stays in Drive and is not copied. Empty: no
+                # export goes under takeout/ (phase 2, the pilot only). A
+                # Takeout timestamp, such as 20261210T120000Z.
+                - name: SEED_FROM
+                  value: ""
+                # The timestamp of the one export that goes under pilot/
+                # (phase 2), or empty.
+                - name: PILOT_EXPORT
+                  value: ""
+                # The night window, in the time zone of the site, and the cap
+                # of the design: 1190 KiB/s, about 10 Mbit/s on the wire.
+                - name: TIMEZONE
+                  value: "${TIMEZONE}"
+                - name: WINDOW_START
+                  value: "23:00"
+                - name: WINDOW_END
+                  value: "07:00"
+                - name: BWLIMIT_KIB
+                  value: "1190"
+                - name: RATE_MARGIN
+                  value: "1.2"
+                # An export is whole when no part came for this long.
+                - name: QUIET_HOURS
+                  value: "24"
+                # A later export of more than this part of the seed waits for
+                # the owner.
+                - name: SIZE_RATIO
+                  value: "0.5"
+                - name: PUSHGATEWAY_URL
+                  value: http://pushgateway.monitoring.svc.cluster.local:9091
+                - name: STS_DIR
+                  value: /sts
+                - name: DRIVE_CONFIG
+                  value: /drive/rclone.conf
+                - name: RCLONE
+                  value: /tools/rclone
+                - name: WORK_DIR
+                  value: /tmp/rclone
+              # Design 10.1: one part of 512 MiB in memory at a time.
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 640Mi
+                limits:
+                  cpu: "1"
+                  memory: 1Gi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: scripts
+                  mountPath: /app
+                  readOnly: true
+                - name: tools
+                  mountPath: /tools
+                  readOnly: true
+                # The session of the upload role, as files: the refresher
+                # writes a new one each 30 minutes, the kubelet updates the
+                # files, and the script reads them before each rclone process.
+                - name: sts
+                  mountPath: /sts
+                  readOnly: true
+                - name: drive
+                  mountPath: /drive
+                  readOnly: true
+                # rclone's copy of its config (it saves each new access
+                # token) and its cache. No zip touches a disk.
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: scripts
+              configMap:
+                name: archive-seed-scripts
+            - name: tools
+              emptyDir:
+                sizeLimit: 128Mi
+            - name: sts
+              secret:
+                secretName: photo-archive-upload-sts
+                defaultMode: 0440
+            - name: drive
+              secret:
+                secretName: photo-archive-drive
+                defaultMode: 0440
+            - name: tmp
+              emptyDir:
+                sizeLimit: 64Mi

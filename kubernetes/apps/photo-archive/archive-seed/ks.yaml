@@ -1,0 +1,22 @@
+---
+# The nightly copy of the Takeout exports from Drive to the archive bucket
+# (../README.md). Its pod reads the Secret photo-archive-upload-sts of
+# ../archive-credentials, so it waits for that Kustomization.
+# yaml-language-server: $schema=https://kubernetes-schemas.devbu.io/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: photo-archive-seed
+  namespace: flux-system
+spec:
+  path: ./kubernetes/apps/photo-archive/archive-seed/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: photo-archive-credentials
+  wait: false # no flux ks dependents
+  interval: 30m
+  retryInterval: 1m
+  timeout: 3m

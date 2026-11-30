@@ -145,6 +145,9 @@ ASK_FIRST = (
     "kubernetes/apps/tools/",
     "kubernetes/apps/kopiur-system/",
     "kubernetes/apps/monitoring/",
+    # The photo archive: its refresher patches Secrets by a Role, and its
+    # Jobs hold the AWS sessions and the Drive token of the archive.
+    "kubernetes/apps/photo-archive/",
     # The apps outside the system namespaces that need a right of the class:
     # cluster RBAC (hajimari), or a privileged pod with a host path or an
     # added capability (frigate, zwave-js-ui, qbittorrent).

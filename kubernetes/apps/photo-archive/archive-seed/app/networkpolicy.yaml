@@ -1,0 +1,63 @@
+---
+# The seed Job. Out: DNS through Cilium's DNS proxy, the Google hosts of the
+# Drive API, the two buckets by their own host names, and this site's
+# Pushgateway. Nothing else: no API server (the pod has no token), no other
+# bucket, no IAM Roles Anywhere (the refresher has the certificate), no other
+# namespace. Nothing calls it. default-deny (../../namespace.yaml) denies the
+# rest.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: archive-seed
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: archive-seed
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+            # Both WSL clusters are one Cilium Cluster Mesh: name this cluster.
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        # The Drive API: lists, range reads, the download of a zip, and the
+        # quota (rclone about).
+        - matchName: www.googleapis.com
+        # The access token from the refresh token of rclone.conf.
+        - matchName: oauth2.googleapis.com
+        # The content hosts of Drive, where a download can be sent. The
+        # pilot (phase 2) confirms which host the downloads use: if each one
+        # stays on www.googleapis.com, this line goes.
+        - matchPattern: "*.googleusercontent.com"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    # The archive bucket and the inventory bucket, in their Region
+    # (virtual-hosted style: RCLONE_CONFIG_S3_FORCE_PATH_STYLE=false).
+    - toFQDNs:
+        - matchName: ${PHOTO_ARCHIVE_BUCKET}.s3.us-west-2.amazonaws.com
+        - matchName: ${PHOTO_ARCHIVE_INVENTORY_BUCKET}.s3.us-west-2.amazonaws.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    # This site's Pushgateway (kubernetes/apps/monitoring/pushgateway).
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus-pushgateway
+            app.kubernetes.io/instance: pushgateway
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "9091"
+              protocol: TCP
