@@ -354,6 +354,6 @@ def test_two_failed_policy_commands_fail_closed(tmp_path):
 
 def test_a_finding_of_a_rule_is_not_tried_again(tmp_path):
     """A finding fails at once: the second try is for a failed command only."""
-    assert policy_with(tmp_path, ["finding", "good"]) == (
-        "policy-check result=failed reason=policy agent=coordinator"
-        " findings=policy/tools-required-deny-missing exit=1", 1, [])
+    line = ("policy-check result=failed reason=policy agent=coordinator"
+            " findings=policy/tools-required-deny-missing exit=1")
+    assert policy_with(tmp_path, ["finding", "good"]) == (line, 1, [])
