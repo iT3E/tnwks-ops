@@ -1,0 +1,3 @@
+kind: Added
+body: 'The AWS parts of the photo archive (modules/aws/photo-archive): an archive bucket with Object Lock and versions on and no default retention yet, an inventory bucket with a weekly S3 Inventory of all versions and their lock fields, and four Roles Anywhere roles (upload, extend, audit, restore). The bucket policy denies the four roles each delete, legal hold and change of the bucket settings, and caps each retention at 400 days'
+time: 2026-11-29T19:05:17.444658311-08:00
