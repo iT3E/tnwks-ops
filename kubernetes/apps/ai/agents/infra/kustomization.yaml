@@ -25,3 +25,9 @@ resources:
   # (routes infra-cluster-site2 and infra-flux-site2).
   - ./site2/services/ks.yaml
   - ./terraform-mcp/ks.yaml
+  # The host server of infra (host-mcp/ks.yaml), behind the central MCP
+  # gateway (route infra-host, the key of the client infra-host), with the
+  # host approval plugin of the infra agent as its prompt
+  # (docs/apps/host-mcp.md). The way back is to remove this line: Flux then
+  # prunes its pod, Service, policy and Secret.
+  - ./host-mcp/ks.yaml
