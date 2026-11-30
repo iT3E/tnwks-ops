@@ -1096,7 +1096,8 @@ def test_the_probe_of_the_household_opens_its_browser_route_and_is_refused_on_th
     assert env["BROWSER_GATEWAY_URL"] == "http://mcp-gateway.ai.svc.cluster.local:3000/household-browser/mcp"
     refused = [u.strip() for u in env["REFUSED_ROUTES"].split(",")] + [env["OTHER_VAULT_GATEWAY_URL"]]
     names = [u.split("/")[-2] for u in refused]
-    assert set(names) == {"finance", "main-vault", "infra-cluster", "finance-vault"}
+    assert set(names) == {"finance", "main-vault", "main-browser", "main-host", "infra-cluster", "infra-host",
+                          "finance-vault"}
     for name in names:
         assert name in clients and "household-probe" not in clients[name]
     assert env["TRUST_DOMAIN_NAMESPACES"] == "agents-household"

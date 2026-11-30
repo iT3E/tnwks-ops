@@ -9,7 +9,8 @@
 #   mounted here), and a call is refused at the gateway;
 # - the probe key gets a 401 on the vault route of finance, and a straight
 #   connection to the vault server of finance times out (R6);
-# - the probe key gets a 401 on a route of finance, of main and of infra;
+# - the probe key gets a 401 on a route of finance, on the vault, browser and
+#   host routes of main, and on a read route and the host route of infra;
 # - a straight connection to the browser server times out: only the gateway
 #   may reach it. This pod is a pod of the agent's namespace that is not the
 #   gateway.
@@ -37,7 +38,7 @@ spec:
       # (docs/apps/agent-platform.md, "A failed Job").
       ttlSecondsAfterFinished: 93600
       # The worst case, in seconds: two straight connections of 5 each (10),
-      # then eleven MCP requests of 30 each (330). The deadline only stops a
+      # then fourteen MCP requests of 30 each (420). The deadline only stops a
       # Job that hangs.
       activeDeadlineSeconds: 900
       template:
@@ -81,7 +82,10 @@ spec:
                   value: >-
                     http://mcp-gateway.ai.svc.cluster.local:3000/finance/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/main-vault/mcp,
-                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-cluster/mcp
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-cluster/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-host/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/main-browser/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/main-host/mcp
                 - name: GATEWAY_ONLY_SERVERS
                   value: playwright-mcp.ai.svc.cluster.local:8000
               envFrom:
