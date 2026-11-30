@@ -1,0 +1,3 @@
+kind: Added
+body: 'agents: the CI checks of the controls of the household and infra agents (their tool lists, servers, approvals, fetch proxy and read bindings, on fixtures until their configs are in git), and the policy check of an agent pod as a Kustomize Component that no pod takes yet'
+time: 2026-11-29T22:30:00.000000000-08:00
