@@ -993,3 +993,28 @@ def test_each_new_key_is_taken_on_its_routes_only(lab):
     assert got["household-finance finance"] == "refused: HTTP 401"
     assert got["household-finance finance-vault"] == "refused: HTTP 401"
     assert lab["keys"]["household-finance"] not in gateway_log(lab)
+
+
+# The clients of main (effort 0007, SPK-08): the keys of the main agent, of
+# its host plugin and of its probe.
+MAIN_CLIENTS = ("main", "main-host", "main-probe")
+
+
+def test_no_client_of_main_is_on_a_route_of_infra():
+    for name, clients in route_clients().items():
+        if name.startswith("infra-"):
+            assert not clients & set(MAIN_CLIENTS), name
+
+
+def test_each_key_of_main_is_refused_on_each_route_of_infra(lab):
+    """SPK-08: the gateway refuses (401) each key of main on each route of
+    infra, the host route infra-host too, with the real config."""
+    routes = [r["name"] for r in config()["routes"] if r["name"].startswith("infra-")]
+    assert "infra-host" in routes and len(routes) == 7, routes
+    keys = {c: lab["keys"][c] for c in MAIN_CLIENTS}
+    result = on_front(lab["tool"], lab["front"], lab["python"], "python3", "-I", "-c", EACH_ROUTE,
+                      json.dumps(keys), json.dumps(routes))
+    got = json.loads(result.stdout)
+    assert len(got) == len(MAIN_CLIENTS) * len(routes)
+    for pair, value in got.items():
+        assert value == "refused: HTTP 401", (pair, value)
