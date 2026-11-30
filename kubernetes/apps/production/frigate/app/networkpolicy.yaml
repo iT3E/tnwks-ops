@@ -1,0 +1,83 @@
+---
+# Frigate: who may open a connection to its pod, and on which port.
+#
+# Port 5000, the API and the UI behind the Ingress. The clients, from git:
+#   - the internal ingress of this site (the Ingress of helmrelease.yaml).
+#     The Service is not global, so only the ingress of this site reaches
+#     the pod;
+#   - Prometheus of this site, for the scrape of the ServiceMonitor
+#     (/api/metrics on the port http);
+#   - Home Assistant, for its Frigate integration
+#     (docs/apps/home-assistant.md, "Frigate"), by the Service of Frigate.
+#     That Service is not global either, so only the pods of this site are
+#     named;
+#   - the kubelet probes (GET /api/version), from the local host.
+# Ports 8554 (RTSP of go2rtc, TCP) and 8555 (WebRTC, TCP and UDP) keep
+# their access as before: the transcriber of each site reads the RTSP
+# restream (on site 2 through the LoadBalancer rtsp-peer, which arrives as
+# world or as a node), and the WebRTC clients come from the LAN.
+#
+# The processes of the pod call each other on its loopback, which no rule
+# sees, and so does a kubectl port-forward.
+#
+# Egress is not in this rule, so it stays as it is: the cameras, the MQTT
+# broker and the detector.
+#
+# Both WSL clusters are one Cilium Cluster Mesh. A selector without the
+# cluster label selects this cluster only (policy-default-local-cluster), so
+# each selector names its cluster.
+#
+# A new client of port 5000 adds its pod below in the same PR. Without it,
+# its calls are dropped, and Hubble shows them as POLICY_DENIED.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: frigate
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: frigate
+      app.kubernetes.io/instance: frigate
+  ingress:
+    - fromEndpoints:
+        # The internal ingress of this site.
+        - matchLabels:
+            io.kubernetes.pod.namespace: networking
+            app.kubernetes.io/name: ingress-nginx
+            app.kubernetes.io/instance: ingress-nginx-internal
+            app.kubernetes.io/component: controller
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        # Prometheus of this site: the scrape.
+        - matchLabels:
+            io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+            operator.prometheus.io/name: kube-prometheus-stack-prometheus
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        # Home Assistant of this site: the Frigate integration.
+        - matchLabels:
+            io.kubernetes.pod.namespace: home-automation
+            app.kubernetes.io/name: home-assistant
+            app.kubernetes.io/instance: home-assistant
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "5000"
+              protocol: TCP
+    # The kubelet probes, from the local host.
+    - fromEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "5000"
+              protocol: TCP
+    # The RTSP restream and WebRTC keep their access as before.
+    - fromEntities:
+        - all
+      toPorts:
+        - ports:
+            - port: "8554"
+              protocol: TCP
+            - port: "8555"
+              protocol: TCP
+            - port: "8555"
+              protocol: UDP
