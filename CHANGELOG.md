@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.432.0 - 2026-11-30
+
+### Changed
+
+* agents: the agents run agent image 0.8.0 (OpenClaw 2026.11.12). Its household mode adds an always-ask list; main, finance and pilot keep the host mode.
+
 ## v2.431.0 - 2026-11-30
 
 ### Added
