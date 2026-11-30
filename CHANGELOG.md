@@ -3,6 +3,13 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.428.0 - 2026-11-30
+
+### Added
+
+* agents: the household agent at replicas 0, with the values check, the policy check, the auth-keys step for its three agents and the sync container
+* agents: the household trust domain agents-household, with the config of its one gateway for the coordinator, finance and health (the tool lists, the sandbox policy, the policy file, the Home overrides and the jobs) and its two Secrets, and no pod yet
+
 ## v2.427.0 - 2026-11-30
 
 ### Added
