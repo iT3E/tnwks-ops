@@ -217,6 +217,8 @@ spec:
           'flux-system/k8s-gateway': ['flux-system/cluster-apps'],
           'flux-system/kopiur': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/kopiur-agents-finance-repository': ['flux-system/cluster-apps'],
+          'flux-system/kopiur-agents-household-repository': ['flux-system/cluster-apps'],
+          'flux-system/kopiur-agents-infra-repository': ['flux-system/cluster-apps'],
           'flux-system/kopiur-agents-main-repository': ['flux-system/cluster-apps'],
           'flux-system/kopiur-agents-repository': ['flux-system/cluster-apps'],
           'flux-system/kopiur-policies': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],

@@ -1,0 +1,3 @@
+kind: Added
+body: 'Backups: homelab-wsl lists the Kopia repositories of the household and infra agent domains (step 3 of docs/operations/backups.md, "The finance repository"): their certificates, passwords, sessions and refreshers. The ClusterRepositories follow in step 4.'
+time: 2026-11-29T23:15:46.386244645-08:00
