@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.424.0 - 2026-11-30
+
+### Added
+
+* windows patching: the mode arm-check runs the plan and the checks of an arm on the host, with no approval, and stages nothing
+
 ## v2.423.0 - 2026-11-30
 
 ### Added
