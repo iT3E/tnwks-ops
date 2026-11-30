@@ -228,8 +228,12 @@ Keys are declared, not created by hand:
 - The `ensure-keys` sidecar (`app/scripts/ensure_keys.py`) creates each key
   with that exact value, or updates its models (and its limit, when the entry
   sets one) if it exists, then re-checks every 6 hours. Keys not in the list
-  are left alone. Removing a limit from an entry doesn't remove it from the
-  key: change it in the admin UI. Reloader restarts the pod when the Secret
+  are left alone, but for the four agent keys of the household and infra
+  trust domains (`AGENT_KEYS`): once the key of the file is in LiteLLM, each
+  other key with that alias is deleted, so a new value in the file retires
+  the old one. The log line names the alias and a count. An agent entry with
+  no value is refused, and nothing is deleted. Removing a limit from an
+  entry doesn't remove it from the key: change it in the admin UI. Reloader restarts the pod when the Secret
   changes, so an edit applies on the next reconcile.
 - The app gets the same value in its own Secret.
 
