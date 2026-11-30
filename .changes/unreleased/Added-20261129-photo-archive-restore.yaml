@@ -1,0 +1,3 @@
+kind: Added
+body: 'photo-archive: bin/photo-archive-restore (plan, request, status, download, import) restores one prefix of the archive with the restore role and drills it into a test user of Immich with a pinned immich-go, the task aws:photo-archive-restore-profile, and the runbook docs/operations/photo-archive.md with the privacy policy of the Google OAuth app (#2707)'
+time: 2026-11-29T21:40:00.000000000-08:00
