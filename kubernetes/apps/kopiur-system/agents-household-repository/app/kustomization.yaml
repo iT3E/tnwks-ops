@@ -1,0 +1,23 @@
+---
+# The household repository in steps, so that it never bootstraps with the
+# placeholder session (docs/operations/backups.md, "The main repository", the column household,
+# in the order of "The finance repository"): first the credentials and the
+# refresher, and after one good refresh the ClusterRepository.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./secret-certificate.sops.yaml
+  - ./secret-sts.yaml
+  - ./secret-password.sops.yaml
+  - ./rbac.yaml
+  - ./cronjob.yaml
+  # clusterrepository.yaml is listed here after the first refresh wrote a
+  # real session to aws-backup-sts-agents-household, and after the password check
+  # of docs/operations/backups.md ("The finance repository", step 4, with
+  # the file of household) printed ok: Kopia creates the repository with the
+  # password it finds, a placeholder too.
+labels:
+  - pairs:
+      app.kubernetes.io/name: kopiur-agents-household-repository
+      app.kubernetes.io/instance: kopiur-agents-household-repository
+    includeSelectors: false
