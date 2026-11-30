@@ -337,10 +337,11 @@ expected result, and it proves nothing alone. Read it in three steps:
    ```
 
 2. **The positive control.** The owner runs the live check (below) on each
-   site. It sends 11 test objects as the two controllers, and each one fails
-   at least one rule. After two scrapes, the query above shows a series with
-   "audit" of at least 11 for each `cluster` (with `Deny` and `Audit`: "deny"
-   and "audit", at least 11 each). That proves that the policy evaluates the
+   site. It sends 10 test objects on site 1 and 11 on site 2 as the two
+   controllers, and each one fails at least one rule. After two scrapes, the
+   query above shows a series with "audit" of at least that count for each
+   `cluster` (with `Deny` and `Audit`: "deny" and "audit", at least 10 each
+   on site 1 and 11 each on site 2). That proves that the policy evaluates the
    requests of the controllers on that site and that the series reaches
    Thanos. With no series after the run, the read is void: find the break
    first.
@@ -367,7 +368,8 @@ side dry run, as the service account of `kustomize-controller`, with the
 owner labels of a child outside the class: cluster RBAC, an object in `ai`,
 a Secret of type `kubernetes.io/service-account-token` and a HelmRelease
 with a release name in `production`, and a privileged pod in
-`home-automation`, `media` and `production`. It sends two Kustomizations
+`home-automation` and `production` (and in `media` on site 2, where the
+media apps run). It sends two Kustomizations
 outside the class with the owner labels of the parent of the apps: one with
 a class path, and one with a path outside the class and the decryption
 Secret `sops-age-class`. It sends a privileged pod and a Secret of type
