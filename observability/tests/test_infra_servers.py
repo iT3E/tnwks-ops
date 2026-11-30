@@ -12,6 +12,8 @@ of infra to its folder of main, so a change of one without the other fails:
 - each folder renders to the objects of its folder of main, with each
   agents-main and main-<route> of that render set to agents-infra and
   infra-<route>, and each Flux Kustomization is its one of main the same way;
+  a SOPS Secret compares by its names and keys (the host server of infra
+  holds the values of the host server of main, moved by a SOPS step);
 - the read accounts of infra have the role view in each namespace but
   agents-finance, agents-household, agents-main and ai at site 1, and but
   ai, security, photo-archive and agents-main at site 2, the list of the namespaces, and
@@ -41,7 +43,7 @@ INFRA = AGENTS / "infra"
 
 # Each folder of infra that is a folder of main with the names of infra.
 FOLDERS = ["sandbox-gateway", "cluster-mcp", "flux-mcp", "terraform-mcp", "site2/services", "site2/cluster-mcp",
-           "site2/flux-mcp"]
+           "site2/flux-mcp", "github-token", "github-mcp"]
 # The folders with read rights of their own, with the namespaces that get
 # no binding: at site 1 the data of finance and of the household, the log of
 # the MCP gateway, and the test run of main (its agent log can hold chat
@@ -64,8 +66,9 @@ def as_infra(text: str) -> str:
 
 def without_hash(text: str) -> str:
     """A generated name with the hash of its content taken out: a config of
-    infra has comments of its own."""
-    return re.sub(r"(-config)-[a-z0-9]{10}\b", r"\1-HASH", text)
+    infra has comments of its own, and the token script of infra names its
+    own Flux owner."""
+    return re.sub(r"(-config|-script)-[a-z0-9]{10}\b", r"\1-HASH", text)
 
 
 def render(path: Path) -> list[dict]:
@@ -79,6 +82,10 @@ def without_comment_data(docs: list[dict]) -> list[dict]:
     out: the comments of a config of infra name infra."""
     out = json.loads(json.dumps(docs))
     for d in out:
+        # A SOPS Secret: its keys, not its sealed values.
+        if d["kind"] == "Secret" and "sops" in d:
+            d["stringData"] = sorted(d["stringData"])
+            del d["sops"]
         if d["kind"] == "ConfigMap":
             d["data"] = {k: "\n".join(x for x in v.splitlines() if not x.lstrip().startswith("#"))
                          for k, v in d["data"].items()}
@@ -153,7 +160,7 @@ def test_each_site_lists_its_own_parts():
     """The walk of each app list, with each Flux entry followed."""
     site1 = {(ns, d["kind"], d["metadata"]["name"]) for ns, d in site_docs("homelab-wsl")}
     site2 = {(ns, d["kind"], d["metadata"]["name"]) for ns, d in site_docs("homelab-wsl-02")}
-    for name in ("cluster-mcp", "flux-mcp", "terraform-mcp"):
+    for name in ("cluster-mcp", "flux-mcp", "terraform-mcp", "github-mcp"):
         assert ("agents-infra", "Deployment", name) in site1, name
         assert ("agents-infra", "Deployment", name) not in site2, name
     assert ("agents-infra", "HelmRelease", "openshell") in site1

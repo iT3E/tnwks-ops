@@ -860,6 +860,16 @@
         ]
       },
       {
+        "trust_domain": "infra",
+        "part": "Code host MCP server",
+        "namespace": "agents-infra",
+        "kind": "deployment",
+        "workload": "github-mcp",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
         "trust_domain": "finance",
         "part": "Finance MCP server",
         "namespace": "agents-finance",
@@ -1070,6 +1080,15 @@
       {
         "trust_domain": "main",
         "namespace": "agents-main",
+        "cronjob": "github-token",
+        "within": 2100,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "infra",
+        "namespace": "agents-infra",
         "cronjob": "github-token",
         "within": 2100,
         "clusters": [

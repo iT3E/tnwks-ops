@@ -25,3 +25,9 @@ resources:
   # (routes infra-cluster-site2 and infra-flux-site2).
   - ./site2/services/ks.yaml
   - ./terraform-mcp/ks.yaml
+  # The code host server of infra (github-mcp/ks.yaml), after the token job
+  # of the App, which makes the Secret of its token (dependsOn), and the
+  # token job with the key of the App of main, moved with the same value
+  # (github-token/ks.yaml).
+  - ./github-mcp/ks.yaml
+  - ./github-token/ks.yaml

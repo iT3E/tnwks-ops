@@ -112,6 +112,8 @@ AI_PARTS = [
      "kind": "deployment", "workload": "flux-mcp-site2", "clusters": ["homelab-wsl-02"]},
     {"trust_domain": "infra", "part": "Terraform MCP server", "namespace": "agents-infra", "kind": "deployment",
      "workload": "terraform-mcp"},
+    {"trust_domain": "infra", "part": "Code host MCP server", "namespace": "agents-infra", "kind": "deployment",
+     "workload": "github-mcp"},
     {"trust_domain": "finance", "part": "Finance MCP server", "namespace": "agents-finance", "kind": "deployment",
      "workload": "firefly-mcp"},
     {"trust_domain": "finance", "part": "Finance proxy", "namespace": "agents-finance", "kind": "deployment",
@@ -146,6 +148,8 @@ AI_SCHEDULES = [
     # The token job of the App of main (docs/apps/github-token.md): two runs
     # an hour, as the providers job.
     {"trust_domain": "main", "namespace": "agents-main", "cronjob": "github-token", "within": 35 * 60},
+    # The token job of the App of infra, the same App and job (effort 0007).
+    {"trust_domain": "infra", "namespace": "agents-infra", "cronjob": "github-token", "within": 35 * 60},
     {"trust_domain": "shared", "namespace": "monitoring", "cronjob": "agent-heartbeat-check", "within": DAILY},
     {"trust_domain": "shared", "namespace": "monitoring", "cronjob": "trace-filter-check", "within": DAILY},
     # The network rule of Prometheus: a reader may not write (step 3 of the
