@@ -1,3 +1,0 @@
-kind: Added
-body: 'Backups: the ClusterRepositories agents-household and agents-infra (step 4 of docs/operations/backups.md, "The finance repository"), each with its own prefix, session and password, granted to kopiur-system and its own trust domain only. Kopia creates each repository at its first bootstrap.'
-time: 2026-11-29T23:35:48.158277717-08:00

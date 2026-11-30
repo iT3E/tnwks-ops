@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.420.0 - 2026-11-30
+
+### Added
+
+* Backups: the ClusterRepositories agents-household and agents-infra (step 4 of docs/operations/backups.md, "The finance repository"), each with its own prefix, session and password, granted to kopiur-system and its own trust domain only. Kopia creates each repository at its first bootstrap.
+
 ## v2.419.1 - 2026-11-30
 
 ### Fixed
