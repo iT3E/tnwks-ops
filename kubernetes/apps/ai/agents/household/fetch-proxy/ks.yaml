@@ -1,0 +1,22 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# The fetch proxy of the household agents (Design Doc of effort 0007 in
+# tnwks-coe, section 4.2.5, control 10): a copy of the proxy of main
+# (docs/apps/agent-platform.md, "Web fetch of the main agent"), the one way
+# from the household agent pod and the browser server to a web site. It holds no secret.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-household-fetch-proxy
+  namespace: flux-system
+spec:
+  targetNamespace: agents-household
+  path: ./kubernetes/apps/ai/agents/household/fetch-proxy/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: false
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

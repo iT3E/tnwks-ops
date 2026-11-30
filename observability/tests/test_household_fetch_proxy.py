@@ -10,8 +10,9 @@ only.
   second wall.
 - The household config sends web fetch to the proxy (useTrustedEnvProxy).
 - The browser server (playwright-mcp in ai) gives each MCP session its own
-  context (--isolated), sends each page to the proxy, and its network policy
-  lets it reach that proxy and no other pod.
+  context (--isolated), sends each page to one proxy, and its network policy
+  lets it reach that proxy and no other pod. It is the browser server of
+  main until the cutover, which points it at the household proxy.
 
 The household proxy is a copy of the proxy of main (task 6.2 of the plan of
 effort 0007). Until it is in git, each check reads the proxy of main, the
@@ -38,6 +39,11 @@ NAMESPACE = "agents-household" if BUILT else "agents-main"
 PROXY_URL = f"http://fetch-proxy.{NAMESPACE}.svc.cluster.local:8080"
 CONFIG = AGENTS / "household/agent/config/openclaw.json"
 BROWSER = ROOT / "kubernetes/apps/ai/playwright-mcp/app"
+# The browser server is the one of main until the cutover of effort 0007
+# (WS8): it sends each page to the proxy of main, and the cutover points it
+# at the household proxy. The browser check reads the proxy it points at now.
+BROWSER_NAMESPACE = ("agents-household" if "fetch-proxy.agents-household." in (BROWSER / "helmrelease.yaml").read_text()
+                     else "agents-main")
 CLUSTER = "${CLUSTER_NAME}"
 
 
@@ -153,15 +159,16 @@ def web_fetch_goes_to_the_proxy(h):
 def the_browser_sends_each_page_to_the_proxy(h):
     args = browser_args(h["release"])
     assert "--isolated" in args
-    assert [a for a in args if a.startswith("--proxy-server")] == [f"--proxy-server={PROXY_URL}"]
+    url = f"http://fetch-proxy.{BROWSER_NAMESPACE}.svc.cluster.local:8080"
+    assert [a for a in args if a.startswith("--proxy-server")] == [f"--proxy-server={url}"]
     egress = h["browser_policy"]["spec"]["egress"]
-    proxy_rules = [r for r in egress if r.get("toEndpoints") == [peer(NAMESPACE, "fetch-proxy")]]
+    proxy_rules = [r for r in egress if r.get("toEndpoints") == [peer(BROWSER_NAMESPACE, "fetch-proxy")]]
     (rule,) = proxy_rules
     assert rule["toPorts"] == [{"ports": [{"port": "8080", "protocol": "TCP"}]}]
     for r in egress:
         assert not {"toCIDR", "toCIDRSet", "toEntities", "toServices", "toFQDNs"} & set(r), r
     names = [d["matchName"] for r in egress for p in r.get("toPorts", []) for d in p.get("rules", {}).get("dns", [])]
-    assert names == [f"fetch-proxy.{NAMESPACE}.svc.cluster.local"]
+    assert names == [f"fetch-proxy.{BROWSER_NAMESPACE}.svc.cluster.local"]
     assert len(egress) == 2
 
 
@@ -293,8 +300,8 @@ def test_each_check_has_a_planted_break():
 
 def test_the_stand_in_is_the_proxy_of_main_until_the_household_proxy_is_in_git():
     """Task 6.2 copies the proxy of main into agents-household. Until then
-    each check reads the proxy of main; then the household one, and the
-    browser and its policy point at it."""
+    each check reads the proxy of main; then the household one. The
+    browser and its policy point at the household proxy from the cutover."""
     if BUILT:
         main = AGENTS / "main/fetch-proxy/app/envoy.yaml"
         if main.exists():
