@@ -45,7 +45,9 @@ def test_the_restore_test_is_never_listed_with_the_placeholder_snapshot():
     if listed():
         assert re.fullmatch(r"agent-state-\d{14}", name), name
     else:
-        assert name == "agent-state-SET-ME"
+        # The first of the two cleanup changes takes the test out of the
+        # list and keeps the name; the second puts the placeholder back.
+        assert name == "agent-state-SET-ME" or re.fullmatch(r"agent-state-\d{14}", name), name
 
 
 def test_the_restore_reads_the_household_repository_into_a_scratch_claim():
