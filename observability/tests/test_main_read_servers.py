@@ -226,36 +226,23 @@ def agent_config() -> dict:
     return json.loads(AGENT_CONFIG.read_text())
 
 
-@pytest.mark.parametrize("server", SERVERS)
-def test_the_agent_lists_the_kept_tools_of_the_server_and_no_other(server):
-    """The design: "The config of the agent lists the same tools in its
-    filter." The client is in the gateway process of the product, with the
-    key of the agent from its env, never from the config."""
-    spec = SERVERS[server]
-    entry = agent_config()["mcp"]["servers"][server]
-    assert entry == {
-        "url": f"http://mcp-gateway.ai.svc.cluster.local:3000/{spec['route']}/mcp",
-        "transport": "streamable-http",
-        "headers": {"Authorization": "Bearer ${MCP_GATEWAY_KEY}"},
-        "toolFilter": {"include": sorted(spec["keep"])},
-    }
-
-
-def test_the_sandbox_allow_list_names_each_kept_tool_by_its_exact_name():
-    """In a sandboxed session an MCP tool also passes the sandbox allow list,
-    so it names each tool of each route by its exact name, never with a
-    wildcard (the design, section 4.2.6; OBS-944)."""
+def test_the_main_agent_lists_no_read_server():
+    """Since phase 3 of effort 0007 the read servers serve the infra agent
+    (test_infra_read_servers.py): the config of main has no entry of a read
+    server or of its copy at site 2, and its sandbox allow list names none
+    of their tools. The servers and the routes of main stay until the
+    removal of agents-main. The way back puts the entries and the names
+    back, with main at one replica."""
     config = agent_config()
+    names = set(SERVERS) | set(SITE2_COPIES.values())
     allow = config["tools"]["sandbox"]["tools"]["alsoAllow"]
-    mcp = [a for a in allow if a.split("__")[0] in SERVERS and "__" in a]
-    assert len(mcp) == len(set(mcp))
-    assert not [a for a in mcp if "*" in a or "?" in a]
-    assert sorted(mcp) == sorted(f"{s}__{t}" for s in SERVERS
-                                 for t in config["mcp"]["servers"][s]["toolFilter"]["include"])
-    # The vault of main (test_main_vault.py), the read servers, the copies
-    # of two of them at site 2 (test_main_read_servers_site2.py) and the
-    # browser (test_main_browser.py), no other.
-    assert set(config["mcp"]["servers"]) == {"vault", "browser"} | set(SERVERS) | set(SITE2_COPIES.values())
+    assert not [a for a in allow if "__" in a and a.split("__")[0] in names]
+    # The vault of main (test_main_vault.py) and the browser
+    # (test_main_browser.py), no other.
+    assert set(config["mcp"]["servers"]) == {"vault", "browser"}
+    routes = {spec["route"] for spec in SERVERS.values()}
+    assert not [s for s in config["mcp"]["servers"].values()
+                if s["url"].split(":3000/")[1].split("/")[0] in routes or "-site2/" in s["url"]]
 
 
 def test_the_live_step_has_the_key_of_main_and_its_hash():

@@ -120,6 +120,16 @@ def host_listed() -> bool:
     return "./host-mcp/ks.yaml" in k["resources"]
 
 
+def main_runs() -> bool:
+    """Since phase 3 of effort 0007 the host tools are in the infra agent,
+    and main runs no pod: MCP_HOST_KEY is out of its Secret and the names of
+    the host tools out of its config, so the plugin of main gives no host
+    server and asks for the browser form tools only."""
+    (deployment,) = [d for d in yaml.safe_load_all((APP / "deployment.yaml").read_text())
+                     if d and d["kind"] == "Deployment"]
+    return deployment["spec"]["replicas"] >= 1
+
+
 def test_the_host_key_is_in_agent_secret_once_the_server_is_listed():
     """With the host server listed, the key of the plugin is in agent-secret
     of main as ciphertext, and its hash is on the route
@@ -134,14 +144,18 @@ def test_the_host_key_is_in_agent_secret_once_the_server_is_listed():
     # Each file below the folder, the folder of the sign-in check too.
     holders = sorted(str(p.relative_to(APP)) for p in APP.rglob("*") if p.is_file() and KEY_ENV in p.read_text())
     stored = holders == ["secret.sops.yaml"]
-    if host_listed():
+    if host_listed() and main_runs():
         assert stored, f"the key is not stored yet: host-mcp-store.py gateway-key ({holders})"
+    if not main_runs():
+        # The key left with the host tools; the hash of the route stays with
+        # the route until the removal of agents-main, and no key has it.
+        assert holders == []
     if stored:
         (secret,) = [d for d in yaml.safe_load_all((APP / "secret.sops.yaml").read_text()) if d]
         # No value is printed in a failure message: the assert is on a bool.
         assert str(secret["stringData"][KEY_ENV]).startswith("ENC[AES256_GCM,data:")
         assert not re.fullmatch(r"sha256:0{63}[0-9]", key["keyHash"])
-    else:
+    elif main_runs():
         assert holders == []
         assert re.fullmatch(r"sha256:0{63}[0-9]", key["keyHash"])
     c = config()
@@ -163,7 +177,7 @@ def test_the_sandbox_allow_list_names_the_six_reads_once_the_server_is_listed():
     host = [t for t in allow if t.startswith("host__")]
     assert len(host) == len(set(host))
     six = sorted(f"host__{tool}" for tool in READS)
-    assert sorted(host) == six or (not host_listed() and host == [])
+    assert sorted(host) == six or ((not host_listed() or not main_runs()) and host == [])
 
 
 def test_the_values_check_runs_the_check_of_the_plugin():
