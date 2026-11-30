@@ -1760,8 +1760,7 @@ tools of the main agent, and the main agent then goes to zero replicas.
 **The agent:**
 
 - The image, init steps and containers of the main agent, on
-  `homelab-wsl-worker-1` (the agents of main, finance and the household
-  are on worker 2). The policy check stops a start when the tools in
+  `homelab-wsl-worker-2`. The policy check stops a start when the tools in
   `openclaw.json` differ from `config/policy.jsonc`.
 - **Model:** the names `agents-infra` and `agents-infra-embeddings` at
   LiteLLM, with the key `LITELLM_KEY_INFRA` (the entry `agents-infra` of

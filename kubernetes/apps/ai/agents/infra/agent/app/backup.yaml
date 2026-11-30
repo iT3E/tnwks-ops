@@ -8,7 +8,7 @@
 # It comes in the same pull request as replicas 1 (task 5.7 of the plan of
 # effort 0007). The volume binds on the node of its first pod, and the mover
 # has no node of its own, so the schedule does not run on create: the agent
-# pod binds the volume on homelab-wsl-worker-1 first, and the first snapshot
+# pod binds the volume on homelab-wsl-worker-2 first, and the first snapshot
 # is the nightly one.
 apiVersion: kopiur.home-operations.com/v1alpha1
 kind: SnapshotPolicy
