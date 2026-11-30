@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.438.1 - 2026-11-30
+
+### Fixed
+
+* agents: the auth-keys step of the infra agent recovers the state lease after each failed order step and tries it again, three times at the most, as the household does
+
 ## v2.438.0 - 2026-11-30
 
 ### Added

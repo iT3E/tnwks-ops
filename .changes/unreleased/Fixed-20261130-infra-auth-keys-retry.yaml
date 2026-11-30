@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'agents: the auth-keys step of the infra agent recovers the state lease after each failed order step and tries it again, three times at the most, as the household does'
-time: 2026-11-30T05:20:00.000000000-08:00
