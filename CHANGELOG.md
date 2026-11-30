@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.422.0 - 2026-11-30
+
+### Added
+
+* homelab-wsl-02: the photo archive is listed: the sessions of its three roles, the nightly seed (the pilot export only, under pilot/), the lock extension, the weekly audit, and the Pushgateway for their metrics (#2705)
+
 ## v2.421.0 - 2026-11-30
 
 ### Added
