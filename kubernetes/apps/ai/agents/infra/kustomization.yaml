@@ -13,6 +13,9 @@ resources:
   # backup policy of the agent is applied.
   - ./backup-mover.yaml
   - ./sandbox-gateway/ks.yaml
+  # The checks of each trust domain, and the gateway probe of the read
+  # routes of infra (checks/ks.yaml).
+  - ./checks/ks.yaml
   # The read rights of the read servers of infra (read-access/ks.yaml): the
   # role view in each namespace but agents-finance, agents-household,
   # agents-main and ai.

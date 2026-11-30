@@ -57,10 +57,16 @@ spec:
             app.kubernetes.io/name: platform-checks
             app.kubernetes.io/component: mcp-gateway-probe
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
-        # The infra agent, for its read routes and its host route.
+        # The infra agent, for its read routes and its host route, and the
+        # gateway probe of infra (list only on the read routes).
         - matchLabels:
             io.kubernetes.pod.namespace: agents-infra
             app.kubernetes.io/name: agent
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: platform-checks
+            app.kubernetes.io/component: mcp-gateway-probe
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:
         - ports:
