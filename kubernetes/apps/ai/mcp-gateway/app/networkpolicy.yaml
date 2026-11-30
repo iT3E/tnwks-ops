@@ -1,13 +1,15 @@
 ---
 # The MCP gateway. In: the MCP port from the agent pod of each trust domain
-# that has a client (finance and main) and from the gateway probe of each
-# domain with a route (finance and main); the metrics port from Prometheus; the readiness port from the host
+# that has a client (finance, main, household and infra) and from the
+# gateway probe of each domain with a probe key (finance, main and
+# household); the metrics port from Prometheus; the readiness port from the host
 # (the kubelet). No sandbox comes in: neither the workload pod nor the
 # supervisor of a sandbox carries the labels of a client. The admin port
 # listens on loopback and no rule names it.
 # Out: the MCP servers that are targets of the config (the finance app, the
-# vault server of finance, the vault server of main, the read servers of main,
-# the browser of main and the host server of main), and DNS for their names only. No app, no other namespace, nothing outside the cluster.
+# vault server of finance, the vault servers of main and of the household,
+# the read servers and the host servers of main and of infra, and the
+# browser), and DNS for their names only. No app, no other namespace, nothing outside the cluster.
 # A trust domain that gets a client adds its agent pod and its probe below,
 # and its MCP server and its name to the egress, in the same PR as its route.
 apiVersion: cilium.io/v2
@@ -43,6 +45,22 @@ spec:
             io.kubernetes.pod.namespace: agents-main
             app.kubernetes.io/name: platform-checks
             app.kubernetes.io/component: mcp-gateway-probe
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        # The household agent (the coordinator, finance and health in one
+        # pod), and the gateway probe of the household.
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-household
+            app.kubernetes.io/name: agent
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-household
+            app.kubernetes.io/name: platform-checks
+            app.kubernetes.io/component: mcp-gateway-probe
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        # The infra agent, for its read routes and its host route.
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: agent
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:
         - ports:
@@ -84,6 +102,11 @@ spec:
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
         - matchLabels:
             io.kubernetes.pod.namespace: agents-main
+            app.kubernetes.io/name: vault-server
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        # The vault server of the coordinator (route coordinator-vault).
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-household
             app.kubernetes.io/name: vault-server
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:
@@ -157,7 +180,72 @@ spec:
         - ports:
             - port: "8080"
               protocol: TCP
-    # The browser of main (route main-browser).
+    # The read servers and the host server of infra (agents/infra), one
+    # route each, as the servers of main above.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: cluster-mcp
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: flux-mcp
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: cluster-mcp-site2
+            io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: flux-mcp-site2
+            io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: terraform-mcp
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: github-mcp
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: host-mcp
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    # The browser (routes main-browser and household-browser).
     - toEndpoints:
         - matchLabels:
             io.kubernetes.pod.namespace: ai
@@ -191,3 +279,11 @@ spec:
               - matchName: github-mcp.agents-main.svc.cluster.local
               - matchName: playwright-mcp.ai.svc.cluster.local
               - matchName: host-mcp.agents-main.svc.cluster.local
+              - matchName: vault-server.agents-household.svc.cluster.local
+              - matchName: cluster-mcp.agents-infra.svc.cluster.local
+              - matchName: flux-mcp.agents-infra.svc.cluster.local
+              - matchName: cluster-mcp-site2.agents-infra.svc.cluster.local
+              - matchName: flux-mcp-site2.agents-infra.svc.cluster.local
+              - matchName: terraform-mcp.agents-infra.svc.cluster.local
+              - matchName: github-mcp.agents-infra.svc.cluster.local
+              - matchName: host-mcp.agents-infra.svc.cluster.local

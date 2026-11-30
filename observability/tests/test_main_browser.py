@@ -147,8 +147,10 @@ def test_the_route_is_stateful_and_sets_no_credential():
 
 
 def test_no_other_route_names_the_browser():
+    # The household agents have a route of their own to the same browser
+    # server (household-browser, test_mcp_gateway.py), with the same rule.
     for r in yaml.safe_load(CONFIG.read_text())["routes"]:
-        if r["name"] != ROUTE:
+        if r["name"] not in (ROUTE, "household-browser"):
             assert SERVICE not in json.dumps(r), r["name"]
 
 
