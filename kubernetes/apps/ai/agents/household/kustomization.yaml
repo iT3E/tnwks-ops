@@ -14,3 +14,6 @@ resources:
   # The household agent: so far its config and its Secrets, no pod
   # (agent/app/kustomization.yaml).
   - ./agent/ks.yaml
+  # The share of the vault of the coordinator: its two volumes on the export
+  # of the vault of main, and their two claims (vault-share/ks.yaml). No pod.
+  - ./vault-share/ks.yaml
