@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.434.0 - 2026-11-30
+
+### Added
+
+* agents: the platform checks and the gateway probe of the household trust domain
+
 ## v2.433.1 - 2026-11-30
 
 ### Fixed
