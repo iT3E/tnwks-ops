@@ -78,7 +78,7 @@ AI_PARTS = [
     *[{"trust_domain": domain, "part": "Sandbox gateway", "namespace": f"agents-{domain}", "kind": "statefulset",
        "workload": "openshell"} for domain in ("pilot", "main", "finance", "workflows", "infra")],
     *[{"trust_domain": domain, "part": "Vault server", "namespace": f"agents-{domain}", "kind": "deployment",
-       "workload": "vault-server"} for domain in ("main", "finance")],
+       "workload": "vault-server"} for domain in ("main", "finance", "household")],
     {"trust_domain": "main", "part": "Fetch proxy", "namespace": "agents-main", "kind": "deployment",
      "workload": "fetch-proxy"},
     # The sign-in check in front of the Control UI of main (task 6.57).
@@ -183,6 +183,9 @@ AI_BACKUPS = [
     {"trust_domain": "pilot", "namespace": "agents-pilot", "policy": "agent-state-v2"},
     *[{"trust_domain": domain, "namespace": f"agents-{domain}", "policy": policy}
       for domain in ("main", "finance") for policy in ("agent-state", "vault")],
+    # The share of the coordinator. The state volume of the household joins
+    # with its backup policy (agent/app/backup.yaml).
+    {"trust_domain": "household", "namespace": "agents-household", "policy": "vault"},
 ]
 # The checks of the restore tests. A result line lives 5 minutes in
 # Prometheus, so a recording rule keeps the time of the newest one.

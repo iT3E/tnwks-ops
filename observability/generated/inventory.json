@@ -730,6 +730,16 @@
         ]
       },
       {
+        "trust_domain": "household",
+        "part": "Vault server",
+        "namespace": "agents-household",
+        "kind": "deployment",
+        "workload": "vault-server",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
         "trust_domain": "main",
         "part": "Fetch proxy",
         "namespace": "agents-main",
@@ -1261,6 +1271,15 @@
       {
         "trust_domain": "finance",
         "namespace": "agents-finance",
+        "policy": "vault",
+        "clusters": [
+          "homelab-wsl"
+        ],
+        "within": 108000
+      },
+      {
+        "trust_domain": "household",
+        "namespace": "agents-household",
         "policy": "vault",
         "clusters": [
           "homelab-wsl"

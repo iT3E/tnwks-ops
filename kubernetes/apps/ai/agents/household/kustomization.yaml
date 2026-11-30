@@ -16,3 +16,7 @@ resources:
   # The share of the vault of the coordinator: its two volumes on the export
   # of the vault of main, and their two claims (vault-share/ks.yaml). No pod.
   - ./vault-share/ks.yaml
+  # The vault server of the coordinator, after the vault server of main
+  # stops (one writer of the export), and the backup of the share.
+  - ./vault-server/ks.yaml
+  - ./vault-backup/ks.yaml
