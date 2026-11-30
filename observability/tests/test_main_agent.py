@@ -245,26 +245,15 @@ def test_the_secrets_of_the_owner_hold_each_value_the_pod_names():
     assert named <= SECRETS["secret.sops.yaml"][1] | SECRETS["secret-search.sops.yaml"][1] | ui_keys
 
 
-def test_control_ui_uses_the_authenticated_internal_ingress():
+def test_the_control_ui_of_main_is_gone_and_its_gateway_port_stays_shut():
+    """Main runs no pod since phase 3 of effort 0007: no Ingress, Service or
+    sign-in check. The policy of the agent still admits the label of the
+    sign-in check alone to the gateway port, and no manifest makes a pod
+    with that label in agents-main (test_ui_proxy.py)."""
     gateway = json.loads(CONFIG.read_text())["gateway"]
-    service = doc(APP / "service.yaml")["spec"]
-    ingress = doc(APP / "ingress.yaml")
-    annotations = ingress["metadata"]["annotations"]
-    spec = ingress["spec"]
-    (rule,) = spec["rules"]
-    (route,) = rule["http"]["paths"]
-    assert {"service.yaml", "ingress.yaml"} <= listed()
-    assert spec["ingressClassName"] == "nginx-internal"
-    assert spec["tls"] == [{"hosts": [rule["host"]]}]
-    assert annotations["nginx.ingress.kubernetes.io/auth-url"].endswith("/oauth2/auth?allowed_groups=admins")
-    assert annotations["nginx.ingress.kubernetes.io/auth-response-headers"].lower() == gateway["auth"]["trustedProxy"]["userHeader"]
-    assert gateway["auth"]["mode"] == "trusted-proxy" and gateway["controlUi"]["enabled"]
-    assert not gateway["auth"]["trustedProxy"].get("allowLoopback")
-    # The route goes through the sign-in check in agents-main
-    # (test_main_ui_proxy.py), the one pod that reaches the gateway port.
-    assert route["path"] == "/" and route["backend"]["service"] == {"name": "ui-proxy", "port": {"name": "ui"}}
-    assert service.get("type", "ClusterIP") == "ClusterIP" and not service.get("externalIPs")
-    assert service["ports"] == [{"name": "gateway", "port": gateway["port"], "targetPort": "gateway"}]
+    assert not {"service.yaml", "ingress.yaml", "ui-proxy"} & listed()
+    assert not (APP / "ingress.yaml").exists() and not (APP / "service.yaml").exists()
+    assert not (APP / "ui-proxy").exists()
     assert doc(APP / "networkpolicy.yaml")["spec"]["ingress"] == [{
         "fromEndpoints": [{"matchLabels": {
             "io.kubernetes.pod.namespace": "agents-main",

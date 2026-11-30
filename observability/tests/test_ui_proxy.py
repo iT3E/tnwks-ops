@@ -1,9 +1,11 @@
-"""The sign-in check in front of the Control UI of main (task 6.57,
-kubernetes/apps/ai/agents/main/agent/app/ui-proxy).
+"""The sign-in check in front of the Control UI of an agent (task 6.57 of
+the main agent, now kubernetes/apps/ai/agents/household/agent/app/ui-proxy;
+the one of infra is the same, test_infra_ui_proxy.py).
 
-The gateway of main trusts a user header from its trusted proxies. So that
-header must come from one pod only, which sets it from the answer of the
-sign-in server and never from the client: the proxy pod in agents-main. The
+The gateway of the agent trusts a user header from its trusted proxies. So
+that header must come from one pod only, which sets it from the answer of
+the sign-in server and never from the client: the proxy pod in its
+namespace. The
 static tests hold the pieces to that: the Ingress points at the proxy, the
 proxy asks the same URL as the Ingress, the network policy of the agent
 admits the proxy alone to the gateway port, no other manifest can make a
@@ -28,8 +30,10 @@ import yaml
 from test_hand_written_rules import docker, scratch
 
 ROOT = Path(__file__).resolve().parents[2]
-APP = ROOT / "kubernetes/apps/ai/agents/main/agent/app"
-CONFIG = ROOT / "kubernetes/apps/ai/agents/main/agent/config/openclaw.json"
+NAMESPACE = "agents-household"
+AGENT = ROOT / "kubernetes/apps/ai/agents/household"
+APP = AGENT / "agent/app"
+CONFIG = AGENT / "agent/config/openclaw.json"
 UI = APP / "ui-proxy"
 PROXY = UI / "ui-proxy.yaml"
 TEMPLATE = UI / "default.conf.template"
@@ -85,7 +89,7 @@ def test_the_ingress_sends_the_ui_to_the_proxy_after_the_same_check():
     # and group, and sends on to the gateway Service.
     assert settings()["UI_PROXY_AUTH_URL"] == annotations["nginx.ingress.kubernetes.io/auth-url"]
     gateway = json.loads(CONFIG.read_text())["gateway"]
-    assert settings()["UI_PROXY_UPSTREAM"] == f"agent.agents-main.svc.cluster.local:{gateway['port']}"
+    assert settings()["UI_PROXY_UPSTREAM"] == f"agent.{NAMESPACE}.svc.cluster.local:{gateway['port']}"
     # In the apply of the agent, with its own ConfigMaps.
     assert "./ui-proxy" in yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
     own = yaml.safe_load((UI / "kustomization.yaml").read_text())
@@ -121,14 +125,16 @@ def test_only_the_proxy_reaches_the_gateway_port():
     policy = one(APP / "networkpolicy.yaml", "CiliumNetworkPolicy")
     assert policy["spec"]["ingress"] == [{
         "fromEndpoints": [{"matchLabels": {
-            "io.kubernetes.pod.namespace": "agents-main",
+            "io.kubernetes.pod.namespace": NAMESPACE,
             "io.cilium.k8s.policy.cluster": "${CLUSTER_NAME}",
             "app.kubernetes.io/name": LABEL,
         }}],
         "toPorts": [{"ports": [{"port": str(gateway["port"]), "protocol": "TCP"}]}],
     }]
     # No other policy of the namespace opens the gateway port.
-    for path in (ROOT / "kubernetes/apps/ai/agents/main").rglob("*.yaml"):
+    for path in AGENT.rglob("*.yaml"):
+        if path.name.endswith(".sops.yaml"):
+            continue
         for doc in docs(path):
             if doc.get("kind") not in ("CiliumNetworkPolicy", "NetworkPolicy") or doc is None:
                 continue
@@ -149,10 +155,10 @@ def test_the_proxy_policy_lets_in_the_internal_controller_and_out_two_servers():
     assert kubelet == {"fromEntities": ["host"], "toPorts": [{"ports": [{"port": "8081", "protocol": "TCP"}]}]}
     out = {rule["toEndpoints"][0]["matchLabels"]["io.kubernetes.pod.namespace"]:
            [p["port"] for tp in rule["toPorts"] for p in tp["ports"]] for rule in policy["spec"]["egress"]}
-    assert out == {"auth": ["4180"], "agents-main": ["18789"], "kube-system": ["53"]}
+    assert out == {"auth": ["4180"], NAMESPACE: ["18789"], "kube-system": ["53"]}
     dns = policy["spec"]["egress"][2]["toPorts"][0]["rules"]["dns"]
     assert dns == [{"matchName": "oauth2-proxy.auth.svc.cluster.local"},
-                   {"matchName": "agent.agents-main.svc.cluster.local"}]
+                   {"matchName": f"agent.{NAMESPACE}.svc.cluster.local"}]
     template = one(PROXY, "Deployment")["spec"]["template"]
     assert template["metadata"]["labels"]["agents.home.arpa/dns"] == "own-rule"
     assert {"name": "ndots", "value": "1"} in template["spec"]["dnsConfig"]["options"]
@@ -167,10 +173,11 @@ def pod_labels(doc: dict) -> dict:
 
 
 def test_no_other_manifest_makes_a_pod_with_the_label_of_the_proxy():
-    """A pod with the label of the proxy in agents-main would reach the
-    gateway port. Only the Deployment of the proxy makes one, and no sandbox
-    can carry a label of a caller (the main sandbox gateway sets no
-    allowed_pod_labels, OpenShell's default is none)."""
+    """A pod with the label of the proxy in the namespace of an agent would
+    reach the gateway port. Only the Deployment of the proxy of each agent
+    with a Control UI makes one, and no sandbox can carry a label of a
+    caller (the sandbox gateways set no allowed_pod_labels, OpenShell's
+    default is none)."""
     found = []
     for path in (ROOT / "kubernetes").rglob("*.yaml"):
         if path.name.endswith(".sops.yaml") or LABEL not in path.read_text(errors="replace"):
@@ -178,15 +185,11 @@ def test_no_other_manifest_makes_a_pod_with_the_label_of_the_proxy():
         for doc in yaml.safe_load_all(path.read_text()):
             if isinstance(doc, dict) and pod_labels(doc).get("app.kubernetes.io/name") == LABEL:
                 found.append((str(path.relative_to(ROOT)), doc["kind"], doc["metadata"]["name"]))
-    # And the one of the household (test_household_ui_proxy.py), in its own
-    # namespace.
-    # And the one of infra (test_infra_ui_proxy.py).
-    household = ROOT / "kubernetes/apps/ai/agents/household/agent/app/ui-proxy/ui-proxy.yaml"
+    # And the one of infra (test_infra_ui_proxy.py), in its own namespace.
     infra = ROOT / "kubernetes/apps/ai/agents/infra/agent/app/ui-proxy/ui-proxy.yaml"
     assert sorted(found) == sorted([(str(PROXY.relative_to(ROOT)), "Deployment", LABEL),
-                                    (str(household.relative_to(ROOT)), "Deployment", LABEL),
                                     (str(infra.relative_to(ROOT)), "Deployment", LABEL)])
-    release = ROOT / "kubernetes/apps/ai/agents/main/sandbox-gateway/app/helmrelease.yaml"
+    release = AGENT / "sandbox-gateway/app/helmrelease.yaml"
     assert "allowed_pod_labels" not in release.read_text()
 
 

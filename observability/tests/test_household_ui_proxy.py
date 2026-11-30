@@ -1,35 +1,33 @@
 """The Control UI of the household agents (Design Doc of effort 0007 in
-tnwks-coe, section 4.3.1): the form of the Control UI of main
-(test_main_ui_proxy.py), for agents-household and the group household.
+tnwks-coe, section 4.3.1): the form of the Control UI of main, for
+agents-household and the group household.
 
 - The Ingress lets in the group household only, not admins, and sends the
   UI to the sign-in check (ui-proxy), which asks the same URL with the same
   group and sends on to the gateway Service of agents-household.
 - The sign-in check sets the user header of the gateway from the answer of
   the sign-in server only, and drops each identity header of the client:
-  the same nginx template as main.
+  the nginx template that main had.
 - The policy of the agent admits the sign-in check alone to the gateway
   port; the sign-in check lets in the internal ingress controller and
   reaches the sign-in server and that gateway only.
 - The origin of the UI in the gateway config is the host of the Ingress.
 
-The lab of the sign-in check (a fake sign-in server and gateway in Docker)
-runs on main's template in test_main_ui_proxy.py; this test holds the
-household template to it, line for line but for the comments.
+The pieces of the sign-in check, and its lab (a fake sign-in server and
+gateway in Docker), are in test_ui_proxy.py, on the household proxy.
 """
 
 import json
 from pathlib import Path
 
 import yaml
-from test_main_ui_proxy import IDENTITY, docs, one
+from test_ui_proxy import docs, one
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/ai/agents/household/agent/app"
 CONFIG = ROOT / "kubernetes/apps/ai/agents/household/agent/config/openclaw.json"
 UI = APP / "ui-proxy"
 PROXY = UI / "ui-proxy.yaml"
-MAIN_UI = ROOT / "kubernetes/apps/ai/agents/main/agent/app/ui-proxy"
 NAMESPACE = "agents-household"
 LABEL = "ui-proxy"
 AUTH_URL = ("${OAUTH2_PROXY_URL:=http://oauth2-proxy.auth.svc.cluster.local:80}"
@@ -50,10 +48,6 @@ def ui_settings() -> dict[str, str]:
     kustomization = yaml.safe_load((APP / "kustomization.yaml").read_text())
     (generator,) = [g for g in kustomization["configMapGenerator"] if g["name"] == "agent-ui-settings"]
     return dict(literal.split("=", 1) for literal in generator["literals"])
-
-
-def code(path: Path) -> list[str]:
-    return [line for line in path.read_text().splitlines() if not line.lstrip().startswith("#")]
 
 
 def test_the_ingress_lets_in_the_group_household_and_sends_the_ui_to_the_proxy():
@@ -89,18 +83,6 @@ def test_the_gateway_binds_the_pod_network_behind_the_trusted_proxy():
     assert service["spec"]["selector"] == {"app.kubernetes.io/name": "agent"}
     assert service["spec"]["ports"] == [{"name": "gateway", "port": g["port"], "targetPort": "gateway"}]
     assert service["spec"].get("type", "ClusterIP") == "ClusterIP"
-
-
-def test_the_proxy_is_the_one_of_main_but_for_its_namespace():
-    """The template is main's, line for line; the Deployment, Service and
-    policy are main's with agents-main read as agents-household."""
-    assert code(UI / "default.conf.template") == code(MAIN_UI / "default.conf.template")
-    assert "".join(code(PROXY)) == "".join(code(MAIN_UI / "ui-proxy.yaml")).replace("agents-main", NAMESPACE)
-    template = (UI / "default.conf.template").read_text()
-    lines = [line.strip() for line in template.splitlines()]
-    for name in IDENTITY:
-        value = "$ui_proxy_email" if name.lower() == "x-auth-request-email" else '""'
-        assert f"proxy_set_header {name} {value};" in lines, name
 
 
 def test_only_the_proxy_reaches_the_gateway_port():
