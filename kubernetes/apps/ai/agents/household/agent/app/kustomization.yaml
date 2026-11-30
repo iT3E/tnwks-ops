@@ -2,7 +2,8 @@
 # The household agent: the coordinator, finance and health in one gateway
 # (Design Doc of effort 0007 in tnwks-coe, sections 4.1.2 to 4.2.7). Listed
 # now: the config, the two Secrets, the state volume, the network policy and
-# the Deployment at replicas 1 on the test bots (task 6.7). The volume is
+# the Deployment at replicas 1 (task 6.7), the coordinator on the bot of the
+# main agent (owner, 2026-11-30), finance and health off. The volume is
 # made on the node of the first pod.
 #
 # The Secrets: agent-secret, with the MCP and model keys of each agent, the
@@ -18,8 +19,8 @@
 # gateway.bind lan in openclaw.json. The network policy of the agent admits
 # the sign-in check only.
 #
-# Then, in its own pull request: ./backup.yaml, the backup policy of the
-# state on the repository agents-household, once the volume is bound.
+# The backup policy of the state on the repository agents-household
+# (./backup.yaml), listed once the volume was bound on its node.
 #
 # The pod form of the new trust domains (../../../infra/agent/app): the steps
 # of the main agent, the policy check of the Component (second, after the
@@ -30,6 +31,7 @@ resources:
   - ./secret.sops.yaml
   - ./secret-search.sops.yaml
   - ./pvc.yaml
+  - ./backup.yaml
   - ./networkpolicy.yaml
   - ./deployment.yaml
   - ./service.yaml

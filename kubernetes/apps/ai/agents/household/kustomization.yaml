@@ -8,8 +8,8 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ./namespace.yaml
-  # The network policy of the backup movers. It selects no pod until the
-  # backup policy of the agent is applied.
+  # The network policy of the backup movers of the state
+  # (agent/app/backup.yaml) and of the restore test.
   - ./backup-mover.yaml
   # The household agent, at replicas 1 on the test bots
   # (agent/app/kustomization.yaml).

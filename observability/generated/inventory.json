@@ -1406,6 +1406,15 @@
           "homelab-wsl"
         ],
         "within": 108000
+      },
+      {
+        "trust_domain": "household",
+        "namespace": "agents-household",
+        "policy": "agent-state",
+        "clusters": [
+          "homelab-wsl"
+        ],
+        "within": 108000
       }
     ]
   }
