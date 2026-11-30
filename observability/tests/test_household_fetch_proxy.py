@@ -15,7 +15,7 @@ only.
 
 The household proxy is a copy of the proxy of main (task 6.2 of the plan of
 effort 0007). Until it is in git, each check reads the proxy of main, the
-one it copies, and the fixture of the household config. So the checks run
+one it copies, and the household config. So the checks run
 now, and each has planted breaks. The Docker case of the proxy stays in
 test_main_fetch_proxy.py, on the same Envoy file.
 """
@@ -36,9 +36,7 @@ BUILT = (HOUSEHOLD_PROXY / "envoy.yaml").exists()
 PROXY = HOUSEHOLD_PROXY if BUILT else AGENTS / "main/fetch-proxy/app"
 NAMESPACE = "agents-household" if BUILT else "agents-main"
 PROXY_URL = f"http://fetch-proxy.{NAMESPACE}.svc.cluster.local:8080"
-HOUSEHOLD_CONFIG = AGENTS / "household/agent/config/openclaw.json"
-CONFIG = HOUSEHOLD_CONFIG if HOUSEHOLD_CONFIG.exists() else \
-    Path(__file__).resolve().parent / "household-fixture/openclaw.json"
+CONFIG = AGENTS / "household/agent/config/openclaw.json"
 BROWSER = ROOT / "kubernetes/apps/ai/playwright-mcp/app"
 CLUSTER = "${CLUSTER_NAME}"
 

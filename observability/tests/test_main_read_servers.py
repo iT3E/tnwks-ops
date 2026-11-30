@@ -108,9 +108,10 @@ SITE2_COPIES = {"cluster": "cluster2", "flux": "flux2"}
 # no token.
 FAKE_CODE_HOST_TOKEN = "ghs_readtestnotatoken000000000000000000"
 # The namespaces with no binding of the read account (R6): the finance trust
-# domain, ai with the log of the MCP gateway, and the infra trust domain
-# (effort 0007), which takes over these servers (test_infra_servers.py).
-NO_READ = {"agents-finance", "ai", "agents-infra"}
+# domain, ai with the log of the MCP gateway, the infra trust domain
+# (effort 0007), which takes over these servers (test_infra_servers.py), and
+# the household trust domain (effort 0007), with the chats of both adults.
+NO_READ = {"agents-finance", "ai", "agents-infra", "agents-household"}
 
 
 def docs(path: Path) -> list[dict]:

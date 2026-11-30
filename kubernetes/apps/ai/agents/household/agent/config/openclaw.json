@@ -1,7 +1,7 @@
 {
   "gateway": {
     "mode": "local",
-    "bind": "lan",
+    "bind": "loopback",
     "port": 18789,
     "trustedProxies": [
       "${OPENCLAW_INGRESS_CIDR}"
@@ -55,14 +55,10 @@
     },
     "identityLinks": {
       "adult1": [
-        "telegram:${TELEGRAM_ADULT1}",
-        "signal:${SIGNAL_ADULT1}",
-        "signal:uuid:${SIGNAL_ADULT1_UUID}"
+        "telegram:${TELEGRAM_ADULT1}"
       ],
       "adult2": [
-        "telegram:${TELEGRAM_ADULT2}",
-        "signal:${SIGNAL_ADULT2}",
-        "signal:uuid:${SIGNAL_ADULT2_UUID}"
+        "telegram:${TELEGRAM_ADULT2}"
       ]
     }
   },
@@ -329,6 +325,7 @@
         },
         "memory": {
           "search": {
+            "rememberAcrossConversations": true,
             "model": "agents-coordinator-embeddings",
             "remote": {
               "baseUrl": "http://litellm-app.ai.svc.cluster.local:4000/v1",
@@ -502,17 +499,10 @@
       "defaultAccount": "coordinator",
       "accounts": {
         "coordinator": {
-          "botToken": "${TELEGRAM_TOKEN_COORDINATOR}",
-          "groupPolicy": "allowlist",
-          "groupAllowFrom": [
-            "${TELEGRAM_ADULT1}",
-            "${TELEGRAM_ADULT2}"
-          ],
-          "groups": {
-            "$include": "./telegram-groups.json"
-          }
+          "botToken": "${TELEGRAM_TOKEN_COORDINATOR}"
         },
         "finance": {
+          "enabled": false,
           "botToken": "${TELEGRAM_TOKEN_FINANCE}",
           "execApprovals": {
             "enabled": true,
@@ -524,6 +514,7 @@
           }
         },
         "health": {
+          "enabled": false,
           "botToken": "${TELEGRAM_TOKEN_HEALTH}"
         }
       }

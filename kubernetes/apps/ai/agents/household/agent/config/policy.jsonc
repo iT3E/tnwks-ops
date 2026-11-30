@@ -1,8 +1,8 @@
-// The policy of the household gateway (Design Doc of effort 0007, section
-// 4.2.7), for `openclaw policy check --agent <id>` in the init container
-// policy-check (kubernetes/components/agent-policy-check). Its hash is
-// plugins.entries.policy.config.expectedHash of openclaw.json, so a change
-// of this file without a change of the hash stops the pod start.
+// The policy of the household gateway (Design Doc of effort 0007 in
+// tnwks-coe, section 4.2.7), for `openclaw policy check --agent <id>` in the
+// init container policy-check (kubernetes/components/agent-policy-check).
+// Its hash is plugins.entries.policy.config.expectedHash of openclaw.json, so
+// a change of this file without a change of the hash stops the pod start.
 // Controls 6, 8, 12 and 16: the allow and deny lists of each agent, a
 // sandbox on OpenShell for each, workspaceOnly on finance and health, exec
 // in the sandbox only, and elevated off. No rule of OpenClaw 2026.11.12

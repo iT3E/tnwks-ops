@@ -15,8 +15,9 @@ effort 0007 in tnwks-coe, sections 4.1.3 and 4.2.7, task 3.3 of its plan).
   stops the start on each planted break: a rule of the config that breaks a
   control, a policy file that is not the reviewed one, and no hash.
 
-Until the household and infra configs are in git, the files come from the
-fixtures (household-fixture/, infra-fixture/). The container test needs
+The household files are its config in git
+(kubernetes/apps/ai/agents/household/agent/config/). Until the infra config
+is in git, its files come from infra-fixture/. The container test needs
 Docker: without it the test is skipped, except in CI, where it fails.
 """
 
@@ -24,7 +25,6 @@ import copy
 import functools
 import hashlib
 import json
-import os
 import subprocess
 from pathlib import Path
 
@@ -42,9 +42,8 @@ SCRIPT = COMPONENT / "policy-check.sh"
 HOUSEHOLD_DIR = household.CONFIG_DIR
 INFRA_POLICY = infra.CONFIG.parent / "policy.jsonc"
 POLICY_PATH = "/home/node/config/policy.jsonc"
-# The agent image: the image of the finance pod, the one the Component takes
-# from the container `agent` (render()). Task 3.7 renders the household pod
-# in its place.
+# The agent image: the image of the household pod, the one the Component
+# takes from the container `agent` (render()).
 
 
 def parse_jsonc(text: str) -> dict:
@@ -118,15 +117,11 @@ def test_the_hash_is_the_hash_of_openclaw():
 
 @functools.cache
 def render() -> dict:
-    """The Deployment of the finance agent with the Component: a pod with the
-    values check first and a container `agent`, as the household and infra
-    pods have."""
-    tmp = scratch()
-    (tmp / "kustomization.yaml").write_text(yaml.safe_dump({
-        "resources": [os.path.relpath(AGENTS / "finance/agent/app", tmp)],
-        "components": [os.path.relpath(COMPONENT, tmp)],
-    }))
-    out = subprocess.run([*kustomize(), "--load-restrictor", "LoadRestrictionsNone", str(tmp)],
+    """The Deployment of the household agent, with the Component that its
+    kustomization.yaml names: a pod with the values check first and a
+    container `agent`."""
+    app = AGENTS / "household/agent/app"
+    out = subprocess.run([*kustomize(), "--load-restrictor", "LoadRestrictionsNone", str(app)],
                          capture_output=True, text=True, timeout=120, check=False)
     assert out.returncode == 0, out.stderr[-2000:]
     (deployment,) = [d for d in yaml.safe_load_all(out.stdout) if d and d["kind"] == "Deployment"]
