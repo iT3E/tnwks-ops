@@ -1,3 +1,0 @@
-kind: Added
-body: 'Backups: the Kopia repositories of the household and infra agent domains, in git and not yet listed in the cluster (step 2 of docs/operations/backups.md, "The finance repository"). Each has its own prefix (kopiur-household/, kopiur-infra/), certificate, password, session, refresher and a grant for its own namespace only, with maintenance and refresh times off the other repositories.'
-time: 2026-11-29T22:36:45.945691819-08:00

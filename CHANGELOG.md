@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.417.0 - 2026-11-30
+
+### Added
+
+* Backups: the Kopia repositories of the household and infra agent domains, in git and not yet listed in the cluster (step 2 of docs/operations/backups.md, "The finance repository"). Each has its own prefix (kopiur-household/, kopiur-infra/), certificate, password, session, refresher and a grant for its own namespace only, with maintenance and refresh times off the other repositories.
+
 ## v2.416.0 - 2026-11-30
 
 ### Changed
