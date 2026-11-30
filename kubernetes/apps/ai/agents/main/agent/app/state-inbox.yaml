@@ -54,7 +54,7 @@ spec:
       containers:
         - name: inbox
           # The image of the finance agent: the user of the agent, and tar.
-          image: ghcr.io/it3e/tnwks-agent-image:0.5.4@sha256:6a9272ad060c0998d416dcef26b70bf8dad494c1e48259d6a5c7068ca9f8da6a
+          image: ghcr.io/it3e/tnwks-agent-image:0.7.0@sha256:8df2d588835030f1a9bbadef2d6022d1acbc2f288c7229fc3dd2f4a5c92ba6b8
           imagePullPolicy: IfNotPresent
           command:
             - sh
