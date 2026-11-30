@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.443.0 - 2026-11-30
+
+### Added
+
+* agents: the Control UI of the household agents, signed in through the group household
+
 ## v2.442.1 - 2026-11-30
 
 ### Fixed
