@@ -1,0 +1,60 @@
+---
+# The infra agent (Design Doc of effort 0007 in tnwks-coe, sections 4.1.2 and
+# 4.2.2). Listed now: the state volume, the network policy, the config, the
+# Secret and the Deployment at replicas 0, so no pod runs and the volume
+# stays Pending (it is made on the node of the first pod).
+#
+# Task 5.7 of the plan of effort 0007, one pull request: the token of the
+# bot of infra in ./secret.sops.yaml (the owner's value), replicas 1 in
+# ./deployment.yaml, and then ./backup.yaml, the backup policy of the state
+# on the repository agents-infra, once the volume is bound.
+#
+# The pod form of the new trust domains: the steps of the main agent, the
+# policy check of the Component (second, after the values check), and the
+# auth-keys step. The household agent takes the same form.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./pvc.yaml
+  - ./networkpolicy.yaml
+  - ./secret.sops.yaml
+  - ./deployment.yaml
+components:
+  - ../../../../../../components/agent-policy-check
+# The ConfigMaps of the pod. Each name gets a hash of its content, and
+# Kustomize puts that name in the Deployment, so a change of a file is a
+# change of the pod template and one rollout. Reloader watches the Secrets
+# only (deployment.yaml).
+configMapGenerator:
+  # The config of the MCP gateway, the same file, for the values check of
+  # the agent pod: it holds hashes and tool rules, no secret.
+  - name: agent-mcp-gateway-config
+    files:
+      - config.yaml=../../../../mcp-gateway/app/config/config.yaml
+  # The config of the agent (../config), with no ${VAR} substitution: each
+  # ${NAME} in openclaw.json is for the product, which reads it from an env
+  # var of the pod. policy.jsonc is the policy of the policy plugin and of
+  # the policy check; its hash is in openclaw.json.
+  - name: agent-config
+    files:
+      - openclaw.json=../config/openclaw.json
+      - policy.jsonc=../config/policy.jsonc
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+  # The scripts of the pod: the files of the pilot, so a fix there reaches
+  # each trust domain. No automations-sync.sh: no scheduled job.
+  - name: agent-scripts
+    files:
+      - archive-state.sh=../../../pilot/agent/config/scripts/archive-state.sh
+      - daily-backup.sh=../../../pilot/agent/config/scripts/daily-backup.sh
+      - memory-index.sh=../../../pilot/agent/config/scripts/memory-index.sh
+      - recover-lock.sh=../../../pilot/agent/config/scripts/recover-lock.sh
+      - sandbox-start.sh=../../../pilot/agent/config/scripts/sandbox-start.sh
+    # The sandbox gateway of this trust domain, for sandbox-start.sh (the
+    # same address as the openshell entry of openclaw.json).
+    literals:
+      - sandbox-gateway-endpoint=https://openshell.agents-infra.svc.cluster.local:8080
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled

@@ -1,0 +1,28 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# The infra agent (app/deployment.yaml): app/kustomization.yaml says what
+# joins it, and when. One Flux Kustomization for the pod and its config: the
+# ConfigMaps are generated in app/ with a hash in their names, so a merge
+# that changes the config and the pod template is one apply and one rollout,
+# as for main.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-infra-agent
+  namespace: flux-system
+spec:
+  targetNamespace: agents-infra
+  path: ./kubernetes/apps/ai/agents/infra/agent/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    # The sticky bit on the root of its state volume.
+    - name: local-path-agent-state
+    # The client certificate, and the gateway of the sandboxes.
+    - name: agents-infra-sandbox-gateway
+  wait: false
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m
