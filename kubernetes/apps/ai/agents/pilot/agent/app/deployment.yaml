@@ -22,7 +22,12 @@ metadata:
     # a second one.
     secret.reloader.stakater.com/auto: "true"
 spec:
-  replicas: 1
+  # Stopped (0) to free the memory of the second worker for the household and
+  # infra agent domains (effort 0007). The state volume, its backups, the
+  # Secrets and the test bot stay: set 1 to start it again, and put
+  # openclaw-agents-pilot back in SERVICES of the heartbeat check after its
+  # first heartbeat.
+  replicas: 0
   revisionHistoryLimit: 2
   # The old pod stops before the new one starts: one process holds the state,
   # and the archive step reads it with no writer.

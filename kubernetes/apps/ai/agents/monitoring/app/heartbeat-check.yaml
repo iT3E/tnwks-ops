@@ -2,7 +2,7 @@
 # The scheduled turn (heartbeat) of each personal agent
 # (scripts/heartbeat_check.py): once a day, Tempo must have a completed
 # heartbeat run of each service in SERVICES in the last 26 hours. The
-# heartbeat of the pilot comes at about 01:40 UTC, of finance at about 01:50
+# heartbeat of finance comes at about 01:50 (the pilot, stopped, at 01:40)
 # and of main at about 15:05 (a fixed time of day for each agent); this runs
 # at 06:33, so a missed one shows by the next morning. The script asks Tempo up to 3 times,
 # 60 seconds apart, and a pod that still fails gets one more try
@@ -55,7 +55,8 @@ spec:
                 - /scripts/heartbeat_check.py
               env:
                 - name: SERVICES
-                  value: openclaw-agents-pilot,openclaw-agents-finance,openclaw-agents-main
+                  # The pilot agent is stopped (replicas 0): not in the list.
+                  value: openclaw-agents-finance,openclaw-agents-main
                 - name: WINDOW_HOURS
                   value: "26"
                 - name: ATTEMPTS
