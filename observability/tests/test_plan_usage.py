@@ -87,7 +87,7 @@ def test_the_series_and_their_bound():
     assert config["transforms"]["token_now"]["inputs"] == ["token_metrics"]
     # Each value of each list, and other.
     bound = len(plan) * (len(WINDOWS) + 1) + len(TOKENS) * (len(listed("domain")) + 1) * (len(listed("model")) + 1)
-    assert bound == 60, bound
+    assert bound == 76, bound
 
 
 def lab_config(path: str) -> dict:

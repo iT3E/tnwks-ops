@@ -108,6 +108,16 @@ spec:
                   secretKeyRef:
                     name: litellm-secret
                     key: BRIDGE_KEY_WORKFLOWS
+              - name: BRIDGE_KEY_HEALTH
+                valueFrom:
+                  secretKeyRef:
+                    name: litellm-secret
+                    key: BRIDGE_KEY_HEALTH
+              - name: BRIDGE_KEY_INFRA
+                valueFrom:
+                  secretKeyRef:
+                    name: litellm-secret
+                    key: BRIDGE_KEY_INFRA
               # Bedrock credentials: boto3 reads them from the aws-credentials
               # sidecar, which serves the EC2 metadata API on localhost.
               - name: AWS_EC2_METADATA_SERVICE_ENDPOINT
@@ -253,7 +263,7 @@ spec:
                 regex: litellm_(proxy_total_requests_metric_total|proxy_failed_requests_metric_total|request_total_latency_metric_(bucket|sum|count)|input_tokens_metric_total|output_tokens_metric_total)
                 action: keep
               - sourceLabels: [api_key_alias]
-                regex: agents-main|agents-finance|agents-workflows|agents-pilot|transcriber|metrics-scrape|None|other
+                regex: agents-main|agents-finance|agents-workflows|agents-pilot|agents-coordinator|agents-household-finance|agents-health|agents-infra|transcriber|metrics-scrape|None|other
                 targetLabel: __tmp_declared
                 replacement: "yes"
               - sourceLabels: [api_key_alias, __tmp_declared]

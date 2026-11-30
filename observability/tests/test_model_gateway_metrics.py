@@ -65,8 +65,18 @@ GATE = 5000
 # The key names that the scrape keeps as they are. The key of each trust
 # domain, the transcriber's key, the key of the scrape, "None" (a call with no
 # valid key) and "other" (the cap). Each other name reads `undeclared`.
-DECLARED = {"agents-main", "agents-finance", "agents-workflows", "agents-pilot", "transcriber",
-            "metrics-scrape", "None", "other"}
+DECLARED = {"agents-main", "agents-finance", "agents-workflows", "agents-pilot", "agents-coordinator",
+            "agents-household-finance", "agents-health", "agents-infra", "transcriber", "metrics-scrape", "None",
+            "other"}
+# The keys of the agents of the household and infra trust domains (effort
+# 0007), each with its own names. The finance agent of the household calls the
+# names of finance with a key of its own.
+AGENT_KEYS = {
+    "agents-coordinator": ["agents-coordinator", "agents-coordinator-embeddings"],
+    "agents-household-finance": ["agents-finance", "agents-finance-embeddings"],
+    "agents-health": ["agents-health", "agents-health-embeddings"],
+    "agents-infra": ["agents-infra", "agents-infra-embeddings"],
+}
 
 
 def config():
@@ -181,9 +191,10 @@ def test_the_scrape_names_the_declared_key_names():
     rules = endpoint()["metricRelabelings"]
     [declared] = [rule for rule in rules if rule.get("targetLabel") == "__tmp_declared"]
     assert set(declared["regex"].split("|")) == DECLARED
-    # Each trust domain of the gateway config has its key name in the list.
+    # Each trust domain of the gateway config has its key name in the list,
+    # and so does the second key of the name agents-finance.
     domains = set(config()["router_settings"]["model_group_alias"])
-    assert domains == {name for name in DECLARED if name.startswith("agents-")}
+    assert domains | {"agents-household-finance"} == {name for name in DECLARED if name.startswith("agents-")}
 
 
 @pytest.mark.parametrize("alias, shown", [
@@ -219,7 +230,8 @@ def ensure_keys(monkeypatch):
 
 def test_the_scrape_key_is_pinned_in_plain_text(ensure_keys):
     module, calls = ensure_keys
-    assert module.PINNED == {"metrics-scrape": {"models": ["no-default-models"], "allowed_routes": ["/metrics"]}}
+    assert module.PINNED == {"metrics-scrape": {"models": ["no-default-models"], "allowed_routes": ["/metrics"]},
+                             **{alias: {"models": models} for alias, models in AGENT_KEYS.items()}}
     line = module.ensure({"alias": "metrics-scrape", "key": "sk-test-scrape-0000000000",
                           "models": ["no-default-models"], "allowed_routes": ["/metrics"]})
     assert line == "metrics-scrape: created (models: no-default-models, routes: /metrics)"
@@ -249,6 +261,47 @@ def test_the_other_keys_keep_their_form(ensure_keys):
                           "models": ["agents-main", "agents-main-embeddings"]})
     assert line == "agents-main: created (models: agents-main, agents-main-embeddings)"
     assert "allowed_routes" not in calls[-1][2]
+
+
+@pytest.mark.parametrize("alias", sorted(AGENT_KEYS))
+@pytest.mark.parametrize("models", [[], ["agents-main"], ["agents-coordinator"], ["agents-main", "agents-finance"],
+                                    None])
+def test_an_agent_key_with_other_names_is_refused_before_any_call(ensure_keys, alias, models):
+    module, calls = ensure_keys
+    entry = {"alias": alias, "key": "sk-test-agent-000000000000"}
+    if models is not None:
+        entry["models"] = models
+    with pytest.raises(RuntimeError, match="refused"):
+        module.ensure(entry)
+    assert calls == []
+    line = module.ensure({**entry, "models": AGENT_KEYS[alias]})
+    assert line == f"{alias}: created (models: {', '.join(AGENT_KEYS[alias])})"
+
+
+def test_the_names_of_the_agents_of_the_household_and_infra():
+    """Each name of an agent key is in the config; the model name of the
+    coordinator is the bridge entry of main, of health and infra their own
+    entry with their own bridge key (the model bridge holds the same values),
+    and each embeddings name the model of the other embeddings names."""
+    parsed = config()
+    entries = {entry["model_name"]: entry["litellm_params"] for entry in parsed["model_list"]}
+    alias = parsed["router_settings"]["model_group_alias"]
+    for names in AGENT_KEYS.values():
+        assert set(names) <= set(entries) | set(alias)
+    assert alias["agents-coordinator"] == "claude-opus-bridge-main"
+    assert alias["agents-finance"] == "claude-opus-bridge-finance"
+    env = {item["name"]: item["valueFrom"]["secretKeyRef"] for item in
+           yaml.safe_load(HELMRELEASE.read_text())["spec"]["values"]["controllers"]["litellm"]["containers"]["app"]["env"]
+           if "valueFrom" in item and item["name"].startswith("BRIDGE_KEY_")}
+    for domain in ("health", "infra"):
+        entry = entries[alias[f"agents-{domain}"]]
+        assert alias[f"agents-{domain}"] == f"claude-opus-bridge-{domain}"
+        assert entry == {**entries["claude-opus-bridge-main"], "api_key": f"os.environ/BRIDGE_KEY_{domain.upper()}"}
+        assert env[f"BRIDGE_KEY_{domain.upper()}"] == {"name": "litellm-secret", "key": f"BRIDGE_KEY_{domain.upper()}"}
+    for name in ("agents-coordinator-embeddings", "agents-health-embeddings", "agents-infra-embeddings"):
+        assert entries[name] == entries["agents-finance-embeddings"]
+    # Each bridge key of the config is in the model bridge too: five keys.
+    assert len({value["api_key"] for value in entries.values() if "model-bridge" in value.get("api_base", "")}) == 5
 
 
 def test_the_check_calls_each_model_name_of_the_config():
@@ -294,6 +347,54 @@ def gateway(tmp_path, monkeypatch):
     server.shutdown()
 
 
+@pytest.fixture
+def agent_gateway(gateway, tmp_path, monkeypatch):
+    """The fake gateway, and a key list with a test key for each agent key."""
+    entries = [{"alias": "agents-main", "key": "sk-test-main-0000", "models": ["agents-main"]}]
+    entries += [{"alias": alias, "key": f"sk-test-{alias}-0000", "models": models} for alias, models in AGENT_KEYS.items()]
+    (tmp_path / "keys.json").write_text(json.dumps(entries))
+    monkeypatch.setattr(gateway, "AGENT_KEYS_FILE", str(tmp_path / "keys.json"))
+    monkeypatch.setattr(gateway, "AGENT_KEYS", list(AGENT_KEYS))
+    return gateway
+
+
+def test_each_agent_key_is_sent_to_each_name_but_its_own(agent_gateway, capsys):
+    assert agent_gateway.main() == 0
+    out = capsys.readouterr().out
+    names = set(agent_gateway.model_names(CONFIGMAP.read_text())) | {"no-default-models"}
+    sent = {}
+    for _, key, body in Gateway.seen:
+        sent.setdefault(key.removeprefix("Bearer "), set()).add(body["model"])
+    assert sent.pop("sk-test-scrape-0123456789abcdef") == names
+    assert sent == {f"sk-test-{alias}-0000": names - set(models) for alias, models in AGENT_KEYS.items()}
+    assert "sk-test" not in out
+    lines = [json.loads(line) for line in out.splitlines()]
+    assert {line["key"] for line in lines[:-1]} == {"metrics-scrape", *AGENT_KEYS}
+    assert lines[-1]["result"] == "ok" and lines[-1]["keys"] == 5
+
+
+def test_an_agent_key_that_may_call_another_name_fails_the_check(agent_gateway, capsys):
+    Gateway.answers = {"agents-infra": 200}
+    assert agent_gateway.main() == 1
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    failed = [(line["key"], line["name"]) for line in lines if line.get("result") == "failed" and "name" in line]
+    assert sorted(failed) == sorted([("metrics-scrape", "agents-infra"), ("agents-coordinator", "agents-infra"),
+                                     ("agents-household-finance", "agents-infra"), ("agents-health", "agents-infra")])
+
+
+@pytest.mark.parametrize("missing", ["agents-health", "file"])
+def test_an_agent_key_with_no_entry_fails_the_check_before_any_call(agent_gateway, capsys, monkeypatch, tmp_path,
+                                                                    missing):
+    if missing == "file":
+        monkeypatch.setattr(agent_gateway, "AGENT_KEYS_FILE", str(tmp_path / "no-such-file"))
+    else:
+        entries = [e for e in json.loads((tmp_path / "keys.json").read_text()) if e["alias"] != missing]
+        (tmp_path / "keys.json").write_text(json.dumps(entries))
+    assert agent_gateway.main() == 1
+    assert Gateway.seen == []
+    assert json.loads(capsys.readouterr().out)["result"] == "failed"
+
+
 def test_the_check_passes_when_each_call_is_refused(gateway, capsys):
     assert gateway.main() == 0
     out = capsys.readouterr().out
@@ -324,7 +425,8 @@ def test_the_check_fails_with_no_gateway(gateway, capsys, monkeypatch):
     assert "sk-test-scrape" not in capsys.readouterr().out
 
 
-def test_the_cronjob_reads_the_key_the_config_and_the_script():
+def test_the_cronjob_reads_the_key_the_config_and_the_script(monkeypatch):
+    monkeypatch.setenv("LITELLM_MASTER_KEY", "sk-test-master-not-a-key")
     [job] = [doc for doc in yaml.safe_load_all(KEY_CHECK.read_text()) if doc]
     assert job["kind"] == "CronJob" and job["metadata"]["name"] == "litellm-key-check"
     pod = job["spec"]["jobTemplate"]["spec"]["template"]["spec"]
@@ -338,7 +440,15 @@ def test_the_cronjob_reads_the_key_the_config_and_the_script():
     assert container["command"] == ["python3", "/scripts/key_check.py"]
     env = {item["name"]: item.get("value") for item in container["env"]}
     assert env["KEY_FILE"] == "/key/token" and env["CONFIG_FILE"] == "/config/config.yaml"
-    # The key is a file, never an environment variable.
+    # The keys are files, never an environment variable.
     assert not any("valueFrom" in item for item in container["env"])
+    # The agent keys: the key list of the gateway, and the aliases that
+    # ensure_keys.py pins.
+    assert volumes["agent-keys"]["secret"] == {"secretName": "litellm-keys", "defaultMode": 0o440,
+                                               "items": [{"key": "keys.json", "path": "keys.json"}]}
+    assert env["AGENT_KEYS_FILE"] == "/agent-keys/keys.json"
+    assert env["AGENT_KEYS"].split(",") == list(load(ENSURE_KEYS, "ensure_keys_pins").AGENT_KEYS) == list(AGENT_KEYS)
+    mounts = {mount["name"]: mount for mount in container["volumeMounts"]}
+    assert mounts["agent-keys"] == {"name": "agent-keys", "mountPath": "/agent-keys", "readOnly": True}
     assert pod["automountServiceAccountToken"] is False
     assert pod["securityContext"]["fsGroup"] == 65534

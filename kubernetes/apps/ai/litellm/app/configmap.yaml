@@ -69,6 +69,22 @@ data:
           api_base: http://model-bridge.ai.svc.cluster.local:8080
           api_key: os.environ/BRIDGE_KEY_WORKFLOWS
           num_retries: 0
+      # The health agent of the household and the infra agent (effort 0007):
+      # a bridge key of their own each. The coordinator of the household uses
+      # the main entry, and the finance agent of the household the finance
+      # entry.
+      - model_name: claude-opus-bridge-health
+        litellm_params:
+          model: anthropic/claude-opus-5-5
+          api_base: http://model-bridge.ai.svc.cluster.local:8080
+          api_key: os.environ/BRIDGE_KEY_HEALTH
+          num_retries: 0
+      - model_name: claude-opus-bridge-infra
+        litellm_params:
+          model: anthropic/claude-opus-5-5
+          api_base: http://model-bridge.ai.svc.cluster.local:8080
+          api_key: os.environ/BRIDGE_KEY_INFRA
+          num_retries: 0
       # Claude Opus on Bedrock (cross-region inference profile), the provider
       # after a move. The invoke route keeps a /v1/messages call in the
       # Messages format end to end; the converse route would translate it.
@@ -97,6 +113,22 @@ data:
         litellm_params:
           model: ollama/embeddinggemma-300m-q8
           api_base: ${OLLAMA_BASE_URL}
+      # The same for the coordinator and the health agent of the household
+      # and for the infra agent, each on its own name, listed by its own key
+      # only. The finance agent of the household uses agents-finance-embeddings
+      # with its own key.
+      - model_name: agents-coordinator-embeddings
+        litellm_params:
+          model: ollama/embeddinggemma-300m-q8
+          api_base: ${OLLAMA_BASE_URL}
+      - model_name: agents-health-embeddings
+        litellm_params:
+          model: ollama/embeddinggemma-300m-q8
+          api_base: ${OLLAMA_BASE_URL}
+      - model_name: agents-infra-embeddings
+        litellm_params:
+          model: ollama/embeddinggemma-300m-q8
+          api_base: ${OLLAMA_BASE_URL}
 
     router_settings:
       # The name of each trust domain of the agent platform, and the one
@@ -104,12 +136,17 @@ data:
       # change of its one line here, by a person, in a pull request; a
       # revert moves it back. There is no fallback anywhere in this file, on
       # purpose: nothing moves a name but that line. The pilot has no bridge
-      # key of its own and uses the main one.
+      # key of its own and uses the main one, and so does the coordinator of
+      # the household. The finance agent of the household calls agents-finance
+      # with a key of its own.
       model_group_alias:
         agents-main: claude-opus-bridge-main
         agents-finance: claude-opus-bridge-finance
         agents-workflows: claude-opus-bridge-workflows
         agents-pilot: claude-opus-bridge-main
+        agents-coordinator: claude-opus-bridge-main
+        agents-health: claude-opus-bridge-health
+        agents-infra: claude-opus-bridge-infra
 
     general_settings:
       master_key: os.environ/LITELLM_MASTER_KEY

@@ -212,7 +212,7 @@ stays the same on each cluster:
 - The use of the Claude plan, from the `plan_limit` and `call` lines of the
   model bridge: four gauges of each plan window
   (`homelab_model_bridge_plan_*{window}`) and the counter
-  `homelab_model_bridge_tokens_total{domain, model, token}`, at most 60
+  `homelab_model_bridge_tokens_total{domain, model, token}`, at most 76
   series (`docs/apps/agent-platform.md`, "Plan use"). The records
   `homelab:ai_plan_*` keep the newest reading after the gauges expire. The
   source `token_zero` keeps the counter alive (see the settings below).

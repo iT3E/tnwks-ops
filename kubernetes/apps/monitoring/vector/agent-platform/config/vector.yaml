@@ -89,6 +89,14 @@ sources:
       - {name: model_bridge_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: workflows, model: claude-opus-5-5, token: output}}
       - {name: model_bridge_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: workflows, model: claude-opus-5-5, token: cache_read}}
       - {name: model_bridge_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: workflows, model: claude-opus-5-5, token: cache_write}}
+      - {name: model_bridge_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: health, model: claude-opus-5-5, token: input}}
+      - {name: model_bridge_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: health, model: claude-opus-5-5, token: output}}
+      - {name: model_bridge_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: health, model: claude-opus-5-5, token: cache_read}}
+      - {name: model_bridge_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: health, model: claude-opus-5-5, token: cache_write}}
+      - {name: model_bridge_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: infra, model: claude-opus-5-5, token: input}}
+      - {name: model_bridge_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: infra, model: claude-opus-5-5, token: output}}
+      - {name: model_bridge_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: infra, model: claude-opus-5-5, token: cache_read}}
+      - {name: model_bridge_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: infra, model: claude-opus-5-5, token: cache_write}}
 
   # The counter of each agent and pattern of agent_channel_count, at 0 from the
   # start of the pod and again every 30 seconds, as token_zero: increase()
@@ -275,7 +283,7 @@ transforms:
           . = {"gauge": "plan", "window": window, "status": status, "utilization": used, "reset": reset, "time": ts}
         } else if event == "call" {
           domain = string(line.domain) ?? ""
-          if !includes(["main", "finance", "workflows"], domain) { domain = "other" }
+          if !includes(["main", "finance", "workflows", "health", "infra"], domain) { domain = "other" }
           model = string(line.model) ?? ""
           if !includes(["claude-opus-5-5"], model) { model = "other" }
           # A count is a whole number from 0 to 100 million, or it is not counted.

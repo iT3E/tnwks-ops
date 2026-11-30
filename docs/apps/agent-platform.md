@@ -605,11 +605,11 @@ turns two kinds of line into series:
   line stays in Loki.
 - **Lists of values.** `window` is `five_hour`, `seven_day`,
   `seven_day_opus`, `seven_day_sonnet`, `seven_day_overage_included` or
-  `overage`; `domain` is `main`, `finance` or `workflows`; `model` is the
+  `overage`; `domain` is `main`, `finance`, `workflows`, `health` or `infra`; `model` is the
   model of the bridge entries of the model gateway. Each other value reads
   `other`. A value that a line does not give, or that is out of range, is
-  -1, and the records read it as unknown. So the series are at most 60 on
-  the pod on the node of the bridge, and 12 counters at 0 on each other pod. `observability/tests/test_plan_usage.py` keeps the lists equal to
+  -1, and the records read it as unknown. So the series are at most 76 on
+  the pod on the node of the bridge, and 20 counters at 0 on each other pod. `observability/tests/test_plan_usage.py` keeps the lists equal to
   the entries of the model gateway, and runs the config in the pinned
   Vector, with its exporter as it is, to prove that the newest line wins,
   the counts add up, and the counter is there at 0 before the first call and
