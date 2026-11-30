@@ -1,0 +1,3 @@
+kind: Added
+body: 'agents: the infra agent in agents-infra at zero replicas, with its state volume, its network policy, its Secret and config, and its keys at the model gateway and the MCP gateway'
+time: 2026-11-30T09:10:00.000000000-08:00
