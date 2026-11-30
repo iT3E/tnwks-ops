@@ -430,13 +430,24 @@ spec:
             limits:
               memory: 1Gi
           volumeMounts: *stateMounts
-        # The memory index step (scripts/memory-index.sh of the pilot). It
-        # never stops the start. Its one secret is the key of the model
-        # gateway, for the embeddings (memory.search.remote.apiKey).
+        # The memory index of the agent infra, as scripts/memory-index.sh of
+        # the pilot does for main (that script names the agent main). It
+        # never stops the start, and prints `memory-index result=ok` or
+        # `memory-index result=failed`; the output of the CLI goes nowhere.
+        # Its one secret is the key of the model gateway, for the embeddings
+        # (memory.search.remote.apiKey).
         - name: memory-index
           image: *image
           imagePullPolicy: IfNotPresent
-          command: ["sh", "/scripts/memory-index.sh"]
+          command:
+            - sh
+            - -c
+            - |
+              set -u
+              result=ok
+              timeout -k 10 180 node /app/openclaw.mjs memory index --agent infra > /dev/null 2>&1 || result=failed
+              echo "memory-index result=$result"
+              exit 0
           env:
             - name: OPENCLAW_STATE_DIR
               value: /home/node/data/state
