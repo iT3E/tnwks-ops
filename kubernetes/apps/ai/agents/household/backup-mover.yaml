@@ -5,8 +5,7 @@
 # (namespace.yaml) covers them too. Out: the S3 endpoint of the repository
 # (kopiur-system/agents-household-repository), and
 # the API server, where a mover writes the status of its run (ClusterRole
-# kopiur-mover). DNS comes through allow-dns. No mover runs until the backup
-# policy is applied.
+# kopiur-mover). DNS comes through allow-dns.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
