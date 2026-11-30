@@ -492,6 +492,7 @@
       "defaultAccount": "coordinator",
       "accounts": {
         "coordinator": {
+          "enabled": false,
           "botToken": "${TELEGRAM_TOKEN_COORDINATOR}"
         },
         "finance": {

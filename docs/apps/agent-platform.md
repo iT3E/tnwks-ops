@@ -1332,8 +1332,12 @@ agent runs no pod (the memory of worker 2), on the test bots
   `agent-search-secret`: `BRAVE_API_KEY`, the search key that was main's.
   A value that is not there yet is the placeholder `pending`.
 - **The Telegram accounts.** One bot for each agent, in
-  `channels.telegram.accounts`. The coordinator is on; finance and health
-  are off (`enabled: false`) until their bots exist. The finance bot has
+  `channels.telegram.accounts`. Each is off (`enabled: false`) for now:
+  the coordinator's token is the bot of the main agent today, and one bot
+  takes one poller, so the coordinator's account goes on when the main
+  agent runs no pod or the coordinator has its own bot; finance and health
+  stay off until their bots exist.
+  Until then the household is used in the web app. The finance bot has
   both adults as approvers and puts the card in the chat of the request
   (`execApprovals.target: "channel"`).
 - **The gateway auth** is the auth of main's Control UI
