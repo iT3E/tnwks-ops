@@ -59,6 +59,13 @@ resources:
   # ClusterRepository is listed in a later step (docs/operations/backups.md,
   # "The main repository").
   - ../../../apps/kopiur-system/agents-main-repository/ks.yaml
+  # The kopiur repositories of the household and infra trust domains, the
+  # same way, with the keys RA_AGENTS_HOUSEHOLD_BACKUPS_* and
+  # RA_AGENTS_INFRA_BACKUPS_* in cluster-settings.yaml. Their ClusterRepository
+  # is listed in a later step (docs/operations/backups.md, "The finance
+  # repository").
+  - ../../../apps/kopiur-system/agents-household-repository/ks.yaml
+  - ../../../apps/kopiur-system/agents-infra-repository/ks.yaml
   # Fence a warm app's Postgres when its site lease names this site.
   - ../../../apps/databases/site-lease-fence/ks.yaml
   - ../../../apps/flux-system
