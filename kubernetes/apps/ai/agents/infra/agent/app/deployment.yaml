@@ -69,9 +69,13 @@ spec:
       # only see the gateway process in the same PID namespace. As main.
       shareProcessNamespace: true
       # The state volume (local-path) stays on the node of the first start.
-      # The node of main, which runs no pod from M3 of effort 0007.
+      # Worker 1, with more memory than worker 2, where main, finance and the
+      # household run. Nothing of the pod is local to a node: the setup
+      # script of the provisioner gives a new agent-state volume its sticky
+      # bit on each node (the Job of local-path-agent-state does it for the
+      # older volumes on worker 2).
       nodeSelector:
-        kubernetes.io/hostname: homelab-wsl-worker-2
+        kubernetes.io/hostname: homelab-wsl-worker-1
       # The gateway drains running work for up to 330 seconds after SIGTERM.
       terminationGracePeriodSeconds: 345
       securityContext:
