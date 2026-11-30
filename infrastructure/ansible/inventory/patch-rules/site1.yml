@@ -1,0 +1,35 @@
+---
+# The approval rule of the host of site 1 (host key site1, group_vars/site_wsl.yml).
+# A rule is the owner's decision: a change of this file is his to merge.
+# The plan job of .github/workflows/windows-patch.yaml applies it to the
+# updates that the host offers (scripts/windows-patch-plan.py), and the owner
+# approves the exact list that it selects (docs/operations/windows-patching.md,
+# Design Doc 0008, Appendix B). The blocked list is not here: it is the
+# encrypted host variable windows_patch_blocked, {kb, reason, until}, 14 days
+# at most. The WSL guard of windows_wsl_move reads wsl.version and
+# wsl.previous.
+version: 1
+host_key: site1
+# Classification names of the update API.
+classes: [Security Updates, Critical Updates, Update Rollups, Updates]
+excluded_classes: [Drivers, Upgrades, Feature Packs, Definition Updates]
+# Leave out optional and preview updates (BrowseOnly).
+skip_optional: true
+# No age of its own: the soak decides.
+min_age_days: null
+# Only an update that a green window of site 2 installed, and only once that
+# window ended 72 hours or more before the start of this one.
+soak:
+  after: site2
+  hours: 72
+max_updates: 10
+# {kb: "KB...", reason: "..."}: selected outside the classes, by exact number.
+extra: []
+# The exact WSL release, and the one before it, with the SHA-256 of each x64
+# MSI (GitHub's digest of the release asset). The window installs the MSI of
+# `version` when the host runs another one.
+wsl:
+  version: 3.0.5
+  msi_sha256: 2313efc5873e3f8552f42e77f950fabd913c0289078fa89d2100f3421a525eaa
+  previous: 3.0.3
+  previous_msi_sha256: ae977286974255bd26bf925f00f40f5692c6b2084155cbc0563c09aea091f211

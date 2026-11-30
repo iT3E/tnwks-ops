@@ -63,6 +63,11 @@ route:
     - receiver: "null"
       matchers:
         - alertname = "InfoInhibitor"
+    # The source of the inhibit of a patch window (kube-prometheus-stack
+    # addons/alerts/windows-patching.yaml): never sent to a person.
+    - receiver: "null"
+      matchers:
+        - alertname = "WindowsPatchWindowOpen"
     # The Jobs of the agent platform have alerts of their own, and each one
     # resolves when its cause goes (docs/apps/agent-platform.md, "Alerts"):
     # AgentPlatformCronJobFailed for the daily checks, the providers job, the
@@ -154,6 +159,22 @@ inhibit_rules:
       - alertname =~ "WindowsHostDown|SecurityHostUnreachable"
     target_matchers:
       - alertname = "LanServiceUnreachable"
+    equal: ["k8s_cluster"]
+  # A patch window of the Windows host of a site (Design Doc 0008 of the CoE,
+  # section 4.1.7): its drain and its boots stop the LAN bridge and the
+  # Prometheus of that site, and the owner armed it. WindowsPatchWindowOpen
+  # fires while the window is open (addons/alerts/windows-patching.yaml) and
+  # holds these two alerts of that site; it ends with the window, so a fault
+  # after the restore still alerts. k8s_cluster is the site of the host.
+  - source_matchers:
+      - alertname = "WindowsPatchWindowOpen"
+    target_matchers:
+      - alertname = "LanServiceUnreachable"
+    equal: ["k8s_cluster"]
+  - source_matchers:
+      - alertname = "WindowsPatchWindowOpen"
+    target_matchers:
+      - alertname = "PeerSiteUnreachable"
     equal: ["k8s_cluster"]
   # The probe of port 9090 takes the path of the federation: while it
   # fails, PeerSiteUnreachable of the same site has the same cause, and the

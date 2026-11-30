@@ -1,0 +1,534 @@
+---
+# The modes of a Windows patch window, run by .github/workflows/windows-patch.yaml
+# (docs/operations/windows-patching.md, Design Doc 0008 of the CoE, section
+# 4.1.4 and Appendix F). One host, by its neutral key:
+#
+#   ansible-playbook playbooks/windows-patch.yml --limit '<site group>:&windows_hosts' \
+#     -e windows_patch_mode=<plan|arm|cancel|restore|check> -e windows_patch_key=site2 \
+#     -e windows_patch_out=<a private directory on the controller> [mode vars]
+#
+#   plan     -e windows_patch_date=YYYY-MM-DD
+#            Starts the plan task on the host (SYSTEM), fetches the offered
+#            list, applies the rule file (scripts/windows-patch-plan.py plan)
+#            and copies the plan file to the host. Writes summary.md and the
+#            digest in windows_patch_out.
+#   arm      the plan vars, and windows_patch_digest, windows_patch_run_id,
+#            windows_patch_approver, windows_patch_session (stop|end)
+#            Checks the host, the other hosts (one host takes updates at a
+#            time) and the plan (scripts/windows-patch-plan.py request),
+#            writes the request file, applies the role windows_patch (the
+#            trigger of the window task), and reads the trigger back. If any
+#            step after the request is in place fails, the cancel of the role
+#            removes the request and the trigger: a failed arm starts no
+#            window.
+#   cancel   The cancel of the role windows_patch (tasks_from cancel.yml): it
+#            removes the request if its window did not start, and the trigger
+#            with it. Then reads that the trigger is gone.
+#   restore  The restore of the role windows_patch (tasks_from restore.yml):
+#            one start of its SYSTEM restore task, which refuses while a window
+#            holds its lock. Nothing runs the executor in this session.
+#   check    Reads the request, the marker and the last result. Changes nothing.
+#
+# The output of this play has the plan and the host's state in it: the
+# workflow keeps it age-encrypted. Only summary.md (KB numbers of the
+# selected list, counts, the digest; never a time, a title or a blocked KB)
+# goes to the public run log.
+#
+# The names of the host side are the contract with the role windows_patch
+# and its executor (task 2.1 of effort 0008): the vars below. They have names
+# of their own (windows_patch_play_*), so no play var overrides a default of
+# the role that this play includes.
+
+- name: Windows patch window
+  hosts: windows_hosts
+  gather_facts: false
+  become: false
+  vars:
+    # windows_patch_state_dir and windows_patch_tasks of the role.
+    windows_patch_play_state: 'C:\ProgramData\tnwks-patch\state'
+    windows_patch_play_plan_task: tnwks-patch-plan
+    windows_patch_play_window_task: tnwks-patch-window
+    # The plan task searches as SYSTEM: a search over SSH is refused in part.
+    # 30 minutes, under the 40 minutes of the plan job of the workflow.
+    windows_patch_play_plan_wait: 1800
+    windows_patch_play_script: "{{ playbook_dir }}/../scripts/windows-patch-plan.py"
+    windows_patch_rules: "{{ playbook_dir }}/../inventory/patch-rules"
+    windows_patch_rule: "{{ lookup('ansible.builtin.file', windows_patch_rules ~ '/' ~ windows_patch_key ~ '.yml') | from_yaml }}"
+    windows_patch_dry_run: false
+    # The other hosts with a key: one host takes updates at a time.
+    windows_patch_play_others: >-
+      {{ groups['windows_hosts'] | map('extract', hostvars) | selectattr('windows_patch_host_key', 'defined')
+         | rejectattr('windows_patch_host_key', 'equalto', windows_patch_key)
+         | map(attribute='inventory_hostname') | list }}
+  tasks:
+    - name: Only the host of the key
+      ansible.builtin.meta: end_host
+      when: windows_patch_host_key | default('') != windows_patch_key
+
+    - name: One host, a known mode, and a private output directory
+      ansible.builtin.assert:
+        that:
+          - windows_patch_mode in ['plan', 'arm', 'cancel', 'restore', 'check']
+          - windows_patch_key is match('^site[0-9]+$')
+          - ansible_play_hosts | length == 1
+          - windows_patch_out is defined and windows_patch_out is match('^/')
+        fail_msg: >-
+          Give windows_patch_mode (plan, arm, cancel, restore or check), the key
+          windows_patch_key of exactly one host in the limit, and windows_patch_out.
+        quiet: true
+
+    - name: The window date, and the encrypted start time of the host
+      ansible.builtin.assert:
+        that:
+          - windows_patch_date is defined and windows_patch_date is match('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          - windows_patch_start_local is defined and windows_patch_start_local is match('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        fail_msg: >-
+          Give windows_patch_date (YYYY-MM-DD). The host needs the encrypted host variable
+          windows_patch_start_local (HH:MM, local) in its secrets.sops.yml.
+        quiet: true
+      when: windows_patch_mode in ['plan', 'arm']
+
+    - name: The role windows_patch is on the host
+      ansible.windows.win_stat:
+        path: "{{ windows_patch_play_state }}"
+      register: windows_patch_play_state_stat
+      when: windows_patch_mode != 'check'
+
+    - name: Refuse a host with no patch folder
+      ansible.builtin.fail:
+        msg: "{{ windows_patch_play_state }} is missing: apply the role windows_patch first"
+      when: windows_patch_mode != 'check' and not windows_patch_play_state_stat.stat.exists
+
+    # The window start: the window date at the host's start time, with the
+    # host's UTC offset on that date. A start time that does not exist on that
+    # date (the clock moves past it) fails.
+    - name: Read the window start and the host's clock
+      ansible.windows.win_powershell:
+        error_action: stop
+        parameters:
+          Date: "{{ windows_patch_date }}"
+          Time: "{{ windows_patch_start_local }}"
+        script: |
+          param([string]$Date, [string]$Time)
+          $Ansible.Changed = $false
+          $culture = [Globalization.CultureInfo]::InvariantCulture
+          $local = [datetime]::ParseExact("$Date $Time", 'yyyy-MM-dd HH:mm', $culture)
+          $zone = [TimeZoneInfo]::Local
+          if ($zone.IsInvalidTime($local)) { throw 'the start time does not exist on that date (a clock change)' }
+          $start = [DateTimeOffset]::new($local, $zone.GetUtcOffset($local))
+          # One hour later, with the offset of that moment.
+          $deadline = [TimeZoneInfo]::ConvertTime($start.AddHours(1), $zone)
+          $Ansible.Result = @{
+              not_before_local = $start.ToString("yyyy-MM-dd'T'HH:mm:sszzz", $culture)
+              start_deadline_local = $deadline.ToString("yyyy-MM-dd'T'HH:mm:sszzz", $culture)
+              window_start_utc = $start.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", $culture)
+              now_local = [DateTimeOffset]::Now.ToString("yyyy-MM-dd'T'HH:mm:sszzz", $culture)
+          }
+      register: windows_patch_clock
+      when: windows_patch_mode in ['plan', 'arm']
+
+    - name: Plan
+      when: windows_patch_mode == 'plan'
+      block:
+        # One start of the plan task, and a wait for its end. It writes
+        # offered.json under a temporary name and renames it; with a window
+        # open or a failed search, `error` is set and the list is empty. Only
+        # a list whose search began after this start, with no error, counts.
+        - name: Search the offered updates as SYSTEM
+          ansible.windows.win_powershell:
+            error_action: stop
+            parameters:
+              Task: "{{ windows_patch_play_plan_task }}"
+              Offered: '{{ windows_patch_play_state }}\offered.json'
+              WaitSeconds: "{{ windows_patch_play_plan_wait | int }}"
+            script: |
+              param([string]$Task, [string]$Offered, [int]$WaitSeconds)
+              $Ansible.Changed = $false
+              $culture = [Globalization.CultureInfo]::InvariantCulture
+              $style = [Globalization.DateTimeStyles]'AssumeUniversal, AdjustToUniversal'
+              $begun = [DateTime]::UtcNow.AddSeconds(-5)
+              $before = (Get-ScheduledTaskInfo -TaskName $Task).LastRunTime
+              Start-ScheduledTask -TaskName $Task
+              $deadline = [DateTime]::UtcNow.AddSeconds($WaitSeconds)
+              do {
+                  Start-Sleep -Seconds 10
+                  $task = Get-ScheduledTask -TaskName $Task
+                  $info = Get-ScheduledTaskInfo -TaskName $Task
+              } while (("$($task.State)" -eq 'Running' -or $info.LastRunTime -eq $before) -and [DateTime]::UtcNow -lt $deadline)
+              if ("$($task.State)" -eq 'Running') { throw "the plan task still runs after $WaitSeconds seconds" }
+              if (-not (Test-Path -LiteralPath $Offered)) { throw 'the plan task wrote no offered list' }
+              $list = Get-Content -LiteralPath $Offered -Raw | ConvertFrom-Json
+              # The error text stays in the file on the host.
+              if ($null -ne $list.error) { throw "the plan task reported an error (task result $($info.LastTaskResult)): see offered.json on the host" }
+              if ($info.LastTaskResult -ne 0) { throw "the plan task ended with $($info.LastTaskResult)" }
+              $at = [DateTime]::ParseExact("$($list.searched_at_utc)", "yyyy-MM-dd'T'HH:mm:ss'Z'", $culture, $style)
+              if ($at -lt $begun) { throw 'the offered list is older than this start' }
+
+        - name: Fetch the offered list
+          ansible.builtin.fetch:
+            src: '{{ windows_patch_play_state }}\offered.json'
+            dest: "{{ windows_patch_out }}/offered.json"
+            flat: true
+
+        # The soak of a host after another one: the last green window of that
+        # host, read from that host.
+        - name: The host that this host soaks after
+          ansible.builtin.set_fact:
+            windows_patch_after_host: >-
+              {{ groups['windows_hosts'] | map('extract', hostvars) | selectattr('windows_patch_host_key', 'defined')
+                 | selectattr('windows_patch_host_key', 'equalto', windows_patch_rule.soak.after)
+                 | map(attribute='inventory_hostname') | first }}
+          when: windows_patch_rule.soak is not none
+
+        - name: The last green window of that host
+          ansible.windows.win_stat:
+            path: '{{ windows_patch_play_state }}\last-done.json'
+          delegate_to: "{{ windows_patch_after_host }}"
+          register: windows_patch_after_done
+          when: windows_patch_rule.soak is not none
+
+        - name: Fetch it
+          ansible.builtin.fetch:
+            src: '{{ windows_patch_play_state }}\last-done.json'
+            dest: "{{ windows_patch_out }}/soak.json"
+            flat: true
+          delegate_to: "{{ windows_patch_after_host }}"
+          when: windows_patch_rule.soak is not none and windows_patch_after_done.stat.exists
+
+        - name: The blocked list of the host
+          ansible.builtin.copy:
+            content: "{{ windows_patch_blocked | default([]) | to_json }}\n"
+            dest: "{{ windows_patch_out }}/blocked.json"
+            mode: "0600"
+          delegate_to: localhost
+
+        - name: Apply the rule
+          ansible.builtin.command:
+            argv: >-
+              {{ [ansible_playbook_python, '-I', windows_patch_play_script, 'plan',
+                  '--rule', windows_patch_rules ~ '/' ~ windows_patch_key ~ '.yml',
+                  '--offered', windows_patch_out ~ '/offered.json',
+                  '--blocked', windows_patch_out ~ '/blocked.json',
+                  '--host-key', windows_patch_key,
+                  '--window-date', windows_patch_date,
+                  '--window-start-utc', windows_patch_clock.result.window_start_utc,
+                  '--plan-out', windows_patch_out ~ '/plan.json',
+                  '--summary-out', windows_patch_out ~ '/summary.md',
+                  '--digest-out', windows_patch_out ~ '/digest']
+                 + (['--soak', windows_patch_out ~ '/soak.json']
+                    if windows_patch_rule.soak is not none and windows_patch_after_done.stat.exists else []) }}
+          delegate_to: localhost
+          changed_when: false
+
+        - name: Copy the plan to the host
+          ansible.windows.win_copy:
+            src: "{{ windows_patch_out }}/plan.json"
+            dest: '{{ windows_patch_play_state }}\plan.json'
+
+    - name: Arm
+      when: windows_patch_mode == 'arm'
+      # Each task of the arm, the role's too, ends in 10 minutes, so a task
+      # that hangs fails into the rescue inside the 30 minutes of the job.
+      timeout: 600
+      block:
+        - name: The inputs of the arm
+          ansible.builtin.assert:
+            that:
+              - windows_patch_digest is match('^[0-9a-f]{64}$')
+              - windows_patch_run_id | string is match('^[0-9]+$')
+              - windows_patch_approver is match('^[A-Za-z0-9-]+$')
+              - windows_patch_session in ['stop', 'end']
+            quiet: true
+
+        # No open window, no request that can still start, no pending restart.
+        # A request whose start deadline passed is over: it has started and
+        # ended, or it expired. So is a request whose window folder exists:
+        # its window started, and ended (or aborted) since no marker is left.
+        - name: Check the host
+          ansible.windows.win_powershell:
+            error_action: stop
+            parameters:
+              State: "{{ windows_patch_play_state }}"
+            script: |
+              param([string]$State)
+              $Ansible.Changed = $false
+              if (Test-Path -LiteralPath (Join-Path $State 'window.open')) { throw 'a window is open on this host' }
+              $request = Join-Path $State 'request.json'
+              $used = $false
+              if (Test-Path -LiteralPath $request) {
+                  $raw = Get-Content -LiteralPath $request -Raw
+                  if ($raw -match '"window_id"\s*:\s*"(\d{4}-\d{2}-\d{2}-\d{1,20})"') {
+                      $used = Test-Path -LiteralPath (Join-Path (Join-Path $State 'windows') $Matches[1])
+                  }
+              }
+              if ((Test-Path -LiteralPath $request) -and -not $used) {
+                  if ($raw -notmatch '"start_deadline_local"\s*:\s*"([^"]+)"') { throw 'the staged request has no start deadline: cancel it first' }
+                  if ([DateTimeOffset]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture) -gt [DateTimeOffset]::Now) {
+                      throw 'a request is staged that can still start: cancel it first'
+                  }
+              }
+              if ((New-Object -ComObject Microsoft.Update.SystemInfo).RebootRequired) { throw 'a restart is pending on this host' }
+
+        # Read as the soak reads the host it waits for: the marker, the staged
+        # request, and whether the window of that request started.
+        - name: The other hosts
+          ansible.windows.win_powershell:
+            error_action: stop
+            parameters:
+              State: "{{ windows_patch_play_state }}"
+              HostKey: "{{ hostvars[item].windows_patch_host_key }}"
+            script: |
+              param([string]$State, [string]$HostKey)
+              $Ansible.Changed = $false
+              $out = @{ host_key = $HostKey; marker = (Test-Path -LiteralPath (Join-Path $State 'window.open')); request = $null; used = $false }
+              $request = Join-Path $State 'request.json'
+              if (Test-Path -LiteralPath $request) {
+                  $out.request = [IO.File]::ReadAllText($request)
+                  if ($out.request -match '"window_id"\s*:\s*"(\d{4}-\d{2}-\d{2}-\d{1,20})"') {
+                      $out.used = Test-Path -LiteralPath (Join-Path (Join-Path $State 'windows') $Matches[1])
+                  }
+              }
+              $Ansible.Result = $out
+          delegate_to: "{{ item }}"
+          loop: "{{ windows_patch_play_others }}"
+          register: windows_patch_play_other
+          # The staged request of another host holds its start time.
+          no_log: true
+
+        - name: Write what the other hosts have staged
+          ansible.builtin.copy:
+            content: "{{ windows_patch_play_other.results | map(attribute='result') | list | to_json }}\n"
+            dest: "{{ windows_patch_out }}/others.json"
+            mode: "0600"
+          delegate_to: localhost
+          no_log: true
+
+        - name: Fetch the plan
+          ansible.builtin.fetch:
+            src: '{{ windows_patch_play_state }}\plan.json'
+            dest: "{{ windows_patch_out }}/plan.json"
+            flat: true
+
+        - name: Check the plan, and write the request
+          ansible.builtin.command:
+            argv:
+              - "{{ ansible_playbook_python }}"
+              - -I
+              - "{{ windows_patch_play_script }}"
+              - request
+              - --plan
+              - "{{ windows_patch_out }}/plan.json"
+              - --digest
+              - "{{ windows_patch_digest }}"
+              - --host-key
+              - "{{ windows_patch_key }}"
+              - --window-date
+              - "{{ windows_patch_date }}"
+              - --now-local
+              - "{{ windows_patch_clock.result.now_local }}"
+              - --not-before-local
+              - "{{ windows_patch_clock.result.not_before_local }}"
+              - --deadline-local
+              - "{{ windows_patch_clock.result.start_deadline_local }}"
+              - --others
+              - "{{ windows_patch_out }}/others.json"
+              - --run-id
+              - "{{ windows_patch_run_id }}"
+              - --approver
+              - "{{ windows_patch_approver }}"
+              - --session
+              - "{{ windows_patch_session }}"
+              - --dry-run
+              - "{{ windows_patch_dry_run | bool | lower }}"
+              - --out
+              - "{{ windows_patch_out }}/request.json"
+              - --summary-out
+              - "{{ windows_patch_out }}/armed.md"
+          delegate_to: localhost
+          changed_when: false
+
+        - name: Stage the request under a temporary name
+          ansible.windows.win_copy:
+            src: "{{ windows_patch_out }}/request.json"
+            dest: '{{ windows_patch_play_state }}\request.json.new'
+
+        - name: Put the request in place
+          ansible.windows.win_powershell:
+            error_action: stop
+            parameters:
+              State: "{{ windows_patch_play_state }}"
+            script: |
+              param([string]$State)
+              Move-Item -LiteralPath (Join-Path $State 'request.json.new') -Destination (Join-Path $State 'request.json') -Force
+
+        - name: The request of this arm is in place
+          ansible.builtin.set_fact:
+            windows_patch_play_staged: true
+
+        # The role reads the request and declares the trigger of the window
+        # task at not_before_local, as the host's clock time with no offset.
+        - name: The trigger of the window task
+          ansible.builtin.include_role:
+            name: windows_patch
+
+        - name: Read the trigger back
+          ansible.windows.win_powershell:
+            error_action: stop
+            parameters:
+              Task: "{{ windows_patch_play_window_task }}"
+              # 2026-12-10T03:00:00-08:00 gives 2026-12-10T03:00:00.
+              NotBefore: "{{ windows_patch_clock.result.not_before_local[:19] }}"
+            script: |
+              param([string]$Task, [string]$NotBefore)
+              $Ansible.Changed = $false
+              $found = @((Get-ScheduledTask -TaskName $Task -ErrorAction Stop).Triggers | Where-Object {
+                  "$($_.StartBoundary)" -ceq $NotBefore
+              })
+              if ($found.Count -ne 1) { throw "the window task has no trigger at the start of the request" }
+
+        - name: Summary of the arm
+          ansible.builtin.copy:
+            src: "{{ windows_patch_out }}/armed.md"
+            dest: "{{ windows_patch_out }}/summary.md"
+            mode: "0600"
+          delegate_to: localhost
+
+      # A failed arm starts no window: once its request is in place, the
+      # cancel of the role removes it and the trigger (a later hosts apply
+      # would set the trigger from a staged request). A request that was
+      # there before this arm is not this arm's, and stays.
+      rescue:
+        - name: Remove the request of this failed arm, and its trigger
+          ansible.builtin.include_role:
+            name: windows_patch
+            tasks_from: cancel.yml
+          when: windows_patch_play_staged | default(false)
+
+        - name: Summary of the failed arm
+          ansible.builtin.copy:
+            content: |
+              ### Windows patch arm failed: {{ windows_patch_key }}
+
+              {{ 'The request of this arm was in place; the cancel of the role removed it and the trigger.'
+                 if windows_patch_play_staged | default(false) else 'This arm staged no request.' }}
+              No window starts from this run. The reason is in the encrypted log.
+            dest: "{{ windows_patch_out }}/summary.md"
+            mode: "0600"
+          delegate_to: localhost
+
+        - name: The arm failed
+          ansible.builtin.fail:
+            msg: The arm failed; no window starts from it. See the task that failed above.
+
+
+    - name: Cancel
+      when: windows_patch_mode == 'cancel'
+      block:
+        - name: The staged request
+          ansible.windows.win_stat:
+            path: '{{ windows_patch_play_state }}\request.json'
+          register: windows_patch_play_request
+
+        # It refuses while a window is open, its task runs, or its window
+        # started. It removes the request, then the trigger goes with it.
+        - name: The cancel of the role
+          ansible.builtin.include_role:
+            name: windows_patch
+            tasks_from: cancel.yml
+
+        - name: Read that the window task has no trigger
+          ansible.windows.win_powershell:
+            error_action: stop
+            parameters:
+              Task: "{{ windows_patch_play_window_task }}"
+            script: |
+              param([string]$Task)
+              $Ansible.Changed = $false
+              $task = Get-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue
+              if ($task -and @($task.Triggers).Count) { throw 'the window task still has a trigger' }
+
+        - name: Summary of the cancel
+          ansible.builtin.copy:
+            content: |
+              ### Windows patch cancel: {{ windows_patch_key }}
+
+              | | |
+              | --- | --- |
+              | Request | {{ 'removed' if windows_patch_play_request.stat.exists else 'none was staged' }} |
+              | Trigger of the window task | none |
+            dest: "{{ windows_patch_out }}/summary.md"
+            mode: "0600"
+          delegate_to: localhost
+
+    # One start of the restore task of the role (SYSTEM), and a wait for its
+    # end. It ends 0 (restored, or nothing to restore), 3 (refused: a window
+    # holds the lock, or its task runs) or 1 (failed); the role fails the host
+    # unless 0. The summary gets the code only; the reason (the last restore
+    # line of the executor log) stays in the encrypted log.
+    - name: Restore
+      when: windows_patch_mode == 'restore'
+      block:
+        - name: The restore of the role
+          ansible.builtin.include_role:
+            name: windows_patch
+            tasks_from: restore.yml
+
+        - name: Summary of the restore
+          ansible.builtin.copy:
+            content: |
+              ### Windows patch restore: {{ windows_patch_key }}
+
+              The restore task ended with 0: restored, or nothing to restore.
+            dest: "{{ windows_patch_out }}/summary.md"
+            mode: "0600"
+          delegate_to: localhost
+      rescue:
+        - name: Summary of a restore that did not end with 0
+          ansible.builtin.copy:
+            content: |
+              ### Windows patch restore: {{ windows_patch_key }}
+
+              {% set code = (windows_patch_restore_run.output | default([{}]) | last).result | default('none') -%}
+              The restore task ended with {{ code }}{{ {3: ': refused, a window holds the lock or its task runs', 1: ': failed'}.get(code, '') }}.
+              Read the state with the check mode.
+            dest: "{{ windows_patch_out }}/summary.md"
+            mode: "0600"
+          delegate_to: localhost
+
+        - name: The restore did not end with 0
+          ansible.builtin.fail:
+            msg: >-
+              The restore did not end with 0.
+              {{ (windows_patch_restore_run.output | default([{}]) | last).reason | default('') }}
+
+    - name: Check
+      when: windows_patch_mode == 'check'
+      block:
+        - name: The request, the marker and the last result
+          ansible.windows.win_stat:
+            path: '{{ windows_patch_play_state }}\{{ item }}'
+          loop: [request.json, window.open, last-result.json]
+          register: windows_patch_files
+
+        - name: Fetch them
+          ansible.builtin.fetch:
+            src: '{{ windows_patch_play_state }}\{{ item.item }}'
+            dest: "{{ windows_patch_out }}/{{ item.item }}"
+            flat: true
+          loop: "{{ windows_patch_files.results }}"
+          loop_control:
+            label: "{{ item.item }}"
+          when: item.stat.exists
+
+        - name: Sum up the state of the host
+          ansible.builtin.command:
+            argv: >-
+              {{ [ansible_playbook_python, '-I', windows_patch_play_script, 'check',
+                  '--host-key', windows_patch_key,
+                  '--now-utc', now(utc=true, fmt='%Y-%m-%dT%H:%M:%SZ'),
+                  '--summary-out', windows_patch_out ~ '/summary.md']
+                 + (['--request', windows_patch_out ~ '/request.json'] if windows_patch_files.results[0].stat.exists else [])
+                 + (['--marker', windows_patch_out ~ '/window.open'] if windows_patch_files.results[1].stat.exists else [])
+                 + (['--result', windows_patch_out ~ '/last-result.json'] if windows_patch_files.results[2].stat.exists else []) }}
+          delegate_to: localhost
+          changed_when: false

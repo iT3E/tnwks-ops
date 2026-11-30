@@ -74,6 +74,10 @@ CASES = [
     ({"alertname": "AgentPlatformCronJobFailed", "namespace": "agents-finance", "cronjob": "platform-check-firefly-probe"}, "telegram"),
     ({"alertname": "AgentPlatformCronJobFailed", "namespace": "agents-finance", "cronjob": "platform-check-mcp-gateway-probe"}, "telegram"),
     ({"alertname": "AgentWorkflowRunFailed", "namespace": "agents-workflows", "job_name": "run-0123456789abcdef0123"}, "telegram"),
+    # The source of the inhibit of a patch window reaches no person; the
+    # patch alerts do (test_windows_patch_inhibit.py has the inhibit).
+    ({"alertname": "WindowsPatchWindowOpen", "namespace": "monitoring", "severity": "none", "k8s_cluster": "homelab-wsl-02"}, "null"),
+    ({"alertname": "WindowsPatchWindowFailed", "namespace": "monitoring", "severity": "critical", "k8s_cluster": "homelab-wsl-02"}, "telegram"),
 ]
 
 

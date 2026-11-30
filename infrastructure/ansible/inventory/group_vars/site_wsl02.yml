@@ -8,3 +8,8 @@
 # the runner pods' traffic leaves from) and jumps through it to Windows sshd
 # (host_vars/WSL-02/main.yml, wsl_ci_access permit_open).
 ci_runner: tnwks-ansible-homelab-wsl
+
+# The neutral key of this site's Windows host in the patch windows: its rule
+# file inventory/patch-rules/site2.yml, its environment patch-site2, the input
+# `host` of .github/workflows/windows-patch.yaml (docs/operations/windows-patching.md).
+windows_patch_host_key: site2
