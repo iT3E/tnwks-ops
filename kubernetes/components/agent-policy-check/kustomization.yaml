@@ -1,0 +1,102 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# The policy check of an agent pod (policy-check.sh, Design Doc of effort
+# 0007 in tnwks-coe, section 4.2.7), as a Kustomize Component. The household
+# and infra agents take it in their app/kustomization.yaml:
+#
+#   components:
+#     - ../../../../../components/agent-policy-check
+#
+# It adds, to the Deployment `agent` of that kustomization:
+# - the init container `policy-check`, second, after the values check (index
+#   1), so it runs before each step that writes the state. Its image is the
+#   image of the container `agent` (the replacement below), so the check runs
+#   the same OpenClaw as the gateway, and one pin moves both;
+# - the ConfigMap of the script (a hash of its content in its name, so a
+#   change of the script is a change of the pod template) and an emptyDir for
+#   the CLI.
+# The pod must have the volume `config`, with openclaw.json and policy.jsonc
+# at /home/node/config, and values-check as its first init container.
+# observability/tests/test_policy_check.py holds the form, and runs the script
+# in the agent image on the household fixture and on planted breaks.
+#
+# No Kustomization lists this Component yet: it changes no running pod.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+configMapGenerator:
+  - name: agent-policy-check
+    files:
+      - policy-check.sh=./policy-check.sh
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+patches:
+  - target:
+      kind: Deployment
+      name: agent
+    patch: |-
+      - op: add
+        path: /spec/template/spec/initContainers/1
+        value:
+          name: policy-check
+          image: set-by-the-replacement-below
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/policy-check/policy-check.sh"]
+          env:
+            - name: OPENCLAW_CONFIG_PATH
+              value: /home/node/config/openclaw.json
+            - name: OPENCLAW_CONFIG_READONLY
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: HOME
+              value: /tmp/home
+            - name: OPENCLAW_STATE_DIR
+              value: /tmp/state
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - name: config
+              mountPath: /home/node/config
+              readOnly: true
+            - name: policy-check
+              mountPath: /policy-check
+              readOnly: true
+            - name: policy-check-tmp
+              mountPath: /tmp
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value:
+          name: policy-check
+          configMap:
+            name: agent-policy-check
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value:
+          name: policy-check-tmp
+          emptyDir:
+            sizeLimit: 64Mi
+replacements:
+  - source:
+      kind: Deployment
+      name: agent
+      fieldPath: spec.template.spec.containers.[name=agent].image
+    targets:
+      - select:
+          kind: Deployment
+          name: agent
+        fieldPaths:
+          - spec.template.spec.initContainers.[name=policy-check].image

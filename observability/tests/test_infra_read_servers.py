@@ -1,0 +1,240 @@
+"""The infra agent and its read servers (Design Doc of effort 0007 in
+tnwks-coe, sections 4.1.2, 4.1.5 and 4.2.5).
+
+- The infra tool list holds no web tool: no web fetch, no web search, no
+  message and no browser. The config denies each of them, turns web fetch
+  and search off, and names no browser server.
+- Each MCP server of infra is on an `infra-*` route with the infra key, and
+  no client of the household is on an `infra-*` route (control 1 from the
+  other side: test_household_agent.py).
+- The read accounts of the cluster and Flux servers, at each site, have no
+  binding in agents-household, agents-finance or ai (OQ-023): those hold the
+  household and finance data and the log of the MCP gateway.
+
+Until the infra agent is in git (kubernetes/apps/ai/agents/infra/, from the
+infra workstream), the tool list comes from the fixture in infra-fixture/
+(the infra row of section 4.1.2: the 64 read and host tools of main today),
+and the read bindings from agents-main, where they are today and from where
+they move. Each check has planted breaks.
+"""
+
+import copy
+import fnmatch
+import json
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+AGENTS = ROOT / "kubernetes/apps/ai/agents"
+INFRA = AGENTS / "infra"
+REAL_CONFIG = INFRA / "agent/config/openclaw.json"
+CONFIG = REAL_CONFIG if REAL_CONFIG.exists() else Path(__file__).resolve().parent / "infra-fixture/openclaw.json"
+HOME = INFRA if (INFRA / "read-access/app/rbac.yaml").exists() else AGENTS / "main"
+READ_ACCESS = [HOME / "read-access/app/rbac.yaml", HOME / "site2/read-access/app/rbac.yaml"]
+GATEWAY_CONFIG = ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml"
+GATEWAY_URL = "http://mcp-gateway.ai.svc.cluster.local:3000"
+
+# The namespaces where no read account of infra has a binding.
+NO_READ = {"agents-household", "agents-finance", "ai"}
+# The tools that infra never has (section 4.1.2), and a name of each kind
+# of browser tool, of a browser server of any name.
+WEB = ["web_fetch", "web_search", "message", "browser"]
+BROWSER_TOOLS = ["browser__browser_navigate", "coord_browser__browser_navigate", "household_browser__browser_click"]
+# The household clients of the MCP gateway (section 4.1.1).
+HOUSEHOLD_CLIENTS = {"coordinator", "household-finance", "health"}
+
+
+def load() -> dict:
+    return {
+        "config": json.loads(CONFIG.read_text()),
+        "rbac": [[d for d in yaml.safe_load_all(p.read_text()) if d] for p in READ_ACCESS],
+        "gateway": yaml.safe_load(GATEWAY_CONFIG.read_text()),
+    }
+
+
+def allowed(c: dict) -> list[str]:
+    tools = c["tools"]
+    names = list(tools.get("alsoAllow", [])) + list(tools.get("allow", []))
+    names += tools.get("sandbox", {}).get("tools", {}).get("alsoAllow", [])
+    for e in c["agents"]["entries"].values():
+        names += e.get("tools", {}).get("alsoAllow", []) + e.get("tools", {}).get("allow", [])
+    return names
+
+
+def denied(c: dict, tool: str) -> bool:
+    patterns = list(c["tools"].get("deny", []))
+    for e in c["agents"]["entries"].values():
+        patterns += e.get("tools", {}).get("deny", [])
+    return any(fnmatch.fnmatchcase(tool, p) for p in patterns)
+
+
+def no_web_tool(h):
+    c = h["config"]
+    for name in allowed(c):
+        assert name not in WEB and "browser" not in name, name
+        for tool in WEB + BROWSER_TOOLS:
+            # A glob of the list that takes in a web tool.
+            assert not fnmatch.fnmatchcase(tool, name), (name, tool)
+    for tool in WEB + BROWSER_TOOLS:
+        assert denied(c, tool), tool
+    web = c["tools"].get("web", {})
+    assert web.get("fetch", {}).get("enabled") is False
+    assert web.get("search", {}).get("enabled") is False
+    for name, server in c["mcp"]["servers"].items():
+        assert "browser" not in name and "browser" not in server["url"], name
+    assert "playwright" not in json.dumps(c)
+
+
+def infra_routes_only(h):
+    c = h["config"]
+    assert c["mcp"]["servers"]
+    for name, server in c["mcp"]["servers"].items():
+        m = re.fullmatch(re.escape(GATEWAY_URL) + r"/(infra-[a-z0-9-]+)/mcp", server["url"])
+        assert m, (name, server["url"])
+        assert server["headers"] == {"Authorization": "Bearer ${MCP_KEY_INFRA}"}, name
+    plugin = c["plugins"]["entries"]["host-approval"]["config"]
+    assert plugin["mcpUrl"] == f"{GATEWAY_URL}/infra-host/mcp"
+    for r in h["gateway"]["routes"]:
+        if r["name"].startswith("infra-"):
+            clients = {k["metadata"]["client"] for k in r["policies"]["apiKey"]["keys"]}
+            assert not clients & (HOUSEHOLD_CLIENTS | {"finance", "no-tools"}), r["name"]
+
+
+def read_bindings_leave_out_household_finance_and_ai(h):
+    for docs in h["rbac"]:
+        readers = set()
+        for d in docs:
+            if d["kind"] in ("RoleBinding", "ClusterRoleBinding"):
+                readers |= {(s["namespace"], s["name"]) for s in d["subjects"]}
+        assert readers
+        for d in docs:
+            if d["kind"] == "RoleBinding":
+                assert d["metadata"]["namespace"] not in NO_READ, d["metadata"]["namespace"]
+            if d["kind"] == "ClusterRoleBinding":
+                # The one cluster-wide grant: the names of the namespaces.
+                assert d["roleRef"]["name"].endswith(("read-namespaces", "read-namespaces-site2")), d["roleRef"]
+            if d["kind"] == "ClusterRole":
+                assert d["rules"] == [{"apiGroups": [""], "resources": ["namespaces"],
+                                       "verbs": ["get", "list", "watch"]}], d["metadata"]["name"]
+
+
+CHECKS = [no_web_tool, infra_routes_only, read_bindings_leave_out_household_finance_and_ai]
+
+
+@pytest.mark.parametrize("check", CHECKS, ids=[c.__name__ for c in CHECKS])
+def test_the_check_holds_in_git(check):
+    check(load())
+
+
+def _allow(tool):
+    def change(h):
+        h["config"]["tools"]["sandbox"]["tools"]["alsoAllow"].append(tool)
+        h["config"]["agents"]["entries"]["infra"]["tools"]["alsoAllow"].append(tool)
+    return change
+
+
+def _undeny(tool):
+    def change(h):
+        h["config"]["tools"]["deny"] = [t for t in h["config"]["tools"]["deny"] if t != tool]
+        entry = h["config"]["agents"]["entries"]["infra"]["tools"]
+        entry["deny"] = [t for t in entry.get("deny", []) if t != tool]
+    return change
+
+
+def _web(kind, value):
+    def change(h):
+        h["config"]["tools"]["web"][kind] = {"enabled": value}
+    return change
+
+
+def _server(name, url, key="MCP_KEY_INFRA"):
+    def change(h):
+        h["config"]["mcp"]["servers"][name] = {"url": url, "transport": "streamable-http",
+                                               "headers": {"Authorization": "Bearer ${" + key + "}"}}
+    return change
+
+
+def _gateway_key(route, client):
+    def change(h):
+        target = next((r for r in h["gateway"]["routes"] if r["name"] == route), None)
+        if target is None:
+            target = copy.deepcopy(h["gateway"]["routes"][0])
+            target["name"] = route
+            h["gateway"]["routes"].append(target)
+        target["policies"]["apiKey"]["keys"].append({"keyHash": "sha256:" + "0" * 64, "metadata": {"client": client}})
+    return change
+
+
+def _binding(namespace, site=0):
+    def change(h):
+        docs = h["rbac"][site]
+        template = copy.deepcopy(next(d for d in docs if d["kind"] == "RoleBinding"))
+        template["metadata"]["namespace"] = namespace
+        docs.append(template)
+    return change
+
+
+def _cluster_view(site=0):
+    def change(h):
+        docs = h["rbac"][site]
+        template = copy.deepcopy(next(d for d in docs if d["kind"] == "ClusterRoleBinding"))
+        template["roleRef"]["name"] = "view"
+        docs.append(template)
+    return change
+
+
+BREAKS = [
+    ("web fetch allowed", no_web_tool, _allow("web_fetch")),
+    ("message allowed", no_web_tool, _allow("message")),
+    ("a browser glob allowed", no_web_tool, _allow("browser__*")),
+    ("a glob that takes in every tool", no_web_tool, _allow("*")),
+    ("web search not denied", no_web_tool, _undeny("web_search")),
+    ("web fetch on", no_web_tool, _web("fetch", True)),
+    ("web search on", no_web_tool, _web("search", True)),
+    ("a browser server", no_web_tool, _server("browser", f"{GATEWAY_URL}/infra-browser/mcp")),
+    ("a server on a main route", infra_routes_only, _server("vault", f"{GATEWAY_URL}/main-vault/mcp")),
+    ("a server on a household route", infra_routes_only,
+     _server("coord_vault", f"{GATEWAY_URL}/coordinator-vault/mcp")),
+    ("a server with another key", infra_routes_only,
+     _server("cluster", f"{GATEWAY_URL}/infra-cluster/mcp", key="MCP_KEY_COORDINATOR")),
+    ("the host plugin on the main route", infra_routes_only,
+     lambda h: h["config"]["plugins"]["entries"]["host-approval"]["config"].__setitem__(
+         "mcpUrl", f"{GATEWAY_URL}/main-host/mcp")),
+    ("the coordinator client on an infra route", infra_routes_only, _gateway_key("infra-cluster", "coordinator")),
+    ("the finance client on an infra route", infra_routes_only, _gateway_key("infra-github", "household-finance")),
+    ("a read binding in agents-household", read_bindings_leave_out_household_finance_and_ai,
+     _binding("agents-household")),
+    ("a read binding in agents-finance", read_bindings_leave_out_household_finance_and_ai,
+     _binding("agents-finance")),
+    ("a read binding in ai at site 2", read_bindings_leave_out_household_finance_and_ai, _binding("ai", site=1)),
+    ("view across the cluster", read_bindings_leave_out_household_finance_and_ai, _cluster_view()),
+    ("view across the cluster at site 2", read_bindings_leave_out_household_finance_and_ai, _cluster_view(site=1)),
+]
+
+
+@pytest.mark.parametrize(("name", "check", "change"), BREAKS, ids=[b[0] for b in BREAKS])
+def test_a_planted_break_fails_its_check(name, check, change):
+    h = copy.deepcopy(load())
+    change(h)
+    with pytest.raises(AssertionError):
+        check(h)
+
+
+def test_each_check_has_a_planted_break():
+    assert {b[1] for b in BREAKS} == set(CHECKS)
+
+
+def test_the_infra_list_is_the_64_read_and_host_tools_of_main():
+    """The infra row of section 4.1.2: the read and host tools of main
+    today, and memory_search, memory_get and exec, by their exact names."""
+    c = load()["config"]
+    (entry,) = c["agents"]["entries"].values()
+    tools = [t for t in entry["tools"]["alsoAllow"] if "__" in t]
+    assert len(tools) == len(set(tools)) == 64
+    assert {t.split("__")[0] for t in tools} == {"cluster", "flux", "cluster2", "flux2", "terraform", "github",
+                                                 "host"}
+    assert not any("*" in t for t in tools)
+    assert [t for t in entry["tools"]["alsoAllow"] if "__" not in t] == ["memory_search", "memory_get", "exec"]

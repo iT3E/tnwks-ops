@@ -1,0 +1,122 @@
+// The fixture of the policy of the infra gateway (Design Doc of effort 0007,
+// section 4.2.7), for test_policy_check.py until the infra workstream puts
+// the real file in kubernetes/apps/ai/agents/infra/agent/config/. Its hash is
+// plugins.entries.policy.config.expectedHash of infra-fixture/openclaw.json.
+{
+  "sandbox": {
+    "requireMode": [
+      "all"
+    ],
+    "allowBackends": [
+      "openshell"
+    ]
+  },
+  "tools": {
+    "exec": {
+      "allowHosts": [
+        "sandbox"
+      ]
+    },
+    "elevated": {
+      "allow": false
+    }
+  },
+  "scopes": {
+    "infra": {
+      "agentIds": [
+        "infra"
+      ],
+      "tools": {
+        "alsoAllow": {
+          "expected": [
+            "memory_search",
+            "memory_get",
+            "exec",
+            "cluster__api_resources_list",
+            "cluster__events_list",
+            "cluster__namespaces_list",
+            "cluster__pods_get",
+            "cluster__pods_list_in_namespace",
+            "cluster__pods_log",
+            "cluster__resources_get",
+            "cluster__resources_list",
+            "flux__get_kubernetes_api_versions",
+            "flux__get_kubernetes_events",
+            "flux__get_kubernetes_logs",
+            "flux__get_kubernetes_metrics",
+            "flux__get_kubernetes_resources",
+            "flux__read_flux_doc",
+            "flux__search_flux_docs",
+            "flux__trace_kubernetes_resource",
+            "cluster2__api_resources_list",
+            "cluster2__events_list",
+            "cluster2__namespaces_list",
+            "cluster2__pods_get",
+            "cluster2__pods_list_in_namespace",
+            "cluster2__pods_log",
+            "cluster2__resources_get",
+            "cluster2__resources_list",
+            "flux2__get_kubernetes_api_versions",
+            "flux2__get_kubernetes_events",
+            "flux2__get_kubernetes_logs",
+            "flux2__get_kubernetes_metrics",
+            "flux2__get_kubernetes_resources",
+            "flux2__read_flux_doc",
+            "flux2__search_flux_docs",
+            "flux2__trace_kubernetes_resource",
+            "terraform__get_latest_module_version",
+            "terraform__get_latest_provider_version",
+            "terraform__get_module_details",
+            "terraform__get_policy_details",
+            "terraform__get_provider_capabilities",
+            "terraform__get_provider_details",
+            "terraform__search_modules",
+            "terraform__search_policies",
+            "terraform__search_provider_docs",
+            "github__actions_get",
+            "github__actions_list",
+            "github__get_commit",
+            "github__get_file_contents",
+            "github__get_job_logs",
+            "github__get_label",
+            "github__get_latest_release",
+            "github__get_release_by_tag",
+            "github__get_tag",
+            "github__issue_read",
+            "github__list_branches",
+            "github__list_commits",
+            "github__list_issues",
+            "github__list_pull_requests",
+            "github__list_releases",
+            "github__list_tags",
+            "github__pull_request_read",
+            "host__list-connections",
+            "host__list-sessions",
+            "host__read-command",
+            "host__read-session-output",
+            "host__sftp-download",
+            "host__sftp-list"
+          ]
+        },
+        "denyTools": [
+          "web_fetch",
+          "web_search",
+          "message",
+          "browser",
+          "browser__*",
+          "*_browser__*",
+          "code_execution",
+          "gateway",
+          "openclaw",
+          "plugins",
+          "terminal",
+          "portal",
+          "file_fetch",
+          "file_write",
+          "dir_list",
+          "dir_fetch"
+        ]
+      }
+    }
+  }
+}
