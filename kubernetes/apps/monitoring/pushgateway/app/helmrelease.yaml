@@ -60,8 +60,11 @@ spec:
     # A push can't put anything else into Prometheus. The target's labels
     # win: a pushed job, namespace, k8s_cluster and the like arrive as
     # exported_<name> (the grouping key's job as exported_job). Then only the
-    # declared drift and budget gauges are kept, and of their labels only the target's,
-    # root and exported_job; any other label a pusher sends is dropped.
+    # declared drift and budget gauges are kept, and the photo_archive_ gauges
+    # of a photo-archive-<job> group (kubernetes/apps/photo-archive/README.md,
+    # "Metrics"). Of their labels only the target's, root, exported_job, and
+    # user_key, prefix, export and reason of the photo archive stay; any other
+    # label a pusher sends is dropped.
     # pod and instance go too: they change
     # when the pod is replaced, and without them a root stays one series, so
     # "the last value" means the last push. up and scrape_* aren't scraped
@@ -75,6 +78,6 @@ spec:
         - action: keep
           sourceLabels: [__name__, exported_job, root]
           separator: ";"
-          regex: (tnwks_terraform_drift_check_(timestamp_seconds|drifted|changed|failed);terraform_drift;[a-z0-9][a-z0-9_-]*|tnwks_aws_budget_(actual_usd|forecast_usd|limit_usd|collected_timestamp_seconds);aws_budget;)
+          regex: (tnwks_terraform_drift_check_(timestamp_seconds|drifted|changed|failed);terraform_drift;[a-z0-9][a-z0-9_-]*|tnwks_aws_budget_(actual_usd|forecast_usd|limit_usd|collected_timestamp_seconds);aws_budget;|photo_archive_[a-z0-9_]+;photo-archive-[a-z]+;)
         - action: labelkeep
-          regex: __name__|job|namespace|service|endpoint|container|k8s_cluster|root|exported_job
+          regex: __name__|job|namespace|service|endpoint|container|k8s_cluster|root|exported_job|user_key|prefix|export|reason

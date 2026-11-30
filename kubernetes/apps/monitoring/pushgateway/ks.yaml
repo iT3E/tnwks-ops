@@ -1,7 +1,9 @@
 ---
 # The Pushgateway that CI jobs on this site's ops runner report to (today the
 # nightly Terraform drift check, docs/operations/ci.md#terraform-drift).
-# homelab-wsl only: listed in kubernetes/clusters/wsl/apps/kustomization.yaml.
+# Listed in kubernetes/clusters/wsl/apps/kustomization.yaml. homelab-wsl-02
+# lists it with the photo archive, whose seed Job pushes here
+# (kubernetes/apps/photo-archive/README.md).
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:

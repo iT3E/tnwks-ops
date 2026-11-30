@@ -415,6 +415,7 @@ spec:
           'kubernetes/apps/tools/',
           'kubernetes/apps/kopiur-system/',
           'kubernetes/apps/monitoring/',
+          'kubernetes/apps/photo-archive/',
           'kubernetes/apps/default/hajimari/',
           'kubernetes/apps/production/frigate/',
           'kubernetes/apps/home-automation/zwave-js-ui/',

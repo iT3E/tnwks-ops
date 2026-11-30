@@ -1,0 +1,37 @@
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: archive-credentials
+---
+# Patch the three session Secrets and the three Leases, by name, and nothing
+# else.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: archive-credentials
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["photo-archive-upload-sts", "photo-archive-extend-sts", "photo-archive-audit-sts"]
+    verbs: ["get", "patch"]
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    resourceNames:
+      - photo-archive-upload-certificate
+      - photo-archive-extend-certificate
+      - photo-archive-audit-certificate
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: archive-credentials
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: archive-credentials
+subjects:
+  - kind: ServiceAccount
+    name: archive-credentials
+    namespace: photo-archive

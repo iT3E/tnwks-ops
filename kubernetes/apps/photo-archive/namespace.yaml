@@ -1,0 +1,23 @@
+---
+# The photo archive (README.md): the Jobs that copy the Takeout exports to the
+# write-once archive bucket in AWS, and the refresher of their AWS sessions.
+# homelab-wsl-02 only. Pods meet the `restricted` Pod Security level, and the
+# network policy below denies by default: each app brings the policy for what
+# it needs.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: photo-archive
+  labels:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: photo-archive
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]

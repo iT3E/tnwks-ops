@@ -1,0 +1,31 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: photo-archive
+resources:
+  # The three certificates for IAM Roles Anywhere, made by the owner
+  # (../../README.md, "Before the merge that lists it"). Each line goes in
+  # with its file:
+  # - ./secret-certificate-upload.sops.yaml
+  # - ./secret-certificate-extend.sops.yaml
+  # - ./secret-certificate-audit.sops.yaml
+  - ./secret-sts.yaml
+  - ./lease.yaml
+  - ./rbac.yaml
+  - ./networkpolicy.yaml
+  - ./cronjob.yaml
+configMapGenerator:
+  # The script of the security refresher, as it is: it reads its entries from
+  # SESSIONS, so one script serves both namespaces
+  # (kubernetes/apps/security/aws-credentials/README.md is its contract).
+  - name: archive-credentials-scripts
+    files:
+      - refresh.py=../../../security/aws-credentials/app/scripts/refresh.py
+generatorOptions:
+  disableNameSuffixHash: true
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled
+labels:
+  - pairs:
+      app.kubernetes.io/name: archive-credentials
+      app.kubernetes.io/instance: archive-credentials
