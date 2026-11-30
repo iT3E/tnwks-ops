@@ -1,3 +1,3 @@
 kind: Added
-body: 'homelab-wsl-02 watches the patch windows of the site 1 host: it keeps that host''s `tnwks_windows_patch_*` series and boot time, and loads the patch alerts and `WindowsHostRestarted`. homelab-wsl holds its own alerts about that host while it has the federated heartbeat of that watch from site 2, so one event gives one alert. A patch window of a host holds SecurityHostUnreachable of that host.'
+body: 'homelab-wsl-02 watches the patch windows of the site 1 host: it keeps that host''s `tnwks_windows_patch_*` series and boot time, and loads the patch alerts and `WindowsHostRestarted`. homelab-wsl holds its own alerts about that host while it has the federated heartbeat of that watch from site 2, so one event gives one alert. A patch window of a host and the 25 minutes after it hold SecurityHostUnreachable of that host (WindowsPatchWindowRecent).'
 time: 2026-11-30T09:04:35.540574396-08:00

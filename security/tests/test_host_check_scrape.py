@@ -266,13 +266,17 @@ def test_a_peer_site_unreachable_of_another_site_is_not_held():
     assert not held(other, [HOST])
 
 
-def test_an_open_patch_window_of_the_site_1_host_holds_its_unreachable_alert_only():
+def test_a_recent_patch_window_of_the_site_1_host_holds_its_unreachable_alert_only():
     """Each boot of a window stops the exporter of the host (Design Doc 0008 of the
-    CoE, section 4.1.7): WindowsPatchWindowOpen of site 2 for that host holds
-    SecurityHostUnreachable of the same host and site, and no other."""
-    window = {"alertname": "WindowsPatchWindowOpen", "severity": "none", "job": JOB,
+    CoE, section 4.1.7), and SecurityHostUnreachable keeps firing 20 minutes after
+    the host answers: WindowsPatchWindowRecent of site 2 for that host (the window
+    was open in the last 25 minutes) holds it for the same host and site, and no
+    other. WindowsPatchWindowOpen, which ends with the window, is not its source."""
+    assert generate.HOST_UNREACHABLE_KEEP == "20m", "the tail of WindowsPatchWindowRecent must outlast it"
+    window = {"alertname": "WindowsPatchWindowRecent", "severity": "none", "job": JOB,
               "instance": "DESKTOP-HKE05KI", "k8s_cluster": SITE_1, "behind_site": SITE_1}
     assert held(HOST, [window])
+    assert not held(HOST, [{**window, "alertname": "WindowsPatchWindowOpen"}])
     assert not held({**HOST, "instance": "other-host"}, [window])
     assert not held({**HOST, "k8s_cluster": SITE_2, "behind_site": SITE_2}, [window])
     assert not held(HOST, [{**window, "alertname": "WindowsPatchWindowFailed", "severity": "critical"}])

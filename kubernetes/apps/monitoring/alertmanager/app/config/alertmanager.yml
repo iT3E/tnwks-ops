@@ -68,6 +68,11 @@ route:
     - receiver: "null"
       matchers:
         - alertname = "WindowsPatchWindowOpen"
+    # Its tail of 25 minutes, the source of the inhibit of
+    # SecurityHostUnreachable below: never sent to a person either.
+    - receiver: "null"
+      matchers:
+        - alertname = "WindowsPatchWindowRecent"
     # The Jobs of the agent platform have alerts of their own, and each one
     # resolves when its cause goes (docs/apps/agent-platform.md, "Alerts"):
     # AgentPlatformCronJobFailed for the daily checks, the providers job, the
@@ -187,11 +192,14 @@ inhibit_rules:
     equal: ["k8s_cluster"]
   # Each boot of a window stops the windows_exporter of the host, so
   # homelab-wsl-02 can not scrape the site 1 host in its window
-  # (SecurityHostUnreachable, the rules of the security registry). Held for
-  # that host only: both alerts carry its instance and its site. A host
-  # that stays away after the window still alerts once the window ends.
+  # (SecurityHostUnreachable, the rules of the security registry). That
+  # alert keeps firing 20 minutes after the host answers again, so the
+  # source is WindowsPatchWindowRecent: the window was open in the last 25
+  # minutes. Held for that host only: both alerts carry its instance and its
+  # site. A host that stays away alerts 25 minutes after its last sample of
+  # an open window.
   - source_matchers:
-      - alertname = "WindowsPatchWindowOpen"
+      - alertname = "WindowsPatchWindowRecent"
     target_matchers:
       - alertname = "SecurityHostUnreachable"
     equal: ["k8s_cluster", "instance"]

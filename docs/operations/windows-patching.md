@@ -601,15 +601,19 @@ cluster of a host is down in its window (task 3.1 of effort 0008):
   boot of its own host, site 1 may start with no sample from before, and its
   first federation scrape brings the heartbeat inside that time.
 - `WindowsPatchWindowOpen` never holds: on each site it is the source of the
-  inhibit of that site's Alertmanager. On site 2 it also holds
-  `SecurityHostUnreachable` of the site 1 host (same `instance` and
-  `k8s_cluster`), as each boot of the window stops its exporter. That alert
-  keeps firing 20 minutes after the host answers again, so a window that
-  ends less than 20 minutes after its last boot can still show it once.
+  inhibit of that site's Alertmanager.
+- Each boot of a window stops the exporter of the host, so site 2 raises
+  `SecurityHostUnreachable` for the site 1 host, and that alert keeps firing
+  20 minutes after the host answers again. `WindowsPatchWindowRecent` (the
+  window was open in the last 25 minutes, to the null receiver) holds it for
+  the same `instance` and `k8s_cluster`, so it does not page after the
+  window. A host that stays away pages 25 minutes after its last sample of
+  an open window.
 
 | Alert | Fires when | Severity |
 | --- | --- | --- |
 | `WindowsPatchWindowOpen` | A window is open on the host (the marker). To the null receiver; Alertmanager holds `LanServiceUnreachable` and `PeerSiteUnreachable` of that site while it fires (`equal: k8s_cluster`) | none |
+| `WindowsPatchWindowRecent` | A window was open on the host in the last 25 minutes. To the null receiver; Alertmanager holds `SecurityHostUnreachable` of that host while it fires (`equal: k8s_cluster, instance`) | none |
 | `WindowsPatchWindowFailed` | The last window ended `failed` or `aborted`. Not `dry-run`, not `expired` | critical |
 | `WindowsPatchWindowLong` | A window is open for more than 4 hours | critical |
 | `WindowsPatchUnapprovedInstall` | An update installed in the last 35 days is in no approved list (the Defender client's own installs apart) | warning |

@@ -103,6 +103,25 @@ spec:
               LanServiceUnreachable and PeerSiteUnreachable of {{ $labels.k8s_cluster }}
               while it fires. Never sent to a person.
 
+        # The source of one more inhibit rule in alertmanager.yml: the window
+        # was open in the last 25 minutes. SecurityHostUnreachable of site 2
+        # keeps firing 20 minutes after the host answers again
+        # (security/generate.py), so it outlives WindowsPatchWindowOpen,
+        # which ends when the host reports the window closed. This one holds
+        # it for that tail; the other inhibits keep WindowsPatchWindowOpen,
+        # so a fault after the restore still alerts there. To the null
+        # receiver.
+        - alert: WindowsPatchWindowRecent
+          expr: max_over_time(tnwks_windows_patch_window_open{job=~"windows-exporter|windows-exporter-security"}[25m]) == 1
+          labels:
+            severity: none
+          annotations:
+            summary: "A patch window of a Windows host was open in the last 25 minutes"
+            description: >-
+              A patch window of {{ $labels.instance }} was open in the last 25
+              minutes. Alertmanager holds SecurityHostUnreachable of that host
+              while it fires. Never sent to a person.
+
         # The last window ended failed or aborted. A dry run ends dry-run, an
         # arm that never started ends expired: neither fires. A restore keeps
         # the state failed, so it fires until the next arm is staged (the
