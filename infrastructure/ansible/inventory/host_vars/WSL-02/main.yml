@@ -84,8 +84,8 @@ wsl_move_present_removed: true
 # Never sleeps: something put it to sleep three times in two weeks (role
 # windows_power).
 power_no_sleep: true
-# The brake on Windows Update (role windows_updates): this site first, site 1
-# in a later pull request.
+# The brake on Windows Update (role windows_updates): this site first, then
+# site 1.
 windows_updates_brake: true
 # The patch window (role windows_patch): the check after the last boot of a
 # window reads the memory of the host: below 48 GiB, the window restarts

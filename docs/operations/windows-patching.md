@@ -1,9 +1,12 @@
 # Windows patching (wsl-01, wsl-02)
 
-**Status: design.** Only [the brakes](#the-brakes), the restart alert and
-[the window on the host](#the-window-on-the-host) are built (the window has
-no request until the arm of the workflow stages one); effort 0008 of the CoE will replace
-this design with its Design Doc. The rest depends on the second WSL
+**Status: being built.** [The brakes](#the-brakes) and the restart alert
+are built on both hosts (site 2 first). Slice 2 of effort 0008 of the CoE,
+whose Design Doc replaces the earlier design from [Approval](#approval) on,
+builds [the arm](#the-arm) (the rule files, the plan, the patch workflow and
+its environments, the patch alerts) and [the window on the
+host](#the-window-on-the-host) (the executor and its SYSTEM tasks). A host
+has no request until an arm stages one. The rest depends on the second WSL
 cluster (`homelab-wsl-02` on `WSL-02`) and the multi-site design in
 [multi-site.md](../wsl/multi-site.md): Cluster Mesh, the routed network and
 `task failover`. See [Dependencies](#dependencies) and
@@ -81,7 +84,7 @@ from [ansible.md](ansible.md): the site that patches `DESKTOP-HKE05KI` is
 
 ## The brakes
 
-**Built for site 2; site 1 next**, in a pull request of its own. Role
+**Built for both hosts**, site 2 first. Role
 `windows_updates` (tag `updates`) writes these keys on each host with
 `windows_updates_brake: true` in its host_vars. They are the only thing that
 stops Windows from patching itself, so drift on them fails the nightly check
@@ -132,6 +135,85 @@ whether 25H2's update orchestrator honours `NoAutoUpdate`, whether
 `AutoDownload` works on Pro, and how WSL 3.x is updated now. The
 `WindowsHostRestarted` alert (built, below) and
 `WindowsUnapprovedUpdateInstalled` catch a brake that doesn't hold.
+
+## The arm
+
+Slice 2 of effort 0008 (its Design Doc, section 4.1.4 and Appendices B, C,
+E and F). The owner approves the exact list of each window, for one host
+and one date; a SYSTEM task on the host runs the window at the host's start
+time and writes the result. Host keys are neutral: `site1` and `site2`
+(`windows_patch_host_key` in `group_vars/site_*.yml`).
+
+| Piece | Where |
+| --- | --- |
+| The rule of each host: classes, minimum age or soak, cap, extra KBs, the exact WSL release | `infrastructure/ansible/inventory/patch-rules/<key>.yml`. A rule is the owner's decision |
+| The blocked list (`windows_patch_blocked`: `kb`, `reason`, `until` as a quoted date, 14 days at most) and the start time (`windows_patch_start_local`, `HH:MM`) | The encrypted host variables of each host, never a public file |
+| The plan, the request and the check summary | `infrastructure/ansible/scripts/windows-patch-plan.py`, tests in `observability/tests/test_windows_patch_plan.py` |
+| The modes on the host | `infrastructure/ansible/playbooks/windows-patch.yml` |
+| The workflow | `.github/workflows/windows-patch.yaml`, by hand from `main` only |
+| The environments `patch-site1`, `patch-site2` | Terraform, `infrastructure/terraform/environments/prod/github/main.tf`: the owner as the one reviewer, no admin bypass, protected branches only |
+| The alerts and the inhibit | `addons/alerts/windows-patching.yaml` and `alertmanager.yml` ([below](#patch-alerts)) |
+
+The modes of the workflow (inputs `mode`, `host`, and for an arm `date`,
+`session` on site 1, `dry_run`):
+
+| Mode | Jobs | What it does |
+| --- | --- | --- |
+| `check` | resolve, check | Reads the staged request, the window-open marker and the last result. Prints counts, states and the approver. No approval |
+| `arm` | resolve, plan, gate, apply | The plan task searches the host as SYSTEM, the rule selects the list, and the summary prints its KB numbers, counts and digest. The owner reads it and approves in `patch-<key>`. The arm checks the plan (the printed digest, less than 24 hours old, the start not passed), the host (no open window, no request that can still start, no pending restart) and the other hosts (below), writes the request file, and applies the role `windows_patch`, which sets the trigger at the host's clock time of the start. If a step fails once the request is in place, the cancel of the role removes the request and the trigger: a failed arm starts no window |
+| `cancel` | resolve, gate, apply | After the approval: the cancel of the role `windows_patch` (`tasks_from: cancel.yml`). It removes the request only if its window did not start, and the trigger goes with it |
+| `restore` | resolve, gate, apply | After the approval: the restore of the role (`tasks_from: restore.yml`), one start of its SYSTEM restore task. It ends 0 (restored), 3 (refused: a window holds the lock, or its task runs) or 1 (failed); the summary prints the code. Nothing runs the executor over SSH |
+
+The gate is a job of its own on a hosted runner, outside the concurrency
+group. Only the apply job after it joins `ansible-hosts-apply-<site group>`,
+the apply group of `ansible-hosts.yaml`, so no hosts apply runs on the host
+during an arm, a cancel or a restore. GitHub keeps one running and one
+pending job per group, and a job that queues cancels the pending one. So,
+after the approval, the gate refuses the run while an Ansible Hosts run of
+`main` (a push or a dispatch) has its plan, its apply gate or the apply of
+that site still to end: the arm never replaces a pending apply of `main`.
+The run fails with "an Ansible Hosts apply of `<site group>` is queued,
+waiting or running"; run it again after that apply ends, in a new run with
+a new approval. Two races stay:
+
+- A hosts apply that queues after the check, while the arm job is pending
+  behind a running job, cancels the arm job. The owner sees the job
+  "cancelled". The arm staged nothing (the job never started), and he arms
+  again in a new run, with a new approval: a re-run of the old one refuses
+  the old approval.
+- A hosts apply that queues in the seconds between the check and the arm
+  job, and is still pending when the arm job queues, is the one cancelled.
+  Its change is applied by the next apply of `main` (a push, or a dispatch
+  apply).
+
+The arm
+refuses a date more than 7 days ahead. A dry run (`dry_run`) stops after the
+download and ends `dry-run`, with no outage and no failure alert; it needs a
+list to download, so a plan with no update and no WSL change arms nothing,
+a dry run too. Only the owner approves an arm, a cancel or a restore, with
+his own login; the gate checks that the approval is his, and the job after
+it checks that the approval is of the same run attempt, so "Re-run failed
+jobs" asks for a new approval.
+
+One host takes updates at a time. The arm reads each other host the way the
+plan reads the host that it soaks after: its window-open marker, its staged
+request, and whether the window of that request started. It refuses while
+another host has a window open, or a request that can still start whose
+span (the start to the hard end of the marker, 6 hours) overlaps this one.
+So the arm needs every other host with a key reachable from the runner: a
+site 2 arm fails while the site 1 host is unreachable, a dry arm too. The
+owner sees the apply job red, with "Windows patch arm failed" in the run
+summary and "This arm staged no request". The task that failed ("The other
+hosts") is in the encrypted log. The way on is to make the other host
+reachable again, then arm again. There is no override: an arm that can not
+read the other host does not know whether that host has a window armed.
+
+The check summary leaves the window state out on the day before, the day of
+and the day after the window date of the staged request: next to the public
+time of the run it would show the start time (R1). The encrypted log has
+it. The run summary never holds a time, a host
+name, a title or a blocked update; the full output is an artifact encrypted
+to the owner's age key.
 
 ## The window on the host
 
@@ -268,8 +350,10 @@ pass/fail per phase and KB numbers only.
   minus `blocked`. If that's empty and `wsl_version` is current, stop with
   "nothing to do": no failover, no reboot.
 - Check the arm (above).
-- Take the shared lock (the concurrency group) and check the other host
-  isn't mid-window.
+- Take the shared lock: the apply job joins `ansible-hosts-apply-<site
+  group>`, the apply group of `ansible-hosts.yaml`, after the gate checks
+  that no hosts apply of the site is queued or running ([The arm](#the-arm)).
+  The arm checks that the other host is not mid-window.
 
 ### 1. Preflight gates (changes nothing)
 
@@ -441,6 +525,7 @@ by a day.
 | Fails in | State it leaves | Then |
 | --- | --- | --- |
 | 0, 1 | nothing changed | fix the cause; re-arm |
+| The arm, reading the other host | nothing changed: no request staged | make the other host reachable again, then re-arm. No override |
 | 2 | some apps moved, host untouched | the failed app goes back to its home site (both sides are up); the others stay or go back, owner's call |
 | 3 | apps on the other site, host partly drained | unpause the tasks, start WSL; fail back |
 | 4, 5 | apps on the other site, host patched or half patched | apps stay on the other site. Page. Roll back the KB (below) or fix forward, then rerun from phase 5 |
@@ -481,16 +566,70 @@ host's own cluster is down while it reboots.
 
 | Alert | Fires when |
 | --- | --- |
-| `WindowsHostRestarted` (built, `addons/alerts/windows-patching.yaml`, critical like `WindowsHostDown`) | the host booted less than an hour ago. No window record exists yet, so every restart fires it; later it fires only while no window was open. On homelab-wsl only, like the other Windows alerts: a site 1 restart shows once its Prometheus is back, inside that hour |
+| `WindowsHostRestarted` (built, `addons/alerts/windows-patching.yaml`, critical like `WindowsHostDown`) | the host booted less than an hour ago, and no patch window was open in the hour before. On homelab-wsl only, like the other Windows alerts: a site 1 restart shows once its Prometheus is back, inside that hour |
 | `WindowsUnapprovedUpdateInstalled` | `tnwks_windows_unapproved_updates > 0` |
 | `WindowsPatchRunFailed` | the window run failed (the workflow writes it) |
 | `WindowsRebootPendingOutsideWindow` | a reboot is pending and no window is open, for 1 hour |
 | `WindowsSecurityUpdatesUnapproved` | a security update has been available and unapproved for 21 days |
 
+### Patch alerts
+
+From slice 2, in `addons/alerts/windows-patching.yaml`, on homelab-wsl only
+until site 2 watches the site 1 host (task 3.1 of effort 0008). They read
+the `tnwks_windows_patch_*` series that the executor writes through the
+textfile collector of the host.
+
+| Alert | Fires when | Severity |
+| --- | --- | --- |
+| `WindowsPatchWindowOpen` | A window is open on the host (the marker). To the null receiver; Alertmanager holds `LanServiceUnreachable` and `PeerSiteUnreachable` of that site while it fires (`equal: k8s_cluster`) | none |
+| `WindowsPatchWindowFailed` | The last window ended `failed` or `aborted`. Not `dry-run`, not `expired` | critical |
+| `WindowsPatchWindowLong` | A window is open for more than 4 hours | critical |
+| `WindowsPatchUnapprovedInstall` | An update installed in the last 35 days is in no approved list (the Defender client's own installs apart) | warning |
+| `WindowsRebootPendingOutsideWindow` | A restart is pending for 6 hours and no window is open | warning |
+
+A boot leaves no sample while the host starts, so "a window is open" reads
+the last hour of the series, and a 0 from the host ends it at once.
+
+### WindowsPatchWindowFailed
+
+Run the `check` mode of the patch workflow for the host: it prints the state
+and the counts of the last window. The window log on the host
+(`C:\ProgramData\tnwks-patch\state\`, one set for each window id) says
+which phase stopped. A window that failed after the drain can leave the WSL
+start tasks disabled: run the `restore` mode (it needs the owner's
+approval). An `aborted` window changed nothing: fix the cause (a pending
+restart, no download) and arm again. A restore keeps the state `failed`, so
+the alert holds until the next arm is staged (the state `armed`) or the next
+window writes another state: after the restore, silence it until that arm.
+An arm after an `aborted` window inside its start hour needs no cancel: the
+arm takes a request whose window started as over.
+
+### WindowsPatchWindowLong
+
+Run the `check` mode. While the marker is valid, the host play ends for the
+host. If the window is still at work (boots, the restore), wait for its
+result. If it is stuck, or the check shows that the hard end passed, run the
+`restore` mode; the restore refuses while the executor holds its lock. With
+no path to the host, a person at the host is the way back.
+
+### WindowsPatchUnapprovedInstall
+
+An update installed that no approved list holds: the brake did not hold, or
+somebody installed it by hand. Read the update history of the host as in
+[When WindowsHostRestarted fires](#when-windowshostrestarted-fires), step 3,
+and run the check of the brake. Keep the update numbers out of this public
+repository.
+
+### WindowsRebootPendingOutsideWindow
+
+A restart waits, and the precheck of the next window stops on it. Restart
+the host with the owner's go (R4), then arm again.
+
 ### When WindowsHostRestarted fires
 
-Every restart of a Windows host fires it for an hour, so first tell why the
-host restarted. Each step is a read: through the controller (an
+Every restart of a Windows host outside a patch window fires it for an
+hour (the boots of an armed window do not), so first tell why the host
+restarted. Each step is a read: through the controller (an
 `ansible.windows.win_powershell` task with `changed_when: false`), or at the
 host.
 
@@ -566,7 +705,7 @@ chooses it.
 2. Role `windows_updates` (the brakes) and the `update` collector on both
    hosts, plus `WindowsHostRestarted` and
    `WindowsUnapprovedUpdateInstalled`. Watch one Patch Tuesday to prove the
-   brakes hold. Built: the role (site 2 first, site 1 next) and
+   brakes hold. Built: the role (both hosts, site 2 first) and
    `WindowsHostRestarted`.
 3. `patches.yml` and the nightly scan opening approval PRs.
 4. `windows-patch.yml` phases 0, 1, 3 to 6 with `failover: none`, the arm

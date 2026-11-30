@@ -39,7 +39,9 @@ login's email.
 
 - `/api` is a separate Ingress (`firefly-api`) without oauth2-proxy, because
   API clients use personal access tokens. It clears the `X-Auth-Request-*`
-  headers, and the API guard ignores them anyway.
+  headers, and the API guard ignores them anyway. No snippet: the controller
+  sets each of them from the answer of a check that is its own health
+  location (a 200 with no header), so the client's copy never passes.
 - Logout goes to Cognito's `/logout`, which ends the SSO session and clears
   the oauth2-proxy cookie.
 - A 403 right after a change to oauth2-proxy's groups claim means the session

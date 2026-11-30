@@ -85,7 +85,8 @@ spec:
   patches:
     # The manager: placement, its memory line (../README.md, "Memory"), the
     # certificates of app/certificates.yaml under the vendor's file names,
-    # the configuration of app/config, one indexer host, and a volume of
+    # the configuration and the internal options of app/config (the GeoIP
+    # sync of the engine off), one indexer host, and a volume of
     # 15 GiB for the CVE database and the logs.
     - target:
         kind: StatefulSet
@@ -163,6 +164,10 @@ spec:
                     - name: wazuh-config-mount
                       mountPath: /wazuh-config-mount/etc/wazuh-manager.conf
                       subPath: wazuh-manager.conf
+                      readOnly: true
+                    - name: wazuh-config-mount
+                      mountPath: /wazuh-config-mount/etc/wazuh-manager-internal-options.conf
+                      subPath: wazuh-manager-internal-options.conf
                       readOnly: true
                   env:
                     - name: WAZUH_INDEXER_HOSTS
@@ -292,6 +297,16 @@ spec:
                       value: "0"
                     - name: opensearch.notifications.general.filter_by_backend_roles
                       value: "false"
+                    # The findings monitors send each new rule and agent as its
+                    # own alert. Above this count of alerts in one run of a
+                    # trigger (default 50), the alerting plugin runs a per-alert
+                    # action once per run, with all keys in one message
+                    # (wazuh-indexer-alerting v5.0.0-rc2, AlertingUtils.kt,
+                    # defaultToPerExecutionAction). -1 is no bound. A node
+                    # setting, so the settings user needs no right to write
+                    # cluster settings.
+                    - name: plugins.alerting.max_actionable_alert_count
+                      value: "-1"
                     # Preserve the RC2 destination deny list except the webhook Service.
                     - name: opensearch.notifications.core.http.host_deny_list
                       value: >-

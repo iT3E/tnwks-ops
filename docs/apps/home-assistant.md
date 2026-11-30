@@ -603,8 +603,8 @@ Mealie's user `kiosk@...` was created by an OIDC login through Cognito (group
 opens `mealie-embed.<internal domain>/kiosk-login` with that user's long-lived
 Mealie API token (`mealie.embed` in the card config, from
 `HASS_MEALIE_EMBED_URL` in home-assistant-secret). That host sets Mealie's
-session cookie to the token and redirects to the recipe or planner, so the
-frame never shows a login, and it refuses Mealie's password and OIDC logins
+session cookie to the token and redirects to the recipe or planner (a small
+nginx pod answers that path), so the frame never shows a login, and it refuses Mealie's password and OIDC logins
 (`production/mealie/app/ingress-embed.yaml`). A login inside the frame isn't
 possible anyway: Cognito's login page sends `X-Frame-Options: DENY`. Like the
 Grafana kiosk URL, any HA user can read the token from the dashboard config.

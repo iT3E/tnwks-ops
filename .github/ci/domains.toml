@@ -59,6 +59,15 @@ paths = [
   "infrastructure/ansible/roles/wsl_host_mcp_user/**",
   "infrastructure/ansible/roles/windows_sshd/**",
   "infrastructure/ansible/inventory/group_vars/all/host_mcp.yml",
+  # The patch windows: tests/test_windows_patch_plan.py runs the plan script
+  # on the rule files, and tests/test_windows_patch_workflow.py reads the
+  # workflow, the host workflow's group, the playbook and the host keys.
+  "infrastructure/ansible/scripts/windows-patch-plan.py",
+  "infrastructure/ansible/inventory/patch-rules/**",
+  "infrastructure/ansible/inventory/group_vars/site_*.yml",
+  "infrastructure/ansible/playbooks/windows-patch.yml",
+  ".github/workflows/windows-patch.yaml",
+  ".github/workflows/ansible-hosts.yaml",
   # The map of the Wazuh agents: security/tests/test_converter_wazuh.py holds the
   # rollout names of the host variables to wazuh_agent in the registry.
   "infrastructure/ansible/inventory/host_vars/**",

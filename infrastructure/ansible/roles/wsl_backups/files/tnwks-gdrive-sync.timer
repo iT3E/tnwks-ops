@@ -1,5 +1,5 @@
 [Unit]
-Description=Daily copy of the gdrive-sync NFS export to Google Drive, after the cluster jobs (02:15)
+Description=Daily copy of the gdrive-sync NFS export to the host folder of the backups, after the cluster jobs (02:15)
 
 [Timer]
 OnCalendar=*-*-* 02:30:00

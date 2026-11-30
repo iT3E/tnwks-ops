@@ -55,22 +55,34 @@ spec:
           # Through the Service's ClusterIP: on the site where it's at 0, only
           # Cilium knows the other site's backends.
           nginx.ingress.kubernetes.io/service-upstream: "true"
-          nginx.ingress.kubernetes.io/server-snippet: |
-            if ($host = 'request.${SECRET_DOMAIN}') {
-              return 301 https://requests.${SECRET_DOMAIN}$request_uri;
-            }
         hosts:
           - host: "requests.${SECRET_DOMAIN}"
-            paths:
-              - path: /
-                pathType: Prefix
-          - host: "request.${SECRET_DOMAIN}"
             paths:
               - path: /
                 pathType: Prefix
         tls:
           - hosts:
             - "requests.${SECRET_DOMAIN}"
+      # The old name, a permanent redirect to the new one, with no snippet
+      # (the controller takes none). The value of permanent-redirect can't
+      # hold an nginx variable (ingress-nginx v1.15.1 checks it with
+      # URLIsValidRegex, internal/ingress/annotations/redirect), so the old
+      # name goes to the home page of the new one, without its path. The key
+      # sorts after main: Helm updates the Ingresses in that order, so main
+      # gives up the old name before this one takes it (the controller's
+      # webhook refuses one host and path in two Ingresses).
+      redirect:
+        enabled: true
+        ingressClassName: nginx
+        annotations:
+          nginx.ingress.kubernetes.io/permanent-redirect: "https://requests.${SECRET_DOMAIN}"
+        hosts:
+          - host: "request.${SECRET_DOMAIN}"
+            paths:
+              - path: /
+                pathType: Prefix
+        tls:
+          - hosts:
             - "request.${SECRET_DOMAIN}"
     persistence:
       config:

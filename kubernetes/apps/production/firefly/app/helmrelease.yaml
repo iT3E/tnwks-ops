@@ -384,14 +384,17 @@ spec:
       # with Passport personal access tokens and can't do a browser login, and
       # Firefly's own web UI calls /api with its session's laravel_token
       # cookie. The API guard ignores the email header, but clear it anyway so
-      # nothing on this path can ever present one.
+      # nothing on this path can ever present one. No snippet: the controller
+      # sets each header of auth-response-headers from the answer of the
+      # check, which is its own health location on its loopback (a 200 with
+      # no header), so none of the three reaches the app. Authorization still
+      # passes, for the tokens. The same as grafana-embed
+      # (monitoring/grafana/app/ingress-embed.yaml).
       api:
         className: nginx-internal
         annotations:
-          nginx.ingress.kubernetes.io/configuration-snippet: |
-            proxy_set_header X-Auth-Request-Email "";
-            proxy_set_header X-Auth-Request-User "";
-            proxy_set_header X-Auth-Request-Groups "";
+          nginx.ingress.kubernetes.io/auth-url: "http://127.0.0.1:10246/healthz"
+          nginx.ingress.kubernetes.io/auth-response-headers: "X-Auth-Request-Email,X-Auth-Request-User,X-Auth-Request-Groups"
           # Through the Service's ClusterIP, not the pod endpoints: on the site
           # where the app is at 0, only Cilium knows the other site's backends.
           nginx.ingress.kubernetes.io/service-upstream: "true"

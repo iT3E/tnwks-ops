@@ -1,17 +1,22 @@
 ---
 # wsl_backups: the WSL distro's daily copies of the backups nothing else takes
-# off the desktop's disk, to the Google Drive for desktop folder (G:)
+# off the desktop's disk, to the host folder C:\ProgramData\tnwks-backups
+# that role windows_backups makes, and that Google Drive for desktop backs up
 # (docs/operations/backups.md):
 #
 #   tnwks-gdrive-sync.timer   02:30  what's new on nfs-server's /gdrive-sync
 #                                    export (the UniFi .unf, written there by
 #                                    the cluster that runs the controller) into
-#                                    G:\My Drive\Backup\nfs-gdrive-sync
+#                                    tnwks-backups\nfs-gdrive-sync
 #   tnwks-aruba-backup.timer  02:45  the Aruba SW03 running-config, when it
-#                                    changed; credentials in /etc/tnwks/aruba.env
+#                                    changed, into tnwks-backups\aruba;
+#                                    credentials in /etc/tnwks/aruba.env
 #
-# tnwks-aruba-backup runs as wsl_distro_user (its G: mount);
-# tnwks-gdrive-sync as root inside its own mount namespace (its service unit).
+# tnwks-aruba-backup runs as wsl_distro_user and writes through the automount
+# of C:; tnwks-gdrive-sync as root inside its own mount namespace (its service
+# unit), where it mounts only its folder. The paths are in the scripts
+# (files/), and a test holds them to the folders of role windows_backups.
+# The Windows play runs before this one, so the folders are there first.
 
 wsl_backups_timers:
   - tnwks-gdrive-sync

@@ -73,9 +73,10 @@ KEYED = ("wsl-02", "wsl")
 # site is here.
 KEYED_ROOTS = ("wsl-02", "wsl")
 # The sites whose kustomize-controller has --default-service-account=default
-# (step 2e, site by site): a Kustomization that names no account runs as
-# flux-system/default, which has no right. The value of the flag of git.
-FLAGGED = ("wsl-02",)
+# (step 2e, site by site, site 2 first): a Kustomization that names no
+# account runs as flux-system/default, which has no right. Each site is
+# here since the 2e of site 1. The value of the flag of git.
+FLAGGED = ("wsl-02", "wsl")
 DEFAULT_ACCOUNT = "default"
 
 # The two accounts of Flux that apply, in flux-system. The root and each

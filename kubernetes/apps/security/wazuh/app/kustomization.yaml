@@ -12,11 +12,14 @@ resources:
   - ./networkpolicy.yaml
   - ./service-agents.yaml
   - ./dashboard-access.yaml
+  # The logout path of the dashboard (dashboard-access.yaml).
+  - ./logout-proxy
 configMapGenerator:
   # Mounted by the patch of the manager in ../ks.yaml, by this name.
   - name: wazuh-manager-config
     files:
       - ./config/wazuh-manager.conf
+      - ./config/wazuh-manager-internal-options.conf
   - name: wazuh-dashboard-access
     files:
       - ./config/dashboard/indexer-oidc.yaml

@@ -1,0 +1,68 @@
+---
+# windows_backups: the host folder of the backups of the WSL distro (role
+# wsl_backups, docs/operations/backups.md). The distro writes each backup
+# here through drvfs, as the account that owns it. Google Drive for desktop,
+# in the session of the owner's account, syncs the folder with Google Drive
+# (its "Folders from your computer", "Sync with Google Drive"; his sign-in
+# and his step). On the host whose distro has backup timers: site 1.
+#
+# No rule is inherited, and the Administrators own each folder. SYSTEM and
+# the Administrators have full control; Users get no rule, since the switch
+# config holds secrets. The owner's account may change and delete all of it
+# (tnwks_win_dir_acl, editor): a sync both ways needs that. The account of the
+# distro may read all of it, and make and change files in each folder of a
+# backup, but make no folder and no link (tnwks_win_dir_acl, writer).
+backups_dir: 'C:\ProgramData\tnwks-backups'
+# The switch config (tnwks-aruba-backup).
+backups_aruba_dir: '{{ backups_dir }}\aruba'
+# The copy of the gdrive-sync export (tnwks-gdrive-sync), one folder for each
+# subfolder of the export. A new writer of the export adds its subfolder
+# here: the distro can not make a folder, and the copy fails on a file
+# without one.
+backups_gdrive_dir: '{{ backups_dir }}\nfs-gdrive-sync'
+backups_gdrive_subdirs: [unifi]
+backups_gdrive_subdir_paths: >-
+  {{ [backups_gdrive_dir] | product(backups_gdrive_subdirs) | map('join', backups_path_separator) | list }}
+# Outside Jinja, so the backslash stays one character.
+backups_path_separator: '\'
+# The folders that the distro writes to.
+backups_writer_dirs: "{{ [backups_aruba_dir] + backups_gdrive_subdir_paths }}"
+
+# The status of the backups (docs/operations/backups.md): after each run that
+# succeeds, each backup writes .last-success in each folder it wrote. The
+# SYSTEM task tnwks-backup-status reads, each hour and at boot, when each of
+# those files was written, and writes it to the textfile collector of
+# windows_exporter (role windows_monitoring), 0 for a folder with none. The
+# alert DesktopBackupStale fires when that is over 36 hours ago. The script
+# is in a folder of its own, which only SYSTEM and the Administrators may
+# change, and which Google Drive for desktop does not back up.
+backups_status_dir: 'C:\ProgramData\tnwks-backup-status'
+backups_status_script: Write-TnwksBackupStatus.ps1
+backups_status_task: tnwks-backup-status
+backups_textfile_dir: 'C:\Program Files\windows_exporter\textfile_inputs'
+backups_status_file: tnwks_backup_status.prom
+# The folders of the status, below backups_dir: one series each.
+backups_status_folders: >-
+  {{ ['aruba'] + (backups_gdrive_subdirs | map('regex_replace', '^', 'nfs-gdrive-sync/') | list) }}
+
+# The account that owns the distro, and while its move runs (wsl_move_phase
+# move) the account that the move made too, as for the inbox of the host check.
+backups_writers: >-
+  {{ [windows_desktop_user]
+     + ([wsl_move_new_account] if (wsl_move_phase | default('off')) == 'move' else []) }}
+# The owner's account, where Google Drive for desktop runs: backups_owner_account,
+# which the host_vars of each host with the role set (site 1: the account
+# that owned the distro before its move, wsl_move_present_account). It is its
+# own variable, so a change of the account that owns the distro, or of the
+# move switches, never takes the rights from the owner. The role stops
+# before any change when it is not set.
+backups_editor: "{{ backups_owner_account }}"
+
+# The distro of this host in the inventory (wsl_distro_windows_host), and
+# whether it has backup timers: its wsl_backups_timers, or the default of
+# role wsl_backups (both timers) where its host_vars set none.
+backups_distro: >-
+  {{ groups['wsl_distros'] | map('extract', hostvars) | selectattr('wsl_distro_windows_host', 'defined')
+  | selectattr('wsl_distro_windows_host', 'equalto', inventory_hostname) | map(attribute='inventory_hostname') | first }}
+backups_enabled: >-
+  {{ hostvars[backups_distro].wsl_backups_timers | default(['the default of role wsl_backups']) | length > 0 }}

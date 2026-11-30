@@ -68,3 +68,217 @@ tests:
       - alertname: WindowsHostRestarted
         eval_time: 10m
         exp_alerts: []
+  - name: a boot in an open window does not fire, a boot of the other host does, and a boot after the window does
+    interval: 1m
+    input_series:
+      # host2: a window from minute 30 to 89. It boots at minute 52 (3120 s);
+      # no sample from minute 50 to 69 while it starts. A restart by itself
+      # at minute 200 (12000 s), long after the window.
+      - series: 'windows_system_boot_time_timestamp{job="windows-exporter",instance="host2"}'
+        values: "-86400x49 _x20 3120x129 12000x60"
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host2"}'
+        values: "0x29 1x19 _x20 1x19 0x170"
+      # host1 boots at minute 68 (4080 s), while host2 has its window open.
+      - series: 'windows_system_boot_time_timestamp{job="windows-exporter",instance="host1"}'
+        values: "-86400x69 4080x190"
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host1"}'
+        values: "0x260"
+    alert_rule_test:
+      - alertname: WindowsPatchWindowOpen
+        eval_time: 25m
+        exp_alerts: []
+      - alertname: WindowsPatchWindowOpen
+        eval_time: 35m
+        exp_alerts:
+          - exp_labels:
+              severity: none
+              job: windows-exporter
+              instance: host2
+      # 15 minutes with no sample: the window still counts as open.
+      - alertname: WindowsPatchWindowOpen
+        eval_time: 65m
+        exp_alerts:
+          - exp_labels:
+              severity: none
+              job: windows-exporter
+              instance: host2
+      - alertname: WindowsHostRestarted
+        eval_time: 75m
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: windows-exporter
+              instance: host1
+      # The host reports the window closed: the inhibit source ends at once,
+      # and the boot of the window still does not fire.
+      - alertname: WindowsPatchWindowOpen
+        eval_time: 95m
+        exp_alerts: []
+      - alertname: WindowsHostRestarted
+        eval_time: 95m
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: windows-exporter
+              instance: host1
+      - alertname: WindowsHostRestarted
+        eval_time: 150m
+        exp_alerts: []
+      - alertname: WindowsHostRestarted
+        eval_time: 205m
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: windows-exporter
+              instance: host2
+  - name: a host that stays away ends the open window an hour after its last sample
+    interval: 1m
+    input_series:
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host2"}'
+        values: "1x30 _x100"
+    alert_rule_test:
+      - alertname: WindowsPatchWindowOpen
+        eval_time: 89m
+        exp_alerts:
+          - exp_labels:
+              severity: none
+              job: windows-exporter
+              instance: host2
+      - alertname: WindowsPatchWindowOpen
+        eval_time: 95m
+        exp_alerts: []
+  - name: a window open for more than 4 hours fires, through the gaps of its boots
+    interval: 1m
+    input_series:
+      # Open from minute 0, with 20 minutes of no sample at minute 101.
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host2"}'
+        values: "1x100 _x20 1x180"
+      # Closed at minute 200: no long window.
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host1"}'
+        values: "1x199 0x100"
+    alert_rule_test:
+      - alertname: WindowsPatchWindowLong
+        eval_time: 239m
+        exp_alerts: []
+      - alertname: WindowsPatchWindowLong
+        eval_time: 241m
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: windows-exporter
+              instance: host2
+  - name: only a failed or aborted window fires; dry-run, done and expired do not
+    interval: 1m
+    input_series:
+      - series: 'tnwks_windows_patch_state{job="windows-exporter",instance="host-done",state="done"}'
+        values: "1x10"
+      - series: 'tnwks_windows_patch_state{job="windows-exporter",instance="host-dry",state="dry-run"}'
+        values: "1x10"
+      - series: 'tnwks_windows_patch_state{job="windows-exporter",instance="host-expired",state="expired"}'
+        values: "1x10"
+      - series: 'tnwks_windows_patch_state{job="windows-exporter",instance="host-failed",state="failed"}'
+        values: "1x10"
+      - series: 'tnwks_windows_patch_state{job="windows-exporter",instance="host-aborted",state="aborted"}'
+        values: "1x10"
+      # One series for each state, 0 or 1: failed is 0 here.
+      - series: 'tnwks_windows_patch_state{job="windows-exporter",instance="host-each",state="failed"}'
+        values: "0x10"
+      - series: 'tnwks_windows_patch_state{job="windows-exporter",instance="host-each",state="done"}'
+        values: "1x10"
+      # Another job: not the scrape of the host.
+      - series: 'tnwks_windows_patch_state{job="windows-exporter-security",instance="host-other",state="failed"}'
+        values: "1x10"
+    alert_rule_test:
+      - alertname: WindowsPatchWindowFailed
+        eval_time: 5m
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: windows-exporter
+              instance: host-failed
+              state: failed
+          - exp_labels:
+              severity: critical
+              job: windows-exporter
+              instance: host-aborted
+              state: aborted
+  - name: an install with no approval fires at once
+    interval: 1m
+    input_series:
+      - series: 'tnwks_windows_patch_unapproved_installs{job="windows-exporter",instance="host1"}'
+        values: "0x10"
+      - series: 'tnwks_windows_patch_unapproved_installs{job="windows-exporter",instance="host2"}'
+        values: "0x4 2x5"
+    alert_rule_test:
+      - alertname: WindowsPatchUnapprovedInstall
+        eval_time: 3m
+        exp_alerts: []
+      - alertname: WindowsPatchUnapprovedInstall
+        eval_time: 6m
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: windows-exporter
+              instance: host2
+  - name: a restart pending for 6 hours outside a window fires, for the host and not its distro
+    interval: 1m
+    input_series:
+      - series: 'up{job="windows-exporter",instance="host2"}'
+        values: "1x420"
+      - series: 'homelab_security_host_reboot_pending{job="windows-exporter",instance="host2",system="host2"}'
+        values: "1x420"
+      # The distro of host2 relays its own series through the host.
+      - series: 'homelab_security_host_reboot_pending{job="windows-exporter",instance="host2",system="host2-ubuntu"}'
+        values: "1x420"
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host2"}'
+        values: "0x420"
+      # host1: pending, but its window is open the whole time.
+      - series: 'up{job="windows-exporter",instance="host1"}'
+        values: "1x420"
+      - series: 'homelab_security_host_reboot_pending{job="windows-exporter",instance="host1",system="host1"}'
+        values: "1x420"
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host1"}'
+        values: "1x420"
+    alert_rule_test:
+      - alertname: WindowsRebootPendingOutsideWindow
+        eval_time: 359m
+        exp_alerts: []
+      - alertname: WindowsRebootPendingOutsideWindow
+        eval_time: 361m
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: windows-exporter
+              instance: host2
+              system: host2
+  - name: the window of a host counts in its own cluster only, as each Prometheus labels it
+    interval: 1m
+    input_series:
+      # The same host name scraped in two clusters (task 3.1 adds the watch
+      # of the other site): a window open in homelab-wsl02 holds the restart
+      # alert there, not in homelab-wsl, whose scrape has no window series.
+      - series: 'windows_system_boot_time_timestamp{job="windows-exporter",instance="host2",k8s_cluster="homelab-wsl02"}'
+        values: "1200x60"
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host2",k8s_cluster="homelab-wsl02"}'
+        values: "1x60"
+      - series: 'windows_system_boot_time_timestamp{job="windows-exporter",instance="host2",k8s_cluster="homelab-wsl"}'
+        values: "1200x60"
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host2",k8s_cluster="homelab-wsl"}'
+        values: "0x60"
+    alert_rule_test:
+      - alertname: WindowsHostRestarted
+        eval_time: 30m
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: windows-exporter
+              instance: host2
+              k8s_cluster: homelab-wsl
+      - alertname: WindowsPatchWindowOpen
+        eval_time: 30m
+        exp_alerts:
+          - exp_labels:
+              severity: none
+              job: windows-exporter
+              instance: host2
+              k8s_cluster: homelab-wsl02

@@ -1,0 +1,16 @@
+---
+# The pod that answers mealie-embed's /kiosk-login (../ingress-embed.yaml).
+# Its nginx config is its own ConfigMap; the name gets a hash, so a change
+# rolls this pod only, never Mealie.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./kiosk-login.yaml
+configMapGenerator:
+  - name: mealie-kiosk-login
+    files:
+      - default.conf=./default.conf
+    options:
+      annotations:
+        # Each $name in the config is nginx's own, not for Flux.
+        kustomize.toolkit.fluxcd.io/substitute: disabled

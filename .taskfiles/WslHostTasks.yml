@@ -150,13 +150,15 @@ tasks:
       - env -u GITHUB_TOKEN gh run list --workflow ansible-hosts.yaml --limit 1
 
   backups:
-    desc: Install the daily UniFi (02:30) and Aruba SW03 (02:45) backup copies to Google Drive (role wsl_backups)
+    desc: Install the host folder of the backups and the daily UniFi (02:30) and Aruba SW03 (02:45) copies into it (roles windows_backups, wsl_backups)
     cmds:
+      - task: windows-apply
+        vars: { CLI_ARGS: "--tags backups" }
       - task: distro-apply
         vars: { CLI_ARGS: "--tags backups" }
 
   unifi-backup:
-    desc: Same as wsl-host:backups (the Google Drive copy, tnwks-gdrive-sync, and the switch config)
+    desc: Same as wsl-host:backups (the copy of the gdrive-sync export, tnwks-gdrive-sync, and the switch config)
     cmds:
       - task: backups
 

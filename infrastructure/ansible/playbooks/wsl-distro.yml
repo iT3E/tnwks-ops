@@ -86,7 +86,8 @@
     - role: wsl_usb_attach
       when: wsl_usb_attach_devices | length > 0
       tags: [usb-attach]
-    # UniFi and Aruba backups to Google Drive (docs/operations/backups.md).
+    # UniFi and Aruba backups into the host folder that Google Drive for
+    # desktop backs up (role windows_backups, docs/operations/backups.md).
     - role: wsl_backups
       when: wsl_backups_timers | length > 0
       tags: [backups]

@@ -12,3 +12,8 @@ ci_runner: tnwks-ansible-homelab-wsl
 # the encrypted variables of the two hosts. The owner applies it from the
 # branch before the merge ("A first apply" of that page).
 host_mcp_agent_enabled: true
+
+# The neutral key of this site's Windows host in the patch windows: its rule
+# file inventory/patch-rules/site1.yml, its environment patch-site1, the input
+# `host` of .github/workflows/windows-patch.yaml (docs/operations/windows-patching.md).
+windows_patch_host_key: site1

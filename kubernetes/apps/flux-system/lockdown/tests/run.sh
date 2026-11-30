@@ -14,9 +14,9 @@
 # aggregated roles (admin, which the children get) and the controllers of
 # Deployments, ReplicaSets and StatefulSets (so a wait on health ends). It
 # runs test_flux_lockdown.py in a plain Python image on that network, in
-# three steps: Setup; NoFlag, with the arguments of a site with no flag; and
-# Flag, after a restart with the arguments of a site with the flag of step
-# 2e (--default-service-account, as git sets it).
+# three steps: Setup; NoFlag, with the arguments of git less the flag of
+# step 2e; and Flag, after a restart with the arguments of a site with that
+# flag (--default-service-account, as git sets it; render.py argument_sets).
 #
 # Nothing touches a real cluster: no kubeconfig of the workstation goes into
 # a container, the network has no route out, and the tree holds no secret
