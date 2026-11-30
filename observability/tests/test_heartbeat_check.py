@@ -108,9 +108,8 @@ def test_services_are_the_running_agents_with_a_heartbeat():
     # the test bots, but its service name (openclaw-agents-household) joins
     # SERVICES at task 3.8 of the plan of effort 0007, after its first
     # heartbeat is in Tempo: before that, the check would fail on it. The
-    # infra agent runs from task 5.7 of that plan; its service name joins
-    # SERVICES after its first heartbeat is in Tempo too.
-    # The main agent runs no pod since phase 3 of effort 0007.
-    not_yet = {"openclaw-agents-household", "openclaw-agents-infra"}
-    assert running == {"openclaw-agents-finance"} | not_yet
+    # infra agent runs from task 5.7 of that plan, with its first heartbeat
+    # in Tempo. The main agent runs no pod since phase 3 of effort 0007.
+    not_yet = {"openclaw-agents-household"}
+    assert running == {"openclaw-agents-finance", "openclaw-agents-infra"} | not_yet
     assert set(services) == running - not_yet
