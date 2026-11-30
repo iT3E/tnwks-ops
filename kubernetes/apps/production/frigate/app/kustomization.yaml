@@ -4,6 +4,7 @@ kind: Kustomization
 namespace: production
 resources:
   - ./helmrelease.yaml
+  - ./networkpolicy.yaml
   - ./secrets.sops.yaml
 configMapGenerator:
   - name: frigate-configmap
