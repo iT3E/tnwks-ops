@@ -90,6 +90,27 @@ module "security" {
   rolesanywhere_trail_common_names = ["homelab-wsl-02-security-trail"]
 }
 
+# The write-once photo archive (modules/aws/photo-archive): the archive bucket
+# with Object Lock, the inventory bucket, and four Roles Anywhere roles, each
+# trusting one certificate CN. Three are for the Jobs on homelab-wsl-02; the
+# restore certificate stays in the owner's password manager.
+module "photo_archive" {
+  source = "../../../modules/aws/photo-archive"
+
+  rolesanywhere_trust_anchor_arn     = module.aws.rolesanywhere_trust_anchor_arn
+  rolesanywhere_upload_common_names  = ["homelab-wsl-02-photo-archive-upload"]
+  rolesanywhere_extend_common_names  = ["homelab-wsl-02-photo-archive-extend"]
+  rolesanywhere_audit_common_names   = ["homelab-wsl-02-photo-archive-audit"]
+  rolesanywhere_restore_common_names = ["owner-photo-archive-restore"]
+
+  # The ramp (modules/aws/photo-archive/README.md): no default retention, and
+  # pilot/ open, until the pilot restore passes. M3 sets
+  # default_retention_days = 365 and pilot_open = false in one merge, the
+  # one-way door.
+  default_retention_days = null
+  pilot_open             = true
+}
+
 module "billing" {
   source = "../../../modules/aws/billing"
 

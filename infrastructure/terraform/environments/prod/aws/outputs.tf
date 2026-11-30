@@ -191,3 +191,53 @@ output "security_audit_management_role_arn" {
   description = "The security audit role of the management account, assumed from the audit role of the prod account."
   value       = module.security.audit_management_role_arn
 }
+
+output "photo_archive_bucket" {
+  description = "The photo archive bucket (PHOTO_ARCHIVE_BUCKET on homelab-wsl-02)."
+  value       = module.photo_archive.archive_bucket
+}
+
+output "photo_archive_inventory_bucket" {
+  description = "The inventory bucket of the photo archive (PHOTO_ARCHIVE_INVENTORY_BUCKET on homelab-wsl-02)."
+  value       = module.photo_archive.inventory_bucket
+}
+
+output "rolesanywhere_photo_archive_upload_profile_arn" {
+  description = "Roles Anywhere profile of the photo archive upload role (RA_PHOTO_ARCHIVE_UPLOAD_PROFILE_ARN on homelab-wsl-02)."
+  value       = module.photo_archive.upload_profile_arn
+}
+
+output "rolesanywhere_photo_archive_upload_role_arn" {
+  description = "The photo archive upload role (RA_PHOTO_ARCHIVE_UPLOAD_ROLE_ARN on homelab-wsl-02)."
+  value       = module.photo_archive.upload_role_arn
+}
+
+output "rolesanywhere_photo_archive_extend_profile_arn" {
+  description = "Roles Anywhere profile of the photo archive extend role (RA_PHOTO_ARCHIVE_EXTEND_PROFILE_ARN on homelab-wsl-02)."
+  value       = module.photo_archive.extend_profile_arn
+}
+
+output "rolesanywhere_photo_archive_extend_role_arn" {
+  description = "The photo archive extend role (RA_PHOTO_ARCHIVE_EXTEND_ROLE_ARN on homelab-wsl-02)."
+  value       = module.photo_archive.extend_role_arn
+}
+
+output "rolesanywhere_photo_archive_audit_profile_arn" {
+  description = "Roles Anywhere profile of the photo archive audit role (RA_PHOTO_ARCHIVE_AUDIT_PROFILE_ARN on homelab-wsl-02)."
+  value       = module.photo_archive.audit_profile_arn
+}
+
+output "rolesanywhere_photo_archive_audit_role_arn" {
+  description = "The photo archive audit role (RA_PHOTO_ARCHIVE_AUDIT_ROLE_ARN on homelab-wsl-02)."
+  value       = module.photo_archive.audit_role_arn
+}
+
+output "rolesanywhere_photo_archive_restore_profile_arn" {
+  description = "Roles Anywhere profile of the photo archive restore role, for the owner's workstation only."
+  value       = module.photo_archive.restore_profile_arn
+}
+
+output "rolesanywhere_photo_archive_restore_role_arn" {
+  description = "The photo archive restore role, for the owner's workstation only."
+  value       = module.photo_archive.restore_role_arn
+}
