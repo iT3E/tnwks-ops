@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.446.1 - 2026-11-30
+
+### Fixed
+
+* agents: the policy check tries a failed policy command once more, as its explain step does
+
 ## v2.446.0 - 2026-11-30
 
 ### Added
