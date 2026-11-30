@@ -9,7 +9,8 @@ Every Renovate PR lands in one of three tiers, decided by
   ([`ci.yaml`](../../.github/workflows/ci.yaml): every check the change
   touches, such as the flate render and "every new image exists", see
   [ci.md](ci.md)). If a merged bump then fails to reconcile,
-  Flux error events page the War Room (`flux-system/addons/alerts`).
+  Flux error events of each site page the War Room through the
+  Alertmanager of that site (`flux-system/addons/alerts`).
 - **`impact/high`.** Cluster plumbing, Terraform, majors, and anything new.
   Never automerged. **The owner opts each one in by adding `owner/review`**;
   until then it just waits (reviews cost model time, so none run on their

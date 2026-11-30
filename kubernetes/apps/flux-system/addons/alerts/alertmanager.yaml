@@ -5,6 +5,9 @@
 # Alertmanager names each alert Flux<Kind><Reason> (for example
 # FluxHelmReleaseUpgradeFailed) and puts the error text in the `message`
 # annotation, which telegram.tmpl prints.
+# Both WSL clusters apply this file, each to its own Alertmanager (homelab-wsl
+# through flux-system/addons/ks.yaml, homelab-wsl-02 through
+# kubernetes/clusters/wsl-02/apps/flux-alerts-ks.yaml).
 apiVersion: notification.toolkit.fluxcd.io/v1
 kind: Provider
 metadata:
@@ -23,6 +26,11 @@ spec:
   providerRef:
     name: alertmanager
   eventSeverity: error
+  # The site of the event, as the label cluster (the external label of the
+  # Prometheus alerts of each site), so the message says which site it is
+  # from. CLUSTER_NAME comes from the cluster-settings of the site.
+  eventMetadata:
+    cluster: ${CLUSTER_NAME}
   eventSources:
     - kind: GitRepository
       name: "*"
