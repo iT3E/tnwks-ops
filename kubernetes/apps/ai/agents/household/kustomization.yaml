@@ -22,3 +22,6 @@ resources:
   # The fetch proxy of the household agents: the one way to a web site
   # (control 10). The browser server goes through it from the cutover.
   - ./fetch-proxy/ks.yaml
+  # The checks of each trust domain, and the gateway probe of the routes of
+  # the household (checks/ks.yaml).
+  - ./checks/ks.yaml
