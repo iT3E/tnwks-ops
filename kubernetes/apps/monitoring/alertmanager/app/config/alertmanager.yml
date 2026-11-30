@@ -185,6 +185,16 @@ inhibit_rules:
     target_matchers:
       - alertname = "PeerSiteUnreachable"
     equal: ["k8s_cluster"]
+  # Each boot of a window stops the windows_exporter of the host, so
+  # homelab-wsl-02 can not scrape the site 1 host in its window
+  # (SecurityHostUnreachable, the rules of the security registry). Held for
+  # that host only: both alerts carry its instance and its site. A host
+  # that stays away after the window still alerts once the window ends.
+  - source_matchers:
+      - alertname = "WindowsPatchWindowOpen"
+    target_matchers:
+      - alertname = "SecurityHostUnreachable"
+    equal: ["k8s_cluster", "instance"]
   # The probe of port 9090 takes the path of the federation: while it
   # fails, PeerSiteUnreachable of the same site has the same cause, and the
   # probe names the address and its runbook.

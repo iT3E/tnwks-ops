@@ -17,16 +17,20 @@ metadata:
 #   kubernetes/clusters/wsl-02/apps/kustomization.yaml).
 #
 # One page for one event: an alert of homelab-wsl about its own host holds
-# while homelab-wsl-02 watches that host, that is while the `up` of that
-# scrape, which homelab-wsl federates (source_site), was 1 in the last hour.
-# Only the site 1 host has that series (behind_site), and only on site 1, so
-# no other alert holds. The hour bridges the outage of site 1 itself: when
-# its Prometheus comes back after a boot of its host, it has the samples from
-# before the boot until its first federation scrape. If site 2 stops
-# watching, site 1 alerts on its own host again at most an hour later.
-# WindowsPatchWindowOpen never holds: it is the source of the inhibit of the
-# Alertmanager of each site, and goes to no person. Cases in
-# observability/rule-tests/windows-patching.yaml.
+# while homelab-wsl-02 watches that host. The proof is the heartbeat below,
+# homelab:windows_patch_watch:up: a site records it only while it loads this
+# file and has a fresh boot time of the host. homelab-wsl federates the
+# heartbeat of homelab-wsl-02 (source_site), and holds while it had a sample
+# of 1 in the last 5 minutes. Site 2 has no federated copy, so it holds
+# nothing. If site 2 stops (its Prometheus, its scrape of the host, or this
+# file), site 1 alerts on its own host again within about 5 minutes.
+#
+# The alerts that page at once wait 2 minutes (`for`): when site 1 comes
+# back after a boot of its own host, it may have no sample from before (its
+# storage can start empty), and its first federation scrape (each minute)
+# brings the heartbeat inside that time. WindowsPatchWindowOpen never holds:
+# it is the source of the inhibit of the Alertmanager of each site, and goes
+# to no person. Cases in observability/rule-tests/windows-patching.yaml.
 #
 # The executor of a window writes the tnwks_windows_patch_* series through the
 # textfile collector of the host (Design Doc 0008, Appendix E). The file stays
@@ -37,6 +41,14 @@ spec:
   groups:
     - name: windows-patching
       rules:
+        # The heartbeat of the watch: 1 for each host whose boot time this
+        # Prometheus keeps, while it loads this file. homelab-wsl federates
+        # the one of homelab-wsl-02 (helmrelease.yaml, peer-federate), and
+        # the alerts below hold on it.
+        - record: homelab:windows_patch_watch:up
+          expr: >-
+            count by (instance, k8s_cluster)
+            (windows_system_boot_time_timestamp{job=~"windows-exporter|windows-exporter-security"})
         # A restart of a Windows host stops the WSL VM and the cluster on it.
         # The brake (role windows_updates) stops Windows from restarting a
         # host for updates by itself; this catches a brake that does not
@@ -44,9 +56,10 @@ spec:
         # restart does not always log one. It fires for the first hour after
         # a boot, so it also fires when the Prometheus on the same host comes
         # back inside that hour, with no sample from before (site 1 holds
-        # that one for its own host while site 2 watches it). Not for a boot
-        # while a patch window was open in the hour before: the owner armed
-        # that window, and its boots are its own. Critical, like
+        # that one for its own host while site 2 watches it, and the 2
+        # minutes let its first federation scrape bring the heartbeat). Not
+        # for a boot while a patch window was open in the hour before: the
+        # owner armed that window, and its boots are its own. Critical, like
         # WindowsHostDown: a restart takes the whole site down, as a host that
         # is down does.
         - alert: WindowsHostRestarted
@@ -55,7 +68,8 @@ spec:
             unless on (instance, k8s_cluster)
             (max_over_time(tnwks_windows_patch_window_open{job=~"windows-exporter|windows-exporter-security"}[1h]) == 1)
             unless on (instance, k8s_cluster)
-            (max_over_time(up{job="windows-exporter-security",source_site!="",behind_site!=""}[1h]) == 1)
+            (max_over_time(homelab:windows_patch_watch:up{source_site!=""}[5m]) == 1)
+          for: 2m
           labels:
             severity: critical
           annotations:
@@ -97,7 +111,8 @@ spec:
           expr: >-
             (tnwks_windows_patch_state{job=~"windows-exporter|windows-exporter-security",state=~"failed|aborted"} == 1)
             unless on (instance, k8s_cluster)
-            (max_over_time(up{job="windows-exporter-security",source_site!="",behind_site!=""}[1h]) == 1)
+            (max_over_time(homelab:windows_patch_watch:up{source_site!=""}[5m]) == 1)
+          for: 2m
           labels:
             severity: critical
           annotations:
@@ -120,7 +135,7 @@ spec:
             unless on (instance, k8s_cluster)
             (tnwks_windows_patch_window_open{job=~"windows-exporter|windows-exporter-security"} == 0)
             unless on (instance, k8s_cluster)
-            (max_over_time(up{job="windows-exporter-security",source_site!="",behind_site!=""}[1h]) == 1)
+            (max_over_time(homelab:windows_patch_watch:up{source_site!=""}[5m]) == 1)
           for: 4h
           labels:
             severity: critical
@@ -141,7 +156,8 @@ spec:
           expr: >-
             (tnwks_windows_patch_unapproved_installs{job=~"windows-exporter|windows-exporter-security"} > 0)
             unless on (instance, k8s_cluster)
-            (max_over_time(up{job="windows-exporter-security",source_site!="",behind_site!=""}[1h]) == 1)
+            (max_over_time(homelab:windows_patch_watch:up{source_site!=""}[5m]) == 1)
+          for: 2m
           labels:
             severity: warning
           annotations:
@@ -170,7 +186,7 @@ spec:
             unless on (instance, k8s_cluster)
             (max_over_time(tnwks_windows_patch_window_open{job=~"windows-exporter|windows-exporter-security"}[1h]) == 1)
             unless on (instance, k8s_cluster)
-            (max_over_time(up{job="windows-exporter-security",source_site!="",behind_site!=""}[1h]) == 1)
+            (max_over_time(homelab:windows_patch_watch:up{source_site!=""}[5m]) == 1)
           for: 6h
           labels:
             severity: warning

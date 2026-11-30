@@ -589,12 +589,23 @@ cluster of a host is down in its window (task 3.1 of effort 0008):
   in its job `windows-exporter-security` (the target with `behind_site`),
   and raises the alerts of the site 1 host. It keeps no such series of its
   own host.
-- homelab-wsl holds its own alerts about the site 1 host while site 2 watches
-  it: while the federated `up` of that scrape of site 2 was 1 in the last
-  hour. So one event gives one alert, from site 2. When site 2 or its scrape
-  of the host stops, site 1 alerts on its own host again at most an hour
-  later. `WindowsPatchWindowOpen` never holds: on each site it is the source
-  of the inhibit of that site's Alertmanager.
+- Each site records `homelab:windows_patch_watch:up` for each host whose
+  boot time it keeps, only while it loads the rule file. homelab-wsl
+  federates the one of site 2, and holds its own alerts about the site 1
+  host while that heartbeat had a sample of 1 in the last 5 minutes. So one
+  event gives one alert, from site 2. When site 2 stops (its Prometheus, its
+  scrape of the host, or its rules), site 1 alerts on its own host again
+  within about 5 minutes.
+- `WindowsHostRestarted`, `WindowsPatchWindowFailed` and
+  `WindowsPatchUnapprovedInstall` wait 2 minutes before they fire: after a
+  boot of its own host, site 1 may start with no sample from before, and its
+  first federation scrape brings the heartbeat inside that time.
+- `WindowsPatchWindowOpen` never holds: on each site it is the source of the
+  inhibit of that site's Alertmanager. On site 2 it also holds
+  `SecurityHostUnreachable` of the site 1 host (same `instance` and
+  `k8s_cluster`), as each boot of the window stops its exporter. That alert
+  keeps firing 20 minutes after the host answers again, so a window that
+  ends less than 20 minutes after its last boot can still show it once.
 
 | Alert | Fires when | Severity |
 | --- | --- | --- |
