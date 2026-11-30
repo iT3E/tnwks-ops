@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.406.0 - 2026-11-30
+
+### Changed
+
+* The media apps run on site 2 only.
+
 ## v2.405.0 - 2026-11-30
 
 ### Added
