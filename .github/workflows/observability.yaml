@@ -87,7 +87,9 @@ jobs:
   tests:
     name: tests (${{ matrix.part }})
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    # `others` took 12 to 15 minutes on 2026-11-30, and the limit of 15
+    # cancelled most runs at their end. Split the part before it nears 25.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
