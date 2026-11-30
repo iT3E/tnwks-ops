@@ -13,15 +13,16 @@
 # emails (section 4.2.2), and agent-search-secret, with the search key (D2).
 #
 # The sandbox gateway and the fetch proxy of this trust domain are in
-# ../../sandbox-gateway and ../../fetch-proxy. Then, one pull request each:
-# 1. Replicas 1 on test bots (task 6.7 of the plan of effort 0007): done.
-#    The coordinator is on the test bot of the pilot (D3); the finance and
-#    health accounts of openclaw.json stay off until their bots exist.
-#    Then ./backup.yaml, the backup policy of the state on
-#    the repository agents-household, once the volume is bound.
-# 2. The Control UI: the sign-in check (ui-proxy) and its ingress for the
-#    group household, a Service at the gateway port, gateway.bind lan in
-#    openclaw.json, and the gateway in AGENT_GATEWAYS of the platform checks.
+# ../../sandbox-gateway and ../../fetch-proxy.
+#
+# The Control UI, the web app at agents.${INTERNAL_DOMAIN}: the Ingress for
+# the group household (./ingress.yaml), the sign-in check in front of it
+# (./ui-proxy), and a Service at the gateway port (./service.yaml), with
+# gateway.bind lan in openclaw.json. The network policy of the agent admits
+# the sign-in check only.
+#
+# Then, in its own pull request: ./backup.yaml, the backup policy of the
+# state on the repository agents-household, once the volume is bound.
 #
 # The pod form of the new trust domains (../../../infra/agent/app): the steps
 # of the main agent, the policy check of the Component (second, after the
@@ -34,6 +35,10 @@ resources:
   - ./pvc.yaml
   - ./networkpolicy.yaml
   - ./deployment.yaml
+  - ./service.yaml
+  - ./ingress.yaml
+  # The sign-in check of the Control UI, with its own ConfigMaps.
+  - ./ui-proxy
 components:
   - ../../../../../../components/agent-policy-check
 # The ConfigMaps of the pod. Each name gets a hash of its content, and
@@ -67,12 +72,11 @@ configMapGenerator:
   - name: agent-mcp-gateway-config
     files:
       - config.yaml=../../../../mcp-gateway/app/config/config.yaml
-  # The values of the Control UI that openclaw.json names. The gateway binds
-  # loopback until the Control UI joins (step 3 above), so no request comes
-  # from these yet.
+  # The values of the Control UI that openclaw.json names: its origin, the
+  # host of ./ingress.yaml, and the trusted proxies of the gateway.
   - name: agent-ui-settings
     literals:
-      - OPENCLAW_UI_ORIGIN=https://household.${INTERNAL_DOMAIN}
+      - OPENCLAW_UI_ORIGIN=https://agents.${INTERNAL_DOMAIN}
       # The trusted proxies of the gateway: the pod range, as the address of
       # a pod changes (Cilium's cluster pool gives no fixed address). The
       # network policy of the agent limits this range to the pod identity of
