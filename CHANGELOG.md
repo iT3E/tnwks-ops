@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.397.0 - 2026-11-30
+
+### Changed
+
+* The accounts that echo-server kept in the namespace default on site 1, for its move to selfhosted, go, and default is a namespace of the class again. A last day of an entry of LEAVING is at most 14 days ahead
+
 ## v2.396.0 - 2026-11-30
 
 ### Added
