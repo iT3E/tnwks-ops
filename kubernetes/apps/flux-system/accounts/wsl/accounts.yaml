@@ -44,6 +44,20 @@ subjects:
   name: flux-child-echo-server
   namespace: flux-system
 ---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: flux-child-echo-server
+  namespace: selfhosted
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: flux-child
+subjects:
+- kind: ServiceAccount
+  name: flux-child-echo-server
+  namespace: flux-system
+---
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -1051,6 +1065,27 @@ subjects:
 - kind: ServiceAccount
   name: flux-release-wizarr
   namespace: production
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: flux-release-echo-server
+  namespace: selfhosted
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: flux-release-echo-server
+  namespace: selfhosted
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: flux-child
+subjects:
+- kind: ServiceAccount
+  name: flux-release-echo-server
+  namespace: selfhosted
 ---
 apiVersion: v1
 kind: ServiceAccount

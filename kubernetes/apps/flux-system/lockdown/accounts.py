@@ -11,6 +11,12 @@ For each site in SITES, it writes kubernetes/apps/flux-system/accounts/<site>/ac
 
 The account default of flux-system gets no binding.
 
+A child outside the class that moves its objects to another namespace keeps
+its accounts in the namespace it leaves for one pull request (LEAVING): its
+binding there, and flux-release-<name> with its binding for each of its
+HelmReleases there. So the child prunes its objects there, and helm-controller
+uninstalls its releases there, as their accounts.
+
 For each site in NAMED (step 2c), it also writes the patches of the parent
 of the apps (kubernetes/clusters/<site>/apps.yaml, between the markers of
 this script) that make each child outside the class name its own account:
@@ -50,6 +56,9 @@ NAMED = ("wsl-02", "wsl")
 BEGIN = "# BEGIN accounts.py: written by accounts.py write, do not edit by hand."
 END = "# END accounts.py"
 ROLE = "flux-child"
+# The namespaces that a child outside the class leaves (classlist.LEAVING,
+# which keeps them outside the class).
+LEAVING = classlist.LEAVING
 HEADER = """---
 # The accounts of the Flux children outside the class of {site}
 # (docs/operations/flux-lockdown.md, step 2a). Written by
@@ -130,11 +139,13 @@ def account(name: str, namespace: str) -> dict:
 def manifests(site: str) -> list[dict]:
     kustomizations, helmreleases = children(site)
     docs = []
+    leaving = LEAVING.get(site, {})
     for name, namespaces in sorted(kustomizations.items()):
         sa = f"flux-child-{name}"
         docs.append(account(sa, "flux-system"))
-        docs += [binding(sa, n, sa, "flux-system") for n in namespaces]
-    for key in helmreleases:
+        docs += [binding(sa, n, sa, "flux-system") for n in sorted({*namespaces, *leaving.get(name, {})})]
+    left = [f"{n}/{hr}" for child in leaving.values() for n, hrs in child.items() for hr in hrs]
+    for key in sorted({*helmreleases, *left}):
         namespace, name = key.split("/")
         sa = f"flux-release-{name}"
         docs.append(account(sa, namespace))

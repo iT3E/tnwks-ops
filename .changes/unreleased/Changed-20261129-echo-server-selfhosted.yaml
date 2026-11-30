@@ -1,0 +1,3 @@
+kind: Changed
+body: 'echo-server moves from the namespace default to selfhosted on site 1. A child outside the class that leaves a namespace keeps its accounts there, and the namespace stays outside the class, for one pull request (LEAVING in classlist.py, docs/operations/flux-lockdown.md, "A child that leaves a namespace"). Each entry has a last day in LEAVING_UNTIL, after which a test fails until the entry goes'
+time: 2026-11-29T12:00:00.000000000+00:00

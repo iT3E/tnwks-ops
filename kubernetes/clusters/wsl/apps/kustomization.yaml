@@ -115,6 +115,9 @@ resources:
   # Kitchen screensaver page (what the display's screensaver shows now;
   # ImmichFrame stays as the fallback). See docs/apps/kitchen-screensaver.md.
   - ../../../apps/selfhosted/kitchen-screensaver/ks.yaml
+  # echo-server (a test endpoint behind the public ingress): this cluster
+  # only.
+  - ../../../apps/selfhosted/echo-server/ks.yaml
   - ../../../apps/system-upgrade
   - ../../../apps/tools
   # Sites platform — WSL-only. The NFS server gives nginx + the GHA runner a
