@@ -349,18 +349,19 @@ the CN `homelab-wsl-agents-finance-backups` and the file
 
 The main trust domain gets its own repository in the same steps as
 [the finance repository](#the-finance-repository), one merge for each
-step, with these names:
+step, with these names. The household and infra trust domains get theirs
+the same way, with the names of the last two columns:
 
-| Part | Finance | Main |
-| --- | --- | --- |
-| Entry of `rolesanywhere_backups_prefixed` | `agents-finance` | `agents-main` |
-| Prefix | `kopiur-finance/` | `kopiur-main/` (not `kopiur-agents-main/`, for the reason above) |
-| Certificate CN | `homelab-wsl-agents-finance-backups` | `homelab-wsl-agents-main-backups` |
-| Role | `tnwks-rolesanywhere-backups-agents-finance` | `tnwks-rolesanywhere-backups-agents-main` |
-| Directory | `kopiur-system/agents-finance-repository/` | `kopiur-system/agents-main-repository/` |
-| Keys of `cluster-settings.yaml` | `RA_AGENTS_FINANCE_BACKUPS_PROFILE_ARN`, `RA_AGENTS_FINANCE_BACKUPS_ROLE_ARN` | `RA_AGENTS_MAIN_BACKUPS_PROFILE_ARN`, `RA_AGENTS_MAIN_BACKUPS_ROLE_ARN` |
-| ClusterRepository and its grant | `agents-finance`, grants `agents-finance` | `agents-main`, grants `agents-main` |
-| The policy after the repository | `finance/agent/app/backup.yaml` | `main/agent/app/backup.yaml` |
+| Part | Finance | Main | Household | Infra |
+| --- | --- | --- | --- | --- |
+| Entry of `rolesanywhere_backups_prefixed` | `agents-finance` | `agents-main` | `agents-household` | `agents-infra` |
+| Prefix | `kopiur-finance/` | `kopiur-main/` (not `kopiur-agents-main/`, for the reason above) | `kopiur-household/` | `kopiur-infra/` |
+| Certificate CN | `homelab-wsl-agents-finance-backups` | `homelab-wsl-agents-main-backups` | `homelab-wsl-agents-household-backups` | `homelab-wsl-agents-infra-backups` |
+| Role | `tnwks-rolesanywhere-backups-agents-finance` | `tnwks-rolesanywhere-backups-agents-main` | `tnwks-rolesanywhere-backups-agents-household` | `tnwks-rolesanywhere-backups-agents-infra` |
+| Directory | `kopiur-system/agents-finance-repository/` | `kopiur-system/agents-main-repository/` | `kopiur-system/agents-household-repository/` | `kopiur-system/agents-infra-repository/` |
+| Keys of `cluster-settings.yaml` | `RA_AGENTS_FINANCE_BACKUPS_PROFILE_ARN`, `RA_AGENTS_FINANCE_BACKUPS_ROLE_ARN` | `RA_AGENTS_MAIN_BACKUPS_PROFILE_ARN`, `RA_AGENTS_MAIN_BACKUPS_ROLE_ARN` | `RA_AGENTS_HOUSEHOLD_BACKUPS_PROFILE_ARN`, `RA_AGENTS_HOUSEHOLD_BACKUPS_ROLE_ARN` | `RA_AGENTS_INFRA_BACKUPS_PROFILE_ARN`, `RA_AGENTS_INFRA_BACKUPS_ROLE_ARN` |
+| ClusterRepository and its grant | `agents-finance`, grants `agents-finance` | `agents-main`, grants `agents-main` | `agents-household`, grants `agents-household` | `agents-infra`, grants `agents-infra` |
+| The policy after the repository | `finance/agent/app/backup.yaml` | `main/agent/app/backup.yaml` | `household/agent/app/backup.yaml` | `infra/agent/app/backup.yaml` |
 
 Step 1, the role, is in `environments/prod/aws/main.tf`. The other steps
 follow it, in the order of the finance repository.
