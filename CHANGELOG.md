@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.432.1 - 2026-11-30
+
+### Fixed
+
+* agents: the daily gateway probe of the infra read routes runs at 11:41 UTC
+
 ## v2.432.0 - 2026-11-30
 
 ### Changed
