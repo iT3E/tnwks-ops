@@ -619,6 +619,22 @@ class HostCheck(unittest.TestCase):
         self.assertTrue(self.flow(push_event(event="workflow_dispatch"), None)["run"])
         self.assertEqual(self.flow(push_event("refs/heads/agent/x", "workflow_dispatch"), None), {})
 
+    def group(self, mode: str, site: str = "site_a") -> str:
+        """The concurrency group of the run job, for one mode and site."""
+        line = next(l for l in job(self.W, "run").splitlines() if l.startswith("      group:"))
+        ctx = {"needs": {"plan": done("success", mode=mode)}, "matrix": {"site": {"name": site}}}
+        return re.sub(r"\$\{\{(.*?)\}\}", lambda m: str(Expr(m.group(1), ctx, {}).value()),
+                      line.split(":", 1)[1].strip())
+
+    def test_a_check_never_shares_a_queue_with_an_apply(self):
+        # GitHub keeps one pending job per group: a check in the group of
+        # the applies would cancel a waiting apply.
+        self.assertEqual(self.group("apply"), "ansible-hosts-apply-site_a")
+        for mode in ("check", "drift"):
+            self.assertEqual(self.group(mode), "ansible-hosts-check-site_a")
+        self.assertNotEqual(self.group("apply", "site_b"), self.group("apply"))
+        self.assertIn("cancel-in-progress: false", job(self.W, "run"))
+
 
 class TerraformPlan(unittest.TestCase):
     """terraform.yaml (called by ci.yaml): the plan with the token, or the wait."""

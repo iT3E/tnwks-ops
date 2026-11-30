@@ -71,6 +71,7 @@ to this table first, because the sum is the budget of the node.
 | Wazuh indexer (step 2) | homelab-wsl-02 | 5 GiB, with a heap of 1.5 GiB (4 GiB until the owner raised it on 2026-11-26, for the memory of the indexer with the agents reporting; 3 GiB until the owner raised it on 2026-11-22, for the budget of step 2) |
 | Wazuh manager (step 2) | homelab-wsl-02 | 1280 MiB |
 | Wazuh dashboard (step 2) | homelab-wsl-02 | 320 MiB |
+| The logout proxy of the Wazuh dashboard | homelab-wsl-02, on any node (no node selector), so it is not in the budget of worker 1 unless the scheduler puts it there | 64 MiB, with a request of 16 MiB |
 | Wazuh account job (step 2) | homelab-wsl-02, at a change of its files | 128 MiB |
 | Wazuh settings job (step 2) | homelab-wsl-02, at a change of its files and once a day | 128 MiB |
 

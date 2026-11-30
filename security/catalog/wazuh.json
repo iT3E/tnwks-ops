@@ -1,7 +1,9 @@
 {
   "source": "wazuh",
-  "release": "v4.14.10",
-  "origin": "https://github.com/wazuh/wazuh/tree/v4.14.10/ruleset/sca",
+  "release": "v5.0.0-rc2",
+  "origin": "https://github.com/wazuh/wazuh/tree/v5.0.0-rc2/ruleset/sca",
+  "tags_release": "v4.14.10",
+  "tags_origin": "https://github.com/wazuh/wazuh/tree/v4.14.10/ruleset/sca",
   "checks": {
     "windows-host": [
       "inventory-hardware", "inventory-packages", "vulnerabilities", "26000", "26001", "26002", "26003", "26004", "26005", "26006", "26007", "26008",

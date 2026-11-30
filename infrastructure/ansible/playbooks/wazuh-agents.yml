@@ -1,4 +1,7 @@
 ---
+# The enrollment play: one approved host, with --limit. Its roles hold the
+# play to that one host (wazuh_agent_single_host_guard); the standing plays
+# (windows-host.yml, wsl-distro.yml) run them over each host of the group.
 - name: Check that exactly one agent target is selected
   hosts: windows_hosts:wsl_distros
   gather_facts: false
@@ -14,10 +17,14 @@
 - name: Prepare the approved Windows agent
   hosts: windows_hosts
   gather_facts: false
+  vars:
+    wazuh_agent_single_host_guard: true
   roles:
     - windows_wazuh_agent
 
 - name: Prepare the approved WSL agent
   hosts: wsl_distros
+  vars:
+    wazuh_agent_single_host_guard: true
   roles:
     - wsl_wazuh_agent

@@ -6,3 +6,5 @@ resources:
   - ./secrets.sops.yaml
   - ./helmrelease.yaml
   - ./ingress-embed.yaml
+  # The pod of mealie-embed's /kiosk-login (ingress-embed.yaml).
+  - ./kiosk-login

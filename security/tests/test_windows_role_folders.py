@@ -1,9 +1,10 @@
 """The folders of the Windows roles under C:\\ProgramData (Design Doc 0004, section 7, row 23).
 
 Each folder of a role lets only SYSTEM and the Administrators make or change files, and
-Users read. A folder that no role owns (windows_locked_dirs) is for SYSTEM and the
-Administrators only. The account that owns the distro writes only to
-the log and address folders and the inbox, each with rules of its own. These tests read
+Users read; the folder of the backups lets only the owner's account and the account of
+the distro read. A folder that no role owns (windows_locked_dirs) is for SYSTEM and the
+Administrators only. The account that owns the distro writes only to the log and
+address folders, the inbox and the folders of the backups, each with rules of its own. These tests read
 the rules that the play sets for each folder, the owner that each item below takes, and
 which task with no elevation writes where.
 """
@@ -53,6 +54,12 @@ FOLDERS = {
     # The key file of the user of the host server of the main agent
     # (test_host_mcp_user.py): only SYSTEM and the Administrators change it.
     "host_mcp_agent_windows_dir": "module",
+    # The host folder of the backups of the distro: only the owner's account
+    # and the account of the distro read it, and the distro writes to the
+    # folder of each backup (test_windows_backups.py).
+    "backups_dir": "backups",
+    # The script of the status task of the backups.
+    "backups_status_dir": "module",
 }
 # The folders below a role folder that the account writes to, with their own call
 # of the module and a writer. The SYSTEM log of the watchdog has its own call too.
@@ -80,12 +87,15 @@ def module_calls(role: str) -> list[dict]:
         if "tnwks_win_dir_acl" not in task:
             continue
         args = task["tnwks_win_dir_acl"]
-        for item in task.get("loop", [None]):
+        # A loop over a variable is one call, with the variable in "loop".
+        loop = task.get("loop", [None])
+        for item in [None] if isinstance(loop, str) else loop:
             call = {}
             for key, value in args.items():
                 field = re.fullmatch(r"\{\{ item\.(\w+) \}\}", value) if isinstance(value, str) else None
                 call[key] = item[field[1]] if field else value
             call["when"] = task.get("when")
+            call["loop"] = loop if isinstance(loop, str) else None
             calls.append(call)
     return calls
 
@@ -124,9 +134,10 @@ def test_each_folder_with_rules_of_its_own_is_below_its_role_folder_and_has_its_
         for child in children:
             assert values[child][1].startswith(f"{{{{ {parent} }}}}\\"), child
             assert f"{{{{ {child} }}}}" in calls, child
-    writers = {var(call["path"]): call.get("writer", "") for role in {r for r, _ in values.values()}
+    writers = {var(call["loop"] or call["path"]): call.get("writer", "") for role in {r for r, _ in values.values()}
                for call in module_calls(role) if call.get("writer")}
-    assert set(writers) == {"lan_bridge_ip_dir", "wsl_watchdog_log_dir", "udp_relay_log_dir", "usb_attach_log_dir"}
+    assert set(writers) == {"lan_bridge_ip_dir", "wsl_watchdog_log_dir", "udp_relay_log_dir", "usb_attach_log_dir",
+                            "backups_writer_dirs"}
 
 
 def test_the_folders_of_the_host_check_and_the_detector_let_no_user_make_files():

@@ -268,7 +268,10 @@ Step 2e, site by site: kustomize-controller gets
 `kubernetes/clusters/<site>/flux-system/kustomization.yaml`. A Kustomization
 that names no account then runs as `flux-system/default`, which no binding
 of git names, so it applies nothing. Its apply fails and prunes nothing.
-`FLAGGED` in `lockdown.py` lists the sites.
+`FLAGGED` in `lockdown.py` lists the sites. Site 2 had it first, then
+site 1, so each site has it now. The controller harness then runs its
+step NoFlag with the arguments of git less the flag (`argument_sets` in
+its `render.py`).
 
 - Each Kustomization of the site names an account before the flag: the
   root, the parent of the apps, the meta Kustomization and each child of
@@ -281,10 +284,10 @@ of git names, so it applies nothing. Its apply fails and prunes nothing.
   the class name none: under the flag they would run as `default` of their
   namespace and fail. Each would need an account with the rights of its
   chart in its own namespace, which for most charts of the class means
-  cluster rights, in 31 namespaces on site 2. Anyone who can make a pod in
-  a namespace gets the rights of its accounts, so that is more paths to
-  cluster-admin, not fewer. The HelmReleases outside the class already
-  run as their own accounts (2c).
+  cluster rights, in 21 namespaces on site 1 and 9 on site 2. Anyone who
+  can make a pod in a namespace gets the rights of its accounts, so that
+  is more paths to cluster-admin, not fewer. The HelmReleases outside the
+  class already run as their own accounts (2c).
 
 `lockdown.py list <site>` prints the account that git gives each
 Kustomization, for the reads before and after the merge.
@@ -361,7 +364,9 @@ key still opens each value through the history of git until the value
 itself changes: `sops updatekeys` keeps the data key of each file, and a
 new data key (`sops --rotate`) does not change the values either. So the
 offline copy of the old key files stays as sensitive as before. Step 3
-does not change the values.
+does not change the values. A value written later opens with the old key
+too, unless its file gets a new data key first ([sops.md](sops.md), "A new
+value").
 
 The Secret `sops-age` stays on each site for 7 days after the second pull
 request, as the way back of the sites. Then the owner deletes it, with the
@@ -388,9 +393,10 @@ The install of git has no source-watcher: no Deployment and no account,
 only a subject in the ClusterRoleBinding `crd-controller-flux-system`.
 Step 2e puts the flag on kustomize-controller only. helm-controller does
 not get it: under the flag, each HelmRelease of the class would need an
-account with cluster rights in its own namespace (31 namespaces on site
-2), and anyone who can make a pod in a namespace gets the rights of its
-accounts. That is more paths to cluster-admin, not fewer (see "The flag").
+account with cluster rights in its own namespace (21 namespaces on site
+1 and 9 on site 2), and anyone who can make a pod in a namespace gets
+the rights of its accounts. That is more paths to cluster-admin, not
+fewer (see "The flag").
 
 ## Break-glass
 

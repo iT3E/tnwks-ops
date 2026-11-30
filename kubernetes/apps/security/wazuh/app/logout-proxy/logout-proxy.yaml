@@ -1,0 +1,153 @@
+---
+# The logout path of the dashboard (./default.conf). It holds no state and
+# no credential: the Authorization header of each request comes from the
+# controller, as for every other path of the dashboard.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wazuh-logout-proxy
+  labels:
+    app.kubernetes.io/name: wazuh-logout-proxy
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: wazuh-logout-proxy
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: wazuh-logout-proxy
+    spec:
+      # A name with a dot is looked up as it is, with no search domain: the
+      # DNS rule allows the one full name, and the resolver of the image
+      # (musl) stops at the first refused name of a search.
+      dnsConfig:
+        options:
+          - name: ndots
+            value: "1"
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: nginx
+          image: docker.io/nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+            - name: health
+              containerPort: 8081
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            periodSeconds: 30
+            timeoutSeconds: 2
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: conf
+              mountPath: /etc/nginx/conf.d
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            - name: cache
+              mountPath: /var/cache/nginx
+      volumes:
+        - name: conf
+          configMap:
+            name: wazuh-logout-proxy
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: cache
+          emptyDir:
+            sizeLimit: 16Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wazuh-logout-proxy
+  labels:
+    app.kubernetes.io/name: wazuh-logout-proxy
+spec:
+  selector:
+    app.kubernetes.io/name: wazuh-logout-proxy
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
+---
+# In: the internal ingress of this site on 8080. The kubelet probes on 8081
+# come from the local host, which Cilium allows (allow-localhost), as for the
+# probes of the dashboard; no rule of this app names an entity but the
+# agents' (security/tests/test_wazuh_manifests.py). Out: the dashboard on
+# 443 and the one DNS name (default-deny of the namespace denies the rest).
+# The rule of the dashboard admits this pod (../dashboard-access.yaml).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: wazuh-logout-proxy
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: wazuh-logout-proxy
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: networking
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+            app.kubernetes.io/name: ingress-nginx
+            app.kubernetes.io/instance: ingress-nginx-internal
+            app.kubernetes.io/component: controller
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: security
+            app: wazuh-dashboard
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchName: dashboard.security.svc.cluster.local

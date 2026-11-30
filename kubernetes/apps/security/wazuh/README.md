@@ -158,6 +158,17 @@ the next start of the pod. What it sets, against the schema of the manager
   ([migration guide](https://github.com/wazuh/wazuh/blob/v5.0.0-rc2/docs/guide/migration/vulnerability-detection-cti-feeds.md)).
 - No remote agent upgrade (`task-manager`, `upgrade_enabled no`): the agent
   roles install a pinned package.
+- The GeoIP sync of the engine off, in
+  `app/config/wazuh-manager-internal-options.conf`, mounted at
+  `/wazuh-config-mount/etc/wazuh-manager-internal-options.conf`:
+  `analysisd.geo_sync_interval=0` does not schedule the task that downloads
+  the GeoIP databases from the manifest of the vendor's cloud
+  ([configuration.md, Geo](https://github.com/wazuh/wazuh/blob/v5.0.0-rc2/docs/ref/modules/engine/configuration.md#geo),
+  [main.cpp](https://github.com/wazuh/wazuh/blob/v5.0.0-rc2/src/engine/source/main.cpp#L728-L755)).
+  The engine keeps the databases that the package installs. The manager has
+  no update check at `v5.0.0-rc2`: 5.0 removed `<update_check>`
+  ([migration](https://github.com/wazuh/wazuh/blob/v5.0.0-rc2/docs/guide/migration/manager-configuration-migration.md#L110)).
+  The manager reads the file only for overrides of the defaults in its code.
 - The cluster key in the file is not a valid key, so the schema refuses it
   and the manager does not start if the image does not write the key of
   the Secret `wazuh-cluster-key`.
@@ -186,10 +197,14 @@ the manager to the indexer on 9200, the dashboard to the manager API on
 
 The vendor's `manager-egress-external.yaml` (any address on 443) is not
 applied. The manager and the dashboard have no route out of the cluster, so
-neither reaches an update service.
+neither reaches an update service. The GeoIP sync of the manager is off
+(see "The manager"), so the manager needs no route to the vendor's cloud.
 
 The dashboard's ClusterIP Service receives HTTPS from the internal ingress
-controller under `wazuh-dashboard-ingress`. The indexer reaches the
+controller and from the logout proxy (`app/logout-proxy`) under
+`wazuh-dashboard-ingress`. The logout proxy has its own rule: in from the
+internal ingress controller, out to the dashboard on 443 and to DNS for its
+one name. The indexer reaches the
 Cognito discovery and signing-key endpoints over HTTPS under
 `wazuh-indexer-cognito`. See "Dashboard sign-in" for the access rule.
 
@@ -290,7 +305,7 @@ this repository from `../wazuh-settings/app/config/accounts.json`:
 
 | User | Role | For |
 | --- | --- | --- |
-| `tnwks-settings` | `tnwks-settings`: the five ISM actions that step 2 calls ([`policy/get`](https://github.com/opensearch-project/index-management/blob/3.6.0.0/src/main/kotlin/org/opensearch/indexmanagement/indexstatemanagement/transport/action/getpolicy/GetPolicyAction.kt#L13), [`policy/write`](https://github.com/opensearch-project/index-management/blob/3.6.0.0/src/main/kotlin/org/opensearch/indexmanagement/indexstatemanagement/transport/action/indexpolicy/IndexPolicyAction.kt#L13), [`managedindex/add`](https://github.com/opensearch-project/index-management/blob/3.6.0.0/src/main/kotlin/org/opensearch/indexmanagement/indexstatemanagement/transport/action/addpolicy/AddPolicyAction.kt#L14), [`managedindex/change`](https://github.com/opensearch-project/index-management/blob/3.6.0.0/src/main/kotlin/org/opensearch/indexmanagement/indexstatemanagement/transport/action/changepolicy/ChangePolicyAction.kt#L14), [`managedindex/explain`](https://github.com/opensearch-project/index-management/blob/3.6.0.0/src/main/kotlin/org/opensearch/indexmanagement/indexstatemanagement/transport/action/explain/ExplainAction.kt#L13), each under `cluster:admin/opendistro/ism/`), and the ISM index actions on the patterns of the four streams of "Retention". `policy/write` lets the user write a policy under any ID: the role can not limit the ID, so step 2 refuses to write a shipped ID. Also the raw events setting, with a write of the settings document in `.wazuh-settings` (the Setup plugin indexes it with the rights of the caller, which OpenSearch runs as a bulk request: the cluster action `indices:data/write/bulk`, and `indices:data/write/index` and `indices:data/write/bulk[s]` on that index, [SettingsIndex.java](https://github.com/wazuh/wazuh-indexer-plugins/blob/v5.0.0-rc2/plugins/setup/src/main/java/com/wazuh/setup/index/SettingsIndex.java#L106-L113)), and the index stats of the two streams that hold no document. Also what ISM calls with this role for the policies of tnwks (see below): the index stats and the rollover on the names of the four streams, and the index stats and the delete on their backing indices. The findings monitors can search only the timestamp, rule ID and severity. See Findings notifications for the named cluster permissions. No Security API | Step 2 |
+| `tnwks-settings` | `tnwks-settings`: the five ISM actions that step 2 calls ([`policy/get`](https://github.com/opensearch-project/index-management/blob/3.6.0.0/src/main/kotlin/org/opensearch/indexmanagement/indexstatemanagement/transport/action/getpolicy/GetPolicyAction.kt#L13), [`policy/write`](https://github.com/opensearch-project/index-management/blob/3.6.0.0/src/main/kotlin/org/opensearch/indexmanagement/indexstatemanagement/transport/action/indexpolicy/IndexPolicyAction.kt#L13), [`managedindex/add`](https://github.com/opensearch-project/index-management/blob/3.6.0.0/src/main/kotlin/org/opensearch/indexmanagement/indexstatemanagement/transport/action/addpolicy/AddPolicyAction.kt#L14), [`managedindex/change`](https://github.com/opensearch-project/index-management/blob/3.6.0.0/src/main/kotlin/org/opensearch/indexmanagement/indexstatemanagement/transport/action/changepolicy/ChangePolicyAction.kt#L14), [`managedindex/explain`](https://github.com/opensearch-project/index-management/blob/3.6.0.0/src/main/kotlin/org/opensearch/indexmanagement/indexstatemanagement/transport/action/explain/ExplainAction.kt#L13), each under `cluster:admin/opendistro/ism/`), and the ISM index actions on the patterns of the four streams of "Retention". `policy/write` lets the user write a policy under any ID: the role can not limit the ID, so step 2 refuses to write a shipped ID. Also the raw events setting, with a write of the settings document in `.wazuh-settings` (the Setup plugin indexes it with the rights of the caller, which OpenSearch runs as a bulk request: the cluster action `indices:data/write/bulk`, and `indices:data/write/index` and `indices:data/write/bulk[s]` on that index, [SettingsIndex.java](https://github.com/wazuh/wazuh-indexer-plugins/blob/v5.0.0-rc2/plugins/setup/src/main/java/com/wazuh/setup/index/SettingsIndex.java#L106-L113)), and the index stats of the two streams that hold no document. Also what ISM calls with this role for the policies of tnwks (see below): the index stats and the rollover on the names of the four streams, and the index stats and the delete on their backing indices. The findings monitors can search only the timestamp, agent name, rule ID and severity. See Findings notifications for the named cluster permissions. No Security API | Step 2 |
 | `tnwks-converter` | `tnwks-converter`: a read of the index names of "Contract", with field-level security on the agent snapshots, and the index stats (the size) of each index of Wazuh | The converter |
 
 Step 1 runs when `accounts.json`, `indexer.py`, `accounts.py` or the
@@ -439,9 +454,13 @@ and Cilium permits web ingress only from the local internal ingress controller.
 The local readiness check verifies the certificate and checks `/api/status`
 in JWT mode.
 
-The dashboard ingress routes the logout button's request to the JWT logout
-handler and expires the manager session cookies. The browser then signs out
-through Cognito and the shared OAuth2 proxy.
+The logout button's request (`POST /auth/logout`) has an Ingress of its
+own, `wazuh-dashboard-logout`, with the same sign-in check. It goes to a
+small nginx pod, `app/logout-proxy`, which sends it to the JWT logout
+handler and expires the manager session cookies. Any other method gets a
+405. The browser then signs out through Cognito and the shared OAuth2 proxy.
+No Ingress of the dashboard has a snippet: the internal controller takes
+none.
 
 The startup hook of the indexer runs two steps: `app/config/indexer-notifications.sh`
 reconciles the notifications channel, then `app/config/dashboard/indexer-auth.sh`
@@ -476,9 +495,21 @@ remove the reader role and group.
 ## Findings notifications
 
 Step 2 reconciles two bucket monitors when `notifications-enabled` is true.
-Each searches the last five minutes of the findings streams, groups by
-rule ID, and sends only a new alert to site 2 Alertmanager. It sends the
-rule ID, severity and static text, with no finding body. The settings role
+Each searches the last 24 hours of the findings streams, groups by rule ID
+and agent name, and sends only a new alert to site 2 Alertmanager. A
+finding carries the `@timestamp` of its event, the time the engine received
+it, and no field records when the indexer wrote the finding
+([Time fields](https://github.com/wazuh/wazuh-indexer-plugins/blob/v5.0.0-rc2/docs/ref/modules/setup/schema.md#time-fields)).
+So the window takes a finding that the indexer writes up to 24 hours late,
+and a rule and an agent stay one alert while they have a finding in it. The
+agent name is the system: the registry names it as `wazuh_agent`
+(`security/registry/systems.yaml`). The monitor sends the rule ID, agent
+name, severity and static text, with no finding body. The indexer sets
+`plugins.alerting.max_actionable_alert_count` to `-1` as a node setting, so
+a run with more than 50 alerts still sends each as its own alert, not one
+message for the run
+([defaultToPerExecutionAction](https://github.com/wazuh/wazuh-indexer-alerting/blob/v5.0.0-rc2/alerting/src/main/kotlin/org/opensearch/alerting/util/AlertingUtils.kt)).
+A cluster setting that `admin` writes would override it. The settings role
 can manage monitors, list channels, and publish to the configured webhook.
 The channel write operations use the indexer's existing local admin
 certificate in its startup hook. The findings search uses field-level

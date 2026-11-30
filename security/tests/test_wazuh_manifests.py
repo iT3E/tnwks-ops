@@ -496,10 +496,30 @@ def test_the_manager_configuration():
     assert not re.fullmatch(r"[A-Za-z0-9]{32}", root.findtext("cluster/key"))
     certs = [e.text for e in root.iter() if e.text and e.text.strip().endswith(".pem")]
     assert certs and all(re.fullmatch(r"/etc/wazuh-manager/certs/[a-z-]+\.pem", c) for c in certs)
-    # The manager patch mounts the file where the image reads it.
+    # The manager patch mounts each file of the ConfigMap where the image
+    # copies it from (wazuh-docker v5.0.0-rc2, 0-wazuh-init, mount_files).
     (manager,) = patches()[("StatefulSet", "wazuh-manager-master")]["spec"]["template"]["spec"]["containers"]
-    mount = next(m for m in manager["volumeMounts"] if m["name"] == "wazuh-config-mount")
-    assert mount["mountPath"] == "/wazuh-config-mount/etc/wazuh-manager.conf"
+    mounts = {m["subPath"]: m["mountPath"] for m in manager["volumeMounts"] if m["name"] == "wazuh-config-mount"}
+    assert mounts == {
+        "wazuh-manager.conf": "/wazuh-config-mount/etc/wazuh-manager.conf",
+        "wazuh-manager-internal-options.conf": "/wazuh-config-mount/etc/wazuh-manager-internal-options.conf",
+    }
+    kustomization = yaml.safe_load((APP / "app/kustomization.yaml").read_text())
+    (config,) = [g for g in kustomization["configMapGenerator"] if g["name"] == "wazuh-manager-config"]
+    assert sorted(Path(f).name for f in config["files"]) == sorted(mounts)
+
+
+def test_the_manager_internal_options():
+    """The GeoIP sync of the engine is off: 0 does not schedule the task that
+    downloads from the vendor's cloud (wazuh v5.0.0-rc2,
+    src/engine/source/main.cpp, docs/ref/modules/engine/configuration.md)."""
+    lines = (APP / "app/config/wazuh-manager-internal-options.conf").read_text().splitlines()
+    settings = [line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")]
+    # One line per key, with no comment after a value (a # ends the value).
+    keys = [s.split("=", 1)[0] for s in settings]
+    assert len(keys) == len(set(keys))
+    assert all("#" not in s and re.fullmatch(r"[a-z_]+\.[a-z_]+=\S+", s) for s in settings)
+    assert "analysisd.geo_sync_interval=0" in settings
 
 
 def test_each_certificate_comes_from_the_ca_of_the_server():

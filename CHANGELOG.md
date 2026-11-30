@@ -3,6 +3,102 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.393.2 - 2026-11-30
+
+### Fixed
+
+* ansible-hosts: applies and checks queue in separate concurrency groups per site, so a pull request check can no longer cancel a pending apply of main
+
+## v2.393.1 - 2026-11-29
+
+### Fixed
+
+* Windows hosts: the owner's account may change and delete all of the host folder of the backups (tnwks_win_dir_acl, new option editor), so "Sync with Google Drive" in Google Drive for desktop can sync it both ways. The rights of the account of the distro are as before.
+
+## v2.393.0 - 2026-11-29
+
+### Added
+
+* Windows hosts: the local start time of a patch window (windows_patch_start_local) in the encrypted host variables of each host.
+
+## v2.392.0 - 2026-11-29
+
+### Added
+
+* github: the environments patch-site1 and patch-site2 of tnwks-ops, the approval of each Windows patch window: the owner as the one reviewer, no admin bypass, protected branches only.
+
+## v2.391.0 - 2026-11-29
+
+### Changed
+
+* Windows hosts: the windows_updates brake on Windows Update is on for site 1 too, so both hosts have the same policy.
+
+## v2.390.1 - 2026-11-29
+
+### Fixed
+
+* security: the Wazuh agent roles hold a play to one host only in the enrollment playbook (wazuh_agent_single_host_guard), so the standing host plays run them, and the roles after them, on each host of a group; a removal (wazuh_agent_state=absent) skips the check of the package record, and then fails when the Windows service or the WSL package stays; and prepare-enrollment.py publishes the agent group files only from a clean checkout at origin/main, fetched first.
+
+## v2.390.0 - 2026-11-29
+
+### Added
+
+* Backups: an alert, DesktopBackupStale, when no run of a desktop backup timer (the switch config, the copy of the gdrive-sync export) succeeded for 36 hours. Each timer writes .last-success after a good run, and the SYSTEM task tnwks-backup-status of role windows_backups writes when each folder last succeeded to the textfile collector of windows_exporter.
+
+## v2.389.0 - 2026-11-29
+
+### Changed
+
+* kustomize-controller of homelab-wsl runs with --default-service-account=default, as on homelab-wsl-02: a Flux Kustomization that names no account applies nothing (step 2e of docs/operations/flux-lockdown.md, "The flag")
+
+## v2.388.1 - 2026-11-29
+
+### Fixed
+
+* security: the Wazuh findings monitors search the last 24 hours by @timestamp, the time the engine received the event of a finding, so they take a finding that the indexer writes late; they group by rule ID and agent name, and the WazuhFinding alert carries both in the label rule_agent (the agent name is the system of the registry, its wazuh_agent). The indexer sets plugins.alerting.max_actionable_alert_count to -1 (a node setting), so a run with more than 50 alerts still sends each one on its own. The settings role reads wazuh.agent.name on the findings streams, so step 1 and step 2 of the settings each run once under a new Job name.
+
+## v2.388.0 - 2026-11-29
+
+### Added
+
+* The admission policy flux-child-scope has the rule ingress-snippet: children outside the "ask first" class may not set a snippet annotation of ingress-nginx (nginx.ingress.kubernetes.io/<name>-snippet) on an Ingress
+
+## v2.387.3 - 2026-11-29
+
+### Fixed
+
+* Backups: the switch config and the copy of the gdrive-sync export write to a host folder, C:\ProgramData\tnwks-backups (new role windows_backups), that the account of the site 1 distro can write and the owner's account can read, so Google Drive for desktop backs it up; no timer mounts the Drive any more. tnwks_win_dir_acl takes named readers (reader).
+
+## v2.387.2 - 2026-11-29
+
+### Security
+
+* ingress-nginx: both controllers refuse snippet annotations and each annotation above the risk level High (allow-snippet-annotations "false", annotations-risk-level "High", the defaults of v1.15.1, spelled out); a test holds that no manifest has a snippet annotation.
+
+## v2.387.1 - 2026-11-29
+
+### Fixed
+
+* security: the GeoIP sync of the Wazuh manager is off (analysisd.geo_sync_interval=0 in a mounted internal options file), so the manager makes no call to the vendor's cloud. The engine keeps the GeoIP databases of the package, and vulnerability detection still reads its feed from the indexer.
+
+## v2.387.0 - 2026-11-29
+
+### Added
+
+* Security platform: the runbook has a section for WazuhFinding and the four alerts of the Wazuh indexer settings (active-response channel, its count, indices off their retention policy, their count), and each of the five alerts links to its section (runbook_url); the findings monitors send the link, so the settings Job runs again under its new name.
+
+## v2.386.0 - 2026-11-29
+
+### Changed
+
+* ingress: the Ingresses with a snippet annotation get standard annotations instead, before snippets go off on the controllers. grafana-embed and the Firefly API set the sign-in headers (and, on grafana-embed, Authorization) from the answer of the controller's own health location, so the client's copy never passes, and grafana-embed refuses /login through a deny-all Ingress. mealie-embed refuses its logins the same way, and a small nginx pod answers /kiosk-login. The logout button of the Wazuh dashboard goes through an Ingress of its own to a small nginx pod that sends it to the JWT logout and expires the manager cookies. The old Ombi name is a permanent redirect of its own Ingress, to the home page of the new name.
+
+## v2.385.1 - 2026-11-29
+
+### Fixed
+
+* Security registry: the Wazuh catalogue and the generated Wazuh map name v5.0.0-rc2, the release that runs, whose SCA policies have the same check IDs; the CIS tags keep their source, v4.14.10, as tags_release, because the 5.0 policies carry no cis_csc_v8 tag.
+
 ## v2.385.0 - 2026-11-29
 
 ### Added

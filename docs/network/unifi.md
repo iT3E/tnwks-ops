@@ -231,10 +231,12 @@ and 6-9.
   (`/config/data/backup/autobackup`), on whichever site runs the controller.
   The `unifi-gdrive-copy` CronJob (02:15, only on that site) puts the newest one
   on nfs-server's `/gdrive-sync` export, and the desktop's
-  `tnwks-gdrive-sync.timer` (02:30) copies it into Google Drive
-  (`G:\My Drive\Backup\nfs-gdrive-sync\unifi`, 30 kept), so a dead disk doesn't
-  take the backups with it (docs/operations/backups.md, "Into Google Drive").
-  Copies older than 2026-11-06 are in `G:\My Drive\Backup\unifi`. A `.unf`
+  `tnwks-gdrive-sync.timer` (02:30) copies it into the host folder
+  `C:\ProgramData\tnwks-backups\nfs-gdrive-sync\unifi` (30 kept), which Google
+  Drive for desktop backs up, so a dead disk doesn't take the backups with it
+  (docs/operations/backups.md, "Into Google Drive"). Older copies are in
+  `G:\My Drive\Backup\nfs-gdrive-sync\unifi`, and those older than 2026-11-06
+  in `G:\My Drive\Backup\unifi`. A `.unf`
   holds the Wi-Fi passphrase and the device keys (its encryption uses a
   well-known fixed key), so treat copies as secrets.
 

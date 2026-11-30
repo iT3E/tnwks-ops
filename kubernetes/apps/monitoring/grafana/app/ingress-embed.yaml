@@ -8,8 +8,11 @@
 #   - the auth.proxy headers (X-Auth-Request-*) and Authorization are
 #     cleared, so oauth2-proxy identities and basic auth can't be forged or
 #     used through this host;
-#   - /login is refused, so the password form (break-glass admin) isn't
-#     reachable here. A request without a valid token ends on that 403.
+#   - /login is refused (grafana-embed-login below), so the password form
+#     (break-glass admin) isn't reachable here. A request without a valid
+#     token ends on that 403.
+# Both with standard annotations, no snippet (the internal controller takes
+# none). observability/tests/test_embed_hosts.py holds them.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -17,12 +20,22 @@ metadata:
   annotations:
     # Through the global Service, so it follows Grafana to either site.
     nginx.ingress.kubernetes.io/service-upstream: "true"
-    nginx.ingress.kubernetes.io/configuration-snippet: |
-      proxy_set_header X-Auth-Request-User "";
-      proxy_set_header X-Auth-Request-Email "";
-      proxy_set_header X-Auth-Request-Groups "";
-      proxy_set_header Authorization "";
-      if ($uri ~* "^/login") { return 403; }
+    # The cleared headers. With auth-url, the controller sets each header of
+    # auth-response-headers from the answer of the check (proxy_set_header
+    # with the answer's value), so the client's copy never passes, and a
+    # header the answer doesn't carry isn't sent at all (an empty value).
+    # The check is the controller's own health location on its loopback
+    # (status port 10246, /healthz: "return 200" with no header), so it
+    # answers yes to every request, carries none of these headers, and adds
+    # no Service and no network path. ingress-nginx v1.15.1:
+    # rootfs/etc/nginx/template/nginx.tmpl and buildAuthResponseHeaders in
+    # internal/ingress/controller/template/template.go.
+    nginx.ingress.kubernetes.io/auth-url: "http://127.0.0.1:10246/healthz"
+    nginx.ingress.kubernetes.io/auth-response-headers: "X-Auth-Request-User,X-Auth-Request-Email,X-Auth-Request-Groups,Authorization"
+    # Regex paths on this host (case-insensitive, from the start of the
+    # path), for /login in grafana-embed-login. The controller applies it to
+    # every path of the host.
+    nginx.ingress.kubernetes.io/use-regex: "true"
 spec:
   ingressClassName: nginx-internal
   rules:
@@ -31,6 +44,35 @@ spec:
         paths:
           - path: /
             pathType: Prefix
+            backend:
+              service:
+                name: grafana
+                port:
+                  number: 80
+  tls:
+    - hosts:
+        - *host
+---
+# /login and everything under it on grafana-embed: a 403 from the
+# controller, never proxied. The deny list holds every address, and the path
+# is the regex ^/login, case-insensitive (use-regex), as the snippet's
+# `$uri ~* "^/login"` was. The longer path comes first in the controller's
+# order, so it wins over /.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: grafana-embed-login
+  annotations:
+    nginx.ingress.kubernetes.io/denylist-source-range: "0.0.0.0/0,::/0"
+    nginx.ingress.kubernetes.io/use-regex: "true"
+spec:
+  ingressClassName: nginx-internal
+  rules:
+    - host: &host "grafana-embed.${INTERNAL_DOMAIN}"
+      http:
+        paths:
+          - path: /login
+            pathType: ImplementationSpecific
             backend:
               service:
                 name: grafana

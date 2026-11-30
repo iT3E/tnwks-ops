@@ -22,7 +22,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: wazuh-accounts-48f033f818
+  name: wazuh-accounts-3566e576fd
   annotations:
     kustomize.toolkit.fluxcd.io/force: enabled
 spec:
