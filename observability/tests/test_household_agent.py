@@ -704,3 +704,47 @@ def test_the_config_holds_no_value():
         text = (CONFIG_DIR / name).read_text()
         assert not re.search(r"\b\d{9,}\b", text), name
         assert not re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}", text), name
+
+
+# The agent image whose approval plugin reads alwaysAskTools. An older parser
+# refuses the unknown key, and with it each call that the plugin owns.
+ALWAYS_ASK_SINCE = (0, 8, 0)
+DEPLOYMENT = AGENTS / "household/agent/app/deployment.yaml"
+AGENT_IMAGE = re.compile(r"^ghcr\.io/it3e/tnwks-agent-image:(\d+)\.(\d+)\.(\d+)@sha256:[0-9a-f]{64}$")
+
+
+def agent_image_versions(deployment: dict) -> set[tuple[int, int, int]]:
+    """The version of the agent image of each container and init container
+    of the pod."""
+    spec = deployment["spec"]["template"]["spec"]
+    versions = set()
+    for c in spec.get("initContainers", []) + spec["containers"]:
+        m = AGENT_IMAGE.match(c["image"])
+        assert m, c["name"]
+        versions.add(tuple(int(x) for x in m.groups()))
+    return versions
+
+
+def check_always_ask_image(config: dict, deployment: dict) -> None:
+    """With alwaysAskTools in the plugin config, each container runs an agent
+    image that reads it."""
+    entry = config["plugins"]["entries"]["host-approval"]["config"]
+    if "alwaysAskTools" in entry:
+        assert min(agent_image_versions(deployment)) >= ALWAYS_ASK_SINCE
+
+
+def household_deployment() -> dict:
+    (d,) = [d for d in yaml.safe_load_all(DEPLOYMENT.read_text()) if d and d["kind"] == "Deployment"]
+    return d
+
+
+def test_the_always_ask_list_runs_on_an_image_that_reads_it():
+    check_always_ask_image(load()["config"], household_deployment())
+
+
+def test_an_older_image_with_the_always_ask_list_fails():
+    d = household_deployment()
+    old = "ghcr.io/it3e/tnwks-agent-image:0.7.0@sha256:" + "0" * 64
+    d["spec"]["template"]["spec"]["initContainers"][0]["image"] = old
+    with pytest.raises(AssertionError):
+        check_always_ask_image(load()["config"], d)
