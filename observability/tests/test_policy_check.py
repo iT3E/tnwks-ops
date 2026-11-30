@@ -124,7 +124,8 @@ def render() -> dict:
     out = subprocess.run([*kustomize(), "--load-restrictor", "LoadRestrictionsNone", str(app)],
                          capture_output=True, text=True, timeout=120, check=False)
     assert out.returncode == 0, out.stderr[-2000:]
-    (deployment,) = [d for d in yaml.safe_load_all(out.stdout) if d and d["kind"] == "Deployment"]
+    (deployment,) = [d for d in yaml.safe_load_all(out.stdout)
+                     if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "agent"]
     return deployment
 
 

@@ -95,6 +95,15 @@ locals {
       match_subdomain = true
       comment         = "shared VIP (homelab-wsl first): main agent Control UI"
     }
+    # The host of the Ingress agents-household/openclaw (kubernetes/apps/ai/agents/household/agent/app/ingress.yaml).
+    vip_household = {
+      name            = "household.internal.tnwks.us"
+      address         = local.vip_wsl
+      type            = "A"
+      ttl             = "5m"
+      match_subdomain = true
+      comment         = "shared VIP (homelab-wsl first): household agents Control UI"
+    }
     wsl02_transcriber = {
       name            = "transcriber.internal.tnwks.us"
       address         = local.vip_wsl_02
