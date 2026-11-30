@@ -1082,6 +1082,24 @@
         ]
       },
       {
+        "trust_domain": "household",
+        "namespace": "agents-household",
+        "cronjob": "platform-check-isolation",
+        "within": 93600,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
+        "namespace": "agents-household",
+        "cronjob": "platform-check-probe",
+        "within": 93600,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
         "trust_domain": "finance",
         "namespace": "agents-finance",
         "cronjob": "platform-check-firefly-probe",
@@ -1120,6 +1138,15 @@
       {
         "trust_domain": "infra",
         "namespace": "agents-infra",
+        "cronjob": "platform-check-mcp-gateway-probe",
+        "within": 93600,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
+        "namespace": "agents-household",
         "cronjob": "platform-check-mcp-gateway-probe",
         "within": 93600,
         "clusters": [
