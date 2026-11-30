@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.421.0 - 2026-11-30
+
+### Added
+
+* agents: automations-sync takes an agentId for each job, and with a homes.json in the config it writes the Home overrides from git and runs the session check each hour (session-check result= lines); a config with neither runs as before
+
 ## v2.420.0 - 2026-11-30
 
 ### Added
