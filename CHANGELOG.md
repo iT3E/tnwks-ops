@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.404.0 - 2026-11-30
+
+### Added
+
+* The AWS parts of the photo archive (modules/aws/photo-archive): an archive bucket with Object Lock and versions on and no default retention yet, an inventory bucket with a weekly S3 Inventory of all versions and their lock fields, and four Roles Anywhere roles (upload, extend, audit, restore). The bucket policy denies the four roles each delete, legal hold and change of the bucket settings, and caps each retention at 400 days
+
 ## v2.403.0 - 2026-11-30
 
 ### Changed
