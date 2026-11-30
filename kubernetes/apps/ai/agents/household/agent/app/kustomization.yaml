@@ -1,29 +1,43 @@
 ---
 # The household agent: the coordinator, finance and health in one gateway
-# (Design Doc of effort 0007 in tnwks-coe, sections 4.1.2 to 4.2.7). Applied
-# now: its config and its two Secrets, and no pod. The rest joins in this
-# order, one pull request each, after the main agent runs no pod (task 6.7 of
-# the plan of effort 0007):
-# 1. Done: the config (../config) and the Secrets: agent-secret, with the MCP
-#    and model keys of each agent, the gateway token, the bot tokens and the
-#    adults' channel ids and sign-in emails (section 4.2.2), and
-#    agent-search-secret, with the search key (D2).
-# 2. The network policy, the state volume, its backup, and the Deployment at
-#    zero replicas, with the values check, the policy check
-#    (kubernetes/components/agent-policy-check), the auth-keys step and the
-#    sync container.
-# 3. Replicas 1, on test bots (phase 4): the coordinator on the test bot of
-#    the pilot (D3); the finance and health accounts of openclaw.json stay
-#    off until their bots exist.
+# (Design Doc of effort 0007 in tnwks-coe, sections 4.1.2 to 4.2.7). Listed
+# now: the config, the two Secrets, the state volume, the network policy and
+# the Deployment at replicas 0, so no pod runs and the volume stays Pending
+# (it is made on the node of the first pod).
+#
+# The Secrets: agent-secret, with the MCP and model keys of each agent, the
+# gateway token, the bot tokens and the adults' channel ids and sign-in
+# emails (section 4.2.2), and agent-search-secret, with the search key (D2).
+#
+# Then, one pull request each:
+# 1. The sandbox gateway and the fetch proxy of this trust domain, and the
+#    dependsOn of ../ks.yaml on the sandbox gateway.
+# 2. Replicas 1 on test bots (task 6.7 of the plan of effort 0007), after the
+#    main agent runs no pod: the coordinator on the test bot of the pilot
+#    (D3); the finance and health accounts of openclaw.json stay off until
+#    their bots exist. Then ./backup.yaml, the backup policy of the state on
+#    the repository agents-household, once the volume is bound.
+# 3. The Control UI: the sign-in check (ui-proxy) and its ingress for the
+#    group household, a Service at the gateway port, gateway.bind lan in
+#    openclaw.json, and the gateway in AGENT_GATEWAYS of the platform checks.
+#
+# The pod form of the new trust domains (../../../infra/agent/app): the steps
+# of the main agent, the policy check of the Component (second, after the
+# values check) and the auth-keys step.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ./secret.sops.yaml
   - ./secret-search.sops.yaml
-# The ConfigMap of the config. Its name gets a hash of its content, and
-# Kustomize puts that name in the Deployment when it joins, so a change of a
-# file is a change of the pod template (docs/apps/agent-platform.md, "A start
-# of the agent pod").
+  - ./pvc.yaml
+  - ./networkpolicy.yaml
+  - ./deployment.yaml
+components:
+  - ../../../../../../components/agent-policy-check
+# The ConfigMaps of the pod. Each name gets a hash of its content, and
+# Kustomize puts that name in the Deployment, so a change of a file is a
+# change of the pod template and one rollout. Reloader watches the Secrets
+# only (deployment.yaml).
 configMapGenerator:
   # The config of the gateway (../config), with no ${VAR} substitution: each
   # ${NAME} in openclaw.json is for the product, which reads it from an env
@@ -34,8 +48,8 @@ configMapGenerator:
       # The one sandbox policy of the three agents (the policy of the
       # openshell entry of openclaw.json): no network rule (control 14).
       - sandbox-policy.yaml=../config/sandbox-policy.yaml
-      # The policy of the policy check (plugins.entries.policy of
-      # openclaw.json, with its hash).
+      # The policy of the policy plugin and of the policy check; its hash
+      # is in plugins.entries.policy of openclaw.json.
       - policy.jsonc=../config/policy.jsonc
       # The scheduled jobs, each with its agent, for automations-sync.sh.
       # The jobs of finance are off until the move of the finance agent.
@@ -43,6 +57,48 @@ configMapGenerator:
       # The two Home overrides that the sync container writes, and the
       # session check reads (controls 4 and 13).
       - homes.json=../config/homes.json
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+  # The config of the MCP gateway, the same file, for the values check of
+  # the agent pod: it holds hashes and tool rules, no secret.
+  - name: agent-mcp-gateway-config
+    files:
+      - config.yaml=../../../../mcp-gateway/app/config/config.yaml
+  # The values of the Control UI that openclaw.json names. The gateway binds
+  # loopback until the Control UI joins (step 3 above), so no request comes
+  # from these yet.
+  - name: agent-ui-settings
+    literals:
+      - OPENCLAW_UI_ORIGIN=https://household.${INTERNAL_DOMAIN}
+      # The trusted proxies of the gateway: the pod range, as the address of
+      # a pod changes (Cilium's cluster pool gives no fixed address). The
+      # network policy of the agent limits this range to the pod identity of
+      # the sign-in check, the one pod that reaches the gateway port.
+      - OPENCLAW_INGRESS_CIDR=${CLUSTER_CIDR}
+  # The fetch proxy of this trust domain (../../fetch-proxy), for web_fetch
+  # of the agent container. The model gateway, the MCP gateway, the sandbox
+  # gateway and the collector are in the cluster (.svc.cluster.local); the
+  # Telegram API and the search API go straight, by their policy rules.
+  - name: agent-fetch-proxy
+    literals:
+      - HTTPS_PROXY=http://fetch-proxy.agents-household.svc.cluster.local:8080
+      - HTTP_PROXY=http://fetch-proxy.agents-household.svc.cluster.local:8080
+      - NO_PROXY=localhost,127.0.0.1,.svc.cluster.local,api.telegram.org,api.search.brave.com
+  # The scripts of the pod: the files of the pilot, so a fix there reaches
+  # each trust domain. The memory index of the three agents is in the
+  # Deployment (memory-index.sh of the pilot indexes main only).
+  - name: agent-scripts
+    files:
+      - archive-state.sh=../../../pilot/agent/config/scripts/archive-state.sh
+      - automations-sync.sh=../../../pilot/agent/config/scripts/automations-sync.sh
+      - daily-backup.sh=../../../pilot/agent/config/scripts/daily-backup.sh
+      - recover-lock.sh=../../../pilot/agent/config/scripts/recover-lock.sh
+      - sandbox-start.sh=../../../pilot/agent/config/scripts/sandbox-start.sh
+    # The sandbox gateway of this trust domain, for sandbox-start.sh (the
+    # same address as the openshell entry of openclaw.json).
+    literals:
+      - sandbox-gateway-endpoint=https://openshell.agents-household.svc.cluster.local:8080
     options:
       annotations:
         kustomize.toolkit.fluxcd.io/substitute: disabled

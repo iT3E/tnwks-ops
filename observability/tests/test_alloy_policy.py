@@ -49,7 +49,7 @@ def pod(namespace: str, **labels: str) -> tuple:
 
 
 AGENT = {domain: pod(f"agents-{domain}", **{"app.kubernetes.io/name": "agent"})
-         for domain in ("main", "finance", "pilot")}
+         for domain in ("main", "finance", "pilot", "household")}
 SUPERVISOR = pod("agents-workflows", **{"openshell.ai/boundary-role": "supervisor"})
 TEST_SPAN = pod("monitoring", **{"app.kubernetes.io/name": "trace-filter-check"})
 PROMETHEUS = pod("monitoring", **{"app.kubernetes.io/name": "prometheus",
@@ -131,7 +131,7 @@ def test_each_egress_rule_to_the_receiver_has_its_ingress_line():
                 source = pod(f"agents-{namespace}", **selector)
                 assert "4318" in grants().get(source, set()), (str(path), selector)
                 checked += 1
-    assert checked == 3, "the agent pods of main, finance and pilot"
+    assert checked == 4, "the agent pods of main, finance, pilot and household"
 
 
 def test_the_supervisor_label_is_the_one_of_the_sandbox_policies():

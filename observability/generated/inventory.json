@@ -650,6 +650,16 @@
         ]
       },
       {
+        "trust_domain": "household",
+        "part": "Agent pod",
+        "namespace": "agents-household",
+        "kind": "deployment",
+        "workload": "agent",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
         "trust_domain": "pilot",
         "part": "Sandbox gateway",
         "namespace": "agents-pilot",
