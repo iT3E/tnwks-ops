@@ -568,10 +568,13 @@ homelab-wsl lists it next to `agents/`.
   (`BRIDGE_MAX_CONVERSATIONS`).
 - **Secret** `model-bridge-secret` (`secret.sops.yaml`):
   `CLAUDE_CODE_OAUTH_TOKEN` (the token of `claude setup-token`; it lives one
-  year), and `BRIDGE_KEY_MAIN`, `BRIDGE_KEY_FINANCE` and
-  `BRIDGE_KEY_WORKFLOWS` (32 characters or more each, one for each trust
-  domain, not starting with `sk-ant-`). The model gateway gets the same
-  three keys for its entries, in `litellm-secret`.
+  year), and `BRIDGE_KEY_MAIN`, `BRIDGE_KEY_FINANCE`,
+  `BRIDGE_KEY_WORKFLOWS`, `BRIDGE_KEY_HEALTH` and `BRIDGE_KEY_INFRA` (32
+  characters or more each, one for each trust domain, not starting with
+  `sk-ant-`). The bridge does not start when two trust domains share a key.
+  The model gateway gets the same keys for its entries, in
+  `litellm-secret`: the keys of `health` and `infra` with the entries of the
+  household and infra agents.
 - **Stop:** a `preStop` sleep of 5 s, then SIGTERM. The bridge drains:
   `/health` answers 503, a new call gets a 503 that the
   SDK of the caller retries (the gateway does not), and the calls in work run to their end for up to

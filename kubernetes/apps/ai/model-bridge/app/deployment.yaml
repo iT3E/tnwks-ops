@@ -54,7 +54,7 @@ spec:
       containers:
         - name: model-bridge
           # A release, by digest: what runs only changes through git.
-          image: ghcr.io/it3e/tnwks-model-bridge:0.3.0@sha256:27d126f9cfa230ed1a17e29d77c80d11adb9a03fa56c0f0945a1b21c75617448
+          image: ghcr.io/it3e/tnwks-model-bridge:0.4.1@sha256:6870ad77b482e07d36d3d280997b1d4f6ea3695bb5e3aa040a0865e31ece5075
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -80,8 +80,10 @@ spec:
             # caller retries.
             - name: BRIDGE_DRAIN_SECONDS
               value: "75"
-          # CLAUDE_CODE_OAUTH_TOKEN, BRIDGE_KEY_MAIN, BRIDGE_KEY_FINANCE and
-          # BRIDGE_KEY_WORKFLOWS.
+          # CLAUDE_CODE_OAUTH_TOKEN, and the bridge key of each of the five
+          # trust domains: BRIDGE_KEY_MAIN, BRIDGE_KEY_FINANCE,
+          # BRIDGE_KEY_WORKFLOWS, BRIDGE_KEY_HEALTH and BRIDGE_KEY_INFRA. The
+          # bridge does not start when two of them are the same.
           envFrom:
             - secretRef:
                 name: model-bridge-secret
