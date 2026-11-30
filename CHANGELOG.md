@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.414.0 - 2026-11-30
+
+### Added
+
+* LiteLLM: the model names and keys of the household and infra agent domains. New entries claude-opus-bridge-health and claude-opus-bridge-infra (with the bridge keys BRIDGE_KEY_HEALTH and BRIDGE_KEY_INFRA), the embeddings entries of the coordinator, health and infra agents, and the names agents-coordinator (bridge key main), agents-health and agents-infra. One virtual key for each agent (agents-coordinator, agents-household-finance, agents-health, agents-infra), each limited to its own model name and embeddings name, with the model lists pinned in ensure_keys.py. The daily key check also sends each of these keys to each name that is not its own, and each call must be refused. Vector counts the plan tokens of the health and infra domains under their own domain label.
+
 ## v2.413.0 - 2026-11-30
 
 ### Added
