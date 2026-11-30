@@ -14,6 +14,7 @@ these parts.
 | The fetch proxy of the main agent ([Web fetch of the main agent](#web-fetch-of-the-main-agent)) | `agents-main` | `main/fetch-proxy/` |
 | Trust domain of the finance agent | `agents-finance` | `finance/` |
 | Trust domain of the infra agent of the owner, and its tool servers ([The infra agent](#the-infra-agent)) | `agents-infra` | `infra/` |
+| Trust domain of the household agent: the coordinator, finance and health ([The household agent](#the-household-agent)) | `agents-household` | `household/` |
 | Trust domain of the workflow agents, and their run receiver | `agents-workflows` | `workflows/` |
 | Pilot of a personal agent, on test accounts | `agents-pilot` | `pilot/` |
 | Model bridge, next to the model gateway | `ai` | `../model-bridge/` |
@@ -1283,8 +1284,30 @@ The household agent runs three agents in one gateway in `agents-household`
 `health`, for both adults (Design Doc of effort 0007 in tnwks-coe, sections
 4.1.2 to 4.2.7). Each agent has its own model key, embeddings key and MCP
 key; the trust domain has its own sandbox gateway, fetch proxy and backup
-repository. It is in git at replicas 0: no pod runs, and the state volume
-stays Pending until the first pod makes it on its node.
+repository.
+
+What runs today:
+
+- **The sandbox gateway** (`sandbox-gateway/`, OpenShell) of the three
+  agents, with the one sandbox policy of `agent/config/`.
+- **The fetch proxy** (`fetch-proxy/`): the one way of the household agents
+  to a web site (control 10). The browser server goes through it from the
+  cutover; until then it keeps the path of main.
+- **The checks** (`checks/`): the checks of each trust domain and the
+  gateway probe of the household ([Checks](#checks)).
+- **The stub finance server** (`finance-stub/`) of the test entry finance,
+  until the move of finance: a stateless MCP server on the Python standard
+  library that serves the 15 tools of the Firefly server from a dump of
+  their list, on synthetic data. It is behind the route
+  `household-finance-stub`. The key of `household-finance` opens that route
+  only, and no route to the Firefly server or the vault server of finance
+  ([mcp-gateway.md](mcp-gateway.md)). In `openclaw.json`, `fin_firefly`
+  points at the stub, and `fin_vault` is not there until the move.
+
+The agent is in git at replicas 0: no pod runs, and the state volume stays
+Pending until the first pod makes it on its node. It starts after the main
+agent runs no pod (the memory of worker 2), on the test bots
+([runbook](agent-platform-runbook.md#the-household-agent)).
 
 - **The config** (`agent/config/`), one ConfigMap `agent-config` with a hash
   in its name ([A start of the agent pod](#a-start-of-the-agent-pod)):
@@ -1323,6 +1346,17 @@ stays Pending until the first pod makes it on its node.
 - **Recall across conversations** (`memory.search.rememberAcrossConversations`)
   is on for the coordinator only (its entry); the top level and finance and
   health are off.
+- **The browser form tools always ask.** `alwaysAskTools` of the approval
+  plugin (`plugins.entries.host-approval.config`) lists
+  `*__browser_click`, `*__browser_drag`, `*__browser_fill_form`,
+  `*__browser_handle_dialog`, `*__browser_press_key`,
+  `*__browser_select_option` and `*__browser_type`: each call of these asks
+  an adult, on each browser server, with or without an earlier answer in
+  the session.
+- **The restore test** of the state (`agent/restore-test/`) is a template,
+  not listed. It runs once after the first nightly snapshot of the state, in
+  the form of the restore test of finance
+  ([runbook](agent-platform-runbook.md#the-household-agent)).
 
 ### The household pod
 
@@ -1339,7 +1373,8 @@ order:
      health and the values of adult2 may be `pending` (reason `empty` only);
    - the SHA-256 of an MCP key is not the hash of its client in the config
      of the MCP gateway: `coordinator` on `coordinator-vault`,
-     `household-finance` on `finance`, `health` on `household-browser`
+     `household-finance` on `household-finance-stub`, `health` on
+     `household-browser`
      (reason `hash`);
    - a Telegram id is not a number, or a sign-in is not one email (reason
      `form`);
@@ -1362,8 +1397,8 @@ The containers: `agent` (the gateway, with the search key and the fetch
 proxy of the household, `fetch-proxy.agents-household`, as `HTTPS_PROXY`),
 `backup`, `sandbox-start`, and `automations-sync` (the jobs, the Home
 overrides and the session check; it reaches the gateway RPC on loopback with
-the password and keeps its CLI identity in `/tmp/state`). The pod asks
-2,624 MiB of memory in all, on worker 2, as the other agent pods.
+the password and keeps its CLI identity in `/tmp/state`). The pod runs on
+worker 2, as the other agent pods.
 
 ## The finance app
 
@@ -2313,6 +2348,20 @@ pod's log goes to Loki. `AgentPlatformCronJobFailed` and
 | `platform-check-firefly-probe` | 05:17 | `agents-finance` only. Straight to the write port of the proxy (as the MCP server calls it) and from a sandbox with the agent's sandbox policy (widened to each method on the read port), an allowed read reaches the app, and each delete and each call off the allow list of the proxy is refused; a sandbox can write nothing through the read port and can not reach the write port. Its straight connect to the proxy passes on the sandbox's own refusal only, and its call to the write port through the supervisor on a time out only (the network policy drops the supervisor's connect): an HTTP answer, an error too, fails. It removes its sandbox `firefly-probe` as the probe does |
 | `platform-check-mcp-gateway-probe` | 05:37 | `agents-finance` only. Through the route of finance at the MCP gateway: no key and an unknown key get a 401; the probe key lists exactly the tools of the rule of finance, its `get_about` reaches the app, and a delete, a rule trigger and a write are refused at the gateway, the write also with headers that name the client `finance`; the key with no tool lists nothing; a straight connection to the MCP server fails. While its keys are placeholders, the checks with a key print `skipped: the key is pending` and pass, until the owner's values step ([mcp-gateway.md](mcp-gateway.md), "The probe") |
 | `platform-check-firefly-dns` | 05:27 | `agents-finance` only. A pod set up as the pods of the finance app (out of the namespace's DNS rule, its own rule for one name, `ndots` 1) resolves that name and no other |
+
+**The checks of the household** run at other times: `platform-check-isolation`
+at 14:49, `platform-check-mcp-gateway-probe` at 15:04 and
+`platform-check-probe` at 15:19 UTC. A kustomize patch in
+`household/checks/app/kustomization.yaml` moves the two shared CronJobs in
+`agents-household` only. The times are arbitrary: the first runs came within
+the hour of the merge, and the times meet no other check and no hourly job.
+The gateway probe of the household (`household/checks/app/mcp-gateway-probe.yaml`)
+uses its own key (client `household-probe`). On `household-browser`, no key
+and an unknown key get a 401, the probe key lists exactly the 21 tools of the
+rule, and a call is refused at the gateway. The probe key gets a 401 on the
+routes of finance, on the vault, browser and host routes of main, and on a
+read route and the host route of infra. A straight connection to the vault
+server of finance and to the browser server must time out.
 
 - The check pods may try every trust domain's gateway on port 8080, and the
   gateway port of each agent of `AGENT_GATEWAYS`, so the isolation check
