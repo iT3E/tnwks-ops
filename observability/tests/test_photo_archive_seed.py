@@ -14,6 +14,7 @@ import importlib.util
 import io
 import json
 import random
+import re
 import subprocess
 import sys
 import zipfile
@@ -758,8 +759,12 @@ def test_the_cronjob_keeps_the_schedule_and_the_limits_of_the_design():
     assert volumes["drive"]["secret"]["secretName"] == "photo-archive-drive"
     env = {e["name"]: e.get("value") for e in container["env"]}
     sources = json.loads(env["SOURCES"])
-    assert [s["user_key"] for s in sources] == ["adult1", "adult2"]
-    assert sources[1]["remote"] == "archive-drive,shared_with_me:Takeout"
+    # The account of the token first; the other account, once its folder is
+    # shared, through "Shared with me". Neutral keys only.
+    assert sources[0] == {"user_key": "adult1", "remote": "archive-drive:Takeout"}
+    assert all(re.fullmatch(r"adult[0-9]+", s["user_key"]) for s in sources)
+    assert len({s["user_key"] for s in sources}) == len(sources)
+    assert all(s["remote"] == "archive-drive,shared_with_me:Takeout" for s in sources[1:])
     assert env["BWLIMIT_KIB"] == "1190" and env["RATE_MARGIN"] == "1.2"
     assert env["WINDOW_END"] == "07:00" and env["QUIET_HOURS"] == "24" and env["SIZE_RATIO"] == "0.5"
 

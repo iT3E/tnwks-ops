@@ -57,9 +57,10 @@ SERVICES = SITE2 / "services/app/service.yaml"
 # gives it.
 COPIES = {"cluster": "cluster2", "flux": "flux2"}
 # The namespaces of site 2 with no binding of the read account: ai (the
-# gateway and its log, as at site 1) and security (at site 2 the home of the
-# security platform). Site 2 has no agents-finance.
-NO_READ = {"ai", "security"}
+# gateway and its log, as at site 1), security (at site 2 the home of the
+# security platform) and photo-archive (the AWS sessions and the Drive token
+# of the archive, as security). Site 2 has no agents-finance.
+NO_READ = {"ai", "security", "photo-archive"}
 PEER = "${PEER_CLUSTER_NAME}"
 
 
@@ -204,7 +205,7 @@ def readers() -> list[dict]:
     return [{"kind": "ServiceAccount", "name": name(s), "namespace": "agents-main"} for s in COPIES]
 
 
-def test_the_read_account_of_site_2_has_view_in_each_namespace_but_ai_and_security():
+def test_the_read_account_of_site_2_has_view_in_each_namespace_but_no_read():
     """A namespace that comes later at site 2 fails here until a PR adds its
     binding or names it in NO_READ."""
     bindings = [d for d in docs(READ_ACCESS) if d["kind"] == "RoleBinding"]

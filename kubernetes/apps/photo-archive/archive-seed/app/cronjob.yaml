@@ -79,11 +79,13 @@ spec:
                 # in its "Shared with me", and the same token reads it
                 # (shared_with_me is the connection string form of
                 # --drive-shared-with-me).
+                # Until the other account shares its folder, only the
+                # account of the token. Its line comes back with the share:
+                # {"user_key": "adult2", "remote": "archive-drive,shared_with_me:Takeout"}
                 - name: SOURCES
                   value: |
                     [
-                      {"user_key": "adult1", "remote": "archive-drive:Takeout"},
-                      {"user_key": "adult2", "remote": "archive-drive,shared_with_me:Takeout"}
+                      {"user_key": "adult1", "remote": "archive-drive:Takeout"}
                     ]
                 # The Drive of the token, for its quota (rclone about).
                 - name: QUOTA_REMOTE
@@ -103,9 +105,10 @@ spec:
                 - name: SEED_FROM
                   value: ""
                 # The timestamp of the one export that goes under pilot/
-                # (phase 2), or empty.
+                # (phase 2), or empty. Empty again at M3, when the upload
+                # role loses pilot/.
                 - name: PILOT_EXPORT
-                  value: ""
+                  value: "20261130T015452Z"
                 # The night window, in the time zone of the site, and the cap
                 # of the design: 1190 KiB/s, about 10 Mbit/s on the wire.
                 - name: TIMEZONE
