@@ -11,10 +11,12 @@
 # of this trust domain, from the auth profile of the agent (the auth-keys
 # step), not from the config.
 #
-# The gateway binds loopback with a token, and the Control UI is off: no
-# Service, no Ingress and no sign-in proxy. The owner talks to the agent in
-# the direct chat of its own Telegram bot, and approves each host command
-# there.
+# The owner talks to the agent in the direct chat of its own Telegram bot,
+# and approves each host command there. The Control UI of infra is for the
+# owner only (the owner's answer of 2026-11-30): the gateway binds the pod
+# network behind its sign-in check (ui-proxy), with the gateway auth of main
+# (trusted-proxy, so the gateway token is empty in each container that loads
+# the config, and its value is the password of the local clients).
 #
 # Replicas 0 until the bot of infra exists and its token is in the Secret
 # (task 5.7 of the plan of effort 0007): the values check stops a start
@@ -89,8 +91,11 @@ spec:
         # on the route infra-cluster, or the SHA-256 of MCP_HOST_KEY not the
         # hash of the client infra-host on the route infra-host, in the
         # config of the MCP gateway (the same file, mounted here), while
-        # TELEGRAM_ALLOW_FROM is not a Telegram user id, or while the config
-        # of the host approval plugin does not pass the checks of the plugin.
+        # TELEGRAM_ALLOW_FROM is not a Telegram user id, while
+        # OPENCLAW_UI_ALLOW_USER is not one email with no space (the one user
+        # of the Control UI; the gateway compares it as written), or while the
+        # config of the host approval plugin does not pass the checks of the
+        # plugin.
         # It prints the key name and the reason only, never a value. The
         # policy check (the Component in app/kustomization.yaml) runs next.
         - name: values-check
@@ -101,7 +106,8 @@ spec:
             - -c
             - |
               set -eu
-              for k in OPENCLAW_GATEWAY_TOKEN LITELLM_KEY_INFRA TELEGRAM_BOT_TOKEN TELEGRAM_ALLOW_FROM MCP_KEY_INFRA MCP_HOST_KEY; do
+              for k in OPENCLAW_GATEWAY_TOKEN LITELLM_KEY_INFRA TELEGRAM_BOT_TOKEN TELEGRAM_ALLOW_FROM MCP_KEY_INFRA MCP_HOST_KEY \
+                OPENCLAW_UI_ALLOW_USER; do
                 v=$(printenv "$k" || true)
                 if [ -z "$v" ]; then echo "values-check result=failed key=$k reason=empty"; exit 1; fi
                 if [ "$v" = pending ]; then echo "values-check result=failed key=$k reason=placeholder"; exit 1; fi
@@ -119,6 +125,11 @@ spec:
               fi
               case "$TELEGRAM_ALLOW_FROM" in
                 *[!0-9]*) echo "values-check result=failed key=TELEGRAM_ALLOW_FROM reason=form"; exit 1 ;;
+              esac
+              case "$OPENCLAW_UI_ALLOW_USER" in
+                *[[:space:]]* | *@*@* | @* | *@) echo "values-check result=failed key=OPENCLAW_UI_ALLOW_USER reason=form"; exit 1 ;;
+                *@*) ;;
+                *) echo "values-check result=failed key=OPENCLAW_UI_ALLOW_USER reason=form"; exit 1 ;;
               esac
               if ! node --input-type=module -e '
                 import fs from "node:fs";
@@ -260,7 +271,8 @@ spec:
               mountPath: /home/node/.config
         # Doctor migrates the state of an older release, with the daily
         # check of the platform in its copy of the config, and the npm cache
-        # of the image, offline. As main.
+        # of the image, offline. As main: the gateway token is empty and its
+        # value is the password, as trusted-proxy auth needs.
         - name: doctor
           image: *image
           imagePullPolicy: IfNotPresent
@@ -296,9 +308,21 @@ spec:
               value: "1"
             - name: OPENCLAW_OFFLINE
               value: "1"
+            - &clearGatewayToken
+              name: OPENCLAW_GATEWAY_TOKEN
+              value: ""
+            - &localGatewayPassword
+              name: OPENCLAW_GATEWAY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: OPENCLAW_GATEWAY_TOKEN
           envFrom: &secrets
             - secretRef:
                 name: agent-secret
+            - &uiSettings
+              configMapRef:
+                name: agent-ui-settings
           securityContext: *containerSecurity
           resources:
             requests:
@@ -325,6 +349,8 @@ spec:
           imagePullPolicy: IfNotPresent
           command: ["install-official-plugins"]
           env: *env
+          envFrom:
+            - *uiSettings
           securityContext: *containerSecurity
           resources:
             requests:
@@ -404,13 +430,24 @@ spec:
             limits:
               memory: 1Gi
           volumeMounts: *stateMounts
-        # The memory index step (scripts/memory-index.sh of the pilot). It
-        # never stops the start. Its one secret is the key of the model
-        # gateway, for the embeddings (memory.search.remote.apiKey).
+        # The memory index of the agent infra, as scripts/memory-index.sh of
+        # the pilot does for main (that script names the agent main). It
+        # never stops the start, and prints `memory-index result=ok` or
+        # `memory-index result=failed`; the output of the CLI goes nowhere.
+        # Its one secret is the key of the model gateway, for the embeddings
+        # (memory.search.remote.apiKey).
         - name: memory-index
           image: *image
           imagePullPolicy: IfNotPresent
-          command: ["sh", "/scripts/memory-index.sh"]
+          command:
+            - sh
+            - -c
+            - |
+              set -u
+              result=ok
+              timeout -k 10 180 node /app/openclaw.mjs memory index --agent infra > /dev/null 2>&1 || result=failed
+              echo "memory-index result=$result"
+              exit 0
           env:
             - name: OPENCLAW_STATE_DIR
               value: /home/node/data/state
@@ -431,6 +468,8 @@ spec:
                 secretKeyRef:
                   name: agent-secret
                   key: LITELLM_KEY_INFRA
+          envFrom:
+            - *uiSettings
           securityContext: *containerSecurity
           resources:
             requests:
@@ -443,7 +482,25 @@ spec:
         - name: agent
           image: *image
           imagePullPolicy: IfNotPresent
-          env: *env
+          env: &gatewayEnv
+            - name: CHOKIDAR_USEPOLLING
+              value: "1"
+            - name: OPENCLAW_STATE_DIR
+              value: /home/node/data/state
+            - name: OPENCLAW_CONFIG_PATH
+              value: /home/node/config/openclaw.json
+            - name: OPENCLAW_CONFIG_READONLY
+              value: "1"
+            - name: XDG_CACHE_HOME
+              value: /home/node/data/state/.cache
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+            - *clearGatewayToken
+            - *localGatewayPassword
           envFrom: *secrets
           ports:
             - name: gateway
@@ -486,7 +543,7 @@ spec:
           image: *image
           imagePullPolicy: IfNotPresent
           command: ["sh", "/scripts/daily-backup.sh"]
-          env: *env
+          env: *gatewayEnv
           envFrom: *secrets
           resources:
             requests:

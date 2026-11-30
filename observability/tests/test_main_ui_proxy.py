@@ -180,9 +180,12 @@ def test_no_other_manifest_makes_a_pod_with_the_label_of_the_proxy():
                 found.append((str(path.relative_to(ROOT)), doc["kind"], doc["metadata"]["name"]))
     # And the one of the household (test_household_ui_proxy.py), in its own
     # namespace.
+    # And the one of infra (test_infra_ui_proxy.py).
     household = ROOT / "kubernetes/apps/ai/agents/household/agent/app/ui-proxy/ui-proxy.yaml"
+    infra = ROOT / "kubernetes/apps/ai/agents/infra/agent/app/ui-proxy/ui-proxy.yaml"
     assert sorted(found) == sorted([(str(PROXY.relative_to(ROOT)), "Deployment", LABEL),
-                                    (str(household.relative_to(ROOT)), "Deployment", LABEL)])
+                                    (str(household.relative_to(ROOT)), "Deployment", LABEL),
+                                    (str(infra.relative_to(ROOT)), "Deployment", LABEL)])
     release = ROOT / "kubernetes/apps/ai/agents/main/sandbox-gateway/app/helmrelease.yaml"
     assert "allowed_pod_labels" not in release.read_text()
 

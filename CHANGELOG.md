@@ -3,6 +3,17 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.447.0 - 2026-11-30
+
+### Added
+
+* agents: the Control UI of the infra agent at infra-agents.internal.tnwks.us, for the owner only
+* agents: the nightly backup of the household agent state
+
+### Fixed
+
+* The memory index step of the infra agent indexes the agent infra.
+
 ## v2.446.1 - 2026-11-30
 
 ### Fixed

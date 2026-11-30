@@ -1,14 +1,22 @@
 {
   "gateway": {
     "mode": "local",
-    "bind": "loopback",
+    "bind": "lan",
     "port": 18789,
+    "trustedProxies": ["${OPENCLAW_INGRESS_CIDR}"],
     "auth": {
-      "mode": "token"
+      "mode": "trusted-proxy",
+      "trustedProxy": {
+        "userHeader": "x-auth-request-email",
+        "requiredHeaders": ["x-forwarded-proto", "x-forwarded-host"],
+        "allowUsers": ["${OPENCLAW_UI_ALLOW_USER}"],
+        "deviceAutoApprove": {
+          "enabled": true,
+          "scopes": ["operator.read", "operator.write", "operator.approvals", "operator.questions"]
+        }
+      }
     },
-    "controlUi": {
-      "enabled": false
-    }
+    "controlUi": {"enabled": true, "allowedOrigins": ["${OPENCLAW_UI_ORIGIN}"]}
   },
   "update": {
     "checkOnStart": false

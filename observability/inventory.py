@@ -96,6 +96,9 @@ AI_PARTS = [
     # 0007).
     {"trust_domain": "household", "part": "Control UI sign-in check", "namespace": "agents-household",
      "kind": "deployment", "workload": "ui-proxy"},
+    # The sign-in check in front of the Control UI of infra (effort 0007).
+    {"trust_domain": "infra", "part": "Control UI sign-in check", "namespace": "agents-infra",
+     "kind": "deployment", "workload": "ui-proxy"},
     {"trust_domain": "main", "part": "Cluster MCP server", "namespace": "agents-main", "kind": "deployment",
      "workload": "cluster-mcp"},
     {"trust_domain": "main", "part": "Flux MCP server", "namespace": "agents-main", "kind": "deployment",
@@ -248,7 +251,7 @@ SITE_RECORDS = ROOT / "infrastructure/terraform/environments/prod/mikrotik/dns-s
 # each site). The Control UI of the main agent runs on homelab-wsl only, and
 # the media apps on homelab-wsl-02 only.
 INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "openclaw": ["homelab-wsl"], "agents": ["homelab-wsl"],
-                    "qbittorrent": ["homelab-wsl-02"]}
+                    "infra-agents": ["homelab-wsl"], "qbittorrent": ["homelab-wsl-02"]}
 
 
 def shared_vips():

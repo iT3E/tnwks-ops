@@ -45,6 +45,15 @@ spec:
         - ports:
             - port: "18789"
               protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: agent
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "18789"
+              protocol: TCP
     - toFQDNs:
         - matchName: github.com
         - matchName: release-assets.githubusercontent.com
