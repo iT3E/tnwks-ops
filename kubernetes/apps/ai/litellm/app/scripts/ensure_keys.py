@@ -18,10 +18,16 @@ domains can do without a decrypt (tests/test_model_gateway_metrics.py).
 
 For each entry the key is created (POST /key/generate with that exact key
 value) or, if it exists, updated (models, alias, and the limit when the entry
-sets one). Keys LiteLLM has that are not in the file are left alone. Key
-values are never logged.
+sets one). Keys LiteLLM has that are not in the file are left alone, but for
+the aliases of AGENT_KEYS: before the key of the file is made or updated,
+each other key with that alias is deleted (prune()), so a new value in the
+file retires the old one. LiteLLM takes one key for each alias, so the old
+key goes first, and the agent of that alias has no key until the new one is
+made, a moment later in the same pass. An entry of those aliases with no
+key value is refused and deletes nothing. Key values are never logged.
 """
 
+import hashlib
 import json
 import os
 import sys
@@ -88,6 +94,10 @@ def ensure(entry: dict) -> str:
     key, alias, models = entry["key"], entry["alias"], entry.get("models", [])
     pinned = PINNED.get(alias, {})
     wrong = sorted(field for field, value in pinned.items() if entry.get(field) != value)
+    # An agent key with no value: LiteLLM would make a random key with that
+    # alias, and prune() would then delete nothing.
+    if alias in AGENT_KEYS and (not isinstance(key, str) or not key.strip()):
+        raise RuntimeError(f"{alias}: refused, no key value in the file")
     if wrong:
         raise RuntimeError(f"{alias}: refused, {', '.join(wrong)} must be as PINNED in ensure_keys.py")
     spec = {"key": key, "key_alias": alias, "models": models, "metadata": {"managed_by": "tnwks-ops"}}
@@ -113,12 +123,43 @@ def ensure(entry: dict) -> str:
     return f"{alias}: {verb} (models: {', '.join(models) or 'all'}{budget}{routes})"
 
 
+def prune(entry: dict) -> str:
+    """For an alias of AGENT_KEYS: delete each key of LiteLLM with that alias
+    that is not the key of the entry. LiteLLM keeps the SHA-256 of a key as
+    its token. Nothing is deleted while the entry has no key value or while
+    the list fails; either error stops the entry before ensure(). Logs the
+    alias and a count only."""
+    alias, key = entry.get("alias"), entry.get("key")
+    if alias not in AGENT_KEYS:
+        return ""
+    if not isinstance(key, str) or not key.strip():
+        raise RuntimeError(f"{alias}: no key value in the file, nothing deleted")
+    own = hashlib.sha256(key.encode()).hexdigest()
+    query = urllib.parse.urlencode({"key_alias": alias, "return_full_object": "true", "size": 100})
+    status, body = call("GET", "/key/list?" + query)
+    if status != 200 or not isinstance(body.get("keys"), list):
+        raise RuntimeError(f"{alias}: key list failed ({status}), nothing deleted")
+    tokens = [k.get("token") for k in body["keys"] if isinstance(k, dict) and k.get("key_alias") == alias]
+    other = sorted(t for t in tokens if t and t != own)
+    if not other:
+        return f"{alias}: no other key"
+    status, body = call("POST", "/key/delete", {"keys": other})
+    if status != 200:
+        raise RuntimeError(f"{alias}: delete of {len(other)} other key(s) failed ({status})")
+    return f"{alias}: deleted {len(other)} other key(s)"
+
+
 def run_once() -> bool:
     with open(KEYS_FILE) as f:
         entries = json.load(f)
     ok = True
     for entry in entries:
         try:
+            # The other keys of an agent alias go first: LiteLLM refuses a
+            # second key with the same alias.
+            line = prune(entry)
+            if line:
+                print(line, flush=True)
             print(ensure(entry), flush=True)
         except Exception as e:  # keep going: one bad entry shouldn't block the rest
             ok = False
