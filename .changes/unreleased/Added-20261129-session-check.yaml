@@ -1,0 +1,3 @@
+kind: Added
+body: 'agents: automations-sync takes an agentId for each job, and with a homes.json in the config it writes the Home overrides from git and runs the session check each hour (session-check result= lines); a config with neither runs as before'
+time: 2026-11-29T23:20:00.000000000-08:00
