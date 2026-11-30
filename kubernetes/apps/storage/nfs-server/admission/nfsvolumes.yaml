@@ -99,7 +99,9 @@ spec:
           ['nfs-vault-main-rw', '10.5.0.3', '/vault-main', 'false', 'agents-main', 'vault-rw'],
           ['nfs-vault-main-ro', '10.5.0.3', '/vault-main', 'true', 'agents-main', 'vault-ro'],
           ['nfs-vault-finance-rw', '10.5.0.3', '/vault-finance', 'false', 'agents-finance', 'vault-rw'],
-          ['nfs-vault-finance-ro', '10.5.0.3', '/vault-finance', 'true', 'agents-finance', 'vault-ro']
+          ['nfs-vault-finance-ro', '10.5.0.3', '/vault-finance', 'true', 'agents-finance', 'vault-ro'],
+          ['nfs-vault-household-rw', '10.5.0.3', '/vault-main', 'false', 'agents-household', 'vault-rw'],
+          ['nfs-vault-household-ro', '10.5.0.3', '/vault-main', 'true', 'agents-household', 'vault-ro']
         ]
   validations:
     - expression: >-

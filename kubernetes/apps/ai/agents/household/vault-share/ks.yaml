@@ -1,0 +1,32 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# The share of the vault of the coordinator in the household trust domain
+# (Design Doc of effort 0007 in tnwks-coe, section 4.1.5): two static
+# PersistentVolumes on the export /vault-main, the vault of main that the
+# coordinator takes, and their two claims in agents-household. The volumes
+# of main on the same export stay until agents-main goes. Nothing mounts
+# these yet.
+#
+# Each volume names its claim, and each claim names its volume, so they bind
+# at once, with no pod: the Kustomization is Ready when both claims are
+# Bound. The volumes are cluster-scoped: targetNamespace sets the namespace
+# of the claims only.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-household-vault-share
+  namespace: flux-system
+spec:
+  targetNamespace: agents-household
+  path: ./kubernetes/apps/ai/agents/household/vault-share/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    # The admission rule that lists these volumes checks their first apply.
+    - name: nfs-admission
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

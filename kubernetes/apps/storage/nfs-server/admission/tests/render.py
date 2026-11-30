@@ -26,7 +26,11 @@ USERS = [
     ("tools", "sites-builder", "kubernetes/apps/tools/actions-runner-controller/runner/app/helmrelease.yaml", "HelmRelease"),
     ("networking", "unifi-gdrive-copy", "kubernetes/apps/networking/unifi/app/gdrive-copy.yaml", "CronJob"),
 ]
-SHARES = ["kubernetes/apps/ai/agents/main/vault-share", "kubernetes/apps/ai/agents/finance/vault-share"]
+SHARES = [
+    "kubernetes/apps/ai/agents/main/vault-share",
+    "kubernetes/apps/ai/agents/finance/vault-share",
+    "kubernetes/apps/ai/agents/household/vault-share",
+]
 
 
 def pod_spec(doc: dict) -> dict:
