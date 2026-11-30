@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.409.0 - 2026-11-30
+
+### Changed
+
+* Model bridge 0.4.1: it serves the trust domains health and infra, with their own bridge keys (BRIDGE_KEY_HEALTH and BRIDGE_KEY_INFRA in model-bridge-secret), and stops at its start when two trust domains share a key. The release also brings the dependency updates since 0.3.0. No model gateway entry uses the two new keys yet.
+
 ## v2.408.0 - 2026-11-30
 
 ### Added
