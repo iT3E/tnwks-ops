@@ -9,6 +9,9 @@ resources:
   - ./sandbox-controller
   # One directory and one namespace (agents-<name>) for each trust domain.
   - ./main
+  # The household trust domain (effort 0007): the coordinator, finance and
+  # health of both adults in one gateway.
+  - ./household
   - ./finance
   - ./workflows
   # The pilot of a personal agent on test accounts, with the same parts.

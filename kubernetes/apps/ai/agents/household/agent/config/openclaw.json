@@ -1,0 +1,674 @@
+{
+  "gateway": {
+    "mode": "local",
+    "bind": "lan",
+    "port": 18789,
+    "trustedProxies": [
+      "${OPENCLAW_INGRESS_CIDR}"
+    ],
+    "auth": {
+      "mode": "trusted-proxy",
+      "trustedProxy": {
+        "userHeader": "x-auth-request-email",
+        "requiredHeaders": [
+          "x-forwarded-proto",
+          "x-forwarded-host"
+        ],
+        "allowUsers": [
+          "${OPENCLAW_UI_ADULT1}",
+          "${OPENCLAW_UI_ADULT2}"
+        ],
+        "deviceAutoApprove": {
+          "enabled": true,
+          "scopes": [
+            "operator.read",
+            "operator.write",
+            "operator.approvals",
+            "operator.questions"
+          ]
+        }
+      }
+    },
+    "controlUi": {
+      "enabled": true,
+      "allowedOrigins": [
+        "${OPENCLAW_UI_ORIGIN}"
+      ]
+    }
+  },
+  "update": {
+    "checkOnStart": false
+  },
+  "telemetry": {
+    "enabled": false
+  },
+  "acp": {
+    "enabled": false
+  },
+  "commands": {
+    "config": false
+  },
+  "session": {
+    "dmScope": "per-peer",
+    "communication": {
+      "receive": "never"
+    },
+    "identityLinks": {
+      "adult1": [
+        "telegram:${TELEGRAM_ADULT1}"
+      ],
+      "adult2": [
+        "telegram:${TELEGRAM_ADULT2}"
+      ]
+    }
+  },
+  "tools": {
+    "elevated": {
+      "enabled": false
+    },
+    "exec": {
+      "host": "sandbox"
+    },
+    "codeMode": false,
+    "deny": [
+      "code_execution",
+      "file_fetch",
+      "file_write",
+      "dir_list",
+      "dir_fetch",
+      "gateway",
+      "github_publish",
+      "openclaw",
+      "plugins",
+      "terminal",
+      "portal"
+    ],
+    "agentToAgent": {
+      "enabled": true,
+      "allow": [
+        "coordinator",
+        "finance",
+        "health"
+      ]
+    },
+    "sessions": {
+      "visibility": "agent"
+    },
+    "sandbox": {
+      "tools": {
+        "alsoAllow": [
+          "memory_search",
+          "memory_get",
+          "web_search",
+          "web_fetch",
+          "message",
+          "progress_card",
+          "sessions_send",
+          "sessions_list",
+          "exec",
+          "coord_vault__*",
+          "coord_browser__*",
+          "fin_firefly__*",
+          "fin_vault__*",
+          "fin_browser__*",
+          "health_browser__*"
+        ]
+      }
+    },
+    "web": {
+      "search": {
+        "enabled": true,
+        "provider": "brave"
+      },
+      "fetch": {
+        "enabled": true,
+        "useTrustedEnvProxy": true
+      }
+    }
+  },
+  "mcp": {
+    "servers": {
+      "coord_vault": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/coordinator-vault/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_COORDINATOR}"
+        }
+      },
+      "coord_browser": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/household-browser/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_COORDINATOR}"
+        }
+      },
+      "fin_firefly": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/finance/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_FINANCE}"
+        }
+      },
+      "fin_vault": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/finance-vault/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_FINANCE}"
+        }
+      },
+      "fin_browser": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/household-browser/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_FINANCE}"
+        }
+      },
+      "health_browser": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/household-browser/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_HEALTH}"
+        }
+      }
+    }
+  },
+  "memory": {
+    "search": {
+      "provider": "openai-compatible",
+      "sources": [
+        "memory"
+      ],
+      "rememberAcrossConversations": false
+    }
+  },
+  "models": {
+    "mode": "replace",
+    "catalogRefresh": {
+      "enabled": false
+    },
+    "providers": {
+      "litellm": {
+        "baseUrl": "http://litellm-app.ai.svc.cluster.local:4000",
+        "api": "anthropic-messages",
+        "models": [
+          {
+            "id": "agents-coordinator",
+            "name": "Claude Opus 5.5 (agents-coordinator at the model gateway)",
+            "params": {
+              "canonicalModelId": "claude-opus-5-5"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 200000,
+            "maxTokens": 32000
+          },
+          {
+            "id": "agents-finance",
+            "name": "Claude Opus 5.5 (agents-finance at the model gateway)",
+            "params": {
+              "canonicalModelId": "claude-opus-5-5"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 200000,
+            "maxTokens": 32000
+          },
+          {
+            "id": "agents-health",
+            "name": "Claude Opus 5.5 (agents-health at the model gateway)",
+            "params": {
+              "canonicalModelId": "claude-opus-5-5"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 200000,
+            "maxTokens": 32000
+          }
+        ]
+      }
+    }
+  },
+  "agents": {
+    "ownership": "explicit",
+    "defaults": {
+      "systemAgent": {
+        "agentId": "coordinator"
+      },
+      "model": {
+        "primary": "litellm/agents-coordinator"
+      },
+      "sandbox": {
+        "mode": "all",
+        "backend": "openshell",
+        "scope": "session",
+        "workspaceAccess": "rw",
+        "sessionToolsVisibility": "all"
+      }
+    },
+    "entries": {
+      "coordinator": {
+        "name": "coordinator",
+        "workspace": "/home/node/data/state/workspace-coordinator",
+        "model": {
+          "primary": "litellm/agents-coordinator"
+        },
+        "modelPolicy": {
+          "allow": [
+            "litellm/agents-coordinator"
+          ]
+        },
+        "tools": {
+          "alsoAllow": [
+            "memory_search",
+            "memory_get",
+            "web_search",
+            "web_fetch",
+            "message",
+            "progress_card",
+            "sessions_send",
+            "sessions_list",
+            "exec",
+            "coord_vault__*",
+            "coord_browser__*"
+          ],
+          "deny": [
+            "fin_*",
+            "health_*",
+            "code_execution",
+            "gateway",
+            "openclaw",
+            "plugins",
+            "terminal",
+            "portal",
+            "tool_describe",
+            "file_fetch",
+            "file_write",
+            "dir_list",
+            "dir_fetch"
+          ],
+          "exec": {
+            "host": "sandbox"
+          },
+          "agentToAgent": {
+            "send": [
+              "finance",
+              "health"
+            ]
+          }
+        },
+        "memory": {
+          "search": {
+            "model": "agents-coordinator-embeddings",
+            "remote": {
+              "baseUrl": "http://litellm-app.ai.svc.cluster.local:4000/v1",
+              "apiKey": {
+                "source": "env",
+                "provider": "default",
+                "id": "EMBEDDINGS_KEY_COORDINATOR"
+              }
+            }
+          }
+        }
+      },
+      "finance": {
+        "name": "finance",
+        "workspace": "/home/node/data/state/workspace-finance",
+        "model": {
+          "primary": "litellm/agents-finance"
+        },
+        "modelPolicy": {
+          "allow": [
+            "litellm/agents-finance"
+          ]
+        },
+        "tools": {
+          "alsoAllow": [
+            "memory_search",
+            "memory_get",
+            "web_search",
+            "web_fetch",
+            "exec",
+            "fin_firefly__*",
+            "fin_vault__*",
+            "fin_browser__*"
+          ],
+          "deny": [
+            "coord_*",
+            "health_*",
+            "message",
+            "conversations_send",
+            "conversations_turn",
+            "conversations_list",
+            "sessions_send",
+            "sessions_list",
+            "sessions_history",
+            "gateway",
+            "openclaw",
+            "fin_firefly__delete_*",
+            "fin_firefly__bulk_*",
+            "fin_firefly__trigger_*",
+            "fin_firefly__*export*",
+            "fin_firefly__*attachment*",
+            "fin_firefly__create_rule*",
+            "fin_firefly__update_rule*"
+          ],
+          "exec": {
+            "host": "sandbox"
+          },
+          "agentToAgent": {
+            "send": []
+          },
+          "fs": {
+            "workspaceOnly": true
+          }
+        },
+        "memory": {
+          "search": {
+            "model": "agents-finance-embeddings",
+            "remote": {
+              "baseUrl": "http://litellm-app.ai.svc.cluster.local:4000/v1",
+              "apiKey": {
+                "source": "env",
+                "provider": "default",
+                "id": "EMBEDDINGS_KEY_FINANCE"
+              }
+            }
+          }
+        }
+      },
+      "health": {
+        "name": "health",
+        "workspace": "/home/node/data/state/workspace-health",
+        "model": {
+          "primary": "litellm/agents-health"
+        },
+        "modelPolicy": {
+          "allow": [
+            "litellm/agents-health"
+          ]
+        },
+        "tools": {
+          "alsoAllow": [
+            "memory_search",
+            "memory_get",
+            "web_search",
+            "web_fetch",
+            "exec",
+            "health_browser__*"
+          ],
+          "deny": [
+            "coord_*",
+            "fin_*",
+            "message",
+            "conversations_send",
+            "conversations_turn",
+            "conversations_list",
+            "sessions_send",
+            "sessions_list",
+            "sessions_history",
+            "gateway",
+            "openclaw"
+          ],
+          "exec": {
+            "host": "sandbox"
+          },
+          "agentToAgent": {
+            "send": []
+          },
+          "fs": {
+            "workspaceOnly": true
+          }
+        },
+        "memory": {
+          "search": {
+            "model": "agents-health-embeddings",
+            "remote": {
+              "baseUrl": "http://litellm-app.ai.svc.cluster.local:4000/v1",
+              "apiKey": {
+                "source": "env",
+                "provider": "default",
+                "id": "EMBEDDINGS_KEY_HEALTH"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "auth": {
+    "profiles": {
+      "litellm:coordinator": {
+        "provider": "litellm",
+        "mode": "api_key"
+      },
+      "litellm:finance": {
+        "provider": "litellm",
+        "mode": "api_key"
+      },
+      "litellm:health": {
+        "provider": "litellm",
+        "mode": "api_key"
+      }
+    },
+    "order": {
+      "litellm": [
+        "litellm:coordinator",
+        "litellm:finance",
+        "litellm:health"
+      ]
+    }
+  },
+  "channels": {
+    "telegram": {
+      "enabled": true,
+      "dmPolicy": "allowlist",
+      "allowFrom": [
+        "${TELEGRAM_ADULT1}",
+        "${TELEGRAM_ADULT2}"
+      ],
+      "groupPolicy": "disabled",
+      "configWrites": false,
+      "defaultAccount": "coordinator",
+      "accounts": {
+        "coordinator": {
+          "botToken": "${TELEGRAM_TOKEN_COORDINATOR}"
+        },
+        "finance": {
+          "enabled": false,
+          "botToken": "${TELEGRAM_TOKEN_FINANCE}",
+          "execApprovals": {
+            "enabled": true,
+            "approvers": [
+              "${TELEGRAM_ADULT1}",
+              "${TELEGRAM_ADULT2}"
+            ],
+            "target": "channel"
+          }
+        },
+        "health": {
+          "enabled": false,
+          "botToken": "${TELEGRAM_TOKEN_HEALTH}"
+        }
+      }
+    }
+  },
+  "bindings": [
+    {
+      "agentId": "coordinator",
+      "match": {
+        "channel": "telegram",
+        "accountId": "coordinator"
+      }
+    },
+    {
+      "agentId": "finance",
+      "match": {
+        "channel": "telegram",
+        "accountId": "finance"
+      }
+    },
+    {
+      "agentId": "health",
+      "match": {
+        "channel": "telegram",
+        "accountId": "health"
+      }
+    }
+  ],
+  "approvals": {
+    "plugin": {
+      "enabled": true,
+      "mode": "session"
+    }
+  },
+  "plugins": {
+    "allow": [
+      "active-memory",
+      "brave",
+      "diagnostics-otel",
+      "host-approval",
+      "litellm",
+      "memory-core",
+      "openshell",
+      "policy",
+      "skill-workshop",
+      "telegram"
+    ],
+    "load": {
+      "paths": [
+        "/opt/openclaw/plugins/node_modules/@openclaw/openshell-sandbox",
+        "/opt/openclaw/local-plugins/host-approval"
+      ]
+    },
+    "entries": {
+      "openshell": {
+        "enabled": true,
+        "config": {
+          "mode": "mirror",
+          "from": "docker.io/library/python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90",
+          "gatewayEndpoint": "https://openshell.agents-household.svc.cluster.local:8080",
+          "policy": "/home/node/config/sandbox-policy.yaml",
+          "autoProviders": false,
+          "timeoutSeconds": 300
+        }
+      },
+      "host-approval": {
+        "enabled": true,
+        "config": {
+          "mode": "household",
+          "writeTools": [
+            "fin_firefly__create_account",
+            "fin_firefly__create_bill",
+            "fin_firefly__create_budget",
+            "fin_firefly__create_budget_limit",
+            "fin_firefly__create_category",
+            "fin_firefly__create_split_transaction",
+            "fin_firefly__create_tag",
+            "fin_firefly__create_transaction",
+            "fin_firefly__update_account",
+            "fin_firefly__update_bill",
+            "fin_firefly__update_budget",
+            "fin_firefly__update_budget_limit",
+            "fin_firefly__update_category",
+            "fin_firefly__update_tag",
+            "fin_firefly__update_transaction"
+          ],
+          "writeSessions": {
+            "agent:finance:direct:adult1": "adult1",
+            "agent:finance:direct:adult2": "adult2"
+          },
+          "answerAgents": [
+            "finance",
+            "health"
+          ],
+          "askTools": [
+            "message",
+            "web_fetch",
+            "coord_browser__*"
+          ],
+          "timeoutMs": 600000
+        }
+      },
+      "brave": {
+        "enabled": true
+      },
+      "diagnostics-otel": {
+        "enabled": true
+      },
+      "litellm": {
+        "enabled": true
+      },
+      "active-memory": {
+        "enabled": true,
+        "config": {
+          "enabled": true,
+          "agents": [
+            "coordinator",
+            "finance"
+          ],
+          "allowedChatTypes": [
+            "direct",
+            "group"
+          ],
+          "queryMode": "recent",
+          "promptStyle": "recall-heavy",
+          "timeoutMs": 25000,
+          "maxSummaryChars": 220,
+          "logging": true
+        }
+      },
+      "policy": {
+        "enabled": true,
+        "config": {
+          "enabled": true,
+          "path": "/home/node/config/policy.jsonc",
+          "expectedHash": "sha256:5e631a78f4837e385342c8818f8e9dfac211ca2e250b7e424ac893a99460c92a"
+        }
+      }
+    }
+  },
+  "diagnostics": {
+    "otel": {
+      "enabled": true,
+      "endpoint": "http://alloy.monitoring.svc.cluster.local:4318",
+      "protocol": "http/protobuf",
+      "serviceName": "openclaw-agents-household",
+      "traces": true,
+      "metrics": true,
+      "logs": false,
+      "sampleRate": 1.0
+    }
+  },
+  "meta": {
+    "migrations": {
+      "skillWorkshopPlugin": true
+    }
+  }
+}

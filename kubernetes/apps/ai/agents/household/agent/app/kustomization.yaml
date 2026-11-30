@@ -1,0 +1,48 @@
+---
+# The household agent: the coordinator, finance and health in one gateway
+# (Design Doc of effort 0007 in tnwks-coe, sections 4.1.2 to 4.2.7). Applied
+# now: its config and its two Secrets, and no pod. The rest joins in this
+# order, one pull request each, after the main agent runs no pod (task 6.7 of
+# the plan of effort 0007):
+# 1. Done: the config (../config) and the Secrets: agent-secret, with the MCP
+#    and model keys of each agent, the gateway token, the bot tokens and the
+#    adults' channel ids and sign-in emails (section 4.2.2), and
+#    agent-search-secret, with the search key (D2).
+# 2. The network policy, the state volume, its backup, and the Deployment at
+#    zero replicas, with the values check, the policy check
+#    (kubernetes/components/agent-policy-check), the auth-keys step and the
+#    sync container.
+# 3. Replicas 1, on test bots (phase 4): the coordinator on the test bot of
+#    the pilot (D3); the finance and health accounts of openclaw.json stay
+#    off until their bots exist.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./secret.sops.yaml
+  - ./secret-search.sops.yaml
+# The ConfigMap of the config. Its name gets a hash of its content, and
+# Kustomize puts that name in the Deployment when it joins, so a change of a
+# file is a change of the pod template (docs/apps/agent-platform.md, "A start
+# of the agent pod").
+configMapGenerator:
+  # The config of the gateway (../config), with no ${VAR} substitution: each
+  # ${NAME} in openclaw.json is for the product, which reads it from an env
+  # var of the pod when it loads the config.
+  - name: agent-config
+    files:
+      - openclaw.json=../config/openclaw.json
+      # The one sandbox policy of the three agents (the policy of the
+      # openshell entry of openclaw.json): no network rule (control 14).
+      - sandbox-policy.yaml=../config/sandbox-policy.yaml
+      # The policy of the policy check (plugins.entries.policy of
+      # openclaw.json, with its hash).
+      - policy.jsonc=../config/policy.jsonc
+      # The scheduled jobs, each with its agent, for automations-sync.sh.
+      # The jobs of finance are off until the move of the finance agent.
+      - automations.json=../config/automations.json
+      # The two Home overrides that the sync container writes, and the
+      # session check reads (controls 4 and 13).
+      - homes.json=../config/homes.json
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled

@@ -1,0 +1,16 @@
+---
+# The household trust domain (Design Doc of effort 0007 in tnwks-coe,
+# sections 4.1.1 and 4.3.1): one gateway with the coordinator, finance and
+# health of both adults. The parts join one pull request at a time
+# (docs/apps/agent-platform.md); each that starts a pod joins after the main
+# agent runs no pod (the memory of worker 2, Design Doc section 10.1).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./namespace.yaml
+  # The network policy of the backup movers. It selects no pod until the
+  # backup policy of the agent is applied.
+  - ./backup-mover.yaml
+  # The household agent: so far its config and its Secrets, no pod
+  # (agent/app/kustomization.yaml).
+  - ./agent/ks.yaml

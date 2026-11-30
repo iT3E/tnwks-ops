@@ -1,0 +1,23 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# The household agent (Design Doc of effort 0007 in tnwks-coe, section
+# 4.3.1): app/kustomization.yaml says what joins it, and when. One Flux
+# Kustomization for the pod and its config, as the finance agent has
+# (../../finance/agent/ks.yaml): a merge that changes the config and the pod
+# template is one apply and one rollout.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-household-agent
+  namespace: flux-system
+spec:
+  targetNamespace: agents-household
+  path: ./kubernetes/apps/ai/agents/household/agent/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: false
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

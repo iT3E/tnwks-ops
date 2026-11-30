@@ -1,0 +1,21 @@
+---
+# The one sandbox policy of the household gateway (the policy of the
+# openshell entry of openclaw.json; the sandbox gateway of agents-household
+# uses it at the create of each sandbox of the coordinator, finance and
+# health). Design Doc of effort 0007 in tnwks-coe, control 14.
+#
+# The default file rules of OpenShell, as the finance policy has them
+# (../../../finance/agent/config/sandbox-policy.yaml), and no network rule.
+# So no sandbox of the household reaches the finance app, its proxy, a vault
+# server or any other host: a script of finance reads a file that a tool
+# result wrote into its workspace (Design Doc, section 4.2.4). One OpenShell
+# entry serves the whole gateway, so a rule here would be a rule of each of
+# the three agents. observability/tests/test_household_agent.py fails on a
+# rule to agents-finance, production or a vault server.
+version: 1
+filesystem_policy:
+  include_workdir: true
+  read_only: [/bin, /usr, /lib, /proc, /dev/urandom, /etc, /var/log]
+  read_write: [/tmp, /dev/null]
+landlock:
+  compatibility: best_effort
