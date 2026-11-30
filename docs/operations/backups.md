@@ -471,7 +471,10 @@ spec:
 
 `kubectl get snapshots -n <ns>` lists what exists; `source.snapshotRef.name`
 picks a specific one. Scale the app back up when the Restore's phase is
-`Completed` (`Ready=True`, reason `RestoreSucceeded`).
+`Completed` (`Ready=True`, reason `RestoreSucceeded`). Then delete the
+Restore (`kubectl -n <ns> delete restore <name>`): it does nothing more, and
+the PVC stays, since kopiur gives a restore target no owner reference.
+`bin/site-failover` removes each Restore that it makes once it completes.
 On a rebuilt cluster, the PVCs are new and empty: do the same once the app has
 created its PVC.
 

@@ -6,6 +6,7 @@ kind: Kustomization
 # its own.
 resources:
   - ./rbac.yaml
+  - ./results.yaml
   - ./cronjob.yaml
   - ./prometheusrule.yaml
 configMapGenerator:

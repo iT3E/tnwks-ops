@@ -1762,7 +1762,9 @@ of a day holds the daily archive of that day when the pod ran.
 
    Wait for the phase `Completed` of the Restore
    (`kubectl -n agents-pilot get restores`). `KopiurRestoreFailed` fires on
-   a failed one.
+   a failed one. Once it is `Completed`, the pull request of step 5 removes
+   it: it does nothing more, and the volume stays, since kopiur gives a
+   restore target no owner reference.
 
    #### A snapshot from before the move
 
@@ -1810,7 +1812,8 @@ of a day holds the daily archive of that day when the pod ran.
 5. **Restore the daily archive.** Owner approval. The snapshot copies the
    live files of a running pod, so its database can be torn; the daily
    archive in it is the consistent copy. A pull request removes the list
-   Job and adds [the restore Job](#the-restore-job) as `agent-restore`, with
+   Job and the Restore (if step 4 made one), and adds
+   [the restore Job](#the-restore-job) as `agent-restore`, with
    the image of the release that made the archive. For A,
    `ARCHIVE=daily/openclaw-backup-<the newest day from before the fault>.tar.gz`,
    from the list. For B and C, the same name from the list after the fill,
@@ -1823,7 +1826,7 @@ of a day holds the daily archive of that day when the pod ran.
    take a part-written archive: the Job then fails with no change, and the
    retry names the archive of the day before.
 6. **Start the agent and the snapshots.** Owner approval. A pull request
-   removes the Restore and the Job, sets `replicas: 1`, and removes
+   removes the Job, sets `replicas: 1`, and removes
    `suspend: true` from the SnapshotSchedule `agent-state-v2`. After a
    snapshot from before the move, it also removes `agents-pilot` from the
    `allowedNamespaces` of `s3` again. For B and C, keep `dataSourceRef` in `pvc.yaml`: the

@@ -688,6 +688,16 @@ task failover:clear APP=mealie                      # only once git matches
   It skips an app with `site-overrides` here (a switchover under way). It
   keeps the standby current and is the standing restore drill: a failure is
   `KubeJobFailed`, and no success for 8 days is `StandbyRestoreDrillStale`.
+  A restore drill removes its Restore when it ends, after it writes the
+  result of the PVC into the ConfigMap `kopiur-system/standby-restore-results`.
+  A timed-out drill is a failed drill: its row has the phase `TimedOut`.
+  Its Restore is deleted while it may still run, so the standby PVC can stay
+  half written until the next good drill. That is safe: the restore gate is
+  not met (3) until then, and a switchover makes its own Restore of the PVC.
+  If that ConfigMap is lost, Flux makes it again empty, and the restore
+  evidence is Unknown until the next drill. On the owner's go, run the drill
+  once by hand:
+  `kubectl -n kopiur-system create job --from=cronjob/standby-restore standby-restore-manual`.
 - **Fix forward: `--no-rollback`.** By default a failed PVC copy starts the
   app again on the old site. With `--no-rollback` it stays stopped there; fix
   the cause and run the same switchover again (it stops, copies and starts as

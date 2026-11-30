@@ -523,6 +523,84 @@ def test_backup_schedules_and_drill_duration_per_app(small_inventory):
     assert 'homelab_restore_last_duration_seconds{app="test",k8s_cluster="one",observer_cluster="one"} 300' in out
 
 
+def drill_api(rows, restores):
+    """An API with the drill's results ConfigMap (rows: pvc -> row) and its
+    Restores still there (pvc, created, phase, ready)."""
+    class Api(FakeApi):
+        def get(self, path):
+            if "configmaps?fieldSelector=metadata.name%3Dstandby-restore-results" in path:
+                return {"items": [{"data": {f"apps.{pvc}": json.dumps(row) for pvc, row in rows.items()}}]}
+            if "/restores" in path:
+                return {"items": [{"metadata": {"labels": {"tnwks.us/pvc": pvc}, "creationTimestamp": created},
+                                   "status": {"phase": phase, "conditions": [
+                                       {"type": "Ready", "status": "True", "lastTransitionTime": ready}] if ready else []}}
+                                  for pvc, created, phase, ready in restores]}
+            return super().get(path)
+    return Api()
+
+
+def drill_metrics(small_inventory, rows, restores, now=2_000_000_000):
+    small_inventory["apps"][0]["pvcs"] = ["data"]
+    out = Collector(drill_api(rows, restores), small_inventory, "one", clock=lambda: now).collect().decode()
+    state = next((row.rsplit(" ", 1)[1] for row in out.splitlines() if 'prerequisite="restore"' in row), None)
+    found = {}
+    for name in ("homelab_restore_last_success_timestamp_seconds", "homelab_restore_last_duration_seconds"):
+        found[name] = next((float(row.rsplit(" ", 1)[1]) for row in out.splitlines()
+                            if row.startswith(name + "{") and 'app="test"' in row), None)
+    return state, found
+
+
+def test_the_drill_rows_are_the_restore_evidence(small_inventory):
+    # A row and no Restore: the drill removed it.
+    row = {"restore": "data-drill-1", "created": "2033-05-18T03:00:00Z", "phase": "Completed",
+           "ready": "2033-05-18T03:04:00Z"}
+    state, got = drill_metrics(small_inventory, {"data": row}, [])
+    assert state == "1"
+    assert got["homelab_restore_last_success_timestamp_seconds"] == timestamp("2033-05-18T03:00:00Z")
+    assert got["homelab_restore_last_duration_seconds"] == 240
+    # A failed row is a failed drill, and so is a timed-out one, even with
+    # an older success still there.
+    state, _ = drill_metrics(small_inventory, {"data": dict(row, phase="Failed", ready="")}, [])
+    assert state == "3"
+    state, _ = drill_metrics(small_inventory, {"data": dict(row, phase="TimedOut", ready="")},
+                             [("data", "2033-05-11T03:00:00Z", "Completed", "2033-05-11T03:02:00Z")])
+    assert state == "3"
+    # No row: the Restores still there are the evidence.
+    state, got = drill_metrics(small_inventory, {}, [("data", "2033-05-18T03:00:00Z", "Completed", "2033-05-18T03:02:00Z")])
+    assert state == "1" and got["homelab_restore_last_duration_seconds"] == 120
+    # The newest that has ended wins, row or Restore.
+    state, got = drill_metrics(small_inventory, {"data": row},
+                               [("data", "2033-05-11T03:00:00Z", "Completed", "2033-05-11T03:01:00Z")])
+    assert got["homelab_restore_last_success_timestamp_seconds"] == timestamp("2033-05-18T03:00:00Z")
+    # A restore still running is no evidence: the last result stays.
+    state, got = drill_metrics(small_inventory, {"data": row}, [("data", "2033-05-25T03:00:00Z", "Restoring", None)],
+                               now=timestamp("2033-05-25T03:01:00Z"))
+    assert state == "1" and got["homelab_restore_last_duration_seconds"] == 240
+
+
+def test_the_first_drill_after_the_change_keeps_the_evidence_continuous(small_inventory):
+    """The first Sunday after the merge, step by step: the Restores of the
+    drills before (no row yet), the new Restore running, then done, then its
+    row written, then the ended Restores deleted. The restore prerequisite
+    stays met, and its metrics are there at each step and never go back."""
+    old = [("data", "2033-05-11T03:00:00Z", "Completed", "2033-05-11T03:03:00Z"),
+           ("data", "2033-05-04T03:00:00Z", "Completed", "2033-05-04T03:03:00Z")]
+    new = ("data", "2033-05-18T03:00:00Z", "Restoring", None)
+    done = ("data", "2033-05-18T03:00:00Z", "Completed", "2033-05-18T03:05:00Z")
+    row = {"restore": "data-drill-2", "created": "2033-05-18T03:00:00Z", "phase": "Completed",
+           "ready": "2033-05-18T03:05:00Z"}
+    now = timestamp("2033-05-18T03:10:00Z")
+    steps = [({}, old), ({}, old + [new]), ({}, old + [done]), ({"data": row}, old + [done]), ({"data": row}, [])]
+    seen = []
+    for rows, restores in steps:
+        state, got = drill_metrics(small_inventory, rows, restores, now=now)
+        assert state == "1", (rows, restores)
+        assert None not in got.values(), (rows, restores, got)
+        seen.append(got["homelab_restore_last_success_timestamp_seconds"])
+    assert seen == sorted(seen) and seen[0] < seen[-1]
+    assert seen[-1] == timestamp("2033-05-18T03:00:00Z")
+
+
 def test_unscheduled_policy_outside_inventory_is_zero_and_never_an_app(small_inventory):
     # Like unifi-mongo: a policy only a site failover uses. No schedule names it
     # and no inventory PVC uses it, so it gets a 0 row (KopiurBackupStale skips

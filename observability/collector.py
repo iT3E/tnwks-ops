@@ -265,6 +265,11 @@ class Collector:
         backup: each has a completed base backup here within 30 h, never in the future.
         restore: a completed restore of each required PVC here within 8 days. A
           running app is not a restore drill; apps without copied PVCs need no drill.
+          The drill writes a row per PVC into kopiur-system/standby-restore-results
+          when a Restore ends, then deletes it; a drill Restore that is still there
+          counts too, and the newest one that has ended wins. A restore still
+          running is not evidence, so a drill in work leaves the last result; a
+          drill that timed out writes a TimedOut row, which is not met.
         fence: a lease naming this site blocks promotion. Otherwise it's met only
           by a fresh attestation from the other site's fence: that it read this
           app's lease within 5 minutes and nothing there can write against it
@@ -290,6 +295,9 @@ class Collector:
         holders = {site["cluster"] for site in self.inventory["sites"]} | {"none"}
         found = self.api.get("/api/v1/namespaces/databases/configmaps"
                              "?fieldSelector=metadata.name%3Dsite-lease-fence-status").get("items", [])
+        drill_rows = self.api.get("/api/v1/namespaces/kopiur-system/configmaps"
+                                  "?fieldSelector=metadata.name%3Dstandby-restore-results").get("items", [])
+        drill_rows = (drill_rows[0].get("data") or {}) if drill_rows else {}
         for app in warm:
             try:
                 value = json.loads(((found[0].get("data") or {}) if found else {})[app["name"]])
@@ -327,15 +335,28 @@ class Collector:
                 drills = self.api.get(
                     f"/apis/kopiur.home-operations.com/v1alpha1/namespaces/{app['namespace']}/restores"
                     "?labelSelector=app.kubernetes.io%2Fname%3Dstandby-restore").get("items", [])
-                newest = {}
+                # (pvc, created, phase, ready): the rows of the drill, then its
+                # Restores that are still there.
+                found_drills = []
+                for pvc in app["pvcs"]:
+                    try:
+                        row = json.loads(drill_rows[f"{app['namespace']}.{pvc}"])
+                        found_drills.append((pvc, timestamp(row["created"]), row["phase"],
+                                             timestamp(row.get("ready"))))
+                    except (KeyError, ValueError, TypeError):
+                        pass
                 for obj in drills:
-                    pvc = obj["metadata"].get("labels", {}).get("tnwks.us/pvc")
-                    created = timestamp(obj["metadata"].get("creationTimestamp"))
-                    if pvc in app["pvcs"] and created and created > newest.get(pvc, (0, ""))[0]:
-                        ready = next((x for x in obj.get("status", {}).get("conditions", [])
-                                      if x.get("type") == "Ready" and x.get("status") == "True"), {})
-                        newest[pvc] = (created, obj.get("status", {}).get("phase", ""),
-                                       timestamp(ready.get("lastTransitionTime")))
+                    ready = next((x for x in obj.get("status", {}).get("conditions", [])
+                                  if x.get("type") == "Ready" and x.get("status") == "True"), {})
+                    found_drills.append((obj["metadata"].get("labels", {}).get("tnwks.us/pvc"),
+                                         timestamp(obj["metadata"].get("creationTimestamp")),
+                                         obj.get("status", {}).get("phase", ""),
+                                         timestamp(ready.get("lastTransitionTime"))))
+                newest = {}
+                for pvc, created, phase, done in found_drills:
+                    if (pvc in app["pvcs"] and created and phase in DRILL_ENDED
+                            and created > newest.get(pvc, (0, ""))[0]):
+                        newest[pvc] = (created, phase, done)
                 if len(newest) == len(app["pvcs"]):
                     ok = all(phase in ("Completed", "Succeeded") and 0 <= now - created <= 8 * 86400
                              for created, phase, _ in newest.values())
@@ -677,6 +698,10 @@ def ingress_probe(host: str, vip: str, timeout: float = 3, port: int = 443,
 
 
 FENCE_RESULTS = {"clear", "absent", "replica", "fenced", "fencing"}
+# The phases of a drill that has ended; a Restore still running is no
+# evidence either way. TimedOut is the drill's own row at its deadline: a
+# timed-out drill is a failed drill.
+DRILL_ENDED = {"Completed", "Succeeded", "Failed", "TimedOut"}
 
 
 def peer_attestations(base: str, peer: str, timeout: float = 3) -> dict[str, float] | None:

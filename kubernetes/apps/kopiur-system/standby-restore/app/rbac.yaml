@@ -1,8 +1,8 @@
 ---
 # What the weekly standby restore needs: read the app's Deployment or
-# StatefulSet and PVC, read site-overrides (skip during a switchover), and
-# manage its own kopiur Restores. Restores run in the apps' namespaces, so it's
-# a ClusterRole.
+# StatefulSet and PVC, read site-overrides (skip during a switchover), manage
+# its own kopiur Restores, and write its results ConfigMap. Restores run in the
+# apps' namespaces, so it's a ClusterRole.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -32,6 +32,32 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
   name: standby-restore
+subjects:
+  - kind: ServiceAccount
+    name: standby-restore
+    namespace: kopiur-system
+---
+# Its results ConfigMap (results.yaml), and no other.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: standby-restore-results
+  namespace: kopiur-system
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["standby-restore-results"]
+    verbs: ["patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: standby-restore-results
+  namespace: kopiur-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: standby-restore-results
 subjects:
   - kind: ServiceAccount
     name: standby-restore
