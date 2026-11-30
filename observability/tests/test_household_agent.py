@@ -347,6 +347,12 @@ def control_8(h):
     assert "fs" not in entry(c, "coordinator")["tools"]
 
 
+# The browser form tools that always ask (plugin config alwaysAskTools, image
+# 0.8.0): a pattern for the tool on any server.
+ALWAYS_ASK = ("*__browser_click", "*__browser_drag", "*__browser_fill_form", "*__browser_handle_dialog",
+              "*__browser_press_key", "*__browser_select_option", "*__browser_type")
+
+
 def control_9(h):
     """Answers in a fixed shape from finance and health, and an ask before an
     outward send of the coordinator after one."""
@@ -354,6 +360,9 @@ def control_9(h):
     cfg = c["plugins"]["entries"]["host-approval"]["config"]
     assert cfg["answerAgents"] == ["finance", "health"]
     assert {"message", "web_fetch", "coord_browser__*"} <= set(cfg["askTools"])
+    # The seven browser form tools ask an adult at each call, with or without
+    # an answer in the session (section 4.2.5), on each browser server.
+    assert set(ALWAYS_ASK) <= set(cfg["alwaysAskTools"])
     assert c["approvals"]["plugin"]["mode"] == "session"
     # Recall across conversations (owner item 3, OQ-005: yes) for the
     # coordinator only: its private recall of each adult's chats is the third
@@ -616,6 +625,8 @@ BREAKS = [
     ("web fetch after an answer asks no one", 9, _remove((*P, "askTools"), "web_fetch")),
     ("the browser after an answer asks no one", 9, _remove((*P, "askTools"), "coord_browser__*")),
     ("cards outside the session", 9, _set((*C, "approvals", "plugin", "mode"), "targets")),
+    ("a browser form tool that does not always ask", 9, _remove((*P, "alwaysAskTools"), "*__browser_fill_form")),
+    ("no always-ask list", 9, _drop((*P, "alwaysAskTools"))),
     ("recall across chats at finance", 9,
      _set((*E, "finance", "memory", "search", "rememberAcrossConversations"), True)),
     ("recall across chats at health", 9,
@@ -693,3 +704,47 @@ def test_the_config_holds_no_value():
         text = (CONFIG_DIR / name).read_text()
         assert not re.search(r"\b\d{9,}\b", text), name
         assert not re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}", text), name
+
+
+# The agent image whose approval plugin reads alwaysAskTools. An older parser
+# refuses the unknown key, and with it each call that the plugin owns.
+ALWAYS_ASK_SINCE = (0, 8, 0)
+DEPLOYMENT = AGENTS / "household/agent/app/deployment.yaml"
+AGENT_IMAGE = re.compile(r"^ghcr\.io/it3e/tnwks-agent-image:(\d+)\.(\d+)\.(\d+)@sha256:[0-9a-f]{64}$")
+
+
+def agent_image_versions(deployment: dict) -> set[tuple[int, int, int]]:
+    """The version of the agent image of each container and init container
+    of the pod."""
+    spec = deployment["spec"]["template"]["spec"]
+    versions = set()
+    for c in spec.get("initContainers", []) + spec["containers"]:
+        m = AGENT_IMAGE.match(c["image"])
+        assert m, c["name"]
+        versions.add(tuple(int(x) for x in m.groups()))
+    return versions
+
+
+def check_always_ask_image(config: dict, deployment: dict) -> None:
+    """With alwaysAskTools in the plugin config, each container runs an agent
+    image that reads it."""
+    entry = config["plugins"]["entries"]["host-approval"]["config"]
+    if "alwaysAskTools" in entry:
+        assert min(agent_image_versions(deployment)) >= ALWAYS_ASK_SINCE
+
+
+def household_deployment() -> dict:
+    (d,) = [d for d in yaml.safe_load_all(DEPLOYMENT.read_text()) if d and d["kind"] == "Deployment"]
+    return d
+
+
+def test_the_always_ask_list_runs_on_an_image_that_reads_it():
+    check_always_ask_image(load()["config"], household_deployment())
+
+
+def test_an_older_image_with_the_always_ask_list_fails():
+    d = household_deployment()
+    old = "ghcr.io/it3e/tnwks-agent-image:0.7.0@sha256:" + "0" * 64
+    d["spec"]["template"]["spec"]["initContainers"][0]["image"] = old
+    with pytest.raises(AssertionError):
+        check_always_ask_image(load()["config"], d)
