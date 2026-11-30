@@ -44,6 +44,7 @@ Talos access and break-glass: [`../talos/wsl/README.md`](../talos/wsl/README.md)
 | --- | --- |
 | [`operations/disaster-recovery.md`](operations/disaster-recovery.md) | BCP: priorities, single points of failure, keys and the off-site kit, recovery scenarios, drills |
 | [`operations/backups.md`](operations/backups.md) | Backups: what, where, why (S3 via barman-cloud and kopiur, Drive for UniFi and the switch), credentials, restores |
+| [`operations/photo-archive.md`](operations/photo-archive.md) | The write-once photo archive: its privacy policy, the Google OAuth app and Drive token, exports and their deletes, certificates, the drill into Immich, a full restore |
 | [`operations/external-monitoring.md`](operations/external-monitoring.md) | Off-site heartbeats (healthchecks.io): power, WAN and "cluster didn't come back" alerts |
 | [`operations/observability-implementation.md`](operations/observability-implementation.md) | Observability as built: evidence collector, rules, generated boards, archive, objectives, dashboard ownership |
 | [`operations/observability-operations.md`](operations/observability-operations.md) | Observability in use: access per site, recovery, quarterly and after-incident review, resilience drills |

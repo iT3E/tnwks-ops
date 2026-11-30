@@ -1,0 +1,1008 @@
+#!/usr/bin/env python3
+"""Restore one prefix of the photo archive, and drill it into Immich.
+
+    photo-archive-restore plan     PREFIX --target DIR [--days N]
+    photo-archive-restore request  PREFIX --target DIR --tier Bulk|Standard --days N [--yes]
+    photo-archive-restore status   PREFIX
+    photo-archive-restore download PREFIX --target DIR
+    photo-archive-restore import   PREFIX --target DIR --server URL --api-key-file FILE [--dry-run-only] [--yes]
+    photo-archive-restore record   PREFIX --target DIR --server URL --api-key-file FILE
+
+The runbook is docs/operations/photo-archive.md. One prefix at a time
+(design effort 0009, section 8): `pilot/...`, `takeout/<user key>/<export
+date>/`, `immich/<user key>/` or `immich-db/`. Never the whole archive.
+
+AWS: the AWS CLI with the profile `tnwks-photo-archive-restore` (--profile),
+whose credential_process runs aws_signing_helper with the restore
+certificate (`task aws:photo-archive-restore-profile`). The profile goes to
+each `aws` child process as `--profile`; nothing here sets AWS_PROFILE or
+exports a credential, and nothing prints one.
+
+`plan` lists the current version of each object under the prefix, the cost
+of a restore at each tier, and the disk it needs, and fails if the target
+lacks the room. `request` asks S3 to restore each object that is not
+restored and not on its way (read from `x-amz-restore` with HeadObject), so a
+second run asks for nothing new. `status` counts them. `download` fetches the
+ready ones, and checks the size and the ETag: the MD5 of a single-part
+upload, or the MD5 of the part MD5s of a multipart one. `import` reads the
+zips, runs the pinned immich-go against a test user of Immich, first with
+--dry-run, and writes the drill record, counts only, into the target.
+
+The Immich API key comes from --api-key-file or IMMICH_API_KEY. It goes to
+immich-go in its environment (IMMICH_GO_UPLOAD_API_KEY), never on a command
+line, and each line this tool prints has it masked.
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import dataclasses
+import datetime
+import email.utils
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CLUSTER_SETTINGS = ROOT / "kubernetes/clusters/wsl-02/cluster-settings.yaml"
+PROFILE = "tnwks-photo-archive-restore"
+REGION = "us-west-2"
+STATE_FILE = ".photo-archive-restore.json"
+GIB = 1 << 30
+
+# The prefixes of the archive bucket (modules/aws/photo-archive/README.md).
+# User keys are neutral (adult1, adult2). A prefix ends with "/".
+PREFIX = re.compile(
+    r"^(?:pilot/(?:[a-z]+[0-9]+/(?:\d{4}-\d{2}-\d{2}/)?)?"
+    r"|takeout/[a-z]+[0-9]+/\d{4}-\d{2}-\d{2}/"
+    r"|immich/[a-z]+[0-9]+/"
+    r"|immich-db/)$"
+)
+ZIP_NAME = re.compile(r"^takeout-(\d{8}T\d{6}Z)-(?:(\d+)-)?(\d{3,})\.zip$")
+
+# us-west-2 list prices, as of 2026-11 (design effort 0009: OBS-022, OBS-023,
+# from the AWS Price List). USD for each GiB, or for each 1,000 requests.
+PRICES = {
+    "retrieval_gib": {"Standard": 0.02, "Bulk": 0.0025},
+    "restore_requests_1000": {"Standard": 0.10, "Bulk": 0.025},
+    # The restored copy is billed at the S3 Standard rate while it lives.
+    "restored_copy_gib_month": 0.023,
+    # Internet egress, after the first 100 GB of each month, which are free.
+    "egress_gib": 0.09,
+}
+# The longest a Deep Archive restore takes, in hours (OBS-056, the AWS docs).
+HOURS = {"Standard": 12, "Bulk": 48}
+TIERS = tuple(HOURS)
+# Room left over on the target, on top of the bytes of the zips.
+DISK_MARGIN = 0.02
+DISK_SLACK = 1 * GIB
+
+# immich-go, pinned. Immich 3 needs 0.32 or later. Bump the version and the
+# checksum together, from the release's checksums.txt, at the yearly drill.
+IMMICH_GO_VERSION = "0.32.0"
+IMMICH_GO_SHA256 = "6e2ad86bafdadb9466d6515de7cb882726c0aea1a21d51164dff361d7d480a97"
+IMMICH_GO_ASSET = "immich-go_Linux_x86_64.tar.gz"
+IMMICH_GO_URL = f"https://github.com/simulot/immich-go/releases/download/v{IMMICH_GO_VERSION}/{IMMICH_GO_ASSET}"
+# A Takeout keeps everything: the defaults of immich-go leave out the files
+# with no JSON, the trash and the untitled albums (OBS-065). Without an admin
+# key immich-go can not pause the jobs of the server, so it does not try.
+IMMICH_GO_FLAGS = (
+    "--include-unmatched",
+    "--include-trashed",
+    "--include-untitled-albums",
+    "--include-archived=true",
+    "--include-partner=true",
+    "--sync-albums=true",
+    "--takeout-tag=true",
+    "--people-tag=true",
+    "--session-tag",
+    "--pause-immich-jobs=false",
+    "--on-errors=continue",
+    "--client-timeout=60m",
+    "--no-ui",
+    "--log-level=INFO",
+)
+
+# The media rules of the seed Job (kubernetes/apps/photo-archive/archive-seed,
+# count()), so the drill counts as the done record does: these extensions,
+# unique by CRC-32 and size, and the `.MP` video of a motion photo is one item
+# with its photo of the same name in the same folder.
+PHOTO_EXTENSIONS = {"jpg", "jpeg", "heic", "heif", "png", "gif", "webp", "bmp", "tif", "tiff", "avif",
+                    "dng", "raw", "cr2", "cr3", "nef", "arw", "orf", "rw2"}
+VIDEO_EXTENSIONS = {"mp4", "mov", "m4v", "3gp", "3g2", "avi", "mkv", "webm", "mpg", "mpeg", "mts", "m2ts",
+                    "wmv", "mp"}
+MEDIA_EXTENSIONS = PHOTO_EXTENSIONS | VIDEO_EXTENSIONS
+PHOTOS_FOLDER = "Takeout/Google Photos/"
+YEAR_FOLDER = re.compile(r"^Photos from \d{4}$")
+
+
+class Refused(Exception):
+    """A check failed: the message says why, and the command exits 1."""
+
+
+# Pure parts -------------------------------------------------------------------
+
+
+def check_prefix(prefix: str) -> str:
+    if not PREFIX.match(prefix):
+        raise Refused(
+            f"not a prefix of the archive: {prefix!r}. One of pilot/..., takeout/<user key>/<YYYY-MM-DD>/, "
+            "immich/<user key>/, immich-db/ (with the trailing slash). Never the whole archive"
+        )
+    return prefix
+
+
+@dataclasses.dataclass(frozen=True)
+class Obj:
+    key: str
+    version: str
+    size: int
+    etag: str
+    storage_class: str
+
+
+def current_objects(listing: dict, prefix: str) -> tuple[list[Obj], int]:
+    """The current version of each key under the prefix, and the count of older versions.
+
+    A key whose current version is a delete marker is left out: it has no
+    current version to restore (the bucket policy denies a delete to each
+    role, so the audit alerts on one).
+    """
+    current, older = [], 0
+    for v in listing.get("Versions") or []:
+        if not v["Key"].startswith(prefix) or v["Key"].endswith("/"):
+            continue
+        if v.get("IsLatest"):
+            current.append(Obj(v["Key"], v.get("VersionId") or "null", int(v["Size"]),
+                               v.get("ETag", "").strip('"'), v.get("StorageClass", "STANDARD")))
+        else:
+            older += 1
+    return sorted(current, key=lambda o: o.key), older
+
+
+def estimate(size: int, count: int, tier: str, days: int, free_egress_gib: float = 100.0) -> dict:
+    """The cost of a restore and a download, in USD, at the list prices."""
+    if tier not in TIERS:
+        raise Refused(f"tier is one of {', '.join(TIERS)}, not {tier!r}")
+    gib = size / GIB
+    parts = {
+        "retrieval": gib * PRICES["retrieval_gib"][tier],
+        "requests": count / 1000 * PRICES["restore_requests_1000"][tier],
+        "restored_copy": gib * PRICES["restored_copy_gib_month"] * days / 30,
+        "egress": max(0.0, gib - free_egress_gib) * PRICES["egress_gib"],
+    }
+    return {"tier": tier, "days": days, "hours_at_most": HOURS[tier],
+            **{k: round(v, 2) for k, v in parts.items()}, "total": round(sum(parts.values()), 2)}
+
+
+def disk_needed(objects: list[Obj], verified: set[str]) -> int:
+    """The bytes still to download: the objects not yet verified on the target."""
+    return sum(o.size for o in objects if o.key not in verified)
+
+
+def disk_ok(needed: int, free: int) -> bool:
+    return needed == 0 or free >= needed * (1 + DISK_MARGIN) + DISK_SLACK
+
+
+@dataclasses.dataclass(frozen=True)
+class RestoreState:
+    """Where an object stands: `archived` (no restore yet), `ongoing`,
+    `ready` (a restored copy until `expiry`), or `online` (not in an archive
+    class, so readable as it is)."""
+
+    state: str
+    expiry: datetime.datetime | None = None
+
+
+def parse_restore(head: dict) -> RestoreState:
+    """The state of an object from its HeadObject: StorageClass and `x-amz-restore`.
+
+    `x-amz-restore` is `ongoing-request="true"`, or
+    `ongoing-request="false", expiry-date="Fri, 21 Dec 2012 00:00:00 GMT"`.
+    """
+    storage_class = head.get("StorageClass") or "STANDARD"
+    if storage_class not in ("GLACIER", "DEEP_ARCHIVE"):
+        return RestoreState("online")
+    header = head.get("Restore")
+    if not header:
+        return RestoreState("archived")
+    ongoing = re.search(r'ongoing-request="(true|false)"', header)
+    if ongoing is None:
+        raise ValueError(f"an x-amz-restore that this tool does not know: {header!r}")
+    if ongoing.group(1) == "true":
+        return RestoreState("ongoing")
+    expiry = re.search(r'expiry-date="([^"]+)"', header)
+    when = email.utils.parsedate_to_datetime(expiry.group(1)) if expiry else None
+    return RestoreState("ready", when)
+
+
+def decide(state: RestoreState, now: datetime.datetime) -> str:
+    """What `request` does with an object: `request`, or why it skips it.
+
+    A restored copy that has expired reads as `archived` from S3 again; one
+    with an expiry already past (a clock between the two) is asked again.
+    """
+    if state.state == "archived":
+        return "request"
+    if state.state == "ready" and state.expiry is not None and state.expiry <= now:
+        return "request"
+    return {"ongoing": "skip-ongoing", "ready": "skip-ready", "online": "skip-online"}[state.state]
+
+
+def restore_error(stderr: str) -> str | None:
+    """`ongoing` for a RestoreObject that S3 refused because one is under way."""
+    if "RestoreAlreadyInProgress" in stderr:
+        return "ongoing"
+    return None
+
+
+def etag_kind(etag: str) -> tuple[str, int]:
+    """(`md5`, 1) for a plain MD5 ETag, (`multipart`, parts) for `<md5>-<parts>`,
+    (`other`, 0) for anything else."""
+    etag = etag.strip('"')
+    if re.fullmatch(r"[0-9a-f]{32}", etag):
+        return "md5", 1
+    m = re.fullmatch(r"[0-9a-f]{32}-(\d+)", etag)
+    if m:
+        return "multipart", int(m.group(1))
+    return "other", 0
+
+
+def file_etag(path: Path, parts: int, part_size: int) -> str:
+    """The ETag S3 gives a file: its MD5, or for a multipart upload the MD5 of
+    the binary MD5 of each part, then `-<parts>`."""
+    if parts <= 1:
+        h = hashlib.md5(usedforsecurity=False)
+        with path.open("rb") as f:
+            for chunk in iter(lambda: f.read(8 << 20), b""):
+                h.update(chunk)
+        return h.hexdigest()
+    digests = []
+    with path.open("rb") as f:
+        while True:
+            left, h = part_size, hashlib.md5(usedforsecurity=False)
+            while left:
+                chunk = f.read(min(8 << 20, left))
+                if not chunk:
+                    break
+                h.update(chunk)
+                left -= len(chunk)
+            if left == part_size:
+                break
+            digests.append(h.digest())
+    return f"{hashlib.md5(b''.join(digests), usedforsecurity=False).hexdigest()}-{len(digests)}"
+
+
+def extension(name: str) -> str:
+    leaf = name.rsplit("/", 1)[-1]
+    return leaf.rsplit(".", 1)[-1].lower() if "." in leaf else ""
+
+
+def motion_partner(name: str, names: set[str]) -> bool:
+    if extension(name) != "mp":
+        return False
+    base = name[:-3].lower()
+    return any(f"{base}.{ext}" in names or f"{base}.mp.{ext}" in names for ext in PHOTO_EXTENSIONS)
+
+
+def export_groups(paths: list[Path]) -> dict[str, list[Path]]:
+    """The zips of each export, by the timestamp in their names."""
+    groups: dict[str, list[Path]] = collections.defaultdict(list)
+    for p in paths:
+        m = ZIP_NAME.match(p.name)
+        if m:
+            groups[m.group(1)].append(p)
+    return {k: sorted(v) for k, v in sorted(groups.items())}
+
+
+def count_zips(paths: list[Path]) -> dict:
+    """The counts of the zips of one export, with no name of a photo or an album.
+
+    Media and items by the rules of the seed Job. Dates: each JSON sidecar
+    with `photoTakenTime`, by the year of its UTC time. Albums: each folder
+    under `Takeout/Google Photos/` with a `metadata.json` that is not a year
+    folder, and its unique media.
+    """
+    media: list[tuple[str, int, int]] = []
+    years: collections.Counter[str] = collections.Counter()
+    album_folders: set[str] = set()
+    dated = size = 0
+    for path in paths:
+        size += path.stat().st_size
+        with zipfile.ZipFile(path) as archive:
+            for info in archive.infolist():
+                if info.is_dir():
+                    continue
+                name = info.filename
+                folder, _, leaf = name.rpartition("/")
+                if extension(name) in MEDIA_EXTENSIONS:
+                    media.append((name, info.CRC, info.file_size))
+                elif leaf == "metadata.json" and name.startswith(PHOTOS_FOLDER):
+                    if not YEAR_FOLDER.match(folder.rsplit("/", 1)[-1]):
+                        album_folders.add(folder)
+                elif extension(name) == "json" and name.startswith(PHOTOS_FOLDER) and info.file_size < (1 << 20):
+                    try:
+                        data = json.loads(archive.read(info))
+                        stamp = int(data["photoTakenTime"]["timestamp"])
+                    except (ValueError, KeyError, TypeError):
+                        continue
+                    if stamp > 0:
+                        dated += 1
+                        years[str(datetime.datetime.fromtimestamp(stamp, datetime.UTC).year)] += 1
+    names = {n.lower() for n, _, _ in media}
+    unique: dict[tuple[int, int], bool] = {}
+    in_album: set[tuple[int, int]] = set()
+    for name, crc, file_size in media:
+        key = (crc, file_size)
+        unique[key] = unique.get(key, False) or motion_partner(name, names)
+        if name.rpartition("/")[0] in album_folders:
+            in_album.add(key)
+    motion = sum(unique.values())
+    return {
+        "zips": len(paths),
+        "bytes": size,
+        "media_files": len(media),
+        "unique_media": len(unique),
+        "motion_videos": motion,
+        "items": len(unique) - motion,
+        "dated_sidecars": dated,
+        "years": dict(sorted(years.items())),
+        "album_folders": len(album_folders),
+        "album_media": len(in_album),
+    }
+
+
+def asset_date(asset: dict) -> datetime.datetime | None:
+    """The taken date that Immich holds for an asset."""
+    exif = asset.get("exifInfo") or {}
+    for value in (exif.get("dateTimeOriginal"), asset.get("localDateTime"), asset.get("fileCreatedAt")):
+        if value:
+            try:
+                return datetime.datetime.fromisoformat(value)
+            except ValueError:
+                continue
+    return None
+
+
+def immich_summary(stats: dict, albums: list[dict], assets: list[dict], before: datetime.datetime) -> dict:
+    """The counts of the test user in Immich, with no name of a photo or an album.
+
+    `dated_before_export` counts the assets whose taken date is before the
+    export: an asset that lost its date gets the time of its file or of the
+    import, which is after it.
+    """
+    years: collections.Counter[str] = collections.Counter()
+    dated = 0
+    for asset in assets:
+        when = asset_date(asset)
+        if when is None:
+            continue
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=datetime.UTC)
+        years[str(when.year)] += 1
+        if when < before:
+            dated += 1
+    return {
+        "images": int(stats.get("images", 0)),
+        "videos": int(stats.get("videos", 0)),
+        "total": int(stats.get("total", 0)),
+        "albums": len(albums),
+        "album_assets": sum(int(a.get("assetCount", 0)) for a in albums),
+        "assets_read": len(assets),
+        "dated_before_export": dated,
+        "years": dict(sorted(years.items())),
+    }
+
+
+def stamp_time(stamp: str) -> datetime.datetime:
+    return datetime.datetime.strptime(stamp, "%Y%m%dT%H%M%SZ").replace(tzinfo=datetime.UTC)
+
+
+def drill_record(prefix: str, exports: dict[str, dict], immich_before: dict | None, immich_after: dict | None,
+                 immich_go: dict, restore: dict, now: datetime.datetime) -> dict:
+    """The drill record: what came back, and what Immich holds after the import.
+
+    The checks pass when the items of the zips are the assets the import
+    added, each album folder is an album, and each added asset has a date
+    before the export. A difference is not a failure by itself: the owner
+    names its kind in the effort README.
+    """
+    zips = {k: sum(e[k] for e in exports.values())
+            for k in ("zips", "bytes", "media_files", "unique_media", "motion_videos", "items",
+                      "dated_sidecars", "album_folders", "album_media")}
+    years: collections.Counter[str] = collections.Counter()
+    for e in exports.values():
+        years.update(e["years"])
+    zips["years"] = dict(sorted(years.items()))
+    checks: dict[str, dict] = {}
+    if immich_before is not None and immich_after is not None:
+        added = immich_after["total"] - immich_before["total"]
+        checks = {
+            "items_imported": {"expected": zips["items"], "got": added, "pass": added == zips["items"]},
+            "albums": {"expected": zips["album_folders"],
+                       "got": immich_after["albums"] - immich_before["albums"],
+                       "pass": immich_after["albums"] - immich_before["albums"] >= zips["album_folders"]},
+            "dates": {"expected": immich_after["assets_read"],
+                      "got": immich_after["dated_before_export"],
+                      "pass": immich_after["assets_read"] > 0
+                      and immich_after["dated_before_export"] == immich_after["assets_read"]},
+        }
+    verdict = "dry-run" if not checks else ("pass" if all(c["pass"] for c in checks.values()) else "check")
+    return {
+        "kind": "photo-archive-drill",
+        "version": 1,
+        "written": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "prefix": prefix,
+        "exports": sorted(exports),
+        "restore": restore,
+        "zips": zips,
+        "immich_before": immich_before,
+        "immich_after": immich_after,
+        "immich_go": immich_go,
+        "checks": checks,
+        "verdict": verdict,
+    }
+
+
+def record_markdown(record: dict) -> str:
+    """The drill record as a few lines of Markdown for the effort README."""
+    z, after = record["zips"], record.get("immich_after") or {}
+    restore = record.get("restore") or {}
+    lines = [
+        f"**Drill {record['written'][:10]}**, `{record['prefix']}`: {record['verdict']}",
+        "",
+        "| What | Value |",
+        "| --- | --- |",
+        (f"| Restore | {restore.get('tier', 'n/a')}, {restore.get('objects', 'n/a')} objects, "
+        f"{restore.get('bytes', 0) / GIB:.2f} GiB, asked {restore.get('requested', 'n/a')}, "
+        f"downloaded {restore.get('downloaded', 'n/a')} |"),
+        (f"| Zips | {z['zips']} zips, {z['media_files']} media files, {z['unique_media']} unique, "
+        f"{z['motion_videos']} motion videos, {z['items']} items |"),
+        (f"| Dates in the zips | {z['dated_sidecars']} sidecars with a taken date, years "
+        f"{', '.join(f'{y}: {n}' for y, n in z['years'].items()) or 'none'} |"),
+        f"| Albums in the zips | {z['album_folders']} album folders, {z['album_media']} media in them |",
+        f"| immich-go | {record['immich_go'].get('version', 'n/a')}, exit {record['immich_go'].get('exit', 'n/a')} |",
+    ]
+    if after:
+        lines += [
+            (f"| Immich after | {after['total']} assets ({after['images']} images, {after['videos']} videos), "
+            f"{after['albums']} albums with {after['album_assets']} assets |"),
+            f"| Dates in Immich | {after['dated_before_export']} of {after['assets_read']} assets dated before the export |",
+        ]
+    for name, check in record["checks"].items():
+        lines.append(f"| Check {name} | expected {check['expected']}, got {check['got']}: "
+                     f"{'pass' if check['pass'] else 'check by hand'} |")
+    return "\n".join(lines) + "\n"
+
+
+def redact(text: str, secrets: list[str]) -> str:
+    for s in secrets:
+        if s:
+            text = text.replace(s, "(redacted)")
+    return text
+
+
+def bucket_from_settings(text: str) -> str | None:
+    m = re.search(r'^\s*PHOTO_ARCHIVE_BUCKET:\s*"?([a-z0-9.-]+)"?\s*$', text, re.MULTILINE)
+    return m.group(1) if m else None
+
+
+def immich_go_version(output: str) -> str | None:
+    m = re.search(r"(\d+\.\d+\.\d+)", output)
+    return m.group(1) if m else None
+
+
+def install_hint() -> str:
+    return (
+        f"immich-go {IMMICH_GO_VERSION} is needed (not installed, or another version). To get it:\n"
+        f'  d=$(mktemp -d) && cd "$d"\n'
+        f"  curl -fsSLO {IMMICH_GO_URL}\n"
+        f"  echo '{IMMICH_GO_SHA256}  {IMMICH_GO_ASSET}' | sha256sum -c -\n"
+        f"  tar -xzf {IMMICH_GO_ASSET} immich-go && install -m 0755 immich-go ~/.local/bin/immich-go\n"
+        f'  cd - && rm -rf "$d"'
+    )
+
+
+# The local state of a target --------------------------------------------------
+
+
+def load_state(target: Path) -> dict:
+    try:
+        return json.loads((target / STATE_FILE).read_text())
+    except (FileNotFoundError, ValueError):
+        return {"verified": {}, "requests": {}}
+
+
+def save_state(target: Path, state: dict) -> None:
+    target.mkdir(mode=0o700, parents=True, exist_ok=True)
+    tmp = target / (STATE_FILE + ".tmp")
+    private_write(tmp, json.dumps(state, indent=2, sort_keys=True) + "\n")
+    tmp.replace(target / STATE_FILE)
+
+
+def private_write(path: Path, text: str) -> None:
+    """Write a file that only the owner can read: the keys and logs of a drill."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.chmod(path, 0o600)
+
+
+def free_bytes(path: Path) -> int:
+    p = path
+    while not p.exists():
+        p = p.parent
+    return shutil.disk_usage(p).free
+
+
+def verified_keys(target: Path, state: dict, objects: list[Obj]) -> set[str]:
+    """The keys whose file is on the target with the size and version it was verified with."""
+    done = set()
+    for o in objects:
+        v = state["verified"].get(o.key)
+        f = target / o.key
+        if v and v.get("version") == o.version and f.is_file() and f.stat().st_size == o.size:
+            done.add(o.key)
+    return done
+
+
+# AWS --------------------------------------------------------------------------
+
+
+CALLER_AWS = {"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_PROFILE",
+              "AWS_DEFAULT_PROFILE", "AWS_REGION", "AWS_DEFAULT_REGION"}
+
+
+class AwsError(Exception):
+    def __init__(self, args: list[str], stderr: str):
+        super().__init__(f"aws {' '.join(args[:2])} failed: {stderr.strip()[-400:]}")
+        self.stderr = stderr
+
+
+class Aws:
+    """The AWS CLI with one profile, passed as --profile to each call."""
+
+    def __init__(self, profile: str, region: str, run=subprocess.run):
+        self.profile, self.region, self.run = profile, region, run
+
+    def call(self, *args: str, output: bool = True) -> dict:
+        cmd = ["aws", *args, "--profile", self.profile, "--region", self.region]
+        if output:
+            cmd += ["--output", "json"]
+        # The profile alone gives the session: no credential, profile or
+        # region of the caller's environment reaches the CLI.
+        env = {k: v for k, v in os.environ.items() if k not in CALLER_AWS}
+        r = self.run(cmd, capture_output=True, text=True, env=env, check=False)
+        if r.returncode != 0:
+            raise AwsError(list(args), r.stderr)
+        return json.loads(r.stdout) if output and r.stdout.strip() else {}
+
+    def versions(self, bucket: str, prefix: str) -> dict:
+        return self.call("s3api", "list-object-versions", "--bucket", bucket, "--prefix", prefix)
+
+    def head(self, bucket: str, o: Obj, part: int | None = None) -> dict:
+        args = ["s3api", "head-object", "--bucket", bucket, "--key", o.key, "--version-id", o.version]
+        if part:
+            args += ["--part-number", str(part)]
+        return self.call(*args)
+
+    def restore(self, bucket: str, o: Obj, tier: str, days: int) -> None:
+        request = json.dumps({"Days": days, "GlacierJobParameters": {"Tier": tier}})
+        self.call("s3api", "restore-object", "--bucket", bucket, "--key", o.key, "--version-id", o.version,
+                  "--restore-request", request, output=False)
+
+    def get(self, bucket: str, o: Obj, dest: Path) -> None:
+        self.call("s3api", "get-object", "--bucket", bucket, "--key", o.key, "--version-id", o.version,
+                  str(dest))
+
+
+def check_profile(profile: str, run=subprocess.run) -> None:
+    r = run(["aws", "configure", "get", "credential_process", "--profile", profile],
+            capture_output=True, text=True, check=False)
+    if r.returncode != 0 or "aws_signing_helper" not in r.stdout:
+        raise Refused(f"no AWS profile {profile} with credential_process: run "
+                      "task aws:photo-archive-restore-profile CERT_DIR=<the directory of the certificate>")
+
+
+# Immich -----------------------------------------------------------------------
+
+
+class Immich:
+    def __init__(self, server: str, key: str, opener=urllib.request.urlopen):
+        self.server, self.key, self.open = server.rstrip("/"), key, opener
+
+    def call(self, method: str, path: str, body: dict | None = None):
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(f"{self.server}{path}", data=data, method=method,
+                                     headers={"x-api-key": self.key, "Accept": "application/json",
+                                              "Content-Type": "application/json"})
+        try:
+            with self.open(req, timeout=60) as r:
+                return json.loads(r.read() or b"null")
+        except urllib.error.HTTPError as e:
+            raise Refused(f"Immich {method} {path}: HTTP {e.code}") from None
+        except urllib.error.URLError as e:
+            raise Refused(f"Immich at {self.server} can not be reached: {e.reason}") from None
+
+    def assets(self) -> list[dict]:
+        out, page = [], 1
+        while page:
+            res = self.call("POST", "/api/search/metadata", {"page": page, "size": 1000, "withExif": True})
+            block = (res or {}).get("assets") or {}
+            out += block.get("items") or []
+            nxt = block.get("nextPage")
+            page = int(nxt) if nxt else 0
+        return out
+
+    def summary(self, before: datetime.datetime) -> dict:
+        return immich_summary(self.call("GET", "/api/assets/statistics") or {},
+                              self.call("GET", "/api/albums") or [], self.assets(), before)
+
+    def user_is_admin(self) -> bool:
+        return bool((self.call("GET", "/api/users/me") or {}).get("isAdmin"))
+
+
+# Commands ---------------------------------------------------------------------
+
+
+def say(*args) -> None:
+    print(*args, flush=True)
+
+
+def listing(aws: Aws, bucket: str, prefix: str) -> list[Obj]:
+    objects, older = current_objects(aws.versions(bucket, prefix), prefix)
+    if not objects:
+        raise Refused(f"no object under {prefix}")
+    if older:
+        say(f"{older} older versions under {prefix} are left out: only the current version of each key")
+    return objects
+
+
+def states(aws: Aws, bucket: str, objects: list[Obj]) -> dict[str, RestoreState]:
+    return {o.key: parse_restore(aws.head(bucket, o)) for o in objects}
+
+
+def need_room(target: Path, objects: list[Obj], state: dict) -> tuple[int, int]:
+    needed = disk_needed(objects, verified_keys(target, state, objects))
+    free = free_bytes(target)
+    if not disk_ok(needed, free):
+        raise Refused(f"{target} has {free / GIB:.1f} GiB free, and the download needs "
+                      f"{needed / GIB:.1f} GiB with {DISK_MARGIN:.0%} and {DISK_SLACK // GIB} GiB to spare")
+    return needed, free
+
+
+def cmd_plan(a, aws: Aws) -> int:
+    objects = listing(aws, a.bucket, a.prefix)
+    size = sum(o.size for o in objects)
+    classes = collections.Counter(o.storage_class for o in objects)
+    say(f"{a.prefix}: {len(objects)} objects, {size / GIB:.2f} GiB "
+        f"({', '.join(f'{c} {n}' for c, n in sorted(classes.items()))})")
+    for o in objects:
+        say(f"  {o.size / GIB:8.2f} GiB  {o.key}")
+    say(f"Cost for a restore of {a.days} days and a download (list prices, us-west-2; egress after "
+        f"{a.free_egress_gib:g} GiB free this month):")
+    for tier in TIERS:
+        e = estimate(size, len(objects), tier, a.days, a.free_egress_gib)
+        say(f"  {tier:8} {e['total']:7.2f} USD within {e['hours_at_most']} h  (retrieval {e['retrieval']}, "
+            f"requests {e['requests']}, restored copy {e['restored_copy']}, egress {e['egress']})")
+    needed, free = need_room(a.target, objects, load_state(a.target))
+    say(f"Disk: {needed / GIB:.1f} GiB to download into {a.target}, {free / GIB:.1f} GiB free. "
+        f"An import adds about {size / GIB:.1f} GiB more to the Immich library on site 2")
+    return 0
+
+
+def cmd_request(a, aws: Aws) -> int:
+    objects = listing(aws, a.bucket, a.prefix)
+    state = load_state(a.target)
+    need_room(a.target, objects, state)
+    now = datetime.datetime.now(datetime.UTC)
+    todo = [o for o, s in zip(objects, states(aws, a.bucket, objects).values()) if decide(s, now) == "request"]
+    if not todo:
+        say(f"nothing to ask: each of the {len(objects)} objects is restored, on its way, or online")
+        return 0
+    size = sum(o.size for o in todo)
+    e = estimate(size, len(todo), a.tier, a.days, a.free_egress_gib)
+    say(f"{len(todo)} of {len(objects)} objects to restore, {size / GIB:.2f} GiB, {a.tier} for {a.days} days: "
+        f"about {e['total']} USD, ready within {e['hours_at_most']} h")
+    if not a.yes and input("Ask S3 to restore them? [y/N] ").strip().lower() != "y":
+        say("nothing asked")
+        return 1
+    asked = 0
+    for o in todo:
+        try:
+            aws.restore(a.bucket, o, a.tier, a.days)
+            asked += 1
+        except AwsError as err:
+            if restore_error(err.stderr) != "ongoing":
+                raise
+        state["requests"][o.key] = {"tier": a.tier, "days": a.days, "version": o.version,
+                                    "at": now.strftime("%Y-%m-%dT%H:%M:%SZ")}
+    save_state(a.target, state)
+    say(f"asked {asked}; {len(todo) - asked} were already on their way")
+    return 0
+
+
+def cmd_status(a, aws: Aws) -> int:
+    objects = listing(aws, a.bucket, a.prefix)
+    found = states(aws, a.bucket, objects)
+    count = collections.Counter(s.state for s in found.values())
+    expiries = [s.expiry for s in found.values() if s.expiry]
+    say(f"{a.prefix}: {len(objects)} objects: " + ", ".join(f"{k} {count[k]}" for k in
+                                                           ("ready", "online", "ongoing", "archived")))
+    if expiries:
+        say(f"the first restored copy expires {min(expiries):%Y-%m-%d %H:%M} UTC")
+    return 0 if count["ongoing"] == count["archived"] == 0 else 2
+
+
+def verify(aws: Aws, bucket: str, o: Obj, path: Path) -> str:
+    """`etag`, or `size` when only the size could be checked. Raises on a mismatch."""
+    if path.stat().st_size != o.size:
+        raise Refused(f"{o.key}: {path.stat().st_size} bytes on disk, {o.size} in S3")
+    kind, parts = etag_kind(o.etag)
+    if kind == "md5":
+        got = file_etag(path, 1, 0)
+    elif kind == "multipart":
+        try:
+            part_size = int(aws.head(bucket, o, part=1).get("ContentLength", 0))
+        except AwsError:
+            part_size = 0
+        if part_size <= 0:
+            return "size"
+        got = file_etag(path, parts, part_size)
+    else:
+        return "size"
+    if got != o.etag:
+        raise Refused(f"{o.key}: ETag {got} on disk, {o.etag} in S3")
+    return "etag"
+
+
+def cmd_download(a, aws: Aws) -> int:
+    objects = listing(aws, a.bucket, a.prefix)
+    state = load_state(a.target)
+    need_room(a.target, objects, state)
+    done = verified_keys(a.target, state, objects)
+    found = states(aws, a.bucket, [o for o in objects if o.key not in done])
+    waiting = 0
+    for o in objects:
+        if o.key in done:
+            continue
+        if found[o.key].state not in ("ready", "online"):
+            waiting += 1
+            continue
+        dest = a.target / o.key
+        dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        part = dest.with_name(dest.name + ".part")
+        say(f"downloading {o.key} ({o.size / GIB:.2f} GiB)")
+        aws.get(a.bucket, o, part)
+        how = verify(aws, a.bucket, o, part)
+        part.replace(dest)
+        state["verified"][o.key] = {"version": o.version, "size": o.size, "check": how,
+                                    "at": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
+        save_state(a.target, state)
+        done.add(o.key)
+    say(f"{len(done)} of {len(objects)} on disk and verified; {waiting} not restored yet")
+    return 0 if waiting == 0 else 2
+
+
+def api_key(a) -> str:
+    key = ""
+    if a.api_key_file:
+        key = Path(a.api_key_file).read_text().strip()
+    key = key or os.environ.get("IMMICH_API_KEY", "").strip()
+    if not key:
+        raise Refused("no Immich API key: --api-key-file FILE, or IMMICH_API_KEY")
+    return key
+
+
+def find_immich_go(run=subprocess.run) -> str:
+    exe = shutil.which("immich-go")
+    if not exe:
+        raise Refused(install_hint())
+    for args in (["version"], ["--version"]):
+        r = run([exe, *args], capture_output=True, text=True, check=False)
+        if r.returncode == 0 and immich_go_version(r.stdout + r.stderr) == IMMICH_GO_VERSION:
+            return exe
+    raise Refused(install_hint())
+
+
+def immich_go_command(exe: str, server: str, zips: list[Path], log: Path, dry_run: bool) -> list[str]:
+    """The command line of one import: all the zips of one export at once, and no API key."""
+    return [exe, "upload", "from-google-photos", f"--server={server}", *IMMICH_GO_FLAGS,
+            f"--log-file={log}", *(["--dry-run"] if dry_run else []), *map(str, zips)]
+
+
+def immich_go_env(environ: dict, key: str) -> dict:
+    """The environment of immich-go: the key as IMMICH_GO_UPLOAD_API_KEY, and
+    no AWS credential or profile of the caller."""
+    env = {k: v for k, v in environ.items() if k not in CALLER_AWS and k != "IMMICH_API_KEY"}
+    env["IMMICH_GO_UPLOAD_API_KEY"] = key
+    return env
+
+
+def run_immich_go(exe: str, server: str, key: str, zips: list[Path], log: Path, dry_run: bool) -> int:
+    cmd = immich_go_command(exe, server, zips, log, dry_run)
+    say(("dry run: " if dry_run else "import: ") + " ".join(cmd[:4]) + f" ... {len(zips)} zips")
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                            env=immich_go_env(dict(os.environ), key))
+    tail: collections.deque[str] = collections.deque(maxlen=40)
+    out_path = log.with_suffix(".out")
+    private_write(out_path, "")
+    with out_path.open("a") as out:
+        for line in proc.stdout:
+            line = redact(line, [key])
+            out.write(line)
+            tail.append(line.rstrip())
+    code = proc.wait()
+    say("\n".join(tail))
+    say(f"immich-go exit {code}; its log: {log}")
+    return code
+
+
+def drill_dir(a) -> Path:
+    d = a.target / "drill"
+    d.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return d
+
+
+def restore_facts(target: Path, prefix: str) -> dict:
+    state = load_state(target)
+    reqs = [r for k, r in state["requests"].items() if k.startswith(prefix)]
+    ver = [v for k, v in state["verified"].items() if k.startswith(prefix)]
+    return {
+        "tier": reqs[0]["tier"] if reqs else "n/a",
+        "days": reqs[0]["days"] if reqs else None,
+        "objects": len(ver),
+        "bytes": sum(v["size"] for v in ver),
+        "checks": dict(collections.Counter(v["check"] for v in ver)),
+        "requested": min((r["at"] for r in reqs), default="n/a"),
+        "downloaded": max((v["at"] for v in ver), default="n/a"),
+    }
+
+
+def write_record(a, record: dict) -> None:
+    d = drill_dir(a)
+    stem = f"drill-{record['written'][:10]}"
+    private_write(d / f"{stem}.json", json.dumps(record, indent=2) + "\n")
+    private_write(d / f"{stem}.md", record_markdown(record))
+    say(record_markdown(record))
+    say(f"drill record: {d / stem}.json and .md (counts only, for the effort README)")
+
+
+def zips_of(a) -> dict[str, list[Path]]:
+    groups = export_groups(sorted((a.target / a.prefix).rglob("takeout-*.zip")))
+    if not groups:
+        raise Refused(f"no Takeout zip under {a.target / a.prefix}: run download first")
+    return groups
+
+
+def cmd_import(a, aws: Aws | None = None) -> int:
+    exe = find_immich_go()
+    key = api_key(a)
+    groups = zips_of(a)
+    immich = Immich(a.server, key)
+    if immich.user_is_admin():
+        raise Refused("the API key is of an admin: a drill imports into a test user that is not an admin")
+    first = min(stamp_time(s) for s in groups)
+    before = immich.summary(first)
+    if before["total"] and not a.allow_existing:
+        raise Refused(f"the test user holds {before['total']} assets already: a drill starts with an empty "
+                      "test user (or --allow-existing, and the counts compare by difference)")
+    exports = {s: count_zips(z) for s, z in groups.items()}
+    d = drill_dir(a)
+    go = {"version": IMMICH_GO_VERSION, "flags": list(IMMICH_GO_FLAGS), "exit": None}
+    for stamp, zips in groups.items():
+        code = run_immich_go(exe, a.server, key, zips, d / f"immich-go-{stamp}-dry-run.log", dry_run=True)
+        if code != 0:
+            raise Refused(f"the dry run of {stamp} ended with {code}: read its log before an import")
+    now = datetime.datetime.now(datetime.UTC)
+    if a.dry_run_only:
+        write_record(a, drill_record(a.prefix, exports, None, None, go, restore_facts(a.target, a.prefix), now))
+        return 0
+    if not a.yes and input("Import into the test user for real? [y/N] ").strip().lower() != "y":
+        say("nothing imported")
+        return 1
+    private_write(d / "immich-before.json", json.dumps(before) + "\n")
+    for stamp, zips in groups.items():
+        go["exit"] = run_immich_go(exe, a.server, key, zips, d / f"immich-go-{stamp}.log", dry_run=False)
+        if go["exit"] != 0:
+            break
+    after = immich.summary(first)
+    record = drill_record(a.prefix, exports, before, after, go, restore_facts(a.target, a.prefix),
+                          datetime.datetime.now(datetime.UTC))
+    write_record(a, record)
+    say("Immich reads metadata in the background: run `record` again in an hour if a check differs")
+    return 0 if go["exit"] == 0 else 1
+
+
+def cmd_record(a, aws: Aws | None = None) -> int:
+    """The drill record again, from Immich now: after its background jobs."""
+    immich = Immich(a.server, api_key(a))
+    groups = zips_of(a)
+    first = min(stamp_time(s) for s in groups)
+    try:
+        before = json.loads((drill_dir(a) / "immich-before.json").read_text())
+    except FileNotFoundError:
+        raise Refused("no immich-before.json in the drill directory: run import first") from None
+    record = drill_record(a.prefix, {s: count_zips(z) for s, z in groups.items()}, before, immich.summary(first),
+                          {"version": IMMICH_GO_VERSION, "flags": list(IMMICH_GO_FLAGS), "exit": 0},
+                          restore_facts(a.target, a.prefix), datetime.datetime.now(datetime.UTC))
+    write_record(a, record)
+    return 0
+
+
+def prefix_arg(value: str) -> str:
+    try:
+        return check_prefix(value)
+    except Refused as err:
+        raise argparse.ArgumentTypeError(str(err)) from None
+
+
+def parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="photo-archive-restore", description=__doc__.split("\n\n")[0])
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def common(name: str, target: bool = True) -> argparse.ArgumentParser:
+        s = sub.add_parser(name)
+        s.add_argument("prefix", type=prefix_arg)
+        s.add_argument("--bucket", default=os.environ.get("PHOTO_ARCHIVE_BUCKET"),
+                       help="the archive bucket (default: PHOTO_ARCHIVE_BUCKET, then the wsl-02 cluster settings)")
+        s.add_argument("--profile", default=PROFILE)
+        s.add_argument("--region", default=REGION)
+        s.add_argument("--free-egress-gib", type=float, default=100.0,
+                       help="the free egress left this month (default 100)")
+        if target:
+            s.add_argument("--target", type=Path, required=True, help="the directory of the zips")
+        return s
+
+    common("plan").add_argument("--days", type=int, default=7)
+    r = common("request")
+    r.add_argument("--tier", choices=TIERS, required=True)
+    r.add_argument("--days", type=int, required=True, help="how long the restored copy stays")
+    r.add_argument("--yes", action="store_true")
+    common("status", target=False)
+    common("download")
+    for name in ("import", "record"):
+        s = common(name)
+        s.add_argument("--server", default=os.environ.get("IMMICH_SERVER", "https://immich.internal.tnwks.us"))
+        s.add_argument("--api-key-file", help="a file with the API key of the test user (or IMMICH_API_KEY)")
+        if name == "import":
+            s.add_argument("--dry-run-only", action="store_true")
+            s.add_argument("--allow-existing", action="store_true")
+            s.add_argument("--yes", action="store_true")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    a = parser().parse_args(argv)
+    commands = {"plan": cmd_plan, "request": cmd_request, "status": cmd_status, "download": cmd_download,
+                "import": cmd_import, "record": cmd_record}
+    try:
+        if getattr(a, "target", None) is not None:
+            a.target = a.target.expanduser().resolve()
+        aws = None
+        if a.cmd in ("plan", "request", "status", "download"):
+            if not a.bucket and CLUSTER_SETTINGS.is_file():
+                a.bucket = bucket_from_settings(CLUSTER_SETTINGS.read_text())
+            if not a.bucket:
+                raise Refused("no bucket: --bucket, or PHOTO_ARCHIVE_BUCKET (the output photo_archive_bucket)")
+            if hasattr(a, "days") and not 1 <= a.days <= 30:
+                raise Refused("--days is from 1 to 30")
+            check_profile(a.profile)
+            aws = Aws(a.profile, a.region)
+        return commands[a.cmd](a, aws)
+    except (Refused, AwsError) as err:
+        print(f"photo-archive-restore: {err}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
