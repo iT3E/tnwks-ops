@@ -3,6 +3,13 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.398.0 - 2026-11-30
+
+### Changed
+
+* bin/site-failover removes each kopiur Restore that it makes once the Restore completes, and the manual restore steps of docs/operations/backups.md and the agent platform runbook remove the Restore once it is Completed
+* A restore drill removes its Restore when it ends: the standby restore writes the result of each PVC (creation time, phase, Ready time) into the ConfigMap kopiur-system/standby-restore-results first, and the observability collector reads those rows, with the drill Restores that are still there, as the restore evidence. A timed-out drill is a failed drill
+
 ## v2.397.0 - 2026-11-30
 
 ### Changed

@@ -1,3 +1,0 @@
-kind: Changed
-body: 'bin/site-failover removes each kopiur Restore that it makes once the Restore completes, and the manual restore steps of docs/operations/backups.md and the agent platform runbook remove the Restore once it is Completed'
-time: 2026-11-29T16:00:00.000000000+00:00
