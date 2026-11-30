@@ -1,3 +1,0 @@
-kind: Changed
-body: 'agents: the pilot agent is stopped (replicas 0) to free memory on the second worker for the household and infra agent domains. Its state volume, its snapshots, its Secrets, its test bot and its sandbox gateway stay; the heartbeat check no longer lists openclaw-agents-pilot. Set replicas back to 1 to start it again.'
-time: 2026-11-29T22:50:10.002839017-08:00

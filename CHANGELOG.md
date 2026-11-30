@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.416.0 - 2026-11-30
+
+### Changed
+
+* agents: the pilot agent is stopped (replicas 0) to free memory on the second worker for the household and infra agent domains. Its state volume, its snapshots, its Secrets, its test bot and its sandbox gateway stay; the heartbeat check no longer lists openclaw-agents-pilot. Set replicas back to 1 to start it again.
+
 ## v2.415.0 - 2026-11-30
 
 ### Added
