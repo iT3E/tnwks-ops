@@ -162,6 +162,15 @@ resources:
   # The Loki rules on that stream (apps/security/trail-copy/rules-ks.yaml):
   # the alert on a change of the settings of the photo archive bucket.
   - ../../../apps/security/trail-copy/rules-ks.yaml
+  # The photo archive (apps/photo-archive/README.md): the sessions of its
+  # three roles, the nightly seed from Drive, the lock extension and the
+  # weekly audit; and the Pushgateway that their metrics go to.
+  - ../../../apps/photo-archive/namespace.yaml
+  - ../../../apps/photo-archive/archive-credentials/ks.yaml
+  - ../../../apps/photo-archive/archive-seed/ks.yaml
+  - ../../../apps/photo-archive/archive-extend/ks.yaml
+  - ../../../apps/photo-archive/archive-audit/ks.yaml
+  - ../../../apps/monitoring/pushgateway/ks.yaml
   # Trivy Operator (kubernetes/apps/security/trivy-operator/README.md): the
   # checks of this cluster and of its images. Each cluster runs it with the
   # same values.
