@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.423.0 - 2026-11-30
+
+### Added
+
+* agents: the alerts AgentSessionCheckFailed and AgentSessionCheckStale with their rule tests and runbook, and the household and infra namespaces in the isolation rows of the platform checks, where a gateway name that does not resolve passes until those domains are built
+
 ## v2.422.0 - 2026-11-30
 
 ### Added

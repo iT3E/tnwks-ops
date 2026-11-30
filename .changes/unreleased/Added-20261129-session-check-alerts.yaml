@@ -1,3 +1,0 @@
-kind: Added
-body: 'agents: the alerts AgentSessionCheckFailed and AgentSessionCheckStale with their rule tests and runbook, and the household and infra namespaces in the isolation rows of the platform checks, where a gateway name that does not resolve passes until those domains are built'
-time: 2026-11-29T23:55:00.000000000-08:00
