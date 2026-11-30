@@ -268,7 +268,8 @@ class Collector:
           The drill writes a row per PVC into kopiur-system/standby-restore-results
           when a Restore ends, then deletes it; a drill Restore that is still there
           counts too, and the newest one that has ended wins. A restore still
-          running is not evidence, so a drill in work leaves the last result.
+          running is not evidence, so a drill in work leaves the last result; a
+          drill that timed out writes a TimedOut row, which is not met.
         fence: a lease naming this site blocks promotion. Otherwise it's met only
           by a fresh attestation from the other site's fence: that it read this
           app's lease within 5 minutes and nothing there can write against it
@@ -697,9 +698,10 @@ def ingress_probe(host: str, vip: str, timeout: float = 3, port: int = 443,
 
 
 FENCE_RESULTS = {"clear", "absent", "replica", "fenced", "fencing"}
-# The phases of a drill Restore that has ended; one still running is no
-# evidence either way.
-DRILL_ENDED = {"Completed", "Succeeded", "Failed"}
+# The phases of a drill that has ended; a Restore still running is no
+# evidence either way. TimedOut is the drill's own row at its deadline: a
+# timed-out drill is a failed drill.
+DRILL_ENDED = {"Completed", "Succeeded", "Failed", "TimedOut"}
 
 
 def peer_attestations(base: str, peer: str, timeout: float = 3) -> dict[str, float] | None:

@@ -558,8 +558,12 @@ def test_the_drill_rows_are_the_restore_evidence(small_inventory):
     assert state == "1"
     assert got["homelab_restore_last_success_timestamp_seconds"] == timestamp("2033-05-18T03:00:00Z")
     assert got["homelab_restore_last_duration_seconds"] == 240
-    # A failed row is a failed drill.
+    # A failed row is a failed drill, and so is a timed-out one, even with
+    # an older success still there.
     state, _ = drill_metrics(small_inventory, {"data": dict(row, phase="Failed", ready="")}, [])
+    assert state == "3"
+    state, _ = drill_metrics(small_inventory, {"data": dict(row, phase="TimedOut", ready="")},
+                             [("data", "2033-05-11T03:00:00Z", "Completed", "2033-05-11T03:02:00Z")])
     assert state == "3"
     # No row: the Restores still there are the evidence.
     state, got = drill_metrics(small_inventory, {}, [("data", "2033-05-18T03:00:00Z", "Completed", "2033-05-18T03:02:00Z")])

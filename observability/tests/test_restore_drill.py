@@ -1,11 +1,14 @@
 """The standby restore drill (kubernetes/apps/kopiur-system/standby-restore):
-when a Restore of the drill ends, it writes its row into the results
-ConfigMap, and only then deletes each drill Restore of that PVC that has
-ended. The API here is a fake: nothing reaches a cluster.
+when a Restore of the drill ends, or at the deadline, it writes its row into
+the results ConfigMap, and only then deletes that Restore and each drill
+Restore of that PVC that has ended. The API here is a fake, or urlopen is a
+stub: nothing reaches a cluster.
 """
 
 import importlib.util
+import io
 import json
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -30,14 +33,14 @@ class Api:
     the new Restore returns, in turn; `left` are the drill Restores of the PVC
     that the list returns, beside the new one."""
 
-    def __init__(self, phases, left=(), results=True):
+    def __init__(self, phases, left=(), results=True, sid="k1"):
         self.phases, self.left, self.results, self.calls = list(phases), list(left), results, []
-        self.name = None
+        self.name, self.sid = None, sid
 
     def restore(self, name, phase):
         return {"metadata": {"name": name, "creationTimestamp": "2033-05-18T03:00:00Z"},
                 "status": {"phase": phase, "progress": {"files": 3}, "logTail": "done",
-                           "resolved": {"kopiaSnapshotID": "k1"},
+                           "resolved": {"kopiaSnapshotID": self.sid},
                            "conditions": [{"type": "Ready", "status": "True",
                                            "lastTransitionTime": "2033-05-18T03:05:00Z"}]
                            if phase == "Completed" else []}}
@@ -98,13 +101,25 @@ def test_a_failed_drill_writes_a_failed_row(drill, monkeypatch):
     assert [c[1].rsplit("/", 1)[1] for c in api.of("DELETE")] == [api.name]
 
 
-def test_a_drill_still_running_at_the_deadline_writes_and_deletes_nothing(drill, monkeypatch):
+def test_a_timed_out_drill_is_a_failed_drill_and_its_restore_goes(drill, monkeypatch):
     api = Api(["Restoring"], left=[("data-drill-old", "Completed")])
     monkeypatch.setattr(drill, "api", api)
     clock = iter(range(0, 10_000_000, 1000))
     monkeypatch.setattr(drill.time, "time", lambda: next(clock))
     assert drill.drill(ENTRY, "peer") is False
-    assert api.of("PATCH") == [] and api.of("DELETE") == []
+    (patch,) = api.of("PATCH")
+    row = json.loads(patch[2]["data"]["production.data"])
+    assert row["phase"] == "TimedOut" and row["restore"] == api.name
+    assert [c[1].rsplit("/", 1)[1] for c in api.of("DELETE")] == [api.name, "data-drill-old"]
+    assert api.calls.index(patch) < api.calls.index(api.of("DELETE")[0])
+
+
+def test_a_completed_restore_with_no_snapshot_writes_a_failed_row(drill, monkeypatch):
+    api = Api(["Completed"], sid=None)
+    monkeypatch.setattr(drill, "api", api)
+    assert drill.drill(ENTRY, "peer") is False
+    row = json.loads(api.of("PATCH")[0][2]["data"]["production.data"])
+    assert row["phase"] == "Failed" and row["ready"] == ""
 
 
 def test_no_restore_goes_when_the_row_can_not_be_written(drill, monkeypatch):
@@ -126,11 +141,11 @@ def test_the_results_configmap_and_the_roles_on_it():
     assert cm["metadata"]["annotations"]["kustomize.toolkit.fluxcd.io/ssa"] == "IfNotPresent"
     assert load().RESULTS == "/api/v1/namespaces/kopiur-system/configmaps/standby-restore-results"
     assert "./results.yaml" in yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
-    # The drill: get and patch on that one ConfigMap.
+    # The drill: patch on that one ConfigMap, and nothing else on it.
     rbac = {(d["kind"], d["metadata"].get("namespace"), d["metadata"]["name"]): d for d in docs(APP / "rbac.yaml")}
     role = rbac[("Role", "kopiur-system", "standby-restore-results")]
     assert role["rules"] == [{"apiGroups": [""], "resources": ["configmaps"],
-                              "resourceNames": ["standby-restore-results"], "verbs": ["get", "patch"]}]
+                              "resourceNames": ["standby-restore-results"], "verbs": ["patch"]}]
     binding = rbac[("RoleBinding", "kopiur-system", "standby-restore-results")]
     assert binding["subjects"] == [{"kind": "ServiceAccount", "name": "standby-restore", "namespace": "kopiur-system"}]
     # It deletes its own Restores.
@@ -144,3 +159,74 @@ def test_the_results_configmap_and_the_roles_on_it():
                               "resourceNames": ["standby-restore-results"], "verbs": ["list"]}]
     binding = evidence[("RoleBinding", "kopiur-system", "observability-standby-restore-results")]
     assert binding["subjects"] == [{"kind": "ServiceAccount", "name": "observability-evidence", "namespace": "monitoring"}]
+
+
+class Server:
+    """A urlopen stub for the real api(): the drill's calls, by method and
+    path, with the status of the PATCH of the results ConfigMap."""
+
+    def __init__(self, patch_status):
+        self.patch_status, self.requests = patch_status, []
+
+    def __call__(self, req, context=None, timeout=None):
+        path = req.full_url.split(":443", 1)[1]
+        self.requests.append((req.get_method(), path, req.get_header("Content-type")))
+        method = req.get_method()
+        if method == "PATCH":
+            if self.patch_status != 200:
+                raise urllib.error.HTTPError(req.full_url, self.patch_status, "", {}, io.BytesIO(b"{}"))
+            return io.BytesIO(b"{}")
+        if method == "GET" and "/deployments/" in path:
+            body = {"spec": {"replicas": 0}}
+        elif method == "GET" and path.endswith("/site-overrides"):
+            raise urllib.error.HTTPError(req.full_url, 404, "", {}, io.BytesIO(b"{}"))
+        elif method == "GET" and "/persistentvolumeclaims/" in path:
+            body = {"metadata": {"name": "data"}}
+        elif method == "POST":
+            body = json.loads(req.data)
+        elif method == "GET" and "/restores/" in path:
+            body = {"metadata": {"name": path.rsplit("/", 1)[1], "creationTimestamp": "2033-05-18T03:00:00Z"},
+                    "status": {"phase": "Completed", "resolved": {"kopiaSnapshotID": "k1"}}}
+        elif method == "GET" and "/restores?" in path:
+            body = {"items": []}
+        else:
+            body = {}
+        return io.BytesIO(json.dumps(body).encode())
+
+
+@pytest.fixture
+def real_api(drill, monkeypatch, tmp_path):
+    (tmp_path / "token").write_text("t")
+    monkeypatch.setattr(drill, "SA", str(tmp_path))
+    monkeypatch.setattr(drill.ssl, "create_default_context", lambda **_: None)
+    monkeypatch.setenv("KUBERNETES_SERVICE_HOST", "api.invalid")
+    monkeypatch.setenv("KUBERNETES_SERVICE_PORT", "443")
+
+    def serve(status):
+        server = Server(status)
+        monkeypatch.setattr(drill.urllib.request, "urlopen", server)
+        return server
+    return serve
+
+
+def test_api_sends_a_merge_patch_and_maps_404_to_none_and_403_to_an_error(drill, real_api):
+    server = real_api(200)
+    assert drill.api("PATCH", drill.RESULTS, {"data": {}}, content_type="application/merge-patch+json") == {}
+    assert server.requests[-1] == ("PATCH", drill.RESULTS, "application/merge-patch+json")
+    real_api(404)
+    assert drill.api("PATCH", drill.RESULTS, {"data": {}}) is None
+    real_api(403)
+    with pytest.raises(RuntimeError, match="403"):
+        drill.api("PATCH", drill.RESULTS, {"data": {}})
+
+
+def test_a_forbidden_row_deletes_no_restore_and_the_next_entry_still_runs(drill, real_api, monkeypatch):
+    server = real_api(403)
+    second = dict(ENTRY, pvc="cache")
+    monkeypatch.setenv("PEER_REPOSITORY", "peer")
+    monkeypatch.setenv("ENTRIES", json.dumps([ENTRY, second]))
+    with pytest.raises(SystemExit) as stop:
+        drill.main()
+    assert stop.value.code == 1
+    assert [m for m, _, _ in server.requests].count("PATCH") == 2  # both entries ran
+    assert all(m != "DELETE" for m, _, _ in server.requests)

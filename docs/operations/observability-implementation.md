@@ -489,7 +489,8 @@ Restore ends, the drill writes its row (creation time, phase, Ready time) into
 `kopiur-system/standby-restore-results` and then removes it. The collector reads
 those rows and the drill Restores that are still there, and takes the newest
 one that has ended for each PVC: a restore still in work is no evidence, so
-the last result stays while a drill runs. The absence of
+the last result stays while a drill runs. A timed-out drill writes a row with
+the phase `TimedOut`, which is a failed drill. The absence of
 copied PVCs does not prove a PostgreSQL database restore or an application RTO.
 
 Fence attestations: each minute the fence Job on each site records, per app whose

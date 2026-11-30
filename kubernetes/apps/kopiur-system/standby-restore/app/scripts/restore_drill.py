@@ -12,13 +12,15 @@ StatefulSet's PVC doesn't exist on the standby until its pod has run; an entry
 with `create` has the restore create it (as bin/site-failover does), and the
 StatefulSet adopts it when it scales up.
 
-When a Restore of a drill ends, the drill logs its phase, progress and log
-tail, writes its row into the ConfigMap kopiur-system/standby-restore-results
-(the key <namespace>.<pvc>: the Restore, its creation time, its phase and the
-time it became Ready), and then deletes each drill Restore of that PVC that has
-ended. The observability collector reads those rows as the drill's evidence.
-A Restore that is still running at the deadline stays, with the ones before
-it, and the next run that records a row removes it.
+When a Restore of a drill ends, or at the deadline, the drill logs its phase,
+progress and log tail, writes its row into the ConfigMap
+kopiur-system/standby-restore-results (the key <namespace>.<pvc>: the Restore,
+its creation time, its phase and the time it became Ready), and then deletes
+that Restore and each drill Restore of that PVC that has ended. The
+observability collector reads those rows as the drill's evidence. A drill
+that is not ok writes a failed row: phase TimedOut at the deadline, and
+Failed for a Restore that completed with no snapshot. A drill that fails on
+one entry goes on with the next, and the Job fails at the end.
 """
 import datetime
 import json
@@ -33,7 +35,7 @@ SA = "/var/run/secrets/kubernetes.io/serviceaccount"
 RESTORE_API = "/apis/kopiur.home-operations.com/v1alpha1"
 LABEL = "app.kubernetes.io/name=standby-restore"
 RESULTS = "/api/v1/namespaces/kopiur-system/configmaps/standby-restore-results"
-ENDED = ("Completed", "Succeeded", "Failed")
+ENDED = ("Completed", "Succeeded", "Failed", "TimedOut")
 
 
 def log(msg):
@@ -60,35 +62,36 @@ def api(method, path, body=None, content_type="application/json"):
         raise RuntimeError(f"{method} {path}: {e.code} {e.read().decode()[:300]}") from e
 
 
-def result_row(restore):
-    """The evidence of a drill Restore: its name, its creation time, its phase,
-    and the time its Ready condition became True (empty if it did not)."""
+def result_row(restore, phase):
+    """The evidence of a drill Restore: its name, its creation time, the phase
+    of the drill, and the time its Ready condition became True (empty if it
+    did not)."""
     st = restore.get("status") or {}
     ready = next((c for c in st.get("conditions") or []
                   if c.get("type") == "Ready" and c.get("status") == "True"), {})
     return {"restore": restore["metadata"]["name"], "created": restore["metadata"].get("creationTimestamp", ""),
-            "phase": st.get("phase") or "", "ready": ready.get("lastTransitionTime", "")}
+            "phase": phase, "ready": ready.get("lastTransitionTime", "") if phase != "Failed" else ""}
 
 
-def record(ns, pvc, restore):
+def record(ns, pvc, restore, phase):
     """Write the row of a Restore into the results ConfigMap (a merge patch of
-    one key). An error stops the drill before any delete, so the Restore stays
-    as the evidence."""
+    one key). An error stops this entry before any delete, so the Restore
+    stays as the evidence."""
     st = restore.get("status") or {}
-    log(f"{ns}/{pvc}: {restore['metadata']['name']} phase {st.get('phase')} progress "
+    log(f"{ns}/{pvc}: {restore['metadata']['name']} phase {st.get('phase')} (drill {phase}) progress "
         f"{json.dumps(st.get('progress') or {})} log {(st.get('logTail') or '')[-300:]!r}")
-    if api("PATCH", RESULTS, {"data": {f"{ns}.{pvc}": json.dumps(result_row(restore), sort_keys=True)}},
+    if api("PATCH", RESULTS, {"data": {f"{ns}.{pvc}": json.dumps(result_row(restore, phase), sort_keys=True)}},
            content_type="application/merge-patch+json") is None:
         raise RuntimeError(f"{RESULTS}: not found")
 
 
-def remove_ended(ns, pvc):
-    """Delete each drill Restore of a PVC that has ended. Its row is in the
-    results ConfigMap, and kopiur gives a restore target no owner reference,
-    so the PVC stays."""
+def remove_ended(ns, pvc, name):
+    """Delete the Restore of this drill (its row is written) and each drill
+    Restore of the PVC that has ended. kopiur gives a restore target no owner
+    reference, so the PVC stays."""
     found = api("GET", f"{RESTORE_API}/namespaces/{ns}/restores?labelSelector={LABEL},tnwks.us/pvc={pvc}") or {}
     for i in found.get("items", []):
-        if (i.get("status") or {}).get("phase") in ENDED:
+        if i["metadata"]["name"] == name or (i.get("status") or {}).get("phase") in ENDED:
             log(f"{ns}/{pvc}: deleting the drill Restore {i['metadata']['name']}")
             api("DELETE", f"{RESTORE_API}/namespaces/{ns}/restores/{i['metadata']['name']}")
 
@@ -133,36 +136,46 @@ def drill(entry, repository):
         },
     })
     deadline = time.time() + 1800
+    o = {}
     while time.time() < deadline:
-        o = api("GET", f"{RESTORE_API}/namespaces/{ns}/restores/{name}") or {}
+        o = api("GET", f"{RESTORE_API}/namespaces/{ns}/restores/{name}") or o
         st = o.get("status", {})
         phase = st.get("phase")
         if phase in ("Completed", "Succeeded"):
             sid = (st.get("resolved") or {}).get("kopiaSnapshotID")
             log(f"{ns}/{pvc}: restored snapshot {sid} {json.dumps(st.get('progress') or {})} {json.dumps(st.get('timing') or {})}")
             ok = bool(sid)
+            # A restore with no snapshot is a failed drill.
+            drill_phase = phase if ok else "Failed"
             break
         if phase == "Failed":
             log(f"{ns}/{pvc}: FAILED {json.dumps(st.get('failure') or {})[:300]} {(st.get('logTail') or '')[-300:]}")
-            ok = False
+            ok, drill_phase = False, "Failed"
             break
         time.sleep(15)
     else:
-        log(f"{ns}/{pvc}: timed out (phase {phase})")
-        ok = False
+        # A timed-out drill is a failed drill.
+        log(f"{ns}/{pvc}: timed out (phase {o.get('status', {}).get('phase')})")
+        ok, drill_phase = False, "TimedOut"
 
     # Only once this run's row is written: until then, the Restores of the
     # drills before are the evidence.
-    if o.get("status", {}).get("phase") in ENDED:
-        record(ns, pvc, o)
-        remove_ended(ns, pvc)
+    if o.get("metadata"):
+        record(ns, pvc, o, drill_phase)
+        remove_ended(ns, pvc, name)
     return ok
 
 
 def main():
     repository = os.environ["PEER_REPOSITORY"]
     entries = json.loads(os.environ["ENTRIES"])
-    results = [drill(e, repository) for e in entries]
+    results = []
+    for e in entries:
+        try:
+            results.append(drill(e, repository))
+        except Exception as exc:  # the next entry still runs; the Job fails at the end
+            log(f"{e.get('namespace')}/{e.get('pvc')}: ERROR {exc}")
+            results.append(False)
     if not all(results):
         sys.exit(1)
     log("all standby restores OK")
