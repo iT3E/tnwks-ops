@@ -1,3 +1,0 @@
-kind: Added
-body: 'agents: the checks of agents-infra, with a gateway probe that lists the tools of each read route of infra with a key of its own (client infra-probe, list only), gets a 401 on the routes that are not its own, and tries each infra server straight; platform_checks.py takes READ_ROUTES and REFUSED_ROUTES for it'
-time: 2026-11-30T02:30:00.000000000-08:00

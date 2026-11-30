@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.430.0 - 2026-11-30
+
+### Added
+
+* agents: the checks of agents-infra, with a gateway probe that lists the tools of each read route of infra with a key of its own (client infra-probe, list only), gets a 401 on the routes that are not its own, and tries each infra server straight; platform_checks.py takes READ_ROUTES and REFUSED_ROUTES for it
+
 ## v2.429.0 - 2026-11-30
 
 ### Added
