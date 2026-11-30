@@ -11,11 +11,12 @@ resources:
   - ./secret-password.sops.yaml
   - ./rbac.yaml
   - ./cronjob.yaml
-  # clusterrepository.yaml is listed here after the first refresh wrote a
-  # real session to aws-backup-sts-agents-household, and after the password check
-  # of docs/operations/backups.md ("The finance repository", step 4, with
-  # the file of household) printed ok: Kopia creates the repository with the
-  # password it finds, a placeholder too.
+  # Listed after the first refresh wrote a real session to
+  # aws-backup-sts-agents-household, and after the password check of
+  # docs/operations/backups.md ("The finance repository", step 4, with the
+  # file of household) printed ok: Kopia creates the repository with the password
+  # it finds, a placeholder too.
+  - ./clusterrepository.yaml
 labels:
   - pairs:
       app.kubernetes.io/name: kopiur-agents-household-repository
