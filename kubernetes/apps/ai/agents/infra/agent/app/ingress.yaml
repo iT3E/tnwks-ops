@@ -1,0 +1,36 @@
+---
+# The Control UI of the infra agent, for the owner only (effort 0007, the
+# owner's answer of 2026-11-30). The sign-in check of this Ingress lets in
+# the group admins, which holds the owner alone, and sends the user to the
+# sign-in page. The gateway then admits one user, the owner's sign-in email
+# (OPENCLAW_UI_ALLOW_USER, as main). The backend is the sign-in check in
+# agents-infra (ui-proxy/ui-proxy.yaml), which asks the sign-in server again
+# and sets the user header for the gateway itself.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openclaw
+  annotations:
+    nginx.ingress.kubernetes.io/auth-url: "${OAUTH2_PROXY_URL:=http://oauth2-proxy.auth.svc.cluster.local:80}/oauth2/auth?allowed_groups=admins"
+    nginx.ingress.kubernetes.io/auth-signin: "https://oauth2.${INTERNAL_DOMAIN}/oauth2/start?rd=$scheme://$host$escaped_request_uri"
+    nginx.ingress.kubernetes.io/auth-response-headers: "X-Auth-Request-Email"
+    nginx.ingress.kubernetes.io/proxy-buffer-size: "16k"
+    nginx.ingress.kubernetes.io/proxy-buffers-number: "8"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  ingressClassName: nginx-internal
+  tls:
+    - hosts:
+        - &host "infra-agents.${INTERNAL_DOMAIN}"
+  rules:
+    - host: *host
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ui-proxy
+                port:
+                  name: ui

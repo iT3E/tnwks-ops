@@ -1779,8 +1779,19 @@ platform checks list an agent only while it runs a pod.
   minutes.
 - **Channel:** Telegram, direct messages from the owner only
   (`TELEGRAM_ALLOW_FROM`), no groups.
+- **The web app** (the Control UI), for the owner only, is at
+  [infra-agents.internal.tnwks.us](https://infra-agents.internal.tnwks.us), on the shared
+  VIP of site 1 (the router record `vip_infra_agents` in `dns-sites.tf`). Its
+  Ingress lets in the Cognito group `admins`, and the gateway admits one
+  user, `OPENCLAW_UI_ALLOW_USER` of the Secret, as main. The gateway auth
+  is main's: trusted-proxy, with `OPENCLAW_GATEWAY_TOKEN` empty in each
+  container that loads the config and its value as
+  `OPENCLAW_GATEWAY_PASSWORD`. The gateway binds the pod network, and its
+  sign-in check (`agent/app/ui-proxy/`) is the form of main's. A host
+  command still asks on the bot of infra: the host approval plugin refuses
+  a host call from a turn of the web app.
 - **Network:** out to LiteLLM, the sandbox gateway, Alloy, the MCP gateway
-  and `api.telegram.org`, and nothing in.
+  and `api.telegram.org`. In: the sign-in check alone, on the gateway port.
 
 ## Main agent Control UI
 
