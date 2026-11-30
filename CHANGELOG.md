@@ -3,6 +3,24 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.433.1 - 2026-11-30
+
+### Fixed
+
+* agents: automations-sync tries an add again, up to five tries with a pause of 2 to 16 seconds, while the gateway is still publishing the model runtime of its agents after start
+
+## v2.433.0 - 2026-11-30
+
+### Added
+
+* agents: the sandbox gateway and the fetch proxy of the household trust domain
+
+## v2.432.1 - 2026-11-30
+
+### Fixed
+
+* agents: the daily gateway probe of the infra read routes runs at 11:41 UTC
+
 ## v2.432.0 - 2026-11-30
 
 ### Changed
