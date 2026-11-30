@@ -62,6 +62,8 @@ resources:
   # streams: the path on which homelab-wsl writes them.
   - ../../../apps/monitoring/security-loki-proxy/ks.yaml
   - ./alertmanager-ks.yaml
+  # Flux error events to the Alertmanager of this cluster, as on homelab-wsl.
+  - ./flux-alerts-ks.yaml
   - ../../../apps/monitoring/kube-prometheus-stack/ks.yaml
   - ../../../apps/monitoring/node-exporter/ks.yaml
   # The prober of the job lan-bridge-probe: this site probes the LAN bridge

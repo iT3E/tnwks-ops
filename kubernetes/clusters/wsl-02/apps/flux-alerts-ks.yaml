@@ -1,0 +1,20 @@
+---
+# kubernetes/apps/flux-system/addons/ks.yaml (flux-alerts) for homelab-wsl-02:
+# the same Alert and Provider, so the Flux error events of this cluster go to
+# its own Alertmanager (alertmanager-ks.yaml), as on homelab-wsl. Not the
+# whole addons file: flux-webhooks is of homelab-wsl only.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: flux-alerts
+  namespace: flux-system
+spec:
+  path: ./kubernetes/apps/flux-system/addons/alerts
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m
