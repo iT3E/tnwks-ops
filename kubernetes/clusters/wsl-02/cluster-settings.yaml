@@ -124,6 +124,18 @@ data:
   RA_SECURITY_TRAIL_ROLE_ARN: "arn:aws:iam::654654262098:role/tnwks-rolesanywhere-security-trail"
   RA_SECURITY_AUDIT_PROFILE_ARN: "arn:aws:rolesanywhere:us-west-2:654654262098:profile/1e6611a4-e36b-4357-b32f-e64a1575dd4b"
   RA_SECURITY_TRAIL_PROFILE_ARN: "arn:aws:rolesanywhere:us-west-2:654654262098:profile/5361edab-11b2-46f5-b3dd-0cc08064fde9"
+  # The photo archive (kubernetes/apps/photo-archive): its two buckets and the
+  # three Roles Anywhere roles of its Jobs, on the same trust anchor
+  # (environments/prod/aws outputs photo_archive_*_bucket and
+  # rolesanywhere_photo_archive_{upload,extend,audit}_{profile,role}_arn).
+  PHOTO_ARCHIVE_BUCKET: "tnwks-photo-archive-654654262098"
+  PHOTO_ARCHIVE_INVENTORY_BUCKET: "tnwks-photo-archive-inventory-654654262098"
+  RA_PHOTO_ARCHIVE_UPLOAD_PROFILE_ARN: "arn:aws:rolesanywhere:us-west-2:654654262098:profile/0a0bcf87-416f-4d46-a468-4a3b325d9062"
+  RA_PHOTO_ARCHIVE_UPLOAD_ROLE_ARN: "arn:aws:iam::654654262098:role/tnwks-rolesanywhere-photo-archive-upload"
+  RA_PHOTO_ARCHIVE_EXTEND_PROFILE_ARN: "arn:aws:rolesanywhere:us-west-2:654654262098:profile/7b2297e4-4a11-46a0-a5ec-cb04d0a910fe"
+  RA_PHOTO_ARCHIVE_EXTEND_ROLE_ARN: "arn:aws:iam::654654262098:role/tnwks-rolesanywhere-photo-archive-extend"
+  RA_PHOTO_ARCHIVE_AUDIT_PROFILE_ARN: "arn:aws:rolesanywhere:us-west-2:654654262098:profile/d550a29e-52e4-4b2a-9f34-efe7a6be57ff"
+  RA_PHOTO_ARCHIVE_AUDIT_ROLE_ARN: "arn:aws:iam::654654262098:role/tnwks-rolesanywhere-photo-archive-audit"
   # The vEthernet (WSL) address of WSL-02 (inventory/host_vars/WSL-02).
   WINDOWS_HOST_IP: "172.25.16.1"
   # The Windows computer name, and the other site's Windows host for its
