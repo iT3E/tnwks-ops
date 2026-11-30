@@ -59,6 +59,12 @@ import urllib.request
 
 OWN = os.environ["OWN_NAMESPACE"]
 DOMAINS = os.environ["TRUST_DOMAIN_NAMESPACES"].split()
+# The trust domains of TRUST_DOMAIN_NAMESPACES that are in git but not built
+# yet (effort 0007 in tnwks-coe: agents-household and agents-infra). For these
+# only, a gateway name that does not resolve passes, as "not built yet"; one
+# that resolves gets the rule of every domain. This pass ends at M4 of that
+# effort: task 3.8 removes the env once the pods of the two domains exist.
+NOT_BUILT = set(os.environ.get("NEW_TRUST_DOMAIN_NAMESPACES", "").split())
 CLI = os.environ.get("OPENSHELL_CLI", "/tools/openshell")
 CLIENT_TLS = os.environ.get("CLIENT_TLS_DIR", "/client-tls")
 PROBE_IMAGE = os.environ.get("PROBE_IMAGE", "")
@@ -130,8 +136,10 @@ def isolation() -> None:
     # network policy.
     for namespace in DOMAINS:
         expected = "connected" if namespace == OWN else "blocked"
-        report("isolation", f"{gateway(namespace)}:{PORT}", expected,
-               reach(gateway(namespace), PORT))
+        got = reach(gateway(namespace), PORT)
+        if namespace in NOT_BUILT and namespace != OWN and got.startswith("unresolved"):
+            expected = "unresolved"
+        report("isolation", f"{gateway(namespace)}:{PORT}", expected, got)
     # The same rule for the gateway of each agent: this pod is not the
     # sign-in check, and its own policy lets it try the port.
     for target in AGENT_GATEWAYS:

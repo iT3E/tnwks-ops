@@ -9,6 +9,7 @@ run the probe with a fake CLI and a fake API server.
 
 import importlib.util
 import json
+import re
 import subprocess
 import urllib.error
 from pathlib import Path
@@ -910,3 +911,82 @@ def test_the_sandbox_rows_on_real_sockets(tmp_path):
     assert plain[(holds, supervisor)] == (True, "blocked: TimeoutError")
     assert plain[(denies, supervisor)] == (False, "blocked: HTTP 403 ")
     assert plain[(refuses, supervisor)] == (False, "blocked: URLError")
+
+
+# The trust domains that are in git but not built yet (effort 0007 in
+# tnwks-coe): agents-household and agents-infra. Until M4 an isolation row
+# that finds no name for their gateway passes, for those two only.
+
+NOT_BUILT = "agents-household agents-infra"
+
+
+@pytest.mark.parametrize(("outcome", "ok", "got"), [
+    ("no name", True, "unresolved: gaierror"),
+    ("timeout", True, "blocked: TimeoutError"),
+    ("refused", False, "refused: ConnectionRefusedError (no ready backend or a closed port: proves nothing)"),
+    ("answer", False, "connected"),
+])
+def test_a_domain_not_built_yet_passes_on_no_name_and_else_as_any_other(checks, monkeypatch, capsys, outcome, ok,
+                                                                        got):
+    monkeypatch.setattr(checks, "DOMAINS", ["agents-finance", "agents-household"])
+    monkeypatch.setattr(checks, "NOT_BUILT", set(NOT_BUILT.split()))
+    fake_sockets(checks, monkeypatch, outcome, own=checks.gateway("agents-finance"))
+    monkeypatch.setattr(checks, "cli", lambda *a, **k: done())
+    checks.isolation()
+    lines = {line["target"]: line for line in map(json.loads, capsys.readouterr().out.splitlines())}
+    row = lines[f"{checks.gateway('agents-household')}:8080"]
+    expected = "unresolved" if outcome == "no name" else "blocked"
+    assert (row["expected"], row["ok"], row["got"]) == (expected, ok, got)
+    assert checks.failures == (0 if ok else 1)
+
+
+def test_a_built_domain_with_no_name_still_fails(checks, monkeypatch, capsys):
+    monkeypatch.setattr(checks, "NOT_BUILT", set(NOT_BUILT.split()))
+    fake_sockets(checks, monkeypatch, "no name", own=checks.gateway("agents-finance"))
+    monkeypatch.setattr(checks, "cli", lambda *a, **k: done())
+    checks.isolation()
+    lines = {line["target"]: line for line in map(json.loads, capsys.readouterr().out.splitlines())}
+    row = lines[f"{checks.gateway('agents-main')}:8080"]
+    assert (row["expected"], row["ok"]) == ("blocked", False)
+
+
+def test_the_cronjobs_list_each_domain_and_the_not_built_ones_until_they_are_in_git():
+    """Each CronJob lists the two new domains, and names them as not built
+    while git has no sandbox gateway for them. Once the household or infra
+    workstream adds one, this fails: task 3.8 of effort 0007 then takes the
+    domain out of NEW_TRUST_DOMAIN_NAMESPACES, so its rows need a timeout."""
+    crons = [d for d in yaml.safe_load_all((SCRIPT.parents[1] / "cronjobs.yaml").read_text()) if d]
+    assert crons
+    for cron in crons:
+        (container,) = cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"]
+        env = {e["name"]: e.get("value") for e in container["env"]}
+        domains = env["TRUST_DOMAIN_NAMESPACES"].split()
+        new = env.get("NEW_TRUST_DOMAIN_NAMESPACES", "").split()
+        assert {"agents-household", "agents-infra"} <= set(domains), cron["metadata"]["name"]
+        assert set(new) <= set(domains)
+        for namespace in new:
+            name = namespace.removeprefix("agents-")
+            assert not (ROOT / f"kubernetes/apps/ai/agents/{name}/sandbox-gateway").exists(), namespace
+
+
+# The session check of the household (automations-sync.sh) writes the line
+# form of the platform results: the Vector aggregator takes its check and
+# result into homelab_agent_platform_result_timestamp_seconds, which the
+# alerts AgentSessionCheckFailed and AgentSessionCheckStale read.
+
+SYNC = ROOT / "kubernetes/apps/ai/agents/pilot/agent/config/scripts/automations-sync.sh"
+VECTOR = ROOT / "kubernetes/apps/monitoring/vector/aggregator/config/vector.yaml"
+
+
+def test_each_session_check_line_is_a_row_of_the_platform_results():
+    text = SYNC.read_text()
+    (pattern,) = re.findall(r"r'(\^\(\?P<check>[^']+)'", VECTOR.read_text())
+    # The reasons of the head of the script, and each one the check can write.
+    (listed,) = re.findall(r"\(bad-homes, ([a-z, -]+)\)", text.replace("\n# ", " "))
+    reasons = ["bad-homes", *[r.strip() for r in listed.split(",")]]
+    written = set(re.findall(r'fail\("([a-z-]+)"', text)) | set(re.findall(r"reason=([a-z-]+) agent=\$\{", text))
+    assert written == set(reasons), (written, reasons)
+    for line in ["session-check result=ok homes=2",
+                 *[f"session-check result=failed reason={r} agent=finance" for r in reasons]]:
+        m = re.match(pattern, line)
+        assert m and m["check"] == "session-check" and m["result"] in ("ok", "failed"), line

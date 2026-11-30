@@ -272,8 +272,10 @@ jobs:
     #     of a newer commit, or run after it and apply an older commit. That
     #     was true with one group too. The fix, an apply that refuses a
     #     commit that is not the tip of main, is not part of this change.
-    #   ansible-hosts-check-<site>  PR checks, the nightly drift run and
-    #     dispatch check or drift. They only replace each other.
+    #   ansible-hosts-check-<site>  PR checks, the nightly drift run,
+    #     dispatch check or drift, and the arm-check of windows-patch.yaml
+    #     (its plan, as the plan job of an arm, then reads). They only
+    #     replace each other.
     #
     # A check can run on a host while an apply runs there. That is safe for
     # the host: --check changes nothing, and its tasks with check_mode: false

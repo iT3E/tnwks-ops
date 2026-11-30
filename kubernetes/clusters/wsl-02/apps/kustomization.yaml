@@ -45,6 +45,11 @@ resources:
   # "Site 2"). No other part of agents-main runs here.
   - ../../../apps/ai/agents/main/namespace.yaml
   - ../../../apps/ai/agents/main/site2
+  # The same copies for the infra trust domain (effort 0007), in
+  # agents-infra here, on the routes infra-cluster-site2 and
+  # infra-flux-site2. No other part of agents-infra runs here.
+  - ../../../apps/ai/agents/infra/namespace.yaml
+  - ../../../apps/ai/agents/infra/site2
   # Monitoring of this cluster: Prometheus (kube-prometheus-stack) and
   # Alertmanager to the War Room, alerts labelled cluster=homelab-wsl-02.
   - ../../../apps/monitoring/namespace.yaml

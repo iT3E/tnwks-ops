@@ -108,9 +108,10 @@ SITE2_COPIES = {"cluster": "cluster2", "flux": "flux2"}
 # no token.
 FAKE_CODE_HOST_TOKEN = "ghs_readtestnotatoken000000000000000000"
 # The namespaces with no binding of the read account (R6): the finance trust
-# domain, ai with the log of the MCP gateway, and the household trust domain
-# (effort 0007), with the chats of both adults.
-NO_READ = {"agents-finance", "ai", "agents-household"}
+# domain, ai with the log of the MCP gateway, the infra trust domain
+# (effort 0007), which takes over these servers (test_infra_servers.py), and
+# the household trust domain (effort 0007), with the chats of both adults.
+NO_READ = {"agents-finance", "ai", "agents-infra", "agents-household"}
 
 
 def docs(path: Path) -> list[dict]:
@@ -401,6 +402,12 @@ def test_the_selector_reading_is_right():
     assert not selects(None, labels)
 
 
+def in_other_domain(path: Path) -> bool:
+    """A file in the folder of a trust domain that is not main."""
+    parts = path.relative_to(MAIN.parent).parts if path.is_relative_to(MAIN.parent) else ()
+    return len(parts) > 1 and parts[0] != "main" and (MAIN.parent / parts[0] / "namespace.yaml").exists()
+
+
 @pytest.mark.parametrize("server", SERVERS)
 def test_no_other_policy_lets_a_pod_into_the_server(server):
     """Each network policy of the repository that may select the server pod
@@ -420,6 +427,11 @@ def test_no_other_policy_lets_a_pod_into_the_server(server):
             found.append(d)
             namespace = (d.get("metadata") or {}).get("namespace")
             if d["kind"] != "CiliumClusterwideNetworkPolicy" and namespace not in (None, "agents-main"):
+                continue
+            # A policy with no namespace in the folder of another trust
+            # domain lands in that domain's namespace (its ks.yaml sets
+            # targetNamespace agents-<domain>).
+            if namespace is None and in_other_domain(path):
                 continue
             spec = d.get("spec") or {}
             if selects(spec.get(POLICY_SELECTORS[d["kind"]]), labels) and spec.get("ingress") and path != own:
