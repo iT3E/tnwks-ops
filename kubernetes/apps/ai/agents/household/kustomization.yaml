@@ -14,9 +14,11 @@ resources:
   # The household agent, at replicas 1 on the test bots
   # (agent/app/kustomization.yaml).
   - ./agent/ks.yaml
-  # The restore test of the household state (agent/restore-test/) is not
-  # listed: a template, listed for one run after the first nightly snapshot
-  # of the state, with the name of that snapshot.
+  # The restore test of the household state (agent/restore-test/), listed
+  # for one run on the first snapshot of the state (its name in
+  # restore/restore.yaml). Then out of the list, and the name back to its
+  # placeholder, in two changes.
+  - ./agent/restore-test/ks.yaml
   # The share of the vault of the coordinator: its two volumes on the export
   # of the vault of main, and their two claims (vault-share/ks.yaml). No pod.
   - ./vault-share/ks.yaml
