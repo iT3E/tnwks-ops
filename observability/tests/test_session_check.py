@@ -30,7 +30,7 @@ from pathlib import Path
 
 import pytest
 import test_household_agent as household
-from test_agent_automations import IMAGE, message, run
+from test_agent_automations import IMAGE, add_retrying, message, run
 from test_hand_written_rules import docker, scratch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -158,9 +158,9 @@ def lab():
             time.sleep(3)
         # A job of finance that git moves to health (below), made by an older
         # pass: its key with the agent finance.
-        run([tool, "exec", names["gateway"], "node", "/app/openclaw.mjs", "automations", "add", "--agent", "finance",
-             "--declaration-key", "flux:checkup-reminder", "--name", "checkup-reminder", "--cron", "0 9 * * 1",
-             "--session", "isolated", "--message", "an old task", "--no-deliver"])
+        add_retrying([tool, "exec", names["gateway"], "node", "/app/openclaw.mjs", "automations", "add",
+                      "--agent", "finance", "--declaration-key", "flux:checkup-reminder", "--name", "checkup-reminder",
+                      "--cron", "0 9 * * 1", "--session", "isolated", "--message", "an old task", "--no-deliver"])
         # The sync container: the config and the scripts, /tmp, and a scratch
         # state on /tmp for the device identity of the CLI.
         run([tool, "run", "-d", "--quiet", "--name", names["sync"], "--network", f"container:{names['gateway']}",
