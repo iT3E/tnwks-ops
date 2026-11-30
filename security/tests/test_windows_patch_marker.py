@@ -29,6 +29,7 @@ GUARDED = {"windows_wsl_maintenance", "windows_wsl_move", "windows_lan_bridge", 
            "windows_usb_attach", "windows_patch"}
 # The other roles that register a scheduled task, and why no task of theirs is in the drain list.
 NOT_DRAINED = {
+    "windows_backups": "the status task of the backups: a SYSTEM task that reads a folder and starts no WSL",
     "windows_host_check": "the host check and its relay: SYSTEM tasks that start no WSL",
     "windows_monitoring": "the smartctl exporter task",
     "windows_observability_storage": "the mount task of the monitoring volume, not a start task of the account",
