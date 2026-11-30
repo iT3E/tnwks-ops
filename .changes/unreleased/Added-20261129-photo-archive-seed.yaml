@@ -1,3 +1,0 @@
-kind: Added
-body: 'photo-archive: the namespace, the refresher of its three AWS sessions, and the nightly seed Job that copies each new Takeout zip file from Drive to the archive bucket by range reads of its index, with its metrics; not listed on a cluster yet (#2705)'
-time: 2026-11-29T19:21:22.310044825-08:00
