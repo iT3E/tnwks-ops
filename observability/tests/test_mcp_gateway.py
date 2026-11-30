@@ -973,9 +973,9 @@ print(json.dumps(out))
 
 def test_each_new_key_is_taken_on_its_routes_only(lab):
     """The key of each new client is refused (401) on each route that is not
-    its own, and taken on each of its own routes. On the route finance, the
-    key of the finance agent of the household lists exactly the tools of the
-    rule, as the key of the finance agent of today."""
+    its own, and taken on each of its own routes. The key of the finance
+    agent of the household gets a 401 on the routes finance and
+    finance-vault until the move of finance."""
     routes = [r["name"] for r in config()["routes"]]
     keys = {c: lab["keys"][c] for c in NEW_CLIENTS}
     result = on_front(lab["tool"], lab["front"], lab["python"], "python3", "-I", "-c", EACH_ROUTE,
@@ -988,5 +988,8 @@ def test_each_new_key_is_taken_on_its_routes_only(lab):
                 assert value != "refused: HTTP 401", (client, name)
             else:
                 assert value == "refused: HTTP 401", (client, name, value)
+    # Until the move of finance, the finance key of the household opens
+    # neither real finance route (test_household_finance_stub.py).
     assert got["household-finance finance"] == "refused: HTTP 401"
+    assert got["household-finance finance-vault"] == "refused: HTTP 401"
     assert lab["keys"]["household-finance"] not in gateway_log(lab)
