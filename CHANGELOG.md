@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.419.0 - 2026-11-30
+
+### Added
+
+* Backups: homelab-wsl lists the Kopia repositories of the household and infra agent domains (step 3 of docs/operations/backups.md, "The finance repository"): their certificates, passwords, sessions and refreshers. The ClusterRepositories follow in step 4.
+
 ## v2.418.0 - 2026-11-30
 
 ### Added
