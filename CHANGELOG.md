@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.411.0 - 2026-11-30
+
+### Added
+
+* Backups and sign-in of the household agent domains: the roles and prefixes of the backup repositories of the household and infra trust domains (entries agents-household and agents-infra of rolesanywhere_backups_prefixed, prefixes kopiur-household/ and kopiur-infra/, each exclusive to its role in the bucket policy), step 1 of each repository, and the Cognito group household for the web app of the household agents, with the admin user in it. The certificates, passwords, sessions and repositories come in later steps, in the order of docs/operations/backups.md.
+
 ## v2.410.0 - 2026-11-30
 
 ### Changed
