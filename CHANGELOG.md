@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.444.0 - 2026-11-30
+
+### Changed
+
+* agents: the main agent runs no pod, and its config has no infra tool; the infra agent has them
+
 ## v2.443.0 - 2026-11-30
 
 ### Added
