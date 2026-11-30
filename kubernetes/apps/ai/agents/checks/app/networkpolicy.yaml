@@ -36,15 +36,6 @@ spec:
     # The gateway of each agent of AGENT_GATEWAYS (./cronjobs.yaml): the
     # check pods may try it, so that the isolation check tests the agent's
     # own policy, not this one.
-    - toEndpoints:
-        - matchLabels:
-            io.kubernetes.pod.namespace: agents-main
-            app.kubernetes.io/name: agent
-            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
-      toPorts:
-        - ports:
-            - port: "18789"
-              protocol: TCP
     - toFQDNs:
         - matchName: github.com
         - matchName: release-assets.githubusercontent.com

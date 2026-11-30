@@ -93,11 +93,14 @@ spec:
                       fieldPath: metadata.namespace
                 - name: TRUST_DOMAIN_NAMESPACES
                   value: agents-main agents-finance agents-workflows agents-pilot agents-household agents-infra
-                # The gateway of each agent that binds the pod network: only
-                # the sign-in check of its Control UI may reach it (a test
-                # holds the list to the agent configs).
+                # The gateway of each agent that binds the pod network and
+                # runs a pod: only the sign-in check of its Control UI may
+                # reach it (a test holds the list to the agent configs). The
+                # main agent runs no pod since phase 3 of effort 0007: its
+                # Service has no ready pod, so a try is refused at once and
+                # proves nothing.
                 - name: AGENT_GATEWAYS
-                  value: agent.agents-main.svc.cluster.local:18789
+                  value: ""
                 - name: HOME
                   value: /tmp/home
                 - name: XDG_CONFIG_HOME
@@ -235,11 +238,14 @@ spec:
                       fieldPath: metadata.namespace
                 - name: TRUST_DOMAIN_NAMESPACES
                   value: agents-main agents-finance agents-workflows agents-pilot agents-household agents-infra
-                # The gateway of each agent that binds the pod network: only
-                # the sign-in check of its Control UI may reach it (a test
-                # holds the list to the agent configs).
+                # The gateway of each agent that binds the pod network and
+                # runs a pod: only the sign-in check of its Control UI may
+                # reach it (a test holds the list to the agent configs). The
+                # main agent runs no pod since phase 3 of effort 0007: its
+                # Service has no ready pod, so a try is refused at once and
+                # proves nothing.
                 - name: AGENT_GATEWAYS
-                  value: agent.agents-main.svc.cluster.local:18789
+                  value: ""
                 - name: HOME
                   value: /tmp/home
                 - name: XDG_CONFIG_HOME

@@ -38,7 +38,6 @@ from test_main_read_servers import (
     MAIN,
     PROBES,
     SERVERS,
-    agent_config,
     docs,
     kind,
     main_hash,
@@ -295,19 +294,6 @@ def test_the_gateway_reaches_the_copy_at_site_2_by_its_name(server):
     names = [d["matchName"] for r in policy["egress"] for tp in r.get("toPorts", [])
              for d in (tp.get("rules") or {}).get("dns", [])]
     assert host(server) in names
-
-
-@pytest.mark.parametrize("server", COPIES)
-def test_the_agent_names_the_copy_with_the_tools_of_its_server(server):
-    config = agent_config()
-    servers = config["mcp"]["servers"]
-    entry = servers[COPIES[server]]
-    site1 = SERVERS[server]["route"]
-    assert entry == {**servers[server],
-                     "url": f"http://mcp-gateway.ai.svc.cluster.local:3000/{site1}-site2/mcp"}
-    allow = config["tools"]["sandbox"]["tools"]["alsoAllow"]
-    assert sorted(a for a in allow if a.startswith(f"{COPIES[server]}__")) == sorted(
-        f"{COPIES[server]}__{t}" for t in SERVERS[server]["keep"])
 
 
 @pytest.mark.parametrize("probe", PROBES)

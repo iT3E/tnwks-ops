@@ -1743,19 +1743,17 @@ tools of the main agent, and the main agent then goes to zero replicas.
   a route of main, of the coordinator and of finance. A row of each result
   goes to Loki (label `app=platform-checks`).
 
-**What waits:**
-
-- **The code host server** waits for the owner's read of the rights of the
-  App (task 5.4). It uses the App of main and its key, moved with the same
-  value.
-- **The agent** (`agent/`) is in git at zero replicas, with no ingress and
-  the Control UI off. It waits for the bot of infra (task 5.6): the owner
-  puts its token into `TELEGRAM_BOT_TOKEN` of `agent/app/secret.sops.yaml`,
-  which is `pending` until then. The values check of the pod stops a start
-  on `pending`. The start steps are in the runbook
-  ([The infra agent](agent-platform-runbook.md#the-infra-agent)).
-- The backup policy of the state volume comes with the start: at zero
-  replicas the volume is not bound (local-path waits for the first pod).
+**Main at zero (phase 3 of effort 0007):** the main agent runs no pod
+(`replicas: 0` in `main/agent/app/deployment.yaml`). Its config has no
+entry of a read server, of a copy at site 2 or of the code host server,
+and its sandbox allow list names none of their tools nor a host tool.
+`MCP_HOST_KEY` is out of its Secret, so its host approval plugin gives no
+host server and asks for the browser form tools only. The servers of main,
+its `main-*` routes and its state stay until the removal of `agents-main`.
+The way back: the entries and the tool names back in the main config, a
+new key of the route `main-host` in its Secret (the hash on the route),
+and `replicas: 1`. The heartbeat check and the gateway rows of the
+platform checks list an agent only while it runs a pod.
 
 **The agent:**
 
