@@ -82,14 +82,14 @@ def test_the_gateway_and_the_kubelet_come_in_on_the_mcp_port_only():
 
 def test_the_pod_reaches_the_fetch_proxy_and_dns_for_its_name_only():
     proxy, dns = spec()["egress"]
-    assert proxy["toEndpoints"] == here("agents-main", **{"app.kubernetes.io/name": "fetch-proxy"})
+    assert proxy["toEndpoints"] == here("agents-household", **{"app.kubernetes.io/name": "fetch-proxy"})
     assert proxy["toPorts"] == [{"ports": [{"port": "8080", "protocol": "TCP"}]}]
     assert dns["toEndpoints"] == [{"matchLabels": {"io.kubernetes.pod.namespace": "kube-system",
                                                    "k8s-app": "kube-dns",
                                                    "io.cilium.k8s.policy.cluster": HERE}}]
     (ports,) = dns["toPorts"]
     assert ports["ports"] == [{"port": "53", "protocol": "ANY"}]
-    assert ports["rules"] == {"dns": [{"matchName": "fetch-proxy.agents-main.svc.cluster.local"}]}
+    assert ports["rules"] == {"dns": [{"matchName": "fetch-proxy.agents-household.svc.cluster.local"}]}
     for rule in spec()["egress"]:
         assert set(rule) == {"toEndpoints", "toPorts"}, rule
 

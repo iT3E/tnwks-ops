@@ -146,6 +146,8 @@ spec:
           'flux-system/agents-finance-vault-server': ['flux-system/cluster-apps'],
           'flux-system/agents-finance-vault-share': ['flux-system/cluster-apps'],
           'flux-system/agents-household-agent': ['flux-system/cluster-apps'],
+          'flux-system/agents-household-fetch-proxy': ['flux-system/cluster-apps'],
+          'flux-system/agents-household-sandbox-gateway': ['flux-system/cluster-apps'],
           'flux-system/agents-main-agent': ['flux-system/cluster-apps'],
           'flux-system/agents-main-checks': ['flux-system/cluster-apps'],
           'flux-system/agents-main-cluster-mcp': ['flux-system/cluster-apps'],
@@ -312,6 +314,7 @@ spec:
         [
           'agent-sandbox-system/agent-sandbox',
           'agents-finance/openshell',
+          'agents-household/openshell',
           'agents-main/openshell',
           'agents-pilot/openshell',
           'agents-workflows/openshell',

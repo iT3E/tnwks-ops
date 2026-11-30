@@ -65,11 +65,11 @@ spec:
               - --block-service-workers
               # These values of a URL show as <redacted> in a tool answer.
               - --redact-url-params=access_token,id_token,refresh_token,code,token,key,api_key,apikey,password,secret,signature,sig
-              # Each page through the fetch proxy of the main agent, which
+              # Each page through the fetch proxy of the household, which
               # takes a CONNECT to port 443 of a public address only: so the
               # browser loads HTTPS pages only. The network policy is the
               # wall, not this flag.
-              - --proxy-server=http://fetch-proxy.agents-main.svc.cluster.local:8080
+              - --proxy-server=http://fetch-proxy.agents-household.svc.cluster.local:8080
             probes:
               # No health endpoint (GET / is a 400), so probe the socket.
               liveness: &probes

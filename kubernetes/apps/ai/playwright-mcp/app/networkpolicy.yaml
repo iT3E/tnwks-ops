@@ -2,7 +2,8 @@
 # The browser tool (docs/apps/playwright-mcp.md). In: the MCP port from the
 # central MCP gateway, and from the host (the kubelet) for the socket probes.
 # The app has no ingress.
-# Out: the fetch proxy of the main agent and DNS for its name only. No other
+# Out: the fetch proxy of the household (effort 0007, Design Doc section
+# 4.2.5) and DNS for its name only. No other
 # pod, no service of the cluster, no address of the house and no web site
 # but through the fetch proxy. The flags of origins of the server are not a
 # security boundary, so this policy is the wall.
@@ -42,10 +43,10 @@ spec:
             - port: "8000"
               protocol: TCP
   egress:
-    # The fetch proxy of the main agent (kubernetes/apps/ai/agents/main/fetch-proxy).
+    # The fetch proxy of the household (kubernetes/apps/ai/agents/household/fetch-proxy).
     - toEndpoints:
         - matchLabels:
-            io.kubernetes.pod.namespace: agents-main
+            io.kubernetes.pod.namespace: agents-household
             app.kubernetes.io/name: fetch-proxy
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:
@@ -65,4 +66,4 @@ spec:
               protocol: ANY
           rules:
             dns:
-              - matchName: fetch-proxy.agents-main.svc.cluster.local
+              - matchName: fetch-proxy.agents-household.svc.cluster.local

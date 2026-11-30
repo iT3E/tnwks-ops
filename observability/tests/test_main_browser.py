@@ -161,7 +161,7 @@ def test_the_browser_has_the_flags_of_the_design():
     args = app()["args"]
     assert {"--isolated", "--headless", "--no-webmcp", "--block-service-workers"} <= set(args)
     assert f"--allowed-hosts={SERVICE}" in args
-    assert "--proxy-server=http://fetch-proxy.agents-main.svc.cluster.local:8080" in args
+    assert "--proxy-server=http://fetch-proxy.agents-household.svc.cluster.local:8080" in args
     assert any(a.startswith("--redact-url-params=") for a in args)
     # No capability, no shared context, no state, no secrets, no saved session.
     for flag in ("--caps", "--shared-browser-context", "--storage-state", "--secrets", "--user-data-dir",

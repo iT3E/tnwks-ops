@@ -690,6 +690,16 @@
         ]
       },
       {
+        "trust_domain": "household",
+        "part": "Sandbox gateway",
+        "namespace": "agents-household",
+        "kind": "statefulset",
+        "workload": "openshell",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
         "trust_domain": "main",
         "part": "Vault server",
         "namespace": "agents-main",
@@ -713,6 +723,16 @@
         "trust_domain": "main",
         "part": "Fetch proxy",
         "namespace": "agents-main",
+        "kind": "deployment",
+        "workload": "fetch-proxy",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
+        "part": "Fetch proxy",
+        "namespace": "agents-household",
         "kind": "deployment",
         "workload": "fetch-proxy",
         "clusters": [

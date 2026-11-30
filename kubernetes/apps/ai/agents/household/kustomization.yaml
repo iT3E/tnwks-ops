@@ -14,3 +14,9 @@ resources:
   # The household agent: so far its config and its Secrets, no pod
   # (agent/app/kustomization.yaml).
   - ./agent/ks.yaml
+  # The sandbox gateway (OpenShell) of the three household agents, with the
+  # one sandbox policy of agent/config.
+  - ./sandbox-gateway/ks.yaml
+  # The fetch proxy of the household agents and of the browser server: the
+  # one way to a web site (control 10).
+  - ./fetch-proxy/ks.yaml
