@@ -1,0 +1,30 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# The vault server of the coordinator of the household
+# (docs/apps/agent-platform.md, "The vault shares"): the writer of the share
+# /vault-main, behind the central MCP gateway
+# (kubernetes/apps/ai/mcp-gateway, route coordinator-vault). It mounts the
+# claim vault-rw of ../vault-share. The vault server of main writes the same
+# export until agents-main goes, so this one joins after that one stops: one
+# writer at a time.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-household-vault-server
+  namespace: flux-system
+spec:
+  targetNamespace: agents-household
+  path: ./kubernetes/apps/ai/agents/household/vault-server/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    # The claim vault-rw, Bound to its volume.
+    - name: agents-household-vault-share
+  # Ready only when the server is: a server that can not start (no share, a
+  # moved import) shows as a Kustomization that is not Ready.
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

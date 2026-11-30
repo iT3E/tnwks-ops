@@ -146,6 +146,8 @@ spec:
           'flux-system/agents-finance-vault-server': ['flux-system/cluster-apps'],
           'flux-system/agents-finance-vault-share': ['flux-system/cluster-apps'],
           'flux-system/agents-household-agent': ['flux-system/cluster-apps'],
+          'flux-system/agents-household-vault-backup': ['flux-system/cluster-apps'],
+          'flux-system/agents-household-vault-server': ['flux-system/cluster-apps'],
           'flux-system/agents-household-vault-share': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-cluster-mcp': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-cluster-mcp-site2': ['flux-system/cluster-apps-wsl-02'],
