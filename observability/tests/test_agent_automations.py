@@ -705,12 +705,13 @@ def add_with(tmp_path, errors):
         f'  echo "$*" >> {calls}',
         f'  n=$(wc -l < {calls})',
         '  e=$(printf "%s\\n" "$errors" | sed -n "${n}p")',
+        '  case "$e" in exit=*) return "${e#exit=}" ;; esac',
         '  if [ -n "$e" ]; then echo "$e" >&2; return 1; fi',
         "  echo '{\"job\": {\"id\": \"j1\", \"enabled\": true}}'",
         "}",
         f'sleep() {{ echo "$1" >> {pauses}; }}',
         function,
-        'if add_job --agent finance --json; then echo "ok $made"; else echo failed; fi',
+        'if add_job --agent finance --json; then echo "ok $made"; else echo "failed $add_reason"; fi',
     ])
     out = subprocess.run(["sh", "-c", program], capture_output=True, text=True, timeout=30, check=True).stdout
     count = len(calls.read_text().splitlines())
@@ -726,16 +727,20 @@ def test_an_add_tries_again_while_the_publication_is_superseded(tmp_path):
 
 def test_an_add_stops_after_five_tries(tmp_path):
     out, count, waits = add_with(tmp_path, [SUPERSEDED] * 6)
-    assert (out, count, waits) == ("failed", 5, ["2", "4", "8", "16"])
+    assert (out, count, waits) == ("failed add-superseded", 5, ["2", "4", "8", "16"])
 
 
-@pytest.mark.parametrize("error", [
-    "invalid cron.add params: job agentId outside caller scope",
-    "gateway closed (1006): no close reason",
+@pytest.mark.parametrize(("error", "reason"), [
+    ("invalid cron.add params: job agentId outside caller scope", "add-invalid"),
+    ("gateway closed (1006): no close reason", "add-gateway"),
+    ("exit=124", "add-timeout"),
+    ("a chat id 123456789 in an error of the product", "add-other"),
 ])
-def test_any_other_error_of_an_add_fails_at_once(tmp_path, error):
+def test_any_other_error_of_an_add_fails_at_once_with_a_code(tmp_path, error, reason):
+    """The reason is a code of a fixed set: no text of the error reaches the
+    line."""
     out, count, waits = add_with(tmp_path, [error])
-    assert (out, count, waits) == ("failed", 1, [])
+    assert (out, count, waits) == (f"failed {reason}", 1, [])
 
 
 # The retry of the seed adds of the labs (add_retrying), on a stand-in

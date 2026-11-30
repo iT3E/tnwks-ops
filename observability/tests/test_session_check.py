@@ -183,14 +183,16 @@ def lab():
 
 
 def test_each_job_runs_as_its_agent_and_a_moved_job_leaves_its_old_agent(lab):
+    # The lines of the first pass first, so a failed pass shows them.
+    for line in ["automations-sync key=monthly-close agent=finance result=ok state=on",
+                 "automations-sync key=checkup-reminder agent=health result=ok state=on",
+                 "automations-sync key=checkup-reminder agent=finance result=removed",
+                 "automations-sync result=ok jobs=2"]:
+        assert line in lab.first, lab.first
     jobs = lab.jobs()
     assert jobs[("finance", "flux:monthly-close")]["enabled"]
     assert jobs[("health", "flux:checkup-reminder")]["enabled"]
     assert ("finance", "flux:checkup-reminder") not in jobs
-    assert "automations-sync key=monthly-close agent=finance result=ok state=on" in lab.first
-    assert "automations-sync key=checkup-reminder agent=health result=ok state=on" in lab.first
-    assert "automations-sync key=checkup-reminder agent=finance result=removed" in lab.first
-    assert "automations-sync result=ok jobs=2" in lab.first
 
 
 def test_the_check_writes_the_home_overrides_and_passes(lab):
