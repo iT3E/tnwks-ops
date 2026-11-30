@@ -91,9 +91,19 @@ spec:
         globalMounts:
           - path: /dev/serial/by-id/usb-0658_0200-if00
             mountPropagation: HostToContainer
+    # The sign-in gate of oauth2-proxy, as on frigate: the shared SSO session
+    # gets a browser straight through. Home Assistant talks to the websocket
+    # server (port 3000) in the cluster and doesn't pass through here.
     ingress:
       app:
         className: nginx-internal
+        annotations:
+          nginx.ingress.kubernetes.io/auth-url: "http://oauth2-proxy.auth.svc.cluster.local:80/oauth2/auth"
+          nginx.ingress.kubernetes.io/auth-signin: "https://oauth2.${INTERNAL_DOMAIN}/oauth2/start?rd=$scheme://$host$escaped_request_uri"
+          # Cognito-backed sessions are split across multiple cookies; the
+          # subrequest header chunk overflows nginx's default 4k buffer.
+          nginx.ingress.kubernetes.io/proxy-buffer-size: "16k"
+          nginx.ingress.kubernetes.io/proxy-buffers-number: "8"
         hosts:
           - host: &host "zwave.${INTERNAL_DOMAIN}"
             paths:
@@ -102,3 +112,9 @@ spec:
                 service:
                   identifier: app
                   port: http
+        # The controller's default cert covers the host; listing it makes
+        # nginx redirect plain http to https, where the session cookie is
+        # sent (cookie_secure).
+        tls:
+          - hosts:
+              - *host

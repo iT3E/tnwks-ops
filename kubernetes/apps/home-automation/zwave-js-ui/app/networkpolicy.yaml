@@ -1,0 +1,62 @@
+---
+# zwave-js-ui: who may open a connection to its pod, and on which port.
+#
+# The clients, from git:
+#   - port 8091, the UI: the internal ingress of this site (the Ingress of
+#     helmrelease.yaml), and the kubelet probes (GET /health), from the
+#     local host. The Service is not global, so only the ingress of this
+#     site reaches the pod;
+#   - port 3000, the websocket server: Home Assistant, for its Z-Wave JS
+#     integration (docs/apps/home-assistant.md, the setup step of Z-Wave
+#     JS). zwave-js-ui runs on site 1 only (the Z-Stick), so only the pods
+#     of this site are named.
+# A kubectl port-forward enters the pod on its loopback, and no rule sees it.
+#
+# Egress is not in this rule, so it stays as it is.
+#
+# Both WSL clusters are one Cilium Cluster Mesh. A selector without the
+# cluster label selects this cluster only (policy-default-local-cluster), so
+# each selector names its cluster.
+#
+# A new client adds its pod below in the same PR. Without it, its calls are
+# dropped, and Hubble shows them as POLICY_DENIED.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: zwave-js-ui
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: zwave-js-ui
+      app.kubernetes.io/instance: zwave-js-ui
+  ingress:
+    # The internal ingress of this site: the UI.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: networking
+            app.kubernetes.io/name: ingress-nginx
+            app.kubernetes.io/instance: ingress-nginx-internal
+            app.kubernetes.io/component: controller
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8091"
+              protocol: TCP
+    # The kubelet probes, from the local host.
+    - fromEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "8091"
+              protocol: TCP
+    # Home Assistant of this site: the websocket server.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: home-automation
+            app.kubernetes.io/name: home-assistant
+            app.kubernetes.io/instance: home-assistant
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
