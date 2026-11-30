@@ -13,7 +13,8 @@ set "allowed_routes", the only routes that its key may call.
 The fields of a key in PINNED are fixed here, in plain text, and not only in
 the encrypted list: an entry with that alias and any other value is refused,
 and its key is neither made nor changed. So git shows what the key of the
-metrics scrape can do without a decrypt (tests/test_model_gateway_metrics.py).
+metrics scrape and the key of each agent of the household and infra trust
+domains can do without a decrypt (tests/test_model_gateway_metrics.py).
 
 For each entry the key is created (POST /key/generate with that exact key
 value) or, if it exists, updated (models, alias, and the limit when the entry
@@ -39,7 +40,19 @@ OPTIONAL_FIELDS = ("max_budget", "budget_duration", "allowed_routes")
 # model list is a name that is no model: an empty list would give it each
 # model. LiteLLM lets a key that is not an admin key read /metrics only when
 # the key lists that route.
-PINNED = {"metrics-scrape": {"models": ["no-default-models"], "allowed_routes": ["/metrics"]}}
+# The key of each agent of the household and infra trust domains (effort
+# 0007) lists its own two names: its model name and its embeddings name. The
+# finance agent of the household calls the names of finance with a key of its
+# own. The daily key check (key_check.py) calls each other name with each of
+# these keys, and each call must be refused.
+AGENT_KEYS = {
+    "agents-coordinator": ["agents-coordinator", "agents-coordinator-embeddings"],
+    "agents-household-finance": ["agents-finance", "agents-finance-embeddings"],
+    "agents-health": ["agents-health", "agents-health-embeddings"],
+    "agents-infra": ["agents-infra", "agents-infra-embeddings"],
+}
+PINNED = {"metrics-scrape": {"models": ["no-default-models"], "allowed_routes": ["/metrics"]},
+          **{alias: {"models": models} for alias, models in AGENT_KEYS.items()}}
 
 
 def call(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:

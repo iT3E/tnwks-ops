@@ -1,7 +1,9 @@
 ---
-# The key of the metrics scrape calls no model (scripts/key_check.py): once a
-# day it calls each model name of the gateway with that key, and each call
-# must be refused. A later change that gives the key a model fails the Job;
+# The key of the metrics scrape calls no model, and the key of each agent of
+# the household and infra trust domains calls its own names only
+# (scripts/key_check.py): once a day it calls each model name of the gateway
+# with the scrape key, and each name that is not its own with each agent key,
+# and each call must be refused. A later change that gives the key a model fails the Job;
 # KubeJobFailed fires, and the AI board shows the CronJob on its Checks tab
 # (observability/inventory.py, AI_SCHEDULES). Runs next to the gateway, in
 # `ai`, because the Secret of the key is here.
@@ -25,7 +27,8 @@ spec:
       # a failure until a newer run ends, and KubeJobFailed then clears by
       # itself (docs/apps/agent-platform.md, "A failed Job").
       ttlSecondsAfterFinished: 93600
-      # About 16 names, each call 60 s at most.
+      # About 24 names and 5 keys: about 115 calls, each refused at once (60 s
+      # at most each).
       activeDeadlineSeconds: 1200
       template:
         metadata:
@@ -56,6 +59,12 @@ spec:
                   value: /config/config.yaml
                 - name: KEY_FILE
                   value: /key/token
+                # The aliases of the agent keys: AGENT_KEYS of
+                # scripts/ensure_keys.py (a test compares them).
+                - name: AGENT_KEYS_FILE
+                  value: /agent-keys/keys.json
+                - name: AGENT_KEYS
+                  value: agents-coordinator,agents-household-finance,agents-health,agents-infra
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
@@ -78,6 +87,9 @@ spec:
                 - name: key
                   mountPath: /key
                   readOnly: true
+                - name: agent-keys
+                  mountPath: /agent-keys
+                  readOnly: true
           volumes:
             - name: scripts
               configMap:
@@ -89,4 +101,13 @@ spec:
             - name: key
               secret:
                 secretName: litellm-metrics-scrape
+                defaultMode: 0440
+            # The key list of the gateway, the one that the ensure-keys
+            # sidecar reads: the check reads the keys of AGENT_KEYS from it.
+            - name: agent-keys
+              secret:
+                secretName: litellm-keys
+                items:
+                  - key: keys.json
+                    path: keys.json
                 defaultMode: 0440

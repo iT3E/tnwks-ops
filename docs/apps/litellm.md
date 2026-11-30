@@ -11,12 +11,13 @@ Manifests: `kubernetes/apps/ai/litellm/`. Its state (keys, spend) is the cnpg
 | --- | --- |
 | `gemma3:12b`, `llama3.1:8b`, `qwen3:8b` | Ollama on the WSL host's GPU (`OLLAMA_BASE_URL`) |
 | `claude-sonnet` | Bedrock, `us.anthropic.claude-sonnet-5-5` (Converse API, us-east-1) |
-| `claude-opus-bridge-main`, `claude-opus-bridge-finance`, `claude-opus-bridge-workflows` | The model bridge (`claude-opus-5-5` on the Claude plan), each with the bridge key of its trust domain |
+| `claude-opus-bridge-main`, `claude-opus-bridge-finance`, `claude-opus-bridge-workflows`, `claude-opus-bridge-health`, `claude-opus-bridge-infra` | The model bridge (`claude-opus-5-5` on the Claude plan), each with the bridge key of its trust domain |
 | `claude-opus-bedrock` | Bedrock, `us.anthropic.claude-opus-5-5` (Invoke API, us-east-1) |
 | `agents-pilot-embeddings` | Ollama on the WSL host (`embeddinggemma-300m-q8`, `/api/embed`): the embeddings of the pilot agent's memory search |
 | `agents-finance-embeddings` | The same model, for the finance agent's memory search |
 | `agents-main-embeddings` | The same model, for the main agent's memory search |
-| `agents-main`, `agents-finance`, `agents-workflows`, `agents-pilot` | Names, not entries: each points at one `claude-opus-*` entry ([The agent platform](#the-agent-platform)) |
+| `agents-coordinator-embeddings`, `agents-health-embeddings`, `agents-infra-embeddings` | The same model, for the memory search of the coordinator and the health agent of the household, and of the infra agent |
+| `agents-main`, `agents-finance`, `agents-workflows`, `agents-pilot`, `agents-coordinator`, `agents-health`, `agents-infra` | Names, not entries: each points at one `claude-opus-*` entry ([The agent platform](#the-agent-platform)) |
 
 ## Prompt caching
 
@@ -56,10 +57,13 @@ name from one to the other, by one line in git.
 | `claude-opus-bridge-main` | The model bridge, `anthropic/claude-opus-5-5` with `api_base` the bridge Service | `BRIDGE_KEY_MAIN` |
 | `claude-opus-bridge-finance` | The same | `BRIDGE_KEY_FINANCE` |
 | `claude-opus-bridge-workflows` | The same | `BRIDGE_KEY_WORKFLOWS` |
+| `claude-opus-bridge-health` | The same | `BRIDGE_KEY_HEALTH` |
+| `claude-opus-bridge-infra` | The same | `BRIDGE_KEY_INFRA` |
 | `claude-opus-bedrock` | Bedrock, `bedrock/invoke/us.anthropic.claude-opus-5-5` (cross-region inference profile, us-east-1) | The Bedrock credentials of the pod |
 | `agents-pilot-embeddings` | Ollama on the WSL host, `ollama/embeddinggemma-300m-q8` with `api_base` `OLLAMA_BASE_URL` | None |
 | `agents-finance-embeddings` | The same | None |
 | `agents-main-embeddings` | The same | None |
+| `agents-coordinator-embeddings`, `agents-health-embeddings`, `agents-infra-embeddings` | The same | None |
 
 - **The bridge entries.** The model bridge
   (`http://model-bridge.ai.svc.cluster.local:8080`, `POST /v1/messages`)
@@ -88,6 +92,9 @@ name from one to the other, by one line in git.
   own trust domain only: `agents-pilot-embeddings` by `agents-pilot`, and
   `agents-finance-embeddings` by `agents-finance`, and
   `agents-main-embeddings` by `agents-main` once the owner adds it (below).
+  The finance agent of the household lists `agents-finance-embeddings` with
+  its own key, and each other agent of the household and infra lists its
+  own embeddings entry.
 
 ### The names
 
@@ -100,11 +107,19 @@ model_group_alias:
   agents-finance: claude-opus-bridge-finance
   agents-workflows: claude-opus-bridge-workflows
   agents-pilot: claude-opus-bridge-main
+  agents-coordinator: claude-opus-bridge-main
+  agents-health: claude-opus-bridge-health
+  agents-infra: claude-opus-bridge-infra
 ```
 
 - The pilot has no bridge key of its own: the bridge serves the trust
-  domains `main`, `finance` and `workflows`. Its name points at the main
-  entry, the path the main agent takes later.
+  domains `main`, `finance`, `workflows`, `health` and `infra`. Its name
+  points at the main entry, the path the main agent takes later.
+- The household and infra trust domains (effort 0007, Design Doc 4.1.1):
+  the coordinator of the household uses the bridge key `main`, the finance
+  agent of the household calls `agents-finance` (bridge key `finance`) with
+  a key of its own, and the health agent and the infra agent have a bridge
+  key each.
 - The router resolves an alias on `/v1/messages` like on every other model
   route, and the key check takes a key that lists the alias name.
 
@@ -243,6 +258,21 @@ names the Service `litellm-app`).
 | `agents-finance` | `["agents-finance"]`, then `["agents-finance", "agents-finance-embeddings"]` | `agents-finance` | Secret `agent-secret`, key `LITELLM_API_KEY` |
 | `agents-workflows` | `["agents-workflows"]` | `agents-workflows` | Secret `workflow-providers-secret`, key `MODEL_GATEWAY_KEY`: the provider `model-gateway` of the sandbox gateway holds it, and a sandbox gets a placeholder ([agent-platform.md](agent-platform.md#the-run-receiver)) |
 | `agents-pilot` | `["agents-pilot", "agents-pilot-embeddings"]` | `agents-pilot` | Secret `agent-secret`, key `LITELLM_API_KEY` |
+| `agents-coordinator` | `["agents-coordinator", "agents-coordinator-embeddings"]` | `agents-household` | The Secret of the household agent, key `LITELLM_KEY_COORDINATOR` |
+| `agents-household-finance` | `["agents-finance", "agents-finance-embeddings"]` | `agents-household` | The same Secret, key `LITELLM_KEY_FINANCE` |
+| `agents-health` | `["agents-health", "agents-health-embeddings"]` | `agents-household` | The same Secret, key `LITELLM_KEY_HEALTH` |
+| `agents-infra` | `["agents-infra", "agents-infra-embeddings"]` | `agents-infra` | The Secret of the infra agent, key `LITELLM_KEY_INFRA` |
+
+- **The household and infra trust domains.** The household pod runs three
+  agents, and each has a key of its own, so the metrics name the agent of
+  each call. The finance agent of the household calls the names of finance
+  with its key `agents-household-finance`, beside the key `agents-finance`
+  of the finance agent of today, which goes with its pod. `ensure_keys.py`
+  pins the model list of these four keys in plain text (`AGENT_KEYS`), as
+  for the key of the scrape, so git shows what each key may call. The
+  values were made in an editor step of `sops`, never shown, and wait in an
+  encrypted file for the workstreams that make the Secrets of the two
+  domains.
 
 - The owner adds each entry to `keys.json`, with its value
   (`sk-agents-<name>-` and random hex), when the agent of that trust domain
@@ -296,7 +326,8 @@ by key ([the AI board](../operations/observability-implementation.md#the-ai-boar
   `token`), as the `serviceMonitor` of `app/helmrelease.yaml` says.
 - **Declared names.** A key made by hand in the admin UI can have any name.
   The scrape keeps the names of the keys in `keys.json` (`agents-main`,
-  `agents-finance`, `agents-workflows`, `agents-pilot`, `transcriber`,
+  `agents-finance`, `agents-workflows`, `agents-pilot`, `agents-coordinator`,
+  `agents-household-finance`, `agents-health`, `agents-infra`, `transcriber`,
   `metrics-scrape`), `None` (a call with no valid key) and `other` (the cap),
   and writes `undeclared` for each other name. Two undeclared keys that call
   the same name with the same status make one series: Prometheus keeps the
@@ -316,9 +347,20 @@ by key ([the AI board](../operations/observability-implementation.md#the-ai-boar
   With no next run (the CronJob suspended, or its runs stop),
   `KubeJobFailed` clears with no good run when the Job goes, and
   `AgentPlatformCheckStale` keeps firing alone.
-  It prints one line for each name, never the key. The AI board shows the CronJob on its Checks tab. These refused
-  calls show on the metrics as the key `metrics-scrape` with status 403, and
-  the board and the alert leave them out.
+  Then it calls, with the key of each agent of the household and infra
+  (`AGENT_KEYS` in the CronJob, the same list as `ensure_keys.py`), each
+  name that is not in the model list of that key, and the name that is no
+  model: each call must get 403 too. It reads those keys from `keys.json`
+  of `litellm-keys` (the Secret of the ensure-keys sidecar, mounted in the
+  Job only), and never calls a name of the key, so the check makes no
+  model call. An agent key with no entry fails the Job before any call.
+  It prints one line for each call, with the alias of the key, never the
+  key. The AI board shows the CronJob on its Checks tab. The refused calls
+  of the scrape key show on the metrics as the key `metrics-scrape` with
+  status 403, and the board and the alert leave them out. The refused calls
+  of an agent key (about 20 a day, each 403, at 05:41) show as failed calls
+  of that key on the board. `ModelGatewayCallsFailing` does not fire on
+  them: the burst leaves its 15-minute window before its hold of 20 minutes.
 - **What it costs.** A few hundred series with the use of today, and the memory
   of Prometheus for them. `count by (__name__) ({__name__=~"litellm_.+"})`
   counts them.
