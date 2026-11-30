@@ -3,6 +3,25 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.428.0 - 2026-11-30
+
+### Added
+
+* agents: the household agent at replicas 0, with the values check, the policy check, the auth-keys step for its three agents and the sync container
+* agents: the household trust domain agents-household, with the config of its one gateway for the coordinator, finance and health (the tool lists, the sandbox policy, the policy file, the Home overrides and the jobs) and its two Secrets, and no pod yet
+
+## v2.427.0 - 2026-11-30
+
+### Added
+
+* litellm: ensure-keys deletes the other keys of each agent alias of the household and infra trust domains before it makes the key of the file (LiteLLM takes one key for each alias), so a new value retires the old one; an agent entry with no value is refused and deletes nothing
+
+## v2.426.0 - 2026-11-30
+
+### Added
+
+* agents: the host server of infra in agents-infra, behind the MCP gateway on the route infra-host, the host server of main with the names of infra and the same Secret values
+
 ## v2.425.0 - 2026-11-30
 
 ### Added
