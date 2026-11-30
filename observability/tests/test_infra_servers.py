@@ -43,7 +43,7 @@ INFRA = AGENTS / "infra"
 
 # Each folder of infra that is a folder of main with the names of infra.
 FOLDERS = ["sandbox-gateway", "cluster-mcp", "flux-mcp", "terraform-mcp", "site2/services", "site2/cluster-mcp",
-           "site2/flux-mcp", "host-mcp"]
+           "site2/flux-mcp", "host-mcp", "github-token", "github-mcp"]
 # The folders with read rights of their own, with the namespaces that get
 # no binding: at site 1 the data of finance and of the household, the log of
 # the MCP gateway, and the test run of main (its agent log can hold chat
@@ -66,8 +66,9 @@ def as_infra(text: str) -> str:
 
 def without_hash(text: str) -> str:
     """A generated name with the hash of its content taken out: a config of
-    infra has comments of its own."""
-    return re.sub(r"(-config)-[a-z0-9]{10}\b", r"\1-HASH", text)
+    infra has comments of its own, and the token script of infra names its
+    own Flux owner."""
+    return re.sub(r"(-config|-script)-[a-z0-9]{10}\b", r"\1-HASH", text)
 
 
 def render(path: Path) -> list[dict]:
@@ -159,7 +160,7 @@ def test_each_site_lists_its_own_parts():
     """The walk of each app list, with each Flux entry followed."""
     site1 = {(ns, d["kind"], d["metadata"]["name"]) for ns, d in site_docs("homelab-wsl")}
     site2 = {(ns, d["kind"], d["metadata"]["name"]) for ns, d in site_docs("homelab-wsl-02")}
-    for name in ("cluster-mcp", "flux-mcp", "terraform-mcp", "host-mcp"):
+    for name in ("cluster-mcp", "flux-mcp", "terraform-mcp", "host-mcp", "github-mcp"):
         assert ("agents-infra", "Deployment", name) in site1, name
         assert ("agents-infra", "Deployment", name) not in site2, name
     assert ("agents-infra", "HelmRelease", "openshell") in site1

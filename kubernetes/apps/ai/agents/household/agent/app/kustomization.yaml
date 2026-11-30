@@ -2,8 +2,8 @@
 # The household agent: the coordinator, finance and health in one gateway
 # (Design Doc of effort 0007 in tnwks-coe, sections 4.1.2 to 4.2.7). Listed
 # now: the config, the two Secrets, the state volume, the network policy and
-# the Deployment at replicas 0, so no pod runs and the volume stays Pending
-# (it is made on the node of the first pod).
+# the Deployment at replicas 1 on the test bots (task 6.7). The volume is
+# made on the node of the first pod.
 #
 # The Secrets: agent-secret, with the MCP and model keys of each agent, the
 # gateway token, the bot tokens and the adults' channel ids and sign-in
@@ -12,17 +12,14 @@
 # The sandbox gateway and the fetch proxy of this trust domain are in
 # ../../sandbox-gateway and ../../fetch-proxy.
 #
-# The Control UI: the Ingress for the group household (./ingress.yaml), the
-# sign-in check in front of it (./ui-proxy), and a Service at the gateway
-# port (./service.yaml), with gateway.bind lan in openclaw.json. The network
-# policy of the agent admits the sign-in check only.
+# The Control UI, the web app at agents.${INTERNAL_DOMAIN}: the Ingress for
+# the group household (./ingress.yaml), the sign-in check in front of it
+# (./ui-proxy), and a Service at the gateway port (./service.yaml), with
+# gateway.bind lan in openclaw.json. The network policy of the agent admits
+# the sign-in check only.
 #
-# Then, in its own pull request: replicas 1 on test bots (task 6.7 of the
-# plan of effort 0007), after the main agent runs no pod: the coordinator on
-# the test bot of the pilot (D3); the finance and health accounts of
-# openclaw.json stay off until their bots exist. Then ./backup.yaml, the
-# backup policy of the state on the repository agents-household, once the
-# volume is bound.
+# Then, in its own pull request: ./backup.yaml, the backup policy of the
+# state on the repository agents-household, once the volume is bound.
 #
 # The pod form of the new trust domains (../../../infra/agent/app): the steps
 # of the main agent, the policy check of the Component (second, after the
