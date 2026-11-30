@@ -162,10 +162,10 @@ def test_the_vault_route_lets_the_finance_agent_call_the_nine_tools_only():
     (rule,) = r["policies"]["mcpAuthorization"]["rules"]
     names = re.findall(r'"([a-z_]+)"', rule["allow"].split("]")[0])
     assert names == NINE
-    # The finance agent of today and the finance agent of the household,
-    # each with its own key, and the probe.
-    assert set(re.findall(r'apiKey\.client == "([^"]+)"', rule["allow"])) == {"finance", "household-finance",
-                                                                             "finance-probe"}
+    # The finance agent of today, with its key, and the probe. The finance
+    # agent of the household joins at the move of finance (WS7 of effort
+    # 0007).
+    assert set(re.findall(r'apiKey\.client == "([^"]+)"', rule["allow"])) == {"finance", "finance-probe"}
     # The probe key may list, and read the facts of a path only.
     assert '(apiKey.client == "finance-probe" &&\n' in rule["allow"]
     assert '(mcp.methodName == "tools/list" || mcp.tool.name == "get_file_info")' in rule["allow"]
@@ -174,7 +174,6 @@ def test_the_vault_route_lets_the_finance_agent_call_the_nine_tools_only():
 def test_the_vault_route_takes_the_keys_of_the_finance_agent_and_its_probe_only():
     keys = route("finance-vault")["policies"]["apiKey"]["keys"]
     assert [k["metadata"] for k in keys] == [{"client": "finance", "route": "finance-vault"},
-                                             {"client": "household-finance", "route": "finance-vault"},
                                              {"client": "finance-probe", "route": "finance-vault"}]
     finance = {k["metadata"]["client"]: k["keyHash"] for k in route("finance")["policies"]["apiKey"]["keys"]}
     for k in keys:

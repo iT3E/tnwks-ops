@@ -1,0 +1,19 @@
+---
+# The stub finance server of the household test entry (./server.py). Its
+# ConfigMap holds the script and the pinned tool dump of the finance app, the
+# same file that the gateway tests read, so the schemas of the stub are those
+# of the real tools. Each name gets a hash, so a change rolls the pod.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./deployment.yaml
+  - ./networkpolicy.yaml
+configMapGenerator:
+  - name: finance-stub
+    files:
+      - server.py=./server.py
+      - firefly.json=../../../../mcp-gateway/tools/firefly.json
+    options:
+      annotations:
+        # The files are data for the pod, not for Flux.
+        kustomize.toolkit.fluxcd.io/substitute: disabled

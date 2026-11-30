@@ -16,3 +16,6 @@ resources:
   # The share of the vault of the coordinator: its two volumes on the export
   # of the vault of main, and their two claims (vault-share/ks.yaml). No pod.
   - ./vault-share/ks.yaml
+  # The stub finance server of the test entry finance (finance-stub/ks.yaml),
+  # behind the route household-finance-stub: until the move of finance.
+  - ./finance-stub/ks.yaml

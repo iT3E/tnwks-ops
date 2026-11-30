@@ -152,7 +152,9 @@ def route_clients() -> dict[str, set[str]]:
 # finance stay until their pods are gone.
 NEW_CLIENTS = {
     "coordinator": {"coordinator-vault", "household-browser"},
-    "household-finance": {"finance", "finance-vault", "household-browser"},
+    # Until the move of finance (WS7): the stub route, not the routes finance
+    # and finance-vault (test_household_finance_stub.py).
+    "household-finance": {"household-finance-stub", "household-browser"},
     "health": {"household-browser"},
     "household-probe": {"coordinator-vault", "household-browser"},
     "infra": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
@@ -271,12 +273,12 @@ def test_each_route_denies_by_default():
 
 def test_the_finance_route_has_its_clients_only():
     keys = route("finance")["policies"]["apiKey"]["keys"]
-    # The finance agent of today, the finance agent of the household (its
-    # own key, the same tools), the probe of finance and the key with no tool.
-    assert [k["metadata"]["client"] for k in keys] == ["finance", "household-finance", "finance-probe", "no-tools"]
+    # The finance agent of today, the probe of finance and the key with no
+    # tool. The finance agent of the household joins at the move of finance
+    # (WS7 of effort 0007); until then it has the stub route only.
+    assert [k["metadata"]["client"] for k in keys] == ["finance", "finance-probe", "no-tools"]
     text = route("finance")["policies"]["mcpAuthorization"]["rules"][0]["allow"]
-    assert set(re.findall(r'apiKey\.client == "([^"]+)"', text)) == {"finance", "household-finance", "finance-probe"}
-    assert re.search(r'apiKey\.client == "finance" \|\|\s+apiKey\.client == "household-finance" \|\|', text)
+    assert set(re.findall(r'apiKey\.client == "([^"]+)"', text)) == {"finance", "finance-probe"}
     # The probe key may list, and call get_about only.
     assert '(mcp.methodName == "tools/list" || mcp.tool.name == "get_about")' in text
 
@@ -434,6 +436,8 @@ def test_the_gateway_takes_the_agent_and_its_probe_and_reaches_the_mcp_server_on
                    # The vault server of the coordinator, and the servers of
                    # infra, the same as those of main.
                    ("agents-household", "vault-server"): ["8080"],
+                   # The stub finance server of the household test entry.
+                   ("agents-household", "finance-stub"): ["8080"],
                    ("agents-infra", "cluster-mcp"): ["8080"],
                    ("agents-infra", "flux-mcp"): ["8080"],
                    ("agents-infra", "cluster-mcp-site2"): ["8080"],
@@ -984,5 +988,5 @@ def test_each_new_key_is_taken_on_its_routes_only(lab):
                 assert value != "refused: HTTP 401", (client, name)
             else:
                 assert value == "refused: HTTP 401", (client, name, value)
-    assert got["household-finance finance"] == rule()
+    assert got["household-finance finance"] == "refused: HTTP 401"
     assert lab["keys"]["household-finance"] not in gateway_log(lab)

@@ -67,10 +67,11 @@ routes:
         keys:
           - keyHash: "sha256:2999b940b101d4e6e12bf6892ed64e893e084afc69022e6cf2307c94e70aa842"
             metadata: {client: finance}
-          # The finance agent of the household (agents-household), with its
-          # own key: the same tools as the finance agent of agents-finance.
-          - keyHash: "sha256:6e2b6ca95355481d714c117dd3c75757518bc07439b9cc66c08a13239449cdca"
-            metadata: {client: household-finance, route: finance}
+          # The key of the finance agent of the household (client
+          # household-finance) comes onto this route and finance-vault at the
+          # move of finance (effort 0007, WS7). Until then it opens the stub
+          # route household-finance-stub only: the test entry never reaches
+          # the real app or vault.
           - keyHash: "sha256:f90e324c19915593f3c590ff7f13b0228b3a6f4a2f7c5f96ddfb8c95b3aea3ae"
             metadata: {client: finance-probe}
           - keyHash: "sha256:e65ee3f86e8c4461ce8740868d2fb725d9d859460b856291715eefe9383ef7c9"
@@ -168,7 +169,6 @@ routes:
                 "update_transaction"
               ] && (
                 apiKey.client == "finance" ||
-                apiKey.client == "household-finance" ||
                 (apiKey.client == "finance-probe" &&
                   (mcp.methodName == "tools/list" || mcp.tool.name == "get_about"))
               )
@@ -224,9 +224,6 @@ routes:
         keys:
           - keyHash: "sha256:2999b940b101d4e6e12bf6892ed64e893e084afc69022e6cf2307c94e70aa842"
             metadata: {client: finance, route: finance-vault}
-          # The finance agent of the household, with its own key.
-          - keyHash: "sha256:6e2b6ca95355481d714c117dd3c75757518bc07439b9cc66c08a13239449cdca"
-            metadata: {client: household-finance, route: finance-vault}
           # The gateway probe of finance (its key of the route finance): it
           # lists the tools and reads the facts of the root of the share.
           - keyHash: "sha256:f90e324c19915593f3c590ff7f13b0228b3a6f4a2f7c5f96ddfb8c95b3aea3ae"
@@ -258,7 +255,6 @@ routes:
                 "write_file"
               ] && (
                 apiKey.client == "finance" ||
-                apiKey.client == "household-finance" ||
                 (apiKey.client == "finance-probe" &&
                   (mcp.methodName == "tools/list" || mcp.tool.name == "get_file_info"))
               )
@@ -862,9 +858,10 @@ routes:
   # The household trust domain (agents-household; Design Doc of effort 0007,
   # section 4.1.1): the coordinator, finance and health in one gateway pod,
   # each with its own key and client (coordinator, household-finance,
-  # health). The finance agent of the household also has its key on the
-  # routes finance and finance-vault above. The values are in the Secret of
-  # the household agent (SOPS), never here.
+  # health). Until the move of finance (WS7), the finance agent of the
+  # household has its key on household-finance-stub and household-browser
+  # only, not on the routes finance and finance-vault above. The values are
+  # in the Secret of the household agent (SOPS), never here.
   #
   # The vault of the coordinator (agents-household/vault-server), in the
   # form of the route main-vault: the key of the coordinator, and the probe
@@ -1022,6 +1019,72 @@ routes:
             - name: browser
               mcp:
                 host: http://playwright-mcp.ai.svc.cluster.local:8000/mcp
+              policies:
+                http:
+                  requestTimeout: 30s
+
+  # The stub finance server of the household test entry
+  # (agents-household/finance-stub): the fifteen write tools of the route
+  # finance by the same names, with synthetic answers, for the finance side
+  # of the build tests of phase 4 (the card, the approvers, the log line of a
+  # write). The key of the finance agent of the household only. The move of
+  # finance (WS7) puts that key back on the routes finance and finance-vault
+  # and takes this route out.
+  - name: household-finance-stub
+    gateways: mcp
+    matches:
+      - path:
+          pathPrefix: /household-finance-stub/
+    policies:
+      apiKey:
+        mode: strict
+        location:
+          header:
+            name: Authorization
+            prefix: "Bearer "
+        keys:
+          - keyHash: "sha256:6e2b6ca95355481d714c117dd3c75757518bc07439b9cc66c08a13239449cdca"
+            metadata: {client: household-finance, route: household-finance-stub}
+      timeout:
+        requestTimeout: 30s
+      transformations:
+        request:
+          replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
+      # The write tools of the rule of the route finance, and no read tool:
+      # the stub lists these fifteen only.
+      mcpAuthorization:
+        rules:
+          - allow: |
+              mcp.tool.name in [
+                "create_account",
+                "create_bill",
+                "create_budget",
+                "create_budget_limit",
+                "create_category",
+                "create_split_transaction",
+                "create_tag",
+                "create_transaction",
+                "update_account",
+                "update_bill",
+                "update_budget",
+                "update_budget_limit",
+                "update_category",
+                "update_tag",
+                "update_transaction"
+              ] && apiKey.client == "household-finance"
+    backends:
+      - mcp:
+          statefulMode: stateless
+          # One target: the names stay bare, as on the route finance, so
+          # the tools of the test entry are fin_firefly__<name>.
+          prefixMode: conditional
+          failureMode: failClosed
+          targets:
+            # The stub takes no credential: no backendAuth, and the rule
+            # above drops the key of the client.
+            - name: stub
+              mcp:
+                host: http://finance-stub.agents-household.svc.cluster.local:8080/mcp
               policies:
                 http:
                   requestTimeout: 30s

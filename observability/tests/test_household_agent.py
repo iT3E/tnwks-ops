@@ -60,8 +60,10 @@ GATEWAY_URL = "http://mcp-gateway.ai.svc.cluster.local:3000"
 SERVERS = {
     "coord_vault": "coordinator-vault",
     "coord_browser": "household-browser",
-    "fin_firefly": "finance",
-    "fin_vault": "finance-vault",
+    # The stub finance server until the move of finance (WS7 of effort
+    # 0007), which points fin_firefly at the route finance and brings back
+    # fin_vault (the route finance-vault).
+    "fin_firefly": "household-finance-stub",
     "fin_browser": "household-browser",
     "health_browser": "household-browser",
 }
@@ -71,7 +73,7 @@ KEY_ENV = {"coordinator": "MCP_KEY_COORDINATOR", "finance": "MCP_KEY_FINANCE", "
 # routes each may be on.
 CLIENT_ROUTES = {
     "coordinator": {"coordinator-vault", "household-browser"},
-    "household-finance": {"finance", "finance-vault", "household-browser"},
+    "household-finance": {"household-finance-stub", "household-browser"},
     "health": {"household-browser"},
 }
 
@@ -193,7 +195,7 @@ def finance_writes(gw: dict) -> list[str]:
 
 
 def control_1(h):
-    """No cluster tools on the coordinator: the six server entries of the
+    """No cluster tools on the coordinator: the five server entries of the
     household and no other, each on its own route, and no household client
     on an infra or main route."""
     c = h["config"]

@@ -81,6 +81,10 @@ AI_PARTS = [
        "workload": "vault-server"} for domain in ("main", "finance")],
     {"trust_domain": "main", "part": "Fetch proxy", "namespace": "agents-main", "kind": "deployment",
      "workload": "fetch-proxy"},
+    # The stub finance server of the household test entry (effort 0007,
+    # until the move of finance).
+    {"trust_domain": "household", "part": "Finance stub server", "namespace": "agents-household",
+     "kind": "deployment", "workload": "finance-stub"},
     # The sign-in check in front of the Control UI of main (task 6.57).
     {"trust_domain": "main", "part": "Control UI sign-in check", "namespace": "agents-main", "kind": "deployment",
      "workload": "ui-proxy"},
