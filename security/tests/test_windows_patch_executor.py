@@ -17,6 +17,7 @@ import os
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -753,6 +754,12 @@ DEFAULTS = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
 VARS = yaml.safe_load((ROLE / "vars/main.yml").read_text())
 
 
+TASK_NS = "http://schemas.microsoft.com/windows/2004/02/mit/task"
+# The order of the elements of Settings in the export of a registered task (read on the hosts).
+SETTINGS_ORDER = ["DisallowStartIfOnBatteries", "StopIfGoingOnBatteries", "Enabled", "ExecutionTimeLimit",
+                  "MultipleInstancesPolicy", "StartWhenAvailable", "IdleSettings", "UseUnifiedSchedulingEngine"]
+
+
 @ansible_render.no_ansible
 def test_the_window_task_is_disabled_with_no_trigger_until_a_valid_request(tmp_path):
     template = str(ROLE / "templates/patch-task.xml.j2")
@@ -776,6 +783,14 @@ def test_the_window_task_is_disabled_with_no_trigger_until_a_valid_request(tmp_p
     for text in out.values():
         assert "<UserId>S-1-5-18</UserId>" in text and "-Mode " in text
         assert "C:\\ProgramData\\tnwks-patch\\Invoke-TnwksPatchWindow.ps1" in text
+    # The module compares the text of the task with the text that Task Scheduler writes back
+    # (Export-ScheduledTask), so each element of Settings is in the place that Task Scheduler gives it:
+    # in another place, each check would report a change.
+    for key, text in out.items():
+        settings = ET.fromstring(text.split("?>", 1)[-1]).find(f"{{{TASK_NS}}}Settings")
+        names = [child.tag.split("}")[1] for child in settings]
+        assert names == [n for n in SETTINGS_ORDER if n in names], key
+        assert set(names) <= set(SETTINGS_ORDER), key
 
 
 def test_the_role_holds_while_a_window_is_open_and_checks_the_executors_hash():

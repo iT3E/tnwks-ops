@@ -17,6 +17,11 @@
   <Settings>
     <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
     <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+{# The elements of Settings are in the order that Task Scheduler writes
+    them back (Export-ScheduledTask): the module compares the two texts. #}
+{% if item == 'window' and not windows_patch_request.valid %}
+    <Enabled>false</Enabled>
+{% endif %}
     <ExecutionTimeLimit>{{ windows_patch_task_limits[item] }}</ExecutionTimeLimit>
     <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
 {% if item == 'status' %}
@@ -26,9 +31,6 @@
       <StopOnIdleEnd>false</StopOnIdleEnd>
       <RestartOnIdle>false</RestartOnIdle>
     </IdleSettings>
-{% if item == 'window' and not windows_patch_request.valid %}
-    <Enabled>false</Enabled>
-{% endif %}
     <UseUnifiedSchedulingEngine>true</UseUnifiedSchedulingEngine>
   </Settings>
 {% if item == 'window' and windows_patch_request.valid %}
