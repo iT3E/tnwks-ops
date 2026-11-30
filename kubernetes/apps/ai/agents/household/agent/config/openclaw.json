@@ -143,14 +143,7 @@
         }
       },
       "fin_firefly": {
-        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/finance/mcp",
-        "transport": "streamable-http",
-        "headers": {
-          "Authorization": "Bearer ${MCP_KEY_FINANCE}"
-        }
-      },
-      "fin_vault": {
-        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/finance-vault/mcp",
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/household-finance-stub/mcp",
         "transport": "streamable-http",
         "headers": {
           "Authorization": "Bearer ${MCP_KEY_FINANCE}"

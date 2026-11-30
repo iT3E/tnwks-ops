@@ -25,9 +25,12 @@ metadata:
     app.kubernetes.io/name: platform-checks
     app.kubernetes.io/component: mcp-gateway-probe
 spec:
-  # Sixteen minutes after the probe of infra, more than its deadline of
-  # 900 s, so the two never meet.
-  schedule: "25 6 * * *"
+  # Once a day. The time is arbitrary: 15:04 UTC, so the first run comes
+  # within the hour of the merge. It meets no other check of the platform
+  # and no hourly job, none of which runs at minute 4. The isolation check of
+  # the household runs at 14:49 and its sandbox probe at 15:19
+  # (kustomization.yaml): more than the deadline of each apart.
+  schedule: "4 15 * * *"
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
