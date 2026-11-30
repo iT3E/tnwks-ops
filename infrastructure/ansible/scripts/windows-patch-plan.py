@@ -7,7 +7,7 @@ It reads files that the play fetched from the host and writes files that the
 play copies back. It reaches no host and no network itself.
 
     windows-patch-plan.py plan --rule R --offered O --blocked B [--soak S]
-        --host-key K --window-date D --window-start-utc T
+        --host-key K --window-date D --window-start-utc T [--dry-run true|false]
         --plan-out P --summary-out M --digest-out G
     windows-patch-plan.py request --plan P --digest G --host-key K
         --window-date D --now-local N --not-before-local L --deadline-local E
@@ -432,7 +432,14 @@ def plan(rule, rule_bytes, offered, offered_bytes, blocked, soak_record, host_ke
     }
 
 
-def plan_summary(result):
+def empty(found):
+    """A plan or request with no update and no WSL change. Only a dry run may
+    have one: it opens and closes the marker and installs nothing, so the
+    executor is tested when the host offers nothing to install."""
+    return not found["updates"] and not found["wsl"]
+
+
+def plan_summary(result, dry_run=False):
     """The public summary of a plan: the KB numbers, the counts, the digest."""
     counts = result["counts"]
     kbs = sorted(u["kb"] for u in result["updates"])
@@ -451,6 +458,8 @@ def plan_summary(result):
         + (f", and WSL {result['wsl']['version']}." if result["wsl"] else "."),
         "",
     ]
+    if empty(result) and dry_run:
+        lines[-2] = "Dry run, empty list: approve to open and close the window with nothing to install."
     return "\n".join(lines)
 
 
@@ -545,8 +554,8 @@ def request(found, want_digest, host_key, window_date, now_local, not_before, de
     not_before_local and start_deadline_local come from the host: the window
     date at the encrypted start time, and one hour later, each with the
     host's offset at that moment (a clock change in that hour moves it).
-    A plan with no update and no WSL change arms nothing, a dry run too: the
-    dry run stops after the download (section 4.1.5), so it needs a list."""
+    A plan with no update and no WSL change arms only a dry run: the window
+    opens and closes its marker, and installs nothing."""
     check_plan(found, want_digest, host_key, window_date)
     searched = utc(found["searched_at_utc"], "plan.searched_at_utc")
     age = now_local - searched
@@ -566,8 +575,8 @@ def request(found, want_digest, host_key, window_date, now_local, not_before, de
         fail("approver: not a GitHub login")
     if session not in ("stop", "end"):
         fail("session: not stop or end")
-    if not found["updates"] and not found["wsl"]:
-        fail("plan: nothing to install, and a dry run downloads its list: nothing to arm")
+    if empty(found) and not dry_run:
+        fail("plan: nothing to install: nothing to arm (only a dry run may have an empty list)")
     if deadline - not_before != DEADLINE:
         fail("start_deadline_local: not one hour after not_before_local")
     hard_end = not_before + HARD_END
@@ -599,7 +608,7 @@ def request_summary(req):
         "| --- | --- |",
         f"| Updates | {len(kbs)}: {', '.join(kbs) if kbs else 'none'} |",
         f"| WSL | {req['wsl']['version'] if req['wsl'] else 'no change'} |",
-        f"| Dry run | {'yes: the window stops after the download' if req['dry_run'] else 'no'} |",
+        f"| Dry run | {('yes, empty list: the window installs nothing' if empty(req) else 'yes: the window stops after the download') if req['dry_run'] else 'no'} |",
         f"| Approved by | {req['approver']} |",
         f"| Plan digest | `{req['plan_digest']}` |",
         "",
@@ -694,6 +703,7 @@ def main(argv=None):
     p.add_argument("--plan-out", required=True)
     p.add_argument("--summary-out", required=True)
     p.add_argument("--digest-out", required=True)
+    p.add_argument("--dry-run", default="false", choices=("true", "false"))
     r = sub.add_parser("request")
     r.add_argument("--plan", required=True)
     r.add_argument("--digest", required=True)
@@ -733,11 +743,12 @@ def main(argv=None):
                           day(args.window_date, "window date"),
                           utc(args.window_start_utc, "window start"))
             write(args.plan_out, dumps(result))
-            write(args.summary_out, plan_summary(result))
+            dry_run = args.dry_run == "true"
+            write(args.summary_out, plan_summary(result, dry_run))
             write(args.digest_out, result["plan_digest"] + "\n")
-            if not result["updates"] and not result["wsl"]:
+            if empty(result) and not dry_run:
                 print("the plan selects no update and no WSL change: nothing to arm "
-                      "(a dry run downloads its list, so it needs one too)", file=sys.stderr)
+                      "(only a dry run may have an empty list)", file=sys.stderr)
                 return 2
         elif args.command == "request":
             found, _ = read_json(args.plan)

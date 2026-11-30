@@ -218,7 +218,8 @@
                   '--window-start-utc', windows_patch_clock.result.window_start_utc,
                   '--plan-out', windows_patch_out ~ '/plan.json',
                   '--summary-out', windows_patch_out ~ '/summary.md',
-                  '--digest-out', windows_patch_out ~ '/digest']
+                  '--digest-out', windows_patch_out ~ '/digest',
+                  '--dry-run', windows_patch_dry_run | bool | lower]
                  + (['--soak', windows_patch_out ~ '/soak.json']
                     if windows_patch_rule.soak is not none and windows_patch_after_done.stat.exists else []) }}
           delegate_to: localhost

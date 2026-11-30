@@ -1,0 +1,3 @@
+kind: Changed
+body: 'A dry run of a Windows patch window may have an empty list: the plan and the arm accept it for a dry run only, and the window opens and closes its marker, installs nothing, and clears its request and trigger'
+time: 2026-11-30T04:11:44.000000000+00:00

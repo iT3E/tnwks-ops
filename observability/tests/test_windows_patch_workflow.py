@@ -282,3 +282,51 @@ def test_the_arm_reads_the_other_hosts_before_it_writes_the_request():
     argv = arm["block"][names.index("Check the plan, and write the request")]["ansible.builtin.command"]["argv"]
     assert argv[argv.index("--others") + 1] == "{{ windows_patch_out }}/others.json"
     assert "--allow-empty" not in PLAYBOOK.read_text()
+
+
+def report_step(job):
+    return next(s for s in jobs()[job]["steps"] if s.get("id") == "report")
+
+
+@pytest.mark.parametrize("offer", ["empty", "one update"])
+def test_a_dry_run_plan_with_an_empty_list_passes_the_gate_as_a_list_does(tmp_path, offer):
+    """The plan job hands the digest to the gate the same way for an empty
+    dry run as for a list: no step reads the size of the list."""
+    import json
+    import subprocess
+    import sys
+
+    for name, job in jobs().items():
+        for where in [job.get("if", ""), *(s.get("if", "") for s in job.get("steps", []))]:
+            assert "updates" not in str(where) and "count" not in str(where).lower(), name
+    out = tmp_path / "windows-patch"
+    out.mkdir()
+    updates = [] if offer == "empty" else [
+        {"update_id": "00000001-0000-4000-8000-000000000001", "revision": 200, "kb": "KB5000001", "title": "Made-up",
+         "classification": "Security Updates", "release_date": "2026-12-01", "browse_only": False}]
+    (out / "offered.json").write_text(json.dumps({
+        "version": 1, "searched_at_utc": "2026-12-09T18:04:11Z", "local_date": "2026-12-09", "error": None,
+        "reboot_pending": False, "wsl_installed_version": "3.0.5.0", "updates": updates}))
+    (out / "blocked.json").write_text("[]")
+    script = ROOT / "infrastructure/ansible/scripts/windows-patch-plan.py"
+    plan = subprocess.run([sys.executable, "-I", str(script), "plan", "--rule", str(INVENTORY / "patch-rules/site2.yml"),
+                           "--offered", str(out / "offered.json"), "--blocked", str(out / "blocked.json"),
+                           "--host-key", "site2", "--window-date", "2026-12-10", "--window-start-utc",
+                           "2026-12-10T11:00:00Z", "--plan-out", str(out / "plan.json"), "--summary-out",
+                           str(out / "summary.md"), "--digest-out", str(out / "digest"), "--dry-run", "true"],
+                          capture_output=True, text=True, check=False, timeout=60)
+    assert plan.returncode == 0, plan.stderr
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    (stub / "age").write_text("#!/bin/sh\nexit 0\n")
+    (stub / "age").chmod(0o755)
+    output, summary = tmp_path / "output", tmp_path / "summary"
+    (tmp_path / "windows-patch.log").write_text("")
+    env = {"PATH": f"{stub}:/usr/bin:/bin", "RC": "0", "MODE": "plan", "HOST": "site2", "RUNNER_TEMP": str(tmp_path),
+           "GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": str(summary), "LOG_RECIPIENT": "age1test"}
+    result = subprocess.run(["bash", "-e", "-c", report_step("plan")["run"]], env=env, capture_output=True, text=True,
+                            check=False, timeout=60)
+    assert result.returncode == 0, result.stderr
+    digest = (out / "digest").read_text().strip()
+    assert output.read_text() == f"digest={digest}\n"
+    assert "The run failed" not in summary.read_text()

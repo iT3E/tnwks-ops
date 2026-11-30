@@ -91,7 +91,8 @@ class Run:
         return subprocess.run([sys.executable, "-I", str(SCRIPT), *args], env=self.env, cwd=self.folder,
                               capture_output=True, text=True, timeout=60, check=False)
 
-    def plan(self, offer, the_rule=None, blocked=(), soak=None, host_key="site2", window=WINDOW, start=START):
+    def plan(self, offer, the_rule=None, blocked=(), soak=None, host_key="site2", window=WINDOW, start=START,
+             dry_run=None):
         the_rule = the_rule if the_rule is not None else rule()
         args = ["plan", "--rule", self.file("rule.yml", the_rule), "--offered", self.file("offered.json", offer),
                 "--blocked", self.file("blocked.json", list(blocked)), "--host-key", host_key,
@@ -100,6 +101,8 @@ class Run:
                 "--digest-out", str(self.folder / "digest")]
         if soak is not None:
             args += ["--soak", self.file("soak.json", soak)]
+        if dry_run is not None:
+            args += ["--dry-run", dry_run]
         result = self(*args)
         plan = json.loads((self.folder / "plan.json").read_text()) if result.returncode in (0, 2) else None
         summary = (self.folder / "summary.md").read_text() if (self.folder / "summary.md").exists() else ""
@@ -345,12 +348,21 @@ def test_seven_days_ahead_passes(run):
     assert result.returncode == 0, result.stderr
 
 
-def test_an_empty_plan_arms_nothing(run):
-    """A dry run stops after the download (section 4.1.5), so it needs a list
-    too: the executor refuses a request with nothing to install."""
-    result, _, summary = run.plan(offered())
-    assert result.returncode == 2 and "nothing to arm" in result.stderr
-    assert "no update" in summary
+def test_an_empty_plan_arms_only_a_dry_run(run):
+    """A real arm of an empty plan installs nothing: it is refused. A dry run
+    of an empty plan opens and closes the window, so the executor is tested
+    when the host offers nothing to install."""
+    for dry_run in (None, "false"):
+        result, _, summary = run.plan(offered(), dry_run=dry_run)
+        assert result.returncode == 2 and "nothing to arm" in result.stderr
+        assert "no update" in summary and "empty list" not in summary
+    result, plan, summary = run.plan(offered(), dry_run="true")
+    assert result.returncode == 0, result.stderr
+    assert plan["updates"] == [] and plan["wsl"] is None
+    # The digest of an empty list: the header line and `wsl none`.
+    assert plan["plan_digest"] == hashlib.sha256(b"tnwks-windows-patch-plan 1\nwsl none\n").hexdigest()
+    assert (run.folder / "digest").read_text() == plan["plan_digest"] + "\n"
+    assert "Dry run, empty list" in summary
 
 
 @pytest.mark.parametrize("change", [
@@ -511,11 +523,20 @@ def test_a_plan_for_another_host_or_date_fails(run):
     assert result.returncode == 1 and "another window date" in result.stderr
 
 
-def test_an_empty_plan_arms_nothing_and_a_dry_run_arms_its_list(run):
+def test_an_empty_plan_arms_a_dry_run_only_and_a_dry_run_arms_its_list(run):
     plan = make_plan(run)
-    for dry_run in ("false", "true"):
-        result, _ = request(run, plan, dry_run=dry_run)
-        assert result.returncode == 1 and "nothing to arm" in result.stderr
+    result, _ = request(run, plan, dry_run="false")
+    assert result.returncode == 1 and "nothing to arm" in result.stderr
+    # The same checks as a list: the digest, the host, the date, the deadline and the hard end.
+    result, req = request(run, plan, dry_run="true")
+    assert result.returncode == 0, result.stderr
+    assert req["updates"] == [] and req["wsl"] is None and req["dry_run"] is True
+    assert req["plan_digest"] == plan["plan_digest"] and req["marker_hard_end_utc"] == "2026-12-10T17:00:00Z"
+    assert "yes, empty list" in (run.folder / "armed.md").read_text()
+    for change, why in [({"digest": "0" * 64}, "digest"), ({"host_key": "site1"}, "another host"),
+                        ({"deadline": "2026-12-10T03:30:00-08:00"}, "one hour")]:
+        result, _ = request(run, plan, dry_run="true", **change)
+        assert result.returncode == 1 and why in result.stderr, (change, result.stderr)
     result, req = request(run, make_plan(run, update(1, "KB5000001")), dry_run="true")
     assert result.returncode == 0 and req["dry_run"] is True and len(req["updates"]) == 1
     result, req = request(run, make_plan(run, wsl="3.0.3.0"), dry_run="true")
