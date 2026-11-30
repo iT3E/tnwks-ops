@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'The window task of windows_patch has its Enabled setting in the place that Task Scheduler writes it back, so a check after an apply shows no change'
-time: 2026-11-30T01:58:04.000000000+00:00

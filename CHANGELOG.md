@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.398.1 - 2026-11-30
+
+### Fixed
+
+* The window task of windows_patch has its Enabled setting in the place that Task Scheduler writes it back, so a check after an apply shows no change
+
 ## v2.398.0 - 2026-11-30
 
 ### Changed
