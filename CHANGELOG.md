@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.415.0 - 2026-11-30
+
+### Added
+
+* agents: the CI checks of the controls of the household and infra agents (their tool lists, servers, approvals, fetch proxy and read bindings, on fixtures until their configs are in git), and the policy check of an agent pod as a Kustomize Component that no pod takes yet
+
 ## v2.414.0 - 2026-11-30
 
 ### Added
