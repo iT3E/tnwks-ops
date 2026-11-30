@@ -338,7 +338,9 @@ spec:
         # profiles of the provider is that one profile. The config names the
         # profile and no key (auth.profiles in ../config/openclaw.json). The
         # order step leaves a state lease, which the step recovers with the
-        # fingerprint of its own inspection. Its one secret is that key, and
+        # fingerprint of its own inspection; an order step that meets a lease
+        # (the paste can leave one) is tried again after that recovery, three
+        # times at the most, as in the household. Its one secret is that key, and
         # it prints no value and no output of the CLI: `auth-keys
         # result=done`, or `auth-keys result=failed step=paste|order`, which
         # stops the start.
@@ -350,13 +352,21 @@ spec:
             - -c
             - |
               set -eu
+              recover() {
+                fp=$(node /app/openclaw.mjs gateway recover-lock --json 2> /dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s.slice(s.indexOf("{")));console.log(j.present?j.confirmation||"":"")}catch{console.log("")}})')
+                if [ -n "$fp" ]; then node /app/openclaw.mjs gateway recover-lock --confirm "$fp" --json > /dev/null 2>&1 || true; fi
+              }
               printf %s "$LITELLM_KEY_INFRA" | node /app/openclaw.mjs models auth paste-api-key --provider litellm \
                 --agent infra --profile-id litellm:infra > /dev/null 2>&1 \
                 || { echo "auth-keys result=failed step=paste"; exit 1; }
-              node /app/openclaw.mjs models auth order set --provider litellm --agent infra litellm:infra > /dev/null 2>&1 \
-                || { echo "auth-keys result=failed step=order"; exit 1; }
-              fp=$(node /app/openclaw.mjs gateway recover-lock --json 2> /dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s.slice(s.indexOf("{")));console.log(j.present?j.confirmation||"":"")}catch{console.log("")}})')
-              if [ -n "$fp" ]; then node /app/openclaw.mjs gateway recover-lock --confirm "$fp" --json > /dev/null 2>&1; fi
+              n=0
+              until node /app/openclaw.mjs models auth order set --provider litellm --agent infra litellm:infra > /dev/null 2>&1; do
+                n=$((n + 1))
+                recover
+                if [ "$n" -ge 3 ]; then echo "auth-keys result=failed step=order"; exit 1; fi
+                sleep 2
+              done
+              recover
               echo "auth-keys result=done"
           env:
             - name: OPENCLAW_STATE_DIR
