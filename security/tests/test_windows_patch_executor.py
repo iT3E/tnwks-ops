@@ -121,6 +121,7 @@ function Save-TnwksMsi([string]$Url, [string]$Path) { $global:Calls.Add("save $U
 function Get-TnwksSha256([string]$Path) { $global:MsiSha }
 function Install-TnwksMsi([string]$Path, [string]$Log) { $global:Calls.Add('msi'); 0 }
 function Restart-TnwksHost([string]$Message) { $global:Calls.Add('restart') }
+function Clear-TnwksWindowTrigger { $global:Calls.Add('untrigger') }
 function Get-TnwksWslVersion { '2.6.1.0' }
 function Get-TnwksOsBuild { '26100.1' }
 function Get-TnwksMemoryBytes { $global:Memory }
@@ -293,7 +294,7 @@ LIMITS = [
     ("11 updates", {"updates": many(11)}, "the request lists more than 10 updates"),
     # Empty: refused, a dry run too; a WSL change alone is a list.
     ("empty", {"updates": []}, "the request lists nothing to install"),
-    ("empty dry run", {"updates": [], "dry_run": True}, "the request lists nothing to install"),
+    ("empty dry run", {"updates": [], "dry_run": True}, ""),
     ("wsl alone", {"updates": [], "wsl": {"version": "2.6.2", "msi_sha256": "b" * 64,
                                             "url": "https://github.com/microsoft/WSL/releases/download/2.6.2/x.msi"}}, ""),
     ("dry run with a list", {"dry_run": True}, ""),
@@ -338,21 +339,22 @@ def plan_script(folder: Path, *args: str) -> None:
     assert result.returncode == 0, result.stderr
 
 
-def planned_request(folder: Path, wsl_installed: str, dry_run: bool) -> dict:
+def planned_request(folder: Path, wsl_installed: str, dry_run: bool, offer=(UPDATE_A, UPDATE_B)) -> dict:
     """The request of the plan script for UPDATE_A and UPDATE_B, at the start time of the tests."""
     folder.mkdir(parents=True)
     offered = {"version": 1, "searched_at_utc": f"{NOW - timedelta(hours=9):%Y-%m-%dT%H:%M:%SZ}",
                "local_date": f"{NOW - timedelta(hours=9):%Y-%m-%d}", "error": None, "reboot_pending": False,
                "wsl_installed_version": wsl_installed,
                "updates": [{**u, "title": "Made-up title", "release_date": "2026-12-01", "browse_only": False,
-                            "classification": "Security Updates"} for u in (UPDATE_A, UPDATE_B)]}
+                            "classification": "Security Updates"} for u in offer]}
     (folder / "offered.json").write_text(json.dumps(offered))
     (folder / "blocked.json").write_text("[]")
     (folder / "others.json").write_text("[]")
     date = f"{START:%Y-%m-%d}"
     plan_script(folder, "plan", "--rule", str(RULE_SITE2), "--offered", "offered.json", "--blocked", "blocked.json",
                 "--host-key", "site2", "--window-date", date, "--window-start-utc", f"{START:%Y-%m-%dT%H:%M:%SZ}",
-                "--plan-out", "plan.json", "--summary-out", "plan.md", "--digest-out", "digest")
+                "--plan-out", "plan.json", "--summary-out", "plan.md", "--digest-out", "digest",
+                "--dry-run", "true" if dry_run else "false")
     plan_script(folder, "request", "--plan", "plan.json", "--digest", (folder / "digest").read_text().strip(),
                 "--host-key", "site2", "--window-date", date, "--now-local", local(NOW - timedelta(hours=8)),
                 "--not-before-local", local(START), "--deadline-local", at(60), "--others", "others.json",
@@ -378,6 +380,45 @@ def test_the_request_of_the_plan_script_passes_the_executor(tmp_path, wsl_instal
     assert doc["outcome"] == outcome, doc["last"]
     assert changes(doc["calls"])[:1] == ["download KB5070001,KB5070002"]
     assert ("msi" in doc["calls"]) == (req["wsl"] is not None and not dry_run)
+
+
+# The fakes of each step that a dry run with an empty list never takes: each one fails the run.
+NEVER = "\n".join(f"function {name} {{ throw '{name} was called' }}" for name in (
+    "Find-TnwksUpdate", "Get-TnwksListedUpdates", "Invoke-TnwksDownload", "Invoke-TnwksInstall", "Save-TnwksMsi",
+    "Install-TnwksMsi", "Invoke-TnwksDrain", "Restart-TnwksHost", "Disable-ScheduledTask", "Stop-ScheduledTask"))
+HOLD = "function Start-Sleep([int]$Seconds) { $global:Calls.Add(\"sleep $Seconds marker $(Test-Path -LiteralPath $cfg.marker_file)\") }"
+
+
+@needs_pwsh
+def test_a_dry_run_with_an_empty_list_opens_and_closes_the_window_and_changes_nothing_else(tmp_path):
+    req = request(updates=[], dry_run=True)
+    assert req["plan_digest"] == hashlib.sha256(b"tnwks-windows-patch-plan 1\nwsl none\n").hexdigest()
+    doc = run(tmp_path, "window", "Invoke-TnwksWindow", req, setup=NEVER + "\n" + HOLD)
+    assert doc["outcome"] == "dry-run", doc["last"]
+    assert doc["last"]["state"] == "dry-run" and doc["last"]["reason"] == "a dry run with an empty list installs nothing"
+    assert doc["last"]["dry_run"] is True and doc["last"]["updates_approved"] == 0 and doc["last"]["boots"] == 0
+    # The marker was open for the hold, and is closed; the request and the trigger are cleared.
+    assert "sleep 180 marker True" in doc["calls"] and not doc["marker"]
+    assert "untrigger" in doc["calls"] and not (tmp_path / "state/request.json").exists()
+    assert changes(doc["calls"]) == [] and all(doc["tasks"].values())
+    assert 'tnwks_windows_patch_state{state="dry-run"} 1' in doc["textfile"]
+    assert "tnwks_windows_patch_window_open 0" in doc["textfile"]
+    # A real request with an empty list is still refused, before the marker.
+    doc = run(tmp_path / "real", "window", "Invoke-TnwksWindow", request(updates=[]), setup=NEVER)
+    assert doc["outcome"] == "aborted" and doc["last"]["reason"] == "the request lists nothing to install"
+    assert not doc["marker"] and "untrigger" not in doc["calls"]
+
+
+@needs_pwsh
+@needs_plan_script
+def test_the_plan_script_arms_an_empty_list_for_a_dry_run_only_and_the_executor_runs_it(tmp_path):
+    req = planned_request(tmp_path / "plan", "3.0.5.0", True, offer=())
+    assert req["updates"] == [] and req["wsl"] is None and req["dry_run"] is True
+    assert "empty list" in (tmp_path / "plan/plan.md").read_text() and "empty list" in (tmp_path / "plan/armed.md").read_text()
+    doc = run(tmp_path / "window", "window", "Invoke-TnwksWindow", req, session_check=False, setup=NEVER)
+    assert doc["outcome"] == "dry-run", doc["last"]
+    with pytest.raises(AssertionError):
+        planned_request(tmp_path / "real", "3.0.5.0", False, offer=())
 
 
 @needs_pwsh

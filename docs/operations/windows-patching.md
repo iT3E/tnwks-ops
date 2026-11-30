@@ -188,9 +188,11 @@ a new approval. Two races stay:
 
 The arm
 refuses a date more than 7 days ahead. A dry run (`dry_run`) stops after the
-download and ends `dry-run`, with no outage and no failure alert; it needs a
-list to download, so a plan with no update and no WSL change arms nothing,
-a dry run too. Only the owner approves an arm, a cancel or a restore, with
+download and ends `dry-run`, with no outage and no failure alert. A plan
+with no update and no WSL change arms only a dry run ("dry run, empty
+list"): the window opens and closes its marker and installs nothing, so the
+executor is tested when the host offers nothing to install. A real arm of
+an empty plan is refused. Only the owner approves an arm, a cancel or a restore, with
 his own login; the gate checks that the approval is his, and the job after
 it checks that the approval is of the same run attempt, so "Re-run failed
 jobs" asks for a new approval.
@@ -239,7 +241,8 @@ for another host, with a window id that a window used, past its start
 deadline, or whose list does not match its digest. It installs only the
 updates of the request, by update ID and revision through the Windows Update
 Agent, and the WSL MSI only with the SHA-256 of the request. A dry run stops
-after the download, and keeps the marker at least 3 minutes, so the textfile
+after the download (a dry run with an empty list has none: no search, no
+download), and keeps the marker at least 3 minutes, so the textfile
 shows the open window to more than one scrape. After the hard end of the
 marker, the executor starts no install, no drain and no restart: it restores
 and ends the window failed. A window that ends writes `state\last-result.json`; one

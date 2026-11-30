@@ -167,6 +167,46 @@ tests:
               severity: critical
               job: windows-exporter
               instance: host2
+  # A dry run with an empty list: the marker is open for the hold (3 minutes),
+  # then the state is dry-run with every count 0. The open alert fires while
+  # the marker is there; no failure, long or unapproved alert fires.
+  - name: a dry run with an empty list fires no failure alert
+    interval: 1m
+    input_series:
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host-empty"}'
+        values: "1x2 0x60"
+      - series: 'tnwks_windows_patch_state{job="windows-exporter",instance="host-empty",state="prechecking"}'
+        values: "1x2 0x60"
+      - series: 'tnwks_windows_patch_state{job="windows-exporter",instance="host-empty",state="dry-run"}'
+        values: "0x2 1x60"
+      - series: 'tnwks_windows_patch_state{job="windows-exporter",instance="host-empty",state="failed"}'
+        values: "0x62"
+      - series: 'tnwks_windows_patch_state{job="windows-exporter",instance="host-empty",state="aborted"}'
+        values: "0x62"
+      - series: 'tnwks_windows_patch_updates_approved{job="windows-exporter",instance="host-empty"}'
+        values: "0x62"
+      - series: 'tnwks_windows_patch_unapproved_installs{job="windows-exporter",instance="host-empty"}'
+        values: "0x62"
+    alert_rule_test:
+      - alertname: WindowsPatchWindowOpen
+        eval_time: 1m
+        exp_alerts:
+          - exp_labels:
+              severity: none
+              job: windows-exporter
+              instance: host-empty
+      - alertname: WindowsPatchWindowOpen
+        eval_time: 30m
+        exp_alerts: []
+      - alertname: WindowsPatchWindowFailed
+        eval_time: 30m
+        exp_alerts: []
+      - alertname: WindowsPatchWindowLong
+        eval_time: 60m
+        exp_alerts: []
+      - alertname: WindowsPatchUnapprovedInstall
+        eval_time: 30m
+        exp_alerts: []
   - name: only a failed or aborted window fires; dry-run, done and expired do not
     interval: 1m
     input_series:

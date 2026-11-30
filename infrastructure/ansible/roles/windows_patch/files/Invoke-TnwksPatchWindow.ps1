@@ -216,7 +216,9 @@ function Get-TnwksRequestFault($Req, [datetime]$NowLocal, [datetime]$NowUtc) {
         if (-not "$($wsl.url)".StartsWith("$($cfg.wsl_url_prefix)", [StringComparison]::Ordinal) -or "$($wsl.url)" -notmatch '\.msi$') { return 'the WSL MSI is not from the release page of WSL' }
         if ("$($wsl.msi_sha256)" -cnotmatch '^[0-9a-f]{64}$') { return 'the WSL SHA-256 is not 64 lowercase hex' }
     }
-    if ($updates.Count -eq 0 -and $null -eq $wsl) { return 'the request lists nothing to install' }
+    # An empty list: only a dry run, which opens and closes the marker and
+    # installs nothing (it tests the executor when the host offers nothing).
+    if ($updates.Count -eq 0 -and $null -eq $wsl -and $Req.dry_run -ne $true) { return 'the request lists nothing to install' }
     if ("$($Req.plan_digest)" -cne (Get-TnwksPlanDigest $updates $wsl)) { return 'the digest is not the digest of the list' }
     if ($NowUtc -lt $nb.UtcDateTime.AddMinutes(-5)) { return 'the window starts before the start time of the request' }
     if ($NowUtc -gt $dl.UtcDateTime) { return 'expired' }
@@ -438,6 +440,27 @@ function Restart-TnwksHost([string]$Message) {
 }
 
 function Get-TnwksTask([string]$Name) { Get-ScheduledTask -TaskName $Name -ErrorAction SilentlyContinue }
+
+# The end of a dry run: the window task loses its trigger and is disabled, as
+# the role registers it with no request. An update of the definition
+# (TASK_UPDATE) leaves this run of the task as it is.
+function Clear-TnwksWindowTrigger {
+    $service = New-Object -ComObject Schedule.Service
+    $service.Connect()
+    $folder = $service.GetFolder('\')
+    $definition = $folder.GetTask($cfg.window_task).Definition
+    $definition.Triggers.Clear()
+    $definition.Settings.Enabled = $false
+    # 4 TASK_UPDATE; 5 TASK_LOGON_SERVICE_ACCOUNT (SYSTEM).
+    [void]$folder.RegisterTaskDefinition($cfg.window_task, $definition, 4, $null, $null, 5)
+}
+
+# The staged request goes (its copy stays in the folder of the window), then the trigger.
+function Clear-TnwksRequest {
+    if (Test-Path -LiteralPath $cfg.request_file) { Remove-Item -LiteralPath $cfg.request_file -Force }
+    try { Clear-TnwksWindowTrigger; Write-TnwksWindowLog 'the request and the trigger of the window task are cleared' }
+    catch { Write-TnwksWindowLog "the trigger of the window task is not cleared: $($_.Exception.Message); the next hosts apply clears it" }
+}
 function Test-TnwksTaskEnabled([string]$Name) { [bool](Get-TnwksTask $Name).Settings.Enabled }
 
 function Wait-TnwksTaskEnd([string]$Task, [int]$Seconds) {
@@ -729,34 +752,40 @@ function Invoke-TnwksWindow {
     }
     Write-TnwksMarker $req
 
-    # Download: nothing stops yet, so a fault costs no outage.
-    Set-TnwksState 'downloading'
-    try {
-        $listed = @(Get-TnwksListedUpdates $req.updates)
-        $codes = @(Invoke-TnwksDownload $listed)
-        $bad = @(0..([math]::Max(0, $listed.Count - 1)) | Where-Object { $listed.Count -and $codes[$_] -notin 2, 3 })
-        if ($bad.Count) { throw "$($bad.Count) update(s) did not download" }
-        if ($null -ne $req.wsl) {
-            $script:Msi = Join-Path $script:WindowDir 'wsl.msi'
-            Save-TnwksMsi "$($req.wsl.url)" $script:Msi
-            if ((Get-TnwksSha256 $script:Msi) -cne "$($req.wsl.msi_sha256)") {
-                Remove-Item -LiteralPath $script:Msi -Force
-                throw 'the WSL MSI has another SHA-256 than the request'
+    $emptyDry = $req.dry_run -eq $true -and @($req.updates | Where-Object { $null -ne $_ }).Count -eq 0 -and $null -eq $req.wsl
+
+    # Download: nothing stops yet, so a fault costs no outage. A dry run with
+    # an empty list has nothing to search or download.
+    if (-not $emptyDry) {
+        Set-TnwksState 'downloading'
+        try {
+            $listed = @(Get-TnwksListedUpdates $req.updates)
+            $codes = @(Invoke-TnwksDownload $listed)
+            $bad = @(0..([math]::Max(0, $listed.Count - 1)) | Where-Object { $listed.Count -and $codes[$_] -notin 2, 3 })
+            if ($bad.Count) { throw "$($bad.Count) update(s) did not download" }
+            if ($null -ne $req.wsl) {
+                $script:Msi = Join-Path $script:WindowDir 'wsl.msi'
+                Save-TnwksMsi "$($req.wsl.url)" $script:Msi
+                if ((Get-TnwksSha256 $script:Msi) -cne "$($req.wsl.msi_sha256)") {
+                    Remove-Item -LiteralPath $script:Msi -Force
+                    throw 'the WSL MSI has another SHA-256 than the request'
+                }
+                Write-TnwksWindowLog 'the WSL MSI has the SHA-256 of the request'
             }
-            Write-TnwksWindowLog 'the WSL MSI has the SHA-256 of the request'
+        } catch {
+            Remove-TnwksMarker
+            Complete-TnwksWindow 'aborted' "the download: $($_.Exception.Message)"
+            return 'aborted'
         }
-    } catch {
-        Remove-TnwksMarker
-        Complete-TnwksWindow 'aborted' "the download: $($_.Exception.Message)"
-        return 'aborted'
     }
     if ($req.dry_run) {
         # The marker stays at least dry_run_hold_seconds, so the textfile shows
         # the open window to at least two scrapes.
         $left = [Math]::Ceiling(($script:MarkerAt.AddSeconds([int]$cfg.dry_run_hold_seconds) - (Get-TnwksUtcNow)).TotalSeconds)
         if ($left -gt 0) { Start-Sleep -Seconds ([int]$left) }
+        Clear-TnwksRequest
         Remove-TnwksMarker
-        Complete-TnwksWindow 'dry-run' 'a dry run stops after the download'
+        Complete-TnwksWindow 'dry-run' $(if ($emptyDry) { 'a dry run with an empty list installs nothing' } else { 'a dry run stops after the download' })
         return 'dry-run'
     }
 
