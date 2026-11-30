@@ -2,7 +2,8 @@
 # The household agent: the coordinator, finance and health in one gateway
 # (Design Doc of effort 0007 in tnwks-coe, sections 4.1.2 to 4.2.7). Listed
 # now: the config, the two Secrets, the state volume, the network policy and
-# the Deployment at replicas 1 on the test bots (task 6.7). The volume is
+# the Deployment at replicas 1 (task 6.7), the coordinator on the bot of the
+# main agent (owner, 2026-11-30), finance and health off. The volume is
 # made on the node of the first pod.
 #
 # The Secrets: agent-secret, with the MCP and model keys of each agent, the
