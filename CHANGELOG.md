@@ -3,6 +3,16 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.438.0 - 2026-11-30
+
+### Added
+
+* agents: the stub finance server of the household test entry, and the household finance key on the stub route only until the move
+
+### Changed
+
+* agents: the checks of the household run at 14:49, 15:04 and 15:19 UTC
+
 ## v2.437.0 - 2026-11-30
 
 ### Added
