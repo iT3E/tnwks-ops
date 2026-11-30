@@ -25,10 +25,8 @@ reads its config from git and holds each control that a file can show:
 - `exec` in the sandbox only, elevated off, and Code Mode off at the top and
   at each of its three override levels (control 16).
 
-Until the household config is in git (kubernetes/apps/ai/agents/household/
-agent/config/, from the household workstream), the test reads the fixture
-in household-fixture/, built from section 4.1.2 of the Design Doc. Task 3.7
-of the plan of effort 0007 removes the fixture and the fall back.
+The test reads the household config in git
+(kubernetes/apps/ai/agents/household/agent/config/).
 
 Each control has planted breaks: a copy of the config with one change, which
 must fail the check of that control (test_a_planted_break_fails_its_control).
@@ -49,9 +47,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 AGENTS = ROOT / "kubernetes/apps/ai/agents"
-REAL = AGENTS / "household/agent/config"
-FIXTURE = Path(__file__).resolve().parent / "household-fixture"
-CONFIG_DIR = REAL if (REAL / "openclaw.json").exists() else FIXTURE
+CONFIG_DIR = AGENTS / "household/agent/config"
 GATEWAY_CONFIG = ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml"
 
 IDS = ("coordinator", "finance", "health")
@@ -674,14 +670,10 @@ def test_the_catalog_counts_the_core_tools_of_the_default_profile():
         assert "tool_describe" in catalog(c, i) and "message" not in catalog(c, i)
 
 
-def test_the_fixture_stands_in_only_until_the_household_config_is_in_git():
-    """The fixture is the form of section 4.1.2. When the household config
-    is in git, the test reads it, and task 3.7 removes the fixture."""
-    if CONFIG_DIR == REAL:
-        pytest.fail("the household config is in git: remove household-fixture/ and the fall back (task 3.7)")
-    for name in ("openclaw.json", "sandbox-policy.yaml", "homes.json"):
-        assert (FIXTURE / name).exists(), name
-    # The fixture holds no value: each key and id is the name of an env var.
-    text = (FIXTURE / "openclaw.json").read_text()
-    assert not re.search(r"\b\d{9,}\b", text)
-    assert not re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}", text)
+def test_the_config_holds_no_value():
+    """Each key, id and address is the name of an env var of the pod: the
+    values are in the Secrets of the household (R1, R2)."""
+    for name in ("openclaw.json", "homes.json", "automations.json"):
+        text = (CONFIG_DIR / name).read_text()
+        assert not re.search(r"\b\d{9,}\b", text), name
+        assert not re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}", text), name

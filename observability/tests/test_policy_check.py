@@ -15,8 +15,9 @@ effort 0007 in tnwks-coe, sections 4.1.3 and 4.2.7, task 3.3 of its plan).
   stops the start on each planted break: a rule of the config that breaks a
   control, a policy file that is not the reviewed one, and no hash.
 
-Until the household and infra configs are in git, the files come from the
-fixtures (household-fixture/, infra-fixture/). The container test needs
+The household files are its config in git
+(kubernetes/apps/ai/agents/household/agent/config/). Until the infra config
+is in git, its files come from infra-fixture/. The container test needs
 Docker: without it the test is skipped, except in CI, where it fails.
 """
 

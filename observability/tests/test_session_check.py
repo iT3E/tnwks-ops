@@ -14,8 +14,8 @@ changes the live sessions or the files, then runs one check by hand in the
 sync container (`automations-sync.sh session-check`), so the check reads the
 change and no earlier state.
 
-Until the household config is in git, it is the fixture of
-test_household_agent.py. The finance lab (test_agent_automations.py) holds
+The config is the household config in git
+(kubernetes/apps/ai/agents/household/agent/config/). The finance lab (test_agent_automations.py) holds
 that a config with no homes.json and jobs with no agentId run as before.
 Docker is needed: without it a test is skipped, except in CI, where it fails.
 """
