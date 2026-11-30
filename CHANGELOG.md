@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.399.0 - 2026-11-30
+
+### Added
+
+* zwave-js-ui: the sign-in gate and a network policy
+
 ## v2.398.2 - 2026-11-30
 
 ### Fixed
