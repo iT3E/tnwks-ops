@@ -132,22 +132,27 @@ def lab():
         run([tool, "network", "create", "--internal", net])
         # One profile for each agent in its own store, and its order, with
         # the gateway offline (the auth-keys step of section 4.2.2).
-        # The paste exits 1 with a read-only config, and saves the key. Its
-        # process can leave the offline ownership of the state behind (OBS-346
-        # of the design): the order step then fails with "requires exclusive
-        # offline state ownership". So after each failed order step the stale
-        # lease is recovered (recover-lock, then its confirm), and the order
-        # step tries again, up to 10 times. A last recover at the end lets the
-        # gateway start at once.
+        # The paste exits 1 with a read-only config, and saves the key. A
+        # process of the step can leave the offline ownership of the state
+        # behind (OBS-346 of the design), and a paste or an order step then
+        # fails. So each try runs the three steps in turn: recover a stale
+        # lease (recover-lock, then its confirm), paste the key, set the
+        # order; up to 10 tries for each agent. A last recover at the end
+        # lets the gateway start at once. On a final failure the step prints
+        # the last lines of the paste and of the order step (lab test keys
+        # only), so the log shows the error.
         recover = ("fp=$(node /app/openclaw.mjs gateway recover-lock --json 2>/dev/null | node -e 'let s=\"\";"
                    "process.stdin.on(\"data\",d=>s+=d).on(\"end\",()=>{try{const j=JSON.parse(s.slice(s.indexOf(\"{\")));"
                    "console.log(j.present?j.confirmation||\"\":\"\")}catch{console.log(\"\")}})'); [ -z \"$fp\" ] || "
                    "node /app/openclaw.mjs gateway recover-lock --confirm \"$fp\" --json >/dev/null 2>&1; ")
-        keys = "".join(f"printf %s test-key-{i} | node /app/openclaw.mjs models auth paste-api-key --provider litellm"
-                       f" --agent {i} --profile-id litellm:{i} >/dev/null 2>&1; ok=; for t in 1 2 3 4 5 6 7 8 9 10;"
-                       f" do node /app/openclaw.mjs models auth order set --provider litellm --agent {i} litellm:{i}"
-                       f" >/dev/null 2>&1 && ok=1 && break; {recover}sleep 3; done;"
-                       f" [ -n \"$ok\" ] || {{ echo \"keys: order of {i} failed\" >&2; exit 1; }}; "
+        keys = "".join(f"ok=; for t in 1 2 3 4 5 6 7 8 9 10; do {recover}"
+                       f"printf %s test-key-{i} | node /app/openclaw.mjs models auth paste-api-key --provider litellm"
+                       f" --agent {i} --profile-id litellm:{i} > /tmp/paste.out 2>&1;"
+                       f" node /app/openclaw.mjs models auth order set --provider litellm --agent {i} litellm:{i}"
+                       f" > /tmp/order.out 2>&1 && ok=1 && break; sleep 3; done;"
+                       f" [ -n \"$ok\" ] || {{ echo \"keys: order of {i} failed after 10 tries\" >&2;"
+                       f" echo \"keys: last paste:\" >&2; tail -n 5 /tmp/paste.out >&2;"
+                       f" echo \"keys: last order:\" >&2; tail -n 5 /tmp/order.out >&2; exit 1; }}; "
                        for i in household.IDS)
         keys += recover + "true"
         run([tool, "run", "--rm", "--network", net, *base, *env, *state, "--entrypoint", "sh", IMAGE, "-c", keys])
