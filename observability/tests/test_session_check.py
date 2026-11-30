@@ -110,6 +110,14 @@ def lab():
         (work / sub).chmod(0o755)
     for path in CONFIG_DIR.iterdir():
         shutil.copy(path, work / "config" / path.name)
+    # The jobs deliver on Telegram, and an enabled job needs a Telegram
+    # account that is on. In git the coordinator's account is off while its
+    # token is the bot of the main agent (one bot, one poller); the jobs of
+    # this lab are on, so the lab runs them as they run once that account is
+    # on again, with its test token.
+    config = json.loads((work / "config/openclaw.json").read_text())
+    config["channels"]["telegram"]["accounts"]["coordinator"]["enabled"] = True
+    (work / "config/openclaw.json").write_text(json.dumps(config, indent=2))
     (work / "config/telegram-groups.json").write_text("{}")
     (work / "config/automations.json").write_text(json.dumps({"jobs": JOBS}))
     shutil.copy(SCRIPT, work / "scripts/automations-sync.sh")
