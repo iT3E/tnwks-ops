@@ -382,6 +382,7 @@ spec:
           'cert-manager',
           'cilium-secrets',
           'databases',
+          'default',
           'flux-system',
           'kopiur-system',
           'kube-node-lease',

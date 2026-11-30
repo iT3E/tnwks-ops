@@ -150,7 +150,7 @@ namespace outside the class of the policy. The move and the entry go in
 one pull request. When the reads after it show
 nothing of the child left in that namespace, the next pull request removes
 the entry, and `flux-accounts` prunes those accounts. Each entry has a last
-day in `LEAVING_UNTIL`, 14 days after the move. After that day a CI test
+day in `LEAVING_UNTIL`, at most 14 days ahead. After that day a CI test
 fails on every pull request until the entry goes, so an entry can not stay.
 
 ## The class account
@@ -328,7 +328,7 @@ its parent, and for the root the patches of
 | The list | `lockdown.py list <site>` prints a row for each Kustomization: side, account, decryption Secret, encrypted files, name | 2d, 2e |
 | The flags that stay off | No `--sops-age-secret`, `--default-decryption-service-account` or `--no-cross-namespace-refs` | all |
 | The accounts | `accounts.yaml` of each site is what `accounts.py` writes: an account for each child outside the class, with its bindings. No token is mounted | 2a |
-| A namespace that a child leaves | Each entry of `classlist.LEAVING` names a child outside the class, a namespace where its build applies nothing now, and HelmReleases of its build that are in another namespace now; their accounts and bindings stay there, and the namespace is not a namespace of the class. Each entry has a last day in `LEAVING_UNTIL` that has not passed | 2a |
+| A namespace that a child leaves | Each entry of `classlist.LEAVING` names a child outside the class, a namespace where its build applies nothing now, and HelmReleases of its build that are in another namespace now; their accounts and bindings stay there, and the namespace is not a namespace of the class. Each entry has a last day in `LEAVING_UNTIL` that has not passed and is at most 14 days ahead | 2a |
 | The role | `flux-child` has the kinds of the builds outside the class and of the charts of their HelmReleases, and nothing else | 2a |
 | The default account | No binding of git names `flux-system/default`, and `flux-child` is bound to the accounts of the children only | 2a, 2e |
 | No other patch | No patch of a `kustomization.yaml` sets the account or the decryption of a Flux object where `lockdown.py` does not read it | all |
