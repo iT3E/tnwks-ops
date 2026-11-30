@@ -144,12 +144,12 @@ AI_PARTS = [
 DAILY = 26 * 3600
 AI_SCHEDULES = [
     *[{"trust_domain": domain, "namespace": f"agents-{domain}", "cronjob": cronjob, "within": DAILY}
-      for domain in ("pilot", "main", "finance", "workflows", "infra")
+      for domain in ("pilot", "main", "finance", "workflows", "infra", "household")
       for cronjob in ("platform-check-isolation", "platform-check-probe")],
     *[{"trust_domain": "finance", "namespace": "agents-finance", "cronjob": cronjob, "within": DAILY}
       for cronjob in ("platform-check-firefly-probe", "platform-check-firefly-dns")],
     *[{"trust_domain": domain, "namespace": f"agents-{domain}", "cronjob": "platform-check-mcp-gateway-probe",
-       "within": DAILY} for domain in ("main", "finance", "infra")],
+       "within": DAILY} for domain in ("main", "finance", "infra", "household")],
     {"trust_domain": "workflows", "namespace": "agents-workflows", "cronjob": "workflow-providers",
      "within": 35 * 60},
     {"trust_domain": "workflows", "namespace": "agents-workflows", "cronjob": "workflow-sweep", "within": 35 * 60},

@@ -19,10 +19,12 @@
 # line, with check ids and agent ids only, never a tool list or a value:
 #   policy-check result=ok agents=<n>
 #   policy-check result=failed reason=<code> [agent=<id>] [findings=<check ids>]
+#     [exit=<code>]
 # The reasons: no-config, no-policy (the policy plugin, its path or its hash
 # is not set, or the file is not there), no-agents, policy (a finding, or the
 # command failed: findings=error/<type>, or none with its exit code), explain
-# (the command failed), sandbox (a value of explain is not the expected one).
+# (the command failed twice: exit=<code> of the second try), sandbox (a value
+# of explain is not the expected one).
 # agent= names the run of the loop: OpenClaw 2026.11.12 reports the findings
 # of each agent in each run, so the first run stops at a finding of any agent.
 # A failed init container restarts, so a passing error of the CLI costs one
@@ -37,6 +39,29 @@ oc() { timeout 120 node /app/openclaw.mjs "$@"; }
 fail() {
   echo "policy-check result=failed $*"
   exit 1
+}
+
+# The sandbox of one agent as the gateway sees it. The explain command is
+# tried a second time, after 5 seconds, only when the command itself fails
+# (an exit that is not 0, the time out included): a start under load can
+# make it fail once. An answer that is not the expected sandbox fails at
+# once, with no second try. Two failed commands fail the check, with the
+# exit code of the second.
+explain_agent() {
+  oc sandbox explain --agent "$1" --json > "$OUT/policy-explain.json" 2> /dev/null
+  code=$?
+  if [ "$code" -ne 0 ]; then
+    sleep 5
+    oc sandbox explain --agent "$1" --json > "$OUT/policy-explain.json" 2> /dev/null
+    code=$?
+  fi
+  [ "$code" -eq 0 ] || fail reason=explain agent="$1" exit="$code"
+  node -e '
+    const o = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+    const s = o.sandbox || {};
+    const ok = o.agentId === process.argv[2] && s.mode === "all" && s.backend === "openshell"
+      && s.sessionIsSandboxed === true && (o.elevated || {}).enabled === false;
+    process.exit(ok ? 0 : 1);' "$OUT/policy-explain.json" "$1" 2> /dev/null || fail reason=sandbox agent="$1"
 }
 
 [ -r "$CONFIG" ] || fail reason=no-config
@@ -80,13 +105,7 @@ for id in $agents; do
   if [ "$code" -ne 0 ] || [ "${result%% *}" != ok ]; then
     fail reason=policy agent="$id" findings="${result#* }" exit="$code"
   fi
-  oc sandbox explain --agent "$id" --json > "$OUT/policy-explain.json" 2> /dev/null || fail reason=explain agent="$id"
-  node -e '
-    const o = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-    const s = o.sandbox || {};
-    const ok = o.agentId === process.argv[2] && s.mode === "all" && s.backend === "openshell"
-      && s.sessionIsSandboxed === true && (o.elevated || {}).enabled === false;
-    process.exit(ok ? 0 : 1);' "$OUT/policy-explain.json" "$id" 2> /dev/null || fail reason=sandbox agent="$id"
+  explain_agent "$id"
   n=$((n + 1))
 done
 rm -f "$OUT/policy-check.json" "$OUT/policy-explain.json"

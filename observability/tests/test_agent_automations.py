@@ -236,6 +236,28 @@ def run(args: list[str], check: bool = True) -> subprocess.CompletedProcess:
     return result
 
 
+# A gateway of OpenClaw 2026.11.12 publishes the model runtime of its agents
+# after it is ready, and an add in that window is refused before it stores
+# anything: "invalid cron.add params: prepared model runtime publication was
+# superseded". The seed adds of the labs try that error again as the sync
+# script does (add_job in automations-sync.sh): five tries in all, after 2,
+# 4, 8 and 16 seconds. Any other error fails at once.
+PUBLICATION_SUPERSEDED = "prepared model runtime publication was superseded"
+
+
+def add_retrying(args: list[str], pause=time.sleep) -> subprocess.CompletedProcess:
+    """Run an `automations add` command (args, from docker exec on) as run()
+    does, with the retry of the add of the sync script."""
+    for tries in range(1, 6):
+        result = run(args, check=False)
+        if result.returncode == 0:
+            return result
+        if tries == 5 or PUBLICATION_SUPERSEDED not in result.stdout + result.stderr:
+            break
+        pause(2 ** tries)
+    raise AssertionError((result.stdout + result.stderr)[-4000:])
+
+
 # The two turns of test_a_scheduled_turn_gets_the_tools_of_a_chat_turn_and_
 # the_same_finance_tools, by a text of their first message.
 CHAT_TURN = "a chat turn"
@@ -253,6 +275,10 @@ class Lab:
     def cli(self, *args: str, check: bool = True) -> subprocess.CompletedProcess:
         return run([self.tool, "exec", self.names["gateway"], "node", "/app/openclaw.mjs", *args],
                    check=check)
+
+    def add(self, *args: str) -> subprocess.CompletedProcess:
+        return add_retrying([self.tool, "exec", self.names["gateway"], "node", "/app/openclaw.mjs",
+                             "automations", "add", *args])
 
     def jobs(self) -> dict:
         out = json.loads(self.cli("automations", "list", "--all", "--json").stdout)
@@ -348,9 +374,9 @@ def lab():
             time.sleep(3)
         # Before the sync: a job made in a chat (no key), and a job of the
         # list that git dropped since.
-        lab.cli("automations", "add", "--agent", "main", "--name", "made-in-a-chat", "--cron", "0 7 * * *",
+        lab.add("--agent", "main", "--name", "made-in-a-chat", "--cron", "0 7 * * *",
                 "--session", "isolated", "--message", "a task of a chat", "--no-deliver")
-        lab.cli("automations", "add", "--agent", "main", "--declaration-key", "flux:dropped", "--name", "dropped",
+        lab.add("--agent", "main", "--declaration-key", "flux:dropped", "--name", "dropped",
                 "--cron", "0 8 * * *", "--session", "isolated", "--message", "an old task", "--no-deliver")
         # The sync container as in the pod: its env, the config and the
         # scripts, /tmp, and nothing else writable (no user-config).
@@ -679,12 +705,13 @@ def add_with(tmp_path, errors):
         f'  echo "$*" >> {calls}',
         f'  n=$(wc -l < {calls})',
         '  e=$(printf "%s\\n" "$errors" | sed -n "${n}p")',
+        '  case "$e" in exit=*) return "${e#exit=}" ;; esac',
         '  if [ -n "$e" ]; then echo "$e" >&2; return 1; fi',
         "  echo '{\"job\": {\"id\": \"j1\", \"enabled\": true}}'",
         "}",
         f'sleep() {{ echo "$1" >> {pauses}; }}',
         function,
-        'if add_job --agent finance --json; then echo "ok $made"; else echo failed; fi',
+        'if add_job --agent finance --json; then echo "ok $made"; else echo "failed $add_reason"; fi',
     ])
     out = subprocess.run(["sh", "-c", program], capture_output=True, text=True, timeout=30, check=True).stdout
     count = len(calls.read_text().splitlines())
@@ -700,13 +727,49 @@ def test_an_add_tries_again_while_the_publication_is_superseded(tmp_path):
 
 def test_an_add_stops_after_five_tries(tmp_path):
     out, count, waits = add_with(tmp_path, [SUPERSEDED] * 6)
-    assert (out, count, waits) == ("failed", 5, ["2", "4", "8", "16"])
+    assert (out, count, waits) == ("failed add-superseded", 5, ["2", "4", "8", "16"])
 
 
-@pytest.mark.parametrize("error", [
-    "invalid cron.add params: job agentId outside caller scope",
-    "gateway closed (1006): no close reason",
+@pytest.mark.parametrize(("error", "reason"), [
+    ("invalid cron.add params: job agentId outside caller scope", "add-invalid"),
+    ("gateway closed (1006): no close reason", "add-gateway"),
+    ("exit=124", "add-timeout"),
+    ("a chat id 123456789 in an error of the product", "add-other"),
 ])
-def test_any_other_error_of_an_add_fails_at_once(tmp_path, error):
+def test_any_other_error_of_an_add_fails_at_once_with_a_code(tmp_path, error, reason):
+    """The reason is a code of a fixed set: no text of the error reaches the
+    line."""
     out, count, waits = add_with(tmp_path, [error])
-    assert (out, count, waits) == ("failed", 1, [])
+    assert (out, count, waits) == (f"failed {reason}", 1, [])
+
+
+# The retry of the seed adds of the labs (add_retrying), on a stand-in
+# command: no Docker.
+def seed_with(tmp_path, errors):
+    calls = tmp_path / "calls"
+    script = tmp_path / "add.sh"
+    script.write_text("\n".join([
+        f"echo x >> {calls}",
+        f"n=$(wc -l < {calls})",
+        *[f'if [ "$n" = {i} ]; then echo "{e}" >&2; exit 1; fi' for i, e in enumerate(errors, 1)],
+        "echo added",
+    ]))
+    pauses = []
+    try:
+        result = add_retrying(["sh", str(script)], pause=pauses.append)
+        out = result.stdout.strip()
+    except AssertionError:
+        out = "failed"
+    return out, len(calls.read_text().splitlines()), pauses
+
+
+def test_a_seed_add_tries_again_while_the_publication_is_superseded(tmp_path):
+    assert seed_with(tmp_path, [SUPERSEDED, SUPERSEDED]) == ("added", 3, [2, 4])
+
+
+def test_a_seed_add_stops_after_five_tries(tmp_path):
+    assert seed_with(tmp_path, [SUPERSEDED] * 6) == ("failed", 5, [2, 4, 8, 16])
+
+
+def test_any_other_error_of_a_seed_add_fails_at_once(tmp_path):
+    assert seed_with(tmp_path, ["invalid cron.add params: job agentId outside caller scope"]) == ("failed", 1, [])

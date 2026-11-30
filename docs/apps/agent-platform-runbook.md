@@ -613,7 +613,15 @@ The `reason=` of the last pass:
   entry has a bad or missing field (`key`, `cron`, `message`, `enabled`)
   or a key twice. Nothing changed.
 - `job`: an add, a turn on or off, or a remove failed; the line of each
-  such job names its key.
+  such job names its key. A failed add also has a code:
+  - `add-superseded`: the gateway was still publishing the model runtime
+    of its agents after its start, through five tries in 30 seconds. The
+    next pass tries again.
+  - `add-invalid`: the gateway refused the params of the job.
+  - `add-timeout`: no answer in 60 seconds.
+  - `add-gateway`: no gateway to call.
+  - `add-output`: an answer that does not parse.
+  - `add-other`: any other error.
 - `list`: the gateway did not answer the list of jobs.
 - `connect`: the gateway did not answer for 10 minutes after the start.
 - `no-zone` or `no-chat`: the container has no `TZ` or no
