@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.429.0 - 2026-11-30
+
+### Added
+
+* agents: the share of the vault of the coordinator in the household trust domain, two volumes and their claims on the export of the vault of main, on the list of the NFS admission rule
+
 ## v2.428.0 - 2026-11-30
 
 ### Added
