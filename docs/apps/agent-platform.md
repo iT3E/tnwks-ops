@@ -1386,10 +1386,12 @@ order:
 3. **prepare**, **archive**, **recover-lock**, **doctor** and
    **official-plugins**, as for main.
 4. **auth-keys**: the model key of each agent into its auth profile
-   `litellm:<id>`, and the order of the provider for that agent. An order
-   step that meets a state lease is tried again after the lease is
-   recovered, three times at the most. One line: `auth-keys result=done`, or
-   `auth-keys result=failed step=paste|order`, which stops the start.
+   `litellm:<id>`, and the order of the provider for that agent. The paste
+   exits 1 with the read-only config and still saves the key, so each try
+   recovers a stale state lease, pastes, and sets the order, which is the
+   test of the try; ten tries for each agent, the form of the session lab.
+   One line: `auth-keys result=done`, or `auth-keys result=failed step=order
+   agent=<id>`, which stops the start.
 5. **memory-index**: the index of each of the three agents. One line,
    `memory-index result=ok` or `failed`; it never stops the start.
 
