@@ -990,3 +990,92 @@ def test_each_session_check_line_is_a_row_of_the_platform_results():
                  *[f"session-check result=failed reason={r} agent=finance" for r in reasons]]:
         m = re.match(pattern, line)
         assert m and m["check"] == "session-check" and m["result"] in ("ok", "failed"), line
+
+
+# The list-only routes of a probe key (the read routes of infra, SPK-08 of
+# effort 0007): the rows on a fake gateway, and the env of the probe of
+# infra against the config of the gateway.
+
+INFRA_PROBE = ROOT / "kubernetes/apps/ai/agents/infra/checks/app/mcp-gateway-probe.yaml"
+GATEWAY_CONFIG = ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml"
+
+
+def fake_gateway(checks, monkeypatch, lists, calls, refused):
+    """listed, listed_names and called of the script, from tables: what a
+    key sees on a URL."""
+    monkeypatch.setattr(checks, "GATEWAY_CONFIG", str(GATEWAY_CONFIG))
+    monkeypatch.setattr(checks, "listed", lambda key, url="": refused if key != "probe" else "tools: 8")
+    monkeypatch.setattr(checks, "listed_names", lambda key, url="": lists.get(url))
+    monkeypatch.setattr(checks, "called", lambda key, name, arguments, extra=None, url="": calls.get(url, ""))
+
+
+def rows(capsys):
+    return {line["target"]: line for line in map(json.loads, capsys.readouterr().out.splitlines())}
+
+
+@pytest.mark.parametrize(("listed", "call", "refused", "fails"), [
+    ("rule", "refused: gateway", "refused: HTTP 401", 0),
+    # The key sees one tool more than the rule.
+    ("more", "refused: gateway", "refused: HTTP 401", 1),
+    # The call of a listed tool reaches the server: the key may call.
+    ("rule", "reached: ok", "refused: HTTP 401", 1),
+    # A random key is taken.
+    ("rule", "refused: gateway", "tools: 8", 2),
+])
+def test_a_list_only_route_passes_only_on_a_list_and_a_refused_call(checks, monkeypatch, capsys, listed, call,
+                                                                    refused, fails):
+    url = "http://gw/infra-cluster/mcp"
+    monkeypatch.setattr(checks, "GATEWAY_CONFIG", str(GATEWAY_CONFIG))
+    rule = checks.rule_tools("infra-cluster")
+    assert len(rule) == 8
+    fake_gateway(checks, monkeypatch, {url: rule if listed == "rule" else sorted(rule + ["pods_exec"])},
+                 {url: call}, refused)
+    checks.list_only("mcp-gateway", "probe", "infra-cluster", url)
+    got = rows(capsys)
+    assert got["infra-cluster: probe key: lists the 8 tools of the rule"]["ok"] is (listed == "rule")
+    assert got["infra-cluster: probe key: a call (api_resources_list), not the probe's"]["ok"] is (
+        call == "refused: gateway")
+    assert checks.failures == fails
+
+
+def test_a_list_only_route_skips_the_probe_rows_with_a_pending_key(checks, monkeypatch, capsys):
+    fake_gateway(checks, monkeypatch, {}, {}, "refused: HTTP 401")
+    checks.list_only("mcp-gateway", checks.PENDING, "infra-flux", "http://gw/infra-flux/mcp")
+    checks.refused_route("mcp-gateway", checks.PENDING, "http://gw/infra-host/mcp")
+    got = rows(capsys)
+    assert got["infra-flux: probe key"]["got"] == checks.SKIPPED
+    assert got["infra-host: probe key"]["got"] == checks.SKIPPED
+    assert checks.failures == 0
+
+
+@pytest.mark.parametrize(("answer", "fails"), [("refused: HTTP 401", 0), ("tools: 3", 1)])
+def test_a_refused_route_passes_on_a_401_only(checks, monkeypatch, capsys, answer, fails):
+    monkeypatch.setattr(checks, "listed", lambda key, url="": answer)
+    checks.refused_route("mcp-gateway", "probe", "http://gw/main-cluster/mcp")
+    assert rows(capsys)["main-cluster: probe key: tools/list"]["ok"] is (fails == 0)
+    assert checks.failures == fails
+
+
+def probe_env(path: Path) -> dict:
+    cron = next(d for d in yaml.safe_load_all(path.read_text()) if d and d["kind"] == "CronJob")
+    (container,) = cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"]
+    return {e["name"]: e.get("value") for e in container["env"]}
+
+
+def test_the_probe_of_infra_lists_on_each_route_of_its_key_and_is_refused_on_the_others():
+    """Each READ_ROUTES entry is a route of the client infra-probe at its own
+    URL, and each REFUSED_ROUTES URL a route where that client has no key.
+    The code host route joins READ_ROUTES with its server."""
+    env = probe_env(INFRA_PROBE)
+    config = yaml.safe_load(GATEWAY_CONFIG.read_text())
+    clients = {r["name"]: {k["metadata"]["client"] for k in r["policies"]["apiKey"]["keys"]} for r in config["routes"]}
+    probe_routes = {name for name, c in clients.items() if "infra-probe" in c}
+    read = [tuple(p.strip().split("=", 1)) for p in env["READ_ROUTES"].split(",")]
+    assert {r for r, _ in read} == probe_routes - {"infra-github"}
+    for route, url in read:
+        assert url == f"http://mcp-gateway.ai.svc.cluster.local:3000/{route}/mcp"
+    refused = [u.strip() for u in env["REFUSED_ROUTES"].split(",")]
+    names = [u.split("/")[-2] for u in refused]
+    assert set(names) == {"infra-host", "main-cluster", "coordinator-vault", "finance"}
+    for name in names:
+        assert name in clients and "infra-probe" not in clients[name]

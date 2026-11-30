@@ -158,6 +158,9 @@ NEW_CLIENTS = {
     "infra": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
               "infra-github"},
     "infra-host": {"infra-host"},
+    # The gateway probe of infra: a list only on each read route (SPK-08).
+    "infra-probe": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
+                    "infra-github"},
 }
 
 
@@ -170,16 +173,26 @@ def test_each_new_client_has_its_routes_only():
         assert {r for r, c in clients.items() if client in c} == routes, client
     for name, c in clients.items():
         if name.startswith("infra-"):
-            assert c <= {"infra", "infra-host"}, name
+            assert c <= {"infra", "infra-host", "infra-probe"}, name
         if name in ("coordinator-vault", "household-browser"):
             assert c <= {"coordinator", "household-finance", "health", "household-probe"}, name
+
+
+# The list-only clause of a probe client in a tool rule, and the rule without
+# it: `] && ( apiKey.client == "X" || (apiKey.client == "X-probe" && ...
+# "tools/list") )` is `] && apiKey.client == "X"`.
+PROBE_CLAUSE = (r'\]\s*&&\s*\(\s*(apiKey\.client == "[a-z-]+")\s*\|\|\s*'
+                r'\(apiKey\.client == "[a-z-]+-probe" && mcp\.methodName == "tools/list"\)\s*\)')
 
 
 def without_keys(r: dict, domain: str) -> str:
     """A route with its keys, its clients, its name and the namespace and
     name of its target taken out."""
     r = json.loads(json.dumps(r))
-    r["policies"]["apiKey"]["keys"] = len(r["policies"]["apiKey"]["keys"])
+    r["policies"]["apiKey"]["keys"] = len([k for k in r["policies"]["apiKey"]["keys"]
+                                           if not k["metadata"]["client"].endswith("-probe")])
+    for rule in r["policies"].get("mcpAuthorization", {}).get("rules", []):
+        rule["allow"] = re.sub(PROBE_CLAUSE, r'] && \1', rule["allow"])
     text = re.sub(r'apiKey\.client == \\"[a-z-]+\\"', "CLIENT", json.dumps(r))
     return text.replace(f"agents-{domain}", "NS").replace(f"{domain}-", "ROUTE-")
 
@@ -195,6 +208,13 @@ def test_each_route_of_infra_is_the_route_of_main_at_the_server_of_infra():
         assert without_keys(route(mine), "infra") == without_keys(route(theirs), "main"), mine
     assert route_clients()["infra-host"] == {"infra-host"}
     assert route_clients()["main-host"] == {"main-host"}
+    # The probe of infra may list on each read route, and call nothing.
+    for mine, _ in pairs:
+        if mine == "infra-host":
+            continue
+        allow = " ".join(route(mine)["policies"]["mcpAuthorization"]["rules"][0]["allow"].split())
+        assert allow.endswith('] && ( apiKey.client == "infra" || '
+                              '(apiKey.client == "infra-probe" && mcp.methodName == "tools/list") )'), mine
 
 
 def test_the_household_routes_are_those_of_main_with_the_household_keys():
@@ -386,6 +406,7 @@ def test_the_gateway_takes_the_agent_and_its_probe_and_reaches_the_mcp_server_on
                     ("agents-household", "agent"): ["3000"],
                     ("agents-household", "mcp-gateway-probe"): ["3000"],
                     ("agents-infra", "agent"): ["3000"],
+                    ("agents-infra", "mcp-gateway-probe"): ["3000"],
                     ("monitoring", "prometheus"): ["15020"],
                     ("entity", "host"): ["15021"]}
     text = (GATEWAY / "app/networkpolicy.yaml").read_text()
