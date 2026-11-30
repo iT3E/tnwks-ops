@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.403.0 - 2026-11-30
+
+### Changed
+
+* A dry run of a Windows patch window may have an empty list: the plan and the arm accept it for a dry run only, and the window opens and closes its marker, installs nothing, and clears its request and trigger
+
 ## v2.402.0 - 2026-11-30
 
 ### Changed
