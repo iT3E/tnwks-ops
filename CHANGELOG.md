@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.440.0 - 2026-11-30
+
+### Added
+
+* agents: the Secret of the infra agent holds the token of the infra Telegram bot (the owner made the bot)
+
 ## v2.439.0 - 2026-11-30
 
 ### Added
