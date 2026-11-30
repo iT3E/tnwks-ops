@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.446.0 - 2026-11-30
+
+### Added
+
+* agents: the infra agent runs at one replica, and its state volume has a nightly backup to the repository agents-infra
+
 ## v2.445.0 - 2026-11-30
 
 ### Added
