@@ -1,0 +1,18 @@
+---
+# A TEMPLATE, not listed: kubernetes/apps/ai/agents/household/kustomization.yaml
+# lists ./agent/restore-test/ks.yaml for one run, after the first nightly
+# snapshot of the household state (agent/app/backup.yaml) and with the
+# name of that snapshot in restore/restore.yaml in place of
+# agent-state-SET-ME (test_household_restore_test.py fails on the
+# placeholder while it is listed). The cleanup is two changes, not one
+# revert. First the line out of that list, with no other edit: Flux deletes
+# the Restore, the scratch volume and the check Job. Then, when they are
+# gone, the name of the snapshot back to its placeholder, and this
+# directory is a template again. Not both in one change: Flux applies the
+# placeholder to the Restore while it prunes, and the deletion then waits
+# for the health check (60 minutes).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./pvc.yaml
+  - ./restore.yaml

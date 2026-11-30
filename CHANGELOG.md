@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.436.0 - 2026-11-30
+
+### Added
+
+* agents: the browser form tools of the household agents ask an adult at each call
+
 ## v2.435.0 - 2026-11-30
 
 ### Changed
