@@ -25,7 +25,7 @@ spec:
     snapshotRef:
       # A Succeeded snapshot of the household policy, by name
       # (kubectl -n agents-household get snapshots.kopiur.home-operations.com).
-      name: agent-state-20261130192441
+      name: agent-state-SET-ME
   target:
     # The claim of pvc.yaml. No pod holds it, so the mover is not pinned to
     # a node.
