@@ -34,6 +34,37 @@ tasks:
       - sh: test -f {{.RA_CERT_DIR}}/{{.RA_CN}}.pem
         msg: "no certificate yet: run task aws:ra-cert"
 
+  photo-archive-restore-profile:
+    desc: Write the tnwks-photo-archive-restore AWS CLI profile for a drill or a restore (CERT_DIR=<dir of the restore certificate>)
+    summary: |
+      The restore certificate of the photo archive (CN owner-photo-archive-restore)
+      lives in the owner's password manager. For a drill, its .pem and .key go
+      into a temporary directory (CERT_DIR), and this writes a profile whose
+      credential_process reads them there. Only bin/photo-archive-restore uses
+      the profile, as --profile of each aws call: AWS_PROFILE stays as it is.
+      When CERT_DIR is gone, the profile gets no session.
+      Runbook: docs/operations/photo-archive.md.
+    dir: "{{.TERRAFORM_DIR}}/environments/prod/aws"
+    vars:
+      PA_PROFILE: tnwks-photo-archive-restore
+      PA_CN: owner-photo-archive-restore
+    requires:
+      vars: [CERT_DIR]
+    cmds:
+      - terraform init -input=false >/dev/null
+      - |
+        out="$(terraform output -json)"
+        get() { printf '%s' "$out" | python3 -I -c "import sys,json; print(json.load(sys.stdin)['$1']['value'])"; }
+        aws configure set "profile.{{.PA_PROFILE}}.region" us-west-2
+        aws configure set "profile.{{.PA_PROFILE}}.credential_process" \
+          "$(command -v aws_signing_helper) credential-process --trust-anchor-arn $(get rolesanywhere_trust_anchor_arn) --profile-arn $(get rolesanywhere_photo_archive_restore_profile_arn) --role-arn $(get rolesanywhere_photo_archive_restore_role_arn) --certificate {{.CERT_DIR}}/{{.PA_CN}}.pem --private-key {{.CERT_DIR}}/{{.PA_CN}}.key"
+        echo "profile {{.PA_PROFILE}} written; the archive bucket is $(get photo_archive_bucket)"
+    preconditions:
+      - sh: command -v aws_signing_helper
+        msg: "aws_signing_helper is required (brew install rolesanywhere-credential-helper, or task init)"
+      - sh: test -f "{{.CERT_DIR}}/{{.PA_CN}}.pem" && test -f "{{.CERT_DIR}}/{{.PA_CN}}.key"
+        msg: "put owner-photo-archive-restore.pem and .key from the password manager into CERT_DIR first"
+
   ra-check:
     desc: Confirm the Roles Anywhere session and SOPS KMS access
     cmds:
