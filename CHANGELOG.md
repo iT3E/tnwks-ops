@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.413.0 - 2026-11-30
+
+### Added
+
+* photo-archive: the Job that extends the Object Lock of each version twice a year (with the one-time cap test of phase 2), the weekly audit of the S3 Inventory and the done records, their alerts and the notice that an export can go from Drive, and a Loki rule on the trail for a change of the archive bucket settings, with the Loki ruler on homelab-wsl-02; the Jobs are not listed on a cluster yet (#2706)
+
 ## v2.412.0 - 2026-11-30
 
 ### Added
