@@ -107,7 +107,7 @@ def test_the_walk_finds_the_internal_hosts_of_site_1():
     hosts = internal_hosts()
     # Hosts of three forms: a manifest, app-template with a Flux variable,
     # and app-template with the release name.
-    assert {"openclaw.internal.tnwks.us", "grafana.internal.tnwks.us", "frigate.internal.tnwks.us"} <= hosts
+    assert {"agents.internal.tnwks.us", "grafana.internal.tnwks.us", "frigate.internal.tnwks.us"} <= hosts
     assert all(re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", host) for host in hosts), hosts
 
 
@@ -131,12 +131,12 @@ def test_each_internal_host_of_site_1_has_a_record():
         f"a record now for {sorted(WILDCARD_ONLY - missing)}: take it off WILDCARD_ONLY")
 
 
-def test_the_control_ui_of_main_has_the_record_of_the_shared_vip_of_site_1():
-    ingress = yaml.safe_load((ROOT / "kubernetes/apps/ai/agents/main/agent/app/ingress.yaml").read_text())
+def test_the_control_ui_of_the_household_has_the_record_of_the_shared_vip_of_site_1():
+    ingress = yaml.safe_load((ROOT / "kubernetes/apps/ai/agents/household/agent/app/ingress.yaml").read_text())
     (rule,) = ingress["spec"]["rules"]
     host = substitute(rule["host"])
-    match = re.search(r"^\s*vip_openclaw = \{(.*?)^\s*\}", DNS.read_text(), re.MULTILINE | re.DOTALL)
-    assert match, "no record vip_openclaw"
+    match = re.search(r"^\s*vip_agents = \{(.*?)^\s*\}", DNS.read_text(), re.MULTILINE | re.DOTALL)
+    assert match, "no record vip_agents"
     record = dict(re.findall(r'^\s*(\w+)\s*=\s*"?([^"\n]*)"?\s*$', match[1], re.MULTILINE))
     assert record == {
         "name": host,
@@ -144,9 +144,11 @@ def test_the_control_ui_of_main_has_the_record_of_the_shared_vip_of_site_1():
         "type": "A",
         "ttl": "5m",
         "match_subdomain": "true",
-        "comment": "shared VIP (homelab-wsl first): main agent Control UI",
+        "comment": "shared VIP (homelab-wsl first): household agents Control UI",
     }
     assert DNS.read_text().count(f'"{host}"') == 1
+    # The Control UI of main is gone (its agent runs no pod): no record.
+    assert "openclaw.internal.tnwks.us" not in DNS.read_text()
 
 
 def test_each_name_on_a_shared_vip_is_probed_at_the_sites_that_serve_it():
@@ -157,7 +159,7 @@ def test_each_name_on_a_shared_vip_is_probed_at_the_sites_that_serve_it():
     observability/inventory.py), or the other site answers 404."""
     hosts = {cluster: internal_hosts(site) for cluster, site in SITES.items()}
     names = json.loads(INVENTORY.read_text())["ingress"]
-    assert "openclaw.internal.tnwks.us" in {name["host"] for name in names}
+    assert "agents.internal.tnwks.us" in {name["host"] for name in names}
     for name in names:
         probed = name.get("clusters", list(SITES))
         assert probed == [cluster for cluster in SITES if name["host"] in hosts[cluster]], name

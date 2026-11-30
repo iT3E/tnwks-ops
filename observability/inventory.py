@@ -90,8 +90,6 @@ AI_PARTS = [
     {"trust_domain": "household", "part": "Finance stub server", "namespace": "agents-household",
      "kind": "deployment", "workload": "finance-stub"},
     # The sign-in check in front of the Control UI of main (task 6.57).
-    {"trust_domain": "main", "part": "Control UI sign-in check", "namespace": "agents-main", "kind": "deployment",
-     "workload": "ui-proxy"},
     # The sign-in check in front of the Control UI of the household (effort
     # 0007).
     {"trust_domain": "household", "part": "Control UI sign-in check", "namespace": "agents-household",
@@ -250,7 +248,7 @@ SITE_RECORDS = ROOT / "infrastructure/terraform/environments/prod/mikrotik/dns-s
 # 404 (tests/test_internal_dns_records.py holds this map to the Ingresses of
 # each site). The Control UI of the main agent runs on homelab-wsl only, and
 # the media apps on homelab-wsl-02 only.
-INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "openclaw": ["homelab-wsl"], "agents": ["homelab-wsl"],
+INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "agents": ["homelab-wsl"],
                     "infra-agents": ["homelab-wsl"], "qbittorrent": ["homelab-wsl-02"]}
 
 
