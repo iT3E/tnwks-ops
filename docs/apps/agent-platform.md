@@ -2109,8 +2109,8 @@ Not in Loki, on purpose:
 - **The agent container of an agent pod.** Each agent pod excludes it with
   the annotation `vector.dev/exclude-containers: agent`: its log can hold
   chat content and the name of its bot. The agent's log does not ship; a
-  count of fixed error patterns does. For main and finance (the agents with
-  Telegram), the platform agent reads that log on the node only to count
+  count of fixed error patterns does. For main, finance and infra (the
+  agents with Telegram), the platform agent reads that log on the node only to count
   the error lines of the channel and the refuse line of the approval plugin
   (the source `agent_channel` and the
   transform `agent_channel_count`): a line of a known pattern becomes one
@@ -2190,8 +2190,9 @@ Each label has the prefix `openclaw.` (in Prometheus `openclaw_`).
 - **The error lines of the chat channel.** One more series does not come
   from the metrics of the product: `homelab_agent_channel_error_lines_total`,
   a counter that the platform agent of Vector serves from the log of the
-  agent container of main and finance ([Logs](#logs)). Its labels are
-  `pod_namespace` (`agents-main` or `agents-finance`) and `pattern`:
+  agent container of main, finance and infra ([Logs](#logs)). Its labels
+  are `pod_namespace` (`agents-main`, `agents-finance` or `agents-infra`)
+  and `pattern`:
   `send_failed` (a send or an edit of a message that failed after its
   retries or at its timeout, or a final reply, a block of it or its final
   delivery that failed),
@@ -2204,7 +2205,7 @@ Each label has the prefix `openclaw.` (in Prometheus `openclaw_`).
   2026.11.3, agent image 0.5.0). Each pair
   has a series at 0 from the start of the Vector pod, and a restart of that
   pod starts the counter again; `plugin_refuse` has its series at 0 only
-  for the agents that load the plugin (main). `AgentChannelFailing` reads
+  for the agents that load the plugin (main and infra). `AgentChannelFailing` reads
   the four patterns of the channel, and `AgentPluginRefusingTools` reads
   `plugin_refuse`.
 

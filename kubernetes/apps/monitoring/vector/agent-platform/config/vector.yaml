@@ -44,7 +44,7 @@ sources:
     glob_minimum_cooldown_ms: 2000
 
   # The log of the agent container of the agents with a Telegram channel
-  # (main, finance), read from the files of the node, only to count the
+  # (main, finance, infra), read from the files of the node, only to count the
   # error lines of the channel and the refuse line of the approval plugin
   # (agent_channel_count). Its lines go to no sink:
   # the count is the only thing that leaves the node. The pods exclude this
@@ -58,6 +58,7 @@ sources:
     include:
       - /var/log/pods/agents-main_agent-*/agent/*.log
       - /var/log/pods/agents-finance_agent-*/agent/*.log
+      - /var/log/pods/agents-infra_agent-*/agent/*.log
     read_from: end
     glob_minimum_cooldown_ms: 2000
 
@@ -101,7 +102,8 @@ sources:
   # The counter of each agent and pattern of agent_channel_count, at 0 from the
   # start of the pod and again every 30 seconds, as token_zero: increase()
   # then sees the first line, and the series lives while no line comes.
-  # plugin_refuse only for the agents that load the approval plugin (main;
+  # plugin_refuse only for the agents that load the approval plugin (main
+  # and infra;
   # observability/tests/test_agent_channel_count.py reads their configs).
   channel_zero:
     type: static_metrics
@@ -117,6 +119,11 @@ sources:
       - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-finance, pattern: poll_stall}}
       - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-finance, pattern: poll_restart}}
       - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-finance, pattern: channel_restart}}
+      - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-infra, pattern: send_failed}}
+      - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-infra, pattern: poll_stall}}
+      - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-infra, pattern: poll_restart}}
+      - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-infra, pattern: channel_restart}}
+      - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-infra, pattern: plugin_refuse}}
 
 transforms:
   # The gateway's lines lose, in order: colour codes; a whole OCSF JSON
@@ -365,6 +372,8 @@ transforms:
         "agents-main"
       } else if starts_with(path, "/var/log/pods/agents-finance_agent-") {
         "agents-finance"
+      } else if starts_with(path, "/var/log/pods/agents-infra_agent-") {
+        "agents-infra"
       } else {
         ""
       }

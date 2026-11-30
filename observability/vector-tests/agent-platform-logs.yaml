@@ -2438,6 +2438,38 @@ tests:
         assert!(!contains(encode_json(.), "SECRET"))
 
         '
+- name: 'channel count: the approval plugin of infra refusing each tool call'
+  inputs:
+  - insert_at: agent_channel_count
+    type: log
+    log_fields:
+      message: '2026-11-30T03:00:00.000000000Z stdout F 2026-11-30T03:00:00.000+00:00 [plugins] host-approval: refusing each tool call: SECRET is not valid'
+      file: /var/log/pods/agents-infra_agent-5e4d-pqrst_12121212-3434-5656-7878-909090909090/agent/0.log
+  outputs:
+  - extract_from: agent_channel_count
+    conditions:
+    - type: vrl
+      source: 'assert_eq!(., {"pod_namespace": "agents-infra", "pattern": "plugin_refuse"})
+
+        assert!(!contains(encode_json(.), "SECRET"))
+
+        '
+- name: 'channel count: a failed send of infra'
+  inputs:
+  - insert_at: agent_channel_count
+    type: log
+    log_fields:
+      message: '2026-11-30T03:00:00.000000000Z stderr F telegram sendMessage failed: SECRET'
+      file: /var/log/pods/agents-infra_agent-5e4d-pqrst_12121212-3434-5656-7878-909090909090/agent/0.log
+  outputs:
+  - extract_from: agent_channel_count
+    conditions:
+    - type: vrl
+      source: 'assert_eq!(., {"pod_namespace": "agents-infra", "pattern": "send_failed"})
+
+        assert!(!contains(encode_json(.), "SECRET"))
+
+        '
 - name: 'channel count: the approval plugin refusing each tool call, with colour codes'
   inputs:
   - insert_at: agent_channel_count
