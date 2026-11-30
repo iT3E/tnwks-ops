@@ -25,10 +25,10 @@
       $deadline = (Get-Date).AddSeconds($WaitSeconds)
       do {
           Start-Sleep -Seconds 5
-          $task = Get-ScheduledTask -TaskName $Task
+          $registered = Get-ScheduledTask -TaskName $Task
           $info = Get-ScheduledTaskInfo -TaskName $Task
-      } while (("$($task.State)" -eq 'Running' -or $info.LastRunTime -eq $before) -and (Get-Date) -lt $deadline)
-      if ("$($task.State)" -eq 'Running') { throw "$Task still runs after $WaitSeconds seconds" }
+      } while (("$($registered.State)" -eq 'Running' -or $info.LastRunTime -eq $before) -and (Get-Date) -lt $deadline)
+      if ("$($registered.State)" -eq 'Running') { throw "$Task still runs after $WaitSeconds seconds" }
       # 0 restored or nothing to restore, 3 refused, 1 failed (the executor).
       # The reason: the last line of the restore in the log of the executor
       # (task names and states only).

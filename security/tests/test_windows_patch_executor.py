@@ -18,7 +18,7 @@ import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import ansible_render
@@ -88,7 +88,11 @@ function Get-ScheduledTask([string]$TaskName, $ErrorAction) {
     $t = $global:Tasks[$TaskName]
     [pscustomobject]@{ State = $(if (-not $t.Enabled) { 'Disabled' } else { $t.State }); Settings = [pscustomobject]@{ Enabled = $t.Enabled } }
 }
-function Get-ScheduledTaskInfo([string]$TaskName) { [pscustomobject]@{ LastTaskResult = 0 } }
+# As Task Scheduler: a name that is not the text of a registered task is no task.
+function Get-ScheduledTaskInfo([object]$TaskName) {
+    if ($TaskName -isnot [string] -or -not $global:Tasks.ContainsKey($TaskName)) { throw 'The system cannot find the file specified. (0x80070002)' }
+    [pscustomobject]@{ LastTaskResult = 0 }
+}
 function Disable-ScheduledTask([string]$TaskName) { $global:Calls.Add("disable $TaskName"); $global:Tasks[$TaskName].Enabled = $false }
 function Enable-ScheduledTask([string]$TaskName) { $global:Calls.Add("enable $TaskName"); $global:Tasks[$TaskName].Enabled = $true }
 function Stop-ScheduledTask([string]$TaskName, $ErrorAction) { }
@@ -860,24 +864,36 @@ PS7_APIS = ("::HashData(", "UnixEpoch", "::GetRelativePath(", "[Math]::Clamp(", 
             "Get-Content -AsByteStream", "[System.Text.Json", "Remove-Alias", "ForEach-Object -Parallel")
 
 
-def ps_texts() -> dict[str, str]:
-    """Each PowerShell text that runs on the host for windows_patch: the executor, the scripts of the
-    role's win_powershell tasks, and the module that registers its tasks."""
-    out = {"executor": SCRIPT.read_text(), "module": (ROOT / "infrastructure/ansible/playbooks/library/tnwks_win_scheduled_task.ps1").read_text()}
-    for path in sorted((ROLE / "tasks").glob("*.yml")):
-        for task in yaml.safe_load(path.read_text()):
-            for t in [task, *task.get("block", [])]:
-                script = (t.get("ansible.windows.win_powershell") or {}).get("script")
-                if script:
-                    out[f"{path.name}: {t['name']}"] = script
+PATCH_PLAY = ROOT / "infrastructure/ansible/playbooks/windows-patch.yml"
+
+
+def win_powershell_scripts(tasks) -> list[tuple[str, str]]:
+    """The scripts of the win_powershell tasks in a list of tasks or plays, blocks included."""
+    out = []
+    for t in tasks or []:
+        script = (t.get("ansible.windows.win_powershell") or {}).get("script")
+        if script:
+            out.append((t["name"], script))
+        for key in ("block", "rescue", "always", "tasks", "pre_tasks", "post_tasks"):
+            out += win_powershell_scripts(t.get(key))
     return out
 
 
-def scan_ps7(texts: list[str], where: Path) -> list[str]:
+def ps_texts() -> dict[str, str]:
+    """Each PowerShell text that runs on the host for windows_patch: the executor, the scripts of the
+    role's win_powershell tasks and of the patch play, and the module that registers its tasks."""
+    out = {"executor": SCRIPT.read_text(), "module": (ROOT / "infrastructure/ansible/playbooks/library/tnwks_win_scheduled_task.ps1").read_text()}
+    for path in [*sorted((ROLE / "tasks").glob("*.yml")), PATCH_PLAY]:
+        for name, script in win_powershell_scripts(yaml.safe_load(path.read_text())):
+            out[f"{path.name}: {name}"] = script
+    return out
+
+
+def scan_ps7(texts: list[str], where: Path, scan: str = PS7_SCAN) -> list[str]:
     where.mkdir(parents=True)
     for i, text in enumerate(texts):
         (where / f"{i}.ps1").write_text(text)
-    body = f"$s = {{ {PS7_SCAN} }}\n& $s -Dir {ps_quote(str(where))}"
+    body = f"$s = {{ {scan} }}\n& $s -Dir {ps_quote(str(where))}"
     result = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-EncodedCommand",
                              base64.b64encode(body.encode("utf-16le")).decode()],
                             check=False, capture_output=True, text=True, timeout=120)
@@ -895,6 +911,165 @@ def test_the_powershell_of_the_host_has_no_syntax_of_powershell_7(tmp_path):
                "function f { clean { } }"]
     for i, sample in enumerate(samples):
         assert scan_ps7([sample], tmp_path / f"sample{i}") != [], sample
+
+
+# --- The scripts that start a task of the role and wait for its end ------------------------
+# The plan search of the patch play, the plan read of the role, and its restore. Task Scheduler as a
+# fake that knows only the text of a registered task name, as the real one: an object in place of the
+# name fails with "The system cannot find the file specified".
+
+TASK_FAKES = r"""
+$global:Registered = @{}
+function Test-Registered([object]$TaskName) {
+    if ($TaskName -isnot [string] -or -not $global:Registered.ContainsKey($TaskName)) { throw 'The system cannot find the file specified. (0x80070002)' }
+}
+function Get-ScheduledTask([object]$TaskName, $ErrorAction) {
+    Test-Registered $TaskName
+    [pscustomobject]@{ TaskName = $TaskName; State = $global:Registered[$TaskName].State; Triggers = @() }
+}
+function Get-ScheduledTaskInfo([object]$TaskName) {
+    Test-Registered $TaskName
+    $t = $global:Registered[$TaskName]
+    [pscustomobject]@{ LastRunTime = $t.LastRunTime; LastTaskResult = $t.LastTaskResult }
+}
+function Start-ScheduledTask([object]$TaskName) {
+    Test-Registered $TaskName
+    $global:Registered[$TaskName].LastRunTime = (Get-Date).AddSeconds(1)
+    $global:Started.Add($TaskName)
+}
+function Start-Sleep { }
+$global:Started = New-Object System.Collections.Generic.List[string]
+"""
+
+
+def run_wait_script(tmp_path: Path, script: str, params: dict, task: str) -> dict:
+    body = f"""
+$ErrorActionPreference = 'Stop'
+{TASK_FAKES}
+$global:Registered[{ps_quote(task)}] = @{{ State = 'Ready'; LastRunTime = [datetime]'2026-01-01'; LastTaskResult = 0 }}
+$Ansible = [pscustomobject]@{{ Changed = $true }}
+$params = @{{ {"; ".join(f"{k} = {ps_quote(str(v))}" for k, v in params.items())} }}
+$out = @(& ([scriptblock]::Create({ps_quote(script)})) @params)
+[Console]::Out.Write((ConvertTo-Json -Depth 4 -Compress @{{ started = @($global:Started); out = $out.Count }}))
+"""
+    result = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-EncodedCommand",
+                             base64.b64encode(body.encode("utf-16le")).decode()],
+                            check=False, capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stderr + result.stdout[-2000:]
+    return json.loads(result.stdout.strip().splitlines()[-1])
+
+
+def script_of(path: Path, name: str) -> str:
+    return dict(win_powershell_scripts(yaml.safe_load(path.read_text())))[name]
+
+
+@needs_pwsh
+@pytest.mark.parametrize(("path", "name", "task"), [
+    (PATCH_PLAY, "Search the offered updates as SYSTEM", "tnwks-patch-plan"),
+    (ROLE / "tasks/plan.yml", "Start the plan task and read the offered list", "tnwks-patch-plan"),
+    (ROLE / "tasks/restore.yml", "Start the restore task and wait for its end", "tnwks-patch-restore"),
+])
+def test_the_scripts_that_start_a_task_wait_for_it_by_its_name(tmp_path, path, name, task):
+    offered = tmp_path / "offered.json"
+    offered.write_text(json.dumps({"version": 1, "searched_at_utc": f"{datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ}",
+                                   "error": None, "updates": []}))
+    params = {"Task": task, "WaitSeconds": 60}
+    params.update({"Log": str(tmp_path / "executor.log")} if "restore" in name else {"Offered": str(offered)})
+    doc = run_wait_script(tmp_path, script_of(path, name), params, task)
+    assert doc["started"] == [task]
+
+
+def all_tasks(tasks) -> list[dict]:
+    out = []
+    for t in tasks or []:
+        out.append(t)
+        for key in ("block", "rescue", "always", "tasks", "pre_tasks", "post_tasks"):
+            out += all_tasks(t.get(key))
+    return out
+
+
+def test_a_delegated_task_of_the_patch_play_that_may_skip_names_a_host_when_its_fact_is_not_set():
+    # Ansible templates delegate_to before it reads `when`: a skipped task whose host is a fact set
+    # under the same condition fails with "is undefined" (the plan of a host with no soak).
+    for t in all_tasks(yaml.safe_load(PATCH_PLAY.read_text())):
+        target = str(t.get("delegate_to", ""))
+        if "{{" in target and "when" in t and target != "{{ item }}":
+            assert "default(" in target, t["name"]
+
+
+# PowerShell names of variables ignore case: `$task = Get-ScheduledTask -TaskName $Task` overwrites the
+# parameter $Task with the task object, and the next `-TaskName $Task` names no task. In each scope (the
+# script, or one function), the scan reports a name spelled in two cases, and in a script with a
+# param() block, an assignment to one of its parameters.
+CASE_SCAN = r"""
+param([string]$Dir)
+$found = New-Object System.Collections.Generic.List[string]
+$automatic = @('true', 'false', 'null', '_', 'psitem', 'args', 'input', 'this', 'matches', 'error', 'lastexitcode',
+    'pscmdlet', 'psboundparameters', 'psscriptroot', 'pscommandpath', 'host', 'home', 'pid', 'ansible')
+function Get-Name($v) {
+    $path = $v.VariablePath
+    if (-not $path.IsUnqualified -and -not $path.IsLocal) { return $null }
+    $name = $path.UserPath -replace '^(?i)local:', ''
+    if ($automatic -contains $name.ToLowerInvariant()) { return $null }
+    $name
+}
+function Get-Scope($node) {
+    # The nearest function, or the script.
+    $p = $node.Parent
+    while ($p -and $p -isnot [System.Management.Automation.Language.FunctionDefinitionAst]) { $p = $p.Parent }
+    if ($p) { $p.Extent.StartOffset } else { -1 }
+}
+foreach ($file in @(Get-ChildItem -LiteralPath $Dir -File)) {
+    $tokens = $null; $errors = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
+    $spellings = @{}
+    foreach ($v in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.VariableExpressionAst] }, $true)) {
+        $name = Get-Name $v
+        if (-not $name) { continue }
+        $key = "$(Get-Scope $v) $($name.ToLowerInvariant())"
+        if (-not $spellings.ContainsKey($key)) { $spellings[$key] = New-Object System.Collections.Generic.HashSet[string] }
+        [void]$spellings[$key].Add($name)
+    }
+    foreach ($k in $spellings.Keys) {
+        if ($spellings[$k].Count -gt 1) { $found.Add("two cases: $(@($spellings[$k]) -join ' ')") }
+    }
+    $params = @()
+    if ($ast.ParamBlock) { $params = @($ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath.ToLowerInvariant() }) }
+    foreach ($a in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] }, $true)) {
+        if ((Get-Scope $a) -ne -1) { continue }
+        $left = $a.Left
+        while ($left -is [System.Management.Automation.Language.ConvertExpressionAst]) { $left = $left.Child }
+        if ($left -is [System.Management.Automation.Language.VariableExpressionAst]) {
+            $name = Get-Name $left
+            if ($name -and $params -contains $name.ToLowerInvariant()) { $found.Add("assigns the parameter: $name") }
+        }
+    }
+}
+[Console]::Out.Write((ConvertTo-Json -Compress @($found)))
+"""
+
+
+@needs_pwsh
+def test_no_script_of_the_host_overwrites_a_parameter_or_spells_a_name_in_two_cases(tmp_path):
+    for i, (name, text) in enumerate(ps_texts().items()):
+        if name == "module":
+            continue  # Only the hold of the module is new.
+        assert scan_ps7([text], tmp_path / f"host{i}", CASE_SCAN) == [], name
+    # The scan finds the bug of the plan search, and each case of it.
+    samples = [
+        ("param([string]$Task)\n$before = (Get-ScheduledTaskInfo -TaskName $Task).LastRunTime\n"
+         "$task = Get-ScheduledTask -TaskName $Task\n$info = Get-ScheduledTaskInfo -TaskName $Task"),
+        "param([string]$Task)\n$Task = 'x'",
+        "param([string]$Task)\n[string]$TASK = 'x'",
+        "function f([string]$Name) { $name = 'x'; $Name }",
+        "$Value = 1; $value",
+    ]
+    for i, sample in enumerate(samples):
+        assert scan_ps7([sample], tmp_path / f"sample{i}", CASE_SCAN) != [], sample
+    # And not one name in two functions, or the same spelling.
+    fine = ["function f([string]$Name) { $Name } function g { $name = 1; $name }", "param([string]$Task)\n$t = $Task"]
+    for i, sample in enumerate(fine):
+        assert scan_ps7([sample], tmp_path / f"fine{i}", CASE_SCAN) == [], sample
 
 
 def test_the_powershell_of_the_host_uses_no_api_of_powershell_7_or_net_core():
