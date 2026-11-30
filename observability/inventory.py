@@ -74,13 +74,21 @@ OTHER_DATABASES = [
 AI_SITE = "homelab-wsl"
 AI_PARTS = [
     *[{"trust_domain": domain, "part": "Agent pod", "namespace": f"agents-{domain}", "kind": "deployment",
-       "workload": "agent"} for domain in ("pilot", "main", "finance")],
+       "workload": "agent"} for domain in ("pilot", "main", "finance", "household", "infra")],
     *[{"trust_domain": domain, "part": "Sandbox gateway", "namespace": f"agents-{domain}", "kind": "statefulset",
-       "workload": "openshell"} for domain in ("pilot", "main", "finance", "workflows", "infra")],
+       "workload": "openshell"} for domain in ("pilot", "main", "finance", "workflows", "infra", "household")],
     *[{"trust_domain": domain, "part": "Vault server", "namespace": f"agents-{domain}", "kind": "deployment",
        "workload": "vault-server"} for domain in ("main", "finance")],
     {"trust_domain": "main", "part": "Fetch proxy", "namespace": "agents-main", "kind": "deployment",
      "workload": "fetch-proxy"},
+    # The fetch proxy of the household trust domain (effort 0007), a copy of
+    # the proxy of main.
+    {"trust_domain": "household", "part": "Fetch proxy", "namespace": "agents-household", "kind": "deployment",
+     "workload": "fetch-proxy"},
+    # The stub finance server of the household test entry (effort 0007,
+    # until the move of finance).
+    {"trust_domain": "household", "part": "Finance stub server", "namespace": "agents-household",
+     "kind": "deployment", "workload": "finance-stub"},
     # The sign-in check in front of the Control UI of main (task 6.57).
     {"trust_domain": "main", "part": "Control UI sign-in check", "namespace": "agents-main", "kind": "deployment",
      "workload": "ui-proxy"},
@@ -114,6 +122,8 @@ AI_PARTS = [
      "workload": "terraform-mcp"},
     {"trust_domain": "infra", "part": "Code host MCP server", "namespace": "agents-infra", "kind": "deployment",
      "workload": "github-mcp"},
+    {"trust_domain": "infra", "part": "Host MCP server", "namespace": "agents-infra", "kind": "deployment",
+     "workload": "host-mcp"},
     {"trust_domain": "finance", "part": "Finance MCP server", "namespace": "agents-finance", "kind": "deployment",
      "workload": "firefly-mcp"},
     {"trust_domain": "finance", "part": "Finance proxy", "namespace": "agents-finance", "kind": "deployment",
@@ -136,12 +146,12 @@ AI_PARTS = [
 DAILY = 26 * 3600
 AI_SCHEDULES = [
     *[{"trust_domain": domain, "namespace": f"agents-{domain}", "cronjob": cronjob, "within": DAILY}
-      for domain in ("pilot", "main", "finance", "workflows")
+      for domain in ("pilot", "main", "finance", "workflows", "infra", "household")
       for cronjob in ("platform-check-isolation", "platform-check-probe")],
     *[{"trust_domain": "finance", "namespace": "agents-finance", "cronjob": cronjob, "within": DAILY}
       for cronjob in ("platform-check-firefly-probe", "platform-check-firefly-dns")],
     *[{"trust_domain": domain, "namespace": f"agents-{domain}", "cronjob": "platform-check-mcp-gateway-probe",
-       "within": DAILY} for domain in ("main", "finance")],
+       "within": DAILY} for domain in ("main", "finance", "infra", "household")],
     {"trust_domain": "workflows", "namespace": "agents-workflows", "cronjob": "workflow-providers",
      "within": 35 * 60},
     {"trust_domain": "workflows", "namespace": "agents-workflows", "cronjob": "workflow-sweep", "within": 35 * 60},

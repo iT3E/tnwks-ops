@@ -1,0 +1,715 @@
+---
+# The household agent (Design Doc of effort 0007 in tnwks-coe, sections 4.1.2
+# to 4.2.7): the product (OpenClaw) in the agent image, with three agents in
+# one gateway: coordinator, finance and health, for both adults. Each agent
+# has its own model key (an auth profile, from the auth-keys step), its own
+# embeddings key and its own MCP key. Each command runs in a sandbox of this
+# trust domain; web fetch leaves through the fetch proxy of this trust domain.
+#
+# The pod form of the new trust domains (the infra agent,
+# ../../../infra/agent/app/deployment.yaml): the steps of main, the policy
+# check of the Component (second, after the values check) and the auth-keys
+# step. On top of that form: the gateway auth of main (trusted-proxy, so the
+# gateway token is empty in each container that loads the config, and its
+# value is the password of the local clients), the sync container, and the
+# fetch proxy and the search key in the agent container.
+#
+# The gateway binds loopback for now, with no Service: the Control UI joins
+# with its sign-in check (ui-proxy), and the bind goes to lan in that same
+# change.
+#
+# Replicas 0: the pod starts on the test bots at phase 4 (task 6.7 of the
+# plan of effort 0007), after the main agent runs no pod.
+#
+# The image contract is in the README of iT3E/tnwks-agent-image: the user,
+# the paths, the read-only root and the steps before the start.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent
+  labels:
+    app.kubernetes.io/name: agent
+  annotations:
+    # Start the pod again when a Secret it uses changes: agent-secret,
+    # agent-search-secret or openshell-client-tls (a renewal). Not for a
+    # ConfigMap: a change of the config or of a script gives the ConfigMap a
+    # new name (kustomization.yaml), so Flux changes the pod template and that
+    # is the one rollout.
+    secret.reloader.stakater.com/auto: "true"
+spec:
+  # 1 at task 6.7 of the plan of effort 0007, on the test bots.
+  replicas: 0
+  revisionHistoryLimit: 2
+  # The old pod stops before the new one starts: one process holds the state,
+  # and the archive step reads it with no writer.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: agent
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: agent
+        # The logs of this pod go to Loki, but the agent container's: its
+        # log can hold chat content. The session check reads the lines of
+        # the sync container there.
+        logs.home.arpa/ship: "true"
+      annotations:
+        vector.dev/exclude-containers: agent
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # One PID namespace for the containers of the pod: the backup command
+      # of the product checks that the gateway owns the state, and it can
+      # only see the gateway process in the same PID namespace. As main.
+      shareProcessNamespace: true
+      # The state volume (local-path) stays on the node of the first start:
+      # the node of the gateway pods (Design Doc of effort 0007, section 10).
+      nodeSelector:
+        kubernetes.io/hostname: homelab-wsl-worker-2
+      # The gateway drains running work for up to 330 seconds after SIGTERM.
+      terminationGracePeriodSeconds: 345
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # The values check: the pod does not start while a value of its
+        # Secret is empty, or still the placeholder `pending` of git where a
+        # value is needed now; while the SHA-256 of an MCP key is not the hash
+        # of its client in the config of the MCP gateway (the same file,
+        # mounted here); while a Telegram id is not a number or a sign-in is
+        # not one email; while a Telegram account that is on has no bot token;
+        # or while the config of the approval plugin (household mode) does not
+        # pass the checks of the plugin. The bot tokens of finance and health,
+        # and the Telegram id and the sign-in of adult2, may stay `pending`
+        # while their accounts are off. It prints the key name and the reason
+        # only, never a value. The policy check (the Component in
+        # kustomization.yaml) runs next.
+        - name: values-check
+          image: &image ghcr.io/it3e/tnwks-agent-image:0.8.0@sha256:eb8bc648d73251bf23722de938167509bee45d584f12ba320e7323f1f9547282
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              for k in OPENCLAW_GATEWAY_TOKEN LITELLM_KEY_COORDINATOR LITELLM_KEY_FINANCE LITELLM_KEY_HEALTH \
+                MCP_KEY_COORDINATOR MCP_KEY_FINANCE MCP_KEY_HEALTH TELEGRAM_TOKEN_COORDINATOR TELEGRAM_ADULT1 \
+                OPENCLAW_UI_ADULT1; do
+                v=$(printenv "$k" || true)
+                if [ -z "$v" ]; then echo "values-check result=failed key=$k reason=empty"; exit 1; fi
+                if [ "$v" = pending ]; then echo "values-check result=failed key=$k reason=placeholder"; exit 1; fi
+              done
+              for k in TELEGRAM_TOKEN_FINANCE TELEGRAM_TOKEN_HEALTH TELEGRAM_ADULT2 OPENCLAW_UI_ADULT2; do
+                v=$(printenv "$k" || true)
+                if [ -z "$v" ]; then echo "values-check result=failed key=$k reason=empty"; exit 1; fi
+              done
+              hash_of() {
+                awk -v m="$1" '/keyHash:/ { k = $NF; gsub(/"/, "", k) } index($0, m) { print k }' /gateway/config.yaml
+              }
+              check_hash() {
+                have=$(printf %s "$(printenv "$1")" | sha256sum | cut -d " " -f 1)
+                if [ "$(hash_of "$2")" != "sha256:$have" ]; then
+                  echo "values-check result=failed key=$1 reason=hash"; exit 1
+                fi
+              }
+              check_hash MCP_KEY_COORDINATOR 'metadata: {client: coordinator, route: coordinator-vault}'
+              check_hash MCP_KEY_FINANCE 'metadata: {client: household-finance, route: household-finance-stub}'
+              check_hash MCP_KEY_HEALTH 'metadata: {client: health, route: household-browser}'
+              case "$TELEGRAM_ADULT1" in
+                *[!0-9]*) echo "values-check result=failed key=TELEGRAM_ADULT1 reason=form"; exit 1 ;;
+              esac
+              if [ "$TELEGRAM_ADULT2" != pending ]; then
+                case "$TELEGRAM_ADULT2" in
+                  *[!0-9]*) echo "values-check result=failed key=TELEGRAM_ADULT2 reason=form"; exit 1 ;;
+                esac
+              fi
+              for k in OPENCLAW_UI_ADULT1 OPENCLAW_UI_ADULT2; do
+                v=$(printenv "$k")
+                [ "$v" = pending ] && continue
+                case "$v" in
+                  *[[:space:]]* | *@*@* | @* | *@) echo "values-check result=failed key=$k reason=form"; exit 1 ;;
+                  *@*) ;;
+                  *) echo "values-check result=failed key=$k reason=form"; exit 1 ;;
+                esac
+              done
+              rc=0
+              node --input-type=module -e '
+                import fs from "node:fs";
+                const lib = await import("/opt/openclaw/local-plugins/host-approval/household.js");
+                const ref = /\x24\x7b([A-Z_][A-Z0-9_]*)\x7d/g;
+                const fill = (v) => typeof v === "string" ? v.replace(ref, (m, n) => process.env[n] ?? m)
+                  : Array.isArray(v) ? v.map(fill)
+                  : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
+                const c = fill(JSON.parse(fs.readFileSync("/home/node/config/openclaw.json", "utf8")));
+                for (const a of Object.values(c.channels?.telegram?.accounts ?? {})) {
+                  if (a.enabled === false) continue;
+                  if (typeof a.botToken !== "string" || !a.botToken || a.botToken === "pending" || ref.test(a.botToken)) process.exit(2);
+                }
+                const entry = c.plugins?.entries?.["host-approval"];
+                if (!entry || entry.enabled !== true) process.exit(1);
+                const parsed = lib.parseHouseholdConfig(entry.config);
+                if (!parsed.ok) process.exit(1);
+                if (lib.checkHouseholdProductConfig(c, parsed.config).length) process.exit(1);
+              ' 2> /dev/null || rc=$?
+              if [ "$rc" = 2 ]; then echo "values-check result=failed key=telegram-account reason=placeholder"; exit 1; fi
+              if [ "$rc" != 0 ]; then echo "values-check result=failed key=host-approval reason=form"; exit 1; fi
+              echo "values-check result=ok"
+          envFrom:
+            - secretRef:
+                name: agent-secret
+          volumeMounts:
+            - name: config
+              mountPath: /home/node/config
+              readOnly: true
+            - name: mcp-gateway-config
+              mountPath: /gateway
+              readOnly: true
+          securityContext: &containerSecurity
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources: &small
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+        # The two directories of the state volume, and the client certificate
+        # of the sandbox gateway where the OpenShell CLI looks for it.
+        - name: prepare
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              mkdir -p /home/node/data/state /home/node/data/archives /scratch/tmp
+              chmod 0700 /home/node/data/state /home/node/data/archives /scratch/tmp
+              mkdir -p /home/node/.config/openshell/gateways/https___openshell.agents-household.svc.cluster.local_8080/mtls
+              cp /openshell-tls/ca.crt /openshell-tls/tls.crt /openshell-tls/tls.key \
+                /home/node/.config/openshell/gateways/https___openshell.agents-household.svc.cluster.local_8080/mtls/
+              chmod 0600 /home/node/.config/openshell/gateways/https___openshell.agents-household.svc.cluster.local_8080/mtls/*
+          securityContext: *containerSecurity
+          resources: *small
+          volumeMounts:
+            - name: state
+              mountPath: /home/node/data
+            - name: tmp
+              mountPath: /scratch
+            - name: user-config
+              mountPath: /home/node/.config
+            - name: openshell-tls
+              mountPath: /openshell-tls
+              readOnly: true
+        # The archive of the state at each start (scripts/archive-state.sh of
+        # the pilot).
+        - name: archive
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/scripts/archive-state.sh"]
+          env: &env
+            - name: CHOKIDAR_USEPOLLING
+              value: "1"
+            - name: OPENCLAW_STATE_DIR
+              value: /home/node/data/state
+            - name: OPENCLAW_CONFIG_PATH
+              value: /home/node/config/openclaw.json
+            - name: OPENCLAW_CONFIG_READONLY
+              value: "1"
+            - name: XDG_CACHE_HOME
+              value: /home/node/data/state/.cache
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+          securityContext: *containerSecurity
+          resources:
+            requests:
+              cpu: 10m
+              memory: 128Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - name: state
+              mountPath: /home/node/data
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+              subPath: tmp
+            - name: user-config
+              mountPath: /home/node/.config
+        # The lock step (scripts/recover-lock.sh of the pilot): a state lock
+        # that a killed gateway left is recovered with the fingerprint of its
+        # own inspection, before doctor, which would wait on it. No secret.
+        - name: recover-lock
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/scripts/recover-lock.sh"]
+          env: *env
+          securityContext: *containerSecurity
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 1Gi
+          volumeMounts: &configMounts
+            - name: state
+              mountPath: /home/node/data
+            - name: config
+              mountPath: /home/node/config
+              readOnly: true
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+              subPath: tmp
+            - name: user-config
+              mountPath: /home/node/.config
+        # Doctor migrates the state of an older release, with the daily
+        # check of the platform in its copy of the config, and the npm cache
+        # of the image, offline. As main: the gateway token is empty and its
+        # value is the password, as trusted-proxy auth needs.
+        - name: doctor
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - >-
+              mkdir -p /tmp/doctor
+              && cp /home/node/config/openclaw.json /tmp/doctor/openclaw.json
+              && node -e 'const fs = require("fs");
+              const p = "/tmp/doctor/openclaw.json";
+              const c = JSON.parse(fs.readFileSync(p, "utf8"));
+              c.agents.defaults.heartbeat = {every: "24h", target: "none",
+              isolatedSession: true, lightContext: true,
+              prompt: "This is the daily scheduled check of the platform.
+              Run the shell command `date -u` one time, then reply with its
+              output and nothing else."};
+              fs.writeFileSync(p, JSON.stringify(c, null, 2));'
+              && cp -R /opt/openclaw/npm-cache /tmp/doctor/npm-cache
+              && printf 'cache=/tmp/doctor/npm-cache\noffline=true\n' > /tmp/doctor/npmrc
+              && NPM_CONFIG_USERCONFIG=/tmp/doctor/npmrc npm_config_offline=true
+              exec node /app/openclaw.mjs doctor --fix --non-interactive
+          env:
+            - name: OPENCLAW_STATE_DIR
+              value: /home/node/data/state
+            - name: OPENCLAW_CONFIG_PATH
+              value: /tmp/doctor/openclaw.json
+            - name: XDG_CACHE_HOME
+              value: /home/node/data/state/.cache
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+            - &clearGatewayToken
+              name: OPENCLAW_GATEWAY_TOKEN
+              value: ""
+            - &localGatewayPassword
+              name: OPENCLAW_GATEWAY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: OPENCLAW_GATEWAY_TOKEN
+          envFrom: &secrets
+            - secretRef:
+                name: agent-secret
+            - &uiSettings
+              configMapRef:
+                name: agent-ui-settings
+          securityContext: *containerSecurity
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 2Gi
+          volumeMounts: &stateMounts
+            - name: state
+              mountPath: /home/node/data
+            - name: config
+              mountPath: /home/node/config
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+              subPath: tmp
+            - name: user-config
+              mountPath: /home/node/.config
+        # The official plugins step of the image: it stops the start on a
+        # plugin in the state that the image did not put there. No secret.
+        - name: official-plugins
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command: ["install-official-plugins"]
+          env: *env
+          envFrom:
+            - *uiSettings
+          securityContext: *containerSecurity
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 2Gi
+          volumeMounts: *stateMounts
+        # The model keys of the three agents (SPK-12 of effort 0007): the key
+        # of each agent goes into its auth profile litellm:<id> in the state,
+        # with the CLI offline, and the order of the profiles of the provider
+        # for that agent is that one profile. The config names the profiles
+        # and no key (auth.profiles in ../config/openclaw.json). The order
+        # step leaves a state lease, which the step recovers with the
+        # fingerprint of its own inspection; an order step that meets a lease
+        # is tried again after that recovery, three times at the most. Its
+        # secrets are those three keys, and it prints no value and no output
+        # of the CLI: `auth-keys result=done`, or `auth-keys result=failed
+        # step=paste|order`, which stops the start.
+        - name: auth-keys
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              recover() {
+                fp=$(node /app/openclaw.mjs gateway recover-lock --json 2> /dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s.slice(s.indexOf("{")));console.log(j.present?j.confirmation||"":"")}catch{console.log("")}})')
+                if [ -n "$fp" ]; then node /app/openclaw.mjs gateway recover-lock --confirm "$fp" --json > /dev/null 2>&1 || true; fi
+              }
+              for id in coordinator finance health; do
+                key=$(printenv "LITELLM_KEY_$(printf %s "$id" | tr a-z A-Z)")
+                printf %s "$key" | node /app/openclaw.mjs models auth paste-api-key --provider litellm \
+                  --agent "$id" --profile-id "litellm:$id" > /dev/null 2>&1 \
+                  || { echo "auth-keys result=failed step=paste"; exit 1; }
+                n=0
+                until node /app/openclaw.mjs models auth order set --provider litellm --agent "$id" "litellm:$id" > /dev/null 2>&1; do
+                  n=$((n + 1))
+                  recover
+                  if [ "$n" -ge 3 ]; then echo "auth-keys result=failed step=order"; exit 1; fi
+                  sleep 2
+                done
+                recover
+              done
+              echo "auth-keys result=done"
+          env:
+            - name: OPENCLAW_STATE_DIR
+              value: /home/node/data/state
+            - name: OPENCLAW_CONFIG_PATH
+              value: /home/node/config/openclaw.json
+            - name: OPENCLAW_CONFIG_READONLY
+              value: "1"
+            - name: XDG_CACHE_HOME
+              value: /home/node/data/state/.cache
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+            - name: LITELLM_KEY_COORDINATOR
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: LITELLM_KEY_COORDINATOR
+            - name: LITELLM_KEY_FINANCE
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: LITELLM_KEY_FINANCE
+            - name: LITELLM_KEY_HEALTH
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: LITELLM_KEY_HEALTH
+          securityContext: *containerSecurity
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          volumeMounts: *stateMounts
+        # The memory index of each of the three agents, as
+        # scripts/memory-index.sh of the pilot does for main. It never stops
+        # the start, and prints `memory-index result=ok`, or
+        # `memory-index result=failed` when the index of one agent fails. Its
+        # secrets are the embeddings keys of the three agents
+        # (memory.search.remote.apiKey of each entry): the key of the agent
+        # at the model gateway lists its embeddings model too.
+        - name: memory-index
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              set -u
+              result=ok
+              for id in coordinator finance health; do
+                timeout -k 10 180 node /app/openclaw.mjs memory index --agent "$id" > /dev/null 2>&1 || result=failed
+              done
+              echo "memory-index result=$result"
+              exit 0
+          env: &embeddings
+            - name: OPENCLAW_STATE_DIR
+              value: /home/node/data/state
+            - name: OPENCLAW_CONFIG_PATH
+              value: /home/node/config/openclaw.json
+            - name: OPENCLAW_CONFIG_READONLY
+              value: "1"
+            - name: XDG_CACHE_HOME
+              value: /home/node/data/state/.cache
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+            - name: EMBEDDINGS_KEY_COORDINATOR
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: LITELLM_KEY_COORDINATOR
+            - name: EMBEDDINGS_KEY_FINANCE
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: LITELLM_KEY_FINANCE
+            - name: EMBEDDINGS_KEY_HEALTH
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: LITELLM_KEY_HEALTH
+          envFrom:
+            - *uiSettings
+          securityContext: *containerSecurity
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 2Gi
+          volumeMounts: *configMounts
+      containers:
+        - name: agent
+          image: *image
+          imagePullPolicy: IfNotPresent
+          env: &gatewayEnv
+            - name: CHOKIDAR_USEPOLLING
+              value: "1"
+            - name: OPENCLAW_STATE_DIR
+              value: /home/node/data/state
+            - name: OPENCLAW_CONFIG_PATH
+              value: /home/node/config/openclaw.json
+            - name: OPENCLAW_CONFIG_READONLY
+              value: "1"
+            - name: XDG_CACHE_HOME
+              value: /home/node/data/state/.cache
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+            - *clearGatewayToken
+            - *localGatewayPassword
+            # The embeddings key of each agent: its model key, which lists
+            # its embeddings model too.
+            - name: EMBEDDINGS_KEY_COORDINATOR
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: LITELLM_KEY_COORDINATOR
+            - name: EMBEDDINGS_KEY_FINANCE
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: LITELLM_KEY_FINANCE
+            - name: EMBEDDINGS_KEY_HEALTH
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: LITELLM_KEY_HEALTH
+          envFrom:
+            - secretRef:
+                name: agent-secret
+            - *uiSettings
+            # BRAVE_API_KEY, for the web search of the gateway. This
+            # container only: not the init containers, not the backup
+            # container, and no sandbox.
+            - secretRef:
+                name: agent-search-secret
+            # HTTPS_PROXY, HTTP_PROXY and NO_PROXY: the fetch proxy of this
+            # trust domain for web_fetch (agent-fetch-proxy in
+            # kustomization.yaml). This container only.
+            - configMapRef:
+                name: agent-fetch-proxy
+          ports:
+            - name: gateway
+              containerPort: 18789
+              protocol: TCP
+          startupProbe:
+            exec:
+              command: &healthz
+                - node
+                - -e
+                - "require('http').get('http://127.0.0.1:18789/healthz', r => process.exit(r.statusCode < 400 ? 0 : 1)).on('error', () => process.exit(1))"
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            exec:
+              command:
+                - node
+                - -e
+                - "require('http').get('http://127.0.0.1:18789/readyz', r => process.exit(r.statusCode < 400 ? 0 : 1)).on('error', () => process.exit(1))"
+            periodSeconds: 30
+            timeoutSeconds: 10
+          livenessProbe:
+            exec:
+              command: *healthz
+            periodSeconds: 60
+            timeoutSeconds: 10
+            failureThreshold: 3
+          # The request of the Design Doc of effort 0007 (section 10): the
+          # pod asks 2,624 MiB in all. SPK-12 saw 2.3 to 2.8 GB with a fake
+          # model; phase 4 measures it with a real model.
+          resources:
+            requests:
+              cpu: 250m
+              memory: 2304Mi
+            limits:
+              memory: 4Gi
+          securityContext: *containerSecurity
+          volumeMounts: *stateMounts
+        # The daily backup of the state (scripts/daily-backup.sh of the
+        # pilot), with the env of the gateway.
+        - name: backup
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/scripts/daily-backup.sh"]
+          env: *gatewayEnv
+          envFrom: *secrets
+          resources:
+            requests:
+              cpu: 10m
+              memory: 128Mi
+            limits:
+              memory: 1Gi
+          securityContext: *containerSecurity
+          volumeMounts: *configMounts
+        # The first sandbox of the start (scripts/sandbox-start.sh of the
+        # pilot). No secret.
+        - name: sandbox-start
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/scripts/sandbox-start.sh"]
+          resources: *small
+          securityContext: *containerSecurity
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+              subPath: tmp
+            - name: user-config
+              mountPath: /home/node/.config
+              readOnly: true
+        # The sync container (scripts/automations-sync.sh of the pilot): the
+        # scheduled jobs of automations.json, each with its agent, and the
+        # two Home overrides of homes.json, with the session check of each
+        # pass (controls 4 and 13). It calls the gateway over loopback with
+        # the password (trusted-proxy auth), and keeps the device identity of
+        # its CLI in a scratch state directory, not in the state of the
+        # gateway. TELEGRAM_ALLOW_FROM is adult1's chat, where the jobs that
+        # announce send.
+        - name: automations-sync
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/scripts/automations-sync.sh"]
+          env:
+            - name: OPENCLAW_STATE_DIR
+              value: /tmp/state
+            - name: OPENCLAW_CONFIG_PATH
+              value: /home/node/config/openclaw.json
+            - name: OPENCLAW_CONFIG_READONLY
+              value: "1"
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+            - name: TZ
+              value: ${TIMEZONE}
+            - *localGatewayPassword
+            - name: TELEGRAM_ALLOW_FROM
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: TELEGRAM_ADULT1
+          resources:
+            requests:
+              cpu: 10m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext: *containerSecurity
+          volumeMounts:
+            - name: config
+              mountPath: /home/node/config
+              readOnly: true
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+              subPath: tmp
+          # No user-config (the client certificate of the sandbox gateway):
+          # the CLI needs no file there.
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: agent-state
+        # openclaw.json, sandbox-policy.yaml, policy.jsonc, automations.json
+        # and homes.json (kustomization.yaml).
+        - name: config
+          configMap:
+            name: agent-config
+        - name: scripts
+          configMap:
+            name: agent-scripts
+        # The config of the MCP gateway, for the hashes of the three clients
+        # (kustomization.yaml): hashes and tool rules, no secret.
+        - name: mcp-gateway-config
+          configMap:
+            name: agent-mcp-gateway-config
+        - name: tmp
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: user-config
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
+        # The client certificate of this trust domain's sandbox gateway
+        # (cert-manager, ../../sandbox-gateway/app).
+        - name: openshell-tls
+          secret:
+            secretName: openshell-client-tls
+            defaultMode: 0440

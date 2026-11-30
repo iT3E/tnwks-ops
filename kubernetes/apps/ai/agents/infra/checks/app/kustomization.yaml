@@ -1,0 +1,18 @@
+---
+# The checks of the agent platform in agents-infra: the checks of every trust
+# domain (kubernetes/apps/ai/agents/checks/app), and the gateway probe of
+# the read routes of infra (mcp-gateway-probe.yaml).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../../checks/app
+  - ./mcp-gateway-probe.yaml
+  # The key of the probe (PROBE_KEY, client infra-probe), made by the lead
+  # for effort 0007.
+  - ./secret-mcp-gateway-probe.sops.yaml
+configMapGenerator:
+  # The config of the MCP gateway, the same file: the gateway probe reads
+  # the tool list of each read route of infra from it.
+  - name: mcp-gateway-probe-config
+    files:
+      - config.yaml=../../../../mcp-gateway/app/config/config.yaml

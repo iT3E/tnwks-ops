@@ -57,10 +57,16 @@ spec:
             app.kubernetes.io/name: platform-checks
             app.kubernetes.io/component: mcp-gateway-probe
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
-        # The infra agent, for its read routes and its host route.
+        # The infra agent, for its read routes and its host route, and the
+        # gateway probe of infra (list only on the read routes).
         - matchLabels:
             io.kubernetes.pod.namespace: agents-infra
             app.kubernetes.io/name: agent
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: platform-checks
+            app.kubernetes.io/component: mcp-gateway-probe
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:
         - ports:
@@ -108,6 +114,12 @@ spec:
         - matchLabels:
             io.kubernetes.pod.namespace: agents-household
             app.kubernetes.io/name: vault-server
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        # The stub finance server of the household test entry (route
+        # household-finance-stub).
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-household
+            app.kubernetes.io/name: finance-stub
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:
         - ports:
@@ -280,6 +292,7 @@ spec:
               - matchName: playwright-mcp.ai.svc.cluster.local
               - matchName: host-mcp.agents-main.svc.cluster.local
               - matchName: vault-server.agents-household.svc.cluster.local
+              - matchName: finance-stub.agents-household.svc.cluster.local
               - matchName: cluster-mcp.agents-infra.svc.cluster.local
               - matchName: flux-mcp.agents-infra.svc.cluster.local
               - matchName: cluster-mcp-site2.agents-infra.svc.cluster.local

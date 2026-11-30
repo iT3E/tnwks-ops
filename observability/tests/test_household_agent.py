@@ -25,10 +25,8 @@ reads its config from git and holds each control that a file can show:
 - `exec` in the sandbox only, elevated off, and Code Mode off at the top and
   at each of its three override levels (control 16).
 
-Until the household config is in git (kubernetes/apps/ai/agents/household/
-agent/config/, from the household workstream), the test reads the fixture
-in household-fixture/, built from section 4.1.2 of the Design Doc. Task 3.7
-of the plan of effort 0007 removes the fixture and the fall back.
+The test reads the household config in git
+(kubernetes/apps/ai/agents/household/agent/config/).
 
 Each control has planted breaks: a copy of the config with one change, which
 must fail the check of that control (test_a_planted_break_fails_its_control).
@@ -49,9 +47,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 AGENTS = ROOT / "kubernetes/apps/ai/agents"
-REAL = AGENTS / "household/agent/config"
-FIXTURE = Path(__file__).resolve().parent / "household-fixture"
-CONFIG_DIR = REAL if (REAL / "openclaw.json").exists() else FIXTURE
+CONFIG_DIR = AGENTS / "household/agent/config"
 GATEWAY_CONFIG = ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml"
 
 IDS = ("coordinator", "finance", "health")
@@ -64,8 +60,10 @@ GATEWAY_URL = "http://mcp-gateway.ai.svc.cluster.local:3000"
 SERVERS = {
     "coord_vault": "coordinator-vault",
     "coord_browser": "household-browser",
-    "fin_firefly": "finance",
-    "fin_vault": "finance-vault",
+    # The stub finance server until the move of finance (WS7 of effort
+    # 0007), which points fin_firefly at the route finance and brings back
+    # fin_vault (the route finance-vault).
+    "fin_firefly": "household-finance-stub",
     "fin_browser": "household-browser",
     "health_browser": "household-browser",
 }
@@ -75,7 +73,7 @@ KEY_ENV = {"coordinator": "MCP_KEY_COORDINATOR", "finance": "MCP_KEY_FINANCE", "
 # routes each may be on.
 CLIENT_ROUTES = {
     "coordinator": {"coordinator-vault", "household-browser"},
-    "household-finance": {"finance", "finance-vault", "household-browser"},
+    "household-finance": {"household-finance-stub", "household-browser"},
     "health": {"household-browser"},
 }
 
@@ -197,7 +195,7 @@ def finance_writes(gw: dict) -> list[str]:
 
 
 def control_1(h):
-    """No cluster tools on the coordinator: the six server entries of the
+    """No cluster tools on the coordinator: the five server entries of the
     household and no other, each on its own route, and no household client
     on an infra or main route."""
     c = h["config"]
@@ -351,6 +349,12 @@ def control_8(h):
     assert "fs" not in entry(c, "coordinator")["tools"]
 
 
+# The browser form tools that always ask (plugin config alwaysAskTools, image
+# 0.8.0): a pattern for the tool on any server.
+ALWAYS_ASK = ("*__browser_click", "*__browser_drag", "*__browser_fill_form", "*__browser_handle_dialog",
+              "*__browser_press_key", "*__browser_select_option", "*__browser_type")
+
+
 def control_9(h):
     """Answers in a fixed shape from finance and health, and an ask before an
     outward send of the coordinator after one."""
@@ -358,7 +362,21 @@ def control_9(h):
     cfg = c["plugins"]["entries"]["host-approval"]["config"]
     assert cfg["answerAgents"] == ["finance", "health"]
     assert {"message", "web_fetch", "coord_browser__*"} <= set(cfg["askTools"])
+    # The seven browser form tools ask an adult at each call, with or without
+    # an answer in the session (section 4.2.5), on each browser server.
+    assert set(ALWAYS_ASK) <= set(cfg["alwaysAskTools"])
     assert c["approvals"]["plugin"]["mode"] == "session"
+    # Recall across conversations (owner item 3, OQ-005: yes) for the
+    # coordinator only: its private recall of each adult's chats is the third
+    # path of section 7, row 13. Finance and health keep each adult's chats
+    # apart. The value of an entry is over the top level (the product's
+    # resolveRememberAcrossConversations), and the top level says false, so
+    # no agent rests on the default.
+    top = c["memory"]["search"]["rememberAcrossConversations"]
+    assert top is False
+    for i in IDS:
+        own = entry(c, i).get("memory", {}).get("search", {}).get("rememberAcrossConversations")
+        assert (top if own is None else own) is (i == "coordinator"), i
 
 
 def control_10(h):
@@ -609,6 +627,13 @@ BREAKS = [
     ("web fetch after an answer asks no one", 9, _remove((*P, "askTools"), "web_fetch")),
     ("the browser after an answer asks no one", 9, _remove((*P, "askTools"), "coord_browser__*")),
     ("cards outside the session", 9, _set((*C, "approvals", "plugin", "mode"), "targets")),
+    ("a browser form tool that does not always ask", 9, _remove((*P, "alwaysAskTools"), "*__browser_fill_form")),
+    ("no always-ask list", 9, _drop((*P, "alwaysAskTools"))),
+    ("recall across chats at finance", 9,
+     _set((*E, "finance", "memory", "search", "rememberAcrossConversations"), True)),
+    ("recall across chats at health", 9,
+     _set((*E, "health", "memory", "search", "rememberAcrossConversations"), True)),
+    ("recall across chats at the top level", 9, _set((*C, "memory", "search", "rememberAcrossConversations"), True)),
     ("web fetch off the proxy", 10, _set((*T, "web", "fetch", "useTrustedEnvProxy"), False)),
     ("no proxy setting", 10, _drop((*T, "web", "fetch", "useTrustedEnvProxy"))),
     ("health may use the coordinator's tools", 11, _remove((*E, "health", "tools", "deny"), "coord_*")),
@@ -674,14 +699,54 @@ def test_the_catalog_counts_the_core_tools_of_the_default_profile():
         assert "tool_describe" in catalog(c, i) and "message" not in catalog(c, i)
 
 
-def test_the_fixture_stands_in_only_until_the_household_config_is_in_git():
-    """The fixture is the form of section 4.1.2. When the household config
-    is in git, the test reads it, and task 3.7 removes the fixture."""
-    if CONFIG_DIR == REAL:
-        pytest.fail("the household config is in git: remove household-fixture/ and the fall back (task 3.7)")
-    for name in ("openclaw.json", "sandbox-policy.yaml", "homes.json"):
-        assert (FIXTURE / name).exists(), name
-    # The fixture holds no value: each key and id is the name of an env var.
-    text = (FIXTURE / "openclaw.json").read_text()
-    assert not re.search(r"\b\d{9,}\b", text)
-    assert not re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}", text)
+def test_the_config_holds_no_value():
+    """Each key, id and address is the name of an env var of the pod: the
+    values are in the Secrets of the household (R1, R2)."""
+    for name in ("openclaw.json", "homes.json", "automations.json"):
+        text = (CONFIG_DIR / name).read_text()
+        assert not re.search(r"\b\d{9,}\b", text), name
+        assert not re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}", text), name
+
+
+# The agent image whose approval plugin reads alwaysAskTools. An older parser
+# refuses the unknown key, and with it each call that the plugin owns.
+ALWAYS_ASK_SINCE = (0, 8, 0)
+DEPLOYMENT = AGENTS / "household/agent/app/deployment.yaml"
+AGENT_IMAGE = re.compile(r"^ghcr\.io/it3e/tnwks-agent-image:(\d+)\.(\d+)\.(\d+)@sha256:[0-9a-f]{64}$")
+
+
+def agent_image_versions(deployment: dict) -> set[tuple[int, int, int]]:
+    """The version of the agent image of each container and init container
+    of the pod."""
+    spec = deployment["spec"]["template"]["spec"]
+    versions = set()
+    for c in spec.get("initContainers", []) + spec["containers"]:
+        m = AGENT_IMAGE.match(c["image"])
+        assert m, c["name"]
+        versions.add(tuple(int(x) for x in m.groups()))
+    return versions
+
+
+def check_always_ask_image(config: dict, deployment: dict) -> None:
+    """With alwaysAskTools in the plugin config, each container runs an agent
+    image that reads it."""
+    entry = config["plugins"]["entries"]["host-approval"]["config"]
+    if "alwaysAskTools" in entry:
+        assert min(agent_image_versions(deployment)) >= ALWAYS_ASK_SINCE
+
+
+def household_deployment() -> dict:
+    (d,) = [d for d in yaml.safe_load_all(DEPLOYMENT.read_text()) if d and d["kind"] == "Deployment"]
+    return d
+
+
+def test_the_always_ask_list_runs_on_an_image_that_reads_it():
+    check_always_ask_image(load()["config"], household_deployment())
+
+
+def test_an_older_image_with_the_always_ask_list_fails():
+    d = household_deployment()
+    old = "ghcr.io/it3e/tnwks-agent-image:0.7.0@sha256:" + "0" * 64
+    d["spec"]["template"]["spec"]["initContainers"][0]["image"] = old
+    with pytest.raises(AssertionError):
+        check_always_ask_image(load()["config"], d)

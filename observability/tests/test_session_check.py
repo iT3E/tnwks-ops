@@ -14,8 +14,8 @@ changes the live sessions or the files, then runs one check by hand in the
 sync container (`automations-sync.sh session-check`), so the check reads the
 change and no earlier state.
 
-Until the household config is in git, it is the fixture of
-test_household_agent.py. The finance lab (test_agent_automations.py) holds
+The config is the household config in git
+(kubernetes/apps/ai/agents/household/agent/config/). The finance lab (test_agent_automations.py) holds
 that a config with no homes.json and jobs with no agentId run as before.
 Docker is needed: without it a test is skipped, except in CI, where it fails.
 """
@@ -30,7 +30,7 @@ from pathlib import Path
 
 import pytest
 import test_household_agent as household
-from test_agent_automations import IMAGE, message, run
+from test_agent_automations import IMAGE, add_retrying, message, run
 from test_hand_written_rules import docker, scratch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -132,20 +132,29 @@ def lab():
         run([tool, "network", "create", "--internal", net])
         # One profile for each agent in its own store, and its order, with
         # the gateway offline (the auth-keys step of section 4.2.2).
-        # The paste exits 1 with a read-only config, and saves the key. Its
-        # process can leave the offline ownership of the state for a moment,
-        # so the order step tries again (OBS-346 of the design).
-        keys = "".join(f"printf %s test-key-{i} | node /app/openclaw.mjs models auth paste-api-key --provider litellm"
-                       f" --agent {i} --profile-id litellm:{i} >/dev/null 2>&1; ok=; for t in 1 2 3 4 5 6 7 8 9 10;"
-                       f" do node /app/openclaw.mjs models auth order set --provider litellm --agent {i} litellm:{i}"
-                       f" >/dev/null 2>&1 && ok=1 && break; sleep 3; done; [ -n \"$ok\" ] || exit 1; "
+        # The paste exits 1 with a read-only config, and saves the key. A
+        # process of the step can leave the offline ownership of the state
+        # behind (OBS-346 of the design), and a paste or an order step then
+        # fails. So each try runs the three steps in turn: recover a stale
+        # lease (recover-lock, then its confirm), paste the key, set the
+        # order; up to 10 tries for each agent. A last recover at the end
+        # lets the gateway start at once. On a final failure the step prints
+        # the last lines of the paste and of the order step (lab test keys
+        # only), so the log shows the error.
+        recover = ("fp=$(node /app/openclaw.mjs gateway recover-lock --json 2>/dev/null | node -e 'let s=\"\";"
+                   "process.stdin.on(\"data\",d=>s+=d).on(\"end\",()=>{try{const j=JSON.parse(s.slice(s.indexOf(\"{\")));"
+                   "console.log(j.present?j.confirmation||\"\":\"\")}catch{console.log(\"\")}})'); [ -z \"$fp\" ] || "
+                   "node /app/openclaw.mjs gateway recover-lock --confirm \"$fp\" --json >/dev/null 2>&1; ")
+        keys = "".join(f"ok=; for t in 1 2 3 4 5 6 7 8 9 10; do {recover}"
+                       f"printf %s test-key-{i} | node /app/openclaw.mjs models auth paste-api-key --provider litellm"
+                       f" --agent {i} --profile-id litellm:{i} > /tmp/paste.out 2>&1;"
+                       f" node /app/openclaw.mjs models auth order set --provider litellm --agent {i} litellm:{i}"
+                       f" > /tmp/order.out 2>&1 && ok=1 && break; sleep 3; done;"
+                       f" [ -n \"$ok\" ] || {{ echo \"keys: order of {i} failed after 10 tries\" >&2;"
+                       f" echo \"keys: last paste:\" >&2; tail -n 5 /tmp/paste.out >&2;"
+                       f" echo \"keys: last order:\" >&2; tail -n 5 /tmp/order.out >&2; exit 1; }}; "
                        for i in household.IDS)
-        # Then the stale lease of the order step is recovered, as the step of
-        # the design does, so the gateway starts at once.
-        keys += ("fp=$(node /app/openclaw.mjs gateway recover-lock --json 2>/dev/null | node -e 'let s=\"\";"
-                 "process.stdin.on(\"data\",d=>s+=d).on(\"end\",()=>{try{const j=JSON.parse(s.slice(s.indexOf(\"{\")));"
-                 "console.log(j.present?j.confirmation||\"\":\"\")}catch{console.log(\"\")}})'); [ -z \"$fp\" ] || "
-                 "node /app/openclaw.mjs gateway recover-lock --confirm \"$fp\" --json >/dev/null 2>&1; true")
+        keys += recover + "true"
         run([tool, "run", "--rm", "--network", net, *base, *env, *state, "--entrypoint", "sh", IMAGE, "-c", keys])
         run([tool, "run", "-d", "--quiet", "--name", names["gateway"], "--network", net, *base, *env, *state,
              *[a for n in ENV_NAMES for a in ("-e", f"{n}={env_value(n)}")],
@@ -158,9 +167,9 @@ def lab():
             time.sleep(3)
         # A job of finance that git moves to health (below), made by an older
         # pass: its key with the agent finance.
-        run([tool, "exec", names["gateway"], "node", "/app/openclaw.mjs", "automations", "add", "--agent", "finance",
-             "--declaration-key", "flux:checkup-reminder", "--name", "checkup-reminder", "--cron", "0 9 * * 1",
-             "--session", "isolated", "--message", "an old task", "--no-deliver"])
+        add_retrying([tool, "exec", names["gateway"], "node", "/app/openclaw.mjs", "automations", "add",
+                      "--agent", "finance", "--declaration-key", "flux:checkup-reminder", "--name", "checkup-reminder",
+                      "--cron", "0 9 * * 1", "--session", "isolated", "--message", "an old task", "--no-deliver"])
         # The sync container: the config and the scripts, /tmp, and a scratch
         # state on /tmp for the device identity of the CLI.
         run([tool, "run", "-d", "--quiet", "--name", names["sync"], "--network", f"container:{names['gateway']}",
@@ -179,14 +188,16 @@ def lab():
 
 
 def test_each_job_runs_as_its_agent_and_a_moved_job_leaves_its_old_agent(lab):
+    # The lines of the first pass first, so a failed pass shows them.
+    for line in ["automations-sync key=monthly-close agent=finance result=ok state=on",
+                 "automations-sync key=checkup-reminder agent=health result=ok state=on",
+                 "automations-sync key=checkup-reminder agent=finance result=removed",
+                 "automations-sync result=ok jobs=2"]:
+        assert line in lab.first, lab.first
     jobs = lab.jobs()
     assert jobs[("finance", "flux:monthly-close")]["enabled"]
     assert jobs[("health", "flux:checkup-reminder")]["enabled"]
     assert ("finance", "flux:checkup-reminder") not in jobs
-    assert "automations-sync key=monthly-close agent=finance result=ok state=on" in lab.first
-    assert "automations-sync key=checkup-reminder agent=health result=ok state=on" in lab.first
-    assert "automations-sync key=checkup-reminder agent=finance result=removed" in lab.first
-    assert "automations-sync result=ok jobs=2" in lab.first
 
 
 def test_the_check_writes_the_home_overrides_and_passes(lab):

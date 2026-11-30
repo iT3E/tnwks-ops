@@ -13,6 +13,9 @@ resources:
   # backup policy of the agent is applied.
   - ./backup-mover.yaml
   - ./sandbox-gateway/ks.yaml
+  # The checks of each trust domain, and the gateway probe of the read
+  # routes of infra (checks/ks.yaml).
+  - ./checks/ks.yaml
   # The read rights of the read servers of infra (read-access/ks.yaml): the
   # role view in each namespace but agents-finance, agents-household,
   # agents-main and ai.
@@ -25,6 +28,15 @@ resources:
   # (routes infra-cluster-site2 and infra-flux-site2).
   - ./site2/services/ks.yaml
   - ./terraform-mcp/ks.yaml
+  # The host server of infra (host-mcp/ks.yaml), behind the central MCP
+  # gateway (route infra-host, the key of the client infra-host), with the
+  # host approval plugin of the infra agent as its prompt
+  # (docs/apps/host-mcp.md). The way back is to remove this line: Flux then
+  # prunes its pod, Service, policy and Secret.
+  - ./host-mcp/ks.yaml
+  # The infra agent (agent/ks.yaml), at replicas 0 until the bot of infra
+  # exists (task 5.7 of the plan of effort 0007).
+  - ./agent/ks.yaml
   # The code host server of infra (github-mcp/ks.yaml), after the token job
   # of the App, which makes the Secret of its token (dependsOn), and the
   # token job with the key of the App of main, moved with the same value

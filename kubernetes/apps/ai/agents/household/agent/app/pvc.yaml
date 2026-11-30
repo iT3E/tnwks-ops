@@ -1,0 +1,24 @@
+---
+# The state volume of the household agent, with two directories: `state` (the
+# state of the product, with the three workspaces in it) and `archives` (the
+# archives of the state, outside the workspaces, so no sandbox gets them).
+# 10 GiB, as main. The volume is made on the node of the first pod
+# (local-path), so it stays Pending while the Deployment has no replica.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: agent-state
+  labels:
+    app.kubernetes.io/name: agent
+  annotations:
+    # Flux never deletes this volume, also when a pull request takes this
+    # file out: the state and its archives stay. To remove it for real, a
+    # pull request takes this annotation out first, and the next one takes
+    # the file out.
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: ${STORAGE_CLASS_DEFAULT}
+  resources:
+    requests:
+      storage: 10Gi

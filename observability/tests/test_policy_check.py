@@ -15,8 +15,9 @@ effort 0007 in tnwks-coe, sections 4.1.3 and 4.2.7, task 3.3 of its plan).
   stops the start on each planted break: a rule of the config that breaks a
   control, a policy file that is not the reviewed one, and no hash.
 
-Until the household and infra configs are in git, the files come from the
-fixtures (household-fixture/, infra-fixture/). The container test needs
+The household files are its config in git
+(kubernetes/apps/ai/agents/household/agent/config/). Until the infra config
+is in git, its files come from infra-fixture/. The container test needs
 Docker: without it the test is skipped, except in CI, where it fails.
 """
 
@@ -24,7 +25,8 @@ import copy
 import functools
 import hashlib
 import json
-import os
+import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -42,9 +44,8 @@ SCRIPT = COMPONENT / "policy-check.sh"
 HOUSEHOLD_DIR = household.CONFIG_DIR
 INFRA_POLICY = infra.CONFIG.parent / "policy.jsonc"
 POLICY_PATH = "/home/node/config/policy.jsonc"
-# The agent image: the image of the finance pod, the one the Component takes
-# from the container `agent` (render()). Task 3.7 renders the household pod
-# in its place.
+# The agent image: the image of the household pod, the one the Component
+# takes from the container `agent` (render()).
 
 
 def parse_jsonc(text: str) -> dict:
@@ -118,15 +119,11 @@ def test_the_hash_is_the_hash_of_openclaw():
 
 @functools.cache
 def render() -> dict:
-    """The Deployment of the finance agent with the Component: a pod with the
-    values check first and a container `agent`, as the household and infra
-    pods have."""
-    tmp = scratch()
-    (tmp / "kustomization.yaml").write_text(yaml.safe_dump({
-        "resources": [os.path.relpath(AGENTS / "finance/agent/app", tmp)],
-        "components": [os.path.relpath(COMPONENT, tmp)],
-    }))
-    out = subprocess.run([*kustomize(), "--load-restrictor", "LoadRestrictionsNone", str(tmp)],
+    """The Deployment of the household agent, with the Component that its
+    kustomization.yaml names: a pod with the values check first and a
+    container `agent`."""
+    app = AGENTS / "household/agent/app"
+    out = subprocess.run([*kustomize(), "--load-restrictor", "LoadRestrictionsNone", str(app)],
                          capture_output=True, text=True, timeout=120, check=False)
     assert out.returncode == 0, out.stderr[-2000:]
     (deployment,) = [d for d in yaml.safe_load_all(out.stdout) if d and d["kind"] == "Deployment"]
@@ -233,3 +230,61 @@ def test_the_check_stops_the_start_on_a_policy_file_that_is_not_the_reviewed_one
     assert text != (HOUSEHOLD_DIR / "policy.jsonc").read_text()
     assert run_check(policy_text=text) == (
         1, FINDING.format("policy/policy-hash-mismatch"))
+
+
+# The explain step of the script (explain_agent) on a stand-in for the CLI:
+# no Docker. The stand-in answers each call with the next outcome: a number
+# is the exit code of a failed command, "good" or "bad" an answer of exit 0.
+GOOD = {"agentId": "coordinator", "sandbox": {"mode": "all", "backend": "openshell", "sessionIsSandboxed": True},
+        "elevated": {"enabled": False}}
+
+
+def explain_with(tmp_path, outcomes):
+    if not shutil.which("node"):
+        pytest.skip("node not installed")
+    (function,) = re.findall(r"(?ms)^explain_agent\(\) \{.*?^\}$", SCRIPT.read_text())
+    bad = dict(GOOD, sandbox=dict(GOOD["sandbox"], mode="off"))
+    answers = {"good": json.dumps(GOOD), "bad": json.dumps(bad)}
+    calls = tmp_path / "calls"
+    program = "\n".join([
+        f"OUT={tmp_path}",
+        f"outcomes='{' '.join(map(str, outcomes))}'",
+        'fail() { echo "policy-check result=failed $*"; exit 1; }',
+        f'sleep() {{ echo "sleep $1" >> {tmp_path / "pauses"}; }}',
+        "oc() {",
+        f"  echo x >> {calls}",
+        f"  n=$(wc -l < {calls})",
+        '  o=$(echo $outcomes | cut -d " " -f "$n")',
+        *[f"  if [ \"$o\" = {k} ]; then echo '{v}'; return 0; fi" for k, v in answers.items()],
+        '  return "$o"',
+        "}",
+        function,
+        'explain_agent coordinator && echo passed',
+    ])
+    out = subprocess.run(["sh", "-c", program], capture_output=True, text=True, timeout=60, check=False)
+    pauses = (tmp_path / "pauses").read_text().split("\n")[:-1] if (tmp_path / "pauses").exists() else []
+    return out.stdout.strip(), len(calls.read_text().splitlines()), pauses
+
+
+def test_explain_passes_on_a_good_answer_with_one_call(tmp_path):
+    assert explain_with(tmp_path, ["good"]) == ("passed", 1, [])
+
+
+def test_a_failed_explain_command_is_tried_once_more(tmp_path):
+    assert explain_with(tmp_path, [1, "good"]) == ("passed", 2, ["sleep 5"])
+
+
+def test_the_time_out_of_explain_is_a_failed_command_too(tmp_path):
+    assert explain_with(tmp_path, [124, "good"]) == ("passed", 2, ["sleep 5"])
+
+
+def test_two_failed_explain_commands_fail_closed_with_the_exit_code(tmp_path):
+    assert explain_with(tmp_path, [1, 124, "good"]) == (
+        "policy-check result=failed reason=explain agent=coordinator exit=124", 2, ["sleep 5"])
+
+
+def test_an_answer_that_fails_the_check_is_not_tried_again(tmp_path):
+    """A good command whose answer is not the expected sandbox fails at once:
+    the second try is for a failed command only."""
+    assert explain_with(tmp_path, ["bad", "good"]) == (
+        "policy-check result=failed reason=sandbox agent=coordinator", 1, [])

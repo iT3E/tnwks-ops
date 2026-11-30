@@ -54,6 +54,17 @@ spec:
             io.kubernetes.pod.namespace: agents-pilot
             app.kubernetes.io/name: agent
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        # The household agent (effort 0007), at replicas 0 until its test
+        # run.
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-household
+            app.kubernetes.io/name: agent
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        # The infra agent (effort 0007), at replicas 0 until its bot exists.
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: agent
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
         # The sandbox supervisors of the workflow agents. The workload pod
         # of a sandbox has no egress at all.
         - matchLabels:
