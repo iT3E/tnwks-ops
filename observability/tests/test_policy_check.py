@@ -25,6 +25,8 @@ import copy
 import functools
 import hashlib
 import json
+import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -229,3 +231,61 @@ def test_the_check_stops_the_start_on_a_policy_file_that_is_not_the_reviewed_one
     assert text != (HOUSEHOLD_DIR / "policy.jsonc").read_text()
     assert run_check(policy_text=text) == (
         1, FINDING.format("policy/policy-hash-mismatch"))
+
+
+# The explain step of the script (explain_agent) on a stand-in for the CLI:
+# no Docker. The stand-in answers each call with the next outcome: a number
+# is the exit code of a failed command, "good" or "bad" an answer of exit 0.
+GOOD = {"agentId": "coordinator", "sandbox": {"mode": "all", "backend": "openshell", "sessionIsSandboxed": True},
+        "elevated": {"enabled": False}}
+
+
+def explain_with(tmp_path, outcomes):
+    if not shutil.which("node"):
+        pytest.skip("node not installed")
+    (function,) = re.findall(r"(?ms)^explain_agent\(\) \{.*?^\}$", SCRIPT.read_text())
+    bad = dict(GOOD, sandbox=dict(GOOD["sandbox"], mode="off"))
+    answers = {"good": json.dumps(GOOD), "bad": json.dumps(bad)}
+    calls = tmp_path / "calls"
+    program = "\n".join([
+        f"OUT={tmp_path}",
+        f"outcomes='{' '.join(map(str, outcomes))}'",
+        'fail() { echo "policy-check result=failed $*"; exit 1; }',
+        f'sleep() {{ echo "sleep $1" >> {tmp_path / "pauses"}; }}',
+        "oc() {",
+        f"  echo x >> {calls}",
+        f"  n=$(wc -l < {calls})",
+        '  o=$(echo $outcomes | cut -d " " -f "$n")',
+        *[f"  if [ \"$o\" = {k} ]; then echo '{v}'; return 0; fi" for k, v in answers.items()],
+        '  return "$o"',
+        "}",
+        function,
+        'explain_agent coordinator && echo passed',
+    ])
+    out = subprocess.run(["sh", "-c", program], capture_output=True, text=True, timeout=60, check=False)
+    pauses = (tmp_path / "pauses").read_text().split("\n")[:-1] if (tmp_path / "pauses").exists() else []
+    return out.stdout.strip(), len(calls.read_text().splitlines()), pauses
+
+
+def test_explain_passes_on_a_good_answer_with_one_call(tmp_path):
+    assert explain_with(tmp_path, ["good"]) == ("passed", 1, [])
+
+
+def test_a_failed_explain_command_is_tried_once_more(tmp_path):
+    assert explain_with(tmp_path, [1, "good"]) == ("passed", 2, ["sleep 5"])
+
+
+def test_the_time_out_of_explain_is_a_failed_command_too(tmp_path):
+    assert explain_with(tmp_path, [124, "good"]) == ("passed", 2, ["sleep 5"])
+
+
+def test_two_failed_explain_commands_fail_closed_with_the_exit_code(tmp_path):
+    assert explain_with(tmp_path, [1, 124, "good"]) == (
+        "policy-check result=failed reason=explain agent=coordinator exit=124", 2, ["sleep 5"])
+
+
+def test_an_answer_that_fails_the_check_is_not_tried_again(tmp_path):
+    """A good command whose answer is not the expected sandbox fails at once:
+    the second try is for a failed command only."""
+    assert explain_with(tmp_path, ["bad", "good"]) == (
+        "policy-check result=failed reason=sandbox agent=coordinator", 1, [])

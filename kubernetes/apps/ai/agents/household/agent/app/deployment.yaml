@@ -119,7 +119,7 @@ spec:
                 fi
               }
               check_hash MCP_KEY_COORDINATOR 'metadata: {client: coordinator, route: coordinator-vault}'
-              check_hash MCP_KEY_FINANCE 'metadata: {client: household-finance, route: finance}'
+              check_hash MCP_KEY_FINANCE 'metadata: {client: household-finance, route: household-finance-stub}'
               check_hash MCP_KEY_HEALTH 'metadata: {client: health, route: household-browser}'
               case "$TELEGRAM_ADULT1" in
                 *[!0-9]*) echo "values-check result=failed key=TELEGRAM_ADULT1 reason=form"; exit 1 ;;

@@ -1,0 +1,105 @@
+---
+# The stub finance server (./server.py) on the Python image of the platform
+# checks (the same release and digest). It reads its two files from the
+# ConfigMap and holds nothing else: no Secret, no volume, no account at the
+# API server.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: finance-stub
+  labels:
+    app.kubernetes.io/name: finance-stub
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: finance-stub
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: finance-stub
+        # No DNS at all: the server calls nothing (networkpolicy.yaml), and
+        # this label keeps it out of the namespace's rule for any name
+        # (../../namespace.yaml).
+        agents.home.arpa/dns: none
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "-I", "/app/server.py"]
+          env:
+            - name: TOOLS_FILE
+              value: /app/firefly.json
+            - name: PORT
+              value: "8080"
+            # The fifteen write tools of the finance route, by the names of
+            # its rule (kubernetes/apps/ai/mcp-gateway/app/config/config.yaml).
+            - name: WRITE_TOOLS
+              value: >-
+                create_account create_bill create_budget create_budget_limit
+                create_category create_split_transaction create_tag
+                create_transaction update_account update_bill update_budget
+                update_budget_limit update_category update_tag
+                update_transaction
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 2
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: app
+              mountPath: /app
+              readOnly: true
+      volumes:
+        - name: app
+          configMap:
+            name: finance-stub
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: finance-stub
+  labels:
+    app.kubernetes.io/name: finance-stub
+spec:
+  selector:
+    app.kubernetes.io/name: finance-stub
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP

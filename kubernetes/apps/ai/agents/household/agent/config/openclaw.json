@@ -143,14 +143,7 @@
         }
       },
       "fin_firefly": {
-        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/finance/mcp",
-        "transport": "streamable-http",
-        "headers": {
-          "Authorization": "Bearer ${MCP_KEY_FINANCE}"
-        }
-      },
-      "fin_vault": {
-        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/finance-vault/mcp",
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/household-finance-stub/mcp",
         "transport": "streamable-http",
         "headers": {
           "Authorization": "Bearer ${MCP_KEY_FINANCE}"
@@ -613,6 +606,15 @@
             "message",
             "web_fetch",
             "coord_browser__*"
+          ],
+          "alwaysAskTools": [
+            "*__browser_click",
+            "*__browser_drag",
+            "*__browser_fill_form",
+            "*__browser_handle_dialog",
+            "*__browser_press_key",
+            "*__browser_select_option",
+            "*__browser_type"
           ],
           "timeoutMs": 600000
         }

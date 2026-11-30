@@ -72,12 +72,11 @@ configMapGenerator:
   - name: agent-mcp-gateway-config
     files:
       - config.yaml=../../../../mcp-gateway/app/config/config.yaml
-  # The values of the Control UI that openclaw.json names. The gateway binds
-  # loopback until the Control UI joins (step 3 above), so no request comes
-  # from these yet.
+  # The values of the Control UI that openclaw.json names: its origin, the
+  # host of ./ingress.yaml, and the trusted proxies of the gateway.
   - name: agent-ui-settings
     literals:
-      - OPENCLAW_UI_ORIGIN=https://household.${INTERNAL_DOMAIN}
+      - OPENCLAW_UI_ORIGIN=https://agents.${INTERNAL_DOMAIN}
       # The trusted proxies of the gateway: the pod range, as the address of
       # a pod changes (Cilium's cluster pool gives no fixed address). The
       # network policy of the agent limits this range to the pod identity of

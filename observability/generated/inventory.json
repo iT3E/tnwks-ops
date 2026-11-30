@@ -533,6 +533,14 @@
   ],
   "ingress": [
     {
+      "name": "agents",
+      "host": "agents.internal.tnwks.us",
+      "vip": "10.10.95.10",
+      "clusters": [
+        "homelab-wsl"
+      ]
+    },
+    {
       "name": "changedetection",
       "host": "changedetection.internal.tnwks.us",
       "vip": "10.10.95.200"
@@ -556,14 +564,6 @@
       "name": "hass",
       "host": "hass.internal.tnwks.us",
       "vip": "10.10.95.10"
-    },
-    {
-      "name": "household",
-      "host": "household.internal.tnwks.us",
-      "vip": "10.10.95.10",
-      "clusters": [
-        "homelab-wsl"
-      ]
     },
     {
       "name": "immich",
@@ -773,6 +773,16 @@
         "namespace": "agents-household",
         "kind": "deployment",
         "workload": "fetch-proxy",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
+        "part": "Finance stub server",
+        "namespace": "agents-household",
+        "kind": "deployment",
+        "workload": "finance-stub",
         "clusters": [
           "homelab-wsl"
         ]

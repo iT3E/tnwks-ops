@@ -63,6 +63,8 @@ def test_the_ingress_lets_in_the_group_household_and_sends_the_ui_to_the_proxy()
     assert annotations["nginx.ingress.kubernetes.io/auth-response-headers"] == "X-Auth-Request-Email"
     assert ingress["spec"]["ingressClassName"] == "nginx-internal"
     (rule,) = ingress["spec"]["rules"]
+    # The web app of the household is agents.<internal domain>.
+    assert rule["host"] == "agents.${INTERNAL_DOMAIN}"
     (route,) = rule["http"]["paths"]
     assert route["backend"]["service"] == {"name": LABEL, "port": {"name": "ui"}}
     # The origin of the UI is the host of the Ingress.

@@ -13,9 +13,15 @@ resources:
   - ./backup-mover.yaml
   # The household agent, at replicas 0 (agent/app/kustomization.yaml).
   - ./agent/ks.yaml
+  # The restore test of the household state (agent/restore-test/) is not
+  # listed: a template, listed for one run after the first nightly snapshot
+  # of the state, with the name of that snapshot.
   # The share of the vault of the coordinator: its two volumes on the export
   # of the vault of main, and their two claims (vault-share/ks.yaml). No pod.
   - ./vault-share/ks.yaml
+  # The stub finance server of the test entry finance (finance-stub/ks.yaml),
+  # behind the route household-finance-stub: until the move of finance.
+  - ./finance-stub/ks.yaml
   # The sandbox gateway (OpenShell) of the three household agents, with the
   # one sandbox policy of agent/config.
   - ./sandbox-gateway/ks.yaml

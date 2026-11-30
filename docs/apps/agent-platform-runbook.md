@@ -3,7 +3,8 @@
 What to do when an alert of the agent platform fires, when an agent does
 not answer on its channel, a sandbox does not start, web search does not
 work or memory search finds nothing, how to restore the
-state of an agent, how the finance agent moves from the host, a draft of the move of the main agent, how to stop the workflow agent fast, how to move a trust
+state of an agent, how the finance agent moves from the host, how the
+infra agent starts, how the household agent starts, a draft of the move of the main agent, how to stop the workflow agent fast, how to move a trust
 domain to Bedrock by hand, and what to do at a limit of the Claude plan. The
 parts and their config are in [`agent-platform.md`](agent-platform.md); this
 page is the operator's side. Each alert of the platform links to its own
@@ -613,7 +614,15 @@ The `reason=` of the last pass:
   entry has a bad or missing field (`key`, `cron`, `message`, `enabled`)
   or a key twice. Nothing changed.
 - `job`: an add, a turn on or off, or a remove failed; the line of each
-  such job names its key.
+  such job names its key. A failed add also has a code:
+  - `add-superseded`: the gateway was still publishing the model runtime
+    of its agents after its start, through five tries in 30 seconds. The
+    next pass tries again.
+  - `add-invalid`: the gateway refused the params of the job.
+  - `add-timeout`: no answer in 60 seconds.
+  - `add-gateway`: no gateway to call.
+  - `add-output`: an answer that does not parse.
+  - `add-other`: any other error.
 - `list`: the gateway did not answer the list of jobs.
 - `connect`: the gateway did not answer for 10 minutes after the start.
 - `no-zone` or `no-chat`: the container has no `TZ` or no
@@ -1946,6 +1955,127 @@ state. None of these steps is tested on the cluster.
    above. The update comes back as a new Renovate pull request; hold it
    until the cause is known.
 6. **Remove the old state.** As step 8 above.
+
+## The infra agent
+
+The infra agent ([The infra agent](agent-platform.md#the-infra-agent)) is
+in git at zero replicas. These steps start it. Each merge is a pull request
+with the go of the owner, and nothing is changed on the cluster by hand.
+
+### Before the start
+
+1. **The owner reads the rights of the App** of the code host (task 5.4)
+   and says they are read only. Then the pull request of the code host
+   server of infra merges. Check: the Kustomizations
+   `agents-infra-github-token` and `agents-infra-github-mcp` are Ready, a
+   run of the CronJob `github-token` in `agents-infra` passed, and the pod
+   `github-mcp` is ready.
+2. **The owner makes the bot of infra** in Telegram (task 5.6), and puts
+   its token into `TELEGRAM_BOT_TOKEN` of
+   `kubernetes/apps/ai/agents/infra/agent/app/secret.sops.yaml` with
+   `sops edit`. Nobody else sees the value.
+
+### The start
+
+1. One pull request sets the Deployment `agent` to one replica and adds the
+   backup policy of the state volume. The volume binds on
+   `homelab-wsl-worker-2` with the first pod.
+2. Check:
+   - The init steps pass, and their logs show no value.
+   - The pod is ready, and the bot answers a message of the owner.
+   - A host read of the list runs with no prompt. A host write asks the
+     owner on the bot of infra (the last case of SPK-08).
+3. Then the infra tools leave the config of main, and the main agent goes
+   to zero replicas (task 5.8). The routes `main-*` stay until the removal
+   of `agents-main`.
+
+### The way back
+
+Set the Deployment back to zero replicas in git. The volume and its
+backups stay. To take the whole agent out, remove `./agent/ks.yaml` from
+`kubernetes/apps/ai/agents/infra/kustomization.yaml`: Flux then prunes the
+Deployment, the volume, the Secret and the policies.
+
+## The household agent
+
+The household agent ([The household agent](agent-platform.md#the-household-agent))
+is in git at zero replicas. Its sandbox gateway, fetch proxy, checks and
+stub finance server run. These steps start it on the test bots. Each merge
+is a pull request with the go of the owner, and nothing is changed on the
+cluster by hand.
+
+### Before the start
+
+1. **The main agent runs no pod** (task 5.8), or the owner decided
+   another order: the household pod and the main pod share the memory of
+   worker 2. Read the working set of the node in Prometheus first.
+2. **The checks of the household pass**: `kubectl -n agents-household get
+   jobs` shows the last `platform-check-isolation`,
+   `platform-check-mcp-gateway-probe` and `platform-check-probe` at `1/1`.
+   In Loki, `{namespace="agents-household", app="platform-checks"}` has
+   only `"ok": true` rows.
+3. **The values of now are in `agent-secret`**: the gateway token, the
+   model and MCP keys of the three agents, the coordinator's bot token (the
+   test bot of the pilot), and the Telegram id and sign-in of adult1.
+   The values check names a missing one (`key=<name>`) and stops the start.
+
+### The start
+
+1. One pull request sets the Deployment `agent` to one replica. The volume
+   `agent-state` binds on `homelab-wsl-worker-2` with the first pod.
+2. Check, each from the log of its step
+   (`kubectl -n agents-household logs deploy/agent -c <step>`), with no
+   value in any line:
+   - `values-check` and `policy-check` pass;
+   - `auth-keys result=done`;
+   - `memory-index result=ok`;
+   - in `automations-sync`, a pass of the sync and `session-check
+     result=ok`.
+3. The pod is ready, and the coordinator answers a message of adult1 on
+   the test bot.
+4. The working set of the pod at idle is within its memory request. Above
+   it goes to the owner.
+5. Then, one pull request each: the backup policy of the state volume
+   (`agent/app/backup.yaml`, on the repository `agents-household`), after
+   the volume is bound; the first heartbeat in Tempo, then
+   `openclaw-agents-household` in `SERVICES` of the heartbeat check.
+
+### The restore test
+
+After the first nightly snapshot of the state is `Succeeded`, the template
+`household/agent/restore-test/` runs once, in the form of step 5 of
+[The exit check](#the-exit-check) of finance, with the owner's go:
+
+```sh
+kubectl -n agents-household get snapshots.kopiur.home-operations.com | grep '^agent-state-'
+```
+
+**The first change** lists `./agent/restore-test/ks.yaml` in
+`household/kustomization.yaml`, with that name in place of
+`agent-state-SET-ME` in `restore/restore.yaml`.
+`test_household_restore_test.py` fails while the placeholder is listed.
+
+**Pass.** `kubectl -n agents-household get job agent-restore-check` is
+`1/1`, and in Loki, `{namespace="agents-household",
+app="agent-restore-check"}` has `restore-check result=ok`. The lines hold
+counts, sizes, times and the top-level names only. The check reads the
+newest start archive (its checksum) and the newest daily archive (gzip),
+and finds the directory of each agent of the household config
+(`coordinator`, `finance`, `health`) under `state/agents/`
+(`restore-check agent-directories=3`). A failure is
+`restore-check result=failed reason=<list>`. A failed Job fires
+`KubeJobFailed`; a failed or stuck Restore fires `KopiurRestoreFailed`.
+
+**The cleanup** is two pull requests, as for finance: first the line out
+of the list with no other edit, and when the Restore, the Job and the
+scratch volume are gone, the name back to its placeholder.
+
+### The way back
+
+Set the Deployment back to zero replicas in git. The volume and its
+backups stay. The stub finance server, its route and the checks stay too;
+the key of `household-finance` goes back to the routes of finance only at
+the move of finance.
 
 ## The cutover of the finance agent
 

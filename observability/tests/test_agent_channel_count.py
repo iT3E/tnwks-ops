@@ -43,11 +43,11 @@ HELMRELEASE = ROOT / "kubernetes/apps/monitoring/vector/agent-platform/helmrelea
 # The reader of the file sources logs nothing: at the pinned Vector its error
 # for a line over max_line_bytes holds the first 1000 bytes of the line.
 VECTOR_LOG = "info,vector::internal_events::file::source=off"
-AGENTS = ["main", "finance", "pilot"]
+AGENTS = ["main", "finance", "pilot", "infra"]
 SOURCE = "agent_channel"
 COUNT = "agent_channel_count"
 METRIC = "homelab_agent_channel_error_lines_total"
-NAMESPACES = ["agents-main", "agents-finance"]
+NAMESPACES = ["agents-main", "agents-finance", "agents-infra"]
 CHANNEL_PATTERNS = ["send_failed", "poll_stall", "poll_restart", "channel_restart"]
 PLUGIN_PATTERN = "plugin_refuse"
 PATTERNS = [*CHANNEL_PATTERNS, PLUGIN_PATTERN]
@@ -134,10 +134,10 @@ def plugin_namespaces() -> list[str]:
     return found
 
 
-def test_only_main_loads_the_approval_plugin_today():
+def test_main_and_infra_load_the_approval_plugin_today():
     """When another agent loads it, its zero series of the refuse line comes
     with it (the test below), and the lab and the docs change too."""
-    assert plugin_namespaces() == ["agents-main"]
+    assert plugin_namespaces() == ["agents-main", "agents-infra"]
 
 
 def test_each_namespace_and_pattern_has_a_zero_series():
@@ -202,6 +202,11 @@ LOGS = {
         # would start at 1, with no zero series before it.
         f"[plugins] host-approval: refusing each tool call: {MARKER}",
     ],
+    # The infra agent, with the approval plugin.
+    "agents-infra_agent-5e4d-pqrst_12121212-3434-5656-7878-909090909090/agent/0.log": [
+        f"telegram sendMessage failed: {MARKER}",
+        f"[plugins] host-approval: refusing each tool call: {MARKER}",
+    ],
     # Not read: the pilot has no Telegram, and another container of the pod.
     "agents-pilot_agent-1a2b-klmno_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/agent/0.log": [
         f"telegram sendMessage failed: {MARKER}",
@@ -210,13 +215,17 @@ LOGS = {
         f"telegram sendMessage failed: {MARKER}",
     ],
 }
-ZERO = {**{(ns, p): 0 for ns in NAMESPACES for p in CHANNEL_PATTERNS}, ("agents-main", PLUGIN_PATTERN): 0}
+ZERO = {**{(ns, p): 0 for ns in NAMESPACES for p in CHANNEL_PATTERNS}, ("agents-main", PLUGIN_PATTERN): 0,
+        ("agents-infra", PLUGIN_PATTERN): 0}
 EXPECTED = {("agents-main", "send_failed"): 4, ("agents-main", "poll_stall"): 1,
             ("agents-main", "poll_restart"): 1, ("agents-main", "channel_restart"): 0,
             ("agents-main", PLUGIN_PATTERN): 1,
             ("agents-finance", "send_failed"): 0, ("agents-finance", "poll_stall"): 0,
             ("agents-finance", "poll_restart"): 0, ("agents-finance", "channel_restart"): 2,
-            ("agents-finance", PLUGIN_PATTERN): 1}
+            ("agents-finance", PLUGIN_PATTERN): 1,
+            ("agents-infra", "send_failed"): 1, ("agents-infra", "poll_stall"): 0,
+            ("agents-infra", "poll_restart"): 0, ("agents-infra", "channel_restart"): 0,
+            ("agents-infra", PLUGIN_PATTERN): 1}
 
 
 def lab_config() -> dict:

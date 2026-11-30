@@ -3,6 +3,74 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.439.0 - 2026-11-30
+
+### Added
+
+* agents: the platform Vector counts the error lines of the chat channel and the refuse line of the approval plugin of the infra agent, as it does for main
+
+## v2.438.1 - 2026-11-30
+
+### Fixed
+
+* agents: the auth-keys step of the infra agent recovers the state lease after each failed order step and tries it again, three times at the most, as the household does
+
+## v2.438.0 - 2026-11-30
+
+### Added
+
+* agents: the stub finance server of the household test entry, and the household finance key on the stub route only until the move
+
+### Changed
+
+* agents: the checks of the household run at 14:49, 15:04 and 15:19 UTC
+
+## v2.437.0 - 2026-11-30
+
+### Added
+
+* agents: the restore test of the household state, a template for one run
+
+## v2.436.0 - 2026-11-30
+
+### Added
+
+* agents: the browser form tools of the household agents ask an adult at each call
+
+## v2.435.0 - 2026-11-30
+
+### Changed
+
+* agents: a failed add of automations-sync names a code of a fixed set (add-superseded, add-invalid, add-timeout, add-gateway, add-output, add-other) on the line of its job
+
+### Fixed
+
+* agents: the policy check tries a failed sandbox explain once more after 5 seconds, fails closed on a second failure with its exit code, and never tries again on an answer that fails the check
+
+## v2.434.0 - 2026-11-30
+
+### Added
+
+* agents: the platform checks and the gateway probe of the household trust domain
+
+## v2.433.1 - 2026-11-30
+
+### Fixed
+
+* agents: automations-sync tries an add again, up to five tries with a pause of 2 to 16 seconds, while the gateway is still publishing the model runtime of its agents after start
+
+## v2.433.0 - 2026-11-30
+
+### Added
+
+* agents: the sandbox gateway and the fetch proxy of the household trust domain
+
+## v2.432.1 - 2026-11-30
+
+### Fixed
+
+* agents: the daily gateway probe of the infra read routes runs at 11:41 UTC
+
 ## v2.432.0 - 2026-11-30
 
 ### Changed

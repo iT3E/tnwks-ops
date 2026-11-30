@@ -22,7 +22,7 @@ spec:
   ingressClassName: nginx-internal
   tls:
     - hosts:
-        - &host "household.${INTERNAL_DOMAIN}"
+        - &host "agents.${INTERNAL_DOMAIN}"
   rules:
     - host: *host
       http:
