@@ -699,10 +699,12 @@ def test_the_row_to_the_write_port_through_the_supervisor_passes_on_its_time_out
 
 
 def test_the_list_of_agent_gateways_names_each_gateway_on_the_pod_network():
-    """Each agent whose gateway binds the pod network is in AGENT_GATEWAYS of
-    both CronJobs, and the check pods may try its port, so a time out there
-    comes from the agent's policy. An agent on loopback has no Service and is
-    not listed."""
+    """Each agent whose gateway binds the pod network and runs a pod is in
+    AGENT_GATEWAYS of both CronJobs, and the check pods may try its port, so
+    a time out there comes from the agent's policy. An agent on loopback has
+    no Service and is not listed. An agent at replicas 0 is not listed
+    either: its Service has no ready pod, so a try is refused at once and
+    proves nothing about the policy (reach() in platform_checks.py)."""
     configs = sorted(ROOT.glob("kubernetes/apps/ai/agents/*/agent/config/openclaw.json"))
     assert len(configs) >= 3
     want = []
@@ -711,6 +713,10 @@ def test_the_list_of_agent_gateways_names_each_gateway_on_the_pod_network():
         # Each config names its bind, so the test does not rest on a default.
         assert gateway["bind"] in ("loopback", "lan"), config
         if gateway["bind"] == "loopback":
+            continue
+        (deployment,) = [d for d in yaml.safe_load_all((config.parents[1] / "app/deployment.yaml").read_text())
+                         if d and d.get("kind") == "Deployment"]
+        if deployment["spec"]["replicas"] == 0:
             continue
         namespace = f"agents-{config.parents[2].name}"
         services = [d for f in sorted((config.parents[1] / "app").rglob("*.yaml"))
