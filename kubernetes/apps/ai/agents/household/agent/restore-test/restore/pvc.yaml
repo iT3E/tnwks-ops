@@ -1,0 +1,32 @@
+---
+# A TEMPLATE, not listed: kubernetes/apps/ai/agents/household/kustomization.yaml
+# lists ./agent/restore-test/ks.yaml for one run, after the first nightly
+# snapshot of the household state (agent/app/backup.yaml) and with the
+# name of that snapshot in restore/restore.yaml in place of
+# agent-state-SET-ME (test_household_restore_test.py fails on the
+# placeholder while it is listed). The cleanup is two changes, not one
+# revert. First the line out of that list, with no other edit: Flux deletes
+# the Restore, the scratch volume and the check Job. Then, when they are
+# gone, the name of the snapshot back to its placeholder, and this
+# directory is a template again. Not both in one change: Flux applies the
+# placeholder to the Restore while it prunes, and the deletion then waits
+# for the health check (60 minutes).
+# The scratch volume of the restore test. An empty claim of the class of
+# `agent-state` (local-path: it binds on the node of its first pod, here the
+# restore mover, on any worker). Flux owns it, so the removal of this
+# directory deletes it, and the reclaim policy Delete of the class wipes its
+# directory on the node. The restored data holds credentials: it must not
+# stay behind.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: agent-state-restore-test
+  labels:
+    app.kubernetes.io/name: agent-restore-test
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: ${STORAGE_CLASS_DEFAULT}
+  resources:
+    requests:
+      # The size of agent-state (agent/app/pvc.yaml).
+      storage: 10Gi

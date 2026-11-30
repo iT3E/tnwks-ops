@@ -3,7 +3,8 @@
 What to do when an alert of the agent platform fires, when an agent does
 not answer on its channel, a sandbox does not start, web search does not
 work or memory search finds nothing, how to restore the
-state of an agent, how the finance agent moves from the host, a draft of the move of the main agent, how to stop the workflow agent fast, how to move a trust
+state of an agent, how the finance agent moves from the host, how the
+infra agent starts, a draft of the move of the main agent, how to stop the workflow agent fast, how to move a trust
 domain to Bedrock by hand, and what to do at a limit of the Claude plan. The
 parts and their config are in [`agent-platform.md`](agent-platform.md); this
 page is the operator's side. Each alert of the platform links to its own
@@ -613,7 +614,15 @@ The `reason=` of the last pass:
   entry has a bad or missing field (`key`, `cron`, `message`, `enabled`)
   or a key twice. Nothing changed.
 - `job`: an add, a turn on or off, or a remove failed; the line of each
-  such job names its key.
+  such job names its key. A failed add also has a code:
+  - `add-superseded`: the gateway was still publishing the model runtime
+    of its agents after its start, through five tries in 30 seconds. The
+    next pass tries again.
+  - `add-invalid`: the gateway refused the params of the job.
+  - `add-timeout`: no answer in 60 seconds.
+  - `add-gateway`: no gateway to call.
+  - `add-output`: an answer that does not parse.
+  - `add-other`: any other error.
 - `list`: the gateway did not answer the list of jobs.
 - `connect`: the gateway did not answer for 10 minutes after the start.
 - `no-zone` or `no-chat`: the container has no `TZ` or no
@@ -1946,6 +1955,46 @@ state. None of these steps is tested on the cluster.
    above. The update comes back as a new Renovate pull request; hold it
    until the cause is known.
 6. **Remove the old state.** As step 8 above.
+
+## The infra agent
+
+The infra agent ([The infra agent](agent-platform.md#the-infra-agent)) is
+in git at zero replicas. These steps start it. Each merge is a pull request
+with the go of the owner, and nothing is changed on the cluster by hand.
+
+### Before the start
+
+1. **The owner reads the rights of the App** of the code host (task 5.4)
+   and says they are read only. Then the pull request of the code host
+   server of infra merges. Check: the Kustomizations
+   `agents-infra-github-token` and `agents-infra-github-mcp` are Ready, a
+   run of the CronJob `github-token` in `agents-infra` passed, and the pod
+   `github-mcp` is ready.
+2. **The owner makes the bot of infra** in Telegram (task 5.6), and puts
+   its token into `TELEGRAM_BOT_TOKEN` of
+   `kubernetes/apps/ai/agents/infra/agent/app/secret.sops.yaml` with
+   `sops edit`. Nobody else sees the value.
+
+### The start
+
+1. One pull request sets the Deployment `agent` to one replica and adds the
+   backup policy of the state volume. The volume binds on
+   `homelab-wsl-worker-2` with the first pod.
+2. Check:
+   - The init steps pass, and their logs show no value.
+   - The pod is ready, and the bot answers a message of the owner.
+   - A host read of the list runs with no prompt. A host write asks the
+     owner on the bot of infra (the last case of SPK-08).
+3. Then the infra tools leave the config of main, and the main agent goes
+   to zero replicas (task 5.8). The routes `main-*` stay until the removal
+   of `agents-main`.
+
+### The way back
+
+Set the Deployment back to zero replicas in git. The volume and its
+backups stay. To take the whole agent out, remove `./agent/ks.yaml` from
+`kubernetes/apps/ai/agents/infra/kustomization.yaml`: Flux then prunes the
+Deployment, the volume, the Secret and the policies.
 
 ## The cutover of the finance agent
 

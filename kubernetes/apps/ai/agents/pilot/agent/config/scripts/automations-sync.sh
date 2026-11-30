@@ -58,7 +58,9 @@
 # chat id and the message, so it goes nowhere. The lines:
 # - one for each job: "automations-sync key=<key> result=ok
 #   state=on|off|stopped", "... result=removed" or "... result=failed", with
-#   " agent=<id>" after the key for a job of an agent other than main. The
+#   " agent=<id>" after the key for a job of an agent other than main. A
+#   failed add has " reason=<code>" after "result=failed" (add_job below;
+#   add-output when the add answered with output that does not parse). The
 #   product keeps a declaration key for each agent, so a job is its agent
 #   and its key: a job that moves to another agent is made there, and the
 #   job of the old agent is removed;
@@ -176,15 +178,33 @@ dec() { printf %s "$1" | base64 -d; }
 # window fails before it stores anything, with "invalid cron.add params:
 # prepared model runtime publication was superseded". That error alone is
 # tried again, up to five tries in all, after 2, 4, 8 and 16 seconds. Any
-# other error fails the add at once.
+# other error fails the add at once. A failed add sets $add_reason to a code
+# of a fixed set, never to the text of the error (it can hold the chat id or
+# the message): add-timeout (no answer in 60 s), add-superseded (the error
+# above, after the fifth try), add-invalid (another refusal of the params),
+# add-gateway (no gateway to call) or add-other.
 SUPERSEDED="prepared model runtime publication was superseded"
 add_job() {
   tries=1
+  add_reason=
   while true; do
     if made=$(oc automations add "$@" 2> /tmp/automations-add.err); then
       return 0
+    else
+      code=$?
     fi
-    if [ "$tries" -ge 5 ] || ! grep -q "$SUPERSEDED" /tmp/automations-add.err; then
+    if [ "$code" = 124 ]; then
+      add_reason=add-timeout
+    elif grep -q "$SUPERSEDED" /tmp/automations-add.err; then
+      add_reason=add-superseded
+    elif grep -q "invalid cron.add params" /tmp/automations-add.err; then
+      add_reason=add-invalid
+    elif grep -q -e "gateway closed" -e "ECONNREFUSED" /tmp/automations-add.err; then
+      add_reason=add-gateway
+    else
+      add_reason=add-other
+    fi
+    if [ "$tries" -ge 5 ] || [ "$add_reason" != add-superseded ]; then
       return 1
     fi
     sleep $((1 << tries))
@@ -229,7 +249,7 @@ sync() {
       || ! now=$(printf '%s\n' "$made" | node -e '
           const j = JSON.parse(require("fs").readFileSync(0, "utf8")).job;
           console.log(j.id + " " + (j.enabled === true));' 2>/dev/null); then
-      echo "automations-sync key=$key$who result=failed"
+      echo "automations-sync key=$key$who result=failed reason=${add_reason:-add-output}"
       failed=$((failed + 1))
       continue
     fi

@@ -13,6 +13,7 @@ these parts.
 | Trust domain of the main personal agent | `agents-main` | `main/` |
 | The fetch proxy of the main agent ([Web fetch of the main agent](#web-fetch-of-the-main-agent)) | `agents-main` | `main/fetch-proxy/` |
 | Trust domain of the finance agent | `agents-finance` | `finance/` |
+| Trust domain of the infra agent of the owner, and its tool servers ([The infra agent](#the-infra-agent)) | `agents-infra` | `infra/` |
 | Trust domain of the workflow agents, and their run receiver | `agents-workflows` | `workflows/` |
 | Pilot of a personal agent, on test accounts | `agents-pilot` | `pilot/` |
 | Model bridge, next to the model gateway | `ai` | `../model-bridge/` |
@@ -1582,6 +1583,75 @@ example `firefly__get_summary`) answers, the MCP gateway logs it with
    instructions of the agent that an update of a split transaction goes
    through `update_transaction` with its `transaction_journal_id`, one
    split at a time.
+
+## The infra agent
+
+The infra agent of the owner runs in `agents-infra`
+(`kubernetes/apps/ai/agents/infra/`), apart from the household agents, with
+its own keys, its own tool servers and its own bot (the Design Doc of
+effort 0007 in tnwks-coe, sections 4.1.2 and 4.1.5). It takes the infra
+tools of the main agent, and the main agent then goes to zero replicas.
+
+**What runs now:**
+
+- The namespace, its default deny policies, the DNS rule and the sandbox
+  gateway (`sandbox-gateway/`), as in each trust domain.
+- The read servers, each the server of main with the names of infra, behind
+  the central MCP gateway (`kubernetes/apps/ai/mcp-gateway`):
+
+  | Server | Folder | Route | Client key |
+  | --- | --- | --- | --- |
+  | Kubernetes of site 1, read only | `cluster-mcp/` | `infra-cluster` | `infra` |
+  | Flux of site 1, read only | `flux-mcp/` | `infra-flux` | `infra` |
+  | Kubernetes and Flux of site 2, read only | `site2/` | `infra-cluster-site2`, `infra-flux-site2` | `infra` |
+  | Terraform, read only | `terraform-mcp/` | `infra-terraform` | `infra` |
+  | The host server | `host-mcp/` | `infra-host` | `infra-host` |
+  | The code host, read only | `github-mcp/`, `github-token/` | `infra-github` | `infra` |
+
+- `read-access/`: the read accounts of the cluster servers. `agents-main`
+  gets no read binding of the infra servers.
+- The host server holds the values of the host server of main (its key and
+  its SSH key), moved by a scripted SOPS step. The server of main stays
+  until main runs no pod.
+- The checks (`checks/`): each morning the gateway probe of infra lists the
+  tools of each read route with the probe key (client `infra-probe`, list
+  only), and checks that the probe key is refused on the host route and on
+  a route of main, of the coordinator and of finance. A row of each result
+  goes to Loki (label `app=platform-checks`).
+
+**What waits:**
+
+- **The code host server** waits for the owner's read of the rights of the
+  App (task 5.4). It uses the App of main and its key, moved with the same
+  value.
+- **The agent** (`agent/`) is in git at zero replicas, with no ingress and
+  the Control UI off. It waits for the bot of infra (task 5.6): the owner
+  puts its token into `TELEGRAM_BOT_TOKEN` of `agent/app/secret.sops.yaml`,
+  which is `pending` until then. The values check of the pod stops a start
+  on `pending`. The start steps are in the runbook
+  ([The infra agent](agent-platform-runbook.md#the-infra-agent)).
+- The backup policy of the state volume comes with the start: at zero
+  replicas the volume is not bound (local-path waits for the first pod).
+
+**The agent:**
+
+- The image, init steps and containers of the main agent, on
+  `homelab-wsl-worker-2`. The policy check stops a start when the tools in
+  `openclaw.json` differ from `config/policy.jsonc`.
+- **Model:** the names `agents-infra` and `agents-infra-embeddings` at
+  LiteLLM, with the key `LITELLM_KEY_INFRA` (the entry `agents-infra` of
+  `keys.json`) through the auth profile `litellm:infra`.
+- **Tools:** the read servers above with the key `MCP_KEY_INFRA`, each with
+  a list of the tools it may call. Exec runs in a sandbox of the domain.
+  No web fetch, no web search, no browser.
+- **The host:** the host approval plugin calls the route `infra-host` with
+  the key `MCP_HOST_KEY`. A read of its list runs with no prompt. Each
+  other call asks the owner on the bot of infra and waits up to ten
+  minutes.
+- **Channel:** Telegram, direct messages from the owner only
+  (`TELEGRAM_ALLOW_FROM`), no groups.
+- **Network:** out to LiteLLM, the sandbox gateway, Alloy, the MCP gateway
+  and `api.telegram.org`, and nothing in.
 
 ## Main agent Control UI
 

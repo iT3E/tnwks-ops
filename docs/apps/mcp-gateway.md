@@ -90,8 +90,7 @@ the MCP server and checks the headers that arrive.
 | `/main-browser/` | `main` | the 21 kept tools of the browser | the 21 kept tools of the browser |
 | `/main-browser/` | `main-probe` | the 21 kept tools of the browser | nothing |
 | `/main-host/` | `main-host` (the host approval plugin of main) | the six read tools of the host server | the six read tools of the host server |
-| `/finance/` | `household-finance` (the finance agent of the household) | the 73 kept tools | the 73 kept tools |
-| `/finance-vault/` | `household-finance` | the nine tools of the vault | the nine tools of the vault |
+| `/household-finance-stub/` | `household-finance` (the finance agent of the household, until the move of finance) | the 15 write tools of `/finance/`, synthetic | the 15 write tools, synthetic |
 | `/coordinator-vault/` | `coordinator` | the nine tools of the vault | the nine tools of the vault |
 | `/coordinator-vault/` | `household-probe` | the nine tools of the vault | `get_file_info` only |
 | `/household-browser/` | `coordinator`, `household-finance`, `health` | the 21 kept tools of the browser | the 21 kept tools of the browser |
@@ -103,9 +102,13 @@ the MCP server and checks the headers that arrive.
 section 4.1.1) have their own clients and routes. The household agent runs
 the coordinator, finance and health in one pod, and each has its own key:
 the clients `coordinator`, `household-finance` and `health`. The finance
-agent of the household has its key on the routes `finance` and
-`finance-vault` beside the old client `finance`, which stays until its pod
-is gone. The three agents share one browser route with three keys, so the
+agent of the household has its key on the stub route
+`household-finance-stub` only, until the move of finance: a stub server in
+`agents-household` (`kubernetes/apps/ai/agents/household/finance-stub/`)
+lists the 15 write tools of `finance` and answers each call with a
+synthetic result, so the test entry never reaches the real app or vault.
+The move puts the key on `finance` and `finance-vault`, beside the old
+client `finance`, and takes the stub out. The three agents share one browser route with three keys, so the
 access log names the agent of each page. The infra agent has the key of
 `infra` on each `infra-*` read route, and its host approval plugin a key of
 its own on `infra-host`. Each `infra-*` route is the route of main of the
