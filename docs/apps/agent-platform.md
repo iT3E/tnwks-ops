@@ -1169,6 +1169,29 @@ pod makes the jobs of the product equal to that list.
   (that check fails before a pass, so it has no retry),
   so the alert holds until the pod starts with them. The pass line fires
   `AgentAutomationsSyncFailed` ([Alerts](#alerts)).
+- **The agent of a job.** An entry can name its agent (`agentId`); with
+  none, the job is a turn of `main`. The product keeps a declaration key
+  for each agent, so the sync keys a job by its agent and its key: a job
+  that moves to another agent is made there and removed from the old one.
+  The lines of a job of another agent than main carry ` agent=<id>`.
+- **The session check of the household.** With `homes.json` in the config
+  (`{"homes": [{"session", "receive"}]}`, the household only), each pass
+  ends with the session check, through the gateway RPC on loopback
+  (Design Doc of effort 0007 in tnwks-coe, section 4.2.7). It writes the
+  receive setting of each Home session from git (`sessions.patch`), then
+  checks the live default receive (`never`), the live `agentToAgent` and
+  session visibility values against `openclaw.json`, the receive setting
+  of each session of each agent of a Home (archived ones too: no override
+  but the Homes), and the model profiles of each agent (its own, none from
+  the shared store). One line, `session-check result=ok homes=<n>` or
+  `session-check result=failed reason=<reason> agent=<id>`, with no session
+  key and no value. A failed check comes again after the same pause as a
+  failed pass. `sh /scripts/automations-sync.sh session-check` in the
+  container runs one check now. The line fires `AgentSessionCheckFailed`,
+  and its absence `AgentSessionCheckStale` ([Alerts](#alerts)). The
+  household gateway takes its operators from a proxy, so its sync container
+  reaches the RPC with the gateway password and a scratch state for the
+  device identity of the CLI.
 - **Turn the jobs off, and the way back.** The jobs are in the state
   database of the product, not in git or in the pod. So a revert that
   takes out the sidecar, or `automations.json`, in one step leaves each job
@@ -2164,11 +2187,13 @@ War Room, the default Telegram route of Alertmanager, with severity
 `warning`. Most read kube-state-metrics; `WorkflowAppDrift`, `MainGithubAppDrift`,
 `AgentInstructionFileChanged`, `AgentInstructionCheckStale`,
 `AgentMemoryIndexFailed`, `AgentAutomationsSyncFailed`,
+`AgentSessionCheckFailed`, `AgentSessionCheckStale`,
 `ModelBridgeRateLimited` and `ModelPlanNearLimit` read lines of the logs, as
 gauges of Vector: the
 aggregator for the `<check> result=` lines (`WorkflowAppDrift`, `MainGithubAppDrift`,
 `AgentInstructionCheckStale`, `AgentMemoryIndexFailed`,
-`AgentAutomationsSyncFailed`),
+`AgentAutomationsSyncFailed`, `AgentSessionCheckFailed`,
+`AgentSessionCheckStale`),
 the platform agent for the `instruction-check file=` lines and the bridge
 (`AgentInstructionFileChanged`, `ModelBridgeRateLimited`, and through the
 records of [Plan use](#plan-use) `ModelPlanNearLimit`) ([Logs](#logs)).
@@ -2215,6 +2240,8 @@ policy that `observability/inventory.py` declares
 | `AgentInstructionCheckStale` | No `instruction-check result=` line of the pilot's agent pod in 26 hours, once its `backup` container has run for 26 hours | 15m | `kubectl -n agents-pilot logs deploy/agent -c backup`. A backup that waits on a gateway that is not ready logs nothing |
 | `AgentMemoryIndexFailed` | The newest `memory-index result=` line of the pilot's agent pod is `result=failed`, and it is not older than the start of the newest agent pod. It clears at a start that ends ok. A new pod that has not run the step yet, or no pod, does not fire | none | `kubectl -n agents-pilot logs deploy/agent -c memory-index`. When the model gateway and the model server of the host answer, start the pod again |
 | `AgentAutomationsSyncFailed` | The newest `automations-sync result=` line of an agent pod is `result=failed`, in the last 3 hours: the scheduled jobs of the product are not as `automations.json`. A pass that ends ok clears it | none | `kubectl -n agents-finance logs deploy/agent -c automations-sync`. The `reason=` of the pass says what failed |
+| `AgentSessionCheckFailed` | The newest `session-check result=` line of an agent pod is `result=failed`, in the last 3 hours: a live session setting of the household is not as git (a receive override on a session that is not a Home, a Home with no override, the default receive, the sends, the visibility, or a model profile). An ok check clears it | 5m | `kubectl -n agents-household logs deploy/agent -c automations-sync`. The `reason=` and `agent=` of the check say what failed |
+| `AgentSessionCheckStale` | No `session-check result=` line of `agents-household` in 2 hours, once its `automations-sync` container has run that long. A domain with no `homes.json` (finance) never fires | 15m | `kubectl -n agents-household logs deploy/agent -c automations-sync`. A sync that waits on the gateway logs no check |
 | `AgentBackupMoverConfigMapDenied` | The admission rule `agents-backup-mover-configmaps` refused a ConfigMap write of a backup mover in a trust domain ([The backup mover and ConfigMaps](#the-backup-mover-and-configmaps)). It fires for one to two hours after each denial (`keep_firing_for: 1h`) | none | The audit lines of that hour in Loki name the namespace, the ConfigMap and the ServiceAccount, and the events of the namespace name the mover Job. Suspend the snapshots of that namespace |
 | `AgentBackupRepositoryNotReady` | The backup repository of the trust domains (`agents`) is `Pending` or `Initializing`: it never got `Ready`, so no snapshot of a trust domain runs. `Failed` and `Degraded` are the chart rule `KopiurRepositoryNotReady` | 1h | `kubectl get clusterrepository agents -o yaml`, then the refresher of its session ([Backups of the agent trust domains](#backups-of-the-agent-trust-domains)) |
 | `ModelBridgeRateLimited` | An `engine_error` line of the model bridge with the kind `rate_limit` in the last 20 minutes, for each trust domain: the limit of the Claude plan stopped a call | none | The calls of that domain fail until the limit resets. The `engine_error` lines in Loki (`{namespace="ai", app="model-bridge"}`) |
