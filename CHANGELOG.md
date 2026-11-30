@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.393.2 - 2026-11-30
+
+### Fixed
+
+* ansible-hosts: applies and checks queue in separate concurrency groups per site, so a pull request check can no longer cancel a pending apply of main
+
 ## v2.393.1 - 2026-11-29
 
 ### Fixed

@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'ansible-hosts: applies and checks queue in separate concurrency groups per site, so a pull request check can no longer cancel a pending apply of main'
-time: 2026-11-29T15:04:30.040353648-08:00
