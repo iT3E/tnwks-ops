@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'agents: the policy check tries a failed policy command once more, as its explain step does'
+time: 2026-11-30T10:25:00.000000000-08:00

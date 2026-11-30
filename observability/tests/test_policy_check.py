@@ -289,3 +289,71 @@ def test_an_answer_that_fails_the_check_is_not_tried_again(tmp_path):
     the second try is for a failed command only."""
     assert explain_with(tmp_path, ["bad", "good"]) == (
         "policy-check result=failed reason=sandbox agent=coordinator", 1, [])
+
+
+# The policy step of the script (policy_run and policy_agent) on a stand-in
+# for the CLI, the form of the explain tests above: no Docker. The stand-in
+# answers each call with the next outcome: "good" (ok, exit 0), "finding" (a
+# finding of a rule, exit 1), "error" (an error of the CLI, exit 1), or a
+# number, the exit code of a command with no answer that can be read.
+POLICY_ANSWERS = {
+    "good": ('{"ok": true, "findings": []}', 0),
+    "finding": ('{"ok": false, "findings": [{"checkId": "policy/tools-required-deny-missing"}]}', 1),
+    "error": ('{"ok": false, "error": {"type": "cli_error"}}', 1),
+}
+
+
+def policy_with(tmp_path, outcomes):
+    if not shutil.which("node"):
+        pytest.skip("node not installed")
+    text = SCRIPT.read_text()
+    functions = [re.findall(rf"(?ms)^{name}\(\) \{{.*?^\}}$", text)[0] for name in ("policy_run", "policy_agent")]
+    calls = tmp_path / "calls"
+    program = "\n".join([
+        f"OUT={tmp_path}",
+        f"outcomes='{' '.join(map(str, outcomes))}'",
+        'fail() { echo "policy-check result=failed $*"; exit 1; }',
+        f'sleep() {{ echo "sleep $1" >> {tmp_path / "pauses"}; }}',
+        "oc() {",
+        f"  echo x >> {calls}",
+        f"  n=$(wc -l < {calls})",
+        '  o=$(echo $outcomes | cut -d " " -f "$n")',
+        *[f"  if [ \"$o\" = {k} ]; then echo '{v}'; return {c}; fi" for k, (v, c) in POLICY_ANSWERS.items()],
+        '  return "$o"',
+        "}",
+        *functions,
+        'policy_agent coordinator && echo passed',
+    ])
+    out = subprocess.run(["sh", "-c", program], capture_output=True, text=True, timeout=60, check=False)
+    pauses = (tmp_path / "pauses").read_text().split("\n")[:-1] if (tmp_path / "pauses").exists() else []
+    return out.stdout.strip(), len(calls.read_text().splitlines()), pauses
+
+
+def test_the_policy_step_passes_with_one_call(tmp_path):
+    assert policy_with(tmp_path, ["good"]) == ("passed", 1, [])
+
+
+def test_a_failed_policy_command_is_tried_once_more(tmp_path):
+    """An error of the CLI (the form seen once in CI: error/cli_error, exit 1)
+    is tried again after 5 seconds, as the explain step does."""
+    assert policy_with(tmp_path, ["error", "good"]) == ("passed", 2, ["sleep 5"])
+
+
+def test_an_unreadable_answer_or_a_time_out_is_a_failed_command_too(tmp_path):
+    assert policy_with(tmp_path, [124, "good"]) == ("passed", 2, ["sleep 5"])
+
+
+def test_two_failed_policy_commands_fail_closed(tmp_path):
+    assert policy_with(tmp_path, ["error", "error", "good"]) == (
+        "policy-check result=failed reason=policy agent=coordinator findings=error/cli_error exit=1", 2, ["sleep 5"])
+    (tmp_path / "calls").unlink()
+    (tmp_path / "pauses").unlink()
+    assert policy_with(tmp_path, [1, 124, "good"]) == (
+        "policy-check result=failed reason=policy agent=coordinator exit=124", 2, ["sleep 5"])
+
+
+def test_a_finding_of_a_rule_is_not_tried_again(tmp_path):
+    """A finding fails at once: the second try is for a failed command only."""
+    assert policy_with(tmp_path, ["finding", "good"]) == (
+        "policy-check result=failed reason=policy agent=coordinator"
+        " findings=policy/tools-required-deny-missing exit=1", 1, [])
