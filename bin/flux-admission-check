@@ -50,7 +50,9 @@ def objects(parent: str) -> list[tuple[str, str, dict, set[str]]]:
     """Each test object as (what, the controller that sends it, the object,
     the rules that it must fail)."""
     privileged = []
-    for namespace, user, owner in (("home-automation", KUSTOMIZE, OUTSIDE), ("media", KUSTOMIZE, OUTSIDE),
+    # The media apps run on site 2 only, so site 1 has no namespace media.
+    media = [("media", KUSTOMIZE, OUTSIDE)] if parent == "flux-system/cluster-apps-wsl-02" else []
+    for namespace, user, owner in (("home-automation", KUSTOMIZE, OUTSIDE), *media,
                                    ("production", KUSTOMIZE, OUTSIDE), ("production", HELM, HELM_OUTSIDE)):
         by = "a HelmRelease" if user == HELM else "a Kustomization"
         privileged.append((f"a privileged pod in {namespace} from {by}", user, {

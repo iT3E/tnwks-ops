@@ -456,7 +456,6 @@ spec:
             'Namespace//home-automation',
             'Namespace//kopiur-system',
             'Namespace//kube-system',
-            'Namespace//media',
             'Namespace//monitoring',
             'Namespace//networking',
             'Namespace//production',

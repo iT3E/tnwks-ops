@@ -117,26 +117,11 @@ EXTRA_NAMESPACES = ("kube-system", "kube-public", "kube-node-lease", "cilium-sec
 # and its entry go in one pull request; the next pull request removes the
 # entry, once the reads show nothing of the child left in that namespace
 # (docs/operations/flux-lockdown.md, "A child that leaves a namespace").
-LEAVING: dict[str, dict[str, dict[str, list[str]]]] = {
-    "wsl": {
-        # The media apps run on site 2 only.
-        "prowlarr": {"media": ["prowlarr"]},
-        "radarr": {"media": ["radarr"]},
-        "recyclarr": {"media": ["recyclarr"]},
-        "sonarr": {"media": ["sonarr"]},
-    },
-}
+LEAVING: dict[str, dict[str, dict[str, list[str]]]] = {}
 # The last day (UTC) of each entry of LEAVING, by site and child: at most 14
 # days after the day the entry is added. After it, a test fails until the
 # entry goes.
-LEAVING_UNTIL: dict[str, dict[str, str]] = {
-    "wsl": {
-        "prowlarr": "2026-12-14",
-        "radarr": "2026-12-14",
-        "recyclarr": "2026-12-14",
-        "sonarr": "2026-12-14",
-    },
-}
+LEAVING_UNTIL: dict[str, dict[str, str]] = {}
 KUSTOMIZE_FILES = ("kustomization.yaml", "kustomization.yml", "Kustomization")
 # The keys of a kustomization.yaml that this script reads. Another key that
 # adds or changes objects stops it.
