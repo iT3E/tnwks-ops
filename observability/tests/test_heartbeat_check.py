@@ -108,4 +108,7 @@ def test_services_are_the_running_agents_with_a_heartbeat():
     # replicas 0 too and has sent no heartbeat yet: its service name
     # (openclaw-agents-household) joins SERVICES at task 3.8 of the plan of
     # effort 0007, after its first heartbeat is in Tempo.
-    assert set(services) == running == {"openclaw-agents-finance", "openclaw-agents-main"}
+    # The infra agent runs from task 5.7 of the plan of effort 0007; its
+    # service name joins SERVICES after its first heartbeat is in Tempo.
+    not_yet = {"openclaw-agents-infra"}
+    assert set(services) == running - not_yet == {"openclaw-agents-finance", "openclaw-agents-main"}
