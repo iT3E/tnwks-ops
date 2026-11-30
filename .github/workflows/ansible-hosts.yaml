@@ -256,9 +256,41 @@ jobs:
         site: ${{ fromJSON(needs.plan.outputs.sites) }}
     runs-on: ${{ matrix.site.runner }}
     timeout-minutes: 60
-    # One run per site at a time; never cancel one halfway.
+    # Two queues per site, so a check never drops an apply. GitHub keeps one
+    # running and one pending job per group, and a job that queues cancels
+    # the pending one, whatever cancel-in-progress says. With one group, a
+    # PR check that queued behind a PR check cancelled the apply of main
+    # that waited between them.
+    #
+    #   ansible-hosts-apply-<site>  push to main and dispatch apply. An
+    #     apply that queues later replaces a pending one. Each job applies
+    #     its own commit (github.sha), and main only moves forward (the
+    #     ruleset refuses a non-fast-forward push), so in the usual order the
+    #     later push holds the earlier change. "Later" is the time it queued,
+    #     not the age of its commit: a re-run of an old apply, a dispatch
+    #     apply, or a push whose plan job ran long can cancel a pending apply
+    #     of a newer commit, or run after it and apply an older commit. That
+    #     was true with one group too. The fix, an apply that refuses a
+    #     commit that is not the tip of main, is not part of this change.
+    #   ansible-hosts-check-<site>  PR checks, the nightly drift run and
+    #     dispatch check or drift. They only replace each other.
+    #
+    # A check can run on a host while an apply runs there. That is safe for
+    # the host: --check changes nothing, and its tasks with check_mode: false
+    # only read or print what they would do. The handlers that start a
+    # scheduled task skip in a check through ShouldProcess (WhatIf), and the
+    # rehearsal steps that start one skip on ansible_check_mode. The SYSTEM
+    # reads use runas become, a process of their own, not a named task. apt
+    # skips the cache update and the install in a check, so a check takes no
+    # dpkg lock. Ansible's remote temp folders are per task, the SSH key and
+    # the full log are in the runner pod's own temp folder, and the log
+    # artifact and PR comment are per run and per PR. A check that overlaps
+    # an apply can report the host halfway through the change: run it again
+    # after the apply (a nightly drift run: dispatch drift). The scale set
+    # has two runners, so a job can also wait for a runner; that wait drops
+    # nothing. Never cancel a run halfway.
     concurrency:
-      group: ansible-hosts-${{ matrix.site.name }}
+      group: ansible-hosts-${{ needs.plan.outputs.mode == 'apply' && 'apply' || 'check' }}-${{ matrix.site.name }}
       cancel-in-progress: false
     permissions:
       contents: read

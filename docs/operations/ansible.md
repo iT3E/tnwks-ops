@@ -149,13 +149,44 @@ How a run goes:
    toolchain image)
    and uploads `~/.cache/tnwks-ops` as an artifact, so the runner needs no
    compiler.
-2. **run** (`runs-on: <ci_runner>`, one at a time per site, sites side by
-   side): downloads that cache, restores the Galaxy collections from the
+2. **run** (`runs-on: <ci_runner>`, one apply and one check at a time per
+   site, sites side by side; see **The queue** below): downloads that cache, restores the Galaxy collections from the
    Actions cache (keyed on `requirements.yml`), then `ansible-playbook
    windows-host.yml wsl-distro.yml --limit site_<name>,localhost --skip-tags
    aruba-credentials`. The controller play finds everything in place, and
    asserts the shim's SHA-256 (`coral_detector_shim_sha256`), so a different
    toolchain fails instead of replacing the DLL.
+
+**The queue.** The run job has two concurrency groups per site:
+`ansible-hosts-apply-<site>` for applies (push to `main`, dispatch apply)
+and `ansible-hosts-check-<site>` for checks (PRs, the nightly drift run,
+dispatch check or drift). GitHub keeps one running and one pending job per
+group, and a job that queues cancels the pending one whatever
+`cancel-in-progress` says (it is `false`, so a running job is never
+cancelled). With one group for both, a PR check could cancel an apply of
+`main` that waited behind another check; with two, a check only ever
+replaces a check.
+
+- **Two applies.** An apply that queues later replaces a pending one. Each
+  applies its own commit of `main` (`github.sha`), and `main` only moves
+  forward (the ruleset refuses a non-fast-forward push), so in the usual
+  order the later push holds the earlier change. "Later" is the time it
+  queued, not the age of its commit: a re-run of an old apply, a dispatch
+  apply, or a push whose plan job ran long can cancel a pending apply of a
+  newer commit, or run after it and apply an older commit. That was true
+  with one group too. The fix, an apply that refuses a commit that is not
+  the tip of `main`, is not part of this change; until then, after such a
+  run, dispatch `apply` on `main`.
+- **Two checks.** A check that queues later replaces a pending one, also of
+  another PR: re-run the cancelled one.
+- **A check beside an apply** on the same site can run. `--check` changes
+  nothing on the host: its `check_mode: false` tasks only read or print what
+  they would do, the handlers that start a scheduled task skip through
+  `ShouldProcess` (WhatIf), Ansible's remote temp folders are per task, and
+  the log artifact and PR comment are per run and per PR. A check that
+  overlaps an apply can report the host halfway through the change; run it
+  again after the apply. For the nightly drift run, dispatch `drift` to write
+  fresh counts.
 
 **Public logs.** The repo is public, and so are its Actions logs and PR
 comments. The job log, job summary and PR comment carry only the per-host
@@ -176,9 +207,10 @@ age -d -i ~/.config/sops/age/keys.txt ansible-site_wsl.log.age | less
 **The runners.** `tnwks-ansible-<CLUSTER_NAME>`, one scale set per cluster
 (`kubernetes/apps/tools/actions-runner-controller/ansible-runner`), separate
 from `tnwks-ops-runner` (network devices). It scales 0–2, one runner per site
-that names it, so a run's sites don't queue behind each other; the per-site
-concurrency group still keeps two runs off one host. Queue and run times per
-scale set are in Grafana's _ARC Autoscaling Runner Set Monitoring_ dashboard.
+that names it, so a run's sites don't queue behind each other. A job that
+finds both runners busy waits for one; that wait drops nothing. Queue and run
+times per scale set are in Grafana's _ARC Autoscaling Runner Set Monitoring_
+dashboard.
 Its Secret holds:
 
 - a CI SSH key: admin on the Windows hosts (`windows_sshd_authorized_keys`)
