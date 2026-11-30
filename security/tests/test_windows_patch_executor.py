@@ -339,7 +339,8 @@ def plan_script(folder: Path, *args: str) -> None:
     assert result.returncode == 0, result.stderr
 
 
-def planned_request(folder: Path, wsl_installed: str, dry_run: bool, offer=(UPDATE_A, UPDATE_B)) -> dict:
+def planned_request(folder: Path, wsl_installed: str, dry_run: bool, offer=(UPDATE_A, UPDATE_B),
+                    plan_dry_run: bool | None = None) -> dict:
     """The request of the plan script for UPDATE_A and UPDATE_B, at the start time of the tests."""
     folder.mkdir(parents=True)
     offered = {"version": 1, "searched_at_utc": f"{NOW - timedelta(hours=9):%Y-%m-%dT%H:%M:%SZ}",
@@ -354,7 +355,7 @@ def planned_request(folder: Path, wsl_installed: str, dry_run: bool, offer=(UPDA
     plan_script(folder, "plan", "--rule", str(RULE_SITE2), "--offered", "offered.json", "--blocked", "blocked.json",
                 "--host-key", "site2", "--window-date", date, "--window-start-utc", f"{START:%Y-%m-%dT%H:%M:%SZ}",
                 "--plan-out", "plan.json", "--summary-out", "plan.md", "--digest-out", "digest",
-                "--dry-run", "true" if dry_run else "false")
+                "--dry-run", "true" if (dry_run if plan_dry_run is None else plan_dry_run) else "false")
     plan_script(folder, "request", "--plan", "plan.json", "--digest", (folder / "digest").read_text().strip(),
                 "--host-key", "site2", "--window-date", date, "--now-local", local(NOW - timedelta(hours=8)),
                 "--not-before-local", local(START), "--deadline-local", at(60), "--others", "others.json",
@@ -386,7 +387,14 @@ def test_the_request_of_the_plan_script_passes_the_executor(tmp_path, wsl_instal
 NEVER = "\n".join(f"function {name} {{ throw '{name} was called' }}" for name in (
     "Find-TnwksUpdate", "Get-TnwksListedUpdates", "Invoke-TnwksDownload", "Invoke-TnwksInstall", "Save-TnwksMsi",
     "Install-TnwksMsi", "Invoke-TnwksDrain", "Restart-TnwksHost", "Disable-ScheduledTask", "Stop-ScheduledTask"))
-HOLD = "function Start-Sleep([int]$Seconds) { $global:Calls.Add(\"sleep $Seconds marker $(Test-Path -LiteralPath $cfg.marker_file)\") }"
+# The hold: whether the marker is there and the textfile shows the open window while the window sleeps.
+HOLD = r"""
+function Start-Sleep([int]$Seconds) {
+    $prom = Join-Path $cfg.textfile_dir $cfg.textfile_name
+    $open = (Test-Path -LiteralPath $prom) -and ((Get-Content -LiteralPath $prom -Raw) -match '(?m)^tnwks_windows_patch_window_open 1$')
+    $global:Calls.Add("sleep $Seconds marker $(Test-Path -LiteralPath $cfg.marker_file) open $open")
+}
+"""
 
 
 @needs_pwsh
@@ -397,8 +405,9 @@ def test_a_dry_run_with_an_empty_list_opens_and_closes_the_window_and_changes_no
     assert doc["outcome"] == "dry-run", doc["last"]
     assert doc["last"]["state"] == "dry-run" and doc["last"]["reason"] == "a dry run with an empty list installs nothing"
     assert doc["last"]["dry_run"] is True and doc["last"]["updates_approved"] == 0 and doc["last"]["boots"] == 0
-    # The marker was open for the hold, and is closed; the request and the trigger are cleared.
-    assert "sleep 180 marker True" in doc["calls"] and not doc["marker"]
+    # The marker was open for the hold, and the textfile showed it; it is closed; the request and the
+    # trigger are cleared.
+    assert "sleep 180 marker True open True" in doc["calls"] and not doc["marker"]
     assert "untrigger" in doc["calls"] and not (tmp_path / "state/request.json").exists()
     assert changes(doc["calls"]) == [] and all(doc["tasks"].values())
     assert 'tnwks_windows_patch_state{state="dry-run"} 1' in doc["textfile"]
@@ -410,6 +419,28 @@ def test_a_dry_run_with_an_empty_list_opens_and_closes_the_window_and_changes_no
 
 
 @needs_pwsh
+def test_the_clear_of_a_dry_run_comes_after_the_marker_and_the_result_and_never_strands_them(tmp_path):
+    req = request(updates=[], dry_run=True)
+    # The clear sees no marker and the result written, and then throws.
+    setup = NEVER + "\n" + HOLD + r"""
+function Clear-TnwksRequest {
+    $global:Calls.Add("clear marker $(Test-Path -LiteralPath $cfg.marker_file) result $(Test-Path -LiteralPath (Join-Path $cfg.state_dir 'last-result.json'))")
+    throw 'the clear failed'
+}
+"""
+    doc = run(tmp_path, "window", "Invoke-TnwksWindow", req, setup=setup)
+    assert doc["outcome"] == "dry-run" and doc["last"]["state"] == "dry-run" and not doc["marker"]
+    assert "clear marker False result True" in doc["calls"]
+    # A refused update of the task is logged: the request still goes, and the run ends dry-run.
+    setup = NEVER + "\n" + "function Clear-TnwksWindowTrigger { throw 'refused' }"
+    doc = run(tmp_path / "refused", "window", "Invoke-TnwksWindow", req, setup=setup)
+    assert doc["outcome"] == "dry-run" and not doc["marker"]
+    assert not (tmp_path / "refused/state/request.json").exists()
+    log = next((tmp_path / "refused/state/windows").iterdir()) / "window.log"
+    assert "the trigger of the window task is not cleared: refused" in log.read_text(encoding="utf-8-sig")
+
+
+@needs_pwsh
 @needs_plan_script
 def test_the_plan_script_arms_an_empty_list_for_a_dry_run_only_and_the_executor_runs_it(tmp_path):
     req = planned_request(tmp_path / "plan", "3.0.5.0", True, offer=())
@@ -417,8 +448,9 @@ def test_the_plan_script_arms_an_empty_list_for_a_dry_run_only_and_the_executor_
     assert "empty list" in (tmp_path / "plan/plan.md").read_text() and "empty list" in (tmp_path / "plan/armed.md").read_text()
     doc = run(tmp_path / "window", "window", "Invoke-TnwksWindow", req, session_check=False, setup=NEVER)
     assert doc["outcome"] == "dry-run", doc["last"]
-    with pytest.raises(AssertionError):
-        planned_request(tmp_path / "real", "3.0.5.0", False, offer=())
+    # The plan of a dry run, then a real request of it: `request` refuses it.
+    with pytest.raises(AssertionError, match="nothing to arm"):
+        planned_request(tmp_path / "real", "3.0.5.0", False, offer=(), plan_dry_run=True)
 
 
 @needs_pwsh

@@ -451,14 +451,21 @@ function Clear-TnwksWindowTrigger {
     $definition = $folder.GetTask($cfg.window_task).Definition
     $definition.Triggers.Clear()
     $definition.Settings.Enabled = $false
-    # 4 TASK_UPDATE; 5 TASK_LOGON_SERVICE_ACCOUNT (SYSTEM).
-    [void]$folder.RegisterTaskDefinition($cfg.window_task, $definition, 4, $null, $null, 5)
+    # 4 TASK_UPDATE; 5 TASK_LOGON_SERVICE_ACCOUNT. The user is SYSTEM by
+    # name: called by SYSTEM with no user, no password and logon type 5, the
+    # call fails with 0x80070534 (ITaskFolder::RegisterTaskDefinition, Remarks).
+    [void]$folder.RegisterTaskDefinition($cfg.window_task, $definition, 4, 'SYSTEM', $null, 5)
 }
 
 # The staged request goes (its copy stays in the folder of the window), then the trigger.
+# It never throws: a file that another reader holds, or a refused update of
+# the task, is logged, and the next hosts apply clears what is left.
 function Clear-TnwksRequest {
-    if (Test-Path -LiteralPath $cfg.request_file) { Remove-Item -LiteralPath $cfg.request_file -Force }
-    try { Clear-TnwksWindowTrigger; Write-TnwksWindowLog 'the request and the trigger of the window task are cleared' }
+    try {
+        if (Test-Path -LiteralPath $cfg.request_file) { Remove-Item -LiteralPath $cfg.request_file -Force }
+        Write-TnwksWindowLog 'the staged request is cleared'
+    } catch { Write-TnwksWindowLog "the staged request is not cleared: $($_.Exception.Message)" }
+    try { Clear-TnwksWindowTrigger; Write-TnwksWindowLog 'the trigger of the window task is cleared' }
     catch { Write-TnwksWindowLog "the trigger of the window task is not cleared: $($_.Exception.Message); the next hosts apply clears it" }
 }
 function Test-TnwksTaskEnabled([string]$Name) { [bool](Get-TnwksTask $Name).Settings.Enabled }
@@ -511,6 +518,8 @@ function Write-TnwksMarker($Req) {
             opened_utc = (Format-TnwksUtc (Get-TnwksUtcNow)); hard_end_utc = (ConvertTo-TnwksText $Req.marker_hard_end_utc 'utc') })
     $script:MarkerAt = Get-TnwksUtcNow
     Write-TnwksWindowLog 'marker written'
+    # The textfile shows the open window from now, whatever state comes next.
+    try { Write-TnwksTextfile } catch { Write-TnwksWindowLog "the textfile is not written: $($_.Exception.Message)" }
 }
 
 # Whether the hard end of the marker passed: from then on, no drain, no
@@ -522,6 +531,7 @@ function Test-TnwksPastHardEnd {
 function Remove-TnwksMarker {
     if (Test-Path -LiteralPath $cfg.marker_file) { Remove-Item -LiteralPath $cfg.marker_file -Force }
     Write-TnwksWindowLog 'marker removed'
+    try { Write-TnwksTextfile } catch { Write-TnwksWindowLog "the textfile is not written: $($_.Exception.Message)" }
 }
 
 function Read-TnwksLastResult {
@@ -783,9 +793,10 @@ function Invoke-TnwksWindow {
         # the open window to at least two scrapes.
         $left = [Math]::Ceiling(($script:MarkerAt.AddSeconds([int]$cfg.dry_run_hold_seconds) - (Get-TnwksUtcNow)).TotalSeconds)
         if ($left -gt 0) { Start-Sleep -Seconds ([int]$left) }
-        Clear-TnwksRequest
         Remove-TnwksMarker
         Complete-TnwksWindow 'dry-run' $(if ($emptyDry) { 'a dry run with an empty list installs nothing' } else { 'a dry run stops after the download' })
+        # Last: the marker is closed and the result written before it.
+        try { Clear-TnwksRequest } catch { Write-TnwksWindowLog "the clear of the request failed: $($_.Exception.Message)" }
         return 'dry-run'
     }
 
