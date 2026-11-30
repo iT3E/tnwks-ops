@@ -1341,8 +1341,13 @@ agent runs no pod (the memory of worker 2), on the test bots
   users of `allowUsers`. Each container that loads the config has
   `OPENCLAW_GATEWAY_TOKEN` empty and the value of the token as
   `OPENCLAW_GATEWAY_PASSWORD`, for the clients on loopback. The gateway
-  binds loopback for now. The Control UI comes with its sign-in check, its
-  ingress for the group `household`, a Service, and `gateway.bind: lan`.
+  binds the pod network (`gateway.bind: lan`), and its network policy admits
+  the sign-in check alone to the gateway port.
+- **The web app** (the Control UI) is at
+  [agents.internal.tnwks.us](https://agents.internal.tnwks.us), on the shared
+  VIP of site 1 (the router record `vip_agents` in `dns-sites.tf`). Its
+  Ingress lets in the Cognito group `household` only, and its sign-in check
+  (`agent/app/ui-proxy/`) is the form of main's.
 - **Recall across conversations** (`memory.search.rememberAcrossConversations`)
   is on for the coordinator only (its entry); the top level and finance and
   health are off.

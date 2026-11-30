@@ -533,6 +533,14 @@
   ],
   "ingress": [
     {
+      "name": "agents",
+      "host": "agents.internal.tnwks.us",
+      "vip": "10.10.95.10",
+      "clusters": [
+        "homelab-wsl"
+      ]
+    },
+    {
       "name": "changedetection",
       "host": "changedetection.internal.tnwks.us",
       "vip": "10.10.95.200"
@@ -783,6 +791,16 @@
         "trust_domain": "main",
         "part": "Control UI sign-in check",
         "namespace": "agents-main",
+        "kind": "deployment",
+        "workload": "ui-proxy",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
+        "part": "Control UI sign-in check",
+        "namespace": "agents-household",
         "kind": "deployment",
         "workload": "ui-proxy",
         "clusters": [
