@@ -16,6 +16,9 @@ lists of the policy:
   less the namespaces where a child outside the class puts an object, or
   that it leaves (LEAVING);
 - classPaths: CLASS_PATHS;
+- classSecrets: the Secrets that the builds of the class make in each
+  namespace outside the class (a Secret of a manifest or of a SOPS file),
+  by namespace, with their names;
 - parentObjects: the Kustomizations of the class whose build reads a file
   outside the class (the aggregators of kubernetes/apps, the ks.yaml of the
   children outside the class), with each object of their builds but the
@@ -26,7 +29,9 @@ direct children of the parent of the apps that are in the class: the patch
 of that parent gives them the full Secret cluster-secrets, and each other
 child gets the reduced Secret cluster-secrets-apps.
 
-It reads no SOPS file: a file with ".sops." in its name is skipped. It
+It reads no value of a SOPS file: a file with ".sops." in its name is
+skipped, but for the kind, name and namespace of its documents, which SOPS
+leaves in the clear (encrypted_docs). It
 follows the resources of a kustomization.yaml, its patches that delete an
 object, its patches that change the spec.path of a Flux Kustomization,
 and its other patches of the spec of a Flux Kustomization (so each child is
@@ -467,12 +472,49 @@ def namespace_of(doc: dict, child: Child) -> str | None:
     return child.doc["spec"].get("targetNamespace") or doc.get("metadata", {}).get("namespace")
 
 
+def encrypted_docs(path: Path, outer: str | None = None) -> list[tuple[str | None, str | None, str | None]]:
+    """The namespace, kind and name of each document of the SOPS files of a
+    kustomize build of a path, with the namespace as kustomize sets it: the
+    one of the outermost kustomization.yaml that sets one, else the one of the
+    metadata of the document. SOPS leaves the kind and the metadata in the
+    clear (the encrypted_regex of .sops.yaml covers data and stringData only),
+    so this reads no value."""
+    path = path.resolve()
+    if path.is_file():
+        if ".sops." not in path.name:
+            return []
+        return [(outer or (d.get("metadata") or {}).get("namespace"), d.get("kind"),
+                 (d.get("metadata") or {}).get("name")) for d in load(path)]
+    k = next((path / n for n in KUSTOMIZE_FILES if (path / n).exists()), None)
+    if k is None:
+        # Flux makes a kustomization.yaml of each manifest under the folder.
+        return [e for f in sorted(path.rglob("*.sops.*")) if f.suffix in (".yaml", ".yml", ".json")
+                for e in encrypted_docs(f, outer)]
+    (kz,) = load(k)[:1] or [{}]
+    inner = outer or kz.get("namespace")
+    return [e for name in (kz.get("resources") or []) + (kz.get("components") or [])
+            for e in encrypted_docs(path / name, inner)]
+
+
+def secrets_of(child: Child) -> set[tuple[str, str]]:
+    """The Secrets that the build of a child makes, as (namespace, name): of
+    its manifests, and of its SOPS files (with its components)."""
+    found = {(namespace_of(d, child), d["metadata"]["name"]) for d in child.build.docs
+             if d.get("kind") == "Secret" and api_group(d) == ""}
+    target = child.doc["spec"].get("targetNamespace")
+    for path in [child.path, *(f"{child.path}/{c}" for c in child.doc["spec"].get("components") or [])]:
+        found |= {(target or namespace, name) for namespace, kind, name in encrypted_docs(ROOT / path)
+                  if kind == "Secret"}
+    return {(namespace, name) for namespace, name in found if namespace and name}
+
+
 def lists() -> dict:
     kustomizations: dict[str, set[str]] = {}
     helmreleases: set[str] = set()
     class_ns: set[str] = set(EXTRA_NAMESPACES)
     outside_ns: set[str] = set()
     parents: dict[str, set[str]] = {}
+    secrets: dict[str, set[str]] = {}
     sites: dict[str, dict] = {}
     for site in SITES:
         children = walk(site)
@@ -482,6 +524,8 @@ def lists() -> dict:
             sites[site]["class"] += cls
             if cls:
                 kustomizations.setdefault(c.key, set()).add(c.parent)
+                for namespace, name in secrets_of(c):
+                    secrets.setdefault(namespace, set()).add(name)
                 if any(not is_class_path(f) for f in c.build.files):
                     # Each object of the build but the Kustomizations, which
                     # rules of their own check.
@@ -514,6 +558,9 @@ def lists() -> dict:
         "classNamespaces": sorted(class_ns - outside_ns),
         "classPaths": list(CLASS_PATHS),
         "parentObjects": {k: sorted(v) for k, v in sorted(parents.items())},
+        # A namespace of the class needs no list: no child outside the
+        # class applies an object there.
+        "classSecrets": {k: sorted(v) for k, v in sorted(secrets.items()) if k not in class_ns - outside_ns},
         "sites": sites,
     }
 
@@ -525,7 +572,8 @@ END = "# END classlist.py"
 def render(data: dict, indent: str) -> str:
     """The generated variables of the policy, one CEL literal each."""
     lines = [indent + BEGIN]
-    for name in ("classKustomizations", "classHelmReleases", "classNamespaces", "classPaths", "parentObjects"):
+    for name in ("classKustomizations", "classHelmReleases", "classNamespaces", "classPaths", "parentObjects",
+                 "classSecrets"):
         value = data[name]
         lines.append(f"{indent}- name: {name}")
         lines.append(f"{indent}  expression: >-")

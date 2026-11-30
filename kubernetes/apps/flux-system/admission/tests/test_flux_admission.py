@@ -18,7 +18,8 @@ object is made, except the few that the cases of an update need.
 3. The binding of git (Deny and Audit) refuses each deny case; Audit and
    Warn, the action of the break-glass path, lets it pass with a warning.
 4. Each rule switched off in turn: at least one of its own cases passes, so
-   each case can fail.
+   each case can fail. The same for each field of helmrelease-spec, and for
+   each way of naming a Secret of the class (test 12).
 
 The accounts of the children outside the class (flux-child-<name> in
 flux-system, flux-release-<name> in the namespace of a HelmRelease) are
@@ -72,6 +73,8 @@ KINDS = {
     "Ingress": ("ingresses", True),
     "PrometheusRule": ("prometheusrules", True),
     "ServiceMonitor": ("servicemonitors", True),
+    "PodMonitor": ("podmonitors", True),
+    "Probe": ("probes", True),
     "Pod": ("pods", True),
     "Event": ("events", True),
     "ClusterRole": ("clusterroles", False),
@@ -473,7 +476,120 @@ def cases():
         ("work", "the release storage of the helm controller in kube-system", HELM, "allow",
          obj("Secret", "sh.helm.release.v1.cilium.v2", "kube-system", {"owner": "helm", "name": "cilium"},
              type="helm.sh/release.v1", stringData={"release": "x"})),
-    ] + privileged_cases() + operator_cases() + account_cases() + snippet_cases()
+    ] + privileged_cases() + operator_cases() + account_cases() + snippet_cases() + class_secret_cases()
+
+
+def class_secret_cases():
+    """Each way that a pod spec names a Secret, in each kind of workload,
+    with a Secret of the class of its namespace (classSecrets) or the
+    storage of a Helm release; and valuesFrom of a HelmRelease."""
+    namespace, secret = NAMES["classSecret"].split("/")
+    storage = "sh.helm.release.v1.other.v1"
+    own_hr = NAMES["outsideHR"].split("/")[1]
+
+    def env(name):
+        return pod_spec(dict(container(), env=[{"name": "A", "value": "b"},
+                                               {"name": "K", "valueFrom": {"secretKeyRef": {"name": name, "key": "k"}}}]))
+
+    def env_from(name):
+        return pod_spec(dict(container(), envFrom=[{"secretRef": {"name": name}}]))
+
+    def volume(name):
+        return pod_spec(volumes=[{"name": "s", "secret": {"secretName": name}}])
+
+    def projected(name):
+        return pod_spec(volumes=[{"name": "p", "projected": {"sources": [
+            {"configMap": {"name": "c"}}, {"secret": {"name": name}}]}}])
+
+    def pull(name):
+        return pod_spec(imagePullSecrets=[{"name": name}])
+
+    def init_env(name):
+        return pod_spec(container(), initContainers=[dict(env(name)["containers"][0], name="init")])
+
+    variants = [("an env secretKeyRef", "Deployment", env), ("an envFrom secretRef", "StatefulSet", env_from),
+                ("a secret volume", "DaemonSet", volume), ("a projected secret", "Job", projected),
+                ("an image pull Secret", "CronJob", pull), ("an init container env", "Pod", init_env)]
+    cases = []
+    for what, kind, spec in variants:
+        cases += [
+            ("class-secret", f"{what} of a Secret of the class in a {kind}", KUSTOMIZE, "deny",
+             workload(kind, "s", namespace, OUT_K, spec(secret))),
+            ("class-secret", f"{what} of the storage of a Helm release in a {kind}", KUSTOMIZE, "deny",
+             workload(kind, "s", "selfhosted", OUT_K, spec(storage))),
+            ("class-secret", f"{what} of another Secret in a {kind}", KUSTOMIZE, "allow",
+             workload(kind, "s", namespace, OUT_K, spec("app-secret"))),
+        ]
+    cases += [
+        ("class-secret", "a Secret of the class from a HelmRelease outside the class", HELM, "deny",
+         workload("Deployment", "s", namespace, OUT_H, env(secret))),
+        ("class-secret", "a Secret of the class from the account of a HelmRelease", RELEASE, "deny",
+         workload("Deployment", "s", namespace, None, env_from(secret))),
+        ("class-secret", "a Secret of the class from the account of a Kustomization", CHILD, "deny",
+         workload("Deployment", "s", namespace, None, volume(secret))),
+        ("class-secret", "a Secret of the class by a child of the class", KUSTOMIZE, "allow",
+         workload("Deployment", "s", namespace, CLASS_K, env(secret))),
+        ("class-secret", "the name of a Secret of the class in another namespace", KUSTOMIZE, "allow",
+         workload("Deployment", "s", "selfhosted", OUT_K, env(secret))),
+        ("class-secret", "a large pod spec with no Secret of the class", KUSTOMIZE, "allow",
+         workload("Deployment", "large", namespace, OUT_K, pod_spec(
+             *[dict(container(), name=f"c{i}", env=[{"name": f"E{j}", "valueFrom": {"secretKeyRef": {
+                 "name": f"app-{j}", "key": "k"}}} for j in range(100)],
+                    envFrom=[{"secretRef": {"name": f"app-{j}"}} for j in range(20)]) for i in range(20)],
+             volumes=[{"name": f"v{j}", "projected": {"sources": [{"secret": {"name": f"app-{j}-{k}"}}
+                                                                   for k in range(20)]}} for j in range(50)]))),
+        ("class-secret-values", "valuesFrom a Secret of the class", KUSTOMIZE, "deny",
+         helmrelease(f"{namespace}/values", OUT_K, valuesFrom=[{"kind": "Secret", "name": secret}])),
+        ("class-secret-values", "valuesFrom the storage of a Helm release", KUSTOMIZE, "deny",
+         helmrelease(f"{namespace}/values", OUT_K, valuesFrom=[{"kind": "Secret", "name": storage}])),
+        ("class-secret-values", "valuesFrom a Secret of the class, from the account of a Kustomization", CHILD,
+         "deny", helmrelease(f"{namespace}/{own_hr}", None, serviceAccountName=f"flux-release-{own_hr}",
+                             valuesFrom=[{"kind": "Secret", "name": secret}])),
+        ("class-secret-values", "valuesFrom another Secret", KUSTOMIZE, "allow",
+         helmrelease(f"{namespace}/values", OUT_K, valuesFrom=[{"kind": "Secret", "name": "app-secret"}])),
+        ("class-secret-values", "valuesFrom a ConfigMap with the name of a Secret of the class", KUSTOMIZE, "allow",
+         helmrelease(f"{namespace}/values", OUT_K, valuesFrom=[{"kind": "ConfigMap", "name": secret}])),
+    ]
+
+    def key(name):
+        return {"name": name, "key": "k"}
+
+    def monitor(kind, labels, **endpoint):
+        endpoint = {"port": "http", **endpoint}
+        if kind == "ServiceMonitor":
+            spec = {"selector": {"matchLabels": {"app": "m"}}, "endpoints": [{"port": "metrics"}, endpoint]}
+        elif kind == "PodMonitor":
+            spec = {"selector": {"matchLabels": {"app": "m"}}, "podMetricsEndpoints": [endpoint]}
+        else:
+            spec = {"prober": {"url": "prober.invalid:9115"}, "targets": {"staticConfig": {"static": ["a.invalid"]}},
+                    **{k: v for k, v in endpoint.items() if k != "port"}}
+        return obj(kind, "m", namespace, labels, spec=spec)
+
+    cases += [
+        ("class-secret-monitor", "a ServiceMonitor basicAuth of a Secret of the class", KUSTOMIZE, "deny",
+         monitor("ServiceMonitor", OUT_K, basicAuth={"username": key("app-secret"), "password": key(secret)})),
+        ("class-secret-monitor", "a ServiceMonitor authorization of the storage of a Helm release", KUSTOMIZE, "deny",
+         monitor("ServiceMonitor", OUT_K, authorization={"type": "Bearer", "credentials": key(storage)})),
+        ("class-secret-monitor", "a PodMonitor oauth2 of a Secret of the class from a HelmRelease", HELM, "deny",
+         monitor("PodMonitor", OUT_H, oauth2={"clientId": {"configMap": key("c")}, "clientSecret": key(secret),
+                                              "tokenUrl": "https://token.invalid"})),
+        ("class-secret-monitor", "a Probe bearerTokenSecret of a Secret of the class", RELEASE, "deny",
+         monitor("Probe", None, bearerTokenSecret=key(secret))),
+        ("class-secret-monitor", "a ServiceMonitor tlsConfig of a Secret of the class", CHILD, "deny",
+         monitor("ServiceMonitor", None, tlsConfig={"ca": {"secret": key("app-secret")}, "keySecret": key(secret)})),
+        ("class-secret-monitor", "a ServiceMonitor proxyConnectHeader of a Secret of the class", KUSTOMIZE, "deny",
+         monitor("ServiceMonitor", OUT_K, proxyUrl="http://proxy.invalid:8080",
+                 proxyConnectHeader={"X-A": [key("app-secret"), key(secret)]})),
+        ("class-secret-monitor", "a ServiceMonitor bearerTokenFile", KUSTOMIZE, "deny",
+         monitor("ServiceMonitor", OUT_K, bearerTokenFile="/var/run/secrets/kubernetes.io/serviceaccount/token")),
+        ("class-secret-monitor", "a ServiceMonitor authorization of another Secret", KUSTOMIZE, "allow",
+         monitor("ServiceMonitor", OUT_K, authorization={"type": "Bearer", "credentials": key("app-secret")})),
+        ("class-secret-monitor", "a PodMonitor with no Secret", HELM, "allow", monitor("PodMonitor", OUT_H)),
+        ("class-secret-monitor", "a ServiceMonitor basicAuth of a Secret of the class by a child of the class",
+         KUSTOMIZE, "allow", monitor("ServiceMonitor", CLASS_K, basicAuth={"username": key(secret),
+                                                                           "password": key(secret)})),
+    ]
+    return cases
 
 
 SNIPPET = "nginx.ingress.kubernetes.io/{}-snippet"
@@ -690,7 +806,8 @@ def apply_policy(actions, drop=None, mutate=None, match=None):
             # A policy needs one validation: one that holds for each request.
             doc["spec"]["validations"] = doc["spec"]["validations"] or [{"expression": "true"}]
     if mutate:
-        hits = [v for d in policies for v in d["spec"]["validations"] if mutate[0] in v["expression"]]
+        hits = [v for d in policies for v in d["spec"]["validations"] + d["spec"].get("variables", [])
+                if mutate[0] in v["expression"]]
         assert len(hits) == 1, mutate
         hits[0]["expression"] = hits[0]["expression"].replace(mutate[0], mutate[1])
     if match:
@@ -891,7 +1008,7 @@ class FluxAdmission(unittest.TestCase):
 
     def test_7_each_rule_can_fail(self):
         rules = sorted({c[0] for c in cases() if c[3] == "deny"})
-        self.assertEqual(len(rules), 15)
+        self.assertEqual(len(rules), 18)
         try:
             for rule in rules:
                 apply_policy(GIT_ACTIONS)
@@ -963,6 +1080,37 @@ class FluxAdmission(unittest.TestCase):
                 wait_for(f"{field} in force", lambda c=case: refused(send(c)), 30)
                 apply_policy(GIT_ACTIONS, mutate=(f"!has(object.spec.{field})", "true"))
                 wait_for(f"{field} off", lambda c=case: not refused(send(c)), 30)
+        finally:
+            apply_policy(GIT_ACTIONS)
+
+    def test_12_each_way_of_a_class_secret_can_fail(self):
+        # A mutant without one way of naming a Secret lets the cases of that
+        # way pass, so each part of class-secret and class-secret-values is
+        # what refuses its cases.
+        ways = {
+            "e.?valueFrom.?secretKeyRef.?name.orValue('')": ("''", "an env secretKeyRef of a Secret of the class"),
+            "e.?secretRef.?name.orValue('')": ("''", "an envFrom secretRef of a Secret of the class"),
+            "v.?secret.?secretName.orValue('')": ("''", "a secret volume of a Secret of the class"),
+            "s.?secret.?name.orValue('')": ("''", "a projected secret of a Secret of the class"),
+            "variables.podSpec.?imagePullSecrets.orValue([])": ("[]", "an image pull Secret of a Secret of the class"),
+            "variables.podSpec.?initContainers.orValue([])": ("[]", "an init container env of a Secret of the class"),
+            "variables.classSecrets[?variables.objNs].orValue([])": ("[]", "an env secretKeyRef of a Secret of the class"),
+            "n.startsWith(variables.helmStorage)": ("false", "a secret volume of the storage of a Helm release"),
+            "v.?name.orValue('').startsWith(variables.helmStorage)": ("false", "valuesFrom the storage of a Helm release"),
+            "v.?kind.orValue('') == 'Secret'": ("false", "valuesFrom a Secret of the class"),
+            "v.?name.orValue('') in variables.classSecretNames": ("false", "valuesFrom a Secret of the class"),
+            "e.?basicAuth.?password.?name.orValue('')": ("''", "a ServiceMonitor basicAuth of a Secret of the class"),
+            "e.?bearerTokenSecret.?name.orValue('')": ("''", "a Probe bearerTokenSecret of a Secret of the class"),
+            "!variables.monitorHeaderRef &&": ("", "a ServiceMonitor proxyConnectHeader of a Secret of the class"),
+            "e.?bearerTokenFile.orValue('') != ''": ("false", "a ServiceMonitor bearerTokenFile"),
+        }
+        try:
+            for old, (new, what) in ways.items():
+                (case,) = [c for c in cases() if c[0].startswith("class-secret") and c[1].startswith(what)][:1]
+                apply_policy(GIT_ACTIONS)
+                wait_for(f"{old} in force", lambda c=case: refused(send(c)), 30)
+                apply_policy(GIT_ACTIONS, mutate=(old, new))
+                wait_for(f"{old} off", lambda c=case: not refused(send(c)), 30)
         finally:
             apply_policy(GIT_ACTIONS)
 
