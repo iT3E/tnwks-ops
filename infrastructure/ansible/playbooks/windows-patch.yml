@@ -152,16 +152,18 @@
               $deadline = [DateTime]::UtcNow.AddSeconds($WaitSeconds)
               do {
                   Start-Sleep -Seconds 10
-                  $task = Get-ScheduledTask -TaskName $Task
+                  $registered = Get-ScheduledTask -TaskName $Task
                   $info = Get-ScheduledTaskInfo -TaskName $Task
-              } while (("$($task.State)" -eq 'Running' -or $info.LastRunTime -eq $before) -and [DateTime]::UtcNow -lt $deadline)
-              if ("$($task.State)" -eq 'Running') { throw "the plan task still runs after $WaitSeconds seconds" }
+              } while (("$($registered.State)" -eq 'Running' -or $info.LastRunTime -eq $before) -and [DateTime]::UtcNow -lt $deadline)
+              if ("$($registered.State)" -eq 'Running') { throw "the plan task still runs after $WaitSeconds seconds" }
               if (-not (Test-Path -LiteralPath $Offered)) { throw 'the plan task wrote no offered list' }
-              $list = Get-Content -LiteralPath $Offered -Raw | ConvertFrom-Json
+              $list = Get-Content -LiteralPath $Offered -Raw -Encoding UTF8 | ConvertFrom-Json
               # The error text stays in the file on the host.
               if ($null -ne $list.error) { throw "the plan task reported an error (task result $($info.LastTaskResult)): see offered.json on the host" }
               if ($info.LastTaskResult -ne 0) { throw "the plan task ended with $($info.LastTaskResult)" }
-              $at = [DateTime]::ParseExact("$($list.searched_at_utc)", "yyyy-MM-dd'T'HH:mm:ss'Z'", $culture, $style)
+              # Windows PowerShell 5.1 keeps the time as text; PowerShell 7 makes it a DateTime.
+              $at = if ($list.searched_at_utc -is [DateTime]) { $list.searched_at_utc.ToUniversalTime() }
+                    else { [DateTime]::ParseExact("$($list.searched_at_utc)", "yyyy-MM-dd'T'HH:mm:ss'Z'", $culture, $style) }
               if ($at -lt $begun) { throw 'the offered list is older than this start' }
 
         - name: Fetch the offered list
@@ -180,10 +182,12 @@
                  | map(attribute='inventory_hostname') | first }}
           when: windows_patch_rule.soak is not none
 
+        # Ansible reads delegate_to before `when`: a skipped task still needs a
+        # host name, so a site with no soak names its own host here.
         - name: The last green window of that host
           ansible.windows.win_stat:
             path: '{{ windows_patch_play_state }}\last-done.json'
-          delegate_to: "{{ windows_patch_after_host }}"
+          delegate_to: "{{ windows_patch_after_host | default(inventory_hostname) }}"
           register: windows_patch_after_done
           when: windows_patch_rule.soak is not none
 
@@ -192,7 +196,7 @@
             src: '{{ windows_patch_play_state }}\last-done.json'
             dest: "{{ windows_patch_out }}/soak.json"
             flat: true
-          delegate_to: "{{ windows_patch_after_host }}"
+          delegate_to: "{{ windows_patch_after_host | default(inventory_hostname) }}"
           when: windows_patch_rule.soak is not none and windows_patch_after_done.stat.exists
 
         - name: The blocked list of the host
@@ -256,7 +260,7 @@
               $request = Join-Path $State 'request.json'
               $used = $false
               if (Test-Path -LiteralPath $request) {
-                  $raw = Get-Content -LiteralPath $request -Raw
+                  $raw = Get-Content -LiteralPath $request -Raw -Encoding UTF8
                   if ($raw -match '"window_id"\s*:\s*"(\d{4}-\d{2}-\d{2}-\d{1,20})"') {
                       $used = Test-Path -LiteralPath (Join-Path (Join-Path $State 'windows') $Matches[1])
                   }
@@ -444,8 +448,8 @@
             script: |
               param([string]$Task)
               $Ansible.Changed = $false
-              $task = Get-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue
-              if ($task -and @($task.Triggers).Count) { throw 'the window task still has a trigger' }
+              $registered = Get-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue
+              if ($registered -and @($registered.Triggers).Count) { throw 'the window task still has a trigger' }
 
         - name: Summary of the cancel
           ansible.builtin.copy:

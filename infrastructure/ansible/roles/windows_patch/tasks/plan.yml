@@ -33,10 +33,10 @@
       $deadline = (Get-Date).AddSeconds($WaitSeconds)
       do {
           Start-Sleep -Seconds 5
-          $task = Get-ScheduledTask -TaskName $Task
+          $registered = Get-ScheduledTask -TaskName $Task
           $info = Get-ScheduledTaskInfo -TaskName $Task
-      } while (("$($task.State)" -eq 'Running' -or $info.LastRunTime -eq $before) -and (Get-Date) -lt $deadline)
-      if ("$($task.State)" -eq 'Running') { throw "$Task still runs after $WaitSeconds seconds" }
+      } while (("$($registered.State)" -eq 'Running' -or $info.LastRunTime -eq $before) -and (Get-Date) -lt $deadline)
+      if ("$($registered.State)" -eq 'Running') { throw "$Task still runs after $WaitSeconds seconds" }
       if ($info.LastTaskResult -ne 0) { throw "$Task ended with $($info.LastTaskResult)" }
       Get-Content -LiteralPath $Offered -Raw -Encoding UTF8 | ConvertFrom-Json
   # A search: it changes no setting of the host.
