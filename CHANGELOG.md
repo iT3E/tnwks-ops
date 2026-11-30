@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.449.0 - 2026-11-30
+
+### Removed
+
+* The Control UI of the main agent (its Ingress, Service, sign-in check and router record); the main agent runs no pod. The test of the sign-in check and its lab run on the proxy of the household.
+
 ## v2.448.0 - 2026-11-30
 
 ### Added
