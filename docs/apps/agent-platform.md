@@ -1275,6 +1275,95 @@ listed with the Deployment.
    The count is the number of notes. The product watches the folder and
    indexes the notes; the next start of the pod indexes them in any case.
 
+## The household agent
+
+The household agent runs three agents in one gateway in `agents-household`
+(`kubernetes/apps/ai/agents/household/`): `coordinator`, `finance` and
+`health`, for both adults (Design Doc of effort 0007 in tnwks-coe, sections
+4.1.2 to 4.2.7). Each agent has its own model key, embeddings key and MCP
+key; the trust domain has its own sandbox gateway, fetch proxy and backup
+repository. It is in git at replicas 0: no pod runs, and the state volume
+stays Pending until the first pod makes it on its node.
+
+- **The config** (`agent/config/`), one ConfigMap `agent-config` with a hash
+  in its name ([A start of the agent pod](#a-start-of-the-agent-pod)):
+  - `openclaw.json`: the three agents, each with its tool lists, its model
+    (`litellm/agents-<id>`), its auth profile `litellm:<id>` with no key in
+    the config, its embeddings key `EMBEDDINGS_KEY_<ID>` and its MCP
+    servers with `MCP_KEY_<ID>`;
+  - `sandbox-policy.yaml`: the one sandbox policy of the three agents, with
+    no network rule;
+  - `policy.jsonc`: the rules of the policy check, with its hash in
+    `plugins.entries.policy` of `openclaw.json`;
+  - `automations.json`: the scheduled jobs, each with its agent. The jobs
+    of finance are off until the finance agent moves;
+  - `homes.json`: the two Home sessions, `agent:finance:main` and
+    `agent:health:main`, for the session check
+    ([Scheduled jobs](#scheduled-jobs)).
+- **The Secrets.** `agent-secret` (`agent/app/secret.sops.yaml`):
+  `LITELLM_KEY_<ID>` and `MCP_KEY_<ID>` of each agent, the gateway token
+  `OPENCLAW_GATEWAY_TOKEN`, a bot token `TELEGRAM_TOKEN_<ID>` of each agent,
+  and the Telegram id (`TELEGRAM_ADULT1`, `TELEGRAM_ADULT2`) and the sign-in
+  email (`OPENCLAW_UI_ADULT1`, `OPENCLAW_UI_ADULT2`) of each adult.
+  `agent-search-secret`: `BRAVE_API_KEY`, the search key that was main's.
+  A value that is not there yet is the placeholder `pending`.
+- **The Telegram accounts.** One bot for each agent, in
+  `channels.telegram.accounts`. The coordinator is on; finance and health
+  are off (`enabled: false`) until their bots exist. The finance bot has
+  both adults as approvers and puts the card in the chat of the request
+  (`execApprovals.target: "channel"`).
+- **The gateway auth** is the auth of main's Control UI
+  ([Main agent Control UI](#main-agent-control-ui)): trusted-proxy, with the
+  users of `allowUsers`. Each container that loads the config has
+  `OPENCLAW_GATEWAY_TOKEN` empty and the value of the token as
+  `OPENCLAW_GATEWAY_PASSWORD`, for the clients on loopback. The gateway
+  binds loopback for now. The Control UI comes with its sign-in check, its
+  ingress for the group `household`, a Service, and `gateway.bind: lan`.
+- **Recall across conversations** (`memory.search.rememberAcrossConversations`)
+  is on for the coordinator only (its entry); the top level and finance and
+  health are off.
+
+### The household pod
+
+The Deployment `agent` has the form of the infra agent: the steps of the
+main agent, the policy check of the Component
+`kubernetes/components/agent-policy-check`, and the auth-keys step. In
+order:
+
+1. **values-check** stops the start, with one line `values-check
+   result=failed key=<name> reason=<reason>` and no value, while:
+   - a key of now is empty or `pending`: the gateway token, the model and
+     MCP keys of the three agents, the coordinator's bot token, and the
+     Telegram id and sign-in of adult1. The bot tokens of finance and
+     health and the values of adult2 may be `pending` (reason `empty` only);
+   - the SHA-256 of an MCP key is not the hash of its client in the config
+     of the MCP gateway: `coordinator` on `coordinator-vault`,
+     `household-finance` on `finance`, `health` on `household-browser`
+     (reason `hash`);
+   - a Telegram id is not a number, or a sign-in is not one email (reason
+     `form`);
+   - a Telegram account that is on has no bot token (`key=telegram-account
+     reason=placeholder`);
+   - the approval plugin, in its household mode, refuses the config
+     (`key=host-approval reason=form`).
+2. **policy-check**, from the Component.
+3. **prepare**, **archive**, **recover-lock**, **doctor** and
+   **official-plugins**, as for main.
+4. **auth-keys**: the model key of each agent into its auth profile
+   `litellm:<id>`, and the order of the provider for that agent. An order
+   step that meets a state lease is tried again after the lease is
+   recovered, three times at the most. One line: `auth-keys result=done`, or
+   `auth-keys result=failed step=paste|order`, which stops the start.
+5. **memory-index**: the index of each of the three agents. One line,
+   `memory-index result=ok` or `failed`; it never stops the start.
+
+The containers: `agent` (the gateway, with the search key and the fetch
+proxy of the household, `fetch-proxy.agents-household`, as `HTTPS_PROXY`),
+`backup`, `sandbox-start`, and `automations-sync` (the jobs, the Home
+overrides and the session check; it reaches the gateway RPC on loopback with
+the password and keeps its CLI identity in `/tmp/state`). The pod asks
+2,624 MiB of memory in all, on worker 2, as the other agent pods.
+
 ## The finance app
 
 The finance agent reads and writes the finance app (Firefly III,
