@@ -37,8 +37,8 @@ metadata:
     # is the one rollout.
     secret.reloader.stakater.com/auto: "true"
 spec:
-  # 1 at task 6.7 of the plan of effort 0007, on the test bots.
-  replicas: 0
+  # One pod, on the test bots (task 6.7 of the plan of effort 0007).
+  replicas: 1
   revisionHistoryLimit: 2
   # The old pod stops before the new one starts: one process holds the state,
   # and the archive step reads it with no writer.
