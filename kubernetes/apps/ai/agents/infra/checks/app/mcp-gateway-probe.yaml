@@ -26,9 +26,11 @@ metadata:
     app.kubernetes.io/name: platform-checks
     app.kubernetes.io/component: mcp-gateway-probe
 spec:
-  # Sixteen minutes after the probe of main, more than its deadline of 900 s,
-  # so the two never meet.
-  schedule: "9 6 * * *"
+  # Once a day. The time is arbitrary: 11:41 UTC, so the first run comes
+  # within the hour of the merge. It meets no other check of the platform
+  # (those start from 04:17 to 05:53) and no hourly job, none of which
+  # runs at minute 41.
+  schedule: "41 11 * * *"
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
