@@ -2426,7 +2426,7 @@ one heartbeat job, of its system agent; the old job "Proactive check
 `automations list --all --json` in the sync container: no job of
 `finance` other than the two of git. The memory index of finance was
 rebuilt by the `memory-index` step at the start of step 9. Then the
-storage check ([before step 8](#step-8-the-hand-over)).
+storage check (above step 8).
 
 **Step 11: the counts and the finance side checks.** First the count, before
 any test turn:
