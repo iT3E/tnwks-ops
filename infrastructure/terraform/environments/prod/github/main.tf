@@ -31,6 +31,37 @@ locals {
   # live ruleset).
   bypass_app_id = 5472969
 
+  # The ruleset of a public repository with no checks of its own: a pull
+  # request for each change of the default branch. The owner, as admin
+  # (repository role 5), may still push past it. No check is required: these
+  # repositories run none that every pull request has.
+  pr_required_ruleset = {
+    include = ["~DEFAULT_BRANCH"]
+    bypass_actors = [
+      { actor_type = "RepositoryRole", actor_id = 5 },
+    ]
+    pull_request = {}
+  }
+
+  # The same ruleset on a public repository whose release job pushes the
+  # release commit and tag to main: the release GitHub App (bypass_app_id)
+  # may push past it too. GITHUB_TOKEN can't, so the release job takes the
+  # App (app-client-id: vars.RELEASE_APP_CLIENT_ID and the secret
+  # RELEASE_APP_PRIVATE_KEY, by hand), as in tnwks-agent-image.
+  release_pr_required_ruleset = merge(local.pr_required_ruleset, {
+    bypass_actors = [
+      { actor_type = "RepositoryRole", actor_id = 5 },
+      { actor_type = "Integration", actor_id = local.bypass_app_id },
+    ]
+  })
+
+  # The variables of a repository whose release job takes the release App.
+  release_app_variables = {
+    # The client ID of the release GitHub App, the same App as tnwks-ops
+    # (public by design).
+    RELEASE_APP_CLIENT_ID = "Iv23li4tvKlTdMwPMmJR"
+  }
+
   # Secret scanning and push protection, the two states public repositories
   # are in (tnwks-ops has scanning without push protection).
   scanning_on = {
@@ -167,6 +198,8 @@ locals {
       allow_rebase_merge     = false
       delete_branch_on_merge = true
       security_and_analysis  = local.scanning_on
+      variables              = local.release_app_variables
+      rulesets               = { main = local.release_pr_required_ruleset }
     }
 
     app-repo-template = {
@@ -179,6 +212,8 @@ locals {
       allow_rebase_merge     = false
       delete_branch_on_merge = true
       security_and_analysis  = local.scanning_on
+      variables              = local.release_app_variables
+      rulesets               = { main = local.release_pr_required_ruleset }
     }
 
     tnwks-model-bridge = {
@@ -186,6 +221,8 @@ locals {
       description           = "The model bridge of the tnwks agent platform: the model gateway reaches the Claude plan through the Claude Agent SDK"
       has_wiki              = false
       security_and_analysis = local.scanning_off
+      variables             = local.release_app_variables
+      rulesets              = { main = local.release_pr_required_ruleset }
     }
 
     tnwks-workflow-agents = {
@@ -193,6 +230,8 @@ locals {
       description           = "The workflow agents of the tnwks agent platform, with the run receiver and the run job"
       has_wiki              = false
       security_and_analysis = local.scanning_off
+      variables             = local.release_app_variables
+      rulesets              = { main = local.release_pr_required_ruleset }
     }
 
     tnwks-agent-image = {
@@ -236,50 +275,77 @@ locals {
       }
     }
 
+    # Imported (imports.tf): public, with releases of their own.
+    tnwks-host-mcp = {
+      visibility            = "public"
+      description           = "The image of the host MCP server (a pinned ssh-mcp build) with its checks"
+      security_and_analysis = local.scanning_on
+      variables             = local.release_app_variables
+      rulesets              = { main = local.release_pr_required_ruleset }
+    }
+
+    tnwks-vault-mcp = {
+      visibility            = "public"
+      description           = "The reference MCP file server for one directory, over Streamable HTTP"
+      has_wiki              = false
+      security_and_analysis = local.scanning_on
+      variables             = local.release_app_variables
+      rulesets              = { main = local.release_pr_required_ruleset }
+    }
+
     hass-config = {
       visibility            = "public"
       security_and_analysis = local.scanning_off
+      rulesets              = { main = local.pr_required_ruleset }
     }
 
     vyos-config = {
       visibility            = "public"
       security_and_analysis = local.scanning_off
+      rulesets              = { main = local.pr_required_ruleset }
     }
 
     nixos-dotfiles = {
       visibility            = "public"
       description           = "NixOS Dotfiles"
       security_and_analysis = local.scanning_on
+      rulesets              = { main = local.pr_required_ruleset }
     }
 
     mac-dotfiles = {
       visibility            = "public"
       security_and_analysis = local.scanning_on
+      rulesets              = { main = local.pr_required_ruleset }
     }
 
     dotfiles = {
       visibility            = "public"
       security_and_analysis = local.scanning_off
+      rulesets              = { main = local.pr_required_ruleset }
     }
 
     angular-sandbox = {
       visibility            = "public"
       security_and_analysis = local.scanning_on
+      rulesets              = { main = local.pr_required_ruleset }
     }
 
     bookbot = {
       visibility            = "public"
       security_and_analysis = local.scanning_on
+      rulesets              = { main = local.pr_required_ruleset }
     }
 
     bootdev-astroids = {
       visibility            = "public"
       security_and_analysis = local.scanning_on
+      rulesets              = { main = local.pr_required_ruleset }
     }
 
     flask-blog = {
       visibility            = "public"
       security_and_analysis = local.scanning_off
+      rulesets              = { main = local.pr_required_ruleset }
     }
 
     #####################################

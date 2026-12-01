@@ -1,0 +1,3 @@
+kind: Added
+body: 'github: the ruleset main on the six public repositories with a release job of their own (github-workflows, app-repo-template, tnwks-model-bridge, tnwks-workflow-agents, tnwks-host-mcp, tnwks-vault-mcp): each change of the default branch needs a pull request, and the owner and the release GitHub App may push past it. Each gets the variable RELEASE_APP_CLIENT_ID. tnwks-host-mcp and tnwks-vault-mcp are imported into the root (docs/operations/github.md)'
+time: 2026-12-01T06:30:00.000000+00:00

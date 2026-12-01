@@ -17,9 +17,11 @@ PR at a time, each with its own plan.
 | --- | --- | --- |
 | `github_repository` | every repository of the account: public ones and private ones named in `main.tf`, and private ones held in SOPS (below) | Description, homepage, visibility, topics, features (issues, wiki, projects, discussions), merge methods and commit messages, auto-merge, branch deletion and update, sign-off, template, archived. Secret scanning and push protection on public repositories only |
 | `github_repository_ruleset` | `tnwks-ops`: `main`; `tnwks-agent-image`: `main` (the same rules, with its checks `betterleaks / betterleaks`, `privacy / privacy`, `python / check` and `image / image`, and no `Owner label`) | Deletion and force-push blocked, PRs with squash merges only and no approvals, the required checks `Build Success`, `betterleaks / betterleaks`, `privacy / privacy` and `Owner label` from GitHub Actions. Admins and one GitHub App bypass it |
+| `github_repository_ruleset` | `main` of `hass-config`, `vyos-config`, `nixos-dotfiles`, `mac-dotfiles`, `dotfiles`, `angular-sandbox`, `bookbot`, `bootdev-astroids` and `flask-blog` (`local.pr_required_ruleset`) | A pull request for each change of the default branch, any merge method, no approvals and no required checks. Admins (the owner) bypass it |
+| `github_repository_ruleset` | `main` of `github-workflows`, `app-repo-template`, `tnwks-model-bridge`, `tnwks-workflow-agents`, `tnwks-host-mcp` and `tnwks-vault-mcp` (`local.release_pr_required_ruleset`) | The same rules. Admins and the release GitHub App bypass it: each release job pushes with the App (`RELEASE_APP_CLIENT_ID`, set here, and the secret `RELEASE_APP_PRIVATE_KEY`, by hand), as in `tnwks-agent-image` |
 | `github_repository_environment` | `tnwks-ops`: `external-contributions`, `openclaw-hooks`, `patch-site1`, `patch-site2`, `prod`, `run-receiver` | The owner as required reviewer of `external-contributions`; `openclaw-hooks` and `run-receiver` deploy from `main` only; `prod` from protected branches only; `patch-site1` and `patch-site2` (the approval of each Windows patch window, [windows-patching.md](windows-patching.md)) have the owner as the one reviewer, no admin bypass, and protected branches only |
 | `github_repository_environment_deployment_policy` | `tnwks-ops`: `openclaw-hooks`, `run-receiver` | The `main` branch pattern |
-| `github_actions_variable` | `tnwks-ops`: `RELEASE_APP_CLIENT_ID`, `RENOVATE_REVIEW_ROUTE`, `UNIFI_TERRAFORM_ENABLED`; `tnwks-agent-image`: `RELEASE_APP_CLIENT_ID` | Values are public. `TERRAFORM_GITHUB_ENABLED` stays by hand (below) |
+| `github_actions_variable` | `tnwks-ops`: `RELEASE_APP_CLIENT_ID`, `RENOVATE_REVIEW_ROUTE`, `UNIFI_TERRAFORM_ENABLED`; `tnwks-agent-image`, `github-workflows`, `app-repo-template`, `tnwks-model-bridge`, `tnwks-workflow-agents`, `tnwks-host-mcp` and `tnwks-vault-mcp`: `RELEASE_APP_CLIENT_ID` | Values are public. `TERRAFORM_GITHUB_ENABLED` stays by hand (below) |
 | `github_actions_environment_variable` | `tnwks-ops`, `openclaw-hooks`: `OPENCLAW_NOTIFY_ACCOUNT`, `OPENCLAW_NOTIFY_CHANNEL`, `OPENCLAW_NOTIFY_TO` | Values from `tnwks-ops.sops.yaml` (below) |
 | `github_repository_webhook` | `tnwks-ops`: `flux` | Flux's receiver: `push` events, form content type, URL from `tnwks-ops.sops.yaml`. Its secret isn't managed, and Terraform never updates the webhook (below) |
 | `github_actions_repository_permissions` | `tnwks-ops` | Actions on, all actions allowed |
@@ -545,5 +547,7 @@ small PRs.
   carries the same secret.
 - The account's SSH keys.
 - GitHub App installations and their repository access.
-- Applying the `tnwks-ops` standard (rulesets, squash only, branch
-  deletion, Actions permissions) to the other repositories.
+- Applying the rest of the `tnwks-ops` standard (squash only, branch
+  deletion, required checks, Actions permissions) to the other
+  repositories. The other public repositories have the pull request
+  ruleset only.
