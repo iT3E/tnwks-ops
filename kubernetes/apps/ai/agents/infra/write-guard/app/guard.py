@@ -13,8 +13,9 @@ answer, refuses it (failureMode denyWithStatus).
 - A JSON-RPC batch (a list), a body that is not one JSON object, or a
   partial body is refused, so each call comes alone and whole.
 - A tools/call of a write tool is refused when one of these holds:
-  1. a term of the privacy denylist, or a key form that betterleaks finds,
-     in any text of its arguments;
+  1. a term of the privacy denylist, or a key form that betterleaks finds
+     with the config of tnwks-ops (betterleaks.toml beside this file, a
+     copy of .betterleaks.toml), in any text of its arguments;
   2. a file or push write whose branch is the default branch of its
      repository, or is not given;
   3. a merge with no expectedHeadSha, or one that is not the head of the
@@ -61,6 +62,11 @@ TOKEN_FILE = os.environ.get("GUARD_TOKEN_FILE", "/var/run/github-guard-token/GIT
 TERMS_FILE = os.environ.get("GUARD_TERMS_FILE", "/var/run/privacy-terms/PRIVACY_TERMS")
 ASK_FILE = os.environ.get("GUARD_ASK_FILE", "/app/ask-repositories.txt")
 BETTERLEAKS = os.environ.get("GUARD_BETTERLEAKS", "/tools/betterleaks")
+# The config of the scanner: the copy of .betterleaks.toml beside this file
+# (the config map puts both in /app), so the guard has the rules and the
+# allowlist of the secret scan of CI and the pre-commit hook.
+BETTERLEAKS_CONFIG = os.environ.get(
+    "GUARD_BETTERLEAKS_CONFIG", os.path.join(os.path.dirname(os.path.abspath(__file__)), "betterleaks.toml"))
 PORT = int(os.environ.get("PORT", "8080"))
 RESOLVE_SECONDS = int(os.environ.get("GUARD_RESOLVE_SECONDS", "3600"))
 MAX_BODY = 1024 * 1024
@@ -86,11 +92,13 @@ PROSE = frozenset({"title", "body", "message", "commit_message", "commit_title"}
 # then a login, or an org/team.
 MENTION = re.compile(r"(?<![A-Za-z0-9_.@/-])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(/[A-Za-z0-9_.-]+)?")
 GREEN = frozenset({"success", "skipped", "neutral"})
-# betterleaks v1.10.1 on stdin: the rules of the image, no check of a
-# finding against a live API, the finding redacted, and exit 1 for a
-# finding.
+# betterleaks v1.10.1 on stdin: no check of a finding against a live API,
+# the finding redacted, and exit 1 for a finding. CONFIG_FLAGS give it the
+# rules and the allowlist of tnwks-ops (BETTERLEAKS_CONFIG), which extend
+# the rules of the image.
 SCANNER_FLAGS = ("stdin", "--no-banner", "--no-color", "--redact", "--validation=false", "--log-level", "error",
                  "--exit-code", "1")
+CONFIG_FLAGS = ("--config", BETTERLEAKS_CONFIG)
 
 
 class Refused(Exception):
@@ -226,9 +234,13 @@ class Guard:
         blob = "\n".join(text for _, text in texts)
         if not blob:
             return
+        # No config, no scan: the rules of the image alone are not the
+        # rules of tnwks-ops.
+        if not os.path.isfile(BETTERLEAKS_CONFIG):
+            raise Refused("betterleaks")
         try:
-            done = subprocess.run([BETTERLEAKS, *SCANNER_FLAGS], input=blob.encode(), capture_output=True,
-                                  timeout=10, check=False, cwd="/tmp")
+            done = subprocess.run([BETTERLEAKS, *SCANNER_FLAGS, *CONFIG_FLAGS], input=blob.encode(),
+                                  capture_output=True, timeout=10, check=False, cwd="/tmp")
         except (OSError, subprocess.TimeoutExpired):
             raise Refused("betterleaks") from None
         if done.returncode == 1:

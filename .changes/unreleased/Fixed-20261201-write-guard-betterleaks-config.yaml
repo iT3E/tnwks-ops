@@ -1,0 +1,3 @@
+kind: Fixed
+body: The write guard of the infra agent scans with the betterleaks config of the repository (a copy in its config map), so the placeholder line of the Cognito invitation template no longer refuses a whole write of cognito.tf.
+time: 2026-12-01T16:00:00.000000+00:00
