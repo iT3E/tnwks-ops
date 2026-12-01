@@ -1,0 +1,3 @@
+kind: Changed
+body: Step 3 of the move of the finance agent into the household. The old finance agent is at zero replicas, a fresh snapshot of its state runs once, and the coordinator of the household sends to the health agent only until step 9.
+time: 2026-12-01T12:00:00.000000+00:00

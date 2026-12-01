@@ -30,8 +30,10 @@ metadata:
     # a second one.
     secret.reloader.stakater.com/auto: "true"
 spec:
-  # One since step 5 of the cutover (phase 5 of the platform design).
-  replicas: 1
+  # Zero from step 3 of the move into the household (runbook, "The move of
+  # the finance agent into the household"): the finance agent of the
+  # household takes over at step 9.
+  replicas: 0
   revisionHistoryLimit: 2
   # The old pod stops before the new one starts: one process holds the state,
   # and the archive step reads it with no writer.
