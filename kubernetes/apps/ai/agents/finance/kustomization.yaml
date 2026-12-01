@@ -22,6 +22,8 @@ resources:
   - ./vault-server/ks.yaml
   # The nightly snapshot of the share (vault-backup/ks.yaml).
   - ./vault-backup/ks.yaml
+  # Task 7.1 of the move: the scan of the workspace, once (move/ks.yaml).
+  - ./move/ks.yaml
   # The restore test of the share ran once on 2026-11-20 and passed
   # (vault-backup/restore-test/). It is not listed: its files stay in git
   # for the next run, with the name of the snapshot as a placeholder.
