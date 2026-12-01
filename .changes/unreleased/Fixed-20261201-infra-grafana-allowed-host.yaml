@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'agents: the Grafana server of infra allows the Host grafana-mcp.agents-infra.svc.cluster.local, the host name of the gateway target without the port, as the MCP gateway sends it. A test holds the allowed Host to the target of the route infra-grafana'
-time: 2026-12-01T11:20:00.000000+00:00
