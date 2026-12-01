@@ -43,11 +43,12 @@ INFRA = AGENTS / "infra"
 
 # Each folder of infra that is a folder of main with the names of infra.
 FOLDERS = ["sandbox-gateway", "cluster-mcp", "flux-mcp", "terraform-mcp", "site2/services", "site2/cluster-mcp",
-           "site2/flux-mcp", "host-mcp", "github-mcp"]
+           "site2/flux-mcp", "host-mcp"]
 # The token job of infra has the App of infra and a second token for the
-# write guard, so only its Flux entry is the entry of main
-# (test_infra_github_token.py holds the rest).
-FLUX_ONLY = ["github-token"]
+# write guard (test_infra_github_token.py), and the code host server of
+# infra has the writes behind the write guard (test_write_guard.py), so only
+# their Flux entries are the entries of main.
+FLUX_ONLY = ["github-token", "github-mcp"]
 # The folders with read rights of their own, with the namespaces that get
 # no binding: at site 1 the data of finance and of the household, the log of
 # the MCP gateway, and the test run of main (its agent log can hold chat

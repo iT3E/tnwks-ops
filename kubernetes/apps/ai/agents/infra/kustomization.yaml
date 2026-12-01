@@ -49,3 +49,9 @@ resources:
   # (github-token/ks.yaml).
   - ./github-mcp/ks.yaml
   - ./github-token/ks.yaml
+  # The write guard of the GitHub write routes of infra (write-guard/ks.yaml,
+  # docs/apps/write-guard.md): the MCP gateway asks it before each request
+  # of infra-github and infra-github-ask, and refuses when it does not
+  # answer. The way back is to remove this line: the write routes then
+  # refuse each request, and the reads go on.
+  - ./write-guard/ks.yaml

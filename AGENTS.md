@@ -375,7 +375,10 @@ comments, reviews and review comments.
   repository that has one (CI checks against those). If that copy fails,
   `task privacy:sync` retries it. A repository gets the list as one opaque
   line once its check and its comment check are ready for it, and the plain
-  list until then (`bin/privacy-terms` says which).
+  list until then (`bin/privacy-terms` says which). The same step writes the
+  list into the SOPS Secret of the write guard of infra
+  (`kubernetes/apps/ai/agents/infra/write-guard/app/secret.sops.yaml`) when
+  it changed: commit that file in a PR (docs/apps/write-guard.md).
   - Commits: `task precommit:init` installs a pre-commit hook (staged files
     and git identity) and a commit-msg hook (the message).
   - PRs: `.github/workflows/privacy.yaml` (required) checks the tree, the

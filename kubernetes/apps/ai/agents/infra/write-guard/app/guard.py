@@ -1,0 +1,442 @@
+"""The write guard of the GitHub routes of infra (Design Doc of effort 0007,
+section 4.2.8, "The write guard"; docs/apps/write-guard.md).
+
+The MCP gateway calls this service through extAuthz (protocol http) on each
+request of the routes infra-github and infra-github-ask, with the whole
+body (1 MiB, no partial message) and the content type only: never the key
+of the agent. A 2xx answer admits the request; any other answer, or no
+answer, refuses it (failureMode denyWithStatus).
+
+- A request that is not a POST, or a JSON-RPC message that is not
+  tools/call (initialize, tools/list, a notification), passes: it writes
+  nothing.
+- A JSON-RPC batch (a list), a body that is not one JSON object, or a
+  partial body is refused, so each call comes alone and whole.
+- A tools/call of a write tool is refused when one of these holds:
+  1. a term of the privacy denylist, or a key form that betterleaks finds,
+     in any text of its arguments;
+  2. a file or push write whose branch is the default branch of its
+     repository, or is not given;
+  3. a merge with no expectedHeadSha, or one that is not the head of the
+     pull request; a head with no check; a head with a check or status
+     that is not green (success, skipped or neutral);
+  4. create_or_update_file with allow_symlink_write;
+  5. reviewers or assignees other than the owner, or an @ mention of
+     another login or team in a title, body or message;
+  6. an owner or repo that is not, letter for letter, the name GitHub
+     gives the repository.
+  And by route: on infra-github, a repository of the ask list; on
+  infra-github-ask, a repository not on it. The list matches by the ID of
+  each repository, which the guard reads at start and each hour with the
+  read token, so each name of a repository (an old name, another case) is
+  the same entry. While an entry does not resolve, each write is refused
+  on both routes, and the log names the position of the entry only.
+- A tool that is not a write tool of this file is refused: the reads have
+  a route of their own (infra-github-read), with no guard.
+
+The guard reads GitHub with the read token of the token job (the Secret
+github-guard-token, a file), at each request, so a new token takes effect
+at once. It logs one line for each refusal, with the tool, the ID of the
+repository and the rule, never the text that matched.
+"""
+
+from __future__ import annotations
+
+import base64
+import gzip
+import http.server
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import urllib.error
+import urllib.parse
+import urllib.request
+
+OWNER = os.environ.get("GUARD_OWNER", "iT3E")
+API = os.environ.get("GITHUB_API", "https://api.github.com").rstrip("/")
+TOKEN_FILE = os.environ.get("GUARD_TOKEN_FILE", "/var/run/github-guard-token/GITHUB_GUARD_TOKEN")
+TERMS_FILE = os.environ.get("GUARD_TERMS_FILE", "/var/run/privacy-terms/PRIVACY_TERMS")
+ASK_FILE = os.environ.get("GUARD_ASK_FILE", "/app/ask-repositories.txt")
+BETTERLEAKS = os.environ.get("GUARD_BETTERLEAKS", "/tools/betterleaks")
+PORT = int(os.environ.get("PORT", "8080"))
+RESOLVE_SECONDS = int(os.environ.get("GUARD_RESOLVE_SECONDS", "3600"))
+MAX_BODY = 1024 * 1024
+OPAQUE = "#privacy-terms:v1:"
+
+# The routes, by the path that the extAuthz policy of each route sets
+# (protocol.http.path), whatever path the client used.
+ROUTES = {"/write": "write", "/ask": "ask"}
+
+# The write tools of the routes (section 4.2.8, "GitHub write"): branch,
+# file and push, pull request create, update and merge, review and comment,
+# issue and label writes. No repository create, fork or delete, no file
+# delete, no settings.
+WRITE_TOOLS = frozenset({
+    "create_branch", "create_or_update_file", "push_files", "create_pull_request", "update_pull_request",
+    "update_pull_request_branch", "merge_pull_request", "pull_request_review_write",
+    "add_comment_to_pending_review", "add_reply_to_pull_request_comment", "add_issue_comment", "issue_write",
+    "label_write"})
+FILE_WRITES = frozenset({"create_or_update_file", "push_files"})
+# The arguments that hold prose, where an @ mention reaches a person.
+PROSE = frozenset({"title", "body", "message", "commit_message", "commit_title"})
+# A mention: @ after no letter, digit, dot or other part of an address,
+# then a login, or an org/team.
+MENTION = re.compile(r"(?<![A-Za-z0-9_.@/-])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(/[A-Za-z0-9_.-]+)?")
+GREEN = frozenset({"success", "skipped", "neutral"})
+# betterleaks v1.10.1 on stdin: the rules of the image, no check of a
+# finding against a live API, the finding redacted, and exit 1 for a
+# finding.
+SCANNER_FLAGS = ("stdin", "--no-banner", "--no-color", "--redact", "--validation=false", "--log-level", "error",
+                 "--exit-code", "1")
+
+
+class Refused(Exception):
+    def __init__(self, rule: str, repo: str = "-", tool: str = "-") -> None:
+        super().__init__(rule)
+        self.rule = rule
+        self.repo = repo
+        self.tool = tool
+
+
+# --- The denylist, read as bin/privacy-check reads it.
+
+def read_terms(raw: str) -> list[str]:
+    raw = raw.replace("\r", "").strip("\n")
+    if "privacy-terms:" in raw:
+        if "\n" in raw or not raw.startswith(OPAQUE):
+            raise ValueError("terms")
+        body = raw[len(OPAQUE):]
+        if not re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", body):
+            raise ValueError("terms")
+        payload = gzip.decompress(base64.b64decode(body)).decode()
+        terms = []
+        for line in payload.splitlines():
+            m = re.fullmatch(r"[0-9a-f]{16} (.+)", line)
+            if not m:
+                raise ValueError("terms")
+            terms.append(m[1])
+        return terms
+    terms = []
+    for line in raw.splitlines():
+        line = line.strip()
+        if re.fullmatch(r"[A-Za-z0-9+/=]{40,}", line):
+            raise ValueError("terms")
+        if line and not line.startswith("#"):
+            terms.append(line)
+    return terms
+
+
+def patterns(terms: list[str]) -> list[re.Pattern]:
+    out = []
+    for t in terms:
+        q = re.escape(t)
+        if "@" in t or "." in t:
+            out.append(re.compile(q, re.IGNORECASE))
+        else:
+            out.append(re.compile(rf"(?<![a-z]){q}(?:s)?(?![a-z])", re.IGNORECASE))
+    return out
+
+
+# --- GitHub, with the read token.
+
+def token() -> str:
+    with open(TOKEN_FILE) as f:
+        value = f.read().strip()
+    if not value or value == "pending":
+        raise Refused("token")
+    return value
+
+
+def get(path: str) -> dict | list:
+    request = urllib.request.Request(f"{API}{path}", headers={
+        "Authorization": f"Bearer {token()}", "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "tnwks-write-guard"})
+    try:
+        with urllib.request.urlopen(request, timeout=5) as answer:
+            return json.loads(answer.read() or b"{}")
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        raise Refused("github") from None
+
+
+def repository(owner: str, repo: str) -> dict:
+    q = urllib.parse.quote
+    found = get(f"/repos/{q(owner, safe='')}/{q(repo, safe='')}")
+    if not isinstance(found, dict) or not isinstance(found.get("id"), int):
+        raise Refused("github")
+    return found
+
+
+class Guard:
+    def __init__(self) -> None:
+        with open(TERMS_FILE) as f:
+            self.terms = patterns(read_terms(f.read()))
+        if not self.terms:
+            raise ValueError("terms")
+        with open(ASK_FILE) as f:
+            self.ask_names = [x.strip() for x in f if x.strip() and not x.lstrip().startswith("#")]
+        self.ask_ids: frozenset[int] | None = None
+
+    def resolve(self) -> None:
+        """Each entry by the name that tnwks-ops knows, which GitHub also
+        answers for an old name. One entry that does not resolve leaves the
+        list unresolved, so each write is refused."""
+        ids = set()
+        for position, entry in enumerate(self.ask_names, 1):
+            owner, _, repo = entry.partition("/")
+            try:
+                ids.add(repository(owner, repo)["id"])
+            except Refused:
+                self.ask_ids = None
+                log(f"result=failed step=ask-list entry={position}")
+                return
+        self.ask_ids = frozenset(ids)
+        log(f"result=ok step=ask-list entries={len(ids)}")
+
+    def resolve_each(self, seconds: int) -> None:
+        stop = threading.Event()
+        while True:
+            self.resolve()
+            # Sooner while the list is unresolved (a first token not yet in).
+            stop.wait(seconds if self.ask_ids is not None else 60)
+
+    def ask_list(self) -> frozenset[int]:
+        ids = self.ask_ids
+        if ids is None:
+            raise Refused("ask-list-unresolved")
+        return ids
+
+    # --- The rules.
+
+    def texts(self, value, key: str = "") -> list[tuple[str, str]]:
+        if isinstance(value, str):
+            return [(key, value)]
+        if isinstance(value, dict):
+            return [x for k, v in value.items() for x in self.texts(v, str(k))]
+        if isinstance(value, list):
+            return [x for v in value for x in self.texts(v, key)]
+        return []
+
+    def scan(self, texts: list[tuple[str, str]]) -> None:
+        for _, text in texts:
+            if any(p.search(text) for p in self.terms):
+                raise Refused("privacy")
+        blob = "\n".join(text for _, text in texts)
+        if not blob:
+            return
+        try:
+            done = subprocess.run([BETTERLEAKS, *SCANNER_FLAGS], input=blob.encode(), capture_output=True,
+                                  timeout=10, check=False, cwd="/tmp")
+        except (OSError, subprocess.TimeoutExpired):
+            raise Refused("betterleaks") from None
+        if done.returncode == 1:
+            raise Refused("secret")
+        if done.returncode != 0:
+            raise Refused("betterleaks")
+
+    def people(self, tool: str, args: dict, texts: list[tuple[str, str]]) -> None:
+        for key in ("reviewers", "assignees"):
+            names = args.get(key)
+            if names is None:
+                continue
+            if not isinstance(names, list) or any(not isinstance(n, str) or n.lower() != OWNER.lower() for n in names):
+                raise Refused("person")
+        for key, text in texts:
+            if key not in PROSE:
+                continue
+            for m in MENTION.finditer(text):
+                if m[2] or m[1].lower() != OWNER.lower():
+                    raise Refused("mention")
+
+    def merge(self, owner: str, repo: str, args: dict) -> None:
+        expected = args.get("expectedHeadSha")
+        number = args.get("pullNumber")
+        if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{40}", expected):
+            raise Refused("merge-head")
+        if isinstance(number, bool) or not isinstance(number, int | float) or int(number) != number or number < 1:
+            raise Refused("merge-head")
+        pull = get(f"/repos/{owner}/{repo}/pulls/{int(number)}")
+        if not isinstance(pull, dict) or (pull.get("head") or {}).get("sha") != expected:
+            raise Refused("merge-head")
+        runs, page = [], 1
+        while True:
+            answer = get(f"/repos/{owner}/{repo}/commits/{expected}/check-runs?per_page=100&page={page}")
+            batch = answer.get("check_runs") if isinstance(answer, dict) else None
+            if not isinstance(batch, list):
+                raise Refused("github")
+            runs += batch
+            if len(batch) < 100:
+                break
+            page += 1
+        status = get(f"/repos/{owner}/{repo}/commits/{expected}/status")
+        statuses = status.get("statuses") if isinstance(status, dict) else None
+        if not isinstance(statuses, list):
+            raise Refused("github")
+        if not runs and not statuses:
+            raise Refused("merge-no-checks")
+        for run in runs:
+            if run.get("status") != "completed" or run.get("conclusion") not in GREEN:
+                raise Refused("merge-checks")
+        for s in statuses:
+            if s.get("state") != "success":
+                raise Refused("merge-checks")
+
+    def check(self, path: str, body: bytes, partial: str | None) -> None:
+        mode = ROUTES.get(path.split("?", 1)[0])
+        if mode is None:
+            raise Refused("route")
+        if partial not in (None, "false"):
+            raise Refused("partial")
+        if len(body) > MAX_BODY:
+            raise Refused("size")
+        try:
+            message = json.loads(body)
+        except ValueError:
+            raise Refused("json") from None
+        if isinstance(message, list):
+            raise Refused("batch")
+        if not isinstance(message, dict):
+            raise Refused("json")
+        if message.get("method") != "tools/call":
+            return
+        params = message.get("params")
+        if not isinstance(params, dict):
+            raise Refused("json")
+        tool, args = params.get("name"), params.get("arguments") or {}
+        if not isinstance(tool, str) or not isinstance(args, dict):
+            raise Refused("json")
+        if tool not in WRITE_TOOLS:
+            raise Refused("tool", tool=tool if re.fullmatch(r"[a-z_]{1,64}", tool) else "-")
+        try:
+            self.write(mode, tool, message, args)
+        except Refused as e:
+            raise Refused(e.rule, e.repo, tool) from None
+
+    def write(self, mode: str, tool: str, message: dict, args: dict) -> None:
+        self.ask_list()
+        # Rule 1 reads each text of the whole message, not only the
+        # arguments: all but the owner and the repo, which rule 6 holds to
+        # the name that GitHub gives (the name of a renamed repository can
+        # hold a term; it is never written into content).
+        named = {"owner": args.get("owner"), "repo": args.get("repo")}
+        texts = self.texts(args)
+        self.scan([t for t in self.texts({k: v for k, v in message.items() if k != "params"})]
+                  + self.texts({k: v for k, v in message["params"].items() if k != "arguments"})
+                  + [(k, v) for k, v in texts if not (k in named and v == named[k])])
+        owner, repo = args.get("owner"), args.get("repo")
+        if not isinstance(owner, str) or not isinstance(repo, str) or not owner or not repo:
+            raise Refused("repository")
+        found = repository(owner, repo)
+        rid = str(found["id"])
+        # Rule 6: the name as GitHub gives it, letter for letter.
+        if found.get("full_name") != f"{owner}/{repo}":
+            raise Refused("name", rid)
+        listed = found["id"] in self.ask_list()
+        if mode == "write" and listed:
+            raise Refused("ask-list", rid)
+        if mode == "ask" and not listed:
+            raise Refused("not-ask-list", rid)
+        if tool in FILE_WRITES:
+            branch = args.get("branch")
+            if isinstance(branch, str) and branch.lower().startswith("refs/heads/"):
+                branch = branch[len("refs/heads/"):]
+            if not isinstance(branch, str) or not branch.strip() or branch.lower() == str(found.get("default_branch", "")).lower():
+                raise Refused("default-branch", rid)
+        if tool == "create_or_update_file" and args.get("allow_symlink_write") not in (None, False):
+            raise Refused("symlink", rid)
+        try:
+            self.people(tool, args, texts)
+        except Refused as e:
+            raise Refused(e.rule, rid) from None
+        if tool == "merge_pull_request":
+            try:
+                self.merge(owner, repo, args)
+            except Refused as e:
+                raise Refused(e.rule, rid) from None
+
+
+def log(line: str) -> None:
+    print(f"write-guard {line}", flush=True)
+
+
+def handler(guard: Guard):
+    class H(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *a):
+            pass
+
+        def answer(self, code: int) -> None:
+            self.send_response(code)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def do_GET(self):
+            if self.path == "/healthz":
+                return self.answer(200)
+            # No tool call is in a GET.
+            return self.answer(200 if self.path.split("?", 1)[0] in ROUTES else 403)
+
+        def do_DELETE(self):
+            self.answer(200 if self.path.split("?", 1)[0] in ROUTES else 403)
+
+        def body(self) -> bytes | None:
+            if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
+                out = b""
+                while True:
+                    line = self.rfile.readline(64)
+                    try:
+                        n = int(line.split(b";", 1)[0].strip(), 16)
+                    except ValueError:
+                        return None
+                    if n == 0:
+                        self.rfile.readline(64)
+                        return out
+                    if len(out) + n > MAX_BODY:
+                        return None
+                    out += self.rfile.read(n)
+                    self.rfile.readline(64)
+            try:
+                n = int(self.headers.get("Content-Length") or "0")
+            except ValueError:
+                return None
+            if not 0 <= n <= MAX_BODY:
+                return None
+            return self.rfile.read(n)
+
+        def do_POST(self):
+            body = self.body()
+            if body is None:
+                log("result=refused rule=size")
+                self.close_connection = True
+                return self.answer(403)
+            try:
+                guard.check(self.path, body, self.headers.get("x-envoy-auth-partial-body"))
+            except Refused as e:
+                log(f"result=refused tool={e.tool} repository={e.repo} rule={e.rule}")
+                return self.answer(403)
+            except Exception:  # noqa: BLE001 - any fault refuses
+                log("result=refused rule=fault")
+                return self.answer(403)
+            return self.answer(200)
+
+    return H
+
+
+def main() -> int:
+    try:
+        guard = Guard()
+    except (OSError, ValueError):
+        log("result=failed step=config")
+        return 1
+    threading.Thread(target=guard.resolve_each, args=(RESOLVE_SECONDS,), daemon=True).start()
+    server = http.server.ThreadingHTTPServer(("0.0.0.0", PORT), handler(guard))
+    log(f"result=ok listening={PORT} ask={len(guard.ask_names)}")
+    server.serve_forever()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

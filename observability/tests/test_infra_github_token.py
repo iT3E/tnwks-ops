@@ -9,8 +9,8 @@ with three changes, which this file holds:
   no repository list, and fails when the token comes back for another
   selection than the installation;
 - two containers run the same script: the token of the code host server
-  (read rights while the route infra-github is read only), and a read token
-  for the write guard, each into its own Secret.
+  (the write set, behind the write guard), and a read token for the write
+  guard, each into its own Secret.
 
 The script runs against the fake API of the code host and the API server
 of test_main_github_token.py, on loopback, with throwaway keys. The tests
@@ -53,9 +53,9 @@ INSTALLED = {"actions": "read", "checks": "write", "contents": "write", "deploym
              "merge_queues": "write", "metadata": "read", "packages": "read", "pages": "read",
              "pull_requests": "write", "repository_creation": "write", "repository_projects": "write",
              "statuses": "read"}
-# The token of the code host server: each of them, read only, while the
-# route infra-github is read only.
-SERVER = {"metadata": "read", "contents": "read", "pull_requests": "read", "actions": "read", "issues": "read",
+# The token of the code host server: the write set of the design (section
+# 4.2.8), behind the write guard.
+SERVER = {"metadata": "read", "contents": "write", "pull_requests": "write", "actions": "read", "issues": "write",
           "checks": "read", "statuses": "read"}
 # The read token of the write guard.
 GUARD = {"metadata": "read", "contents": "read", "pull_requests": "read", "checks": "read", "statuses": "read"}
@@ -257,8 +257,12 @@ def test_the_tokens_ask_for_the_permissions_of_the_design():
         assert c["securityContext"] == {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True,
                                         "capabilities": {"drop": ["ALL"]}}
         assert c["command"] == ["python3", "/app/github_token.py"]
-    # Each read only now, so neither token can write.
-    assert all(v == "read" for v in SERVER.values()) and all(v == "read" for v in GUARD.values())
+    # The server token writes Contents, Pull requests and Issues only, behind
+    # the write guard; the token of the guard reads only.
+    assert {k for k, v in SERVER.items() if v == "write"} == {"contents", "pull_requests", "issues"}
+    assert all(v == "read" for v in GUARD.values())
+    assert all(INSTALLED.get(k) in ("read", "write") and (v == "read" or INSTALLED[k] == "write")
+               for k, v in SERVER.items())
     # Never a right past the design: no Workflows, Administration or Secrets.
     assert not {"workflows", "administration", "secrets"} & set(INSTALLED)
 
