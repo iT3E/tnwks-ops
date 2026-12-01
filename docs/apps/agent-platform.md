@@ -1733,8 +1733,8 @@ tools of the main agent, and the main agent then goes to zero replicas.
   | Server | Folder | Route | Client key |
   | --- | --- | --- | --- |
   | Kubernetes of site 1, read only | `cluster-mcp/` | `infra-cluster` | `infra` |
-  | Flux of site 1, read only | `flux-mcp/` | `infra-flux` | `infra` |
-  | Kubernetes and Flux of site 2, read only | `site2/` | `infra-cluster-site2`, `infra-flux-site2` | `infra` |
+  | Flux of site 1, the reads and four writes | `flux-mcp/` | `infra-flux` | `infra` |
+  | Kubernetes of site 2, read only, and Flux of site 2, the reads and four writes | `site2/` | `infra-cluster-site2`, `infra-flux-site2` | `infra` |
   | Terraform, read only | `terraform-mcp/` | `infra-terraform` | `infra` |
   | The host server | `host-mcp/` | `infra-host` | `infra-host` |
   | The code host, reads | `github-mcp/`, `github-token/` | `infra-github-read` | `infra` |
@@ -1761,6 +1761,31 @@ tools of the main agent, and the main agent then goes to zero replicas.
 - The host server holds the values of the host server of main (its key and
   its SSH key), moved by a scripted SOPS step. The server of main stays
   until main runs no pod.
+- **The Flux operations** (Design Doc of effort 0007, section 4.2.8, "The
+  patch guard"). The Flux server at each site runs in write mode, and its
+  route names the reads of main and four writes by exact name:
+  `reconcile_flux_resource`, `suspend_flux_reconciliation`,
+  `resume_flux_reconciliation` and `patch_kubernetes_resource`. Apply,
+  delete, install and the kubeconfig tools are not named, so the gateway
+  refuses them.
+  - The patch guard of each route (a CEL guardrail) admits the patch tool
+    only as the restart of a Deployment, StatefulSet or DaemonSet: a JSON
+    patch with the one annotation `kubectl.kubernetes.io/restartedAt`
+    under `spec.template.metadata`, no JSON patch list, no subresource,
+    and a namespace that the rights bind. Any other patch, a YAML patch or
+    an error of the rule is refused at the gateway.
+  - The rights (`read-access/app/flux-operate.yaml`, and the same at site
+    2): patch, and no other verb, on Kustomizations, HelmReleases, the
+    source kinds, Deployments, StatefulSets and DaemonSets, for the Flux
+    server only, in the namespaces of its read rights. So not in
+    `agents-finance`, `agents-household`, `agents-main` or `ai`, nor at
+    site 2 in `security` or `photo-archive`. No ClusterRoleBinding gives a
+    write.
+  - Each of the eight tools (`flux__*` and `flux2__*`) is in `promptTools`
+    of the approval plugin of infra: it asks the owner in his own Telegram
+    turn, and is refused in a web app, scheduled or sub-agent turn.
+  - A suspend leaves the cluster apart from git until a resume (R3).
+  - Tests: `observability/tests/test_infra_flux_writes.py`.
 - The checks (`checks/`): each morning the gateway probe of infra lists the
   tools of each read route with the probe key (client `infra-probe`, list
   only), and checks that the probe key is refused on the host route and on

@@ -1,0 +1,333 @@
+---
+# The operations of the Flux server of infra at site 1 (../../flux-mcp, Design Doc of
+# effort 0007, section 4.2.8, "The patch guard"): patch, and no other verb,
+# on the Flux kinds that this cluster holds and on Deployments, StatefulSets
+# and DaemonSets, in each namespace that the read rights bind (rbac.yaml),
+# for the account of the Flux server only. So not in agents-finance, agents-household, agents-main and ai:
+# no RoleBinding there, and no ClusterRoleBinding gives this role.
+#
+# - The Flux kinds: the reconcile (an annotation), the suspend and the
+#   resume (spec.suspend, or an annotation) of reconcile_flux_resource,
+#   suspend_flux_reconciliation and resume_flux_reconciliation.
+# - The workloads: the restart of patch_kubernetes_resource. The patch
+#   guard of the route infra-flux admits that tool only as the restart patch
+#   (spec.template.metadata.annotations, the one key
+#   kubectl.kubernetes.io/restartedAt), so this patch right on the Flux
+#   kinds does not reach their spec through it.
+#
+# No create, update or delete: the route names no apply, delete or install
+# tool, and the API server would refuse them. A namespace that comes later
+# gets no binding until a PR adds it to rbac.yaml and here:
+# observability/tests/test_infra_flux_writes.py holds this list to the one
+# of rbac.yaml.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: agents-infra-flux-operate
+rules:
+  - apiGroups: ["kustomize.toolkit.fluxcd.io"]
+    resources: ["kustomizations"]
+    verbs: ["patch"]
+  - apiGroups: ["helm.toolkit.fluxcd.io"]
+    resources: ["helmreleases"]
+    verbs: ["patch"]
+  - apiGroups: ["source.toolkit.fluxcd.io"]
+    resources: ["gitrepositories", "helmcharts", "helmrepositories", "ocirepositories"]
+    verbs: ["patch"]
+  - apiGroups: ["apps"]
+    resources: ["daemonsets", "deployments", "statefulsets"]
+    verbs: ["patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate
+  namespace: agent-sandbox-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate
+  namespace: agents-infra
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate
+  namespace: agents-pilot
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate
+  namespace: agents-workflows
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate
+  namespace: auth
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate
+  namespace: cache
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate
+  namespace: cert-manager
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate
+  namespace: databases
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate
+  namespace: default
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate
+  namespace: flux-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate
+  namespace: home-automation
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate
+  namespace: kopiur-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate
+  namespace: kube-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate
+  namespace: monitoring
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate
+  namespace: networking
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate
+  namespace: production
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate
+  namespace: security
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate
+  namespace: selfhosted
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate
+  namespace: storage
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate
+  namespace: system-upgrade
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate
+  namespace: tools
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra

@@ -1,9 +1,11 @@
 ---
 # The service account of the Flux server. Its rights are the role view in
-# each namespace but agents-finance and ai, and the list of the namespaces
-# (../../read-access/app/rbac.yaml): the role view takes in the read of the
-# Flux kinds. No patch: the reconcile is a later step. Its token is in this
-# pod only (R2).
+# each namespace but agents-finance, agents-household, agents-main and ai,
+# and the list of the namespaces (../../read-access/app/rbac.yaml): the
+# role view takes in the read of the Flux kinds. In the same namespaces,
+# patch on the Flux kinds and on Deployments, StatefulSets and DaemonSets
+# (../../read-access/app/flux-operate.yaml), for the reconcile, the suspend,
+# the resume and the restart. Its token is in this pod only (R2).
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -14,13 +16,15 @@ automountServiceAccountToken: false
 ---
 # The Flux server of infra (Design Doc, section 4.2.6): the Flux MCP server
 # of the Flux Operator, from its upstream image at a release and a digest,
-# unmodified (AGPL-3.0), in HTTP mode on /mcp. --read-only turns off each
-# tool that writes, the reconcile too; the step of the reconcile takes it
-# out. --mask-secrets (the default, set here so a change of the default
-# does not change it) masks the values of a Secret in an answer; the role
-# view reads no Secret anyway. The central MCP gateway is its one client
-# (networkpolicy.yaml), and it refuses each tool that its route infra-flux
-# does not name.
+# unmodified (AGPL-3.0), in HTTP mode on /mcp, in write mode (Design Doc
+# of effort 0007, section 4.2.8, "The patch guard"; docs/apps/agent-
+# platform.md). --mask-secrets (the default, set here so a change of the
+# default does not change it) masks the values of a Secret in an answer;
+# the role view reads no Secret anyway. The central MCP gateway is its one
+# client (networkpolicy.yaml). It refuses each tool that its route
+# infra-flux does not name (apply, delete, install and the kubeconfig tools
+# among them), and its patch guard admits patch_kubernetes_resource only
+# as the restart of a Deployment, StatefulSet or DaemonSet.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -61,7 +65,10 @@ spec:
           # 2026-11-21. The digest is the one of the image index.
           image: ghcr.io/controlplaneio-fluxcd/flux-operator-mcp:v0.63.0@sha256:d0700196e3e89bf35bc3b375ff72dc11e23dd82c0050957f5c54b72bbf81fa0a
           imagePullPolicy: IfNotPresent
-          args: ["serve", "--transport", "http", "--port", "8080", "--read-only", "--mask-secrets=true"]
+          # No --read-only: the route names the four writes that infra
+          # keeps (the reconcile, the suspend, the resume and the restart
+          # patch), and the gateway refuses each other tool by name.
+          args: ["serve", "--transport", "http", "--port", "8080", "--mask-secrets=true"]
           env:
             # The discovery cache of client-go, on the scratch volume: the
             # root file system is read only.
