@@ -1176,6 +1176,13 @@ pod makes the jobs of the product equal to that list.
   for each agent, so the sync keys a job by its agent and its key: a job
   that moves to another agent is made there and removed from the old one.
   The lines of a job of another agent than main carry ` agent=<id>`.
+- **The bot of a job.** An entry can name the Telegram account that sends
+  the result of a run (`accountId`, the `--account` of the add). With none,
+  OpenClaw 2026.11.13 takes the account of the last turn of the main
+  session of the agent, then the account of its binding, then the default
+  account of the gateway. In a gateway with more than one bot, each job of
+  an agent with its own bot names that bot (the household: `finance`), so a
+  result never goes out through the bot of another agent.
 - **The session check of the household.** With `homes.json` in the config
   (`{"homes": [{"session", "receive"}]}`, the household only), each pass
   ends with the session check, through the gateway RPC on loopback

@@ -84,6 +84,51 @@ def test_the_two_jobs_of_the_host_are_in_the_list_and_on_since_the_task_files_ar
     assert jobs == {"weekday-check": ("0 9 * * 1-5", True), "weekly-review": ("0 18 * * 0", True)}
 
 
+def test_each_job_of_an_agent_with_its_own_bot_names_that_account():
+    """In a gateway of more than one Telegram account, a job with no
+    "accountId" sends its result with the account of the last turn of the
+    main session of its agent, then of its binding, then the default account
+    of the gateway (resolveDeliveryTarget, OpenClaw 2026.11.13). A moved
+    session can hold an account that is not there, and the default account
+    is the bot of another agent. So each job of an agent with its own bot
+    names that bot, and an account named is an account of the gateway."""
+    lists = sorted(AGENTS.glob("*/agent/config/automations.json"))
+    assert lists
+    for path in lists:
+        config = json.loads((path.parent / "openclaw.json").read_text())
+        accounts = config.get("channels", {}).get("telegram", {}).get("accounts", {})
+        bound = {b["agentId"]: b["match"]["accountId"] for b in config.get("bindings", [])
+                 if b.get("match", {}).get("channel") == "telegram" and b["match"].get("accountId")}
+        for job in json.loads(path.read_text())["jobs"]:
+            agent = job.get("agentId", "main")
+            if len(accounts) > 1 and agent in bound:
+                assert job.get("accountId") == bound[agent], (path, job["key"])
+            if "accountId" in job:
+                assert job["accountId"] in accounts, (path, job["key"])
+
+
+def declared(tmp_path, jobs) -> list[list[str]]:
+    """The lines of declared() of the script for a list of jobs."""
+    if not shutil.which("node"):
+        pytest.skip("no node")
+    (function,) = re.findall(r"(?ms)^declared\(\) \{.*?^\}$", SCRIPT.read_text())
+    (tmp_path / "list.json").write_text(json.dumps({"jobs": jobs}))
+    program = f"LIST={tmp_path / 'list.json'}\n{function}\ndeclared"
+    out = subprocess.run(["sh", "-c", program], capture_output=True, text=True, timeout=30)
+    return [line.split(" ") for line in out.stdout.splitlines()] if out.returncode == 0 else []
+
+
+def test_the_account_of_a_job_goes_to_its_add(tmp_path):
+    job = {"key": "a", "cron": "0 9 * * *", "message": "m", "enabled": True, "agentId": "finance"}
+    lines = declared(tmp_path, [job, {**job, "key": "b", "accountId": "finance"}])
+    assert [line[4:] for line in lines] == [["finance", "-"], ["finance", "finance"]]
+    # A bad account is a bad entry: the pass changes nothing.
+    assert declared(tmp_path, [{**job, "accountId": "Finance Bot"}]) == []
+    text = SCRIPT.read_text()
+    assert '    account=${rest#*,}\n' in text
+    assert '    if [ "$account" != - ]; then set -- "$@" --account "$account"; fi\n' in text
+
+
 def test_the_config_maps_hold_the_list_and_the_script():
     # In the Kustomization of the pod, with a hash in each name: a change of
     # the list starts the pod again (test_agent_rollout.py).
