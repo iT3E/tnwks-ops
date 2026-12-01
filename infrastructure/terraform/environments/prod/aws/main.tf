@@ -133,6 +133,8 @@ module "billing" {
   }
 
   monthly_budget_usd = 50
-  subscriber_email   = data.sops_file.secrets.data["admin_email"]
-  prod_account_id    = data.aws_caller_identity.current.account_id
+  # The photo archive tags its buckets (modules/aws/photo-archive).
+  cost_allocation_tags = ["tnwks:app"]
+  subscriber_email     = data.sops_file.secrets.data["admin_email"]
+  prod_account_id      = data.aws_caller_identity.current.account_id
 }

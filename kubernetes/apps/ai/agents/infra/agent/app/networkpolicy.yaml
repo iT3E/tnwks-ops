@@ -5,8 +5,9 @@
 # the gateway port. It calls the model gateway, the sandbox gateway
 # of this trust domain, the trace collector (its ingress line is in
 # kubernetes/apps/monitoring/alloy/app/networkpolicy.yaml), the MCP gateway
-# and the Telegram API. No web, no fetch proxy and no search API: the agent has no
-# web tool (Design Doc of effort 0007, section 4.1.2). The MCP gateway
+# the Telegram API and the Web Push service of Chrome (fcm.googleapis.com,
+# the notifications of the Control UI). No web, no fetch proxy and no
+# search API: the agent has no web tool (Design Doc of effort 0007, section 4.1.2). The MCP gateway
 # admits this pod on its own side (kubernetes/apps/ai/mcp-gateway/app).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -67,6 +68,18 @@ spec:
               protocol: TCP
     - toFQDNs:
         - matchName: api.telegram.org
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    # Web Push of the Control UI: a notification (an approval, a reply) to
+    # the browser of a phone that subscribed in the web app. Chrome on
+    # Android subscribes at Firebase Cloud Messaging. The payload is
+    # encrypted for the browser (RFC 8291), so the push service cannot read
+    # it. The product sends it from the gateway process, direct: it does not
+    # use HTTPS_PROXY.
+    - toFQDNs:
+        - matchName: fcm.googleapis.com
       toPorts:
         - ports:
             - port: "443"

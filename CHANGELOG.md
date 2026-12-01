@@ -3,6 +3,36 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.453.0 - 2026-12-01
+
+### Added
+
+* aws: activate the cost allocation tag tnwks:app in the management account, so the bills split out the photo archive
+
+## v2.452.0 - 2026-12-01
+
+### Changed
+
+* The finance backup repository allows the household namespace for the dry run and the move of the finance agent only, until step 13 of the move.
+
+## v2.451.1 - 2026-12-01
+
+### Fixed
+
+* agents: the household and infra agent pods reach fcm.googleapis.com, so the Control UI sends Web Push notifications to Chrome on Android
+
+## v2.451.0 - 2026-12-01
+
+### Added
+
+* The gateway probes of finance, the household and main try each infra-* route of the MCP gateway with their own probe key and pass on a 401 only; a test holds the lists equal to the infra routes of the gateway config, and a static test holds that each infra route takes the keys of the infra domain only.
+
+## v2.450.0 - 2026-12-01
+
+### Changed
+
+* The infra agent gets a system prompt in its Telegram direct chat that says what the host is (the Windows hosts and WSL distros of the host tools, never its sandbox or a cluster node) and that a host command goes through host__read-command, which asks the owner for a command off the read list.
+
 ## v2.449.0 - 2026-11-30
 
 ### Removed
