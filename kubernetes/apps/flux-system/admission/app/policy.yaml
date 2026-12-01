@@ -155,6 +155,7 @@ spec:
           'flux-system/agents-infra-checks': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-cluster-mcp': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-cluster-mcp-site2': ['flux-system/cluster-apps-wsl-02'],
+          'flux-system/agents-infra-fetch-proxy': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-flux-mcp': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-flux-mcp-site2': ['flux-system/cluster-apps-wsl-02'],
           'flux-system/agents-infra-github-mcp': ['flux-system/cluster-apps'],

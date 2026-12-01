@@ -85,6 +85,10 @@ AI_PARTS = [
     # the proxy of main.
     {"trust_domain": "household", "part": "Fetch proxy", "namespace": "agents-household", "kind": "deployment",
      "workload": "fetch-proxy"},
+    # The fetch proxy of the infra trust domain (effort 0007), a copy of the
+    # proxy of the household.
+    {"trust_domain": "infra", "part": "Fetch proxy", "namespace": "agents-infra", "kind": "deployment",
+     "workload": "fetch-proxy"},
     # The stub finance server of the household test entry (effort 0007,
     # until the move of finance).
     {"trust_domain": "household", "part": "Finance stub server", "namespace": "agents-household",
