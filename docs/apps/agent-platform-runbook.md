@@ -2348,11 +2348,18 @@ way back. The cleanup of that restore test comes after step 13.
 **The storage check, before step 8 and at step 10.** OpenClaw 2026.11.13
 rolls a turn or a write back when its storage worker drops for a moment
 ("The database connection was lost"). Count those lines, never read them.
-Before step 8 the pods of steps 5 and 7 are gone, so count in Loki over the
-hours since step 3:
+The logs of the household agent container are not in Loki, so its half of
+the check runs on the live pod, before the pull request of step 7:
+
+```sh
+kubectl -n agents-household logs deploy/agent -c agent --since=6h | grep -c "database connection was lost"
+```
+
+The finance half runs before step 8, in Loki over the hours since step 3
+(the pods of steps 3 and 5 are gone by then):
 
 ```logql
-sum(count_over_time({namespace=~"agents-finance|agents-household"} |= "database connection was lost" [6h]))
+sum(count_over_time({namespace="agents-finance"} |= "database connection was lost" [6h]))
 ```
 
 At step 10, count in the household pod:
