@@ -778,6 +778,16 @@
         ]
       },
       {
+        "trust_domain": "infra",
+        "part": "Fetch proxy",
+        "namespace": "agents-infra",
+        "kind": "deployment",
+        "workload": "fetch-proxy",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
         "trust_domain": "household",
         "part": "Finance stub server",
         "namespace": "agents-household",
