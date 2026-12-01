@@ -114,9 +114,12 @@ spec:
         chmod 701 ${absolutePath}/..
         # An agent-state volume gets the sticky bit: OpenClaw refuses a state
         # directory below a world writable directory with none
-        # (../agent-state/job.yaml does the same to the older volumes).
+        # (../agent-state/job.yaml does the same to the older volumes). The
+        # scratch volume of the move of the finance agent (agent-state-move)
+        # holds a copy of a state, so it gets the bit too. The name stays after
+        # that move: a later move of an agent reuses it.
         case "${absolutePath}" in
-          */pvc-*_agents-*_agent-state) chmod 1777 "${absolutePath}" ;;
+          */pvc-*_agents-*_agent-state|*/pvc-*_agents-*_agent-state-move) chmod 1777 "${absolutePath}" ;;
         esac
       teardown: |-
         #!/bin/sh
