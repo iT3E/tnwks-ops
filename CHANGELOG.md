@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.463.0 - 2026-12-01
+
+### Added
+
+* agents: the gateway probe of infra counts, on infra-grafana, the Prometheus series (namespace, exported_namespace and pod_namespace, datasource prometheus-global) and the Loki lines of the last hour of each namespace that the Grafana server hides (agents-household, agents-finance, agents-main, ai), and passes only on an empty count or zero. A guard on the route lets the probe key send those exact counts and nothing else, so a broken matcher returns a number and never a row; the keys of the agent pass. The Grafana server sets GRAFANA_ORG_ID=1
+
 ## v2.462.0 - 2026-12-01
 
 ### Changed
