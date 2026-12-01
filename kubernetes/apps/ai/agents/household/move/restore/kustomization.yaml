@@ -6,4 +6,3 @@ kind: Kustomization
 resources:
   - ./pvc.yaml
   - ./restore.yaml
-  - ./state-now.yaml

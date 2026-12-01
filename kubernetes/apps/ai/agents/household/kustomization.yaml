@@ -34,4 +34,3 @@ resources:
   # The checks of each trust domain, and the gateway probe of the routes of
   # the household (checks/ks.yaml).
   - ./checks/ks.yaml
-  - ./move/ks.yaml
