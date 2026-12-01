@@ -1,3 +1,0 @@
-kind: Changed
-body: Step 13 of the move of the finance agent into the household. The finance bot and both jobs of finance in the household are on, and the old finance agent leaves the heartbeat check, which passes with an empty list until the household and infra have a heartbeat run.
-time: 2026-12-01T21:54:08.000000+00:00

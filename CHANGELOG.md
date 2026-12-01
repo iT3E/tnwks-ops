@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.468.0 - 2026-12-01
+
+### Changed
+
+* Step 13 of the move of the finance agent into the household. The finance bot and both jobs of finance in the household are on, and the old finance agent leaves the heartbeat check, which passes with an empty list until the household and infra have a heartbeat run.
+
 ## v2.467.0 - 2026-12-01
 
 ### Changed
