@@ -14,8 +14,8 @@ metadata:
   annotations:
     # The node of the household agent-state for the move: the hand-over Job
     # mounts both. The dry run (no hand-over) may take another worker, for
-    # memory: worker 1 here.
-    volume.kubernetes.io/selected-node: homelab-wsl-worker-1
+    # memory (worker 1).
+    volume.kubernetes.io/selected-node: homelab-wsl-worker-2
 spec:
   accessModes: ["ReadWriteOnce"]
   storageClassName: ${STORAGE_CLASS_DEFAULT}
