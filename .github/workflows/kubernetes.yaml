@@ -43,7 +43,7 @@ jobs:
           persist-credentials: false
 
       - name: Install flate
-        uses: iT3E/github-workflows/actions/setup-flate@1060ac8fcc8d8d2462ca5096698304e64b904663 # v1.9.5
+        uses: iT3E/github-workflows/actions/setup-flate@fd89c10946a5004edc6330a84463bedb4845c40e # v1.11.1
         with:
           version: ${{ env.FLATE_VERSION }}
 
@@ -204,7 +204,7 @@ jobs:
           persist-credentials: false
 
       - name: Install flate
-        uses: iT3E/github-workflows/actions/setup-flate@1060ac8fcc8d8d2462ca5096698304e64b904663 # v1.9.5
+        uses: iT3E/github-workflows/actions/setup-flate@fd89c10946a5004edc6330a84463bedb4845c40e # v1.11.1
         with:
           version: ${{ env.FLATE_VERSION }}
 
