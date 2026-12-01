@@ -1,0 +1,24 @@
+---
+# The scratch claim of the hand-over: a copy of finance state from the
+# finance repository. The class and size of the finance agent-state. No pod
+# holds it before the restore mover, so the annotation picks the node of the
+# household volume for it (the provisioner makes it there), and the mover and
+# the Job of jobs/ follow the node affinity of its volume. Flux owns it, and
+# the reclaim policy Delete wipes it: it holds credentials and finance data.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: finance-move
+  labels:
+    app.kubernetes.io/name: finance-move
+  annotations:
+    # The node of the household agent-state for the move: the hand-over Job
+    # mounts both. The dry run (no hand-over) may take another worker, for
+    # memory (worker 1).
+    volume.kubernetes.io/selected-node: homelab-wsl-worker-2
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: ${STORAGE_CLASS_DEFAULT}
+  resources:
+    requests:
+      storage: 10Gi

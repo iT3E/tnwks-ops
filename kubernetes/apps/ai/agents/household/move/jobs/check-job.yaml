@@ -1,0 +1,63 @@
+---
+# The check of the scratch claim (../scripts/check.sh), read only: counts,
+# sizes and top-level names only. Read with kubectl logs.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: move-check
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: move-check
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # No nodeSelector: the volume of the claim pins the node. No network:
+      # no policy of the namespace selects this label.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: check
+          image: ghcr.io/it3e/tnwks-agent-image:0.9.0@sha256:bc2e50e926b9c216a27661d3a7aaa8cf9bcaf1a478102590836457cba8b37e0b
+          imagePullPolicy: IfNotPresent
+          env:
+            # The owner of the agent database in the copy: main for the dry
+            # run, finance for the move. SET AT EACH RUN.
+            - name: AGENT
+              value: SET-ME
+          command: ["sh", "-c", "sh /handover/check.sh /move \"$AGENT\""]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: move
+              mountPath: /move
+              readOnly: true
+            - name: scripts
+              mountPath: /handover
+              readOnly: true
+      volumes:
+        - name: move
+          persistentVolumeClaim:
+            claimName: finance-move
+            readOnly: true
+        - name: scripts
+          configMap:
+            name: move-scripts

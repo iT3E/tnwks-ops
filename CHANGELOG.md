@@ -3,6 +3,60 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.461.0 - 2026-12-01
+
+### Added
+
+* github: a ruleset main on nine public repositories with no checks of their own (hass-config, vyos-config, nixos-dotfiles, mac-dotfiles, dotfiles, angular-sandbox, bookbot, bootdev-astroids, flask-blog): each change of the default branch needs a pull request, and the owner, as admin, may push past it (docs/operations/github.md)
+
+## v2.460.2 - 2026-12-01
+
+### Fixed
+
+* agents: the Grafana server of infra allows the Host grafana-mcp.agents-infra.svc.cluster.local, the host name of the gateway target without the port, as the MCP gateway sends it. A test holds the allowed Host to the target of the route infra-grafana
+
+## v2.460.1 - 2026-12-01
+
+### Fixed
+
+* The count script of the finance move tries each read of the gateway and each memory search up to three times, 10 seconds apart, and a failed count names one fixed cause word. The move lab waits for the owner of the state to let go before an offline step, and shows the gateway log next to a failed count.
+
+## v2.460.0 - 2026-12-01
+
+### Added
+
+* The infra agent gets a read-only Grafana server: mcp-grafana v2.4.0 in agents-infra, behind the MCP gateway on the route infra-grafana, with 26 reads. Its Loki and Prometheus matchers leave out agents-household, agents-finance, agents-main and ai, and the tools that go around them are off. It reads Grafana as a Viewer service account. The gateway probes list and refuse the new route.
+
+## v2.459.0 - 2026-12-01
+
+### Added
+
+* The infra agent gets web_fetch through a fetch proxy of its own in agents-infra, a copy of the household proxy (a CONNECT to port 443 of a public address only, with the host log on the pod). Web search stays off until the search key of infra is in place.
+
+## v2.458.0 - 2026-12-01
+
+### Changed
+
+* The dry run of the hand-over of the finance move runs once. The household restores the newest nightly snapshot of the finance agent into a scratch claim on worker 1, and a check Job prints its counts. Two later changes take it out.
+
+## v2.457.0 - 2026-12-01
+
+### Changed
+
+* agents: the agents run agent image 0.9.0 (OpenClaw 2026.11.13).
+
+## v2.456.0 - 2026-12-01
+
+### Added
+
+* github: the variable RELEASE_APP_CLIENT_ID on github-workflows, app-repo-template, tnwks-model-bridge, tnwks-workflow-agents, tnwks-host-mcp and tnwks-vault-mcp, so their release job pushes with the release GitHub App. tnwks-host-mcp and tnwks-vault-mcp are imported into the root (docs/operations/github.md)
+
+## v2.455.0 - 2026-12-01
+
+### Added
+
+* The templates of the move of the finance agent into the household (the scan, the count script, the copy, the rename gateway, the snapshot of the scratch volume, the Restore by identity, the check and the hand-over), not listed, with their tests and a container lab of the move on a synthetic state.
+
 ## v2.454.0 - 2026-12-01
 
 ### Changed
