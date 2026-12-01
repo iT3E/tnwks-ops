@@ -180,6 +180,57 @@ spec:
             summary: "The App of main has more permissions or repositories than the design."
             description: "The what= of the drift line in Loki ({namespace=\"agents-main\", app=\"github-token\"} |= \"result=drift\") names it; set the App back in its settings, or change GITHUB_APP_INSTALLED in github-token/app/cronjob.yaml by a pull request with the word of the owner."
 
+        - alert: InfraGithubTokenStale
+          # The rule of main (MainGithubTokenStale) for the token job of
+          # agents-infra, which writes the token of the code host server and
+          # the read token of the write guard.
+          # A dead man's switch, the pattern of WorkflowProvidersStale: no
+          # good run of the token job of the App of infra in 35 minutes (30
+          # minutes plus the `for`). It runs twice an hour, so the last run
+          # failed or did not run (suspended, the CronJob gone, an image that
+          # does not pull). AgentPlatformCronJobFailed fires on a failed Job only. The
+          # token in the Secret lives one hour from its last good run, so
+          # this leaves about 25 minutes before a call of the code host
+          # server gets 401 (docs/apps/github-token.md).
+          expr: |
+            (time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{namespace="agents-infra", cronjob="github-token"})) > 30 * 60
+            or (
+              (time() - max by (namespace, cronjob) (kube_cronjob_created{namespace="agents-infra", cronjob="github-token"})) > 30 * 60
+              unless on (namespace, cronjob) kube_cronjob_status_last_successful_time{namespace="agents-infra", cronjob="github-token"}
+            )
+            or absent(kube_cronjob_created{namespace="agents-infra", cronjob="github-token"})
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#infragithubtokenstale"
+            summary: "The token job of the App of infra has had no good run in 35 minutes."
+            description: "kubectl -n agents-infra get cronjob,jobs -l app.kubernetes.io/name=github-token; read the last run in Loki ({namespace=\"agents-infra\", app=\"github-token\"}); after a fix, run it now with create job --from=cronjob/github-token."
+
+        - alert: InfraGithubAppDrift
+          # The rule of main (MainGithubAppDrift) for agents-infra. Its
+          # ceiling is the set the owner installed the App with (Design Doc
+          # of effort 0007, section 4.2.8), so a normal run logs no drift.
+          # The App of infra, or its installation, has more permissions than
+          # that ceiling (GITHUB_APP_INSTALLED of its token job). The token
+          # job logs one
+          # `github-token result=drift what=<what>` line for each run (two an
+          # hour) and still asks for a narrow token, so this is not an
+          # outage. The value is the time of the newest such line, which
+          # Prometheus holds for 5 minutes only: max_over_time bridges the 30
+          # minutes between two runs. It resolves 40 minutes after the last
+          # one.
+          expr: |
+            time() - max by (pod_namespace, app) (max_over_time(homelab_agent_platform_result_timestamp_seconds{pod_namespace="agents-infra", check="github-token", result="drift"}[40m])) < 40 * 60
+          labels:
+            severity: warning
+          annotations:
+            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#infragithubappdrift"
+            summary: "The App of infra has more permissions than its ceiling."
+            description: "The what= of the drift line in Loki ({namespace=\"agents-infra\", app=\"github-token\"} |= \"result=drift\") names it; set the App back in its settings, or change GITHUB_APP_INSTALLED in github-token/app/cronjob.yaml by a pull request with the word of the owner."
+
         - alert: AgentPlatformCheckStale
           # A daily check of a trust domain (platform-check-*: the isolation
           # check, the probe, and the checks of finance and of the gateway of

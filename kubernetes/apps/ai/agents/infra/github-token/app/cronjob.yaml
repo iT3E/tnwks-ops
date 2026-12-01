@@ -90,13 +90,13 @@ spec:
                 # value, up to GITHUB_APP_INSTALLED.
                 - name: GITHUB_APP_PERMISSIONS
                   value: metadata:read,contents:read,pull_requests:read,actions:read,issues:read,checks:read,statuses:read
-                # The permissions of the App and its installation by the
-                # design (section 5.11): write on Contents, Pull requests and
-                # Issues, read on Actions, Checks, Commit statuses and
-                # Metadata. More is drift, which the job logs; less than the
-                # token asks for fails the run.
+                # The ceiling of drift: the permissions that the owner
+                # installed the App with, kept on purpose (Design Doc of
+                # effort 0007, section 4.2.8). More is drift, which the job
+                # logs; less than the token asks for fails the run. The
+                # tokens ask for less (GITHUB_APP_PERMISSIONS).
                 - name: GITHUB_APP_INSTALLED
-                  value: metadata:read,contents:write,pull_requests:write,issues:write,actions:read,checks:read,statuses:read
+                  value: actions:read,checks:write,contents:write,deployments:read,issues:write,merge_queues:write,metadata:read,packages:read,pages:read,pull_requests:write,repository_creation:write,repository_projects:write,statuses:read
                 - name: TOKEN_SECRET
                   value: github-mcp-app-token
                 - name: TOKEN_KEY
@@ -150,13 +150,13 @@ spec:
                 # and statuses.
                 - name: GITHUB_APP_PERMISSIONS
                   value: metadata:read,contents:read,pull_requests:read,checks:read,statuses:read
-                # The permissions of the App and its installation by the
-                # design (section 5.11): write on Contents, Pull requests and
-                # Issues, read on Actions, Checks, Commit statuses and
-                # Metadata. More is drift, which the job logs; less than the
-                # token asks for fails the run.
+                # The ceiling of drift: the permissions that the owner
+                # installed the App with, kept on purpose (Design Doc of
+                # effort 0007, section 4.2.8). More is drift, which the job
+                # logs; less than the token asks for fails the run. The
+                # tokens ask for less (GITHUB_APP_PERMISSIONS).
                 - name: GITHUB_APP_INSTALLED
-                  value: metadata:read,contents:write,pull_requests:write,issues:write,actions:read,checks:read,statuses:read
+                  value: actions:read,checks:write,contents:write,deployments:read,issues:write,merge_queues:write,metadata:read,packages:read,pages:read,pull_requests:write,repository_creation:write,repository_projects:write,statuses:read
                 - name: TOKEN_SECRET
                   value: github-guard-token
                 - name: TOKEN_KEY

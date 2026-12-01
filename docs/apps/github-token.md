@@ -84,10 +84,13 @@ main, with these differences:
   | `token` | `github-mcp-app-token`, `GITHUB_MCP_TOKEN` | Read on Metadata, Contents, Pull requests, Actions, Issues, Checks and Commit statuses, while the route `infra-github` is read only. The change that puts the write guard in front of the route widens this one value |
   | `guard-token` | `github-guard-token`, `GITHUB_GUARD_TOKEN` | Read on Metadata, Contents, Pull requests, Checks and Commit statuses: the write guard reads the name and default branch of a repository, a pull request and its checks |
 
-- **The design permissions** (`GITHUB_APP_INSTALLED`): write on Contents,
-  Pull requests and Issues, read on Actions, Checks, Commit statuses and
-  Metadata. More is drift (`github-token result=drift what=permissions`).
-  `MainGithubAppDrift` counts the lines of `agents-main` only.
+- **The ceiling of drift** (`GITHUB_APP_INSTALLED`): the permissions the
+  owner installed the App with, kept on purpose (Design Doc of effort
+  0007, section 4.2.8). A normal run logs no drift; more is drift
+  (`github-token result=drift what=permissions`), and
+  `InfraGithubAppDrift` fires. The tokens ask for less.
+- **Alerts:** `InfraGithubTokenStale` and `InfraGithubAppDrift`, the rules
+  of main for `agents-infra`.
 - **Tests:** `observability/tests/test_infra_github_token.py`. They run the
   script against the fake API of the main tests, check both containers and
   the account of the two Secrets, and hold the script to the script of

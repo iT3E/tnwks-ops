@@ -46,11 +46,13 @@ MAIN_JOB = ROOT / "kubernetes/apps/ai/agents/main/github-token/app/scripts/githu
 KEY_SECRET = APP / "secret.sops.yaml"
 REPOSITORY = "iT3E/tnwks-ops"
 APP_ID = "6002650"
-# The permissions of the App by the design (section 5.11): write on
-# Contents, Pull requests and Issues, read on Actions, Checks, Commit
-# statuses and Metadata. No Workflows, Administration or Secrets.
-INSTALLED = {"metadata": "read", "contents": "write", "pull_requests": "write", "issues": "write",
-             "actions": "read", "checks": "read", "statuses": "read"}
+# The ceiling of drift: the permissions that the owner installed the App
+# with, kept on purpose (Design Doc of effort 0007, section 4.2.8). No
+# Workflows, Administration or Secrets.
+INSTALLED = {"actions": "read", "checks": "write", "contents": "write", "deployments": "read", "issues": "write",
+             "merge_queues": "write", "metadata": "read", "packages": "read", "pages": "read",
+             "pull_requests": "write", "repository_creation": "write", "repository_projects": "write",
+             "statuses": "read"}
 # The token of the code host server: each of them, read only, while the
 # route infra-github is read only.
 SERVER = {"metadata": "read", "contents": "read", "pull_requests": "read", "actions": "read", "issues": "read",
@@ -222,9 +224,8 @@ def test_the_job_fails_closed_and_prints_no_answer(job, change, step, detail):
 @needs_openssl
 def test_a_wider_installation_is_drift_and_the_token_stays_narrow(job):
     fake, go, (want, _, _) = job
-    # The rights the App had on 2026-12-01 past the design.
-    fake.install["permissions"].update({"checks": "write", "repository_creation": "write",
-                                        "merge_queues": "write", "repository_projects": "write"})
+    # A right past the ceiling.
+    fake.install["permissions"].update({"administration": "write"})
     result = go()
     assert result.returncode == 0, result.stdout
     assert result.stdout.splitlines()[0] == "github-token result=drift what=permissions"

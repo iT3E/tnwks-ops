@@ -308,6 +308,51 @@ token asks for fails the job before any token, and shows as
 [MainGithubTokenStale](#maingithubtokenstale) and
 [AgentPlatformCronJobFailed](#agentplatformcronjobfailed).
 
+### InfraGithubTokenStale
+
+**What it means.** The token job of the App of infra (`github-token` in
+`agents-infra`) has had no good run in 35 minutes, or its CronJob is gone.
+Its two containers write the token of the code host server
+(`github-mcp-app-token`) and the read token of the write guard
+(`github-guard-token`). Each lives one hour from its last good run, so
+about 25 minutes are left before a GitHub call of infra gets 401.
+
+**First checks.**
+
+```sh
+kubectl -n agents-infra get cronjob github-token -o wide
+kubectl -n agents-infra get jobs -l app.kubernetes.io/name=github-token
+kubectl -n flux-system get kustomization agents-infra-github-token
+```
+
+Then the last run in Loki: `{namespace="agents-infra", app="github-token"}`.
+Each container logs one line, which names the step that failed
+([github-token.md](github-token.md), "The job of infra").
+
+**Seen so far.** Never.
+
+**Fix.** As for [MainGithubTokenStale](#maingithubtokenstale), in
+`agents-infra`. The key of the App of infra is the owner's: a new key goes
+into `infra/github-token/app/secret.sops.yaml` by the owner, or by the lead
+with a scripted SOPS step on the owner's word.
+
+### InfraGithubAppDrift
+
+**What it means.** The App of infra, or its installation, has more
+permissions than its ceiling (`GITHUB_APP_INSTALLED` in
+`infra/github-token/app/cronjob.yaml`). The ceiling is the set the owner
+installed the App with (Design Doc of effort 0007, section 4.2.8), so a
+normal run logs no drift, and this alert means a real change of the App.
+The job still asks for narrow tokens, so this is not an outage.
+
+**First checks.** In Loki:
+`{namespace="agents-infra", app="github-token"} |= "result=drift"`.
+
+**Seen so far.** Never.
+
+**Fix.** Tell the owner. Either he sets the App back in its settings, or a
+pull request changes `GITHUB_APP_INSTALLED` with his word.
+
 ### AgentPlatformCheckStale
 
 **What it means.** A daily check of a trust domain (the isolation check at
