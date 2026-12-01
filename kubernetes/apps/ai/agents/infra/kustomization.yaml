@@ -34,6 +34,9 @@ resources:
   # (docs/apps/host-mcp.md). The way back is to remove this line: Flux then
   # prunes its pod, Service, policy and Secret.
   - ./host-mcp/ks.yaml
+  # The fetch proxy of the infra agent (fetch-proxy/ks.yaml), the one way
+  # of web_fetch to a web site, with its host log in this trust domain.
+  - ./fetch-proxy/ks.yaml
   # The infra agent (agent/ks.yaml), at replicas 0 until the bot of infra
   # exists (task 5.7 of the plan of effort 0007).
   - ./agent/ks.yaml

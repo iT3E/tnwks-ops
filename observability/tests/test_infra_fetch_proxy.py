@@ -1,0 +1,205 @@
+"""The fetch proxy of the infra agent (Design Doc of effort 0007 in
+tnwks-coe, sections 4.2.5 and 4.2.8, and section 5.4: a proxy for each
+domain with web access): web_fetch of infra leaves through one Envoy proxy
+in agents-infra, to port 443 of a public address only, with its host log in
+this trust domain.
+
+- The proxy is the proxy of the household with the names of infra: the
+  same Envoy file (so the Docker case of test_main_fetch_proxy.py covers
+  it), the same pod, and its network policy lets in the infra agent pod
+  only, and lets out port 443 of a public address only.
+- The infra agent sends web fetch to it (useTrustedEnvProxy, and the proxy
+  env on the gateway container only), and its own network policy reaches
+  the proxy and no web site.
+- The log of host names stays on the pod.
+
+The checks of the proxy files are the checks of the household proxy
+(test_household_fetch_proxy.py), on the files of infra, each with its
+planted breaks there.
+"""
+
+import copy
+import json
+import re
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import pytest
+import yaml
+import test_household_fetch_proxy as household
+from test_main_fetch_proxy import no_proxy
+
+ROOT = Path(__file__).resolve().parents[2]
+AGENTS = ROOT / "kubernetes/apps/ai/agents"
+INFRA = AGENTS / "infra"
+PROXY = INFRA / "fetch-proxy/app"
+AGENT = INFRA / "agent/app"
+CONFIG = INFRA / "agent/config/openclaw.json"
+PROXY_URL = "http://fetch-proxy.agents-infra.svc.cluster.local:8080"
+
+
+def docs(path: Path) -> list[dict]:
+    return [d for d in yaml.safe_load_all(path.read_text()) if d]
+
+
+def kind(path: Path, name: str) -> dict:
+    (found,) = [d for d in docs(path) if d["kind"] == name]
+    return found
+
+
+def load() -> dict:
+    (policy,) = docs(PROXY / "networkpolicy.yaml")
+    return {
+        "envoy": yaml.safe_load((PROXY / "envoy.yaml").read_text()),
+        "policy": policy,
+        "config": json.loads(CONFIG.read_text()),
+        "agent_policy": kind(AGENT / "networkpolicy.yaml", "CiliumNetworkPolicy"),
+    }
+
+
+def lets_in_the_infra_agent_only(h):
+    spec = h["policy"]["spec"]
+    assert spec["endpointSelector"] == {"matchLabels": {"app.kubernetes.io/name": "fetch-proxy"}}
+    sources = [r.get("fromEndpoints") or r.get("fromEntities") for r in spec["ingress"]]
+    assert sources == [[household.peer("agents-infra", "agent")], ["host"]]
+    for rule in spec["ingress"]:
+        assert rule["toPorts"] == [{"ports": [{"port": "8080", "protocol": "TCP"}]}]
+    assert "ingressDeny" not in spec
+
+
+def the_agent_reaches_the_proxy_and_no_web_site(h):
+    egress = h["agent_policy"]["spec"]["egress"]
+    proxy = [r for r in egress if r.get("toEndpoints") == [household.peer("agents-infra", "fetch-proxy")]]
+    assert len(proxy) == 1, "one rule to the proxy of infra"
+    (rule,) = proxy
+    assert rule["toPorts"] == [{"ports": [{"port": "8080", "protocol": "TCP"}]}]
+    for r in egress:
+        assert not {"toCIDR", "toCIDRSet", "toEntities", "toServices"} & set(r), r
+    # The Telegram API and the Web Push service of the Control UI only: no
+    # search API until the search key of infra.
+    names = [f["matchName"] for r in egress for f in r.get("toFQDNs", [])]
+    assert names == ["api.telegram.org", "fcm.googleapis.com"]
+    assert not [f for r in egress for f in r.get("toFQDNs", []) if "matchPattern" in f]
+
+
+# The checks of the household proxy that read the proxy files and the
+# config only, and the two of infra.
+CHECKS = [household.connect_on_443_only, household.drops_each_address_inside, household.logs_the_host_only,
+          household.lets_out_443_of_a_public_address_only, household.web_fetch_goes_to_the_proxy,
+          lets_in_the_infra_agent_only, the_agent_reaches_the_proxy_and_no_web_site]
+
+
+@pytest.mark.parametrize("check", CHECKS, ids=[c.__name__ for c in CHECKS])
+def test_the_check_holds_in_git(check):
+    check(load())
+
+
+def _ingress_from(namespace, name):
+    def change(h):
+        h["policy"]["spec"]["ingress"][0]["fromEndpoints"].append(household.peer(namespace, name))
+    return change
+
+
+def _agent_egress(rule):
+    def change(h):
+        h["agent_policy"]["spec"]["egress"].append(rule)
+    return change
+
+
+HOUSEHOLD_CHECKS = set(CHECKS[:5])
+BREAKS = [b for b in household.BREAKS if b[1] in HOUSEHOLD_CHECKS] + [
+    ("the browser lets in", lets_in_the_infra_agent_only, _ingress_from("ai", "playwright-mcp")),
+    ("a household pod lets in", lets_in_the_infra_agent_only, _ingress_from("agents-household", "agent")),
+    ("the sandbox of infra lets in", lets_in_the_infra_agent_only, _ingress_from("agents-infra", "openshell-sandbox")),
+    ("the whole cluster lets in", lets_in_the_infra_agent_only,
+     lambda h: h["policy"]["spec"]["ingress"].append({"fromEntities": ["cluster"]})),
+    ("the agent reaches the web direct", the_agent_reaches_the_proxy_and_no_web_site,
+     _agent_egress({"toEntities": ["world"], "toPorts": [{"ports": [{"port": "443", "protocol": "TCP"}]}]})),
+    ("the agent reaches a search API", the_agent_reaches_the_proxy_and_no_web_site,
+     _agent_egress({"toFQDNs": [{"matchName": "api.search.brave.com"}],
+                    "toPorts": [{"ports": [{"port": "443", "protocol": "TCP"}]}]})),
+    ("the agent reaches the household proxy", the_agent_reaches_the_proxy_and_no_web_site,
+     lambda h: [r.__setitem__("toEndpoints", [household.peer("agents-household", "fetch-proxy")])
+                for r in h["agent_policy"]["spec"]["egress"]
+                if r.get("toEndpoints") == [household.peer("agents-infra", "fetch-proxy")]]),
+]
+
+
+@pytest.mark.parametrize(("name", "check", "change"), BREAKS, ids=[b[0] for b in BREAKS])
+def test_a_planted_break_fails_its_check(name, check, change):
+    h = copy.deepcopy(load())
+    change(h)
+    with pytest.raises(AssertionError):
+        check(h)
+
+
+def test_each_check_has_a_planted_break():
+    assert {b[1] for b in BREAKS} == set(CHECKS)
+
+
+def test_the_proxy_is_the_proxy_of_the_household_with_the_names_of_infra():
+    """The Envoy file, the pod and the Service are those of the household
+    proxy; the Docker case of test_main_fetch_proxy.py runs that Envoy file."""
+    other = AGENTS / "household/fetch-proxy"
+    assert yaml.safe_load((PROXY / "envoy.yaml").read_text()) == yaml.safe_load((other / "app/envoy.yaml").read_text())
+    assert docs(PROXY / "deployment.yaml") == docs(other / "app/deployment.yaml")
+    assert yaml.safe_load((PROXY / "kustomization.yaml").read_text()) == \
+        yaml.safe_load((other / "app/kustomization.yaml").read_text())
+    (ks,) = docs(INFRA / "fetch-proxy/ks.yaml")
+    (theirs,) = docs(other / "ks.yaml")
+    assert json.loads(json.dumps(ks).replace("infra", "household")) == theirs
+    assert "./fetch-proxy/ks.yaml" in yaml.safe_load((INFRA / "kustomization.yaml").read_text())["resources"]
+    service = kind(PROXY / "deployment.yaml", "Service")
+    assert f'http://{service["metadata"]["name"]}.agents-infra.svc.cluster.local:{service["spec"]["ports"][0]["port"]}' \
+        == PROXY_URL
+
+
+def test_the_log_of_host_names_stays_on_the_pod():
+    """As the proxies of main and the household (the owner's decision of
+    2026-11-19): no log label on the pod or the namespace. The rules of the
+    two log agents are checked in test_main_fetch_proxy.py."""
+    deploy = kind(PROXY / "deployment.yaml", "Deployment")
+    labels = deploy["spec"]["template"]["metadata"]["labels"]
+    assert not any(k.startswith(("logs.home.arpa/", "openshell.ai/")) for k in labels)
+    namespace = kind(INFRA / "namespace.yaml", "Namespace")
+    assert not any(k.startswith("logs.home.arpa/") for k in namespace["metadata"].get("labels", {}))
+
+
+def proxy_env() -> dict[str, str]:
+    k = yaml.safe_load((AGENT / "kustomization.yaml").read_text())
+    (generated,) = [g for g in k["configMapGenerator"] if g["name"] == "agent-fetch-proxy"]
+    return dict(line.split("=", 1) for line in generated["literals"])
+
+
+def test_the_gateway_sends_web_fetch_to_the_proxy_and_each_other_call_direct():
+    env = proxy_env()
+    assert set(env) == {"HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"}
+    assert env["HTTPS_PROXY"] == env["HTTP_PROXY"] == PROXY_URL
+    entries = env["NO_PROXY"].split(",")
+    assert "*" not in entries and all(e.strip() == e and e for e in entries)
+    config = CONFIG.read_text()
+    hosts = {urlsplit(u).hostname for u in re.findall(r'"(https?://[^"]+)"', config)}
+    assert {"litellm-app.ai.svc.cluster.local", "openshell.agents-infra.svc.cluster.local",
+            "alloy.monitoring.svc.cluster.local", "mcp-gateway.ai.svc.cluster.local"} <= hosts
+    # Web Push goes direct from the gateway process, which does not use
+    # HTTPS_PROXY for it (the agent network policy), so it needs no entry.
+    hosts |= {f["matchName"] for r in load()["agent_policy"]["spec"]["egress"] for f in r.get("toFQDNs", [])} - {
+        "fcm.googleapis.com"}
+    hosts |= {"localhost", "127.0.0.1", urlsplit(PROXY_URL).hostname}
+    for host in hosts:
+        assert no_proxy(host, entries), host
+    for host in ("example.com", "telegram.org", "api.search.brave.com", "evil-api.telegram.org.example.com"):
+        assert not no_proxy(host, entries), host
+
+
+def test_only_the_gateway_container_gets_the_proxy_env():
+    pod = kind(AGENT / "deployment.yaml", "Deployment")["spec"]["template"]["spec"]
+    users = [c["name"] for c in pod["initContainers"] + pod["containers"]
+             if {"configMapRef": {"name": "agent-fetch-proxy"}} in c.get("envFrom", [])]
+    assert users == ["agent"]
+    assert "PROXY" not in json.dumps([c.get("env", []) for c in pod["initContainers"] + pod["containers"]])
+
+
+def test_web_fetch_is_in_the_sandbox_sessions_too():
+    c = json.loads(CONFIG.read_text())
+    assert "web_fetch" in c["tools"]["sandbox"]["tools"]["alsoAllow"]
