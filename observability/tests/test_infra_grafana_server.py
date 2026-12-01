@@ -248,6 +248,11 @@ class H(BaseHTTPRequestHandler):
                                     "url": "http://" + uid, "jsonData": {}})
         if path == "/api/datasources":
             return self.answer([{"id": i, "uid": u, "name": u, "type": k} for i, (u, k) in enumerate(SOURCES.items())])
+        if path == "/api/ds/query":
+            # The answer of Grafana's query service with no data: the
+            # result of each query, with no frame.
+            refs = [q.get("refId", "A") for q in json.loads(body or "{}").get("queries", [])] or ["A"]
+            return self.answer({"results": {r: {"status": 200, "frames": []} for r in refs}})
         if "/loki/" in path:
             return self.answer({"status": "success", "data": {"resultType": "streams", "result": []}})
         return self.answer({"status": "success", "data": {"resultType": "vector", "result": []}})
@@ -802,7 +807,15 @@ def test_the_probe_counts_each_hidden_namespace_through_the_gateway_and_reads_em
     result = lab["probe"]()
     lines = [json.loads(x) for x in result.stdout.splitlines() if x.startswith("{")]
     got = {x["target"]: x["got"] for x in lines}
-    assert result.returncode == 0, result.stdout[-4000:] + result.stderr[-2000:]
+    if result.returncode != 0:
+        # The answers of the server to one count of each kind, for the
+        # reason (the probe prints none: it never prints a value).
+        checks = checks_module(probe_env())
+        counts = checks.hidden_counts()
+        raw = lab["client"](lab["keys"]["infra-probe"], {
+            "prometheus": tools_call(counts[0][1], counts[0][2]),
+            "loki": tools_call(counts[3][1], counts[3][2])})
+        pytest.fail(json.dumps({"rows": got, "answers": raw, "grafana": lab["grafana"]()[before:][-6:]})[-6000:])
     assert len(lines) == len(HIDDEN) * 4 + 1, got
     off = "infra-grafana: probe key: a count that is not the probe's (count(up))"
     assert got.pop(off) == "refused: guard"
@@ -846,6 +859,7 @@ def test_the_key_of_the_agent_passes_the_guard(probe_lab):
     got = lab["client"](lab["keys"]["infra"], {k: tools_call(*v) for k, v in INFRA_PASSES.items()})
     for name, (status, body) in got.items():
         assert status == 200 and not refused(status, body) and "error" not in body, (name, body)
+        assert body["result"].get("isError") is not True, (name, body)
     assert len(ds_queries(lab["grafana"]()[before:])) == len(INFRA_PASSES)
     # The counts of the probe are not the agent's only: its key may send one.
     got = lab["client"](lab["keys"]["infra"], {"count": tools_call("query_prometheus", prom(FINANCE_COUNT))})
