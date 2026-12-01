@@ -28,6 +28,20 @@ spec:
       labels:
         app.kubernetes.io/name: fetch-proxy
     spec:
+      # Worker 1 if it can: on 2026-12-01 at 04:27Z worker 2 was at 13.19 GiB
+      # of its alert line of 13.5 GiB, and worker 1 at 12.26 GiB. The move
+      # of the finance agent frees about 1.3 GiB on worker 2; then this
+      # preference can go. Preferred only, so the pod still starts when
+      # worker 1 is away.
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: ["homelab-wsl-worker-1"]
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext:

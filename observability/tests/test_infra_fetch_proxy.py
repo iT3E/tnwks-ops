@@ -36,6 +36,10 @@ PROXY = INFRA / "fetch-proxy/app"
 AGENT = INFRA / "agent/app"
 CONFIG = INFRA / "agent/config/openclaw.json"
 PROXY_URL = "http://fetch-proxy.agents-infra.svc.cluster.local:8080"
+# A preference only: the pod still starts when worker 1 is away.
+WORKER_1 = {"nodeAffinity": {"preferredDuringSchedulingIgnoredDuringExecution": [
+    {"weight": 100, "preference": {"matchExpressions": [
+        {"key": "kubernetes.io/hostname", "operator": "In", "values": ["homelab-wsl-worker-1"]}]}}]}}
 
 
 def docs(path: Path) -> list[dict]:
@@ -142,7 +146,11 @@ def test_the_proxy_is_the_proxy_of_the_household_with_the_names_of_infra():
     proxy; the Docker case of test_main_fetch_proxy.py runs that Envoy file."""
     other = AGENTS / "household/fetch-proxy"
     assert yaml.safe_load((PROXY / "envoy.yaml").read_text()) == yaml.safe_load((other / "app/envoy.yaml").read_text())
-    assert docs(PROXY / "deployment.yaml") == docs(other / "app/deployment.yaml")
+    ours = docs(PROXY / "deployment.yaml")
+    pod = [d for d in ours if d["kind"] == "Deployment"][0]["spec"]["template"]["spec"]
+    # The one difference: worker 1 if it can, for the memory of worker 2.
+    assert pod.pop("affinity") == WORKER_1
+    assert ours == docs(other / "app/deployment.yaml")
     assert yaml.safe_load((PROXY / "kustomization.yaml").read_text()) == \
         yaml.safe_load((other / "app/kustomization.yaml").read_text())
     (ks,) = docs(INFRA / "fetch-proxy/ks.yaml")
