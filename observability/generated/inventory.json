@@ -959,6 +959,16 @@
       },
       {
         "trust_domain": "infra",
+        "part": "Code host write guard",
+        "namespace": "agents-infra",
+        "kind": "deployment",
+        "workload": "write-guard",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "infra",
         "part": "Host MCP server",
         "namespace": "agents-infra",
         "kind": "deployment",

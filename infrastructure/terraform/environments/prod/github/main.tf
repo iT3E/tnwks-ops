@@ -31,6 +31,18 @@ locals {
   # live ruleset).
   bypass_app_id = 5472969
 
+  # The ruleset of a public repository with no checks of its own: a pull
+  # request for each change of the default branch. The owner, as admin
+  # (repository role 5), may still push past it. No check is required: these
+  # repositories run none that every pull request has.
+  pr_required_ruleset = {
+    include = ["~DEFAULT_BRANCH"]
+    bypass_actors = [
+      { actor_type = "RepositoryRole", actor_id = 5 },
+    ]
+    pull_request = {}
+  }
+
   # Secret scanning and push protection, the two states public repositories
   # are in (tnwks-ops has scanning without push protection).
   scanning_on = {
@@ -269,47 +281,56 @@ locals {
     hass-config = {
       visibility            = "public"
       security_and_analysis = local.scanning_off
+      rulesets              = { main = local.pr_required_ruleset }
     }
 
     vyos-config = {
       visibility            = "public"
       security_and_analysis = local.scanning_off
+      rulesets              = { main = local.pr_required_ruleset }
     }
 
     nixos-dotfiles = {
       visibility            = "public"
       description           = "NixOS Dotfiles"
       security_and_analysis = local.scanning_on
+      rulesets              = { main = local.pr_required_ruleset }
     }
 
     mac-dotfiles = {
       visibility            = "public"
       security_and_analysis = local.scanning_on
+      rulesets              = { main = local.pr_required_ruleset }
     }
 
     dotfiles = {
       visibility            = "public"
       security_and_analysis = local.scanning_off
+      rulesets              = { main = local.pr_required_ruleset }
     }
 
     angular-sandbox = {
       visibility            = "public"
       security_and_analysis = local.scanning_on
+      rulesets              = { main = local.pr_required_ruleset }
     }
 
     bookbot = {
       visibility            = "public"
       security_and_analysis = local.scanning_on
+      rulesets              = { main = local.pr_required_ruleset }
     }
 
     bootdev-astroids = {
       visibility            = "public"
       security_and_analysis = local.scanning_on
+      rulesets              = { main = local.pr_required_ruleset }
     }
 
     flask-blog = {
       visibility            = "public"
       security_and_analysis = local.scanning_off
+      rulesets              = { main = local.pr_required_ruleset }
     }
 
     #####################################

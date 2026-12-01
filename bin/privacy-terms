@@ -3,6 +3,7 @@
 
     bin/privacy-terms edit [--dry-run]   (task privacy:edit)
     bin/privacy-terms sync [--dry-run]   (task privacy:sync)
+    bin/privacy-terms guard [--dry-run]  (the write guard's Secret only)
 
 The list is `terms` in .github/privacy-terms.sops.yaml. CI can't read that
 file (its rule has no CI key): each repository's CI reads a copy from its
@@ -43,6 +44,17 @@ A repository that isn't ready keeps the plain list, and the output says so.
 This is the only place that writes the opaque form; each repository's own
 `task privacy:sync` writes the plain list.
 
+sync (and guard) also writes the same list, in the opaque form, into the
+SOPS Secret of the write guard of the infra agent
+(kubernetes/apps/ai/agents/infra/write-guard/app/secret.sops.yaml,
+docs/apps/write-guard.md), when the terms in it differ. The plain document
+goes to bin/sops on stdin, with the keys of the creation rule of .sops.yaml
+for that path, so it never touches the disk. The encrypted output is
+checked (sops metadata, the value encrypted, and it decrypts back to the
+same terms) before it takes the place of the old file; any failure leaves
+the old file as it was. A changed file goes into a PR, and Flux gives it to
+the guard. A repository with no write guard folder skips this step.
+
 The terms never reach argv, the environment or the terminal: they go from
 sops's stdout to `gh secret set`'s stdin (or through `bin/privacy-check
 --encode`'s stdin first), in this process. gh runs without
@@ -52,6 +64,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import gzip
 import hashlib
 import json
 import os
@@ -82,6 +95,10 @@ OWNER = "iT3E"
 COPY_NAME = "PRIVACY_TERMS"
 # sops 3.7: codes.FileHasNotBeenModified.
 SOPS_UNCHANGED = 200
+# The Secret of the write guard of infra: the same terms, in the opaque form.
+GUARD_FILE = "kubernetes/apps/ai/agents/infra/write-guard/app/secret.sops.yaml"
+GUARD_NAME = "write-guard-terms"
+GUARD_KEY = "PRIVACY_TERMS"
 
 
 class Stop(Exception):
@@ -129,6 +146,139 @@ def encode(raw: str) -> str:
         # Its stderr isn't printed: only the exit code.
         raise Stop(f"bin/privacy-check --encode failed (exit {r.returncode}); nothing was set")
     return value + "\n"
+
+
+def plain_terms(raw: str) -> list[str]:
+    """The terms, as bin/privacy-check reads the plain list."""
+    return [line.strip() for line in raw.replace("\r", "").splitlines()
+            if line.strip() and not line.strip().startswith("#")]
+
+
+def opaque_terms(value: str) -> list[str]:
+    """The terms of the opaque form. Never printed."""
+    value = value.strip()
+    if not value.startswith(OPAQUE) or "\n" in value:
+        raise Stop(f"{GUARD_FILE} doesn't hold the opaque form")
+    try:
+        payload = gzip.decompress(base64.b64decode(value[len(OPAQUE):], validate=True)).decode()
+    except (ValueError, OSError):
+        raise Stop(f"{GUARD_FILE} doesn't hold the opaque form") from None
+    out = []
+    for line in payload.splitlines():
+        m = re.fullmatch(r"[0-9a-f]{16} (.+)", line)
+        if not m:
+            raise Stop(f"{GUARD_FILE} doesn't hold the opaque form")
+        out.append(m.group(1))
+    return out
+
+
+def guard_terms(rel: str = "") -> list[str] | None:
+    """The terms of the Secret of the write guard (or of the file `rel`),
+    or None with no file."""
+    rel = rel or GUARD_FILE
+    if not (REPO / rel).is_file():
+        return None
+    r = subprocess.run([str(SOPS), "-d", "--extract", f'["stringData"]["{GUARD_KEY}"]', rel],
+                       capture_output=True, text=True, cwd=REPO, check=False)
+    if r.returncode != 0:
+        raise Stop(f"{rel} doesn't decrypt (sops exit {r.returncode})")
+    return opaque_terms(r.stdout)
+
+
+def creation_rules(text: str) -> list[dict[str, str]]:
+    """The creation rules of .sops.yaml, in the forms that file keeps: a
+    rule starts at `  - key: value`, each other key is `    key: value`, a
+    value may be quoted, and `>-` folds the more indented lines below it.
+    Standard library only: CI runs this script with a bare python3. Any
+    other line in the list stops."""
+    rules: list[dict[str, str]] = []
+    lines = text.splitlines()
+    start = next((i for i, x in enumerate(lines) if x.rstrip() == "creation_rules:"), None)
+    if start is None:
+        raise Stop(".sops.yaml has no creation_rules")
+    key = ""
+    for line in lines[start + 1:]:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not line.startswith(" "):
+            break
+        m = re.fullmatch(r"  (- |  )([a-z_]+): ?(.*)", line)
+        if m:
+            if m.group(1) == "- ":
+                rules.append({})
+            if not rules:
+                raise Stop(".sops.yaml: a key before the first rule")
+            key, value = m.group(2), m.group(3).strip()
+            if value[:1] in "'\"" and len(value) > 1 and value[-1] == value[0]:
+                value = value[1:-1]
+            rules[-1][key] = "" if value in (">-", ">", "|", "|-") else value
+        elif line.startswith("      ") and key and rules:
+            rules[-1][key] = (rules[-1][key] + " " + line.strip()).strip()
+        else:
+            raise Stop(".sops.yaml: a line that this script does not read")
+    return rules
+
+
+def encrypt_flags(rel: str) -> list[str]:
+    """The keys of the first creation rule of .sops.yaml for `rel`, as sops
+    flags: sops reads the document from stdin, so no rule matches by path,
+    and --config /dev/null keeps sops from looking for one (sops 3.7.3 has
+    no --filename-override)."""
+    for rule in creation_rules((REPO / ".sops.yaml").read_text()):
+        if re.search(rule.get("path_regex", ""), rel):
+            break
+    else:
+        raise Stop(f".sops.yaml has no creation rule for {rel}")
+    if "key_groups" in rule or not rule.get("kms") and not rule.get("age"):
+        raise Stop(f"the creation rule of {rel} is not a plain kms and age rule")
+    flags = ["--config", "/dev/null", "--encrypt", "--input-type", "yaml", "--output-type", "yaml"]
+    if rule.get("encrypted_regex"):
+        flags += ["--encrypted-regex", rule["encrypted_regex"]]
+    for key in ("kms", "age"):
+        if rule.get(key):
+            flags += [f"--{key}", ",".join(x.strip() for x in str(rule[key]).split(",") if x.strip())]
+    return flags
+
+
+def write_guard_terms(raw: str, dry_run: bool) -> int:
+    """Write the Secret of the write guard when its terms differ. The plain
+    document goes to sops on stdin, so it never touches the disk; the
+    encrypted file is checked before it takes the place of the old one."""
+    path = REPO / GUARD_FILE
+    if not path.parent.is_dir():
+        say("No write guard folder in this repository: its Secret is skipped.")
+        return 0
+    want = plain_terms(raw)
+    if guard_terms() == want:
+        say(f"{GUARD_FILE}: the same terms, unchanged.")
+        return 0
+    if dry_run:
+        say(f"--dry-run: would write {GUARD_FILE} (bin/sops --encrypt from stdin)")
+        return 0
+    value = encode(raw).strip()
+    doc = (f"---\n# The privacy denylist of the write guard (docs/apps/write-guard.md), written by\n"
+           f"# bin/privacy-terms (task privacy:sync) from .github/privacy-terms.sops.yaml.\n"
+           f"apiVersion: v1\nkind: Secret\nmetadata:\n  name: {GUARD_NAME}\ntype: Opaque\n"
+           f"stringData:\n  {GUARD_KEY}: \"{value}\"\n")
+    r = subprocess.run([str(SOPS), *encrypt_flags(GUARD_FILE), "/dev/stdin"], input=doc, capture_output=True,
+                       text=True, cwd=REPO, check=False)
+    if r.returncode != 0:
+        raise Stop(f"bin/sops could not encrypt {GUARD_FILE} (sops exit {r.returncode})")
+    text = r.stdout
+    line = next((x for x in text.splitlines() if x.strip().startswith(f"{GUARD_KEY}:")), "")
+    if "\nsops:" not in text or "ENC[" not in line or OPAQUE in text:
+        raise Stop(f"{GUARD_FILE} is not encrypted after bin/sops")
+    tmp = path.with_name(f".{path.name}.new")
+    try:
+        tmp.write_text(text)
+        if guard_terms(str(tmp.relative_to(REPO))) != want:
+            raise Stop(f"{GUARD_FILE} doesn't decrypt back to the terms")
+        tmp.chmod(0o644)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    say(f"Wrote {GUARD_FILE}: commit it in a PR (Flux gives it to the write guard).")
+    return 0
 
 
 def file_digest() -> str:
@@ -234,6 +384,7 @@ def sync(dry_run: bool) -> int:
     n = count_terms(raw)
     if n == 0:
         raise Stop(f"{TERMS_FILE} has no terms: not syncing an empty list")
+    write_guard_terms(raw, dry_run)
     todo, archived = targets()
     if archived:
         say(f"Archived, skipped: {describe(archived)}")
@@ -314,11 +465,16 @@ def edit(dry_run: bool) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
-    for name in ("edit", "sync"):
+    for name in ("edit", "sync", "guard"):
         p = sub.add_parser(name)
         p.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     try:
+        if args.cmd == "guard":
+            raw = decrypt_terms()
+            if count_terms(raw) == 0:
+                raise Stop(f"{TERMS_FILE} has no terms: not writing an empty list")
+            return write_guard_terms(raw, args.dry_run)
         return (edit if args.cmd == "edit" else sync)(args.dry_run)
     except Stop as e:
         say(f"privacy-terms: {e}")

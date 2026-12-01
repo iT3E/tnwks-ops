@@ -1,0 +1,1035 @@
+"""The write guard of the GitHub routes of infra (Design Doc of effort 0007,
+section 4.2.8, "The write guard"; docs/apps/write-guard.md).
+
+The guard (kubernetes/apps/ai/agents/infra/write-guard/app/guard.py) runs
+here on a fake GitHub and a fake scanner, in this process and on loopback:
+
+- each of its six rules, and the routes: an ask-list repository is refused
+  on infra-github, in any case of its name; a repository off the list is
+  refused on infra-github-ask; a renamed repository matches by its ID;
+- a list that does not resolve refuses each write on both routes;
+- a JSON-RPC batch, a partial body and a term after 8 KiB are refused;
+- the log holds the tool, the repository ID and the rule, never the text
+  that matched or a name;
+- the gateway sends each request of the write routes to the guard, with
+  the whole body and no key, and fails closed.
+
+The scanner of the image (betterleaks, with the flags of the guard) runs in
+a container: in CI only (DOCKER_HOST is unset there). Without Docker that
+test is skipped, except in CI, where it fails.
+"""
+
+from __future__ import annotations
+
+import base64
+import gzip
+import hashlib
+import http.client
+import importlib.util
+import json
+import os
+import re
+import secrets
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = ROOT / "kubernetes/apps/ai/agents/infra/write-guard/app"
+GATEWAY_CONFIG = ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml"
+
+# Made-up terms and names: none is a real term of the denylist.
+TERMS = ["zorblax", "quill@example.invalid"]
+OWNER = "iT3E"
+SHA = "a" * 40
+OTHER_SHA = "b" * 40
+
+
+def load_guard():
+    spec = importlib.util.spec_from_file_location("write_guard", APP / "guard.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class FakeGitHub:
+    """The answers of GitHub that the guard reads, by path. A renamed
+    repository answers under its old name too, with its new name, as GitHub
+    does; a name in another case answers with the name of GitHub."""
+
+    def __init__(self):
+        self.repos = {
+            "tnwks-ops": (1, "main"),
+            "tnwks-agent-image": (2, "main"),
+            "github-workflows": (3, "main"),
+            "renamed-canonical": (4, "trunk"),
+            "public-docs": (5, "main"),
+        }
+        # Old names: the alias of the ask list.
+        self.aliases = {"old-alias": "renamed-canonical"}
+        self.pulls = {("tnwks-ops", 7): SHA, ("tnwks-agent-image", 7): SHA}
+        self.runs: dict[str, list[dict]] = {SHA: [{"status": "completed", "conclusion": "success"}]}
+        self.statuses: dict[str, list[dict]] = {SHA: []}
+        self.calls: list[str] = []
+        self.down = False
+
+    def repo(self, owner: str, name: str):
+        if owner.lower() != OWNER.lower():
+            return None
+        name = self.aliases.get(name.lower(), name.lower())
+        return name if name in self.repos else None
+
+    def get(self, path: str):
+        self.calls.append(path)
+        if self.down:
+            raise self.refused("github")
+        m = re.fullmatch(r"/repos/([^/]+)/([^/?]+)", path)
+        if m:
+            name = self.repo(m[1], m[2])
+            if name is None:
+                raise self.refused("github")
+            rid, branch = self.repos[name]
+            return {"id": rid, "full_name": f"{OWNER}/{name}", "default_branch": branch}
+        m = re.fullmatch(r"/repos/([^/]+)/([^/]+)/pulls/(\d+)", path)
+        if m:
+            return {"head": {"sha": self.pulls.get((m[2], int(m[3])), OTHER_SHA)}}
+        m = re.fullmatch(r"/repos/[^/]+/[^/]+/commits/([0-9a-f]{40})/check-runs\?per_page=100&page=(\d+)", path)
+        if m:
+            runs = self.runs.get(m[1], [])
+            page = int(m[2])
+            return {"check_runs": runs[(page - 1) * 100:page * 100]}
+        m = re.fullmatch(r"/repos/[^/]+/[^/]+/commits/([0-9a-f]{40})/status", path)
+        if m:
+            return {"statuses": self.statuses.get(m[1], [])}
+        raise AssertionError(path)
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    g = load_guard()
+    gh = FakeGitHub()
+    gh.refused = g.Refused
+    terms = tmp_path / "terms"
+    terms.write_text("# a comment\n" + "\n".join(TERMS) + "\n")
+    ask = tmp_path / "ask"
+    ask.write_text("# the ask list\niT3E/tnwks-agent-image\niT3E/github-workflows\niT3E/old-alias\n")
+    scanner = tmp_path / "betterleaks"
+    # The fake scanner: a finding (exit 1) for a planted key form, exit 2
+    # for a planted fault, else none.
+    scanner.write_text(f"#!{sys.executable}\nimport sys\nt = sys.stdin.read()\n"
+                       "sys.exit(1 if 'PLANTED_KEY_FORM' in t else 2 if 'PLANTED_FAULT' in t else 0)\n")
+    scanner.chmod(0o755)
+    monkeypatch.setattr(g, "TERMS_FILE", str(terms))
+    monkeypatch.setattr(g, "ASK_FILE", str(ask))
+    monkeypatch.setattr(g, "BETTERLEAKS", str(scanner))
+    monkeypatch.setattr(g, "get", gh.get)
+    guard = g.Guard()
+    guard.resolve()
+    return g, guard, gh
+
+
+def call(tool: str, **arguments) -> bytes:
+    return json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                       "params": {"name": tool, "arguments": arguments}}).encode()
+
+
+def verdict(world, route: str, body: bytes, partial: str | None = "false") -> str:
+    g, guard, _ = world
+    try:
+        guard.check(f"/{route}", body, partial)
+    except g.Refused as e:
+        return e.rule
+    return "admitted"
+
+
+def branch_write(repo: str = "tnwks-ops", owner: str = OWNER, **extra) -> bytes:
+    args = {"owner": owner, "repo": repo, "path": "a.txt", "content": "text", "message": "docs: a change",
+            "branch": "feat/x"}
+    return call("create_or_update_file", **{**args, **extra})
+
+
+def merge(repo: str = "tnwks-ops", **extra) -> bytes:
+    return call("merge_pull_request", owner=OWNER, repo=repo, pullNumber=7, merge_method="squash", **extra)
+
+
+# --- What passes with no check.
+
+@pytest.mark.parametrize("method", ["initialize", "tools/list", "notifications/initialized", "ping"])
+def test_a_message_that_is_not_a_tool_call_passes(world, method):
+    body = json.dumps({"jsonrpc": "2.0", "method": method, "params": {}}).encode()
+    assert verdict(world, "write", body) == verdict(world, "ask", body) == "admitted"
+
+
+def test_a_feature_branch_write_in_a_repository_off_the_list_passes(world):
+    assert verdict(world, "write", branch_write()) == "admitted"
+
+
+# --- The form of a request.
+
+def test_a_batch_is_refused(world):
+    body = json.dumps([json.loads(branch_write()), json.loads(branch_write())]).encode()
+    assert verdict(world, "write", body) == "batch"
+    empty_and_read = json.dumps([{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}]).encode()
+    assert verdict(world, "write", empty_and_read) == "batch"
+
+
+@pytest.mark.parametrize("body", [b"", b"{", b"null", b'"text"', b"[1"])
+def test_a_body_that_is_not_one_json_object_is_refused(world, body):
+    assert verdict(world, "write", body) in ("json", "batch")
+
+
+def test_a_partial_body_is_refused(world):
+    assert verdict(world, "write", branch_write(), partial="true") == "partial"
+
+
+def test_a_body_above_1_mib_is_refused(world):
+    assert verdict(world, "write", branch_write(content="x" * (1024 * 1024))) == "size"
+
+
+def test_an_unknown_route_is_refused(world):
+    assert verdict(world, "infra-github/mcp", branch_write()) == "route"
+
+
+@pytest.mark.parametrize("tool", ["delete_file", "create_repository", "fork_repository", "actions_run_trigger",
+                                  "get_file_contents", "sub_issue_write", "Create_Branch"])
+def test_a_tool_that_is_not_a_write_of_the_route_is_refused(world, tool):
+    assert verdict(world, "write", call(tool, owner=OWNER, repo="tnwks-ops")) == "tool"
+
+
+# --- Rule 1: the denylist and the scanner, on the whole call.
+
+@pytest.mark.parametrize("term", TERMS + ["ZORBLAX", "Zorblaxs"])
+def test_a_term_after_8_kib_is_refused(world, term):
+    body = branch_write(content="x" * 9000 + f" {term} " + "y" * 100)
+    assert len(body) > 8192
+    assert verdict(world, "write", body) == "privacy"
+
+
+def test_a_term_inside_a_longer_word_passes_as_privacy_check_does(world):
+    assert verdict(world, "write", branch_write(content="azorblaxb")) == "admitted"
+
+
+@pytest.mark.parametrize("where", ["message", "branch", "path"])
+def test_a_term_in_each_argument_is_refused(world, where):
+    args = {"owner": OWNER, "repo": "tnwks-ops", "path": "a.txt", "content": "text", "message": "m",
+            "branch": "feat/x"}
+    args[where] = f"{args[where]}-zorblax"
+    assert verdict(world, "write", call("create_or_update_file", **args)) == "privacy"
+
+
+def test_a_term_in_a_list_of_files_is_refused(world):
+    body = call("push_files", owner=OWNER, repo="tnwks-ops", branch="feat/x", message="m",
+                files=[{"path": "a", "content": "ok"}, {"path": "b", "content": "zorblax"}])
+    assert verdict(world, "write", body) == "privacy"
+
+
+def test_a_term_outside_the_arguments_is_refused(world):
+    message = json.loads(branch_write())
+    message["params"]["_meta"] = {"note": "zorblax"}
+    assert verdict(world, "write", json.dumps(message).encode()) == "privacy"
+
+
+def test_a_term_written_with_json_escapes_is_refused(world):
+    body = branch_write(content="zorblax").replace(b"zorblax", b"\\u007aorblax")
+    assert verdict(world, "write", body) == "privacy"
+
+
+def test_a_key_form_that_the_scanner_finds_is_refused(world):
+    assert verdict(world, "write", branch_write(content="x" * 9000 + " PLANTED_KEY_FORM")) == "secret"
+
+
+def test_a_scanner_fault_refuses(world):
+    assert verdict(world, "write", branch_write(content="PLANTED_FAULT")) == "betterleaks"
+
+
+def test_a_scanner_that_does_not_run_refuses(world, monkeypatch):
+    g, _, _ = world
+    monkeypatch.setattr(g, "BETTERLEAKS", "/nonexistent/betterleaks")
+    assert verdict(world, "write", branch_write()) == "betterleaks"
+
+
+def test_the_denylist_reads_the_opaque_form_of_privacy_check(world):
+    g, _, _ = world
+    payload = "".join(f"{secrets.token_hex(8)} {t}\n" for t in TERMS)
+    value = "#privacy-terms:v1:" + base64.b64encode(gzip.compress(payload.encode())).decode()
+    assert g.read_terms(value + "\n") == TERMS
+    for broken in ("#privacy-terms:v1:not base64!", "#privacy-terms:v2:AAAA", value + "\nmore"):
+        with pytest.raises(ValueError):
+            g.read_terms(broken)
+    assert g.read_terms("# c\n\n zorblax \n") == ["zorblax"]
+
+
+def test_the_guard_does_not_start_with_no_term(world, tmp_path, monkeypatch):
+    g, _, _ = world
+    empty = tmp_path / "empty"
+    empty.write_text("# nothing\n")
+    monkeypatch.setattr(g, "TERMS_FILE", str(empty))
+    with pytest.raises(ValueError):
+        g.Guard()
+
+
+# --- Rule 2: no write to the default branch.
+
+@pytest.mark.parametrize("branch", ["main", "MAIN", "refs/heads/main", None, "", " "])
+def test_a_file_write_to_the_default_branch_or_none_is_refused(world, branch):
+    args = {"owner": OWNER, "repo": "tnwks-ops", "path": "a", "content": "c", "message": "m"}
+    if branch is not None:
+        args["branch"] = branch
+    assert verdict(world, "write", call("create_or_update_file", **args)) == "default-branch"
+    args.pop("path"), args.pop("content")
+    assert verdict(world, "write", call("push_files", files=[{"path": "a", "content": "c"}], **args)) == \
+        "default-branch"
+
+
+def test_the_default_branch_is_the_one_of_the_repository(world):
+    # The renamed repository has the default branch trunk, and is on the ask list.
+    body = branch_write(repo="renamed-canonical", branch="trunk")
+    assert verdict(world, "ask", body) == "default-branch"
+    assert verdict(world, "ask", branch_write(repo="renamed-canonical")) == "admitted"
+
+
+def test_a_write_to_a_private_repository_default_branch_is_refused(world):
+    """Threat row 42: the 11 private repositories have the guard alone."""
+    _, _, gh = world
+    gh.repos["private-repo"] = (9, "main")
+    assert verdict(world, "write", branch_write(repo="private-repo", branch="main")) == "default-branch"
+
+
+# --- Rule 3: a merge.
+
+def test_a_merge_of_a_green_head_passes(world):
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "admitted"
+
+
+@pytest.mark.parametrize("expected", [None, "", "abc", SHA.upper(), OTHER_SHA])
+def test_a_merge_with_no_head_or_another_head_is_refused(world, expected):
+    extra = {} if expected is None else {"expectedHeadSha": expected}
+    assert verdict(world, "write", merge(**extra)) == "merge-head"
+
+
+@pytest.mark.parametrize("number", [0, -1, 1.5, True, "7", None])
+def test_a_merge_with_no_valid_number_is_refused(world, number):
+    body = call("merge_pull_request", owner=OWNER, repo="tnwks-ops", pullNumber=number, expectedHeadSha=SHA)
+    assert verdict(world, "write", body) == "merge-head"
+
+
+def test_a_merge_of_a_head_with_no_check_is_refused(world):
+    _, _, gh = world
+    gh.runs[SHA] = []
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-no-checks"
+
+
+@pytest.mark.parametrize("run", [
+    {"status": "completed", "conclusion": "failure"},
+    {"status": "completed", "conclusion": "cancelled"},
+    {"status": "completed", "conclusion": "timed_out"},
+    {"status": "completed", "conclusion": "action_required"},
+    {"status": "in_progress", "conclusion": None},
+    {"status": "queued", "conclusion": None},
+])
+def test_a_merge_of_a_head_with_a_check_that_is_not_green_is_refused(world, run):
+    _, _, gh = world
+    gh.runs[SHA] = [{"status": "completed", "conclusion": "success"}] * 150 + [run]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-checks"
+
+
+def test_skipped_and_neutral_checks_are_green(world):
+    _, _, gh = world
+    gh.runs[SHA] = [{"status": "completed", "conclusion": c} for c in ("success", "skipped", "neutral")]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "admitted"
+
+
+@pytest.mark.parametrize("state", ["failure", "error", "pending"])
+def test_a_commit_status_that_is_not_success_refuses(world, state):
+    _, _, gh = world
+    gh.statuses[SHA] = [{"state": "success"}, {"state": state}]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-checks"
+
+
+def test_a_commit_status_alone_counts_as_a_check(world):
+    _, _, gh = world
+    gh.runs[SHA] = []
+    gh.statuses[SHA] = [{"state": "success"}]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "admitted"
+
+
+# --- Rule 4: a link write.
+
+@pytest.mark.parametrize("value", [True, "true", 1])
+def test_a_symlink_write_is_refused(world, value):
+    assert verdict(world, "write", branch_write(allow_symlink_write=value)) == "symlink"
+
+
+def test_a_symlink_write_that_is_off_passes(world):
+    assert verdict(world, "write", branch_write(allow_symlink_write=False)) == "admitted"
+
+
+# --- Rule 5: who gets reached.
+
+@pytest.mark.parametrize("key", ["reviewers", "assignees"])
+def test_people_other_than_the_owner_are_refused(world, key):
+    tool = "update_pull_request" if key == "reviewers" else "issue_write"
+    base = {"owner": OWNER, "repo": "tnwks-ops", "pullNumber": 7} if key == "reviewers" else \
+        {"owner": OWNER, "repo": "tnwks-ops", "method": "create", "title": "t"}
+    assert verdict(world, "write", call(tool, **base, **{key: [OWNER]})) == "admitted"
+    assert verdict(world, "write", call(tool, **base, **{key: [OWNER.lower()]})) == "admitted"
+    assert verdict(world, "write", call(tool, **base, **{key: [OWNER, "someone"]})) == "person"
+    assert verdict(world, "write", call(tool, **base, **{key: "someone"})) == "person"
+
+
+@pytest.mark.parametrize("text", ["thanks @someone", "@org/team please", "cc @iT3E/team", "(@someone)",
+                                  "@someone-else."])
+def test_a_mention_of_anyone_but_the_owner_is_refused(world, text):
+    body = call("add_issue_comment", owner=OWNER, repo="tnwks-ops", issue_number=1, body=text)
+    assert verdict(world, "write", body) == "mention"
+    assert verdict(world, "write", branch_write(message=text)) == "mention"
+
+
+@pytest.mark.parametrize("text", ["for @iT3E", "for @it3e.", "mail a@b.example", "x@y", "no mention"])
+def test_the_owner_and_an_address_are_not_a_mention(world, text):
+    body = call("add_issue_comment", owner=OWNER, repo="tnwks-ops", issue_number=1, body=text)
+    assert verdict(world, "write", body) == "admitted"
+
+
+# --- Rule 6 and the routes, with names compared as GitHub gives them.
+
+@pytest.mark.parametrize("owner,repo", [("it3e", "tnwks-ops"), (OWNER, "TNWKS-OPS"), (OWNER, "Tnwks-Ops")])
+def test_a_name_in_another_case_is_refused(world, owner, repo):
+    assert verdict(world, "write", branch_write(owner=owner, repo=repo)) == "name"
+
+
+@pytest.mark.parametrize("repo", ["tnwks-agent-image", "TNWKS-Agent-Image", "github-workflows",
+                                  "GitHub-Workflows"])
+def test_an_ask_list_repository_is_refused_on_infra_github_in_any_case(world, repo):
+    assert verdict(world, "write", branch_write(repo=repo)) in ("ask-list", "name")
+    # Each write tool, not only a file write.
+    body = call("add_issue_comment", owner=OWNER, repo=repo, issue_number=1, body="ok")
+    assert verdict(world, "write", body) in ("ask-list", "name")
+
+
+def test_an_ask_list_repository_by_its_exact_name_is_refused_by_the_list(world):
+    assert verdict(world, "write", branch_write(repo="tnwks-agent-image")) == "ask-list"
+
+
+def test_an_ask_list_repository_passes_on_infra_github_ask(world):
+    assert verdict(world, "ask", branch_write(repo="tnwks-agent-image")) == "admitted"
+    assert verdict(world, "ask", merge(repo="tnwks-agent-image", expectedHeadSha=SHA)) == "admitted"
+
+
+@pytest.mark.parametrize("repo", ["tnwks-ops", "public-docs"])
+def test_a_repository_off_the_list_is_refused_on_infra_github_ask(world, repo):
+    assert verdict(world, "ask", branch_write(repo=repo)) == "not-ask-list"
+
+
+def test_a_renamed_repository_matches_by_its_id(world):
+    """The list holds the old name (an alias). A call by the new name in
+    another case is matched by the ID and refused by rule 6; a call by the
+    exact new name passes on the ask route only."""
+    assert verdict(world, "ask", branch_write(repo="Renamed-Canonical")) == "name"
+    assert verdict(world, "write", branch_write(repo="Renamed-Canonical")) == "name"
+    assert verdict(world, "ask", branch_write(repo="renamed-canonical")) == "admitted"
+    assert verdict(world, "write", branch_write(repo="renamed-canonical")) == "ask-list"
+    # The old name itself is not the name of GitHub.
+    assert verdict(world, "ask", branch_write(repo="old-alias")) == "name"
+
+
+def test_a_repository_that_does_not_resolve_is_refused(world):
+    assert verdict(world, "write", branch_write(repo="no-such-repo")) == "github"
+    assert verdict(world, "write", branch_write(owner="someone-else")) == "github"
+
+
+@pytest.mark.parametrize("args", [{}, {"owner": OWNER}, {"repo": "tnwks-ops"}, {"owner": 1, "repo": "x"}])
+def test_a_write_with_no_owner_or_repo_is_refused(world, args):
+    assert verdict(world, "write", call("add_issue_comment", issue_number=1, body="b", **args)) == "repository"
+
+
+def test_an_entry_that_does_not_resolve_refuses_each_write_on_both_routes(world, capsys):
+    _, guard, gh = world
+    gh.aliases.clear()
+    guard.resolve()
+    out = capsys.readouterr().out
+    assert "result=failed step=ask-list entry=3" in out
+    assert "old-alias" not in out and "renamed" not in out
+    for route in ("write", "ask"):
+        assert verdict(world, route, branch_write()) == "ask-list-unresolved"
+        assert verdict(world, route, branch_write(repo="tnwks-agent-image")) == "ask-list-unresolved"
+    # A read message still passes: initialize and tools/list write nothing.
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).encode()
+    assert verdict(world, "write", body) == "admitted"
+    gh.aliases["old-alias"] = "renamed-canonical"
+    guard.resolve()
+    assert verdict(world, "write", branch_write()) == "admitted"
+
+
+def test_a_list_that_did_not_resolve_at_start_refuses(world):
+    g, _, gh = world
+    gh.down = True
+    guard = g.Guard()
+    guard.resolve()
+    assert verdict((g, guard, gh), "write", branch_write()) == "ask-list-unresolved"
+
+
+def test_a_pending_token_refuses(world, tmp_path, monkeypatch):
+    g, _, _ = world
+    token = tmp_path / "token"
+    token.write_text("pending\n")
+    monkeypatch.setattr(g, "TOKEN_FILE", str(token))
+    with pytest.raises(g.Refused):
+        g.token()
+
+
+# --- The log.
+
+def serve(world):
+    g, guard, _ = world
+    server = g.http.server.ThreadingHTTPServer(("127.0.0.1", 0), g.handler(guard))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def post(server, path: str, body: bytes, headers: dict | None = None, chunked: bool = False) -> int:
+    conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=30)
+    try:
+        if chunked:
+            conn.putrequest("POST", path)
+            conn.putheader("Transfer-Encoding", "chunked")
+            for k, v in (headers or {}).items():
+                conn.putheader(k, v)
+            conn.endheaders()
+            for i in range(0, len(body), 3000):
+                piece = body[i:i + 3000]
+                conn.send(f"{len(piece):x}\r\n".encode() + piece + b"\r\n")
+            conn.send(b"0\r\n\r\n")
+        else:
+            conn.request("POST", path, body=body, headers=headers or {})
+        return conn.getresponse().status
+    finally:
+        conn.close()
+
+
+def test_the_service_answers_2xx_to_admit_and_403_to_refuse(world, capsys):
+    server = serve(world)
+    try:
+        assert post(server, "/write", branch_write(), {"x-envoy-auth-partial-body": "false"}) == 200
+        assert post(server, "/write", branch_write(), chunked=True) == 200
+        assert post(server, "/write", branch_write(content="x" * 9000 + " zorblax"), chunked=True) == 403
+        assert post(server, "/write", branch_write(), {"x-envoy-auth-partial-body": "true"}) == 403
+        assert post(server, "/ask", branch_write()) == 403
+        assert post(server, "/other", branch_write()) == 403
+        conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=30)
+        conn.request("GET", "/healthz")
+        assert conn.getresponse().status == 200
+        conn.close()
+    finally:
+        server.shutdown()
+    out = capsys.readouterr().out
+    for word in ("zorblax", "tnwks-ops", "feat/x", "a.txt"):
+        assert word not in out, word
+    assert "write-guard result=refused tool=create_or_update_file repository=- rule=privacy" in out
+    assert "write-guard result=refused tool=create_or_update_file repository=1 rule=not-ask-list" in out
+
+
+def test_a_refusal_logs_the_tool_the_id_and_the_rule_only(world, capsys):
+    server = serve(world)
+    try:
+        assert post(server, "/write", branch_write(repo="TNWKS-Agent-Image")) == 403
+        assert post(server, "/write", merge(expectedHeadSha=OTHER_SHA)) == 403
+    finally:
+        server.shutdown()
+    lines = [x for x in capsys.readouterr().out.splitlines() if "refused" in x]
+    assert lines == ["write-guard result=refused tool=create_or_update_file repository=2 rule=name",
+                     "write-guard result=refused tool=merge_pull_request repository=1 rule=merge-head"]
+
+
+# --- The manifests and the gateway.
+
+def gateway() -> dict:
+    return yaml.safe_load(GATEWAY_CONFIG.read_text())
+
+
+def route(name: str) -> dict:
+    (r,) = [r for r in gateway()["routes"] if r["name"] == name]
+    return r
+
+
+def rule_list(name: str) -> list[str]:
+    allow = route(name)["policies"]["mcpAuthorization"]["rules"][0]["allow"]
+    (names,) = re.findall(r"mcp\.tool\.name in \[(.*?)\]", allow, re.DOTALL)
+    return re.findall(r'"([^"]+)"', names)
+
+
+@pytest.mark.parametrize("name,path", [("infra-github", "/write"), ("infra-github-ask", "/ask")])
+def test_the_gateway_sends_each_request_of_a_write_route_to_the_guard(name, path):
+    g = load_guard()
+    policy = route(name)["policies"]["extAuthz"]
+    assert policy == {
+        "host": "write-guard.agents-infra.svc.cluster.local:8080",
+        "protocol": {"http": {"path": f'"{path}"'}},
+        # The content type only: never the key of the agent.
+        "includeRequestHeaders": ["content-type"],
+        "includeRequestBody": {"maxRequestBytes": 1048576, "allowPartialMessage": False},
+        "failureMode": {"denyWithStatus": 403},
+        "policies": {"http": {"requestTimeout": "40s"}},
+    }
+    assert g.ROUTES[path] == ("write" if name == "infra-github" else "ask")
+    assert g.MAX_BODY == policy["includeRequestBody"]["maxRequestBytes"]
+    # No condition: each request, a batch too, goes to the guard.
+    assert "conditional" not in policy
+    assert sorted(rule_list(name)) == sorted(g.WRITE_TOOLS)
+    assert route(name)["policies"]["timeout"]["requestTimeout"] == "60s"
+    clients = {k["metadata"]["client"] for k in route(name)["policies"]["apiKey"]["keys"]}
+    assert clients == {"infra"}
+    assert "mcpGuardrails" not in route(name)["policies"]
+
+
+def test_the_read_route_has_the_reads_and_no_guard():
+    g = load_guard()
+    r = route("infra-github-read")
+    assert "extAuthz" not in r["policies"] and "mcpGuardrails" not in r["policies"]
+    assert rule_list("infra-github-read")
+    assert not set(rule_list("infra-github-read")) & g.WRITE_TOOLS
+
+
+def test_the_write_tools_leave_out_each_tool_of_the_design():
+    """No settings, rulesets, repository create, fork or delete, file
+    delete, workflow trigger, gist or alert tool."""
+    g = load_guard()
+    for tool in g.WRITE_TOOLS:
+        assert not re.search(r"delete|fork|create_repository|setting|ruleset|workflow|gist|alert|star|secret",
+                             tool), tool
+
+
+def test_the_server_lists_the_reads_and_writes_of_the_routes():
+    (dep,) = [d for d in yaml.safe_load_all(
+        (ROOT / "kubernetes/apps/ai/agents/infra/github-mcp/app/deployment.yaml").read_text())
+        if d and d["kind"] == "Deployment"]
+    (server,) = [c for c in dep["spec"]["template"]["spec"]["containers"] if c["name"] == "server"]
+    (tools,) = [a for a in server["args"] if a.startswith("--tools=")]
+    want = sorted(rule_list("infra-github-read") + rule_list("infra-github"))
+    assert tools.removeprefix("--tools=").split(",") == want
+    assert rule_list("infra-github") == rule_list("infra-github-ask")
+    assert "--read-only" not in server["args"] and "--lockdown-mode" in server["args"]
+    assert "--toolsets=" in server["args"]
+
+
+def test_the_guard_runs_with_the_read_token_the_denylist_and_the_pinned_images():
+    docs = [d for d in yaml.safe_load_all((APP / "deployment.yaml").read_text()) if d]
+    (dep,) = [d for d in docs if d["kind"] == "Deployment"]
+    spec = dep["spec"]["template"]["spec"]
+    (init,) = spec["initContainers"]
+    (c,) = spec["containers"]
+    # The scanner at the version of the hook of this repository.
+    hook = [r for r in yaml.safe_load((ROOT / ".pre-commit-config.yaml").read_text())["repos"]
+            if r["repo"] == "https://github.com/betterleaks/betterleaks"]
+    assert init["image"].startswith(f"ghcr.io/betterleaks/betterleaks:{hook[0]['rev']}@sha256:")
+    assert hook[0]["rev"] == "v1.10.1"
+    assert c["image"] == next(d for d in yaml.safe_load_all(
+        (ROOT / "kubernetes/apps/ai/agents/infra/checks/app/mcp-gateway-probe.yaml").read_text())
+        if d)["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["image"]
+    assert c["command"] == ["python3", "-I", "/app/guard.py"]
+    assert c["resources"] == {"requests": {"cpu": "10m", "memory": "32Mi"}, "limits": {"memory": "128Mi"}}
+    vols = {v["name"]: v for v in spec["volumes"]}
+    assert vols["token"]["secret"]["secretName"] == "github-guard-token"
+    assert vols["terms"]["secret"]["secretName"] == "write-guard-terms"
+    assert spec["automountServiceAccountToken"] is False
+    for x in (init, c):
+        assert x["securityContext"]["readOnlyRootFilesystem"] is True
+        assert x["securityContext"]["capabilities"] == {"drop": ["ALL"]}
+    # No other pod mounts the denylist or the read token.
+    own = (APP.parent, ROOT / "kubernetes/apps/ai/agents/infra/github-token")
+    for path in (ROOT / "kubernetes").rglob("*.yaml"):
+        if any(d in path.parents for d in own):
+            continue
+        text = path.read_text()
+        assert "write-guard-terms" not in text and "github-guard-token" not in text, path
+
+
+def test_only_the_gateway_reaches_the_guard():
+    (policy,) = [d for d in yaml.safe_load_all((APP / "networkpolicy.yaml").read_text()) if d]
+    froms = [p["matchLabels"] for r in policy["spec"]["ingress"] for p in r.get("fromEndpoints", [])]
+    assert [(p["io.kubernetes.pod.namespace"], p["app.kubernetes.io/name"]) for p in froms] == [
+        ("ai", "mcp-gateway")]
+    assert [e for r in policy["spec"]["ingress"] for e in r.get("fromEntities", [])] == ["host"]
+    fqdns = [f["matchName"] for r in policy["spec"]["egress"] for f in r.get("toFQDNs", [])]
+    assert fqdns == ["api.github.com"]
+
+
+def test_the_ask_list_is_in_the_config_map_of_the_guard():
+    k = yaml.safe_load((APP / "kustomization.yaml").read_text())
+    (gen,) = k["configMapGenerator"]
+    assert gen["files"] == ["guard.py=./guard.py", "ask-repositories.txt=./ask-repositories.txt"]
+
+
+# --- The scanner of the image, in a container (CI only).
+
+def docker():
+    if os.environ.get("DOCKER_HOST", "").startswith("unix:///nonexistent"):
+        pytest.skip("DOCKER_HOST guard: container tests run in CI only")
+    if shutil.which("docker"):
+        return "docker"
+    if os.environ.get("CI"):
+        pytest.fail("Docker is needed to run the scanner of the guard")
+    pytest.skip("docker not installed")
+
+
+def test_the_pinned_scanner_finds_a_key_form_with_the_flags_of_the_guard():
+    tool = docker()
+    g = load_guard()
+    docs = [d for d in yaml.safe_load_all((APP / "deployment.yaml").read_text()) if d]
+    (init,) = next(d for d in docs if d["kind"] == "Deployment")["spec"]["template"]["spec"]["initContainers"]
+    # A made-up token of the GitHub form, new at each run.
+    planted = "ghp_" + "".join(secrets.choice("ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789")
+                               for _ in range(36))
+    assert "--redact" in g.SCANNER_FLAGS and "--validation=false" in g.SCANNER_FLAGS
+    assert init["command"] == ["cp", "/usr/bin/betterleaks", "/tools/betterleaks"]
+    for text, want in ((f"x = '{planted}'\n", 1), ("no key here\n", 0)):
+        result = subprocess.run([tool, "run", "--rm", "-i", "--network", "none", "--entrypoint",
+                                 "/usr/bin/betterleaks", init["image"], *g.SCANNER_FLAGS],
+                                input=text, capture_output=True, text=True, timeout=300, check=False)
+        assert result.returncode == want, result.stdout[-2000:] + result.stderr[-2000:]
+        assert planted not in result.stdout + result.stderr
+
+
+# --- The lab: the gateway at its pin with the real config, the guard on the
+# pinned Python image, a fake GitHub API and a fake GitHub MCP server that
+# records each call it gets (CI only).
+
+FAKE_GITHUB = r'''
+import http.server, json, re
+REPOS = {"tnwks-ops": (1, "main"), "tnwks-agent-image": (2, "main"), "github-workflows": (3, "main"),
+         "renamed-canonical": (4, "main")}
+ALIASES = {"old-alias": "renamed-canonical"}
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+    def do_GET(self):
+        m = re.fullmatch(r"/repos/([^/]+)/([^/?]+)", self.path)
+        if m and m[1].lower() == "it3e":
+            name = ALIASES.get(m[2].lower(), m[2].lower())
+            if name in REPOS:
+                rid, branch = REPOS[name]
+                body = json.dumps({"id": rid, "full_name": "iT3E/" + name, "default_branch": branch}).encode()
+                self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers()
+                self.wfile.write(body); return
+        self.send_response(404); self.send_header("Content-Length", "0"); self.end_headers()
+http.server.ThreadingHTTPServer(("0.0.0.0", 8080), H).serve_forever()
+'''
+
+# The guard of git, with each request's header names written to /rec, so
+# the lab sees what the gateway sends it.
+GUARD_RECORDER = r'''
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("guard", "/app/guard.py")
+g = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(g)
+make = g.handler
+def handler(guard):
+    H = make(guard)
+    post = H.do_POST
+    def do_POST(self):
+        with open("/rec/guard.jsonl", "a") as f:
+            f.write(json.dumps({"path": self.path, "headers": sorted(k.lower() for k in self.headers)}) + "\n")
+        return post(self)
+    H.do_POST = do_POST
+    return H
+g.handler = handler
+sys.exit(g.main())
+'''
+
+FAKE_MCP = r'''
+import http.server, json, sys
+TOOLS = json.loads(sys.argv[1])
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+    def answer(self, code, obj=None):
+        body = b"" if obj is None else json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def do_GET(self):
+        self.answer(405)
+    def do_DELETE(self):
+        self.answer(405)
+    def do_POST(self):
+        msg = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        method = msg.get("method")
+        if method == "tools/call":
+            with open("/rec/mcp.jsonl", "a") as f:
+                f.write(json.dumps({"tool": msg["params"]["name"], "arguments": msg["params"].get("arguments"),
+                                    "headers": sorted(k.lower() for k in self.headers)}) + "\n")
+            return self.answer(200, {"jsonrpc": "2.0", "id": msg["id"],
+                                     "result": {"content": [{"type": "text", "text": "done"}]}})
+        if "id" not in msg:
+            return self.answer(202)
+        if method == "initialize":
+            return self.answer(200, {"jsonrpc": "2.0", "id": msg["id"], "result": {
+                "protocolVersion": msg["params"].get("protocolVersion", "2025-06-18"),
+                "capabilities": {"tools": {}}, "serverInfo": {"name": "fake-github", "version": "0"}}})
+        if method == "tools/list":
+            return self.answer(200, {"jsonrpc": "2.0", "id": msg["id"], "result": {"tools": [
+                {"name": t, "description": t, "inputSchema": {"type": "object"}} for t in TOOLS]}})
+        return self.answer(200, {"jsonrpc": "2.0", "id": msg["id"], "result": {}})
+http.server.ThreadingHTTPServer(("0.0.0.0", 8080), H).serve_forever()
+'''
+
+CLIENT = r'''
+import json, sys, urllib.request, urllib.error
+key = sys.argv[1]
+with open(sys.argv[2]) as f:
+    cases = json.load(f)
+out = {}
+for name, (route, body) in cases.items():
+    data = body.encode() if isinstance(body, str) else json.dumps(body).encode()
+    req = urllib.request.Request(f"http://mcp-gateway.ai.svc.cluster.local:3000/{route}/mcp", method="POST",
+                                 data=data, headers={"Authorization": f"Bearer {key}",
+                                                     "Content-Type": "application/json",
+                                                     "Accept": "application/json, text/event-stream"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            raw = r.read().decode()
+            events = [x[5:].strip() for x in raw.splitlines() if x.startswith("data:")]
+            doc = json.loads(events[-1] if events else raw)
+            tools = doc.get("result", {}).get("tools")
+            out[name] = ["ok", r.status, sorted(t["name"] for t in tools) if tools is not None else None,
+                         "error" in doc]
+    except urllib.error.HTTPError as e:
+        out[name] = ["http", e.code, None, None]
+print(json.dumps(out))
+'''
+
+
+def lab_run(args, check=True):
+    result = subprocess.run(args, capture_output=True, text=True, timeout=600, check=False)
+    if check:
+        assert result.returncode == 0, (result.stdout + result.stderr)[-4000:]
+    return result
+
+
+@pytest.fixture(scope="module")
+def guard_lab(tmp_path_factory):
+    tool = docker()
+    from test_mcp_gateway import client_hashes, gateway_image, probe_python
+    work = tmp_path_factory.mktemp("guard-lab")
+    work.chmod(0o755)
+    rec = work / "rec"
+    rec.mkdir()
+    rec.chmod(0o777)
+    app = work / "app"
+    app.mkdir()
+    (app / "guard.py").write_text((APP / "guard.py").read_text())
+    (app / "ask-repositories.txt").write_text("iT3E/tnwks-agent-image\niT3E/github-workflows\niT3E/old-alias\n")
+    (work / "token").write_text("lab-token\n")
+    (work / "terms").write_text("\n".join(TERMS) + "\n")
+    (work / "betterleaks").write_text("#!/usr/local/bin/python3\nimport sys\n"
+                                      "sys.exit(1 if 'PLANTED_KEY_FORM' in sys.stdin.read() else 0)\n")
+    (work / "betterleaks").chmod(0o755)
+    for name, text in (("github.py", FAKE_GITHUB), ("recorder.py", GUARD_RECORDER), ("mcp.py", FAKE_MCP),
+                       ("client.py", CLIENT)):
+        (work / name).write_text(text)
+    for p in [*work.iterdir(), *app.iterdir()]:
+        if p.is_file() and p.name != "betterleaks":
+            p.chmod(0o644)
+    app.chmod(0o755)
+    text = GATEWAY_CONFIG.read_text()
+    key = f"test-infra-{uuid.uuid4().hex}"
+    text = text.replace(client_hashes(text)["infra"], "sha256:" + hashlib.sha256(key.encode()).hexdigest())
+    (work / "config.yaml").write_text(text)
+    (work / "config.yaml").chmod(0o644)
+    reads = rule_list("infra-github-read")
+    writes = rule_list("infra-github")
+    tag = uuid.uuid4().hex[:8]
+    front, back = f"wguard-front-{tag}", f"wguard-back-{tag}"
+    names = {n: f"wguard-{n}-{tag}" for n in ("github", "guard", "mcp", "gateway")}
+    python = probe_python()
+    try:
+        for net in (front, back):
+            lab_run([tool, "network", "create", "--internal", net])
+        lab_run([tool, "run", "-d", "--name", names["github"], "--network", back, "--network-alias", "fake-github",
+                 "--read-only", "--cap-drop", "ALL", "--user", "65534", "-v", f"{work}/github.py:/github.py:ro",
+                 python, "python3", "-I", "/github.py"])
+        lab_run([tool, "run", "-d", "--name", names["guard"], "--network", back,
+                 "--network-alias", "write-guard.agents-infra.svc.cluster.local",
+                 "--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL", "--user", "65534",
+                 "-e", "GITHUB_API=http://fake-github:8080", "-e", "GUARD_TOKEN_FILE=/lab/token",
+                 "-e", "GUARD_TERMS_FILE=/lab/terms", "-e", "GUARD_BETTERLEAKS=/lab/betterleaks",
+                 "-v", f"{app}:/app:ro", "-v", f"{work}/token:/lab/token:ro", "-v", f"{work}/terms:/lab/terms:ro",
+                 "-v", f"{work}/betterleaks:/lab/betterleaks:ro", "-v", f"{work}/recorder.py:/recorder.py:ro",
+                 "-v", f"{rec}:/rec", python, "python3", "-I", "/recorder.py"])
+        lab_run([tool, "run", "-d", "--name", names["mcp"], "--network", back,
+                 "--network-alias", "github-mcp.agents-infra.svc.cluster.local",
+                 "--read-only", "--cap-drop", "ALL", "--user", "65534", "-v", f"{work}/mcp.py:/mcp.py:ro",
+                 "-v", f"{rec}:/rec", python, "python3", "-I", "/mcp.py", json.dumps(reads + writes)])
+        lab_run([tool, "create", "--name", names["gateway"], "--network", back, "--read-only", "--tmpfs", "/tmp",
+                 "--cap-drop", "ALL", "--user", "65532", "-v", f"{work}/config.yaml:/config/config.yaml:ro",
+                 gateway_image(), "-f", "/config/config.yaml"])
+        lab_run([tool, "network", "connect", "--alias", "mcp-gateway.ai.svc.cluster.local", front,
+                 names["gateway"]])
+        lab_run([tool, "start", names["gateway"]])
+
+        def client(cases: dict) -> dict:
+            # The cases go in a file: a body above 1 MiB is too long for argv.
+            path = work / f"cases-{uuid.uuid4().hex}.json"
+            path.write_text(json.dumps(cases))
+            path.chmod(0o644)
+            out = lab_run([tool, "run", "--rm", "--network", front, "--read-only", "--cap-drop", "ALL",
+                           "--user", "65534", "-v", f"{work}/client.py:/client.py:ro",
+                           "-v", f"{path}:/cases.json:ro", python, "python3", "-I", "/client.py", key,
+                           "/cases.json"])
+            return json.loads(out.stdout)
+
+        ready = {"list": ["infra-github-read", {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}]}
+        for _ in range(60):
+            if client(ready)["list"][0] == "ok":
+                break
+            time.sleep(2)
+        yield {"tool": tool, "client": client, "rec": rec, "names": names, "reads": reads, "writes": writes}
+    finally:
+        for name in names.values():
+            subprocess.run([tool, "container", "remove", "-f", name], capture_output=True, check=False)
+        for net in (front, back):
+            subprocess.run([tool, "network", "remove", net], capture_output=True, check=False)
+
+
+def recorded(rec: Path, name: str) -> list[dict]:
+    path = rec / name
+    return [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
+
+
+def test_the_lab_admits_a_clean_write_and_refuses_each_planted_one(guard_lab):
+    lab = guard_lab
+    clean = json.loads(branch_write(content="ok"))
+    term = json.loads(branch_write(content="x" * 9000 + " zorblax"))
+    key = json.loads(branch_write(content="x" * 9000 + " PLANTED_KEY_FORM"))
+    big = json.loads(branch_write(content="x" * (1024 * 1024 + 10)))
+    batch = [json.loads(branch_write(content="one")), json.loads(branch_write(content="two"))]
+    ask = json.loads(branch_write(repo="tnwks-agent-image", content="ask"))
+    ask_case = json.loads(branch_write(repo="TNWKS-Agent-Image", content="case"))
+    off = json.loads(branch_write(content="off the list"))
+    got = lab["client"]({
+        "list-write": ["infra-github", {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}],
+        "list-read": ["infra-github-read", {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}],
+        "clean": ["infra-github", clean],
+        "term": ["infra-github", term],
+        "key": ["infra-github", key],
+        "big": ["infra-github", big],
+        "batch": ["infra-github", batch],
+        "ask-on-write": ["infra-github", ask],
+        "ask-case-on-write": ["infra-github", ask_case],
+        "ask-on-ask": ["infra-github-ask", ask],
+        "off-on-ask": ["infra-github-ask", off],
+        "read-on-write": ["infra-github", json.loads(call("get_file_contents", owner=OWNER, repo="tnwks-ops",
+                                                          path="README.md"))],
+    })
+    assert got["list-write"][:3] == ["ok", 200, sorted(lab["writes"])]
+    assert got["list-read"][:3] == ["ok", 200, sorted(lab["reads"])]
+    assert got["clean"][:2] == ["ok", 200] and got["clean"][3] is False
+    assert got["ask-on-ask"][:2] == ["ok", 200] and got["ask-on-ask"][3] is False
+    for name in ("term", "key", "batch", "ask-on-write", "ask-case-on-write", "off-on-ask"):
+        assert got[name][:2] == ["http", 403], (name, got[name])
+    # Above 1 MiB the gateway refuses before the guard: no part of the body goes.
+    assert got["big"][:2] == ["http", 413], got["big"]
+    # A read on a write route: refused at the gateway (its rule), not sent on.
+    assert got["read-on-write"][0] in ("http", "ok") and got["read-on-write"][1] in (400, 403)
+    calls = recorded(lab["rec"], "mcp.jsonl")
+    assert [c["arguments"]["content"] for c in calls] == ["ok", "ask"]
+    for c in calls:
+        assert "authorization" not in c["headers"]
+    seen = recorded(lab["rec"], "guard.jsonl")
+    assert seen and {s["path"] for s in seen} <= {"/write", "/ask"}
+    for s in seen:
+        # The content type, the length and the partial flag; never the key.
+        assert "authorization" not in s["headers"], s
+        assert "content-type" in s["headers"]
+
+
+def test_the_lab_refuses_each_write_while_the_guard_is_down_and_reads_go_on(guard_lab):
+    lab = guard_lab
+    lab_run([lab["tool"], "stop", "-t", "1", lab["names"]["guard"]])
+    before = len(recorded(lab["rec"], "mcp.jsonl"))
+    got = lab["client"]({
+        "write": ["infra-github", json.loads(branch_write(content="while down"))],
+        "list-write": ["infra-github", {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}],
+        "read": ["infra-github-read", json.loads(call("get_file_contents", owner=OWNER, repo="tnwks-ops",
+                                                      path="README.md"))],
+    })
+    assert got["write"][:2] == ["http", 403], got["write"]
+    assert got["list-write"][:2] == ["http", 403], got["list-write"]
+    assert got["read"][:2] == ["ok", 200], got["read"]
+    calls = recorded(lab["rec"], "mcp.jsonl")[before:]
+    assert [c["tool"] for c in calls] == ["get_file_contents"]
+
+
+# --- The ask: the approval plugin of the image of the infra agent, on the
+# config of git (CI only).
+
+AGENT = ROOT / "kubernetes/apps/ai/agents/infra/agent"
+PLUGIN_DECIDE = r'''
+import fs from "node:fs";
+const lib = await import("/opt/openclaw/local-plugins/host-approval/lib.js");
+const env = {TELEGRAM_ALLOW_FROM: "123456789"};
+const ref = /\x24\x7b([A-Z_][A-Z0-9_]*)\x7d/g;
+const fill = (v) => typeof v === "string" ? v.replace(ref, (m, n) => env[n] ?? m)
+  : Array.isArray(v) ? v.map(fill)
+  : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
+const c = fill(JSON.parse(fs.readFileSync("/cfg/openclaw.json", "utf8")));
+const parsed = lib.parseConfig(c.plugins.entries["host-approval"].config);
+if (!parsed.ok) { console.log(JSON.stringify({error: "config"})); process.exit(0); }
+const state = {config: parsed.config};
+const contexts = {
+  "telegram turn of the owner": {requester: {channel: "telegram", senderId: "123456789"}},
+  "telegram chat of the owner": {channelId: "telegram:123456789"},
+  "another telegram sender": {requester: {channel: "telegram", senderId: "987654321"}},
+  "web app turn": {requester: {channel: "webchat", senderId: "someone@example.invalid"}},
+  "web app chat": {channelId: "webchat:abc"},
+  "scheduled turn": {},
+  "sub-agent": {agentId: "infra", sessionKey: "agent:infra:subagent:1"},
+};
+const kind = (d) => d === undefined ? "pass" : d.block ? "refused" : d.requireApproval ? "asks" : "other";
+const out = {};
+for (const tool of JSON.parse(process.argv[1])) {
+  for (const [name, ctx] of Object.entries(contexts)) {
+    const d = lib.safeDecide(state, {toolName: tool, params: {owner: "iT3E", repo: "x", branch: "feat/x"}}, ctx);
+    out[`${tool} | ${name}`] = kind(d);
+  }
+}
+console.log(JSON.stringify(out));
+'''
+
+
+def test_each_ask_tool_asks_the_owner_and_fails_closed_in_any_other_turn():
+    tool = docker()
+    config = json.loads((AGENT / "config/openclaw.json").read_text())
+    prompt = config["plugins"]["entries"]["host-approval"]["config"]["promptTools"]
+    writes = sorted(rule_list("infra-github-ask"))
+    assert [t for t in prompt if t.startswith("github_")] == [f"github_ask__{t}" for t in writes]
+    # The other asks of the plugin are the Flux writes (test_infra_flux_writes.py).
+    prompt = [t for t in prompt if t.startswith("github_")]
+    (dep,) = [d for d in yaml.safe_load_all((AGENT / "app/deployment.yaml").read_text())
+              if d and d["kind"] == "Deployment"]
+    (agent,) = [c for c in dep["spec"]["template"]["spec"]["containers"] if c["name"] == "agent"]
+    tools = [*prompt, "github_write__create_branch", "github_write__merge_pull_request", "github__get_commit"]
+    result = subprocess.run([tool, "run", "--rm", "--network", "none", "-v", f"{AGENT / 'config'}:/cfg:ro",
+                             "--entrypoint", "node", agent["image"], "--input-type=module", "-e", PLUGIN_DECIDE,
+                             json.dumps(tools)], capture_output=True, text=True, timeout=300, check=False)
+    assert result.returncode == 0, result.stderr[-3000:]
+    got = json.loads(result.stdout.strip().splitlines()[-1])
+    assert "error" not in got, got
+    for t in prompt:
+        assert got[f"{t} | telegram turn of the owner"] == "asks"
+        assert got[f"{t} | telegram chat of the owner"] == "asks"
+        for other in ("another telegram sender", "web app turn", "web app chat", "scheduled turn", "sub-agent"):
+            assert got[f"{t} | {other}"] == "refused", (t, other)
+    # The writes off the ask list and the reads pass with no card: the
+    # write guard holds them.
+    for t in tools[len(prompt):]:
+        assert {v for k, v in got.items() if k.startswith(f"{t} |")} == {"pass"}, t

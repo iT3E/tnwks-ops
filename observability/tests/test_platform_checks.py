@@ -1071,13 +1071,14 @@ def probe_env(path: Path) -> dict:
 def test_the_probe_of_infra_lists_on_each_route_of_its_key_and_is_refused_on_the_others():
     """Each READ_ROUTES entry is a route of the client infra-probe at its own
     URL, and each REFUSED_ROUTES URL a route where that client has no key.
-    The code host route joins READ_ROUTES with its server."""
+    The write routes of the code host have no probe key."""
     env = probe_env(INFRA_PROBE)
     config = yaml.safe_load(GATEWAY_CONFIG.read_text())
     clients = {r["name"]: {k["metadata"]["client"] for k in r["policies"]["apiKey"]["keys"]} for r in config["routes"]}
     probe_routes = {name for name, c in clients.items() if "infra-probe" in c}
     read = [tuple(p.strip().split("=", 1)) for p in env["READ_ROUTES"].split(",")]
-    assert {r for r, _ in read} == probe_routes - {"infra-github"}
+    assert {r for r, _ in read} == probe_routes
+    assert "infra-github-read" in probe_routes and not {"infra-github", "infra-github-ask"} & probe_routes
     for route, url in read:
         assert url == f"http://mcp-gateway.ai.svc.cluster.local:3000/{route}/mcp"
     refused = [u.strip() for u in env["REFUSED_ROUTES"].split(",")]

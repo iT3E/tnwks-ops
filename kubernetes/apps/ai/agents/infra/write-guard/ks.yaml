@@ -1,0 +1,26 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# The write guard of the GitHub routes of infra (Design Doc of effort 0007,
+# section 4.2.8; docs/apps/write-guard.md): the external authorization
+# service that the MCP gateway calls on each request of infra-github and
+# infra-github-ask. It needs the read token of the token job (the Secret
+# github-guard-token), so it comes after that job.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-infra-write-guard
+  namespace: flux-system
+spec:
+  targetNamespace: agents-infra
+  path: ./kubernetes/apps/ai/agents/infra/write-guard/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: agents-infra-github-token
+  # Ready only when the guard is.
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

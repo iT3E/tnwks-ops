@@ -135,6 +135,9 @@ AI_PARTS = [
      "workload": "grafana-mcp"},
     {"trust_domain": "infra", "part": "Code host MCP server", "namespace": "agents-infra", "kind": "deployment",
      "workload": "github-mcp"},
+    # The write guard of the GitHub write routes (docs/apps/write-guard.md).
+    {"trust_domain": "infra", "part": "Code host write guard", "namespace": "agents-infra", "kind": "deployment",
+     "workload": "write-guard"},
     {"trust_domain": "infra", "part": "Host MCP server", "namespace": "agents-infra", "kind": "deployment",
      "workload": "host-mcp"},
     {"trust_domain": "finance", "part": "Finance MCP server", "namespace": "agents-finance", "kind": "deployment",

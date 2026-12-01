@@ -1,0 +1,22 @@
+---
+# The write guard of the GitHub routes of infra (../ks.yaml).
+# - deployment.yaml: the guard (guard.py) on the pinned Python image, with
+#   betterleaks copied in from its pinned image, and its Service.
+# - networkpolicy.yaml: in from the MCP gateway only; out to the API of
+#   the code host only.
+# - secret.sops.yaml: the privacy denylist (PRIVACY_TERMS), the same terms
+#   as .github/privacy-terms.sops.yaml, in the opaque form of
+#   bin/privacy-check --encode. bin/privacy-terms writes it (task
+#   privacy:sync, or `bin/privacy-terms guard` for this file only).
+# - ask-repositories.txt: the repositories where each write asks the owner.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./secret.sops.yaml
+  - ./deployment.yaml
+  - ./networkpolicy.yaml
+configMapGenerator:
+  - name: write-guard
+    files:
+      - guard.py=./guard.py
+      - ask-repositories.txt=./ask-repositories.txt
