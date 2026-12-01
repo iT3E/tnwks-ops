@@ -1102,8 +1102,82 @@ def test_the_probe_of_the_household_opens_its_browser_route_and_is_refused_on_th
     assert env["BROWSER_GATEWAY_URL"] == "http://mcp-gateway.ai.svc.cluster.local:3000/household-browser/mcp"
     refused = [u.strip() for u in env["REFUSED_ROUTES"].split(",")] + [env["OTHER_VAULT_GATEWAY_URL"]]
     names = [u.split("/")[-2] for u in refused]
-    assert set(names) == {"finance", "main-vault", "main-browser", "main-host", "infra-cluster", "infra-host",
-                          "finance-vault"}
+    assert set(names) == {"finance", "main-vault", "main-browser", "main-host", "finance-vault"} | INFRA_ROUTES
     for name in names:
         assert name in clients and "household-probe" not in clients[name]
     assert env["TRUST_DOMAIN_NAMESPACES"] == "agents-household"
+
+
+# The routes of infra in the gateway config, and the clients of the infra
+# domain: the agent, its probe and the host approval plugin.
+INFRA_ROUTES = {r["name"] for r in yaml.safe_load(GATEWAY_CONFIG.read_text())["routes"]
+                if r["name"].startswith("infra-")}
+INFRA_CLIENTS = {"infra", "infra-probe", "infra-host"}
+OTHER_PROBES = {
+    "finance-probe": ROOT / "kubernetes/apps/ai/agents/finance/checks/app/mcp-gateway-probe.yaml",
+    "household-probe": HOUSEHOLD_PROBE,
+    "main-probe": ROOT / "kubernetes/apps/ai/agents/main/checks/app/mcp-gateway-probe.yaml",
+}
+
+
+@pytest.mark.parametrize("client", sorted(OTHER_PROBES))
+def test_the_probe_of_each_other_domain_is_refused_on_each_route_of_infra(client):
+    """The probe key of each other trust domain tries each infra-* route
+    of the config and must get a 401: the live half of "each infra route
+    refuses each other key". It holds a probe key only, never a key of an
+    agent; the static half is the test below."""
+    env = probe_env(OTHER_PROBES[client])
+    config = yaml.safe_load(GATEWAY_CONFIG.read_text())
+    clients = {r["name"]: {k["metadata"]["client"] for k in r["policies"]["apiKey"]["keys"]} for r in config["routes"]}
+    assert client not in INFRA_CLIENTS and any(client in c for c in clients.values())
+    refused = {u.strip().split("/")[-2] for u in env["REFUSED_ROUTES"].split(",")}
+    assert INFRA_ROUTES <= refused
+    for name in INFRA_ROUTES:
+        assert client not in clients[name], name
+    assert {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
+            "infra-github", "infra-host"} <= INFRA_ROUTES
+
+
+def key_hashes(config: dict) -> dict[str, set[str]]:
+    """Each key hash of the config, with the clients that it opens."""
+    found: dict[str, set[str]] = {}
+    for r in config["routes"]:
+        for k in r["policies"]["apiKey"]["keys"]:
+            found.setdefault(k["keyHash"], set()).add(k["metadata"]["client"])
+    return found
+
+
+def infra_routes_take_infra_keys_only(config: dict) -> None:
+    """The gateway takes a key on a route only when the route lists its
+    hash (apiKey mode strict). So a key of another client, the agent keys
+    too, is refused on each infra-* route when no such route lists its
+    hash, and when no hash of infra is the hash of another client."""
+    owners = key_hashes(config)
+    for r in config["routes"]:
+        if not r["name"].startswith("infra-"):
+            continue
+        assert r["policies"]["apiKey"]["mode"] == "strict", r["name"]
+        for k in r["policies"]["apiKey"]["keys"]:
+            assert k["metadata"]["client"] in INFRA_CLIENTS, (r["name"], k["metadata"]["client"])
+            assert owners[k["keyHash"]] <= INFRA_CLIENTS, (r["name"], owners[k["keyHash"]])
+
+
+def test_each_route_of_infra_takes_the_keys_of_infra_only():
+    infra_routes_take_infra_keys_only(yaml.safe_load(GATEWAY_CONFIG.read_text()))
+
+
+@pytest.mark.parametrize("plant", ["client", "hash", "mode"])
+def test_a_planted_key_of_another_client_on_a_route_of_infra_fails(plant):
+    config = yaml.safe_load(GATEWAY_CONFIG.read_text())
+    other = next(k for r in config["routes"] if r["name"] == "household-browser"
+                 for k in r["policies"]["apiKey"]["keys"] if k["metadata"]["client"] == "coordinator")
+    route = next(r for r in config["routes"] if r["name"] == "infra-flux")
+    keys = route["policies"]["apiKey"]["keys"]
+    if plant == "client":
+        keys.append(dict(other))
+    elif plant == "hash":
+        keys.append({"keyHash": other["keyHash"], "metadata": {"client": "infra", "route": "infra-flux"}})
+    else:
+        route["policies"]["apiKey"]["mode"] = "optional"
+    with pytest.raises(AssertionError):
+        infra_routes_take_infra_keys_only(config)
