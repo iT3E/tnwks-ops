@@ -2121,7 +2121,18 @@ restore test of the household state, the hand-over Job and the start of
 the household pod with the index rebuild of finance, about 1 h 45 to
 2 h 15. The old finance agent is off from step 3, so finance is away from
 step 3 to step 13, about 5 to 6 hours. Step 1 runs before, while the
-finance agent runs, about 1 hour.
+finance agent runs, about 1 hour. Start step 3 so that steps 7 to 9 fall
+in the night (Pacific time), and tell the adults before step 7 that the
+household is silent for about 2 hours.
+
+**The coordinator while finance is away.** From step 3 to step 9 the
+coordinator sends to `health` only (`agentToAgent.send: ["health"]`), so
+it can not reach the test entry of finance on the stub. A send to finance
+is a tool error, and the coordinator tells the adult that it could not
+reach finance. Control 2 of `test_household_agent.py` allows that send
+list only while the old finance agent is at zero and the finance entry
+has the stub route. From step 7 to step 9 the household pod is at zero,
+and its bot does not answer.
 
 **Departures from section 4.3.2 of the Design Doc.**
 
@@ -2240,7 +2251,9 @@ last line is `move-count result=ok`. The count runs on the live gateway,
 so no adult uses finance from this step on.
 
 **Step 3: the finance agent stops.** One pull request sets `replicas: 0`
-in `finance/agent/app/deployment.yaml`, and lists `./move/ks.yaml` in
+in `finance/agent/app/deployment.yaml`, sets the send list of the
+coordinator in `household/agent/config/openclaw.json` to `["health"]` (the
+household restarts once), and lists `./move/ks.yaml` in
 `finance/kustomization.yaml` with `./state-now.yaml` in
 `finance/move/app/kustomization.yaml` (one snapshot of the state after the
 stop). Check: no finance agent pod, and
@@ -2288,10 +2301,9 @@ kubectl -n agents-finance exec deploy/move-rename -c gateway -- sh -c \
   'OPENCLAW_GATEWAY_TOKEN=$(cat /tmp/gw/token) node /app/openclaw.mjs backup sqlite create --agent finance --repository /home/node/data/move-snapshot && node /app/openclaw.mjs backup sqlite verify "$(ls -d /home/node/data/move-snapshot/*)" --scratch /tmp/verify'
 ```
 
-One pull request takes `./rename.yaml` out again.
-
-**Step 6: the snapshot and the Restore.** One pull request lists
-`./snapshot.yaml` (with `./pvc.yaml`). When its snapshot is `Succeeded`,
+**Step 6: the snapshot and the Restore.** One pull request takes
+`./rename.yaml` out and lists `./snapshot.yaml` (with `./pvc.yaml`). When
+its snapshot is `Succeeded`,
 one pull request lists `./move/ks.yaml` in `household/kustomization.yaml`,
 with the identity `username: agents-finance-agent-state-move` and
 `sourcePath: /pvc/agent-state-move`, and `./check-job.yaml` with
@@ -2340,7 +2352,8 @@ One pull request, ready before the evening, merged at this step:
   server entry `fin_vault` at the route `finance-vault` with
   `MCP_KEY_FINANCE`, with the tool filters of the finance config; the
   entry `finance` gets `memory.search.extraPaths` for
-  `/home/node/data/vault-finance` and `/vault`; the Telegram account
+  `/home/node/data/vault-finance` and `/vault`; the send list of the
+  coordinator is `["finance", "health"]` again; the Telegram account
   `finance` stays `enabled: false`.
 - `kubernetes/apps/ai/mcp-gateway/app/config/config.yaml`: the hash of the
   key of the client `household-finance` on the routes `finance` and
