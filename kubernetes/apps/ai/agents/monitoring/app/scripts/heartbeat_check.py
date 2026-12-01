@@ -14,6 +14,7 @@ the last WINDOW_HOURS. It prints one line for each service:
     heartbeat-check result=missing service=<name>
     heartbeat-check result=error service=<name> error=<what failed>
 
+or, with an empty SERVICES, one line `heartbeat-check result=ok services=0`,
 and exits 1 when a service is missing or Tempo could not answer, which fails
 its Job. A missing run or an error is asked again ATTEMPTS times in all,
 WAIT_SECONDS apart, before it counts: one short break of Tempo must not fail
@@ -86,8 +87,9 @@ def check(service: str, now: int, ask=None, wait=None) -> str:
 
 def main() -> int:
     if not SERVICES:
-        print("heartbeat-check result=error service=none error=SERVICES is empty")
-        return 1
+        # No agent with a heartbeat in the list yet: nothing to ask.
+        print("heartbeat-check result=ok services=0")
+        return 0
     now = int(time.time())
     failed = False
     for service in SERVICES:

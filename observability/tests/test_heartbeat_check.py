@@ -83,6 +83,12 @@ def test_main_fails_when_one_service_is_missing(check, monkeypatch, capsys):
     assert out[-1].startswith("heartbeat-check result=missing service=b ")
 
 
+def test_main_is_ok_with_no_service(check, monkeypatch, capsys):
+    monkeypatch.setattr(check, "SERVICES", [])
+    assert check.main() == 0
+    assert capsys.readouterr().out.splitlines() == ["heartbeat-check result=ok services=0"]
+
+
 def test_services_are_the_running_agents_with_a_heartbeat():
     """SERVICES names each personal agent whose pod runs (replicas 1) and whose
     doctor init container gives its config copy the heartbeat (doctor makes
@@ -99,18 +105,18 @@ def test_services_are_the_running_agents_with_a_heartbeat():
         (doctor,) = [i for i in docs[0]["spec"]["template"]["spec"]["initContainers"] if i["name"] == "doctor"]
         heartbeat = 'c.agents.defaults.heartbeat = {every: "24h"' in " ".join(doctor["command"])
         # During the move of the finance agent into the household (runbook),
-        # the old finance agent is at zero from step 3 and the household from
-        # step 7 to step 9, each while its move/ks.yaml is listed. A last
-        # heartbeat less than a day old is inside WINDOW_HOURS, so a service
-        # stays as it was.
+        # the household is at zero from step 7 to step 9 while its
+        # move/ks.yaml is listed. A last heartbeat less than a day old is
+        # inside WINDOW_HOURS, so its service stays as it was. The old
+        # finance agent is out of the list since step 13.
         name = config.parts[-4]
-        moving = name in ("finance", "household") and "  - ./move/ks.yaml" in (
+        moving = name == "household" and "  - ./move/ks.yaml" in (
             agents / name / "kustomization.yaml").read_text()
         if (docs[0]["spec"]["replicas"] >= 1 or moving) and heartbeat:
             running.add(c["diagnostics"]["otel"]["serviceName"])
     cron = yaml.safe_load((ROOT / "kubernetes/apps/ai/agents/monitoring/app/heartbeat-check.yaml").read_text())
     (job,) = cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"]
-    services = {e["name"]: e["value"] for e in job["env"]}["SERVICES"].split(",")
+    services = [s for s in {e["name"]: e["value"] for e in job["env"]}["SERVICES"].split(",") if s]
     assert len(services) == len(set(services))
     # The pilot agent is stopped (replicas 0). The household agent runs on
     # the test bots, but its service name (openclaw-agents-household) joins
@@ -118,7 +124,9 @@ def test_services_are_the_running_agents_with_a_heartbeat():
     # heartbeat is in Tempo: before that, the check would fail on it. The
     # infra agent runs from task 5.7 of that plan; its service name joins
     # SERVICES after its first heartbeat is in Tempo too.
-    # The main agent runs no pod since phase 3 of effort 0007.
+    # The main agent runs no pod since phase 3 of effort 0007, and the old
+    # finance agent none since step 13 of the move of the finance agent into
+    # the household: SERVICES is empty until household and infra join it.
     not_yet = {"openclaw-agents-household", "openclaw-agents-infra"}
-    assert running == {"openclaw-agents-finance"} | not_yet
+    assert running == not_yet
     assert set(services) == running - not_yet
