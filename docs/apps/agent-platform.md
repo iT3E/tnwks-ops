@@ -1763,8 +1763,15 @@ tools of the main agent, and the main agent then goes to zero replicas.
 - The checks (`checks/`): each morning the gateway probe of infra lists the
   tools of each read route with the probe key (client `infra-probe`, list
   only), and checks that the probe key is refused on the host route and on
-  a route of main, of the coordinator and of finance. A row of each result
-  goes to Loki (label `app=platform-checks`).
+  a route of main, of the coordinator and of finance. On `infra-grafana` it
+  also counts, for each of the four hidden namespaces, the Prometheus
+  series under each of the three namespace labels (datasource
+  `prometheus-global`, both sites) and the Loki lines of the last hour,
+  and passes only on an empty count or zero. The guard of the route lets
+  the probe key send those counts and nothing else; they are aggregates,
+  so a broken matcher returns a number and never a row, and the probe
+  prints no value. A count that is not the probe's must be refused by the
+  guard. A row of each result goes to Loki (label `app=platform-checks`).
 
 **Main at zero (phase 3 of effort 0007):** the main agent runs no pod
 (`replicas: 0` in `main/agent/app/deployment.yaml`). Its config has no

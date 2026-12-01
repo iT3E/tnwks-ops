@@ -1427,7 +1427,8 @@ routes:
           - keyHash: "sha256:03e413d8fa40dcefffe576b8d6132ed11cfd734fc842bd8d2e8c06c1656e19c3"
             metadata: {client: infra, route: infra-grafana}
           # The gateway probe of infra (agents-infra/checks): it lists the
-          # tools and calls none (SPK-08). A key of its own (PROBE_KEY of
+          # tools (SPK-08), and calls the two queries only with the counts
+          # of the guard below. A key of its own (PROBE_KEY of
           # agents/infra/checks/app).
           - keyHash: "sha256:31598a5c14cc9badac2c9ee58c64fd6232bc7d2c3dbc6ce82cc9bec377a989d5"
             metadata: {client: infra-probe, route: infra-grafana}
@@ -1481,8 +1482,30 @@ routes:
                 "search_folders"
               ] && (
                 apiKey.client == "infra" ||
-                (apiKey.client == "infra-probe" && mcp.methodName == "tools/list")
+                (apiKey.client == "infra-probe" && mcp.methodName == "tools/list") ||
+                (apiKey.client == "infra-probe" &&
+                  (mcp.tool.name == "query_prometheus" || mcp.tool.name == "query_loki_logs"))
               )
+      # The probe key sends the counts of the namespaces that the server
+      # hides (platform_checks.py, HIDDEN_ROUTE) and nothing else: each
+      # argument exact, each query an aggregate over one hidden namespace,
+      # so a broken matcher returns a number and never a row. The keys of
+      # the agent pass. An error of the condition refuses.
+      mcpGuardrails:
+        processors:
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              apiKey.client == 'infra-probe' &&
+              !(has(mcp.params.arguments) && mcp.params.arguments.with(a,
+              (mcp.params.name == 'query_prometheus' && size(a) == 4 &&
+              a.datasourceUid == 'prometheus-global' && a.queryType == 'instant' &&
+              a.endTime == 'now' &&
+              a.expr.matches('^count\\(\\{(namespace|exported_namespace|pod_namespace)="(agents-household|agents-finance|agents-main|ai)"\\}\\)$')) ||
+              (mcp.params.name == 'query_loki_logs' && size(a) == 3 &&
+              a.datasourceUid == 'loki' && a.queryType == 'instant' &&
+              a.logql.matches('^sum\\(count_over_time\\(\\{namespace="(agents-household|agents-finance|agents-main|ai)"\\}\\[1h\\]\\)\\)$'))))
+            reject: "infra-grafana: the counts of the probe only"
     backends:
       - mcp:
           statefulMode: stateless

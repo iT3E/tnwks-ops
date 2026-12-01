@@ -8,6 +8,13 @@
 #   of the route (the list in the gateway's config, mounted here), through
 #   the gateway and the server; and a call of a tool of that list is refused
 #   at the gateway (the probe key may list only);
+# - on infra-grafana, for each namespace that the server hides: a count of
+#   the Prometheus series under each label that carries a namespace, and a
+#   count of the Loki lines of the last hour, each empty or zero; and a
+#   count that is not the probe's is refused by the guard of the route. The
+#   probe key may send these counts and nothing else there (the guard of
+#   the route), and they are aggregates: a broken matcher returns a number,
+#   never a row, and the probe prints none;
 # - the probe key gets a 401 on the host route of infra, on a read route of
 #   main and on routes of the household and of finance;
 # - a straight connection to each server of infra, and to the copies at
@@ -41,10 +48,10 @@ spec:
       # (docs/apps/agent-platform.md, "A failed Job").
       ttlSecondsAfterFinished: 93600
       # The worst case, in seconds: six straight connections of 5 each
-      # (30), then twenty-eight MCP requests of 30 each (840): four on each
-      # of six read routes, and four refused lists. That is 870. The
-      # deadline only stops a Job that hangs.
-      activeDeadlineSeconds: 960
+      # (30), then forty-five MCP requests of 30 each (1350): four on each
+      # of six read routes, four refused lists, and seventeen counts. That
+      # is 1380. The deadline only stops a Job that hangs.
+      activeDeadlineSeconds: 1500
       template:
         metadata:
           labels: *labels
@@ -84,6 +91,18 @@ spec:
                     infra-flux-site2=http://mcp-gateway.ai.svc.cluster.local:3000/infra-flux-site2/mcp,
                     infra-terraform=http://mcp-gateway.ai.svc.cluster.local:3000/infra-terraform/mcp,
                     infra-grafana=http://mcp-gateway.ai.svc.cluster.local:3000/infra-grafana/mcp
+                # The counts of the namespaces that the Grafana server hides:
+                # the same four as its enforced matchers
+                # (grafana-mcp/app/deployment.yaml), on the Prometheus of
+                # both sites (Thanos) and on Loki.
+                - name: HIDDEN_ROUTE
+                  value: infra-grafana=http://mcp-gateway.ai.svc.cluster.local:3000/infra-grafana/mcp
+                - name: HIDDEN_NAMESPACES
+                  value: agents-household,agents-finance,agents-main,ai
+                - name: HIDDEN_PROMETHEUS
+                  value: prometheus-global
+                - name: HIDDEN_LOKI
+                  value: loki
                 # Routes that are not the probe's: a 401 on each.
                 - name: REFUSED_ROUTES
                   value: >-
