@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.452.0 - 2026-12-01
+
+### Changed
+
+* The finance backup repository allows the household namespace for the dry run and the move of the finance agent only, until step 13 of the move.
+
 ## v2.451.1 - 2026-12-01
 
 ### Fixed
