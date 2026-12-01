@@ -79,9 +79,16 @@ spec:
         - name: scripts
           configMap:
             name: move-scripts
+        # /tmp is a Memory emptyDir too: a disk emptyDir is root 0777 with no
+        # sticky bit, so the product refuses /tmp/openclaw as its temp root
+        # and falls back under the volume root, which local-path makes group
+        # and world writable ("No safe OpenClaw temp root"). A tmpfs of mode
+        # 1777 passes. It holds the scratch state of the CLI of the hand-over,
+        # and it counts against the memory of the pod.
         - name: tmp
           emptyDir:
-            sizeLimit: 2Gi
+            medium: Memory
+            sizeLimit: 512Mi
         # The staging of the sqlite steps of the product: a Memory emptyDir is
         # a tmpfs of mode 1777, the one kind of directory here whose
         # ancestors pass the check of the product (no other user may replace

@@ -629,8 +629,11 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     lab.wait(hg)
     lab.stop(hg)
 
-    # Step 8: the hand-over, as the Job runs it.
+    # Step 8: the hand-over, as the Job runs it, with the household stopped:
+    # for its runs the household volume has the root that local-path makes
+    # (0777, no sticky bit), and the stand-ins get their lab root back after.
     htmp = tmp_of(pod(HMOVE / "jobs/handover-job.yaml"))
+    hh.chmod(0o777)
     out = lab.run("run", "--rm", "--network", "none", "--read-only", "--tmpfs", htmp, "--tmpfs", "/stage",
                   "--tmpfs", "/home/node/.config:uid=1000,gid=1000", "-v", f"{hh}:/home/node/data",
                   "-v", f"{move}:/move:ro", "-v", f"{scripts}:/handover:ro", "--entrypoint", "sh", image,
@@ -644,6 +647,7 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
                     "-v", f"{move}:/move:ro", "-v", f"{scripts}:/handover:ro", "--entrypoint", "sh", image,
                     "/handover/handover.sh", check=False)
     assert again.returncode == 1 and again.stdout == "handover result=failed reason=done-before\n", again
+    hh.chmod(0o1777)
 
     # Steps 9 to 11: the index of finance offline, then the household gateway,
     # then the count.
