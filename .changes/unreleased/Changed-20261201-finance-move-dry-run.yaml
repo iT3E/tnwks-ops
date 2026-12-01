@@ -1,0 +1,3 @@
+kind: Changed
+body: The dry run of the hand-over of the finance move runs once. The household restores the newest nightly snapshot of the finance agent into a scratch claim on worker 1, and a check Job prints its counts. Two later changes take it out.
+time: 2026-12-01T07:00:00.000000+00:00

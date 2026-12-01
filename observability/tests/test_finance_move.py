@@ -154,8 +154,15 @@ def test_the_scan_and_the_copy_read_the_finance_volume_and_write_only_the_scratc
 def test_the_hand_over_and_its_scratch_claim_are_on_the_node_of_the_household_volume():
     node = pod(HOUSEHOLD / "agent/app/deployment.yaml")["nodeSelector"]["kubernetes.io/hostname"]
     assert pod(HMOVE / "jobs/handover-job.yaml")["nodeSelector"] == {"kubernetes.io/hostname": node}
+    # The node of the scratch claim: the node of the household volume when
+    # the hand-over is listed; the dry run of the check alone may put it on
+    # another worker, for memory (the runbook, "The dry run of the hand-over").
     pvc = one(HMOVE / "restore/pvc.yaml")
-    assert pvc["metadata"]["annotations"]["volume.kubernetes.io/selected-node"] == node
+    selected = pvc["metadata"]["annotations"]["volume.kubernetes.io/selected-node"]
+    if "./handover-job.yaml" in listed(HMOVE / "jobs/kustomization.yaml"):
+        assert selected == node
+    else:
+        assert selected in (node, "homelab-wsl-worker-1"), selected
     spec = pod(HMOVE / "jobs/handover-job.yaml")
     claims = {v["persistentVolumeClaim"]["claimName"]: v["persistentVolumeClaim"] for v in spec["volumes"]
               if "persistentVolumeClaim" in v}

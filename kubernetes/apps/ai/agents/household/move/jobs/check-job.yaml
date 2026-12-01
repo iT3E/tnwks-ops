@@ -33,7 +33,7 @@ spec:
             # The owner of the agent database in the copy: main for the dry
             # run, finance for the move. SET AT EACH RUN.
             - name: AGENT
-              value: SET-ME
+              value: "main"
           command: ["sh", "-c", "sh /handover/check.sh /move \"$AGENT\""]
           securityContext:
             allowPrivilegeEscalation: false
