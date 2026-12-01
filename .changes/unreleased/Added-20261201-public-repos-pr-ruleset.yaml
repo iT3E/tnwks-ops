@@ -1,3 +1,0 @@
-kind: Added
-body: 'github: a ruleset main on nine public repositories with no checks of their own (hass-config, vyos-config, nixos-dotfiles, mac-dotfiles, dotfiles, angular-sandbox, bookbot, bootdev-astroids, flask-blog): each change of the default branch needs a pull request, and the owner, as admin, may push past it (docs/operations/github.md)'
-time: 2026-12-01T05:40:00.000000+00:00
