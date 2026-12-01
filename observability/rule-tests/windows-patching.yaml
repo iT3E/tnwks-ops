@@ -204,6 +204,52 @@ tests:
       - alertname: WindowsPatchWindowRecent
         eval_time: 60m
         exp_alerts: []
+  - name: the tail of a window holds through a boot with no sample, and ends for a host that stays away
+    interval: 1m
+    input_series:
+      # A window of the site 2 host, seen from site 1: open from minute 0 to
+      # 30, a boot with no sample from 31 to 45, open again from 46 to 56,
+      # closed from 57. WindowsHostDown of the host fires in such a boot,
+      # and Alertmanager holds it while this alert fires.
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host2",k8s_cluster="homelab-wsl-02"}'
+        values: "1x30 _x15 1x10 0x40"
+      # A host that stays away after minute 30: no hold from minute 56.
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host9",k8s_cluster="homelab-wsl-02"}'
+        values: "1x30 _x60"
+    alert_rule_test:
+      - alertname: WindowsPatchWindowRecent
+        eval_time: 40m
+        exp_alerts:
+          - exp_labels:
+              severity: none
+              job: windows-exporter
+              instance: host2
+              k8s_cluster: homelab-wsl-02
+          - exp_labels:
+              severity: none
+              job: windows-exporter
+              instance: host9
+              k8s_cluster: homelab-wsl-02
+      - alertname: WindowsPatchWindowRecent
+        eval_time: 56m
+        exp_alerts:
+          - exp_labels:
+              severity: none
+              job: windows-exporter
+              instance: host2
+              k8s_cluster: homelab-wsl-02
+      # 24 minutes after the last open sample of host2, then 26.
+      - alertname: WindowsPatchWindowRecent
+        eval_time: 80m
+        exp_alerts:
+          - exp_labels:
+              severity: none
+              job: windows-exporter
+              instance: host2
+              k8s_cluster: homelab-wsl-02
+      - alertname: WindowsPatchWindowRecent
+        eval_time: 82m
+        exp_alerts: []
   - name: a window open for more than 4 hours fires, through the gaps of its boots
     interval: 1m
     input_series:

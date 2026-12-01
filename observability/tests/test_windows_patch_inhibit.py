@@ -7,11 +7,19 @@ Doc 0008 of the CoE, section 4.1.7). The test starts that Alertmanager with
 the file as it is, with no network, posts alerts with amtool, and reads
 which ones Alertmanager holds and by which alert.
 
-Each test needs Docker. Without it a test is skipped, except in CI, where it
-fails.
+While WindowsPatchWindowRecent fires for a host (its window was open in the
+last 25 minutes), Alertmanager holds the alerts about the scrapes of that
+host that the boots of the window stop: SecurityHostUnreachable,
+WindowsHostDown, SmartctlExporterDown and CoralDetectorDown, never the patch
+alerts or WindowsHostRestarted.
+
+Each test that starts Alertmanager needs Docker. Without it such a test is
+skipped, except in CI, where it fails. The test that reads the inhibit rules
+of the file in Python needs nothing.
 """
 
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -19,6 +27,7 @@ import time
 from pathlib import Path
 
 import pytest
+import yaml
 from test_alertmanager_routes import CONFIG, alertmanager_image
 from test_hand_written_rules import docker
 
@@ -133,3 +142,85 @@ def test_a_recent_window_of_the_site_1_host_holds_the_unreachable_alert_of_that_
     assert held[f"SecurityHostUnreachable/{SITE_1}/host3"] == [], held
     assert held[f"SecurityHostUnreachable/{SITE_2}/host1"] == [], held
     assert held[f"SecurityHostUnreachable/{SITE_1}/host4"] == [], held
+
+
+# The alerts of homelab-wsl about the scrapes of a Windows host that the boots
+# of its window stop, with the labels of their scrape jobs (helmrelease.yaml):
+# the Windows computer name as instance, the site of the host as k8s_cluster.
+SCRAPE_ALERTS = (
+    ("WindowsHostDown", "windows-exporter", "critical"),
+    ("SmartctlExporterDown", "smartctl-exporter", "warning"),
+    ("CoralDetectorDown", "coral-detector", "warning"),
+)
+PATCH_ALERTS = ("WindowsPatchWindowFailed", "WindowsPatchWindowLong", "WindowsPatchUnapprovedInstall",
+                "WindowsHostRestarted")
+
+
+def held(alert, sources):
+    """Whether Alertmanager holds `alert` while each of `sources` fires: the
+    matchers of an inhibit rule, and the same value (or no value on both) of
+    each `equal` label (as security/tests/test_host_check_scrape.py)."""
+    def matches(labels, matchers):
+        for matcher in matchers:
+            name, value = re.fullmatch(r'(\w+) = "([^"]*)"', matcher).groups()
+            if labels.get(name, "") != value:
+                return False
+        return True
+
+    for rule in yaml.safe_load(CONFIG.read_text())["inhibit_rules"]:
+        if not matches(alert, rule["target_matchers"]):
+            continue
+        for source in sources:
+            if matches(source, rule["source_matchers"]) and all(
+                    alert.get(name, "") == source.get(name, "") for name in rule["equal"]):
+                return True
+    return False
+
+
+def test_a_recent_window_holds_the_scrape_alerts_of_its_host_only_in_the_rules():
+    # A window of the site 2 host, as the Prometheus of site 1 raises it. In
+    # the window both alerts fire; in its tail of 25 minutes, the second only.
+    recent = {"alertname": "WindowsPatchWindowRecent", "severity": "none", "job": "windows-exporter",
+              "instance": "host2", "k8s_cluster": SITE_2}
+    open_ = {**recent, "alertname": "WindowsPatchWindowOpen"}
+    for alertname, job, severity in SCRAPE_ALERTS:
+        down = {"alertname": alertname, "severity": severity, "job": job, "instance": "host2", "k8s_cluster": SITE_2}
+        assert held(down, [open_, recent]), alertname
+        assert held(down, [recent]), alertname
+        # No window in the last 25 minutes: it pages.
+        assert not held(down, []), alertname
+        # The open window alone is not its source.
+        assert not held(down, [open_]), alertname
+        # The other host, and the same name on the other site.
+        assert not held({**down, "instance": "host1", "k8s_cluster": SITE_1}, [open_, recent]), alertname
+        assert not held({**down, "k8s_cluster": SITE_1}, [open_, recent]), alertname
+    for alertname in PATCH_ALERTS:
+        patch = {"alertname": alertname, "severity": "critical", "job": "windows-exporter", "instance": "host2",
+                 "k8s_cluster": SITE_2}
+        assert not held(patch, [open_, recent]), alertname
+
+
+def test_a_recent_window_holds_the_scrape_alerts_of_its_host_in_alertmanager(alertmanager):
+    binary, name = alertmanager
+    # As the Prometheus of site 1 raises them: host5 in its window (both
+    # sources), host6 in the tail of its window (WindowsPatchWindowRecent
+    # only), host7 with no window.
+    recent = {"alertname": "WindowsPatchWindowRecent", "severity": "none", "job": "windows-exporter",
+              "k8s_cluster": SITE_2}
+    post(binary, name, {**recent, "instance": "host5"})
+    post(binary, name, {**recent, "alertname": "WindowsPatchWindowOpen", "instance": "host5"})
+    post(binary, name, {**recent, "instance": "host6"})
+    for alertname, job, severity in SCRAPE_ALERTS:
+        for host in ("host5", "host6", "host7"):
+            post(binary, name, {"alertname": alertname, "severity": severity, "job": job, "instance": host,
+                                "k8s_cluster": SITE_2})
+    for alertname in PATCH_ALERTS:
+        post(binary, name, {"alertname": alertname, "severity": "critical", "job": "windows-exporter",
+                            "instance": "host5", "k8s_cluster": SITE_2})
+    held = held_by(binary, name)
+    for alertname, _, _ in SCRAPE_ALERTS:
+        assert held[f"{alertname}/{SITE_2}/host5"], (alertname, held)
+        assert held[f"{alertname}/{SITE_2}/host6"], (alertname, held)
+        assert held[f"{alertname}/{SITE_2}/host7"] == [], (alertname, held)
+    for alertname in PATCH_ALERTS:
+        assert held[f"{alertname}/{SITE_2}/host5"] == [], (alertname, held)
