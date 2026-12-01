@@ -25,7 +25,8 @@
 #   (../../site2), over Cluster Mesh. This pod
 #   is a pod of the agent's namespace that is not the gateway; the agent pod
 #   is another such pod, and the policy of each server names the gateway
-#   only.
+#   only;
+# - the probe key gets a 401 on each route of infra.
 # Until the values step the Secret is not there (optional below), so the
 # checks that need the probe key print "skipped: the key is pending" and
 # pass; the checks with no key and with an unknown key, and the straight
@@ -54,10 +55,11 @@ spec:
       # itself (docs/apps/agent-platform.md, "A failed Job").
       ttlSecondsAfterFinished: 93600
       # The worst case, in seconds: eight straight connections of 5 each
-      # (40), then fourteen MCP requests of 30 each (420): seven for the
-      # vaults, and seven for the browser route (two refused initialize,
-      # then initialize, initialized, tools/list, one refused call and the
-      # close of the session). That is 460. The
+      # (40), then twenty-one MCP requests of 30 each (630): seven for the
+      # vaults, seven for the browser route (two refused initialize, then
+      # initialize, initialized, tools/list, one refused call and the close
+      # of the session), and one on each of the seven routes of infra. That
+      # is 670. The
       # deadline only stops a Job that hangs; 900 leaves room for more tries.
       activeDeadlineSeconds: 900
       template:
@@ -114,6 +116,19 @@ spec:
                   value: main-browser
                 - name: GATEWAY_ONLY_SERVERS
                   value: cluster-mcp.agents-main.svc.cluster.local:8080,flux-mcp.agents-main.svc.cluster.local:8080,terraform-mcp.agents-main.svc.cluster.local:8080,github-mcp.agents-main.svc.cluster.local:8080,playwright-mcp.ai.svc.cluster.local:8000,host-mcp.agents-main.svc.cluster.local:8080,cluster-mcp-site2.agents-main.svc.cluster.local:8080,flux-mcp-site2.agents-main.svc.cluster.local:8080
+                # Each route of infra: the probe key, a key of another
+                # trust domain, gets a 401 on each one. The test of the
+                # platform checks holds the list equal to the infra-*
+                # routes of the gateway config.
+                - name: REFUSED_ROUTES
+                  value: >-
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-cluster/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-flux/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-cluster-site2/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-flux-site2/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-terraform/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-github/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-host/mcp
               # PROBE_KEY, once the lead makes the Secret.
               envFrom:
                 - secretRef:

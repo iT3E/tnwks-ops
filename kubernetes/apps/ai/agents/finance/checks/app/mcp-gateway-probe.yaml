@@ -22,7 +22,8 @@
 #   Terraform, code host, and the copies of the cluster and Flux servers at
 #   site 2) times out: this pod is a pod of another namespace, and the
 #   policy of each server names the gateway only. No key is used on a read
-#   route.
+#   route of main;
+# - the probe key gets a 401 on each route of infra.
 # Until the owner's values step the two keys are placeholders: the checks
 # that need them print "skipped: the key is pending" and pass, and the
 # values step ends that (docs/apps/agent-platform-runbook.md,
@@ -51,7 +52,7 @@ spec:
       # itself (docs/apps/agent-platform.md, "A failed Job").
       ttlSecondsAfterFinished: 93600
       # The worst case, in seconds: nine straight connections of 5 each
-      # (45), then eighteen MCP requests of 30 each (540). That is 585. The
+      # (45), then twenty-five MCP requests of 30 each (750). That is 795. The
       # deadline only stops a Job that hangs; 900 leaves room for more tries.
       # The probe of main starts 16 minutes later, so the two never meet.
       activeDeadlineSeconds: 900
@@ -110,6 +111,19 @@ spec:
                 # does not resolve fail.
                 - name: GATEWAY_ONLY_SERVERS
                   value: cluster-mcp.agents-main.svc.cluster.local:8080,flux-mcp.agents-main.svc.cluster.local:8080,terraform-mcp.agents-main.svc.cluster.local:8080,github-mcp.agents-main.svc.cluster.local:8080,playwright-mcp.ai.svc.cluster.local:8000,host-mcp.agents-main.svc.cluster.local:8080,cluster-mcp-site2.agents-main.svc.cluster.local:8080,flux-mcp-site2.agents-main.svc.cluster.local:8080
+                # Each route of infra: the probe key, a key of another
+                # trust domain, gets a 401 on each one. The test of the
+                # platform checks holds the list equal to the infra-*
+                # routes of the gateway config.
+                - name: REFUSED_ROUTES
+                  value: >-
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-cluster/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-flux/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-cluster-site2/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-flux-site2/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-terraform/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-github/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-host/mcp
               # PROBE_KEY and NO_TOOLS_KEY.
               envFrom:
                 - secretRef:
