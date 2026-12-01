@@ -35,6 +35,13 @@ spec:
   credentialProjection:
     enabled: true
   mover:
+    # A limit on the node of the claim (the memory of the workers of site 1).
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        memory: 512Mi
     # uid 1000, the owner of each file of the share, and the restricted
     # level of the namespace. fsGroup makes a new volume writable for it.
     podSecurityContext:
