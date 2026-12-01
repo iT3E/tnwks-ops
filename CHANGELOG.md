@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.466.0 - 2026-12-01
+
+### Changed
+
+* Step 3 of the move of the finance agent into the household. The old finance agent is at zero replicas, a fresh snapshot of its state runs once, and the coordinator of the household sends to the health agent only until step 9.
+
 ## v2.465.2 - 2026-12-01
 
 ### Fixed
