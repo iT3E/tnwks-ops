@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.450.0 - 2026-12-01
+
+### Changed
+
+* The infra agent gets a system prompt in its Telegram direct chat that says what the host is (the Windows hosts and WSL distros of the host tools, never its sandbox or a cluster node) and that a host command goes through host__read-command, which asks the owner for a command off the read list.
+
 ## v2.449.0 - 2026-11-30
 
 ### Removed
