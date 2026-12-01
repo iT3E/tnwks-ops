@@ -5,9 +5,7 @@
 # ./check-job.yaml with AGENT finance, and step 8 adds ./handover-job.yaml.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-resources:
-  - ./check-job.yaml
-  - ./handover-job.yaml
+resources: []
 configMapGenerator:
   - name: move-scripts
     files:
