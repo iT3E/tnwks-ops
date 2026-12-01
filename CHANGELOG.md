@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.457.0 - 2026-12-01
+
+### Changed
+
+* agents: the agents run agent image 0.9.0 (OpenClaw 2026.11.13).
+
 ## v2.456.0 - 2026-12-01
 
 ### Added
