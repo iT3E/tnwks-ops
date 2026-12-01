@@ -2273,7 +2273,8 @@ volume of the finance agent stays as it is: the Job mounts it read only.
 
 **Step 5: the rename.** One pull request takes `./copy-job.yaml` out and
 lists `./rename.yaml`. Its doctor step renames the sessions of the default
-id to `finance`. Check:
+id to `finance`, and its db-snapshot step takes the snapshot of the agent
+database. Check:
 
 ```sh
 kubectl -n agents-finance logs deploy/move-rename -c doctor | grep -ci 'migrated legacy main session'
@@ -2293,13 +2294,18 @@ kubectl -n agents-finance exec -i deploy/move-rename -c gateway -- sh -c \
 
 Each line but the agent id and the hits equals step 2 (the share `/vault`
 is not in this pod, so compare the vault notes of the old seed only, or
-read the share count of step 2 from the restore test of step 1). Then the
-snapshot of the agent database, and its check:
+read the share count of step 2 from the restore test of step 1). The
+snapshot of the agent database is a step of the pod, after the doctor step
+and before the gateway (`finance/move/scripts/db-snapshot.sh`): `backup
+sqlite create` and `verify`, staged in a Memory emptyDir and copied to
+`move-snapshot/` of the scratch volume, once. Check:
 
 ```sh
-kubectl -n agents-finance exec deploy/move-rename -c gateway -- sh -c \
-  'OPENCLAW_GATEWAY_TOKEN=$(cat /tmp/gw/token) node /app/openclaw.mjs backup sqlite create --agent finance --repository /home/node/data/move-snapshot && node /app/openclaw.mjs backup sqlite verify "$(ls -d /home/node/data/move-snapshot/*)" --scratch /tmp/verify'
+kubectl -n agents-finance logs deploy/move-rename -c db-snapshot
 ```
+
+Pass: `move-db-snapshot result=ok snapshots=1 files=<n>` (after a restart
+of the pod, `state=done-before`).
 
 **Step 6: the snapshot and the Restore.** One pull request takes
 `./rename.yaml` out and lists `./snapshot.yaml` (with `./pvc.yaml`). When
