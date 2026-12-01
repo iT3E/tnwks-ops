@@ -57,7 +57,7 @@ spec:
                 - name: SERVICES
                   # The pilot agent is stopped (replicas 0): not in the list.
                   # The main agent neither, since phase 3 of effort 0007.
-                  value: openclaw-agents-finance
+                  value: openclaw-agents-finance,openclaw-agents-infra
                 - name: WINDOW_HOURS
                   value: "26"
                 - name: ATTEMPTS
