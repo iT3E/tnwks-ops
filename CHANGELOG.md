@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.451.1 - 2026-12-01
+
+### Fixed
+
+* agents: the household and infra agent pods reach fcm.googleapis.com, so the Control UI sends Web Push notifications to Chrome on Android
+
 ## v2.451.0 - 2026-12-01
 
 ### Added
