@@ -716,7 +716,12 @@ def test_the_list_of_agent_gateways_names_each_gateway_on_the_pod_network():
             continue
         (deployment,) = [d for d in yaml.safe_load_all((config.parents[1] / "app/deployment.yaml").read_text())
                          if d and d.get("kind") == "Deployment"]
-        if deployment["spec"]["replicas"] == 0:
+        # The household stays listed from step 7 to step 9 of the move of the
+        # finance agent (runbook), while household/kustomization.yaml lists
+        # ./move/ks.yaml: it is back at step 9.
+        moving = config.parents[2].name == "household" and "  - ./move/ks.yaml" in (
+            config.parents[2] / "kustomization.yaml").read_text()
+        if deployment["spec"]["replicas"] == 0 and not moving:
             continue
         namespace = f"agents-{config.parents[2].name}"
         services = [d for f in sorted((config.parents[1] / "app").rglob("*.yaml"))
