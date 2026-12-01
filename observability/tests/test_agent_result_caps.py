@@ -66,8 +66,12 @@ GATEWAYS = {
     "infra": {"config": AGENTS / "infra/agent/config/openclaw.json",
               "deployment": AGENTS / "infra/agent/app/deployment.yaml", "agents": {"infra"}},
     "household": {"config": AGENTS / "household/agent/config/openclaw.json",
-                  "deployment": AGENTS / "household/agent/app/deployment.yaml", "agents": {"finance"}},
+                  "deployment": AGENTS / "household/agent/app/deployment.yaml",
+                  "agents": {"coordinator", "finance", "health"}},
 }
+# The agents with the larger limit only, and no list of their own (the
+# owner's yes of 2026-12-01 through the lead).
+ALL_TOOLS_ONLY = {"coordinator", "health"}
 
 
 def config(gateway: str) -> dict:
@@ -132,10 +136,13 @@ def test_the_capped_agents_and_their_limit(gateway):
     assert set(caps(c)) == GATEWAYS[gateway]["agents"]
     for agent, entry in caps(c).items():
         assert agent in c["agents"]["entries"], agent
-        assert set(entry) == {"maxChars", "tools", "allToolsMaxChars"}
-        assert entry["maxChars"] == MAX_CHARS
-        assert entry["maxChars"] <= entry["allToolsMaxChars"] == ALL_TOOLS_MAX_CHARS
+        assert entry["allToolsMaxChars"] == ALL_TOOLS_MAX_CHARS
         assert ENGINE_SPILL_CHARS - entry["allToolsMaxChars"] >= 10000
+        if agent in ALL_TOOLS_ONLY:
+            assert set(entry) == {"allToolsMaxChars"}
+            continue
+        assert set(entry) == {"maxChars", "tools", "allToolsMaxChars"}
+        assert entry["maxChars"] == MAX_CHARS <= entry["allToolsMaxChars"]
         assert entry["tools"] and len(set(entry["tools"])) == len(entry["tools"])
 
 
@@ -145,7 +152,7 @@ def test_each_capped_tool_is_a_read_of_that_agent(gateway):
     pinned = pinned_tools()
     for agent, entry in caps(c).items():
         allow = allowed(c, agent)
-        for tool in entry["tools"]:
+        for tool in entry.get("tools", []):
             assert tool not in NEVER, tool
             assert not WRITE.search(tool), tool
             assert any(fnmatch.fnmatchcase(tool, a) for a in allow), (agent, tool)
@@ -153,3 +160,11 @@ def test_each_capped_tool_is_a_read_of_that_agent(gateway):
                 prefix, name = tool.split("__", 1)
                 assert name in pinned[SERVER_OF[prefix]], tool
 
+
+def test_web_fetch_is_only_under_the_larger_limit():
+    """web_fetch has no offset: its own maxChars and maxCharsCap set how
+    much of a page the agent reads (tools.web.fetch), so the 4,000 list
+    never takes it."""
+    for gateway in GATEWAYS:
+        for entry in caps(config(gateway)).values():
+            assert "web_fetch" not in entry.get("tools", [])

@@ -807,7 +807,6 @@
               "maxChars": 4000,
               "tools": [
               "exec",
-              "web_fetch",
               "cluster__pods_log",
               "cluster__pods_list_in_namespace",
               "cluster__resources_list",
