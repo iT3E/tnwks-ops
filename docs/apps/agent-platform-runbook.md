@@ -2510,7 +2510,9 @@ run log.
 **Step 13: the finance bot and the cleanup.** One pull request sets the
 account `finance` to `enabled: true` and both jobs of finance to
 `enabled: true`, and takes `openclaw-agents-finance` out of `SERVICES` of
-the heartbeat check (the old pod sends no heartbeat). Check: the bot
+the heartbeat check (the old pod sends no heartbeat). `SERVICES` is then
+empty until the household and infra have a heartbeat run in Tempo, and the
+check logs `heartbeat-check result=ok services=0`. Check: the bot
 answers adult1, `automations show <id>` of each job shows the account
 `finance`, and `AgentChannelFailing` stays quiet. Then the cleanup, one
 pull request each, in this order:
