@@ -1,0 +1,14 @@
+---
+# The Job of a run of the hand-over (../ks.yaml). A TEMPLATE: no Job is
+# listed. The dry run lists ./check-job.yaml with AGENT main in it (the
+# nightly snapshot of the finance agent, before the rename); step 6 lists
+# ./check-job.yaml with AGENT finance, and step 8 adds ./handover-job.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: []
+configMapGenerator:
+  - name: move-scripts
+    files:
+      - check.sh=../scripts/check.sh
+      - handover.sh=../scripts/handover.sh
+      - finance-answer-shape.md=../finance-answer-shape.md

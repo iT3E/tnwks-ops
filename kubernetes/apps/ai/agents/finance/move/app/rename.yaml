@@ -1,0 +1,185 @@
+---
+# Step 5: the rename gateway (Design Doc of effort 0007, section 4.3.2, and
+# SPK-06 of its research). It runs the product on the copy of the finance
+# state in the scratch volume, with a config of one agent, finance
+# (../config/rename.json: agents.ownership explicit, the old workspace path,
+# systemAgent finance). Its doctor step moves each agent:main:* session of
+# the old state to finance, as the sole member of the roster. Its db-snapshot
+# step then makes the snapshot of the agent database (../scripts/db-snapshot.sh)
+# before the gateway starts. The runbook runs the count script in the
+# gateway, and the pull request of step 6 takes this file out.
+#
+# It has no channel, no tool server, no secret and no network: no policy of
+# the namespace selects its label, so default-deny holds. The gateway token is
+# a new random value at each start, in /tmp/gw/token, for the CLI of the
+# runbook in the same container. The key of the model gateway is the word
+# "unused": the gateway makes no model call, and the memory index stays stale
+# until the household rebuilds it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: move-rename
+  labels:
+    app.kubernetes.io/name: move-rename
+spec:
+  replicas: 1
+  revisionHistoryLimit: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: move-rename
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: move-rename
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # The node of the scratch volume, the node of agent-state.
+      nodeSelector:
+        kubernetes.io/hostname: homelab-wsl-worker-2
+      terminationGracePeriodSeconds: 345
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # The lock step of the agent pods (recover-lock.sh of the pilot): the
+        # copy can hold the state lock of the finance pod.
+        - name: recover-lock
+          image: &image ghcr.io/it3e/tnwks-agent-image:0.9.0@sha256:bc2e50e926b9c216a27661d3a7aaa8cf9bcaf1a478102590836457cba8b37e0b
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/move/recover-lock.sh"]
+          env: &env
+            - name: OPENCLAW_STATE_DIR
+              value: /home/node/data/state
+            - name: OPENCLAW_CONFIG_PATH
+              value: /home/node/config/openclaw.json
+            - name: OPENCLAW_CONFIG_READONLY
+              value: "1"
+            - name: XDG_CACHE_HOME
+              value: /home/node/data/state/.cache
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+            - name: LITELLM_API_KEY
+              value: unused
+          securityContext: &security
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources: &resources
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 2Gi
+          volumeMounts: &mounts
+            - name: state
+              mountPath: /home/node/data
+            - name: config
+              mountPath: /home/node/config
+              readOnly: true
+            - name: scripts
+              mountPath: /move
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            - name: stage
+              mountPath: /stage
+            - name: user-config
+              mountPath: /home/node/.config
+        # Doctor, on a copy of the config, as in the finance pod: the rename of
+        # the sessions to the sole member of the roster (SPK-06, OBS-326). Its
+        # npm reads the npm cache of the image, offline.
+        - name: doctor
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - >-
+              mkdir -p /tmp/doctor
+              && cp /home/node/config/openclaw.json /tmp/doctor/openclaw.json
+              && cp -R /opt/openclaw/npm-cache /tmp/doctor/npm-cache
+              && printf 'cache=/tmp/doctor/npm-cache\noffline=true\n' > /tmp/doctor/npmrc
+              && NPM_CONFIG_USERCONFIG=/tmp/doctor/npmrc npm_config_offline=true
+              OPENCLAW_CONFIG_PATH=/tmp/doctor/openclaw.json OPENCLAW_CONFIG_READONLY=
+              exec node /app/openclaw.mjs doctor --fix --non-interactive
+          env: *env
+          securityContext: *security
+          resources: *resources
+          volumeMounts: *mounts
+        # The snapshot of the agent database of finance after the rename, once
+        # (a restart changes nothing), with no gateway on the state.
+        - name: db-snapshot
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/move/db-snapshot.sh", "/home/node/data"]
+          env: *env
+          securityContext: *security
+          resources: *resources
+          volumeMounts: *mounts
+      containers:
+        - name: gateway
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - >-
+              umask 077 && mkdir -p /tmp/gw
+              && head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > /tmp/gw/token
+              && OPENCLAW_GATEWAY_TOKEN=$(cat /tmp/gw/token)
+              exec node /app/openclaw.mjs gateway run
+          env: *env
+          securityContext: *security
+          startupProbe:
+            exec:
+              command:
+                - node
+                - -e
+                - "require('http').get('http://127.0.0.1:18789/healthz', r => process.exit(r.statusCode < 400 ? 0 : 1)).on('error', () => process.exit(1))"
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 30
+          resources:
+            requests:
+              cpu: 100m
+              memory: 1Gi
+            limits:
+              memory: 3Gi
+          volumeMounts: *mounts
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: agent-state-move
+        - name: config
+          configMap:
+            name: move-rename-config
+        - name: scripts
+          configMap:
+            name: move-scripts
+        - name: tmp
+          emptyDir:
+            sizeLimit: 2Gi
+        # The staging of the sqlite steps of the product: a Memory emptyDir is
+        # a tmpfs of mode 1777, the one kind of directory here whose
+        # ancestors pass the check of the product (no other user may replace
+        # a child). It counts against the memory of the pod.
+        - name: stage
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Gi
+        - name: user-config
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi

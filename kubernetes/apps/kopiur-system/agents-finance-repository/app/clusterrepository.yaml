@@ -38,6 +38,12 @@ spec:
       # the last policy of agents-finance is gone (docs/apps/agent-platform.md,
       # "Move a trust domain to another repository").
       - agents-finance
+      # The household, for the dry run and the move of the finance agent
+      # only: the Restore of household/move reads one snapshot of this
+      # repository into a scratch claim there (docs/apps/agent-platform-runbook.md,
+      # "The move of the finance agent into the household"). It leaves after
+      # step 13, when no Restore of the move is left.
+      - agents-household
   credentialProjection:
     allowed: true
   identityDefaults:

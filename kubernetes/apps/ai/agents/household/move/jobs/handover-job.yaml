@@ -1,0 +1,96 @@
+---
+# Step 8: the hand-over of the renamed finance state into the household state
+# (../scripts/handover.sh). The household agent is at zero replicas (step 7).
+# It mounts the household volume read-write and the scratch claim read only.
+# One line: handover result=ok ... or handover result=failed reason=<kind>.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: move-handover
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1800
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: move-handover
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # The node of the household volume (../../agent/app/deployment.yaml).
+      # The scratch claim must be on it too: the runbook reads the node of
+      # both volumes before this step.
+      nodeSelector:
+        kubernetes.io/hostname: homelab-wsl-worker-2
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: handover
+          image: ghcr.io/it3e/tnwks-agent-image:0.9.0@sha256:bc2e50e926b9c216a27661d3a7aaa8cf9bcaf1a478102590836457cba8b37e0b
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/handover/handover.sh", "/home/node/data", "/move", "/handover/finance-answer-shape.md"]
+          env:
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              memory: 2Gi
+          volumeMounts:
+            - name: state
+              mountPath: /home/node/data
+            - name: move
+              mountPath: /move
+              readOnly: true
+            - name: scripts
+              mountPath: /handover
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            - name: stage
+              mountPath: /stage
+            - name: user-config
+              mountPath: /home/node/.config
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: agent-state
+        - name: move
+          persistentVolumeClaim:
+            claimName: finance-move
+            readOnly: true
+        - name: scripts
+          configMap:
+            name: move-scripts
+        - name: tmp
+          emptyDir:
+            sizeLimit: 2Gi
+        # The staging of the sqlite steps of the product: a Memory emptyDir is
+        # a tmpfs of mode 1777, the one kind of directory here whose
+        # ancestors pass the check of the product (no other user may replace
+        # a child). It counts against the memory of the pod.
+        - name: stage
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Gi
+        - name: user-config
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi

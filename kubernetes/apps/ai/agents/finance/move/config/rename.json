@@ -1,0 +1,175 @@
+{
+  "gateway": {
+    "mode": "local",
+    "bind": "loopback",
+    "port": 18789,
+    "auth": {
+      "mode": "token"
+    },
+    "controlUi": {
+      "enabled": false
+    }
+  },
+  "update": {
+    "checkOnStart": false
+  },
+  "telemetry": {
+    "enabled": false
+  },
+  "acp": {
+    "enabled": false
+  },
+  "commands": {
+    "config": false
+  },
+  "session": {
+    "dmScope": "per-channel-peer"
+  },
+  "tools": {
+    "elevated": {
+      "enabled": false
+    },
+    "deny": [
+      "code_execution",
+      "file_fetch",
+      "file_write",
+      "dir_list",
+      "dir_fetch",
+      "gateway",
+      "github_publish",
+      "firefly__delete_*",
+      "firefly__bulk_*",
+      "firefly__trigger_*",
+      "firefly__*export*",
+      "firefly__*attachment*",
+      "firefly__create_rule*",
+      "firefly__update_rule*"
+    ]
+  },
+  "memory": {
+    "search": {
+      "provider": "openai-compatible",
+      "model": "agents-finance-embeddings",
+      "remote": {
+        "baseUrl": "http://litellm-app.ai.svc.cluster.local:4000/v1",
+        "apiKey": {
+          "source": "env",
+          "provider": "default",
+          "id": "LITELLM_API_KEY"
+        }
+      },
+      "sources": [
+        "memory"
+      ],
+      "extraPaths": [
+        {
+          "path": "/home/node/data/vault",
+          "pattern": "**/*.md"
+        },
+        {
+          "path": "/vault",
+          "pattern": "**/*.md"
+        }
+      ],
+      "rememberAcrossConversations": false
+    }
+  },
+  "agents": {
+    "ownership": "explicit",
+    "defaults": {
+      "workspace": "/home/node/data/state/workspace",
+      "model": {
+        "primary": "litellm/agents-finance"
+      },
+      "modelPolicy": {
+        "allow": [
+          "litellm/agents-finance"
+        ]
+      },
+      "systemAgent": {
+        "agentId": "finance"
+      }
+    },
+    "entries": {
+      "finance": {
+        "name": "finance",
+        "workspace": "/home/node/data/state/workspace"
+      }
+    }
+  },
+  "models": {
+    "mode": "replace",
+    "catalogRefresh": {
+      "enabled": false
+    },
+    "providers": {
+      "litellm": {
+        "baseUrl": "http://litellm-app.ai.svc.cluster.local:4000",
+        "apiKey": {
+          "source": "env",
+          "provider": "default",
+          "id": "LITELLM_API_KEY"
+        },
+        "api": "anthropic-messages",
+        "models": [
+          {
+            "id": "agents-finance",
+            "name": "Claude Opus 5.5 (agents-finance at the model gateway)",
+            "params": {
+              "canonicalModelId": "claude-opus-5-5"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 200000,
+            "maxTokens": 32000
+          }
+        ]
+      }
+    }
+  },
+  "plugins": {
+    "allow": [
+      "active-memory",
+      "litellm",
+      "memory-core",
+      "skill-workshop"
+    ],
+    "entries": {
+      "litellm": {
+        "enabled": true
+      },
+      "active-memory": {
+        "enabled": true,
+        "config": {
+          "enabled": true,
+          "agents": [
+            "finance"
+          ],
+          "allowedChatTypes": [
+            "direct",
+            "group"
+          ],
+          "queryMode": "recent",
+          "promptStyle": "recall-heavy",
+          "timeoutMs": 25000,
+          "maxSummaryChars": 220,
+          "logging": true
+        }
+      }
+    }
+  },
+  "meta": {
+    "migrations": {
+      "skillWorkshopPlugin": true
+    }
+  }
+}

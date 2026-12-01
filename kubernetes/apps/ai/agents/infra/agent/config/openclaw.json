@@ -74,7 +74,6 @@
       "plugins",
       "terminal",
       "portal",
-      "web_fetch",
       "web_search",
       "message",
       "browser",
@@ -87,6 +86,7 @@
           "memory_search",
           "memory_get",
           "exec",
+          "web_fetch",
           "cluster__api_resources_list",
           "cluster__events_list",
           "cluster__namespaces_list",
@@ -185,7 +185,8 @@
         "enabled": false
       },
       "fetch": {
-        "enabled": false
+        "enabled": true,
+        "useTrustedEnvProxy": true
       }
     }
   },
@@ -412,6 +413,7 @@
             "memory_search",
             "memory_get",
             "exec",
+            "web_fetch",
             "cluster__api_resources_list",
             "cluster__events_list",
             "cluster__namespaces_list",
@@ -507,7 +509,6 @@
             "host": "sandbox"
           },
           "deny": [
-            "web_fetch",
             "web_search",
             "message",
             "browser",
@@ -685,7 +686,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:b9dd307c01710c431c86d1c07cea6ad5a3753e5d29e45cd3ab8dff8decc36a29"
+          "expectedHash": "sha256:bda2b21e2adf170d9397f2044147d65983fe71d8773b024701ce9bc242e8dab9"
         }
       }
     }

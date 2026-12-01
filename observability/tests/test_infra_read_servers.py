@@ -1,9 +1,11 @@
 """The infra agent and its read servers (Design Doc of effort 0007 in
 tnwks-coe, sections 4.1.2, 4.1.5 and 4.2.5).
 
-- The infra tool list holds no web tool: no web fetch, no web search, no
-  message and no browser. The config denies each of them, turns web fetch
-  and search off, and names no browser server.
+- Web fetch is the one web tool of infra (section 4.2.8, ADR-049): on, and
+  only through the fetch proxy of agents-infra (useTrustedEnvProxy; the
+  proxy itself is test_infra_fetch_proxy.py). Web search waits for the
+  search key of infra (O29): off and denied. No message and no browser: the
+  config denies each, and names no browser server.
 - Each MCP server of infra is on an `infra-*` route with the infra key, and
   no client of the household is on an `infra-*` route (control 1 from the
   other side: test_household_agent.py).
@@ -39,9 +41,11 @@ GATEWAY_URL = "http://mcp-gateway.ai.svc.cluster.local:3000"
 
 # The namespaces where no read account of infra has a binding.
 NO_READ = {"agents-household", "agents-finance", "ai"}
-# The tools that infra never has (section 4.1.2), and a name of each kind
-# of browser tool, of a browser server of any name.
-WEB = ["web_fetch", "web_search", "message", "browser"]
+# The web tools that infra does not have (section 4.2.8: web search until
+# its key, O29), and a name of each kind of browser tool, of a browser
+# server of any name. Web fetch is on, through the proxy (FETCH).
+WEB = ["web_search", "message", "browser"]
+FETCH = {"enabled": True, "useTrustedEnvProxy": True}
 BROWSER_TOOLS = ["browser__browser_navigate", "coord_browser__browser_navigate", "household_browser__browser_click"]
 # The household clients of the MCP gateway (section 4.1.1).
 HOUSEHOLD_CLIENTS = {"coordinator", "household-finance", "health"}
@@ -71,8 +75,9 @@ def denied(c: dict, tool: str) -> bool:
     return any(fnmatch.fnmatchcase(tool, p) for p in patterns)
 
 
-def no_web_tool(h):
+def web_fetch_through_the_proxy_only(h):
     c = h["config"]
+    assert "web_fetch" in allowed(c) and not denied(c, "web_fetch")
     for name in allowed(c):
         assert name not in WEB and "browser" not in name, name
         for tool in WEB + BROWSER_TOOLS:
@@ -81,7 +86,7 @@ def no_web_tool(h):
     for tool in WEB + BROWSER_TOOLS:
         assert denied(c, tool), tool
     web = c["tools"].get("web", {})
-    assert web.get("fetch", {}).get("enabled") is False
+    assert web.get("fetch") == FETCH
     assert web.get("search", {}).get("enabled") is False
     for name, server in c["mcp"]["servers"].items():
         assert "browser" not in name and "browser" not in server["url"], name
@@ -121,7 +126,7 @@ def read_bindings_leave_out_household_finance_and_ai(h):
                                        "verbs": ["get", "list", "watch"]}], d["metadata"]["name"]
 
 
-CHECKS = [no_web_tool, infra_routes_only, read_bindings_leave_out_household_finance_and_ai]
+CHECKS = [web_fetch_through_the_proxy_only, infra_routes_only, read_bindings_leave_out_household_finance_and_ai]
 
 
 @pytest.mark.parametrize("check", CHECKS, ids=[c.__name__ for c in CHECKS])
@@ -187,14 +192,16 @@ def _cluster_view(site=0):
 
 
 BREAKS = [
-    ("web fetch allowed", no_web_tool, _allow("web_fetch")),
-    ("message allowed", no_web_tool, _allow("message")),
-    ("a browser glob allowed", no_web_tool, _allow("browser__*")),
-    ("a glob that takes in every tool", no_web_tool, _allow("*")),
-    ("web search not denied", no_web_tool, _undeny("web_search")),
-    ("web fetch on", no_web_tool, _web("fetch", True)),
-    ("web search on", no_web_tool, _web("search", True)),
-    ("a browser server", no_web_tool, _server("browser", f"{GATEWAY_URL}/infra-browser/mcp")),
+    ("web search allowed", web_fetch_through_the_proxy_only, _allow("web_search")),
+    ("message allowed", web_fetch_through_the_proxy_only, _allow("message")),
+    ("a browser glob allowed", web_fetch_through_the_proxy_only, _allow("browser__*")),
+    ("a glob that takes in every tool", web_fetch_through_the_proxy_only, _allow("*")),
+    ("web search not denied", web_fetch_through_the_proxy_only, _undeny("web_search")),
+    ("web fetch direct", web_fetch_through_the_proxy_only, _web("fetch", True)),
+    ("web fetch denied", web_fetch_through_the_proxy_only,
+     lambda h: h["config"]["tools"]["deny"].append("web_fetch")),
+    ("web search on", web_fetch_through_the_proxy_only, _web("search", True)),
+    ("a browser server", web_fetch_through_the_proxy_only, _server("browser", f"{GATEWAY_URL}/infra-browser/mcp")),
     ("a server on a main route", infra_routes_only, _server("vault", f"{GATEWAY_URL}/main-vault/mcp")),
     ("a server on a household route", infra_routes_only,
      _server("coord_vault", f"{GATEWAY_URL}/coordinator-vault/mcp")),
@@ -230,8 +237,8 @@ def test_each_check_has_a_planted_break():
 def test_the_infra_list_is_the_64_read_and_host_tools_of_main_and_the_grafana_reads():
     """The infra row of section 4.1.2: the read and host tools of main
     today, the 26 reads of the Grafana server (section 4.2.8,
-    test_infra_grafana_server.py), and memory_search, memory_get and exec,
-    by their exact names."""
+    test_infra_grafana_server.py), and memory_search, memory_get, exec and
+    web_fetch (section 4.2.8), by their exact names."""
     c = load()["config"]
     (entry,) = c["agents"]["entries"].values()
     tools = [t for t in entry["tools"]["alsoAllow"] if "__" in t]
@@ -239,4 +246,4 @@ def test_the_infra_list_is_the_64_read_and_host_tools_of_main_and_the_grafana_re
     assert {t.split("__")[0] for t in tools} == {"cluster", "flux", "cluster2", "flux2", "terraform", "github",
                                                  "host", "grafana"}
     assert not any("*" in t for t in tools)
-    assert [t for t in entry["tools"]["alsoAllow"] if "__" not in t] == ["memory_search", "memory_get", "exec"]
+    assert [t for t in entry["tools"]["alsoAllow"] if "__" not in t] == ["memory_search", "memory_get", "exec", "web_fetch"]

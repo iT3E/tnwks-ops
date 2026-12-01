@@ -34,6 +34,7 @@
             "memory_search",
             "memory_get",
             "exec",
+            "web_fetch",
             "cluster__api_resources_list",
             "cluster__events_list",
             "cluster__namespaces_list",
@@ -127,7 +128,6 @@
           ]
         },
         "denyTools": [
-          "web_fetch",
           "web_search",
           "message",
           "browser",
