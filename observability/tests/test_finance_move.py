@@ -56,6 +56,19 @@ def pod(path: Path) -> dict:
     return one(path)["spec"]["template"]["spec"]
 
 
+# The /tmp of the agent pods: their prepare step makes a directory of mode
+# 0700 for uid 1000 in a disk emptyDir and mounts it by subPath.
+AGENT_TMP = "/tmp:mode=0700,uid=1000,gid=1000"
+
+
+def tmp_of(spec: dict) -> str:
+    """The /tmp of a move pod as the kubelet makes its emptyDir: a Memory one
+    is a tmpfs of mode 1777 (sticky), a disk one is root 0777 with no sticky
+    bit."""
+    (vol,) = [v for v in spec["volumes"] if v["name"] == "tmp"]
+    return "/tmp:mode=1777" if vol["emptyDir"].get("medium") == "Memory" else "/tmp:mode=0777"
+
+
 def finance_image() -> str:
     (agent,) = [c for c in pod(FINANCE / "agent/app/deployment.yaml")["containers"] if c["name"] == "agent"]
     return agent["image"]
@@ -394,11 +407,12 @@ class Lab:
         p.chmod(mode)
         return p
 
-    def common(self, data: Path, config: Path, env: dict, network: str | None = None) -> list[str]:
-        # /tmp as the kubelet makes a disk emptyDir (root, 0777, not sticky),
-        # and /stage as it makes a Memory emptyDir (a tmpfs: root, 1777).
+    def common(self, data: Path, config: Path, env: dict, network: str | None = None,
+               tmp: str = AGENT_TMP) -> list[str]:
+        # /tmp as the pod makes it (AGENT_TMP, tmp_of), and /stage as the
+        # kubelet makes a Memory emptyDir (a tmpfs: root, 1777).
         args = ["--network", network or self.net, "--read-only", "--cap-drop", "ALL",
-                "--tmpfs", "/tmp:mode=0777", "--tmpfs", "/stage", "--tmpfs", "/home/node/.config:uid=1000,gid=1000",
+                "--tmpfs", tmp, "--tmpfs", "/stage", "--tmpfs", "/home/node/.config:uid=1000,gid=1000",
                 "-v", f"{data}:/home/node/data", "-v", f"{config}:/home/node/config:ro"]
         for k, v in {**BASE_ENV, **env}.items():
             args += ["-e", f"{k}={v}"]
@@ -516,7 +530,8 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     old_cfg["agents"]["defaults"]["sandbox"] = {"mode": "off"}
     old_cfg.pop("mcp")
     old_conf = config_dir(lab, "old-config", {"openclaw.json": json.dumps(old_cfg)})
-    old = lab.dir("old")
+    # Each state volume as local-path makes its root: 0777, no sticky bit.
+    old = lab.dir("old", 0o777)
     old_env = {"OPENCLAW_STATE_DIR": "/home/node/data/state", "OPENCLAW_CONFIG_PATH": "/home/node/config/openclaw.json",
                "OPENCLAW_CONFIG_READONLY": "1", "XDG_CACHE_HOME": "/home/node/data/state/.cache",
                "OPENCLAW_GATEWAY_TOKEN": TOKEN, "LITELLM_API_KEY": "lab", "TELEGRAM_BOT_TOKEN": "123456:lab",
@@ -557,7 +572,7 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
 
     # Step 3 and 4: the old gateway stops, and the copy.
     lab.stop(gw)
-    move = lab.dir("move")
+    move = lab.dir("move", 0o777)
     out = lab.run("run", "--rm", "--network", "none", "--read-only", "-v", f"{old}:/src:ro", "-v", f"{move}:/dst",
                   "-v", f"{scripts}:/move:ro", "--entrypoint", "sh", image, "/move/copy.sh", "/src", "/dst").stdout
     assert re.fullmatch(r"move-copy result=ok files=\d+ bytes=\d+ vault-notes=2\n", out), out
@@ -569,12 +584,12 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     rargs = ["-v", f"{scripts}:/move:ro"]
     inits = {}
     for init in spec["initContainers"]:
-        inits[init["name"]] = lab.run("run", "--rm", *lab.common(move, rconf, env, "none"), *rargs,
+        inits[init["name"]] = lab.run("run", "--rm", *lab.common(move, rconf, env, "none", tmp_of(spec)), *rargs,
                                       "--entrypoint", init["command"][0], image, *init["command"][1:]).stdout
     assert re.fullmatch(r"move-db-snapshot result=ok snapshots=1 files=\d+\n", inits["db-snapshot"]), inits
     (gateway,) = spec["containers"]
     rn = lab.name("rename")
-    lab.run("run", "-d", "--quiet", "--name", rn, *lab.common(move, rconf, env, "none"), *rargs,
+    lab.run("run", "-d", "--quiet", "--name", rn, *lab.common(move, rconf, env, "none", tmp_of(spec)), *rargs,
             "--entrypoint", gateway["command"][0], image, *gateway["command"][1:])
     lab.wait(rn)
     agents = json.loads(lab.run("exec", rn, "sh", "-c", "OPENCLAW_GATEWAY_TOKEN=$(cat /tmp/gw/token) "
@@ -588,8 +603,8 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     lab.stop(rn)
     # A second run of the snapshot step (a restart of the pod) changes nothing.
     (snap,) = [i for i in spec["initContainers"] if i["name"] == "db-snapshot"]
-    again = lab.run("run", "--rm", *lab.common(move, rconf, env, "none"), *rargs, "--entrypoint", snap["command"][0],
-                    image, *snap["command"][1:]).stdout
+    again = lab.run("run", "--rm", *lab.common(move, rconf, env, "none", tmp_of(spec)), *rargs,
+                    "--entrypoint", snap["command"][0], image, *snap["command"][1:]).stdout
     assert again == "move-db-snapshot result=ok state=done-before\n", again
     out = lab.run("run", "--rm", "--network", "none", "--read-only", "-v", f"{move}:/move:ro",
                   "-v", f"{scripts}:/handover:ro", "--entrypoint", "sh", image, "/handover/check.sh", "/move",
@@ -598,7 +613,7 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
 
     # The household with its test entry, as it runs before the move: the keys
     # step of the pod (one profile for each agent), and one start.
-    hh = lab.dir("household")
+    hh = lab.dir("household", 0o777)
     hconf = config_dir(lab, "household-config", {p.name: p.read_text()
                                                  for p in (HOUSEHOLD / "agent/config").iterdir()})
     henv = {"OPENCLAW_STATE_DIR": "/home/node/data/state", "OPENCLAW_CONFIG_PATH": "/home/node/config/openclaw.json",
@@ -614,7 +629,8 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     lab.stop(hg)
 
     # Step 8: the hand-over, as the Job runs it.
-    out = lab.run("run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp:mode=0777", "--tmpfs", "/stage",
+    htmp = tmp_of(pod(HMOVE / "jobs/handover-job.yaml"))
+    out = lab.run("run", "--rm", "--network", "none", "--read-only", "--tmpfs", htmp, "--tmpfs", "/stage",
                   "--tmpfs", "/home/node/.config:uid=1000,gid=1000", "-v", f"{hh}:/home/node/data",
                   "-v", f"{move}:/move:ro", "-v", f"{scripts}:/handover:ro", "--entrypoint", "sh", image,
                   "/handover/handover.sh", "/home/node/data", "/move", "/handover/finance-answer-shape.md",
@@ -622,7 +638,7 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     assert re.fullmatch(r"handover result=ok workspace-files=\d+ vault-notes=2 aside=move-aside-\d{8}T\d{6}Z\n",
                         out), out
     # A second run refuses: the hand-over runs once.
-    again = lab.run("run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp:mode=0777", "--tmpfs", "/stage",
+    again = lab.run("run", "--rm", "--network", "none", "--read-only", "--tmpfs", htmp, "--tmpfs", "/stage",
                     "--tmpfs", "/home/node/.config:uid=1000,gid=1000", "-v", f"{hh}:/home/node/data",
                     "-v", f"{move}:/move:ro", "-v", f"{scripts}:/handover:ro", "--entrypoint", "sh", image,
                     "/handover/handover.sh", check=False)
