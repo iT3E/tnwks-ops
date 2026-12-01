@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.453.0 - 2026-12-01
+
+### Added
+
+* aws: activate the cost allocation tag tnwks:app in the management account, so the bills split out the photo archive
+
 ## v2.452.0 - 2026-12-01
 
 ### Changed
