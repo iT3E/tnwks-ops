@@ -25,8 +25,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
-import yaml
 import test_household_fetch_proxy as household
+import yaml
 from test_main_fetch_proxy import no_proxy
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -147,7 +147,7 @@ def test_the_proxy_is_the_proxy_of_the_household_with_the_names_of_infra():
     other = AGENTS / "household/fetch-proxy"
     assert yaml.safe_load((PROXY / "envoy.yaml").read_text()) == yaml.safe_load((other / "app/envoy.yaml").read_text())
     ours = docs(PROXY / "deployment.yaml")
-    pod = [d for d in ours if d["kind"] == "Deployment"][0]["spec"]["template"]["spec"]
+    pod = next(d for d in ours if d["kind"] == "Deployment")["spec"]["template"]["spec"]
     # The one difference: worker 1 if it can, for the memory of worker 2.
     assert pod.pop("affinity") == WORKER_1
     assert ours == docs(other / "app/deployment.yaml")
