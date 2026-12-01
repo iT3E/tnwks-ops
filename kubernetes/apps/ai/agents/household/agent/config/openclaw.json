@@ -354,6 +354,7 @@
           },
           "agentToAgent": {
             "send": [
+              "finance",
               "health"
             ]
           }

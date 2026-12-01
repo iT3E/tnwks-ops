@@ -37,10 +37,9 @@ metadata:
     # is the one rollout.
     secret.reloader.stakater.com/auto: "true"
 spec:
-  # Zero from step 7 of the move of the finance agent into the household
-  # (runbook, "The move of the finance agent into the household"): one pod
-  # again at step 9.
-  replicas: 0
+  # One pod, with the real finance agent since step 9 of the move of the
+  # finance agent into the household (runbook).
+  replicas: 1
   revisionHistoryLimit: 2
   # The old pod stops before the new one starts: one process holds the state,
   # and the archive step reads it with no writer.
