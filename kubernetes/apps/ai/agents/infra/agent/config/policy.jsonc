@@ -127,6 +127,7 @@
             "github__list_releases",
             "github__list_tags",
             "github__pull_request_read",
+            "github__search_code",
             "github_write__add_comment_to_pending_review",
             "github_write__add_issue_comment",
             "github_write__add_reply_to_pull_request_comment",
