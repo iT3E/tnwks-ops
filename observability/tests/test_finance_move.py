@@ -67,7 +67,8 @@ def sticky_patterns() -> set[str]:
     (loop,) = re.findall(r"for d in (.+); do", container["command"][-1])
     from_job = {word.removeprefix("/storage/") for word in loop.split()}
     release = one(PROVISIONER / "app/helmrelease.yaml")
-    (case,) = re.findall(r"^\s*(\*/pvc-\S+)\) chmod 1777 ", release["spec"]["values"]["configmap"]["setup"], re.M)
+    setup = release["spec"]["values"]["configmap"]["setup"]
+    (case,) = re.findall(r"^\s*(\*/pvc-\S+)\) chmod 1777 ", setup, re.MULTILINE)
     from_setup = {word.removeprefix("*/") for word in case.split("|")}
     assert from_job == from_setup, (from_job, from_setup)
     return from_job
