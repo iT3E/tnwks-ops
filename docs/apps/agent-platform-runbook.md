@@ -2305,6 +2305,17 @@ personal files and the vault notes, and the hits of six fixed words. The
 last line is `move-count result=ok`. The count runs on the live gateway,
 so no adult uses finance from this step on.
 
+Each CLI call of the count is read only, and runs up to three times, 10
+seconds apart: a gateway that has just started can refuse a call for a
+moment. A count that still fails ends with `move-count result=failed
+reason=<kind> cause=<word>`, where the cause is one fixed word (`timeout`,
+`unreachable`, `auth`, `owner`, `not-found`, `shape` or `other`), and prints
+no line of a set as ok. Run it again once after 2 minutes. A second failure
+stops the move at that step: the way back applies before step 12. The same
+rule holds at steps 5 and 11. The first memory search indexes the corpus in
+the scratch state of the count, so the first run of a step takes a few
+minutes.
+
 **Step 3: the finance agent stops.** One pull request sets `replicas: 0`
 in `finance/agent/app/deployment.yaml`, sets the send list of the
 coordinator in `household/agent/config/openclaw.json` to `["health"]` (the
@@ -2379,6 +2390,32 @@ from here. One pull request sets `replicas: 0` in
 result=ok`. Write the name of the snapshot into the run log: it is the
 way back. The cleanup of that restore test comes after step 13.
 
+**The storage check, before steps 7 and 8, and at step 10.** OpenClaw 2026.11.13
+rolls a turn or a write back when its storage worker drops for a moment
+("The database connection was lost"). Count those lines, never read them.
+The logs of the household agent container are not in Loki, so its half of
+the check runs on the live pod, before the pull request of step 7:
+
+```sh
+kubectl -n agents-household logs deploy/agent -c agent --since=6h | grep -c "database connection was lost"
+```
+
+The finance half runs before step 8, in Loki over the hours since step 3
+(the pods of steps 3 and 5 are gone by then):
+
+```logql
+sum(count_over_time({namespace="agents-finance"} |= "database connection was lost" [6h]))
+```
+
+At step 10, count in the household pod:
+
+```sh
+kubectl -n agents-household logs deploy/agent -c agent --since=1h | grep -c "database connection was lost"
+```
+
+Zero: go on. More than zero: wait 5 minutes, count again, and go on only
+when no new line came; otherwise stop and take the way back.
+
 **Step 8: the hand-over.** One pull request lists `./handover-job.yaml` in
 `household/move/jobs/kustomization.yaml`. Check:
 
@@ -2440,7 +2477,8 @@ one heartbeat job, of its system agent; the old job "Proactive check
 (main)" of finance was a global item and does not move. Read
 `automations list --all --json` in the sync container: no job of
 `finance` other than the two of git. The memory index of finance was
-rebuilt by the `memory-index` step at the start of step 9.
+rebuilt by the `memory-index` step at the start of step 9. Then the
+storage check (above step 8).
 
 **Step 11: the counts and the finance side checks.** First the count, before
 any test turn:

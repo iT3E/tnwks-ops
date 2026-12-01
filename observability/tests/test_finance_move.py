@@ -21,8 +21,10 @@ fails.
 import copy
 import hashlib
 import json
+import os
 import re
 import shlex
+import shutil
 import subprocess
 import time
 import uuid
@@ -219,6 +221,58 @@ def test_the_scan_prints_names_of_files_and_never_a_line():
     assert greps and all("l" in g for g in greps), greps
 
 
+
+FAKE_CLI = r"""
+import fs from "fs";
+const a = process.argv.slice(2), st = process.env.FAKE_STATE;
+const n = Number(fs.existsSync(st) ? fs.readFileSync(st, "utf8") : 0) + 1;
+fs.writeFileSync(st, String(n));
+if (a[0] === "gateway") {
+  if (a[2] === "chat.history" && n > 1 && n <= Number(process.env.FAIL_N) + 1) {
+    console.error(process.env.FAIL_TEXT);
+    process.exit(1);
+  }
+  console.log(JSON.stringify(a[2] === "sessions.list"
+    ? {sessions: [{key: "agent:finance:main"}, {key: "agent:finance:telegram:direct:1"}], hasMore: false}
+    : {totalMessages: 4}));
+} else {
+  console.log(JSON.stringify({results: [1, 2]}));
+}
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="no node")
+@pytest.mark.parametrize(("fail_n", "text", "last"), [
+    (0, "", "move-count result=ok"),
+    (2, "Gateway not reachable (ECONNREFUSED)", "move-count result=ok"),
+    (3, "Gateway not reachable (ECONNREFUSED) agent:finance:main", "move-count result=failed reason=history cause=unreachable"),
+    (3, "private words of a note", "move-count result=failed reason=history cause=other"),
+])
+def test_the_count_tries_a_read_three_times_and_names_only_a_fixed_cause(tmp_path, fail_n, text, last):
+    """A gateway that has just started can refuse a call for a moment: the
+    count tries each call three times, and a count that still fails prints
+    one fixed cause word, never the text of the CLI."""
+    (tmp_path / "ws/memory").mkdir(parents=True)
+    (tmp_path / "ws/MEMORY.md").write_text("x")
+    (tmp_path / "v").mkdir()
+    (tmp_path / "v/a.md").write_text("y")
+    (tmp_path / "fake.mjs").write_text(FAKE_CLI)
+    script = (FMOVE / "scripts/count.sh").read_text()
+    for old, new in (("/app/openclaw.mjs", str(tmp_path / "fake.mjs")), ("sleep(10000)", "sleep(10)"),
+                     ("sleep 10", "sleep 0")):
+        assert old in script, old
+        script = script.replace(old, new)
+    out = subprocess.run(["sh", "-s", "--", "finance", str(tmp_path / "ws"), str(tmp_path / "v")], input=script,
+                         capture_output=True, text=True, timeout=120, check=False,
+                         env={**os.environ, "FAKE_STATE": str(tmp_path / "state"), "FAIL_N": str(fail_n),
+                              "FAIL_TEXT": text})
+    assert out.stdout.splitlines()[-1] == last, out
+    assert (out.returncode == 0) == last.endswith("=ok"), out
+    assert "agent:finance" not in out.stdout + out.stderr and "private" not in out.stdout + out.stderr, out
+    if last.endswith("=ok"):
+        assert "move-count agent=finance sessions=2 messages=8" in out.stdout, out
+
+
 # The lab
 
 FAKE = r'''
@@ -362,6 +416,44 @@ class Lab:
         self.run("stop", "-t", "60", name)
         self.run("rm", name)
 
+    def offline(self, *args: str) -> subprocess.CompletedProcess:
+        """An offline CLI step (an init container of a pod) in a new container,
+        right after the gateway of the same state stopped. OpenClaw may still
+        see the owner record of that gateway for a short time and refuse
+        ("Cannot admit"); the pod gets the same retry from the kubelet, which
+        restarts a failed init container. Up to 2 minutes, every 10 s."""
+        deadline = time.monotonic() + 120
+        while True:
+            result = self.run("run", "--rm", *args, check=False)
+            if result.returncode == 0 or "Cannot admit" not in result.stdout + result.stderr \
+                    or time.monotonic() > deadline:
+                break
+            time.sleep(10)
+        assert result.returncode == 0, (result.stdout + result.stderr)[-4000:]
+        return result
+
+    def turn(self, name: str, *args: str) -> None:
+        """One agent turn of the lab setup. OpenClaw 2026.11.13 rolls a turn
+        back when its storage worker is unavailable for a moment ("Please
+        retry"), which the shared CI runner hits under load; nothing of that
+        turn is saved, so the lab runs it again, up to three times."""
+        for _ in range(3):
+            result = self.run("exec", name, "node", "/app/openclaw.mjs", *args, check=False)
+            if result.returncode == 0 or "Please retry" not in result.stderr:
+                break
+            time.sleep(5)
+        assert result.returncode == 0, (result.stdout + result.stderr)[-4000:]
+
+    def count(self, name: str, *args: str, stdin: str, shell: tuple[str, ...] = ("sh", "-s", "--")) -> dict:
+        """count.sh in the running container, as the runbook runs it. On a
+        failed count, the assertion shows the tail of the gateway log (the lab
+        data is synthetic) next to the cause word of the script."""
+        out = self.run("exec", "-i", name, *shell, *args, stdin=stdin, check=False).stdout
+        if not out.rstrip().endswith("move-count result=ok"):
+            log = self.run("logs", "--tail", "80", name, check=False)
+            raise AssertionError(out[-2000:] + "\n--- gateway log ---\n" + (log.stdout + log.stderr)[-6000:])
+        return counts(out)
+
     def clean(self) -> None:
         for n in reversed(self.names):
             subprocess.run([self.tool, "rm", "-f", n], capture_output=True, check=False)
@@ -438,12 +530,12 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     lab.run("exec", gw, "sh", "-c", seed + "true")
     for s, turns in (("fin-s1", 2), ("fin-s2", 3), ("fin-s3", 1)):
         for i in range(turns):
-            lab.run("exec", gw, "node", "/app/openclaw.mjs", "agent", "--agent", "main", "--session-id", s,
-                    "--message", f"lab question {i} about the budget")
+            lab.turn(gw, "agent", "--agent", "main", "--session-id", s,
+                     "--message", f"lab question {i} about the budget")
     # The index of the notes, offline, as the memory-index step of the pod.
     lab.stop(gw)
-    lab.run("run", "--rm", *lab.common(old, old_conf, old_env), "--entrypoint", "node", image, "/app/openclaw.mjs",
-            "memory", "status", "--index", "--agent", "main")
+    lab.offline(*lab.common(old, old_conf, old_env), "--entrypoint", "node", image, "/app/openclaw.mjs",
+                "memory", "status", "--index", "--agent", "main")
     gw = lab.name("old2")
     lab.run("run", "-d", "--quiet", "--name", gw, *lab.common(old, old_conf, old_env), image)
     lab.wait(gw)
@@ -458,8 +550,7 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     assert "summary" not in out
 
     # Step 2: the count on the old gateway, from stdin.
-    step2 = counts(lab.run("exec", "-i", gw, "sh", "-s", "--", "main", "/home/node/data/state/workspace",
-                           "/home/node/data/vault", stdin=count_sh, check=False).stdout)
+    step2 = lab.count(gw, "main", "/home/node/data/state/workspace", "/home/node/data/vault", stdin=count_sh)
     assert step2["total"]["sessions"] == "3" and step2["total"]["messages"] != "0", step2
     assert step2["notes"] == {"notes": "3", "personal-files": "1", "vault-notes": "2"}, step2
     assert step2["hits"]["hits"] != "0,0,0,0,0,0", step2
@@ -490,10 +581,9 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
                                 "node /app/openclaw.mjs agents list --json").stdout)
     agents = agents if isinstance(agents, list) else agents.get("agents", agents)
     assert [a["id"] for a in agents] == ["finance"] and not agents[0].get("admissionRefusal"), agents
-    step5 = counts(lab.run("exec", "-i", rn, "sh", "-c",
-                           "OPENCLAW_GATEWAY_TOKEN=$(cat /tmp/gw/token) MOVE_COUNT_HITS=skip sh -s -- finance "
-                           "/home/node/data/state/workspace /home/node/data/vault", stdin=count_sh,
-                           check=False).stdout)
+    rename_count = ("OPENCLAW_GATEWAY_TOKEN=$(cat /tmp/gw/token) MOVE_COUNT_HITS=skip sh -s -- finance "
+                    "/home/node/data/state/workspace /home/node/data/vault")
+    step5 = lab.count(rn, stdin=count_sh, shell=("sh", "-c", rename_count))
     assert {k: v for k, v in step5.items() if k != "hits"} == {k: v for k, v in step2.items() if k != "hits"}
     lab.stop(rn)
     # A second run of the snapshot step (a restart of the pod) changes nothing.
@@ -541,8 +631,8 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     # Steps 9 to 11: the index of finance offline, then the household gateway,
     # then the count.
     # The index step of the household pod (memory-index in its deployment).
-    lab.run("run", "--rm", *lab.common(hh, hconf, henv), "--entrypoint", "node", image, "/app/openclaw.mjs",
-            "memory", "index", "--agent", "finance")
+    lab.offline(*lab.common(hh, hconf, henv), "--entrypoint", "node", image, "/app/openclaw.mjs",
+                "memory", "index", "--agent", "finance")
     hg = lab.name("household2")
     lab.run("run", "-d", "--quiet", "--name", hg, *lab.common(hh, hconf, henv), image)
     lab.wait(hg)
@@ -550,8 +640,8 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     agents = agents if isinstance(agents, list) else agents.get("agents", agents)
     assert sorted(a["id"] for a in agents) == ["coordinator", "finance", "health"], agents
     assert not [a for a in agents if a.get("admissionRefusal")], agents
-    step11 = counts(lab.run("exec", "-i", hg, "sh", "-s", "--", "finance", "/home/node/data/state/workspace-finance",
-                            "/home/node/data/vault-finance", stdin=count_sh, check=False).stdout)
+    step11 = lab.count(hg, "finance", "/home/node/data/state/workspace-finance", "/home/node/data/vault-finance",
+                       stdin=count_sh)
     # The runbook rule of step 11: each line but the hits equals step 2, and
     # no hit count is higher (the old agent also searched its share).
     assert {k: v for k, v in step11.items() if k != "hits"} == {k: v for k, v in step2.items() if k != "hits"}

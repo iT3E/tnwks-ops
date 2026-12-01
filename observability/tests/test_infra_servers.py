@@ -175,7 +175,7 @@ def test_each_site_lists_its_own_parts():
     """The walk of each app list, with each Flux entry followed."""
     site1 = {(ns, d["kind"], d["metadata"]["name"]) for ns, d in site_docs("homelab-wsl")}
     site2 = {(ns, d["kind"], d["metadata"]["name"]) for ns, d in site_docs("homelab-wsl-02")}
-    for name in ("cluster-mcp", "flux-mcp", "terraform-mcp", "host-mcp", "github-mcp"):
+    for name in ("cluster-mcp", "flux-mcp", "terraform-mcp", "host-mcp", "github-mcp", "grafana-mcp"):
         assert ("agents-infra", "Deployment", name) in site1, name
         assert ("agents-infra", "Deployment", name) not in site2, name
     assert ("agents-infra", "HelmRelease", "openshell") in site1
