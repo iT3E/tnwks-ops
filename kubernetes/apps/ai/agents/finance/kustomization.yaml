@@ -22,10 +22,6 @@ resources:
   - ./vault-server/ks.yaml
   # The nightly snapshot of the share (vault-backup/ks.yaml).
   - ./vault-backup/ks.yaml
-  # Step 1 of the move of the finance agent: the restore tests of the state
-  # and of the share, on the snapshots of 2026-12-01, once.
-  - ./agent/restore-test/ks.yaml
-  - ./vault-backup/restore-test/ks.yaml
   # The restore test of the share ran once on 2026-11-20 and passed
   # (vault-backup/restore-test/). It is not listed: its files stay in git
   # for the next run, with the name of the snapshot as a placeholder.
