@@ -24,7 +24,6 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
-from urllib.parse import unquote_plus
 
 import pytest
 import yaml
@@ -33,6 +32,9 @@ from test_hand_written_rules import docker, run, scratch
 ROOT = Path(__file__).resolve().parents[2]
 SERVER = ROOT / "kubernetes/apps/ai/agents/infra/grafana-mcp"
 DUMP = ROOT / "kubernetes/apps/ai/mcp-gateway/tools/grafana.json"
+GATEWAY_CONFIG = ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml"
+AGENT_CONFIG = ROOT / "kubernetes/apps/ai/agents/infra/agent/config/openclaw.json"
+GATEWAY_URL = "http://mcp-gateway.ai.svc.cluster.local:3000"
 PYTHON = "docker.io/library/python:3.13-alpine"
 
 # The namespaces whose logs and metrics infra never reads (control 40), as
@@ -43,6 +45,16 @@ HIDDEN = {"agents-household", "agents-finance", "agents-main", "ai"}
 LOKI_LABELS = ["namespace"]
 PROMETHEUS_LABELS = ["namespace", "exported_namespace", "pod_namespace"]
 # The flags of section 4.2.8, and the usage report off.
+# The tools of the dump that infra does not get: those the enforced
+# matchers do not cover, those of apps that this Grafana does not run, the
+# docs (the internet), and user_info.
+LEFT_OUT = {"analyze_loki_labels", "suggest_loki_alloy_label_config", "list_prometheus_metric_metadata",
+            "get_alert_group", "list_alert_groups", "get_current_oncall_users", "get_oncall_shift",
+            "list_oncall_schedules", "list_oncall_teams", "list_oncall_users", "get_incident", "list_incidents",
+            "list_incident_custom_fields", "get_assertions", "list_pyroscope_label_names",
+            "list_pyroscope_label_values", "list_pyroscope_profile_types", "query_pyroscope",
+            "list_provisioning_repositories", "validate_provisioning_file", "get_plugin",
+            "search_plugin_information", "get_doc", "search_docs", "user_info"}
 FLAGS = ["--disable-write", "--disable-api", "--disable-rendering", "--disable-dsquery",
          "--disable-snapshot", "--disable-tempo", "--usage-stats=disabled"]
 
@@ -353,17 +365,83 @@ def test_the_tool_list_is_the_dump_of_git(lab):
 
 
 def test_each_query_reaches_grafana_with_the_matchers(lab):
+    """Each query of CALLS reaches Grafana (/api/ds/query) with each matcher
+    of its kind, the one that asks for a hidden namespace too."""
     print("memory of the server after the calls:", lab["memory"])
-    print("calls:", json.dumps({k: v for k, v in lab["out"].items() if k != "tools"})[:6000])
-    print("grafana saw:", json.dumps(lab["grafana"])[:6000])
-    queries = [r for r in lab["grafana"] if "query" in r["path"] or "/api/ds/query" in r["path"]]
-    assert queries, (lab["grafana"], lab["logs"][-3000:])
-    for r in queries:
-        text = unquote_plus(r["path"] + " " + r["body"])
-        for label in (PROMETHEUS_LABELS if "/loki/" not in r["path"] else LOKI_LABELS):
-            assert f'{label}!~"{ALL}"' in text.replace("\\", ""), (label, text)
+    queries = [q for r in lab["grafana"] if r["path"].split("?")[0] == "/api/ds/query"
+               for q in json.loads(r["body"])["queries"]]
+    assert [q["datasource"]["type"] for q in queries] == ["prometheus", "prometheus", "loki", "loki"], (
+        lab["grafana"], lab["logs"][-3000:])
+    for q in queries:
+        labels = PROMETHEUS_LABELS if q["datasource"]["type"] == "prometheus" else LOKI_LABELS
+        for label in labels:
+            assert f'{label}!~"{ALL}"' in q["expr"], (label, q["expr"])
+    # No other path that could carry a query: the datasource proxy is off.
+    assert not [r for r in lab["grafana"] if "/proxy/" in r["path"]], lab["grafana"]
 
 
 def test_the_server_logs_no_bypass_warning(lab):
     assert "enforcement can be bypassed" not in lab["logs"], lab["logs"][-3000:]
     assert lab["logs"]
+
+
+# The route and the agent config, against the dump of git.
+
+def dump() -> dict:
+    return json.loads(DUMP.read_text())
+
+
+def route(name: str) -> dict:
+    (r,) = [r for r in yaml.safe_load(GATEWAY_CONFIG.read_text())["routes"] if r["name"] == name]
+    return r
+
+
+def rule_tools(r: dict) -> list[str]:
+    (rule,) = r["policies"]["mcpAuthorization"]["rules"]
+    m = re.search(r"mcp\.tool\.name in \[(.*?)\]", rule["allow"], re.S)
+    return [n.strip().strip('"') for n in m.group(1).split(",") if n.strip()]
+
+
+def kept() -> list[str]:
+    return sorted({t["name"] for t in dump()["tools"]} - LEFT_OUT)
+
+
+def test_the_dump_is_of_the_pod_of_git_and_lists_reads_only():
+    c = container(load()["deploy"])
+    d = dump()
+    assert (d["image"], d["args"]) == (c["image"], c["args"])
+    for t in d["tools"]:
+        assert t["annotations"]["readOnlyHint"] is True and t["annotations"].get("destructiveHint") is not True, t["name"]
+    assert LEFT_OUT <= {t["name"] for t in d["tools"]}
+
+
+def test_the_route_names_the_kept_tools_and_takes_the_keys_of_infra_only():
+    r = route("infra-grafana")
+    assert rule_tools(r) == kept()
+    allow = r["policies"]["mcpAuthorization"]["rules"][0]["allow"]
+    assert 'apiKey.client == "infra" ||' in allow
+    assert '(apiKey.client == "infra-probe" && mcp.methodName == "tools/list")' in allow
+    keys = r["policies"]["apiKey"]
+    assert keys["mode"] == "strict"
+    # The keys of infra and of its probe, as on the other read routes.
+    theirs = route("infra-terraform")["policies"]["apiKey"]["keys"]
+    assert [k["keyHash"] for k in keys["keys"]] == [k["keyHash"] for k in theirs]
+    assert [k["metadata"] for k in keys["keys"]] == [
+        {"client": "infra", "route": "infra-grafana"}, {"client": "infra-probe", "route": "infra-grafana"}]
+    assert r["policies"]["transformations"] == route("infra-terraform")["policies"]["transformations"]
+    (backend,) = r["backends"]
+    assert backend["mcp"]["failureMode"] == "failClosed"
+    (target,) = backend["mcp"]["targets"]
+    assert target["mcp"]["host"] == "http://grafana-mcp.agents-infra.svc.cluster.local:8080/mcp"
+    assert "backendAuth" not in json.dumps(r)
+
+
+def test_the_infra_agent_asks_for_the_kept_tools_only():
+    c = json.loads(AGENT_CONFIG.read_text())
+    server = c["mcp"]["servers"]["grafana"]
+    assert server["url"] == f"{GATEWAY_URL}/infra-grafana/mcp"
+    assert server["headers"] == {"Authorization": "Bearer ${MCP_KEY_INFRA}"}
+    assert server["toolFilter"] == {"include": kept()}
+    want = [f"grafana__{n}" for n in kept()]
+    for names in (c["tools"]["sandbox"]["tools"]["alsoAllow"], c["agents"]["entries"]["infra"]["tools"]["alsoAllow"]):
+        assert [n for n in names if n.startswith("grafana")] == want

@@ -929,6 +929,16 @@
       },
       {
         "trust_domain": "infra",
+        "part": "Grafana MCP server",
+        "namespace": "agents-infra",
+        "kind": "deployment",
+        "workload": "grafana-mcp",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "infra",
         "part": "Code host MCP server",
         "namespace": "agents-infra",
         "kind": "deployment",

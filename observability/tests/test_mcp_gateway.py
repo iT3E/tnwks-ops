@@ -158,11 +158,11 @@ NEW_CLIENTS = {
     "health": {"household-browser"},
     "household-probe": {"coordinator-vault", "household-browser"},
     "infra": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
-              "infra-github"},
+              "infra-github", "infra-grafana"},
     "infra-host": {"infra-host"},
     # The gateway probe of infra: a list only on each read route (SPK-08).
     "infra-probe": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
-                    "infra-github"},
+                    "infra-github", "infra-grafana"},
 }
 
 
@@ -202,11 +202,14 @@ def without_keys(r: dict, domain: str) -> str:
 def test_each_route_of_infra_is_the_route_of_main_at_the_server_of_infra():
     """The same tools, times, headers and guardrails as the route of main of
     the same server; only the key, the client and the namespace of the
-    target change."""
+    target change. The Grafana route is new in infra, with no route of main
+    (test_infra_grafana_server.py)."""
     pairs = [(r["name"], r["name"].replace("infra-", "main-", 1)) for r in config()["routes"]
              if r["name"].startswith("infra-")]
-    assert len(pairs) == 7
+    assert len(pairs) == 8
     for mine, theirs in pairs:
+        if mine == "infra-grafana":
+            continue
         assert without_keys(route(mine), "infra") == without_keys(route(theirs), "main"), mine
     assert route_clients()["infra-host"] == {"infra-host"}
     assert route_clients()["main-host"] == {"main-host"}
@@ -445,6 +448,8 @@ def test_the_gateway_takes_the_agent_and_its_probe_and_reaches_the_mcp_server_on
                    ("agents-infra", "terraform-mcp"): ["8080"],
                    ("agents-infra", "github-mcp"): ["8080"],
                    ("agents-infra", "host-mcp"): ["8080"],
+                   # The Grafana server of infra (test_infra_grafana_server.py).
+                   ("agents-infra", "grafana-mcp"): ["8080"],
                    ("kube-system", "kube-dns"): ["53"]}
     (dns,) = [r for r in policy["egress"] if peers(r)[0].get("k8s-app") == "kube-dns"]
     names = [d for tp in dns["toPorts"] for d in tp["rules"]["dns"]]
