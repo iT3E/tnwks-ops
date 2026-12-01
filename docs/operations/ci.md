@@ -80,17 +80,18 @@ caller, for example `kubernetes / Render`.
 
 ## Agent pull requests
 
-The App of the main agent of the agent platform pushes branches under
-`agent/` and merges its own pull requests when every required check is
+The App of the agent of the agent platform (the infra agent since effort
+0007, `tnwks-infra-agent`) pushes branches under `agent/` and merges its own pull requests when every required check is
 green. These rules keep the checks out of its hands and the steps of the
 owner his. Each comes from `main`, so a branch can not change it.
 
 - **"Owner label"** (`.github/scripts/owner-label-check.py`, run from
   `main`) puts a pull request in the tier of `owner/approved`, whatever its
   labels, when:
-  - its author is not the owner, Renovate or the App of the main agent
-    (`MAIN_AGENT_APP` in the script; until it is set, that App is another
-    author too);
+  - its author is not the owner, Renovate or the App of the agent
+    (`MAIN_AGENT_APP` in the script: `tnwks-infra-agent[bot]`, the App of
+    the infra agent since effort 0007; an empty value makes that App
+    another author too);
   - its author is not that App, and someone other than the owner or
     Renovate pushed to its branch since the branch was last created (the
     activity API of the branch);
