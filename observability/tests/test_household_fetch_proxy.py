@@ -151,8 +151,16 @@ def lets_out_443_of_a_public_address_only(h):
     assert "egressDeny" not in spec
 
 
+# The size limits of web fetch, the only keys beside the two of the proxy:
+# they change how much of a page the agent reads, not where the fetch goes.
+FETCH_SIZE_KEYS = {"maxChars", "maxCharsCap"}
+
+
 def web_fetch_goes_to_the_proxy(h):
-    fetch = h["config"]["tools"]["web"]["fetch"]
+    fetch = dict(h["config"]["tools"]["web"]["fetch"])
+    for key in FETCH_SIZE_KEYS & set(fetch):
+        value = fetch.pop(key)
+        assert isinstance(value, int) and not isinstance(value, bool) and 100 <= value <= 40000, (key, value)
     assert fetch == {"enabled": True, "useTrustedEnvProxy": True}
 
 
@@ -268,6 +276,8 @@ BREAKS = [
     ("a second way out", lets_out_443_of_a_public_address_only,
      lambda h: h["policy"]["spec"]["egress"].append({"toEntities": ["world"]})),
     ("web fetch direct", web_fetch_goes_to_the_proxy, _fetch({"enabled": True})),
+    ("web fetch over the size of the engine's own file", web_fetch_goes_to_the_proxy,
+     _fetch({"enabled": True, "useTrustedEnvProxy": True, "maxCharsCap": 60000})),
     ("web fetch with a private host opened", web_fetch_goes_to_the_proxy,
      _fetch({"enabled": True, "useTrustedEnvProxy": True,
              "ssrfPolicy": {"allowedHostnames": ["finance.internal"]}})),

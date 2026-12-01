@@ -15,6 +15,9 @@ compaction. So read the part you need, not the whole thing.
   in the same run: write down what you found.
 - `exec`: send long output through `head`, `tail`, `grep` or `wc`. Do not
   print a whole file or a whole log.
+- `web_fetch`: it returns the first 20,000 characters of a page and has
+  no offset. Set `maxChars` up to 36,000 only when you need more of one
+  page. To read a file of a repository, use the GitHub tools.
 - A result with a line that starts "[The approval plugin cut this result"
   is cut. Read the part you need with the arguments that the line
   names. Do not draw a conclusion from the part that is not there.
