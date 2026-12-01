@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.464.0 - 2026-12-01
+
+### Added
+
+* agents: the infra agent gets GitHub writes behind a write guard. The route infra-github-read holds the 17 reads with no guard. The routes infra-github and infra-github-ask hold 13 writes by exact name, and the MCP gateway sends each of their requests, whole and without the key, to the new write guard in agents-infra, which refuses a privacy term or a key form anywhere in the call, a write to a default branch, a merge with no green checks of the expected head, a link write, a reach to another person, and a name in another case. Writes in the 11 repositories of the ask list, which a CI test derives from the automerge rules, go only through infra-github-ask, where the approval plugin asks the owner on Telegram. The token of the code host server gets write on Contents, Pull requests and Issues; bin/privacy-terms writes the denylist Secret of the guard (docs/apps/write-guard.md)
+
 ## v2.463.0 - 2026-12-01
 
 ### Added
