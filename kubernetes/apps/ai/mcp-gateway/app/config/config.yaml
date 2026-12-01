@@ -1445,9 +1445,7 @@ routes:
       # image (../../tools/grafana.json), with the flags of its pod. Left
       # out: the tools that the enforced matchers do not cover
       # (analyze_loki_labels, suggest_loki_alloy_label_config,
-      # list_prometheus_metric_metadata) and alerting_rules_read, whose alert
-      # labels and annotations come from each namespace; the tools of apps
-      # that this Grafana
+      # list_prometheus_metric_metadata), the tools of apps that this Grafana
       # does not run (OnCall, Incident, Asserts, Pyroscope, provisioning,
       # plugins), the docs, which would go to the internet, and user_info.
       # A tool of a later release is refused here until a PR names it.
@@ -1456,6 +1454,7 @@ routes:
           - allow: |
               mcp.tool.name in [
                 "alerting_manage_routing",
+                "alerting_rules_read",
                 "alerting_silences_read",
                 "check_datasources_health",
                 "generate_deeplink",

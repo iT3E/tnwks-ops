@@ -129,6 +129,7 @@
           "terraform__search_policies",
           "terraform__search_provider_docs",
           "grafana__alerting_manage_routing",
+          "grafana__alerting_rules_read",
           "grafana__alerting_silences_read",
           "grafana__check_datasources_health",
           "grafana__generate_deeplink",
@@ -295,6 +296,7 @@
         "toolFilter": {
           "include": [
             "alerting_manage_routing",
+            "alerting_rules_read",
             "alerting_silences_read",
             "check_datasources_health",
             "generate_deeplink",
@@ -452,6 +454,7 @@
             "terraform__search_policies",
             "terraform__search_provider_docs",
             "grafana__alerting_manage_routing",
+            "grafana__alerting_rules_read",
             "grafana__alerting_silences_read",
             "grafana__check_datasources_health",
             "grafana__generate_deeplink",
@@ -682,7 +685,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:1aa3c4ce250daee76688cfe494b2581e31f81dfed42495d3e201ded7721c07bb"
+          "expectedHash": "sha256:b9dd307c01710c431c86d1c07cea6ad5a3753e5d29e45cd3ab8dff8decc36a29"
         }
       }
     }

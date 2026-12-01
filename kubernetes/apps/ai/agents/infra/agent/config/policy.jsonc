@@ -76,6 +76,7 @@
             "terraform__search_policies",
             "terraform__search_provider_docs",
             "grafana__alerting_manage_routing",
+            "grafana__alerting_rules_read",
             "grafana__alerting_silences_read",
             "grafana__check_datasources_health",
             "grafana__generate_deeplink",

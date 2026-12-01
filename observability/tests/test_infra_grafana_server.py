@@ -46,12 +46,9 @@ LOKI_LABELS = ["namespace"]
 PROMETHEUS_LABELS = ["namespace", "exported_namespace", "pod_namespace"]
 # The flags of section 4.2.8, and the usage report off.
 # The tools of the dump that infra does not get: those the enforced
-# matchers do not cover (alert rules among them), those of apps that this Grafana does not run, the
+# matchers do not cover, those of apps that this Grafana does not run, the
 # docs (the internet), and user_info.
 LEFT_OUT = {"analyze_loki_labels", "suggest_loki_alloy_label_config", "list_prometheus_metric_metadata",
-            # Its alert labels and annotations come from each namespace, the
-            # hidden ones too: no matcher holds them.
-            "alerting_rules_read",
             "get_alert_group", "list_alert_groups", "get_current_oncall_users", "get_oncall_shift",
             "list_oncall_schedules", "list_oncall_teams", "list_oncall_users", "get_incident", "list_incidents",
             "list_incident_custom_fields", "get_assertions", "list_pyroscope_label_names",

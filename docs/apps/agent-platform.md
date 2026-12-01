@@ -1751,9 +1751,8 @@ tools of the main agent, and the main agent then goes to zero replicas.
   matchers to each query, so that no stream or series of
   `agents-household`, `agents-finance`, `agents-main` or `ai` is read (on
   Prometheus also by `exported_namespace` and `pod_namespace`). The route
-  names 25 reads of the dump `mcp-gateway/tools/grafana.json`. It leaves
-  out the tools that the matchers do not cover (alert rules among them),
-  the tools of apps that
+  names 26 reads of the dump `mcp-gateway/tools/grafana.json`. It leaves
+  out the tools that the matchers do not cover, the tools of apps that
   this Grafana does not run, the docs and `user_info`. Grafana lets the
   pod in (`monitoring/grafana/app/networkpolicy.yaml`). The way back: the
   line `./grafana-mcp/ks.yaml` out of `kubernetes/apps/ai/agents/infra/kustomization.yaml`,
