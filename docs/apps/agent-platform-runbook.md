@@ -309,6 +309,51 @@ token asks for fails the job before any token, and shows as
 [MainGithubTokenStale](#maingithubtokenstale) and
 [AgentPlatformCronJobFailed](#agentplatformcronjobfailed).
 
+### InfraGithubTokenStale
+
+**What it means.** The token job of the App of infra (`github-token` in
+`agents-infra`) has had no good run in 35 minutes, or its CronJob is gone.
+Its two containers write the token of the code host server
+(`github-mcp-app-token`) and the read token of the write guard
+(`github-guard-token`). Each lives one hour from its last good run, so
+about 25 minutes are left before a GitHub call of infra gets 401.
+
+**First checks.**
+
+```sh
+kubectl -n agents-infra get cronjob github-token -o wide
+kubectl -n agents-infra get jobs -l app.kubernetes.io/name=github-token
+kubectl -n flux-system get kustomization agents-infra-github-token
+```
+
+Then the last run in Loki: `{namespace="agents-infra", app="github-token"}`.
+Each container logs one line, which names the step that failed
+([github-token.md](github-token.md), "The job of infra").
+
+**Seen so far.** Never.
+
+**Fix.** As for [MainGithubTokenStale](#maingithubtokenstale), in
+`agents-infra`. The key of the App of infra is the owner's: a new key goes
+into `infra/github-token/app/secret.sops.yaml` by the owner, or by the lead
+with a scripted SOPS step on the owner's word.
+
+### InfraGithubAppDrift
+
+**What it means.** The App of infra, or its installation, has more
+permissions than its ceiling (`GITHUB_APP_INSTALLED` in
+`infra/github-token/app/cronjob.yaml`). The ceiling is the set the owner
+installed the App with (Design Doc of effort 0007, section 4.2.8), so a
+normal run logs no drift, and this alert means a real change of the App.
+The job still asks for narrow tokens, so this is not an outage.
+
+**First checks.** In Loki:
+`{namespace="agents-infra", app="github-token"} |= "result=drift"`.
+
+**Seen so far.** Never.
+
+**Fix.** Tell the owner. Either he sets the App back in its settings, or a
+pull request changes `GITHUB_APP_INSTALLED` with his word.
+
 ### AgentPlatformCheckStale
 
 **What it means.** A daily check of a trust domain (the isolation check at
@@ -2260,6 +2305,17 @@ personal files and the vault notes, and the hits of six fixed words. The
 last line is `move-count result=ok`. The count runs on the live gateway,
 so no adult uses finance from this step on.
 
+Each CLI call of the count is read only, and runs up to three times, 10
+seconds apart: a gateway that has just started can refuse a call for a
+moment. A count that still fails ends with `move-count result=failed
+reason=<kind> cause=<word>`, where the cause is one fixed word (`timeout`,
+`unreachable`, `auth`, `owner`, `not-found`, `shape` or `other`), and prints
+no line of a set as ok. Run it again once after 2 minutes. A second failure
+stops the move at that step: the way back applies before step 12. The same
+rule holds at steps 5 and 11. The first memory search indexes the corpus in
+the scratch state of the count, so the first run of a step takes a few
+minutes.
+
 **Step 3: the finance agent stops.** One pull request sets `replicas: 0`
 in `finance/agent/app/deployment.yaml`, sets the send list of the
 coordinator in `household/agent/config/openclaw.json` to `["health"]` (the
@@ -2334,6 +2390,32 @@ from here. One pull request sets `replicas: 0` in
 result=ok`. Write the name of the snapshot into the run log: it is the
 way back. The cleanup of that restore test comes after step 13.
 
+**The storage check, before steps 7 and 8, and at step 10.** OpenClaw 2026.11.13
+rolls a turn or a write back when its storage worker drops for a moment
+("The database connection was lost"). Count those lines, never read them.
+The logs of the household agent container are not in Loki, so its half of
+the check runs on the live pod, before the pull request of step 7:
+
+```sh
+kubectl -n agents-household logs deploy/agent -c agent --since=6h | grep -c "database connection was lost"
+```
+
+The finance half runs before step 8, in Loki over the hours since step 3
+(the pods of steps 3 and 5 are gone by then):
+
+```logql
+sum(count_over_time({namespace="agents-finance"} |= "database connection was lost" [6h]))
+```
+
+At step 10, count in the household pod:
+
+```sh
+kubectl -n agents-household logs deploy/agent -c agent --since=1h | grep -c "database connection was lost"
+```
+
+Zero: go on. More than zero: wait 5 minutes, count again, and go on only
+when no new line came; otherwise stop and take the way back.
+
 **Step 8: the hand-over.** One pull request lists `./handover-job.yaml` in
 `household/move/jobs/kustomization.yaml`. Check:
 
@@ -2395,7 +2477,8 @@ one heartbeat job, of its system agent; the old job "Proactive check
 (main)" of finance was a global item and does not move. Read
 `automations list --all --json` in the sync container: no job of
 `finance` other than the two of git. The memory index of finance was
-rebuilt by the `memory-index` step at the start of step 9.
+rebuilt by the `memory-index` step at the start of step 9. Then the
+storage check (above step 8).
 
 **Step 11: the counts and the finance side checks.** First the count, before
 any test turn:

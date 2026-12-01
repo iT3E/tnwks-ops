@@ -3,6 +3,30 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.462.0 - 2026-12-01
+
+### Changed
+
+* agents: the token job of infra takes the GitHub App of the infra agent (App ID 6002650) and its own key, asks for a token of each repository of the installation, and writes a second, read only token for the write guard of the route infra-github into the Secret github-guard-token. The token of the code host server stays read only, with Checks and Commit statuses read. The alerts InfraGithubTokenStale and InfraGithubAppDrift watch the job (docs/apps/github-token.md)
+
+## v2.461.0 - 2026-12-01
+
+### Added
+
+* github: a ruleset main on nine public repositories with no checks of their own (hass-config, vyos-config, nixos-dotfiles, mac-dotfiles, dotfiles, angular-sandbox, bookbot, bootdev-astroids, flask-blog): each change of the default branch needs a pull request, and the owner, as admin, may push past it (docs/operations/github.md)
+
+## v2.460.2 - 2026-12-01
+
+### Fixed
+
+* agents: the Grafana server of infra allows the Host grafana-mcp.agents-infra.svc.cluster.local, the host name of the gateway target without the port, as the MCP gateway sends it. A test holds the allowed Host to the target of the route infra-grafana
+
+## v2.460.1 - 2026-12-01
+
+### Fixed
+
+* The count script of the finance move tries each read of the gateway and each memory search up to three times, 10 seconds apart, and a failed count names one fixed cause word. The move lab waits for the owner of the state to let go before an offline step, and shows the gateway log next to a failed count.
+
 ## v2.460.0 - 2026-12-01
 
 ### Added
