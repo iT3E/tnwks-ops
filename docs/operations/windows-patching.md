@@ -430,9 +430,9 @@ host. A bad update has its way back in [Rollback](#rollback).
   window, and again when the site is back. This is expected until a later
   workstream pauses them in a window. A dry run stops nothing, so it fires
   none of them.
-- `WindowsHostDown` of the site 2 host, from site 1, when a boot of its
-  window takes more than 5 minutes. No inhibit holds it. It resolves when
-  the host answers.
+- The scrape alerts of the host (`WindowsHostDown`, `SmartctlExporterDown`,
+  `CoralDetectorDown`) are held while its window was open in the last 25
+  minutes; a host that stays away pages 25 minutes after its last sample.
 
 ## What happens to the apps
 

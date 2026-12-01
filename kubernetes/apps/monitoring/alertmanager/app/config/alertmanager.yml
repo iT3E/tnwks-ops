@@ -203,6 +203,34 @@ inhibit_rules:
     target_matchers:
       - alertname = "SecurityHostUnreachable"
     equal: ["k8s_cluster", "instance"]
+  # The same boots stop the scrapes of homelab-wsl of the host of a site in
+  # its window: WindowsHostDown (windows_exporter, either host) and
+  # SmartctlExporterDown (smartctl_exporter, either host) in
+  # addons/alerts/windows.yaml and disk-health.yaml, and CoralDetectorDown
+  # (the Coral detector service of its own host) in coral-detector.yaml.
+  # A boot of more than 5 minutes would page each one. Held while the window
+  # of that host was open in the last 25 minutes, and for that host only:
+  # each of those scrape jobs gives the host its Windows computer name as
+  # instance and its site as k8s_cluster, as the job windows-exporter does
+  # for WindowsPatchWindowRecent. A host that stays away alerts 25 minutes
+  # after its last sample of an open window. The patch alerts and
+  # WindowsHostRestarted are never held here. One rule for each alert name:
+  # the inhibit tests read `=` matchers only.
+  - source_matchers:
+      - alertname = "WindowsPatchWindowRecent"
+    target_matchers:
+      - alertname = "WindowsHostDown"
+    equal: ["k8s_cluster", "instance"]
+  - source_matchers:
+      - alertname = "WindowsPatchWindowRecent"
+    target_matchers:
+      - alertname = "SmartctlExporterDown"
+    equal: ["k8s_cluster", "instance"]
+  - source_matchers:
+      - alertname = "WindowsPatchWindowRecent"
+    target_matchers:
+      - alertname = "CoralDetectorDown"
+    equal: ["k8s_cluster", "instance"]
   # The probe of port 9090 takes the path of the federation: while it
   # fails, PeerSiteUnreachable of the same site has the same cause, and the
   # probe names the address and its runbook.

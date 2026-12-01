@@ -103,14 +103,17 @@ spec:
               LanServiceUnreachable and PeerSiteUnreachable of {{ $labels.k8s_cluster }}
               while it fires. Never sent to a person.
 
-        # The source of one more inhibit rule in alertmanager.yml: the window
+        # The source of more inhibit rules in alertmanager.yml: the window
         # was open in the last 25 minutes. SecurityHostUnreachable of site 2
         # keeps firing 20 minutes after the host answers again
         # (security/generate.py), so it outlives WindowsPatchWindowOpen,
         # which ends when the host reports the window closed. This one holds
-        # it for that tail; the other inhibits keep WindowsPatchWindowOpen,
-        # so a fault after the restore still alerts there. To the null
-        # receiver.
+        # it for that tail. It also holds the alerts of homelab-wsl about the
+        # scrapes of the host that each boot of the window stops
+        # (WindowsHostDown, SmartctlExporterDown, CoralDetectorDown): through
+        # a boot with no sample, the last 25 minutes still hold the open
+        # window. The other inhibits keep WindowsPatchWindowOpen, so a fault
+        # after the restore still alerts there. To the null receiver.
         - alert: WindowsPatchWindowRecent
           expr: max_over_time(tnwks_windows_patch_window_open{job=~"windows-exporter|windows-exporter-security"}[25m]) == 1
           labels:
@@ -119,8 +122,9 @@ spec:
             summary: "A patch window of a Windows host was open in the last 25 minutes"
             description: >-
               A patch window of {{ $labels.instance }} was open in the last 25
-              minutes. Alertmanager holds SecurityHostUnreachable of that host
-              while it fires. Never sent to a person.
+              minutes. Alertmanager holds SecurityHostUnreachable, WindowsHostDown,
+              SmartctlExporterDown and CoralDetectorDown of that host while it
+              fires. Never sent to a person.
 
         # The last window ended failed or aborted. A dry run ends dry-run, an
         # arm that never started ends expired: neither fires. A restore keeps
