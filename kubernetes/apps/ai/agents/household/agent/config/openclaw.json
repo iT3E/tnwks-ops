@@ -544,7 +544,7 @@
           "botToken": "${TELEGRAM_TOKEN_COORDINATOR}"
         },
         "finance": {
-          "enabled": false,
+          "enabled": true,
           "botToken": "${TELEGRAM_TOKEN_FINANCE}",
           "execApprovals": {
             "enabled": true,
