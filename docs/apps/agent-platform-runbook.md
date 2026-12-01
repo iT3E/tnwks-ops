@@ -2260,6 +2260,17 @@ personal files and the vault notes, and the hits of six fixed words. The
 last line is `move-count result=ok`. The count runs on the live gateway,
 so no adult uses finance from this step on.
 
+Each CLI call of the count is read only, and runs up to three times, 10
+seconds apart: a gateway that has just started can refuse a call for a
+moment. A count that still fails ends with `move-count result=failed
+reason=<kind> cause=<word>`, where the cause is one fixed word (`timeout`,
+`unreachable`, `auth`, `owner`, `not-found`, `shape` or `other`), and prints
+no line of a set as ok. Run it again once after 2 minutes. A second failure
+stops the move at that step: the way back applies before step 12. The same
+rule holds at steps 5 and 11. The first memory search indexes the corpus in
+the scratch state of the count, so the first run of a step takes a few
+minutes.
+
 **Step 3: the finance agent stops.** One pull request sets `replicas: 0`
 in `finance/agent/app/deployment.yaml`, sets the send list of the
 coordinator in `household/agent/config/openclaw.json` to `["health"]` (the
