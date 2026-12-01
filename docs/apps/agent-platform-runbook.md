@@ -2518,7 +2518,10 @@ pull request each, in this order:
 1. `./move/ks.yaml` out of `household/kustomization.yaml` (Flux deletes the
    Restore, the claim and the Jobs), and out of `finance/kustomization.yaml`
    (Flux deletes the scratch volume, the snapshot policy of the move and the
-   two schedules; kopiur keeps their snapshots).
+   two schedules; kopiur keeps their snapshots). The same pull request takes the
+   skip of the three Flux Kustomizations of the move (`MOVE`) out of
+   `observability/tests/test_ai_inventory.py`: it holds only while the
+   parts of the move are listed.
 2. When `kubectl -n agents-household get restores,pvc` shows no part of
    the move, `agents-household` out of the `allowedNamespaces` of the
    finance repository, and the templates back to their placeholders.

@@ -28,24 +28,32 @@ WORKLOADS = {"Deployment": "deployment", "StatefulSet": "statefulset"}
 
 
 SITE_APPS = ROOT / "kubernetes/clusters/wsl/apps"
+# The Flux Kustomizations of the move of the finance agent into the household
+# (docs/apps/agent-platform-runbook.md): one-time run parts, each listed for
+# one run, like a listed restore test. Only the workload and snapshot policy
+# checks skip them. The pull request of step 13 of the move takes this skip
+# out again.
+MOVE = frozenset({"agents-finance-move", "agents-household-move", "agents-household-move-jobs"})
 
 
-def walk(directory, namespace=""):
+def walk(directory, namespace="", skip=frozenset()):
     """Each document that a kustomization list applies, with its namespace."""
     spec = yaml.safe_load((directory / "kustomization.yaml").read_text())
     namespace = spec.get("namespace") or namespace
     for entry in spec.get("resources", []) + spec.get("components", []):
-        yield from resource((directory / entry).resolve(), namespace)
+        yield from resource((directory / entry).resolve(), namespace, skip)
 
 
-def resource(target, namespace=""):
+def resource(target, namespace="", skip=frozenset()):
     if target.is_dir():
-        yield from walk(target, namespace)
+        yield from walk(target, namespace, skip)
         return
     for doc in yaml.safe_load_all(target.read_text()):
         if not isinstance(doc, dict):
             continue
         if doc.get("kind") == "Kustomization" and doc["apiVersion"].startswith("kustomize.toolkit.fluxcd.io"):
+            if doc["metadata"]["name"] in skip:
+                continue
             yield from walk(ROOT / doc["spec"]["path"].removeprefix("./"),
                             doc["spec"].get("targetNamespace") or namespace)
         else:
@@ -58,13 +66,13 @@ def resource(target, namespace=""):
 SITES = {"homelab-wsl": SITE_APPS, "homelab-wsl-02": ROOT / "kubernetes/clusters/wsl-02/apps"}
 
 
-def applied(site_apps=SITE_APPS):
+def applied(site_apps=SITE_APPS, skip=frozenset()):
     entries = [entry for entry in yaml.safe_load((site_apps / "kustomization.yaml").read_text())["resources"]
                if (site_apps / entry).resolve().is_relative_to(AI)]
     assert entries
     seen = {}
     for entry in entries:
-        for namespace, doc in resource((site_apps / entry).resolve()):
+        for namespace, doc in resource((site_apps / entry).resolve(), skip=skip):
             seen[(namespace, doc["kind"], doc["metadata"]["name"])] = doc
     return seen
 
@@ -72,7 +80,7 @@ def applied(site_apps=SITE_APPS):
 @pytest.mark.parametrize("site", SITES)
 def test_each_applied_workload_of_the_ai_domain_is_a_declared_part(site):
     found = set()
-    for namespace, kind, name in applied(SITES[site]):
+    for namespace, kind, name in applied(SITES[site], skip=MOVE):
         if kind in WORKLOADS:
             found.add((namespace, WORKLOADS[kind], name))
         elif kind == "HelmRelease":
@@ -104,7 +112,7 @@ def test_each_cronjob_of_the_ai_domain_is_a_declared_schedule():
 
 
 def test_each_snapshot_policy_of_a_trust_domain_is_a_declared_backup():
-    found = {(namespace, name) for namespace, kind, name in applied() if kind == "SnapshotPolicy"}
+    found = {(namespace, name) for namespace, kind, name in applied(skip=MOVE) if kind == "SnapshotPolicy"}
     declared = {(item["namespace"], item["policy"]) for item in AI_BACKUPS}
     assert found == declared, (sorted(found - declared), sorted(declared - found))
 
