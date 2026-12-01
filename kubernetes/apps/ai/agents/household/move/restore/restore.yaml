@@ -20,9 +20,9 @@ spec:
     name: agents-finance
   source:
     identity:
-      username: agents-finance-SET-ME
+      username: agents-finance-agent-state-move
       hostname: agents-finance
-      sourcePath: /pvc/SET-ME
+      sourcePath: /pvc/agent-state-move
       offset: 0
   target:
     pvcRef:

@@ -471,13 +471,13 @@ def test_the_first_zip_uses_the_cap_and_the_next_the_rate_of_the_one_before(seed
     gib4 = 4 * 1024**3
     plan = night_plan(seed, [gib4] * 10)
     clock = Clock(local(23, 0, day=1))
-    # Each zip takes 3000 s, so the rate is higher than the cap; 8 fit.
+    # Each zip takes 3000 s, faster than the cap, so the rate stays at the cap.
     runner = Runner(clock, [3000] * 10)
     rclone = seed.Rclone("/tools/rclone", str(tmp_path / "rclone.conf"), str(sts(tmp_path)), "us-west-2", runner)
     errors = seed.copy_night(cfg, rclone, [plan], clock_now=lambda: clock.now, monotonic=lambda: clock.t)
     assert errors == []
     copied = len(runner.calls)
-    # 23:00 + n x 3000 s, and the next needs 3600 s with the margin by 07:00.
+    # 23:00 + n x 3000 s, and the next needs 4229 s (the cap with the margin) by 07:00.
     assert copied == 9
     assert plan.uploaded_files == 9 and plan.uploaded_bytes == 9 * gib4
     assert len(seed.pending(plan)) == 1
@@ -492,6 +492,55 @@ def test_a_slow_first_zip_stops_the_night_early(seed, tmp_path):
     rclone = seed.Rclone("/tools/rclone", str(tmp_path / "rclone.conf"), str(sts(tmp_path)), "us-west-2", runner)
     assert seed.copy_night(cfg, rclone, [plan], clock_now=lambda: clock.now, monotonic=lambda: clock.t) == []
     assert len(runner.calls) == 1
+
+
+def test_a_tiny_first_zip_does_not_set_the_rate(seed, tmp_path, capsys):
+    # The first night (2026-12-01): a zip of 58 KB took the floor of 1 s, and
+    # its 57 KiB/s refused the zip of 1.29 GB that fits at the cap.
+    cfg = config(seed)
+    plan = night_plan(seed, [58014, 1292920876])
+    clock = Clock(local(23, 0, day=1))
+    runner = Runner(clock, [0.4, 1086])
+    rclone = seed.Rclone("/tools/rclone", str(tmp_path / "rclone.conf"), str(sts(tmp_path)), "us-west-2", runner)
+    assert seed.copy_night(cfg, rclone, [plan], clock_now=lambda: clock.now, monotonic=lambda: clock.t) == []
+    assert len(runner.calls) == 2
+    assert plan.uploaded_files == 2 and seed.pending(plan) == []
+    out = capsys.readouterr().out
+    assert "58014 bytes in 1 s (57 KiB/s, too small to measure; the rate stays 1190 KiB/s)" in out
+    assert "1292920876 bytes in 1086 s (1163 KiB/s)" in out
+    assert "stopped" not in out
+
+
+def test_a_long_slow_copy_lowers_the_rate_and_stops_the_next_zip(seed, tmp_path, capsys):
+    cfg = config(seed)
+    gib = 1024**3
+    plan = night_plan(seed, [gib, 2 * gib])
+    clock = Clock(local(23, 0, day=1))
+    # 1 GiB in 3 hours (97 KiB/s): large enough to measure. At that rate the
+    # 2 GiB zip needs 7.2 hours with the margin, and 02:00 + 7.2 h is after
+    # 07:00; at the cap it would fit.
+    runner = Runner(clock, [3 * 3600])
+    rclone = seed.Rclone("/tools/rclone", str(tmp_path / "rclone.conf"), str(sts(tmp_path)), "us-west-2", runner)
+    assert seed.copy_night(cfg, rclone, [plan], clock_now=lambda: clock.now, monotonic=lambda: clock.t) == []
+    assert len(runner.calls) == 1
+    assert seed.can_start(local(2, 0), 2 * gib, 1190 * 1024.0, local(7, 0), 1.2)[0]
+    out = capsys.readouterr().out
+    assert f"{gib} bytes in 10800 s (97 KiB/s)" in out
+    assert "stopped: takeout-20261210T000000Z-1-002.zip" in out
+
+
+def test_a_measured_rate_is_never_more_than_the_cap(seed, tmp_path):
+    cfg = config(seed)
+    gib4 = 4 * 1024**3
+    plan = night_plan(seed, [gib4, gib4])
+    clock = Clock(local(5, 35))
+    # 4 GiB in 1000 s is faster than the cap. The next zip starts at 05:51:40:
+    # at that rate it would end at 06:11, at the cap with the margin at 07:02.
+    runner = Runner(clock, [1000])
+    rclone = seed.Rclone("/tools/rclone", str(tmp_path / "rclone.conf"), str(sts(tmp_path)), "us-west-2", runner)
+    assert seed.copy_night(cfg, rclone, [plan], clock_now=lambda: clock.now, monotonic=lambda: clock.t) == []
+    assert len(runner.calls) == 1
+    assert len(seed.pending(plan)) == 1
 
 
 def test_no_copy_starts_in_the_day(seed, tmp_path):

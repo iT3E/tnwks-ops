@@ -23,8 +23,10 @@ remote of a Takeout folder in Drive) it:
    size of that user's seed export (the first one), for the owner to decide;
 5. copies each zip that is not in the bucket yet, one rclone process for
    each, between WINDOW_START and WINDOW_END only, and only when it can end
-   by WINDOW_END at the rate of the zip before it, with a margin. The first
-   zip of a run uses the cap of BWLIMIT_KIB;
+   by WINDOW_END at the last measured rate, with a margin. A run starts at
+   the cap of BWLIMIT_KIB. A copied zip gives the new rate only when it is
+   large enough to measure (MEASURE_SECONDS of the cap or more), and the
+   rate is never more than the cap;
 6. writes the done record of each whole export with each zip in the bucket,
    `seed-records/<user key>/<export date>.json` in the inventory bucket;
 7. pushes its metrics to the Pushgateway.
@@ -67,6 +69,15 @@ TAIL_BYTES = 65536 + 22 + 20 + 56
 # rclone's exit code for a directory that is not there.
 DIR_NOT_FOUND = 3
 JOB = "photo-archive-seed"
+# A copied zip measures the rate only when it is at least this many seconds
+# of transfer at the cap. Each rclone process spends some seconds before the
+# first byte (start, listings, the multipart upload), so a small zip measures
+# that start and not the link: the first night copied a zip of 58 KB in the
+# floor of 1 s (40 KiB/s) and then refused a zip of 1.29 GB. A size rule and
+# not a time rule, so that a small zip with a slow start is never taken as a
+# slow link. At 300 s the start is a few percent of the copy, well inside
+# RATE_MARGIN. At the default cap that is about 349 MiB.
+MEASURE_SECONDS = 300
 # The flags of each copy (the rules of the seed Job in the design):
 # - one part of 512 MiB in memory, one at a time;
 # - Deep Archive;
@@ -696,7 +707,8 @@ def copy_night(cfg: Config, rclone: Rclone, plans: list[Plan], clock_now=None,
         print(f"{len(queue)} zips wait: {start:%H:%M} is outside {cfg.window_start:%H:%M} to {cfg.window_end:%H:%M}")
         return []
     deadline = window_end(start, cfg.window_end)
-    rate = cfg.bwlimit_kib * 1024.0
+    cap = cfg.bwlimit_kib * 1024.0
+    rate = cap
     for done, (export, prefix, part) in enumerate(queue):
         ok, ends = can_start(clock_now(), part.size, rate, deadline, cfg.margin)
         if not ok:
@@ -712,13 +724,18 @@ def copy_night(cfg: Config, rclone: Rclone, plans: list[Plan], clock_now=None,
             print(f"{export.user_key} {part.name}: the copy failed: {error}", file=sys.stderr)
             return [f"{part.name}: {error}"]
         took = max(monotonic() - began, 1.0)
-        rate = part.size / took
+        measured = part.size / took
+        if part.size >= cap * MEASURE_SECONDS:
+            rate = min(measured, cap)
+            note = ""
+        else:
+            note = f", too small to measure; the rate stays {rate / 1024:.0f} KiB/s"
         plan = by_user[export.user_key]
         plan.archive[key_dir + part.name] = part.size
         plan.uploaded_bytes += part.size
         plan.uploaded_files += 1
         print(f"{export.user_key} {key_dir}{part.name}: {part.size} bytes in {took:.0f} s"
-              f" ({rate / 1024:.0f} KiB/s)")
+              f" ({measured / 1024:.0f} KiB/s{note})")
     return []
 
 

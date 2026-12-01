@@ -3,6 +3,24 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.466.0 - 2026-12-01
+
+### Changed
+
+* Step 3 of the move of the finance agent into the household. The old finance agent is at zero replicas, a fresh snapshot of its state runs once, and the coordinator of the household sends to the health agent only until step 9.
+
+## v2.465.2 - 2026-12-01
+
+### Fixed
+
+* monitoring: a boot of a Windows patch window no longer pages the scrape alerts of its host. While WindowsPatchWindowRecent fires for a host (its window was open in the last 25 minutes), Alertmanager holds WindowsHostDown, SmartctlExporterDown and CoralDetectorDown of that host, as it already holds SecurityHostUnreachable, by instance and k8s_cluster. A host that stays away still pages 25 minutes after its last sample of an open window, and the patch alerts and WindowsHostRestarted are never held (docs/operations/windows-patching.md)
+
+## v2.465.1 - 2026-12-01
+
+### Fixed
+
+* photo-archive: the seed Job takes the rate of a copied zip only when the zip is large enough to measure (300 s or more at the cap), and never more than the cap. A small first zip measured only the start of rclone, so its low rate refused the large zip after it each night
+
 ## v2.465.0 - 2026-12-01
 
 ### Added

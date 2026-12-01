@@ -14,7 +14,10 @@
 #   again.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-resources: []
+resources:
+  - ./state-now.yaml
+  - ./pvc.yaml
+  - ./snapshot.yaml
 # The scripts of the move, with no ${VAR} substitution. The count script of
 # the runbook (count.sh) is not here: it runs from git on stdin.
 configMapGenerator:
