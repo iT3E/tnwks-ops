@@ -4,7 +4,8 @@ What to do when an alert of the agent platform fires, when an agent does
 not answer on its channel, a sandbox does not start, web search does not
 work or memory search finds nothing, how to restore the
 state of an agent, how the finance agent moves from the host, how the
-infra agent starts, how the household agent starts, a draft of the move of the main agent, how to stop the workflow agent fast, how to move a trust
+infra agent starts, how the household agent starts, how the finance agent
+moves into the household, a draft of the move of the main agent, how to stop the workflow agent fast, how to move a trust
 domain to Bedrock by hand, and what to do at a limit of the Claude plan. The
 parts and their config are in [`agent-platform.md`](agent-platform.md); this
 page is the operator's side. Each alert of the platform links to its own
@@ -2076,6 +2077,412 @@ Set the Deployment back to zero replicas in git. The volume and its
 backups stay. The stub finance server, its route and the checks stay too;
 the key of `household-finance` goes back to the routes of finance only at
 the move of finance.
+
+## The move of the finance agent into the household
+
+The finance agent leaves `agents-finance` and runs as the entry `finance`
+of the household gateway, with its sessions, memory and vault (Design Doc
+of effort 0007 in tnwks-coe, sections 4.2.4, 4.2.6 and 4.3.2). The method
+is the one that SPK-06 of that effort tested: the rename of the agent id
+runs on a copy of the finance state, in a gateway whose roster holds only
+`finance`, and the renamed state crosses to `agents-household` through the
+finance backup repository.
+
+The parts are templates in git:
+`kubernetes/apps/ai/agents/finance/move/` and
+`kubernetes/apps/ai/agents/household/move/`. Each step lists its files in
+one pull request, and step 13 takes them out. `test_finance_move.py` checks
+the templates, and its lab runs the scripts of steps 2 to 11 on a
+synthetic finance state with the agent image.
+
+**Rules of the move.**
+
+- Each change goes through a pull request and Flux. A "command" is a
+  runbook command in a pod (`kubectl exec`), run by the owner or on his
+  word. The count script runs from git on stdin, so no pod changes for it.
+- The counts, the names that the scan prints and each result line go into
+  the private run log of the move, never into a pull request, a commit, an
+  issue or a comment. They are finance data (R6).
+- The host gateway and its bots are not part of the move. No step stops or
+  changes them.
+- Each run pull request that lists a `ks.yaml` of the move also runs
+  `python3 kubernetes/apps/flux-system/admission/classlist.py write`, so
+  the admission policy knows the new Flux Kustomizations
+  (`agents-finance-move`, `agents-household-move`,
+  `agents-household-move-jobs`).
+- Wait for Flux after a merge: no `flux reconcile`, no annotation.
+
+**The time without the household agents.** Each step is its own pull
+request: CI on its head takes about 13 minutes, so plan about 25 minutes
+for each step with the merge and the Flux sync. From step 7 to step 9 the
+household gateway is at zero replicas, so both adults lose the
+coordinator, finance and health: three pull requests, the snapshot and the
+restore test of the household state, the hand-over Job and the start of
+the household pod with the index rebuild of finance, about 1 h 45 to
+2 h 15. The old finance agent is off from step 3, so finance is away from
+step 3 to step 13, about 5 to 6 hours. Step 1 runs before, while the
+finance agent runs, about 1 hour. Start step 3 so that steps 7 to 9 fall
+in the night (Pacific time), and tell the adults before step 7 that the
+household is silent for about 2 hours.
+
+**The coordinator while finance is away.** From step 3 to step 9 the
+coordinator sends to `health` only (`agentToAgent.send: ["health"]`), so
+it can not reach the test entry of finance on the stub. A send to finance
+is a tool error, and the coordinator tells the adult that it could not
+reach finance. Control 2 of `test_household_agent.py` allows that send
+list only while the old finance agent is at zero and the finance entry
+has the stub route. From step 7 to step 9 the household pod is at zero,
+and its bot does not answer.
+
+**Departures from section 4.3.2 of the Design Doc.**
+
+- Step 2 is a command, not a Job: the count needs the gateway of the
+  finance agent (the session and message counts come from its RPC), and a
+  CLI of the product in another pod must not open a live state. The script
+  comes from git on stdin, and each CLI call gets a scratch state.
+- Step 8 is a Job from git, not a command, so its every write is reviewed
+  and runs once (a second run refuses).
+- Steps 3 and 7 take a fresh snapshot after the stop, with a second
+  schedule of the state policy of the agent (`runOnCreate`), in place of
+  the newest nightly snapshot.
+
+### Before the move
+
+1. **The scan (task 7.1).** One pull request lists
+   `./move/ks.yaml` in `finance/kustomization.yaml` and
+   `./scan-job.yaml` in `finance/move/app/kustomization.yaml`, with
+   `classlist.py write` (the Flux Kustomization `agents-finance-move`). The Job
+   mounts the volume of the finance agent read only, while the agent runs.
+   Read:
+
+   ```sh
+   kubectl -n agents-finance logs job/move-scan
+   ```
+
+   Each `move-scan file=<path> kind=<script|note|other> words=<...>` line
+   names a file of the workspace and the words it names (`firefly-proxy`,
+   `8081`, `/api/v1`), never a line of it. Write the names into the run log
+   only. Each `kind=script` file changes to read a file: an MCP read tool
+   returns the data, the agent writes it into a workspace file, and the
+   script reads that file (Design Doc, section 4.2.4). A script that needs
+   more data than a tool result holds goes to the owner before the move. A
+   `note` that names the read path is history: it stays. The next pull
+   request takes the Job and the line out again, with `classlist.py
+   write`.
+2. **The dry run of the hand-over** ([below](#the-dry-run-of-the-hand-over)).
+   It passes before step 1.
+3. **The household is healthy.** Its pod is ready, its last
+   `session-check result=ok` is less than one hour old, and its restore
+   test passed ([The restore test](#the-restore-test)).
+4. **The plan of the finance bot.** In the household config the
+   Telegram account `finance` is off (`enabled: false`), and the two jobs
+   of finance in `household/agent/config/automations.json` are
+   `enabled: false`. They stay off until step 13. A job of an agent
+   announces through the account of its agent binding when it names no
+   account ("the remembered session account, then the agent's channel
+   binding, then the channel's configured default account", OpenClaw
+   docs, `automation/cron-jobs/delivery.md` at 2026.11.12). The binding of
+   `finance` is the account `finance`, so a job that runs while that
+   account is off can not deliver. The old finance agent and its bot are at
+   zero from step 3, so at no time do two gateways poll the finance bot.
+5. **The step 9 pull request is ready and green**, as a draft
+   ([Step 9](#step-9-the-household-config-of-the-real-finance-agent)).
+6. **The owner knows the evening**, and the adults know that the household
+   agents stop for about 2 hours in the night.
+
+### The dry run of the hand-over
+
+It tests the grant, the Restore by identity into `agents-household`, the
+claim on the node of the household volume, and the check Job, on the
+newest nightly snapshot of the finance agent. It writes nothing in
+`agents-finance`, and the household volume stays as it is.
+
+1. **The grant.** One pull request adds `agents-household` to the
+   `allowedNamespaces` of
+   `kopiur-system/agents-finance-repository/app/clusterrepository.yaml`.
+   Check: `kubectl get clusterrepository agents-finance` stays `Ready`.
+2. **The Restore and the check.** One pull request lists
+   `./move/ks.yaml` in `household/kustomization.yaml`, sets the identity in
+   `household/move/restore/restore.yaml` to
+   `username: agents-finance-agent-state` and `sourcePath: /pvc/agent-state`,
+   lists `./check-job.yaml` in `household/move/jobs/kustomization.yaml`, and
+   sets `AGENT` in it to `main` (the database of the old agent has the
+   default id). Run `classlist.py write` for the two Flux Kustomizations.
+   Before the merge, read `kubectl top nodes`: the
+   `volume.kubernetes.io/selected-node` annotation of
+   `household/move/restore/pvc.yaml` picks the node of the scratch claim, so
+   set it to the worker that stays under its memory limit (the move itself
+   uses `homelab-wsl-worker-2`, the node of the household volume). Check:
+
+   ```sh
+   kubectl -n agents-household get restore finance-move      # Completed
+   kubectl -n agents-household get pvc finance-move -o jsonpath='{.spec.volumeName}'
+   kubectl get pv <that volume> -o jsonpath='{.spec.nodeAffinity}'   # the node of the annotation
+   kubectl -n agents-household logs job/move-check
+   ```
+
+   Pass: `move-check result=ok`, the volume on the node of the annotation,
+   and the workspace and vault counts in the run log.
+3. **The cleanup**, two pull requests: first the line `./move/ks.yaml` out
+   of `household/kustomization.yaml` and `./check-job.yaml` out of the list
+   of the jobs, with `classlist.py write` (Flux deletes the Restore, the
+   claim, its volume and the Jobs); then the placeholders, `AGENT: SET-ME`
+   and the node `homelab-wsl-worker-2` back. The grant stays for the
+   move.
+
+   Check: `kubectl -n agents-household get pvc` shows no `finance-move`.
+
+### The steps
+
+The numbers are those of section 4.3.2 of the Design Doc.
+
+**Step 1: the restore tests.** The restore tests of the finance state
+(`finance/agent/restore-test/`) and of the finance share
+(`finance/vault-backup/restore-test/`) run on the newest snapshots of the
+day, each in the two-change form of its own section. Both pass.
+
+**Step 2: the count of the finance state.** A command in the agent
+container of the finance pod (the env of the gateway and the state). The
+script gives each CLI call a scratch state, so nothing of it lands in the
+state of the gateway. The vault notes are those of the vault seed in the
+volume, which the move copies; the finance share does not move (finance
+reads it through `fin_vault` before and after):
+
+```sh
+kubectl -n agents-finance exec -i deploy/agent -c agent -- \
+  sh -s -- main /home/node/data/state/workspace /home/node/data/vault \
+  < kubernetes/apps/ai/agents/finance/move/scripts/count.sh
+```
+
+The lines go into the run log: `move-count agent=main sessions=<n>
+messages=<n>`, one line for each kind of session key, the notes, the
+personal files and the vault notes, and the hits of six fixed words. The
+last line is `move-count result=ok`. The count runs on the live gateway,
+so no adult uses finance from this step on.
+
+**Step 3: the finance agent stops.** One pull request sets `replicas: 0`
+in `finance/agent/app/deployment.yaml`, sets the send list of the
+coordinator in `household/agent/config/openclaw.json` to `["health"]` (the
+household restarts once), and lists `./move/ks.yaml` in
+`finance/kustomization.yaml` with `./state-now.yaml` in
+`finance/move/app/kustomization.yaml` (one snapshot of the state after the
+stop). Check: no finance agent pod, and
+
+```sh
+kubectl -n agents-finance get snapshots.kopiur.home-operations.com \
+  -o custom-columns=NAME:.metadata.name,PHASE:.status.phase,END:.status.timing.endTime | tail -3
+```
+
+shows a `Succeeded` snapshot that ended after the stop. Write its name and
+time into the run log.
+
+**Step 4: the copy.** One pull request lists `./pvc.yaml` and
+`./copy-job.yaml`. Check: `kubectl -n agents-finance logs job/move-copy`
+is `move-copy result=ok files=<n> bytes=<n> vault-notes=<n|none>`. The
+volume of the finance agent stays as it is: the Job mounts it read only.
+
+**Step 5: the rename.** One pull request takes `./copy-job.yaml` out and
+lists `./rename.yaml`. Its doctor step renames the sessions of the default
+id to `finance`, and its db-snapshot step takes the snapshot of the agent
+database. Check:
+
+```sh
+kubectl -n agents-finance logs deploy/move-rename -c doctor | grep -ci 'migrated legacy main session'
+kubectl -n agents-finance exec deploy/move-rename -c gateway -- sh -c \
+  'OPENCLAW_GATEWAY_TOKEN=$(cat /tmp/gw/token) node /app/openclaw.mjs agents list --json'
+```
+
+One rename line for each session, and `finance` alone with no
+`admissionRefusal`. Then the count, with the hits off (the index is stale
+until the household rebuilds it, and the pod has no network):
+
+```sh
+kubectl -n agents-finance exec -i deploy/move-rename -c gateway -- sh -c \
+  'OPENCLAW_GATEWAY_TOKEN=$(cat /tmp/gw/token) MOVE_COUNT_HITS=skip sh -s -- finance /home/node/data/state/workspace /home/node/data/vault' \
+  < kubernetes/apps/ai/agents/finance/move/scripts/count.sh
+```
+
+Each line but the agent id and the hits equals step 2. The
+snapshot of the agent database is a step of the pod, after the doctor step
+and before the gateway (`finance/move/scripts/db-snapshot.sh`): `backup
+sqlite create` and `verify`, staged in a Memory emptyDir and copied to
+`move-snapshot/` of the scratch volume, once. Check:
+
+```sh
+kubectl -n agents-finance logs deploy/move-rename -c db-snapshot
+```
+
+Pass: `move-db-snapshot result=ok snapshots=1 files=<n>` (after a restart
+of the pod, `state=done-before`).
+
+**Step 6: the snapshot and the Restore.** One pull request takes
+`./rename.yaml` out and lists `./snapshot.yaml` (with `./pvc.yaml`). When
+its snapshot is `Succeeded`,
+one pull request lists `./move/ks.yaml` in `household/kustomization.yaml`,
+with the identity `username: agents-finance-agent-state-move` and
+`sourcePath: /pvc/agent-state-move`, and `./check-job.yaml` with
+`AGENT: finance`. Check: the Restore `Completed`, the claim on
+`homelab-wsl-worker-2`, and `move-check result=ok` with
+`move-snapshots=1`.
+
+**Step 7: the household stops.** Both adults lose the household agents
+from here. One pull request sets `replicas: 0` in
+`household/agent/app/deployment.yaml` and lists `./state-now.yaml` in
+`household/move/restore/kustomization.yaml`. When its snapshot is
+`Succeeded`, the restore test of the household state runs on it
+([The restore test](#the-restore-test)). Pass: `restore-check
+result=ok`. Write the name of the snapshot into the run log: it is the
+way back. The cleanup of that restore test comes after step 13.
+
+**Step 8: the hand-over.** One pull request lists `./handover-job.yaml` in
+`household/move/jobs/kustomization.yaml`. Check:
+
+```sh
+kubectl -n agents-household logs job/move-handover
+```
+
+Pass: `handover result=ok workspace-files=<n> vault-notes=<n|none>
+aside=move-aside-<time>`. The Job verifies the database snapshot and
+restores it under `state/agents/finance/agent/`, copies the workspace to
+`state/workspace-finance/` and the old seed of the vault to
+`vault-finance/`, and adds the answer shape of the household
+(`household/move/finance-answer-shape.md`) to the end of `AGENTS.md` of the
+workspace, once. Then it moves the parts of the test entry to
+`move-aside-<time>/`, outside the state, and the new parts in. A failure
+before the renames leaves the volume as it was, and a second run refuses
+(`reason=done-before`).
+
+The answer shape is the one rule that the move adds to the instructions of
+finance: the approval plugin of the household replaces each reply to the
+coordinator that is not one JSON object with `answer`, `kind` and
+`sources`. Nothing else of the instructions changes.
+
+#### Step 9: the household config of the real finance agent
+
+One pull request, ready before the evening, merged at this step:
+
+- `household/agent/config/openclaw.json`: `fin_firefly` points at the route
+  `finance` (`/finance/mcp`) in place of `household-finance-stub`; a new
+  server entry `fin_vault` at the route `finance-vault` with
+  `MCP_KEY_FINANCE`, with the tool filters of the finance config; the
+  entry `finance` gets `memory.search.extraPaths` for
+  `/home/node/data/vault-finance` (the vault seed of step 8); the send list of the
+  coordinator is `["finance", "health"]` again; the Telegram account
+  `finance` stays `enabled: false`.
+- `kubernetes/apps/ai/mcp-gateway/app/config/config.yaml`: the hash of the
+  key of the client `household-finance` on the routes `finance` and
+  `finance-vault` (the shared services; through the lead).
+- `household/agent/app/deployment.yaml`: the values check finds the key
+  hash on the route `finance-vault`. The household pod mounts no NFS share
+  (the owner's choice of 2026-12-01): finance reads its share through
+  `fin_vault` only.
+- `replicas: 1` in `household/agent/app/deployment.yaml`.
+
+Check: the pod is ready; `values-check`, `policy-check` and `auth-keys
+result=done` pass; `memory-index result=ok`; and
+
+```sh
+kubectl -n agents-household exec deploy/agent -c agent -- node /app/openclaw.mjs agents list --json
+```
+
+shows `coordinator`, `finance` and `health`, with no `admissionRefusal`.
+
+**Step 10: the jobs and the index.** The sync container makes the two jobs
+of finance from `automations.json`, off
+(`automations-sync key=weekday-check agent=finance result=ok state=off`,
+the same for `weekly-review`). The heartbeat (OQ-032): the household has
+one heartbeat job, of its system agent; the old job "Proactive check
+(main)" of finance was a global item and does not move. Read
+`automations list --all --json` in the sync container: no job of
+`finance` other than the two of git. The memory index of finance was
+rebuilt by the `memory-index` step at the start of step 9.
+
+**Step 11: the counts and the finance side checks.** First the count, before
+any test turn:
+
+```sh
+kubectl -n agents-household exec -i deploy/agent -c agent -- \
+  sh -s -- finance /home/node/data/state/workspace-finance /home/node/data/vault-finance \
+  < kubernetes/apps/ai/agents/finance/move/scripts/count.sh
+```
+
+Each line but the agent id and the hits equals step 2. The hits of a word
+may be lower than at step 2, never higher: the old agent also searched the
+finance share, which the memory search of the household does not cover
+(Known limits, below). A kind of session key that
+step 2 did not have (such as the Home of finance, which the sync makes)
+is the one allowed difference: its sessions are new, with no message of
+the old agent. Then the finance side checks of the Design Doc, section
+4.1.3: the session check (`session-check result=ok` in the sync log), the
+policy check of the pod start, and the plugin cases of controls 5 and 9
+on the real finance entry (a write in an adult's direct chat in the web
+app asks with `allow-once` and `deny` only; a write that the coordinator
+asks for is refused; an outward send of the coordinator after a finance
+answer asks). The diff of the two counts and each check result go to the
+owner with the request for step 12.
+
+**Step 12: the owner's go**, the point of no return. His words go into the
+run log.
+
+**Step 13: the finance bot and the cleanup.** One pull request sets the
+account `finance` to `enabled: true` and both jobs of finance to
+`enabled: true`, and takes `openclaw-agents-finance` out of `SERVICES` of
+the heartbeat check (the old pod sends no heartbeat). Check: the bot
+answers adult1, `automations show <id>` of each job shows the account
+`finance`, and `AgentChannelFailing` stays quiet. Then the cleanup, one
+pull request each, in this order:
+
+1. `./move/ks.yaml` out of `household/kustomization.yaml` (Flux deletes the
+   Restore, the claim and the Jobs), and out of `finance/kustomization.yaml`
+   (Flux deletes the scratch volume, the snapshot policy of the move and the
+   two schedules; kopiur keeps their snapshots).
+2. When `kubectl -n agents-household get restores,pvc` shows no part of
+   the move, `agents-household` out of the `allowedNamespaces` of the
+   finance repository, and the templates back to their placeholders.
+3. The restore test of the household state of step 7, out of its list and
+   back to its placeholder.
+
+The folder `move-aside-<time>/` of the household volume holds the test
+entry; it goes with the restore test of step 14, once that passes.
+
+**Step 14: the first turn.** An adult writes to finance on its bot, in
+their direct chat. Pass: an answer with no error. Then the restore test of
+the household state on the next nightly snapshot.
+
+### The way back before step 12
+
+1. Revert the pull request of step 9 (the household config of the test
+   entry, the household at zero).
+2. Restore the household snapshot of step 7 into the household volume, by
+   [Restore the state of an agent](#restore-the-state-of-an-agent), with
+   the household at zero. That also drops the restored finance state.
+3. Revert the pull request of step 3, so that the finance agent and its bot
+   start again on their volume. Steps 4 to 11 never wrote that volume.
+
+The turns in the household from step 9 to step 12 are lost: they are the
+checks of step 11. The finance bot is off in the household until step 13,
+so no adult used finance there.
+
+### The exit path after step 12
+
+A gateway with one agent under the id `finance` (SPK-06, condition 2),
+from a filtered copy: `backup sqlite create --agent finance` in the
+household, the folder `workspace-finance` and the folder `vault-finance`.
+Never a whole archive of the household, which holds all three agents. The
+finance pod, its volume and its backups stay at zero replicas for the exit
+window of 30 days after step 14; the old database there still has the
+default id, so the exit path starts from the household copy, not from it.
+
+### Known limits after the move
+
+- **The memory search of finance does not cover new notes of its share.**
+  The household pod mounts no NFS share, so it starts while the NFS server
+  is away (the owner's choice of 2026-12-01). Finance reads and writes its
+  share through `fin_vault` only. Its memory search covers its notes and the
+  vault seed that the hand-over copies to `/home/node/data/vault-finance`;
+  a note that finance writes to the share after the move is not in memory
+  search until a later step brings it in. `fin_vault__search_files` finds
+  it by name.
 
 ## The cutover of the finance agent
 

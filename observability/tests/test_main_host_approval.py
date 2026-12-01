@@ -64,8 +64,9 @@ def test_the_image_has_the_plugin():
     # 0.5.4 (OpenClaw 2026.11.10) keeps the plugin as it is. 0.7.0 (OpenClaw
     # 2026.11.12) adds a household mode; with no `mode` key the plugin runs
     # in the host mode, as here. 0.8.0 adds an always-ask list to the
-    # household mode only.
-    assert re.fullmatch(r"ghcr\.io/it3e/tnwks-agent-image:0\.8\.0@sha256:[0-9a-f]{64}", image)
+    # household mode only. 0.9.0 (OpenClaw 2026.11.13) keeps the plugin as
+    # it is.
+    assert re.fullmatch(r"ghcr\.io/it3e/tnwks-agent-image:0\.9\.0@sha256:[0-9a-f]{64}", image)
     for name in ("restore-job.yaml", "state-inbox.yaml"):
         assert image in (APP / name).read_text(), name
 

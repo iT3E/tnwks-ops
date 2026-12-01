@@ -74,7 +74,6 @@
       "plugins",
       "terminal",
       "portal",
-      "web_fetch",
       "web_search",
       "message",
       "browser",
@@ -87,6 +86,7 @@
           "memory_search",
           "memory_get",
           "exec",
+          "web_fetch",
           "cluster__api_resources_list",
           "cluster__events_list",
           "cluster__namespaces_list",
@@ -128,6 +128,32 @@
           "terraform__search_modules",
           "terraform__search_policies",
           "terraform__search_provider_docs",
+          "grafana__alerting_manage_routing",
+          "grafana__alerting_rules_read",
+          "grafana__alerting_silences_read",
+          "grafana__check_datasources_health",
+          "grafana__generate_deeplink",
+          "grafana__get_annotation_tags",
+          "grafana__get_annotations",
+          "grafana__get_dashboard_by_uid",
+          "grafana__get_dashboard_panel_queries",
+          "grafana__get_dashboard_property",
+          "grafana__get_dashboard_summary",
+          "grafana__get_datasource",
+          "grafana__list_dashboard_versions",
+          "grafana__list_datasources",
+          "grafana__list_loki_label_names",
+          "grafana__list_loki_label_values",
+          "grafana__list_prometheus_label_names",
+          "grafana__list_prometheus_label_values",
+          "grafana__list_prometheus_metric_names",
+          "grafana__query_loki_logs",
+          "grafana__query_loki_patterns",
+          "grafana__query_loki_stats",
+          "grafana__query_prometheus",
+          "grafana__query_prometheus_histogram",
+          "grafana__search_dashboards",
+          "grafana__search_folders",
           "github__actions_get",
           "github__actions_list",
           "github__get_commit",
@@ -159,7 +185,8 @@
         "enabled": false
       },
       "fetch": {
-        "enabled": false
+        "enabled": true,
+        "useTrustedEnvProxy": true
       }
     }
   },
@@ -261,6 +288,43 @@
           ]
         }
       },
+      "grafana": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-grafana/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "alerting_manage_routing",
+            "alerting_rules_read",
+            "alerting_silences_read",
+            "check_datasources_health",
+            "generate_deeplink",
+            "get_annotation_tags",
+            "get_annotations",
+            "get_dashboard_by_uid",
+            "get_dashboard_panel_queries",
+            "get_dashboard_property",
+            "get_dashboard_summary",
+            "get_datasource",
+            "list_dashboard_versions",
+            "list_datasources",
+            "list_loki_label_names",
+            "list_loki_label_values",
+            "list_prometheus_label_names",
+            "list_prometheus_label_values",
+            "list_prometheus_metric_names",
+            "query_loki_logs",
+            "query_loki_patterns",
+            "query_loki_stats",
+            "query_prometheus",
+            "query_prometheus_histogram",
+            "search_dashboards",
+            "search_folders"
+          ]
+        }
+      },
       "github": {
         "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-github/mcp",
         "transport": "streamable-http",
@@ -349,6 +413,7 @@
             "memory_search",
             "memory_get",
             "exec",
+            "web_fetch",
             "cluster__api_resources_list",
             "cluster__events_list",
             "cluster__namespaces_list",
@@ -390,6 +455,32 @@
             "terraform__search_modules",
             "terraform__search_policies",
             "terraform__search_provider_docs",
+            "grafana__alerting_manage_routing",
+            "grafana__alerting_rules_read",
+            "grafana__alerting_silences_read",
+            "grafana__check_datasources_health",
+            "grafana__generate_deeplink",
+            "grafana__get_annotation_tags",
+            "grafana__get_annotations",
+            "grafana__get_dashboard_by_uid",
+            "grafana__get_dashboard_panel_queries",
+            "grafana__get_dashboard_property",
+            "grafana__get_dashboard_summary",
+            "grafana__get_datasource",
+            "grafana__list_dashboard_versions",
+            "grafana__list_datasources",
+            "grafana__list_loki_label_names",
+            "grafana__list_loki_label_values",
+            "grafana__list_prometheus_label_names",
+            "grafana__list_prometheus_label_values",
+            "grafana__list_prometheus_metric_names",
+            "grafana__query_loki_logs",
+            "grafana__query_loki_patterns",
+            "grafana__query_loki_stats",
+            "grafana__query_prometheus",
+            "grafana__query_prometheus_histogram",
+            "grafana__search_dashboards",
+            "grafana__search_folders",
             "github__actions_get",
             "github__actions_list",
             "github__get_commit",
@@ -418,7 +509,6 @@
             "host": "sandbox"
           },
           "deny": [
-            "web_fetch",
             "web_search",
             "message",
             "browser",
@@ -596,7 +686,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:7102d1aa727151685c621bac620aa1d3b232dd406ab11f0749abeb64948e5b69"
+          "expectedHash": "sha256:bda2b21e2adf170d9397f2044147d65983fe71d8773b024701ce9bc242e8dab9"
         }
       }
     }
