@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.458.0 - 2026-12-01
+
+### Changed
+
+* The dry run of the hand-over of the finance move runs once. The household restores the newest nightly snapshot of the finance agent into a scratch claim on worker 1, and a check Job prints its counts. Two later changes take it out.
+
 ## v2.457.0 - 2026-12-01
 
 ### Changed
