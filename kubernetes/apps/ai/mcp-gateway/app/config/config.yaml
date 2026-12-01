@@ -1188,12 +1188,15 @@ routes:
       transformations:
         request:
           replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
-      # The read tools of the design, by exact name, from the dump of the
-      # pinned image in its read-only mode (../../tools/flux.json). Not
-      # listed, so refused: diff_kubernetes_manifest (the design keeps it
-      # out: it needs patch on the kinds of a manifest) and get_flux_instance
-      # (this cluster has no Flux Operator, so no FluxInstance). The
-      # read-only mode of the server has no write tool.
+      # The read tools of the design and the four writes that infra keeps
+      # (Design Doc of effort 0007, section 4.2.8), by exact name, from the
+      # dump of the pinned image in its write mode
+      # (../../tools/flux-write.json). Not listed, so refused:
+      # diff_kubernetes_manifest (the design keeps it out: it needs patch on
+      # the kinds of a manifest), get_flux_instance (this cluster has no
+      # Flux Operator, so no FluxInstance), apply_kubernetes_manifest,
+      # delete_kubernetes_resource, install_flux_instance and the kubeconfig
+      # tools. Each write asks the owner in the approval plugin of infra.
       mcpAuthorization:
         rules:
           - allow: |
@@ -1203,13 +1206,54 @@ routes:
                 "get_kubernetes_logs",
                 "get_kubernetes_metrics",
                 "get_kubernetes_resources",
+                "patch_kubernetes_resource",
                 "read_flux_doc",
+                "reconcile_flux_resource",
+                "resume_flux_reconciliation",
                 "search_flux_docs",
+                "suspend_flux_reconciliation",
                 "trace_kubernetes_resource"
               ] && (
                 apiKey.client == "infra" ||
                 (apiKey.client == "infra-probe" && mcp.methodName == "tools/list")
               )
+      # The patch guard (Design Doc of effort 0007, section 4.2.8): the
+      # patch tool only as the restart of a workload. The RBAC of the
+      # server gives patch on the Flux kinds too, for the suspend and the
+      # resume, so this rule alone holds the patch tool to a restart (R3).
+      # It refuses patch_kubernetes_resource unless: apiVersion apps/v1 and
+      # kind Deployment, StatefulSet or DaemonSet; type not given, merge or
+      # strategic (no JSON patch list); no subresource; a namespace that the
+      # RBAC of the server binds (at site 1 not agents-finance,
+      # agents-household, agents-main or ai); and a
+      # patch that parses as JSON (YAML is refused) to one object with one
+      # path, spec.template.metadata.annotations, with the one key
+      # kubectl.kubernetes.io/restartedAt and a text value. overwrite (a
+      # workload that Flux applies needs it) and dry_run pass. In
+      # agentgateway 1.7.0 an error of the condition (a field that is not
+      # there, a parse error, a value of another type) refuses the call:
+      # it fails closed. observability/tests/test_infra_flux_writes.py
+      # sends eight refused patches and one restart through the pinned
+      # gateway.
+      mcpGuardrails:
+        processors:
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              mcp.params.name == 'patch_kubernetes_resource' &&
+              !mcp.params.arguments.with(a,
+              a.apiVersion == 'apps/v1' &&
+              a.kind in ['Deployment', 'StatefulSet', 'DaemonSet'] &&
+              (!has(a.type) || a.type in ['merge', 'strategic']) &&
+              !has(a.subresource) &&
+              a.namespace.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$') &&
+              !(a.namespace in ['agents-finance', 'agents-household', 'agents-main', 'ai']) &&
+              json(a.patch).with(p,
+              size(p) == 1 && size(p.spec) == 1 && size(p.spec.template) == 1 &&
+              size(p.spec.template.metadata) == 1 &&
+              size(p.spec.template.metadata.annotations) == 1 &&
+              p.spec.template.metadata.annotations['kubectl.kubernetes.io/restartedAt'].matches('^[0-9A-Za-z:.+-]{1,64}$')))
+            reject: "infra-flux: only the restart of a Deployment, StatefulSet or DaemonSet"
     backends:
       - mcp:
           statefulMode: stateless
@@ -1313,12 +1357,15 @@ routes:
       transformations:
         request:
           replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
-      # The read tools of the design, by exact name, from the dump of the
-      # pinned image in its read-only mode (../../tools/flux.json). Not
-      # listed, so refused: diff_kubernetes_manifest (the design keeps it
-      # out: it needs patch on the kinds of a manifest) and get_flux_instance
-      # (this cluster has no Flux Operator, so no FluxInstance). The
-      # read-only mode of the server has no write tool.
+      # The read tools of the design and the four writes that infra keeps
+      # (Design Doc of effort 0007, section 4.2.8), by exact name, from the
+      # dump of the pinned image in its write mode
+      # (../../tools/flux-write.json). Not listed, so refused:
+      # diff_kubernetes_manifest (the design keeps it out: it needs patch on
+      # the kinds of a manifest), get_flux_instance (this cluster has no
+      # Flux Operator, so no FluxInstance), apply_kubernetes_manifest,
+      # delete_kubernetes_resource, install_flux_instance and the kubeconfig
+      # tools. Each write asks the owner in the approval plugin of infra.
       mcpAuthorization:
         rules:
           - allow: |
@@ -1328,13 +1375,54 @@ routes:
                 "get_kubernetes_logs",
                 "get_kubernetes_metrics",
                 "get_kubernetes_resources",
+                "patch_kubernetes_resource",
                 "read_flux_doc",
+                "reconcile_flux_resource",
+                "resume_flux_reconciliation",
                 "search_flux_docs",
+                "suspend_flux_reconciliation",
                 "trace_kubernetes_resource"
               ] && (
                 apiKey.client == "infra" ||
                 (apiKey.client == "infra-probe" && mcp.methodName == "tools/list")
               )
+      # The patch guard (Design Doc of effort 0007, section 4.2.8): the
+      # patch tool only as the restart of a workload. The RBAC of the
+      # server gives patch on the Flux kinds too, for the suspend and the
+      # resume, so this rule alone holds the patch tool to a restart (R3).
+      # It refuses patch_kubernetes_resource unless: apiVersion apps/v1 and
+      # kind Deployment, StatefulSet or DaemonSet; type not given, merge or
+      # strategic (no JSON patch list); no subresource; a namespace that the
+      # RBAC of the server binds (at site 2 not ai, security, photo-archive,
+      # agents-main or agents-household, nor agents-finance); and a
+      # patch that parses as JSON (YAML is refused) to one object with one
+      # path, spec.template.metadata.annotations, with the one key
+      # kubectl.kubernetes.io/restartedAt and a text value. overwrite (a
+      # workload that Flux applies needs it) and dry_run pass. In
+      # agentgateway 1.7.0 an error of the condition (a field that is not
+      # there, a parse error, a value of another type) refuses the call:
+      # it fails closed. observability/tests/test_infra_flux_writes.py
+      # sends eight refused patches and one restart through the pinned
+      # gateway.
+      mcpGuardrails:
+        processors:
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              mcp.params.name == 'patch_kubernetes_resource' &&
+              !mcp.params.arguments.with(a,
+              a.apiVersion == 'apps/v1' &&
+              a.kind in ['Deployment', 'StatefulSet', 'DaemonSet'] &&
+              (!has(a.type) || a.type in ['merge', 'strategic']) &&
+              !has(a.subresource) &&
+              a.namespace.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$') &&
+              !(a.namespace in ['agents-finance', 'agents-household', 'agents-main', 'ai', 'photo-archive', 'security']) &&
+              json(a.patch).with(p,
+              size(p) == 1 && size(p.spec) == 1 && size(p.spec.template) == 1 &&
+              size(p.spec.template.metadata) == 1 &&
+              size(p.spec.template.metadata.annotations) == 1 &&
+              p.spec.template.metadata.annotations['kubectl.kubernetes.io/restartedAt'].matches('^[0-9A-Za-z:.+-]{1,64}$')))
+            reject: "infra-flux-site2: only the restart of a Deployment, StatefulSet or DaemonSet"
     backends:
       - mcp:
           statefulMode: stateless

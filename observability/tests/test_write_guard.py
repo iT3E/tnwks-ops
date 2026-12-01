@@ -1004,7 +1004,9 @@ def test_each_ask_tool_asks_the_owner_and_fails_closed_in_any_other_turn():
     config = json.loads((AGENT / "config/openclaw.json").read_text())
     prompt = config["plugins"]["entries"]["host-approval"]["config"]["promptTools"]
     writes = sorted(rule_list("infra-github-ask"))
-    assert prompt == [f"github_ask__{t}" for t in writes]
+    assert [t for t in prompt if t.startswith("github_")] == [f"github_ask__{t}" for t in writes]
+    # The other asks of the plugin are the Flux writes (test_infra_flux_writes.py).
+    prompt = [t for t in prompt if t.startswith("github_")]
     (dep,) = [d for d in yaml.safe_load_all((AGENT / "app/deployment.yaml").read_text())
               if d and d["kind"] == "Deployment"]
     (agent,) = [c for c in dep["spec"]["template"]["spec"]["containers"] if c["name"] == "agent"]

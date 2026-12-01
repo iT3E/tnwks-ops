@@ -95,7 +95,8 @@ the MCP server and checks the headers that arrive.
 | `/coordinator-vault/` | `household-probe` | the nine tools of the vault | `get_file_info` only |
 | `/household-browser/` | `coordinator`, `household-finance`, `health` | the 21 kept tools of the browser | the 21 kept tools of the browser |
 | `/household-browser/` | `household-probe` | the 21 kept tools of the browser | nothing |
-| `/infra-cluster/`, `/infra-flux/`, `/infra-cluster-site2/`, `/infra-flux-site2/`, `/infra-terraform/` | `infra` | the kept reads of the route of main of the same server | the same |
+| `/infra-cluster/`, `/infra-cluster-site2/`, `/infra-terraform/` | `infra` | the kept reads of the route of main of the same server | the same |
+| `/infra-flux/`, `/infra-flux-site2/` | `infra` | the kept reads of the route of main, and the reconcile, the suspend, the resume and the patch of the Flux server in write mode | the same; the patch guard of the route admits the patch only as the restart of a workload ([agent-platform.md](agent-platform.md), "The Flux operations") |
 | `/infra-github-read/` | `infra` | the 17 reads of the code host server | the 17 reads, in each repository that the token reaches |
 | `/infra-github/`, `/infra-github-ask/` | `infra` | the 13 writes of the code host server | the 13 writes, after the write guard ([write-guard.md](write-guard.md)): `/infra-github-ask/` for the repositories that ask the owner only, `/infra-github/` for the others |
 | `/infra-host/` | `infra-host` (the host approval plugin of infra) | the six read tools of the host server | the six read tools of the host server |

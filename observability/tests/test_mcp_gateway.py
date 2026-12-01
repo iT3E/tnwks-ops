@@ -202,18 +202,32 @@ def without_keys(r: dict, domain: str) -> str:
 # The GitHub routes of infra, which have no route of main of the same form
 # (Design Doc of effort 0007, section 4.2.8; test_write_guard.py).
 GITHUB_OF_INFRA = {"infra-github-read", "infra-github", "infra-github-ask"}
+# The Flux routes of infra and the writes that they add to the reads of main.
+FLUX_OF_INFRA = {"infra-flux", "infra-flux-site2"}
+FLUX_WRITES = ["patch_kubernetes_resource", "reconcile_flux_resource", "resume_flux_reconciliation",
+               "suspend_flux_reconciliation"]
 
 
 def test_each_route_of_infra_is_the_route_of_main_at_the_server_of_infra():
     """The same tools, times, headers and guardrails as the route of main of
     the same server; only the key, the client and the namespace of the
     target change. The GitHub read route of infra is the route of main with
-    no guardrail."""
+    no guardrail; the Flux routes of infra add four writes and a guard."""
     pairs = [(r["name"], r["name"].replace("infra-", "main-", 1)) for r in config()["routes"]
              if r["name"].startswith("infra-") and r["name"] not in GITHUB_OF_INFRA]
     assert len(pairs) == 6
     for mine, theirs in pairs:
-        assert without_keys(route(mine), "infra") == without_keys(route(theirs), "main"), mine
+        r = route(mine)
+        if mine in FLUX_OF_INFRA:
+            # The Flux routes of infra: the route of main, and the four
+            # writes and the patch guard (test_infra_flux_writes.py).
+            r = json.loads(json.dumps(r))
+            assert r["policies"].pop("mcpGuardrails")
+            rule = r["policies"]["mcpAuthorization"]["rules"][0]
+            for w in FLUX_WRITES:
+                rule["allow"], found = re.subn(rf'\n *"{w}",', "", rule["allow"])
+                assert found == 1, (mine, w)
+        assert without_keys(r, "infra") == without_keys(route(theirs), "main"), mine
     theirs = json.loads(json.dumps(route("main-github")))
     del theirs["policies"]["mcpGuardrails"]
     assert without_keys(route("infra-github-read"), "infra").replace("ROUTE-github-read", "ROUTE-github") == \
@@ -332,11 +346,12 @@ def test_the_log_adds_the_client_and_nothing_of_a_call():
     cfg = config()
     assert cfg["frontendPolicies"]["accessLog"] == {"add": {"client": "apiKey.client"}}
     text = CONFIG.read_text()
-    # The one use of the arguments of a call is the check of the repository
-    # of the code host route (a guardrail on tools/call, which logs nothing;
-    # test_main_read_servers.py).
+    # The uses of the arguments of a call are the check of the repository
+    # of the code host route of main and the patch guard of the Flux routes
+    # of infra (guardrails on tools/call, which log nothing;
+    # test_main_read_servers.py, test_infra_flux_writes.py).
     guardrails = [r["name"] for r in cfg["routes"] if "mcpGuardrails" in r["policies"]]
-    assert guardrails == ["main-github"]
+    assert guardrails == ["main-github", "infra-flux", "infra-flux-site2"]
     text = text.replace("mcp.params.arguments", "")
     for word in ("arguments", "result", "request.body", "response.body", "unredacted"):
         assert word not in re.sub(r"(?m)^\s*#.*$", "", text), word

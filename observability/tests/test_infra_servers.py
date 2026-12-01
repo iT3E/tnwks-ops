@@ -97,10 +97,20 @@ def without_comment_data(docs: list[dict]) -> list[dict]:
     return out
 
 
+# The servers of infra that run in write mode (test_infra_flux_writes.py):
+# the same objects as main, but --read-only.
+WRITE_MODE = {"flux-mcp", "site2/flux-mcp"}
+
+
 @pytest.mark.parametrize("folder", FOLDERS)
 def test_the_folder_renders_the_objects_of_main_with_the_names_of_infra(folder):
     mine = without_comment_data(render(INFRA / folder / "app"))
     theirs = without_comment_data(render(MAIN / folder / "app"))
+    if folder in WRITE_MODE:
+        for d in theirs:
+            for c in d.get("spec", {}).get("template", {}).get("spec", {}).get("containers", []):
+                assert "--read-only" in c["args"]
+                c["args"] = [a for a in c["args"] if a != "--read-only"]
     assert without_hash(json.dumps(mine, sort_keys=True)) == without_hash(as_infra(json.dumps(theirs, sort_keys=True)))
     assert "agents-main" not in json.dumps(mine)
 
@@ -151,7 +161,7 @@ def test_the_read_accounts_have_view_in_each_namespace_but_those_with_data_of_ot
 
 def test_no_other_binding_names_a_read_account_of_infra():
     accounts = {a for _, _, names, _ in READ_ACCESS.values() for a in names}
-    own = {INFRA / f / "app/rbac.yaml" for f in READ_ACCESS}
+    own = {INFRA / f / "app" / name for f in READ_ACCESS for name in ("rbac.yaml", "flux-operate.yaml")}
     for path in (ROOT / "kubernetes").rglob("*.yaml"):
         if path in own or path.name.endswith(".sops.yaml") or "Binding" not in path.read_text():
             continue
