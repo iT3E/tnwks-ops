@@ -3,8 +3,8 @@ WS8 of effort 0007 in tnwks-coe).
 
 `resultCaps` of plugins.entries.host-approval sets, for each agent, a limit
 in characters and the tools whose long text results the plugin cuts to
-their start and end with one note (tnwks-agent-image, plugins/host-approval,
-cap.js). The tests check:
+their start and end with one note, and a larger limit for each other tool
+(tnwks-agent-image, plugins/host-approval, cap.js). The tests check:
 
 - the image of each container of the gateway reads the key: an older
   parser refuses it, and with it each call that the plugin owns;
@@ -33,6 +33,12 @@ AGENT_IMAGE = re.compile(r"^ghcr\.io/it3e/tnwks-agent-image:(\d+)\.(\d+)\.(\d+)@
 # The limit of the design: the size from which the product's own pruning
 # trims an old result (soft trim over 4,000 characters).
 MAX_CHARS = 4000
+# The limit on each other tool (allToolsMaxChars): under the 50,000
+# characters at which the model engine behind the model gateway saves a tool
+# result to a file of its own (Claude Agent SDK 0.3.332), a file the agent
+# can not read, with room for the wrapper of the result.
+ALL_TOOLS_MAX_CHARS = 40000
+ENGINE_SPILL_CHARS = 50000
 # Tools the caps never take: a whole file or issue body that the agent can
 # write back, a diff with no range, and the answers of another agent.
 NEVER = {
@@ -126,8 +132,10 @@ def test_the_capped_agents_and_their_limit(gateway):
     assert set(caps(c)) == GATEWAYS[gateway]["agents"]
     for agent, entry in caps(c).items():
         assert agent in c["agents"]["entries"], agent
-        assert set(entry) == {"maxChars", "tools"}
+        assert set(entry) == {"maxChars", "tools", "allToolsMaxChars"}
         assert entry["maxChars"] == MAX_CHARS
+        assert entry["maxChars"] <= entry["allToolsMaxChars"] == ALL_TOOLS_MAX_CHARS
+        assert ENGINE_SPILL_CHARS - entry["allToolsMaxChars"] >= 10000
         assert entry["tools"] and len(set(entry["tools"])) == len(entry["tools"])
 
 

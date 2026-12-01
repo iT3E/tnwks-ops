@@ -829,7 +829,8 @@
               "github__list_tags",
               "github__actions_list",
               "github__get_job_logs"
-              ]
+              ],
+              "allToolsMaxChars": 40000
             }
           }
         }

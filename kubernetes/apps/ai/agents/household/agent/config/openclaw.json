@@ -640,7 +640,8 @@
                 "fin_firefly__get_rule_groups",
                 "fin_firefly__get_rule_group_rules",
                 "fin_firefly__get_available_budgets"
-              ]
+              ],
+              "allToolsMaxChars": 40000
             }
           }
         }
