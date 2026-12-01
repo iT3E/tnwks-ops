@@ -165,9 +165,12 @@ script (`archive-seed/app/scripts/seed.py`):
    size of that user's seed export (reason `size`). It waits for the owner.
 6. Lists the prefix of each user key in the archive bucket, and copies each
    zip that is not there, oldest export first. Before each zip it reads the
-   clock: the zip starts only if it ends by 07:00 at the rate of the zip
-   before, with a margin of 20 %. The first zip of a night uses the cap. A
-   failed zip stops the night, and the next night tries it again.
+   clock: the zip starts only if it ends by 07:00 at the last measured rate,
+   with a margin of 20 %. A night starts at the cap. A copied zip measures
+   the rate only when it is at least 300 s of transfer at the cap (about
+   349 MiB; a smaller zip measures the start of rclone, not the link), and
+   the rate is never more than the cap. A failed zip stops the night, and
+   the next night tries it again.
 7. Writes the done record of each export with each zip in the bucket.
 8. Pushes its metrics.
 
