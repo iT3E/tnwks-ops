@@ -22,7 +22,6 @@ import copy
 import hashlib
 import json
 import re
-import shutil
 import subprocess
 import time
 import uuid
@@ -199,7 +198,7 @@ def test_the_answer_shape_names_the_three_keys_of_the_plugin_and_nothing_else():
     text = SHAPE.read_text()
     assert text.startswith("<!-- household-answer-shape: start -->\n")
     assert text.endswith("<!-- household-answer-shape: end -->\n")
-    keys = re.findall(r"^- `([a-z]+)`:", text, re.M)
+    keys = re.findall(r"^- `([a-z]+)`:", text, re.MULTILINE)
     assert keys == ["answer", "kind", "sources"]
     # The plugin of the household mode reads the same three keys
     # (ANSWER_KEYS of the approval plugin); a reply with them passes.
@@ -436,8 +435,9 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     lab.wait(gw)
 
     # Task 7.1, the scan: the script and its words, no line of it.
-    out = lab.run("run", "--rm", "--network", "none", "--read-only", "-v", f"{old}:/home/node/data:ro",
-                  "-v", f"{scripts}:/move:ro", "--entrypoint", "sh", image, "/move/scan.sh",
+    out = lab.run("run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp:uid=1000,gid=1000",
+                  "-v", f"{old}:/home/node/data:ro", "-v", f"{scripts}:/move:ro", "--entrypoint", "sh", image,
+                  "/move/scan.sh",
                   "/home/node/data/state/workspace").stdout
     assert "move-scan file=scripts/report.py kind=script words=/api/v1,8081,firefly-proxy" in out, out
     assert out.splitlines()[-1].startswith("move-scan result=ok ") and "scripts=1" in out, out

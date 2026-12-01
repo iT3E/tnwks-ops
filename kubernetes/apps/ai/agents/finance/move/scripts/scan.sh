@@ -18,7 +18,10 @@ if [ ! -d "$W" ]; then
   exit 1
 fi
 scanned=$(find "$W" -type f 2>/dev/null | wc -l)
-hits=$(mktemp)
+if ! hits=$(mktemp 2> /dev/null); then
+  echo "move-scan result=failed reason=no-tmp"
+  exit 1
+fi
 # The words: the host of the proxy, the read port as a number on its own, and
 # the API path of the finance app.
 grep -rlF -- 'firefly-proxy' "$W" 2>/dev/null | sed 's/$/\tfirefly-proxy/' >> "$hits"
