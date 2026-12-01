@@ -443,7 +443,7 @@ def test_the_changed_rows_on_real_sockets(tmp_path):
            "python3", "-I", "-c", READY, ip["answer"], ip["drop"], ip["refuse"])
         result = sh("run", "--rm", "--network", net, "--read-only", "--cap-drop", "ALL",
                     "--user", "65534", *[x for n, a in hosts.items() for x in ("--add-host", f"{n}:{a}")],
-                    "-e", "OWN_NAMESPACE=agents-own",
+                    "-e", "OWN_NAMESPACE=agents-own", "-e", "REACH_TIMEOUT=2",
                     "-e", "TRUST_DOMAIN_NAMESPACES=agents-own agents-drop agents-refuse agents-answer agents-none",
                     "-e", "AGENT_GATEWAYS=agent-drop.test:8080 agent-refuse.test:8080 agent-answer.test:8080"
                           " agent-none.test:8080",

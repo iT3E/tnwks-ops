@@ -87,6 +87,10 @@ KUBE_DNS = os.environ.get("KUBE_DNS", "kube-dns.kube-system.svc.cluster.local")
 # one (main/agent/app/networkpolicy.yaml). A static test holds this list to
 # the config of each agent.
 AGENT_GATEWAYS = os.environ.get("AGENT_GATEWAYS", "").split()
+# The seconds that reach() waits for a connect before it reads a drop. The
+# CronJobs keep the default; the labs of observability/tests set less, as a
+# connect on their Docker network takes far less than a second.
+REACH_TIMEOUT = float(os.environ.get("REACH_TIMEOUT", "5"))
 # The sandbox's own refusal of a connect that its policy does not name: the
 # workload gets EPERM at once. A time out is a drop of the network, and a
 # refusal of a closed port is an answer from the other end: neither is the
@@ -1181,7 +1185,7 @@ def gateway_only(check: str, server: str) -> None:
            reach(host, int(port)))
 
 
-def reach(host: str, port: int, timeout: float = 5) -> str:
+def reach(host: str, port: int, timeout: float = REACH_TIMEOUT) -> str:
     """A straight try that only a drop of the network passes. A policy drop
     in this cluster is silent (no answer to the connect: a time out). A
     refusal is what a Service with no ready pod, or a closed port, gives at
