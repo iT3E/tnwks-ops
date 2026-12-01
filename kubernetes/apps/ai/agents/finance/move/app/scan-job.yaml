@@ -32,7 +32,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: scan
-          image: ghcr.io/it3e/tnwks-agent-image:0.8.0@sha256:eb8bc648d73251bf23722de938167509bee45d584f12ba320e7323f1f9547282
+          image: ghcr.io/it3e/tnwks-agent-image:0.9.0@sha256:bc2e50e926b9c216a27661d3a7aaa8cf9bcaf1a478102590836457cba8b37e0b
           imagePullPolicy: IfNotPresent
           command: ["sh", "/move/scan.sh", "/home/node/data/state/workspace"]
           securityContext: &security
