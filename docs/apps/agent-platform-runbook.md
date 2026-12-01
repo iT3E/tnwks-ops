@@ -2112,14 +2112,28 @@ synthetic finance state with the agent image.
   `agents-household-move-jobs`).
 - Wait for Flux after a merge: no `flux reconcile`, no annotation.
 
-**The time without the household agents.** From step 7 to step 9 the
+**The time without the household agents.** Each step is its own pull
+request: CI on its head takes about 13 minutes, so plan about 25 minutes
+for each step with the merge and the Flux sync. From step 7 to step 9 the
 household gateway is at zero replicas, so both adults lose the
-coordinator, finance and health. The measured parts: the snapshot and the
-restore test of the household state (about 10 to 20 minutes for a volume
-of about 100 MiB), the hand-over Job (a few minutes), and the start of the
-household pod with the index rebuild of finance (5 to 10 minutes). With the
-waits for Flux, plan about 60 to 90 minutes. The old finance agent is off
-from step 3, so finance is away from step 3 to step 13.
+coordinator, finance and health: three pull requests, the snapshot and the
+restore test of the household state, the hand-over Job and the start of
+the household pod with the index rebuild of finance, about 1 h 45 to
+2 h 15. The old finance agent is off from step 3, so finance is away from
+step 3 to step 13, about 5 to 6 hours. Step 1 runs before, while the
+finance agent runs, about 1 hour.
+
+**Departures from section 4.3.2 of the Design Doc.**
+
+- Step 2 is a command, not a Job: the count needs the gateway of the
+  finance agent (the session and message counts come from its RPC), and a
+  CLI of the product in another pod must not open a live state. The script
+  comes from git on stdin, and each CLI call gets a scratch state.
+- Step 8 is a Job from git, not a command, so its every write is reviewed
+  and runs once (a second run refuses).
+- Steps 3 and 7 take a fresh snapshot after the stop, with a second
+  schedule of the state policy of the agent (`runOnCreate`), in place of
+  the newest nightly snapshot.
 
 ### Before the move
 
