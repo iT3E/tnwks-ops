@@ -13,8 +13,13 @@
 # - each job of the product with a key "flux:..." that is not in the list:
 #   removed. A job with another key, or with none (made in a chat), stays.
 #
-# The list: {"jobs": [{"key", "cron", "message", "enabled", "agentId"}, ...]},
-# with "agentId" optional ("main" when it is not there). A list
+# The list: {"jobs": [{"key", "cron", "message", "enabled", "agentId",
+# "accountId"}, ...]}, with "agentId" optional ("main" when it is not there)
+# and "accountId" optional: the Telegram account that sends the result of a
+# run. With no "accountId", OpenClaw takes the account of the last turn of
+# the main session of the agent, then its binding, then the default account
+# of the gateway, so an agent with its own bot in a gateway of more than one
+# names it. A list
 # that is not there (no file) declares nothing, and the script changes
 # nothing. A list that the script can't read or parse, or with one bad
 # entry, changes nothing either: the pass stops with a failed line, so a
@@ -132,7 +137,8 @@ if [ -e "$LIST" ] && [ -z "${TELEGRAM_ALLOW_FROM:-}" ]; then
 fi
 
 # The jobs of the list, one per line: key, cron, message (base64, so a space
-# or a quote is safe in the shell), enabled and agent. It exits 1, and prints
+# or a quote is safe in the shell), enabled, agent and account ("-" for
+# none). It exits 1, and prints
 # nothing, when the file can't be read or parsed, has no "jobs" list, or has
 # one bad entry or a key twice for one agent.
 declared() {
@@ -147,9 +153,11 @@ declared() {
       if (!j || typeof j !== "object" || !/^[a-z0-9-]+$/.test(j.key || "")
           || typeof agent !== "string" || !/^[a-z0-9-]+$/.test(agent) || seen.has(agent + "/" + j.key)
           || typeof j.cron !== "string" || !j.cron.trim() || typeof j.message !== "string"
-          || !j.message.trim() || typeof j.enabled !== "boolean") process.exit(1);
+          || !j.message.trim() || typeof j.enabled !== "boolean"
+          || (j.accountId !== undefined
+              && (typeof j.accountId !== "string" || !/^[a-z0-9-]+$/.test(j.accountId)))) process.exit(1);
       seen.add(agent + "/" + j.key);
-      out.push([j.key, b(j.cron), b(j.message), String(j.enabled), agent].join(" "));
+      out.push([j.key, b(j.cron), b(j.message), String(j.enabled), agent, j.accountId || "-"].join(" "));
     }
     if (out.length) console.log(out.join("\n"));' "$LIST"
 }
@@ -233,7 +241,9 @@ sync() {
     message=$(dec "${rest%%,*}")
     rest=${rest#*,}
     enabled=${rest%%,*}
-    agent=${rest#*,}
+    rest=${rest#*,}
+    agent=${rest%%,*}
+    account=${rest#*,}
     # The agent in the lines of a job of an agent other than main.
     who=
     if [ "$agent" != main ]; then who=" agent=$agent"; fi
@@ -244,6 +254,7 @@ sync() {
     set -- --agent "$agent" --declaration-key "$PREFIX$key" --name "$key" \
       --description "git enabled=$enabled" --cron "$cron" --tz "$TZ" --session isolated \
       --message "$message" --announce --channel telegram --to "$TELEGRAM_ALLOW_FROM" --json
+    if [ "$account" != - ]; then set -- "$@" --account "$account"; fi
     if [ -z "$old" ] && [ "$enabled" = false ]; then set -- "$@" --disabled; fi
     if ! add_job "$@" \
       || ! now=$(printf '%s\n' "$made" | node -e '
