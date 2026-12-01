@@ -1,38 +1,32 @@
 # Windows patching (wsl-01, wsl-02)
 
-**Status: being built.** [The brakes](#the-brakes) and the restart alert
-are built on both hosts (site 2 first). Slice 2 of effort 0008 of the CoE,
-whose Design Doc replaces the earlier design from [Approval](#approval) on,
-builds [the arm](#the-arm) (the rule files, the plan, the patch workflow and
-its environments, the patch alerts) and [the window on the
-host](#the-window-on-the-host) (the executor and its SYSTEM tasks). A host
-has no request until an arm stages one. The rest depends on the second WSL
-cluster (`homelab-wsl-02` on `WSL-02`) and the multi-site design in
-[multi-site.md](../wsl/multi-site.md): Cluster Mesh, the routed network and
-`task failover`. See [Dependencies](#dependencies) and
-[Build order](#build-order).
+**Status: built.** The brakes, the arm, the window on the host, the patch
+alerts and the watch of the site 1 host from site 2 are built for both
+hosts (effort 0008 of the CoE, slices 1 to 3). The Design Doc of the effort
+gives the intent; the code is the source of truth. What comes later is in
+[Later](#later).
 
 Windows Update on the two hosts under the WSL clusters is driven from this
-repo. Windows never installs or reboots on its own. Every patch is approved
-per host in git, installed by Ansible from the **other** site's runner in a
-window the owner armed, and wrapped in a pre and post procedure that fails
-the host's key apps over to the other site first and back afterwards.
+repo. Windows never installs or restarts on its own. The owner approves the
+exact list of each window, for one host and one date, in a GitHub
+environment. A SYSTEM task on the host runs the window at the start time of
+the host, through its own restarts, and writes the result. No app fails
+over: the apps of the site stop for the outage of the window.
 
 ## Goals
 
 - Windows does nothing by itself: no automatic install, no automatic reboot,
   no driver updates, no surprise feature updates, no Store app updates
   (WSL included).
-- Every update is approved explicitly: a KB list per host, merged to `main`.
+- Every update is approved explicitly: the owner approves the exact list
+  that the rule of the host selects, before the window is staged.
 - A host goes down only in a window the owner armed, one host at a time.
-- Key apps keep running: the warm tier fails over to the other site before
-  the host is touched and fails back after it passes its checks.
-- `WSL-02` patches first. `DESKTOP-HKE05KI` gets the same KBs only after
-  `WSL-02` soaked clean.
-- Every step is gated by checks. A failed check stops the run, and key
-  apps stay on whichever site is healthy.
+- Site 2 patches first. Site 1 gets only the updates that a green site 2
+  window installed, 72 hours or more before its own window.
+- Every step is gated by checks. A failed check stops the window, and the
+  window restores the WSL tasks of the host.
 
-## Today (2026-11-04)
+## Before the brakes (2026-11-04)
 
 | Host | Windows | Update policy | What happens |
 | --- | --- | --- | --- |
@@ -45,42 +39,43 @@ A Store update of the WSL app also took wsl-01's distro down for 38 hours on
 ## How it fits together
 
 ```text
-nightly          patch-scan (runner on the other site)
-                   searches each host, opens or updates a PR per host
-                   that lists the new KBs in host_vars/<host>/patches.yml
-                      |
-owner            reviews, edits, merges            <- approval 1: which KBs
-                      |
-evening          arm job, GitHub Environment       <- approval 2: go tonight
-                 patch-<host> with a required
-                 reviewer
-                      |
-window           windows-patch.yml on the other site's runner
-                   0 plan  1 preflight  2 failover  3 drain
-                   4 install  5 verify host  6 restore site  7 failback
-                      |
-soak (wsl-02)    72h clean, then patch-scan opens the promotion PR
-                 for DESKTOP-HKE05KI with the same KBs
+owner         Actions, "Windows Patch", mode arm-check, the host and date
+                the plan and the reads of an arm; it stages nothing
+                     |
+owner         mode arm, the same inputs
+                plan job: the plan task searches the host as SYSTEM, the
+                rule file selects the exact list, the summary prints it
+                     |
+owner         approves in the environment patch-<key>    <- the approval
+                     |
+runner        arm job: writes state\request.json on the host and sets
+                the one trigger of the task tnwks-patch-window
+                     |
+host, at the  tnwks-patch-window: precheck, download, install, drain,
+start time      restart. tnwks-patch-resume after each boot: the check,
+                the restore, the result
+                     |
+owner         mode check, the morning after: the state and the counts
+                     |
+soak          site 1 only: its rule takes only what a green site 2 window
+                installed 72 hours or more before
 ```
 
-The runner always sits on the other site. A run on the host's own cluster
-would kill itself when the host reboots. This is the cross-site `ci_runner`
-from [ansible.md](ansible.md): the site that patches `DESKTOP-HKE05KI` is
-`site_wsl02`, and the reverse.
+Both hosts use the site 1 runner (`ci_runner` in `group_vars/site_wsl.yml`
+and `group_vars/site_wsl02.yml`). The arm ends before the window starts, so
+a site 1 window does not cut its own run. While a site 1 window has WSL
+drained, that runner is down with its cluster, and no mode runs for either
+host until the window restores site 1.
 
-## Pieces (proposed)
-
-| Path | What |
+| Piece | Where |
 | --- | --- |
-| `infrastructure/ansible/roles/windows_updates` (tag `updates`) | the brake policy below, the textfile metrics, part of `windows-host.yml` so the nightly drift check covers it |
-| `infrastructure/ansible/roles/windows_monitoring` | turns on windows_exporter's `update` collector (pending updates) |
-| `infrastructure/ansible/inventory/host_vars/<host>/patches.yml` | the approval record for one host |
-| `infrastructure/ansible/playbooks/windows-patch.yml` | the runbook below, one tag per phase |
-| `.github/workflows/windows-patch-scan.yaml` | nightly search, approval PRs, promotion PRs |
-| `.github/workflows/windows-patch.yaml` | arm, then the window run |
-| GitHub Environments `patch-DESKTOP-HKE05KI`, `patch-WSL-02` | required reviewer: the owner |
-| `.taskfiles/` `windows-patch:scan`, `windows-patch:run` | the same playbook from the workstation, break-glass only |
-| `kubernetes/.../addons/alerts/windows-patching.yaml` | the alerts in [Monitoring](#monitoring-and-alerts) |
+| The brake | Role `windows_updates` (tag `updates`), [below](#the-brakes) |
+| The rule of each host | `infrastructure/ansible/inventory/patch-rules/site1.yml`, `site2.yml` |
+| The plan, the request, the check summary | `infrastructure/ansible/scripts/windows-patch-plan.py` |
+| The modes | `.github/workflows/windows-patch.yaml`, which runs `infrastructure/ansible/playbooks/windows-patch.yml` |
+| The window on the host | Role `windows_patch` (tag `patch`) and its executor `files/Invoke-TnwksPatchWindow.ps1` |
+| The alerts and the inhibits | `kubernetes/apps/monitoring/kube-prometheus-stack/addons/alerts/windows-patching.yaml`, `kubernetes/apps/monitoring/alertmanager/app/config/alertmanager.yml` |
+| The watch of the site 1 host from site 2 | Job `windows-exporter-security` in `kubernetes/clusters/wsl-02/apps/kustomization.yaml`, and the alerts file in `kubernetes/clusters/wsl-02/apps/monitoring-addons/kustomization.yaml` |
 
 ## The brakes
 
@@ -133,8 +128,8 @@ the host check's `defender-signatures` check fails at 7 days.
 Spike these before trusting them (see [Open questions](#open-questions)):
 whether 25H2's update orchestrator honours `NoAutoUpdate`, whether
 `AutoDownload` works on Pro, and how WSL 3.x is updated now. The
-`WindowsHostRestarted` alert (built, below) and
-`WindowsUnapprovedUpdateInstalled` catch a brake that doesn't hold.
+`WindowsHostRestarted` and `WindowsPatchUnapprovedInstall` alerts
+([below](#patch-alerts)) catch a brake that doesn't hold.
 
 ## The arm
 
@@ -220,7 +215,7 @@ to the owner's age key.
 
 ## The window on the host
 
-**Built, with no request staged.** Role `windows_patch` (tag `patch`, both
+**Built.** Role `windows_patch` (tag `patch`, both
 hosts) copies the executor `Invoke-TnwksPatchWindow.ps1` to
 `C:\ProgramData\tnwks-patch` (SYSTEM and the Administrators only), checks its
 SHA-256 on the host, writes its `config.json` and its drain list
@@ -262,319 +257,211 @@ and starts again through the keepalive task: nothing starts it from the
 elevated session. Each apply of `windows_wsl_move` stops before any write
 unless the installed WSL is `wsl.version` or `wsl.previous` of the rule file
 of the host. The series of the textfile `tnwks_windows_patch.prom` are
-in Appendix E of the Design Doc; it holds counts and states only.
+in [Monitoring and alerts](#monitoring-and-alerts); it holds counts and
+states only.
 
-The workflow calls the role through `tasks_from`: `plan.yml` (the offered
-list), `status.yml` (read only, the check mode), `cancel.yml` (removes a
-request whose window did not start) and `restore.yml` (starts the restore
-task). The restore mode refuses while a window holds its lock or its task
+The playbook calls the role through `tasks_from` for `cancel.yml` (removes
+a request whose window did not start) and `restore.yml` (starts the restore
+task). The plan and the check modes read the host in the playbook itself:
+no play calls the `plan.yml` and `status.yml` of the role. The restore mode refuses while a window holds its lock or its task
 runs, and between the boots of a window: from the restart to 10 minutes after
 the next boot.
 
-## Approval
+## Run a window
 
-### The patch file
+### The modes
 
-One file per host, `host_vars/<host>/patches.yml`:
+Each mode starts by hand from `main` (Actions, "Windows Patch", "Run
+workflow"), for one host by its key, `site1` or `site2`. Each one is a job
+of `.github/workflows/windows-patch.yaml` that runs
+`infrastructure/ansible/playbooks/windows-patch.yml` with
+`windows_patch_mode` set to the mode. The run summary holds counts, states,
+KB numbers and the digest. The full output is the run artifact
+`windows-patch-<mode>-log`, encrypted to the owner's age key:
+`age -d -i ~/.config/sops/age/keys.txt windows-patch-<mode>.log.age`.
 
-```yaml
-windows_patches:
-  # Approval 1: the update IDs Ansible may install. Nothing else installs.
-  approved:
-    - KB5127648        # 2026-11 cumulative update (25H2)
-    - KB5127690        # .NET
-  # Never install, even if it shows up again. Add a KB here when it's
-  # rolled back.
-  blocked: []
-  # Feature release this host is pinned to (the brake writes it).
-  target_release: 25H2
-  # WSL version to install with `wsl --update` in the window, if newer
-  # than what's on the host.
-  wsl_version: 3.0.3.0
-  # Earliest start for the next window, local time. The window run does
-  # nothing before it.
-  window_not_before: 2026-11-14T03:00:00-08:00
-  # Ring: the KBs here must have soaked on these hosts first.
-  after: [WSL-02]
-```
+| Mode | When to use it | Approval | Code |
+| --- | --- | --- | --- |
+| `check` | Any time. It reads the staged request, whether a window is open, and the state and counts of the last window | None | The block "Check" of the playbook, then `windows-patch-plan.py check` |
+| `arm-check` | Before each arm, with the same inputs. It finds a failure that the arm would hit, and stages nothing | None | The blocks "Plan" and "Arm" of the playbook, up to "The arm check stages nothing" |
+| `arm` | To stage a window. The owner reads the plan in the summary, then approves | `patch-<key>` | The blocks "Plan" and "Arm" of the playbook, then the role `windows_patch` sets the trigger |
+| `cancel` | To remove a staged request whose window did not start | `patch-<key>` | The block "Cancel" of the playbook, `roles/windows_patch/tasks/cancel.yml` |
+| `restore` | After a window that left its marker on the host | `patch-<key>` | The block "Restore" of the playbook, `roles/windows_patch/tasks/restore.yml`, the executor in mode `restore` |
 
-### Nightly scan
+The other inputs: `date` (arm and arm-check: the local date of the window,
+7 days ahead at most), `session` (site 1 only: `stop` or `end`, see [the
+session rule](#the-session-rule-on-site-1)) and `dry_run`. The start time
+of each host is its encrypted host variable `windows_patch_start_local`. A
+window that has not started one hour after that time expires. The marker
+of a window has a hard end 6 hours after the start.
 
-`windows-patch-scan.yaml` runs once a night on each site's runner against
-the other site's host. It runs `ansible.windows.win_updates` with
-`state: searched` (changes nothing) and, for each host:
+### The order
 
-- **New updates:** opens or updates one PR, `patch(<host>): approve
-  <yyyy-mm> updates`, that adds them to `approved` with their titles as
-  comments and sets the next `window_not_before` (the Saturday after Patch
-  Tuesday for `WSL-02`, a week later for `DESKTOP-HKE05KI`). Merging the PR
-  is approval 1. Remove lines from the PR to approve part of it.
-- **Promotion:** when a KB has been installed on every host in `after` for
-  72 hours with no `WindowsPatchRunFailed`, no unplanned reboot and no new
-  critical alert on that site, it opens the PR that approves the same KB
-  for the host. Different feature releases get different KBs, which is one
-  reason both hosts must sit on the same `target_release`.
-- **Drivers and firmware:** never proposed. A driver update is a pinned
-  version in the repo, its own PR, applied in a window like a KB.
-- **Feature updates:** never proposed. Moving `target_release` is its own
-  PR, patched on `WSL-02` first.
+1. **Site 2 first.** Run `arm-check` for `site2` with the window date. A
+   failure ends with "Windows patch arm check failed" in the summary; the
+   task that failed is in the encrypted log. Fix it before you arm.
+2. Run `arm` for `site2` with the same inputs. Read the plan in the run
+   summary: the KB numbers, the counts of what the rule left out, the WSL
+   version and the digest. Approve the job "approve arm site2" in the
+   environment `patch-site2` with your own login, less than 24 hours after
+   the plan and before the start time. The arm job writes the request and
+   the trigger, and its summary says "Windows patch armed".
+3. Do not run `arm-check` while an arm waits for its approval. The arm
+   check writes a new plan file on its host, in place of the plan that an
+   arm of that host reads after the approval, and the arm then fails on
+   the digest if the list changed.
+4. The first window after a change of the executor is a dry run
+   (`dry_run`). It stops after the download and ends `dry-run`, with no
+   outage and no failure alert.
+5. The window runs at the start time, with nobody at the keyboard. The
+   morning after, run `check`: "Last window: <window id>: done", with the
+   counts, the boots and the outage in minutes.
+6. **Site 1 after a soak of 72 hours.** The rule of site 1 selects only
+   the updates that a green (`done`) site 2 window installed, and only when
+   that window ended 72 hours or more before the site 1 start. Give site 1
+   a date at least 72 hours after the end of the site 2 window: an earlier
+   date gives a plan with nothing soaked ("not soaked" in the summary), and
+   an arm of an empty plan is refused. Then `arm-check` and `arm` for
+   `site1`, as for site 2, with the session input.
 
-The Actions logs are public. The PR body carries only KB numbers and
-titles, which are public anyway.
+One host takes updates at a time. The arm refuses while the other host has
+a window open, or a request that can still start whose span (from the start
+to the hard end) overlaps this one. So the arm reads the other host, and it
+fails while the other host is unreachable. There is no override.
 
-### Arming the window
+An arm, a cancel and a restore join the apply group of the site in
+`ansible-hosts.yaml`. After the approval, the gate refuses the run while an
+Ansible Hosts apply of that site is queued, waiting or running. Run it again
+after that apply ends, in a new run with a new approval ([The
+arm](#the-arm) has the details).
 
-Approval 2 is a tap in GitHub, made the evening before:
+### The session rule on site 1
 
-1. `windows-patch.yaml` has an `arm` job (manual dispatch, or scheduled the
-   evening before `window_not_before`) that targets the environment
-   `patch-<host>`. The job waits for the owner's approval in the GitHub app
-   and then succeeds, which records a successful deployment to that
-   environment.
-2. The window run at `window_not_before` (a cron in UTC; 03:00 local moves
-   an hour with DST, accept 02:30 to 03:30) patches only if the latest
-   deployment to `patch-<host>` succeeded in the last 24 hours at the
-   commit it's running from. No arm, no patching; a stale arm doesn't count.
-3. `workflow_dispatch` with `now: true` skips the wait for a daytime window.
-   It still goes through the environment approval.
+The site 1 host is also the owner's desktop. With `session: stop` (the
+default), its window stops at the precheck while any user session is on
+the host. A locked session counts as on, and so does a disconnected one.
+Before a site 1 window, do one of these:
 
-Both workflows share one `concurrency` group, `windows-patching`, so the two
-hosts are never in a window at the same time.
+- Sign out of the host. Locking it is not enough.
+- Arm with `session: end`. The window then does not read the sessions, and
+  its restart ends them: save your work before the start time.
 
-## Runbook
+A window that stops on a session ends `aborted` with no change, and
+`WindowsPatchWindowFailed` fires. Arm again. Site 2 has no session check:
+its request holds no session, whatever the input. The code: the precheck of
+the executor reads the sessions when `windows_patch_session_check` is on
+(from `wsl_move_session_check`, on for the site 1 host only), and the plan
+script keeps the session for `site1` only.
 
-`windows-patch.yml`, one tag per phase. Each phase starts with its gates; a
-failed gate stops the run and leaves the state described in
-[If a phase fails](#if-a-phase-fails). The run writes a step summary with
-pass/fail per phase and KB numbers only.
+### Cancel a staged window
 
-### 0. Plan (changes nothing)
+Run `cancel` for the host and approve it in `patch-<key>`. It removes
+`state\request.json` if its window did not start, and the role then removes
+the trigger of `tnwks-patch-window`. The summary shows "Request: removed"
+(or "none was staged") and "Trigger of the window task: none". It changes
+nothing, and fails, while a window is open, while the window task runs, or
+once the window of the request has started.
 
-- Read `patches.yml`. Search the host. Work out `approved` minus installed
-  minus `blocked`. If that's empty and `wsl_version` is current, stop with
-  "nothing to do": no failover, no reboot.
-- Check the arm (above).
-- Take the shared lock: the apply job joins `ansible-hosts-apply-<site
-  group>`, the apply group of `ansible-hosts.yaml`, after the gate checks
-  that no hosts apply of the site is queued or running ([The arm](#the-arm)).
-  The arm checks that the other host is not mid-window.
+A new arm refuses while a staged request can still start ("a request is
+staged that can still start: cancel it first"). After a window ended, or
+its request expired, no cancel is needed.
 
-### 1. Preflight gates (changes nothing)
+### Stop a window that runs
 
-Both sites:
+No mode stops a window that runs. The cancel refuses once the window
+started. The restore refuses while the window task or the resume task runs
+or holds the lock, and from a restart of the window to 10 minutes after
+the next boot.
 
-- The other site, which takes the load, is healthy: Talos nodes Ready, Flux
-  Kustomizations and HelmReleases Ready, no critical alert firing, its
-  runner up (it's running this job), enough free memory for the apps that
-  will fail over onto it.
-- The mesh is healthy: `cilium clustermesh status` shows both clusters
-  connected, and the other site's BGP session on the router is up, so the
-  shared VIPs move when this host goes down.
+The window stops itself. After the hard end of its marker (6 hours after
+the start), it starts no install, no drain and no restart: it restores the
+tasks and ends `failed`. A window that needs more than 5 boots also
+restores and ends `failed`.
 
-The host being patched:
+To stop it sooner, a person at the host, in an elevated PowerShell:
 
-- Nothing critical firing that would hide a problem the patch causes.
-- `windows-check` reports `changed=0`: start from a known host.
-- Free space: at least 20 GB on `C:` for update staging, and the WSL disk's
-  drive below its warning.
-- Note a reboot that's already pending (`windows_exporter`'s `update`
-  collector, `RebootRequired` key) in the summary.
+1. Stop the task that runs: `Stop-ScheduledTask -TaskName tnwks-patch-window`,
+   or after a boot of the window, `Stop-ScheduledTask -TaskName tnwks-patch-resume`.
+2. Run `restore` for the host. It enables the drained tasks, starts WSL
+   through the keepalive task, and ends the window `failed` ("ended by the
+   restore mode").
 
-Every key app (see [What happens to each app](#what-happens-to-each-app)):
+On site 1 the runner is down while WSL is drained, so the workflow can not
+run the restore. At the host, start the task that the restore mode starts:
+`Start-ScheduledTask -TaskName tnwks-patch-restore`. Its result is the last
+`restore` line in `C:\ProgramData\tnwks-patch\state\executor.log`.
 
-- Its standby is healthy: the CNPG replica cluster on the other site
-  streaming over the mesh with lag under 1 minute, and its last weekly PVC
-  restore drill verified less than 8 days ago.
-- Last barman base backup succeeded in the last 24 hours.
+An install that stopped halfway can leave a restart pending. Then
+`WindowsRebootPendingOutsideWindow` fires after 6 hours, and the next
+precheck stops on it: restart the host with the owner's go, then arm again.
 
-Snapshot, written as a run artifact (age-encrypted like the Ansible log)
-for the post checks to compare against: OS build, installed KBs,
-`wsl --version`, driver versions, scheduled task and service states, the
-pods that are already not Ready, the Talos node list.
+### Restore after a failed window
 
-### 2. Fail over key apps
+A window that fails after its marker restores by itself: it enables the
+drained tasks, starts the keepalive task, waits up to 10 minutes for WSL,
+and removes the marker. So most failed windows need no restore. Run `check`
+first:
 
-- Silence alerts for the patched site in the surviving site's Alertmanager
-  (host instance and that cluster's targets, for the window plus 30
-  minutes), and pause that site's healthchecks.io checks
-  ([external-monitoring.md](external-monitoring.md)).
-- Post the outage notice: Z-Wave is down for the window, everything else
-  moves.
-- For each app that moves ([below](#what-happens-to-each-app)), one at a
-  time, run `task failover APP=<app> TO=<other site>`, the planned
-  switchover in [multi-site.md](../wsl/multi-site.md#planned-switchover):
-  1. set `<APP>_REPLICAS=0` in the patched site's `site-overrides`
-     ConfigMap and reconcile; the app stops;
-  2. warm apps: take a final kopiur snapshot of its PVCs and restore it on
-     the other site, so the restore is current instead of up to a week old;
-  3. warm apps: hand the CNPG primary over (the old side demotes and gives
-     its demotion token, the other side promotes with it). With the app
-     stopped there are no writes in flight, so nothing is lost;
-  4. set the app's replicas and primary in the other site's
-     `site-overrides` and reconcile; Flux starts it there;
-  5. check it: the app answers on its own name, its pods are Ready, its
-     database is primary there. Its global service already sends traffic
-     to the other site, and the shared VIP moves on its own when the host
-     goes down, so no DNS changes.
-- Frigate and mosquitto move the same way without the data steps: each
-  site keeps its own Frigate database and recordings, and Frigate on
-  `WSL-02` detects on the GPU detector service.
+- "Window open: no": the window restored itself, and a restore would find
+  nothing to restore. Read the reason (below) and fix the cause. If the
+  reason is "WSL did not come back", the fault is in WSL or the cluster,
+  not in the window ([windows-ansible.md](../wsl/windows-ansible.md)).
+- "Window open: yes" (a restore that failed keeps the marker), or "HARD END
+  PASSED: run restore": run `restore` and approve it. It ends 0 (restored,
+  or nothing to restore), 3 (refused: a window holds the lock or its task
+  runs, or a restart of the window is under way) or 1 (failed). The summary
+  prints the code. On 3, wait 10 minutes and run it again.
+- "Window open: not shown near the window date": the summary leaves the
+  window state out on the day before, the day of and the day after the
+  window date. The encrypted log has it.
 
-A patch run is a **planned switchover**, which the "failover is manual"
-decision allows: both sites are reachable, the old side is stopped before
-the new side is promoted, and a human armed it. The split-brain risk that
-rules out automatic failover comes from guessing whether a site is dead,
-and nothing here guesses.
+The reason of a failed or aborted window is in its window log on the host:
+`C:\ProgramData\tnwks-patch\state\windows\<window id>\window.log` and
+`state.json`, and in `state\executor.log`. The check mode does not read
+them. Read them through the controller (a read, as in [When
+WindowsHostRestarted fires](#when-windowshostrestarted-fires)) or at the
+host. A bad update has its way back in [Rollback](#rollback).
 
-The switch needs only the two clusters' API servers: no pull request, no
-DNS change, nothing on GitHub in the path once the run has started. The
-overrides are runtime state, and an alert fires if one outlives the window
-by a day.
+### What else fires in a window
 
-### 3. Drain the host
+- The healthchecks.io checks of the site ([external-monitoring.md](external-monitoring.md)):
+  `homelab-wsl` and `alert-delivery` for site 1, `homelab-wsl-02` and
+  `alert-delivery-wsl-02` for site 2. They message Telegram during a real
+  window, and again when the site is back. This is expected until a later
+  workstream pauses them in a window. A dry run stops nothing, so it fires
+  none of them.
+- `WindowsHostDown` of the site 2 host, from site 1, when a boot of its
+  window takes more than 5 minutes. No inhibit holds it. It resolves when
+  the host answers.
 
-- Pause every host task that calls `wsl.exe`: `tnwks-wsl-watchdog`,
-  `tnwks-usb-attach`, `tnwks-lan-bridge-sync`. Otherwise the watchdog
-  starts WSL again five minutes in. On a host with `wsl_start_unelevated`
-  on, pause also `tnwks-wsl-keepalive`, `tnwks-lan-bridge-ip`, the UDP
-  relays (`tnwks-udp-relay*`) and `tnwks-wsl-service`: the service task
-  starts the keepalive again about five minutes into a drain, and the
-  keepalive starts WSL. The list is step 2 of the start step in
-  [windows-ansible.md](../wsl/windows-ansible.md#the-start-step-site-2-first).
-- On a host with `wsl_start_unelevated` on, the elevated SSH session of
-  the window runs only `wsl --shutdown`, `wsl --list`, `wsl --version` and
-  `wsl --update`. Any other `wsl` command in it can create the WSL VM or
-  start a process in the distro with elevation
-  ([the rule](../wsl/windows-ansible.md#start-wsl-with-no-elevation)).
-- Stop what's left on the cluster cleanly: cold-tier apps and zwave-js-ui
-  scale to 0, then the Talos nodes shut down (worker-2, worker-1, control
-  plane). The distro's BGP sessions drop with them, and the router sends
-  the shared VIPs to the other site.
-- `wsl --shutdown`, and confirm `wsl --list --running` is empty.
-- Write `tnwks_windows_patch_window_open 1` to the host's textfile
-  collector.
+## What happens to the apps
 
-### 4. Install
+No app fails over in a window. From the drain to the end of the restore,
+the cluster of the patched host is down, with every app on it. The download
+and the install run first, while WSL runs, so the outage is the drain, the
+boots and the restore (`tnwks_windows_patch_outage_seconds`).
 
-- `win_updates` with `accept_list` set to the approved KBs that aren't
-  installed, `reject_list` set to `blocked`, `reboot: true`, a
-  `reboot_timeout` of an hour. Repeat until nothing approved is pending,
-  since a servicing stack update can take a second reboot.
-- `wsl --update` to `wsl_version` if it's newer than what's on the host.
-- A KB that fails to install: stop. Don't retry in the same window.
-
-### 5. Verify the host (gates)
-
-- **A feature update removes the OpenSSH Server capability.** Seen on WSL-02's
-  23H2 -> 25H2 (2026-11-05): `sshd` was gone afterwards, while
-  `sshd_config`, `administrators_authorized_keys`, the `tnwks-sshd (WSL)`
-  firewall rule, windows_exporter, smartctl_exporter and every tnwks
-  scheduled task survived. The distro (and its 2222 bridge) came back on its
-  own. Ansible can't reach the host until the sshd bootstrap runs again
-  (`Install-TnwksWindowsSshd.ps1`, elevated: UAC on the host), so a feature
-  update needs that step or a host-side self-heal; cumulative updates
-  haven't shown it.
-- SSH answers, the build is what the KBs promise, every approved KB is in
-  `Get-HotFix`, no reboot pending, no install failures in the
-  WindowsUpdateClient events since the window opened.
-- `windows-check` reports `changed=0` again, including the check-only
-  NIC, Wi-Fi and power settings, which updates like to reset.
-- Services and tasks match the snapshot (windows_exporter,
-  smartctl_exporter, the Coral detector services, the UDP relays).
-
-### 6. Restore the site
-
-- Unpause the tasks from phase 3. The watchdog brings WSL and the distro
-  back; confirm `systemd` is running and, on `DESKTOP-HKE05KI`, the
-  OpenClaw gateway unit is active. On a host with `wsl_start_unelevated`
-  on, the keepalive task starts WSL with no elevation (start it with
-  `Start-ScheduledTask -TaskName tnwks-wsl-keepalive` rather than wait),
-  and nothing in the elevated SSH session starts the distro. Check it as
-  in step 5 of the start step: `readlink /proc/1/ns/mnt /proc/self/ns/mnt`
-  prints two equal lines. Run it in the distro from a window with no
-  elevation (`wsl -d Ubuntu -u root -e readlink ...`), or over SSH to the
-  distro itself, never from the elevated SSH session of the host.
-- The distro's WireGuard tunnel to the router is up again and its BGP
-  sessions are established. Until the LAN bridge is retired, run its sync
-  too: the WSL IP can change on reboot.
-- Talos nodes Ready, Flux Ready, no pod Not Ready that wasn't in the
-  snapshot.
-- Hardware on wsl-01: Z-Stick attached over usbip and zwave-js-ui
-  connected; Coral detector service answering with normal inference
-  times. On `WSL-02`: the GPU detector service answering.
-- Exporters up (`up{job="windows-exporter"}`, `smartctl-exporter`).
-- The replica clusters on this site catch up over the mesh: they're the
-  standby for the apps that just moved away.
-- Write `tnwks_windows_patch_window_open 0` and the success timestamp.
-
-### 7. Fail back
-
-- Wait an hour after phase 6 passed (`failback_hold`, set to `manual` to
-  keep the apps on the other site until someone runs `task failover`).
-- For each app moved in phase 2, the same switchover in reverse, with the
-  same checks, once its replica on the home site has lag under 1 minute.
-  Failback ends with both sites' overrides for the app deleted, so it runs
-  on its git default again.
-- Frigate on wsl-01: every camera reporting FPS above 0 on the Coral.
-- Expire the silence, resume healthchecks.io, post the all-clear.
-
-### 8. Soak and promote
-
-- 72 hours for `WSL-02`. The nightly scan promotes its KBs to
-  `DESKTOP-HKE05KI` (above).
-- `DESKTOP-HKE05KI` has nothing after it; its run ends at phase 7.
-
-### If a phase fails
-
-| Fails in | State it leaves | Then |
-| --- | --- | --- |
-| 0, 1 | nothing changed | fix the cause; re-arm |
-| The arm, reading the other host | nothing changed: no request staged | make the other host reachable again, then re-arm. No override |
-| 2 | some apps moved, host untouched | the failed app goes back to its home site (both sides are up); the others stay or go back, owner's call |
-| 3 | apps on the other site, host partly drained | unpause the tasks, start WSL; fail back |
-| 4, 5 | apps on the other site, host patched or half patched | apps stay on the other site. Page. Roll back the KB (below) or fix forward, then rerun from phase 5 |
-| 6 | host fine, its cluster isn't | apps stay on the other site; fix the cluster, rerun from 6 |
-| 7 | some apps back, some not | the run is safe to repeat; it only moves apps not yet home |
-
-The point of failing over first: a bad patch costs the patched site, and
-key apps carry on at the other one until it's fixed.
-
-## What happens to each app
-
-Tiers as in [multi-site.md](../wsl/multi-site.md#apps).
-
-| Tier | When its home host is patched |
-| --- | --- |
-| Warm (Mealie, Home Assistant, Firefly, storefront API) | planned switchover to the other site in phase 2, back in phase 7. Home Assistant runs without Z-Wave meanwhile |
-| Moves, state per site (Frigate, mosquitto) | scaled over in phase 2 without the data steps, back in phase 7. Frigate detects on the RTX 3080 on `WSL-02` |
-| Stateless (sites) | scaled over in phase 2, back in phase 7 |
-| Cold (media stack, Immich) | stops with the host in phase 3, starts with it in phase 6 |
-| Pinned (zwave-js-ui: Z-Stick) | down for the window, announced in phase 2; accepted |
-| Not placed (monitoring, the OpenClaw gateway and the browser tool on wsl-01) | down for the window. The other site's Prometheus watches the patched site |
-
-When `WSL-02` is patched, its own apps (wsl-02-primary, mostly cold) stop
-with it, and the replicas it holds for wsl-01 pause and catch up
-afterwards. Nothing on wsl-01 moves.
+- A site 2 window stops the apps of site 2. Site 1 keeps running and
+  watches the host.
+- A site 1 window stops the apps of site 1, the site 1 runner and the
+  workstation (the host restarts). Site 2 keeps running and raises the
+  patch alerts of the site 1 host.
 
 ## Monitoring and alerts
 
-Rules live on both clusters' Prometheus (each watches the other), because a
-host's own cluster is down while it reboots.
+The executor writes `tnwks_windows_patch.prom` through the textfile
+collector of the host: counts and states only, no name and no KB.
 
-| Series | From |
+| Series | Meaning |
 | --- | --- |
-| pending updates | windows_exporter `update` collector (exact metric names to confirm after enabling it) |
-| `tnwks_windows_patch_window_open` | textfile, written by phases 3 and 6 |
-| `tnwks_windows_patch_last_success_timestamp_seconds` | textfile, phase 6 |
-| `tnwks_windows_unapproved_updates` | textfile, the nightly drift check: installed updates in neither `approved` nor the host's history at adoption |
-
-| Alert | Fires when |
-| --- | --- |
-| `WindowsHostRestarted` (built, `addons/alerts/windows-patching.yaml`, critical like `WindowsHostDown`) | the host booted less than an hour ago, and no patch window was open in the hour before. From the site that watches the host, as the patch alerts below: a site 1 restart shows on site 2 at once |
-| `WindowsUnapprovedUpdateInstalled` | `tnwks_windows_unapproved_updates > 0` |
-| `WindowsPatchRunFailed` | the window run failed (the workflow writes it) |
-| `WindowsRebootPendingOutsideWindow` | a reboot is pending and no window is open, for 1 hour |
-| `WindowsSecurityUpdatesUnapproved` | a security update has been available and unapproved for 21 days |
+| `tnwks_windows_patch_window_open` | 1 while the window-open marker exists |
+| `tnwks_windows_patch_state` | The last state of the window, in the label `state`: `armed`, `prechecking`, `downloading`, `installing`, `draining`, `restarting`, `resuming`, `verifying`, `restoring`, `done`, `failed`, `aborted`, `dry-run` or `expired` |
+| `tnwks_windows_patch_last_end_timestamp_seconds` | The end of the last window |
+| `tnwks_windows_patch_last_done_timestamp_seconds` | The end of the last window that ended `done` |
+| `tnwks_windows_patch_updates_approved`, `_installed`, `_failed`, `_skipped` | The counts of the last window |
+| `tnwks_windows_patch_boots` | The boots of the last window |
+| `tnwks_windows_patch_outage_seconds` | From the drain to the end of the restore of the last window |
+| `tnwks_windows_patch_unapproved_installs` | Installs of the last 35 days in no approved list, apart from the Defender client |
 
 ### Patch alerts
 
@@ -612,6 +499,7 @@ cluster of a host is down in its window (task 3.1 of effort 0008):
 
 | Alert | Fires when | Severity |
 | --- | --- | --- |
+| `WindowsHostRestarted` | The host booted less than an hour ago, and no window was open in the hour before ([below](#when-windowshostrestarted-fires)) | critical |
 | `WindowsPatchWindowOpen` | A window is open on the host (the marker). To the null receiver; Alertmanager holds `LanServiceUnreachable` and `PeerSiteUnreachable` of that site while it fires (`equal: k8s_cluster`) | none |
 | `WindowsPatchWindowRecent` | A window was open on the host in the last 25 minutes. To the null receiver; Alertmanager holds `SecurityHostUnreachable` of that host while it fires (`equal: k8s_cluster, instance`) | none |
 | `WindowsPatchWindowFailed` | The last window ended `failed` or `aborted`. Not `dry-run`, not `expired` | critical |
@@ -624,24 +512,33 @@ the last hour of the series, and a 0 from the host ends it at once.
 
 ### WindowsPatchWindowFailed
 
-Run the `check` mode of the patch workflow for the host: it prints the state
-and the counts of the last window. The window log on the host
-(`C:\ProgramData\tnwks-patch\state\`, one set for each window id) says
-which phase stopped. A window that failed after the drain can leave the WSL
-start tasks disabled: run the `restore` mode (it needs the owner's
-approval). An `aborted` window changed nothing: fix the cause (a pending
-restart, no download) and arm again. A restore keeps the state `failed`, so
-the alert holds until the next arm is staged (the state `armed`) or the next
-window writes another state: after the restore, silence it until that arm.
-An arm after an `aborted` window inside its start hour needs no cancel: the
-arm takes a request whose window started as over.
+The last window of the host ended `failed` or `aborted`. Run `check` for
+the host: it prints the state and the counts of the last window. The reason
+is in the window log on the host ([Restore after a failed
+window](#restore-after-a-failed-window)).
+
+- `aborted`: the window stopped before the outage, with no change to the
+  host: the request was not valid, a restart was pending, the download
+  failed, or on site 1 a user session was on ([the session
+  rule](#the-session-rule-on-site-1)). Nothing to restore. Fix the cause
+  and arm again. An arm after an `aborted` window inside its start hour
+  needs no cancel: the arm takes a request whose window started as over.
+- `failed`: the window stopped after its marker and restored the WSL tasks
+  itself, unless that restore failed too. Follow [Restore after a failed
+  window](#restore-after-a-failed-window).
+
+A restore keeps the state `failed`, so the alert holds until the next arm
+is staged (the state `armed`) or the next window writes another state:
+after the restore, silence it until that arm.
 
 ### WindowsPatchWindowLong
 
-Run the `check` mode. While the marker is valid, the host play ends for the
-host. If the window is still at work (boots, the restore), wait for its
-result. If it is stuck, or the check shows that the hard end passed, run the
-`restore` mode; the restore refuses while the executor holds its lock. With
+Run `check` for the host. While the marker is valid, the host play ends for
+the host. If the window is still at work (boots, the restore), wait for its
+result: at the hard end, 6 hours after the start, it restores and ends
+`failed` by itself. If it is stuck, or the check shows "HARD END PASSED",
+follow [Stop a window that runs](#stop-a-window-that-runs). On site 1 the
+runner is down while WSL is drained, so the way back is at the host. With
 no path to the host, a person at the host is the way back.
 
 ### WindowsPatchUnapprovedInstall
@@ -654,7 +551,7 @@ repository.
 
 ### WindowsRebootPendingOutsideWindow
 
-A restart waits: the plan refuses, and the precheck of a window stops on
+A restart waits: the arm refuses, and the precheck of a window stops on
 it. Restart the host with the owner's go (R4), then arm again.
 
 ### When WindowsHostRestarted fires
@@ -699,67 +596,42 @@ hold:
 - If the brake itself causes harm, the way back is the switch off
   (`windows_updates_brake: false`) and an apply, in a pull request.
 
+
 ## Rollback
 
+No mode of the workflow removes an update. The way back from a bad update
+is by hand, with the owner's go:
+
+- Keep it off the other host: add it to the encrypted host variable
+  `windows_patch_blocked` of that host (`kb`, `reason`, `until` as a quoted
+  date, 14 days at most). The plan never selects a blocked update. Site 1
+  takes nothing that site 2 did not install 72 hours before anyway.
 - Cumulative update: `DISM /Online /Remove-Package /PackageName:<LCU
-  package>`. `wusa /uninstall` doesn't work on the combined servicing
-  stack plus cumulative packages. Then add the KB to `blocked`.
-- Feature update: `DISM /Online /Initiate-OSUninstall` works for 10 days
-  after the upgrade. Move `target_release` back in the same PR.
-- WSL: `wsl --update` can't go back. Reinstall the previous MSIX from the
-  WSL GitHub release, then pin `wsl_version`.
+  package>`, at the host. `wusa /uninstall` doesn't work on the combined
+  servicing stack plus cumulative packages.
+- WSL: the rule file of the host names the release (`wsl.version`) and the
+  one before it (`wsl.previous`), each with the SHA-256 of its MSI. To go
+  back, make the previous release `wsl.version` in a pull request: the next
+  window installs its MSI, which allows a downgrade. The WSL guard of
+  `windows_wsl_move` accepts both releases of the rule file.
+- Feature update: none is installed. The pin
+  (`windows_updates_target_release`) and the excluded class `Upgrades` of
+  the rule keep the host on 25H2.
 
-## Dependencies
+## Later
 
-Patching with failover needs these from the second-cluster project:
-
-- Cross-site Ansible: sshd on each host's LAN address for the other host,
-  `wsl_ci_access` widened, `ci_runner` pointing at the other site.
-- Runners on both clusters.
-- The multi-site network and mesh ([multi-site.md](../wsl/multi-site.md)):
-  WireGuard and BGP to the router, Cluster Mesh, global services, the
-  shared VIPs. wsl-01 has to be on Cilium for this.
-- Per-app CNPG clusters with replica clusters on the other site, weekly
-  kopiur restores, `site-overrides` in both clusters' Flux, and `task
-  failover` with its first Mealie drill.
-- The GPU detector service on `WSL-02`, before Frigate can move.
-- Cross-site monitoring: each cluster's Prometheus watches the other.
-
-Until `task failover` exists, the window run can patch with `failover:
-none`, which takes every app down for the window. That's acceptable for
-`WSL-02`, which runs nothing critical, and for wsl-01 only when the owner
-chooses it.
-
-## Build order
-
-1. `WSL-02` to 25H2 now, before its cluster exists: it's out of servicing,
-   and a feature update costs nothing on an empty host. It also puts both
-   hosts on the same KBs.
-2. Role `windows_updates` (the brakes) and the `update` collector on both
-   hosts, plus `WindowsHostRestarted` and
-   `WindowsUnapprovedUpdateInstalled`. Watch one Patch Tuesday to prove the
-   brakes hold. Built: the role (both hosts, site 2 first) and
-   `WindowsHostRestarted`.
-3. `patches.yml` and the nightly scan opening approval PRs.
-4. `windows-patch.yml` phases 0, 1, 3 to 6 with `failover: none`, the arm
-   and the lock. First runs on `WSL-02`.
-5. Phases 2 and 7 once `task failover` and its drill are done. The first
-   wsl-01 window doubles as the second failover drill; record the RTO in
-   [disaster-recovery.md](disaster-recovery.md).
-6. Promotion PRs.
+- The failover of an app in a window, app by app, after its own drill.
+- A pause of the healthchecks.io checks of a site in its window, an alert
+  for a missed month, an alert before the end of 25H2, and a check of the
+  age of the Defender platform.
+- The move to 26H2, in a window of its own, after a self-heal of sshd and a
+  test of the revert on site 2.
 
 ## Open questions
 
 - Does 25H2's update orchestrator honour `NoAutoUpdate`, or does it still
-  install and schedule reboots? Watch one cycle with the alerts on.
+  install and schedule reboots? The Patch Tuesday of 2026-12-08 is the
+  proof, watched on both hosts with `WindowsHostRestarted` and
+  `WindowsPatchUnapprovedInstall`.
 - Does `WindowsStore\AutoDownload` work on Pro? How is WSL 3.x updated:
   Store, Windows Update or inbox?
-- `win_updates` over SSH: does it need `become`, and how does
-  `accept_list` treat combined SSU plus LCU packages?
-- Arm check: confirm a GitHub Environment approval leaves a deployment the
-  window run can read with `deployments: read`.
-- How long is a window? Set the silence and the outage notice from the
-  Mealie drill's RTO times the number of key apps.
-- Notifications: the OpenClaw gateway is down while wsl-01 patches, so the
-  workflow has to notify on its own (GitHub, or a bot token in the CI
-  secrets).
