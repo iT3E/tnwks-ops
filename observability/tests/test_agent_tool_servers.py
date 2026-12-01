@@ -24,11 +24,11 @@ CONFIGS = sorted((ROOT / "kubernetes/apps/ai/agents").glob("*/agent/config/openc
 # The server that the host approval plugin declares (MCP_SERVER_NAME).
 HOST_SERVER = "host"
 PREFIX = re.compile(r"^([a-z][a-z0-9_]*)__")
-# A server that an allow list names before it exists, by design: the vault
-# of finance in the household agent comes with the finance move
-# (docs/apps/agent-platform.md, the finance stub). The test fails when the
-# server comes, so the entry goes from here with it.
-PENDING = {"household": {"fin_vault"}}
+# A server that an allow list names before it exists, by design. None now:
+# the vault of finance in the household agent came with step 9 of the
+# finance move. The test fails when such a server comes, so its entry goes
+# from here with it.
+PENDING: dict[str, set[str]] = {}
 
 
 def allow_lists(config: dict) -> list[list[str]]:
