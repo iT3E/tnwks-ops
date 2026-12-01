@@ -557,10 +557,14 @@ def test_the_lab_admits_the_restart_and_refuses_each_other_patch(flux_lab, site)
         elif name in ("refused:apply", "refused:delete"):
             assert status in (400, 403) or "unknown" in body, (name, status, body)
         else:
-            # The reject of the guard, or an error of its condition (a
-            # field that is not there, a YAML patch): both refuse.
-            assert status != 200 or '"error"' in body and (
-                "only the restart" in body or "guardrail check failed" in body), (name, status, body)
+            # The reject of the guard (a tool result with isError and its
+            # message), or an error of its condition (a field that is not
+            # there, a YAML patch: a JSON-RPC error): both refuse.
+            doc = json.loads(next((x[5:] for x in body.splitlines() if x.startswith("data:")), body))
+            rejected = doc.get("result", {}).get("isError") is True and doc["result"]["content"][0]["text"] == \
+                f"{site}: only the restart of a Deployment, StatefulSet or DaemonSet"
+            failed = doc.get("error", {}).get("message") == "guardrail check failed"
+            assert status == 200 and (rejected or failed), (name, status, body)
     # Each server gets the calls of its own route only.
     host = "flux-mcp-site2" if site.endswith("site2") else "flux-mcp."
     assert all(host in (c["host"] or "") for c in calls), calls
