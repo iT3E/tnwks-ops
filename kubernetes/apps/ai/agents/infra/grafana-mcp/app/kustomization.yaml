@@ -7,3 +7,4 @@ kind: Kustomization
 resources:
   - ./deployment.yaml
   - ./networkpolicy.yaml
+  - ./secret.sops.yaml
