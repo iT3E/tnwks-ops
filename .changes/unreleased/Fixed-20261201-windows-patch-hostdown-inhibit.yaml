@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'monitoring: a boot of a Windows patch window no longer pages the scrape alerts of its host. While WindowsPatchWindowRecent fires for a host (its window was open in the last 25 minutes), Alertmanager holds WindowsHostDown, SmartctlExporterDown and CoralDetectorDown of that host, as it already holds SecurityHostUnreachable, by instance and k8s_cluster. A host that stays away still pages 25 minutes after its last sample of an open window, and the patch alerts and WindowsHostRestarted are never held (docs/operations/windows-patching.md)'
-time: 2026-12-01T12:00:00.000000+00:00

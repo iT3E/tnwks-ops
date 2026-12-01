@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.465.2 - 2026-12-01
+
+### Fixed
+
+* monitoring: a boot of a Windows patch window no longer pages the scrape alerts of its host. While WindowsPatchWindowRecent fires for a host (its window was open in the last 25 minutes), Alertmanager holds WindowsHostDown, SmartctlExporterDown and CoralDetectorDown of that host, as it already holds SecurityHostUnreachable, by instance and k8s_cluster. A host that stays away still pages 25 minutes after its last sample of an open window, and the patch alerts and WindowsHostRestarted are never held (docs/operations/windows-patching.md)
+
 ## v2.465.1 - 2026-12-01
 
 ### Fixed
