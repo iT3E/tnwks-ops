@@ -643,6 +643,31 @@ class GuardSecret(PrivacyTerms):
             "--encrypted-regex", "^(data|stringData)$", "--kms", "arn:aws:kms:x:1:key/k+arn:aws:iam::1:role/r",
             "--age", "age1first,age1second"]])
 
+    def test_the_rules_reader_reads_the_sops_file_of_the_repo(self):
+        text = (Path(privacy_terms.__file__).resolve().parents[1] / ".sops.yaml").read_text()
+        rules = privacy_terms.creation_rules(text)
+        self.assertTrue(rules)
+        for rule in rules:
+            self.assertIn("path_regex", rule)
+            self.assertLessEqual(set(rule), {"path_regex", "encrypted_regex", "age", "kms"})
+            for key in ("age", "kms"):
+                for value in filter(None, (x.strip() for x in rule.get(key, "").split(","))):
+                    self.assertRegex(value, r"^(age1[0-9a-z]+|arn:aws:kms:\S+)$")
+        try:
+            import yaml
+        except ImportError:
+            return
+        want = yaml.safe_load(text)["creation_rules"]
+        self.assertEqual(len(rules), len(want))
+        for mine, theirs in zip(rules, want):
+            self.assertEqual(set(mine), set(theirs))
+            for key, value in theirs.items():
+                self.assertEqual([x.strip() for x in mine[key].split(",")], [x.strip() for x in str(value).split(",")])
+
+    def test_the_rules_reader_stops_on_a_form_it_does_not_read(self):
+        with self.assertRaises(privacy_terms.Stop):
+            privacy_terms.creation_rules("creation_rules:\n  - path_regex: x\n    key_groups:\n    - age: [a]\n")
+
     def test_a_path_with_no_creation_rule_stops(self):
         (self.repo / ".sops.yaml").write_text("creation_rules:\n  - path_regex: infrastructure/.*\n    age: a\n")
         rc, out = self.run_main("guard")

@@ -185,14 +185,46 @@ def guard_terms(rel: str = "") -> list[str] | None:
     return opaque_terms(r.stdout)
 
 
+def creation_rules(text: str) -> list[dict[str, str]]:
+    """The creation rules of .sops.yaml, in the forms that file keeps: a
+    rule starts at `  - key: value`, each other key is `    key: value`, a
+    value may be quoted, and `>-` folds the more indented lines below it.
+    Standard library only: CI runs this script with a bare python3. Any
+    other line in the list stops."""
+    rules: list[dict[str, str]] = []
+    lines = text.splitlines()
+    start = next((i for i, x in enumerate(lines) if x.rstrip() == "creation_rules:"), None)
+    if start is None:
+        raise Stop(".sops.yaml has no creation_rules")
+    key = ""
+    for line in lines[start + 1:]:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not line.startswith(" "):
+            break
+        m = re.fullmatch(r"  (- |  )([a-z_]+): ?(.*)", line)
+        if m:
+            if m.group(1) == "- ":
+                rules.append({})
+            if not rules:
+                raise Stop(".sops.yaml: a key before the first rule")
+            key, value = m.group(2), m.group(3).strip()
+            if value[:1] in "'\"" and len(value) > 1 and value[-1] == value[0]:
+                value = value[1:-1]
+            rules[-1][key] = "" if value in (">-", ">", "|", "|-") else value
+        elif line.startswith("      ") and key and rules:
+            rules[-1][key] = (rules[-1][key] + " " + line.strip()).strip()
+        else:
+            raise Stop(".sops.yaml: a line that this script does not read")
+    return rules
+
+
 def encrypt_flags(rel: str) -> list[str]:
     """The keys of the first creation rule of .sops.yaml for `rel`, as sops
     flags: sops reads the document from stdin, so no rule matches by path,
     and --config /dev/null keeps sops from looking for one (sops 3.7.3 has
     no --filename-override)."""
-    import yaml
-
-    for rule in yaml.safe_load((REPO / ".sops.yaml").read_text())["creation_rules"]:
+    for rule in creation_rules((REPO / ".sops.yaml").read_text()):
         if re.search(rule.get("path_regex", ""), rel):
             break
     else:
