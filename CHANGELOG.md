@@ -3,6 +3,66 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.458.0 - 2026-12-01
+
+### Changed
+
+* The dry run of the hand-over of the finance move runs once. The household restores the newest nightly snapshot of the finance agent into a scratch claim on worker 1, and a check Job prints its counts. Two later changes take it out.
+
+## v2.457.0 - 2026-12-01
+
+### Changed
+
+* agents: the agents run agent image 0.9.0 (OpenClaw 2026.11.13).
+
+## v2.456.0 - 2026-12-01
+
+### Added
+
+* github: the variable RELEASE_APP_CLIENT_ID on github-workflows, app-repo-template, tnwks-model-bridge, tnwks-workflow-agents, tnwks-host-mcp and tnwks-vault-mcp, so their release job pushes with the release GitHub App. tnwks-host-mcp and tnwks-vault-mcp are imported into the root (docs/operations/github.md)
+
+## v2.455.0 - 2026-12-01
+
+### Added
+
+* The templates of the move of the finance agent into the household (the scan, the count script, the copy, the rename gateway, the snapshot of the scratch volume, the Restore by identity, the check and the hand-over), not listed, with their tests and a container lab of the move on a synthetic state.
+
+## v2.454.0 - 2026-12-01
+
+### Changed
+
+* ci: Owner label and the merge notice take the App of the infra agent (tnwks-infra-agent[bot], MAIN_AGENT_APP in owner-label-check.py) as the App of the agent: its PRs follow the rules of that App, and each of its merges posts a notice to the owner (docs/operations/ci.md)
+
+## v2.453.0 - 2026-12-01
+
+### Added
+
+* aws: activate the cost allocation tag tnwks:app in the management account, so the bills split out the photo archive
+
+## v2.452.0 - 2026-12-01
+
+### Changed
+
+* The finance backup repository allows the household namespace for the dry run and the move of the finance agent only, until step 13 of the move.
+
+## v2.451.1 - 2026-12-01
+
+### Fixed
+
+* agents: the household and infra agent pods reach fcm.googleapis.com, so the Control UI sends Web Push notifications to Chrome on Android
+
+## v2.451.0 - 2026-12-01
+
+### Added
+
+* The gateway probes of finance, the household and main try each infra-* route of the MCP gateway with their own probe key and pass on a 401 only; a test holds the lists equal to the infra routes of the gateway config, and a static test holds that each infra route takes the keys of the infra domain only.
+
+## v2.450.0 - 2026-12-01
+
+### Changed
+
+* The infra agent gets a system prompt in its Telegram direct chat that says what the host is (the Windows hosts and WSL distros of the host tools, never its sandbox or a cluster node) and that a host command goes through host__read-command, which asks the owner for a command off the read list.
+
 ## v2.449.0 - 2026-11-30
 
 ### Removed
