@@ -391,8 +391,25 @@ def test_each_query_reaches_grafana_with_the_matchers(lab):
         labels = PROMETHEUS_LABELS if q["datasource"]["type"] == "prometheus" else LOKI_LABELS
         for label in labels:
             assert f'{label}!~"{ALL}"' in q["expr"], (label, q["expr"])
-    # No other path that could carry a query: the datasource proxy is off.
-    assert not [r for r in lab["grafana"] if "/proxy/" in r["path"]], lab["grafana"]
+    proxied_reads_carry_the_matchers(lab["grafana"])
+
+
+# On an empty Loki result, mcp-grafana 2.4.0 asks Loki for the index stats of
+# the query, for its hint, through the datasource proxy. That is the one
+# read through the proxy, and it carries the matchers too.
+LOKI_STATS = "/api/datasources/proxy/uid/loki/loki/api/v1/index/stats"
+
+
+def proxied_reads_carry_the_matchers(records: list[dict]) -> None:
+    from urllib.parse import parse_qs, urlsplit
+    for r in records:
+        if "/proxy/" not in r["path"]:
+            continue
+        url = urlsplit(r["path"])
+        assert (r["method"], url.path) == ("GET", LOKI_STATS), r
+        (query,) = parse_qs(url.query)["query"]
+        for label in LOKI_LABELS:
+            assert f'{label}!~"{ALL}"' in query, (label, query)
 
 
 def test_the_server_logs_no_bypass_warning(lab):
@@ -828,6 +845,7 @@ def test_the_probe_counts_each_hidden_namespace_through_the_gateway_and_reads_em
         for label in labels:
             assert f'{label}!~"{ALL}"' in q["expr"], (label, q["expr"])
         assert "count(up)" not in q["expr"]
+    proxied_reads_carry_the_matchers(lab["grafana"]()[before:])
 
 
 def refused(status, body) -> bool:
