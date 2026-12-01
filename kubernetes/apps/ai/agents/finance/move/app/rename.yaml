@@ -4,9 +4,10 @@
 # state in the scratch volume, with a config of one agent, finance
 # (../config/rename.json: agents.ownership explicit, the old workspace path,
 # systemAgent finance). Its doctor step moves each agent:main:* session of
-# the old state to finance, as the sole member of the roster. Then the runbook
-# runs the count script and the snapshot of the agent database in it, and a
-# second pull request takes this file out.
+# the old state to finance, as the sole member of the roster. Its db-snapshot
+# step then makes the snapshot of the agent database (../scripts/db-snapshot.sh)
+# before the gateway starts. The runbook runs the count script in the
+# gateway, and the pull request of step 6 takes this file out.
 #
 # It has no channel, no tool server, no secret and no network: no policy of
 # the namespace selects its label, so default-deny holds. The gateway token is
@@ -92,6 +93,8 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
+            - name: stage
+              mountPath: /stage
             - name: user-config
               mountPath: /home/node/.config
         # Doctor, on a copy of the config, as in the finance pod: the rename of
@@ -111,6 +114,16 @@ spec:
               && NPM_CONFIG_USERCONFIG=/tmp/doctor/npmrc npm_config_offline=true
               OPENCLAW_CONFIG_PATH=/tmp/doctor/openclaw.json OPENCLAW_CONFIG_READONLY=
               exec node /app/openclaw.mjs doctor --fix --non-interactive
+          env: *env
+          securityContext: *security
+          resources: *resources
+          volumeMounts: *mounts
+        # The snapshot of the agent database of finance after the rename, once
+        # (a restart changes nothing), with no gateway on the state.
+        - name: db-snapshot
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/move/db-snapshot.sh", "/home/node/data"]
           env: *env
           securityContext: *security
           resources: *resources
@@ -158,6 +171,14 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 2Gi
+        # The staging of the sqlite steps of the product: a Memory emptyDir is
+        # a tmpfs of mode 1777, the one kind of directory here whose
+        # ancestors pass the check of the product (no other user may replace
+        # a child). It counts against the memory of the pod.
+        - name: stage
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Gi
         - name: user-config
           emptyDir:
             medium: Memory

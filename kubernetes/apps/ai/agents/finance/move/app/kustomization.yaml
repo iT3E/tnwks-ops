@@ -22,6 +22,7 @@ configMapGenerator:
     files:
       - scan.sh=../scripts/scan.sh
       - copy.sh=../scripts/copy.sh
+      - db-snapshot.sh=../scripts/db-snapshot.sh
       # The lock step of the agent pods, for the rename gateway.
       - recover-lock.sh=../../../pilot/agent/config/scripts/recover-lock.sh
     options:

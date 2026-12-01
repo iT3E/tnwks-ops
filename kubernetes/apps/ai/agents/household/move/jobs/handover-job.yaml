@@ -64,6 +64,8 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
+            - name: stage
+              mountPath: /stage
             - name: user-config
               mountPath: /home/node/.config
       volumes:
@@ -80,6 +82,14 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 2Gi
+        # The staging of the sqlite steps of the product: a Memory emptyDir is
+        # a tmpfs of mode 1777, the one kind of directory here whose
+        # ancestors pass the check of the product (no other user may replace
+        # a child). It counts against the memory of the pod.
+        - name: stage
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Gi
         - name: user-config
           emptyDir:
             medium: Memory

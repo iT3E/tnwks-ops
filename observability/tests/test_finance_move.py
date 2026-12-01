@@ -333,8 +333,10 @@ class Lab:
         return p
 
     def common(self, data: Path, config: Path, env: dict, network: str | None = None) -> list[str]:
+        # /tmp as the kubelet makes a disk emptyDir (root, 0777, not sticky),
+        # and /stage as it makes a Memory emptyDir (a tmpfs: root, 1777).
         args = ["--network", network or self.net, "--read-only", "--cap-drop", "ALL",
-                "--tmpfs", "/tmp:uid=1000,gid=1000,mode=0700", "--tmpfs", "/home/node/.config:uid=1000,gid=1000",
+                "--tmpfs", "/tmp:mode=0777", "--tmpfs", "/stage", "--tmpfs", "/home/node/.config:uid=1000,gid=1000",
                 "-v", f"{data}:/home/node/data", "-v", f"{config}:/home/node/config:ro"]
         for k, v in {**BASE_ENV, **env}.items():
             args += ["-e", f"{k}={v}"]
@@ -398,6 +400,7 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     scripts = config_dir(lab, "scripts", {
         "scan.sh": (FMOVE / "scripts/scan.sh").read_text(), "copy.sh": (FMOVE / "scripts/copy.sh").read_text(),
         "count.sh": (FMOVE / "scripts/count.sh").read_text(),
+        "db-snapshot.sh": (FMOVE / "scripts/db-snapshot.sh").read_text(),
         "recover-lock.sh": (AGENTS / "pilot/agent/config/scripts/recover-lock.sh").read_text(),
         "check.sh": (HMOVE / "scripts/check.sh").read_text(),
         "handover.sh": (HMOVE / "scripts/handover.sh").read_text(),
@@ -435,7 +438,7 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     lab.wait(gw)
 
     # Task 7.1, the scan: the script and its words, no line of it.
-    out = lab.run("run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp:uid=1000,gid=1000",
+    out = lab.run("run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp:mode=0777", "--tmpfs", "/stage",
                   "-v", f"{old}:/home/node/data:ro", "-v", f"{scripts}:/move:ro", "--entrypoint", "sh", image,
                   "/move/scan.sh",
                   "/home/node/data/state/workspace").stdout
@@ -462,9 +465,11 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     rconf = config_dir(lab, "rename-config", {"openclaw.json": (FMOVE / "config/rename.json").read_text()})
     env = {e["name"]: e["value"] for e in spec["initContainers"][0]["env"]}
     rargs = ["-v", f"{scripts}:/move:ro"]
+    inits = {}
     for init in spec["initContainers"]:
-        lab.run("run", "--rm", *lab.common(move, rconf, env, "none"), *rargs, "--entrypoint", init["command"][0],
-                image, *init["command"][1:])
+        inits[init["name"]] = lab.run("run", "--rm", *lab.common(move, rconf, env, "none"), *rargs,
+                                      "--entrypoint", init["command"][0], image, *init["command"][1:]).stdout
+    assert re.fullmatch(r"move-db-snapshot result=ok snapshots=1 files=\d+\n", inits["db-snapshot"]), inits
     (gateway,) = spec["containers"]
     rn = lab.name("rename")
     lab.run("run", "-d", "--quiet", "--name", rn, *lab.common(move, rconf, env, "none"), *rargs,
@@ -479,9 +484,12 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
                            "/home/node/data/state/workspace /home/node/data/vault", stdin=count_sh,
                            check=False).stdout)
     assert {k: v for k, v in step5.items() if k != "hits"} == {k: v for k, v in step2.items() if k != "hits"}
-    lab.run("exec", rn, "sh", "-c", "OPENCLAW_GATEWAY_TOKEN=$(cat /tmp/gw/token) node /app/openclaw.mjs backup "
-            "sqlite create --agent finance --repository /home/node/data/move-snapshot")
     lab.stop(rn)
+    # A second run of the snapshot step (a restart of the pod) changes nothing.
+    (snap,) = [i for i in spec["initContainers"] if i["name"] == "db-snapshot"]
+    again = lab.run("run", "--rm", *lab.common(move, rconf, env, "none"), *rargs, "--entrypoint", snap["command"][0],
+                    image, *snap["command"][1:]).stdout
+    assert again == "move-db-snapshot result=ok state=done-before\n", again
     out = lab.run("run", "--rm", "--network", "none", "--read-only", "-v", f"{move}:/move:ro",
                   "-v", f"{scripts}:/handover:ro", "--entrypoint", "sh", image, "/handover/check.sh", "/move",
                   "finance", check=False).stdout
@@ -505,7 +513,7 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     lab.stop(hg)
 
     # Step 8: the hand-over, as the Job runs it.
-    out = lab.run("run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp:uid=1000,gid=1000,mode=0700",
+    out = lab.run("run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp:mode=0777", "--tmpfs", "/stage",
                   "--tmpfs", "/home/node/.config:uid=1000,gid=1000", "-v", f"{hh}:/home/node/data",
                   "-v", f"{move}:/move:ro", "-v", f"{scripts}:/handover:ro", "--entrypoint", "sh", image,
                   "/handover/handover.sh", "/home/node/data", "/move", "/handover/finance-answer-shape.md",
@@ -513,7 +521,7 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     assert re.fullmatch(r"handover result=ok workspace-files=\d+ vault-notes=2 aside=move-aside-\d{8}T\d{6}Z\n",
                         out), out
     # A second run refuses: the hand-over runs once.
-    again = lab.run("run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp:uid=1000,gid=1000",
+    again = lab.run("run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp:mode=0777", "--tmpfs", "/stage",
                     "--tmpfs", "/home/node/.config:uid=1000,gid=1000", "-v", f"{hh}:/home/node/data",
                     "-v", f"{move}:/move:ro", "-v", f"{scripts}:/handover:ro", "--entrypoint", "sh", image,
                     "/handover/handover.sh", check=False)

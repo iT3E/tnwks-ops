@@ -31,8 +31,15 @@ reason=start
 work=""
 trap 'rc=$?; if [ "$rc" -ne 0 ]; then if [ -n "$work" ]; then rm -rf "$work"; fi; echo "handover result=failed reason=$reason"; fi' EXIT
 oc() { OPENCLAW_STATE_DIR=/tmp/handover-cli node /app/openclaw.mjs "$@" > /dev/null 2>&1; }
-mkdir -p /tmp/handover-cli /tmp/handover-verify
-chmod 0700 /tmp/handover-cli /tmp/handover-verify
+# The product stages in a directory whose every ancestor only its own user
+# or root may change (or is sticky). The root of a local-path volume and a
+# disk emptyDir are open to each user and not sticky: the check and the
+# restore stage in /stage, a Memory emptyDir (a tmpfs, mode 1777), and the
+# database is copied in.
+STAGE=${4:-/stage}
+rm -rf "$STAGE/handover-verify" "$STAGE/handover-restore"
+mkdir -p /tmp/handover-cli "$STAGE/handover-verify" "$STAGE/handover-restore"
+chmod 0700 /tmp/handover-cli "$STAGE/handover-verify" "$STAGE/handover-restore"
 
 reason=no-household-state
 test -d "$DATA/state"
@@ -53,9 +60,11 @@ stamp=$(date -u +%Y%m%dT%H%M%SZ)
 work="$DATA/move-new-$stamp"
 mkdir -m 0700 "$work" "$work/agent-finance" "$work/agent-finance/agent"
 reason=verify
-oc backup sqlite verify "$snap" --scratch /tmp/handover-verify
+oc backup sqlite verify "$snap" --scratch "$STAGE/handover-verify"
 reason=restore
-oc backup sqlite restore "$snap" --target "$work/agent-finance/agent/openclaw-agent.sqlite"
+oc backup sqlite restore "$snap" --target "$STAGE/handover-restore/openclaw-agent.sqlite"
+test -s "$STAGE/handover-restore/openclaw-agent.sqlite"
+cp -a "$STAGE/handover-restore/." "$work/agent-finance/agent/"
 reason=workspace
 cp -a "$MOVE/state/workspace" "$work/workspace-finance"
 chmod 0700 "$work/workspace-finance"
