@@ -2345,6 +2345,25 @@ from here. One pull request sets `replicas: 0` in
 result=ok`. Write the name of the snapshot into the run log: it is the
 way back. The cleanup of that restore test comes after step 13.
 
+**The storage check, before step 8 and at step 10.** OpenClaw 2026.11.13
+rolls a turn or a write back when its storage worker drops for a moment
+("The database connection was lost"). Count those lines, never read them.
+Before step 8 the pods of steps 5 and 7 are gone, so count in Loki over the
+hours since step 3:
+
+```logql
+sum(count_over_time({namespace=~"agents-finance|agents-household"} |= "database connection was lost" [6h]))
+```
+
+At step 10, count in the household pod:
+
+```sh
+kubectl -n agents-household logs deploy/agent -c agent --since=1h | grep -c "database connection was lost"
+```
+
+Zero: go on. More than zero: wait 5 minutes, count again, and go on only
+when no new line came; otherwise stop and take the way back.
+
 **Step 8: the hand-over.** One pull request lists `./handover-job.yaml` in
 `household/move/jobs/kustomization.yaml`. Check:
 
@@ -2406,7 +2425,8 @@ one heartbeat job, of its system agent; the old job "Proactive check
 (main)" of finance was a global item and does not move. Read
 `automations list --all --json` in the sync container: no job of
 `finance` other than the two of git. The memory index of finance was
-rebuilt by the `memory-index` step at the start of step 9.
+rebuilt by the `memory-index` step at the start of step 9. Then the
+storage check ([before step 8](#step-8-the-hand-over)).
 
 **Step 11: the counts and the finance side checks.** First the count, before
 any test turn:
