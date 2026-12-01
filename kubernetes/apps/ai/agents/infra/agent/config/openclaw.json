@@ -801,7 +801,37 @@
           "approvalChannel": "telegram",
           "timeoutMs": 600000,
           "mcpUrl": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-host/mcp",
-          "mcpKeyEnv": "MCP_HOST_KEY"
+          "mcpKeyEnv": "MCP_HOST_KEY",
+          "resultCaps": {
+            "infra": {
+              "maxChars": 4000,
+              "tools": [
+              "exec",
+              "web_fetch",
+              "cluster__pods_log",
+              "cluster__pods_list_in_namespace",
+              "cluster__resources_list",
+              "cluster__events_list",
+              "cluster2__pods_log",
+              "cluster2__pods_list_in_namespace",
+              "cluster2__resources_list",
+              "cluster2__events_list",
+              "flux__get_kubernetes_logs",
+              "flux__get_kubernetes_events",
+              "flux2__get_kubernetes_logs",
+              "flux2__get_kubernetes_events",
+              "grafana__query_loki_logs",
+              "github__list_pull_requests",
+              "github__list_issues",
+              "github__list_commits",
+              "github__list_branches",
+              "github__list_releases",
+              "github__list_tags",
+              "github__actions_list",
+              "github__get_job_logs"
+              ]
+            }
+          }
         }
       },
       "diagnostics-otel": {

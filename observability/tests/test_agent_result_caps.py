@@ -1,0 +1,147 @@
+"""The result caps of the approval plugin for infra and finance (workstream
+WS8 of effort 0007 in tnwks-coe).
+
+`resultCaps` of plugins.entries.host-approval sets, for each agent, a limit
+in characters and the tools whose long text results the plugin cuts to
+their start and end with one note (tnwks-agent-image, plugins/host-approval,
+cap.js). The tests check:
+
+- the image of each container of the gateway reads the key: an older
+  parser refuses it, and with it each call that the plugin owns;
+- each capped agent is an agent of the gateway, at the limit of the design;
+- each capped tool is a tool that agent has, and a read: never a tool whose
+  result the agent writes back whole (a file or an issue body), never a
+  write, and never the answers of another agent.
+"""
+
+import fnmatch
+import json
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+AGENTS = ROOT / "kubernetes/apps/ai/agents"
+TOOLS = ROOT / "kubernetes/apps/ai/mcp-gateway/tools"
+
+# The agent image whose approval plugin reads resultCaps (the first release
+# after tnwks-agent-image v0.9.0).
+RESULT_CAPS_SINCE = (0, 10, 0)
+AGENT_IMAGE = re.compile(r"^ghcr\.io/it3e/tnwks-agent-image:(\d+)\.(\d+)\.(\d+)@sha256:[0-9a-f]{64}$")
+# The limit of the design: the size from which the product's own pruning
+# trims an old result (soft trim over 4,000 characters).
+MAX_CHARS = 4000
+# Tools the caps never take: a whole file or issue body that the agent can
+# write back, a diff with no range, and the answers of another agent.
+NEVER = {
+    "github__get_file_contents",
+    "github__issue_read",
+    "github__pull_request_read",
+    "sessions_send",
+    "sessions_history",
+    "dispatch_action",
+    "tool_call",
+}
+WRITE = re.compile(r"(^|__)(create|update|delete|patch|push|merge|add|label_write|issue_write|reconcile|resume|suspend)")
+# The servers of each prefix, for the pinned tool dumps.
+SERVER_OF = {
+    "cluster": "cluster",
+    "cluster2": "cluster",
+    "flux": "flux",
+    "flux2": "flux",
+    "github": "github",
+    "grafana": "grafana",
+    "fin_firefly": "firefly",
+}
+
+GATEWAYS = {
+    "infra": {"config": AGENTS / "infra/agent/config/openclaw.json",
+              "deployment": AGENTS / "infra/agent/app/deployment.yaml", "agents": {"infra"}},
+    "household": {"config": AGENTS / "household/agent/config/openclaw.json",
+                  "deployment": AGENTS / "household/agent/app/deployment.yaml", "agents": {"finance"}},
+}
+
+
+def config(gateway: str) -> dict:
+    return json.loads(GATEWAYS[gateway]["config"].read_text())
+
+
+def caps(c: dict) -> dict:
+    return c["plugins"]["entries"]["host-approval"]["config"].get("resultCaps", {})
+
+
+def deployment(gateway: str) -> dict:
+    (d,) = [d for d in yaml.safe_load_all(GATEWAYS[gateway]["deployment"].read_text())
+            if d and d["kind"] == "Deployment"]
+    return d
+
+
+def image_versions(d: dict) -> set[tuple[int, int, int]]:
+    spec = d["spec"]["template"]["spec"]
+    versions = set()
+    for c in spec.get("initContainers", []) + spec["containers"]:
+        m = AGENT_IMAGE.match(c["image"])
+        assert m, c["name"]
+        versions.add(tuple(int(x) for x in m.groups()))
+    return versions
+
+
+def check_image(c: dict, d: dict) -> None:
+    if caps(c):
+        assert min(image_versions(d)) >= RESULT_CAPS_SINCE
+
+
+def pinned_tools() -> dict[str, set[str]]:
+    out = {}
+    for server in set(SERVER_OF.values()):
+        d = json.loads((TOOLS / f"{server}.json").read_text())
+        out[server] = {t["name"] for t in (d if isinstance(d, list) else d.get("tools", d))}
+    return out
+
+
+def allowed(c: dict, agent: str) -> list[str]:
+    return list(c["agents"]["entries"][agent].get("tools", {}).get("alsoAllow", []))
+
+
+@pytest.mark.parametrize("gateway", GATEWAYS)
+def test_the_caps_run_on_an_image_that_reads_them(gateway):
+    check_image(config(gateway), deployment(gateway))
+
+
+def test_an_older_image_with_caps_fails():
+    d = deployment("infra")
+    old = "ghcr.io/it3e/tnwks-agent-image:0.9.0@sha256:" + "0" * 64
+    d["spec"]["template"]["spec"]["initContainers"][0]["image"] = old
+    c = config("infra")
+    assert caps(c)
+    with pytest.raises(AssertionError):
+        check_image(c, d)
+
+
+@pytest.mark.parametrize("gateway", GATEWAYS)
+def test_the_capped_agents_and_their_limit(gateway):
+    c = config(gateway)
+    assert set(caps(c)) == GATEWAYS[gateway]["agents"]
+    for agent, entry in caps(c).items():
+        assert agent in c["agents"]["entries"], agent
+        assert set(entry) == {"maxChars", "tools"}
+        assert entry["maxChars"] == MAX_CHARS
+        assert entry["tools"] and len(set(entry["tools"])) == len(entry["tools"])
+
+
+@pytest.mark.parametrize("gateway", GATEWAYS)
+def test_each_capped_tool_is_a_read_of_that_agent(gateway):
+    c = config(gateway)
+    pinned = pinned_tools()
+    for agent, entry in caps(c).items():
+        allow = allowed(c, agent)
+        for tool in entry["tools"]:
+            assert tool not in NEVER, tool
+            assert not WRITE.search(tool), tool
+            assert any(fnmatch.fnmatchcase(tool, a) for a in allow), (agent, tool)
+            if "__" in tool:
+                prefix, name = tool.split("__", 1)
+                assert name in pinned[SERVER_OF[prefix]], tool
+
