@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.459.0 - 2026-12-01
+
+### Added
+
+* The infra agent gets web_fetch through a fetch proxy of its own in agents-infra, a copy of the household proxy (a CONNECT to port 443 of a public address only, with the host log on the pod). Web search stays off until the search key of infra is in place.
+
 ## v2.458.0 - 2026-12-01
 
 ### Changed

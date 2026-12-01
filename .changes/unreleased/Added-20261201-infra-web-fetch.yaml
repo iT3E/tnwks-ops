@@ -1,3 +1,0 @@
-kind: Added
-body: The infra agent gets web_fetch through a fetch proxy of its own in agents-infra, a copy of the household proxy (a CONNECT to port 443 of a public address only, with the host log on the pod). Web search stays off until the search key of infra is in place.
-time: 2026-12-01T06:00:00.000000+00:00
