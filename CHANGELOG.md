@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.468.1 - 2026-12-01
+
+### Fixed
+
+* windows patching: the cancel reads a window task with no trigger as no trigger, and every count of a list that can be null in the patch play, the role and the executor leaves the null out
+
 ## v2.468.0 - 2026-12-01
 
 ### Changed
