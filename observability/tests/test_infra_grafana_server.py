@@ -254,7 +254,7 @@ url, calls = sys.argv[1], json.loads(sys.argv[2])
 session = {}
 def post(method, params, id=1):
     h = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
-         "Host": "grafana-mcp.agents-infra.svc.cluster.local:8080", **session}
+         "Host": "grafana-mcp.agents-infra.svc.cluster.local", **session}
     body = {"jsonrpc": "2.0", "method": method, "params": params}
     if id is not None:
         body["id"] = id
@@ -434,6 +434,17 @@ def test_the_route_names_the_kept_tools_and_takes_the_keys_of_infra_only():
     (target,) = backend["mcp"]["targets"]
     assert target["mcp"]["host"] == "http://grafana-mcp.agents-infra.svc.cluster.local:8080/mcp"
     assert "backendAuth" not in json.dumps(r)
+
+
+def test_the_server_answers_the_host_that_the_gateway_sends():
+    """The gateway sends the host name of its target without the port
+    (docs/apps/playwright-mcp.md), and the server matches the whole Host, so
+    its one allowed Host is that name."""
+    from urllib.parse import urlparse
+    (target,) = route("infra-grafana")["backends"][0]["mcp"]["targets"]
+    allowed = [a.split("=", 1)[1] for a in container(load()["deploy"])["args"]
+               if a.startswith("--allowed-hosts=")]
+    assert allowed == [urlparse(target["mcp"]["host"]).hostname]
 
 
 def test_the_infra_agent_asks_for_the_kept_tools_only():

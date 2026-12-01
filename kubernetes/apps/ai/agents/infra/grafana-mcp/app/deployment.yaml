@@ -80,8 +80,10 @@ spec:
           args:
             - --transport=streamable-http
             - --address=0.0.0.0:8080
-            # The gateway asks for this name; any other Host gets a 403.
-            - --allowed-hosts=grafana-mcp.agents-infra.svc.cluster.local:8080
+            # The gateway asks for this name: the host name of its target,
+            # without the port, as it sends it (as for playwright-mcp). Any
+            # other Host gets a 403.
+            - --allowed-hosts=grafana-mcp.agents-infra.svc.cluster.local
             # The probes on a port of their own, with no Host check.
             - --healthz-address=0.0.0.0:8081
             - --disable-write
