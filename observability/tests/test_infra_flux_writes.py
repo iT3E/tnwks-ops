@@ -126,7 +126,9 @@ def test_the_dump_is_of_the_pinned_image_in_write_mode():
     assert names == sorted(set(names))
     read_only = {t["name"] for t in json.loads((GATEWAY / "tools/flux.json").read_text())["tools"]}
     assert read_only < set(names)
-    assert set(WRITES) | set(NEVER) <= set(names)
+    # In a pod the server lists no kubeconfig tool (in-cluster mode).
+    assert set(WRITES) | set(NEVER) - {"get_kubeconfig_contexts", "set_kubeconfig_context"} <= set(names)
+    assert not {"get_kubeconfig_contexts", "set_kubeconfig_context"} & set(names)
 
 
 @pytest.mark.parametrize("site", SITES)
@@ -555,7 +557,10 @@ def test_the_lab_admits_the_restart_and_refuses_each_other_patch(flux_lab, site)
         elif name in ("refused:apply", "refused:delete"):
             assert status in (400, 403) or "unknown" in body, (name, status, body)
         else:
-            assert "only the restart" in body or status != 200, (name, status, body)
+            # The reject of the guard, or an error of its condition (a
+            # field that is not there, a YAML patch): both refuse.
+            assert status != 200 or '"error"' in body and (
+                "only the restart" in body or "guardrail check failed" in body), (name, status, body)
     # Each server gets the calls of its own route only.
     host = "flux-mcp-site2" if site.endswith("site2") else "flux-mcp."
     assert all(host in (c["host"] or "") for c in calls), calls
