@@ -707,6 +707,9 @@ def test_the_coordinator_sends_to_health_only_while_the_finance_agent_moves():
     # running, that send list fails.
     h = copy.deepcopy(load())
     entry(h["config"], "coordinator")["tools"]["agentToAgent"]["send"] = ["health"]
+    # The finance entry as it is from step 3 to step 9: the stub route.
+    fin = h["config"]["mcp"]["servers"]["fin_firefly"]
+    fin["url"] = fin["url"].rsplit("/", 2)[0] + "/household-finance-stub/mcp"
     h["old_finance"]["spec"]["replicas"] = 1
     with pytest.raises(AssertionError):
         control_2(h)
