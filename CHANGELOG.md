@@ -3,6 +3,18 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.461.0 - 2026-12-01
+
+### Added
+
+* github: a ruleset main on nine public repositories with no checks of their own (hass-config, vyos-config, nixos-dotfiles, mac-dotfiles, dotfiles, angular-sandbox, bookbot, bootdev-astroids, flask-blog): each change of the default branch needs a pull request, and the owner, as admin, may push past it (docs/operations/github.md)
+
+## v2.460.2 - 2026-12-01
+
+### Fixed
+
+* agents: the Grafana server of infra allows the Host grafana-mcp.agents-infra.svc.cluster.local, the host name of the gateway target without the port, as the MCP gateway sends it. A test holds the allowed Host to the target of the route infra-grafana
+
 ## v2.460.1 - 2026-12-01
 
 ### Fixed
