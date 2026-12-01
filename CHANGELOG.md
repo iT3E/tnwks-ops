@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.465.1 - 2026-12-01
+
+### Fixed
+
+* photo-archive: the seed Job takes the rate of a copied zip only when the zip is large enough to measure (300 s or more at the cap), and never more than the cap. A small first zip measured only the start of rclone, so its low rate refused the large zip after it each night
+
 ## v2.465.0 - 2026-12-01
 
 ### Added

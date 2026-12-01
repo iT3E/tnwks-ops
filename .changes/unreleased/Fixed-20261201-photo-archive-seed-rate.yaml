@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'photo-archive: the seed Job takes the rate of a copied zip only when the zip is large enough to measure (300 s or more at the cap), and never more than the cap. A small first zip measured only the start of rclone, so its low rate refused the large zip after it each night'
-time: 2026-12-01T16:00:00.000000+00:00
