@@ -35,7 +35,34 @@ SOPS_STUB = textwrap.dedent(f"""\
     #!{sys.executable}
     import json, sys
     from pathlib import Path
+    import base64, os
     args = sys.argv[1:]
+    # The Secret of the write guard: "ENC[stub,<base64>]" stands for an
+    # encrypted value; $STUB_SOPS_ENCRYPT plants a fault.
+    if args[:2] == ["--encrypt", "--in-place"]:
+        path = Path(args[2])
+        mode = os.environ.get("STUB_SOPS_ENCRYPT", "ok")
+        if mode == "fail":
+            sys.exit(1)
+        if mode == "plain":
+            sys.exit(0)
+        lines = []
+        for line in path.read_text().splitlines():
+            if line.startswith("  PRIVACY_TERMS: "):
+                value = json.loads(line.split(": ", 1)[1])
+                if mode == "wrong":
+                    value = "#privacy-terms:v1:" + base64.b64encode(__import__("gzip").compress(
+                        b"0123456789abcdef other\\n")).decode()
+                line = "  PRIVACY_TERMS: ENC[stub," + base64.b64encode(value.encode()).decode() + "]"
+            lines.append(line)
+        path.write_text("\\n".join(lines) + "\\nsops:\\n  stub: true\\n")
+        sys.exit(0)
+    if args[:3] == ["-d", "--extract", '["stringData"]["PRIVACY_TERMS"]']:
+        for line in Path(args[3]).read_text().splitlines():
+            if line.startswith("  PRIVACY_TERMS: ENC[stub,"):
+                sys.stdout.write(base64.b64decode(line.split(",", 1)[1].rstrip("]")).decode())
+                sys.exit(0)
+        sys.exit(128)
     if args[:3] == ["-d", "--extract", '["terms"]']:
         doc = json.loads(Path(args[3]).read_text())
         if doc.get("broken"):
@@ -530,6 +557,93 @@ class PrivacyTerms(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("doesn't decrypt", out)
         self.assertEqual(json.loads(self.terms_file.read_text()), {"broken": True}, "the editor never ran")
+
+
+class GuardSecret(PrivacyTerms):
+    """The Secret of the write guard of infra (docs/apps/write-guard.md)."""
+
+    def setUp(self):
+        super().setUp()
+        self.secret = self.repo / privacy_terms.GUARD_SECRET
+        self.secret.parent.mkdir(parents=True)
+        os.environ.pop("STUB_SOPS_ENCRYPT", None)
+
+    def stored(self):
+        r = subprocess.run([str(self.repo / "bin/sops"), "-d", "--extract", '["stringData"]["PRIVACY_TERMS"]',
+                            str(self.secret)], capture_output=True, text=True, check=True)
+        return privacy_terms.opaque_terms(r.stdout)
+
+    def test_guard_writes_the_secret_encrypted_with_the_terms(self):
+        rc, out = self.run_main("guard")
+        self.assertEqual(rc, 0, out)
+        text = self.secret.read_text()
+        self.assertIn("name: write-guard-terms", text)
+        self.assertIn("ENC[stub,", text)
+        self.assertNotIn("#privacy-terms:v1:", text)
+        for term in ("zebrafinch", "quokka"):
+            self.assertNotIn(term, text)
+        self.assertEqual(self.stored(), ["zebrafinch", "quokka@example.invalid"])
+        self.assertEqual(self.secret.stat().st_mode & 0o777, 0o644)
+        self.assertEqual(self.calls(), [], "no GitHub call")
+        self.assertNothingLeaks(out)
+
+    def test_guard_leaves_the_same_terms_unchanged(self):
+        self.run_main("guard")
+        before = self.secret.read_bytes()
+        rc, out = self.run_main("guard")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("the same terms, unchanged", out)
+        self.assertEqual(self.secret.read_bytes(), before)
+
+    def test_guard_rewrites_a_changed_list(self):
+        self.run_main("guard")
+        self.terms_file.write_text(json.dumps({"terms": NEW_TERMS}))
+        rc, out = self.run_main("guard")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.stored(), ["zebrafinch", "quokka@example.invalid", "marmoset"])
+        self.assertNothingLeaks(out)
+
+    def test_guard_dry_run_writes_nothing(self):
+        rc, out = self.run_main("guard", "--dry-run")
+        self.assertEqual(rc, 0, out)
+        self.assertFalse(self.secret.exists())
+        self.assertIn("--dry-run: would write", out)
+
+    def test_a_failed_encrypt_removes_a_new_file_and_keeps_an_old_one(self):
+        for mode in ("fail", "plain", "wrong"):
+            os.environ["STUB_SOPS_ENCRYPT"] = mode
+            rc, out = self.run_main("guard")
+            self.assertEqual(rc, 1, (mode, out))
+            self.assertFalse(self.secret.exists(), mode)
+            self.assertNothingLeaks(out)
+        os.environ.pop("STUB_SOPS_ENCRYPT")
+        self.run_main("guard")
+        before = self.secret.read_bytes()
+        self.terms_file.write_text(json.dumps({"terms": NEW_TERMS}))
+        os.environ["STUB_SOPS_ENCRYPT"] = "plain"
+        rc, out = self.run_main("guard")
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(self.secret.read_bytes(), before, "the old Secret is back")
+
+    def test_sync_writes_the_secret_too(self):
+        rc, out = self.run_main("sync")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.stored(), ["zebrafinch", "quokka@example.invalid"])
+        self.assertEqual(len(self.sets()), 4)
+        self.assertNothingLeaks(out)
+
+    def test_sync_dry_run_writes_no_secret(self):
+        rc, out = self.run_main("sync", "--dry-run")
+        self.assertEqual(rc, 0, out)
+        self.assertFalse(self.secret.exists())
+        self.assertEqual(self.sets(), [])
+
+    def test_guard_refuses_an_empty_list(self):
+        self.terms_file.write_text(json.dumps({"terms": "# nothing\n"}))
+        rc, out = self.run_main("guard")
+        self.assertEqual(rc, 1)
+        self.assertIn("no terms", out)
+        self.assertFalse(self.secret.exists())
 
 
 if __name__ == "__main__":

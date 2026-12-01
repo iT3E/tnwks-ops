@@ -1411,11 +1411,15 @@ routes:
               policies:
                 http:
                   requestTimeout: 30s
-  - name: infra-github
+  # The GitHub reads of infra (Design Doc of effort 0007, section 4.2.8,
+  # "GitHub read"), with no guard, so an outage of the write guard stops
+  # only the writes. The reads reach each repository that the token of the
+  # App of infra reaches.
+  - name: infra-github-read
     gateways: mcp
     matches:
       - path:
-          pathPrefix: /infra-github/
+          pathPrefix: /infra-github-read/
     policies:
       apiKey:
         mode: strict
@@ -1425,12 +1429,12 @@ routes:
             prefix: "Bearer "
         keys:
           - keyHash: "sha256:03e413d8fa40dcefffe576b8d6132ed11cfd734fc842bd8d2e8c06c1656e19c3"
-            metadata: {client: infra, route: infra-github}
+            metadata: {client: infra, route: infra-github-read}
           # The gateway probe of infra (agents-infra/checks): it lists the
           # tools and calls none (SPK-08). A key of its own (PROBE_KEY of
           # agents/infra/checks/app).
           - keyHash: "sha256:31598a5c14cc9badac2c9ee58c64fd6232bc7d2c3dbc6ce82cc9bec377a989d5"
-            metadata: {client: infra-probe, route: infra-github}
+            metadata: {client: infra-probe, route: infra-github-read}
       # A long job log can take longer than the 10 s of the gateway: 30 s,
       # as for the other read servers.
       timeout:
@@ -1439,10 +1443,9 @@ routes:
         request:
           replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
       # The reads of the design, by exact name, from the dump of the pinned
-      # image in its read-only mode (../../tools/github.json). Not listed,
-      # so refused: the search tools, get_me, the team and collaborator
-      # tools, the issue types and fields, and ui_get. The server runs read
-      # only, with the same list (../../../agents/infra/github-mcp).
+      # image (../../tools/github.json). Not listed, so refused: the search
+      # tools, get_me, the team and collaborator tools, the issue types and
+      # fields, and ui_get.
       mcpAuthorization:
         rules:
           - allow: |
@@ -1468,22 +1471,6 @@ routes:
                 apiKey.client == "infra" ||
                 (apiKey.client == "infra-probe" && mcp.methodName == "tools/list")
               )
-      # Each of those reads takes the owner and the repository: a call for
-      # another repository gets a refusal and is not sent on. The token of
-      # the server reaches the ops repository only, but a public repository
-      # would stay readable without this check. The rule above can not see
-      # the arguments of a call (agentgateway 1.7.0 gives mcpAuthorization
-      # the target and the name only), so a guardrail on tools/call does it.
-      mcpGuardrails:
-        processors:
-          - kind: expression
-            methods: {"tools/call": request}
-            condition: >-
-              !(has(mcp.params.arguments) &&
-              has(mcp.params.arguments.owner) && has(mcp.params.arguments.repo) &&
-              mcp.params.arguments.owner == 'iT3E' &&
-              mcp.params.arguments.repo == 'tnwks-ops')
-            reject: "infra-github: the ops repository only"
     backends:
       - mcp:
           statefulMode: stateless
@@ -1499,6 +1486,175 @@ routes:
                 http:
                   requestTimeout: 30s
 
+  # The GitHub writes of infra, in each repository but those that ask the
+  # owner (section 4.2.8, "GitHub write"). The write guard refuses a write
+  # here in a repository of its ask list.
+  - name: infra-github
+    gateways: mcp
+    matches:
+      - path:
+          pathPrefix: /infra-github/
+    policies:
+      apiKey:
+        mode: strict
+        location:
+          header:
+            name: Authorization
+            prefix: "Bearer "
+        keys:
+          - keyHash: "sha256:03e413d8fa40dcefffe576b8d6132ed11cfd734fc842bd8d2e8c06c1656e19c3"
+            metadata: {client: infra, route: infra-github}
+      # The write guard and a merge that waits for its checks read GitHub
+      # before the call goes on: 60 s.
+      timeout:
+        requestTimeout: 60s
+      transformations:
+        request:
+          replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
+      # The write guard (agents-infra/write-guard, docs/apps/write-guard.md)
+      # gets each request of the route, with the whole body: up to 1 MiB,
+      # and a larger body is refused, never sent in part. It gets the
+      # content type and no other header, so never the key. The path names
+      # the route: /write, where it refuses a repository of the ask list. It admits with a 2xx; any other
+      # answer, or no answer in 40 s, refuses the request.
+      extAuthz:
+        host: write-guard.agents-infra.svc.cluster.local:8080
+        protocol:
+          http:
+            path: '"/write"'
+        includeRequestHeaders: ["content-type"]
+        includeRequestBody:
+          maxRequestBytes: 1048576
+          allowPartialMessage: false
+        failureMode:
+          denyWithStatus: 403
+        policies:
+          http:
+            requestTimeout: 40s
+      # The writes of the design, by exact name, from the source of the
+      # pinned image (section 4.2.8, "GitHub write"): branch, file and push,
+      # pull request create, update and merge, review and comment, issue and
+      # label writes. Not listed, so refused: each read (they are on
+      # infra-github-read), and each repository create, fork or delete, file
+      # delete, workflow trigger, setting, gist and alert tool.
+      mcpAuthorization:
+        rules:
+          - allow: |
+              mcp.tool.name in [
+                "add_comment_to_pending_review",
+                "add_issue_comment",
+                "add_reply_to_pull_request_comment",
+                "create_branch",
+                "create_or_update_file",
+                "create_pull_request",
+                "issue_write",
+                "label_write",
+                "merge_pull_request",
+                "pull_request_review_write",
+                "push_files",
+                "update_pull_request",
+                "update_pull_request_branch"
+              ] && apiKey.client == "infra"
+    backends:
+      - mcp:
+          statefulMode: stateless
+          prefixMode: conditional
+          failureMode: failClosed
+          targets:
+            # The server takes no credential from the gateway: no
+            # backendAuth.
+            - name: github
+              mcp:
+                host: http://github-mcp.agents-infra.svc.cluster.local:8080/mcp
+              policies:
+                http:
+                  requestTimeout: 30s
+
+  # The GitHub writes of infra in the repositories that ask the owner: the
+  # ask list of the write guard (agents-infra/write-guard/app/ask-repositories.txt).
+  # The agent has them as the server github_ask, and the approval plugin of
+  # infra asks the owner on Telegram before each call, in a turn of the
+  # owner only. The write guard refuses a write here in any other repository.
+  - name: infra-github-ask
+    gateways: mcp
+    matches:
+      - path:
+          pathPrefix: /infra-github-ask/
+    policies:
+      apiKey:
+        mode: strict
+        location:
+          header:
+            name: Authorization
+            prefix: "Bearer "
+        keys:
+          - keyHash: "sha256:03e413d8fa40dcefffe576b8d6132ed11cfd734fc842bd8d2e8c06c1656e19c3"
+            metadata: {client: infra, route: infra-github-ask}
+      # The write guard and a merge that waits for its checks read GitHub
+      # before the call goes on: 60 s.
+      timeout:
+        requestTimeout: 60s
+      transformations:
+        request:
+          replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
+      # The write guard (agents-infra/write-guard, docs/apps/write-guard.md)
+      # gets each request of the route, with the whole body: up to 1 MiB,
+      # and a larger body is refused, never sent in part. It gets the
+      # content type and no other header, so never the key. The path names
+      # the route: /ask, where it refuses a repository off the ask list. It admits with a 2xx; any other
+      # answer, or no answer in 40 s, refuses the request.
+      extAuthz:
+        host: write-guard.agents-infra.svc.cluster.local:8080
+        protocol:
+          http:
+            path: '"/ask"'
+        includeRequestHeaders: ["content-type"]
+        includeRequestBody:
+          maxRequestBytes: 1048576
+          allowPartialMessage: false
+        failureMode:
+          denyWithStatus: 403
+        policies:
+          http:
+            requestTimeout: 40s
+      # The writes of the design, by exact name, from the source of the
+      # pinned image (section 4.2.8, "GitHub write"): branch, file and push,
+      # pull request create, update and merge, review and comment, issue and
+      # label writes. Not listed, so refused: each read (they are on
+      # infra-github-read), and each repository create, fork or delete, file
+      # delete, workflow trigger, setting, gist and alert tool.
+      mcpAuthorization:
+        rules:
+          - allow: |
+              mcp.tool.name in [
+                "add_comment_to_pending_review",
+                "add_issue_comment",
+                "add_reply_to_pull_request_comment",
+                "create_branch",
+                "create_or_update_file",
+                "create_pull_request",
+                "issue_write",
+                "label_write",
+                "merge_pull_request",
+                "pull_request_review_write",
+                "push_files",
+                "update_pull_request",
+                "update_pull_request_branch"
+              ] && apiKey.client == "infra"
+    backends:
+      - mcp:
+          statefulMode: stateless
+          prefixMode: conditional
+          failureMode: failClosed
+          targets:
+            # The server takes no credential from the gateway: no
+            # backendAuth.
+            - name: github
+              mcp:
+                host: http://github-mcp.agents-infra.svc.cluster.local:8080/mcp
+              policies:
+                http:
+                  requestTimeout: 30s
   # The host server of infra (agents-infra/host-mcp): the key of its own of
   # the host approval plugin of the infra agent (MCP_HOST_KEY of the infra
   # agent pod), never the key of infra: the plugin refuses each call when

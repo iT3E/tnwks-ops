@@ -248,6 +248,16 @@ spec:
         - ports:
             - port: "8080"
               protocol: TCP
+    # The write guard of the GitHub write routes of infra (extAuthz).
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: write-guard
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
     - toEndpoints:
         - matchLabels:
             io.kubernetes.pod.namespace: agents-infra
@@ -267,8 +277,8 @@ spec:
         - ports:
             - port: "8000"
               protocol: TCP
-    # DNS for the name of each target, and no other name: DNS would be a way
-    # out too.
+    # DNS for the name of each target and of the write guard, and no other
+    # name: DNS would be a way out too.
     - toEndpoints:
         - matchLabels:
             io.kubernetes.pod.namespace: kube-system
@@ -299,4 +309,5 @@ spec:
               - matchName: flux-mcp-site2.agents-infra.svc.cluster.local
               - matchName: terraform-mcp.agents-infra.svc.cluster.local
               - matchName: github-mcp.agents-infra.svc.cluster.local
+              - matchName: write-guard.agents-infra.svc.cluster.local
               - matchName: host-mcp.agents-infra.svc.cluster.local

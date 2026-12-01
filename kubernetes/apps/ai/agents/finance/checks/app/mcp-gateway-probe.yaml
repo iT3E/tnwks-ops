@@ -52,7 +52,7 @@ spec:
       # itself (docs/apps/agent-platform.md, "A failed Job").
       ttlSecondsAfterFinished: 93600
       # The worst case, in seconds: nine straight connections of 5 each
-      # (45), then twenty-five MCP requests of 30 each (750). That is 795. The
+      # (45), then twenty-seven MCP requests of 30 each (810). That is 855. The
       # deadline only stops a Job that hangs; 900 leaves room for more tries.
       # The probe of main starts 16 minutes later, so the two never meet.
       activeDeadlineSeconds: 900
@@ -122,7 +122,9 @@ spec:
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-cluster-site2/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-flux-site2/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-terraform/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-github-read/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-github/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-github-ask/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-host/mcp
               # PROBE_KEY and NO_TOOLS_KEY.
               envFrom:

@@ -81,7 +81,7 @@ main, with these differences:
 
   | Container | Secret, key | Permissions |
   | --- | --- | --- |
-  | `token` | `github-mcp-app-token`, `GITHUB_MCP_TOKEN` | Read on Metadata, Contents, Pull requests, Actions, Issues, Checks and Commit statuses, while the route `infra-github` is read only. The change that puts the write guard in front of the route widens this one value |
+  | `token` | `github-mcp-app-token`, `GITHUB_MCP_TOKEN` | Write on Contents, Pull requests and Issues, for the writes of the routes `infra-github` and `infra-github-ask`, which the write guard checks first ([write-guard.md](write-guard.md)). Read on Metadata, Actions, Checks and Commit statuses |
   | `guard-token` | `github-guard-token`, `GITHUB_GUARD_TOKEN` | Read on Metadata, Contents, Pull requests, Checks and Commit statuses: the write guard reads the name and default branch of a repository, a pull request and its checks |
 
 - **The ceiling of drift** (`GITHUB_APP_INSTALLED`): the permissions the

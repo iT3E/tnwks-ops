@@ -84,12 +84,13 @@ spec:
                 - name: GITHUB_REPOSITORY
                   value: iT3E/tnwks-ops
                 # What the token may do, in one place. A token never has
-                # more, whatever the App or its installation has. Read rights
-                # only while the route infra-github is read only; the change
-                # that puts the write guard in front of it widens this one
-                # value, up to GITHUB_APP_INSTALLED.
+                # more, whatever the App or its installation has. The write
+                # set of the design (section 4.2.8): the writes of the
+                # routes infra-github and infra-github-ask, which the write
+                # guard checks first (../../write-guard), need write on
+                # Contents, Pull requests and Issues; the rest is read.
                 - name: GITHUB_APP_PERMISSIONS
-                  value: metadata:read,contents:read,pull_requests:read,actions:read,issues:read,checks:read,statuses:read
+                  value: metadata:read,contents:write,pull_requests:write,actions:read,issues:write,checks:read,statuses:read
                 # The ceiling of drift: the permissions that the owner
                 # installed the App with, kept on purpose (Design Doc of
                 # effort 0007, section 4.2.8). More is drift, which the job

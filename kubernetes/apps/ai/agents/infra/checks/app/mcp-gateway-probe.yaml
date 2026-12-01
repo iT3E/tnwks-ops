@@ -40,9 +40,9 @@ spec:
       # A finished Job goes after 26 hours, also a failed one
       # (docs/apps/agent-platform.md, "A failed Job").
       ttlSecondsAfterFinished: 93600
-      # The worst case, in seconds: five straight connections of 5 each
-      # (25), then twenty-four MCP requests of 30 each (720): four on each
-      # of five read routes, and four refused lists. That is 745. The
+      # The worst case, in seconds: seven straight connections of 5 each
+      # (35), then twenty-eight MCP requests of 30 each (840): four on each
+      # of six read routes, and four refused lists. That is 875. The
       # deadline only stops a Job that hangs.
       activeDeadlineSeconds: 900
       template:
@@ -75,14 +75,16 @@ spec:
                 - name: GATEWAY_CONFIG
                   value: /gateway/config.yaml
                 # The read routes of infra, each route=URL: the probe key
-                # lists only. The code host route joins with its server.
+                # lists only. The write routes of the code host have no
+                # probe key.
                 - name: READ_ROUTES
                   value: >-
                     infra-cluster=http://mcp-gateway.ai.svc.cluster.local:3000/infra-cluster/mcp,
                     infra-flux=http://mcp-gateway.ai.svc.cluster.local:3000/infra-flux/mcp,
                     infra-cluster-site2=http://mcp-gateway.ai.svc.cluster.local:3000/infra-cluster-site2/mcp,
                     infra-flux-site2=http://mcp-gateway.ai.svc.cluster.local:3000/infra-flux-site2/mcp,
-                    infra-terraform=http://mcp-gateway.ai.svc.cluster.local:3000/infra-terraform/mcp
+                    infra-terraform=http://mcp-gateway.ai.svc.cluster.local:3000/infra-terraform/mcp,
+                    infra-github-read=http://mcp-gateway.ai.svc.cluster.local:3000/infra-github-read/mcp
                 # Routes that are not the probe's: a 401 on each.
                 - name: REFUSED_ROUTES
                   value: >-
@@ -95,7 +97,7 @@ spec:
                 # refusal (no ready backend), an answer and a name that does
                 # not resolve fail.
                 - name: GATEWAY_ONLY_SERVERS
-                  value: cluster-mcp.agents-infra.svc.cluster.local:8080,flux-mcp.agents-infra.svc.cluster.local:8080,terraform-mcp.agents-infra.svc.cluster.local:8080,cluster-mcp-site2.agents-infra.svc.cluster.local:8080,flux-mcp-site2.agents-infra.svc.cluster.local:8080
+                  value: cluster-mcp.agents-infra.svc.cluster.local:8080,flux-mcp.agents-infra.svc.cluster.local:8080,terraform-mcp.agents-infra.svc.cluster.local:8080,github-mcp.agents-infra.svc.cluster.local:8080,write-guard.agents-infra.svc.cluster.local:8080,cluster-mcp-site2.agents-infra.svc.cluster.local:8080,flux-mcp-site2.agents-infra.svc.cluster.local:8080
               # PROBE_KEY.
               envFrom:
                 - secretRef:
@@ -164,6 +166,15 @@ spec:
         - matchLabels:
             io.kubernetes.pod.namespace: agents-infra
             app.kubernetes.io/name: terraform-mcp
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: github-mcp
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        # The write guard: only the gateway may reach it.
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: write-guard
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
         # The copies at site 2 (agents/infra/site2), over Cluster Mesh: their
         # own policy must drop this try, as the policy of each server here

@@ -41,7 +41,7 @@ spec:
       # (docs/apps/agent-platform.md, "A failed Job").
       ttlSecondsAfterFinished: 93600
       # The worst case, in seconds: two straight connections of 5 each (10),
-      # then nineteen MCP requests of 30 each (570). The deadline only stops a
+      # then twenty-one MCP requests of 30 each (630). The deadline only stops a
       # Job that hangs.
       activeDeadlineSeconds: 900
       template:
@@ -90,7 +90,9 @@ spec:
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-cluster-site2/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-flux-site2/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-terraform/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-github-read/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-github/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-github-ask/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-host/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/main-browser/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/main-host/mcp

@@ -1,0 +1,137 @@
+# The write guard of infra
+
+A small service in `agents-infra` that checks each GitHub write of the infra
+agent before the MCP gateway sends it on (Design Doc of effort 0007, section
+4.2.8, "The write guard"). The gateway calls it through `extAuthz` (HTTP) on
+each request of the routes `infra-github` and `infra-github-ask`. It admits
+with a 2xx answer. Any other answer, or no answer in 40 seconds, refuses the
+request (`failureMode: denyWithStatus: 403`). So a guard that is down stops
+the writes, and only the writes: the reads have their own route,
+`infra-github-read`, with no guard.
+
+Manifests: `kubernetes/apps/ai/agents/infra/write-guard/`. Code:
+`app/guard.py`, on the Python image that tnwks-ops pins for its jobs, with
+betterleaks `v1.10.1` copied in from its pinned image by an init container.
+
+## The routes
+
+| Route | Server of the agent | Tools | Guard |
+| --- | --- | --- | --- |
+| `infra-github-read` | `github` | the 17 reads, by exact name | none |
+| `infra-github` | `github_write` | the 13 writes, by exact name | refuses a repository of the ask list |
+| `infra-github-ask` | `github_ask` | the same 13 writes | refuses a repository that is not on the ask list |
+
+The three routes reach the one code host server of infra (`github-mcp/`),
+which lists the reads and the writes by exact name and runs in lockdown
+mode. Its token has write on Contents, Pull requests and Issues
+([github-token.md](github-token.md)). No route has a tool for settings,
+rulesets, a repository create, fork or delete, a file delete, a workflow
+trigger, a gist or an alert. The App has no Workflows permission, so GitHub
+refuses a change of a workflow file.
+
+Each tool of `github_ask` is in `promptTools` of the approval plugin of the
+infra agent. The plugin asks the owner on Telegram before each call, and
+refuses a call from any turn that is not his own Telegram turn (the web UI,
+a scheduled job, a sub-agent) before a card. The card title of the plugin
+is fixed ("Browser action"); the card shows the tool and each argument.
+
+## What the gateway sends
+
+- The whole body, up to 1 MiB (`maxRequestBytes: 1048576`,
+  `allowPartialMessage: false`). The gateway refuses a larger body with a
+  413, and never sends a part of one. Infra splits a larger write.
+- The content type, and no other header: never the key of the agent.
+- The path `/write` for `infra-github` and `/ask` for `infra-github-ask`,
+  whatever path the client used.
+
+## The rules
+
+The guard passes each JSON-RPC message that is not `tools/call`
+(`initialize`, `tools/list`, a notification): it writes nothing. It refuses
+a batch (a JSON list), a body that is not one JSON object, a partial body,
+and a tool that is not one of the 13 writes. Then it refuses a write when:
+
+| # | The guard refuses |
+| --- | --- |
+| 1 | A term of the privacy denylist, or a key form that betterleaks finds, in any text of the message: each argument (file content, title, body, comment, commit message, branch name, path) and each other field. The owner and the repository are left out, since rule 6 holds them to the name of GitHub |
+| 2 | A file or push write (`create_or_update_file`, `push_files`) whose `branch` is the default branch of the repository, in any case and with or without `refs/heads/`, or is not given |
+| 3 | A merge with no `expectedHeadSha`, or one that is not the head of the pull request. A head with no check run and no commit status. A head with a check run that is not completed with success, skipped or neutral, or a commit status that is not success |
+| 4 | `create_or_update_file` with `allow_symlink_write` |
+| 5 | `reviewers` or `assignees` that name anyone other than the owner. An `@` mention of another login or of a team in a title, body or message |
+| 6 | An owner or repository that is not, letter for letter, the name that GitHub gives the repository |
+
+And by route: on `infra-github` a repository of the ask list, on
+`infra-github-ask` a repository that is not on it.
+
+The guard reads GitHub with the read token of the token job (the Secret
+`github-guard-token`, as a file, so a new token takes effect at once):
+the repository, the pull request, its check runs and its commit status.
+A read that fails refuses the write.
+
+## The ask list
+
+`app/ask-repositories.txt`: the repositories where each write asks the
+owner. Each repository whose image or action tnwks-ops takes by automerge,
+and `app-repo-template` (11 on 2026-12-01). One `owner/name` a line, as
+tnwks-ops knows the repository.
+
+- `observability/tests/test_write_guard_ask_list.py` derives the list from
+  `.github/renovate/autoMerge.json5`, the `ghcr.io/it3e/*` images that the
+  manifests pin, and the iT3E actions that the workflows pin. It fails when
+  an automerged image has no source repository in its map, and when the
+  list differs from the derived one. A new image of ours therefore needs a
+  map entry and a list line in the same pull request.
+- The guard matches each entry by the ID of the repository, which it reads
+  at start and each hour. So an old name of a renamed repository, or a name
+  in another case, is the same entry. While an entry does not resolve, the
+  guard refuses each write on both routes, and logs the position of the
+  entry only.
+
+## The denylist
+
+The Secret `write-guard-terms` (`app/secret.sops.yaml`) holds the same terms
+as `.github/privacy-terms.sops.yaml`, in the opaque form of
+`bin/privacy-check --encode`. `task privacy:sync` (or
+`bin/privacy-terms guard`, for this file only) writes it when the terms
+differ: umask 077, `bin/sops --encrypt --in-place`, and a check that it is
+encrypted and decrypts back to the same terms. A changed file goes into a
+pull request, and Flux gives it to the guard. The guard reads it at start,
+and Reloader restarts the guard when the Secret changes.
+The read roles of infra read no Secret.
+
+## Logs
+
+One line for each refusal, with the tool, the ID of the repository and the
+rule:
+
+```text
+write-guard result=refused tool=create_or_update_file repository=1 rule=default-branch
+```
+
+Never the text that matched, a term or a name. The rules in the log:
+`privacy`, `secret`, `betterleaks` (the scanner failed), `default-branch`,
+`merge-head`, `merge-no-checks`, `merge-checks`, `symlink`, `person`,
+`mention`, `name`, `ask-list`, `not-ask-list`, `ask-list-unresolved`,
+`github` (a read failed), `token`, `tool`, `batch`, `json`, `partial`,
+`size`, `repository`, `route`, `fault`.
+
+## Tests
+
+- `observability/tests/test_write_guard.py`: each rule on a fake GitHub
+  and a fake scanner, the routes and the ask list (a renamed repository, a
+  name in another case), a list that does not resolve, the log, and the
+  gateway config. In CI only: the pinned scanner with the flags of the
+  guard on a planted key form, and a lab of the gateway at its pin with the
+  real config, the guard, a fake GitHub and a fake code host server (a
+  clean write passes; a term after 8 KiB, a key form, a batch, a body above
+  1 MiB, and a repository on the wrong route are refused and never reach
+  the server; the guard never gets the key; a guard that is down refuses
+  each write while the reads go on).
+- `observability/tests/test_write_guard_ask_list.py`: the derived list.
+- `.github/scripts/test_privacy_terms.py`: the Secret of the denylist.
+
+## The way back
+
+Remove `./write-guard/ks.yaml` from `kubernetes/apps/ai/agents/infra/
+kustomization.yaml`. Flux prunes the guard, and the two write routes then
+refuse each request. The reads go on.
