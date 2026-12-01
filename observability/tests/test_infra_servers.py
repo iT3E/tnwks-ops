@@ -194,6 +194,10 @@ def test_the_cluster_server_reads_cilium_policies_where_it_has_view(folder):
     assert "./cilium-policies.yaml" in kustomization["resources"]
 
 
+# The API group of the Cilium kinds, and the wildcard group.
+CILIUM_GROUPS = frozenset({"cilium.io", "*"})
+
+
 def test_no_role_of_infra_reads_cluster_wide_cilium_policies():
     for path in INFRA.rglob("*.yaml"):
         if path.name.endswith(".sops.yaml"):
@@ -202,7 +206,9 @@ def test_no_role_of_infra_reads_cluster_wide_cilium_policies():
             if isinstance(d, dict) and d.get("kind") in {"ClusterRole", "Role"}:
                 for rule in d.get("rules") or []:
                     assert "ciliumclusterwidenetworkpolicies" not in rule.get("resources", []), path
-                    assert not ("cilium.io" in rule.get("apiGroups", []) and "*" in rule.get("resources", [])), path
+                    groups = set(rule.get("apiGroups", []))
+                    assert groups.isdisjoint(CILIUM_GROUPS) or "*" not in rule.get("resources", []), path
+
 
 def test_no_other_binding_names_a_read_account_of_infra():
     accounts = {a for _, _, names, _ in READ_ACCESS.values() for a in names}
