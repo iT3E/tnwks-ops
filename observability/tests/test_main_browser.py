@@ -413,7 +413,8 @@ def run_probe(lab: dict, key: str | None) -> tuple[int, dict[str, str]]:
     env = {e["name"]: e.get("value") for e in probe_container(PROBES["main"])["env"]}
     flags = ["-e", "OWN_NAMESPACE=agents-main", "-e", f"TRUST_DOMAIN_NAMESPACES={env['TRUST_DOMAIN_NAMESPACES']}",
              "-e", "GATEWAY_CONFIG=/gateway/config.yaml",
-             "-e", f"BROWSER_GATEWAY_URL={env['BROWSER_GATEWAY_URL']}", "-e", f"BROWSER_ROUTE={env['BROWSER_ROUTE']}"]
+             "-e", f"BROWSER_GATEWAY_URL={env['BROWSER_GATEWAY_URL']}", "-e", f"BROWSER_ROUTE={env['BROWSER_ROUTE']}",
+             "-e", "REACH_TIMEOUT=2"]
     if key is not None:
         flags += ["-e", f"PROBE_KEY={key}"]
     result = run([lab["tool"], "run", "--rm", "--network", lab["net"], "--read-only", "--cap-drop", "ALL",

@@ -767,7 +767,7 @@ def probe_hosts(lab: dict) -> dict:
 def probe_env_for(lab: dict, probe_key: str, no_tools_key: str) -> dict:
     env = probe_env()
     env.update({"OWN_NAMESPACE": "agents-finance", "PROBE_KEY": probe_key,
-                "NO_TOOLS_KEY": no_tools_key})
+                "NO_TOOLS_KEY": no_tools_key, "REACH_TIMEOUT": "2"})
     # The lab has no vault server (its image has no release yet), so the
     # probe checks no vault here; test_vault_server.py reads its part.
     env.pop("VAULT_GATEWAY_URL")

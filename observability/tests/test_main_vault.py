@@ -367,6 +367,7 @@ def run_probe(lab: dict, key: str | None) -> tuple[int, dict[str, str]]:
     # with a browser behind the gateway.
     env.pop("BROWSER_GATEWAY_URL")
     env["OWN_NAMESPACE"] = "agents-main"
+    env["REACH_TIMEOUT"] = "2"
     if key is not None:
         env["PROBE_KEY"] = key
     flags = [x for k, v in env.items() for x in ("-e", f"{k}={v}")]
