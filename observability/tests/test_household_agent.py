@@ -60,10 +60,10 @@ GATEWAY_URL = "http://mcp-gateway.ai.svc.cluster.local:3000"
 SERVERS = {
     "coord_vault": "coordinator-vault",
     "coord_browser": "household-browser",
-    # The stub finance server until the move of finance (WS7 of effort
-    # 0007), which points fin_firefly at the route finance and brings back
-    # fin_vault (the route finance-vault).
-    "fin_firefly": "household-finance-stub",
+    # The real finance routes from step 9 of the move of finance (WS7 of
+    # effort 0007), in place of the stub.
+    "fin_firefly": "finance",
+    "fin_vault": "finance-vault",
     "fin_browser": "household-browser",
     "health_browser": "household-browser",
 }
@@ -73,7 +73,7 @@ KEY_ENV = {"coordinator": "MCP_KEY_COORDINATOR", "finance": "MCP_KEY_FINANCE", "
 # routes each may be on.
 CLIENT_ROUTES = {
     "coordinator": {"coordinator-vault", "household-browser"},
-    "household-finance": {"household-finance-stub", "household-browser"},
+    "household-finance": {"finance", "finance-vault", "household-finance-stub", "household-browser"},
     "health": {"household-browser"},
 }
 
@@ -707,6 +707,9 @@ def test_the_coordinator_sends_to_health_only_while_the_finance_agent_moves():
     # running, that send list fails.
     h = copy.deepcopy(load())
     entry(h["config"], "coordinator")["tools"]["agentToAgent"]["send"] = ["health"]
+    # The finance entry as it is from step 3 to step 9: the stub route.
+    fin = h["config"]["mcp"]["servers"]["fin_firefly"]
+    fin["url"] = fin["url"].rsplit("/", 2)[0] + "/household-finance-stub/mcp"
     h["old_finance"]["spec"]["replicas"] = 1
     with pytest.raises(AssertionError):
         control_2(h)
@@ -783,3 +786,21 @@ def test_an_older_image_with_the_always_ask_list_fails():
     d["spec"]["template"]["spec"]["initContainers"][0]["image"] = old
     with pytest.raises(AssertionError):
         check_always_ask_image(load()["config"], d)
+
+
+def test_the_finance_share_is_not_mounted_and_only_the_seed_is_in_the_corpus_of_finance():
+    # Step 9 of the move of finance, by the owner's choice of 2026-12-01: the
+    # household pod has no NFS mount, so it starts with the NFS server away.
+    # Finance reads its share through fin_vault only; its memory search
+    # covers the vault seed that the hand-over copies (vault-finance), and
+    # only finance names it.
+    c = load()["config"]
+    text = (AGENTS / "household/agent/app/deployment.yaml").read_text()
+    spec = yaml.safe_load(text)["spec"]["template"]["spec"]
+    claims = {v["persistentVolumeClaim"]["claimName"] for v in spec["volumes"] if "persistentVolumeClaim" in v}
+    assert claims == {"agent-state"}, claims
+    assert "nfs" not in text and "/vault" not in text
+    for i in IDS:
+        paths = [p["path"] for p in entry(c, i).get("memory", {}).get("search", {}).get("extraPaths", [])]
+        assert paths == (["/home/node/data/vault-finance"] if i == "finance" else []), i
+    assert "extraPaths" not in c["memory"]["search"]

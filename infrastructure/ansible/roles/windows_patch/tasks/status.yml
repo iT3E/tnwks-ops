@@ -35,7 +35,8 @@
       @{
           window_id = $id
           request = $(if ($req) {
-                  @{ window_id = "$($req.window_id)"; dry_run = $req.dry_run; updates = @($req.updates).Count; wsl = [bool]$req.wsl }
+                  @{ window_id = "$($req.window_id)"; dry_run = $req.dry_run
+                     updates = @($req.updates | Where-Object { $null -ne $_ }).Count; wsl = [bool]$req.wsl }
               } else { $null })
           state = $state; last_result = $last; status = (Read-Json (Join-Path $StateDir 'status.json')); log = $log
       }

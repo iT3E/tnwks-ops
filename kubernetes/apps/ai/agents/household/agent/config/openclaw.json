@@ -143,10 +143,53 @@
         }
       },
       "fin_firefly": {
-        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/household-finance-stub/mcp",
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/finance/mcp",
         "transport": "streamable-http",
         "headers": {
           "Authorization": "Bearer ${MCP_KEY_FINANCE}"
+        },
+        "toolFilter": {
+          "include": [
+              "get_*",
+              "search_*",
+              "test_rule",
+              "test_rule_group",
+              "create_account",
+              "update_account",
+              "create_transaction",
+              "create_split_transaction",
+              "update_transaction",
+              "create_category",
+              "update_category",
+              "create_budget",
+              "update_budget",
+              "create_budget_limit",
+              "update_budget_limit",
+              "create_bill",
+              "update_bill",
+              "create_tag",
+              "update_tag"
+            ]
+        }
+      },
+      "fin_vault": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/finance-vault/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_FINANCE}"
+        },
+        "toolFilter": {
+          "include": [
+              "read_text_file",
+              "read_multiple_files",
+              "list_directory",
+              "directory_tree",
+              "search_files",
+              "get_file_info",
+              "write_file",
+              "edit_file",
+              "create_directory"
+            ]
         }
       },
       "fin_browser": {
@@ -311,6 +354,7 @@
           },
           "agentToAgent": {
             "send": [
+              "finance",
               "health"
             ]
           }
@@ -392,7 +436,13 @@
                 "provider": "default",
                 "id": "EMBEDDINGS_KEY_FINANCE"
               }
-            }
+            },
+            "extraPaths": [
+              {
+                "path": "/home/node/data/vault-finance",
+                "pattern": "**/*.md"
+              }
+            ]
           }
         }
       },
@@ -494,7 +544,7 @@
           "botToken": "${TELEGRAM_TOKEN_COORDINATOR}"
         },
         "finance": {
-          "enabled": false,
+          "enabled": true,
           "botToken": "${TELEGRAM_TOKEN_FINANCE}",
           "execApprovals": {
             "enabled": true,

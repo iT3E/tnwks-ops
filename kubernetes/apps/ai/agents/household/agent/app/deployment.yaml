@@ -37,7 +37,8 @@ metadata:
     # is the one rollout.
     secret.reloader.stakater.com/auto: "true"
 spec:
-  # One pod, on the test bots (task 6.7 of the plan of effort 0007).
+  # One pod, with the real finance agent since step 9 of the move of the
+  # finance agent into the household (runbook).
   replicas: 1
   revisionHistoryLimit: 2
   # The old pod stops before the new one starts: one process holds the state,
@@ -119,7 +120,7 @@ spec:
                 fi
               }
               check_hash MCP_KEY_COORDINATOR 'metadata: {client: coordinator, route: coordinator-vault}'
-              check_hash MCP_KEY_FINANCE 'metadata: {client: household-finance, route: household-finance-stub}'
+              check_hash MCP_KEY_FINANCE 'metadata: {client: household-finance, route: finance-vault}'
               check_hash MCP_KEY_HEALTH 'metadata: {client: health, route: household-browser}'
               case "$TELEGRAM_ADULT1" in
                 *[!0-9]*) echo "values-check result=failed key=TELEGRAM_ADULT1 reason=form"; exit 1 ;;

@@ -42,12 +42,14 @@ def listed() -> bool:
 
 def test_the_restore_test_is_never_listed_with_the_placeholder_snapshot():
     name = one(TEST / "restore/restore.yaml")["spec"]["source"]["snapshotRef"]["name"]
+    # A nightly snapshot (agent-state-<time>) or the one of step 7 of the
+    # move of the finance agent (agent-state-now-<time>, runbook).
     if listed():
-        assert re.fullmatch(r"agent-state-\d{14}", name), name
+        assert re.fullmatch(r"agent-state-(now-)?\d{14}", name), name
     else:
         # The first of the two cleanup changes takes the test out of the
         # list and keeps the name; the second puts the placeholder back.
-        assert name == "agent-state-SET-ME" or re.fullmatch(r"agent-state-\d{14}", name), name
+        assert name == "agent-state-SET-ME" or re.fullmatch(r"agent-state-(now-)?\d{14}", name), name
 
 
 def test_the_restore_reads_the_household_repository_into_a_scratch_claim():

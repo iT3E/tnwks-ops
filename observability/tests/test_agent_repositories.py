@@ -58,12 +58,8 @@ def test_the_repository_matches_its_terraform_entry(domain):
     assert repository["metadata"]["name"] == f"agents-{domain}"
     assert repository["spec"]["backend"]["s3"]["prefix"] == entry["prefix"]
     # One repository for each trust domain: its own domain, and the
-    # namespace of its maintenance. The finance repository also allows the
-    # household for the dry run and the move of the finance agent only
-    # (household/move), until step 13 of that move.
+    # namespace of its maintenance.
     allowed = repository["spec"]["allowedNamespaces"]["list"]
-    if domain == "finance" and "agents-household" in allowed:
-        allowed = [n for n in allowed if n != "agents-household"]
     assert allowed == ["kopiur-system", f"agents-{domain}"]
     assert repository["spec"]["backend"]["s3"]["auth"]["secretRef"]["name"] == f"aws-backup-sts-agents-{domain}"
     assert repository["spec"]["encryption"]["passwordSecretRef"]["name"] == f"kopiur-repository-agents-{domain}"

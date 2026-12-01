@@ -1155,3 +1155,82 @@ def test_the_powershell_of_the_host_uses_no_api_of_powershell_7_or_net_core():
         for line in text.splitlines():
             if "Get-Content" in line:
                 assert "-Encoding UTF8" in line, (name, line)
+
+
+# --- Counts of a list that can be $null ----------------------------------------------------
+# @($x).Count is 1 when $x is $null, in Windows PowerShell 5.1 and in PowerShell 7: a task with
+# no trigger has Triggers $null, and @($task.Triggers).Count read 1 trigger there. A count takes
+# the items that are not $null (@($x | Where-Object { $null -ne $_ }).Count) or checks $null first.
+
+# Each @(...).Count whose inside can not be $null, with the reason.
+NULL_SAFE_COUNTS = {
+    "Get-TnwksComputeSystem": "the function writes @($systems | Where-Object { $null -ne $_ }): no $null item",
+    "$acl.GetAccessRules($true, $false, $sid)": "GetAccessRules gives a collection, never $null",
+}
+
+
+def array_counts(text: str) -> list[str]:
+    """The inside of each @(...).Count in a PowerShell text."""
+    out = []
+    start = text.find("@(")
+    while start != -1:
+        depth, i = 0, start + 1
+        while i < len(text):
+            depth += {"(": 1, ")": -1}.get(text[i], 0)
+            if depth == 0:
+                break
+            i += 1
+        if text.startswith(".Count", i + 1):
+            out.append(text[start + 2:i])
+        start = text.find("@(", start + 2)
+    return out
+
+
+def test_no_count_of_a_list_that_can_be_null():
+    texts = dict(ps_texts())
+    texts["dir acl module"] = (ROOT / "infrastructure/ansible/playbooks/library/tnwks_win_dir_acl.ps1").read_text()
+    found = 0
+    for name, text in texts.items():
+        for inside in array_counts(text):
+            found += 1
+            if "Where-Object" in inside:
+                continue
+            assert inside in NULL_SAFE_COUNTS, (name, f"@({inside}).Count is 1 when {inside} is $null")
+    assert found > 10
+    # The scan finds the bug of the cancel's trigger read, and leaves a filtered count.
+    assert array_counts("if ($registered -and @($registered.Triggers).Count) { throw 'x' }") == ["$registered.Triggers"]
+    assert array_counts("@($x | Where-Object { $null -ne $_ }).Count; @(f (g)).Count -gt 0; @(h)") == [
+        "$x | Where-Object { $null -ne $_ }", "f (g)"]
+
+
+@needs_pwsh
+@pytest.mark.parametrize(("triggers", "throws"), [
+    ("$null", False),
+    ("@()", False),
+    ("@([pscustomobject]@{ StartBoundary = '2026-12-10T03:00:00' })", True),
+    ("missing", False),
+])
+def test_the_cancel_reads_no_trigger_on_a_task_with_none(triggers, throws):
+    """The cancel's read of the window task: Get-ScheduledTask gives Triggers $null for a
+    task with no trigger. That is no trigger; one trigger fails the read."""
+    script = script_of(PATCH_PLAY, "Read that the window task has no trigger")
+    task = "$null" if triggers == "missing" else (
+        f"[pscustomobject]@{{ TaskName = 'tnwks-patch-window'; State = 'Disabled'; Triggers = {triggers} }}")
+    body = f"""
+$ErrorActionPreference = 'Stop'
+function Get-ScheduledTask([object]$TaskName, [object]$ErrorAction) {{ {task} }}
+$Ansible = [pscustomobject]@{{ Changed = $true }}
+$failed = $false
+try {{ & ([scriptblock]::Create({ps_quote(script)})) -Task 'tnwks-patch-window' | Out-Null }} catch {{ $failed = $_.Exception.Message }}
+[Console]::Out.Write((ConvertTo-Json -Compress @{{ failed = $failed; changed = $Ansible.Changed }}))
+"""
+    result = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-EncodedCommand",
+                             base64.b64encode(body.encode("utf-16le")).decode()],
+                            check=False, capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stderr + result.stdout[-2000:]
+    out = json.loads(result.stdout.strip().splitlines()[-1])
+    assert out["changed"] is False
+    if throws:
+        assert out["failed"] == "the window task still has a trigger"
+    else:
+        assert out["failed"] is False

@@ -796,7 +796,7 @@ def probe_lab():
 
         def probe_run():
             flags = ["-e", "OWN_NAMESPACE=agents-infra", "-e", "TRUST_DOMAIN_NAMESPACES=agents-infra",
-                     "-e", f"PROBE_KEY={keys['infra-probe']}"]
+                     "-e", f"PROBE_KEY={keys['infra-probe']}", "-e", "REACH_TIMEOUT=2"]
             for k, v in probe_env().items():
                 if k.startswith("HIDDEN_"):
                     flags += ["-e", f"{k}={v}"]

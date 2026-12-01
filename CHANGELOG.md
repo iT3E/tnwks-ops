@@ -3,6 +3,24 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.468.1 - 2026-12-01
+
+### Fixed
+
+* windows patching: the cancel reads a window task with no trigger as no trigger, and every count of a list that can be null in the patch play, the role and the executor leaves the null out
+
+## v2.468.0 - 2026-12-01
+
+### Changed
+
+* Step 13 of the move of the finance agent into the household. The finance bot and both jobs of finance in the household are on, and the old finance agent leaves the heartbeat check, which passes with an empty list until the household and infra have a heartbeat run.
+
+## v2.467.0 - 2026-12-01
+
+### Changed
+
+* Step 9 of the move of the finance agent into the household. The finance entry of the household calls the finance routes (fin_firefly, and fin_vault again) with the key of the household finance agent, and its memory search covers the vault seed that the hand-over copies. The household pod mounts no NFS share.
+
 ## v2.466.0 - 2026-12-01
 
 ### Changed

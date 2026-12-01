@@ -152,9 +152,10 @@ def route_clients() -> dict[str, set[str]]:
 # finance stay until their pods are gone.
 NEW_CLIENTS = {
     "coordinator": {"coordinator-vault", "household-browser"},
-    # Until the move of finance (WS7): the stub route, not the routes finance
-    # and finance-vault (test_household_finance_stub.py).
-    "household-finance": {"household-finance-stub", "household-browser"},
+    # From step 9 of the move of finance (WS7): the routes finance and
+    # finance-vault, as the finance agent of agents-finance. The stub route
+    # goes with the stub at step 13.
+    "household-finance": {"finance", "finance-vault", "household-finance-stub", "household-browser"},
     "health": {"household-browser"},
     "household-probe": {"coordinator-vault", "household-browser"},
     "infra": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
@@ -308,12 +309,12 @@ def test_each_route_denies_by_default():
 
 def test_the_finance_route_has_its_clients_only():
     keys = route("finance")["policies"]["apiKey"]["keys"]
-    # The finance agent of today, the probe of finance and the key with no
-    # tool. The finance agent of the household joins at the move of finance
-    # (WS7 of effort 0007); until then it has the stub route only.
-    assert [k["metadata"]["client"] for k in keys] == ["finance", "finance-probe", "no-tools"]
+    # The finance agent of today, the finance agent of the household (from
+    # step 9 of the move of finance, WS7 of effort 0007), the probe of
+    # finance and the key with no tool.
+    assert [k["metadata"]["client"] for k in keys] == ["finance", "household-finance", "finance-probe", "no-tools"]
     text = route("finance")["policies"]["mcpAuthorization"]["rules"][0]["allow"]
-    assert set(re.findall(r'apiKey\.client == "([^"]+)"', text)) == {"finance", "finance-probe"}
+    assert set(re.findall(r'apiKey\.client == "([^"]+)"', text)) == {"finance", "household-finance", "finance-probe"}
     # The probe key may list, and call get_about only.
     assert '(mcp.methodName == "tools/list" || mcp.tool.name == "get_about")' in text
 
@@ -772,7 +773,7 @@ def probe_hosts(lab: dict) -> dict:
 def probe_env_for(lab: dict, probe_key: str, no_tools_key: str) -> dict:
     env = probe_env()
     env.update({"OWN_NAMESPACE": "agents-finance", "PROBE_KEY": probe_key,
-                "NO_TOOLS_KEY": no_tools_key})
+                "NO_TOOLS_KEY": no_tools_key, "REACH_TIMEOUT": "2"})
     # The lab has no vault server (its image has no release yet), so the
     # probe checks no vault here; test_vault_server.py reads its part.
     env.pop("VAULT_GATEWAY_URL")
@@ -1018,8 +1019,8 @@ print(json.dumps(out))
 def test_each_new_key_is_taken_on_its_routes_only(lab):
     """The key of each new client is refused (401) on each route that is not
     its own, and taken on each of its own routes. The key of the finance
-    agent of the household gets a 401 on the routes finance and
-    finance-vault until the move of finance."""
+    agent of the household is taken on the routes finance and finance-vault
+    from step 9 of the move of finance."""
     routes = [r["name"] for r in config()["routes"]]
     keys = {c: lab["keys"][c] for c in NEW_CLIENTS}
     result = on_front(lab["tool"], lab["front"], lab["python"], "python3", "-I", "-c", EACH_ROUTE,
@@ -1032,10 +1033,8 @@ def test_each_new_key_is_taken_on_its_routes_only(lab):
                 assert value != "refused: HTTP 401", (client, name)
             else:
                 assert value == "refused: HTTP 401", (client, name, value)
-    # Until the move of finance, the finance key of the household opens
-    # neither real finance route (test_household_finance_stub.py).
-    assert got["household-finance finance"] == "refused: HTTP 401"
-    assert got["household-finance finance-vault"] == "refused: HTTP 401"
+    assert got["household-finance finance"] != "refused: HTTP 401"
+    assert got["household-finance finance-vault"] != "refused: HTTP 401"
     assert lab["keys"]["household-finance"] not in gateway_log(lab)
 
 
