@@ -1790,8 +1790,8 @@ platform checks list an agent only while it runs a pod.
   sign-in check (`agent/app/ui-proxy/`) is the form of main's. A host
   command still asks on the bot of infra: the host approval plugin refuses
   a host call from a turn of the web app.
-- **Network:** out to LiteLLM, the sandbox gateway, Alloy, the MCP gateway
-  and `api.telegram.org`. In: the sign-in check alone, on the gateway port.
+- **Network:** out to LiteLLM, the sandbox gateway, Alloy, the MCP gateway,
+  `api.telegram.org` and `fcm.googleapis.com` (Web Push, below). In: the sign-in check alone, on the gateway port.
 
 ## Main agent Control UI
 
@@ -1859,6 +1859,26 @@ Checks: `observability/tests/test_ui_proxy.py` (the pieces in git, and
 a lab of the pinned image between a fake sign-in server and a fake
 gateway). If the UI answers 502 or 503, read the pod: `kubectl -n
 agents-household get pod -l app.kubernetes.io/name=ui-proxy` and its logs.
+
+### Web Push
+
+The web app of household and of infra can notify a phone: install it
+(add to home screen), then allow notifications in its settings. The
+browser gives the gateway a subscription at its push service, and the
+gateway sends each notification (an approval, a reply) there. Chrome on
+Android subscribes at `fcm.googleapis.com`, the one push service that the
+network policy of each agent pod allows, on port 443. The payload is
+encrypted for the browser, so the push service cannot read it. The
+gateway sends direct, not through `HTTPS_PROXY`. Another browser (Firefox,
+Safari) has its own push service, which the policy does not allow.
+
+A blocked send logs `[web-push] Web Push delivery failed ...
+endpointHost=<host> error="... ETIMEDOUT ..."` and keeps the
+subscription, so the phone needs no new subscription after a fix:
+
+```bash
+kubectl -n agents-household logs deploy/agent -c agent | grep web-push
+```
 
 ## Web fetch of the main agent
 
