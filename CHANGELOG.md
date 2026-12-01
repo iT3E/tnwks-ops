@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.460.1 - 2026-12-01
+
+### Fixed
+
+* The count script of the finance move tries each read of the gateway and each memory search up to three times, 10 seconds apart, and a failed count names one fixed cause word. The move lab waits for the owner of the state to let go before an offline step, and shows the gateway log next to a failed count.
+
 ## v2.460.0 - 2026-12-01
 
 ### Added
