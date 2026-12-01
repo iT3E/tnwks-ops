@@ -369,7 +369,10 @@ def config_dir(lab: Lab, sub: str, files: dict) -> Path:
 
 
 def household_env() -> dict:
-    names = sorted(set(re.findall(r"\$\{([A-Z0-9_]+)\}", (HOUSEHOLD / "agent/config/openclaw.json").read_text())))
+    text = (HOUSEHOLD / "agent/config/openclaw.json").read_text()
+    # The ${NAME} values, and the env secrets ({"source": "env", "id": NAME}),
+    # such as the embeddings key of each agent.
+    names = sorted(set(re.findall(r"\$\{([A-Z0-9_]+)\}", text)) | set(re.findall(r'"id": "([A-Z0-9_]+)"', text)))
     env = {}
     for n in names:
         env[n] = "10.0.0.0/8" if n.endswith("CIDR") else "https://ui.example.test" if n.endswith("ORIGIN") else "lab"
@@ -529,8 +532,9 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
 
     # Steps 9 to 11: the index of finance offline, then the household gateway,
     # then the count.
+    # The index step of the household pod (memory-index in its deployment).
     lab.run("run", "--rm", *lab.common(hh, hconf, henv), "--entrypoint", "node", image, "/app/openclaw.mjs",
-            "memory", "status", "--index", "--agent", "finance")
+            "memory", "index", "--agent", "finance")
     hg = lab.name("household2")
     lab.run("run", "-d", "--quiet", "--name", hg, *lab.common(hh, hconf, henv), image)
     lab.wait(hg)
@@ -540,7 +544,12 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     assert not [a for a in agents if a.get("admissionRefusal")], agents
     step11 = counts(lab.run("exec", "-i", hg, "sh", "-s", "--", "finance", "/home/node/data/state/workspace-finance",
                             "/home/node/data/vault-finance", stdin=count_sh, check=False).stdout)
-    assert step11 == step2, (step2, step11)
+    # The runbook rule of step 11: each line but the hits equals step 2, and
+    # no hit count is higher (the old agent also searched its share).
+    assert {k: v for k, v in step11.items() if k != "hits"} == {k: v for k, v in step2.items() if k != "hits"}
+    before = [int(n) for n in step2["hits"]["hits"].split(",")]
+    after = [int(n) for n in step11["hits"]["hits"].split(",")]
+    assert len(after) == len(before) and all(a <= b for a, b in zip(after, before, strict=True)), (step2, step11)
     agents_md = lab.run("exec", hg, "cat", "/home/node/data/state/workspace-finance/AGENTS.md").stdout
     assert agents_md.startswith(SEED["AGENTS.md"]) and agents_md.count("household-answer-shape: start") == 1
     assert hashlib.sha256(agents_md.encode()).hexdigest() != hashlib.sha256(SEED["AGENTS.md"].encode()).hexdigest()
