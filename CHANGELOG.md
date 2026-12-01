@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.467.0 - 2026-12-01
+
+### Changed
+
+* Step 9 of the move of the finance agent into the household. The finance entry of the household calls the finance routes (fin_firefly, and fin_vault again) with the key of the household finance agent, and its memory search covers the vault seed that the hand-over copies. The household pod mounts no NFS share.
+
 ## v2.466.0 - 2026-12-01
 
 ### Changed
