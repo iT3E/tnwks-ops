@@ -486,7 +486,8 @@
               param([string]$Task)
               $Ansible.Changed = $false
               $registered = Get-ScheduledTask -TaskName $Task -ErrorAction SilentlyContinue
-              if ($registered -and @($registered.Triggers).Count) { throw 'the window task still has a trigger' }
+              # A task with no trigger has Triggers $null, and @($null) has one item.
+              if ($registered -and @($registered.Triggers | Where-Object { $null -ne $_ }).Count) { throw 'the window task still has a trigger' }
 
         - name: Summary of the cancel
           ansible.builtin.copy:
