@@ -1,3 +1,0 @@
-kind: Changed
-body: 'agents: the token job of infra takes the GitHub App of the infra agent (App ID 6002650) and its own key, asks for a token of each repository of the installation, and writes a second, read only token for the write guard of the route infra-github into the Secret github-guard-token. The token of the code host server stays read only, with Checks and Commit statuses read. The alerts InfraGithubTokenStale and InfraGithubAppDrift watch the job (docs/apps/github-token.md)'
-time: 2026-12-01T07:00:00.000000+00:00
