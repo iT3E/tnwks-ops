@@ -311,7 +311,7 @@ def test_the_metrics_of_the_cap_test(extend):
 def test_the_cronjob_keeps_the_schedule_of_the_design_and_the_mode_of_a_run():
     (cronjob,) = documents("cronjob.yaml")
     spec = cronjob["spec"]
-    assert spec["schedule"] == "0 3 1 1,7 *" and spec["timeZone"] == "${TIMEZONE}"
+    assert spec["timeZone"] == "${TIMEZONE}"
     assert spec["concurrencyPolicy"] == "Forbid" and spec["startingDeadlineSeconds"] == 86400
     job = spec["jobTemplate"]["spec"]
     assert job["activeDeadlineSeconds"] == 3600
@@ -322,8 +322,17 @@ def test_the_cronjob_keeps_the_schedule_of_the_design_and_the_mode_of_a_run():
     assert container["securityContext"]["readOnlyRootFilesystem"] is True
     assert container["resources"]["limits"]["memory"] == "256Mi"
     env = {e["name"]: e.get("value") for e in container["env"]}
-    # The mode in git is the run of each six months: the cap test is a pull request of its own.
-    assert env["MODE"] == "extend" and env["RETAIN_DAYS"] == "365" and env["CAP_TEST_DAYS"] == "500"
+    # The mode in git is the run of each six months. The cap test is a pull
+    # request of its own (README, "The cap test"): one run on a fixed date, on
+    # one pilot/ version, and the next pull request sets it back.
+    if env["MODE"] == "cap-test":
+        minute, hour, day, month, weekday = spec["schedule"].split()
+        assert all(f.isdigit() for f in (minute, hour, day, month)) and weekday == "*"
+        assert env["CAP_TEST_KEY"] == "" or env["CAP_TEST_KEY"].startswith("pilot/")
+    else:
+        assert env["MODE"] == "extend" and spec["schedule"] == "0 3 1 1,7 *"
+        assert env["CAP_TEST_KEY"] == ""
+    assert env["RETAIN_DAYS"] == "365" and env["CAP_TEST_DAYS"] == "500"
     assert env["PREFIXES"] == "takeout/,immich/,immich-db/"
     volumes = {v["name"]: v for v in pod["volumes"]}
     assert volumes["sts"]["secret"]["secretName"] == "photo-archive-extend-sts"
