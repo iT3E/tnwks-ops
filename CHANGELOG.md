@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.451.0 - 2026-12-01
+
+### Added
+
+* The gateway probes of finance, the household and main try each infra-* route of the MCP gateway with their own probe key and pass on a 401 only; a test holds the lists equal to the infra routes of the gateway config, and a static test holds that each infra route takes the keys of the infra domain only.
+
 ## v2.450.0 - 2026-12-01
 
 ### Changed
