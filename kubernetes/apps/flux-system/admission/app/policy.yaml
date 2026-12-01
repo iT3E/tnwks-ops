@@ -141,6 +141,7 @@ spec:
           'flux-system/agents-finance-agent': ['flux-system/cluster-apps'],
           'flux-system/agents-finance-checks': ['flux-system/cluster-apps'],
           'flux-system/agents-finance-firefly-mcp': ['flux-system/cluster-apps'],
+          'flux-system/agents-finance-move': ['flux-system/cluster-apps'],
           'flux-system/agents-finance-sandbox-gateway': ['flux-system/cluster-apps'],
           'flux-system/agents-finance-vault-backup': ['flux-system/cluster-apps'],
           'flux-system/agents-finance-vault-server': ['flux-system/cluster-apps'],
