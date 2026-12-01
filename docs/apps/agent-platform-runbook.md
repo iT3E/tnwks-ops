@@ -2463,6 +2463,23 @@ finance pod, its volume and its backups stay at zero replicas for the exit
 window of 30 days after step 14; the old database there still has the
 default id, so the exit path starts from the household copy, not from it.
 
+### Known limits after the move
+
+- **The household pod needs the NFS server to start.** From step 9 the
+  household pod mounts the finance share read only at `/vault` (Design Doc,
+  section 4.2.6), as the finance pod does today. A pod with an NFS claim
+  does not start while the NFS server is away, so after step 9 a restart of
+  the household pod in that time stops the coordinator, finance and health
+  for both adults until the NFS server is back. A pod that runs goes on: the
+  mount is soft, so a read of `/vault` fails after about 30 seconds and the
+  chat goes on. Section 6 of the Design Doc does not name this case.
+  One option keeps the coordinator and health up: no mount of the share in
+  the household pod. Finance then reads its share through `fin_vault` only,
+  and its memory search covers the vault seed of the move
+  (`/home/node/data/vault-finance`), not the notes it writes after the
+  move. That changes section 4.2.6 of the design, so it is the owner's
+  call.
+
 ## The cutover of the finance agent
 
 The finance agent moves from the host to `agents-finance`. Five merges and
