@@ -1772,7 +1772,21 @@ platform checks list an agent only while it runs a pod.
   `keys.json`) through the auth profile `litellm:infra`.
 - **Tools:** the read servers above with the key `MCP_KEY_INFRA`, each with
   a list of the tools it may call. Exec runs in a sandbox of the domain.
-  No web fetch, no web search, no browser.
+  No browser.
+- **Web fetch:** on, through the fetch proxy of `agents-infra`
+  (`kubernetes/apps/ai/agents/infra/fetch-proxy`), a copy of the proxy of
+  the household: a CONNECT to port 443 of a public address only, and the
+  host of each request in the log of the proxy pod, which stays on the
+  pod. The gateway container gets `HTTPS_PROXY` from the config map
+  `agent-fetch-proxy`, and `tools.web.fetch.useTrustedEnvProxy` sends
+  each fetch there. Directly, the agent pod reaches only the Telegram API
+  and the Web Push service. The way back: `web_fetch` back on the deny lists and out of the allow lists (with
+  the hash of `policy.jsonc`), and the line `./fetch-proxy/ks.yaml` out of
+  `kubernetes/apps/ai/agents/infra/kustomization.yaml`.
+- **Web search:** off until the search key of infra is in the Secret of
+  the agent (a key of its own, from the owner). Then `web_search` with the
+  `brave` provider, as the household has it, and the search API in the
+  network policy and in `NO_PROXY`.
 - **The host:** the host approval plugin calls the route `infra-host` with
   the key `MCP_HOST_KEY`. A read of its list runs with no prompt. Each
   other call asks the owner on the bot of infra and waits up to ten

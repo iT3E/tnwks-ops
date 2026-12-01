@@ -47,6 +47,15 @@ configMapGenerator:
       # network policy of the agent limits this range to the pod identity of
       # the sign-in check, the one pod that reaches the gateway port.
       - OPENCLAW_INGRESS_CIDR=${CLUSTER_CIDR}
+  # HTTPS_PROXY, HTTP_PROXY and NO_PROXY of the agent container: the fetch
+  # proxy of this trust domain for web_fetch (useTrustedEnvProxy in
+  # openclaw.json; ../../fetch-proxy). The cluster names and the Telegram
+  # API go straight, as their network policy rules say.
+  - name: agent-fetch-proxy
+    literals:
+      - HTTPS_PROXY=http://fetch-proxy.agents-infra.svc.cluster.local:8080
+      - HTTP_PROXY=http://fetch-proxy.agents-infra.svc.cluster.local:8080
+      - NO_PROXY=localhost,127.0.0.1,.svc.cluster.local,api.telegram.org
   # The config of the agent (../config), with no ${VAR} substitution: each
   # ${NAME} in openclaw.json is for the product, which reads it from an env
   # var of the pod. policy.jsonc is the policy of the policy plugin and of
