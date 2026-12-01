@@ -67,6 +67,9 @@ OBSERVED = [
 # From git, not in the window of the flow log: the callback of the image
 # renderer runs only during a render.
 RENDERER = pod(HERE, "monitoring", name="grafana-image-renderer", instance="grafana")
+# From git: the Grafana server of the infra agent (effort 0007), on the
+# site of the agent only.
+INFRA_SERVER = pod(HERE, "agents-infra", name="grafana-mcp")
 
 
 def test_the_rule_selects_the_grafana_pod_and_not_the_renderer():
@@ -127,6 +130,16 @@ def test_each_observed_client_and_the_renderer_pass_at_each_site():
             assert admitted(moved, here=here, peer=peer), (here, source)
 
 
+def test_the_grafana_server_of_infra_passes_on_its_own_site_only():
+    assert admitted(INFRA_SERVER)
+    assert not admitted(INFRA_SERVER | {"io.cilium.k8s.policy.cluster": PEER})
+    # Another pod of agents-infra, and a server of that name in another
+    # namespace.
+    assert not admitted(pod(HERE, "agents-infra", name="agent"))
+    assert not admitted(pod(HERE, "agents-household", name="grafana-mcp"))
+    assert not admitted(INFRA_SERVER, 9094)
+
+
 def test_other_sources_and_ports_are_dropped():
     others = [
         {"entity": "world"}, {"entity": "remote-node"}, {"entity": "kube-apiserver"}, {"entity": "cluster"},
@@ -154,8 +167,9 @@ def test_other_sources_and_ports_are_dropped():
 
 def test_each_in_cluster_client_of_grafana_in_git_is_in_the_rule():
     """The in-cluster address of Grafana in git: the health probe of the
-    evidence (observability/inventory.py and its generated copies). A new
-    client by that address needs a line in the rule."""
+    evidence (observability/inventory.py and its generated copies), and the
+    Grafana server of infra (its pod and its policy). A new client by that
+    address needs a line in the rule."""
     found = set()
     for base in ("kubernetes", "observability"):
         for path in (ROOT / base).rglob("*"):
@@ -166,6 +180,8 @@ def test_each_in_cluster_client_of_grafana_in_git_is_in_the_rule():
             if re.search(r"grafana\.monitoring(\.svc)?|//grafana[:/]", path.read_text(errors="replace")):
                 found.add(str(path.relative_to(ROOT)))
     assert found == {
+        "kubernetes/apps/ai/agents/infra/grafana-mcp/app/deployment.yaml",
+        "kubernetes/apps/ai/agents/infra/grafana-mcp/app/networkpolicy.yaml",
         "kubernetes/apps/monitoring/observability-evidence/app/config/inventory.json",
         "observability/generated/inventory.json",
         "observability/inventory.py",

@@ -1,0 +1,57 @@
+---
+# Step 6: one snapshot of the scratch volume into the finance repository,
+# with the policy form of ../../agent/app/backup.yaml. The rename gateway is
+# out (step 5), so no process writes the volume. The snapshot holds the
+# agent database snapshot of step 5 (move-snapshot/), the workspace and the
+# old seed of the vault. The Restore of ../../../household/move takes it by
+# its kopia identity: user agents-finance-agent-state-move, host
+# agents-finance, path /pvc/agent-state-move. Step 13 deletes the policy;
+# kopiur keeps the snapshot (Retain), and it expires with the repository's
+# rules for the policy.
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: SnapshotPolicy
+metadata:
+  name: agent-state-move
+spec:
+  repository:
+    kind: ClusterRepository
+    name: agents-finance
+  copyMethod: Direct
+  compression:
+    compressor: zstd
+  credentialProjection:
+    enabled: true
+  mover:
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      seccompProfile:
+        type: RuntimeDefault
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["ALL"]
+      seccompProfile:
+        type: RuntimeDefault
+  retention:
+    keepLatest: 3
+  sources:
+    - pvc:
+        name: agent-state-move
+---
+# The first snapshot at once (runOnCreate). The yearly time only keeps the
+# schedule valid: step 13 deletes it long before.
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: SnapshotSchedule
+metadata:
+  name: agent-state-move
+spec:
+  policyRef:
+    name: agent-state-move
+  schedule:
+    cron: "0 3 1 1 *"
+    runOnCreate: true

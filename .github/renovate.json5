@@ -98,6 +98,8 @@
         "ghcr.io/controlplaneio-fluxcd/flux-operator-mcp",
         "docker.io/hashicorp/terraform-mcp-server",
         "ghcr.io/github/github-mcp-server",
+        // The Grafana server of infra (agents/infra/grafana-mcp).
+        "docker.io/grafana/mcp-grafana",
       ],
       "minimumReleaseAge": "7 days",
       "internalChecksFilter": "strict"

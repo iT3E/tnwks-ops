@@ -1,0 +1,19 @@
+---
+# The scratch volume of the move (steps 4 to 6): the copy of the finance
+# state, renamed by the rename gateway, and its snapshot. The class and size
+# of agent-state (../../agent/app/pvc.yaml). It binds on the node of its
+# first pod, the copy Job, which runs on the node of agent-state. Flux owns
+# it: step 13 deletes it, and the reclaim policy Delete of the class wipes
+# its directory on the node. It holds credentials and finance data.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: agent-state-move
+  labels:
+    app.kubernetes.io/name: agent-move
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: ${STORAGE_CLASS_DEFAULT}
+  resources:
+    requests:
+      storage: 10Gi

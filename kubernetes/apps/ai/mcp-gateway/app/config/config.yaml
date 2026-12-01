@@ -1421,6 +1421,91 @@ routes:
               policies:
                 http:
                   requestTimeout: 30s
+  - name: infra-grafana
+    gateways: mcp
+    matches:
+      - path:
+          pathPrefix: /infra-grafana/
+    policies:
+      apiKey:
+        mode: strict
+        location:
+          header:
+            name: Authorization
+            prefix: "Bearer "
+        keys:
+          - keyHash: "sha256:03e413d8fa40dcefffe576b8d6132ed11cfd734fc842bd8d2e8c06c1656e19c3"
+            metadata: {client: infra, route: infra-grafana}
+          # The gateway probe of infra (agents-infra/checks): it lists the
+          # tools and calls none (SPK-08). A key of its own (PROBE_KEY of
+          # agents/infra/checks/app).
+          - keyHash: "sha256:31598a5c14cc9badac2c9ee58c64fd6232bc7d2c3dbc6ce82cc9bec377a989d5"
+            metadata: {client: infra-probe, route: infra-grafana}
+      # A Loki query over a long range can take longer than the 10 s of the
+      # gateway: 30 s, as for the other read servers.
+      timeout:
+        requestTimeout: 30s
+      # No header of a client reaches the server: not X-Grafana-URL nor a
+      # token header, with which a client could pick another Grafana or
+      # another identity.
+      transformations:
+        request:
+          replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
+      # The reads of the server, by exact name, from the dump of the pinned
+      # image (../../tools/grafana.json), with the flags of its pod. Left
+      # out: the tools that the enforced matchers do not cover
+      # (analyze_loki_labels, suggest_loki_alloy_label_config,
+      # list_prometheus_metric_metadata), the tools of apps that this Grafana
+      # does not run (OnCall, Incident, Asserts, Pyroscope, provisioning,
+      # plugins), the docs, which would go to the internet, and user_info.
+      # A tool of a later release is refused here until a PR names it.
+      mcpAuthorization:
+        rules:
+          - allow: |
+              mcp.tool.name in [
+                "alerting_manage_routing",
+                "alerting_rules_read",
+                "alerting_silences_read",
+                "check_datasources_health",
+                "generate_deeplink",
+                "get_annotation_tags",
+                "get_annotations",
+                "get_dashboard_by_uid",
+                "get_dashboard_panel_queries",
+                "get_dashboard_property",
+                "get_dashboard_summary",
+                "get_datasource",
+                "list_dashboard_versions",
+                "list_datasources",
+                "list_loki_label_names",
+                "list_loki_label_values",
+                "list_prometheus_label_names",
+                "list_prometheus_label_values",
+                "list_prometheus_metric_names",
+                "query_loki_logs",
+                "query_loki_patterns",
+                "query_loki_stats",
+                "query_prometheus",
+                "query_prometheus_histogram",
+                "search_dashboards",
+                "search_folders"
+              ] && (
+                apiKey.client == "infra" ||
+                (apiKey.client == "infra-probe" && mcp.methodName == "tools/list")
+              )
+    backends:
+      - mcp:
+          statefulMode: stateless
+          prefixMode: conditional
+          failureMode: failClosed
+          targets:
+            # The server reads Grafana with its own token: no backendAuth.
+            - name: grafana
+              mcp:
+                host: http://grafana-mcp.agents-infra.svc.cluster.local:8080/mcp
+              policies:
+                http:
+                  requestTimeout: 30s
   - name: infra-github
     gateways: mcp
     matches:
