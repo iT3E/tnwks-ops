@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.455.0 - 2026-12-01
+
+### Added
+
+* The templates of the move of the finance agent into the household (the scan, the count script, the copy, the rename gateway, the snapshot of the scratch volume, the Restore by identity, the check and the hand-over), not listed, with their tests and a container lab of the move on a synthetic state.
+
 ## v2.454.0 - 2026-12-01
 
 ### Changed
