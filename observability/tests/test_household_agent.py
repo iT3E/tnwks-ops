@@ -60,10 +60,10 @@ GATEWAY_URL = "http://mcp-gateway.ai.svc.cluster.local:3000"
 SERVERS = {
     "coord_vault": "coordinator-vault",
     "coord_browser": "household-browser",
-    # The stub finance server until the move of finance (WS7 of effort
-    # 0007), which points fin_firefly at the route finance and brings back
-    # fin_vault (the route finance-vault).
-    "fin_firefly": "household-finance-stub",
+    # The real finance routes from step 9 of the move of finance (WS7 of
+    # effort 0007), in place of the stub.
+    "fin_firefly": "finance",
+    "fin_vault": "finance-vault",
     "fin_browser": "household-browser",
     "health_browser": "household-browser",
 }
@@ -73,7 +73,7 @@ KEY_ENV = {"coordinator": "MCP_KEY_COORDINATOR", "finance": "MCP_KEY_FINANCE", "
 # routes each may be on.
 CLIENT_ROUTES = {
     "coordinator": {"coordinator-vault", "household-browser"},
-    "household-finance": {"household-finance-stub", "household-browser"},
+    "household-finance": {"finance", "finance-vault", "household-finance-stub", "household-browser"},
     "health": {"household-browser"},
 }
 
@@ -750,3 +750,27 @@ def test_an_older_image_with_the_always_ask_list_fails():
     d["spec"]["template"]["spec"]["initContainers"][0]["image"] = old
     with pytest.raises(AssertionError):
         check_always_ask_image(load()["config"], d)
+
+
+def test_the_finance_share_is_read_only_and_in_the_corpus_of_finance_only():
+    # Step 9 of the move of finance (threat row 28 of the Design Doc of
+    # effort 0007): the household pod mounts the finance share read only at
+    # the path of the finance vault server, outside each workspace, and only
+    # the memory of finance names it.
+    c = load()["config"]
+    deployment = yaml.safe_load((AGENTS / "household/agent/app/deployment.yaml").read_text())
+    spec = deployment["spec"]["template"]["spec"]
+    (volume,) = [v for v in spec["volumes"] if v["name"] == "vault-finance"]
+    assert volume["persistentVolumeClaim"] == {"claimName": "vault-finance-ro", "readOnly": True}
+    for container in spec["initContainers"] + spec["containers"]:
+        for mount in container.get("volumeMounts", []):
+            if mount["name"] == "vault-finance":
+                assert mount == {"name": "vault-finance", "mountPath": "/vault", "readOnly": True}, container["name"]
+    for i in IDS:
+        assert not entry(c, i)["workspace"].startswith("/vault"), i
+        paths = [p["path"] for p in entry(c, i).get("memory", {}).get("search", {}).get("extraPaths", [])]
+        if i == "finance":
+            assert paths == ["/home/node/data/vault-finance", "/vault"]
+        else:
+            assert paths == [], i
+    assert "extraPaths" not in c["memory"]["search"]

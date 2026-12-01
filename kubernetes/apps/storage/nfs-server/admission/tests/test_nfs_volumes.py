@@ -182,6 +182,7 @@ LISTED_VOLUMES = [
     ("nfs-vault-finance-ro", "/vault-finance", True, "agents-finance", "vault-ro"),
     ("nfs-vault-household-rw", "/vault-main", False, "agents-household", "vault-rw"),
     ("nfs-vault-household-ro", "/vault-main", True, "agents-household", "vault-ro"),
+    ("nfs-vault-household-finance-ro", "/vault-finance", True, "agents-household", "vault-finance-ro"),
 ]
 
 

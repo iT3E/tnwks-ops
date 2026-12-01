@@ -137,10 +137,13 @@ def test_each_share_has_one_volume_to_write_and_one_to_read():
         assert entry_server in server, name
         assert read_only in ("true", "false"), name
         assert namespace.startswith("agents-"), name
-        assert (
-            name
-            == f"nfs-vault-{namespace.removeprefix('agents-')}-{'ro' if read_only == 'true' else 'rw'}"
-        )
+        expected = f"nfs-vault-{namespace.removeprefix('agents-')}-{'ro' if read_only == 'true' else 'rw'}"
+        if path == "/vault-finance" and namespace == "agents-household":
+            # The finance share in the household pod, from step 9 of the
+            # move of finance: read only, with a name of its own.
+            assert read_only == "true", name
+            expected = "nfs-vault-household-finance-ro"
+        assert name == expected
         shares.setdefault(path, set()).add((read_only, namespace, claim))
     assert shares == {
         # The vault of main, which the coordinator of the household takes
@@ -154,6 +157,10 @@ def test_each_share_has_one_volume_to_write_and_one_to_read():
         "/vault-finance": {
             ("false", "agents-finance", "vault-rw"),
             ("true", "agents-finance", "vault-ro"),
+            # The index of finance in the household, from step 9 of the move
+            # of finance (effort 0007, WS7). The one writer stays the vault
+            # server in agents-finance.
+            ("true", "agents-household", "vault-finance-ro"),
         },
     }
 

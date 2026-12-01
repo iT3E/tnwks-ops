@@ -1,0 +1,3 @@
+kind: Changed
+body: Step 9 of the move of the finance agent into the household. The finance entry of the household calls the finance routes (fin_firefly, and fin_vault again) with the key of the household finance agent, its memory reads the finance share read only at /vault, and the household pod mounts that share through a new read-only volume on the NFS admission list.
+time: 2026-12-01T05:30:00.000000+00:00

@@ -29,3 +29,17 @@ spec:
   resources:
     requests:
       storage: 2Gi
+---
+# The read-only claim of the finance share, for the household pod (the index
+# of finance), from step 9 of the move of finance.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vault-finance-ro
+spec:
+  accessModes: ["ReadOnlyMany"]
+  storageClassName: ""
+  volumeName: nfs-vault-household-finance-ro
+  resources:
+    requests:
+      storage: 2Gi
