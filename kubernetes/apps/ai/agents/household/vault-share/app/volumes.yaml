@@ -77,33 +77,3 @@ spec:
   claimRef:
     namespace: agents-household
     name: vault-ro
----
-# The finance share /vault-finance, read only, for the household pod from
-# step 9 of the move of finance (effort 0007, WS7): the index of finance
-# reads it, and memory_get. The options of nfs-vault-finance-ro
-# (agents/finance/vault-share). The one writer stays the finance vault server
-# in agents-finance.
-apiVersion: v1
-kind: PersistentVolume
-metadata:
-  name: nfs-vault-household-finance-ro
-spec:
-  capacity:
-    storage: 2Gi
-  accessModes: ["ReadOnlyMany"]
-  persistentVolumeReclaimPolicy: Retain
-  storageClassName: ""
-  mountOptions:
-    - nfsvers=4.1
-    - soft
-    - timeo=50
-    - retrans=2
-    - actimeo=3
-    - ro
-  nfs:
-    server: 10.5.0.3
-    path: /vault-finance
-    readOnly: true
-  claimRef:
-    namespace: agents-household
-    name: vault-finance-ro

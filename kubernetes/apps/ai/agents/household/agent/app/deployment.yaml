@@ -343,15 +343,6 @@ spec:
           volumeMounts: &stateMounts
             - name: state
               mountPath: /home/node/data
-            # The finance share, read only (../../vault-share, the claim
-            # vault-finance-ro), from step 9 of the move of finance: the index
-            # of finance reads it, and memory_get. The path is the one of the
-            # finance vault server, so a path from a search works in a
-            # fin_vault call. No workspace and no extra path of another agent
-            # names it.
-            - name: vault-finance
-              mountPath: /vault
-              readOnly: true
             - name: config
               mountPath: /home/node/config
               readOnly: true
@@ -521,23 +512,7 @@ spec:
               memory: 256Mi
             limits:
               memory: 2Gi
-          volumeMounts:
-            - name: state
-              mountPath: /home/node/data
-            - name: vault-finance
-              mountPath: /vault
-              readOnly: true
-            - name: config
-              mountPath: /home/node/config
-              readOnly: true
-            - name: scripts
-              mountPath: /scripts
-              readOnly: true
-            - name: tmp
-              mountPath: /tmp
-              subPath: tmp
-            - name: user-config
-              mountPath: /home/node/.config
+          volumeMounts: *configMounts
       containers:
         - name: agent
           image: *image
@@ -720,15 +695,6 @@ spec:
         - name: state
           persistentVolumeClaim:
             claimName: agent-state
-        # The finance share, read only (../../vault-share). readOnly on the
-        # claim as well as the option ro of its volume: the kubelet takes the
-        # flag from the pod. A soft mount: with the NFS server away a read
-        # fails after about 30 s. The pod does not start while the NFS server
-        # is away, and starts when it is back.
-        - name: vault-finance
-          persistentVolumeClaim:
-            claimName: vault-finance-ro
-            readOnly: true
         # openclaw.json, sandbox-policy.yaml, policy.jsonc, automations.json
         # and homes.json (kustomization.yaml).
         - name: config

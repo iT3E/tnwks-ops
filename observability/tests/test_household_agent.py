@@ -752,25 +752,19 @@ def test_an_older_image_with_the_always_ask_list_fails():
         check_always_ask_image(load()["config"], d)
 
 
-def test_the_finance_share_is_read_only_and_in_the_corpus_of_finance_only():
-    # Step 9 of the move of finance (threat row 28 of the Design Doc of
-    # effort 0007): the household pod mounts the finance share read only at
-    # the path of the finance vault server, outside each workspace, and only
-    # the memory of finance names it.
+def test_the_finance_share_is_not_mounted_and_only_the_seed_is_in_the_corpus_of_finance():
+    # Step 9 of the move of finance, by the owner's choice of 2026-12-01: the
+    # household pod has no NFS mount, so it starts with the NFS server away.
+    # Finance reads its share through fin_vault only; its memory search
+    # covers the vault seed that the hand-over copies (vault-finance), and
+    # only finance names it.
     c = load()["config"]
-    deployment = yaml.safe_load((AGENTS / "household/agent/app/deployment.yaml").read_text())
-    spec = deployment["spec"]["template"]["spec"]
-    (volume,) = [v for v in spec["volumes"] if v["name"] == "vault-finance"]
-    assert volume["persistentVolumeClaim"] == {"claimName": "vault-finance-ro", "readOnly": True}
-    for container in spec["initContainers"] + spec["containers"]:
-        for mount in container.get("volumeMounts", []):
-            if mount["name"] == "vault-finance":
-                assert mount == {"name": "vault-finance", "mountPath": "/vault", "readOnly": True}, container["name"]
+    text = (AGENTS / "household/agent/app/deployment.yaml").read_text()
+    spec = yaml.safe_load(text)["spec"]["template"]["spec"]
+    claims = {v["persistentVolumeClaim"]["claimName"] for v in spec["volumes"] if "persistentVolumeClaim" in v}
+    assert claims == {"agent-state"}, claims
+    assert "nfs" not in text and "/vault" not in text
     for i in IDS:
-        assert not entry(c, i)["workspace"].startswith("/vault"), i
         paths = [p["path"] for p in entry(c, i).get("memory", {}).get("search", {}).get("extraPaths", [])]
-        if i == "finance":
-            assert paths == ["/home/node/data/vault-finance", "/vault"]
-        else:
-            assert paths == [], i
+        assert paths == (["/home/node/data/vault-finance"] if i == "finance" else []), i
     assert "extraPaths" not in c["memory"]["search"]

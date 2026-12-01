@@ -441,10 +441,6 @@
               {
                 "path": "/home/node/data/vault-finance",
                 "pattern": "**/*.md"
-              },
-              {
-                "path": "/vault",
-                "pattern": "**/*.md"
               }
             ]
           }

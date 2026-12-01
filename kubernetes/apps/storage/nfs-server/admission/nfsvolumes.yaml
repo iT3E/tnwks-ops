@@ -92,9 +92,7 @@ spec:
   variables:
     # Name, server, path, read only, and the namespace and name of the one
     # claim. Two volumes for each share: read and write for its vault
-    # server, read only for its agent and its backup mover. The finance
-    # share has a third, read only, for the index of finance in the
-    # household pod (from step 9 of the move of finance).
+    # server, read only for its agent and its backup mover.
     - name: allowed
       expression: >-
         [
@@ -103,8 +101,7 @@ spec:
           ['nfs-vault-finance-rw', '10.5.0.3', '/vault-finance', 'false', 'agents-finance', 'vault-rw'],
           ['nfs-vault-finance-ro', '10.5.0.3', '/vault-finance', 'true', 'agents-finance', 'vault-ro'],
           ['nfs-vault-household-rw', '10.5.0.3', '/vault-main', 'false', 'agents-household', 'vault-rw'],
-          ['nfs-vault-household-ro', '10.5.0.3', '/vault-main', 'true', 'agents-household', 'vault-ro'],
-          ['nfs-vault-household-finance-ro', '10.5.0.3', '/vault-finance', 'true', 'agents-household', 'vault-finance-ro']
+          ['nfs-vault-household-ro', '10.5.0.3', '/vault-main', 'true', 'agents-household', 'vault-ro']
         ]
   validations:
     - expression: >-
