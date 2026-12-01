@@ -129,6 +129,10 @@ AI_PARTS = [
      "kind": "deployment", "workload": "flux-mcp-site2", "clusters": ["homelab-wsl-02"]},
     {"trust_domain": "infra", "part": "Terraform MCP server", "namespace": "agents-infra", "kind": "deployment",
      "workload": "terraform-mcp"},
+    # The Grafana server of infra (effort 0007, section 4.2.8): new, not a
+    # server of main.
+    {"trust_domain": "infra", "part": "Grafana MCP server", "namespace": "agents-infra", "kind": "deployment",
+     "workload": "grafana-mcp"},
     {"trust_domain": "infra", "part": "Code host MCP server", "namespace": "agents-infra", "kind": "deployment",
      "workload": "github-mcp"},
     {"trust_domain": "infra", "part": "Host MCP server", "namespace": "agents-infra", "kind": "deployment",

@@ -28,6 +28,9 @@ resources:
   # (routes infra-cluster-site2 and infra-flux-site2).
   - ./site2/services/ks.yaml
   - ./terraform-mcp/ks.yaml
+  # The Grafana server of infra (grafana-mcp/ks.yaml), read only, behind
+  # the central MCP gateway (route infra-grafana).
+  - ./grafana-mcp/ks.yaml
   # The host server of infra (host-mcp/ks.yaml), behind the central MCP
   # gateway (route infra-host, the key of the client infra-host), with the
   # host approval plugin of the infra agent as its prompt

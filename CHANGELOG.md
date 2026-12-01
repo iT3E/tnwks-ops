@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.460.0 - 2026-12-01
+
+### Added
+
+* The infra agent gets a read-only Grafana server: mcp-grafana v2.4.0 in agents-infra, behind the MCP gateway on the route infra-grafana, with 26 reads. Its Loki and Prometheus matchers leave out agents-household, agents-finance, agents-main and ai, and the tools that go around them are off. It reads Grafana as a Viewer service account. The gateway probes list and refuse the new route.
+
 ## v2.459.0 - 2026-12-01
 
 ### Added
