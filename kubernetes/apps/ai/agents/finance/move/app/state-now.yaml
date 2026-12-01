@@ -1,0 +1,15 @@
+---
+# Step 3: one snapshot of the finance state now, after the finance agent went
+# to zero replicas, by the policy of the agent (../../agent/app/backup.yaml).
+# A second schedule of that policy, with runOnCreate; the yearly time only
+# keeps it valid. Step 13 deletes it, and the snapshot stays (Retain).
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: SnapshotSchedule
+metadata:
+  name: agent-state-now
+spec:
+  policyRef:
+    name: agent-state
+  schedule:
+    cron: "0 3 1 1 *"
+    runOnCreate: true

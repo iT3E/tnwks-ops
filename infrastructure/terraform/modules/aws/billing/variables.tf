@@ -13,3 +13,9 @@ variable "prod_account_id" {
   description = "Production member account where AWS Budgets restricts provisioning."
   type        = string
 }
+
+variable "cost_allocation_tags" {
+  description = "The user tag keys to activate as cost allocation tags in the management account."
+  type        = list(string)
+  default     = []
+}
