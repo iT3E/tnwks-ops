@@ -2345,7 +2345,7 @@ from here. One pull request sets `replicas: 0` in
 result=ok`. Write the name of the snapshot into the run log: it is the
 way back. The cleanup of that restore test comes after step 13.
 
-**The storage check, before step 8 and at step 10.** OpenClaw 2026.11.13
+**The storage check, before steps 7 and 8, and at step 10.** OpenClaw 2026.11.13
 rolls a turn or a write back when its storage worker drops for a moment
 ("The database connection was lost"). Count those lines, never read them.
 The logs of the household agent container are not in Loki, so its half of
