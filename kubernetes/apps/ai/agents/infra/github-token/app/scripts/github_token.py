@@ -1,11 +1,14 @@
-"""The token job of the App of the main agent (Design Doc of effort 0003,
-section 4.2.6, "The credential of the code host server";
-docs/apps/github-token.md).
+"""The token job of the App of the infra agent (Design Doc of effort 0007,
+section 5.11; ADR-049; docs/apps/github-token.md). A copy of the job of
+the main agent, for the App of infra and each repository of its
+installation.
 
-Each run makes one installation token of the App, for the one repository
-and the permissions of GITHUB_APP_PERMISSIONS, and writes it into the
-Secret TOKEN_SECRET (key TOKEN_KEY) of this namespace, which the proxy of
-the code host server reads. An installation token lives one hour at most.
+Each run makes one installation token of the App, for each repository of
+the installation and the permissions of GITHUB_APP_PERMISSIONS, and writes
+it into the Secret TOKEN_SECRET (key TOKEN_KEY) of this namespace. Each
+container of the job runs this script once, with its own permissions and
+Secret: the token of the code host server, and the read token of the write
+guard. An installation token lives one hour at most.
 
 - The private key of the App is a file that openssl reads to sign the
   JWT. This process never reads it.
@@ -14,11 +17,15 @@ the code host server reads. An installation token lives one hour at most.
   line of output.
 - The job asks for each permission of GITHUB_APP_PERMISSIONS exactly.
   When the installation has more than GITHUB_APP_INSTALLED (the
-  permissions of the App by the design), or more repositories, it logs
-  one line with result=drift and goes on: the token stays narrow. When the
-  installation has less than the token asks for, or the token that comes
-  back is not exactly what was asked for, it fails.
-- The account of the job may update the one Secret by its name, and
+  permissions of the App by the design), it logs one line with
+  result=drift and goes on: the token stays narrow. When the installation
+  has less than the token asks for, or the token that comes back has other
+  permissions than were asked for, it fails.
+- The App is installed on each repository of the account (section 5.11),
+  so the token asks for no repository list: it reaches each repository of
+  the installation. GITHUB_REPOSITORY names the repository whose
+  installation the job looks up.
+- The account of the job may update its two Secrets by their names, and
   nothing else (rbac.yaml). It writes with an update (PUT), so it never
   reads the Secret back. A PUT replaces the labels, so the body carries
   the two owner labels of Flux: a prune of the Kustomization still removes
@@ -162,21 +169,19 @@ def run(now: int | None = None) -> list[str]:
         raise Failed("installation", "permissions=less-than-asked")
     if more(have, installed):
         drift.append("permissions")
-    if install.get("repository_selection") != "selected":
-        drift.append("repositories")
 
+    # No repository list: each repository of the installation.
     token = call(f"{api}/app/installations/{install['id']}/access_tokens", app, "POST",
-                 {"repositories": [repo], "permissions": want}, step="token")
+                 {"permissions": want}, step="token")
     value = token.get("token")
     if not isinstance(value, str) or not value:
         raise Failed("token", "token=missing")
     if (token.get("permissions") or {}) != want:
         raise Failed("token", "permissions=not-as-asked")
-    names = [r.get("full_name", "").lower() for r in token.get("repositories") or []]
-    if names != [repository.lower()]:
-        raise Failed("token", "repositories=not-as-asked")
-    if token.get("repository_selection") not in (None, "selected"):
-        raise Failed("token", "repositories=not-as-asked")
+    # The token reaches the repositories of the installation, so it must
+    # come back for the same selection.
+    if token.get("repository_selection") != install.get("repository_selection"):
+        raise Failed("token", "repositories=not-as-installed")
     until = expires(token.get("expires_at", ""))
     if not now < until <= now + TOKEN_LIFE_MAX:
         raise Failed("token", "expires=out-of-range")
