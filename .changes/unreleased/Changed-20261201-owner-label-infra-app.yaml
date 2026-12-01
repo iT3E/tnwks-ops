@@ -1,0 +1,3 @@
+kind: Changed
+body: 'ci: Owner label and the merge notice take the App of the infra agent (tnwks-infra-agent[bot], MAIN_AGENT_APP in owner-label-check.py) as the App of the agent: its PRs follow the rules of that App, and each of its merges posts a notice to the owner (docs/operations/ci.md)'
+time: 2026-12-01T06:00:00.000000+00:00

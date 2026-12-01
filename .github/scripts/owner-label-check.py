@@ -99,10 +99,13 @@ HIGH, CRITICAL = "impact/high", "impact/critical"
 REVIEW, APPROVED = "owner/review", "owner/approved"
 LABELS = (HIGH, CRITICAL, REVIEW, APPROVED)
 RENOVATE = "renovate[bot]"
-# The bot login of the App of the main agent ("<slug>[bot]"). Empty until
-# the App exists (task 6.20 of the agent platform sets it): until then the
-# App is another author, and each of its PRs waits for owner/approved.
-MAIN_AGENT_APP = ""
+# The bot login of the App of the agent that writes to this repository
+# ("<slug>[bot]"): since effort 0007 the App of the infra agent (App ID
+# 6002650, ADR-049), which took over the work of the main agent. The name
+# stays MAIN_AGENT_APP, as merge-notice.yaml reads it by that name. An
+# empty value makes the App another author, so that each of its PRs waits
+# for owner/approved.
+MAIN_AGENT_APP = "tnwks-infra-agent[bot]"
 # The "ask first" class: a PR of the App of the main agent that touches one
 # of these paths waits for owner/approved. A path ending in "/" is a
 # directory. The list is the class of the design of the agent platform: the
