@@ -98,12 +98,14 @@ def test_services_are_the_running_agents_with_a_heartbeat():
         assert "heartbeat" not in c["agents"]["defaults"], f"{config}: the gateway refuses the retired key"
         (doctor,) = [i for i in docs[0]["spec"]["template"]["spec"]["initContainers"] if i["name"] == "doctor"]
         heartbeat = 'c.agents.defaults.heartbeat = {every: "24h"' in " ".join(doctor["command"])
-        # From step 3 to step 13 of the move of the finance agent into the
-        # household (runbook), the old finance agent is at zero while
-        # finance/move/ks.yaml is listed. Its last heartbeat is less than a
-        # day old, inside WINDOW_HOURS, so its service stays in SERVICES.
-        moving = config.parts[-4] == "finance" and "  - ./move/ks.yaml" in (
-            agents / "finance/kustomization.yaml").read_text()
+        # During the move of the finance agent into the household (runbook),
+        # the old finance agent is at zero from step 3 and the household from
+        # step 7 to step 9, each while its move/ks.yaml is listed. A last
+        # heartbeat less than a day old is inside WINDOW_HOURS, so a service
+        # stays as it was.
+        name = config.parts[-4]
+        moving = name in ("finance", "household") and "  - ./move/ks.yaml" in (
+            agents / name / "kustomization.yaml").read_text()
         if (docs[0]["spec"]["replicas"] >= 1 or moving) and heartbeat:
             running.add(c["diagnostics"]["otel"]["serviceName"])
     cron = yaml.safe_load((ROOT / "kubernetes/apps/ai/agents/monitoring/app/heartbeat-check.yaml").read_text())
