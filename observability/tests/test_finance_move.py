@@ -56,9 +56,9 @@ def pod(path: Path) -> dict:
     return one(path)["spec"]["template"]["spec"]
 
 
-# The /tmp of the agent pods: their prepare step makes a directory of mode
-# 0700 for uid 1000 in a disk emptyDir and mounts it by subPath.
-AGENT_TMP = "/tmp:mode=0700,uid=1000,gid=1000"
+# The /tmp of the lab stand-ins of the agent pods (the old finance gateway,
+# the household gateway and their offline steps).
+AGENT_TMP = "/tmp:mode=0777"
 
 
 def tmp_of(spec: dict) -> str:
@@ -530,8 +530,7 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     old_cfg["agents"]["defaults"]["sandbox"] = {"mode": "off"}
     old_cfg.pop("mcp")
     old_conf = config_dir(lab, "old-config", {"openclaw.json": json.dumps(old_cfg)})
-    # Each state volume as local-path makes its root: 0777, no sticky bit.
-    old = lab.dir("old", 0o777)
+    old = lab.dir("old")
     old_env = {"OPENCLAW_STATE_DIR": "/home/node/data/state", "OPENCLAW_CONFIG_PATH": "/home/node/config/openclaw.json",
                "OPENCLAW_CONFIG_READONLY": "1", "XDG_CACHE_HOME": "/home/node/data/state/.cache",
                "OPENCLAW_GATEWAY_TOKEN": TOKEN, "LITELLM_API_KEY": "lab", "TELEGRAM_BOT_TOKEN": "123456:lab",
@@ -572,6 +571,8 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
 
     # Step 3 and 4: the old gateway stops, and the copy.
     lab.stop(gw)
+    # The scratch volume of the move as local-path makes its root: 0777, no
+    # sticky bit. The rename gateway runs on it.
     move = lab.dir("move", 0o777)
     out = lab.run("run", "--rm", "--network", "none", "--read-only", "-v", f"{old}:/src:ro", "-v", f"{move}:/dst",
                   "-v", f"{scripts}:/move:ro", "--entrypoint", "sh", image, "/move/copy.sh", "/src", "/dst").stdout
@@ -613,7 +614,7 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
 
     # The household with its test entry, as it runs before the move: the keys
     # step of the pod (one profile for each agent), and one start.
-    hh = lab.dir("household", 0o777)
+    hh = lab.dir("household")
     hconf = config_dir(lab, "household-config", {p.name: p.read_text()
                                                  for p in (HOUSEHOLD / "agent/config").iterdir()})
     henv = {"OPENCLAW_STATE_DIR": "/home/node/data/state", "OPENCLAW_CONFIG_PATH": "/home/node/config/openclaw.json",
