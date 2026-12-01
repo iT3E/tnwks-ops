@@ -1739,17 +1739,40 @@ tools of the main agent, and the main agent then goes to zero replicas.
   | The host server | `host-mcp/` | `infra-host` | `infra-host` |
   | The code host, reads | `github-mcp/`, `github-token/` | `infra-github-read` | `infra` |
   | The code host, writes, after the write guard ([write-guard.md](write-guard.md)) | `github-mcp/`, `github-token/`, `write-guard/` | `infra-github`, and `infra-github-ask` for the repositories that ask the owner | `infra` |
+  | Grafana of site 1, read only (new in infra) | `grafana-mcp/` | `infra-grafana` | `infra` |
 
 - `read-access/`: the read accounts of the cluster servers. `agents-main`
   gets no read binding of the infra servers.
+- The Grafana server (`grafana-mcp/`, Design Doc of effort 0007, section
+  4.2.8) is mcp-grafana, read only. It reads Grafana of site 1 as a
+  service account with the Viewer role (the Secret `grafana-mcp`, key
+  `GRAFANA_SERVICE_ACCOUNT_TOKEN`). Its flags take out each write tool, the
+  raw API, panel images, the datasource source of `render_grafana_app`,
+  snapshots, Tempo and the usage report. Its Loki and Prometheus tools add
+  matchers to each query, so that no stream or series of
+  `agents-household`, `agents-finance`, `agents-main` or `ai` is read (on
+  Prometheus also by `exported_namespace` and `pod_namespace`). The route
+  names 26 reads of the dump `mcp-gateway/tools/grafana.json`. It leaves
+  out the tools that the matchers do not cover, the tools of apps that
+  this Grafana does not run, the docs and `user_info`. Grafana lets the
+  pod in (`monitoring/grafana/app/networkpolicy.yaml`). The way back: the
+  line `./grafana-mcp/ks.yaml` out of `kubernetes/apps/ai/agents/infra/kustomization.yaml`,
+  and the route, the server entry and the tool names out of the configs.
 - The host server holds the values of the host server of main (its key and
   its SSH key), moved by a scripted SOPS step. The server of main stays
   until main runs no pod.
 - The checks (`checks/`): each morning the gateway probe of infra lists the
   tools of each read route with the probe key (client `infra-probe`, list
   only), and checks that the probe key is refused on the host route and on
-  a route of main, of the coordinator and of finance. A row of each result
-  goes to Loki (label `app=platform-checks`).
+  a route of main, of the coordinator and of finance. On `infra-grafana` it
+  also counts, for each of the four hidden namespaces, the Prometheus
+  series under each of the three namespace labels (datasource
+  `prometheus-global`, both sites) and the Loki lines of the last hour,
+  and passes only on an empty count or zero. The guard of the route lets
+  the probe key send those counts and nothing else; they are aggregates,
+  so a broken matcher returns a number and never a row, and the probe
+  prints no value. A count that is not the probe's must be refused by the
+  guard. A row of each result goes to Loki (label `app=platform-checks`).
 
 **Main at zero (phase 3 of effort 0007):** the main agent runs no pod
 (`replicas: 0` in `main/agent/app/deployment.yaml`). Its config has no

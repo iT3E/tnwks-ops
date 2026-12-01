@@ -8,6 +8,13 @@
 #   of the route (the list in the gateway's config, mounted here), through
 #   the gateway and the server; and a call of a tool of that list is refused
 #   at the gateway (the probe key may list only);
+# - on infra-grafana, for each namespace that the server hides: a count of
+#   the Prometheus series under each label that carries a namespace, and a
+#   count of the Loki lines of the last hour, each empty or zero; and a
+#   count that is not the probe's is refused by the guard of the route. The
+#   probe key may send these counts and nothing else there (the guard of
+#   the route), and they are aggregates: a broken matcher returns a number,
+#   never a row, and the probe prints none;
 # - the probe key gets a 401 on the host route of infra, on a read route of
 #   main and on routes of the household and of finance;
 # - a straight connection to each server of infra, and to the copies at
@@ -40,11 +47,11 @@ spec:
       # A finished Job goes after 26 hours, also a failed one
       # (docs/apps/agent-platform.md, "A failed Job").
       ttlSecondsAfterFinished: 93600
-      # The worst case, in seconds: seven straight connections of 5 each
-      # (35), then twenty-eight MCP requests of 30 each (840): four on each
-      # of six read routes, and four refused lists. That is 875. The
-      # deadline only stops a Job that hangs.
-      activeDeadlineSeconds: 900
+      # The worst case, in seconds: eight straight connections of 5 each
+      # (40), then forty-nine MCP requests of 30 each (1470): four on each
+      # of seven read routes, four refused lists, and seventeen counts. That
+      # is 1510. The deadline only stops a Job that hangs.
+      activeDeadlineSeconds: 1650
       template:
         metadata:
           labels: *labels
@@ -84,7 +91,20 @@ spec:
                     infra-cluster-site2=http://mcp-gateway.ai.svc.cluster.local:3000/infra-cluster-site2/mcp,
                     infra-flux-site2=http://mcp-gateway.ai.svc.cluster.local:3000/infra-flux-site2/mcp,
                     infra-terraform=http://mcp-gateway.ai.svc.cluster.local:3000/infra-terraform/mcp,
+                    infra-grafana=http://mcp-gateway.ai.svc.cluster.local:3000/infra-grafana/mcp,
                     infra-github-read=http://mcp-gateway.ai.svc.cluster.local:3000/infra-github-read/mcp
+                # The counts of the namespaces that the Grafana server hides:
+                # the same four as its enforced matchers
+                # (grafana-mcp/app/deployment.yaml), on the Prometheus of
+                # both sites (Thanos) and on Loki.
+                - name: HIDDEN_ROUTE
+                  value: infra-grafana=http://mcp-gateway.ai.svc.cluster.local:3000/infra-grafana/mcp
+                - name: HIDDEN_NAMESPACES
+                  value: agents-household,agents-finance,agents-main,ai
+                - name: HIDDEN_PROMETHEUS
+                  value: prometheus-global
+                - name: HIDDEN_LOKI
+                  value: loki
                 # Routes that are not the probe's: a 401 on each.
                 - name: REFUSED_ROUTES
                   value: >-
@@ -97,7 +117,7 @@ spec:
                 # refusal (no ready backend), an answer and a name that does
                 # not resolve fail.
                 - name: GATEWAY_ONLY_SERVERS
-                  value: cluster-mcp.agents-infra.svc.cluster.local:8080,flux-mcp.agents-infra.svc.cluster.local:8080,terraform-mcp.agents-infra.svc.cluster.local:8080,github-mcp.agents-infra.svc.cluster.local:8080,write-guard.agents-infra.svc.cluster.local:8080,cluster-mcp-site2.agents-infra.svc.cluster.local:8080,flux-mcp-site2.agents-infra.svc.cluster.local:8080
+                  value: cluster-mcp.agents-infra.svc.cluster.local:8080,flux-mcp.agents-infra.svc.cluster.local:8080,terraform-mcp.agents-infra.svc.cluster.local:8080,grafana-mcp.agents-infra.svc.cluster.local:8080,github-mcp.agents-infra.svc.cluster.local:8080,write-guard.agents-infra.svc.cluster.local:8080,cluster-mcp-site2.agents-infra.svc.cluster.local:8080,flux-mcp-site2.agents-infra.svc.cluster.local:8080
               # PROBE_KEY.
               envFrom:
                 - secretRef:
@@ -166,6 +186,10 @@ spec:
         - matchLabels:
             io.kubernetes.pod.namespace: agents-infra
             app.kubernetes.io/name: terraform-mcp
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: grafana-mcp
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
         - matchLabels:
             io.kubernetes.pod.namespace: agents-infra

@@ -96,6 +96,8 @@ the MCP server and checks the headers that arrive.
 | `/household-browser/` | `coordinator`, `household-finance`, `health` | the 21 kept tools of the browser | the 21 kept tools of the browser |
 | `/household-browser/` | `household-probe` | the 21 kept tools of the browser | nothing |
 | `/infra-cluster/`, `/infra-flux/`, `/infra-cluster-site2/`, `/infra-flux-site2/`, `/infra-terraform/` | `infra` | the kept reads of the route of main of the same server | the same |
+| `/infra-grafana/` | `infra` | the 26 reads of the Grafana server (`tools/grafana.json`) | the same, with the Loki and Prometheus matchers of the server |
+| `/infra-grafana/` | `infra-probe` | the same 26 reads | `query_prometheus` and `query_loki_logs`, with the exact counts of the probe only (the guard of the route) |
 | `/infra-github-read/` | `infra` | the 17 reads of the code host server | the 17 reads, in each repository that the token reaches |
 | `/infra-github/`, `/infra-github-ask/` | `infra` | the 13 writes of the code host server | the 13 writes, after the write guard ([write-guard.md](write-guard.md)): `/infra-github-ask/` for the repositories that ask the owner only, `/infra-github/` for the others |
 | `/infra-host/` | `infra-host` (the host approval plugin of infra) | the six read tools of the host server | the six read tools of the host server |
