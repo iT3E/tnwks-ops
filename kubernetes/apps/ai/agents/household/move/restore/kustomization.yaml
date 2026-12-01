@@ -1,5 +1,6 @@
 ---
-# The scratch claim and the Restore of the hand-over (../ks.yaml).
+# The scratch claim and the Restore of the hand-over (../ks.yaml). Step 7
+# adds ./state-now.yaml, the snapshot of the household state after its stop.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:

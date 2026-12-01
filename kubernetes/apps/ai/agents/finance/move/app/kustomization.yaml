@@ -3,6 +3,7 @@
 # TEMPLATE: no file is listed. Each step of the runbook lists its files, one
 # pull request each, in this order:
 # - task 7.1, the scan: ./scan-job.yaml, alone. Then out again.
+# - step 3, a snapshot of the state after the stop: ./state-now.yaml.
 # - step 4, the copy: ./pvc.yaml and ./copy-job.yaml, after the finance agent
 #   is at zero replicas (step 3).
 # - step 5, the rename gateway: ./rename.yaml, with ./pvc.yaml; the copy Job

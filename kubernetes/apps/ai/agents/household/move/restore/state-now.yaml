@@ -1,0 +1,17 @@
+---
+# Step 7: one snapshot of the household state now, after the household agent
+# went to zero replicas, by the policy of the agent
+# (../../agent/app/backup.yaml). A second schedule of that policy, with
+# runOnCreate; the yearly time only keeps it valid. Listed by step 7 only;
+# the cleanup deletes it, and the snapshot stays (Retain). It is the way back
+# before step 12.
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: SnapshotSchedule
+metadata:
+  name: agent-state-now
+spec:
+  policyRef:
+    name: agent-state
+  schedule:
+    cron: "0 3 1 1 *"
+    runOnCreate: true
