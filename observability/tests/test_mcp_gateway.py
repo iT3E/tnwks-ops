@@ -1015,7 +1015,7 @@ def test_each_key_of_main_is_refused_on_each_route_of_infra(lab):
     """SPK-08: the gateway refuses (401) each key of main on each route of
     infra, the host route infra-host too, with the real config."""
     routes = [r["name"] for r in config()["routes"] if r["name"].startswith("infra-")]
-    assert "infra-host" in routes and len(routes) == 7, routes
+    assert "infra-host" in routes and len(routes) == 8, routes
     keys = {c: lab["keys"][c] for c in MAIN_CLIENTS}
     result = on_front(lab["tool"], lab["front"], lab["python"], "python3", "-I", "-c", EACH_ROUTE,
                       json.dumps(keys), json.dumps(routes))
