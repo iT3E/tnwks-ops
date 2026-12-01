@@ -2150,7 +2150,8 @@ and its bot does not answer.
 
 1. **The scan (task 7.1).** One pull request lists
    `./move/ks.yaml` in `finance/kustomization.yaml` and
-   `./scan-job.yaml` in `finance/move/app/kustomization.yaml`. The Job
+   `./scan-job.yaml` in `finance/move/app/kustomization.yaml`, with
+   `classlist.py write` (the Flux Kustomization `agents-finance-move`). The Job
    mounts the volume of the finance agent read only, while the agent runs.
    Read:
 
@@ -2166,7 +2167,8 @@ and its bot does not answer.
    script reads that file (Design Doc, section 4.2.4). A script that needs
    more data than a tool result holds goes to the owner before the move. A
    `note` that names the read path is history: it stays. The next pull
-   request takes the Job and the line out again.
+   request takes the Job and the line out again, with `classlist.py
+   write`.
 2. **The dry run of the hand-over** ([below](#the-dry-run-of-the-hand-over)).
    It passes before step 1.
 3. **The household is healthy.** Its pod is ready, its last
@@ -2186,7 +2188,7 @@ and its bot does not answer.
 5. **The step 9 pull request is ready and green**, as a draft
    ([Step 9](#step-9-the-household-config-of-the-real-finance-agent)).
 6. **The owner knows the evening**, and the adults know that the household
-   agents stop for about 90 minutes.
+   agents stop for about 2 hours in the night.
 
 ### The dry run of the hand-over
 
@@ -2205,22 +2207,28 @@ newest nightly snapshot of the finance agent. It writes nothing in
    `username: agents-finance-agent-state` and `sourcePath: /pvc/agent-state`,
    lists `./check-job.yaml` in `household/move/jobs/kustomization.yaml`, and
    sets `AGENT` in it to `main` (the database of the old agent has the
-   default id). Check:
+   default id). Run `classlist.py write` for the two Flux Kustomizations.
+   Before the merge, read `kubectl top nodes`: the
+   `volume.kubernetes.io/selected-node` annotation of
+   `household/move/restore/pvc.yaml` picks the node of the scratch claim, so
+   set it to the worker that stays under its memory limit (the move itself
+   uses `homelab-wsl-worker-2`, the node of the household volume). Check:
 
    ```sh
    kubectl -n agents-household get restore finance-move      # Completed
    kubectl -n agents-household get pvc finance-move -o jsonpath='{.spec.volumeName}'
-   kubectl get pv <that volume> -o jsonpath='{.spec.nodeAffinity}'   # homelab-wsl-worker-2
+   kubectl get pv <that volume> -o jsonpath='{.spec.nodeAffinity}'   # the node of the annotation
    kubectl -n agents-household logs job/move-check
    ```
 
-   Pass: `move-check result=ok`, the volume on `homelab-wsl-worker-2`, and
-   the workspace and vault counts in the run log.
-3. **The cleanup**, two pull requests as for the restore tests: first the
-   line `./move/ks.yaml` out of `household/kustomization.yaml`, with no
-   other edit (Flux deletes the Restore, the claim and the Job); then the
-   placeholders and `AGENT: SET-ME` back, and `./check-job.yaml` out of the
-   list. The grant stays for the move.
+   Pass: `move-check result=ok`, the volume on the node of the annotation,
+   and the workspace and vault counts in the run log.
+3. **The cleanup**, two pull requests: first the line `./move/ks.yaml` out
+   of `household/kustomization.yaml` and `./check-job.yaml` out of the list
+   of the jobs, with `classlist.py write` (Flux deletes the Restore, the
+   claim, its volume and the Jobs); then the placeholders, `AGENT: SET-ME`
+   and the node `homelab-wsl-worker-2` back. The grant stays for the
+   move.
 
    Check: `kubectl -n agents-household get pvc` shows no `finance-move`.
 
