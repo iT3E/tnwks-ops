@@ -96,7 +96,7 @@ the MCP server and checks the headers that arrive.
 | `/household-browser/` | `coordinator`, `household-finance`, `health` | the 21 kept tools of the browser | the 21 kept tools of the browser |
 | `/household-browser/` | `household-probe` | the 21 kept tools of the browser | nothing |
 | `/infra-cluster/`, `/infra-flux/`, `/infra-cluster-site2/`, `/infra-flux-site2/`, `/infra-terraform/`, `/infra-github/` | `infra` | the kept reads of the route of main of the same server | the same, the code host for the ops repository only |
-| `/infra-grafana/` | `infra` | the 26 reads of the Grafana server (`tools/grafana.json`) | the same, with the Loki and Prometheus matchers of the server |
+| `/infra-grafana/` | `infra` | the 25 reads of the Grafana server (`tools/grafana.json`) | the same, with the Loki and Prometheus matchers of the server |
 | `/infra-host/` | `infra-host` (the host approval plugin of infra) | the six read tools of the host server | the six read tools of the host server |
 
 **The household and infra trust domains** (Design Doc of effort 0007,
