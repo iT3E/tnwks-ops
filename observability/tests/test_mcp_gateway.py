@@ -159,11 +159,11 @@ NEW_CLIENTS = {
     "health": {"household-browser"},
     "household-probe": {"coordinator-vault", "household-browser"},
     "infra": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
-              "infra-github", "infra-grafana"},
+              "infra-grafana", "infra-github-read", "infra-github", "infra-github-ask"},
     "infra-host": {"infra-host"},
     # The gateway probe of infra: a list only on each read route (SPK-08).
     "infra-probe": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
-                    "infra-github", "infra-grafana"},
+                    "infra-grafana", "infra-github-read"},
 }
 
 
@@ -200,23 +200,49 @@ def without_keys(r: dict, domain: str) -> str:
     return text.replace(f"agents-{domain}", "NS").replace(f"{domain}-", "ROUTE-")
 
 
+# The GitHub routes of infra, which have no route of main of the same form
+# (Design Doc of effort 0007, section 4.2.8; test_write_guard.py).
+GITHUB_OF_INFRA = {"infra-github-read", "infra-github", "infra-github-ask"}
+# The Flux routes of infra and the writes that they add to the reads of main.
+FLUX_OF_INFRA = {"infra-flux", "infra-flux-site2"}
+FLUX_WRITES = ["patch_kubernetes_resource", "reconcile_flux_resource", "resume_flux_reconciliation",
+               "suspend_flux_reconciliation"]
+
+
 def test_each_route_of_infra_is_the_route_of_main_at_the_server_of_infra():
     """The same tools, times, headers and guardrails as the route of main of
     the same server; only the key, the client and the namespace of the
     target change. The Grafana route is new in infra, with no route of main
-    (test_infra_grafana_server.py)."""
+    (test_infra_grafana_server.py). The GitHub read route of infra is the
+    route of main with no guardrail; the Flux routes of infra add four
+    writes and a guard."""
     pairs = [(r["name"], r["name"].replace("infra-", "main-", 1)) for r in config()["routes"]
-             if r["name"].startswith("infra-")]
-    assert len(pairs) == 8
+             if r["name"].startswith("infra-") and r["name"] not in GITHUB_OF_INFRA]
+    assert len(pairs) == 7
     for mine, theirs in pairs:
         if mine == "infra-grafana":
             continue
-        assert without_keys(route(mine), "infra") == without_keys(route(theirs), "main"), mine
+        r = route(mine)
+        if mine in FLUX_OF_INFRA:
+            # The Flux routes of infra: the route of main, and the four
+            # writes and the patch guard (test_infra_flux_writes.py).
+            r = json.loads(json.dumps(r))
+            assert r["policies"].pop("mcpGuardrails")
+            rule = r["policies"]["mcpAuthorization"]["rules"][0]
+            for w in FLUX_WRITES:
+                rule["allow"], found = re.subn(rf'\n *"{w}",', "", rule["allow"])
+                assert found == 1, (mine, w)
+        assert without_keys(r, "infra") == without_keys(route(theirs), "main"), mine
+    theirs = json.loads(json.dumps(route("main-github")))
+    del theirs["policies"]["mcpGuardrails"]
+    assert without_keys(route("infra-github-read"), "infra").replace("ROUTE-github-read", "ROUTE-github") == \
+        without_keys(theirs, "main")
     assert route_clients()["infra-host"] == {"infra-host"}
     assert route_clients()["main-host"] == {"main-host"}
-    # The probe of infra may list on each read route, and call nothing.
-    for mine, _ in pairs:
-        if mine == "infra-host":
+    # The probe of infra may list on each read route, and call nothing; on
+    # the Grafana route, also its counts (test_infra_grafana_server.py).
+    for mine, _ in pairs + [("infra-github-read", "")]:
+        if mine in ("infra-host", "infra-grafana"):
             continue
         allow = " ".join(route(mine)["policies"]["mcpAuthorization"]["rules"][0]["allow"].split())
         assert allow.endswith('] && ( apiKey.client == "infra" || '
@@ -326,11 +352,13 @@ def test_the_log_adds_the_client_and_nothing_of_a_call():
     cfg = config()
     assert cfg["frontendPolicies"]["accessLog"] == {"add": {"client": "apiKey.client"}}
     text = CONFIG.read_text()
-    # The one use of the arguments of a call is the check of the repository
-    # of the code host route (a guardrail on tools/call, which logs nothing;
-    # test_main_read_servers.py).
+    # The uses of the arguments of a call are the check of the repository
+    # of the code host route of main, the patch guard of the Flux routes of
+    # infra (guardrails on tools/call, which log nothing;
+    # test_main_read_servers.py, test_infra_flux_writes.py) and the counts
+    # of the probe on the Grafana route (test_infra_grafana_server.py).
     guardrails = [r["name"] for r in cfg["routes"] if "mcpGuardrails" in r["policies"]]
-    assert guardrails == ["main-github", "infra-github"]
+    assert guardrails == ["main-github", "infra-flux", "infra-flux-site2", "infra-grafana"]
     text = text.replace("mcp.params.arguments", "")
     for word in ("arguments", "result", "request.body", "response.body", "unredacted"):
         assert word not in re.sub(r"(?m)^\s*#.*$", "", text), word
@@ -448,15 +476,20 @@ def test_the_gateway_takes_the_agent_and_its_probe_and_reaches_the_mcp_server_on
                    ("agents-infra", "flux-mcp-site2"): ["8080"],
                    ("agents-infra", "terraform-mcp"): ["8080"],
                    ("agents-infra", "github-mcp"): ["8080"],
+                   # The write guard (test_write_guard.py).
+                   ("agents-infra", "write-guard"): ["8080"],
                    ("agents-infra", "host-mcp"): ["8080"],
                    # The Grafana server of infra (test_infra_grafana_server.py).
                    ("agents-infra", "grafana-mcp"): ["8080"],
                    ("kube-system", "kube-dns"): ["53"]}
     (dns,) = [r for r in policy["egress"] if peers(r)[0].get("k8s-app") == "kube-dns"]
     names = [d for tp in dns["toPorts"] for d in tp["rules"]["dns"]]
-    # Each name once, in the order of the routes (the browser has two).
-    targets = dict.fromkeys(t["mcp"]["host"].split("//")[1].split(":")[0]
-                            for r in config()["routes"] for b in r["backends"] for t in b["mcp"]["targets"])
+    # Each name once, in the order of the routes (the browser has two), the
+    # external authorization service of a route before its targets.
+    targets = dict.fromkeys(
+        h for r in config()["routes"]
+        for h in ([r["policies"]["extAuthz"]["host"].split(":")[0]] if "extAuthz" in r["policies"] else [])
+        + [t["mcp"]["host"].split("//")[1].split(":")[0] for b in r["backends"] for t in b["mcp"]["targets"]])
     assert names == [{"matchName": t} for t in targets]
 
 
@@ -1014,7 +1047,7 @@ def test_each_key_of_main_is_refused_on_each_route_of_infra(lab):
     """SPK-08: the gateway refuses (401) each key of main on each route of
     infra, the host route infra-host too, with the real config."""
     routes = [r["name"] for r in config()["routes"] if r["name"].startswith("infra-")]
-    assert "infra-host" in routes and len(routes) == 8, routes
+    assert "infra-host" in routes and len(routes) == 10, routes
     keys = {c: lab["keys"][c] for c in MAIN_CLIENTS}
     result = on_front(lab["tool"], lab["front"], lab["python"], "python3", "-I", "-c", EACH_ROUTE,
                       json.dumps(keys), json.dumps(routes))

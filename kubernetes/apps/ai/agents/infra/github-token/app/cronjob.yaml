@@ -1,9 +1,14 @@
 ---
 # The token job of the App of the infra agent (scripts/github_token.py;
-# docs/apps/github-token.md). Each 30 minutes it makes one installation
-# token of the App, for the ops repository and the permissions of the
-# design, and writes it into the Secret github-mcp-app-token. An
-# installation token lives one hour, so the Secret always holds a token
+# docs/apps/github-token.md; Design Doc of effort 0007, section 5.11).
+# Each 30 minutes each of its two containers makes one installation token
+# of the App, for each repository of the installation, and writes it into
+# its own Secret:
+# - token: the token of the code host server (github-mcp-app-token);
+# - guard-token: a read token for the write guard of the route
+#   infra-github (github-guard-token), which reads the default branch and
+#   the name of a repository before a write.
+# An installation token lives one hour, so each Secret always holds a token
 # with at least 30 minutes left, and a failed run leaves the last token in
 # place. A failed run logs "github-token result=failed step=<step>" and
 # fails the Job (AgentPlatformCronJobFailed).
@@ -68,30 +73,95 @@ spec:
                   value: "1"
                 - name: PYTHONDONTWRITEBYTECODE
                   value: "1"
-                # The ID of the App is no secret (Design Doc, section 4.2.6):
-                # the App of main, whose key moved here (effort 0007).
+                # The ID of the App is no secret: the App of the infra agent
+                # (ADR-049).
                 - name: GITHUB_APP_ID
-                  value: "5869559"
+                  value: "6002650"
                 - name: GITHUB_APP_KEY_FILE
                   value: /github-app/private-key.pem
-                # What the token may do, in one place: the one repository and
-                # the permissions it asks for. A token never has more,
-                # whatever the App or its installation has. Read rights only
-                # for the read step (Design Doc, section 4.2.6); the write
-                # step widens this one value, up to GITHUB_APP_INSTALLED.
+                # The repository whose installation the job looks up. The
+                # token reaches each repository of the installation.
                 - name: GITHUB_REPOSITORY
                   value: iT3E/tnwks-ops
+                # What the token may do, in one place. A token never has
+                # more, whatever the App or its installation has. The write
+                # set of the design (section 4.2.8): the writes of the
+                # routes infra-github and infra-github-ask, which the write
+                # guard checks first (../../write-guard), need write on
+                # Contents, Pull requests and Issues; the rest is read.
                 - name: GITHUB_APP_PERMISSIONS
-                  value: metadata:read,contents:read,pull_requests:read,actions:read,issues:read
-                # The permissions of the App and its installation by the
-                # design (D138, D140). More is drift, which the job logs; less
-                # than the token asks for fails the run.
+                  value: metadata:read,contents:write,pull_requests:write,actions:read,issues:write,checks:read,statuses:read
+                # The ceiling of drift: the permissions that the owner
+                # installed the App with, kept on purpose (Design Doc of
+                # effort 0007, section 4.2.8). More is drift, which the job
+                # logs; less than the token asks for fails the run. The
+                # tokens ask for less (GITHUB_APP_PERMISSIONS).
                 - name: GITHUB_APP_INSTALLED
-                  value: metadata:read,contents:write,pull_requests:write,actions:read,issues:write
+                  value: actions:read,checks:write,contents:write,deployments:read,issues:write,merge_queues:write,metadata:read,packages:read,pages:read,pull_requests:write,repository_creation:write,repository_projects:write,statuses:read
                 - name: TOKEN_SECRET
                   value: github-mcp-app-token
                 - name: TOKEN_KEY
                   value: GITHUB_MCP_TOKEN
+                - name: POD_NAMESPACE
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.namespace
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: script
+                  mountPath: /app
+                  readOnly: true
+                - name: github-app
+                  mountPath: /github-app
+                  readOnly: true
+            # The read token of the write guard: the same script, its own
+            # permissions and Secret.
+            - name: guard-token
+              # Debian with the openssl command.
+              image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "/app/github_token.py"]
+              env:
+                - name: PYTHONUNBUFFERED
+                  value: "1"
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+                # The ID of the App is no secret: the App of the infra agent
+                # (ADR-049).
+                - name: GITHUB_APP_ID
+                  value: "6002650"
+                - name: GITHUB_APP_KEY_FILE
+                  value: /github-app/private-key.pem
+                # The repository whose installation the job looks up. The
+                # token reaches each repository of the installation.
+                - name: GITHUB_REPOSITORY
+                  value: iT3E/tnwks-ops
+                # Reads only, for the checks of the guard: the name and the
+                # default branch of a repository, a pull request, its checks
+                # and statuses.
+                - name: GITHUB_APP_PERMISSIONS
+                  value: metadata:read,contents:read,pull_requests:read,checks:read,statuses:read
+                # The ceiling of drift: the permissions that the owner
+                # installed the App with, kept on purpose (Design Doc of
+                # effort 0007, section 4.2.8). More is drift, which the job
+                # logs; less than the token asks for fails the run. The
+                # tokens ask for less (GITHUB_APP_PERMISSIONS).
+                - name: GITHUB_APP_INSTALLED
+                  value: actions:read,checks:write,contents:write,deployments:read,issues:write,merge_queues:write,metadata:read,packages:read,pages:read,pull_requests:write,repository_creation:write,repository_projects:write,statuses:read
+                - name: TOKEN_SECRET
+                  value: github-guard-token
+                - name: TOKEN_KEY
+                  value: GITHUB_GUARD_TOKEN
                 - name: POD_NAMESPACE
                   valueFrom:
                     fieldRef:

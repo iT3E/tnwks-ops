@@ -5,9 +5,9 @@
 # docs/apps/github-token.md). It writes the installation token that the
 # proxy of the code host server sets on each request.
 #
-# The App and its private key are those of the main agent (effort 0007,
-# task 5.5): the key moved into app/secret.sops.yaml by a scripted SOPS
-# step with the same value, on the owner's word. The copy of main stays
+# The App is the App of the infra agent (effort 0007, ADR-049), with its
+# own private key in app/secret.sops.yaml. The job also writes the read
+# token of the write guard. The job of main, with the App of main, stays
 # until main runs no pod.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization

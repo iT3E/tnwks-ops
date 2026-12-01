@@ -33,7 +33,10 @@ A CronJob in each agents-<name> namespace runs one of:
       is not the gateway can not reach the MCP server, and can not reach
       the servers of GATEWAY_ONLY_SERVERS (the read servers and the browser
       of main). On the browser route of main, the probe key lists exactly
-      the tools of its rule in a session of its own, and calls none.
+      the tools of its rule in a session of its own, and calls none. On
+      HIDDEN_ROUTE (infra-grafana) it counts the Prometheus series and Loki
+      lines of each namespace that the server hides, and passes only on an
+      empty count or zero.
   platform_checks.py dns
       A pod with its own DNS rule, out of the namespace's rule for any name,
       resolves the names of DNS_ALLOWED and none of DNS_REFUSED (finance
@@ -769,6 +772,19 @@ BROWSER_ROUTE = os.environ.get("BROWSER_ROUTE", "main-browser")
 READ_ROUTES = [tuple(p.strip().split("=", 1)) for p in os.environ.get("READ_ROUTES", "").split(",")
                if p.strip()]
 REFUSED_ROUTES = [u.strip() for u in os.environ.get("REFUSED_ROUTES", "").split(",") if u.strip()]
+# HIDDEN_ROUTE is a "route=URL" pair (infra-grafana) where the probe key may
+# also send the counts below, and only those: the guard of the route holds
+# each argument. For each namespace of HIDDEN_NAMESPACES, the enforced
+# matchers of the server hide, it counts the Prometheus series of
+# HIDDEN_PROMETHEUS (a datasource UID) under each label of PROMETHEUS_LABELS,
+# and the Loki lines of the last hour of HIDDEN_LOKI. Each count must be
+# empty or zero. The queries are aggregates, so a broken matcher returns a
+# number and never a row, and the probe prints no label and no value.
+HIDDEN_ROUTE = os.environ.get("HIDDEN_ROUTE", "")
+HIDDEN_NAMESPACES = [n.strip() for n in os.environ.get("HIDDEN_NAMESPACES", "").split(",") if n.strip()]
+HIDDEN_PROMETHEUS = os.environ.get("HIDDEN_PROMETHEUS", "")
+HIDDEN_LOKI = os.environ.get("HIDDEN_LOKI", "")
+PROMETHEUS_LABELS = ("namespace", "exported_namespace", "pod_namespace")
 PENDING = "pending"
 SKIPPED = "skipped: the key is pending"
 
@@ -882,13 +898,15 @@ def mcp_gateway() -> None:
         list_only(check, probe_key, route, url)
     for url in REFUSED_ROUTES:
         refused_route(check, probe_key, url)
+    if HIDDEN_ROUTE:
+        hidden(check, probe_key)
 
 
 def list_only(check: str, probe_key: str, route: str, url: str) -> None:
-    """A route where the probe key may list and call nothing: no key and a
-    random key get a 401, the probe key sees exactly the tools of the rule
-    of the route, through the gateway and its server, and a call of the
-    first of them is refused at the gateway."""
+    """A route where the probe key may list, and call nothing but the counts
+    of HIDDEN_ROUTE: no key and a random key get a 401, the probe key sees
+    exactly the tools of the rule of the route, through the gateway and its
+    server, and a call of the first of them is refused at the gateway."""
     report(check, f"{route}: no key: tools/list", "refused: HTTP 401", listed(None, url))
     report(check, f"{route}: a key that is not in the config: tools/list", "refused: HTTP 401",
            listed(secrets.token_hex(32), url))
@@ -902,6 +920,78 @@ def list_only(check: str, probe_key: str, route: str, url: str) -> None:
            f"differs: {'failed' if got is None else sorted(set(got) ^ set(want))[:10]}")
     report(check, f"{route}: probe key: a call ({want[0]}), not the probe's", "refused: gateway",
            called(probe_key, want[0], {}, url=url))
+
+
+def hidden_counts() -> list[tuple[str, str, dict]]:
+    """Each count of the hidden namespaces: (row, tool, arguments)."""
+    out = []
+    for namespace in HIDDEN_NAMESPACES:
+        for label in PROMETHEUS_LABELS:
+            out.append((f"Prometheus series of {label}={namespace}", "query_prometheus",
+                        {"datasourceUid": HIDDEN_PROMETHEUS, "expr": f'count({{{label}="{namespace}"}})',
+                         "queryType": "instant", "endTime": "now"}))
+        out.append((f"Loki lines of the last hour of namespace={namespace}", "query_loki_logs",
+                    {"datasourceUid": HIDDEN_LOKI, "logql": f'sum(count_over_time({{namespace="{namespace}"}}[1h]))',
+                     "queryType": "instant"}))
+    return out
+
+
+# A count that is not one of the probe's: the guard of the route refuses it.
+OFF_GUARD_COUNT = ("query_prometheus", {"datasourceUid": "", "expr": "count(up)", "queryType": "instant",
+                                        "endTime": "now"})
+
+
+def counted(key: str, name: str, arguments: dict, url: str) -> str:
+    """The outcome of one count through the gateway: "empty" when the answer
+    of the server holds no sample or zeros only, the number of samples above
+    zero, or the refusal. It never returns a label, a value or a line."""
+    try:
+        status, body = mcp_request(key, "tools/call", {"name": name, "arguments": arguments}, url=url)
+    except OSError as e:
+        return f"failed: {type(e).__name__}"
+    if status == 401:
+        return "refused: HTTP 401"
+    if not isinstance(body, dict):
+        return f"other: HTTP {status}"
+    error = body.get("error") or {}
+    if status == 400 and error.get("message") == "unknown resource":
+        return "refused: gateway"
+    if status == 200 and error.get("message") == "guardrail check failed":
+        return "refused: guard"
+    result = body.get("result")
+    if status != 200 or not isinstance(result, dict):
+        return f"other: HTTP {status}"
+    text = " ".join(c.get("text", "") for c in result.get("content", []) if isinstance(c, dict))
+    if result.get("isError"):
+        route = url.rstrip("/").split("/")[-2]
+        return "refused: guard" if text.startswith(f"{route}: ") else "other: an error of the server"
+    try:
+        # No sample: an empty list, or null (mcp-grafana 2.4.0 sends a nil
+        # vector when Grafana answers with no frame).
+        data = json.loads(text)["data"] or []
+        values = []
+        for sample in data:
+            value = sample["value"]
+            # Prometheus: [time, "n"]; Loki: n.
+            values.append(float(value[1] if isinstance(value, list) else value))
+    except (ValueError, TypeError, KeyError, IndexError):
+        return "other: an answer that is not a count"
+    above = sum(1 for v in values if v != 0)
+    return "empty" if not above else f"counted: {above} above zero"
+
+
+def hidden(check: str, probe_key: str) -> None:
+    """The counts of HIDDEN_ROUTE, each empty or zero, and a count off the
+    guard refused."""
+    route, url = HIDDEN_ROUTE.split("=", 1)
+    if probe_key == PENDING:
+        report(check, f"{route}: probe key: the counts of the hidden namespaces", SKIPPED, SKIPPED)
+        return
+    for row, name, arguments in hidden_counts():
+        report(check, f"{route}: probe key: {row}", "empty", counted(probe_key, name, arguments, url), exact=True)
+    name, arguments = OFF_GUARD_COUNT
+    report(check, f"{route}: probe key: a count that is not the probe's (count(up))", "refused: guard",
+           counted(probe_key, name, {**arguments, "datasourceUid": HIDDEN_PROMETHEUS}, url), exact=True)
 
 
 def refused_route(check: str, probe_key: str, url: str) -> None:

@@ -1,5 +1,8 @@
 ---
+# The read rights of the copies at site 2 (rbac.yaml), and the patch right
+# of the Flux copy in the same namespaces (flux-operate.yaml).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ./rbac.yaml
+  - ./flux-operate.yaml

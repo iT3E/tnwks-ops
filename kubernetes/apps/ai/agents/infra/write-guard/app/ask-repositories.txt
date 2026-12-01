@@ -1,0 +1,18 @@
+# The repositories where each write of infra asks the owner (Design Doc of
+# effort 0007, section 4.2.8, "The repositories that ask"): github-workflows,
+# app-repo-template, and the source of each ghcr.io/it3e image that
+# tnwks-ops takes by automerge. One owner/name a line, as tnwks-ops knows
+# the repository; the write guard matches each by its ID, so an old name of
+# a renamed repository is the same entry. test_write_guard_ask_list.py
+# derives this list and fails when it differs.
+iT3E/app-repo-template
+iT3E/github-workflows
+iT3E/tnwks-agent-image
+iT3E/tnwks-finance-sync
+iT3E/tnwks-model-bridge
+iT3E/tnwks-packing-api
+iT3E/tnwks-things-api
+iT3E/tnwks-transcriber
+iT3E/tnwks-transcriber-web
+iT3E/tnwks-vault-mcp
+iT3E/tnwks-workflow-agents

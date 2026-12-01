@@ -1198,12 +1198,15 @@ routes:
       transformations:
         request:
           replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
-      # The read tools of the design, by exact name, from the dump of the
-      # pinned image in its read-only mode (../../tools/flux.json). Not
-      # listed, so refused: diff_kubernetes_manifest (the design keeps it
-      # out: it needs patch on the kinds of a manifest) and get_flux_instance
-      # (this cluster has no Flux Operator, so no FluxInstance). The
-      # read-only mode of the server has no write tool.
+      # The read tools of the design and the four writes that infra keeps
+      # (Design Doc of effort 0007, section 4.2.8), by exact name, from the
+      # dump of the pinned image in its write mode
+      # (../../tools/flux-write.json). Not listed, so refused:
+      # diff_kubernetes_manifest (the design keeps it out: it needs patch on
+      # the kinds of a manifest), get_flux_instance (this cluster has no
+      # Flux Operator, so no FluxInstance), apply_kubernetes_manifest,
+      # delete_kubernetes_resource, install_flux_instance and the kubeconfig
+      # tools. Each write asks the owner in the approval plugin of infra.
       mcpAuthorization:
         rules:
           - allow: |
@@ -1213,13 +1216,54 @@ routes:
                 "get_kubernetes_logs",
                 "get_kubernetes_metrics",
                 "get_kubernetes_resources",
+                "patch_kubernetes_resource",
                 "read_flux_doc",
+                "reconcile_flux_resource",
+                "resume_flux_reconciliation",
                 "search_flux_docs",
+                "suspend_flux_reconciliation",
                 "trace_kubernetes_resource"
               ] && (
                 apiKey.client == "infra" ||
                 (apiKey.client == "infra-probe" && mcp.methodName == "tools/list")
               )
+      # The patch guard (Design Doc of effort 0007, section 4.2.8): the
+      # patch tool only as the restart of a workload. The RBAC of the
+      # server gives patch on the Flux kinds too, for the suspend and the
+      # resume, so this rule alone holds the patch tool to a restart (R3).
+      # It refuses patch_kubernetes_resource unless: apiVersion apps/v1 and
+      # kind Deployment, StatefulSet or DaemonSet; type not given, merge or
+      # strategic (no JSON patch list); no subresource; a namespace that the
+      # RBAC of the server binds (at site 1 not agents-finance,
+      # agents-household, agents-main or ai); and a
+      # patch that parses as JSON (YAML is refused) to one object with one
+      # path, spec.template.metadata.annotations, with the one key
+      # kubectl.kubernetes.io/restartedAt and a text value. overwrite (a
+      # workload that Flux applies needs it) and dry_run pass. In
+      # agentgateway 1.7.0 an error of the condition (a field that is not
+      # there, a parse error, a value of another type) refuses the call:
+      # it fails closed. observability/tests/test_infra_flux_writes.py
+      # sends eight refused patches and one restart through the pinned
+      # gateway.
+      mcpGuardrails:
+        processors:
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              mcp.params.name == 'patch_kubernetes_resource' &&
+              !mcp.params.arguments.with(a,
+              a.apiVersion == 'apps/v1' &&
+              a.kind in ['Deployment', 'StatefulSet', 'DaemonSet'] &&
+              (!has(a.type) || a.type in ['merge', 'strategic']) &&
+              !has(a.subresource) &&
+              a.namespace.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$') &&
+              !(a.namespace in ['agents-finance', 'agents-household', 'agents-main', 'ai']) &&
+              json(a.patch).with(p,
+              size(p) == 1 && size(p.spec) == 1 && size(p.spec.template) == 1 &&
+              size(p.spec.template.metadata) == 1 &&
+              size(p.spec.template.metadata.annotations) == 1 &&
+              p.spec.template.metadata.annotations['kubectl.kubernetes.io/restartedAt'].matches('^[0-9A-Za-z:.+-]{1,64}$')))
+            reject: "infra-flux: only the restart of a Deployment, StatefulSet or DaemonSet"
     backends:
       - mcp:
           statefulMode: stateless
@@ -1323,12 +1367,15 @@ routes:
       transformations:
         request:
           replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
-      # The read tools of the design, by exact name, from the dump of the
-      # pinned image in its read-only mode (../../tools/flux.json). Not
-      # listed, so refused: diff_kubernetes_manifest (the design keeps it
-      # out: it needs patch on the kinds of a manifest) and get_flux_instance
-      # (this cluster has no Flux Operator, so no FluxInstance). The
-      # read-only mode of the server has no write tool.
+      # The read tools of the design and the four writes that infra keeps
+      # (Design Doc of effort 0007, section 4.2.8), by exact name, from the
+      # dump of the pinned image in its write mode
+      # (../../tools/flux-write.json). Not listed, so refused:
+      # diff_kubernetes_manifest (the design keeps it out: it needs patch on
+      # the kinds of a manifest), get_flux_instance (this cluster has no
+      # Flux Operator, so no FluxInstance), apply_kubernetes_manifest,
+      # delete_kubernetes_resource, install_flux_instance and the kubeconfig
+      # tools. Each write asks the owner in the approval plugin of infra.
       mcpAuthorization:
         rules:
           - allow: |
@@ -1338,13 +1385,54 @@ routes:
                 "get_kubernetes_logs",
                 "get_kubernetes_metrics",
                 "get_kubernetes_resources",
+                "patch_kubernetes_resource",
                 "read_flux_doc",
+                "reconcile_flux_resource",
+                "resume_flux_reconciliation",
                 "search_flux_docs",
+                "suspend_flux_reconciliation",
                 "trace_kubernetes_resource"
               ] && (
                 apiKey.client == "infra" ||
                 (apiKey.client == "infra-probe" && mcp.methodName == "tools/list")
               )
+      # The patch guard (Design Doc of effort 0007, section 4.2.8): the
+      # patch tool only as the restart of a workload. The RBAC of the
+      # server gives patch on the Flux kinds too, for the suspend and the
+      # resume, so this rule alone holds the patch tool to a restart (R3).
+      # It refuses patch_kubernetes_resource unless: apiVersion apps/v1 and
+      # kind Deployment, StatefulSet or DaemonSet; type not given, merge or
+      # strategic (no JSON patch list); no subresource; a namespace that the
+      # RBAC of the server binds (at site 2 not ai, security, photo-archive,
+      # agents-main or agents-household, nor agents-finance); and a
+      # patch that parses as JSON (YAML is refused) to one object with one
+      # path, spec.template.metadata.annotations, with the one key
+      # kubectl.kubernetes.io/restartedAt and a text value. overwrite (a
+      # workload that Flux applies needs it) and dry_run pass. In
+      # agentgateway 1.7.0 an error of the condition (a field that is not
+      # there, a parse error, a value of another type) refuses the call:
+      # it fails closed. observability/tests/test_infra_flux_writes.py
+      # sends eight refused patches and one restart through the pinned
+      # gateway.
+      mcpGuardrails:
+        processors:
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              mcp.params.name == 'patch_kubernetes_resource' &&
+              !mcp.params.arguments.with(a,
+              a.apiVersion == 'apps/v1' &&
+              a.kind in ['Deployment', 'StatefulSet', 'DaemonSet'] &&
+              (!has(a.type) || a.type in ['merge', 'strategic']) &&
+              !has(a.subresource) &&
+              a.namespace.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$') &&
+              !(a.namespace in ['agents-finance', 'agents-household', 'agents-main', 'ai', 'photo-archive', 'security']) &&
+              json(a.patch).with(p,
+              size(p) == 1 && size(p.spec) == 1 && size(p.spec.template) == 1 &&
+              size(p.spec.template.metadata) == 1 &&
+              size(p.spec.template.metadata.annotations) == 1 &&
+              p.spec.template.metadata.annotations['kubectl.kubernetes.io/restartedAt'].matches('^[0-9A-Za-z:.+-]{1,64}$')))
+            reject: "infra-flux-site2: only the restart of a Deployment, StatefulSet or DaemonSet"
     backends:
       - mcp:
           statefulMode: stateless
@@ -1437,7 +1525,8 @@ routes:
           - keyHash: "sha256:03e413d8fa40dcefffe576b8d6132ed11cfd734fc842bd8d2e8c06c1656e19c3"
             metadata: {client: infra, route: infra-grafana}
           # The gateway probe of infra (agents-infra/checks): it lists the
-          # tools and calls none (SPK-08). A key of its own (PROBE_KEY of
+          # tools (SPK-08), and calls the two queries only with the counts
+          # of the guard below. A key of its own (PROBE_KEY of
           # agents/infra/checks/app).
           - keyHash: "sha256:31598a5c14cc9badac2c9ee58c64fd6232bc7d2c3dbc6ce82cc9bec377a989d5"
             metadata: {client: infra-probe, route: infra-grafana}
@@ -1491,8 +1580,30 @@ routes:
                 "search_folders"
               ] && (
                 apiKey.client == "infra" ||
-                (apiKey.client == "infra-probe" && mcp.methodName == "tools/list")
+                (apiKey.client == "infra-probe" && mcp.methodName == "tools/list") ||
+                (apiKey.client == "infra-probe" &&
+                  (mcp.tool.name == "query_prometheus" || mcp.tool.name == "query_loki_logs"))
               )
+      # The probe key sends the counts of the namespaces that the server
+      # hides (platform_checks.py, HIDDEN_ROUTE) and nothing else: each
+      # argument exact, each query an aggregate over one hidden namespace,
+      # so a broken matcher returns a number and never a row. The keys of
+      # the agent pass. An error of the condition refuses.
+      mcpGuardrails:
+        processors:
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              apiKey.client == 'infra-probe' &&
+              !(has(mcp.params.arguments) && mcp.params.arguments.with(a,
+              (mcp.params.name == 'query_prometheus' && size(a) == 4 &&
+              a.datasourceUid == 'prometheus-global' && a.queryType == 'instant' &&
+              a.endTime == 'now' &&
+              a.expr.matches('^count\\(\\{(namespace|exported_namespace|pod_namespace)="(agents-household|agents-finance|agents-main|ai)"\\}\\)$')) ||
+              (mcp.params.name == 'query_loki_logs' && size(a) == 3 &&
+              a.datasourceUid == 'loki' && a.queryType == 'instant' &&
+              a.logql.matches('^sum\\(count_over_time\\(\\{namespace="(agents-household|agents-finance|agents-main|ai)"\\}\\[1h\\]\\)\\)$'))))
+            reject: "infra-grafana: the counts of the probe only"
     backends:
       - mcp:
           statefulMode: stateless
@@ -1506,11 +1617,15 @@ routes:
               policies:
                 http:
                   requestTimeout: 30s
-  - name: infra-github
+  # The GitHub reads of infra (Design Doc of effort 0007, section 4.2.8,
+  # "GitHub read"), with no guard, so an outage of the write guard stops
+  # only the writes. The reads reach each repository that the token of the
+  # App of infra reaches.
+  - name: infra-github-read
     gateways: mcp
     matches:
       - path:
-          pathPrefix: /infra-github/
+          pathPrefix: /infra-github-read/
     policies:
       apiKey:
         mode: strict
@@ -1520,12 +1635,12 @@ routes:
             prefix: "Bearer "
         keys:
           - keyHash: "sha256:03e413d8fa40dcefffe576b8d6132ed11cfd734fc842bd8d2e8c06c1656e19c3"
-            metadata: {client: infra, route: infra-github}
+            metadata: {client: infra, route: infra-github-read}
           # The gateway probe of infra (agents-infra/checks): it lists the
           # tools and calls none (SPK-08). A key of its own (PROBE_KEY of
           # agents/infra/checks/app).
           - keyHash: "sha256:31598a5c14cc9badac2c9ee58c64fd6232bc7d2c3dbc6ce82cc9bec377a989d5"
-            metadata: {client: infra-probe, route: infra-github}
+            metadata: {client: infra-probe, route: infra-github-read}
       # A long job log can take longer than the 10 s of the gateway: 30 s,
       # as for the other read servers.
       timeout:
@@ -1534,10 +1649,9 @@ routes:
         request:
           replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
       # The reads of the design, by exact name, from the dump of the pinned
-      # image in its read-only mode (../../tools/github.json). Not listed,
-      # so refused: the search tools, get_me, the team and collaborator
-      # tools, the issue types and fields, and ui_get. The server runs read
-      # only, with the same list (../../../agents/infra/github-mcp).
+      # image (../../tools/github.json). Not listed, so refused: the search
+      # tools, get_me, the team and collaborator tools, the issue types and
+      # fields, and ui_get.
       mcpAuthorization:
         rules:
           - allow: |
@@ -1563,22 +1677,6 @@ routes:
                 apiKey.client == "infra" ||
                 (apiKey.client == "infra-probe" && mcp.methodName == "tools/list")
               )
-      # Each of those reads takes the owner and the repository: a call for
-      # another repository gets a refusal and is not sent on. The token of
-      # the server reaches the ops repository only, but a public repository
-      # would stay readable without this check. The rule above can not see
-      # the arguments of a call (agentgateway 1.7.0 gives mcpAuthorization
-      # the target and the name only), so a guardrail on tools/call does it.
-      mcpGuardrails:
-        processors:
-          - kind: expression
-            methods: {"tools/call": request}
-            condition: >-
-              !(has(mcp.params.arguments) &&
-              has(mcp.params.arguments.owner) && has(mcp.params.arguments.repo) &&
-              mcp.params.arguments.owner == 'iT3E' &&
-              mcp.params.arguments.repo == 'tnwks-ops')
-            reject: "infra-github: the ops repository only"
     backends:
       - mcp:
           statefulMode: stateless
@@ -1594,6 +1692,175 @@ routes:
                 http:
                   requestTimeout: 30s
 
+  # The GitHub writes of infra, in each repository but those that ask the
+  # owner (section 4.2.8, "GitHub write"). The write guard refuses a write
+  # here in a repository of its ask list.
+  - name: infra-github
+    gateways: mcp
+    matches:
+      - path:
+          pathPrefix: /infra-github/
+    policies:
+      apiKey:
+        mode: strict
+        location:
+          header:
+            name: Authorization
+            prefix: "Bearer "
+        keys:
+          - keyHash: "sha256:03e413d8fa40dcefffe576b8d6132ed11cfd734fc842bd8d2e8c06c1656e19c3"
+            metadata: {client: infra, route: infra-github}
+      # The write guard and a merge that waits for its checks read GitHub
+      # before the call goes on: 60 s.
+      timeout:
+        requestTimeout: 60s
+      transformations:
+        request:
+          replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
+      # The write guard (agents-infra/write-guard, docs/apps/write-guard.md)
+      # gets each request of the route, with the whole body: up to 1 MiB,
+      # and a larger body is refused, never sent in part. It gets the
+      # content type and no other header, so never the key. The path names
+      # the route: /write, where it refuses a repository of the ask list. It admits with a 2xx; any other
+      # answer, or no answer in 40 s, refuses the request.
+      extAuthz:
+        host: write-guard.agents-infra.svc.cluster.local:8080
+        protocol:
+          http:
+            path: '"/write"'
+        includeRequestHeaders: ["content-type"]
+        includeRequestBody:
+          maxRequestBytes: 1048576
+          allowPartialMessage: false
+        failureMode:
+          denyWithStatus: 403
+        policies:
+          http:
+            requestTimeout: 40s
+      # The writes of the design, by exact name, from the source of the
+      # pinned image (section 4.2.8, "GitHub write"): branch, file and push,
+      # pull request create, update and merge, review and comment, issue and
+      # label writes. Not listed, so refused: each read (they are on
+      # infra-github-read), and each repository create, fork or delete, file
+      # delete, workflow trigger, setting, gist and alert tool.
+      mcpAuthorization:
+        rules:
+          - allow: |
+              mcp.tool.name in [
+                "add_comment_to_pending_review",
+                "add_issue_comment",
+                "add_reply_to_pull_request_comment",
+                "create_branch",
+                "create_or_update_file",
+                "create_pull_request",
+                "issue_write",
+                "label_write",
+                "merge_pull_request",
+                "pull_request_review_write",
+                "push_files",
+                "update_pull_request",
+                "update_pull_request_branch"
+              ] && apiKey.client == "infra"
+    backends:
+      - mcp:
+          statefulMode: stateless
+          prefixMode: conditional
+          failureMode: failClosed
+          targets:
+            # The server takes no credential from the gateway: no
+            # backendAuth.
+            - name: github
+              mcp:
+                host: http://github-mcp.agents-infra.svc.cluster.local:8080/mcp
+              policies:
+                http:
+                  requestTimeout: 30s
+
+  # The GitHub writes of infra in the repositories that ask the owner: the
+  # ask list of the write guard (agents-infra/write-guard/app/ask-repositories.txt).
+  # The agent has them as the server github_ask, and the approval plugin of
+  # infra asks the owner on Telegram before each call, in a turn of the
+  # owner only. The write guard refuses a write here in any other repository.
+  - name: infra-github-ask
+    gateways: mcp
+    matches:
+      - path:
+          pathPrefix: /infra-github-ask/
+    policies:
+      apiKey:
+        mode: strict
+        location:
+          header:
+            name: Authorization
+            prefix: "Bearer "
+        keys:
+          - keyHash: "sha256:03e413d8fa40dcefffe576b8d6132ed11cfd734fc842bd8d2e8c06c1656e19c3"
+            metadata: {client: infra, route: infra-github-ask}
+      # The write guard and a merge that waits for its checks read GitHub
+      # before the call goes on: 60 s.
+      timeout:
+        requestTimeout: 60s
+      transformations:
+        request:
+          replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
+      # The write guard (agents-infra/write-guard, docs/apps/write-guard.md)
+      # gets each request of the route, with the whole body: up to 1 MiB,
+      # and a larger body is refused, never sent in part. It gets the
+      # content type and no other header, so never the key. The path names
+      # the route: /ask, where it refuses a repository off the ask list. It admits with a 2xx; any other
+      # answer, or no answer in 40 s, refuses the request.
+      extAuthz:
+        host: write-guard.agents-infra.svc.cluster.local:8080
+        protocol:
+          http:
+            path: '"/ask"'
+        includeRequestHeaders: ["content-type"]
+        includeRequestBody:
+          maxRequestBytes: 1048576
+          allowPartialMessage: false
+        failureMode:
+          denyWithStatus: 403
+        policies:
+          http:
+            requestTimeout: 40s
+      # The writes of the design, by exact name, from the source of the
+      # pinned image (section 4.2.8, "GitHub write"): branch, file and push,
+      # pull request create, update and merge, review and comment, issue and
+      # label writes. Not listed, so refused: each read (they are on
+      # infra-github-read), and each repository create, fork or delete, file
+      # delete, workflow trigger, setting, gist and alert tool.
+      mcpAuthorization:
+        rules:
+          - allow: |
+              mcp.tool.name in [
+                "add_comment_to_pending_review",
+                "add_issue_comment",
+                "add_reply_to_pull_request_comment",
+                "create_branch",
+                "create_or_update_file",
+                "create_pull_request",
+                "issue_write",
+                "label_write",
+                "merge_pull_request",
+                "pull_request_review_write",
+                "push_files",
+                "update_pull_request",
+                "update_pull_request_branch"
+              ] && apiKey.client == "infra"
+    backends:
+      - mcp:
+          statefulMode: stateless
+          prefixMode: conditional
+          failureMode: failClosed
+          targets:
+            # The server takes no credential from the gateway: no
+            # backendAuth.
+            - name: github
+              mcp:
+                host: http://github-mcp.agents-infra.svc.cluster.local:8080/mcp
+              policies:
+                http:
+                  requestTimeout: 30s
   # The host server of infra (agents-infra/host-mcp): the key of its own of
   # the host approval plugin of the infra agent (MCP_HOST_KEY of the infra
   # agent pod), never the key of infra: the plugin refuses each call when

@@ -1733,11 +1733,12 @@ tools of the main agent, and the main agent then goes to zero replicas.
   | Server | Folder | Route | Client key |
   | --- | --- | --- | --- |
   | Kubernetes of site 1, read only | `cluster-mcp/` | `infra-cluster` | `infra` |
-  | Flux of site 1, read only | `flux-mcp/` | `infra-flux` | `infra` |
-  | Kubernetes and Flux of site 2, read only | `site2/` | `infra-cluster-site2`, `infra-flux-site2` | `infra` |
+  | Flux of site 1, the reads and four writes | `flux-mcp/` | `infra-flux` | `infra` |
+  | Kubernetes of site 2, read only, and Flux of site 2, the reads and four writes | `site2/` | `infra-cluster-site2`, `infra-flux-site2` | `infra` |
   | Terraform, read only | `terraform-mcp/` | `infra-terraform` | `infra` |
   | The host server | `host-mcp/` | `infra-host` | `infra-host` |
-  | The code host, read only | `github-mcp/`, `github-token/` | `infra-github` | `infra` |
+  | The code host, reads | `github-mcp/`, `github-token/` | `infra-github-read` | `infra` |
+  | The code host, writes, after the write guard ([write-guard.md](write-guard.md)) | `github-mcp/`, `github-token/`, `write-guard/` | `infra-github`, and `infra-github-ask` for the repositories that ask the owner | `infra` |
   | Grafana of site 1, read only (new in infra) | `grafana-mcp/` | `infra-grafana` | `infra` |
 
 - `read-access/`: the read accounts of the cluster servers. `agents-main`
@@ -1760,11 +1761,43 @@ tools of the main agent, and the main agent then goes to zero replicas.
 - The host server holds the values of the host server of main (its key and
   its SSH key), moved by a scripted SOPS step. The server of main stays
   until main runs no pod.
+- **The Flux operations** (Design Doc of effort 0007, section 4.2.8, "The
+  patch guard"). The Flux server at each site runs in write mode, and its
+  route names the reads of main and four writes by exact name:
+  `reconcile_flux_resource`, `suspend_flux_reconciliation`,
+  `resume_flux_reconciliation` and `patch_kubernetes_resource`. Apply,
+  delete, install and the kubeconfig tools are not named, so the gateway
+  refuses them.
+  - The patch guard of each route (a CEL guardrail) admits the patch tool
+    only as the restart of a Deployment, StatefulSet or DaemonSet: a JSON
+    patch with the one annotation `kubectl.kubernetes.io/restartedAt`
+    under `spec.template.metadata`, no JSON patch list, no subresource,
+    and a namespace that the rights bind. Any other patch, a YAML patch or
+    an error of the rule is refused at the gateway.
+  - The rights (`read-access/app/flux-operate.yaml`, and the same at site
+    2): patch, and no other verb, on Kustomizations, HelmReleases, the
+    source kinds, Deployments, StatefulSets and DaemonSets, for the Flux
+    server only, in the namespaces of its read rights. So not in
+    `agents-finance`, `agents-household`, `agents-main` or `ai`, nor at
+    site 2 in `security` or `photo-archive`. No ClusterRoleBinding gives a
+    write.
+  - Each of the eight tools (`flux__*` and `flux2__*`) is in `promptTools`
+    of the approval plugin of infra: it asks the owner in his own Telegram
+    turn, and is refused in a web app, scheduled or sub-agent turn.
+  - A suspend leaves the cluster apart from git until a resume (R3).
+  - Tests: `observability/tests/test_infra_flux_writes.py`.
 - The checks (`checks/`): each morning the gateway probe of infra lists the
   tools of each read route with the probe key (client `infra-probe`, list
   only), and checks that the probe key is refused on the host route and on
-  a route of main, of the coordinator and of finance. A row of each result
-  goes to Loki (label `app=platform-checks`).
+  a route of main, of the coordinator and of finance. On `infra-grafana` it
+  also counts, for each of the four hidden namespaces, the Prometheus
+  series under each of the three namespace labels (datasource
+  `prometheus-global`, both sites) and the Loki lines of the last hour,
+  and passes only on an empty count or zero. The guard of the route lets
+  the probe key send those counts and nothing else; they are aggregates,
+  so a broken matcher returns a number and never a row, and the probe
+  prints no value. A count that is not the probe's must be refused by the
+  guard. A row of each result goes to Loki (label `app=platform-checks`).
 
 **Main at zero (phase 3 of effort 0007):** the main agent runs no pod
 (`replicas: 0` in `main/agent/app/deployment.yaml`). Its config has no
@@ -2465,13 +2498,13 @@ The rules are in `monitoring/app/prometheusrule.yaml` and
 `monitoring/app/heartbeat-prometheusrule.yaml` (the Flux Kustomization
 `agents-monitoring`, homelab-wsl only). Each alert goes to the
 War Room, the default Telegram route of Alertmanager, with severity
-`warning`. Most read kube-state-metrics; `WorkflowAppDrift`, `MainGithubAppDrift`,
+`warning`. Most read kube-state-metrics; `WorkflowAppDrift`, `MainGithubAppDrift`, `InfraGithubAppDrift`,
 `AgentInstructionFileChanged`, `AgentInstructionCheckStale`,
 `AgentMemoryIndexFailed`, `AgentAutomationsSyncFailed`,
 `AgentSessionCheckFailed`, `AgentSessionCheckStale`,
 `ModelBridgeRateLimited` and `ModelPlanNearLimit` read lines of the logs, as
 gauges of Vector: the
-aggregator for the `<check> result=` lines (`WorkflowAppDrift`, `MainGithubAppDrift`,
+aggregator for the `<check> result=` lines (`WorkflowAppDrift`, `MainGithubAppDrift`, `InfraGithubAppDrift`,
 `AgentInstructionCheckStale`, `AgentMemoryIndexFailed`,
 `AgentAutomationsSyncFailed`, `AgentSessionCheckFailed`,
 `AgentSessionCheckStale`),
@@ -2511,6 +2544,8 @@ policy that `observability/inventory.py` declares
 | `WorkflowAppDrift` | An `app-drift result=drift` line in the last 20 minutes: the App or its installation has more permissions than the list in git | none | The `detail=` of the line names each one. Set the App back, or change the list by a pull request |
 | `MainGithubTokenStale` | No good run of the token job of the App of main (`github-token` in `agents-main`) in 35 minutes, or the CronJob is gone: the last run failed or did not run. Its token lives one hour, so about 25 minutes are left before a call of the code host server gets 401 | 5m | `kubectl -n agents-main get cronjob,jobs -l app.kubernetes.io/name=github-token` |
 | `MainGithubAppDrift` | A `github-token result=drift` line in the last 40 minutes: the App of main or its installation has more permissions or repositories than the design | none | The `what=` of the line names it ([github-token.md](github-token.md)) |
+| `InfraGithubTokenStale` | No good run of the token job of the App of infra (`github-token` in `agents-infra`) in 35 minutes, or the CronJob is gone. Its two tokens (the code host server and the write guard) live one hour, so about 25 minutes are left | 5m | `kubectl -n agents-infra get cronjob,jobs -l app.kubernetes.io/name=github-token` |
+| `InfraGithubAppDrift` | A `github-token result=drift` line of `agents-infra` in the last 40 minutes: the App of infra or its installation has more permissions than its ceiling, the set the owner installed it with | none | The `what=` of the line names it ([github-token.md](github-token.md)) |
 | `AgentHeartbeatMissing` | The daily `agent-heartbeat-check` (06:33 UTC) found no completed heartbeat run of an agent in Tempo in the last 26 hours, or could not ask Tempo. It asks 3 times, 60 seconds apart, and a failed pod gets one more try, so one short break of Tempo does not fire. It resolves at the next good run | none | Its log in Loki (`{namespace="monitoring", app="agent-heartbeat-check"}`): `result=missing` names the service, `result=error` is Tempo. Then the agent pod and its traces |
 | `AgentHeartbeatCheckStale` | The heartbeat check itself was not scheduled in 26 hours, or its CronJob is gone | 15m | `kubectl -n monitoring get cronjob agent-heartbeat-check` |
 | `AgentPlatformCheckStale` | A daily check of a trust domain (`platform-check-*`), or the daily key check of the model gateway (`ai/litellm-key-check`), has not passed in 26 hours, or never passed once a run was due | 15m | The CronJob (suspended?) and its Jobs |

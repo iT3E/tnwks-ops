@@ -13,6 +13,15 @@ MCP gateway on the route infra-grafana.
   the dump in git (kubernetes/apps/ai/mcp-gateway/tools/grafana.json), and
   each Prometheus and Loki query that reaches Grafana carries the matchers.
   It also reads the memory of the server after the calls.
+- The probe of infra counts, on the route, the Prometheus series and the
+  Loki lines of each hidden namespace (platform_checks.py, HIDDEN_ROUTE).
+  The guard of the route lets its key send those counts and nothing else;
+  the keys of the agent pass. Static tests hold the guard, the env of the
+  probe and its queries to the matchers. In CI, the probe script runs
+  against the pinned gateway with the config of git, the server and the
+  stand-in Grafana: each count reaches Grafana with the matchers and reads
+  empty, and each other call of the probe key is refused and reaches
+  nothing.
 
 Each static check has planted breaks.
 """
@@ -120,8 +129,9 @@ def prometheus_hides_the_four_namespaces(h):
 def reads_grafana_with_its_own_token_only(h):
     c = container(h["deploy"])
     env = {e["name"]: e for e in c["env"]}
-    assert set(env) == {"GRAFANA_URL", "GRAFANA_SERVICE_ACCOUNT_TOKEN"}
+    assert set(env) == {"GRAFANA_URL", "GRAFANA_ORG_ID", "GRAFANA_SERVICE_ACCOUNT_TOKEN"}
     assert env["GRAFANA_URL"]["value"] == "http://grafana.monitoring.svc.cluster.local"
+    assert env["GRAFANA_ORG_ID"] == {"name": "GRAFANA_ORG_ID", "value": "1"}
     assert env["GRAFANA_SERVICE_ACCOUNT_TOKEN"]["valueFrom"] == {
         "secretKeyRef": {"name": "grafana-mcp", "key": "GRAFANA_SERVICE_ACCOUNT_TOKEN"}}
     assert "envFrom" not in c
@@ -217,7 +227,7 @@ def test_each_check_has_a_planted_break():
 GRAFANA = r'''
 import json, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-SOURCES = {"prom": "prometheus", "loki": "loki"}
+SOURCES = {"prom": "prometheus", "prometheus-global": "prometheus", "loki": "loki"}
 class H(BaseHTTPRequestHandler):
     def answer(self, body):
         data = json.dumps(body).encode()
@@ -238,6 +248,11 @@ class H(BaseHTTPRequestHandler):
                                     "url": "http://" + uid, "jsonData": {}})
         if path == "/api/datasources":
             return self.answer([{"id": i, "uid": u, "name": u, "type": k} for i, (u, k) in enumerate(SOURCES.items())])
+        if path == "/api/ds/query":
+            # The answer of Grafana's query service with no data: the
+            # result of each query, with no frame.
+            refs = [q.get("refId", "A") for q in json.loads(body or "{}").get("queries", [])] or ["A"]
+            return self.answer({"results": {r: {"status": 200, "frames": []} for r in refs}})
         if "/loki/" in path:
             return self.answer({"status": "success", "data": {"resultType": "streams", "result": []}})
         return self.answer({"status": "success", "data": {"resultType": "vector", "result": []}})
@@ -376,8 +391,25 @@ def test_each_query_reaches_grafana_with_the_matchers(lab):
         labels = PROMETHEUS_LABELS if q["datasource"]["type"] == "prometheus" else LOKI_LABELS
         for label in labels:
             assert f'{label}!~"{ALL}"' in q["expr"], (label, q["expr"])
-    # No other path that could carry a query: the datasource proxy is off.
-    assert not [r for r in lab["grafana"] if "/proxy/" in r["path"]], lab["grafana"]
+    proxied_reads_carry_the_matchers(lab["grafana"])
+
+
+# On an empty Loki result, mcp-grafana 2.4.0 asks Loki for the index stats of
+# the query, for its hint, through the datasource proxy. That is the one
+# read through the proxy, and it carries the matchers too.
+LOKI_STATS = "/api/datasources/proxy/uid/loki/loki/api/v1/index/stats"
+
+
+def proxied_reads_carry_the_matchers(records: list[dict]) -> None:
+    from urllib.parse import parse_qs, urlsplit
+    for r in records:
+        if "/proxy/" not in r["path"]:
+            continue
+        url = urlsplit(r["path"])
+        assert (r["method"], url.path) == ("GET", LOKI_STATS), r
+        (query,) = parse_qs(url.query)["query"]
+        for label in LOKI_LABELS:
+            assert f'{label}!~"{ALL}"' in query, (label, query)
 
 
 def test_the_server_logs_no_bypass_warning(lab):
@@ -418,9 +450,13 @@ def test_the_dump_is_of_the_pod_of_git_and_lists_reads_only():
 def test_the_route_names_the_kept_tools_and_takes_the_keys_of_infra_only():
     r = route("infra-grafana")
     assert rule_tools(r) == kept()
-    allow = r["policies"]["mcpAuthorization"]["rules"][0]["allow"]
-    assert 'apiKey.client == "infra" ||' in allow
-    assert '(apiKey.client == "infra-probe" && mcp.methodName == "tools/list")' in allow
+    allow = " ".join(r["policies"]["mcpAuthorization"]["rules"][0]["allow"].split())
+    # The probe may list, and call the two queries of its counts (the guard
+    # holds their arguments).
+    assert allow.endswith('] && ( apiKey.client == "infra" || '
+                          '(apiKey.client == "infra-probe" && mcp.methodName == "tools/list") || '
+                          '(apiKey.client == "infra-probe" && '
+                          '(mcp.tool.name == "query_prometheus" || mcp.tool.name == "query_loki_logs")) )'), allow
     keys = r["policies"]["apiKey"]
     assert keys["mode"] == "strict"
     # The keys of infra and of its probe, as on the other read routes.
@@ -456,3 +492,393 @@ def test_the_infra_agent_asks_for_the_kept_tools_only():
     want = [f"grafana__{n}" for n in kept()]
     for names in (c["tools"]["sandbox"]["tools"]["alsoAllow"], c["agents"]["entries"]["infra"]["tools"]["alsoAllow"]):
         assert [n for n in names if n.startswith("grafana")] == want
+
+
+# The counts of the probe (platform_checks.py, HIDDEN_ROUTE): the guard of
+# the route, the env of the probe and its queries.
+
+CHECKS_SCRIPT = ROOT / "kubernetes/apps/ai/agents/checks/app/scripts/platform_checks.py"
+INFRA_PROBE = ROOT / "kubernetes/apps/ai/agents/infra/checks/app/mcp-gateway-probe.yaml"
+GRAFANA_HELM = ROOT / "kubernetes/apps/monitoring/grafana/app/helmrelease.yaml"
+REJECT = "infra-grafana: the counts of the probe only"
+
+
+def probe_cron() -> dict:
+    return next(d for d in yaml.safe_load_all(INFRA_PROBE.read_text()) if d and d["kind"] == "CronJob")
+
+
+def probe_env() -> dict:
+    (c,) = probe_cron()["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"]
+    return {e["name"]: e.get("value") for e in c["env"]}
+
+
+def checks_module(env: dict):
+    """The probe script with the env of the probe of infra."""
+    import importlib.util
+    import os
+    saved = dict(os.environ)
+    os.environ.update({"OWN_NAMESPACE": "agents-infra", "TRUST_DOMAIN_NAMESPACES": "agents-infra",
+                       **{k: v for k, v in env.items() if v is not None}})
+    try:
+        spec = importlib.util.spec_from_file_location(f"platform_checks_{uuid.uuid4().hex}", CHECKS_SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+    return module
+
+
+def guard() -> dict:
+    (processor,) = route("infra-grafana")["policies"]["mcpGuardrails"]["processors"]
+    return processor
+
+
+def guard_regexes() -> dict[str, str]:
+    """The two query regexes of the guard, as RE2 reads them (CEL unescapes
+    the doubled backslash)."""
+    found = dict(re.findall(r"a\.(expr|logql)\.matches\('(.*?)'\)", guard()["condition"]))
+    return {k: v.replace("\\\\", "\\") for k, v in found.items()}
+
+
+def test_the_guard_admits_the_counts_of_the_probe_key_only():
+    g = guard()
+    assert g["kind"] == "expression"
+    assert g["methods"] == {"tools/call": "request"}
+    assert g["reject"] == REJECT
+    cond = " ".join(g["condition"].split())
+    # The keys of the agent pass the guard; only the probe key is held.
+    assert cond.startswith("apiKey.client == 'infra-probe' && !(has(mcp.params.arguments) && "
+                           "mcp.params.arguments.with(a, ")
+    assert "(mcp.params.name == 'query_prometheus' && size(a) == 4 && a.datasourceUid == 'prometheus-global' && " \
+           "a.queryType == 'instant' && a.endTime == 'now' && a.expr.matches(" in cond
+    assert "(mcp.params.name == 'query_loki_logs' && size(a) == 3 && a.datasourceUid == 'loki' && " \
+           "a.queryType == 'instant' && a.logql.matches(" in cond
+    assert cond.count("mcp.params.name ==") == 2
+
+
+def test_the_guard_names_each_hidden_namespace_and_label_of_the_matchers():
+    h = load()
+    hidden_prom = {k: v for k, v in matchers(h, "--prometheus-enforced-matchers").items()}
+    hidden_loki = {k: v for k, v in matchers(h, "--loki-enforced-matchers").items()}
+    rx = guard_regexes()
+    names = "|".join(sorted(HIDDEN, key=lambda n: ["agents-household", "agents-finance", "agents-main",
+                                                     "ai"].index(n)))
+    assert set(hidden_prom) == set(PROMETHEUS_LABELS) and set(hidden_loki) == set(LOKI_LABELS)
+    assert rx["expr"] == r'^count\(\{(' + "|".join(PROMETHEUS_LABELS) + r')="(' + names + r')"\}\)$'
+    assert rx["logql"] == r'^sum\(count_over_time\(\{namespace="(' + names + r')"\}\[1h\]\)\)$'
+
+
+def test_the_probe_counts_each_hidden_namespace_on_the_route_of_git():
+    env = probe_env()
+    assert env["HIDDEN_ROUTE"] == f"infra-grafana={GATEWAY_URL}/infra-grafana/mcp"
+    assert set(env["HIDDEN_NAMESPACES"].split(",")) == HIDDEN
+    # The Prometheus of both sites (Thanos) and Loki, by their UIDs in the
+    # datasources of Grafana.
+    helm = GRAFANA_HELM.read_text()
+    assert re.search(r"uid: prometheus-global\n\s+type: prometheus\n\s+url: http://thanos-query\.", helm)
+    assert re.search(r"type: loki\n\s+uid: loki\n", helm)
+    assert (env["HIDDEN_PROMETHEUS"], env["HIDDEN_LOKI"]) == ("prometheus-global", "loki")
+    checks = checks_module(env)
+    assert list(checks.PROMETHEUS_LABELS) == PROMETHEUS_LABELS
+    counts = checks.hidden_counts()
+    assert len(counts) == len(HIDDEN) * (len(PROMETHEUS_LABELS) + 1)
+    rx = guard_regexes()
+    for _row, name, arguments in counts:
+        if name == "query_prometheus":
+            assert sorted(arguments) == ["datasourceUid", "endTime", "expr", "queryType"]
+            assert (arguments["datasourceUid"], arguments["queryType"], arguments["endTime"]) == (
+                "prometheus-global", "instant", "now")
+            assert re.fullmatch(rx["expr"], arguments["expr"]), arguments
+        else:
+            assert name == "query_loki_logs"
+            assert sorted(arguments) == ["datasourceUid", "logql", "queryType"]
+            assert (arguments["datasourceUid"], arguments["queryType"]) == ("loki", "instant")
+            assert re.fullmatch(rx["logql"], arguments["logql"]), arguments
+    # The count that the guard must refuse is not one of them.
+    name, arguments = checks.OFF_GUARD_COUNT
+    assert not re.fullmatch(rx["expr"], arguments["expr"])
+
+
+# The answers of mcp-grafana 2.4.0 (tools/prometheus.go, QueryPrometheusResult;
+# tools/loki.go, QueryLokiLogsResult): a JSON text with "data".
+def answer(data, error=False, text=None) -> dict:
+    return {"jsonrpc": "2.0", "id": 1, "result": {"content": [
+        {"type": "text", "text": text if text is not None else json.dumps({"data": data, "hints": {"x": 1}})}],
+        "isError": error}}
+
+
+@pytest.mark.parametrize(("status", "body", "got"), [
+    (200, answer([]), "empty"),
+    (200, answer(None), "empty"),
+    (200, answer(None, text='{"hints": {}}'), "other: an answer that is not a count"),
+    (200, answer([{"metric": {}, "value": [1764579600, "0"]}]), "empty"),
+    (200, answer([{"labels": {}, "value": 0.0}]), "empty"),
+    (200, answer([{"metric": {}, "value": [1764579600, "12"]}]), "counted: 1 above zero"),
+    (200, answer([{"labels": {}, "value": 3.0}]), "counted: 1 above zero"),
+    # A log line is not a count.
+    (200, answer([{"labels": {"namespace": "x"}, "line": "a line"}]), "other: an answer that is not a count"),
+    (200, answer(None, error=True, text=REJECT), "refused: guard"),
+    (200, {"jsonrpc": "2.0", "id": 1, "error": {"code": -32603, "message": "guardrail check failed"}},
+     "refused: guard"),
+    (200, answer(None, error=True, text="the server failed"), "other: an error of the server"),
+    (400, {"jsonrpc": "2.0", "id": 1, "error": {"code": -32602, "message": "unknown resource"}}, "refused: gateway"),
+    (401, "", "refused: HTTP 401"),
+])
+def test_a_count_reads_empty_only_on_no_sample_or_zeros_and_never_returns_a_value(status, body, got):
+    checks = checks_module(probe_env())
+    checks.mcp_request = lambda key, method, params, extra=None, url="": (status, body)
+    out = checks.counted("probe", "query_prometheus", {}, f"{GATEWAY_URL}/infra-grafana/mcp")
+    assert out == got
+    assert "a line" not in out and "namespace" not in out
+
+
+def test_the_probe_reports_each_count_and_the_refused_one():
+    env = probe_env()
+    checks = checks_module(env)
+    seen = []
+
+    def fake(key, name, arguments, url):
+        seen.append((name, arguments))
+        return "refused: guard" if arguments["expr" if name == "query_prometheus" else "logql"] == "count(up)" \
+            else "empty"
+    checks.counted = fake
+    rows = []
+    checks.report = lambda check, target, expected, got, exact=False: rows.append((target, expected, got, exact))
+    checks.hidden("mcp-gateway", "probe")
+    assert len(rows) == len(HIDDEN) * 4 + 1
+    assert all(r[1] == r[2] and r[3] for r in rows), rows
+    assert rows[-1][0] == "infra-grafana: probe key: a count that is not the probe's (count(up))"
+    assert seen[-1][1]["datasourceUid"] == "prometheus-global"
+    rows.clear()
+    checks.hidden("mcp-gateway", checks.PENDING)
+    assert [r[2] for r in rows] == [checks.SKIPPED]
+
+
+# In CI only (Docker): the probe script against the gateway, the server and
+# the stand-in Grafana.
+
+GW_CLIENT = r"""
+import json, sys, urllib.request, urllib.error
+url, key, cases = sys.argv[1], sys.argv[2], json.loads(sys.argv[3])
+out = {}
+for name, (method, params) in cases.items():
+    req = urllib.request.Request(url, method="POST",
+                                 data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method,
+                                                  "params": params}).encode(),
+                                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
+                                          "Accept": "application/json, text/event-stream"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            status, raw = r.status, r.read().decode()
+    except urllib.error.HTTPError as e:
+        status, raw = e.code, e.read().decode(errors="replace")
+    ev = [x[5:].strip() for x in raw.splitlines() if x.startswith("data:")]
+    try:
+        out[name] = [status, json.loads(ev[-1] if ev else raw)]
+    except ValueError:
+        out[name] = [status, raw[:500]]
+print(json.dumps(out))
+"""
+
+
+def prom(expr, **over) -> dict:
+    a = {"datasourceUid": "prometheus-global", "expr": expr, "queryType": "instant", "endTime": "now"}
+    a.update(over)
+    return {k: v for k, v in a.items() if v is not None}
+
+
+def loki(logql, **over) -> dict:
+    a = {"datasourceUid": "loki", "logql": logql, "queryType": "instant"}
+    a.update(over)
+    return {k: v for k, v in a.items() if v is not None}
+
+
+FINANCE_COUNT = 'count({namespace="agents-finance"})'
+FINANCE_LINES = 'sum(count_over_time({namespace="agents-finance"}[1h]))'
+# Each call of the probe key that is not one of its counts.
+PROBE_REFUSED = {
+    "rows-of-a-hidden-namespace": ["query_prometheus", prom('{namespace="agents-finance"}')],
+    "a-range": ["query_prometheus", prom(FINANCE_COUNT, queryType="range", startTime="now-1h", stepSeconds=60)],
+    "an-extra-argument": ["query_prometheus", prom(FINANCE_COUNT, projectName="x")],
+    "another-datasource": ["query_prometheus", prom(FINANCE_COUNT, datasourceUid="prom")],
+    "a-namespace-that-is-not-hidden": ["query_prometheus", prom('count({namespace="monitoring"})')],
+    "a-regex": ["query_prometheus", prom('count({namespace=~"agents-.*"})')],
+    "more-after-the-count": ["query_prometheus", prom(FINANCE_COUNT + " or vector(1)")],
+    "another-label": ["query_prometheus", prom('count({job="agents-finance"})')],
+    "log-lines": ["query_loki_logs", loki('{namespace="agents-finance"}')],
+    "a-limit": ["query_loki_logs", loki(FINANCE_LINES, limit=5)],
+    "a-day": ["query_loki_logs", loki('sum(count_over_time({namespace="agents-finance"}[24h]))')],
+    "a-range-of-lines": ["query_loki_logs", loki(FINANCE_LINES, queryType="range")],
+    "no-arguments": ["query_prometheus", None],
+    "another-tool": ["list_datasources", {}],
+    "loki-stats": ["query_loki_stats", {"datasourceUid": "loki", "logql": '{namespace="agents-finance"}'}],
+}
+# The agent's key passes the guard with a query of its own.
+INFRA_PASSES = {
+    "a-plain-query": ["query_prometheus", {"datasourceUid": "prom", "expr": 'sum(up{job="node"})',
+                                           "endTime": "now", "queryType": "instant"}],
+    "log-lines": ["query_loki_logs", {"datasourceUid": "loki", "logql": '{app="vector"} |= "x"'}],
+}
+
+
+def tools_call(name, arguments) -> list:
+    params = {"name": name} if arguments is None else {"name": name, "arguments": arguments}
+    return ["tools/call", params]
+
+
+@pytest.fixture(scope="module")
+def probe_lab():
+    tool = docker()
+    from test_mcp_gateway import client_hashes, gateway_image
+    work = scratch()
+    (work / "rec").mkdir(mode=0o777)
+    (work / "rec").chmod(0o777)
+    for name, text in (("grafana.py", GRAFANA), ("client.py", GW_CLIENT)):
+        (work / name).write_text(text)
+        (work / name).chmod(0o644)
+    text = GATEWAY_CONFIG.read_text()
+    hashes = client_hashes(text)
+    keys = {c: f"test-{c}-{uuid.uuid4().hex}" for c in ("infra", "infra-probe")}
+    for c, key in keys.items():
+        text = text.replace(hashes[c], "sha256:" + __import__("hashlib").sha256(key.encode()).hexdigest())
+    (work / "config.yaml").write_text(text)
+    (work / "config.yaml").chmod(0o644)
+    h = load()
+    c = container(h["deploy"])
+    (probe,) = probe_cron()["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"]
+    tag = uuid.uuid4().hex[:8]
+    front, back = f"grafprobe-front-{tag}", f"grafprobe-back-{tag}"
+    names = {n: f"grafprobe-{n}-{tag}" for n in ("grafana", "server", "gateway")}
+    try:
+        for net in (front, back):
+            run([tool, "network", "create", "--internal", net])
+        run([tool, "run", "-d", "--name", names["grafana"], "--network", back,
+             "--network-alias", "grafana.monitoring.svc.cluster.local",
+             "-v", f"{work}/grafana.py:/grafana.py:ro", "-v", f"{work}/rec:/rec",
+             PYTHON, "python3", "-I", "/grafana.py"])
+        env = []
+        for e in c["env"]:
+            value = e.get("value", "test-token-not-real")
+            if e["name"] == "GRAFANA_URL":
+                value += ":3000"
+            env += ["-e", f"{e['name']}={value}"]
+        run([tool, "run", "-d", "--name", names["server"], "--network", back,
+             "--network-alias", "grafana-mcp.agents-infra.svc.cluster.local",
+             "--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL", "--user", "1000",
+             *env, "--entrypoint", c["command"][0], c["image"], *c["args"]])
+        run([tool, "create", "--name", names["gateway"], "--network", back, "--read-only", "--tmpfs", "/tmp",
+             "--cap-drop", "ALL", "--user", "65532", "-v", f"{work}/config.yaml:/config/config.yaml:ro",
+             gateway_image(), "-f", "/config/config.yaml"])
+        run([tool, "network", "connect", "--alias", "mcp-gateway.ai.svc.cluster.local", front, names["gateway"]])
+        run([tool, "start", names["gateway"]])
+        url = f"{GATEWAY_URL}/infra-grafana/mcp"
+
+        def client(key: str, cases: dict) -> dict:
+            out = subprocess.run([tool, "run", "--rm", "--network", front, "--read-only", "--cap-drop", "ALL",
+                                  "--user", "65534", "-v", f"{work}/client.py:/client.py:ro", probe["image"],
+                                  "python3", "-I", "/client.py", url, key, json.dumps(cases)],
+                                 capture_output=True, text=True, timeout=600, check=True)
+            return json.loads(out.stdout.strip().splitlines()[-1])
+
+        for _ in range(60):
+            got = client(keys["infra"], {"list": ["tools/list", {}]})["list"]
+            if got[0] == 200 and isinstance(got[1], dict) and got[1].get("result", {}).get("tools"):
+                break
+            time.sleep(2)
+        else:
+            logs = subprocess.run([tool, "logs", names["server"]], capture_output=True, text=True, check=False)
+            pytest.fail("the lab is not ready: " + str(got)[:1000] + (logs.stdout + logs.stderr)[-3000:])
+
+        def grafana() -> list[dict]:
+            rec = work / "rec" / "grafana.jsonl"
+            return [json.loads(x) for x in rec.read_text().splitlines()] if rec.exists() else []
+
+        def probe_run():
+            flags = ["-e", "OWN_NAMESPACE=agents-infra", "-e", "TRUST_DOMAIN_NAMESPACES=agents-infra",
+                     "-e", f"PROBE_KEY={keys['infra-probe']}"]
+            for k, v in probe_env().items():
+                if k.startswith("HIDDEN_"):
+                    flags += ["-e", f"{k}={v}"]
+            return subprocess.run([tool, "run", "--rm", "--network", front, "--read-only", "--cap-drop", "ALL",
+                                   "--user", "65534", "-v", f"{CHECKS_SCRIPT.parent}:/scripts:ro", *flags,
+                                   probe["image"], "python3", "/scripts/platform_checks.py", "mcp-gateway"],
+                                  capture_output=True, text=True, timeout=900, check=False)
+
+        yield {"client": client, "keys": keys, "grafana": grafana, "probe": probe_run}
+    finally:
+        for name in names.values():
+            subprocess.run([tool, "container", "remove", "-f", name], capture_output=True, check=False)
+        for net in (front, back):
+            subprocess.run([tool, "network", "remove", net], capture_output=True, check=False)
+
+
+def ds_queries(records: list[dict]) -> list[dict]:
+    return [q for r in records if r["path"].split("?")[0] == "/api/ds/query"
+            for q in json.loads(r["body"])["queries"]]
+
+
+def test_the_probe_counts_each_hidden_namespace_through_the_gateway_and_reads_empty(probe_lab):
+    lab = probe_lab
+    before = len(lab["grafana"]())
+    result = lab["probe"]()
+    lines = [json.loads(x) for x in result.stdout.splitlines() if x.startswith("{")]
+    got = {x["target"]: x["got"] for x in lines}
+    if result.returncode != 0:
+        # The answers of the server to one count of each kind, for the
+        # reason (the probe prints none: it never prints a value).
+        checks = checks_module(probe_env())
+        counts = checks.hidden_counts()
+        raw = lab["client"](lab["keys"]["infra-probe"], {
+            "prometheus": tools_call(counts[0][1], counts[0][2]),
+            "loki": tools_call(counts[3][1], counts[3][2])})
+        pytest.fail(json.dumps({"rows": got, "answers": raw, "grafana": lab["grafana"]()[before:][-6:]})[-6000:])
+    assert len(lines) == len(HIDDEN) * 4 + 1, got
+    off = "infra-grafana: probe key: a count that is not the probe's (count(up))"
+    assert got.pop(off) == "refused: guard"
+    assert set(got.values()) == {"empty"}, got
+    # Each count reached Grafana with the matchers; the refused one did not.
+    queries = ds_queries(lab["grafana"]()[before:])
+    assert len(queries) == len(HIDDEN) * 4, queries
+    for q in queries:
+        labels = PROMETHEUS_LABELS if q["datasource"]["type"] == "prometheus" else LOKI_LABELS
+        for label in labels:
+            assert f'{label}!~"{ALL}"' in q["expr"], (label, q["expr"])
+        assert "count(up)" not in q["expr"]
+    proxied_reads_carry_the_matchers(lab["grafana"]()[before:])
+
+
+def refused(status, body) -> bool:
+    if status == 400 and isinstance(body, dict) and (body.get("error") or {}).get("message") == "unknown resource":
+        return True
+    if status != 200 or not isinstance(body, dict):
+        return False
+    if (body.get("error") or {}).get("message") == "guardrail check failed":
+        return True
+    result = body.get("result") or {}
+    return result.get("isError") is True and result["content"][0]["text"] == REJECT
+
+
+def test_each_other_call_of_the_probe_key_is_refused_and_reaches_nothing(probe_lab):
+    lab = probe_lab
+    before = len(lab["grafana"]())
+    got = lab["client"](lab["keys"]["infra-probe"], {k: tools_call(*v) for k, v in PROBE_REFUSED.items()})
+    for name, (status, body) in got.items():
+        assert refused(status, body), (name, status, body)
+    assert lab["grafana"]()[before:] == []
+    # It still lists the tools of the rule.
+    listed = lab["client"](lab["keys"]["infra-probe"], {"list": ["tools/list", {}]})["list"]
+    assert sorted(t["name"] for t in listed[1]["result"]["tools"]) == kept()
+
+
+def test_the_key_of_the_agent_passes_the_guard(probe_lab):
+    lab = probe_lab
+    before = len(lab["grafana"]())
+    got = lab["client"](lab["keys"]["infra"], {k: tools_call(*v) for k, v in INFRA_PASSES.items()})
+    for name, (status, body) in got.items():
+        assert status == 200 and not refused(status, body) and "error" not in body, (name, body)
+        assert body["result"].get("isError") is not True, (name, body)
+    assert len(ds_queries(lab["grafana"]()[before:])) == len(INFRA_PASSES)
+    # The counts of the probe are not the agent's only: its key may send one.
+    got = lab["client"](lab["keys"]["infra"], {"count": tools_call("query_prometheus", prom(FINANCE_COUNT))})
+    assert not refused(*got["count"]), got
