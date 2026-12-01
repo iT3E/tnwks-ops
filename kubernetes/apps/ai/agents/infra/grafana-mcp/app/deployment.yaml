@@ -97,6 +97,10 @@ spec:
             # Grafana of this site, through its Service (affinity local).
             - name: GRAFANA_URL
               value: http://grafana.monitoring.svc.cluster.local
+            # The one organization of this Grafana, so that no request
+            # falls back to a default.
+            - name: GRAFANA_ORG_ID
+              value: "1"
             - name: GRAFANA_SERVICE_ACCOUNT_TOKEN
               valueFrom:
                 secretKeyRef:

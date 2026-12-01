@@ -213,9 +213,10 @@ def test_each_route_of_infra_is_the_route_of_main_at_the_server_of_infra():
         assert without_keys(route(mine), "infra") == without_keys(route(theirs), "main"), mine
     assert route_clients()["infra-host"] == {"infra-host"}
     assert route_clients()["main-host"] == {"main-host"}
-    # The probe of infra may list on each read route, and call nothing.
+    # The probe of infra may list on each read route, and call nothing; on
+    # the Grafana route, also its counts (test_infra_grafana_server.py).
     for mine, _ in pairs:
-        if mine == "infra-host":
+        if mine in ("infra-host", "infra-grafana"):
             continue
         allow = " ".join(route(mine)["policies"]["mcpAuthorization"]["rules"][0]["allow"].split())
         assert allow.endswith('] && ( apiKey.client == "infra" || '
@@ -325,11 +326,12 @@ def test_the_log_adds_the_client_and_nothing_of_a_call():
     cfg = config()
     assert cfg["frontendPolicies"]["accessLog"] == {"add": {"client": "apiKey.client"}}
     text = CONFIG.read_text()
-    # The one use of the arguments of a call is the check of the repository
-    # of the code host route (a guardrail on tools/call, which logs nothing;
-    # test_main_read_servers.py).
+    # The uses of the arguments of a call are the check of the repository
+    # of the code host routes (a guardrail on tools/call, which logs nothing;
+    # test_main_read_servers.py) and the counts of the probe on the Grafana
+    # route (test_infra_grafana_server.py).
     guardrails = [r["name"] for r in cfg["routes"] if "mcpGuardrails" in r["policies"]]
-    assert guardrails == ["main-github", "infra-github"]
+    assert guardrails == ["main-github", "infra-grafana", "infra-github"]
     text = text.replace("mcp.params.arguments", "")
     for word in ("arguments", "result", "request.body", "response.body", "unredacted"):
         assert word not in re.sub(r"(?m)^\s*#.*$", "", text), word
