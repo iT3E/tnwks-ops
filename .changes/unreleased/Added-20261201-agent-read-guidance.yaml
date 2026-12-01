@@ -1,0 +1,3 @@
+kind: Added
+body: 'agents: the infra and household gateways prune old tool results after an idle hour (agents.defaults.contextPruning, mode cache-ttl, ttl 1h, the TTL of the prompt cache writes), and the Agent Guidance plugin adds a short read guidance to each prompt of infra and of finance: narrow logs and lists, small pages, totals from the summary tools, and how to read a cut result.'
+time: 2026-12-01T20:00:00.000000+00:00

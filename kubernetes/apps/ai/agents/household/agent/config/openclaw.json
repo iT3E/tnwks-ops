@@ -263,6 +263,10 @@
         "scope": "session",
         "workspaceAccess": "rw",
         "sessionToolsVisibility": "all"
+      },
+      "contextPruning": {
+        "mode": "cache-ttl",
+        "ttl": "1h"
       }
     },
     "entries": {
@@ -545,6 +549,7 @@
   "plugins": {
     "allow": [
       "active-memory",
+      "agent-guidance",
       "brave",
       "diagnostics-otel",
       "host-approval",
@@ -624,6 +629,22 @@
       },
       "diagnostics-otel": {
         "enabled": true
+      },
+      "agent-guidance": {
+        "enabled": true,
+        "hooks": {
+          "allowConversationAccess": true,
+          "allowPromptModification": true
+        },
+        "config": {
+          "directory": "/home/node/guidance",
+          "agents": [
+            "finance"
+          ],
+          "append": [
+            "read-guidance.md"
+          ]
+        }
       },
       "litellm": {
         "enabled": true

@@ -484,6 +484,10 @@
         "allow": [
           "litellm/agents-infra"
         ]
+      },
+      "contextPruning": {
+        "mode": "cache-ttl",
+        "ttl": "1h"
       }
     },
     "entries": {
@@ -730,6 +734,7 @@
   "plugins": {
     "allow": [
       "active-memory",
+      "agent-guidance",
       "diagnostics-otel",
       "host-approval",
       "litellm",
@@ -806,6 +811,18 @@
       },
       "diagnostics-otel": {
         "enabled": true
+      },
+      "agent-guidance": {
+        "enabled": true,
+        "hooks": {
+          "allowConversationAccess": true,
+          "allowPromptModification": true
+        },
+        "config": {
+          "directory": "/home/node/guidance",
+          "agents": ["infra"],
+          "append": ["read-guidance.md"]
+        }
       },
       "litellm": {
         "enabled": true
