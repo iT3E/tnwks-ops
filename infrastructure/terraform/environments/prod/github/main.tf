@@ -42,6 +42,16 @@ locals {
     secret_scanning_push_protection = "disabled"
   }
 
+  # The variables of a public repository whose release job pushes with the
+  # release GitHub App. release.yaml passes RELEASE_APP_CLIENT_ID as
+  # app-client-id (with the secret RELEASE_APP_PRIVATE_KEY, set by hand),
+  # so the App, not GITHUB_TOKEN, pushes the release commit and tag.
+  release_app_variables = {
+    # The client ID of the release GitHub App, the same App as tnwks-ops
+    # (public by design).
+    RELEASE_APP_CLIENT_ID = "Iv23li4tvKlTdMwPMmJR"
+  }
+
   repositories = {
     #####################################
     ##             public              ##
@@ -167,6 +177,7 @@ locals {
       allow_rebase_merge     = false
       delete_branch_on_merge = true
       security_and_analysis  = local.scanning_on
+      variables              = local.release_app_variables
     }
 
     app-repo-template = {
@@ -179,6 +190,7 @@ locals {
       allow_rebase_merge     = false
       delete_branch_on_merge = true
       security_and_analysis  = local.scanning_on
+      variables              = local.release_app_variables
     }
 
     tnwks-model-bridge = {
@@ -186,6 +198,7 @@ locals {
       description           = "The model bridge of the tnwks agent platform: the model gateway reaches the Claude plan through the Claude Agent SDK"
       has_wiki              = false
       security_and_analysis = local.scanning_off
+      variables             = local.release_app_variables
     }
 
     tnwks-workflow-agents = {
@@ -193,6 +206,7 @@ locals {
       description           = "The workflow agents of the tnwks agent platform, with the run receiver and the run job"
       has_wiki              = false
       security_and_analysis = local.scanning_off
+      variables             = local.release_app_variables
     }
 
     tnwks-agent-image = {
@@ -234,6 +248,22 @@ locals {
           }
         }
       }
+    }
+
+    # Imported (imports.tf): public, with releases of their own.
+    tnwks-host-mcp = {
+      visibility            = "public"
+      description           = "The image of the host MCP server (a pinned ssh-mcp build) with its checks"
+      security_and_analysis = local.scanning_on
+      variables             = local.release_app_variables
+    }
+
+    tnwks-vault-mcp = {
+      visibility            = "public"
+      description           = "The reference MCP file server for one directory, over Streamable HTTP"
+      has_wiki              = false
+      security_and_analysis = local.scanning_on
+      variables             = local.release_app_variables
     }
 
     hass-config = {
