@@ -81,14 +81,16 @@ jobs:
   # worker (loadfile): the tests of a file share its containers, and some
   # need its order. The containers use the 4 CPUs of a runner, so the parts
   # of the matrix are runners. The lab of the scheduled jobs is the longest
-  # file, and has a runner to itself. `others` is each file that no other
-  # part names: test_ci_parts.py checks that no file is in no part.
-  # --durations names the slowest tests of a run.
+  # file, and has a runner to itself. `labs` is the four next longest files,
+  # one on each worker: on the runner of `others` they shared the CPUs with
+  # the rest, and took 2 to 3 times as long as on a runner of their own.
+  # `others` is each file that no other part names: test_ci_parts.py checks
+  # that no file is in no part. --durations names the slowest tests of a run.
   tests:
     name: tests (${{ matrix.part }})
     runs-on: ubuntu-26.04
-    # `others` took 12 to 15 minutes on 2026-11-30, and the limit of 15
-    # cancelled most runs at their end. Split the part before it nears 25.
+    # `others` took 12 to 20 minutes on 2026-12-01, with the files of `labs`
+    # in it. Split a part again before it nears 25.
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -96,8 +98,20 @@ jobs:
         include:
           - part: scheduled-jobs
             select: observability/tests/test_agent_automations.py
+          - part: labs
+            select: >-
+              observability/tests/test_finance_move.py
+              observability/tests/test_flux_lockdown.py
+              observability/tests/test_flux_admission.py
+              observability/tests/test_agent_state_lock.py
           - part: others
-            select: observability/tests --ignore=observability/tests/test_agent_automations.py
+            select: >-
+              observability/tests
+              --ignore=observability/tests/test_agent_automations.py
+              --ignore=observability/tests/test_finance_move.py
+              --ignore=observability/tests/test_flux_lockdown.py
+              --ignore=observability/tests/test_flux_admission.py
+              --ignore=observability/tests/test_agent_state_lock.py
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
