@@ -329,8 +329,8 @@ def lab():
         lab = {"tool": tool, "work": work, "net": net, "names": names}
         for _ in range(60):
             r = subprocess.run([tool, "run", "--rm", "--network", net, PYTHON, "python3", "-I", "-c",
-                                "import urllib.request; urllib.request.urlopen("
-                                "'http://grafana-mcp.agents-infra.svc.cluster.local:8081/healthz', timeout=3)"],
+                                ("import urllib.request; urllib.request.urlopen("
+                                "'http://grafana-mcp.agents-infra.svc.cluster.local:8081/healthz', timeout=3)")],
                                capture_output=True, text=True, check=False)
             if r.returncode == 0:
                 break
@@ -398,7 +398,7 @@ def route(name: str) -> dict:
 
 def rule_tools(r: dict) -> list[str]:
     (rule,) = r["policies"]["mcpAuthorization"]["rules"]
-    m = re.search(r"mcp\.tool\.name in \[(.*?)\]", rule["allow"], re.S)
+    m = re.search(r"mcp\.tool\.name in \[(.*?)\]", rule["allow"], re.DOTALL)
     return [n.strip().strip('"') for n in m.group(1).split(",") if n.strip()]
 
 
