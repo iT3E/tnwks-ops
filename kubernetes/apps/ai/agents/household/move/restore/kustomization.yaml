@@ -1,0 +1,7 @@
+---
+# The scratch claim and the Restore of the hand-over (../ks.yaml).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./pvc.yaml
+  - ./restore.yaml

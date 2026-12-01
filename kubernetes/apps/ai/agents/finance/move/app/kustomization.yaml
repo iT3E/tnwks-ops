@@ -1,0 +1,35 @@
+---
+# The parts of the move on the side of agents-finance (../ks.yaml). A
+# TEMPLATE: no file is listed. Each step of the runbook lists its files, one
+# pull request each, in this order:
+# - task 7.1, the scan: ./scan-job.yaml, alone. Then out again.
+# - step 4, the copy: ./pvc.yaml and ./copy-job.yaml, after the finance agent
+#   is at zero replicas (step 3).
+# - step 5, the rename gateway: ./rename.yaml, with ./pvc.yaml; the copy Job
+#   goes out. A second pull request takes ./rename.yaml out again.
+# - step 6, the snapshot of the scratch volume: ./snapshot.yaml, with
+#   ./pvc.yaml.
+# - step 13: ../ks.yaml out of ../kustomization.yaml, and this list empty
+#   again.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: []
+# The scripts of the move, with no ${VAR} substitution. The count script of
+# the runbook (count.sh) is not here: it runs from git on stdin.
+configMapGenerator:
+  - name: move-scripts
+    files:
+      - scan.sh=../scripts/scan.sh
+      - copy.sh=../scripts/copy.sh
+      # The lock step of the agent pods, for the rename gateway.
+      - recover-lock.sh=../../../pilot/agent/config/scripts/recover-lock.sh
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+  # The config of the rename gateway of step 5: one agent, finance.
+  - name: move-rename-config
+    files:
+      - openclaw.json=../config/rename.json
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
