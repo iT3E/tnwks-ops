@@ -2234,13 +2234,15 @@ The numbers are those of section 4.3.2 of the Design Doc.
 day, each in the two-change form of its own section. Both pass.
 
 **Step 2: the count of the finance state.** A command in the agent
-container of the finance pod (the env of the gateway, the state and the
-share). The script gives each CLI call a scratch state, so nothing of it
-lands in the state of the gateway:
+container of the finance pod (the env of the gateway and the state). The
+script gives each CLI call a scratch state, so nothing of it lands in the
+state of the gateway. The vault notes are those of the vault seed in the
+volume, which the move copies; the finance share does not move (finance
+reads it through `fin_vault` before and after):
 
 ```sh
 kubectl -n agents-finance exec -i deploy/agent -c agent -- \
-  sh -s -- main /home/node/data/state/workspace /home/node/data/vault /vault \
+  sh -s -- main /home/node/data/state/workspace /home/node/data/vault \
   < kubernetes/apps/ai/agents/finance/move/scripts/count.sh
 ```
 
@@ -2292,9 +2294,7 @@ kubectl -n agents-finance exec -i deploy/move-rename -c gateway -- sh -c \
   < kubernetes/apps/ai/agents/finance/move/scripts/count.sh
 ```
 
-Each line but the agent id and the hits equals step 2 (the share `/vault`
-is not in this pod, so compare the vault notes of the old seed only, or
-read the share count of step 2 from the restore test of step 1). The
+Each line but the agent id and the hits equals step 2. The
 snapshot of the agent database is a step of the pod, after the doctor step
 and before the gateway (`finance/move/scripts/db-snapshot.sh`): `backup
 sqlite create` and `verify`, staged in a Memory emptyDir and copied to
@@ -2358,17 +2358,16 @@ One pull request, ready before the evening, merged at this step:
   server entry `fin_vault` at the route `finance-vault` with
   `MCP_KEY_FINANCE`, with the tool filters of the finance config; the
   entry `finance` gets `memory.search.extraPaths` for
-  `/home/node/data/vault-finance` and `/vault`; the send list of the
+  `/home/node/data/vault-finance` (the vault seed of step 8); the send list of the
   coordinator is `["finance", "health"]` again; the Telegram account
   `finance` stays `enabled: false`.
 - `kubernetes/apps/ai/mcp-gateway/app/config/config.yaml`: the hash of the
   key of the client `household-finance` on the routes `finance` and
   `finance-vault` (the shared services; through the lead).
-- The read only claim of the finance share in `agents-household`: a new
-  volume on the export `/vault-finance` with the options of
-  `nfs-vault-finance-ro`, its claim, and its entry in the list of the
-  admission rule `nfs-persistent-volumes`; the household pod mounts it read
-  only at `/vault`, the path of the finance vault server.
+- `household/agent/app/deployment.yaml`: the values check finds the key
+  hash on the route `finance-vault`. The household pod mounts no NFS share
+  (the owner's choice of 2026-12-01): finance reads its share through
+  `fin_vault` only.
 - `replicas: 1` in `household/agent/app/deployment.yaml`.
 
 Check: the pod is ready; `values-check`, `policy-check` and `auth-keys
@@ -2395,11 +2394,14 @@ any test turn:
 
 ```sh
 kubectl -n agents-household exec -i deploy/agent -c agent -- \
-  sh -s -- finance /home/node/data/state/workspace-finance /home/node/data/vault-finance /vault \
+  sh -s -- finance /home/node/data/state/workspace-finance /home/node/data/vault-finance \
   < kubernetes/apps/ai/agents/finance/move/scripts/count.sh
 ```
 
-Each line but the agent id equals step 2. A kind of session key that
+Each line but the agent id and the hits equals step 2. The hits of a word
+may be lower than at step 2, never higher: the old agent also searched the
+finance share, which the memory search of the household does not cover
+(Known limits, below). A kind of session key that
 step 2 did not have (such as the Home of finance, which the sync makes)
 is the one allowed difference: its sessions are new, with no message of
 the old agent. Then the finance side checks of the Design Doc, section
@@ -2465,20 +2467,14 @@ default id, so the exit path starts from the household copy, not from it.
 
 ### Known limits after the move
 
-- **The household pod needs the NFS server to start.** From step 9 the
-  household pod mounts the finance share read only at `/vault` (Design Doc,
-  section 4.2.6), as the finance pod does today. A pod with an NFS claim
-  does not start while the NFS server is away, so after step 9 a restart of
-  the household pod in that time stops the coordinator, finance and health
-  for both adults until the NFS server is back. A pod that runs goes on: the
-  mount is soft, so a read of `/vault` fails after about 30 seconds and the
-  chat goes on. Section 6 of the Design Doc does not name this case.
-  One option keeps the coordinator and health up: no mount of the share in
-  the household pod. Finance then reads its share through `fin_vault` only,
-  and its memory search covers the vault seed of the move
-  (`/home/node/data/vault-finance`), not the notes it writes after the
-  move. That changes section 4.2.6 of the design, so it is the owner's
-  call.
+- **The memory search of finance does not cover new notes of its share.**
+  The household pod mounts no NFS share, so it starts while the NFS server
+  is away (the owner's choice of 2026-12-01). Finance reads and writes its
+  share through `fin_vault` only. Its memory search covers its notes and the
+  vault seed that the hand-over copies to `/home/node/data/vault-finance`;
+  a note that finance writes to the share after the move is not in memory
+  search until a later step brings it in. `fin_vault__search_files` finds
+  it by name.
 
 ## The cutover of the finance agent
 
