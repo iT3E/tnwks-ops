@@ -1,0 +1,3 @@
+kind: Added
+body: 'github: the variable RELEASE_APP_CLIENT_ID on github-workflows, app-repo-template, tnwks-model-bridge, tnwks-workflow-agents, tnwks-host-mcp and tnwks-vault-mcp, so their release job pushes with the release GitHub App. tnwks-host-mcp and tnwks-vault-mcp are imported into the root (docs/operations/github.md)'
+time: 2026-12-01T05:30:00.000000+00:00
