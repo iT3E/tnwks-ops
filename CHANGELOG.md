@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.454.0 - 2026-12-01
+
+### Changed
+
+* ci: Owner label and the merge notice take the App of the infra agent (tnwks-infra-agent[bot], MAIN_AGENT_APP in owner-label-check.py) as the App of the agent: its PRs follow the rules of that App, and each of its merges posts a notice to the owner (docs/operations/ci.md)
+
 ## v2.453.0 - 2026-12-01
 
 ### Added
