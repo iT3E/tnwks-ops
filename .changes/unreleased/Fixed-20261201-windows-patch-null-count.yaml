@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'windows patching: the cancel reads a window task with no trigger as no trigger, and every count of a list that can be null in the patch play, the role and the executor leaves the null out'
+time: 2026-12-01T09:00:00.000000000+00:00
