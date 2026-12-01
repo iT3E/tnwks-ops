@@ -1,5 +1,8 @@
 # betterleaks config for tnwks-ops. Extends the upstream default rules.
 # Run locally: task precommit:run   (or: betterleaks git --staged)
+# The write guard of the infra agent scans with a copy of this file
+# (kubernetes/apps/ai/agents/infra/write-guard/app/betterleaks.toml, held equal
+# by observability/tests/test_write_guard_config.py): change both together.
 title = "tnwks-ops"
 
 [extend]
@@ -19,7 +22,7 @@ path = '''\.(?:md|mmd|d2|puml|txt|rst|adoc)$'''
 keywords = ["password", "passwd", "secret", "token", "api key", "api_key", "apikey", "credential"]
 
 [allowlist]
-description = "Vendored third-party code, upstream test fixtures, and template placeholders"
+description = "Vendored third-party code, upstream test fixtures, template placeholders and the Cognito invitation template"
 paths = [
   # Vendored Home Assistant custom components (translations, minified JS).
   '''kubernetes/apps/production/home-assistant/app/config/custom_components/''',
@@ -28,3 +31,14 @@ paths = [
 ]
 # Placeholder values in *.example / bootstrap templates.
 stopwords = ["CHANGEME", "CHANGEME-SEE-SOPS", "generated"]
+# The invitation email of the Cognito user pool
+# (infrastructure/terraform/modules/aws/cognito.tf): the {####} in it is the
+# placeholder that Cognito fills in. CI scans only the lines a commit adds;
+# the write guard scans the whole file and finds that line. The regex
+# matches that placeholder line only, not a value in its place. Its spaces
+# and colon are \x20 and \x3a so that this line is not itself a finding:
+# the guard scans this file whole too.
+regexTarget = "line"
+regexes = [
+  '''<li>Temporary\x20password\x3a\x20<code>\{####\}</code></li>''',
+]

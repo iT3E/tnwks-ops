@@ -1,0 +1,44 @@
+# betterleaks config for tnwks-ops. Extends the upstream default rules.
+# Run locally: task precommit:run   (or: betterleaks git --staged)
+# The write guard of the infra agent scans with a copy of this file
+# (kubernetes/apps/ai/agents/infra/write-guard/app/betterleaks.toml, held equal
+# by observability/tests/test_write_guard_config.py): change both together.
+title = "tnwks-ops"
+
+[extend]
+useDefault = true
+
+# The default rules catch KEY=value secrets but not a credential written as
+# prose in a doc, e.g. "the DDNS password for `example.us`: `3f9a...`". The
+# secret must be a backticked hex/base64-looking token (no `_`, `-` or `.`,
+# which rules out paths and identifiers) within two lines of the keyword.
+[[rules]]
+id = "prose-credential"
+description = "Credential pasted into documentation next to a secret-ish word"
+regex = '''(?i)\b(?:password|passwd|secret|token|api[ _-]?key|credential)s?\b[^\n]{0,100}(?:\n[^\n]{0,100})?`([A-Za-z0-9+/=]{24,})`'''
+secretGroup = 1
+entropy = 3.5
+path = '''\.(?:md|mmd|d2|puml|txt|rst|adoc)$'''
+keywords = ["password", "passwd", "secret", "token", "api key", "api_key", "apikey", "credential"]
+
+[allowlist]
+description = "Vendored third-party code, upstream test fixtures, template placeholders and the Cognito invitation template"
+paths = [
+  # Vendored Home Assistant custom components (translations, minified JS).
+  '''kubernetes/apps/production/home-assistant/app/config/custom_components/''',
+  # Upstream rook script; the hits are its mocked Ceph command output.
+  '''create-external-cluster-resources\.py$''',
+]
+# Placeholder values in *.example / bootstrap templates.
+stopwords = ["CHANGEME", "CHANGEME-SEE-SOPS", "generated"]
+# The invitation email of the Cognito user pool
+# (infrastructure/terraform/modules/aws/cognito.tf): the {####} in it is the
+# placeholder that Cognito fills in. CI scans only the lines a commit adds;
+# the write guard scans the whole file and finds that line. The regex
+# matches that placeholder line only, not a value in its place. Its spaces
+# and colon are \x20 and \x3a so that this line is not itself a finding:
+# the guard scans this file whole too.
+regexTarget = "line"
+regexes = [
+  '''<li>Temporary\x20password\x3a\x20<code>\{####\}</code></li>''',
+]
