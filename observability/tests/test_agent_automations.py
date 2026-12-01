@@ -114,7 +114,8 @@ def declared(tmp_path, jobs) -> list[list[str]]:
     (function,) = re.findall(r"(?ms)^declared\(\) \{.*?^\}$", SCRIPT.read_text())
     (tmp_path / "list.json").write_text(json.dumps({"jobs": jobs}))
     program = f"LIST={tmp_path / 'list.json'}\n{function}\ndeclared"
-    out = subprocess.run(["sh", "-c", program], capture_output=True, text=True, timeout=30)
+    out = subprocess.run(["sh", "-c", program], capture_output=True, text=True, timeout=30,
+                         check=False)
     return [line.split(" ") for line in out.stdout.splitlines()] if out.returncode == 0 else []
 
 
