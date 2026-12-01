@@ -1,0 +1,9 @@
+---
+# The Grafana server of infra: mcp-grafana over Streamable HTTP, read only,
+# with the token of a Viewer service account of Grafana (secret.sops.yaml,
+# made by the lead through the Grafana API, the value never shown).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./deployment.yaml
+  - ./networkpolicy.yaml
