@@ -1779,8 +1779,8 @@ platform checks list an agent only while it runs a pod.
   host of each request in the log of the proxy pod, which stays on the
   pod. The gateway container gets `HTTPS_PROXY` from the config map
   `agent-fetch-proxy`, and `tools.web.fetch.useTrustedEnvProxy` sends
-  each fetch there. The agent pod reaches no web site directly. The way
-  back: `web_fetch` back on the deny lists and out of the allow lists (with
+  each fetch there. Directly, the agent pod reaches only the Telegram API
+  and the Web Push service. The way back: `web_fetch` back on the deny lists and out of the allow lists (with
   the hash of `policy.jsonc`), and the line `./fetch-proxy/ks.yaml` out of
   `kubernetes/apps/ai/agents/infra/kustomization.yaml`.
 - **Web search:** off until the search key of infra is in the Secret of
