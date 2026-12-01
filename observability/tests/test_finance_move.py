@@ -22,6 +22,7 @@ import copy
 import hashlib
 import json
 import re
+import shlex
 import subprocess
 import time
 import uuid
@@ -424,7 +425,7 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     gw = lab.name("old")
     lab.run("run", "-d", "--quiet", "--name", gw, *lab.common(old, old_conf, old_env), image)
     lab.wait(gw)
-    seed = "".join(f"mkdir -p \"$(dirname {p})\" && printf %s {json.dumps(t)} > {p} && "
+    seed = "".join(f"mkdir -p \"$(dirname {p})\" && printf %s {shlex.quote(t)} > {p} && "
                    for p, t in [(f"/home/node/data/state/workspace/{k}", v) for k, v in SEED.items()]
                    + [(f"/home/node/data/vault/{k}", v) for k, v in VAULT.items()])
     lab.run("exec", gw, "sh", "-c", seed + "true")
