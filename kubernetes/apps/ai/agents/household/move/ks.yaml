@@ -1,0 +1,69 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# A TEMPLATE, not listed: the hand-over of the move of the finance agent on
+# the side of agents-household (Design Doc of effort 0007 in tnwks-coe,
+# section 4.3.2, steps 6 and 8, and the dry run before step 1;
+# docs/apps/agent-platform-runbook.md, "The move of the finance agent into
+# the household").
+#
+# The Restore fills a scratch claim of agents-household from a snapshot of
+# the finance repository, by its kopia identity. It needs agents-household in
+# the allowedNamespaces of that repository (the grant, for the dry run and
+# the move only). Then one Job of jobs/ reads the claim: the check Job (the
+# dry run), or the hand-over Job (step 8).
+#
+# A run lists this file in ../kustomization.yaml, with the identity in
+# restore/restore.yaml in place of its SET-ME placeholders
+# (test_finance_move.py fails on a placeholder while it is listed), and the
+# Job of the run in jobs/kustomization.yaml. The cleanup is two changes, as
+# for the restore tests: first the line out of ../kustomization.yaml, with no
+# other edit (Flux deletes the Restore, the claim and the Job); then the
+# placeholders back. Then the grant leaves the repository.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-household-move
+  namespace: flux-system
+spec:
+  targetNamespace: agents-household
+  path: ./kubernetes/apps/ai/agents/household/move/restore
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: kopiur-agents-finance-repository
+  # Ready only when the Restore is Completed (as the restore tests).
+  wait: true
+  healthCheckExprs:
+    - apiVersion: kopiur.home-operations.com/v1alpha1
+      kind: Restore
+      current: status.conditions.exists(e, e.type == 'Ready' && e.status == 'True')
+      failed: status.conditions.exists(e, e.type == 'Stalled' && e.status == 'True')
+  interval: 30m
+  retryInterval: 5m
+  timeout: 60m
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# The Job of the run, after the Restore. No ${VAR} substitution: the scripts
+# use shell variables.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-household-move-jobs
+  namespace: flux-system
+  labels:
+    substitution.flux.home.arpa/disabled: "true"
+spec:
+  targetNamespace: agents-household
+  path: ./kubernetes/apps/ai/agents/household/move/jobs
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: agents-household-move
+  wait: false
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

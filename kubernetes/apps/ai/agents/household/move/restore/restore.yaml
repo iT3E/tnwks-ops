@@ -1,0 +1,57 @@
+---
+# The Restore of the hand-over: one snapshot of the finance repository into
+# the scratch claim, by the kopia identity of its policy (the form of "A
+# snapshot from before the move" of the runbook; the identityDefaults of the
+# repository: host the namespace, user the namespace, a dash and the policy).
+# The values of a run:
+# - the dry run: username agents-finance-agent-state, sourcePath
+#   /pvc/agent-state (the nightly snapshot of the finance agent);
+# - step 6 of the move: username agents-finance-agent-state-move,
+#   sourcePath /pvc/agent-state-move (../../../finance/move/app/snapshot.yaml).
+# offset 0 is the newest snapshot of that identity. It reads the repository
+# only, and writes only the scratch claim.
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: Restore
+metadata:
+  name: finance-move
+spec:
+  repository:
+    kind: ClusterRepository
+    name: agents-finance
+  source:
+    identity:
+      username: agents-finance-agent-state
+      hostname: agents-finance
+      sourcePath: /pvc/agent-state
+      offset: 0
+  target:
+    pvcRef:
+      name: finance-move
+  credentialProjection:
+    enabled: true
+  mover:
+    # A limit on the node of the claim (the memory of the workers of site 1).
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        memory: 512Mi
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      seccompProfile:
+        type: RuntimeDefault
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["ALL"]
+      seccompProfile:
+        type: RuntimeDefault
+  failurePolicy:
+    activeDeadlineSeconds: 2700
