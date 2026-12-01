@@ -63,6 +63,36 @@ The last token stays in the Secret, valid for at least 30 minutes after the
 last good run. Run it now with
 `kubectl -n agents-main create job --from=cronjob/github-token github-token-now`.
 
+## The job of infra
+
+`kubernetes/apps/ai/agents/infra/github-token/` holds the job of the infra
+agent (Design Doc of effort 0007, section 5.11; ADR-049). It is the job of
+main, with these differences:
+
+- **Its own App.** The App of infra, App ID `6002650`, with its own key in
+  the Secret `infra-github-app`.
+- **Each repository of the installation.** The App is installed on each
+  repository of the account, and the token asks for no repository list,
+  so it reaches each of them. The run fails when the token comes back for
+  another repository selection than the installation has
+  (`repositories=not-as-installed`).
+- **Two tokens.** Two containers run the same script, each with its own
+  permissions and Secret:
+
+  | Container | Secret, key | Permissions |
+  | --- | --- | --- |
+  | `token` | `github-mcp-app-token`, `GITHUB_MCP_TOKEN` | Read on Metadata, Contents, Pull requests, Actions, Issues, Checks and Commit statuses, while the route `infra-github` is read only. The change that puts the write guard in front of the route widens this one value |
+  | `guard-token` | `github-guard-token`, `GITHUB_GUARD_TOKEN` | Read on Metadata, Contents, Pull requests, Checks and Commit statuses: the write guard reads the name and default branch of a repository, a pull request and its checks |
+
+- **The design permissions** (`GITHUB_APP_INSTALLED`): write on Contents,
+  Pull requests and Issues, read on Actions, Checks, Commit statuses and
+  Metadata. More is drift (`github-token result=drift what=permissions`).
+  `MainGithubAppDrift` counts the lines of `agents-main` only.
+- **Tests:** `observability/tests/test_infra_github_token.py`. They run the
+  script against the fake API of the main tests, check both containers and
+  the account of the two Secrets, and hold the script to the script of
+  main, line by line, except for the repositories of the token.
+
 ## The key
 
 The key of the App enters once, at the terminal of the owner. It stays out

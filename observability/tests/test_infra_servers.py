@@ -43,7 +43,11 @@ INFRA = AGENTS / "infra"
 
 # Each folder of infra that is a folder of main with the names of infra.
 FOLDERS = ["sandbox-gateway", "cluster-mcp", "flux-mcp", "terraform-mcp", "site2/services", "site2/cluster-mcp",
-           "site2/flux-mcp", "host-mcp", "github-token", "github-mcp"]
+           "site2/flux-mcp", "host-mcp", "github-mcp"]
+# The token job of infra has the App of infra and a second token for the
+# write guard, so only its Flux entry is the entry of main
+# (test_infra_github_token.py holds the rest).
+FLUX_ONLY = ["github-token"]
 # The folders with read rights of their own, with the namespaces that get
 # no binding: at site 1 the data of finance and of the household, the log of
 # the MCP gateway, and the test run of main (its agent log can hold chat
@@ -100,7 +104,7 @@ def test_the_folder_renders_the_objects_of_main_with_the_names_of_infra(folder):
     assert "agents-main" not in json.dumps(mine)
 
 
-@pytest.mark.parametrize("folder", FOLDERS + list(READ_ACCESS))
+@pytest.mark.parametrize("folder", FOLDERS + FLUX_ONLY + list(READ_ACCESS))
 def test_the_flux_entry_is_the_entry_of_main_with_the_names_of_infra(folder):
     (mine,) = [d for d in yaml.safe_load_all((INFRA / folder / "ks.yaml").read_text()) if d]
     (theirs,) = [d for d in yaml.safe_load_all((MAIN / folder / "ks.yaml").read_text()) if d]
