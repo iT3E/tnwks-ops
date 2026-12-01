@@ -9,7 +9,7 @@ kind: CronJob
 metadata:
   name: archive-extend
 spec:
-  schedule: "40 8 1 12 *"
+  schedule: "0 3 1 1,7 *"
   timeZone: "${TIMEZONE}"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 86400
@@ -54,7 +54,7 @@ spec:
                 # one run and set back to extend in the next pull request,
                 # never by hand.
                 - name: MODE
-                  value: cap-test
+                  value: extend
                 # The prefixes of the archive that the run takes. Never
                 # pilot/: a COMPLIANCE lock there would outlive the lifecycle
                 # rule of the pilot, and the script refuses it.
@@ -66,7 +66,7 @@ spec:
                 # version under pilot/), and the days that the cap of the
                 # bucket policy (400) must refuse.
                 - name: CAP_TEST_KEY
-                  value: "pilot/adult1/2026-11-30/takeout-20261130T015452Z-001.zip"
+                  value: ""
                 - name: CAP_TEST_DAYS
                   value: "500"
                 # The output of the photo-archive module of
