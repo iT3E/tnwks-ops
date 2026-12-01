@@ -234,15 +234,16 @@ def test_each_check_has_a_planted_break():
     assert {b[1] for b in BREAKS} == set(CHECKS)
 
 
-def test_the_infra_list_is_the_64_read_and_host_tools_of_main():
+def test_the_infra_list_is_the_64_read_and_host_tools_of_main_and_the_grafana_reads():
     """The infra row of section 4.1.2: the read and host tools of main
-    today, and memory_search, memory_get, exec and web_fetch (section
-    4.2.8), by their exact names."""
+    today, the 26 reads of the Grafana server (section 4.2.8,
+    test_infra_grafana_server.py), and memory_search, memory_get, exec and
+    web_fetch (section 4.2.8), by their exact names."""
     c = load()["config"]
     (entry,) = c["agents"]["entries"].values()
     tools = [t for t in entry["tools"]["alsoAllow"] if "__" in t]
-    assert len(tools) == len(set(tools)) == 64
+    assert len(tools) == len(set(tools)) == 64 + 26
     assert {t.split("__")[0] for t in tools} == {"cluster", "flux", "cluster2", "flux2", "terraform", "github",
-                                                 "host"}
+                                                 "host", "grafana"}
     assert not any("*" in t for t in tools)
     assert [t for t in entry["tools"]["alsoAllow"] if "__" not in t] == ["memory_search", "memory_get", "exec", "web_fetch"]

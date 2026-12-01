@@ -1738,9 +1738,25 @@ tools of the main agent, and the main agent then goes to zero replicas.
   | Terraform, read only | `terraform-mcp/` | `infra-terraform` | `infra` |
   | The host server | `host-mcp/` | `infra-host` | `infra-host` |
   | The code host, read only | `github-mcp/`, `github-token/` | `infra-github` | `infra` |
+  | Grafana of site 1, read only (new in infra) | `grafana-mcp/` | `infra-grafana` | `infra` |
 
 - `read-access/`: the read accounts of the cluster servers. `agents-main`
   gets no read binding of the infra servers.
+- The Grafana server (`grafana-mcp/`, Design Doc of effort 0007, section
+  4.2.8) is mcp-grafana, read only. It reads Grafana of site 1 as a
+  service account with the Viewer role (the Secret `grafana-mcp`, key
+  `GRAFANA_SERVICE_ACCOUNT_TOKEN`). Its flags take out each write tool, the
+  raw API, panel images, the datasource source of `render_grafana_app`,
+  snapshots, Tempo and the usage report. Its Loki and Prometheus tools add
+  matchers to each query, so that no stream or series of
+  `agents-household`, `agents-finance`, `agents-main` or `ai` is read (on
+  Prometheus also by `exported_namespace` and `pod_namespace`). The route
+  names 26 reads of the dump `mcp-gateway/tools/grafana.json`. It leaves
+  out the tools that the matchers do not cover, the tools of apps that
+  this Grafana does not run, the docs and `user_info`. Grafana lets the
+  pod in (`monitoring/grafana/app/networkpolicy.yaml`). The way back: the
+  line `./grafana-mcp/ks.yaml` out of `kubernetes/apps/ai/agents/infra/kustomization.yaml`,
+  and the route, the server entry and the tool names out of the configs.
 - The host server holds the values of the host server of main (its key and
   its SSH key), moved by a scripted SOPS step. The server of main stays
   until main runs no pod.
