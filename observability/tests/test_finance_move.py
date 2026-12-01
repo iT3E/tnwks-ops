@@ -432,6 +432,18 @@ class Lab:
         assert result.returncode == 0, (result.stdout + result.stderr)[-4000:]
         return result
 
+    def turn(self, name: str, *args: str) -> None:
+        """One agent turn of the lab setup. OpenClaw 2026.11.13 rolls a turn
+        back when its storage worker is unavailable for a moment ("Please
+        retry"), which the shared CI runner hits under load; nothing of that
+        turn is saved, so the lab runs it again, up to three times."""
+        for _ in range(3):
+            result = self.run("exec", name, "node", "/app/openclaw.mjs", *args, check=False)
+            if result.returncode == 0 or "Please retry" not in result.stderr:
+                break
+            time.sleep(5)
+        assert result.returncode == 0, (result.stdout + result.stderr)[-4000:]
+
     def count(self, name: str, *args: str, stdin: str, shell: tuple[str, ...] = ("sh", "-s", "--")) -> dict:
         """count.sh in the running container, as the runbook runs it. On a
         failed count, the assertion shows the tail of the gateway log (the lab
@@ -518,8 +530,8 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     lab.run("exec", gw, "sh", "-c", seed + "true")
     for s, turns in (("fin-s1", 2), ("fin-s2", 3), ("fin-s3", 1)):
         for i in range(turns):
-            lab.run("exec", gw, "node", "/app/openclaw.mjs", "agent", "--agent", "main", "--session-id", s,
-                    "--message", f"lab question {i} about the budget")
+            lab.turn(gw, "agent", "--agent", "main", "--session-id", s,
+                     "--message", f"lab question {i} about the budget")
     # The index of the notes, offline, as the memory-index step of the pod.
     lab.stop(gw)
     lab.offline(*lab.common(old, old_conf, old_env), "--entrypoint", "node", image, "/app/openclaw.mjs",
