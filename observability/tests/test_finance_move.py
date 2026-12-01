@@ -41,6 +41,7 @@ HOUSEHOLD = AGENTS / "household"
 FMOVE = FINANCE / "move"
 HMOVE = HOUSEHOLD / "move"
 SHAPE = HMOVE / "finance-answer-shape.md"
+PROVISIONER = ROOT / "kubernetes/apps/kube-system/local-path-provisioner"
 
 
 def docs(path: Path) -> list[dict]:
@@ -54,6 +55,52 @@ def one(path: Path) -> dict:
 
 def pod(path: Path) -> dict:
     return one(path)["spec"]["template"]["spec"]
+
+
+def sticky_patterns() -> set[str]:
+    """The volume names that get the sticky bit on their root, as the repo
+    gives it: the loop of the Job agent-state-sticky (older volumes) and the
+    case of the setup script of the provisioner (new volumes) must name the
+    same ones."""
+    job = one(PROVISIONER / "agent-state/job.yaml")
+    (container,) = job["spec"]["template"]["spec"]["containers"]
+    (loop,) = re.findall(r"for d in (.+); do", container["command"][-1])
+    from_job = {word.removeprefix("/storage/") for word in loop.split()}
+    release = one(PROVISIONER / "app/helmrelease.yaml")
+    (case,) = re.findall(r"^\s*(\*/pvc-\S+)\) chmod 1777 ", release["spec"]["values"]["configmap"]["setup"], re.M)
+    from_setup = {word.removeprefix("*/") for word in case.split("|")}
+    assert from_job == from_setup, (from_job, from_setup)
+    return from_job
+
+
+def sticky(claim: Path) -> bool:
+    """Whether the volume of a claim of an agent domain gets the sticky bit:
+    the provisioner names its directory pvc-<uid>_<namespace>_<claim>."""
+    import fnmatch
+
+    (namespace,) = [d["metadata"]["name"] for d in docs(claim.parents[2] / "namespace.yaml")
+                    if d["kind"] == "Namespace"]
+    name = f"pvc-00000000-0000-0000-0000-000000000000_{namespace}_{one(claim)['metadata']['name']}"
+    return any(fnmatch.fnmatch(name, pattern) for pattern in sticky_patterns())
+
+
+def state_volume(lab: "Lab", sub: str, claim: Path) -> Path:
+    """A state volume of the lab as local-path makes it on the cluster: the
+    root is 0777 with no sticky bit, and gets the bit only when its claim
+    matches the patterns of the repo. OpenClaw refuses a state below a root
+    without it."""
+    volume = lab.dir(sub, 0o777)
+    if sticky(claim):
+        volume.chmod(0o1777)
+    return volume
+
+
+def test_each_state_volume_of_the_move_gets_the_sticky_bit():
+    """The claims that hold an OpenClaw state in the move match the patterns
+    of the sticky bit: the old finance volume, the scratch volume of the move
+    and the household volume."""
+    for claim in (FINANCE / "agent/app/pvc.yaml", FMOVE / "app/pvc.yaml", HOUSEHOLD / "agent/app/pvc.yaml"):
+        assert sticky(claim), claim
 
 
 def finance_image() -> str:
@@ -516,7 +563,7 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     old_cfg["agents"]["defaults"]["sandbox"] = {"mode": "off"}
     old_cfg.pop("mcp")
     old_conf = config_dir(lab, "old-config", {"openclaw.json": json.dumps(old_cfg)})
-    old = lab.dir("old")
+    old = state_volume(lab, "old", FINANCE / "agent/app/pvc.yaml")
     old_env = {"OPENCLAW_STATE_DIR": "/home/node/data/state", "OPENCLAW_CONFIG_PATH": "/home/node/config/openclaw.json",
                "OPENCLAW_CONFIG_READONLY": "1", "XDG_CACHE_HOME": "/home/node/data/state/.cache",
                "OPENCLAW_GATEWAY_TOKEN": TOKEN, "LITELLM_API_KEY": "lab", "TELEGRAM_BOT_TOKEN": "123456:lab",
@@ -557,7 +604,7 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
 
     # Step 3 and 4: the old gateway stops, and the copy.
     lab.stop(gw)
-    move = lab.dir("move")
+    move = state_volume(lab, "move", FMOVE / "app/pvc.yaml")
     out = lab.run("run", "--rm", "--network", "none", "--read-only", "-v", f"{old}:/src:ro", "-v", f"{move}:/dst",
                   "-v", f"{scripts}:/move:ro", "--entrypoint", "sh", image, "/move/copy.sh", "/src", "/dst").stdout
     assert re.fullmatch(r"move-copy result=ok files=\d+ bytes=\d+ vault-notes=2\n", out), out
@@ -598,7 +645,7 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
 
     # The household with its test entry, as it runs before the move: the keys
     # step of the pod (one profile for each agent), and one start.
-    hh = lab.dir("household")
+    hh = state_volume(lab, "household", HOUSEHOLD / "agent/app/pvc.yaml")
     hconf = config_dir(lab, "household-config", {p.name: p.read_text()
                                                  for p in (HOUSEHOLD / "agent/config").iterdir()})
     henv = {"OPENCLAW_STATE_DIR": "/home/node/data/state", "OPENCLAW_CONFIG_PATH": "/home/node/config/openclaw.json",
