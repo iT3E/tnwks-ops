@@ -569,9 +569,9 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
                                 "node /app/openclaw.mjs agents list --json").stdout)
     agents = agents if isinstance(agents, list) else agents.get("agents", agents)
     assert [a["id"] for a in agents] == ["finance"] and not agents[0].get("admissionRefusal"), agents
-    step5 = lab.count(rn, stdin=count_sh, shell=(
-        "sh", "-c", "OPENCLAW_GATEWAY_TOKEN=$(cat /tmp/gw/token) MOVE_COUNT_HITS=skip sh -s -- finance "
-        "/home/node/data/state/workspace /home/node/data/vault"))
+    rename_count = ("OPENCLAW_GATEWAY_TOKEN=$(cat /tmp/gw/token) MOVE_COUNT_HITS=skip sh -s -- finance "
+                    "/home/node/data/state/workspace /home/node/data/vault")
+    step5 = lab.count(rn, stdin=count_sh, shell=("sh", "-c", rename_count))
     assert {k: v for k, v in step5.items() if k != "hits"} == {k: v for k, v in step2.items() if k != "hits"}
     lab.stop(rn)
     # A second run of the snapshot step (a restart of the pod) changes nothing.
