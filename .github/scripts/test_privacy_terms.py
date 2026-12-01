@@ -39,15 +39,19 @@ SOPS_STUB = textwrap.dedent(f"""\
     args = sys.argv[1:]
     # The Secret of the write guard: "ENC[stub,<base64>]" stands for an
     # encrypted value; $STUB_SOPS_ENCRYPT plants a fault.
-    if args[:2] == ["--encrypt", "--in-place"]:
-        path = Path(args[2])
+    if args[:7] == ["--config", "/dev/null", "--encrypt", "--input-type", "yaml", "--output-type", "yaml"]:
+        assert args[-1] == "/dev/stdin", args
+        with open(os.environ["STUB_SOPS_ARGS"], "a") as f:
+            f.write(json.dumps(args[7:-1]) + "\\n")
         mode = os.environ.get("STUB_SOPS_ENCRYPT", "ok")
+        text = sys.stdin.read()
         if mode == "fail":
             sys.exit(1)
         if mode == "plain":
+            sys.stdout.write(text)
             sys.exit(0)
         lines = []
-        for line in path.read_text().splitlines():
+        for line in text.splitlines():
             if line.startswith("  PRIVACY_TERMS: "):
                 value = json.loads(line.split(": ", 1)[1])
                 if mode == "wrong":
@@ -55,7 +59,7 @@ SOPS_STUB = textwrap.dedent(f"""\
                         b"0123456789abcdef other\\n")).decode()
                 line = "  PRIVACY_TERMS: ENC[stub," + base64.b64encode(value.encode()).decode() + "]"
             lines.append(line)
-        path.write_text("\\n".join(lines) + "\\nsops:\\n  stub: true\\n")
+        sys.stdout.write("\\n".join(lines) + "\\nsops:\\n  stub: true\\n")
         sys.exit(0)
     if args[:3] == ["-d", "--extract", '["stringData"]["PRIVACY_TERMS"]']:
         for line in Path(args[3]).read_text().splitlines():
@@ -564,9 +568,32 @@ class GuardSecret(PrivacyTerms):
 
     def setUp(self):
         super().setUp()
-        self.secret = self.repo / privacy_terms.GUARD_SECRET
+        self.secret = self.repo / privacy_terms.GUARD_FILE
         self.secret.parent.mkdir(parents=True)
         os.environ.pop("STUB_SOPS_ENCRYPT", None)
+        (self.repo / ".sops.yaml").write_text(
+            "creation_rules:\n"
+            "  - path_regex: kubernetes/clusters/.*\\.sops\\.ya?ml\n"
+            "    age: age1other\n"
+            "  - path_regex: kubernetes/.*\\.sops\\.ya?ml\n"
+            "    encrypted_regex: \"^(data|stringData)$\"\n"
+            "    age: >-\n"
+            "      age1first,\n"
+            "      age1second\n"
+            "    kms: 'arn:aws:kms:x:1:key/k+arn:aws:iam::1:role/r'\n")
+        self.args_file = Path(self.tmp.name) / "sops-args.jsonl"
+        os.environ["STUB_SOPS_ARGS"] = str(self.args_file)
+        self.addCleanup(os.environ.pop, "STUB_SOPS_ARGS", None)
+
+    def encrypt_args(self):
+        if not self.args_file.exists():
+            return []
+        return [json.loads(x) for x in self.args_file.read_text().splitlines()]
+
+    def plain_on_disk(self):
+        """Each file of the temp repo that holds the opaque form."""
+        return [p for p in self.repo.rglob("*") if p.is_file() and p.parent.name != "bin"
+                and b"#privacy-terms:v1:" in p.read_bytes()]
 
     def stored(self):
         r = subprocess.run([str(self.repo / "bin/sops"), "-d", "--extract", '["stringData"]["PRIVACY_TERMS"]',
@@ -609,7 +636,28 @@ class GuardSecret(PrivacyTerms):
         self.assertFalse(self.secret.exists())
         self.assertIn("--dry-run: would write", out)
 
-    def test_a_failed_encrypt_removes_a_new_file_and_keeps_an_old_one(self):
+    def test_the_keys_are_those_of_the_creation_rule_of_the_path(self):
+        rc, out = self.run_main("guard")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.encrypt_args(), [[
+            "--encrypted-regex", "^(data|stringData)$", "--kms", "arn:aws:kms:x:1:key/k+arn:aws:iam::1:role/r",
+            "--age", "age1first,age1second"]])
+
+    def test_a_path_with_no_creation_rule_stops(self):
+        (self.repo / ".sops.yaml").write_text("creation_rules:\n  - path_regex: infrastructure/.*\n    age: a\n")
+        rc, out = self.run_main("guard")
+        self.assertEqual(rc, 1)
+        self.assertIn("no creation rule", out)
+        self.assertFalse(self.secret.exists())
+
+    def test_the_plain_document_never_touches_the_disk(self):
+        for mode in ("ok", "fail", "plain", "wrong"):
+            os.environ["STUB_SOPS_ENCRYPT"] = mode
+            self.run_main("guard")
+            self.assertEqual(self.plain_on_disk(), [], mode)
+            self.assertEqual([p.name for p in self.secret.parent.iterdir() if p.name.startswith(".")], [], mode)
+
+    def test_a_failed_encrypt_writes_no_file_and_keeps_an_old_one(self):
         for mode in ("fail", "plain", "wrong"):
             os.environ["STUB_SOPS_ENCRYPT"] = mode
             rc, out = self.run_main("guard")

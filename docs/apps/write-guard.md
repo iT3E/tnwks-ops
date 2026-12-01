@@ -93,8 +93,10 @@ The Secret `write-guard-terms` (`app/secret.sops.yaml`) holds the same terms
 as `.github/privacy-terms.sops.yaml`, in the opaque form of
 `bin/privacy-check --encode`. `task privacy:sync` (or
 `bin/privacy-terms guard`, for this file only) writes it when the terms
-differ: umask 077, `bin/sops --encrypt --in-place`, and a check that it is
-encrypted and decrypts back to the same terms. A changed file goes into a
+differ. The plain document goes to `bin/sops --encrypt` on stdin, with the
+keys of the creation rule of `.sops.yaml` for its path, so it never touches
+the disk, and the output must be encrypted and decrypt back to the same
+terms before it replaces the file. A changed file goes into a
 pull request, and Flux gives it to the guard. The guard reads it at start,
 and Reloader restarts the guard when the Secret changes.
 The read roles of infra read no Secret.

@@ -784,7 +784,9 @@ http.server.ThreadingHTTPServer(("0.0.0.0", 8080), H).serve_forever()
 
 CLIENT = r'''
 import json, sys, urllib.request, urllib.error
-key, cases = sys.argv[1], json.loads(sys.argv[2])
+key = sys.argv[1]
+with open(sys.argv[2]) as f:
+    cases = json.load(f)
 out = {}
 for name, (route, body) in cases.items():
     data = body.encode() if isinstance(body, str) else json.dumps(body).encode()
@@ -875,9 +877,14 @@ def guard_lab(tmp_path_factory):
         lab_run([tool, "start", names["gateway"]])
 
         def client(cases: dict) -> dict:
+            # The cases go in a file: a body above 1 MiB is too long for argv.
+            path = work / f"cases-{uuid.uuid4().hex}.json"
+            path.write_text(json.dumps(cases))
+            path.chmod(0o644)
             out = lab_run([tool, "run", "--rm", "--network", front, "--read-only", "--cap-drop", "ALL",
-                           "--user", "65534", "-v", f"{work}/client.py:/client.py:ro", python, "python3", "-I",
-                           "/client.py", key, json.dumps(cases)])
+                           "--user", "65534", "-v", f"{work}/client.py:/client.py:ro",
+                           "-v", f"{path}:/cases.json:ro", python, "python3", "-I", "/client.py", key,
+                           "/cases.json"])
             return json.loads(out.stdout)
 
         ready = {"list": ["infra-github-read", {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}]}
