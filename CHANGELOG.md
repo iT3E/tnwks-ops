@@ -3,6 +3,30 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.455.0 - 2026-12-01
+
+### Added
+
+* The templates of the move of the finance agent into the household (the scan, the count script, the copy, the rename gateway, the snapshot of the scratch volume, the Restore by identity, the check and the hand-over), not listed, with their tests and a container lab of the move on a synthetic state.
+
+## v2.454.0 - 2026-12-01
+
+### Changed
+
+* ci: Owner label and the merge notice take the App of the infra agent (tnwks-infra-agent[bot], MAIN_AGENT_APP in owner-label-check.py) as the App of the agent: its PRs follow the rules of that App, and each of its merges posts a notice to the owner (docs/operations/ci.md)
+
+## v2.453.0 - 2026-12-01
+
+### Added
+
+* aws: activate the cost allocation tag tnwks:app in the management account, so the bills split out the photo archive
+
+## v2.452.0 - 2026-12-01
+
+### Changed
+
+* The finance backup repository allows the household namespace for the dry run and the move of the finance agent only, until step 13 of the move.
+
 ## v2.451.1 - 2026-12-01
 
 ### Fixed

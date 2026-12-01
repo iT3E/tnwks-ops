@@ -136,3 +136,13 @@ resource "aws_budgets_budget_action" "restrict_provisioning" {
 
   depends_on = [aws_iam_role_policy.budget_action]
 }
+
+# The cost allocation tags that Cost Explorer and the bills split the spend by.
+# A key must have reached the billing data (within 24 hours of its first
+# resource) before it can be activated; activation counts from that day on.
+resource "aws_ce_cost_allocation_tag" "this" {
+  for_each = toset(var.cost_allocation_tags)
+
+  tag_key = each.value
+  status  = "Active"
+}
