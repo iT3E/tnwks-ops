@@ -17,7 +17,9 @@ of infra to its folder of main, so a change of one without the other fails:
 - the read accounts of infra have the role view in each namespace but
   agents-finance, agents-household, agents-main and ai at site 1, and but
   ai, security, photo-archive and agents-main at site 2, the list of the namespaces, and
-  nothing else (OQ-023 of effort 0007);
+  nothing else (OQ-023 of effort 0007), and the cluster server of infra
+  the read of ciliumnetworkpolicies in the same namespaces, with no read
+  of ciliumclusterwidenetworkpolicies;
 - site 1 lists the folders of site 1 and the global Services, and only
   site 2 lists the copies of site 2 and their read rights.
 
@@ -159,9 +161,59 @@ def test_the_read_accounts_have_view_in_each_namespace_but_those_with_data_of_ot
     assert {d["kind"] for d in docs} == {"ClusterRole", "ClusterRoleBinding", "RoleBinding"}
 
 
+
+@pytest.mark.parametrize("folder", READ_ACCESS)
+def test_the_cluster_server_reads_cilium_policies_where_it_has_view(folder):
+    """The read of ciliumnetworkpolicies (cilium-policies.yaml): the cluster
+    server only, in exactly the namespaces of its role view, so never in a
+    namespace that is left out; no cluster-wide binding; and no read of the
+    cluster-scoped ciliumclusterwidenetworkpolicies, which can name the pods
+    of a namespace that is left out."""
+    no_read, namespaces, accounts, _ = READ_ACCESS[folder]
+    view = [d for d in yaml.safe_load_all((INFRA / folder / "app/rbac.yaml").read_text()) if d]
+    view_namespaces = {d["metadata"]["namespace"] for d in view if d["kind"] == "RoleBinding"}
+    docs = [d for d in yaml.safe_load_all((INFRA / folder / "app/cilium-policies.yaml").read_text()) if d]
+    assert {d["kind"] for d in docs} == {"ClusterRole", "RoleBinding"}
+    (role,) = [d for d in docs if d["kind"] == "ClusterRole"]
+    assert role["rules"] == [{"apiGroups": ["cilium.io"], "resources": ["ciliumnetworkpolicies"],
+                              "verbs": ["get", "list", "watch"]}]
+    bindings = [d for d in docs if d["kind"] == "RoleBinding"]
+    bound = [b["metadata"]["namespace"] for b in bindings]
+    assert len(bound) == len(set(bound))
+    assert set(bound) == view_namespaces
+    assert not set(bound) & no_read
+    assert set(bound) <= namespaces()
+    cluster_server = [a for a in accounts if a.startswith("cluster-mcp")]
+    assert len(cluster_server) == 1
+    for b in bindings:
+        assert b["metadata"]["name"] == role["metadata"]["name"]
+        assert b["roleRef"] == {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole",
+                                "name": role["metadata"]["name"]}
+        assert b["subjects"] == [{"kind": "ServiceAccount", "name": cluster_server[0], "namespace": "agents-infra"}]
+    kustomization = yaml.safe_load((INFRA / folder / "app/kustomization.yaml").read_text())
+    assert "./cilium-policies.yaml" in kustomization["resources"]
+
+
+# The API group of the Cilium kinds, and the wildcard group.
+CILIUM_GROUPS = frozenset({"cilium.io", "*"})
+
+
+def test_no_role_of_infra_reads_cluster_wide_cilium_policies():
+    for path in INFRA.rglob("*.yaml"):
+        if path.name.endswith(".sops.yaml"):
+            continue
+        for d in yaml.safe_load_all(path.read_text()):
+            if isinstance(d, dict) and d.get("kind") in {"ClusterRole", "Role"}:
+                for rule in d.get("rules") or []:
+                    assert "ciliumclusterwidenetworkpolicies" not in rule.get("resources", []), path
+                    groups = set(rule.get("apiGroups", []))
+                    assert groups.isdisjoint(CILIUM_GROUPS) or "*" not in rule.get("resources", []), path
+
+
 def test_no_other_binding_names_a_read_account_of_infra():
     accounts = {a for _, _, names, _ in READ_ACCESS.values() for a in names}
-    own = {INFRA / f / "app" / name for f in READ_ACCESS for name in ("rbac.yaml", "flux-operate.yaml")}
+    own = {INFRA / f / "app" / name for f in READ_ACCESS
+           for name in ("rbac.yaml", "flux-operate.yaml", "cilium-policies.yaml")}
     for path in (ROOT / "kubernetes").rglob("*.yaml"):
         if path in own or path.name.endswith(".sops.yaml") or "Binding" not in path.read_text():
             continue

@@ -43,9 +43,15 @@ GATEWAY_URL = "http://mcp-gateway.ai.svc.cluster.local:3000"
 NO_READ = {"agents-household", "agents-finance", "ai"}
 # The web tools that infra does not have (section 4.2.8: web search until
 # its key, O29), and a name of each kind of browser tool, of a browser
-# server of any name. Web fetch is on, through the proxy (FETCH).
+# server of any name. Web fetch is on, through the proxy (FETCH), and may
+# return up to 36,000 characters of page when the agent asks for them
+# (maxCharsCap, WS8 of effort 0007; the default stays 20,000). The tool
+# sends the page as JSON with its metadata, which adds a few percent, so the
+# whole result stays under the 40,000 limit of the result cap
+# (allToolsMaxChars) and the 50,000 at which the model engine behind the
+# model gateway saves a tool result to a file of its own.
 WEB = ["web_search", "message", "browser"]
-FETCH = {"enabled": True, "useTrustedEnvProxy": True}
+FETCH = {"enabled": True, "useTrustedEnvProxy": True, "maxCharsCap": 36000}
 BROWSER_TOOLS = ["browser__browser_navigate", "coord_browser__browser_navigate", "household_browser__browser_click"]
 # The household clients of the MCP gateway (section 4.1.1).
 HOUSEHOLD_CLIENTS = {"coordinator", "household-finance", "health"}
@@ -237,15 +243,18 @@ def test_each_check_has_a_planted_break():
 def test_the_infra_list_is_the_64_read_and_host_tools_of_main_the_grafana_reads_and_the_writes():
     """The infra row of section 4.1.2: the read and host tools of main
     today, the 26 reads of the Grafana server (section 4.2.8,
-    test_infra_grafana_server.py), memory_search, memory_get, exec and
-    web_fetch (section 4.2.8), by their exact names; the 13 GitHub writes
+    test_infra_grafana_server.py), search_code of the GitHub server (WS8),
+    memory_search, memory_get, exec and web_fetch (section 4.2.8), by their
+    exact names; the 13 GitHub writes
     of section 4.2.8, on the write route and on the route that asks
     (github_write, github_ask); and the four Flux writes at each site
     (test_infra_flux_writes.py)."""
     c = load()["config"]
     (entry,) = c["agents"]["entries"].values()
     tools = [t for t in entry["tools"]["alsoAllow"] if "__" in t]
-    assert len(tools) == len(set(tools)) == 64 + 26 + 2 * 13 + 2 * 4
+    assert len(tools) == len(set(tools)) == 64 + 26 + 2 * 13 + 2 * 4 + 1
+    # The one GitHub read of infra that main does not have (WS8).
+    assert "github__search_code" in tools
     assert {t.split("__")[0] for t in tools} == {"cluster", "flux", "cluster2", "flux2", "terraform", "github",
                                                  "github_write", "github_ask", "host", "grafana"}
     writes = sorted(t.split("__")[1] for t in tools if t.startswith("github_write__"))

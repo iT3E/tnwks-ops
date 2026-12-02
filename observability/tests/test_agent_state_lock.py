@@ -99,12 +99,14 @@ def test_the_sticky_bit_reaches_each_agent_state_volume():
     assert paths[spec["nodeSelector"]["kubernetes.io/hostname"]] == [root]
     (container,) = spec["containers"]
     script = container["command"][-1]
-    assert "for d in /storage/pvc-*_agents-*_agent-state; do" in script and 'chmod +t "$d"' in script
+    assert ("for d in /storage/pvc-*_agents-*_agent-state /storage/pvc-*_agents-*_agent-state-move; do"
+            in script) and 'chmod +t "$d"' in script
     assert container["securityContext"]["capabilities"] == {"drop": ["ALL"]}
     assert spec["automountServiceAccountToken"] is False
     # New volumes: the setup script of the provisioner.
     setup = values["configmap"]["setup"]
-    assert '*/pvc-*_agents-*_agent-state) chmod 1777 "${absolutePath}" ;;' in setup
+    assert ('*/pvc-*_agents-*_agent-state|*/pvc-*_agents-*_agent-state-move) chmod 1777 "${absolutePath}" ;;'
+            in setup)
     # Flux recreates the Job on a change (it is immutable), and waits for it.
     docs = [d for d in yaml.safe_load_all((PROVISIONER / "ks.yaml").read_text()) if d]
     (ks,) = [d for d in docs if d["metadata"]["name"] == "local-path-agent-state"]

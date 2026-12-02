@@ -32,6 +32,16 @@ components:
 # change of the pod template and one rollout. Reloader watches the Secrets
 # only (deployment.yaml).
 configMapGenerator:
+  # The read guidance of infra (../config/read-guidance.md): the Agent
+  # Guidance plugin adds it to each prompt of that agent
+  # (plugins.entries.agent-guidance of openclaw.json). The prepare step
+  # copies it to the guidance volume.
+  - name: agent-guidance
+    files:
+      - read-guidance.md=../config/read-guidance.md
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
   # The config of the MCP gateway, the same file, for the values check of
   # the agent pod: it holds hashes and tool rules, no secret.
   - name: agent-mcp-gateway-config

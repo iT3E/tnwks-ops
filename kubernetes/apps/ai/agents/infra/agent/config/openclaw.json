@@ -179,6 +179,7 @@
           "github__list_releases",
           "github__list_tags",
           "github__pull_request_read",
+          "github__search_code",
           "github_write__add_comment_to_pending_review",
           "github_write__add_issue_comment",
           "github_write__add_reply_to_pull_request_comment",
@@ -220,7 +221,8 @@
       },
       "fetch": {
         "enabled": true,
-        "useTrustedEnvProxy": true
+        "useTrustedEnvProxy": true,
+        "maxCharsCap": 36000
       }
     }
   },
@@ -391,7 +393,8 @@
             "list_pull_requests",
             "list_releases",
             "list_tags",
-            "pull_request_read"
+            "pull_request_read",
+            "search_code"
           ]
         }
       },
@@ -484,6 +487,10 @@
         "allow": [
           "litellm/agents-infra"
         ]
+      },
+      "contextPruning": {
+        "mode": "cache-ttl",
+        "ttl": "1h"
       }
     },
     "entries": {
@@ -596,6 +603,7 @@
             "github__list_releases",
             "github__list_tags",
             "github__pull_request_read",
+            "github__search_code",
             "github_write__add_comment_to_pending_review",
             "github_write__add_issue_comment",
             "github_write__add_reply_to_pull_request_comment",
@@ -730,6 +738,7 @@
   "plugins": {
     "allow": [
       "active-memory",
+      "agent-guidance",
       "diagnostics-otel",
       "host-approval",
       "litellm",
@@ -837,6 +846,18 @@
       "diagnostics-otel": {
         "enabled": true
       },
+      "agent-guidance": {
+        "enabled": true,
+        "hooks": {
+          "allowConversationAccess": true,
+          "allowPromptModification": true
+        },
+        "config": {
+          "directory": "/home/node/guidance",
+          "agents": ["infra"],
+          "append": ["read-guidance.md"]
+        }
+      },
       "litellm": {
         "enabled": true
       },
@@ -862,7 +883,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:c9a9edc47cd561cf8c264eb081445cf34b21286a59435c9e6e9e7c3bfb311a2a"
+          "expectedHash": "sha256:9e1a3e0587dc25f516dfc295577f15b04f84e2525b48974a6b95aeb5315c81ef"
         }
       }
     }

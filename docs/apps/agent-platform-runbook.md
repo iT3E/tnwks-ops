@@ -2510,7 +2510,9 @@ run log.
 **Step 13: the finance bot and the cleanup.** One pull request sets the
 account `finance` to `enabled: true` and both jobs of finance to
 `enabled: true`, and takes `openclaw-agents-finance` out of `SERVICES` of
-the heartbeat check (the old pod sends no heartbeat). Check: the bot
+the heartbeat check (the old pod sends no heartbeat). `SERVICES` is then
+empty until the household and infra have a heartbeat run in Tempo, and the
+check logs `heartbeat-check result=ok services=0`. Check: the bot
 answers adult1, `automations show <id>` of each job shows the account
 `finance`, and `AgentChannelFailing` stays quiet. Then the cleanup, one
 pull request each, in this order:
@@ -2518,7 +2520,10 @@ pull request each, in this order:
 1. `./move/ks.yaml` out of `household/kustomization.yaml` (Flux deletes the
    Restore, the claim and the Jobs), and out of `finance/kustomization.yaml`
    (Flux deletes the scratch volume, the snapshot policy of the move and the
-   two schedules; kopiur keeps their snapshots).
+   two schedules; kopiur keeps their snapshots). The same pull request takes the
+   skip of the three Flux Kustomizations of the move (`MOVE`) out of
+   `observability/tests/test_ai_inventory.py`: it holds only while the
+   parts of the move are listed.
 2. When `kubectl -n agents-household get restores,pvc` shows no part of
    the move, `agents-household` out of the `allowedNamespaces` of the
    finance repository, and the templates back to their placeholders.

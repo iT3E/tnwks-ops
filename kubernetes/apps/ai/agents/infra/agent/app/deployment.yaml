@@ -188,6 +188,10 @@ spec:
               cp /openshell-tls/ca.crt /openshell-tls/tls.crt /openshell-tls/tls.key \
                 /home/node/.config/openshell/gateways/https___openshell.agents-infra.svc.cluster.local_8080/mtls/
               chmod 0600 /home/node/.config/openshell/gateways/https___openshell.agents-infra.svc.cluster.local_8080/mtls/*
+              # The read guidance of the Agent Guidance plugin: a copy, as the
+              # plugin takes a regular file only (a ConfigMap file is a link).
+              cp /guidance-src/read-guidance.md /guidance/read-guidance.md
+              chmod 0444 /guidance/read-guidance.md
           securityContext: *containerSecurity
           resources: *small
           volumeMounts:
@@ -200,6 +204,11 @@ spec:
             - name: openshell-tls
               mountPath: /openshell-tls
               readOnly: true
+            - name: guidance-src
+              mountPath: /guidance-src
+              readOnly: true
+            - name: guidance
+              mountPath: /guidance
         # The archive of the state at each start (scripts/archive-state.sh of
         # the pilot).
         - name: archive
@@ -270,6 +279,9 @@ spec:
               subPath: tmp
             - name: user-config
               mountPath: /home/node/.config
+            - name: guidance
+              mountPath: /home/node/guidance
+              readOnly: true
         # Doctor migrates the state of an older release, with the daily
         # check of the platform in its copy of the config, and the npm cache
         # of the image, offline. As main: the gateway token is empty and its
@@ -342,6 +354,9 @@ spec:
               subPath: tmp
             - name: user-config
               mountPath: /home/node/.config
+            - name: guidance
+              mountPath: /home/node/guidance
+              readOnly: true
         # The official plugins step of the image: it stops the start on a
         # plugin in the state that the image did not put there. This config
         # names no official plugin to install. No secret.
@@ -601,6 +616,16 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: 16Mi
+        # The read guidance (../config/read-guidance.md, kustomization.yaml),
+        # and the copy of it that the Agent Guidance plugin reads, read only
+        # in each container of the gateway.
+        - name: guidance-src
+          configMap:
+            name: agent-guidance
+        - name: guidance
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
         - name: openshell-tls
           secret:
             secretName: openshell-client-tls
