@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.480.1 - 2026-12-02
+
+### Fixed
+
+* agents: the write guard judges only the newest run of each check (app and name) of a head before a merge, as branch protection does, so a stale failed run of an earlier event no longer refuses a green pull request
+
 ## v2.480.0 - 2026-12-02
 
 ### Added
