@@ -3048,6 +3048,51 @@ the owner on the NFS server, and it is not in git today. A failure with
 `rename` leaves a part of the copy in the share: empty it the same way
 before a second run.
 
+## The seed of the infra share
+
+The first notes of the infra share: the infra notes of the Obsidian vault
+of the owner, a copy (the vault on his devices stays as it is). The Job is
+the seed Job of finance in `agents-infra`, so its lines, decisions, pass
+rule and way back are those of
+[the seed of the finance share](#the-seed-of-the-finance-share), with
+`agents-infra` for `agents-finance`. The agent mounts the share before the
+seed and lists the six read tools only, so the share stays empty until the
+Job fills it.
+
+Before: the claims `vault-rw` and `vault-ro` of `agents-infra` are
+`Bound`, `kubectl -n flux-system get kustomization agents-infra-agent
+agents-infra-vault-share agents-infra-vault-server` shows each `Ready`, the
+share is empty, and the agent pod runs.
+
+**Step 0, the owner: the infra notes on the state volume.** The owner
+picks the infra notes of the vault (a folder of them, or a list), and puts
+a copy of them in a folder `V` on the host, in the layout they keep in the
+share. No Job checks this copy, so check the folder first: plain files and
+directories only, no setuid or setgid bit (each command prints nothing).
+The scan of the Job runs on it again:
+
+```bash
+find "$V" ! -type f ! -type d
+find "$V" -perm /6000
+kubectl -n agents-infra exec deploy/agent -c agent -- mkdir -p /home/node/data/vault
+tar -C "$V" --exclude=.obsidian --exclude=.trash --exclude=.git -cf - . \
+  | kubectl -n agents-infra exec -i deploy/agent -c agent -- tar -C /home/node/data/vault --no-same-owner -xf -
+kubectl -n agents-infra exec deploy/agent -c agent -- sh -c 'find /home/node/data/vault -type f -name "*.md" | wc -l'
+```
+
+The count is `source-notes` of the pass rule. The nightly snapshot of the
+state holds this copy too.
+
+| Step | Change | What it does | Check | Way back |
+| --- | --- | --- | --- | --- |
+| 1 | In: the line `./vault-seed/ks.yaml` in the `kustomization.yaml` of `infra`, with `SKIP` and `TAKE` empty | The scan, the finding lines, and the copy if there is no finding | `kubectl -n agents-infra get job vault-seed`; in Loki, `{namespace="agents-infra", app="vault-seed"} \|= "result="` | Revert step 1 |
+| 2 | Only with `reason=findings`: the ids of the owner in `SKIP` or `TAKE`, and the name `vault-seed-2` (then `-3`) | The same, with his decisions | The same, with the new name | Revert step 2 |
+| 3 | Out: `./vault-seed/ks.yaml` from that list. In: the three write tools of the vault (`write_file`, `edit_file`, `create_directory`) in the config and the policy of the agent | Flux deletes the Kustomization, the Job and its ConfigMap. The notes stay in the share, and the agent may write them through the vault server | `kubectl -n flux-system get kustomization agents-infra-vault-seed` is not found; the agent lists nine vault tools | n/a: the Job did its one run |
+
+After step 3, the folder `vault/` on the state volume is not read by
+anything: the owner may delete it with
+`kubectl -n agents-infra exec deploy/agent -c agent -- rm -rf /home/node/data/vault`.
+
 ## The restore test of the finance share
 
 The proof that a nightly snapshot of the finance share comes back whole:

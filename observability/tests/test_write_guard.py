@@ -59,6 +59,17 @@ def load_guard():
     return module
 
 
+ACTIONS = 15368  # the app id of GitHub Actions
+
+
+def check_run(run_id: int, name: str, conclusion: str | None = "success", status: str = "completed",
+              app: int | None = ACTIONS) -> dict:
+    """A check run as GET /commits/{sha}/check-runs gives it, with the keys
+    the guard reads."""
+    return {"id": run_id, "name": name, "app": None if app is None else {"id": app},
+            "status": status, "conclusion": conclusion}
+
+
 class FakeGitHub:
     """The answers of GitHub that the guard reads, by path. A renamed
     repository answers under its old name too, with its new name, as GitHub
@@ -75,7 +86,7 @@ class FakeGitHub:
         # Old names: the alias of the ask list.
         self.aliases = {"old-alias": "renamed-canonical"}
         self.pulls = {("tnwks-ops", 7): SHA, ("tnwks-agent-image", 7): SHA}
-        self.runs: dict[str, list[dict]] = {SHA: [{"status": "completed", "conclusion": "success"}]}
+        self.runs: dict[str, list[dict]] = {SHA: [check_run(1, "lint")]}
         self.statuses: dict[str, list[dict]] = {SHA: []}
         self.calls: list[str] = []
         self.down = False
@@ -326,24 +337,67 @@ def test_a_merge_of_a_head_with_no_check_is_refused(world):
     assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-no-checks"
 
 
-@pytest.mark.parametrize("run", [
-    {"status": "completed", "conclusion": "failure"},
-    {"status": "completed", "conclusion": "cancelled"},
-    {"status": "completed", "conclusion": "timed_out"},
-    {"status": "completed", "conclusion": "action_required"},
-    {"status": "in_progress", "conclusion": None},
-    {"status": "queued", "conclusion": None},
+@pytest.mark.parametrize("status, conclusion", [
+    ("completed", "failure"),
+    ("completed", "cancelled"),
+    ("completed", "timed_out"),
+    ("completed", "action_required"),
+    ("in_progress", None),
+    ("queued", None),
 ])
-def test_a_merge_of_a_head_with_a_check_that_is_not_green_is_refused(world, run):
+def test_a_merge_of_a_head_with_a_check_that_is_not_green_is_refused(world, status, conclusion):
     _, _, gh = world
-    gh.runs[SHA] = [{"status": "completed", "conclusion": "success"}] * 150 + [run]
+    gh.runs[SHA] = [check_run(i, f"check {i}") for i in range(150)] + [check_run(150, "last", conclusion, status)]
     assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-checks"
 
 
 def test_skipped_and_neutral_checks_are_green(world):
     _, _, gh = world
-    gh.runs[SHA] = [{"status": "completed", "conclusion": c} for c in ("success", "skipped", "neutral")]
+    gh.runs[SHA] = [check_run(i, c, c) for i, c in enumerate(("success", "skipped", "neutral"))]
     assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "admitted"
+
+
+# Only the newest run of each check (app and name) counts, as branch
+# protection reads them.
+
+def test_an_older_failed_run_under_a_newer_green_run_passes(world):
+    _, _, gh = world
+    gh.runs[SHA] = [check_run(46830254708, "Owner label", "failure"), check_run(46830254999, "Owner label")]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "admitted"
+
+
+def test_an_older_green_run_under_a_newer_failed_run_is_refused(world):
+    _, _, gh = world
+    gh.runs[SHA] = [check_run(46830254999, "Owner label", "failure"), check_run(46830254708, "Owner label")]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-checks"
+
+
+def test_the_same_name_from_another_app_is_another_check(world):
+    _, _, gh = world
+    gh.runs[SHA] = [check_run(1, "build", "failure", app=99), check_run(2, "build")]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-checks"
+
+
+def test_a_newest_run_in_progress_is_refused(world):
+    _, _, gh = world
+    gh.runs[SHA] = [check_run(1, "Owner label"), check_run(2, "Owner label", None, "in_progress")]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-checks"
+
+
+@pytest.mark.parametrize("broken", [
+    {"app": None},
+    {"app": {}},
+    {"app": {"id": "15368"}},
+    {"app": {"id": True}},
+    {"name": None},
+    {"name": ""},
+    {"id": None},
+    {"id": "7"},
+])
+def test_a_run_with_no_app_name_or_id_is_refused(world, broken):
+    _, _, gh = world
+    gh.runs[SHA] = [check_run(1, "lint"), {**check_run(2, "build"), **broken}]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-checks"
 
 
 @pytest.mark.parametrize("state", ["failure", "error", "pending"])
@@ -986,14 +1040,22 @@ const fill = (v) => typeof v === "string" ? v.replace(ref, (m, n) => env[n] ?? m
   : Array.isArray(v) ? v.map(fill)
   : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
 const c = fill(JSON.parse(fs.readFileSync("/cfg/openclaw.json", "utf8")));
-// As index.js does in the product: the web approver comes out of the config
-// before lib.js reads it, and each turn is mapped before lib.js decides.
+// As index.js does in the product: the web approver (webApproverId and
+// webApproverDeviceIds) comes out of the config before lib.js reads it, the
+// product config passes the check of the plugin (the mode "both" only with
+// a device of the approver), and each turn is mapped before lib.js decides.
 const web = splitWebApprover(c.plugins.entries["host-approval"].config);
 if (web.errors.length) { console.log(JSON.stringify({error: "config"})); process.exit(0); }
 const parsed = lib.parseConfig(web.rest);
 if (!parsed.ok) { console.log(JSON.stringify({error: "config"})); process.exit(0); }
+if (lib.checkProductConfig(c, parsed.config, env, {allowBoth: web.devices.length > 0}).length) {
+  console.log(JSON.stringify({error: "product"})); process.exit(0);
+}
 const state = {config: parsed.config};
 const WEB_OWNER = "c1fdf292-2ec5-43ba-b478-c732ac70ee25";
+// The first paired device of the approver in the config.
+const DEVICE = web.devices[0];
+if (!DEVICE) { console.log(JSON.stringify({error: "no device"})); process.exit(0); }
 const contexts = {
   "telegram turn of the owner": {requester: {channel: "telegram", senderId: "123456789"}},
   "telegram chat of the owner": {channelId: "telegram:123456789"},
@@ -1001,6 +1063,13 @@ const contexts = {
   "web turn of the owner": {requester: {channel: "webchat", senderId: WEB_OWNER}},
   "web turn of the owner, prefixed": {requester: {channel: "webchat", senderId: `webchat:${WEB_OWNER}`}},
   "the owner's web ID on telegram": {requester: {channel: "telegram", senderId: WEB_OWNER}},
+  "web turn of a device of the owner": {requester: {channel: "webchat", deviceId: DEVICE}},
+  "web turn of another device": {requester: {channel: "webchat", deviceId: "another-device"}},
+  "web turn with an empty device": {requester: {channel: "webchat", deviceId: ""}},
+  "the owner's device on telegram": {requester: {channel: "telegram", deviceId: DEVICE}},
+  "the owner's device as a sender ID": {requester: {channel: "webchat", senderId: DEVICE}},
+  "the owner's device outside the requester": {deviceId: DEVICE, approvalReviewerDeviceId: DEVICE,
+    requester: {channel: "webchat"}},
   "another web sender": {requester: {channel: "webchat", senderId: "0b6c1e0a-5d3f-4c1e-9a7b-2f4e8d9c1a23"}},
   "web app turn": {requester: {channel: "webchat", senderId: "someone@example.invalid"}},
   "web chat of the owner, no requester": {channelId: `webchat:${WEB_OWNER}`},
@@ -1013,18 +1082,23 @@ const out = {};
 for (const tool of JSON.parse(process.argv[1])) {
   for (const [name, ctx] of Object.entries(contexts)) {
     const d = lib.safeDecide(state, {toolName: tool, params: {owner: "iT3E", repo: "x", branch: "feat/x"}},
-                             webTurn(web.id, parsed.config, ctx));
+                             webTurn(web.id, parsed.config, ctx, web.devices));
     out[`${tool} | ${name}`] = kind(d);
   }
 }
+// The same config with no device: the plugin refuses the mode "both".
+out["mode both with no device"] = lib.checkProductConfig(c, parsed.config, env).length ? "refused" : "pass";
 console.log(JSON.stringify(out));
 '''
-# The turns of PLUGIN_DECIDE where an ask tool asks the owner (Telegram, and
-# the Control UI user of webApproverId), and the turns where it is refused.
+# The turns of PLUGIN_DECIDE where an ask tool asks the owner (Telegram, the
+# Control UI user of webApproverId, and a paired device of webApproverDeviceIds
+# in requester.deviceId), and the turns where it is refused.
 ASK_TURNS = ("telegram turn of the owner", "telegram chat of the owner", "web turn of the owner",
-             "web turn of the owner, prefixed")
+             "web turn of the owner, prefixed", "web turn of a device of the owner")
 REFUSED_TURNS = ("another telegram sender", "the owner's web ID on telegram", "another web sender", "web app turn",
-                 "web chat of the owner, no requester", "web app chat", "scheduled turn", "sub-agent")
+                 "web chat of the owner, no requester", "web app chat", "scheduled turn", "sub-agent",
+                 "web turn of another device", "web turn with an empty device", "the owner's device on telegram",
+                 "the owner's device as a sender ID", "the owner's device outside the requester")
 
 
 def test_the_config_names_the_web_approver():
@@ -1051,6 +1125,8 @@ def test_each_ask_tool_asks_the_owner_and_fails_closed_in_any_other_turn():
     assert result.returncode == 0, result.stderr[-3000:]
     got = json.loads(result.stdout.strip().splitlines()[-1])
     assert "error" not in got, got
+    # The mode "both" of git passes the plugin only with its device list.
+    assert got["mode both with no device"] == "refused"
     for t in prompt:
         for turn in ASK_TURNS:
             assert got[f"{t} | {turn}"] == "asks", (t, turn)

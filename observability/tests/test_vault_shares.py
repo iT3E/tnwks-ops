@@ -17,7 +17,11 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/storage/nfs-server/app"
 KS = ROOT / "kubernetes/clusters/wsl/apps/nfs-server-ks.yaml"
 SITES = ROOT / "kubernetes/apps/production/sites/app/deployment.yaml"
-SHARES = {"nfs-vault-main": "/vault-main", "nfs-vault-finance": "/vault-finance"}
+SHARES = {
+    "nfs-vault-main": "/vault-main",
+    "nfs-vault-finance": "/vault-finance",
+    "nfs-vault-infra": "/vault-infra",
+}
 
 
 def docs(path: Path) -> list[dict]:

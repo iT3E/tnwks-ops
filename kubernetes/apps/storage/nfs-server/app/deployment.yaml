@@ -42,7 +42,7 @@ spec:
           command:
             - sh
             - -c
-            - chown 1000:1000 /gdrive-sync /vault-main /vault-finance && chmod 0700 /gdrive-sync /vault-main /vault-finance
+            - chown 1000:1000 /gdrive-sync /vault-main /vault-finance /vault-infra && chmod 0700 /gdrive-sync /vault-main /vault-finance /vault-infra
           securityContext:
             capabilities:
               drop: ["ALL"]
@@ -54,6 +54,8 @@ spec:
               mountPath: /vault-main
             - name: vault-finance
               mountPath: /vault-finance
+            - name: vault-infra
+              mountPath: /vault-infra
       containers:
         - name: nfs-server
           # Userspace NFS-Ganesha (vfs FSAL) from the kubernetes-sigs
@@ -94,6 +96,8 @@ spec:
               mountPath: /vault-main
             - name: vault-finance
               mountPath: /vault-finance
+            - name: vault-infra
+              mountPath: /vault-infra
             - name: config
               mountPath: /etc/ganesha
               readOnly: true
@@ -116,6 +120,9 @@ spec:
         - name: vault-finance
           persistentVolumeClaim:
             claimName: nfs-vault-finance
+        - name: vault-infra
+          persistentVolumeClaim:
+            claimName: nfs-vault-infra
         - name: config
           configMap:
             name: nfs-ganesha-config

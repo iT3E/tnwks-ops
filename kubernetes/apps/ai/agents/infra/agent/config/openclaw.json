@@ -42,7 +42,7 @@
   "approvals": {
     "plugin": {
       "enabled": true,
-      "mode": "targets",
+      "mode": "both",
       "targets": [
         {
           "channel": "telegram",
@@ -212,7 +212,16 @@
           "host__read-command",
           "host__read-session-output",
           "host__sftp-download",
-          "host__sftp-list"
+          "host__sftp-list",
+          "vault__read_text_file",
+          "vault__read_multiple_files",
+          "vault__list_directory",
+          "vault__directory_tree",
+          "vault__search_files",
+          "vault__get_file_info",
+          "vault__write_file",
+          "vault__edit_file",
+          "vault__create_directory"
         ]
       }
     },
@@ -458,6 +467,26 @@
             "edit_file"
           ]
         }
+      },
+      "vault": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-vault/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "read_text_file",
+            "read_multiple_files",
+            "list_directory",
+            "directory_tree",
+            "search_files",
+            "get_file_info",
+            "write_file",
+            "edit_file",
+            "create_directory"
+          ]
+        }
       }
     }
   },
@@ -475,6 +504,12 @@
       },
       "sources": [
         "memory"
+      ],
+      "extraPaths": [
+        {
+          "path": "/vault",
+          "pattern": "**/*.md"
+        }
       ],
       "rememberAcrossConversations": false
     }
@@ -649,7 +684,16 @@
             "host__read-command",
             "host__read-session-output",
             "host__sftp-download",
-            "host__sftp-list"
+            "host__sftp-list",
+            "vault__read_text_file",
+            "vault__read_multiple_files",
+            "vault__list_directory",
+            "vault__directory_tree",
+            "vault__search_files",
+            "vault__get_file_info",
+            "vault__write_file",
+            "vault__edit_file",
+            "vault__create_directory"
           ],
           "exec": {
             "host": "sandbox"
@@ -731,11 +775,6 @@
         "${TELEGRAM_ALLOW_FROM}"
       ],
       "groupPolicy": "disabled",
-      "direct": {
-        "*": {
-          "systemPrompt": "The host means the Windows hosts and the WSL distros that the host__ tools reach (host__list-connections names them). It is never your sandbox and never a node of a cluster. For a command on a host, call host__read-command; a command that is not on the read list asks the owner on Telegram before it runs, so call it anyway and let him decide. Never answer a question about a host with exec in your sandbox or with the cluster tools."
-        }
-      },
       "historyLimit": 15,
       "streaming": {
         "mode": "partial"
@@ -823,6 +862,10 @@
           "approverId": "${TELEGRAM_ALLOW_FROM}",
           "approvalChannel": "telegram",
           "webApproverId": "c1fdf292-2ec5-43ba-b478-c732ac70ee25",
+          "webApproverDeviceIds": [
+            "fb10fc322415fb491ec818a5bd1c4f342db1c9d75099c487d591ccbec8543b23",
+            "962edce8f43fb9298d7b0d800f6b5a93a3ec4e04b22298e1ff4e13f5191b075b"
+          ],
           "timeoutMs": 600000,
           "mcpUrl": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-host/mcp",
           "mcpKeyEnv": "MCP_HOST_KEY",
@@ -898,7 +941,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:86908460d861e3cbca0e730ddd21b5b47b59e531eeeb641f52a75abea6548b01"
+          "expectedHash": "sha256:98faf08a6a0598085fdf5b0807acff525feaab6e267f0e1c3145f9d17a50a768"
         }
       }
     }

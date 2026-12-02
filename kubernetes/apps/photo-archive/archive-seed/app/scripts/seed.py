@@ -85,6 +85,12 @@ MEASURE_SECONDS = 300
 #   again), and fail on a different file under the same name;
 # - no HEAD after the upload, and no check of the bucket: the upload role can
 #   list the bucket, and can not read an object;
+# - no multi-thread copy: above --multi-thread-cutoff (256 MiB) rclone copies
+#   with its own multipart code, which reads the new object back (a HEAD)
+#   whatever --s3-no-head says, and fails on the 403. The S3 backend's own
+#   multipart upload does no HEAD with --s3-no-head, sends each part with its
+#   MD5, and compares the ETag of the complete upload with the MD5 of the
+#   parts' MD5s;
 # - one try of the whole zip, so that a retry can not run past the window
 #   (each part still has rclone's low-level retries). The next night tries
 #   it again.
@@ -96,6 +102,7 @@ COPY_FLAGS = (
     "--immutable",
     "--s3-no-head",
     "--s3-no-check-bucket",
+    "--multi-thread-streams", "0",
     "--retries", "1",
     "--stats", "10m",
     "--stats-one-line",

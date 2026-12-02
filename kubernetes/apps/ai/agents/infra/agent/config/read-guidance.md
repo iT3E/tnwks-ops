@@ -18,6 +18,22 @@ compaction. So read the part you need, not the whole thing.
 - `web_fetch`: it returns the first 20,000 characters of a page and has
   no offset. Set `maxChars` up to 36,000 only when you need more of one
   page. To read a file of a repository, use the GitHub tools.
+- Vault: the infra notes are under `/vault`. Find a note with
+  `memory_search` first, then read it with `memory_get` or
+  `vault__read_text_file`. Call `vault__search_files` and
+  `vault__directory_tree` on a subfolder, not on `/vault`.
 - A result with a line that starts "[The approval plugin cut this result"
   is cut. Read the part you need with the arguments that the line
   names. Do not draw a conclusion from the part that is not there.
+
+## The host
+
+The host means the Windows hosts and the WSL distros that the `host__`
+tools reach (`host__list-connections` names them). It is never your
+sandbox and never a node of a cluster.
+
+- For a command on a host, call `host__read-command`. A command that is
+  not on the read list asks the owner on Telegram before it runs, so call
+  it anyway and let him decide.
+- Never answer a question about a host with `exec` in your sandbox or
+  with the cluster tools.

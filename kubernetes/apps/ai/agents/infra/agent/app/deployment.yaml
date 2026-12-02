@@ -100,7 +100,7 @@ spec:
         # It prints the key name and the reason only, never a value. The
         # policy check (the Component in app/kustomization.yaml) runs next.
         - name: values-check
-          image: &image ghcr.io/it3e/tnwks-agent-image:0.11.0@sha256:5e7bf689dffeb2dfbb135c1dab83f544c424ea3961d67d1a597a2be596ff0206
+          image: &image ghcr.io/it3e/tnwks-agent-image:0.13.0@sha256:bbc1a6e3a537edf81e3bffabc0fda2775a760589a5878d23ac01d2b9426fa4ad
           imagePullPolicy: IfNotPresent
           command:
             - sh
@@ -147,7 +147,9 @@ spec:
                 if (web.errors.length) process.exit(1);
                 const parsed = lib.parseConfig(web.rest);
                 if (!parsed.ok) process.exit(1);
-                if (lib.checkProductConfig(c, parsed.config, process.env).length) process.exit(1);
+                // As the plugin: approvals.plugin.mode "both" only with webApproverDeviceIds.
+                if (lib.checkProductConfig(c, parsed.config, process.env,
+                  { allowBoth: web.devices.length > 0 }).length) process.exit(1);
                 const byName = async (host) => [{ address: host }];
                 if ((await lib.checkServerRoutes(c.mcp?.servers, parsed.config, byName)).length) process.exit(1);
               ' 2> /dev/null; then
@@ -271,6 +273,13 @@ spec:
           volumeMounts: &configMounts
             - name: state
               mountPath: /home/node/data
+            # The share of infra, read only (../../vault-share), at its root
+            # (no subPath): the index reads it, and memory_get. The path is
+            # the one of the vault server, so a path from a search works in
+            # a vault tool call.
+            - name: vault
+              mountPath: /vault
+              readOnly: true
             - name: config
               mountPath: /home/node/config
               readOnly: true
@@ -349,6 +358,13 @@ spec:
           volumeMounts: &stateMounts
             - name: state
               mountPath: /home/node/data
+            # The share of infra, read only (../../vault-share), at its root
+            # (no subPath): the index reads it, and memory_get. The path is
+            # the one of the vault server, so a path from a search works in
+            # a vault tool call.
+            - name: vault
+              mountPath: /vault
+              readOnly: true
             - name: config
               mountPath: /home/node/config
               readOnly: true
@@ -602,6 +618,13 @@ spec:
         - name: state
           persistentVolumeClaim:
             claimName: agent-state
+        # The share of infra, read only on the claim and on each mount, with
+        # the soft mount of its volume: a read fails about 30 s after the NFS
+        # server stops, and the chat goes on.
+        - name: vault
+          persistentVolumeClaim:
+            claimName: vault-ro
+            readOnly: true
         # openclaw.json and policy.jsonc (app/kustomization.yaml).
         - name: config
           configMap:

@@ -182,7 +182,7 @@ files into its environment. The S3 remote is environment variables
 rclone copy <source> s3:<bucket>/<prefix>/<user key>/<export date>/ --include /<zip>
   --bwlimit 1190k --s3-chunk-size 512M --s3-upload-concurrency 1
   --s3-storage-class DEEP_ARCHIVE --size-only --immutable --s3-no-head
-  --s3-no-check-bucket --retries 1
+  --s3-no-check-bucket --multi-thread-streams 0 --retries 1
 ```
 
 It is `copy` with a filter for one name, and not `copyto`: `copyto` reads the
@@ -191,6 +191,16 @@ destination key (a HEAD) before the copy, which the upload role can not do.
 from a HEAD of the folder name, and `--no-modtime` keeps each listing of the
 bucket from a HEAD of each object. `--retries 1`: a retry of a whole zip
 could run past 07:00, so the next night takes it.
+
+`--multi-thread-streams 0`: above 256 MiB rclone otherwise copies with its
+multi-thread code, which reads the new object back (a HEAD) after the upload
+whatever `--s3-no-head` says. The upload role gets a 403 there, and the zip
+fails although it is complete in the bucket. Without it the S3 backend does
+the multipart upload itself, one 512 MiB part at a time, and does no HEAD. It
+still checks the upload: each part goes with its MD5 (S3 refuses a part that
+does not match), and the ETag that CompleteMultipartUpload returns must be
+the MD5 of the parts' MD5s (`multipart upload corrupted` if not). The bucket
+uses SSE-S3, so that ETag is an MD5.
 
 The key of a zip is `<prefix>/<user key>/<export date>/<zip name>`, with the
 export date from its timestamp (UTC).

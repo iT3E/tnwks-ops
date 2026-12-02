@@ -289,9 +289,9 @@ read only. The parts come in steps; this table says what is there now.
 
 | Part | Now |
 | --- | --- |
-| Claims of the shares | `storage/nfs-vault-main` and `storage/nfs-vault-finance`, in the form of `nfs-gdrive-sync`, bound on the node of the server |
-| Exports | `/vault-main` (`Export_Id` 3) and `/vault-finance` (4): read and write for the three nodes of homelab-wsl only, each client squashed to uid and gid 1000, the owner of the root (mode 0700) |
-| Volumes and claims in the trust domains | Two static PersistentVolumes for each share and their two claims, `vault-rw` and `vault-ro`, in `agents-main` and `agents-finance` (`kubernetes/apps/ai/agents/<domain>/vault-share/`). Bound, and mounted by no pod |
+| Claims of the shares | `storage/nfs-vault-main`, `storage/nfs-vault-finance` and `storage/nfs-vault-infra`, in the form of `nfs-gdrive-sync`, bound on the node of the server |
+| Exports | `/vault-main` (`Export_Id` 3), `/vault-finance` (4) and `/vault-infra` (5): read and write for the three nodes of homelab-wsl only, each client squashed to uid and gid 1000, the owner of the root (mode 0700) |
+| Volumes and claims in the trust domains | Two static PersistentVolumes for each share and their two claims, `vault-rw` and `vault-ro`, in `agents-main`, `agents-finance`, `agents-household` (on `/vault-main`) and `agents-infra` (`kubernetes/apps/ai/agents/<domain>/vault-share/`). Bound. The infra claims are mounted by no pod yet |
 | The vault server of finance | `vault-server` in `agents-finance` (`kubernetes/apps/ai/agents/finance/vault-server/`): one pod on `vault-rw`, behind the route `finance-vault` of the central MCP gateway (below) |
 | The backup of the finance share | The SnapshotPolicy `vault` in `agents-finance` (`kubernetes/apps/ai/agents/finance/vault-backup/`): each night, the claim `vault-ro` to the repository `agents-finance`, with the retention of the state volume |
 | The restore test of the finance share | A template `kubernetes/apps/ai/agents/finance/vault-backup/restore-test/`, listed for one run: the Restore `vault-restore-test` of one `Succeeded` snapshot of the policy `vault` to the scratch claim `vault-restore-test`, then the Job `vault-restore-check`, which compares it with the live share (`vault-ro`, read only) by path and SHA-256 and logs flags and counts only. The second change takes it out of the list, and Flux deletes the Restore, the Job and the scratch claim ([the runbook](agent-platform-runbook.md#the-restore-test-of-the-finance-share)) |
@@ -300,6 +300,9 @@ read only. The parts come in steps; this table says what is there now.
 | The mount of the finance agent | The claim `vault-ro` at `/vault` in the agent pod (the product, its repair step and the index step), with `readOnly: true` on the claim and on each mount. `/vault` is the path of the vault server too, so a path from a memory search works in a vault tool call. The index reads `/vault` (`memory.search.extraPaths`, Markdown only) and polls (`CHOKIDAR_USEPOLLING`), because a write of the vault server gives no file event on this mount. The agent calls the nine tools as `vault__*` through the route `finance-vault`, with its key. Until the seed, the index also reads the copy on the state volume |
 | Active memory of finance | The stock plugin `active-memory` of the product, with the settings of the host: the agent `main`, direct and group chats, query mode `recent`, prompt style `recall-heavy`, a limit of 25 s, summaries of 220 characters, its log on, the default mode `escalate`. Two settings of the host are not here. Its own model (a small model on Bedrock on the host) needs an entry of the model gateway for this trust domain, an open point; until then a recall runs on the model of the session (`litellm/agents-finance`, through LiteLLM) and counts in the budget of that key. Its list of chat ids is not in git; the finance bot takes the direct chat of the owner only. An eligible reply waits for the recall, up to 25 s |
 | Active memory of main | The same plugin with the same settings in the config of the main agent, on the model of the session (the decision of the owner for the first run). It takes effect at the start of the agent, which has no pod yet |
+| The vault server of infra | `vault-server` in `agents-infra` (`kubernetes/apps/ai/agents/infra/vault-server/`): the pod of finance in the infra trust domain, on its own claim `vault-rw`, behind the route `infra-vault` of the central MCP gateway, with the key of the infra agent (client `infra`, the hash of the read routes of infra). The probe key of infra may list its tools and call none, as on each read route of infra. The infra agent calls it (the row below) |
+| The mount of the infra agent | As main: the claim `vault-ro` of infra at `/vault` in the agent pod (the gateway, its repair, plugin and key steps, the lock step, the index step and the backup container), with `readOnly: true` on the claim and on each mount and no `subPath`. The index reads `/vault` (`memory.search.extraPaths`, Markdown only), and the gateway polls (`CHOKIDAR_USEPOLLING`). The vault tools go through the route `infra-vault` with `MCP_KEY_INFRA`: the nine tools of the gateway rule, the three write tools since the seed of the share on 2026-12-02 |
+| The backup of the infra share | The SnapshotPolicy `vault` in `agents-infra` (`kubernetes/apps/ai/agents/infra/vault-backup/`), the same as for main: each night, the claim `vault-ro` to the repository `agents-infra`, with the retention of the state volume. The first run (`runOnCreate`) is of the empty share |
 | The vault server of main | `vault-server` in `agents-main` (`kubernetes/apps/ai/agents/main/vault-server/`): the pod of finance in the main trust domain, on its own claim `vault-rw`, behind the route `main-vault` of the central MCP gateway, with the key of the main agent, which calls it (the row below) |
 | The mount of the main agent | As finance: the claim `vault-ro` of main at `/vault` in the agent pod (the gateway, its repair step and the index step), with `readOnly: true` on the claim and on each mount and no `subPath`. The index reads `/vault` (`memory.search.extraPaths`, Markdown only) and polls (`CHOKIDAR_USEPOLLING`). The vault tools go through the route `main-vault` with `MCP_GATEWAY_KEY`: the six read tools only until the seed of the share, because the seed stops at a share that is not empty, and the step of the seed adds the three write tools (the gateway allows all nine). The values check of the pod stops the start when the SHA-256 of that key is not the hash of the client `main` |
 
@@ -342,17 +345,17 @@ first. Merge such a change outside 02:00 to 02:45 local time (the copy of the
 network backups at 02:15 and the copy of the distro at 02:30) and when no
 build of the sites runs.
 
-To check: `kubectl -n storage get pvc nfs-vault-main nfs-vault-finance` shows
-both `Bound`, `kubectl -n storage get pod -l app.kubernetes.io/name=nfs-server`
+To check: `kubectl -n storage get pvc nfs-vault-main nfs-vault-finance
+nfs-vault-infra` shows each `Bound`, `kubectl -n storage get pod -l app.kubernetes.io/name=nfs-server`
 shows the new pod `Running` with no restart, and
 `kubectl -n flux-system get kustomization nfs-server sites sites-runner` shows
 each `Ready`. For the volumes and claims: `kubectl get pv nfs-vault-main-rw
-nfs-vault-main-ro nfs-vault-finance-rw nfs-vault-finance-ro` shows each
-`Bound` to its claim,
+nfs-vault-main-ro nfs-vault-finance-rw nfs-vault-finance-ro nfs-vault-infra-rw
+nfs-vault-infra-ro` shows each `Bound` to its claim,
 `kubectl -n agents-main get pvc vault-rw vault-ro` (and the same in
-`agents-finance`) shows each `Bound`, and
+`agents-finance` and `agents-infra`) shows each `Bound`, and
 `kubectl -n flux-system get kustomization agents-main-vault-share
-agents-finance-vault-share` shows each `Ready`.
+agents-finance-vault-share agents-infra-vault-share` shows each `Ready`.
 
 ### The vault server
 
@@ -497,6 +500,20 @@ its ConfigMap. The files stay in git for the seed of the main share. A run
 on a share that has any file or folder (but a folder of a stopped run)
 copies nothing and fails with `share-not-empty`, so a second run never
 writes over a note.
+
+### The seed of the infra share
+
+The first notes of the infra share are the infra notes of the Obsidian
+vault of the owner: a copy, and the vault on his devices stays as it is.
+The Job is the seed Job of finance in `agents-infra`
+(`kubernetes/apps/ai/agents/infra/vault-seed/`, the Flux Kustomization
+`agents-infra-vault-seed`), with the same scan, finding lines, decisions,
+copy and result line as [the seed of the finance share](#the-seed-of-the-finance-share),
+in the namespace `agents-infra`. Its source is the folder `vault/` of the
+state volume of the infra agent (`/home/node/data/vault` in the agent pod),
+which the owner filled with the infra notes on 2026-12-02 (327 files, 100
+notes). It ran once on 2026-12-02 and is not listed now. The steps are in the runbook
+([The seed of the infra share](agent-platform-runbook.md#the-seed-of-the-infra-share)).
 
 ## The model path
 
@@ -1783,7 +1800,9 @@ tools of the main agent, and the main agent then goes to zero replicas.
     write.
   - Each of the eight tools (`flux__*` and `flux2__*`) is in `promptTools`
     of the approval plugin of infra: it asks the owner in his own Telegram
-    turn, and is refused in a web app, scheduled or sub-agent turn.
+    turn, and in a web app turn of one of his paired devices once OpenClaw
+    gives the device to the hook (see the web app, below). It is refused in
+    any other web app, scheduled or sub-agent turn.
   - A suspend leaves the cluster apart from git until a resume (R3).
   - Tests: `observability/tests/test_infra_flux_writes.py`.
 - The checks (`checks/`): each morning the gateway probe of infra lists the
@@ -1822,6 +1841,10 @@ platform checks list an agent only while it runs a pod.
 - **Tools:** the read servers above with the key `MCP_KEY_INFRA`, each with
   a list of the tools it may call. Exec runs in a sandbox of the domain.
   No browser.
+- **The vault:** the share of infra, read only at `/vault` for the index
+  and `memory_get`, and the nine tools of the vault server (no delete) as
+  `vault__*` through the route `infra-vault`, with `MCP_KEY_INFRA`
+  ([The vault shares](#the-vault-shares)).
 - **Web fetch:** on, through the fetch proxy of `agents-infra`
   (`kubernetes/apps/ai/agents/infra/fetch-proxy`), a copy of the proxy of
   the household: a CONNECT to port 443 of a public address only, and the
@@ -1840,6 +1863,13 @@ platform checks list an agent only while it runs a pod.
   the key `MCP_HOST_KEY`. A read of its list runs with no prompt. Each
   other call asks the owner on the bot of infra and waits up to ten
   minutes.
+- **The host prompt:** the read guidance of infra
+  (`agent/config/read-guidance.md`, section "The host") says what the host
+  is (the Windows hosts and the WSL distros of the `host__` tools, never
+  the sandbox or a node) and to call `host__read-command`. The Agent
+  Guidance plugin adds the file to each prompt of infra, on each channel.
+  It was a system prompt of the Telegram direct chat
+  (`channels.telegram.direct`), which the web app did not get.
 - **Channel:** Telegram, direct messages from the owner only
   (`TELEGRAM_ALLOW_FROM`), no groups.
 - **The web app** (the Control UI), for the owner only, is at
@@ -1850,9 +1880,34 @@ platform checks list an agent only while it runs a pod.
   is main's: trusted-proxy, with `OPENCLAW_GATEWAY_TOKEN` empty in each
   container that loads the config and its value as
   `OPENCLAW_GATEWAY_PASSWORD`. The gateway binds the pod network, and its
-  sign-in check (`agent/app/ui-proxy/`) is the form of main's. A host
-  command still asks on the bot of infra: the host approval plugin refuses
-  a host call from a turn of the web app.
+  sign-in check (`agent/app/ui-proxy/`) is the form of main's.
+- **Approvals from the web app** (agent image 0.13.0, OpenClaw 2026.12.1):
+  - `webApproverDeviceIds` in the config of the host approval plugin lists
+    the paired devices of the owner: at most 8 device IDs, no empty ID, no
+    space. A web app turn (channel `webchat`) whose `requester.deviceId` is
+    in the list counts as a turn of the owner. Only `requester.deviceId`
+    counts. A web app turn with no device, or with another device, is
+    refused, as before.
+  - `webApproverId` (the Control UI user of the owner, agent image 0.11.0)
+    stays. At OpenClaw 2026.11.13 it matched nothing: the product gave a
+    web app turn no requester.
+  - `approvals.plugin.mode` is `both`: a plugin card goes to the one
+    target, the direct chat of the owner on Telegram, and also shows in
+    the session that asked. The plugin allows `both` only with a list in
+    `webApproverDeviceIds`. With no device it must be `targets`, and the
+    plugin refuses each tool call. The values check of the pod runs the
+    same check and stops the start
+    (`values-check result=failed key=host-approval reason=form`).
+  - The host tools (`host__*`) stay on Telegram at OpenClaw 2026.12.1. The
+    plugin gives the host server through its resolver, and the product
+    calls the resolver with no device. A host command from the web app is
+    refused.
+  - The ask tools (`github_ask__*`) and the Flux writes are MCP tools too.
+    They can be approved from the web app only if the product gives the
+    hook of an MCP tool `requester.deviceId`. That is not proven at
+    2026.12.1. A live test shows it: ask for one of them from the web app,
+    and read the shape line of the plugin in the log if it refuses (key
+    names and booleans only). Until then, ask on Telegram.
 - **Network:** out to LiteLLM, the sandbox gateway, Alloy, the MCP gateway,
   `api.telegram.org` and `fcm.googleapis.com` (Web Push, below). In: the sign-in check alone, on the gateway port.
 

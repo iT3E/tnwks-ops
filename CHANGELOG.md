@@ -3,6 +3,84 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.482.0 - 2026-12-02
+
+### Added
+
+* agents: the agents run agent image 0.13.0 (OpenClaw 2026.12.1). The infra agent lists the paired devices of the owner (webApproverDeviceIds) and shows plugin cards in the session that asked too (approvals mode both), and its host prompt is in its read guidance, on each channel.
+
+## v2.481.1 - 2026-12-02
+
+### Fixed
+
+* The model bridge 0.4.4: a rebuilt conversation names its earlier tool calls as the engine has the tools, so the model no longer calls a tool by a name the engine does not have. Before, a rebuild often ended as an orphan model call, and the next call was rebuilt again, four or five times in a row, each time with the whole context.
+
+## v2.481.0 - 2026-12-02
+
+### Added
+
+* agents: the infra agent writes its vault (write_file, edit_file, create_directory through infra-vault), and the seed Job of the infra share is out of the list after its run
+
+## v2.480.1 - 2026-12-02
+
+### Fixed
+
+* agents: the write guard judges only the newest run of each check (app and name) of a head before a merge, as branch protection does, so a stale failed run of an earlier event no longer refuses a green pull request
+
+## v2.480.0 - 2026-12-02
+
+### Added
+
+* agents: the seed of the infra share runs once, from the infra notes on the state volume of the infra agent, with the decisions of the owner on its two findings
+
+## v2.479.1 - 2026-12-02
+
+### Fixed
+
+* photo-archive: the seed Job copies a zip of more than 256 MiB without the multi-thread copy of rclone (`--multi-thread-streams 0`). That copy reads the new object back (a HEAD) after the upload, whatever `--s3-no-head` says, so the first try of each large zip failed on the 403 of the upload role although the zip was complete. The multipart upload of the S3 backend still checks the MD5 of each part and the ETag of the whole
+
+## v2.479.0 - 2026-12-02
+
+### Added
+
+* agents: the seed Job of the infra share, the seed Job of finance in agents-infra, not listed until the owner puts the infra notes on the state volume of the agent
+
+## v2.478.0 - 2026-12-02
+
+### Added
+
+* agents: the infra agent mounts its share read only at /vault, indexes its notes, and gets the six read tools of the vault through the route infra-vault
+
+## v2.477.0 - 2026-12-02
+
+### Added
+
+* agents: the vault server of infra on its share, behind the route infra-vault of the MCP gateway with the key of the infra agent, and the nightly backup of the share to the repository of infra
+
+## v2.476.0 - 2026-12-02
+
+### Changed
+
+* docs: the README is rewritten for the two WSL sites (homelab-wsl and homelab-wsl-02), with a banner and three hand-drawn Excalidraw views (GitOps flow, the two sites, the change paths) under docs/diagrams/, built with the coe-diagram kit in sketch style.
+
+## v2.475.0 - 2026-12-02
+
+### Changed
+
+* agents: the agents run agent image 0.12.0. Its host-approval plugin logs the shape of a turn that the requester check stops (key names and booleans only), so a Control UI turn shows what OpenClaw passes it.
+
+## v2.474.1 - 2026-12-02
+
+### Fixed
+
+* The model bridge 0.4.3: a call whose history the agent compacted in a tool round is rebuilt from the short history, so a compaction makes the context smaller. Before, the bridge went on with the engine of the long history, the compactions of the infra agent had no effect, and long runs stopped with a context overflow. A conversation that ends with a waiting tool call no longer makes one more model call with the whole history.
+
+## v2.474.0 - 2026-12-02
+
+### Added
+
+* agents: a vault share for the infra trust domain, the NFS export /vault-infra on a claim of its own, and its two volumes and claims in agents-infra on the list of the NFS admission rule
+
 ## v2.473.0 - 2026-12-02
 
 ### Changed
