@@ -1,0 +1,4 @@
+---
+kind: Removed
+body: "agents: the temporary SPK-13 rig leaves site 2: namespace agents-spk13, its two Flux Kustomizations, the read and Flux rights of the infra agent there, and its test and admission entries."
+time: 2026-12-02T00:00:00.000000000Z
