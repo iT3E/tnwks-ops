@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.472.0 - 2026-12-02
+
+### Added
+
+* agents: the agents run agent image 0.11.0, and the owner can approve the ask tools of the infra agent from its Control UI (webApproverId).
+
 ## v2.471.1 - 2026-12-02
 
 ### Fixed
