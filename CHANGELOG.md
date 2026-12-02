@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.481.0 - 2026-12-02
+
+### Added
+
+* agents: the infra agent writes its vault (write_file, edit_file, create_directory through infra-vault), and the seed Job of the infra share is out of the list after its run
+
 ## v2.480.1 - 2026-12-02
 
 ### Fixed
