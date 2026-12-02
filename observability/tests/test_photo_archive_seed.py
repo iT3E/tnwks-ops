@@ -569,7 +569,7 @@ def test_a_failed_zip_stops_the_night_and_fails_the_run(seed, tmp_path):
 
 DESIGN_FLAGS = ["--bwlimit", "1190k", "--s3-chunk-size", "512M", "--s3-upload-concurrency", "1",
                 "--s3-storage-class", "DEEP_ARCHIVE", "--size-only", "--immutable", "--s3-no-head",
-                "--s3-no-check-bucket"]
+                "--s3-no-check-bucket", "--multi-thread-streams", "0"]
 
 
 def test_the_copy_of_a_zip_has_the_flags_of_the_design(seed):
@@ -585,6 +585,19 @@ def test_the_copy_of_a_zip_has_the_flags_of_the_design(seed):
     assert "--retries 1" in text
     # Never copyto (a HEAD of the key) and never a key without its folder.
     assert "copyto" not in args and args[2].endswith("/")
+
+
+def test_the_copy_of_a_large_zip_does_not_read_the_object_back(seed):
+    # A multi-thread copy (rclone's default above 256 MiB) reads the new
+    # object back with a HEAD whatever --s3-no-head says, and the upload role
+    # can not: the 1.29 GB zip of the first night failed on its 403. Streams of
+    # 0 (or 1) turn it off, and the S3 backend's own multipart upload does no
+    # HEAD with --s3-no-head.
+    args = seed.copy_args("archive-drive:Takeout", "b", "takeout/adult1/2026-12-10/", "x.zip", 1190)
+    streams = args.index("--multi-thread-streams")
+    assert int(args[streams + 1]) <= 1
+    assert "--s3-no-head" in args
+    assert not any(a.startswith("--multi-thread-cutoff") for a in args)
 
 
 def test_the_session_goes_to_rclone_in_its_environment_and_never_its_arguments(seed, tmp_path):
