@@ -192,6 +192,8 @@ spec:
           'flux-system/agents-pilot-agent': ['flux-system/cluster-apps'],
           'flux-system/agents-pilot-checks': ['flux-system/cluster-apps'],
           'flux-system/agents-pilot-sandbox-gateway': ['flux-system/cluster-apps'],
+          'flux-system/agents-spk13-run': ['flux-system/cluster-apps-wsl-02'],
+          'flux-system/agents-spk13-stubs': ['flux-system/cluster-apps-wsl-02'],
           'flux-system/agents-workflows-checks': ['flux-system/cluster-apps'],
           'flux-system/agents-workflows-run-admission': ['flux-system/cluster-apps'],
           'flux-system/agents-workflows-run-receiver': ['flux-system/cluster-apps'],
@@ -412,6 +414,7 @@ spec:
           'agents-infra',
           'agents-main',
           'agents-pilot',
+          'agents-spk13',
           'agents-workflows',
           'ai',
           'auth',
@@ -519,8 +522,12 @@ spec:
           'flux-system/cluster-apps-wsl-02': [
             'CiliumNetworkPolicy/agents-infra/allow-dns',
             'CiliumNetworkPolicy/agents-main/allow-dns',
+            'CiliumNetworkPolicy/agents-spk13/allow-dns',
+            'CiliumNetworkPolicy/agents-spk13/allow-in-namespace',
+            'LimitRange/agents-spk13/spk13',
             'Namespace//agents-infra',
             'Namespace//agents-main',
+            'Namespace//agents-spk13',
             'Namespace//ai',
             'Namespace//cert-manager',
             'Namespace//databases',
@@ -538,8 +545,10 @@ spec:
             'Namespace//tools',
             'NetworkPolicy/agents-infra/default-deny',
             'NetworkPolicy/agents-main/default-deny',
+            'NetworkPolicy/agents-spk13/default-deny',
             'NetworkPolicy/photo-archive/default-deny',
-            'NetworkPolicy/security/default-deny'
+            'NetworkPolicy/security/default-deny',
+            'ResourceQuota/agents-spk13/spk13'
           ]
         }
     # END classlist.py
