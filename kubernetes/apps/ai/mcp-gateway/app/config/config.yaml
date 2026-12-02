@@ -1649,8 +1649,9 @@ routes:
         request:
           replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
       # The reads of the design, by exact name, from the dump of the pinned
-      # image (../../tools/github.json). Not listed, so refused: the search
-      # tools, get_me, the team and collaborator tools, the issue types and
+      # image (../../tools/github.json). search_code is a read of the
+      # code search (read only in the server, the owner's "GitHub read
+      # everywhere"). Not listed, so refused: the other search tools, get_me, the team and collaborator tools, the issue types and
       # fields, and ui_get.
       mcpAuthorization:
         rules:
@@ -1672,7 +1673,8 @@ routes:
                 "list_pull_requests",
                 "list_releases",
                 "list_tags",
-                "pull_request_read"
+                "pull_request_read",
+                "search_code"
               ] && (
                 apiKey.client == "infra" ||
                 (apiKey.client == "infra-probe" && mcp.methodName == "tools/list")

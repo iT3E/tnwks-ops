@@ -1,0 +1,202 @@
+---
+# The read of the Cilium network policies of site 2 for the cluster server of
+# infra (cluster-mcp-site2): get, list and watch of ciliumnetworkpolicies, in the
+# same namespaces as its role view (rbac.yaml), each by a RoleBinding. The
+# role view of Kubernetes does not hold the Cilium kinds. No binding in the
+# namespaces that rbac.yaml leaves out, and no cluster-wide binding: a list
+# across all namespaces gets a 403.
+#
+# Not granted: ciliumclusterwidenetworkpolicies. The kind is cluster
+# scoped, so a read of it can not be limited to some namespaces, and a
+# cluster-wide policy can select the pods of a namespace that is left out
+# and name its peers and ports.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: agents-infra-read-cilium-policies-site2
+rules:
+  - apiGroups: ["cilium.io"]
+    resources: ["ciliumnetworkpolicies"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-cilium-policies-site2
+  namespace: agents-infra
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-read-cilium-policies-site2
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp-site2
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-cilium-policies-site2
+  namespace: cert-manager
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-read-cilium-policies-site2
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp-site2
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-cilium-policies-site2
+  namespace: databases
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-read-cilium-policies-site2
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp-site2
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-cilium-policies-site2
+  namespace: flux-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-read-cilium-policies-site2
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp-site2
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-cilium-policies-site2
+  namespace: home-automation
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-read-cilium-policies-site2
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp-site2
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-cilium-policies-site2
+  namespace: kopiur-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-read-cilium-policies-site2
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp-site2
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-cilium-policies-site2
+  namespace: kube-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-read-cilium-policies-site2
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp-site2
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-cilium-policies-site2
+  namespace: media
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-read-cilium-policies-site2
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp-site2
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-cilium-policies-site2
+  namespace: monitoring
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-read-cilium-policies-site2
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp-site2
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-cilium-policies-site2
+  namespace: networking
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-read-cilium-policies-site2
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp-site2
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-cilium-policies-site2
+  namespace: production
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-read-cilium-policies-site2
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp-site2
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-cilium-policies-site2
+  namespace: selfhosted
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-read-cilium-policies-site2
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp-site2
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-cilium-policies-site2
+  namespace: tools
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-read-cilium-policies-site2
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp-site2
+    namespace: agents-infra

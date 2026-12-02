@@ -235,7 +235,13 @@ def test_each_route_of_infra_is_the_route_of_main_at_the_server_of_infra():
         assert without_keys(r, "infra") == without_keys(route(theirs), "main"), mine
     theirs = json.loads(json.dumps(route("main-github")))
     del theirs["policies"]["mcpGuardrails"]
-    assert without_keys(route("infra-github-read"), "infra").replace("ROUTE-github-read", "ROUTE-github") == \
+    # The one read of infra that main does not have: search_code (WS8 of
+    # effort 0007, the owner's "GitHub read everywhere").
+    mine = json.loads(json.dumps(route("infra-github-read")))
+    rule = mine["policies"]["mcpAuthorization"]["rules"][0]
+    rule["allow"], found = re.subn(r',\n *"search_code"', "", rule["allow"])
+    assert found == 1
+    assert without_keys(mine, "infra").replace("ROUTE-github-read", "ROUTE-github") == \
         without_keys(theirs, "main")
     assert route_clients()["infra-host"] == {"infra-host"}
     assert route_clients()["main-host"] == {"main-host"}
