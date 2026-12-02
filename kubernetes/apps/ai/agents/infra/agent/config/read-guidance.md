@@ -25,3 +25,15 @@ compaction. So read the part you need, not the whole thing.
 - A result with a line that starts "[The approval plugin cut this result"
   is cut. Read the part you need with the arguments that the line
   names. Do not draw a conclusion from the part that is not there.
+
+## The host
+
+The host means the Windows hosts and the WSL distros that the `host__`
+tools reach (`host__list-connections` names them). It is never your
+sandbox and never a node of a cluster.
+
+- For a command on a host, call `host__read-command`. A command that is
+  not on the read list asks the owner on Telegram before it runs, so call
+  it anyway and let him decide.
+- Never answer a question about a host with `exec` in your sandbox or
+  with the cluster tools.

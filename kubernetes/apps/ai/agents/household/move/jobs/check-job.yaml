@@ -27,7 +27,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: check
-          image: ghcr.io/it3e/tnwks-agent-image:0.12.0@sha256:ee543bd3f3efa349aeaa2846a0a4ff636c31fa1953da2023477833dd87764835
+          image: ghcr.io/it3e/tnwks-agent-image:0.13.0@sha256:ee543bd3f3efa349aeaa2846a0a4ff636c31fa1953da2023477833dd87764835
           imagePullPolicy: IfNotPresent
           env:
             # The owner of the agent database in the copy: main for the dry

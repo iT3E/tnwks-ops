@@ -1037,14 +1037,22 @@ const fill = (v) => typeof v === "string" ? v.replace(ref, (m, n) => env[n] ?? m
   : Array.isArray(v) ? v.map(fill)
   : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
 const c = fill(JSON.parse(fs.readFileSync("/cfg/openclaw.json", "utf8")));
-// As index.js does in the product: the web approver comes out of the config
-// before lib.js reads it, and each turn is mapped before lib.js decides.
+// As index.js does in the product: the web approver (webApproverId and
+// webApproverDeviceIds) comes out of the config before lib.js reads it, the
+// product config passes the check of the plugin (the mode "both" only with
+// a device of the approver), and each turn is mapped before lib.js decides.
 const web = splitWebApprover(c.plugins.entries["host-approval"].config);
 if (web.errors.length) { console.log(JSON.stringify({error: "config"})); process.exit(0); }
 const parsed = lib.parseConfig(web.rest);
 if (!parsed.ok) { console.log(JSON.stringify({error: "config"})); process.exit(0); }
+if (lib.checkProductConfig(c, parsed.config, env, {allowBoth: web.devices.length > 0}).length) {
+  console.log(JSON.stringify({error: "product"})); process.exit(0);
+}
 const state = {config: parsed.config};
 const WEB_OWNER = "c1fdf292-2ec5-43ba-b478-c732ac70ee25";
+// The first paired device of the approver in the config.
+const DEVICE = web.devices[0];
+if (!DEVICE) { console.log(JSON.stringify({error: "no device"})); process.exit(0); }
 const contexts = {
   "telegram turn of the owner": {requester: {channel: "telegram", senderId: "123456789"}},
   "telegram chat of the owner": {channelId: "telegram:123456789"},
@@ -1052,6 +1060,13 @@ const contexts = {
   "web turn of the owner": {requester: {channel: "webchat", senderId: WEB_OWNER}},
   "web turn of the owner, prefixed": {requester: {channel: "webchat", senderId: `webchat:${WEB_OWNER}`}},
   "the owner's web ID on telegram": {requester: {channel: "telegram", senderId: WEB_OWNER}},
+  "web turn of a device of the owner": {requester: {channel: "webchat", deviceId: DEVICE}},
+  "web turn of another device": {requester: {channel: "webchat", deviceId: "another-device"}},
+  "web turn with an empty device": {requester: {channel: "webchat", deviceId: ""}},
+  "the owner's device on telegram": {requester: {channel: "telegram", deviceId: DEVICE}},
+  "the owner's device as a sender ID": {requester: {channel: "webchat", senderId: DEVICE}},
+  "the owner's device outside the requester": {deviceId: DEVICE, approvalReviewerDeviceId: DEVICE,
+    requester: {channel: "webchat"}},
   "another web sender": {requester: {channel: "webchat", senderId: "0b6c1e0a-5d3f-4c1e-9a7b-2f4e8d9c1a23"}},
   "web app turn": {requester: {channel: "webchat", senderId: "someone@example.invalid"}},
   "web chat of the owner, no requester": {channelId: `webchat:${WEB_OWNER}`},
@@ -1064,18 +1079,23 @@ const out = {};
 for (const tool of JSON.parse(process.argv[1])) {
   for (const [name, ctx] of Object.entries(contexts)) {
     const d = lib.safeDecide(state, {toolName: tool, params: {owner: "iT3E", repo: "x", branch: "feat/x"}},
-                             webTurn(web.id, parsed.config, ctx));
+                             webTurn(web.id, parsed.config, ctx, web.devices));
     out[`${tool} | ${name}`] = kind(d);
   }
 }
+// The same config with no device: the plugin refuses the mode "both".
+out["mode both with no device"] = lib.checkProductConfig(c, parsed.config, env).length ? "refused" : "pass";
 console.log(JSON.stringify(out));
 '''
-# The turns of PLUGIN_DECIDE where an ask tool asks the owner (Telegram, and
-# the Control UI user of webApproverId), and the turns where it is refused.
+# The turns of PLUGIN_DECIDE where an ask tool asks the owner (Telegram, the
+# Control UI user of webApproverId, and a paired device of webApproverDeviceIds
+# in requester.deviceId), and the turns where it is refused.
 ASK_TURNS = ("telegram turn of the owner", "telegram chat of the owner", "web turn of the owner",
-             "web turn of the owner, prefixed")
+             "web turn of the owner, prefixed", "web turn of a device of the owner")
 REFUSED_TURNS = ("another telegram sender", "the owner's web ID on telegram", "another web sender", "web app turn",
-                 "web chat of the owner, no requester", "web app chat", "scheduled turn", "sub-agent")
+                 "web chat of the owner, no requester", "web app chat", "scheduled turn", "sub-agent",
+                 "web turn of another device", "web turn with an empty device", "the owner's device on telegram",
+                 "the owner's device as a sender ID", "the owner's device outside the requester")
 
 
 def test_the_config_names_the_web_approver():
@@ -1102,6 +1122,8 @@ def test_each_ask_tool_asks_the_owner_and_fails_closed_in_any_other_turn():
     assert result.returncode == 0, result.stderr[-3000:]
     got = json.loads(result.stdout.strip().splitlines()[-1])
     assert "error" not in got, got
+    # The mode "both" of git passes the plugin only with its device list.
+    assert got["mode both with no device"] == "refused"
     for t in prompt:
         for turn in ASK_TURNS:
             assert got[f"{t} | {turn}"] == "asks", (t, turn)

@@ -118,7 +118,7 @@ spec:
               mountPath: /seed
               readOnly: true
         - name: report
-          image: &image ghcr.io/it3e/tnwks-agent-image:0.12.0@sha256:ee543bd3f3efa349aeaa2846a0a4ff636c31fa1953da2023477833dd87764835
+          image: &image ghcr.io/it3e/tnwks-agent-image:0.13.0@sha256:ee543bd3f3efa349aeaa2846a0a4ff636c31fa1953da2023477833dd87764835
           imagePullPolicy: IfNotPresent
           command: ["node", "/seed/seed.mjs", "report"]
           env: &decisions
