@@ -30,6 +30,7 @@ SHARES = [
     "kubernetes/apps/ai/agents/main/vault-share",
     "kubernetes/apps/ai/agents/finance/vault-share",
     "kubernetes/apps/ai/agents/household/vault-share",
+    "kubernetes/apps/ai/agents/infra/vault-share",
 ]
 
 

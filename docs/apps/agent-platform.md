@@ -289,9 +289,9 @@ read only. The parts come in steps; this table says what is there now.
 
 | Part | Now |
 | --- | --- |
-| Claims of the shares | `storage/nfs-vault-main` and `storage/nfs-vault-finance`, in the form of `nfs-gdrive-sync`, bound on the node of the server |
-| Exports | `/vault-main` (`Export_Id` 3) and `/vault-finance` (4): read and write for the three nodes of homelab-wsl only, each client squashed to uid and gid 1000, the owner of the root (mode 0700) |
-| Volumes and claims in the trust domains | Two static PersistentVolumes for each share and their two claims, `vault-rw` and `vault-ro`, in `agents-main` and `agents-finance` (`kubernetes/apps/ai/agents/<domain>/vault-share/`). Bound, and mounted by no pod |
+| Claims of the shares | `storage/nfs-vault-main`, `storage/nfs-vault-finance` and `storage/nfs-vault-infra`, in the form of `nfs-gdrive-sync`, bound on the node of the server |
+| Exports | `/vault-main` (`Export_Id` 3), `/vault-finance` (4) and `/vault-infra` (5): read and write for the three nodes of homelab-wsl only, each client squashed to uid and gid 1000, the owner of the root (mode 0700) |
+| Volumes and claims in the trust domains | Two static PersistentVolumes for each share and their two claims, `vault-rw` and `vault-ro`, in `agents-main`, `agents-finance`, `agents-household` (on `/vault-main`) and `agents-infra` (`kubernetes/apps/ai/agents/<domain>/vault-share/`). Bound. The infra claims are mounted by no pod yet |
 | The vault server of finance | `vault-server` in `agents-finance` (`kubernetes/apps/ai/agents/finance/vault-server/`): one pod on `vault-rw`, behind the route `finance-vault` of the central MCP gateway (below) |
 | The backup of the finance share | The SnapshotPolicy `vault` in `agents-finance` (`kubernetes/apps/ai/agents/finance/vault-backup/`): each night, the claim `vault-ro` to the repository `agents-finance`, with the retention of the state volume |
 | The restore test of the finance share | A template `kubernetes/apps/ai/agents/finance/vault-backup/restore-test/`, listed for one run: the Restore `vault-restore-test` of one `Succeeded` snapshot of the policy `vault` to the scratch claim `vault-restore-test`, then the Job `vault-restore-check`, which compares it with the live share (`vault-ro`, read only) by path and SHA-256 and logs flags and counts only. The second change takes it out of the list, and Flux deletes the Restore, the Job and the scratch claim ([the runbook](agent-platform-runbook.md#the-restore-test-of-the-finance-share)) |
@@ -327,8 +327,9 @@ read only, and the vault server is the one writer. The flag
 takes the read-only flag from the pod (its claim or its mount), so a pod
 that does not set it would get a mount that writes.
 
-What is still not there: the seed of the main share, and the change of
-the two admission rules to `Deny`.
+What is still not there: the seed of the main share, the vault server,
+backup, mount and seed of the infra share, and the change of the two
+admission rules to `Deny`.
 
 The server checks the address of a client only, and a kubelet mounts from
 the address of its node. So a pod address gets no access, and which pod may
@@ -342,17 +343,17 @@ first. Merge such a change outside 02:00 to 02:45 local time (the copy of the
 network backups at 02:15 and the copy of the distro at 02:30) and when no
 build of the sites runs.
 
-To check: `kubectl -n storage get pvc nfs-vault-main nfs-vault-finance` shows
-both `Bound`, `kubectl -n storage get pod -l app.kubernetes.io/name=nfs-server`
+To check: `kubectl -n storage get pvc nfs-vault-main nfs-vault-finance
+nfs-vault-infra` shows each `Bound`, `kubectl -n storage get pod -l app.kubernetes.io/name=nfs-server`
 shows the new pod `Running` with no restart, and
 `kubectl -n flux-system get kustomization nfs-server sites sites-runner` shows
 each `Ready`. For the volumes and claims: `kubectl get pv nfs-vault-main-rw
-nfs-vault-main-ro nfs-vault-finance-rw nfs-vault-finance-ro` shows each
-`Bound` to its claim,
+nfs-vault-main-ro nfs-vault-finance-rw nfs-vault-finance-ro nfs-vault-infra-rw
+nfs-vault-infra-ro` shows each `Bound` to its claim,
 `kubectl -n agents-main get pvc vault-rw vault-ro` (and the same in
-`agents-finance`) shows each `Bound`, and
+`agents-finance` and `agents-infra`) shows each `Bound`, and
 `kubectl -n flux-system get kustomization agents-main-vault-share
-agents-finance-vault-share` shows each `Ready`.
+agents-finance-vault-share agents-infra-vault-share` shows each `Ready`.
 
 ### The vault server
 
