@@ -49,7 +49,7 @@ data:
       "approvals": {
         "plugin": {
           "enabled": true,
-          "mode": "both",
+          "mode": "targets",
           "targets": [
             {
               "channel": "telegram",
@@ -1128,7 +1128,7 @@ spec:
         agents.home.arpa/spk13-variant: cminfra
         app.kubernetes.io/part-of: spk13
       annotations:
-        agents.home.arpa/spk13-config: 70d57bdb0271f8af
+        agents.home.arpa/spk13-config: 73b15a8802c1b301
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
