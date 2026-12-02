@@ -1,3 +1,0 @@
-kind: Added
-body: 'agents: a vault share for the infra trust domain, the NFS export /vault-infra on a claim of its own, and its two volumes and claims in agents-infra on the list of the NFS admission rule'
-time: 2026-12-01T00:00:00.000000000-08:00

@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.474.0 - 2026-12-02
+
+### Added
+
+* agents: a vault share for the infra trust domain, the NFS export /vault-infra on a claim of its own, and its two volumes and claims in agents-infra on the list of the NFS admission rule
+
 ## v2.473.0 - 2026-12-02
 
 ### Changed
