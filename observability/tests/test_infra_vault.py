@@ -3,6 +3,7 @@
 infra trust domain, with its own share, route, key and repository (R6).
 """
 
+import json
 from pathlib import Path
 
 import yaml
@@ -64,3 +65,43 @@ def test_the_route_takes_the_key_of_infra_and_its_probe_only():
     assert {k["metadata"]["client"]: k["keyHash"] for k in keys} == cluster
     (target,) = routes["infra-vault"]["backends"][0]["mcp"]["targets"]
     assert target["mcp"]["host"] == "http://vault-server.agents-infra.svc.cluster.local:8080/mcp"
+
+
+READ_TOOLS = ["read_text_file", "read_multiple_files", "list_directory", "directory_tree", "search_files",
+              "get_file_info"]
+
+
+def test_the_agent_mounts_the_share_read_only_at_vault_and_indexes_it():
+    """The claim vault-ro at /vault, read only on the claim and on each mount,
+    with no subPath, in each container that mounts the state volume; the
+    index reads its notes and the gateway polls (a write of the vault server
+    gives no file event on NFS)."""
+    (deployment,) = [d for d in docs(AGENTS / "infra/agent/app/deployment.yaml") if d["kind"] == "Deployment"]
+    pod = deployment["spec"]["template"]["spec"]
+    (volume,) = [v for v in pod["volumes"] if v["name"] == "vault"]
+    assert volume == {"name": "vault", "persistentVolumeClaim": {"claimName": "vault-ro", "readOnly": True}}
+    for c in pod["initContainers"] + pod["containers"]:
+        mounts = [m for m in c.get("volumeMounts", []) if m["name"] == "vault"]
+        if any(m["name"] == "state" for m in c.get("volumeMounts", [])) and c["name"] not in ("values-check",
+                                                                                                "prepare", "archive"):
+            assert mounts == [{"name": "vault", "mountPath": "/vault", "readOnly": True}], c["name"]
+        else:
+            assert not mounts, c["name"]
+    (agent,) = [c for c in pod["containers"] if c["name"] == "agent"]
+    assert {"name": "CHOKIDAR_USEPOLLING", "value": "1"} in agent["env"]
+    config = json.loads((AGENTS / "infra/agent/config/openclaw.json").read_text())
+    assert config["memory"]["search"]["extraPaths"] == [{"path": "/vault", "pattern": "**/*.md"}]
+
+
+def test_the_agent_calls_the_read_tools_of_the_vault_on_its_route_with_its_key():
+    """Until the seed the agent lists the six read tools only: the seed stops
+    at a share that is not empty. The gateway allows all nine."""
+    config = json.loads((AGENTS / "infra/agent/config/openclaw.json").read_text())
+    vault = config["mcp"]["servers"]["vault"]
+    assert vault["url"] == "http://mcp-gateway.ai.svc.cluster.local:3000/infra-vault/mcp"
+    assert vault["headers"] == {"Authorization": "Bearer ${MCP_KEY_INFRA}"}
+    assert vault["toolFilter"] == {"include": READ_TOOLS}
+    names = [f"vault__{t}" for t in READ_TOOLS]
+    (entry,) = config["agents"]["entries"].values()
+    for tools in (entry["tools"]["alsoAllow"], config["tools"]["sandbox"]["tools"]["alsoAllow"]):
+        assert [t for t in tools if t.startswith("vault__")] == names

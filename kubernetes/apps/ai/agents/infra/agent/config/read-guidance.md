@@ -18,6 +18,10 @@ compaction. So read the part you need, not the whole thing.
 - `web_fetch`: it returns the first 20,000 characters of a page and has
   no offset. Set `maxChars` up to 36,000 only when you need more of one
   page. To read a file of a repository, use the GitHub tools.
+- Vault: the infra notes are under `/vault`. Find a note with
+  `memory_search` first, then read it with `memory_get` or
+  `vault__read_text_file`. Call `vault__search_files` and
+  `vault__directory_tree` on a subfolder, not on `/vault`.
 - A result with a line that starts "[The approval plugin cut this result"
   is cut. Read the part you need with the arguments that the line
   names. Do not draw a conclusion from the part that is not there.
