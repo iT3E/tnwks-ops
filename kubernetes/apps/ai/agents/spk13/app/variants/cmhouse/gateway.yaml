@@ -16,7 +16,7 @@ data:
     {
       "gateway": {
         "mode": "local",
-        "bind": "loopback",
+        "bind": "lan",
         "port": 18789,
         "auth": {
           "mode": "token"
@@ -647,7 +647,7 @@ spec:
         agents.home.arpa/spk13-variant: cmhouse
         app.kubernetes.io/part-of: spk13
       annotations:
-        agents.home.arpa/spk13-config: 825cc793594f93ba
+        agents.home.arpa/spk13-config: ac043b62f4e9512c
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
