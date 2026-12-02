@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.469.0 - 2026-12-02
+
+### Added
+
+* agents: infra reads code through search_code of the GitHub server (read only, on infra-github-read, by exact name), and its cluster server reads the Cilium network policies (ciliumnetworkpolicies) at both sites in the namespaces where it has the role view, with no cluster-wide binding and no read of the cluster-wide Cilium policies.
+
 ## v2.468.1 - 2026-12-01
 
 ### Fixed

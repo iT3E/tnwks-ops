@@ -1,3 +1,0 @@
-kind: Added
-body: 'agents: infra reads code through search_code of the GitHub server (read only, on infra-github-read, by exact name), and its cluster server reads the Cilium network policies (ciliumnetworkpolicies) at both sites in the namespaces where it has the role view, with no cluster-wide binding and no read of the cluster-wide Cilium policies.'
-time: 2026-12-01T20:00:00.000000+00:00
