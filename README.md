@@ -58,7 +58,7 @@ under `kubernetes/apps/`. Each one picks its apps in its own overlay, and
 gets its own values (addresses, storage, domains) from Flux variable
 substitution.
 
-![02 Two sites: main feeds both clusters through Flux; site 1 runs the home apps with USB devices passed through and the Cloudflare tunnel, site 2 runs platform and media and will stand by for site 1; Cilium Cluster Mesh joins them, and the home network reaches both](docs/diagrams/02-sites.svg)
+![02 Two sites: on each Windows host a WSL2 distro runs a Talos cluster in Docker, its apps on one control plane and two workers; main feeds both through Flux, Cloudflare tunnels into site 1, USB devices reach site 1's worker 2 through usbipd, Cluster Mesh is being built between the two clusters, and the home network reaches both hosts](docs/diagrams/02-sites.svg)
 
 _02 Two sites. Source: [02-sites.excalidraw](docs/diagrams/02-sites.excalidraw), from [02-sites.py](docs/diagrams/02-sites.py)._
 

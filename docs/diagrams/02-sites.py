@@ -1,48 +1,53 @@
-"""02 Two sites: peer Talos clusters, one on each WSL2 host, fed from one main."""
-from _style import main_repo, view
+"""02 Two sites: each cluster is three Talos nodes in Docker, in a WSL2 distro, on a Windows host."""
+from _style import both_ways, main_repo, view
 
-v = view("02", "Two sites: a Talos cluster on each WSL2 host",
-         "Both take the same manifests from main. Each picks its apps and its addresses.")
+v = view("02", "Two sites: Talos in Docker, in WSL2, on Windows",
+         "The same manifests from main reach both. Each site has its own bridge, pods and apps.")
 
-H = 100
-Y_TOP, Y_CLUSTER, Y_APPS = 130, 330, 510
-X1, X2 = 110, 920  # left edge of each site's first column
-W = 290
+NW, NH, NG = 150, 60, 20  # Talos node cards
+AH = 70  # apps band
+SITE = 820  # how far site 2 sits to the right of site 1
 
-main = main_repo(v, at=(690, Y_TOP), h=H, w=220)
-cf = v.figure("cloudflare", "cloud", "Cloudflare", "public names, the tunnel", role="outside", at=(130, Y_TOP - 10),
-              size=60)
 
-c1 = v.node("wsl", "homelab-wsl", "1 control plane, 2 workers", kind="Talos in Docker", glyph="si:talos",
-            at=(X1, Y_CLUSTER), w=W, h=H)
-a1 = v.node("apps1", "Home apps", "Home Assistant, Frigate, Immich", kind="primary", glyph="house",
-            at=(X1, Y_APPS), w=W, h=H)
-usb = v.node("usb", "USB devices", "Coral TPU, Z-Wave stick", role="rule", glyph="usb", at=(X1 + W + 130, Y_APPS),
-             w=250, h=H)
-site1 = v.container("site1", "Site 1  [WSL2 host]", around=[c1, a1, usb], glyph="monitor")
+def site(n, x, cluster, pods, bridge, apps, apps_detail, usb=False):
+    """One site: the apps over three nodes, in a cluster, in a distro, on a Windows host."""
+    s = f"s{n}"
+    band = v.node(f"{s}-apps", apps, apps_detail, glyph="layers", align="center", at=(x, 400), w=3 * NW + 2 * NG, h=AH)
+    nodes = [v.node(f"{s}-{key}", title, at=(x + i * (NW + NG), 510), w=NW, h=NH)
+             for i, (key, title) in enumerate([("cp", "control plane"), ("w1", "worker 1"), ("w2", "worker 2")])]
+    k8s = v.container(f"{s}-cluster", f"{cluster}  [{pods}]", around=[band, *nodes], boundary=True, glyph="si:talos")
+    distro = v.container(f"{s}-distro", f"WSL2 distro  [{bridge}]", around=[k8s], role="person", glyph="si:docker")
+    inside = [distro]
+    if usb:
+        dev = v.node(f"{s}-usb", "USB devices", "Coral TPU, Z-Wave stick", role="rule", glyph="usb",
+                     at=(nodes[2].cx - 140, 690), w=280, h=NH + 10)
+        v.connect(dev, nodes[2], "usbipd")
+        inside.append(dev)
+    return k8s, distro, inside
 
-c2 = v.node("wsl02", "homelab-wsl-02", "1 control plane, 2 workers", kind="Talos in Docker", glyph="si:talos",
-            at=(X2, Y_CLUSTER), w=W, h=H)
-a2 = v.node("apps2", "Platform and media", "monitoring, Jellyfin, Mealie", kind="primary", glyph="layers",
-            at=(X2, Y_APPS), w=W, h=H)
-standby = v.node("standby", "Standby", "for site 1's key apps", dashed=True, glyph="refresh-cw",
-                 at=(X2 + W + 130, Y_APPS), w=250, h=H)
-site2 = v.container("site2", "Site 2  [WSL2 host]", around=[c2, a2, standby], glyph="monitor")
 
+k1, d1, in1 = site(1, 150, "homelab-wsl", "pods 10.46/16", "bridge 10.5.0.0/24", "Home apps",
+                   "Home Assistant, Frigate, Immich", usb=True)
+host1 = v.container("host1", "Site 1  [Windows host]", around=in1, glyph="monitor")
+
+k2, d2, in2 = site(2, 150 + SITE, "homelab-wsl-02", "pods 10.44/16", "bridge 10.6.0.0/24", "Platform and media",
+                   "monitoring, Jellyfin, Mealie")
+host2 = v.container("host2", "Site 2  [Windows host]", around=in2, glyph="monitor")
+
+main = main_repo(v, at=(host1.right + (host2.left - host1.right) / 2 - 110, 110), w=220, h=100)
+cf = v.figure("cloudflare", "cloud", "Cloudflare", "public names", role="outside", at=(395, 110), size=56)
 lan = v.node("lan", "Home network", "MikroTik router, UniFi access points, VLANs", glyph="si:mikrotik", align="center",
-             at=(site1.left, 720), w=site2.right - site1.left, h=80)
+             at=(host1.left, host1.bottom + 90), w=host2.right - host1.left, h=70)
 
-v.connect(main, c1, "Flux pulls", exit="left", enter="top:0.8")
-v.connect(main, c2, "Flux pulls", exit="right", enter="top:0.3")
-v.connect(cf, c1, "tunnel", enter="top:0.25")
-v.connect(c1, c2, "Cilium Cluster Mesh", kind="conditional")
-v.connect(c1, a1, "runs")
-v.connect(c2, a2, "runs")
-v.connect(usb, a1, "usbipd")
-v.connect(lan, site1, "LAN", enter="bottom:0.3")
-v.connect(lan, site2, "LAN", enter="bottom:0.3")
+v.connect(main, k1, "Flux pulls", exit="left", enter="top:0.85")
+v.connect(main, k2, "Flux pulls", exit="right", enter="top:0.7")
+v.connect(cf, k1, "tunnel", enter=f"top:{(cf.cx - k1.left) / k1.w:.3f}")
+v.connect(k1, k2, "Cluster Mesh", kind="conditional", exit="right:0.35", enter="left:0.35")
+v.connect(lan, host1, "LAN", enter="bottom:0.25")
+v.connect(lan, host2, "LAN", enter="bottom:0.25")
 
-v.legend(part="Cluster, app or repo", rule="Hardware passed through", outside="Outside service",
-         conditional="Being built", dashed="Not live yet",
+v.legend(boundary="A Talos cluster: 1 control plane, 2 workers", part="Node, apps or network",
+         rule="Hardware from the Windows host", outside="Outside service", conditional="Being built",
          flow="Config, traffic or a device", cols=3)
 v.save()
+both_ways(v, "s1-cluster", "s2-cluster")
