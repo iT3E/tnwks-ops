@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'photo-archive: the seed Job copies a zip of more than 256 MiB without the multi-thread copy of rclone (`--multi-thread-streams 0`). That copy reads the new object back (a HEAD) after the upload, whatever `--s3-no-head` says, so the first try of each large zip failed on the 403 of the upload role although the zip was complete. The multipart upload of the S3 backend still checks the MD5 of each part and the ETag of the whole'
-time: 2026-12-02T00:00:23.039965974-08:00
