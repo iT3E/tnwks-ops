@@ -93,6 +93,11 @@ SCANNER_FLAGS = ("stdin", "--no-banner", "--no-color", "--redact", "--validation
                  "--exit-code", "1")
 
 
+def is_int(value) -> bool:
+    """An integer of JSON: not a bool, which Python counts as one."""
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 class Refused(Exception):
     def __init__(self, rule: str, repo: str = "-", tool: str = "-") -> None:
         super().__init__(rule)
@@ -276,7 +281,21 @@ class Guard:
             raise Refused("github")
         if not runs and not statuses:
             raise Refused("merge-no-checks")
+        # Only the newest run of each check (app and name) counts, as branch
+        # protection reads them: a re-run, or a run of a later event on the
+        # same head, gets a higher id. A run with no app id, name or id
+        # refuses: no grouping on a missing key.
+        newest: dict[tuple[int, str], dict] = {}
         for run in runs:
+            app = run.get("app") if isinstance(run, dict) else None
+            app_id = app.get("id") if isinstance(app, dict) else None
+            name, run_id = (run.get("name"), run.get("id")) if isinstance(run, dict) else (None, None)
+            if not (is_int(app_id) and is_int(run_id) and isinstance(name, str) and name):
+                raise Refused("merge-checks")
+            kept = newest.get((app_id, name))
+            if kept is None or run_id > kept["id"]:
+                newest[(app_id, name)] = run
+        for run in newest.values():
             if run.get("status") != "completed" or run.get("conclusion") not in GREEN:
                 raise Refused("merge-checks")
         for s in statuses:

@@ -55,7 +55,7 @@ and a tool that is not one of the 13 writes. Then it refuses a write when:
 | --- | --- |
 | 1 | A term of the privacy denylist, or a key form that betterleaks finds, in any text of the message: each argument (file content, title, body, comment, commit message, branch name, path) and each other field. The owner and the repository are left out, since rule 6 holds them to the name of GitHub |
 | 2 | A file or push write (`create_or_update_file`, `push_files`) whose `branch` is the default branch of the repository, in any case and with or without `refs/heads/`, or is not given |
-| 3 | A merge with no `expectedHeadSha`, or one that is not the head of the pull request. A head with no check run and no commit status. A head with a check run that is not completed with success, skipped or neutral, or a commit status that is not success |
+| 3 | A merge with no `expectedHeadSha`, or one that is not the head of the pull request. A head with no check run and no commit status. A head where the newest run of a check (app and name), as branch protection reads them, is not completed with success, skipped or neutral, or a run has no app, name or id. A commit status that is not success |
 | 4 | `create_or_update_file` with `allow_symlink_write` |
 | 5 | `reviewers` or `assignees` that name anyone other than the owner. An `@` mention of another login or of a team in a title, body or message |
 | 6 | An owner or repository that is not, letter for letter, the name that GitHub gives the repository |
