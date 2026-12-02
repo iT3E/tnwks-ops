@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.480.0 - 2026-12-02
+
+### Added
+
+* agents: the seed of the infra share runs once, from the infra notes on the state volume of the infra agent, with the decisions of the owner on its two findings
+
 ## v2.479.1 - 2026-12-02
 
 ### Fixed
