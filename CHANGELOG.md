@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.484.1 - 2026-12-02
+
+### Fixed
+
+* agents: the quota of the SPK-13 rig names services.loadbalancers (a resource of the API), so cluster-apps-wsl-02 applies again, and the run child of the rig opts out of Flux substitution, so the gateways keep the ${MCP_KEY_*} and Telegram references that they resolve from their env.
+
 ## v2.484.0 - 2026-12-02
 
 ### Added
