@@ -284,7 +284,7 @@ def test_edit_file_on_another_route_is_refused(world, route):
 def test_the_guard_scans_the_file_that_the_server_writes(world, server, monkeypatch):
     """The same call: the text of the guard's last scan is the text that
     the server puts."""
-    g, guard, gh = world
+    _, guard, gh = world
     scanned = []
     scan = guard.scan
     monkeypatch.setattr(guard, "scan", lambda texts: (scanned.append(texts), scan(texts))[1])
@@ -354,7 +354,7 @@ def test_a_write_that_github_refuses_asks_for_a_new_read(edit_world):
 
 
 def test_no_token_writes_nothing(edit_world):
-    _, gh, lines = edit_world
+    _, gh, _ = edit_world
     answer = run(edit_world, token="")["result"]
     assert answer["isError"] is True and "no token" in answer["content"][0]["text"]
     assert gh.puts == []
@@ -436,7 +436,7 @@ def test_the_proxy_sets_the_token_on_edit_as_on_mcp():
     text = (MCP_APP / "proxy/default.conf.template").read_text()
 
     def block(location: str) -> list[str]:
-        m = re.search(r"location = " + re.escape(location) + r" \{\n(.*?)\n    \}\n", text, re.S)
+        m = re.search(r"location = " + re.escape(location) + r" \{\n(.*?)\n    \}\n", text, re.DOTALL)
         assert m, location
         return [x.strip() for x in m[1].splitlines() if x.strip() and not x.strip().startswith("#")]
 
