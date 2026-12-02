@@ -61,7 +61,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: restore
-          image: ghcr.io/it3e/tnwks-agent-image:0.10.0@sha256:a5d6b30c2ab31bd1522da04ceb40fcb5ce3cdf3ac1a5d923261226132b18be92
+          image: ghcr.io/it3e/tnwks-agent-image:0.11.0@sha256:5e7bf689dffeb2dfbb135c1dab83f544c424ea3961d67d1a597a2be596ff0206
           imagePullPolicy: IfNotPresent
           env:
             # The copy of the state: start/openclaw-state-<release>-<time>.tar.gz,
