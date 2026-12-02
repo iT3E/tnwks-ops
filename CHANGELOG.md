@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.475.0 - 2026-12-02
+
+### Changed
+
+* agents: the agents run agent image 0.12.0. Its host-approval plugin logs the shape of a turn that the requester check stops (key names and booleans only), so a Control UI turn shows what OpenClaw passes it.
+
 ## v2.474.1 - 2026-12-02
 
 ### Fixed
