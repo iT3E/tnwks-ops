@@ -808,6 +808,7 @@
           ],
           "approverId": "${TELEGRAM_ALLOW_FROM}",
           "approvalChannel": "telegram",
+          "webApproverId": "c1fdf292-2ec5-43ba-b478-c732ac70ee25",
           "timeoutMs": 600000,
           "mcpUrl": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-host/mcp",
           "mcpKeyEnv": "MCP_HOST_KEY",
