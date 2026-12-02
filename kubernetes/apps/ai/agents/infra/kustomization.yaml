@@ -55,3 +55,6 @@ resources:
   # answer. The way back is to remove this line: the write routes then
   # refuse each request, and the reads go on.
   - ./write-guard/ks.yaml
+  # The share of the vault of infra (vault-share/ks.yaml): its two volumes
+  # on the export /vault-infra and their two claims. No pod mounts them yet.
+  - ./vault-share/ks.yaml

@@ -31,6 +31,7 @@ SHARES = {
     "main": ROOT / "kubernetes/apps/ai/agents/main/vault-share",
     "finance": ROOT / "kubernetes/apps/ai/agents/finance/vault-share",
     "household": ROOT / "kubernetes/apps/ai/agents/household/vault-share",
+    "infra": ROOT / "kubernetes/apps/ai/agents/infra/vault-share",
 }
 
 
@@ -150,6 +151,10 @@ def test_each_share_has_one_volume_to_write_and_one_to_read():
             ("true", "agents-main", "vault-ro"),
             ("false", "agents-household", "vault-rw"),
             ("true", "agents-household", "vault-ro"),
+        },
+        "/vault-infra": {
+            ("false", "agents-infra", "vault-rw"),
+            ("true", "agents-infra", "vault-ro"),
         },
         "/vault-finance": {
             ("false", "agents-finance", "vault-rw"),
