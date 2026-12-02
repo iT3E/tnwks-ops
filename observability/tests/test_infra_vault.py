@@ -107,18 +107,30 @@ def test_the_agent_calls_the_read_tools_of_the_vault_on_its_route_with_its_key()
         assert [t for t in tools if t.startswith("vault__")] == names
 
 
-def test_the_seed_of_infra_is_the_seed_of_finance_in_its_trust_domain_and_not_listed():
-    """The seed Job of finance (test_vault_seed.py) with the names of infra.
-    It is listed for its run only, after the owner put the infra notes on the
+def test_the_seed_of_infra_is_the_seed_of_finance_in_its_trust_domain():
+    """The seed Job of finance (test_vault_seed.py) with the names of infra,
+    and the decisions of the owner on its findings (SKIP, TAKE). It is
+    listed for its run only, after the owner put the infra notes on the
     state volume."""
     def as_infra_seed(node):
         return yaml.safe_load(yaml.safe_dump(node).replace("agents-finance", "agents-infra")
                               .replace("agents/finance/", "agents/infra/"))
+
+    def without_decisions(node):
+        for d in node:
+            if d["kind"] != "Job":
+                continue
+            spec = d["spec"]["template"]["spec"]
+            for c in spec.get("initContainers", []) + spec["containers"]:
+                for e in c.get("env", []):
+                    if e["name"] in ("SKIP", "TAKE"):
+                        e["value"] = ""
+        return node
     for name in ("ks.yaml", "app/kustomization.yaml", "app/job.yaml"):
         finance = docs(AGENTS / "finance/vault-seed" / name)
         infra = docs(AGENTS / "infra/vault-seed" / name)
-        assert [as_infra_seed(d) for d in finance] == infra, name
+        assert [as_infra_seed(d) for d in finance] == without_decisions(infra), name
     assert (AGENTS / "infra/vault-seed/app/seed.mjs").read_bytes() == \
         (AGENTS / "finance/vault-seed/app/seed.mjs").read_bytes()
     resources = yaml.safe_load((AGENTS / "infra/kustomization.yaml").read_text())["resources"]
-    assert "./vault-seed/ks.yaml" not in resources
+    assert {r for r in resources if "seed" in r} <= {"./vault-seed/ks.yaml"}

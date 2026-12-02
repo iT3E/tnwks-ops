@@ -511,8 +511,8 @@ The Job is the seed Job of finance in `agents-infra`
 copy and result line as [the seed of the finance share](#the-seed-of-the-finance-share),
 in the namespace `agents-infra`. Its source is the folder `vault/` of the
 state volume of the infra agent (`/home/node/data/vault` in the agent pod),
-which the owner fills with the infra notes first. It is not listed until
-then. The steps are in the runbook
+which the owner filled with the infra notes on 2026-12-02 (327 files, 100
+notes). It is listed for its one run. The steps are in the runbook
 ([The seed of the infra share](agent-platform-runbook.md#the-seed-of-the-infra-share)).
 
 ## The model path

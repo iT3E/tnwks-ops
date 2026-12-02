@@ -130,7 +130,7 @@ spec:
             - name: SKIP
               value: ""
             - name: TAKE
-              value: ""
+              value: "513d1d5c37c7dd26 8b213827a6859159"
           securityContext: *containerSecurity
           resources: &small
             requests:
