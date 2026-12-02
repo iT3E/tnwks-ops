@@ -173,10 +173,14 @@ def test_the_host_prompt_is_in_the_read_guidance_on_each_channel():
     assert len(path.read_bytes()) <= 16 * 1024
     text = words(path.read_text())
     for line in (
-        "The host means the Windows hosts and the WSL distros that the host__ tools reach "
-        "(host__list-connections names them). It is never your sandbox and never a node of a cluster.",
-        "For a command on a host, call host__read-command. A command that is not on the read list asks the "
-        "owner on Telegram before it runs, so call it anyway and let him decide.",
+        (
+            "The host means the Windows hosts and the WSL distros that the host__ tools reach "
+            "(host__list-connections names them). It is never your sandbox and never a node of a cluster."
+        ),
+        (
+            "For a command on a host, call host__read-command. A command that is not on the read list asks the "
+            "owner on Telegram before it runs, so call it anyway and let him decide."
+        ),
         "Never answer a question about a host with exec in your sandbox or with the cluster tools.",
     ):
         assert line in text, line
