@@ -167,7 +167,6 @@ spec:
           'flux-system/agents-infra-site2-services': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/agents-infra-terraform-mcp': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-vault-backup': ['flux-system/cluster-apps'],
-          'flux-system/agents-infra-vault-seed': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-vault-server': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-vault-share': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-write-guard': ['flux-system/cluster-apps'],

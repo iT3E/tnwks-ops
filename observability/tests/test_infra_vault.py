@@ -69,6 +69,8 @@ def test_the_route_takes_the_key_of_infra_and_its_probe_only():
 
 READ_TOOLS = ["read_text_file", "read_multiple_files", "list_directory", "directory_tree", "search_files",
               "get_file_info"]
+# The three write tools, since the seed of the share on 2026-12-02.
+WRITE_TOOLS = ["write_file", "edit_file", "create_directory"]
 
 
 def test_the_agent_mounts_the_share_read_only_at_vault_and_indexes_it():
@@ -93,15 +95,15 @@ def test_the_agent_mounts_the_share_read_only_at_vault_and_indexes_it():
     assert config["memory"]["search"]["extraPaths"] == [{"path": "/vault", "pattern": "**/*.md"}]
 
 
-def test_the_agent_calls_the_read_tools_of_the_vault_on_its_route_with_its_key():
-    """Until the seed the agent lists the six read tools only: the seed stops
-    at a share that is not empty. The gateway allows all nine."""
+def test_the_agent_calls_the_nine_tools_of_the_vault_on_its_route_with_its_key():
+    """The six read tools, and the three write tools since the seed of the
+    share: the nine of the gateway rule, no delete."""
     config = json.loads((AGENTS / "infra/agent/config/openclaw.json").read_text())
     vault = config["mcp"]["servers"]["vault"]
     assert vault["url"] == "http://mcp-gateway.ai.svc.cluster.local:3000/infra-vault/mcp"
     assert vault["headers"] == {"Authorization": "Bearer ${MCP_KEY_INFRA}"}
-    assert vault["toolFilter"] == {"include": READ_TOOLS}
-    names = [f"vault__{t}" for t in READ_TOOLS]
+    assert vault["toolFilter"] == {"include": READ_TOOLS + WRITE_TOOLS}
+    names = [f"vault__{t}" for t in READ_TOOLS + WRITE_TOOLS]
     (entry,) = config["agents"]["entries"].values()
     for tools in (entry["tools"]["alsoAllow"], config["tools"]["sandbox"]["tools"]["alsoAllow"]):
         assert [t for t in tools if t.startswith("vault__")] == names
