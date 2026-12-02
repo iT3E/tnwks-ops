@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.470.0 - 2026-12-02
+
+### Added
+
+* agents: the infra and household gateways prune old tool results after an idle hour (agents.defaults.contextPruning, mode cache-ttl, ttl 1h, the TTL of the prompt cache writes), the Agent Guidance plugin adds a short read guidance to each prompt of infra and of finance (narrow logs and lists, small pages, totals from the summary tools, and how to read a cut result), and web fetch of infra may read up to 36,000 characters of a page (tools.web.fetch.maxCharsCap).
+
 ## v2.469.0 - 2026-12-02
 
 ### Added
