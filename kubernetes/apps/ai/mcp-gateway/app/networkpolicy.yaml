@@ -115,6 +115,11 @@ spec:
             io.kubernetes.pod.namespace: agents-household
             app.kubernetes.io/name: vault-server
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        # The vault server of infra (route infra-vault).
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: vault-server
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:
         - ports:
             - port: "8080"
@@ -314,4 +319,5 @@ spec:
               - matchName: grafana-mcp.agents-infra.svc.cluster.local
               - matchName: github-mcp.agents-infra.svc.cluster.local
               - matchName: write-guard.agents-infra.svc.cluster.local
+              - matchName: vault-server.agents-infra.svc.cluster.local
               - matchName: host-mcp.agents-infra.svc.cluster.local

@@ -78,7 +78,7 @@ AI_PARTS = [
     *[{"trust_domain": domain, "part": "Sandbox gateway", "namespace": f"agents-{domain}", "kind": "statefulset",
        "workload": "openshell"} for domain in ("pilot", "main", "finance", "workflows", "infra", "household")],
     *[{"trust_domain": domain, "part": "Vault server", "namespace": f"agents-{domain}", "kind": "deployment",
-       "workload": "vault-server"} for domain in ("main", "finance")],
+       "workload": "vault-server"} for domain in ("main", "finance", "infra")],
     {"trust_domain": "main", "part": "Fetch proxy", "namespace": "agents-main", "kind": "deployment",
      "workload": "fetch-proxy"},
     # The fetch proxy of the household trust domain (effort 0007), a copy of
@@ -207,7 +207,8 @@ AI_BACKUPS = [
     {"trust_domain": "pilot", "namespace": "agents-pilot", "policy": "agent-state-v2"},
     *[{"trust_domain": domain, "namespace": f"agents-{domain}", "policy": policy}
       for domain in ("main", "finance") for policy in ("agent-state", "vault")],
-    {"trust_domain": "infra", "namespace": "agents-infra", "policy": "agent-state"},
+    *[{"trust_domain": "infra", "namespace": "agents-infra", "policy": policy}
+      for policy in ("agent-state", "vault")],
     # The state of the household agent (effort 0007). Its vault policy comes
     # with the vault server of the coordinator.
     {"trust_domain": "household", "namespace": "agents-household", "policy": "agent-state"},

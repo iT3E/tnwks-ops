@@ -1,0 +1,3 @@
+kind: Added
+body: 'agents: the vault server of infra on its share, behind the route infra-vault of the MCP gateway with the key of the infra agent, and the nightly backup of the share to the repository of infra'
+time: 2026-12-01T00:00:00.000000000-08:00
