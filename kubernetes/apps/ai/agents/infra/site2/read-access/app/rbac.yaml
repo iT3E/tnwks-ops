@@ -63,23 +63,6 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: agents-infra-read-site2
-  namespace: agents-spk13
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: view
-subjects:
-  - kind: ServiceAccount
-    name: cluster-mcp-site2
-    namespace: agents-infra
-  - kind: ServiceAccount
-    name: flux-mcp-site2
-    namespace: agents-infra
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: agents-infra-read-site2
   namespace: cert-manager
 roleRef:
   apiGroup: rbac.authorization.k8s.io

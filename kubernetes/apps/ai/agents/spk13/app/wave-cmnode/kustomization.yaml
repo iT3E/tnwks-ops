@@ -1,8 +1,0 @@
----
-# Wave cmnode: the gateways cmnode and the runner of their cases
-# (spk13-runner-cmnode-r<RUN_ID>). agents-spk13-run (../../ks.yaml) points at one wave.
-apiVersion: kustomize.config.k8s.io/v1beta1
-kind: Kustomization
-resources:
-  - ../variants/cmnode
-  - ./runner.yaml
