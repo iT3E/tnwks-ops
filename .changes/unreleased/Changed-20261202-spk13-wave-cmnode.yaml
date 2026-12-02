@@ -1,0 +1,4 @@
+---
+kind: Changed
+body: "agents: the SPK-13 rig on site 2 moves to its optional cmnode wave (Code Mode with the node executor, gateway cmnode, runner spk13-runner-cmnode-r1)."
+time: 2026-12-02T00:00:00.000000000Z
