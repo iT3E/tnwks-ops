@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.477.0 - 2026-12-02
+
+### Added
+
+* agents: the vault server of infra on its share, behind the route infra-vault of the MCP gateway with the key of the infra agent, and the nightly backup of the share to the repository of infra
+
 ## v2.476.0 - 2026-12-02
 
 ### Changed
