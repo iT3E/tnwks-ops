@@ -101,6 +101,8 @@ the MCP server and checks the headers that arrive.
 | `/infra-github-read/` | `infra` | the 17 reads of the code host server | the 17 reads, in each repository that the token reaches |
 | `/infra-github/`, `/infra-github-ask/` | `infra` | the 13 writes of the code host server | the 13 writes, after the write guard ([write-guard.md](write-guard.md)): `/infra-github-ask/` for the repositories that ask the owner only, `/infra-github/` for the others |
 | `/infra-host/` | `infra-host` (the host approval plugin of infra) | the six read tools of the host server | the six read tools of the host server |
+| `/infra-vault/` | `infra` | the nine tools of the vault | the nine tools of the vault |
+| `/infra-vault/` | `infra-probe` | the nine tools of the vault | nothing |
 
 **The household and infra trust domains** (Design Doc of effort 0007,
 section 4.1.1) have their own clients and routes. The household agent runs
@@ -378,7 +380,7 @@ its place for the container tests.
 | `main-host` | `MCP_HOST_KEY` of `agent-secret` of main, a key of its own for the host approval plugin, made by `host-mcp-store.py gateway-key` of the lead | `config.yaml`, route `main-host` (`metadata: {client: main-host, route: main-host}`) ([host-mcp.md](host-mcp.md#the-go-live)) |
 | `coordinator`, `household-finance`, `health` | `MCP_KEY_COORDINATOR`, `MCP_KEY_FINANCE` and `MCP_KEY_HEALTH` of the Secret of the household agent, for the agent pod only | `config.yaml`, each route of the client (`metadata: {client: <client>, route: <the route>}`) |
 | `household-probe` | `PROBE_KEY` of the gateway probe of the household | `config.yaml`, routes `coordinator-vault` and `household-browser` |
-| `infra` | `MCP_KEY_INFRA` of the Secret of the infra agent | `config.yaml`, each `infra-*` read route |
+| `infra` | `MCP_KEY_INFRA` of the Secret of the infra agent | `config.yaml`, each `infra-*` read route and `infra-vault` |
 | `infra-host` | `MCP_HOST_KEY` of the Secret of the infra agent, a key of its own for the host approval plugin | `config.yaml`, route `infra-host` |
 
 **The hash and the value stay in step** in two ways: the owner changes both

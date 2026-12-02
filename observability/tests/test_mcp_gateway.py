@@ -159,11 +159,11 @@ NEW_CLIENTS = {
     "health": {"household-browser"},
     "household-probe": {"coordinator-vault", "household-browser"},
     "infra": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
-              "infra-grafana", "infra-github-read", "infra-github", "infra-github-ask"},
+              "infra-grafana", "infra-github-read", "infra-github", "infra-github-ask", "infra-vault"},
     "infra-host": {"infra-host"},
     # The gateway probe of infra: a list only on each read route (SPK-08).
     "infra-probe": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
-                    "infra-grafana", "infra-github-read"},
+                    "infra-grafana", "infra-github-read", "infra-vault"},
 }
 
 
@@ -215,10 +215,10 @@ def test_each_route_of_infra_is_the_route_of_main_at_the_server_of_infra():
     target change. The Grafana route is new in infra, with no route of main
     (test_infra_grafana_server.py). The GitHub read route of infra is the
     route of main with no guardrail; the Flux routes of infra add four
-    writes and a guard."""
+    writes and a guard. The vault route of infra is main-vault."""
     pairs = [(r["name"], r["name"].replace("infra-", "main-", 1)) for r in config()["routes"]
              if r["name"].startswith("infra-") and r["name"] not in GITHUB_OF_INFRA]
-    assert len(pairs) == 7
+    assert len(pairs) == 8
     for mine, theirs in pairs:
         if mine == "infra-grafana":
             continue
@@ -232,7 +232,20 @@ def test_each_route_of_infra_is_the_route_of_main_at_the_server_of_infra():
             for w in FLUX_WRITES:
                 rule["allow"], found = re.subn(rf'\n *"{w}",', "", rule["allow"])
                 assert found == 1, (mine, w)
-        assert without_keys(r, "infra") == without_keys(route(theirs), "main"), mine
+        theirs = route(theirs)
+        if mine == "infra-vault":
+            # The probe of main may also read the facts of the root of its
+            # share; the probe of infra lists only, as on each read route.
+            theirs = json.loads(json.dumps(theirs))
+            rule = theirs["policies"]["mcpAuthorization"]["rules"][0]
+            rule["allow"], found = re.subn(
+                r'\(mcp\.methodName == "tools/list" \|\| mcp\.tool\.name == "get_file_info"\)',
+                'mcp.methodName == "tools/list"', " ".join(rule["allow"].split()).replace("( ", "(").replace(" )", ")"))
+            assert found == 1
+            r = json.loads(json.dumps(r))
+            rule = r["policies"]["mcpAuthorization"]["rules"][0]
+            rule["allow"] = " ".join(rule["allow"].split()).replace("( ", "(").replace(" )", ")")
+        assert without_keys(r, "infra") == without_keys(theirs, "main"), mine
     theirs = json.loads(json.dumps(route("main-github")))
     del theirs["policies"]["mcpGuardrails"]
     # The one read of infra that main does not have: search_code (WS8 of
@@ -458,6 +471,7 @@ def test_the_gateway_takes_the_agent_and_its_probe_and_reaches_the_mcp_server_on
     assert out == {("agents-finance", "firefly-mcp"): ["3000"],
                    ("agents-finance", "vault-server"): ["8080"],
                    ("agents-main", "vault-server"): ["8080"],
+                   ("agents-infra", "vault-server"): ["8080"],
                    # The read servers of main (test_main_read_servers.py).
                    ("agents-main", "cluster-mcp"): ["8080"],
                    ("agents-main", "flux-mcp"): ["8080"],
@@ -1051,7 +1065,7 @@ def test_each_key_of_main_is_refused_on_each_route_of_infra(lab):
     """SPK-08: the gateway refuses (401) each key of main on each route of
     infra, the host route infra-host too, with the real config."""
     routes = [r["name"] for r in config()["routes"] if r["name"].startswith("infra-")]
-    assert "infra-host" in routes and len(routes) == 10, routes
+    assert "infra-host" in routes and len(routes) == 11, routes
     keys = {c: lab["keys"][c] for c in MAIN_CLIENTS}
     result = on_front(lab["tool"], lab["front"], lab["python"], "python3", "-I", "-c", EACH_ROUTE,
                       json.dumps(keys), json.dumps(routes))
