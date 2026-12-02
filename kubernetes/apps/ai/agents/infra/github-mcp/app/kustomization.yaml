@@ -1,7 +1,8 @@
 ---
 # The code host server of infra: the GitHub MCP server over Streamable HTTP,
 # read only, with a proxy container in its pod that sets the token on each
-# request (the pattern of the proxy of finance).
+# request (the pattern of the proxy of finance), and the edit server
+# (edit/server.py, docs/apps/github-edit.md) beside it.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -18,4 +19,11 @@ configMapGenerator:
       annotations:
         # ${GITHUB_MCP_UPSTREAM} is for the entrypoint of the proxy, and
         # $github_mcp_token for nginx, not Flux.
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+  - name: github-edit
+    files:
+      - server.py=./edit/server.py
+    options:
+      annotations:
+        # Python, not a template of Flux.
         kustomize.toolkit.fluxcd.io/substitute: disabled

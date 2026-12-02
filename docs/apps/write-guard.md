@@ -3,7 +3,8 @@
 A small service in `agents-infra` that checks each GitHub write of the infra
 agent before the MCP gateway sends it on (Design Doc of effort 0007, section
 4.2.8, "The write guard"). The gateway calls it through `extAuthz` (HTTP) on
-each request of the routes `infra-github` and `infra-github-ask`. It admits
+each request of the routes `infra-github`, `infra-github-ask` and
+`infra-github-edit`. It admits
 with a 2xx answer. Any other answer, or no answer in 40 seconds, refuses the
 request (`failureMode: denyWithStatus: 403`). So a guard that is down stops
 the writes, and only the writes: the reads have their own route,
@@ -20,6 +21,7 @@ betterleaks `v1.10.1` copied in from its pinned image by an init container.
 | `infra-github-read` | `github` | the 17 reads, by exact name | none |
 | `infra-github` | `github_write` | the 13 writes, by exact name | refuses a repository of the ask list |
 | `infra-github-ask` | `github_ask` | the same 13 writes | refuses a repository that is not on the ask list |
+| `infra-github-edit` | `github_edit` | `edit_file` | refuses a repository of the ask list, and scans the whole file that results |
 
 The three routes reach the one code host server of infra (`github-mcp/`),
 which lists the reads and the writes by exact name and runs in lockdown
@@ -28,6 +30,12 @@ mode. Its token has write on Contents, Pull requests and Issues
 rulesets, a repository create, fork or delete, a file delete, a workflow
 trigger, a gist or an alert. The App has no Workflows permission, so GitHub
 refuses a change of a workflow file.
+
+The route `infra-github-edit` reaches the edit server
+([github-edit.md](github-edit.md)) in the same pod, on the path `/edit` of
+its proxy, with the same token: one tool, `edit_file`, that changes part of
+a file. It has no ask form: a repository of the ask list takes no partial
+edit.
 
 Each tool of `github_ask` is in `promptTools` of the approval plugin of the
 infra agent. The plugin asks the owner on Telegram before each call, and
@@ -48,8 +56,8 @@ on Telegram, and also shows in the session that asked
   `allowPartialMessage: false`). The gateway refuses a larger body with a
   413, and never sends a part of one. Infra splits a larger write.
 - The content type, and no other header: never the key of the agent.
-- The path `/write` for `infra-github` and `/ask` for `infra-github-ask`,
-  whatever path the client used.
+- The path `/write` for `infra-github`, `/ask` for `infra-github-ask` and
+  `/edit` for `infra-github-edit`, whatever path the client used.
 
 ## The rules
 
@@ -70,9 +78,28 @@ and a tool that is not one of the 13 writes. Then it refuses a write when:
 And by route: on `infra-github` a repository of the ask list, on
 `infra-github-ask` a repository that is not on it.
 
+On `/edit` the only tool is `edit_file`, and `edit_file` is on no other
+path. The guard holds it to rules 1, 2, 5 and 6 and the ask list as above,
+and also refuses:
+
+- a `path` that is not plain (a leading `/`, a `.`, `..` or empty part):
+  `edit-path`;
+- a `sha` that is not 40 lower-case hex, or that is not the blob of the
+  file at the branch: `edit-sha`;
+- a file that is not a regular file, not UTF-8, or over 1 MiB, before or
+  after the edits: `edit-file`;
+- edits that do not apply (an old text that is not there exactly once,
+  edits that overlap, more than 50) or that change nothing: `edit`.
+
+Then it applies the edits with `apply_edits`, the same function as the
+edit server, and scans the whole file that results for rule 1, not only the
+text of the call. The edit server writes with `sha` as the base, so GitHub
+refuses the write when the file changed after the guard read it.
+
 The guard reads GitHub with the read token of the token job (the Secret
 `github-guard-token`, as a file, so a new token takes effect at once):
-the repository, the pull request, its check runs and its commit status.
+the repository, the pull request, its check runs and its commit status,
+and the file of an edit.
 A read that fails refuses the write.
 
 ## The ask list
@@ -122,7 +149,8 @@ Never the text that matched, a term or a name. The rules in the log:
 `merge-head`, `merge-no-checks`, `merge-checks`, `symlink`, `person`,
 `mention`, `name`, `ask-list`, `not-ask-list`, `ask-list-unresolved`,
 `github` (a read failed), `token`, `tool`, `batch`, `json`, `partial`,
-`size`, `repository`, `route`, `fault`.
+`size`, `repository`, `route`, `fault`, and on `/edit` `edit-path`,
+`edit-sha`, `edit-file`, `edit`.
 
 ## Tests
 
@@ -136,11 +164,13 @@ Never the text that matched, a term or a name. The rules in the log:
   1 MiB, and a repository on the wrong route are refused and never reach
   the server; the guard never gets the key; a guard that is down refuses
   each write while the reads go on).
+- `observability/tests/test_github_edit.py`: the path `/edit`, with the edit
+  server ([github-edit.md](github-edit.md)).
 - `observability/tests/test_write_guard_ask_list.py`: the derived list.
 - `.github/scripts/test_privacy_terms.py`: the Secret of the denylist.
 
 ## The way back
 
 Remove `./write-guard/ks.yaml` from `kubernetes/apps/ai/agents/infra/
-kustomization.yaml`. Flux prunes the guard, and the two write routes then
+kustomization.yaml`. Flux prunes the guard, and the write routes then
 refuse each request. The reads go on.

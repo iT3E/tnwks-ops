@@ -619,7 +619,8 @@ def rule_list(name: str) -> list[str]:
     return re.findall(r'"([^"]+)"', names)
 
 
-@pytest.mark.parametrize("name,path", [("infra-github", "/write"), ("infra-github-ask", "/ask")])
+@pytest.mark.parametrize("name,path", [("infra-github", "/write"), ("infra-github-ask", "/ask"),
+                                       ("infra-github-edit", "/edit")])
 def test_the_gateway_sends_each_request_of_a_write_route_to_the_guard(name, path):
     g = load_guard()
     policy = route(name)["policies"]["extAuthz"]
@@ -632,11 +633,13 @@ def test_the_gateway_sends_each_request_of_a_write_route_to_the_guard(name, path
         "failureMode": {"denyWithStatus": 403},
         "policies": {"http": {"requestTimeout": "40s"}},
     }
-    assert g.ROUTES[path] == ("write" if name == "infra-github" else "ask")
+    assert g.ROUTES[path] == {"infra-github": "write", "infra-github-ask": "ask", "infra-github-edit": "edit"}[name]
     assert g.MAX_BODY == policy["includeRequestBody"]["maxRequestBytes"]
     # No condition: each request, a batch too, goes to the guard.
     assert "conditional" not in policy
-    assert sorted(rule_list(name)) == sorted(g.WRITE_TOOLS)
+    # The edit route has the one tool of the edit server, and no other.
+    want = [g.EDIT_TOOL] if name == "infra-github-edit" else sorted(g.WRITE_TOOLS)
+    assert sorted(rule_list(name)) == want
     assert route(name)["policies"]["timeout"]["requestTimeout"] == "60s"
     clients = {k["metadata"]["client"] for k in route(name)["policies"]["apiKey"]["keys"]}
     assert clients == {"infra"}

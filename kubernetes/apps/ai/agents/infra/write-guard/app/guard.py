@@ -33,6 +33,15 @@ answer, refuses it (failureMode denyWithStatus).
   on both routes, and the log names the position of the entry only.
 - A tool that is not a write tool of this file is refused: the reads have
   a route of their own (infra-github-read), with no guard.
+- On the route infra-github-edit (path /edit), the one tool is edit_file of
+  the edit server (docs/apps/github-edit.md), which changes part of a file.
+  The guard reads the file at the branch by the blob SHA of the call, with
+  the read token, applies the edits with the same function as the edit
+  server (apply_edits, letter for letter: a test compares the two), and
+  scans the whole file that results with rule 1, not only the new text.
+  A file that is not that blob, or edits that do not apply, are refused.
+  Rules 2, 5 and 6 hold as for a file write, and a repository of the ask
+  list is refused: this route asks no one.
 
 The guard reads GitHub with the read token of the token job (the Secret
 github-guard-token, a file), at each request, so a new token takes effect
@@ -68,7 +77,7 @@ OPAQUE = "#privacy-terms:v1:"
 
 # The routes, by the path that the extAuthz policy of each route sets
 # (protocol.http.path), whatever path the client used.
-ROUTES = {"/write": "write", "/ask": "ask"}
+ROUTES = {"/write": "write", "/ask": "ask", "/edit": "edit"}
 
 # The write tools of the routes (section 4.2.8, "GitHub write"): branch,
 # file and push, pull request create, update and merge, review and comment,
@@ -86,6 +95,10 @@ PROSE = frozenset({"title", "body", "message", "commit_message", "commit_title"}
 # then a login, or an org/team.
 MENTION = re.compile(r"(?<![A-Za-z0-9_.@/-])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(/[A-Za-z0-9_.-]+)?")
 GREEN = frozenset({"success", "skipped", "neutral"})
+# The one tool of the route infra-github-edit, and the largest file it edits
+# (the contents API gives a file above 1 MiB with no content).
+EDIT_TOOL = "edit_file"
+MAX_FILE = 1024 * 1024
 # betterleaks v1.10.1 on stdin: the rules of the image, no check of a
 # finding against a live API, the finding redacted, and exit 1 for a
 # finding.
@@ -104,6 +117,43 @@ class Refused(Exception):
         self.rule = rule
         self.repo = repo
         self.tool = tool
+
+
+# --- The edits of edit_file. The edit server has the same class and
+# function, letter for letter (observability/tests/test_github_edit.py
+# compares them), so the guard scans the file that the server writes.
+
+class EditError(Exception):
+    """A refusal, with a reason the agent can act on. The reason never holds
+    a path or a text of the call."""
+
+
+def apply_edits(text: str, edits: object) -> str:
+    if not isinstance(edits, list) or not 1 <= len(edits) <= 50:
+        raise EditError("edits: 1 to 50 edits")
+    spans = []
+    for n, e in enumerate(edits, 1):
+        if not isinstance(e, dict) or set(e) != {"old_text", "new_text"}:
+            raise EditError(f"edit {n}: old_text and new_text only")
+        old, new = e["old_text"], e["new_text"]
+        if not isinstance(old, str) or not isinstance(new, str) or not old:
+            raise EditError(f"edit {n}: old_text must be a text that is not empty")
+        count = text.count(old)
+        if count != 1:
+            raise EditError(f"edit {n}: old_text occurs {count} times, not once")
+        start = text.index(old)
+        spans.append((start, start + len(old), new, n))
+    spans.sort()
+    for (_, end, _, a), (start, _, _, b) in zip(spans, spans[1:]):
+        if start < end:
+            raise EditError(f"edits {a} and {b} overlap")
+    out, at = [], 0
+    for start, end, new, _ in spans:
+        out.append(text[at:start])
+        out.append(new)
+        at = end
+    out.append(text[at:])
+    return "".join(out)
 
 
 # --- The denylist, read as bin/privacy-check reads it.
@@ -326,6 +376,14 @@ class Guard:
         tool, args = params.get("name"), params.get("arguments") or {}
         if not isinstance(tool, str) or not isinstance(args, dict):
             raise Refused("json")
+        if mode == "edit":
+            if tool != EDIT_TOOL:
+                raise Refused("tool", tool=tool if re.fullmatch(r"[a-z_]{1,64}", tool) else "-")
+            try:
+                self.edit(message, args)
+            except Refused as e:
+                raise Refused(e.rule, e.repo, tool) from None
+            return
         if tool not in WRITE_TOOLS:
             raise Refused("tool", tool=tool if re.fullmatch(r"[a-z_]{1,64}", tool) else "-")
         try:
@@ -374,6 +432,70 @@ class Guard:
                 self.merge(owner, repo, args)
             except Refused as e:
                 raise Refused(e.rule, rid) from None
+
+    def edit(self, message: dict, args: dict) -> None:
+        """edit_file on the route infra-github-edit. Rule 1 reads each text
+        of the call (as write does), then the whole file that results."""
+        self.ask_list()
+        named = {"owner": args.get("owner"), "repo": args.get("repo")}
+        texts = self.texts(args)
+        self.scan([t for t in self.texts({k: v for k, v in message.items() if k != "params"})]
+                  + self.texts({k: v for k, v in message["params"].items() if k != "arguments"})
+                  + [(k, v) for k, v in texts if not (k in named and v == named[k])])
+        owner, repo = args.get("owner"), args.get("repo")
+        if not isinstance(owner, str) or not isinstance(repo, str) or not owner or not repo:
+            raise Refused("repository")
+        found = repository(owner, repo)
+        rid = str(found["id"])
+        if found.get("full_name") != f"{owner}/{repo}":
+            raise Refused("name", rid)
+        # No card on this route: a repository of the ask list goes through
+        # infra-github-ask, a whole file at a time.
+        if found["id"] in self.ask_list():
+            raise Refused("ask-list", rid)
+        branch, path, sha = args.get("branch"), args.get("path"), args.get("sha")
+        if isinstance(branch, str) and branch.lower().startswith("refs/heads/"):
+            branch = branch[len("refs/heads/"):]
+        if not isinstance(branch, str) or not branch.strip() or branch.lower() == str(found.get("default_branch", "")).lower():
+            raise Refused("default-branch", rid)
+        if not isinstance(path, str) or not path or path.startswith("/") or \
+                any(p in ("", ".", "..") for p in path.split("/")):
+            raise Refused("edit-path", rid)
+        if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
+            raise Refused("edit-sha", rid)
+        try:
+            self.people(EDIT_TOOL, args, texts)
+        except Refused as e:
+            raise Refused(e.rule, rid) from None
+        q = urllib.parse.quote
+        try:
+            current = get(f"/repos/{q(owner, safe='')}/{q(repo, safe='')}/contents/{q(path)}?ref={q(branch, safe='')}")
+        except Refused as e:
+            raise Refused(e.rule, rid) from None
+        if not isinstance(current, dict) or current.get("type") != "file" or current.get("encoding") != "base64":
+            raise Refused("edit-file", rid)
+        # The file as the agent read it, and as the edit server will read it:
+        # the server writes with this SHA as the base, so GitHub refuses its
+        # write when the file changed after this read.
+        if current.get("sha") != sha:
+            raise Refused("edit-sha", rid)
+        try:
+            raw = base64.b64decode(current.get("content") or "")
+            text = raw.decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            raise Refused("edit-file", rid) from None
+        if len(raw) > MAX_FILE:
+            raise Refused("edit-file", rid)
+        try:
+            result = apply_edits(text, args.get("edits"))
+        except EditError:
+            raise Refused("edit", rid) from None
+        if result == text or len(result.encode()) > MAX_FILE:
+            raise Refused("edit", rid)
+        try:
+            self.scan([("file", result)])
+        except Refused as e:
+            raise Refused(e.rule, rid) from None
 
 
 def log(line: str) -> None:

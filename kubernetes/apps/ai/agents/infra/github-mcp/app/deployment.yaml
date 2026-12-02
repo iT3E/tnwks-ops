@@ -18,6 +18,12 @@
 # proxy. The central MCP gateway is the one client of the proxy
 # (networkpolicy.yaml), and it refuses each tool that a route of infra does
 # not name.
+#
+# The edit server (edit/server.py, docs/apps/github-edit.md) is the third
+# container: one tool, edit_file, which changes part of a file on a branch.
+# It comes through the route infra-github-edit, behind the write guard
+# (path /edit), on the path /edit of the proxy, which sets the same token.
+# It too listens on the loopback only, and mounts no Secret.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -67,6 +73,9 @@ spec:
             # The server, on the loopback of the pod.
             - name: GITHUB_MCP_UPSTREAM
               value: 127.0.0.1:8082
+            # The edit server, on the loopback of the pod.
+            - name: GITHUB_MCP_EDIT_UPSTREAM
+              value: 127.0.0.1:8083
             # The entrypoint fills only these names into the template.
             - name: NGINX_ENVSUBST_FILTER
               value: ^GITHUB_MCP_
@@ -153,6 +162,45 @@ spec:
           volumeMounts:
             - name: server-tmp
               mountPath: /tmp
+        - name: edit
+          # The Python image of the write guard, at the same digest: the
+          # standard library only. It gets the token from the proxy on each
+          # request (Authorization), never from a file, and has no probe:
+          # it listens on the loopback, and the kubelet probes the proxy.
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "-I", "/app/server.py"]
+          env:
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+            - name: LISTEN
+              value: 127.0.0.1
+            - name: PORT
+              value: "8083"
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            # A file of 1 MiB at most, held a few times (base64, text,
+            # result).
+            limits:
+              memory: 128Mi
+          securityContext:
+            # Not the group of the proxy: the token is not for this
+            # container (fsGroup adds the group; the volume is not mounted
+            # here either).
+            runAsUser: 65534
+            runAsGroup: 65534
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: edit-app
+              mountPath: /app
+              readOnly: true
       volumes:
         - name: template
           configMap:
@@ -178,6 +226,9 @@ spec:
         - name: server-tmp
           emptyDir:
             sizeLimit: 64Mi
+        - name: edit-app
+          configMap:
+            name: github-edit
 ---
 apiVersion: v1
 kind: Service

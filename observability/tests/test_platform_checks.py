@@ -1083,7 +1083,7 @@ def test_the_probe_of_infra_lists_on_each_route_of_its_key_and_is_refused_on_the
     probe_routes = {name for name, c in clients.items() if "infra-probe" in c}
     read = [tuple(p.strip().split("=", 1)) for p in env["READ_ROUTES"].split(",")]
     assert {r for r, _ in read} == probe_routes
-    assert "infra-github-read" in probe_routes and not {"infra-github", "infra-github-ask"} & probe_routes
+    assert "infra-github-read" in probe_routes and not {"infra-github", "infra-github-ask", "infra-github-edit"} & probe_routes
     for route, url in read:
         assert url == f"http://mcp-gateway.ai.svc.cluster.local:3000/{route}/mcp"
     refused = [u.strip() for u in env["REFUSED_ROUTES"].split(",")]
@@ -1141,7 +1141,7 @@ def test_the_probe_of_each_other_domain_is_refused_on_each_route_of_infra(client
     for name in INFRA_ROUTES:
         assert client not in clients[name], name
     assert {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
-            "infra-github", "infra-host"} <= INFRA_ROUTES
+            "infra-github", "infra-github-edit", "infra-host"} <= INFRA_ROUTES
 
 
 def key_hashes(config: dict) -> dict[str, set[str]]:

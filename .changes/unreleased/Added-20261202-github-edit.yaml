@@ -1,0 +1,4 @@
+---
+kind: Added
+body: "agents: infra gets edit_file, which changes part of a file on a branch: the exact old text and the new text of each change, against the blob it read. A third container of the github-mcp pod serves it with the token of the proxy, and the write guard (path /edit) scans the whole file that results."
+time: 2026-12-02T06:30:00.000000000Z

@@ -87,7 +87,8 @@ def test_the_infra_agent_allows_the_host_and_github_tools():
     """The case of SPK-08: infra allows the six read tools of the host route
     and the tools of the code host, and the servers exist for it: the reads
     on infra-github-read, the writes on infra-github and infra-github-ask
-    (Design Doc of effort 0007, section 4.2.8)."""
+    (Design Doc of effort 0007, section 4.2.8), and edit_file on
+    infra-github-edit (docs/apps/github-edit.md)."""
     (config,) = [c for c in CONFIGS if name_of(c) == "infra"]
     c = json.loads(config.read_text())
     (allowed,) = {tuple(names) for names in allow_lists(c) if names} - {()}
@@ -95,7 +96,7 @@ def test_the_infra_agent_allows_the_host_and_github_tools():
     assert hosts == {"host__list-connections", "host__list-sessions", "host__read-command",
                      "host__read-session-output", "host__sftp-download", "host__sftp-list"}
     for name, route in (("github", "infra-github-read"), ("github_write", "infra-github"),
-                        ("github_ask", "infra-github-ask")):
+                        ("github_ask", "infra-github-ask"), ("github_edit", "infra-github-edit")):
         github = c["mcp"]["servers"][name]
         assert {f"{name}__{t}" for t in github["toolFilter"]["include"]} == \
             {n for n in allowed if n.startswith(f"{name}__")}

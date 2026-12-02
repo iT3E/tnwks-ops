@@ -9,7 +9,9 @@
 # the mode headers of a client: the flags of the server set its mode. The
 # MCP gateway drops those headers too; this is the second layer.
 #
-# Port 8080 takes the MCP gateway only (networkpolicy.yaml) and serves /mcp.
+# Port 8080 takes the MCP gateway only (networkpolicy.yaml) and serves /mcp
+# (the code host server) and /edit (the edit server, ../edit/server.py,
+# docs/apps/github-edit.md).
 # Port 8081 serves the health path only, for the probes of the kubelet,
 # which come from the host: it never adds the token.
 js_import token from /etc/nginx/templates/token.js;
@@ -43,6 +45,39 @@ server {
         # The path only: the "?" drops the query string of the client.
         rewrite ^ /mcp? break;
         proxy_pass http://${GITHUB_MCP_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Authorization "Bearer $github_mcp_token";
+        # An empty value removes the header.
+        proxy_set_header Cookie "";
+        proxy_set_header X-MCP-Readonly "";
+        proxy_set_header X-MCP-Toolsets "";
+        proxy_set_header X-MCP-Tools "";
+        proxy_set_header X-MCP-Exclude-Tools "";
+        proxy_set_header X-MCP-Features "";
+        proxy_set_header X-MCP-Insiders "";
+        proxy_set_header X-MCP-Lockdown "";
+        proxy_set_header X-Forwarded-For "";
+        proxy_set_header X-Forwarded-Host "";
+        proxy_set_header X-Forwarded-Proto "";
+        # Streamed answers, and the 30 s of the gateway with a margin.
+        proxy_buffering off;
+        proxy_read_timeout 35s;
+    }
+
+    # The edit server, on the loopback of the pod: the route
+    # infra-github-edit of the gateway, which asks the write guard first
+    # (extAuthz, path /edit). The same token and the same headers as /mcp
+    # (observability/tests/test_github_edit.py compares the two blocks), so
+    # the edit server mounts no Secret.
+    location = /edit {
+        # Before the rewrite: its "break" ends the checks of this phase.
+        if ($github_mcp_token = "") {
+            return 503 "no token\n";
+        }
+        # The path only: the "?" drops the query string of the client.
+        rewrite ^ /mcp? break;
+        proxy_pass http://${GITHUB_MCP_EDIT_UPSTREAM};
         proxy_http_version 1.1;
         proxy_set_header Connection "";
         proxy_set_header Authorization "Bearer $github_mcp_token";

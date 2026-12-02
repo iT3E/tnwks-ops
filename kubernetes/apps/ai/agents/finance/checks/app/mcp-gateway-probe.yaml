@@ -126,6 +126,7 @@ spec:
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-github-read/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-github/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-github-ask/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-github-edit/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-vault/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-host/mcp
               # PROBE_KEY and NO_TOOLS_KEY.
