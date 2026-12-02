@@ -45,6 +45,16 @@ components:
 # change of the pod template and one rollout. Reloader watches the Secrets
 # only (deployment.yaml).
 configMapGenerator:
+  # The read guidance of finance (../config/read-guidance.md): the Agent
+  # Guidance plugin adds it to each prompt of that agent
+  # (plugins.entries.agent-guidance of openclaw.json). The prepare step
+  # copies it to the guidance volume.
+  - name: agent-guidance
+    files:
+      - read-guidance.md=../config/read-guidance.md
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
   # The config of the gateway (../config), with no ${VAR} substitution: each
   # ${NAME} in openclaw.json is for the product, which reads it from an env
   # var of the pod when it loads the config.

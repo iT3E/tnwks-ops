@@ -43,9 +43,15 @@ GATEWAY_URL = "http://mcp-gateway.ai.svc.cluster.local:3000"
 NO_READ = {"agents-household", "agents-finance", "ai"}
 # The web tools that infra does not have (section 4.2.8: web search until
 # its key, O29), and a name of each kind of browser tool, of a browser
-# server of any name. Web fetch is on, through the proxy (FETCH).
+# server of any name. Web fetch is on, through the proxy (FETCH), and may
+# return up to 36,000 characters of page when the agent asks for them
+# (maxCharsCap, WS8 of effort 0007; the default stays 20,000). The tool
+# sends the page as JSON with its metadata, which adds a few percent, so the
+# whole result stays under the 40,000 limit of the result cap
+# (allToolsMaxChars) and the 50,000 at which the model engine behind the
+# model gateway saves a tool result to a file of its own.
 WEB = ["web_search", "message", "browser"]
-FETCH = {"enabled": True, "useTrustedEnvProxy": True}
+FETCH = {"enabled": True, "useTrustedEnvProxy": True, "maxCharsCap": 36000}
 BROWSER_TOOLS = ["browser__browser_navigate", "coord_browser__browser_navigate", "household_browser__browser_click"]
 # The household clients of the MCP gateway (section 4.1.1).
 HOUSEHOLD_CLIENTS = {"coordinator", "household-finance", "health"}
