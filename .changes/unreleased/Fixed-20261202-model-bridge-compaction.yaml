@@ -1,0 +1,3 @@
+kind: Fixed
+body: "The model bridge 0.4.3: a call whose history the agent compacted in a tool round is rebuilt from the short history, so a compaction makes the context smaller. Before, the bridge went on with the engine of the long history, the compactions of the infra agent had no effect, and long runs stopped with a context overflow. A conversation that ends with a waiting tool call no longer makes one more model call with the whole history."
+time: 2026-12-02T08:00:00.000000+00:00
