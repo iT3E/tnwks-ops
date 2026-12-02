@@ -165,7 +165,10 @@
             "vault__list_directory",
             "vault__directory_tree",
             "vault__search_files",
-            "vault__get_file_info"
+            "vault__get_file_info",
+            "vault__write_file",
+            "vault__edit_file",
+            "vault__create_directory"
           ]
         },
         "denyTools": [

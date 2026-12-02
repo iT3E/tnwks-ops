@@ -1,0 +1,3 @@
+kind: Added
+body: 'agents: the infra agent writes its vault (write_file, edit_file, create_directory through infra-vault), and the seed Job of the infra share is out of the list after its run'
+time: 2026-12-02T00:00:00.000000000-08:00

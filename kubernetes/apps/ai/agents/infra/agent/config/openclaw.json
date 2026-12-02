@@ -217,7 +217,10 @@
           "vault__list_directory",
           "vault__directory_tree",
           "vault__search_files",
-          "vault__get_file_info"
+          "vault__get_file_info",
+          "vault__write_file",
+          "vault__edit_file",
+          "vault__create_directory"
         ]
       }
     },
@@ -465,7 +468,10 @@
             "list_directory",
             "directory_tree",
             "search_files",
-            "get_file_info"
+            "get_file_info",
+            "write_file",
+            "edit_file",
+            "create_directory"
           ]
         }
       }
@@ -670,7 +676,10 @@
             "vault__list_directory",
             "vault__directory_tree",
             "vault__search_files",
-            "vault__get_file_info"
+            "vault__get_file_info",
+            "vault__write_file",
+            "vault__edit_file",
+            "vault__create_directory"
           ],
           "exec": {
             "host": "sandbox"
@@ -919,7 +928,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:27ab982cb71ac7f392adcec5b4794f76164f56b4bd3891966af9ffb1e8f137ef"
+          "expectedHash": "sha256:52ccf9b0b832f4e9f29fa1a1633c349575c9363fa31162cc899054685cf503f9"
         }
       }
     }

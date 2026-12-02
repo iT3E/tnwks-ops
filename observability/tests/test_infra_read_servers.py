@@ -248,18 +248,19 @@ def test_the_infra_list_is_the_64_read_and_host_tools_of_main_the_grafana_reads_
     exact names; the 13 GitHub writes
     of section 4.2.8, on the write route and on the route that asks
     (github_write, github_ask); the four Flux writes at each site
-    (test_infra_flux_writes.py); and the six read tools of the vault of
-    infra (test_infra_vault.py)."""
+    (test_infra_flux_writes.py); and the nine tools of the vault of infra
+    (test_infra_vault.py)."""
     c = load()["config"]
     (entry,) = c["agents"]["entries"].values()
     tools = [t for t in entry["tools"]["alsoAllow"] if "__" in t]
-    assert len(tools) == len(set(tools)) == 64 + 26 + 2 * 13 + 2 * 4 + 1 + 6
+    assert len(tools) == len(set(tools)) == 64 + 26 + 2 * 13 + 2 * 4 + 1 + 9
     # The one GitHub read of infra that main does not have (WS8).
     assert "github__search_code" in tools
     assert {t.split("__")[0] for t in tools} == {"cluster", "flux", "cluster2", "flux2", "terraform", "github",
                                                  "github_write", "github_ask", "host", "grafana", "vault"}
     assert sorted(t.split("__")[1] for t in tools if t.startswith("vault__")) == [
-        "directory_tree", "get_file_info", "list_directory", "read_multiple_files", "read_text_file", "search_files"]
+        "create_directory", "directory_tree", "edit_file", "get_file_info", "list_directory", "read_multiple_files",
+        "read_text_file", "search_files", "write_file"]
     writes = sorted(t.split("__")[1] for t in tools if t.startswith("github_write__"))
     assert writes == sorted(t.split("__")[1] for t in tools if t.startswith("github_ask__"))
     flux = sorted(t.split("__")[1] for t in tools if t.startswith("flux__") and not t.startswith("flux__get_")

@@ -61,9 +61,6 @@ resources:
   # The vault server of the share, behind the central MCP gateway (route
   # infra-vault), the one writer of the share (vault-server/ks.yaml).
   - ./vault-server/ks.yaml
-  # The seed of the share (vault-seed/ks.yaml), listed for its one run: the
-  # next pull request takes it out of this list.
-  - ./vault-seed/ks.yaml
   # The nightly snapshot of the share (vault-backup/ks.yaml), to the
   # repository of infra.
   - ./vault-backup/ks.yaml
