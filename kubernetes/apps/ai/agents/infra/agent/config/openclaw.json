@@ -849,7 +849,8 @@
           "approvalChannel": "telegram",
           "webApproverId": "c1fdf292-2ec5-43ba-b478-c732ac70ee25",
           "webApproverDeviceIds": [
-            "DEVICE_ID_PLACEHOLDER_1"
+            "fb10fc322415fb491ec818a5bd1c4f342db1c9d75099c487d591ccbec8543b23",
+            "962edce8f43fb9298d7b0d800f6b5a93a3ec4e04b22298e1ff4e13f5191b075b"
           ],
           "timeoutMs": 600000,
           "mcpUrl": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-host/mcp",
