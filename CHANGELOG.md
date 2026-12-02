@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.481.1 - 2026-12-02
+
+### Fixed
+
+* The model bridge 0.4.4: a rebuilt conversation names its earlier tool calls as the engine has the tools, so the model no longer calls a tool by a name the engine does not have. Before, a rebuild often ended as an orphan model call, and the next call was rebuilt again, four or five times in a row, each time with the whole context.
+
 ## v2.481.0 - 2026-12-02
 
 ### Added
