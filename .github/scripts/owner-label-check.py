@@ -53,8 +53,12 @@ reports on HEAD_SHA, the head commit of the event, and passes or fails:
   (.github/renovate/autoMerge.json5, docs/operations/renovate.md).
 - That label must be on the PR now, and its most recent labeled event must
   be the owner's: the repository owner's user account (OWNER_ID), a person,
-  with no GitHub App in between. A bot, a GitHub App (its installation
-  token, or a user token it holds for the owner) and a workflow token fail.
+  with no GitHub App in between; or, on a PR whose author is the App of the
+  main agent, that App's (owner decision 2026-12-02: the agent reviews and
+  approves its own PRs), its bot user through that App, when nobody but
+  that App and the owner pushed to the branch since it was last created.
+  Any other bot, any other GitHub App (its installation token, or a user
+  token it holds for the owner) and a workflow token fail.
 - That event must be newer than the push that made HEAD_SHA the head of the
   PR branch (the repository activity API), so a new push needs a new label,
   and newer than the last change of the base of the PR.
@@ -288,6 +292,20 @@ def is_renovate(user: dict) -> bool:
 
 def is_agent(user: dict) -> bool:
     return bool(MAIN_AGENT_APP) and user.get("login") == MAIN_AGENT_APP and user.get("type") == "Bot"
+
+
+def is_agent_label(event: dict) -> bool:
+    """A labeled event by the App of the main agent (its installation token):
+    the bot user of the App, through that App."""
+    actor = event.get("actor") or {}
+    app = event.get("performed_via_github_app") or {}
+    return is_agent(actor) and bool(app) and f"{app.get('slug')}[bot]" == MAIN_AGENT_APP
+
+
+def not_agent(pushes: list[dict], owner_id: int) -> list[dict]:
+    """The entries of the activity of a branch whose actor is not the owner
+    or the App of the main agent."""
+    return [p for p in pushes if not (is_owner_user(p.get("actor") or {}, owner_id) or is_agent(p.get("actor") or {}))]
 
 
 def others(pushes: list[dict], owner_id: int) -> list[dict]:
@@ -610,16 +628,24 @@ def decide(
     if not mine:
         return Verdict(False, f"{tier}: {gate} is on the PR, but no labeled event was found for it", retry=True)
     last = mine[-1]
+    own_pr = is_agent(pr.get("user") or {})
+    if not (is_owner(last, owner_id) or (own_pr and is_agent_label(last))):
+        allowed = "the owner or, on its own PR, the App of the main agent" if own_pr else "the owner"
+        return Verdict(False, f"{tier}: {gate} was last added by {who(last)}, not by {allowed}")
     if not is_owner(last, owner_id):
-        return Verdict(False, f"{tier}: {gate} was last added by {who(last)}, not by the owner")
+        pushed = not_agent(pushes, owner_id)
+        if pushed:
+            return Verdict(False, f"{tier}: {who(pushed[0])} pushed to the branch, so {gate} of the App of the "
+                                  "main agent does not count; the owner adds it")
 
     if push is None or push.get("after") != head_sha:
         return Verdict(False, f"{tier}: no push of {sha} found on the PR branch", retry=True)
+    again = "the owner" if is_owner(last, owner_id) else "the owner or the App of the main agent"
     if when(last["created_at"]) <= when(push["timestamp"]):
         return Verdict(
             False,
-            f"{tier}: the owner added {gate} at {safe(last['created_at'])}, before the push of {sha} "
-            f"at {safe(push['timestamp'])}; the owner adds it again for this head",
+            f"{tier}: {who(last)} added {gate} at {safe(last['created_at'])}, before the push of {sha} "
+            f"at {safe(push['timestamp'])}; {again} adds it again for this head",
         )
     rebased = [e for e in events if e.get("event") in BASE_CHANGES]
     if rebased:
@@ -627,10 +653,10 @@ def decide(
         if when(last["created_at"]) <= when(newest["created_at"]):
             return Verdict(
                 False,
-                f"{tier}: the owner added {gate} at {safe(last['created_at'])}, before the base changed "
-                f"at {safe(newest['created_at'])}; the owner adds it again for this base",
+                f"{tier}: {who(last)} added {gate} at {safe(last['created_at'])}, before the base changed "
+                f"at {safe(newest['created_at'])}; {again} adds it again for this base",
             )
-    return Verdict(True, f"{tier}: the owner added {gate} at {safe(last['created_at'])}, after the push of {sha} at {safe(push['timestamp'])}")
+    return Verdict(True, f"{tier}: {who(last)} added {gate} at {safe(last['created_at'])}, after the push of {sha} at {safe(push['timestamp'])}")
 
 
 # ---------------------------------------------------------------------- API
