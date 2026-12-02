@@ -283,7 +283,7 @@ def test_each_left_out_namespace_is_refused_by_the_rights_and_by_the_guard(site)
 def test_the_operate_rights_are_listed_with_the_read_rights():
     for spec in SITES.values():
         k = yaml.safe_load((spec["access"] / "kustomization.yaml").read_text())
-        assert k["resources"] == ["./rbac.yaml", "./flux-operate.yaml"]
+        assert k["resources"] == ["./rbac.yaml", "./cilium-policies.yaml", "./flux-operate.yaml"]
 
 
 # --- The agent

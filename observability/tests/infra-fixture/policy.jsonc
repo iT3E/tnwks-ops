@@ -90,6 +90,7 @@
             "github__list_releases",
             "github__list_tags",
             "github__pull_request_read",
+            "github__search_code",
             "host__list-connections",
             "host__list-sessions",
             "host__read-command",

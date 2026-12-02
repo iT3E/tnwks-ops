@@ -90,6 +90,7 @@
           "github__list_releases",
           "github__list_tags",
           "github__pull_request_read",
+          "github__search_code",
           "host__list-connections",
           "host__list-sessions",
           "host__read-command",
@@ -230,7 +231,8 @@
             "list_pull_requests",
             "list_releases",
             "list_tags",
-            "pull_request_read"
+            "pull_request_read",
+            "search_code"
           ]
         }
       }
@@ -324,6 +326,7 @@
             "github__list_releases",
             "github__list_tags",
             "github__pull_request_read",
+            "github__search_code",
             "host__list-connections",
             "host__list-sessions",
             "host__read-command",
@@ -389,7 +392,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:7102d1aa727151685c621bac620aa1d3b232dd406ab11f0749abeb64948e5b69"
+          "expectedHash": "sha256:ef0ac390cb3b84229d1545ee518785a82cd897350bc2c8d47f4c0983592395db"
         }
       }
     },

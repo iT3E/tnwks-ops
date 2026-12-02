@@ -2,15 +2,17 @@
 tnwks-coe, phase 4): the finance side of the build tests runs against
 synthetic answers, never against the real finance app or vault.
 
-- The key of the finance agent of the household (client household-finance)
-  opens no route whose target is the real finance app or the finance vault
-  server, under any client name, until the move of finance (WS7). Planted
-  breaks put it back.
+- From step 9 of the move of finance (WS7), the key of the finance agent
+  of the household (client household-finance) opens the routes finance and
+  finance-vault, and no other route whose target is the real finance app or
+  the finance vault server, under any client name. Planted breaks add one.
 - The stub route takes that key only, and lets through the fifteen write
   tools of the route finance by the same names. The stub lists exactly
   those, with the schemas of the pinned tool dump of the finance app.
-- The test entry calls the stub route: fin_firefly points at it, fin_vault
-  is gone, and the values check finds the key hash on the stub route.
+- The finance entry calls the real routes from step 9: fin_firefly and
+  fin_vault, with the tool filters of the finance agent of agents-finance,
+  and the values check finds the key hash on the route finance-vault. The
+  stub and its route go at step 13.
 - The server itself, in process: each answer, and a log line that names the
   tool only.
 """
@@ -67,57 +69,60 @@ def write_tools(cfg: dict) -> list[str]:
     return [n for n in rule_names(route(cfg, "finance")) if n.startswith(("create_", "update_"))]
 
 
-def no_real_route(cfg: dict) -> None:
-    """The hash of the stub key, under any client name, is on no route whose
-    target is a real finance server; and the client household-finance is in
-    no rule of such a route."""
+# The real routes of the finance agent of the household, from step 9 of the
+# move of finance.
+OWN_REAL = {"finance", "finance-vault"}
+
+
+def real_routes_of_the_key(cfg: dict) -> None:
+    """The hash of the household finance key is on the routes finance and
+    finance-vault, under the client household-finance, and named in their
+    rules; and on no other route whose target is a real finance server,
+    under any client name."""
     (key,) = route(cfg, ROUTE)["policies"]["apiKey"]["keys"]
     for r in cfg["routes"]:
         if not any(host.startswith(f"http://{real}") for host in targets(r) for real in REAL):
             continue
-        hashes = [k["keyHash"] for k in r["policies"]["apiKey"]["keys"]]
-        clients = [k["metadata"]["client"] for k in r["policies"]["apiKey"]["keys"]]
-        assert key["keyHash"] not in hashes, r["name"]
-        assert CLIENT not in clients, r["name"]
+        keys = [k for k in r["policies"]["apiKey"]["keys"] if k["keyHash"] == key["keyHash"]]
         allow = " ".join(x["allow"] for x in r["policies"]["mcpAuthorization"]["rules"])
-        assert f'"{CLIENT}"' not in allow, r["name"]
+        if r["name"] in OWN_REAL:
+            assert [k["metadata"] for k in keys] == [{"client": CLIENT, "route": r["name"]}], r["name"]
+            assert f'apiKey.client == "{CLIENT}"' in allow, r["name"]
+        else:
+            assert not keys, r["name"]
+            assert CLIENT not in [k["metadata"]["client"] for k in r["policies"]["apiKey"]["keys"]], r["name"]
+            assert f'"{CLIENT}"' not in allow, r["name"]
 
 
-def test_the_household_finance_key_opens_no_real_finance_route():
-    no_real_route(gateway())
+def test_the_household_finance_key_opens_the_two_real_finance_routes_only():
+    real_routes_of_the_key(gateway())
 
 
-def _key_on(name: str, client: str = CLIENT):
-    def change(cfg):
-        key = copy.deepcopy(route(cfg, ROUTE)["policies"]["apiKey"]["keys"][0])
-        key["metadata"] = {"client": client, "route": name}
-        route(cfg, name)["policies"]["apiKey"]["keys"].append(key)
-    return change
+def _hash_under_another_client(cfg):
+    for k in route(cfg, "finance")["policies"]["apiKey"]["keys"]:
+        if k["metadata"].get("client") == CLIENT:
+            k["metadata"] = {"client": "some-other-name", "route": "finance"}
 
 
 def _new_route_to_the_app(cfg):
-    r = copy.deepcopy(route(cfg, ROUTE))
+    r = copy.deepcopy(route(cfg, "finance"))
     r["name"] = "another-name"
-    r["backends"][0]["mcp"]["targets"][0]["mcp"]["host"] = "http://firefly-mcp.agents-finance.svc.cluster.local:3000/mcp"
     cfg["routes"].append(r)
 
 
-def _client_in_rule(cfg):
+def _client_out_of_the_rule(cfg):
     rule = route(cfg, "finance-vault")["policies"]["mcpAuthorization"]["rules"][0]
-    rule["allow"] = rule["allow"].replace('apiKey.client == "finance" ||',
-                                          'apiKey.client == "finance" || apiKey.client == "household-finance" ||')
+    rule["allow"] = rule["allow"].replace(f'apiKey.client == "{CLIENT}" ||', "")
 
 
-@pytest.mark.parametrize("change", [_key_on("finance"), _key_on("finance-vault"),
-                                    _key_on("finance", client="some-other-name"),
-                                    _new_route_to_the_app, _client_in_rule],
-                         ids=["the key on finance", "the key on finance-vault", "the hash under another client",
-                              "a new route to the app", "the client in the rule of the vault"])
+@pytest.mark.parametrize("change", [_hash_under_another_client, _new_route_to_the_app, _client_out_of_the_rule],
+                         ids=["the hash under another client", "a new route to the app",
+                              "the client out of the rule of the vault"])
 def test_a_planted_real_route_fails(change):
     cfg = gateway()
     change(cfg)
     with pytest.raises(AssertionError):
-        no_real_route(cfg)
+        real_routes_of_the_key(cfg)
 
 
 def test_the_stub_route_lets_through_the_write_tools_of_finance_for_the_one_key():
@@ -155,14 +160,21 @@ def test_the_stub_lists_the_tools_of_the_route_on_the_image_of_the_checks():
     assert (STUB / "../../../../mcp-gateway/tools/firefly.json").resolve() == DUMP.resolve()
 
 
-def test_the_test_entry_calls_the_stub_route_only():
+def test_the_finance_entry_calls_the_real_routes():
     cfg = json.loads((AGENT / "config/openclaw.json").read_text())
+    old = json.loads((AGENT / "../../finance/agent/config/openclaw.json").read_text())
     servers = cfg["mcp"]["servers"]
-    assert servers["fin_firefly"]["url"] == f"http://mcp-gateway.ai.svc.cluster.local:3000/{ROUTE}/mcp"
+    base = "http://mcp-gateway.ai.svc.cluster.local:3000"
+    assert servers["fin_firefly"]["url"] == f"{base}/finance/mcp"
+    assert servers["fin_vault"]["url"] == f"{base}/finance-vault/mcp"
+    assert servers["fin_firefly"]["toolFilter"] == old["mcp"]["servers"]["firefly"]["toolFilter"]
+    assert servers["fin_vault"]["toolFilter"] == old["mcp"]["servers"]["vault"]["toolFilter"]
+    for name in ("fin_firefly", "fin_vault"):
+        assert servers[name]["headers"] == {"Authorization": "Bearer ${MCP_KEY_FINANCE}"}, name
     for name, server in servers.items():
-        assert "/finance/" not in server["url"] and "/finance-vault/" not in server["url"], name
+        assert f"/{ROUTE}/" not in server["url"], name
     deployment = (AGENT / "app/deployment.yaml").read_text()
-    assert f"check_hash MCP_KEY_FINANCE 'metadata: {{client: {CLIENT}, route: {ROUTE}}}'" in deployment
+    assert f"check_hash MCP_KEY_FINANCE 'metadata: {{client: {CLIENT}, route: finance-vault}}'" in deployment
 
 
 # The server, in process.

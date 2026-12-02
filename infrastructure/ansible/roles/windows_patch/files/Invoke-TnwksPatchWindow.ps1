@@ -245,7 +245,7 @@ function Find-TnwksUpdate([string]$Id, [int64]$Revision) {
 # Each listed update, checked: its id, its revision and its KB, and not a driver.
 function Get-TnwksListedUpdates($Updates) {
     $out = @()
-    foreach ($u in @($Updates)) {
+    foreach ($u in @($Updates | Where-Object { $null -ne $_ })) {
         $found = Find-TnwksUpdate "$($u.update_id)" ([int64]$u.revision)
         if ($null -eq $found) { throw "the update $($u.kb) ($($u.update_id) revision $($u.revision)) is not offered" }
         if ("$($found.Identity.UpdateID)" -ne "$($u.update_id)" -or [int64]$found.Identity.RevisionNumber -ne [int64]$u.revision) {
@@ -261,7 +261,7 @@ function Get-TnwksListedUpdates($Updates) {
 
 function New-TnwksUpdateCollection($Listed) {
     $coll = New-Object -ComObject Microsoft.Update.UpdateColl
-    foreach ($item in @($Listed)) {
+    foreach ($item in @($Listed | Where-Object { $null -ne $_ })) {
         if (-not $item.update.EulaAccepted) { $item.update.AcceptEula() }
         [void]$coll.Add($item.update)
     }
@@ -270,22 +270,22 @@ function New-TnwksUpdateCollection($Listed) {
 
 # 2 succeeded, 3 succeeded with errors (OperationResultCode, wuapi.h).
 function Invoke-TnwksDownload($Listed) {
-    if (@($Listed).Count -eq 0) { return @() }
+    if (@($Listed | Where-Object { $null -ne $_ }).Count -eq 0) { return @() }
     $downloader = (Get-TnwksUpdateSession).CreateUpdateDownloader()
     $downloader.Updates = New-TnwksUpdateCollection $Listed
     $result = $downloader.Download()
     $codes = @()
-    for ($i = 0; $i -lt @($Listed).Count; $i++) { $codes += [int]$result.GetUpdateResult($i).ResultCode }
+    for ($i = 0; $i -lt @($Listed | Where-Object { $null -ne $_ }).Count; $i++) { $codes += [int]$result.GetUpdateResult($i).ResultCode }
     $codes
 }
 
 function Invoke-TnwksInstall($Listed) {
-    if (@($Listed).Count -eq 0) { return @() }
+    if (@($Listed | Where-Object { $null -ne $_ }).Count -eq 0) { return @() }
     $installer = (Get-TnwksUpdateSession).CreateUpdateInstaller()
     $installer.Updates = New-TnwksUpdateCollection $Listed
     $result = $installer.Install()
     $codes = @()
-    for ($i = 0; $i -lt @($Listed).Count; $i++) { $codes += [int]$result.GetUpdateResult($i).ResultCode }
+    for ($i = 0; $i -lt @($Listed | Where-Object { $null -ne $_ }).Count; $i++) { $codes += [int]$result.GetUpdateResult($i).ResultCode }
     $codes
 }
 
@@ -885,8 +885,9 @@ function Invoke-TnwksResume {
 # no restart pending, sshd and the exporter, the memory, the WSL version.
 function Get-TnwksVerify {
     $faults = @()
-    $installed = @($script:Req.updates | Where-Object { Test-TnwksInstalled $_ }).Count
-    if ($installed -ne @($script:Req.updates).Count) { $faults += "$(@($script:Req.updates).Count - $installed) listed update(s) are not installed" }
+    $listed = @($script:Req.updates | Where-Object { $null -ne $_ })
+    $installed = @($listed | Where-Object { Test-TnwksInstalled $_ }).Count
+    if ($installed -ne $listed.Count) { $faults += "$($listed.Count - $installed) listed update(s) are not installed" }
     if (Test-TnwksRestartPending) { $faults += 'a restart is still pending' }
     foreach ($name in @($cfg.services)) {
         $state = Get-TnwksServiceState $name

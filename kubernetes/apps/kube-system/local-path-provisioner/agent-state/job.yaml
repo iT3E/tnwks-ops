@@ -1,6 +1,9 @@
 ---
 # The sticky bit on the root of each agent-state volume (the claim
-# agent-state of an agents-* namespace) on the node of the agent pods.
+# agent-state of an agents-* namespace, and the claim agent-state-move of the
+# move of the finance agent, docs/apps/agent-platform-runbook.md) on the node
+# of the agent pods. The name agent-state-move stays after that move: a later
+# move of an agent reuses it.
 #
 # The root of a local-path volume is mode 0777, owned by root. OpenClaw
 # (2026.11.10) refuses a state directory below a group or world writable
@@ -51,7 +54,7 @@ spec:
             - |
               set -eu
               n=0
-              for d in /storage/pvc-*_agents-*_agent-state; do
+              for d in /storage/pvc-*_agents-*_agent-state /storage/pvc-*_agents-*_agent-state-move; do
                 [ -d "$d" ] || continue
                 chmod +t "$d"
                 n=$((n + 1))
