@@ -1,0 +1,3 @@
+kind: Fixed
+body: "The model bridge 0.4.4: a rebuilt conversation names its earlier tool calls as the engine has the tools, so the model no longer calls a tool by a name the engine does not have. Before, a rebuild often ended as an orphan model call, and the next call was rebuilt again, four or five times in a row, each time with the whole context."
+time: 2026-12-02T12:30:00.000000+00:00
