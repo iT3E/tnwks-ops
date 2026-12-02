@@ -575,7 +575,7 @@ PLUGIN_TOOLS = [f"{SITES[s]['agent']}__{w}" for s in SITES for w in WRITES]
 
 def test_each_flux_write_asks_the_owner_and_fails_closed_in_any_other_turn():
     tool = docker()
-    from test_write_guard import PLUGIN_DECIDE
+    from test_write_guard import ASK_TURNS, PLUGIN_DECIDE, REFUSED_TURNS
     dep = next(d for d in docs(AGENT / "app/deployment.yaml") if d["kind"] == "Deployment")
     (agent,) = [c for c in dep["spec"]["template"]["spec"]["containers"] if c["name"] == "agent"]
     reads = ["flux__get_kubernetes_resources", "flux2__trace_kubernetes_resource"]
@@ -587,9 +587,9 @@ def test_each_flux_write_asks_the_owner_and_fails_closed_in_any_other_turn():
     got = json.loads(result.stdout.strip().splitlines()[-1])
     assert "error" not in got, got
     for t in PLUGIN_TOOLS:
-        assert got[f"{t} | telegram turn of the owner"] == "asks", t
-        assert got[f"{t} | telegram chat of the owner"] == "asks", t
-        for other in ("another telegram sender", "web app turn", "web app chat", "scheduled turn", "sub-agent"):
+        for turn in ASK_TURNS:
+            assert got[f"{t} | {turn}"] == "asks", (t, turn)
+        for other in REFUSED_TURNS:
             assert got[f"{t} | {other}"] == "refused", (t, other)
     for t in reads:
         assert {v for k, v in got.items() if k.startswith(f"{t} |")} == {"pass"}, t

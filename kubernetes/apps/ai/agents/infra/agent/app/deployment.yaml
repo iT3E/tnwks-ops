@@ -100,7 +100,7 @@ spec:
         # It prints the key name and the reason only, never a value. The
         # policy check (the Component in app/kustomization.yaml) runs next.
         - name: values-check
-          image: &image ghcr.io/it3e/tnwks-agent-image:0.10.0@sha256:a5d6b30c2ab31bd1522da04ceb40fcb5ce3cdf3ac1a5d923261226132b18be92
+          image: &image ghcr.io/it3e/tnwks-agent-image:0.11.0@sha256:5e7bf689dffeb2dfbb135c1dab83f544c424ea3961d67d1a597a2be596ff0206
           imagePullPolicy: IfNotPresent
           command:
             - sh
@@ -135,6 +135,7 @@ spec:
               if ! node --input-type=module -e '
                 import fs from "node:fs";
                 const lib = await import("/opt/openclaw/local-plugins/host-approval/lib.js");
+                const { splitWebApprover } = await import("/opt/openclaw/local-plugins/host-approval/index.js");
                 const ref = /\x24\x7b([A-Z_][A-Z0-9_]*)\x7d/g;
                 const fill = (v) => typeof v === "string" ? v.replace(ref, (m, n) => process.env[n] ?? m)
                   : Array.isArray(v) ? v.map(fill)
@@ -142,7 +143,9 @@ spec:
                 const c = fill(JSON.parse(fs.readFileSync("/home/node/config/openclaw.json", "utf8")));
                 const entry = c.plugins?.entries?.["host-approval"];
                 if (!entry || entry.enabled !== true) process.exit(1);
-                const parsed = lib.parseConfig(entry.config);
+                const web = splitWebApprover(entry.config);
+                if (web.errors.length) process.exit(1);
+                const parsed = lib.parseConfig(web.rest);
                 if (!parsed.ok) process.exit(1);
                 if (lib.checkProductConfig(c, parsed.config, process.env).length) process.exit(1);
                 const byName = async (host) => [{ address: host }];

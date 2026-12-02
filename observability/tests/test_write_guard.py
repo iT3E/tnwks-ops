@@ -976,20 +976,31 @@ AGENT = ROOT / "kubernetes/apps/ai/agents/infra/agent"
 PLUGIN_DECIDE = r'''
 import fs from "node:fs";
 const lib = await import("/opt/openclaw/local-plugins/host-approval/lib.js");
+const {splitWebApprover, webTurn} = await import("/opt/openclaw/local-plugins/host-approval/index.js");
 const env = {TELEGRAM_ALLOW_FROM: "123456789"};
 const ref = /\x24\x7b([A-Z_][A-Z0-9_]*)\x7d/g;
 const fill = (v) => typeof v === "string" ? v.replace(ref, (m, n) => env[n] ?? m)
   : Array.isArray(v) ? v.map(fill)
   : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
 const c = fill(JSON.parse(fs.readFileSync("/cfg/openclaw.json", "utf8")));
-const parsed = lib.parseConfig(c.plugins.entries["host-approval"].config);
+// As index.js does in the product: the web approver comes out of the config
+// before lib.js reads it, and each turn is mapped before lib.js decides.
+const web = splitWebApprover(c.plugins.entries["host-approval"].config);
+if (web.errors.length) { console.log(JSON.stringify({error: "config"})); process.exit(0); }
+const parsed = lib.parseConfig(web.rest);
 if (!parsed.ok) { console.log(JSON.stringify({error: "config"})); process.exit(0); }
 const state = {config: parsed.config};
+const WEB_OWNER = "c1fdf292-2ec5-43ba-b478-c732ac70ee25";
 const contexts = {
   "telegram turn of the owner": {requester: {channel: "telegram", senderId: "123456789"}},
   "telegram chat of the owner": {channelId: "telegram:123456789"},
   "another telegram sender": {requester: {channel: "telegram", senderId: "987654321"}},
+  "web turn of the owner": {requester: {channel: "webchat", senderId: WEB_OWNER}},
+  "web turn of the owner, prefixed": {requester: {channel: "webchat", senderId: `webchat:${WEB_OWNER}`}},
+  "the owner's web ID on telegram": {requester: {channel: "telegram", senderId: WEB_OWNER}},
+  "another web sender": {requester: {channel: "webchat", senderId: "0b6c1e0a-5d3f-4c1e-9a7b-2f4e8d9c1a23"}},
   "web app turn": {requester: {channel: "webchat", senderId: "someone@example.invalid"}},
+  "web chat of the owner, no requester": {channelId: `webchat:${WEB_OWNER}`},
   "web app chat": {channelId: "webchat:abc"},
   "scheduled turn": {},
   "sub-agent": {agentId: "infra", sessionKey: "agent:infra:subagent:1"},
@@ -998,12 +1009,25 @@ const kind = (d) => d === undefined ? "pass" : d.block ? "refused" : d.requireAp
 const out = {};
 for (const tool of JSON.parse(process.argv[1])) {
   for (const [name, ctx] of Object.entries(contexts)) {
-    const d = lib.safeDecide(state, {toolName: tool, params: {owner: "iT3E", repo: "x", branch: "feat/x"}}, ctx);
+    const d = lib.safeDecide(state, {toolName: tool, params: {owner: "iT3E", repo: "x", branch: "feat/x"}},
+                             webTurn(web.id, parsed.config, ctx));
     out[`${tool} | ${name}`] = kind(d);
   }
 }
 console.log(JSON.stringify(out));
 '''
+# The turns of PLUGIN_DECIDE where an ask tool asks the owner (Telegram, and
+# the Control UI user of webApproverId), and the turns where it is refused.
+ASK_TURNS = ("telegram turn of the owner", "telegram chat of the owner", "web turn of the owner",
+             "web turn of the owner, prefixed")
+REFUSED_TURNS = ("another telegram sender", "the owner's web ID on telegram", "another web sender", "web app turn",
+                 "web chat of the owner, no requester", "web app chat", "scheduled turn", "sub-agent")
+
+
+def test_the_config_names_the_web_approver():
+    config = json.loads((AGENT / "config/openclaw.json").read_text())
+    assert config["plugins"]["entries"]["host-approval"]["config"]["webApproverId"] == \
+        "c1fdf292-2ec5-43ba-b478-c732ac70ee25"
 
 
 def test_each_ask_tool_asks_the_owner_and_fails_closed_in_any_other_turn():
@@ -1025,9 +1049,9 @@ def test_each_ask_tool_asks_the_owner_and_fails_closed_in_any_other_turn():
     got = json.loads(result.stdout.strip().splitlines()[-1])
     assert "error" not in got, got
     for t in prompt:
-        assert got[f"{t} | telegram turn of the owner"] == "asks"
-        assert got[f"{t} | telegram chat of the owner"] == "asks"
-        for other in ("another telegram sender", "web app turn", "web app chat", "scheduled turn", "sub-agent"):
+        for turn in ASK_TURNS:
+            assert got[f"{t} | {turn}"] == "asks", (t, turn)
+        for other in REFUSED_TURNS:
             assert got[f"{t} | {other}"] == "refused", (t, other)
     # The writes off the ask list and the reads pass with no card: the
     # write guard holds them.

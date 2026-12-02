@@ -1,0 +1,4 @@
+---
+kind: Added
+body: "agents: the agents run agent image 0.11.0, and the owner can approve the ask tools of the infra agent from its Control UI (webApproverId)."
+time: 2026-12-01T00:00:00.000000000Z
