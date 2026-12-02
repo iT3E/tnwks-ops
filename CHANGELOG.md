@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.478.0 - 2026-12-02
+
+### Added
+
+* agents: the infra agent mounts its share read only at /vault, indexes its notes, and gets the six read tools of the vault through the route infra-vault
+
 ## v2.477.0 - 2026-12-02
 
 ### Added
