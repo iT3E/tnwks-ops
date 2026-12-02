@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.484.2 - 2026-12-02
+
+### Fixed
+
+* agents: the gateways of the SPK-13 rig listen on the pod network (bind lan, token auth), so its runner reaches them; the infra wave runs again as run 2.
+
 ## v2.484.1 - 2026-12-02
 
 ### Fixed
