@@ -100,6 +100,7 @@ the MCP server and checks the headers that arrive.
 | `/infra-grafana/` | `infra-probe` | the same 26 reads | `query_prometheus` and `query_loki_logs`, with the exact counts of the probe only (the guard of the route) |
 | `/infra-github-read/` | `infra` | the 17 reads of the code host server | the 17 reads, in each repository that the token reaches |
 | `/infra-github/`, `/infra-github-ask/` | `infra` | the 13 writes of the code host server | the 13 writes, after the write guard ([write-guard.md](write-guard.md)): `/infra-github-ask/` for the repositories that ask the owner only, `/infra-github/` for the others |
+| `/infra-github-edit/` | `infra` | `edit_file` of the edit server ([github-edit.md](github-edit.md)) | `edit_file`, after the write guard, which scans the whole file that results; not in the repositories that ask the owner |
 | `/infra-host/` | `infra-host` (the host approval plugin of infra) | the six read tools of the host server | the six read tools of the host server |
 
 **The household and infra trust domains** (Design Doc of effort 0007,

@@ -1738,6 +1738,7 @@ tools of the main agent, and the main agent then goes to zero replicas.
   | The host server | `host-mcp/` | `infra-host` | `infra-host` |
   | The code host, reads | `github-mcp/`, `github-token/` | `infra-github-read` | `infra` |
   | The code host, writes, after the write guard ([write-guard.md](write-guard.md)) | `github-mcp/`, `github-token/`, `write-guard/` | `infra-github`, and `infra-github-ask` for the repositories that ask the owner | `infra` |
+  | The code host, the partial file edit `edit_file`, after the write guard ([github-edit.md](github-edit.md)) | `github-mcp/` (the `edit` container), `write-guard/` | `infra-github-edit` | `infra` |
   | Grafana of site 1, read only (new in infra) | `grafana-mcp/` | `infra-grafana` | `infra` |
 
 - `read-access/`: the read accounts of the cluster servers. `agents-main`

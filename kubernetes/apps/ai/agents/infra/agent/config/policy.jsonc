@@ -154,6 +154,7 @@
             "github_ask__push_files",
             "github_ask__update_pull_request",
             "github_ask__update_pull_request_branch",
+            "github_edit__edit_file",
             "host__list-connections",
             "host__list-sessions",
             "host__read-command",

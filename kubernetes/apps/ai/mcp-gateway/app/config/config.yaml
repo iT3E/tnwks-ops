@@ -1796,6 +1796,75 @@ routes:
               policies:
                 http:
                   requestTimeout: 30s
+  # The partial file edit of infra (docs/apps/github-edit.md): the one tool
+  # edit_file of the edit server, beside the code host server in its pod, on
+  # the path /edit of its proxy. The write guard refuses an edit here in a
+  # repository of its ask list (no ask form), and scans the whole file that
+  # results.
+  - name: infra-github-edit
+    gateways: mcp
+    matches:
+      - path:
+          pathPrefix: /infra-github-edit/
+    policies:
+      apiKey:
+        mode: strict
+        location:
+          header:
+            name: Authorization
+            prefix: "Bearer "
+        keys:
+          - keyHash: "sha256:03e413d8fa40dcefffe576b8d6132ed11cfd734fc842bd8d2e8c06c1656e19c3"
+            metadata: {client: infra, route: infra-github-edit}
+      # The write guard reads GitHub before the call goes on: 60 s.
+      timeout:
+        requestTimeout: 60s
+      transformations:
+        request:
+          replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
+      # The write guard (agents-infra/write-guard, docs/apps/write-guard.md)
+      # gets each request of the route, with the whole body: up to 1 MiB,
+      # and a larger body is refused, never sent in part. It gets the
+      # content type and no other header, so never the key. The path names
+      # the route: /edit, where it refuses a repository of the ask list and
+      # scans the whole file that results. It admits with a 2xx; any other
+      # answer, or no answer in 40 s, refuses the request.
+      extAuthz:
+        host: write-guard.agents-infra.svc.cluster.local:8080
+        protocol:
+          http:
+            path: '"/edit"'
+        includeRequestHeaders: ["content-type"]
+        includeRequestBody:
+          maxRequestBytes: 1048576
+          allowPartialMessage: false
+        failureMode:
+          denyWithStatus: 403
+        policies:
+          http:
+            requestTimeout: 40s
+      # The one tool of the edit server. Not listed, so refused: each other
+      # tool (the reads and the writes have their own routes).
+      mcpAuthorization:
+        rules:
+          - allow: |
+              mcp.tool.name in [
+                "edit_file"
+              ] && apiKey.client == "infra"
+    backends:
+      - mcp:
+          statefulMode: stateless
+          prefixMode: conditional
+          failureMode: failClosed
+          targets:
+            # The server takes no credential from the gateway: the proxy
+            # sets the token of the App. No backendAuth.
+            - name: github
+              mcp:
+                host: http://github-mcp.agents-infra.svc.cluster.local:8080/edit
+              policies:
+                http:
+                  requestTimeout: 30s
   # The host server of infra (agents-infra/host-mcp): the key of its own of
   # the host approval plugin of the infra agent (MCP_HOST_KEY of the infra
   # agent pod), never the key of infra: the plugin refuses each call when

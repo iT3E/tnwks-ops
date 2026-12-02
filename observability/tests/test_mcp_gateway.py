@@ -159,7 +159,7 @@ NEW_CLIENTS = {
     "health": {"household-browser"},
     "household-probe": {"coordinator-vault", "household-browser"},
     "infra": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
-              "infra-grafana", "infra-github-read", "infra-github", "infra-github-ask"},
+              "infra-grafana", "infra-github-read", "infra-github", "infra-github-ask", "infra-github-edit"},
     "infra-host": {"infra-host"},
     # The gateway probe of infra: a list only on each read route (SPK-08).
     "infra-probe": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
@@ -202,7 +202,7 @@ def without_keys(r: dict, domain: str) -> str:
 
 # The GitHub routes of infra, which have no route of main of the same form
 # (Design Doc of effort 0007, section 4.2.8; test_write_guard.py).
-GITHUB_OF_INFRA = {"infra-github-read", "infra-github", "infra-github-ask"}
+GITHUB_OF_INFRA = {"infra-github-read", "infra-github", "infra-github-ask", "infra-github-edit"}
 # The Flux routes of infra and the writes that they add to the reads of main.
 FLUX_OF_INFRA = {"infra-flux", "infra-flux-site2"}
 FLUX_WRITES = ["patch_kubernetes_resource", "reconcile_flux_resource", "resume_flux_reconciliation",
@@ -1051,7 +1051,7 @@ def test_each_key_of_main_is_refused_on_each_route_of_infra(lab):
     """SPK-08: the gateway refuses (401) each key of main on each route of
     infra, the host route infra-host too, with the real config."""
     routes = [r["name"] for r in config()["routes"] if r["name"].startswith("infra-")]
-    assert "infra-host" in routes and len(routes) == 10, routes
+    assert "infra-host" in routes and len(routes) == 11, routes
     keys = {c: lab["keys"][c] for c in MAIN_CLIENTS}
     result = on_front(lab["tool"], lab["front"], lab["python"], "python3", "-I", "-c", EACH_ROUTE,
                       json.dumps(keys), json.dumps(routes))

@@ -247,16 +247,18 @@ def test_the_infra_list_is_the_64_read_and_host_tools_of_main_the_grafana_reads_
     memory_search, memory_get, exec and web_fetch (section 4.2.8), by their
     exact names; the 13 GitHub writes
     of section 4.2.8, on the write route and on the route that asks
-    (github_write, github_ask); and the four Flux writes at each site
+    (github_write, github_ask); edit_file of the edit server (github_edit,
+    docs/apps/github-edit.md); and the four Flux writes at each site
     (test_infra_flux_writes.py)."""
     c = load()["config"]
     (entry,) = c["agents"]["entries"].values()
     tools = [t for t in entry["tools"]["alsoAllow"] if "__" in t]
-    assert len(tools) == len(set(tools)) == 64 + 26 + 2 * 13 + 2 * 4 + 1
+    assert len(tools) == len(set(tools)) == 64 + 26 + 2 * 13 + 1 + 2 * 4 + 1
     # The one GitHub read of infra that main does not have (WS8).
     assert "github__search_code" in tools
     assert {t.split("__")[0] for t in tools} == {"cluster", "flux", "cluster2", "flux2", "terraform", "github",
-                                                 "github_write", "github_ask", "host", "grafana"}
+                                                 "github_write", "github_ask", "github_edit", "host", "grafana"}
+    assert [t for t in tools if t.startswith("github_edit__")] == ["github_edit__edit_file"]
     writes = sorted(t.split("__")[1] for t in tools if t.startswith("github_write__"))
     assert writes == sorted(t.split("__")[1] for t in tools if t.startswith("github_ask__"))
     flux = sorted(t.split("__")[1] for t in tools if t.startswith("flux__") and not t.startswith("flux__get_")

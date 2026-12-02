@@ -206,6 +206,7 @@
           "github_ask__push_files",
           "github_ask__update_pull_request",
           "github_ask__update_pull_request_branch",
+          "github_edit__edit_file",
           "host__list-connections",
           "host__list-sessions",
           "host__read-command",
@@ -445,6 +446,18 @@
             "update_pull_request_branch"
           ]
         }
+      },
+      "github_edit": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-github-edit/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "edit_file"
+          ]
+        }
       }
     }
   },
@@ -630,6 +643,7 @@
             "github_ask__push_files",
             "github_ask__update_pull_request",
             "github_ask__update_pull_request_branch",
+            "github_edit__edit_file",
             "host__list-connections",
             "host__list-sessions",
             "host__read-command",
@@ -884,7 +898,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:9e1a3e0587dc25f516dfc295577f15b04f84e2525b48974a6b95aeb5315c81ef"
+          "expectedHash": "sha256:86908460d861e3cbca0e730ddd21b5b47b59e531eeeb641f52a75abea6548b01"
         }
       }
     }
