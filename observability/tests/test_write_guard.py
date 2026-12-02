@@ -59,6 +59,17 @@ def load_guard():
     return module
 
 
+ACTIONS = 15368  # the app id of GitHub Actions
+
+
+def check_run(run_id: int, name: str, conclusion: str | None = "success", status: str = "completed",
+              app: int | None = ACTIONS) -> dict:
+    """A check run as GET /commits/{sha}/check-runs gives it, with the keys
+    the guard reads."""
+    return {"id": run_id, "name": name, "app": None if app is None else {"id": app},
+            "status": status, "conclusion": conclusion}
+
+
 class FakeGitHub:
     """The answers of GitHub that the guard reads, by path. A renamed
     repository answers under its old name too, with its new name, as GitHub
@@ -75,7 +86,7 @@ class FakeGitHub:
         # Old names: the alias of the ask list.
         self.aliases = {"old-alias": "renamed-canonical"}
         self.pulls = {("tnwks-ops", 7): SHA, ("tnwks-agent-image", 7): SHA}
-        self.runs: dict[str, list[dict]] = {SHA: [{"status": "completed", "conclusion": "success"}]}
+        self.runs: dict[str, list[dict]] = {SHA: [check_run(1, "lint")]}
         self.statuses: dict[str, list[dict]] = {SHA: []}
         self.calls: list[str] = []
         self.down = False
@@ -326,24 +337,67 @@ def test_a_merge_of_a_head_with_no_check_is_refused(world):
     assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-no-checks"
 
 
-@pytest.mark.parametrize("run", [
-    {"status": "completed", "conclusion": "failure"},
-    {"status": "completed", "conclusion": "cancelled"},
-    {"status": "completed", "conclusion": "timed_out"},
-    {"status": "completed", "conclusion": "action_required"},
-    {"status": "in_progress", "conclusion": None},
-    {"status": "queued", "conclusion": None},
+@pytest.mark.parametrize("status, conclusion", [
+    ("completed", "failure"),
+    ("completed", "cancelled"),
+    ("completed", "timed_out"),
+    ("completed", "action_required"),
+    ("in_progress", None),
+    ("queued", None),
 ])
-def test_a_merge_of_a_head_with_a_check_that_is_not_green_is_refused(world, run):
+def test_a_merge_of_a_head_with_a_check_that_is_not_green_is_refused(world, status, conclusion):
     _, _, gh = world
-    gh.runs[SHA] = [{"status": "completed", "conclusion": "success"}] * 150 + [run]
+    gh.runs[SHA] = [check_run(i, f"check {i}") for i in range(150)] + [check_run(150, "last", conclusion, status)]
     assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-checks"
 
 
 def test_skipped_and_neutral_checks_are_green(world):
     _, _, gh = world
-    gh.runs[SHA] = [{"status": "completed", "conclusion": c} for c in ("success", "skipped", "neutral")]
+    gh.runs[SHA] = [check_run(i, c, c) for i, c in enumerate(("success", "skipped", "neutral"))]
     assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "admitted"
+
+
+# Only the newest run of each check (app and name) counts, as branch
+# protection reads them.
+
+def test_an_older_failed_run_under_a_newer_green_run_passes(world):
+    _, _, gh = world
+    gh.runs[SHA] = [check_run(46830254708, "Owner label", "failure"), check_run(46830254999, "Owner label")]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "admitted"
+
+
+def test_an_older_green_run_under_a_newer_failed_run_is_refused(world):
+    _, _, gh = world
+    gh.runs[SHA] = [check_run(46830254999, "Owner label", "failure"), check_run(46830254708, "Owner label")]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-checks"
+
+
+def test_the_same_name_from_another_app_is_another_check(world):
+    _, _, gh = world
+    gh.runs[SHA] = [check_run(1, "build", "failure", app=99), check_run(2, "build")]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-checks"
+
+
+def test_a_newest_run_in_progress_is_refused(world):
+    _, _, gh = world
+    gh.runs[SHA] = [check_run(1, "Owner label"), check_run(2, "Owner label", None, "in_progress")]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-checks"
+
+
+@pytest.mark.parametrize("broken", [
+    {"app": None},
+    {"app": {}},
+    {"app": {"id": "15368"}},
+    {"app": {"id": True}},
+    {"name": None},
+    {"name": ""},
+    {"id": None},
+    {"id": "7"},
+])
+def test_a_run_with_no_app_name_or_id_is_refused(world, broken):
+    _, _, gh = world
+    gh.runs[SHA] = [check_run(1, "lint"), {**check_run(2, "build"), **broken}]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-checks"
 
 
 @pytest.mark.parametrize("state", ["failure", "error", "pending"])

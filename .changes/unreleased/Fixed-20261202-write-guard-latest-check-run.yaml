@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'agents: the write guard judges only the newest run of each check (app and name) of a head before a merge, as branch protection does, so a stale failed run of an earlier event no longer refuses a green pull request'
+time: 2026-12-02T00:00:00.000000000-08:00
