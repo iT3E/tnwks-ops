@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.474.1 - 2026-12-02
+
+### Fixed
+
+* The model bridge 0.4.3: a call whose history the agent compacted in a tool round is rebuilt from the short history, so a compaction makes the context smaller. Before, the bridge went on with the engine of the long history, the compactions of the infra agent had no effect, and long runs stopped with a context overflow. A conversation that ends with a waiting tool call no longer makes one more model call with the whole history.
+
 ## v2.474.0 - 2026-12-02
 
 ### Added
