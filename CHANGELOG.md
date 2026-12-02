@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.484.4 - 2026-12-02
+
+### Fixed
+
+* agents: the infra variants of the SPK-13 rig send their approvals to the Telegram approver (mode targets), which host-approval accepts without paired web devices; the infra wave runs again as run 4.
+
 ## v2.484.3 - 2026-12-02
 
 ### Fixed
