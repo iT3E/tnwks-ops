@@ -1,4 +1,0 @@
----
-kind: Added
-body: "agents: a temporary rig for spike SPK-13 (Code Mode with the QuickJS executor) on site 2, in the namespace agents-spk13. It runs stand-ins with fake keys only (model, MCP servers, Telegram); the infra agent can read the namespace and operate its two Flux Kustomizations."
-time: 2026-12-02T00:00:00.000000000Z

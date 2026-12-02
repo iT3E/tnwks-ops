@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.484.0 - 2026-12-02
+
+### Added
+
+* agents: a temporary rig for spike SPK-13 (Code Mode with the QuickJS executor) on site 2, in the namespace agents-spk13. It runs stand-ins with fake keys only (model, MCP servers, Telegram); the infra agent can read the namespace and operate its two Flux Kustomizations.
+
 ## v2.483.0 - 2026-12-02
 
 ### Added
