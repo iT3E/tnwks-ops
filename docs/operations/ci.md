@@ -108,8 +108,9 @@ owner his. Each comes from `main`, so a branch can not change it.
     `kube-system`, identity, the network edge, certificates, the runners
     of the house, backups, monitoring, the security scanners, the list of
     namespaces, and the `db/` folder of each app with a database), plus a
-    `.gitattributes` file in any folder. The agent
-    asks the owner in the chat, and the merge waits for his label;
+    `.gitattributes` file in any folder. The merge waits for
+    `owner/approved`, which the agent may add to its own pull request
+    (below);
   - its author is that App, and its content reaches past the class: it
     adds or changes a link or a submodule (the tree of the head); a file
     under `kubernetes/` that holds, at its head or its base, a Flux object
@@ -133,14 +134,33 @@ owner his. Each comes from `main`, so a branch can not change it.
   holds, whatever its labels:
   - its base is not `main`. Its checks ran against that base, and a green
     check stays on the head when the base changes later. "Owner label"
-    runs again on each edit of a pull request, and a label of the owner
-    counts only when it is newer than the last change of the base;
+    runs again on each edit of a pull request, and the gate label counts
+    only when it is newer than the last change of the base;
   - its title, its body or one of its commit messages holds a skip
     instruction of GitHub Actions (`[skip ci]`, `[ci skip]`, `[no ci]`,
     `[skip actions]`, `[actions skip]`, or the trailer `skip-checks: true`).
     The squash merge carries the commit messages into the commit on
     `main`, and that push would start no workflow: no merge notice, no
     push checks, no apply.
+- **Who adds the gate label.** `owner/approved` (or `owner/review`) counts
+  only when it is on the pull request now and its newest labeled event is
+  newer than the push that made the head and than the last change of the
+  base, so a label goes on after the final push. That event must be:
+  - the owner's: his user account, with no GitHub App in between. This
+    works on every pull request, the agent's too; or
+  - on a pull request whose author is the App of the agent, that App's: its
+    bot user through the App itself (`performed_via_github_app` is
+    `tnwks-infra-agent`), and only when nobody but that App and the owner
+    pushed to the branch since it was last created. The owner decided this
+    on 2026-12-02: the agent reviews and approves its own pull requests.
+
+  Any other bot or App, a workflow token, and the agent's label on the pull
+  request of anyone else (a third party, an `impact/high` or
+  `impact/critical` pull request of Renovate, a branch of another author)
+  fail. `--trust` (below) does not change: the agent is never trusted
+  there. The risk: a prompt injection that reaches the agent can land a
+  change to the agent platform, its egress and its guardrails without a
+  human; the owner's remaining check is the merge notice.
 - **A draft waits.** A pull request of the owner (or of a session with his
   login) that waits for his gate is a draft (AGENTS.md).
 - **The gates that run branch code** with a secret, a write token or on a

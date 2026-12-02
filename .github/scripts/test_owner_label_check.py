@@ -1024,3 +1024,127 @@ class Activity(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+AGENT_INSTALL = {"id": 888, "slug": "agent-app", "node_id": "A_2", "owner": OWNER, "name": "agent app"}
+
+
+class AgentSelfApproval(unittest.TestCase):
+    """Owner decision 2026-12-02: on its own PR, the gate label of the App of
+    the main agent counts as the owner's does, and nowhere else."""
+
+    ASK_FIRST = [{"filename": "kubernetes/apps/ai/agents/infra/agent/config/openclaw.json"}]
+
+    def setUp(self):
+        check.MAIN_AGENT_APP = AGENT_APP["login"]
+
+    def tearDown(self):
+        check.MAIN_AGENT_APP = ""
+
+    def go(self, p, events, pushes=None, files=None):
+        pushes = [entry(p["user"])] if pushes is None else pushes
+        files = self.ASK_FIRST if files is None else files
+        return check.decide(p, list(events), pushes[0] if pushes else None, [], HEAD, OWNER_ID,
+                            pushes=pushes, files=[ready(f) for f in files], commits=[])
+
+    def agent_label(self, at="2026-11-02T15:00:00Z", label="owner/approved", app=AGENT_INSTALL, actor=AGENT_APP):
+        return event("labeled", actor, at, label, app=app)
+
+    def test_the_agents_label_after_the_push_passes_its_own_ask_first_pr(self):
+        v = self.go(pr(["owner/approved"], user=AGENT_APP), [self.agent_label()])
+        self.assertTrue(v.ok, v.message)
+        self.assertIn("ask-first class", v.message)
+        self.assertIn("agent-app[bot] (Bot) through the GitHub App agent-app added owner/approved", v.message)
+
+    def test_the_owners_label_still_passes_it(self):
+        v = self.go(pr(["owner/approved"], user=AGENT_APP), APPROVED_NOW)
+        self.assertTrue(v.ok, v.message)
+        self.assertIn("owner-account (User) added owner/approved", v.message)
+
+    def test_the_agents_label_before_the_push_is_stale(self):
+        v = self.go(pr(["owner/approved"], user=AGENT_APP), [self.agent_label("2026-11-02T14:00:00Z")])
+        self.assertFalse(v.ok)
+        self.assertIn("before the push of", v.message)
+        self.assertIn("the owner or the App of the main agent adds it again for this head", v.message)
+
+    def test_the_agents_label_before_a_base_change_is_stale(self):
+        events = [self.agent_label(), event("base_ref_changed", OWNER, "2026-11-02T15:30:00Z")]
+        v = self.go(pr(["owner/approved"], user=AGENT_APP), events)
+        self.assertFalse(v.ok)
+        self.assertIn("before the base changed", v.message)
+
+    def test_the_agents_bot_with_no_app_or_through_another_app_fails(self):
+        for app in (None, REVIEWER_APP):
+            v = self.go(pr(["owner/approved"], user=AGENT_APP), [self.agent_label(app=app)])
+            self.assertFalse(v.ok, app)
+            self.assertIn("not by the owner or, on its own PR, the App of the main agent", v.message)
+
+    def test_another_bot_through_the_agents_app_fails(self):
+        v = self.go(pr(["owner/approved"], user=AGENT_APP), [self.agent_label(actor=REVIEWER_BOT)])
+        self.assertFalse(v.ok)
+        self.assertIn("not by the owner or", v.message)
+
+    def test_a_later_label_of_another_actor_wins(self):
+        events = [self.agent_label(), event("labeled", REVIEWER_BOT, "2026-11-02T15:10:00Z", "owner/approved")]
+        self.assertFalse(self.go(pr(["owner/approved"], user=AGENT_APP), events).ok)
+
+    def test_the_agents_label_does_not_count_on_the_pr_of_another_author(self):
+        for author in (OTHER_USER, REVIEWER_BOT):
+            v = self.go(pr(["owner/approved"], user=author), [self.agent_label()])
+            self.assertFalse(v.ok, author)
+            self.assertIn("agent-app[bot] (Bot) through the GitHub App agent-app, not by the owner", v.message)
+
+    def test_the_agents_label_does_not_pass_a_renovate_critical_pr(self):
+        events = OPENED[:1] + [event("labeled", DEPS_BOT, "2026-11-02T01:24:00Z", "impact/critical"),
+                               self.agent_label()]
+        v = self.go(pr(["impact/critical", "owner/approved"]), events)
+        self.assertFalse(v.ok)
+        self.assertIn("impact/critical: owner/approved was last added by agent-app[bot]", v.message)
+        self.assertIn("not by the owner", v.message)
+
+    def test_the_agents_review_label_does_not_pass_a_renovate_high_pr(self):
+        v = self.go(pr(["impact/high", "owner/review"]), OPENED + [self.agent_label(label="owner/review")])
+        self.assertFalse(v.ok)
+        self.assertIn("not by the owner", v.message)
+
+    def test_a_push_of_another_bot_into_its_branch_needs_the_owner(self):
+        for pusher in (REVIEWER_BOT, DEPS_BOT, OTHER_USER):
+            pushes = [entry(pusher), entry(AGENT_APP, "2026-11-02T14:00:00Z", kind="branch_creation", after=OLD_HEAD)]
+            v = self.go(pr(["owner/approved"], user=AGENT_APP), [self.agent_label()], pushes=pushes)
+            self.assertFalse(v.ok, pusher)
+            self.assertIn("pushed to the branch, so owner/approved of the App of the main agent does not count", v.message)
+            v = self.go(pr(["owner/approved"], user=AGENT_APP), APPROVED_NOW, pushes=pushes)
+            self.assertTrue(v.ok, v.message)
+
+    def test_a_push_of_the_owner_into_its_branch_keeps_its_label(self):
+        pushes = [entry(OWNER), entry(AGENT_APP, "2026-11-02T14:00:00Z", after=OLD_HEAD)]
+        v = self.go(pr(["owner/approved"], user=AGENT_APP), [self.agent_label()], pushes=pushes)
+        self.assertTrue(v.ok, v.message)
+
+    def test_the_default_branch_and_skip_rules_still_hold(self):
+        v = self.go(pr(["owner/approved"], user=AGENT_APP, base="x"), [self.agent_label()])
+        self.assertFalse(v.ok)
+        self.assertIn("is not the default branch", v.message)
+        v = self.go(pr(["owner/approved"], user=AGENT_APP, title="ci: a change [skip ci]"), [self.agent_label()])
+        self.assertFalse(v.ok)
+        self.assertIn("skip instruction", v.message)
+
+    def test_the_trust_of_an_agent_pr_stays_false(self):
+        import io
+        from contextlib import redirect_stdout
+        p = pr(["owner/approved"], user=AGENT_APP)
+        self.assertFalse(check.trusted(p, [entry(AGENT_APP)], AGENT_APP["login"], OWNER_ID, "owner-account"))
+        self.assertFalse(check.trusted(p, [entry(AGENT_APP)], "owner-account", OWNER_ID, "owner-account"))
+        env = {"REPO": REPO, "PR": "42", "OWNER_ID": str(OWNER_ID), "ACTOR": AGENT_APP["login"],
+               "OWNER_LOGIN": "owner-account"}
+        out = io.StringIO()
+        old = dict(check.os.environ)
+        try:
+            check.os.environ.update(env)
+            with redirect_stdout(out):
+                check.trust_main(FakeAPI(routes(p, [[self.agent_label()]], push=[entry(AGENT_APP)])),
+                                 sleep=lambda s: None)
+        finally:
+            check.os.environ.clear()
+            check.os.environ.update(old)
+        self.assertEqual(out.getvalue(), "trusted=false\n")

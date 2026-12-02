@@ -5,7 +5,8 @@ name: "Owner label"
 # An impact/high PR passes only when the owner added owner/review, and an
 # impact/critical PR only when the owner added owner/approved, after the push
 # of its head commit. A label from a bot, a GitHub App or a workflow token
-# fails it. Every other PR passes at once, so the automerge tiers keep
+# fails it, but for the App of the main agent on its own PR (owner decision
+# 2026-12-02). Every other PR passes at once, so the automerge tiers keep
 # merging. The rules and the logic are in .github/scripts/owner-label-check.py
 # (docs/operations/renovate.md, docs/operations/ci.md).
 #
