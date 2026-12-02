@@ -670,7 +670,40 @@
             "*__browser_select_option",
             "*__browser_type"
           ],
-          "timeoutMs": 600000
+          "timeoutMs": 600000,
+          "resultCaps": {
+            "coordinator": {
+              "allToolsMaxChars": 40000
+            },
+            "finance": {
+              "maxChars": 4000,
+              "tools": [
+                "exec",
+                "fin_firefly__get_transactions",
+                "fin_firefly__get_account_transactions",
+                "fin_firefly__get_bill_transactions",
+                "fin_firefly__get_budget_transactions",
+                "fin_firefly__get_category_transactions",
+                "fin_firefly__get_tag_transactions",
+                "fin_firefly__get_transactions_without_budget",
+                "fin_firefly__search_transactions",
+                "fin_firefly__search_accounts",
+                "fin_firefly__get_accounts",
+                "fin_firefly__get_bills",
+                "fin_firefly__get_budgets",
+                "fin_firefly__get_categories",
+                "fin_firefly__get_tags",
+                "fin_firefly__get_rules",
+                "fin_firefly__get_rule_groups",
+                "fin_firefly__get_rule_group_rules",
+                "fin_firefly__get_available_budgets"
+              ],
+              "allToolsMaxChars": 40000
+            },
+            "health": {
+              "allToolsMaxChars": 40000
+            }
+          }
         }
       },
       "brave": {
