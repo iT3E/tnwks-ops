@@ -1,0 +1,104 @@
+---
+# The namespace of the SPK-13 rig (tnwks-coe, design 0007, Code Mode on 2026.12.1), a spike for
+# a limited time: fake keys only, no route out of the namespace. Listed by the app list of
+# site 2 WITHOUT kustomize.toolkit.fluxcd.io/prune: disabled, so removing the line from
+# kubernetes/clusters/wsl-02/apps/kustomization.yaml deletes the namespace and all in it.
+# Applied by cluster-apps-wsl-02 itself, which substitutes ${CLUSTER_NAME}.
+# Pods here meet the `restricted` Pod Security level.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agents-spk13
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    app.kubernetes.io/part-of: spk13
+---
+# The ceiling of the whole rig: one wave of gateways and the stand-ins fit under it
+# (gitops-plan.md, "Resource use"). A pod past it is refused, not the node's other pods.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: spk13
+  namespace: agents-spk13
+spec:
+  hard:
+    pods: "32"
+    requests.cpu: "3"
+    requests.memory: 5Gi
+    limits.memory: 9Gi
+    persistentvolumeclaims: "0"
+    services.loadbalancer: "0"
+    services.nodeports: "0"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: spk13
+  namespace: agents-spk13
+spec:
+  limits:
+    - type: Container
+      default:
+        memory: 128Mi
+      defaultRequest:
+        cpu: 5m
+        memory: 32Mi
+      max:
+        memory: 2Gi
+---
+# Deny by default, both ways, every pod.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: agents-spk13
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+# Pod to pod inside this namespace, of this cluster only (both WSL clusters are one
+# Cilium Cluster Mesh). Nothing from or to another namespace, the node, the API server
+# or the world.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-in-namespace
+  namespace: agents-spk13
+spec:
+  endpointSelector: {}
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-spk13
+            io.cilium.k8s.policy.cluster: "${CLUSTER_NAME}"
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-spk13
+            io.cilium.k8s.policy.cluster: "${CLUSTER_NAME}"
+---
+# DNS through Cilium's DNS proxy, for the names of this namespace only: a name outside
+# it is refused at the proxy, so a cell can not leak data in a DNS query either.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-dns
+  namespace: agents-spk13
+spec:
+  endpointSelector: {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+            io.cilium.k8s.policy.cluster: "${CLUSTER_NAME}"
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*.agents-spk13.svc.cluster.local"

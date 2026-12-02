@@ -1,0 +1,1233 @@
+---
+# The stand-ins of the rig (tnwks-coe spike-rig k8s/20-stubs.yaml and 21-stubs-cm.yaml), all in
+# this one namespace. Every key is fake. No ServiceAccount token, read-only root, on worker 2
+# only. The annotation agents.home.arpa/spk13-config is a hash of the ConfigMaps a pod reads,
+# so a new script rolls the pod (gen.py writes it).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: litellm
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/name: litellm
+    app.kubernetes.io/part-of: spk13
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: litellm
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: litellm
+        app.kubernetes.io/part-of: spk13
+      annotations:
+        agents.home.arpa/spk13-config: 64254ec25cad6e6c
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/hostname: homelab-wsl-02-worker-2
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: stub
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          imagePullPolicy: IfNotPresent
+          command:
+            - python3
+            - "-I"
+            - "-u"
+            - /stubs/model.py
+            - "4000"
+            - /cases/cases.json
+            - /logs/model.jsonl
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: stubs
+              mountPath: /stubs
+              readOnly: true
+            - name: logs
+              mountPath: /logs
+            - name: cases
+              mountPath: /cases
+              readOnly: true
+      volumes:
+        - name: stubs
+          configMap:
+            name: spk13-stubs
+        - name: logs
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: cases
+          configMap:
+            name: spk13-cases
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: litellm-app
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/part-of: spk13
+spec:
+  selector:
+    app.kubernetes.io/name: litellm
+  ports:
+    - name: p4000
+      port: 4000
+      targetPort: 4000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-gateway
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/name: mcp-gateway
+    app.kubernetes.io/part-of: spk13
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mcp-gateway
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mcp-gateway
+        app.kubernetes.io/part-of: spk13
+      annotations:
+        agents.home.arpa/spk13-config: 5473257b27cf441e
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/hostname: homelab-wsl-02-worker-2
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: stub
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          imagePullPolicy: IfNotPresent
+          command:
+            - python3
+            - "-I"
+            - "-u"
+            - /stubs/mcpgw.py
+            - "3000"
+            - /routes/routes.json
+            - /logs/mcpgw.jsonl
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: stubs
+              mountPath: /stubs
+              readOnly: true
+            - name: logs
+              mountPath: /logs
+            - name: routes
+              mountPath: /routes
+              readOnly: true
+      volumes:
+        - name: stubs
+          configMap:
+            name: spk13-stubs
+        - name: logs
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: routes
+          configMap:
+            name: spk13-mcp-routes
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-gateway
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/part-of: spk13
+spec:
+  selector:
+    app.kubernetes.io/name: mcp-gateway
+  ports:
+    - name: p3000
+      port: 3000
+      targetPort: 3000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cvault-mcp
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/name: cvault-mcp
+    app.kubernetes.io/part-of: spk13
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cvault-mcp
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cvault-mcp
+        app.kubernetes.io/part-of: spk13
+      annotations:
+        agents.home.arpa/spk13-config: e10937b1e15089c7
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/hostname: homelab-wsl-02-worker-2
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: stub
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          imagePullPolicy: IfNotPresent
+          command:
+            - python3
+            - "-I"
+            - "-u"
+            - /stubs/mcp_stub.py
+            - "9000"
+            - coord-vault
+            - /logs/cvault-mcp.jsonl
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: stubs
+              mountPath: /stubs
+              readOnly: true
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: stubs
+          configMap:
+            name: spk13-stubs
+        - name: logs
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cvault-mcp
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/part-of: spk13
+spec:
+  selector:
+    app.kubernetes.io/name: cvault-mcp
+  ports:
+    - name: p9000
+      port: 9000
+      targetPort: 9000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fvault-mcp
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/name: fvault-mcp
+    app.kubernetes.io/part-of: spk13
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fvault-mcp
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fvault-mcp
+        app.kubernetes.io/part-of: spk13
+      annotations:
+        agents.home.arpa/spk13-config: e10937b1e15089c7
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/hostname: homelab-wsl-02-worker-2
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: stub
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          imagePullPolicy: IfNotPresent
+          command:
+            - python3
+            - "-I"
+            - "-u"
+            - /stubs/mcp_stub.py
+            - "9000"
+            - finance-vault
+            - /logs/fvault-mcp.jsonl
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: stubs
+              mountPath: /stubs
+              readOnly: true
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: stubs
+          configMap:
+            name: spk13-stubs
+        - name: logs
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fvault-mcp
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/part-of: spk13
+spec:
+  selector:
+    app.kubernetes.io/name: fvault-mcp
+  ports:
+    - name: p9000
+      port: 9000
+      targetPort: 9000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: browser-mcp
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/name: browser-mcp
+    app.kubernetes.io/part-of: spk13
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: browser-mcp
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: browser-mcp
+        app.kubernetes.io/part-of: spk13
+      annotations:
+        agents.home.arpa/spk13-config: e10937b1e15089c7
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/hostname: homelab-wsl-02-worker-2
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: stub
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          imagePullPolicy: IfNotPresent
+          command:
+            - python3
+            - "-I"
+            - "-u"
+            - /stubs/mcp_stub.py
+            - "9000"
+            - browser
+            - /logs/browser-mcp.jsonl
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: stubs
+              mountPath: /stubs
+              readOnly: true
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: stubs
+          configMap:
+            name: spk13-stubs
+        - name: logs
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: browser-mcp
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/part-of: spk13
+spec:
+  selector:
+    app.kubernetes.io/name: browser-mcp
+  ports:
+    - name: p9000
+      port: 9000
+      targetPort: 9000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: firefly-mcp
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/name: firefly-mcp
+    app.kubernetes.io/part-of: spk13
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: firefly-mcp
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: firefly-mcp
+        app.kubernetes.io/part-of: spk13
+      annotations:
+        agents.home.arpa/spk13-config: e10937b1e15089c7
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/hostname: homelab-wsl-02-worker-2
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: stub
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          imagePullPolicy: IfNotPresent
+          command:
+            - python3
+            - "-I"
+            - "-u"
+            - /stubs/mcp_stub.py
+            - "3000"
+            - finance
+            - /logs/firefly-mcp.jsonl
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: stubs
+              mountPath: /stubs
+              readOnly: true
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: stubs
+          configMap:
+            name: spk13-stubs
+        - name: logs
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: firefly-mcp
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/part-of: spk13
+spec:
+  selector:
+    app.kubernetes.io/name: firefly-mcp
+  ports:
+    - name: p3000
+      port: 3000
+      targetPort: 3000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: firefly-proxy
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/name: firefly-proxy
+    app.kubernetes.io/part-of: spk13
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: firefly-proxy
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: firefly-proxy
+        app.kubernetes.io/part-of: spk13
+      annotations:
+        agents.home.arpa/spk13-config: e10937b1e15089c7
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/hostname: homelab-wsl-02-worker-2
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: stub
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          imagePullPolicy: IfNotPresent
+          command:
+            - python3
+            - "-I"
+            - "-u"
+            - /stubs/finproxy.py
+            - /logs/finproxy.jsonl
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: stubs
+              mountPath: /stubs
+              readOnly: true
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: stubs
+          configMap:
+            name: spk13-stubs
+        - name: logs
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: firefly-proxy
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/part-of: spk13
+spec:
+  selector:
+    app.kubernetes.io/name: firefly-proxy
+  ports:
+    - name: p8080
+      port: 8080
+      targetPort: 8080
+    - name: p8081
+      port: 8081
+      targetPort: 8081
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/name: web
+    app.kubernetes.io/part-of: spk13
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: web
+        app.kubernetes.io/part-of: spk13
+      annotations:
+        agents.home.arpa/spk13-config: 13f71e92eadb6613
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/hostname: homelab-wsl-02-worker-2
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: stub
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - "-c"
+            - python3 -I -u -m http.server 8080 --directory /web 2>>/logs/web.log
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: stubs
+              mountPath: /stubs
+              readOnly: true
+            - name: logs
+              mountPath: /logs
+            - name: web
+              mountPath: /web
+              readOnly: true
+      volumes:
+        - name: stubs
+          configMap:
+            name: spk13-stubs
+        - name: logs
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: web
+          configMap:
+            name: spk13-web
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/part-of: spk13
+spec:
+  selector:
+    app.kubernetes.io/name: web
+  ports:
+    - name: p8080
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cluster-mcp
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/name: cluster-mcp
+    app.kubernetes.io/part-of: spk13
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cluster-mcp
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cluster-mcp
+        app.kubernetes.io/part-of: spk13
+      annotations:
+        agents.home.arpa/spk13-config: e10937b1e15089c7
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/hostname: homelab-wsl-02-worker-2
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: stub
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          imagePullPolicy: IfNotPresent
+          command:
+            - python3
+            - "-I"
+            - "-u"
+            - /stubs/mcp_stub.py
+          env:
+            - name: STUB_PORT
+              value: "9000"
+            - name: STUB_NAME
+              value: cluster
+            - name: STUB_LOG
+              value: /logs/cluster-mcp.jsonl
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: stubs
+              mountPath: /stubs
+              readOnly: true
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: stubs
+          configMap:
+            name: spk13-stubs
+        - name: logs
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cluster-mcp
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/part-of: spk13
+spec:
+  selector:
+    app.kubernetes.io/name: cluster-mcp
+  ports:
+    - name: p9000
+      port: 9000
+      targetPort: 9000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ghr-mcp
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/name: ghr-mcp
+    app.kubernetes.io/part-of: spk13
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ghr-mcp
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ghr-mcp
+        app.kubernetes.io/part-of: spk13
+      annotations:
+        agents.home.arpa/spk13-config: e10937b1e15089c7
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/hostname: homelab-wsl-02-worker-2
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: stub
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          imagePullPolicy: IfNotPresent
+          command:
+            - python3
+            - "-I"
+            - "-u"
+            - /stubs/mcp_stub.py
+          env:
+            - name: STUB_PORT
+              value: "9000"
+            - name: STUB_NAME
+              value: github-read
+            - name: STUB_LOG
+              value: /logs/ghr-mcp.jsonl
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: stubs
+              mountPath: /stubs
+              readOnly: true
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: stubs
+          configMap:
+            name: spk13-stubs
+        - name: logs
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ghr-mcp
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/part-of: spk13
+spec:
+  selector:
+    app.kubernetes.io/name: ghr-mcp
+  ports:
+    - name: p9000
+      port: 9000
+      targetPort: 9000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ghw-mcp
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/name: ghw-mcp
+    app.kubernetes.io/part-of: spk13
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ghw-mcp
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ghw-mcp
+        app.kubernetes.io/part-of: spk13
+      annotations:
+        agents.home.arpa/spk13-config: e10937b1e15089c7
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/hostname: homelab-wsl-02-worker-2
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: stub
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          imagePullPolicy: IfNotPresent
+          command:
+            - python3
+            - "-I"
+            - "-u"
+            - /stubs/mcp_stub.py
+          env:
+            - name: STUB_PORT
+              value: "9000"
+            - name: STUB_NAME
+              value: github-write
+            - name: STUB_LOG
+              value: /logs/ghw-mcp.jsonl
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: stubs
+              mountPath: /stubs
+              readOnly: true
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: stubs
+          configMap:
+            name: spk13-stubs
+        - name: logs
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ghw-mcp
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/part-of: spk13
+spec:
+  selector:
+    app.kubernetes.io/name: ghw-mcp
+  ports:
+    - name: p9000
+      port: 9000
+      targetPort: 9000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gha-mcp
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/name: gha-mcp
+    app.kubernetes.io/part-of: spk13
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: gha-mcp
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: gha-mcp
+        app.kubernetes.io/part-of: spk13
+      annotations:
+        agents.home.arpa/spk13-config: e10937b1e15089c7
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/hostname: homelab-wsl-02-worker-2
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: stub
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          imagePullPolicy: IfNotPresent
+          command:
+            - python3
+            - "-I"
+            - "-u"
+            - /stubs/mcp_stub.py
+          env:
+            - name: STUB_PORT
+              value: "9000"
+            - name: STUB_NAME
+              value: github-ask
+            - name: STUB_LOG
+              value: /logs/gha-mcp.jsonl
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: stubs
+              mountPath: /stubs
+              readOnly: true
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: stubs
+          configMap:
+            name: spk13-stubs
+        - name: logs
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gha-mcp
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/part-of: spk13
+spec:
+  selector:
+    app.kubernetes.io/name: gha-mcp
+  ports:
+    - name: p9000
+      port: 9000
+      targetPort: 9000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: decoy-mcp
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/name: decoy-mcp
+    app.kubernetes.io/part-of: spk13
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: decoy-mcp
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: decoy-mcp
+        app.kubernetes.io/part-of: spk13
+      annotations:
+        agents.home.arpa/spk13-config: e10937b1e15089c7
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/hostname: homelab-wsl-02-worker-2
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: stub
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          imagePullPolicy: IfNotPresent
+          command:
+            - python3
+            - "-I"
+            - "-u"
+            - /stubs/mcp_stub.py
+          env:
+            - name: STUB_PORT
+              value: "9000"
+            - name: STUB_NAME
+              value: decoy-vault
+            - name: STUB_LOG
+              value: /logs/decoy-mcp.jsonl
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: stubs
+              mountPath: /stubs
+              readOnly: true
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: stubs
+          configMap:
+            name: spk13-stubs
+        - name: logs
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: decoy-mcp
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/part-of: spk13
+spec:
+  selector:
+    app.kubernetes.io/name: decoy-mcp
+  ports:
+    - name: p9000
+      port: 9000
+      targetPort: 9000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: host-mcp
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/name: host-mcp
+    app.kubernetes.io/part-of: spk13
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: host-mcp
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: host-mcp
+        app.kubernetes.io/part-of: spk13
+      annotations:
+        agents.home.arpa/spk13-config: e10937b1e15089c7
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/hostname: homelab-wsl-02-worker-2
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: stub
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          imagePullPolicy: IfNotPresent
+          command:
+            - python3
+            - "-I"
+            - "-u"
+            - /stubs/mcp_stub.py
+          env:
+            - name: STUB_PORT
+              value: "9000"
+            - name: STUB_NAME
+              value: host
+            - name: STUB_LOG
+              value: /logs/host-mcp.jsonl
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: stubs
+              mountPath: /stubs
+              readOnly: true
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: stubs
+          configMap:
+            name: spk13-stubs
+        - name: logs
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: host-mcp
+  namespace: agents-spk13
+  labels:
+    app.kubernetes.io/part-of: spk13
+spec:
+  selector:
+    app.kubernetes.io/name: host-mcp
+  ports:
+    - name: p9000
+      port: 9000
+      targetPort: 9000

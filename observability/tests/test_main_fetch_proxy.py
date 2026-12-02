@@ -241,10 +241,12 @@ def test_the_log_of_host_names_stays_on_the_pod():
     # runs the namespaces of main and infra and the copies of two read
     # servers of each (test_main_read_servers_site2.py,
     # test_infra_servers.py), no proxy, and its shared agent takes Job pods
-    # only too.
+    # only too. For the time of spike SPK-13 it also runs the rig of stand-ins
+    # in agents-spk13 (kubernetes/apps/ai/agents/spk13/README.md), no proxy.
     clusters = ROOT / "kubernetes/clusters"
     site2 = {"../../../apps/ai/agents/main/namespace.yaml", "../../../apps/ai/agents/main/site2",
-             "../../../apps/ai/agents/infra/namespace.yaml", "../../../apps/ai/agents/infra/site2"}
+             "../../../apps/ai/agents/infra/namespace.yaml", "../../../apps/ai/agents/infra/site2",
+             "../../../apps/ai/agents/spk13"}
     for path in clusters.glob("*/apps/kustomization.yaml"):
         entries = {e for e in yaml.safe_load(path.read_text())["resources"] if "apps/ai/agents" in e}
         if path.parts[-3] == "wsl-02":
