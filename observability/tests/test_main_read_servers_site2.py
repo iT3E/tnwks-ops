@@ -61,7 +61,8 @@ COPIES = {"cluster": "cluster2", "flux": "flux2"}
 # of the archive, as security). Site 2 has no agents-finance. agents-infra:
 # the infra trust domain (effort 0007), which takes over these copies
 # (test_infra_servers.py).
-NO_READ = {"ai", "security", "photo-archive", "agents-infra"}
+# agents-spk13: the SPK-13 rig, for the time of the spike only (apps/ai/agents/spk13).
+NO_READ = {"ai", "security", "photo-archive", "agents-infra", "agents-spk13"}
 PEER = "${PEER_CLUSTER_NAME}"
 
 
