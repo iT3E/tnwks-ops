@@ -842,7 +842,7 @@ data:
               "allowPromptModification": true
             },
             "config": {
-              "directory": "/home/node/config",
+              "directory": "/home/node/guidance",
               "agents": [
                 "infra"
               ],
@@ -899,6 +899,207 @@ data:
         }
       }
     }
+  infra-policy.jsonc: |
+    // The policy of the infra gateway (Design Doc of effort 0007 in tnwks-coe,
+    // section 4.2.7): the rules that the policy check of each pod start holds the
+    // resolved config to (kubernetes/components/agent-policy-check). Its hash is
+    // plugins.entries.policy.config.expectedHash of openclaw.json, so a change of
+    // this file is a change of that hash in the same pull request
+    // (observability/tests/test_policy_check.py).
+    {
+      "sandbox": {
+        "requireMode": [
+          "all"
+        ],
+        "allowBackends": [
+          "openshell"
+        ]
+      },
+      "tools": {
+        "exec": {
+          "allowHosts": [
+            "sandbox"
+          ]
+        },
+        "elevated": {
+          "allow": false
+        }
+      },
+      "scopes": {
+        "infra": {
+          "agentIds": [
+            "infra"
+          ],
+          "tools": {
+            "alsoAllow": {
+              "expected": [
+                "memory_search",
+                "memory_get",
+                "exec",
+                "web_fetch",
+                "cluster__api_resources_list",
+                "cluster__events_list",
+                "cluster__namespaces_list",
+                "cluster__pods_get",
+                "cluster__pods_list_in_namespace",
+                "cluster__pods_log",
+                "cluster__resources_get",
+                "cluster__resources_list",
+                "flux__get_kubernetes_api_versions",
+                "flux__get_kubernetes_events",
+                "flux__get_kubernetes_logs",
+                "flux__get_kubernetes_metrics",
+                "flux__get_kubernetes_resources",
+                "flux__patch_kubernetes_resource",
+                "flux__read_flux_doc",
+                "flux__reconcile_flux_resource",
+                "flux__resume_flux_reconciliation",
+                "flux__search_flux_docs",
+                "flux__suspend_flux_reconciliation",
+                "flux__trace_kubernetes_resource",
+                "cluster2__api_resources_list",
+                "cluster2__events_list",
+                "cluster2__namespaces_list",
+                "cluster2__pods_get",
+                "cluster2__pods_list_in_namespace",
+                "cluster2__pods_log",
+                "cluster2__resources_get",
+                "cluster2__resources_list",
+                "flux2__get_kubernetes_api_versions",
+                "flux2__get_kubernetes_events",
+                "flux2__get_kubernetes_logs",
+                "flux2__get_kubernetes_metrics",
+                "flux2__get_kubernetes_resources",
+                "flux2__patch_kubernetes_resource",
+                "flux2__read_flux_doc",
+                "flux2__reconcile_flux_resource",
+                "flux2__resume_flux_reconciliation",
+                "flux2__search_flux_docs",
+                "flux2__suspend_flux_reconciliation",
+                "flux2__trace_kubernetes_resource",
+                "terraform__get_latest_module_version",
+                "terraform__get_latest_provider_version",
+                "terraform__get_module_details",
+                "terraform__get_policy_details",
+                "terraform__get_provider_capabilities",
+                "terraform__get_provider_details",
+                "terraform__search_modules",
+                "terraform__search_policies",
+                "terraform__search_provider_docs",
+                "grafana__alerting_manage_routing",
+                "grafana__alerting_rules_read",
+                "grafana__alerting_silences_read",
+                "grafana__check_datasources_health",
+                "grafana__generate_deeplink",
+                "grafana__get_annotation_tags",
+                "grafana__get_annotations",
+                "grafana__get_dashboard_by_uid",
+                "grafana__get_dashboard_panel_queries",
+                "grafana__get_dashboard_property",
+                "grafana__get_dashboard_summary",
+                "grafana__get_datasource",
+                "grafana__list_dashboard_versions",
+                "grafana__list_datasources",
+                "grafana__list_loki_label_names",
+                "grafana__list_loki_label_values",
+                "grafana__list_prometheus_label_names",
+                "grafana__list_prometheus_label_values",
+                "grafana__list_prometheus_metric_names",
+                "grafana__query_loki_logs",
+                "grafana__query_loki_patterns",
+                "grafana__query_loki_stats",
+                "grafana__query_prometheus",
+                "grafana__query_prometheus_histogram",
+                "grafana__search_dashboards",
+                "grafana__search_folders",
+                "github__actions_get",
+                "github__actions_list",
+                "github__get_commit",
+                "github__get_file_contents",
+                "github__get_job_logs",
+                "github__get_label",
+                "github__get_latest_release",
+                "github__get_release_by_tag",
+                "github__get_tag",
+                "github__issue_read",
+                "github__list_branches",
+                "github__list_commits",
+                "github__list_issues",
+                "github__list_pull_requests",
+                "github__list_releases",
+                "github__list_tags",
+                "github__pull_request_read",
+                "github__search_code",
+                "github_write__add_comment_to_pending_review",
+                "github_write__add_issue_comment",
+                "github_write__add_reply_to_pull_request_comment",
+                "github_write__create_branch",
+                "github_write__create_or_update_file",
+                "github_write__create_pull_request",
+                "github_write__issue_write",
+                "github_write__label_write",
+                "github_write__merge_pull_request",
+                "github_write__pull_request_review_write",
+                "github_write__push_files",
+                "github_write__update_pull_request",
+                "github_write__update_pull_request_branch",
+                "github_ask__add_comment_to_pending_review",
+                "github_ask__add_issue_comment",
+                "github_ask__add_reply_to_pull_request_comment",
+                "github_ask__create_branch",
+                "github_ask__create_or_update_file",
+                "github_ask__create_pull_request",
+                "github_ask__issue_write",
+                "github_ask__label_write",
+                "github_ask__merge_pull_request",
+                "github_ask__pull_request_review_write",
+                "github_ask__push_files",
+                "github_ask__update_pull_request",
+                "github_ask__update_pull_request_branch",
+                "host__list-connections",
+                "host__list-sessions",
+                "host__read-command",
+                "host__read-session-output",
+                "host__sftp-download",
+                "host__sftp-list",
+                "vault__read_text_file",
+                "vault__read_multiple_files",
+                "vault__list_directory",
+                "vault__directory_tree",
+                "vault__search_files",
+                "vault__get_file_info",
+                "vault__write_file",
+                "vault__edit_file",
+                "vault__create_directory"
+              ]
+            },
+            "denyTools": [
+              "web_search",
+              "message",
+              "browser",
+              "browser__*",
+              "*_browser__*",
+              "code_execution",
+              "gateway",
+              "openclaw",
+              "plugins",
+              "terminal",
+              "portal",
+              "file_fetch",
+              "file_write",
+              "dir_list",
+              "dir_fetch"
+            ]
+          }
+        }
+      }
+    }
+  infra-read-guidance.md: |
+    # Read guidance (SPK-13 rig stand-in)
+    
+    This file stands in for the read guidance of the infra agent of ops. It is test text with no
+    real rule. The agent-guidance plugin appends it to the prompt of the agent infra, so the rig
+    shows that the plugin loads and runs with Code Mode on. Marker: SPK13-GUIDANCE-OK.
 ---
 # The gateway of variant cminfra (agents: infra): the form of the SPK-12 rig gateway
 # (k8s/40-household.yaml) less the OpenShell client certificate (no OpenShell on site 2)
@@ -927,7 +1128,7 @@ spec:
         agents.home.arpa/spk13-variant: cminfra
         app.kubernetes.io/part-of: spk13
       annotations:
-        agents.home.arpa/spk13-config: ada259970b7147b4
+        agents.home.arpa/spk13-config: 70d57bdb0271f8af
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -963,6 +1164,10 @@ spec:
                 mkdir -p /home/node/data/state/rig-plugins/spk12-probe
                 cp -L /probe/*.js* /home/node/data/state/rig-plugins/spk12-probe/
                 chmod -R go-w /home/node/data/state/rig-plugins
+                # The guidance of the Agent Guidance plugin: a copy, as the plugin
+                # takes a regular file only (a ConfigMap file is a link).
+                cp /config-src/infra-read-guidance.md /guidance/infra-read-guidance.md
+                chmod 0444 /guidance/infra-read-guidance.md
                 echo prepare result=ok
           securityContext:
             allowPrivilegeEscalation: false
@@ -987,6 +1192,11 @@ spec:
             - name: probe
               mountPath: /probe
               readOnly: true
+            - name: config
+              mountPath: /config-src
+              readOnly: true
+            - name: guidance
+              mountPath: /guidance
         - name: auth-keys
           image: ghcr.io/it3e/tnwks-agent-image:0.13.0@sha256:bbc1a6e3a537edf81e3bffabc0fda2775a760589a5878d23ac01d2b9426fa4ad
           imagePullPolicy: IfNotPresent
@@ -1120,6 +1330,9 @@ spec:
             - name: vault
               mountPath: /vault
               readOnly: true
+            - name: guidance
+              mountPath: /home/node/guidance
+              readOnly: true
       volumes:
         - name: state
           emptyDir:
@@ -1143,6 +1356,10 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: 16Mi
+        - name: guidance
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
 ---
 apiVersion: v1
 kind: Service
