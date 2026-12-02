@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.473.0 - 2026-12-02
+
+### Changed
+
+* ci: the infra agent approves its own pull requests: on a PR whose author is its App, the App's owner/approved counts as the owner's, after the final push and when only the App and the owner pushed to the branch.
+
 ## v2.472.0 - 2026-12-02
 
 ### Added
