@@ -68,7 +68,9 @@ def test_the_image_has_the_plugin():
     # it is. 0.10.0 adds an optional result cap (resultCaps), off unless set;
     # main sets none. 0.11.0 adds an optional host-mode key, webApproverId
     # (tnwks-agent-image #48): the Control UI user who may ask; main sets none.
-    assert re.fullmatch(r"ghcr\.io/it3e/tnwks-agent-image:0\.11\.0@sha256:[0-9a-f]{64}", image)
+    # 0.12.0 only logs the shape of a turn the requester check stops
+    # (tnwks-agent-image #49); no decision changes.
+    assert re.fullmatch(r"ghcr\.io/it3e/tnwks-agent-image:0\.12\.0@sha256:[0-9a-f]{64}", image)
     for name in ("restore-job.yaml", "state-inbox.yaml"):
         assert image in (APP / name).read_text(), name
 

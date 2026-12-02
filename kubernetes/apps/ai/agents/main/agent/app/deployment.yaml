@@ -122,7 +122,7 @@ spec:
         # Init:CrashLoopBackOff, not ready, and AgentPlatformWorkloadNotReady
         # fires after 10 minutes.
         - name: values-check
-          image: &image ghcr.io/it3e/tnwks-agent-image:0.11.0@sha256:5e7bf689dffeb2dfbb135c1dab83f544c424ea3961d67d1a597a2be596ff0206
+          image: &image ghcr.io/it3e/tnwks-agent-image:0.12.0@sha256:ee543bd3f3efa349aeaa2846a0a4ff636c31fa1953da2023477833dd87764835
           imagePullPolicy: IfNotPresent
           command:
             - sh
