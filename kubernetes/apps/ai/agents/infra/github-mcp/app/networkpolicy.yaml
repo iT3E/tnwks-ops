@@ -6,9 +6,12 @@
 # on the node, for the probes, on the health port of the proxy (8081) only,
 # which serves no other path and never adds the token. The server listens
 # on the loopback of the pod. Out: the API of the
-# code host and its host of raw file content (get_file_contents), on 443,
-# and DNS for those two names only. The namespace's default deny holds the
-# rest (../../namespace.yaml).
+# code host and its host of raw file content (get_file_contents), on 443;
+# the storage accounts of its Actions results, on 443, where the API
+# redirects a read of a job's log (get_job_logs) to a signed URL that
+# expires in minutes; and DNS for those names only. The server fetches only
+# the URL the API hands it, so the pattern opens no path the agent can aim.
+# The namespace's default deny holds the rest (../../namespace.yaml).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -38,6 +41,8 @@ spec:
     - toFQDNs:
         - matchName: api.github.com
         - matchName: raw.githubusercontent.com
+        # One label: `*` matches no dot. Seen: productionresultssa4, -sa18.
+        - matchPattern: productionresultssa*.blob.core.windows.net
       toPorts:
         - ports:
             - port: "443"
@@ -55,3 +60,4 @@ spec:
             dns:
               - matchName: api.github.com
               - matchName: raw.githubusercontent.com
+              - matchPattern: productionresultssa*.blob.core.windows.net
