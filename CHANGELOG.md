@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.483.0 - 2026-12-02
+
+### Added
+
+* agents: infra gets edit_file, which changes part of a file on a branch: the exact old text and the new text of each change, against the blob it read. A third container of the github-mcp pod serves it with the token of the proxy, and the write guard (path /edit) scans the whole file that results.
+
 ## v2.482.0 - 2026-12-02
 
 ### Added
