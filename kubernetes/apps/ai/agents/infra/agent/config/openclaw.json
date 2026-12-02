@@ -211,7 +211,13 @@
           "host__read-command",
           "host__read-session-output",
           "host__sftp-download",
-          "host__sftp-list"
+          "host__sftp-list",
+          "vault__read_text_file",
+          "vault__read_multiple_files",
+          "vault__list_directory",
+          "vault__directory_tree",
+          "vault__search_files",
+          "vault__get_file_info"
         ]
       }
     },
@@ -445,6 +451,23 @@
             "update_pull_request_branch"
           ]
         }
+      },
+      "vault": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-vault/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "read_text_file",
+            "read_multiple_files",
+            "list_directory",
+            "directory_tree",
+            "search_files",
+            "get_file_info"
+          ]
+        }
       }
     }
   },
@@ -462,6 +485,12 @@
       },
       "sources": [
         "memory"
+      ],
+      "extraPaths": [
+        {
+          "path": "/vault",
+          "pattern": "**/*.md"
+        }
       ],
       "rememberAcrossConversations": false
     }
@@ -635,7 +664,13 @@
             "host__read-command",
             "host__read-session-output",
             "host__sftp-download",
-            "host__sftp-list"
+            "host__sftp-list",
+            "vault__read_text_file",
+            "vault__read_multiple_files",
+            "vault__list_directory",
+            "vault__directory_tree",
+            "vault__search_files",
+            "vault__get_file_info"
           ],
           "exec": {
             "host": "sandbox"
@@ -884,7 +919,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:9e1a3e0587dc25f516dfc295577f15b04f84e2525b48974a6b95aeb5315c81ef"
+          "expectedHash": "sha256:27ab982cb71ac7f392adcec5b4794f76164f56b4bd3891966af9ffb1e8f137ef"
         }
       }
     }

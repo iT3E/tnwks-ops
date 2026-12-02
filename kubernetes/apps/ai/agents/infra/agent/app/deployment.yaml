@@ -271,6 +271,13 @@ spec:
           volumeMounts: &configMounts
             - name: state
               mountPath: /home/node/data
+            # The share of infra, read only (../../vault-share), at its root
+            # (no subPath): the index reads it, and memory_get. The path is
+            # the one of the vault server, so a path from a search works in
+            # a vault tool call.
+            - name: vault
+              mountPath: /vault
+              readOnly: true
             - name: config
               mountPath: /home/node/config
               readOnly: true
@@ -349,6 +356,13 @@ spec:
           volumeMounts: &stateMounts
             - name: state
               mountPath: /home/node/data
+            # The share of infra, read only (../../vault-share), at its root
+            # (no subPath): the index reads it, and memory_get. The path is
+            # the one of the vault server, so a path from a search works in
+            # a vault tool call.
+            - name: vault
+              mountPath: /vault
+              readOnly: true
             - name: config
               mountPath: /home/node/config
               readOnly: true
@@ -602,6 +616,13 @@ spec:
         - name: state
           persistentVolumeClaim:
             claimName: agent-state
+        # The share of infra, read only on the claim and on each mount, with
+        # the soft mount of its volume: a read fails about 30 s after the NFS
+        # server stops, and the chat goes on.
+        - name: vault
+          persistentVolumeClaim:
+            claimName: vault-ro
+            readOnly: true
         # openclaw.json and policy.jsonc (app/kustomization.yaml).
         - name: config
           configMap:
