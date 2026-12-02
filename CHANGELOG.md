@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.476.0 - 2026-12-02
+
+### Changed
+
+* docs: the README is rewritten for the two WSL sites (homelab-wsl and homelab-wsl-02), with a banner and three hand-drawn Excalidraw views (GitOps flow, the two sites, the change paths) under docs/diagrams/, built with the coe-diagram kit in sketch style.
+
 ## v2.475.0 - 2026-12-02
 
 ### Changed
