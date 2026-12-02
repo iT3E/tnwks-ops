@@ -1,0 +1,4 @@
+---
+kind: Fixed
+body: "agents: the quota of the SPK-13 rig names services.loadbalancers (a resource of the API), so cluster-apps-wsl-02 applies again, and the run child of the rig opts out of Flux substitution, so the gateways keep the ${MCP_KEY_*} and Telegram references that they resolve from their env."
+time: 2026-12-02T00:00:00.000000000Z

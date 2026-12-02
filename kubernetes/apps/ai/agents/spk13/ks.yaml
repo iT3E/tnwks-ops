@@ -27,6 +27,11 @@ kind: Kustomization
 metadata:
   name: agents-spk13-run
   namespace: flux-system
+  labels:
+    # The gateway configs carry ${MCP_KEY_*}, which each gateway resolves from
+    # its env (the fake keys of stubs/secret.yaml). Flux's envsubst would make
+    # them empty, so this child opts out (it needs no cluster value either).
+    substitution.flux.home.arpa/disabled: "true"
 spec:
   path: ./kubernetes/apps/ai/agents/spk13/app/wave-infra
   prune: true

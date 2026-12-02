@@ -28,7 +28,7 @@ spec:
     requests.memory: 5Gi
     limits.memory: 9Gi
     persistentvolumeclaims: "0"
-    services.loadbalancer: "0"
+    services.loadbalancers: "0"
     services.nodeports: "0"
 ---
 apiVersion: v1
