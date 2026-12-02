@@ -501,6 +501,20 @@ on a share that has any file or folder (but a folder of a stopped run)
 copies nothing and fails with `share-not-empty`, so a second run never
 writes over a note.
 
+### The seed of the infra share
+
+The first notes of the infra share are the infra notes of the Obsidian
+vault of the owner: a copy, and the vault on his devices stays as it is.
+The Job is the seed Job of finance in `agents-infra`
+(`kubernetes/apps/ai/agents/infra/vault-seed/`, the Flux Kustomization
+`agents-infra-vault-seed`), with the same scan, finding lines, decisions,
+copy and result line as [the seed of the finance share](#the-seed-of-the-finance-share),
+in the namespace `agents-infra`. Its source is the folder `vault/` of the
+state volume of the infra agent (`/home/node/data/vault` in the agent pod),
+which the owner fills with the infra notes first. It is not listed until
+then. The steps are in the runbook
+([The seed of the infra share](agent-platform-runbook.md#the-seed-of-the-infra-share)).
+
 ## The model path
 
 Every model call of an agent goes to the model gateway (LiteLLM,
