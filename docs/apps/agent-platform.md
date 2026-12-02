@@ -1302,14 +1302,6 @@ What runs today:
   cutover; until then it keeps the path of main.
 - **The checks** (`checks/`): the checks of each trust domain and the
   gateway probe of the household ([Checks](#checks)).
-- **The stub finance server** (`finance-stub/`) of the test entry finance,
-  until the move of finance: a stateless MCP server on the Python standard
-  library that serves the 15 tools of the Firefly server from a dump of
-  their list, on synthetic data. It is behind the route
-  `household-finance-stub`. The key of `household-finance` opens that route
-  only, and no route to the Firefly server or the vault server of finance
-  ([mcp-gateway.md](mcp-gateway.md)). In `openclaw.json`, `fin_firefly`
-  points at the stub, and `fin_vault` is not there until the move.
 
 The agent is in git at replicas 0: no pod runs, and the state volume stays
 Pending until the first pod makes it on its node. It starts after the main
@@ -1385,7 +1377,7 @@ order:
      health and the values of adult2 may be `pending` (reason `empty` only);
    - the SHA-256 of an MCP key is not the hash of its client in the config
      of the MCP gateway: `coordinator` on `coordinator-vault`,
-     `household-finance` on `household-finance-stub`, `health` on
+     `household-finance` on `finance-vault`, `health` on
      `household-browser`
      (reason `hash`);
    - a Telegram id is not a number, or a sign-in is not one email (reason

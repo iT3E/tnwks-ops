@@ -789,16 +789,6 @@
       },
       {
         "trust_domain": "household",
-        "part": "Finance stub server",
-        "namespace": "agents-household",
-        "kind": "deployment",
-        "workload": "finance-stub",
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
-        "trust_domain": "household",
         "part": "Control UI sign-in check",
         "namespace": "agents-household",
         "kind": "deployment",

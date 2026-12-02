@@ -154,8 +154,8 @@ NEW_CLIENTS = {
     "coordinator": {"coordinator-vault", "household-browser"},
     # From step 9 of the move of finance (WS7): the routes finance and
     # finance-vault, as the finance agent of agents-finance. The stub route
-    # goes with the stub at step 13.
-    "household-finance": {"finance", "finance-vault", "household-finance-stub", "household-browser"},
+    # went with the stub at step 13.
+    "household-finance": {"finance", "finance-vault", "household-browser"},
     "health": {"household-browser"},
     "household-probe": {"coordinator-vault", "household-browser"},
     "infra": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
@@ -474,8 +474,6 @@ def test_the_gateway_takes_the_agent_and_its_probe_and_reaches_the_mcp_server_on
                    # The vault server of the coordinator, and the servers of
                    # infra, the same as those of main.
                    ("agents-household", "vault-server"): ["8080"],
-                   # The stub finance server of the household test entry.
-                   ("agents-household", "finance-stub"): ["8080"],
                    ("agents-infra", "cluster-mcp"): ["8080"],
                    ("agents-infra", "flux-mcp"): ["8080"],
                    ("agents-infra", "cluster-mcp-site2"): ["8080"],

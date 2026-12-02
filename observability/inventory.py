@@ -89,10 +89,6 @@ AI_PARTS = [
     # proxy of the household.
     {"trust_domain": "infra", "part": "Fetch proxy", "namespace": "agents-infra", "kind": "deployment",
      "workload": "fetch-proxy"},
-    # The stub finance server of the household test entry (effort 0007,
-    # until the move of finance).
-    {"trust_domain": "household", "part": "Finance stub server", "namespace": "agents-household",
-     "kind": "deployment", "workload": "finance-stub"},
     # The sign-in check in front of the Control UI of main (task 6.57).
     # The sign-in check in front of the Control UI of the household (effort
     # 0007).

@@ -2529,6 +2529,11 @@ pull request each, in this order:
    finance repository, and the templates back to their placeholders.
 3. The restore test of the household state of step 7, out of its list and
    back to its placeholder.
+4. The stub finance server of the test entry: `./finance-stub/ks.yaml` out
+   of `household/kustomization.yaml` with its directory, the route
+   `household-finance-stub` out of the config of the MCP gateway (the
+   gateway pod starts again), its egress rule out of the policy of the
+   gateway, and its row out of the inventory.
 
 The folder `move-aside-<time>/` of the household volume holds the test
 entry; it goes with the restore test of step 14, once that passes.
