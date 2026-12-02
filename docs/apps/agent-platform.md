@@ -1799,7 +1799,9 @@ tools of the main agent, and the main agent then goes to zero replicas.
     write.
   - Each of the eight tools (`flux__*` and `flux2__*`) is in `promptTools`
     of the approval plugin of infra: it asks the owner in his own Telegram
-    turn, and is refused in a web app, scheduled or sub-agent turn.
+    turn, and in a web app turn of one of his paired devices once OpenClaw
+    gives the device to the hook (see the web app, below). It is refused in
+    any other web app, scheduled or sub-agent turn.
   - A suspend leaves the cluster apart from git until a resume (R3).
   - Tests: `observability/tests/test_infra_flux_writes.py`.
 - The checks (`checks/`): each morning the gateway probe of infra lists the
@@ -1860,6 +1862,13 @@ platform checks list an agent only while it runs a pod.
   the key `MCP_HOST_KEY`. A read of its list runs with no prompt. Each
   other call asks the owner on the bot of infra and waits up to ten
   minutes.
+- **The host prompt:** the read guidance of infra
+  (`agent/config/read-guidance.md`, section "The host") says what the host
+  is (the Windows hosts and the WSL distros of the `host__` tools, never
+  the sandbox or a node) and to call `host__read-command`. The Agent
+  Guidance plugin adds the file to each prompt of infra, on each channel.
+  It was a system prompt of the Telegram direct chat
+  (`channels.telegram.direct`), which the web app did not get.
 - **Channel:** Telegram, direct messages from the owner only
   (`TELEGRAM_ALLOW_FROM`), no groups.
 - **The web app** (the Control UI), for the owner only, is at
@@ -1870,9 +1879,34 @@ platform checks list an agent only while it runs a pod.
   is main's: trusted-proxy, with `OPENCLAW_GATEWAY_TOKEN` empty in each
   container that loads the config and its value as
   `OPENCLAW_GATEWAY_PASSWORD`. The gateway binds the pod network, and its
-  sign-in check (`agent/app/ui-proxy/`) is the form of main's. A host
-  command still asks on the bot of infra: the host approval plugin refuses
-  a host call from a turn of the web app.
+  sign-in check (`agent/app/ui-proxy/`) is the form of main's.
+- **Approvals from the web app** (agent image 0.13.0, OpenClaw 2026.12.1):
+  - `webApproverDeviceIds` in the config of the host approval plugin lists
+    the paired devices of the owner: at most 8 device IDs, no empty ID, no
+    space. A web app turn (channel `webchat`) whose `requester.deviceId` is
+    in the list counts as a turn of the owner. Only `requester.deviceId`
+    counts. A web app turn with no device, or with another device, is
+    refused, as before.
+  - `webApproverId` (the Control UI user of the owner, agent image 0.11.0)
+    stays. At OpenClaw 2026.11.13 it matched nothing: the product gave a
+    web app turn no requester.
+  - `approvals.plugin.mode` is `both`: a plugin card goes to the one
+    target, the direct chat of the owner on Telegram, and also shows in
+    the session that asked. The plugin allows `both` only with a list in
+    `webApproverDeviceIds`. With no device it must be `targets`, and the
+    plugin refuses each tool call. The values check of the pod runs the
+    same check and stops the start
+    (`values-check result=failed key=host-approval reason=form`).
+  - The host tools (`host__*`) stay on Telegram at OpenClaw 2026.12.1. The
+    plugin gives the host server through its resolver, and the product
+    calls the resolver with no device. A host command from the web app is
+    refused.
+  - The ask tools (`github_ask__*`) and the Flux writes are MCP tools too.
+    They can be approved from the web app only if the product gives the
+    hook of an MCP tool `requester.deviceId`. That is not proven at
+    2026.12.1. A live test shows it: ask for one of them from the web app,
+    and read the shape line of the plugin in the log if it refuses (key
+    names and booleans only). Until then, ask on Telegram.
 - **Network:** out to LiteLLM, the sandbox gateway, Alloy, the MCP gateway,
   `api.telegram.org` and `fcm.googleapis.com` (Web Push, below). In: the sign-in check alone, on the gateway port.
 

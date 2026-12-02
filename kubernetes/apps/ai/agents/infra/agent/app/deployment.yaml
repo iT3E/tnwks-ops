@@ -100,7 +100,7 @@ spec:
         # It prints the key name and the reason only, never a value. The
         # policy check (the Component in app/kustomization.yaml) runs next.
         - name: values-check
-          image: &image ghcr.io/it3e/tnwks-agent-image:0.12.0@sha256:ee543bd3f3efa349aeaa2846a0a4ff636c31fa1953da2023477833dd87764835
+          image: &image ghcr.io/it3e/tnwks-agent-image:0.13.0@sha256:bbc1a6e3a537edf81e3bffabc0fda2775a760589a5878d23ac01d2b9426fa4ad
           imagePullPolicy: IfNotPresent
           command:
             - sh
@@ -147,7 +147,9 @@ spec:
                 if (web.errors.length) process.exit(1);
                 const parsed = lib.parseConfig(web.rest);
                 if (!parsed.ok) process.exit(1);
-                if (lib.checkProductConfig(c, parsed.config, process.env).length) process.exit(1);
+                // As the plugin: approvals.plugin.mode "both" only with webApproverDeviceIds.
+                if (lib.checkProductConfig(c, parsed.config, process.env,
+                  { allowBoth: web.devices.length > 0 }).length) process.exit(1);
                 const byName = async (host) => [{ address: host }];
                 if ((await lib.checkServerRoutes(c.mcp?.servers, parsed.config, byName)).length) process.exit(1);
               ' 2> /dev/null; then

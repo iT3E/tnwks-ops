@@ -69,8 +69,11 @@ def test_the_image_has_the_plugin():
     # main sets none. 0.11.0 adds an optional host-mode key, webApproverId
     # (tnwks-agent-image #48): the Control UI user who may ask; main sets none.
     # 0.12.0 only logs the shape of a turn the requester check stops
-    # (tnwks-agent-image #49); no decision changes.
-    assert re.fullmatch(r"ghcr\.io/it3e/tnwks-agent-image:0\.12\.0@sha256:[0-9a-f]{64}", image)
+    # (tnwks-agent-image #49); no decision changes. 0.13.0 (OpenClaw
+    # 2026.12.1) adds an optional host-mode key, webApproverDeviceIds, and
+    # allows approvals.plugin.mode "both" only with it; main sets none and
+    # keeps "targets".
+    assert re.fullmatch(r"ghcr\.io/it3e/tnwks-agent-image:0\.13\.0@sha256:[0-9a-f]{64}", image)
     for name in ("restore-job.yaml", "state-inbox.yaml"):
         assert image in (APP / name).read_text(), name
 
