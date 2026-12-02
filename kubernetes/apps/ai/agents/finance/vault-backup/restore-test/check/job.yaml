@@ -59,7 +59,7 @@ spec:
           # agent/app/deployment.yaml: GNU find, sort, comm and sha256sum.
           # Renovate reads every YAML file under kubernetes/, listed or not,
           # so one update PR moves both lines together.
-          image: ghcr.io/it3e/tnwks-agent-image:0.9.0@sha256:bc2e50e926b9c216a27661d3a7aaa8cf9bcaf1a478102590836457cba8b37e0b
+          image: ghcr.io/it3e/tnwks-agent-image:0.10.0@sha256:a5d6b30c2ab31bd1522da04ceb40fcb5ce3cdf3ac1a5d923261226132b18be92
           command: ["sh", "-c"]
           env:
             # The snapshot of ../restore/restore.yaml (the same name). Its
