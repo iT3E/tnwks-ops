@@ -59,7 +59,7 @@ spec:
           # agent/app/deployment.yaml: the tools the archive scripts use.
           # Renovate reads every YAML file under kubernetes/, listed or not,
           # so one update PR moves both lines together.
-          image: ghcr.io/it3e/tnwks-agent-image:0.13.0@sha256:ee543bd3f3efa349aeaa2846a0a4ff636c31fa1953da2023477833dd87764835
+          image: ghcr.io/it3e/tnwks-agent-image:0.13.0@sha256:bbc1a6e3a537edf81e3bffabc0fda2775a760589a5878d23ac01d2b9426fa4ad
           command: ["sh", "-c"]
           args:
             - |

@@ -84,7 +84,7 @@ spec:
         # on this cluster the kubelet can't reach the local-path directory,
         # so it would make a subPath directory as root (talos/wsl/README.md).
         - name: prepare
-          image: &image ghcr.io/it3e/tnwks-agent-image:0.13.0@sha256:ee543bd3f3efa349aeaa2846a0a4ff636c31fa1953da2023477833dd87764835
+          image: &image ghcr.io/it3e/tnwks-agent-image:0.13.0@sha256:bbc1a6e3a537edf81e3bffabc0fda2775a760589a5878d23ac01d2b9426fa4ad
           imagePullPolicy: IfNotPresent
           command:
             - sh
