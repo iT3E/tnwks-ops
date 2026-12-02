@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.484.3 - 2026-12-02
+
+### Fixed
+
+* agents: the infra variants of the SPK-13 rig get their Telegram token, their policy file and their guidance file, so the infra agent answers; the infra wave runs again as run 3.
+
 ## v2.484.2 - 2026-12-02
 
 ### Fixed
