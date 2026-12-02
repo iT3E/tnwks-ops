@@ -10,7 +10,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: spk13-runner-infra-r3
+  name: spk13-runner-infra-r4
   namespace: agents-spk13
   labels:
     app.kubernetes.io/name: spk13-runner
@@ -49,7 +49,7 @@ spec:
             - /runner/cm-incluster.py
           env:
             - name: RUN_ID
-              value: "3"
+              value: "4"
             - name: WAVE
               value: infra
             - name: VARIANTS
