@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.482.0 - 2026-12-02
+
+### Added
+
+* agents: the agents run agent image 0.13.0 (OpenClaw 2026.12.1). The infra agent lists the paired devices of the owner (webApproverDeviceIds) and shows plugin cards in the session that asked too (approvals mode both), and its host prompt is in its read guidance, on each channel.
+
 ## v2.481.1 - 2026-12-02
 
 ### Fixed

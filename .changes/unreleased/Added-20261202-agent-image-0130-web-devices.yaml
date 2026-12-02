@@ -1,4 +1,0 @@
----
-kind: Added
-body: "agents: the agents run agent image 0.13.0 (OpenClaw 2026.12.1). The infra agent lists the paired devices of the owner (webApproverDeviceIds) and shows plugin cards in the session that asked too (approvals mode both), and its host prompt is in its read guidance, on each channel."
-time: 2026-12-02T00:00:00.000000000Z
