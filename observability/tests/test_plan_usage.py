@@ -87,7 +87,9 @@ def test_the_series_and_their_bound():
     assert config["transforms"]["token_now"]["inputs"] == ["token_metrics"]
     # Each value of each list, and other.
     bound = len(plan) * (len(WINDOWS) + 1) + len(TOKENS) * (len(listed("domain")) + 1) * (len(listed("model")) + 1)
-    assert bound == 76, bound
+    # 4 x 7 plan series and 4 x 6 x 4 token series (five domains and three
+    # models: Opus, and Haiku and Sonnet for the recall of infra).
+    assert bound == 124, bound
 
 
 def lab_config(path: str) -> dict:
@@ -229,7 +231,8 @@ def test_in_the_pinned_vector_the_newest_line_wins_and_the_token_counter_lives()
         assert [found[token % ("finance", t)] for t in TOKENS] == [1, 2, 3, 4]
         for domain in ("workflows", "health", "infra"):
             assert [found[token % (domain, t)] for t in TOKENS] == [0, 0, 0, 0]
-        assert len([k for k in found if k.startswith("homelab_model_bridge_tokens_total")]) == 4 * len(listed("domain"))
+        assert len([k for k in found if k.startswith("homelab_model_bridge_tokens_total")]) == (
+            4 * len(listed("domain")) * len(listed("model")))
         # Two flush periods and more with no call: the counter is there at each
         # look, at its count, with a sample time of now (not of the line).
         until = time.monotonic() + 2 * LAB_FLUSH_SECONDS + 2
