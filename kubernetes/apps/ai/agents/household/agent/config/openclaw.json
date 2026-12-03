@@ -74,8 +74,8 @@
       "executor": "quickjs",
       "timeoutMs": 30000,
       "memoryLimitBytes": 67108864,
-      "maxOutputBytes": 16384,
-      "maxPendingToolCalls": 8
+      "maxOutputBytes": 65536,
+      "maxPendingToolCalls": 16
     },
     "deny": [
       "code_execution",
