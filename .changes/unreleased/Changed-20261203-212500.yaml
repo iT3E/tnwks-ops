@@ -1,3 +1,0 @@
-kind: Changed
-body: 'agents: the infra agent declares a 400k context window (was 200k) on both of its models, agents-infra and agents-infra-bedrock, so compaction starts near 340k tokens instead of 150k; maxTokens stays 32000.'
-time: 2026-12-03T21:25:00.000000000+00:00
