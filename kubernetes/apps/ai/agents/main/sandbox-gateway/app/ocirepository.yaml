@@ -1,4 +1,7 @@
 ---
+# Ahead of the other trust domains: 0.1.10 mints GitHub App tokens in the
+# gateway (the github-app provider). From 0.1.10 the chart and the images
+# are on quay.io/ai-openshell.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
@@ -9,5 +12,5 @@ spec:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
   ref:
-    tag: 0.1.8
-  url: oci://ghcr.io/nvidia/openshell/helm-chart
+    tag: 0.1.10
+  url: oci://quay.io/ai-openshell/charts/openshell
