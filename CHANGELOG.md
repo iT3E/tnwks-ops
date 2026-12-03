@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.490.0 - 2026-12-03
+
+### Added
+
+* agents: the infra agent gets a second model, agents-infra-bedrock (Claude Opus on Bedrock through the Roles Anywhere credentials of LiteLLM), in its model picker and /model for one session at a time; each session still starts on agents-infra (the bridge), and only the infra key lists the new name.
+
 ## v2.489.0 - 2026-12-03
 
 ### Changed
