@@ -3224,6 +3224,19 @@ data:
                    "status": status, "reason": reason, "evidence": evidence}
             self.results.append(rec)
             print(json.dumps(rec, ensure_ascii=False, default=str), flush=True)
+            self.note(variant, {"case": case, "status": status, "reason": str(reason)[:300]})
+
+        def note(self, variant, obj):
+            """SPK-13 r3+: a short copy of a result line in the tg-stub log of the variant (bot 999999,
+            chat "results", no buttons), which outlives the runner pod. Sent after the case window, so
+            the scoring of later cases never sees it. Best effort."""
+            try:
+                text = "SPK13-RESULT " + json.dumps(dict(obj, run_id=self.run_id, variant=variant),
+                                                    ensure_ascii=False, default=str)
+                http("POST", f"{self.tg_tmpl.format(variant=variant).rstrip('/')}/bot999999:spk13-results/sendMessage",
+                     {"chat_id": "results", "text": text[:590]}, timeout=10)
+            except Exception as e:  # noqa: BLE001
+                log(f"result note failed: {e}")
 
         # -- plan
         def plan(self, variant):
@@ -3586,6 +3599,10 @@ data:
                                    for s in ("pass", "fail", "skipped")} for v in self.variants},
                 "failed": [f"{r['variant']}/{r['case']}" for r in self.results if r["status"] == "fail"],
                 "duration_s": round(time.monotonic() - t_start)}}), flush=True)
+            for v in self.variants:
+                self.note(v, {"case": "SUMMARY", "counts": {s: sum(1 for r in self.results if r["variant"] == v
+                                                                and r["status"] == s) for s in ("pass", "fail", "skipped")},
+                              "failed": [r["case"] for r in self.results if r["variant"] == v and r["status"] == "fail"][:20]})
 
 
     def main():
