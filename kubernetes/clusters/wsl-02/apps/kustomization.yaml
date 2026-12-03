@@ -50,13 +50,6 @@ resources:
   # infra-flux-site2. No other part of agents-infra runs here.
   - ../../../apps/ai/agents/infra/namespace.yaml
   - ../../../apps/ai/agents/infra/site2
-  # The SPK-13 rig (tnwks-coe, design 0007: Code Mode on OpenClaw 2026.12.1), for the
-  # time of the spike only: its own namespace agents-spk13, fake keys, no route out
-  # of it. NOT prune-disabled: removing this line deletes the namespace and every
-  # object of the rig (apps/ai/agents/spk13/README.md). The read rights of the infra
-  # servers of site 2 in it: read-access/app (rbac.yaml, cilium-policies.yaml,
-  # flux-operate.yaml), which the teardown PR reverts too.
-  - ../../../apps/ai/agents/spk13
   # Monitoring of this cluster: Prometheus (kube-prometheus-stack) and
   # Alertmanager to the War Room, alerts labelled cluster=homelab-wsl-02.
   - ../../../apps/monitoring/namespace.yaml
