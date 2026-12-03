@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.489.0 - 2026-12-03
+
+### Changed
+
+* agents: the SPK-13 rig on site 2 runs its house wave again (runner spk13-runner-house-r3). The cmhouse gateways open the finance and health homes with a sidecar, as production does, and give the coordinator account approvers; the runner fixes the r2 scoring and adds the H2b case.
+
 ## v2.488.0 - 2026-12-03
 
 ### Changed
