@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.493.0 - 2026-12-03
+
+### Removed
+
+* agents: the temporary SPK-13 rig leaves site 2 (namespace agents-spk13, its two Flux Kustomizations, the read and Flux rights of the infra agent there, and its test and admission entries); the folder kubernetes/apps/ai/agents/spk13 is no longer built.
+
 ## v2.492.0 - 2026-12-03
 
 ### Changed

@@ -1,3 +1,0 @@
-kind: Removed
-body: 'agents: the temporary SPK-13 rig leaves site 2 (namespace agents-spk13, its two Flux Kustomizations, the read and Flux rights of the infra agent there, and its test and admission entries); the folder kubernetes/apps/ai/agents/spk13 is no longer built.'
-time: 2026-12-03T04:30:00.000000000Z
