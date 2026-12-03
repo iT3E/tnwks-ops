@@ -33,7 +33,7 @@ metadata:
     # them empty, so this child opts out (it needs no cluster value either).
     substitution.flux.home.arpa/disabled: "true"
 spec:
-  path: ./kubernetes/apps/ai/agents/spk13/app/wave-cmnode
+  path: ./kubernetes/apps/ai/agents/spk13/app/wave-infra
   prune: true
   sourceRef:
     kind: GitRepository
