@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.492.0 - 2026-12-03
+
+### Changed
+
+* agents: Code Mode on for infra and the household (tools.codeMode with the QuickJS executor, timeoutMs 30000, memoryLimitBytes 64 MiB, maxOutputBytes 16 KiB, maxPendingToolCalls 8), after the SPK-13 rig on site 2 (ADR-049). The household coordinator bot gets both adults as approvers, so a card for an outward call reaches the chat. Rollback: tools.codeMode back to false.
+
 ## v2.491.0 - 2026-12-03
 
 ### Changed
