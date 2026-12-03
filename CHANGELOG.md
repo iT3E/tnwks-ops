@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.487.0 - 2026-12-03
+
+### Changed
+
+* agents: the SPK-13 rig on site 2 reruns its infra wave (spk13-runner-infra-r5) with a cell helper that calls MCP tools by their camelCase guest names, and its runner pods stay up 25 min after the run so their logs can be read.
+
 ## v2.486.0 - 2026-12-02
 
 ### Changed
