@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.495.0 - 2026-12-03
+
+### Changed
+
+* github: secret scanning and push protection on every public repository, and the pull request ruleset (with the release App as bypass) on tnwks-host-mcp and tnwks-vault-mcp.
+
 ## v2.494.0 - 2026-12-03
 
 ### Changed
