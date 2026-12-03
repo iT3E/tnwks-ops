@@ -13,7 +13,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: spk13-runner-house-r2
+  name: spk13-runner-house-r3
   namespace: agents-spk13
   labels:
     app.kubernetes.io/name: spk13-runner
@@ -51,7 +51,7 @@ spec:
             - t0=$(date +%s); python3 -I -u /runner/cm-incluster.py; rc=$?; left=$(( 5340 - ($(date +%s) - t0) )); h=${RESULT_HOLD_SECONDS:-1500}; [ "$h" -gt "$left" ] && h=$left; [ "$h" -lt 0 ] && h=0; echo "runner-exit=$rc hold=${h}s" >&2; sleep "$h"; exit $rc
           env:
             - name: RUN_ID
-              value: "2"
+              value: "3"
             - name: WAVE
               value: house
             - name: VARIANTS
