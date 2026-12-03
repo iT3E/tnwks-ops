@@ -39,7 +39,8 @@ data:
       # The agent platform (docs/apps/litellm.md, "The agent platform").
       # Agents never call these entries by name: each trust domain calls its
       # own name in router_settings.model_group_alias below, and its key
-      # lists that name only.
+      # lists that name only. The exception is the recall entries of infra
+      # (claude-haiku-bridge-infra, claude-sonnet-bridge-infra, below).
       #
       # Claude Opus on the Claude plan, through the model bridge: one entry
       # for each trust domain, each with the bridge key of that trust domain
@@ -102,17 +103,30 @@ data:
         litellm_params:
           model: bedrock/invoke/us.anthropic.claude-opus-5-5
           aws_region_name: us-east-1
-      # The recall models of the infra agent's active memory: Haiku is the
-      # recall model (plugins.entries.active-memory.config.model), Sonnet is
-      # there to switch to with that one line. Bedrock, not the model bridge:
-      # a recall on each turn would start one bridge conversation each time
-      # and spend the plan's windows. Entries like agents-infra-bedrock: only
-      # the key agents-infra lists them, not names of model_group_alias.
-      - model_name: agents-infra-haiku
+      # The recall models of the infra agent's active memory
+      # (docs/apps/litellm.md, "The recall models of the infra agent"). The
+      # bridge entries are the ones in use, on the Claude plan with the bridge
+      # key of infra; the agent calls them by name (only the key agents-infra
+      # lists them). The -bedrock entries are the backup, the same models on
+      # Bedrock, for a switch of one line in the agent config. None of them is
+      # a name of model_group_alias or a trust domain.
+      - model_name: claude-haiku-bridge-infra
+        litellm_params:
+          model: anthropic/claude-haiku-5-5
+          api_base: http://model-bridge.ai.svc.cluster.local:8080
+          api_key: os.environ/BRIDGE_KEY_INFRA
+          num_retries: 0
+      - model_name: claude-sonnet-bridge-infra
+        litellm_params:
+          model: anthropic/claude-sonnet-5-5
+          api_base: http://model-bridge.ai.svc.cluster.local:8080
+          api_key: os.environ/BRIDGE_KEY_INFRA
+          num_retries: 0
+      - model_name: agents-infra-haiku-bedrock
         litellm_params:
           model: bedrock/invoke/us.anthropic.claude-haiku-5-5
           aws_region_name: us-east-1
-      - model_name: agents-infra-sonnet
+      - model_name: agents-infra-sonnet-bedrock
         litellm_params:
           model: bedrock/invoke/us.anthropic.claude-sonnet-5-5
           aws_region_name: us-east-1

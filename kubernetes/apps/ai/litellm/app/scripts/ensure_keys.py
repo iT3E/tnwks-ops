@@ -50,16 +50,20 @@ OPTIONAL_FIELDS = ("max_budget", "budget_duration", "allowed_routes")
 # 0007) lists its own two names: its model name and its embeddings name. The
 # finance agent of the household calls the names of finance with a key of its
 # own. The daily key check (key_check.py) calls each other name with each of
-# these keys, and each call must be refused. The infra key lists three more
-# names: agents-infra-bedrock, Claude Opus on Bedrock for a session that a
-# person moves there, and agents-infra-haiku and agents-infra-sonnet, the
-# recall models of its active memory (configmap.yaml).
+# these keys, and each call must be refused. The infra key lists more names:
+# agents-infra-bedrock, Claude Opus on Bedrock for a session that a person
+# moves there, and the recall models of its active memory: Haiku and Sonnet on
+# the model bridge (in use) and the same two on Bedrock (the backup)
+# (configmap.yaml).
 AGENT_KEYS = {
     "agents-coordinator": ["agents-coordinator", "agents-coordinator-embeddings"],
     "agents-household-finance": ["agents-finance", "agents-finance-embeddings"],
     "agents-health": ["agents-health", "agents-health-embeddings"],
-    "agents-infra": ["agents-infra", "agents-infra-embeddings", "agents-infra-bedrock", "agents-infra-haiku",
-                     "agents-infra-sonnet"],
+    "agents-infra": [
+        "agents-infra", "agents-infra-embeddings", "agents-infra-bedrock",
+        "claude-haiku-bridge-infra", "claude-sonnet-bridge-infra",
+        "agents-infra-haiku-bedrock", "agents-infra-sonnet-bedrock",
+    ],
 }
 PINNED = {"metrics-scrape": {"models": ["no-default-models"], "allowed_routes": ["/metrics"]},
           **{alias: {"models": models} for alias, models in AGENT_KEYS.items()}}
