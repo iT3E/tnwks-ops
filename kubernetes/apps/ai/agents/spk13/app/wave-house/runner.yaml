@@ -6,11 +6,14 @@
 # (VECTOR_AGENT_POD_SELECTOR=batch.kubernetes.io/job-name):
 # {namespace="agents-spk13", app="spk13-runner"}. To run the wave again, write a new
 # RUN_ID (gen.py: RUN_ID_<WAVE>=n): the name changes, Flux creates the new Job and prunes
-# the old one. No TTL: Flux would recreate a deleted Job.
+# the old one. No TTL: Flux would recreate a deleted Job. Site 2 removes a finished
+# pod within minutes and its Loki is not on the Grafana of site 1, so the runner
+# holds the pod RESULT_HOLD_SECONDS after the summary (within the deadline):
+# read it with cluster2__pods_log while it shows runner-exit=.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: spk13-runner-house-r1
+  name: spk13-runner-house-r2
   namespace: agents-spk13
   labels:
     app.kubernetes.io/name: spk13-runner
@@ -43,13 +46,12 @@ spec:
           image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
           imagePullPolicy: IfNotPresent
           command:
-            - python3
-            - "-I"
-            - "-u"
-            - /runner/cm-incluster.py
+            - /bin/sh
+            - "-c"
+            - t0=$(date +%s); python3 -I -u /runner/cm-incluster.py; rc=$?; left=$(( 5340 - ($(date +%s) - t0) )); h=${RESULT_HOLD_SECONDS:-1500}; [ "$h" -gt "$left" ] && h=$left; [ "$h" -lt 0 ] && h=0; echo "runner-exit=$rc hold=${h}s" >&2; sleep "$h"; exit $rc
           env:
             - name: RUN_ID
-              value: "1"
+              value: "2"
             - name: WAVE
               value: house
             - name: VARIANTS
@@ -60,6 +62,8 @@ spec:
               value: "900"
             - name: CASES_FILE
               value: /cases/cases.json
+            - name: RESULT_HOLD_SECONDS
+              value: "1500"
             - name: MODEL_URL
               value: http://litellm-app.agents-spk13.svc.cluster.local:4000
             - name: MCPGW_URL
