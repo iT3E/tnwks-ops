@@ -49,7 +49,7 @@ So their SOPS files take the rule `kubernetes/.*\.sops\.ya?ml` of
 | Job | Secret (namespace `photo-archive`) | Role of the session | What the role can do |
 | --- | --- | --- | --- |
 | `archive-seed` | `photo-archive-upload-sts` | upload | List the archive bucket, put objects under its prefixes, put the done records under `seed-records/` of the inventory bucket. No read of an object |
-| `archive-extend` | `photo-archive-extend-sts` | extend | List the object versions, and read and set retention under the archive prefixes (`pilot/` too until phase 3) |
+| `archive-extend` | `photo-archive-extend-sts` | extend | List the object versions, and read and set retention under the archive prefixes (not `pilot/` since phase 3) |
 | `archive-audit` | `photo-archive-audit-sts` | audit | Read the inventory bucket |
 
 Each Secret has the four keys of `kubernetes/apps/security/aws-credentials/README.md`:
@@ -88,7 +88,7 @@ The seed Job has its own settings in `archive-seed/app/cronjob.yaml`:
 | Setting | Value | When it changes |
 | --- | --- | --- |
 | `SOURCES` | Two neutral user keys, each with the rclone remote of its `Takeout` folder: `archive-drive:Takeout` in the Drive of the account of the token, and `archive-drive,shared_with_me:Takeout`, the folder that the other account shares with it | A new source |
-| `PILOT_EXPORT` | Empty | Phase 2: the timestamp of the test export (as in its file names, `YYYYMMDDTHHMMSSZ`). It goes under `pilot/`. Empty again in phase 3, when the upload role loses `pilot/` |
+| `PILOT_EXPORT` | Empty | Phase 2: the timestamp of the test export (as in its file names, `YYYYMMDDTHHMMSSZ`). It went under `pilot/`. Empty again since phase 3, when the upload role lost `pilot/` |
 | `SEED_FROM` | Empty: nothing goes under `takeout/` | Phase 4: the timestamp of the first scheduled export. Each export with an older timestamp stays in Drive and is not copied |
 | `WINDOW_START`, `WINDOW_END` | `23:00`, `07:00` | No copy starts outside them |
 | `BWLIMIT_KIB`, `RATE_MARGIN` | `1190`, `1.2` | The cap of the design, and the margin of the clock |
@@ -388,9 +388,11 @@ Inventory (weekly, all versions, CSV, with the lock fields):
 Its settings in `archive-audit/app/cronjob.yaml`: `USER_KEYS` (`adult1,adult2`,
 as the `SOURCES` of the seed), `INVENTORY_NAME` (`weekly-all-versions`, the
 name in the module), `RECORD_GRACE_DAYS` (7), and `DEFAULT_RETENTION_DAYS`:
-0, and 365 in the pull request of phase 3, with `default_retention_days` of
-the module. That pull request also takes `pilot/` from the extension role
-(`pilot_open = false`).
+365 since the pull request of phase 3 (0 before), with `default_retention_days`
+of the module. That pull request also took `pilot/` from the upload and
+extension roles (`pilot_open = false`). The lock and count gauges leave
+`pilot/` out, so the pilot, which has no lock, does not fire
+`PhotoArchiveVersionsUnlocked`.
 
 ## The network
 

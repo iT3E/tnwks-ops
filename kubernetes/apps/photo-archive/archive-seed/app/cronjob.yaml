@@ -100,15 +100,15 @@ spec:
                   value: us-west-2
                 # The first export of the seed: an export with an older
                 # timestamp stays in Drive and is not copied. Empty: no
-                # export goes under takeout/ (phase 2, the pilot only). A
-                # Takeout timestamp, such as 20261210T120000Z.
+                # export goes under takeout/ (until phase 4). A Takeout
+                # timestamp, such as 20261210T120000Z.
                 - name: SEED_FROM
                   value: ""
                 # The timestamp of the one export that goes under pilot/
-                # (phase 2), or empty. Empty again at M3, when the upload
-                # role loses pilot/.
+                # (phase 2), or empty. Empty since M3, when the upload role
+                # lost pilot/.
                 - name: PILOT_EXPORT
-                  value: "20261130T015452Z"
+                  value: ""
                 # The night window, in the time zone of the site, and the cap
                 # of the design: 1190 KiB/s, about 10 Mbit/s on the wire.
                 - name: TIMEZONE

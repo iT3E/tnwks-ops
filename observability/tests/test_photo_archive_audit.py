@@ -14,6 +14,7 @@ import datetime
 import gzip
 import io
 import json
+import re
 import urllib.parse
 from pathlib import Path
 
@@ -292,8 +293,17 @@ def test_the_cronjob_runs_each_monday_and_reads_the_audit_session():
     assert "@sha256:" in container["image"]
     env = {e["name"]: e.get("value") for e in container["env"]}
     assert env["USER_KEYS"] == "adult1,adult2" and env["INVENTORY_NAME"] == "weekly-all-versions"
-    # Until phase 3, with default_retention_days of the module.
-    assert env["DEFAULT_RETENTION_DAYS"] == "0"
+    # Since phase 3 (M3): the default retention of the module, so the alert on
+    # versions with no lock is on.
+    assert env["DEFAULT_RETENTION_DAYS"] == "365"
+    # The same number as default_retention_days of the module call, with the
+    # pilot closed (the module refuses a default retention while it is open).
+    root = (ROOT / "infrastructure/terraform/environments/prod/aws/main.tf").read_text()
+    call = root[root.index('module "photo_archive"'):]
+    call = call[:call.index("\n}\n")]
+    days = re.search(r"^\s*default_retention_days\s*=\s*(\d+)\s*$", call, re.MULTILINE)
+    assert days and days.group(1) == env["DEFAULT_RETENTION_DAYS"]
+    assert re.search(r"^\s*pilot_open\s*=\s*false\s*$", call, re.MULTILINE)
     volumes = {v["name"]: v for v in pod["volumes"]}
     assert volumes["sts"]["secret"]["secretName"] == "photo-archive-audit-sts"
 
@@ -305,7 +315,6 @@ def test_the_network_policy_names_the_inventory_bucket_and_nothing_else():
 
 
 def test_the_pushgateway_keeps_the_metrics_of_both_jobs_and_lets_them_push():
-    import re
     gateway = ROOT / "kubernetes/apps/monitoring/pushgateway/app"
     (release,) = [d for d in yaml.safe_load_all((gateway / "helmrelease.yaml").read_text()) if d]
     keep, _ = release["spec"]["values"]["serviceMonitor"]["metricRelabelings"]

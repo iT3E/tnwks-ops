@@ -68,11 +68,11 @@ spec:
                 - name: RECORD_GRACE_DAYS
                   value: "7"
                 # The default retention of the archive bucket, in days:
-                # default_retention_days of the module. 0 until phase 3 (M3),
-                # whose pull request sets 365 here with the module. The alert
-                # on versions with no lock waits for it.
+                # default_retention_days of the module. 365 since phase 3
+                # (M3), whose pull request set it here with the module (0
+                # before). Above 0, the alert on versions with no lock is on.
                 - name: DEFAULT_RETENTION_DAYS
-                  value: "0"
+                  value: "365"
                 - name: AWS_REGION
                   value: us-west-2
                 - name: PUSHGATEWAY_URL

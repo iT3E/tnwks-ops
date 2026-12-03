@@ -117,12 +117,13 @@ module "photo_archive" {
   rolesanywhere_audit_common_names   = ["homelab-wsl-02-photo-archive-audit"]
   rolesanywhere_restore_common_names = ["owner-photo-archive-restore"]
 
-  # The ramp (modules/aws/photo-archive/README.md): no default retention, and
-  # pilot/ open, until the pilot restore passes. M3 sets
-  # default_retention_days = 365 and pilot_open = false in one merge, the
-  # one-way door.
-  default_retention_days = null
-  pilot_open             = true
+  # The ramp (modules/aws/photo-archive/README.md), phase 3 (M3), the one-way
+  # door: each new object version gets 365 days in COMPLIANCE mode, which
+  # nobody can shorten, and the upload and extend roles lose pilot/. Both
+  # change in one merge (a precondition of the module). The pilot that is in
+  # the bucket keeps no lock, and its lifecycle rule removes it.
+  default_retention_days = 365
+  pilot_open             = false
 }
 
 module "billing" {

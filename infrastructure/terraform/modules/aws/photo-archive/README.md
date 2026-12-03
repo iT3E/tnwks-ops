@@ -7,7 +7,7 @@ delete for one year once the lock is on (design effort 0009, issue #2708).
 
 | What | Name | File |
 | --- | --- | --- |
-| The archive bucket: Object Lock on, versions on, SSE-S3, private, `BucketOwnerEnforced`. No default retention until M3 | `tnwks-photo-archive-<prod account ID>` | `s3_archive.tf` |
+| The archive bucket: Object Lock on, versions on, SSE-S3, private, `BucketOwnerEnforced`. Since M3, a default retention of 365 days in COMPLIANCE mode | `tnwks-photo-archive-<prod account ID>` | `s3_archive.tf` |
 | Its lifecycle: open multipart uploads go after 7 days. Under `pilot/`, current versions go after 30 days, noncurrent versions 1 day later, then the delete markers | | `s3_archive.tf` |
 | Its bucket policy: the denies and the retention cap below | | `s3_archive.tf` |
 | The inventory bucket: no lock, SSE-S3, private. `inventory/` goes after 90 days, `seed-records/` stays | `tnwks-photo-archive-inventory-<prod account ID>` | `s3_inventory.tf` |
@@ -85,6 +85,10 @@ trail stream alerts on a change of the policy or of the lock settings.
 | --- | --- | --- | --- |
 | 1, 2 | `null` | `true` | Object Lock is on, with no default. An object is locked only by a request that locks it. The pilot goes under `pilot/`, and its lifecycle rule removes it after 30 days |
 | 3 (M3) | `365` | `false` | Each new object version gets 365 days in Compliance mode. `upload` and `extend` lose `pilot/` |
+
+`environments/prod/aws` is in phase 3 since M3. A default retention applies
+only to an object version written after it is set: the pilot keeps no lock,
+and its lifecycle rule removes it 30 days after its upload.
 
 **M3 is a one-way door.** After it, nobody can delete an object, or shorten
 its lock, before the lock ends: not the owner, not the root user. Merge it only after the pilot restore passes. A precondition
