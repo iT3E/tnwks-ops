@@ -37,7 +37,7 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/ai/litellm/app"
 ENSURE_KEYS = APP / "scripts/ensure_keys.py"
 HELMRELEASE = APP / "helmrelease.yaml"
-INFRA = ["agents-infra", "agents-infra-embeddings"]
+INFRA = ["agents-infra", "agents-infra-embeddings", "agents-infra-bedrock"]
 
 
 def load(monkeypatch):
@@ -164,7 +164,7 @@ def test_a_run_makes_the_key_then_retires_the_others(monkeypatch, tmp_path, caps
     assert module.run_once() is False
     out = capsys.readouterr().out.splitlines()
     assert out[:2] == ["agents-infra: deleted 1 other key(s)",
-                       "agents-infra: created (models: agents-infra, agents-infra-embeddings)"]
+                       "agents-infra: created (models: agents-infra, agents-infra-embeddings, agents-infra-bedrock)"]
     assert out[2] == "ERROR agents-health: no key value in the file, nothing deleted"
     assert out[-1] == "transcriber: created (models: x)"
     assert set(api.keys) == {token(new), token("sk-test-transcriber")}

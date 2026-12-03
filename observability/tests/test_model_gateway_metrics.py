@@ -70,13 +70,15 @@ DECLARED = {"agents-main", "agents-finance", "agents-workflows", "agents-pilot",
             "other"}
 # The keys of the agents of the household and infra trust domains (effort
 # 0007), each with its own names. The finance agent of the household calls the
-# names of finance with a key of its own.
+# names of finance with a key of its own. The infra key also lists
+# agents-infra-bedrock, its second model (Claude Opus on Bedrock).
 AGENT_KEYS = {
     "agents-coordinator": ["agents-coordinator", "agents-coordinator-embeddings"],
     "agents-household-finance": ["agents-finance", "agents-finance-embeddings"],
     "agents-health": ["agents-health", "agents-health-embeddings"],
-    "agents-infra": ["agents-infra", "agents-infra-embeddings"],
+    "agents-infra": ["agents-infra", "agents-infra-embeddings", "agents-infra-bedrock"],
 }
+INFRA_AGENT = ROOT / "kubernetes/apps/ai/agents/infra/agent/config/openclaw.json"
 
 
 def config():
@@ -302,6 +304,25 @@ def test_the_names_of_the_agents_of_the_household_and_infra():
         assert entries[name] == entries["agents-finance-embeddings"]
     # Each bridge key of the config is in the model bridge too: five keys.
     assert len({value["api_key"] for value in entries.values() if "model-bridge" in value.get("api_base", "")}) == 5
+
+
+def test_the_second_model_of_the_infra_agent_is_bedrock_and_not_its_default():
+    """agents-infra-bedrock is the Bedrock entry under a name of its own, which
+    only the infra key lists; it is not a trust domain. The agent starts each
+    session on agents-infra (the bridge), and its model policy allows the two
+    names only, so a person picks Bedrock for one session."""
+    parsed = config()
+    entries = {entry["model_name"]: entry["litellm_params"] for entry in parsed["model_list"]}
+    assert entries["agents-infra-bedrock"] == entries["claude-opus-bedrock"]
+    assert "agents-infra-bedrock" not in parsed["router_settings"]["model_group_alias"]
+    assert [alias for alias, names in AGENT_KEYS.items() if "agents-infra-bedrock" in names] == ["agents-infra"]
+    agent = json.loads(INFRA_AGENT.read_text())
+    allowed = ["litellm/agents-infra", "litellm/agents-infra-bedrock"]
+    for scope in (agent["agents"]["defaults"], agent["agents"]["entries"]["infra"]):
+        assert scope["model"] == {"primary": "litellm/agents-infra"}
+        assert scope["modelPolicy"] == {"allow": allowed}
+    models = [model["id"] for model in agent["models"]["providers"]["litellm"]["models"]]
+    assert models == ["agents-infra", "agents-infra-bedrock"]
 
 
 def test_the_check_calls_each_model_name_of_the_config():

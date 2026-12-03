@@ -92,6 +92,16 @@ data:
         litellm_params:
           model: bedrock/invoke/us.anthropic.claude-opus-5-5
           aws_region_name: us-east-1
+      # The second model of the infra agent: the same Bedrock model, on a name
+      # that only the key agents-infra lists. The agent stays on agents-infra
+      # (the bridge); a person picks this name for one session in the model
+      # picker of the Control UI or with /model, and model=default goes back.
+      # It is an entry, not a name of model_group_alias: it does not move with
+      # a name, and it is not a trust domain.
+      - model_name: agents-infra-bedrock
+        litellm_params:
+          model: bedrock/invoke/us.anthropic.claude-opus-5-5
+          aws_region_name: us-east-1
       # The memory search of the pilot agent: embeddings of its memory files
       # and of its search queries, on the Ollama of the host, so no vendor
       # gets that text. Only the pilot's key lists this name. It is an entry,
