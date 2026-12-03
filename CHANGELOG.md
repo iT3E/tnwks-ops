@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.491.0 - 2026-12-03
+
+### Changed
+
+* agents: the SPK-13 rig on site 2 runs its cmnode wave again (runner spk13-runner-cmnode-r2). The runner also copies each result line into the tg-stub log of its variant, so the results outlive the runner pod.
+
 ## v2.490.0 - 2026-12-03
 
 ### Added
