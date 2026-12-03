@@ -62,7 +62,11 @@ domain in its own namespace, through the sandbox controller.
 
 - **Chart:** `oci://ghcr.io/nvidia/openshell/helm-chart`, from an
   `OCIRepository` in each namespace. The gateway, supervisor and sandbox
-  images follow the chart version. The four copies move in one Renovate PR.
+  images follow the chart version. The copies move in one Renovate PR.
+  `agents-infra` runs 0.1.10 ahead of the others, for GitHub App tokens
+  that the gateway mints: from 0.1.10 the chart is
+  `oci://quay.io/ai-openshell/charts/openshell` and the images are on
+  `quay.io/ai-openshell`. The others follow once it works there.
 - **Certificates:** cert-manager (`certManager.enabled`) makes a certificate
   authority for each gateway (a self-signed `Issuer`, then a CA `Issuer`),
   the server certificate and the client certificate, valid for a year and
