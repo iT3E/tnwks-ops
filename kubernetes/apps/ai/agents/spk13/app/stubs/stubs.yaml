@@ -22,7 +22,7 @@ spec:
         app.kubernetes.io/name: litellm
         app.kubernetes.io/part-of: spk13
       annotations:
-        agents.home.arpa/spk13-config: 64254ec25cad6e6c
+        agents.home.arpa/spk13-config: 779fa2d35cb7c49a
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false

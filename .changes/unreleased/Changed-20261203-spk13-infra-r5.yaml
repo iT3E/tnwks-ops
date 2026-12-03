@@ -1,0 +1,4 @@
+---
+kind: Changed
+body: "agents: the SPK-13 rig on site 2 reruns its infra wave (spk13-runner-infra-r5) with a cell helper that calls MCP tools by their camelCase guest names, and its runner pods stay up 25 min after the run so their logs can be read."
+time: 2026-12-03T00:00:00.000000000Z
