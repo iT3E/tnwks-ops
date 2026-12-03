@@ -1,0 +1,3 @@
+---
+kind: Added
+body: "agents: the active memory of the infra agent recalls on each eligible turn (mode always) on a model of its own, agents-infra-haiku (Claude Haiku 5.5 on Bedrock), with agents-infra-sonnet (Claude Sonnet 5.5 on Bedrock) there to switch to; only the infra key lists the two names, and recall no longer runs on the session model (Opus)."

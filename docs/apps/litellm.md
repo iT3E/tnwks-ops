@@ -14,6 +14,7 @@ Manifests: `kubernetes/apps/ai/litellm/`. Its state (keys, spend) is the cnpg
 | `claude-opus-bridge-main`, `claude-opus-bridge-finance`, `claude-opus-bridge-workflows`, `claude-opus-bridge-health`, `claude-opus-bridge-infra` | The model bridge (`claude-opus-5-5` on the Claude plan), each with the bridge key of its trust domain |
 | `claude-opus-bedrock` | Bedrock, `us.anthropic.claude-opus-5-5` (Invoke API, us-east-1) |
 | `agents-infra-bedrock` | The same Bedrock model, on a name that only the infra key lists: the second model of the infra agent ([The second model of the infra agent](#the-second-model-of-the-infra-agent)) |
+| `agents-infra-haiku`, `agents-infra-sonnet` | Bedrock, `us.anthropic.claude-haiku-5-5` and `us.anthropic.claude-sonnet-5-5` (Invoke API, us-east-1), on names that only the infra key lists: the recall models of the infra agent's active memory ([The recall models of the infra agent](#the-recall-models-of-the-infra-agent)) |
 | `agents-pilot-embeddings` | Ollama on the WSL host (`embeddinggemma-300m-q8`, `/api/embed`): the embeddings of the pilot agent's memory search |
 | `agents-finance-embeddings` | The same model, for the finance agent's memory search |
 | `agents-main-embeddings` | The same model, for the main agent's memory search |
@@ -62,6 +63,8 @@ name from one to the other, by one line in git.
 | `claude-opus-bridge-infra` | The same | `BRIDGE_KEY_INFRA` |
 | `claude-opus-bedrock` | Bedrock, `bedrock/invoke/us.anthropic.claude-opus-5-5` (cross-region inference profile, us-east-1) | The Bedrock credentials of the pod |
 | `agents-infra-bedrock` | The same | The same |
+| `agents-infra-haiku` | Bedrock, `bedrock/invoke/us.anthropic.claude-haiku-5-5` (cross-region inference profile, us-east-1) | The same |
+| `agents-infra-sonnet` | Bedrock, `bedrock/invoke/us.anthropic.claude-sonnet-5-5` (cross-region inference profile, us-east-1) | The same |
 | `agents-pilot-embeddings` | Ollama on the WSL host, `ollama/embeddinggemma-300m-q8` with `api_base` `OLLAMA_BASE_URL` | None |
 | `agents-finance-embeddings` | The same | None |
 | `agents-main-embeddings` | The same | None |
@@ -97,7 +100,8 @@ name from one to the other, by one line in git.
   The finance agent of the household lists `agents-finance-embeddings` with
   its own key, and each other agent of the household and infra lists its
   own embeddings entry. The infra key also lists `agents-infra-bedrock`
-  ([below](#the-second-model-of-the-infra-agent)).
+  ([below](#the-second-model-of-the-infra-agent)) and `agents-infra-haiku`
+  and `agents-infra-sonnet` ([below](#the-recall-models-of-the-infra-agent)).
 
 ### The names
 
@@ -147,7 +151,8 @@ as one text (the bridge README).
   entry. Keep it that way.
 - Each agent key lists its one name. A call to any other name or entry gets
   403. The infra key is the exception: it also lists `agents-infra-bedrock`
-  ([below](#the-second-model-of-the-infra-agent)).
+  ([below](#the-second-model-of-the-infra-agent)) and its two recall models
+  ([below](#the-recall-models-of-the-infra-agent)).
 - A caller can name fallbacks in a request (`fallbacks` in the body, or in
   `router_settings_override`). LiteLLM checks each one against the key's
   model list before the call, so a fallback to another entry gets 403.
@@ -182,6 +187,34 @@ Opus on Bedrock, for one session at a time, without a pull request:
   2 retries, like `claude-opus-bedrock`.
 - **The whole trust domain** still moves by its one line
   ([Moving a name, and back](#moving-a-name-and-back)).
+
+### The recall models of the infra agent
+
+The active memory of the infra agent recalls on each eligible turn
+(`mode: always`, the direct chats of the infra agent only) on a model of
+its own: `agents-infra-haiku`, Claude Haiku 5.5 on Bedrock
+(`us.anthropic.claude-haiku-5-5`). `agents-infra-sonnet`, Claude Sonnet 5.5 on
+Bedrock, is there to switch to.
+
+- **What sets it.** `plugins.entries.active-memory.config` in
+  `agents/infra/agent/config/openclaw.json`: `"mode": "always"` and
+  `"model": "litellm/agents-infra-haiku"`. Without a `model` the recall runs on
+  the model of the session (Opus); without a `mode` it runs only on a message
+  that asks about the past (`escalate`).
+- **Switch to Sonnet.** One line: `"model": "litellm/agents-infra-sonnet"`.
+- **What allows it.** The two entries in `model_list`, the `agents-infra` key
+  (keys.json and `AGENT_KEYS` of `ensure_keys.py`), the `litellm` provider of
+  the agent, and both `modelPolicy.allow` lists of the agent. The allow lists
+  also put both names in the model picker of the Control UI, so a person can
+  pick them for a session like `agents-infra-bedrock`.
+- **Why Bedrock, not the bridge.** The bridge takes any model of the plan,
+  but each recall has its own system prompt and history, so each one would
+  start a bridge conversation (8 at most, 15 minutes idle each) next to the
+  agents' own, and spend the windows of the plan on each turn. Bedrock bills
+  per token and caches the prompt ([Prompt caching](#prompt-caching)).
+- **Cost and time.** A recall is a short call (the recall tools only, a
+  summary of 220 characters at most) at the Haiku rates, with
+  `timeoutMs` 25000: an eligible reply waits for it, up to 25 s.
 
 ### One attempt to the bridge
 
@@ -299,7 +332,7 @@ names the Service `litellm-app`).
 | `agents-coordinator` | `["agents-coordinator", "agents-coordinator-embeddings"]` | `agents-household` | The Secret of the household agent, key `LITELLM_KEY_COORDINATOR` |
 | `agents-household-finance` | `["agents-finance", "agents-finance-embeddings"]` | `agents-household` | The same Secret, key `LITELLM_KEY_FINANCE` |
 | `agents-health` | `["agents-health", "agents-health-embeddings"]` | `agents-household` | The same Secret, key `LITELLM_KEY_HEALTH` |
-| `agents-infra` | `["agents-infra", "agents-infra-embeddings", "agents-infra-bedrock"]` | `agents-infra` | The Secret of the infra agent, key `LITELLM_KEY_INFRA` |
+| `agents-infra` | `["agents-infra", "agents-infra-embeddings", "agents-infra-bedrock", "agents-infra-haiku", "agents-infra-sonnet"]` | `agents-infra` | The Secret of the infra agent, key `LITELLM_KEY_INFRA` |
 
 - **The household and infra trust domains.** The household pod runs three
   agents, and each has a key of its own, so the metrics name the agent of

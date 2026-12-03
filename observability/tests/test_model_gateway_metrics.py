@@ -71,12 +71,15 @@ DECLARED = {"agents-main", "agents-finance", "agents-workflows", "agents-pilot",
 # The keys of the agents of the household and infra trust domains (effort
 # 0007), each with its own names. The finance agent of the household calls the
 # names of finance with a key of its own. The infra key also lists
-# agents-infra-bedrock, its second model (Claude Opus on Bedrock).
+# agents-infra-bedrock, its second model (Claude Opus on Bedrock), and
+# agents-infra-haiku and agents-infra-sonnet, the recall models of its active
+# memory.
 AGENT_KEYS = {
     "agents-coordinator": ["agents-coordinator", "agents-coordinator-embeddings"],
     "agents-household-finance": ["agents-finance", "agents-finance-embeddings"],
     "agents-health": ["agents-health", "agents-health-embeddings"],
-    "agents-infra": ["agents-infra", "agents-infra-embeddings", "agents-infra-bedrock"],
+    "agents-infra": ["agents-infra", "agents-infra-embeddings", "agents-infra-bedrock", "agents-infra-haiku",
+                     "agents-infra-sonnet"],
 }
 INFRA_AGENT = ROOT / "kubernetes/apps/ai/agents/infra/agent/config/openclaw.json"
 
@@ -317,12 +320,36 @@ def test_the_second_model_of_the_infra_agent_is_bedrock_and_not_its_default():
     assert "agents-infra-bedrock" not in parsed["router_settings"]["model_group_alias"]
     assert [alias for alias, names in AGENT_KEYS.items() if "agents-infra-bedrock" in names] == ["agents-infra"]
     agent = json.loads(INFRA_AGENT.read_text())
-    allowed = ["litellm/agents-infra", "litellm/agents-infra-bedrock"]
+    allowed = ["litellm/agents-infra", "litellm/agents-infra-bedrock", "litellm/agents-infra-haiku",
+               "litellm/agents-infra-sonnet"]
     for scope in (agent["agents"]["defaults"], agent["agents"]["entries"]["infra"]):
         assert scope["model"] == {"primary": "litellm/agents-infra"}
         assert scope["modelPolicy"] == {"allow": allowed}
     models = [model["id"] for model in agent["models"]["providers"]["litellm"]["models"]]
-    assert models == ["agents-infra", "agents-infra-bedrock"]
+    assert models == ["agents-infra", "agents-infra-bedrock", "agents-infra-haiku", "agents-infra-sonnet"]
+
+
+def test_the_recall_models_of_the_infra_agent_are_bedrock_haiku_and_sonnet():
+    """Active memory of infra recalls on each eligible turn (mode always) on
+    Haiku on Bedrock; Sonnet is there to switch to with one line. Both are
+    Bedrock entries under names of their own that only the infra key lists,
+    not the model bridge and not trust domains."""
+    parsed = config()
+    entries = {entry["model_name"]: entry["litellm_params"] for entry in parsed["model_list"]}
+    assert entries["agents-infra-haiku"] == {"model": "bedrock/invoke/us.anthropic.claude-haiku-5-5",
+                                             "aws_region_name": "us-east-1"}
+    assert entries["agents-infra-sonnet"] == {"model": "bedrock/invoke/us.anthropic.claude-sonnet-5-5",
+                                              "aws_region_name": "us-east-1"}
+    for name in ("agents-infra-haiku", "agents-infra-sonnet"):
+        assert name not in parsed["router_settings"]["model_group_alias"]
+        assert [alias for alias, names in AGENT_KEYS.items() if name in names] == ["agents-infra"]
+    agent = json.loads(INFRA_AGENT.read_text())
+    recall = agent["plugins"]["entries"]["active-memory"]["config"]
+    assert recall["mode"] == "always"
+    assert recall["model"] == "litellm/agents-infra-haiku"
+    assert recall["agents"] == ["infra"]
+    assert recall["allowedChatTypes"] == ["direct"]
+    assert "thinking" not in recall
 
 
 def test_the_check_calls_each_model_name_of_the_config():

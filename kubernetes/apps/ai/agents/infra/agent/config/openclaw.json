@@ -541,7 +541,9 @@
       "modelPolicy": {
         "allow": [
           "litellm/agents-infra",
-          "litellm/agents-infra-bedrock"
+          "litellm/agents-infra-bedrock",
+          "litellm/agents-infra-haiku",
+          "litellm/agents-infra-sonnet"
         ]
       },
       "contextPruning": {
@@ -559,7 +561,9 @@
         "modelPolicy": {
           "allow": [
             "litellm/agents-infra",
-            "litellm/agents-infra-bedrock"
+            "litellm/agents-infra-bedrock",
+            "litellm/agents-infra-haiku",
+            "litellm/agents-infra-sonnet"
           ]
         },
         "tools": {
@@ -777,6 +781,46 @@
             },
             "contextWindow": 400000,
             "maxTokens": 32000
+          },
+          {
+            "id": "agents-infra-haiku",
+            "name": "Claude Haiku 5.5 on Bedrock (agents-infra-haiku at the model gateway)",
+            "params": {
+              "canonicalModelId": "claude-haiku-5-5"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.1,
+              "output": 0.5,
+              "cacheRead": 0.01,
+              "cacheWrite": 0.125
+            },
+            "contextWindow": 200000,
+            "maxTokens": 32000
+          },
+          {
+            "id": "agents-infra-sonnet",
+            "name": "Claude Sonnet 5.5 on Bedrock (agents-infra-sonnet at the model gateway)",
+            "params": {
+              "canonicalModelId": "claude-sonnet-5-5"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 2,
+              "output": 10,
+              "cacheRead": 0.1,
+              "cacheWrite": 2.5
+            },
+            "contextWindow": 200000,
+            "maxTokens": 32000
           }
         ]
       }
@@ -958,6 +1002,8 @@
           "allowedChatTypes": [
             "direct"
           ],
+          "mode": "always",
+          "model": "litellm/agents-infra-haiku",
           "queryMode": "recent",
           "promptStyle": "recall-heavy",
           "timeoutMs": 25000,

@@ -102,6 +102,20 @@ data:
         litellm_params:
           model: bedrock/invoke/us.anthropic.claude-opus-5-5
           aws_region_name: us-east-1
+      # The recall models of the infra agent's active memory: Haiku is the
+      # recall model (plugins.entries.active-memory.config.model), Sonnet is
+      # there to switch to with that one line. Bedrock, not the model bridge:
+      # a recall on each turn would start one bridge conversation each time
+      # and spend the plan's windows. Entries like agents-infra-bedrock: only
+      # the key agents-infra lists them, not names of model_group_alias.
+      - model_name: agents-infra-haiku
+        litellm_params:
+          model: bedrock/invoke/us.anthropic.claude-haiku-5-5
+          aws_region_name: us-east-1
+      - model_name: agents-infra-sonnet
+        litellm_params:
+          model: bedrock/invoke/us.anthropic.claude-sonnet-5-5
+          aws_region_name: us-east-1
       # The memory search of the pilot agent: embeddings of its memory files
       # and of its search queries, on the Ollama of the host, so no vendor
       # gets that text. Only the pilot's key lists this name. It is an entry,
