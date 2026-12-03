@@ -69,18 +69,10 @@ def applied(site_apps=SITE_APPS):
     return seen
 
 
-# The temporary rig of spike SPK-13 on site 2 (kubernetes/apps/ai/agents/spk13):
-# stand-ins with fake keys, not parts of the domain, so they are not rows of
-# the AI board. Its teardown removes this line.
-SPIKE_NAMESPACES = {"agents-spk13"}
-
-
 @pytest.mark.parametrize("site", SITES)
 def test_each_applied_workload_of_the_ai_domain_is_a_declared_part(site):
     found = set()
     for namespace, kind, name in applied(SITES[site]):
-        if namespace in SPIKE_NAMESPACES:
-            continue
         if kind in WORKLOADS:
             found.add((namespace, WORKLOADS[kind], name))
         elif kind == "HelmRelease":
