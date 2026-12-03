@@ -15,9 +15,10 @@ PR at a time, each with its own plan.
 
 | Resource | Where | Notes |
 | --- | --- | --- |
-| `github_repository` | every repository of the account: public ones and private ones named in `main.tf`, and private ones held in SOPS (below) | Description, homepage, visibility, topics, features (issues, wiki, projects, discussions), merge methods and commit messages, auto-merge, branch deletion and update, sign-off, template, archived. Secret scanning and push protection on public repositories only |
+| `github_repository` | every repository of the account: public ones and private ones named in `main.tf`, and private ones held in SOPS (below) | Description, homepage, visibility, topics, features (issues, wiki, projects, discussions), merge methods and commit messages, auto-merge, branch deletion and update, sign-off, template, archived. Secret scanning and push protection, both on for every public repository (`local.scanning_on`), and none on private ones |
 | `github_repository_ruleset` | `tnwks-ops`: `main`; `tnwks-agent-image`: `main` (the same rules, with its checks `betterleaks / betterleaks`, `privacy / privacy`, `python / check` and `image / image`, and no `Owner label`) | Deletion and force-push blocked, PRs with squash merges only and no approvals, the required checks `Build Success`, `betterleaks / betterleaks`, `privacy / privacy` and `Owner label` from GitHub Actions. Admins and one GitHub App bypass it |
 | `github_repository_ruleset` | `main` of `hass-config`, `vyos-config`, `nixos-dotfiles`, `mac-dotfiles`, `dotfiles`, `angular-sandbox`, `bookbot`, `bootdev-astroids` and `flask-blog` (`local.pr_required_ruleset`) | A pull request for each change of the default branch, any merge method, no approvals and no required checks. Admins (the owner) bypass it |
+| `github_repository_ruleset` | `main` of `tnwks-host-mcp` and `tnwks-vault-mcp` (`local.release_app_ruleset`) | The same pull request ruleset, and the release GitHub App bypasses it too: their release job pushes the release commit to `main` with the App |
 | `github_repository_environment` | `tnwks-ops`: `external-contributions`, `openclaw-hooks`, `patch-site1`, `patch-site2`, `prod`, `run-receiver` | The owner as required reviewer of `external-contributions`; `openclaw-hooks` and `run-receiver` deploy from `main` only; `prod` from protected branches only; `patch-site1` and `patch-site2` (the approval of each Windows patch window, [windows-patching.md](windows-patching.md)) have the owner as the one reviewer, no admin bypass, and protected branches only |
 | `github_repository_environment_deployment_policy` | `tnwks-ops`: `openclaw-hooks`, `run-receiver` | The `main` branch pattern |
 | `github_actions_variable` | `tnwks-ops`: `RELEASE_APP_CLIENT_ID`, `RENOVATE_REVIEW_ROUTE`, `UNIFI_TERRAFORM_ENABLED`; `tnwks-agent-image`, `github-workflows`, `app-repo-template`, `tnwks-model-bridge`, `tnwks-workflow-agents`, `tnwks-host-mcp` and `tnwks-vault-mcp`: `RELEASE_APP_CLIENT_ID` (`local.release_app_variables`; their release job pushes with the release App, with the secret `RELEASE_APP_PRIVATE_KEY` set by hand) | Values are public. `TERRAFORM_GITHUB_ENABLED` stays by hand (below) |
@@ -551,7 +552,9 @@ small PRs.
   repositories. The public repositories with no checks of their own have
   the pull request ruleset only.
 - The pull request ruleset on the public repositories whose release job
-  pushes to `main` with `GITHUB_TOKEN` (`github-workflows`,
+  still pushes to `main` with `GITHUB_TOKEN` (`github-workflows`,
   `app-repo-template`, `tnwks-model-bridge`, `tnwks-workflow-agents`):
-  `GITHUB_TOKEN` can not bypass a ruleset, so each needs the release App
-  first, as `tnwks-agent-image` has.
+  `GITHUB_TOKEN` can not bypass a ruleset, so each caller needs the release
+  App first (`app-client-id` and `RELEASE_APP_PRIVATE_KEY`), as
+  `tnwks-host-mcp` and `tnwks-vault-mcp` have. Then the entry gets
+  `local.release_app_ruleset`.

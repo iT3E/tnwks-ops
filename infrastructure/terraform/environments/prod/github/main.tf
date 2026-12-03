@@ -43,15 +43,24 @@ locals {
     pull_request = {}
   }
 
-  # Secret scanning and push protection, the two states public repositories
-  # are in (tnwks-ops has scanning without push protection).
+  # The pull request ruleset of a public repository whose release job pushes
+  # to main with the release GitHub App (release_app_variables and the secret
+  # RELEASE_APP_PRIVATE_KEY): the App bypasses it as well, as on tnwks-ops.
+  # GITHUB_TOKEN can't bypass a ruleset, so a repository whose release still
+  # pushes with it can't have this yet.
+  release_app_ruleset = merge(local.pr_required_ruleset, {
+    bypass_actors = [
+      { actor_type = "RepositoryRole", actor_id = 5 },
+      { actor_type = "Integration", actor_id = local.bypass_app_id },
+    ]
+  })
+
+  # Secret scanning and push protection, on every public repository: GitHub
+  # refuses a push that holds a known secret pattern, from any client, the
+  # agents included (design 0010 in tnwks-coe).
   scanning_on = {
     secret_scanning                 = "enabled"
     secret_scanning_push_protection = "enabled"
-  }
-  scanning_off = {
-    secret_scanning                 = "disabled"
-    secret_scanning_push_protection = "disabled"
   }
 
   # The variables of a public repository whose release job pushes with the
@@ -70,12 +79,10 @@ locals {
     #####################################
 
     tnwks-ops = {
-      visibility   = "public"
-      description  = "A mono repository for my home infrastructure and Kubernetes cluster which adheres to Infrastructure as Code (IaC) and GitOps practices where possible"
-      homepage_url = "https://iT3E.github.io/tnwks-ops"
-      security_and_analysis = merge(local.scanning_on, {
-        secret_scanning_push_protection = "disabled"
-      })
+      visibility            = "public"
+      description           = "A mono repository for my home infrastructure and Kubernetes cluster which adheres to Infrastructure as Code (IaC) and GitOps practices where possible"
+      homepage_url          = "https://iT3E.github.io/tnwks-ops"
+      security_and_analysis = local.scanning_on
 
       vulnerability_alerts = true
       actions = {
@@ -209,7 +216,7 @@ locals {
       visibility            = "public"
       description           = "The model bridge of the tnwks agent platform: the model gateway reaches the Claude plan through the Claude Agent SDK"
       has_wiki              = false
-      security_and_analysis = local.scanning_off
+      security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
     }
 
@@ -217,7 +224,7 @@ locals {
       visibility            = "public"
       description           = "The workflow agents of the tnwks agent platform, with the run receiver and the run job"
       has_wiki              = false
-      security_and_analysis = local.scanning_off
+      security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
     }
 
@@ -268,6 +275,7 @@ locals {
       description           = "The image of the host MCP server (a pinned ssh-mcp build) with its checks"
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
+      rulesets              = { main = local.release_app_ruleset }
     }
 
     tnwks-vault-mcp = {
@@ -276,17 +284,18 @@ locals {
       has_wiki              = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
+      rulesets              = { main = local.release_app_ruleset }
     }
 
     hass-config = {
       visibility            = "public"
-      security_and_analysis = local.scanning_off
+      security_and_analysis = local.scanning_on
       rulesets              = { main = local.pr_required_ruleset }
     }
 
     vyos-config = {
       visibility            = "public"
-      security_and_analysis = local.scanning_off
+      security_and_analysis = local.scanning_on
       rulesets              = { main = local.pr_required_ruleset }
     }
 
@@ -305,7 +314,7 @@ locals {
 
     dotfiles = {
       visibility            = "public"
-      security_and_analysis = local.scanning_off
+      security_and_analysis = local.scanning_on
       rulesets              = { main = local.pr_required_ruleset }
     }
 
@@ -329,7 +338,7 @@ locals {
 
     flask-blog = {
       visibility            = "public"
-      security_and_analysis = local.scanning_off
+      security_and_analysis = local.scanning_on
       rulesets              = { main = local.pr_required_ruleset }
     }
 
