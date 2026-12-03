@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.496.0 - 2026-12-03
+
+### Changed
+
+* agents-infra and agents-main: the sandbox gateway moves to OpenShell 0.1.10 (chart and images from quay.io/ai-openshell), ahead of the other trust domains, for GitHub App tokens that the gateway mints.
+
 ## v2.495.0 - 2026-12-03
 
 ### Changed

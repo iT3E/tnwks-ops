@@ -1,3 +1,0 @@
-kind: Changed
-body: 'agents-infra and agents-main: the sandbox gateway moves to OpenShell 0.1.10 (chart and images from quay.io/ai-openshell), ahead of the other trust domains, for GitHub App tokens that the gateway mints.'
-time: 2026-12-03T06:50:00.000000000Z
