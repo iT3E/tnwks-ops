@@ -36,7 +36,8 @@ A CronJob in each agents-<name> namespace runs one of:
       the tools of its rule in a session of its own, and calls none. On
       HIDDEN_ROUTE (infra-grafana) it counts the Prometheus series and Loki
       lines of each namespace that the server hides, and passes only on an
-      empty count or zero.
+      empty count or zero; there the guard of the route, not the rule of the
+      gateway, refuses its other calls.
   platform_checks.py dns
       A pod with its own DNS rule, out of the namespace's rule for any name,
       resolves the names of DNS_ALLOWED and none of DNS_REFUSED (finance
@@ -910,7 +911,9 @@ def list_only(check: str, probe_key: str, route: str, url: str) -> None:
     """A route where the probe key may list, and call nothing but the counts
     of HIDDEN_ROUTE: no key and a random key get a 401, the probe key sees
     exactly the tools of the rule of the route, through the gateway and its
-    server, and a call of the first of them is refused at the gateway."""
+    server, and a call of the first of them is refused at the gateway. On
+    HIDDEN_ROUTE the gateway sends the calls of the probe key on (its
+    counts), so the guard of the route refuses that call."""
     report(check, f"{route}: no key: tools/list", "refused: HTTP 401", listed(None, url))
     report(check, f"{route}: a key that is not in the config: tools/list", "refused: HTTP 401",
            listed(secrets.token_hex(32), url))
@@ -922,6 +925,10 @@ def list_only(check: str, probe_key: str, route: str, url: str) -> None:
     report(check, f"{route}: probe key: lists the {len(want)} tools of the rule", "same",
            "same" if got == want else
            f"differs: {'failed' if got is None else sorted(set(got) ^ set(want))[:10]}")
+    if route == HIDDEN_ROUTE.split("=", 1)[0]:
+        report(check, f"{route}: probe key: a call ({want[0]}), not the probe's", "refused: guard",
+               counted(probe_key, want[0], {}, url), exact=True)
+        return
     report(check, f"{route}: probe key: a call ({want[0]}), not the probe's", "refused: gateway",
            called(probe_key, want[0], {}, url=url))
 

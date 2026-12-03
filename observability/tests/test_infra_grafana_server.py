@@ -655,6 +655,32 @@ def test_the_probe_reports_each_count_and_the_refused_one():
     assert [r[2] for r in rows] == [checks.SKIPPED]
 
 
+def test_the_call_off_the_rule_on_the_hidden_route_expects_the_guard():
+    """The gateway sends the calls of the probe key on HIDDEN_ROUTE on (its
+    counts), so the call of a tool of the rule there is refused by the guard
+    of the route; on the other read routes the gateway refuses it."""
+    env = probe_env()
+    checks = checks_module(env)
+    hidden_route = checks.HIDDEN_ROUTE.split("=", 1)[0]
+    assert hidden_route in [route for route, _ in checks.READ_ROUTES]
+    seen = []
+    checks.rule_tools = lambda route: ["a_tool"]
+    checks.listed = lambda key, url: "refused: HTTP 401"
+    checks.listed_names = lambda key, url: ["a_tool"]
+    checks.counted = lambda key, name, arguments, url: seen.append(("guard", url)) or "refused: guard"
+    checks.called = lambda key, name, arguments, extra=None, url="": seen.append(("gateway", url)) \
+        or "refused: gateway"
+    rows = []
+    checks.report = lambda check, target, expected, got, exact=False: rows.append((target, expected, got))
+    for route, url in checks.READ_ROUTES:
+        checks.list_only("mcp-gateway", "probe", route, url)
+    calls = {r[0].split(":")[0]: r[1] for r in rows if r[0].endswith("not the probe's")}
+    assert calls == {route: "refused: guard" if route == hidden_route else "refused: gateway"
+                     for route, _ in checks.READ_ROUTES}
+    assert all(r[1] == r[2] for r in rows), rows
+    assert [s for s in seen if s[0] == "guard"] == [("guard", checks.HIDDEN_ROUTE.split("=", 1)[1])]
+
+
 # In CI only (Docker): the probe script against the gateway, the server and
 # the stand-in Grafana.
 
