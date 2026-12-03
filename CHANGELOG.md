@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.488.0 - 2026-12-03
+
+### Changed
+
+* agents: the SPK-13 rig on site 2 moves from its infra wave to its house wave again (gateways cmhouse and cmhouse-spawn, runner spk13-runner-house-r2), with the cell helper of #2877.
+
 ## v2.487.0 - 2026-12-03
 
 ### Changed

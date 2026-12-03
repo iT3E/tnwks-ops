@@ -1,4 +1,0 @@
----
-kind: Changed
-body: "agents: the SPK-13 rig on site 2 moves from its infra wave to its house wave again (gateways cmhouse and cmhouse-spawn, runner spk13-runner-house-r2), with the cell helper of #2877."
-time: 2026-12-03T00:00:00.000000000Z
