@@ -541,7 +541,11 @@
       "modelPolicy": {
         "allow": [
           "litellm/agents-infra",
-          "litellm/agents-infra-bedrock"
+          "litellm/agents-infra-bedrock",
+          "litellm/claude-haiku-bridge-infra",
+          "litellm/claude-sonnet-bridge-infra",
+          "litellm/agents-infra-haiku-bedrock",
+          "litellm/agents-infra-sonnet-bedrock"
         ]
       },
       "contextPruning": {
@@ -559,7 +563,11 @@
         "modelPolicy": {
           "allow": [
             "litellm/agents-infra",
-            "litellm/agents-infra-bedrock"
+            "litellm/agents-infra-bedrock",
+            "litellm/claude-haiku-bridge-infra",
+            "litellm/claude-sonnet-bridge-infra",
+            "litellm/agents-infra-haiku-bedrock",
+            "litellm/agents-infra-sonnet-bedrock"
           ]
         },
         "tools": {
@@ -777,6 +785,86 @@
             },
             "contextWindow": 400000,
             "maxTokens": 32000
+          },
+          {
+            "id": "claude-haiku-bridge-infra",
+            "name": "Claude Haiku 5.5 on the plan (claude-haiku-bridge-infra at the model gateway)",
+            "params": {
+              "canonicalModelId": "claude-haiku-5-5"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 200000,
+            "maxTokens": 32000
+          },
+          {
+            "id": "claude-sonnet-bridge-infra",
+            "name": "Claude Sonnet 5.5 on the plan (claude-sonnet-bridge-infra at the model gateway)",
+            "params": {
+              "canonicalModelId": "claude-sonnet-5-5"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 200000,
+            "maxTokens": 32000
+          },
+          {
+            "id": "agents-infra-haiku-bedrock",
+            "name": "Claude Haiku 5.5 on Bedrock (agents-infra-haiku-bedrock at the model gateway)",
+            "params": {
+              "canonicalModelId": "claude-haiku-5-5"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.1,
+              "output": 0.5,
+              "cacheRead": 0.01,
+              "cacheWrite": 0.125
+            },
+            "contextWindow": 200000,
+            "maxTokens": 32000
+          },
+          {
+            "id": "agents-infra-sonnet-bedrock",
+            "name": "Claude Sonnet 5.5 on Bedrock (agents-infra-sonnet-bedrock at the model gateway)",
+            "params": {
+              "canonicalModelId": "claude-sonnet-5-5"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 2,
+              "output": 10,
+              "cacheRead": 0.1,
+              "cacheWrite": 2.5
+            },
+            "contextWindow": 200000,
+            "maxTokens": 32000
           }
         ]
       }
@@ -958,6 +1046,8 @@
           "allowedChatTypes": [
             "direct"
           ],
+          "mode": "always",
+          "model": "litellm/claude-haiku-bridge-infra",
           "queryMode": "recent",
           "promptStyle": "recall-heavy",
           "timeoutMs": 25000,
