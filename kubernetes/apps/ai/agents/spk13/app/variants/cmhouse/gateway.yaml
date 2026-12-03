@@ -507,6 +507,13 @@ data:
                 "-5001": {
                   "requireMention": false
                 }
+              },
+              "execApprovals": {
+                "enabled": true,
+                "approvers": [
+                  "1001",
+                  "1002"
+                ]
               }
             },
             "finance": {
@@ -647,7 +654,7 @@ spec:
         agents.home.arpa/spk13-variant: cmhouse
         app.kubernetes.io/part-of: spk13
       annotations:
-        agents.home.arpa/spk13-config: ac043b62f4e9512c
+        agents.home.arpa/spk13-config: 0c32c10022aa542f
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -826,6 +833,83 @@ spec:
             capabilities:
               drop:
                 - ALL
+          volumeMounts:
+            - name: state
+              mountPath: /home/node/data
+            - name: config
+              mountPath: /home/node/config
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+              subPath: tmp
+            - name: user-config
+              mountPath: /home/node/.config
+            - name: vault
+              mountPath: /vault
+              readOnly: true
+        - name: homes
+          image: ghcr.io/it3e/tnwks-agent-image:0.13.0@sha256:bbc1a6e3a537edf81e3bffabc0fda2775a760589a5878d23ac01d2b9426fa4ad
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - "-c"
+            - |
+                set -u
+                rm -f /tmp/spk13-homes.ok
+                ok_json() { node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s.slice(s.indexOf("{")));process.exit(j.ok===true?0:1)}catch(e){process.exit(1)}})'; }
+                for k in agent:finance:main agent:health:main; do
+                  n=0
+                  while :; do
+                    n=$((n+1))
+                    out=$(node /app/openclaw.mjs gateway call sessions.patch --params "{\"key\":\"$k\",\"communication\":{\"receive\":\"always\"}}" --json 2>&1)
+                    if printf %s "$out" | ok_json; then echo "homes result=ok key=$k tries=$n" >&2; break; fi
+                    if [ "$n" -ge 60 ]; then echo "homes result=fail key=$k tries=$n last=$(printf %s "$out" | tail -c 400)" >&2; exec sleep 86400; fi
+                    sleep 5
+                  done
+                done
+                touch /tmp/spk13-homes.ok
+                echo "homes result=done" >&2
+                exec sleep 86400
+          env:
+            - name: OPENCLAW_STATE_DIR
+              value: /home/node/data/state
+            - name: OPENCLAW_CONFIG_PATH
+              value: /home/node/config/openclaw.json
+            - name: OPENCLAW_CONFIG_READONLY
+              value: "1"
+            - name: XDG_CACHE_HOME
+              value: /home/node/data/state/.cache
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+            - name: RIG_AGENTS
+              value: coordinator finance health
+          envFrom:
+            - secretRef:
+                name: agent-secret
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          readinessProbe:
+            exec:
+              command:
+                - test
+                - "-f"
+                - /tmp/spk13-homes.ok
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 512Mi
           volumeMounts:
             - name: state
               mountPath: /home/node/data
