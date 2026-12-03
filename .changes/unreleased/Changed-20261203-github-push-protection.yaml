@@ -1,0 +1,3 @@
+kind: Changed
+body: 'github: secret scanning and push protection on every public repository, and the pull request ruleset (with the release App as bypass) on tnwks-host-mcp and tnwks-vault-mcp.'
+time: 2026-12-03T06:15:00.000000000Z
