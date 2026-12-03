@@ -1,3 +1,0 @@
-kind: Changed
-body: 'agents: Code Mode on infra and the household goes to the default limits for output (maxOutputBytes 64 KiB) and pending tool calls (maxPendingToolCalls 16); timeoutMs stays 30000.'
-time: 2026-12-03T04:45:00.000000000Z

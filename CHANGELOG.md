@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.494.0 - 2026-12-03
+
+### Changed
+
+* agents: Code Mode on infra and the household goes to the default limits for output (maxOutputBytes 64 KiB) and pending tool calls (maxPendingToolCalls 16); timeoutMs stays 30000.
+
 ## v2.493.0 - 2026-12-03
 
 ### Removed
