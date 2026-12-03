@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.498.0 - 2026-12-03
+
+### Added
+
+* agents: the active memory of the infra agent recalls on each eligible turn (mode always) on Claude Haiku 5.5 on the model bridge (the Claude plan, claude-haiku-bridge-infra), with Sonnet 5.5 on the bridge and both on Bedrock (agents-infra-haiku-bedrock, agents-infra-sonnet-bedrock) as names to switch to; only the infra key lists them, and the plan usage metrics count Haiku and Sonnet.
+
 ## v2.497.0 - 2026-12-03
 
 ### Changed
