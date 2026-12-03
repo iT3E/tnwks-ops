@@ -22,8 +22,9 @@ reads its config from git and holds each control that a file can show:
 - finance and health with no send tool (control 12);
 - the sandbox policy with no rule to agents-finance, production or a vault
   server (control 14);
-- `exec` in the sandbox only, elevated off, and Code Mode off at the top and
-  at each of its three override levels (control 16).
+- `exec` in the sandbox only, elevated off, and Code Mode either off or on
+  with the QuickJS executor at the top, with no override at each of its three
+  override levels (control 16, ADR-049).
 
 The test reads the household config in git
 (kubernetes/apps/ai/agents/household/agent/config/).
@@ -290,7 +291,13 @@ def control_5(h):
     approvals = accounts["finance"]["execApprovals"]
     assert approvals["enabled"] is True and approvals["target"] == "channel"
     assert sorted(env_name(v) for v in approvals["approvers"]) == sorted(t[0] for t in telegram.values())
-    assert [n for n, a in accounts.items() if "execApprovals" in a] == ["finance"]
+    # The coordinator bot has the same approvers and target, so a card for an
+    # outward call of the coordinator reaches the chat of the request (owner
+    # decision of 2026-12-03, SPK-13 OBS-381). No other bot has approvers.
+    approvals = accounts["coordinator"]["execApprovals"]
+    assert approvals["enabled"] is True and approvals["target"] == "channel"
+    assert sorted(env_name(v) for v in approvals["approvers"]) == sorted(t[0] for t in telegram.values())
+    assert [n for n, a in accounts.items() if "execApprovals" in a] == ["coordinator", "finance"]
     assert [b["agentId"] for b in c["bindings"]
             if b["match"].get("accountId") == "finance"] == ["finance"]
 
@@ -455,13 +462,23 @@ def control_15(h):
     assert h["config"]["plugins"]["entries"]["openshell"]["config"]["mode"] == "mirror"
 
 
+# The keys of a tools.codeMode object: activation, the executor, and the
+# limits that OpenClaw reads (docs/tools/code-mode/configuration).
+CODE_MODE_KEYS = {"enabled", "executor", "timeoutMs", "memoryLimitBytes", "maxOutputBytes", "maxSnapshotBytes",
+                  "maxPendingToolCalls", "snapshotTtlSeconds"}
+
+
 def control_16(h):
-    """exec in the sandbox only, elevated off, and Code Mode off with no
-    override at any of its three levels."""
+    """exec in the sandbox only, elevated off, and Code Mode off, or on at
+    the top with QuickJS named (the default executor, Node, is no security
+    boundary), with no override at any of its three levels."""
     c = h["config"]
     assert c["tools"]["exec"] == {"host": "sandbox"}
     assert c["tools"]["elevated"] == {"enabled": False}
-    assert c["tools"].get("codeMode") is False, "tools.codeMode must be false, not absent or auto"
+    cm = c["tools"].get("codeMode")
+    assert cm is False or (isinstance(cm, dict) and cm.get("enabled") is True and cm.get("executor") == "quickjs"
+                           and set(cm) <= CODE_MODE_KEYS), (
+        f"tools.codeMode must be false or {{enabled: true, executor: quickjs}}, got {cm!r}")
     for i in IDS:
         tools = entry(c, i)["tools"]
         assert tools["exec"] == {"host": "sandbox"}, i
@@ -616,6 +633,11 @@ BREAKS = [
     ("a second bot with approvers", 5,
      _set((*C, "channels", "telegram", "accounts", "health", "execApprovals"),
           {"enabled": True, "approvers": ["${TELEGRAM_ADULT1}"], "target": "channel"})),
+    ("one adult as the coordinator's approver", 5,
+     _set((*C, "channels", "telegram", "accounts", "coordinator", "execApprovals", "approvers"),
+          ["${TELEGRAM_ADULT1}"])),
+    ("the coordinator's card in the approver's direct chat", 5,
+     _set((*C, "channels", "telegram", "accounts", "coordinator", "execApprovals", "target"), "dm")),
     ("an adult with no identity link", 5, _drop((*C, "session", "identityLinks", "adult2"))),
     ("an extra allow on finance", 6, _append((*E, "finance", "tools", "alsoAllow"), "sessions_spawn")),
     ("a deny left out on the coordinator", 6, _remove((*E, "coordinator", "tools", "deny"), "tool_describe")),
@@ -682,6 +704,13 @@ BREAKS = [
     ("Code Mode absent", 16, _drop((*T, "codeMode"))),
     ("Code Mode auto", 16, _set((*T, "codeMode"), "auto")),
     ("Code Mode on", 16, _set((*T, "codeMode"), True)),
+    ("Code Mode on Node", 16, _set((*T, "codeMode"), {"enabled": True, "executor": "node"})),
+    ("Code Mode with no executor", 16, _set((*T, "codeMode"), {"enabled": True, "timeoutMs": 30000})),
+    ("Code Mode auto with QuickJS", 16, _set((*T, "codeMode"), {"enabled": "auto", "executor": "quickjs"})),
+    ("Code Mode with an unknown key", 16,
+     _set((*T, "codeMode"), {"enabled": True, "executor": "quickjs", "mode": "all"})),
+    ("Code Mode for an agent, on QuickJS", 16,
+     _set((*E, "finance", "tools", "codeMode"), {"enabled": True, "executor": "quickjs"})),
     ("Code Mode for one model of an agent", 16,
      _set((*E, "coordinator", "models"), {MODEL: {"codeMode": True}})),
     ("Code Mode for one model of an agent, auto", 16,

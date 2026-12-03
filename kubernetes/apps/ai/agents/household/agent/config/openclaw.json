@@ -69,7 +69,14 @@
     "exec": {
       "host": "sandbox"
     },
-    "codeMode": false,
+    "codeMode": {
+      "enabled": true,
+      "executor": "quickjs",
+      "timeoutMs": 30000,
+      "memoryLimitBytes": 67108864,
+      "maxOutputBytes": 16384,
+      "maxPendingToolCalls": 8
+    },
     "deny": [
       "code_execution",
       "file_fetch",
@@ -545,7 +552,15 @@
       "defaultAccount": "coordinator",
       "accounts": {
         "coordinator": {
-          "botToken": "${TELEGRAM_TOKEN_COORDINATOR}"
+          "botToken": "${TELEGRAM_TOKEN_COORDINATOR}",
+          "execApprovals": {
+            "enabled": true,
+            "approvers": [
+              "${TELEGRAM_ADULT1}",
+              "${TELEGRAM_ADULT2}"
+            ],
+            "target": "channel"
+          }
         },
         "finance": {
           "enabled": true,
