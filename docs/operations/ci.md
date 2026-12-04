@@ -140,8 +140,8 @@ owner his. Each comes from `main`, so a branch can not change it.
     instruction of GitHub Actions (`[skip ci]`, `[ci skip]`, `[no ci]`,
     `[skip actions]`, `[actions skip]`, or the trailer `skip-checks: true`).
     The squash merge carries the commit messages into the commit on
-    `main`, and that push would start no workflow: no merge notice, no
-    push checks, no apply.
+    `main`, and that push would start no workflow: no push checks, no
+    apply.
 - **Who adds the gate label.** `owner/approved` (or `owner/review`) counts
   only when it is on the pull request now and its newest labeled event is
   newer than the push that made the head and than the last change of the
@@ -160,7 +160,8 @@ owner his. Each comes from `main`, so a branch can not change it.
   fail. `--trust` (below) does not change: the agent is never trusted
   there. The risk: a prompt injection that reaches the agent can land a
   change to the agent platform, its egress and its guardrails without a
-  human; the owner's remaining check is the merge notice.
+  human. The merge notice, which posted each such merge to the owner's
+  chat, was removed on 2026-12-04 at the owner's decision.
 - **A draft waits.** A pull request of the owner (or of a session with his
   login) that waits for his gate is a draft (AGENTS.md).
 - **The gates that run branch code** with a secret, a write token or on a
@@ -194,13 +195,6 @@ owner his. Each comes from `main`, so a branch can not change it.
   commit of the branch, fail a PR whose base is not `main`, and check the
   PR body of every author but Renovate. Both also run on each push to a
   branch under `agent/`, with or without a PR.
-- **The merge notice** (`merge-notice.yaml`) posts each merge of the App
-  (`MAIN_AGENT_APP` in the script on `main`) to the owner's direct chat:
-  the PR, its files and its body. Its steps are inline, with no checkout
-  and no path filter, and its bot token and chat ID are secrets of the
-  environment `merge-notice` (branch `main` only). A failed notice opens
-  an issue assigned to the owner, as the mail of a failed run goes to the
-  App.
 
 ## Terraform: plan in CI, apply in Deploy
 
