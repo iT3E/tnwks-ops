@@ -450,8 +450,8 @@ boots and the restore (`tnwks_windows_patch_outage_seconds`).
 ## Monitoring and alerts
 
 The executor writes `tnwks_windows_patch.prom` through the textfile
-collector of the host: counts and states, and the titles of the installs
-that the unapproved count holds.
+collector of the host: counts and states, the titles of the installs that
+the unapproved count holds, the Store installs apart, and the version of WSL.
 
 | Series | Meaning |
 | --- | --- |
@@ -462,8 +462,11 @@ that the unapproved count holds.
 | `tnwks_windows_patch_updates_approved`, `_installed`, `_failed`, `_skipped` | The counts of the last window |
 | `tnwks_windows_patch_boots` | The boots of the last window |
 | `tnwks_windows_patch_outage_seconds` | From the drain to the end of the restore of the last window |
-| `tnwks_windows_patch_unapproved_installs` | Installs of the last 35 days in no approved list, apart from the Defender client |
+| `tnwks_windows_patch_unapproved_installs` | Installs of the last 35 days in no approved list, apart from the Defender client and the Store |
 | `tnwks_windows_patch_unapproved_install_info` | 1 for each title of those installs, in the label `title`: the first 10 distinct titles, newest first, 120 characters at most. No series while the count is 0 |
+| `tnwks_windows_patch_store_installs` | Installs of the last 35 days from the Microsoft Store service, in no approved list. No alert |
+| `tnwks_windows_patch_store_install_info` | 1 for each title of the Store installs, as `tnwks_windows_patch_unapproved_install_info` |
+| `tnwks_windows_patch_wsl_version_info` | 1, with the installed version of WSL in the label `version` (the file version of `C:\Program Files\WSL\wslservice.exe`), or `none` with no WSL. No series when the read fails |
 
 ### Patch alerts
 
@@ -485,10 +488,11 @@ cluster of a host is down in its window (task 3.1 of effort 0008):
   event gives one alert, from site 2. When site 2 stops (its Prometheus, its
   scrape of the host, or its rules), site 1 alerts on its own host again
   within about 5 minutes.
-- `WindowsHostRestarted`, `WindowsPatchWindowFailed` and
-  `WindowsPatchUnapprovedInstall` wait 2 minutes before they fire: after a
-  boot of its own host, site 1 may start with no sample from before, and its
-  first federation scrape brings the heartbeat inside that time.
+- `WindowsHostRestarted`, `WindowsPatchWindowFailed`,
+  `WindowsPatchUnapprovedInstall` and `WindowsWslChangedOutsideWindow` wait
+  2 minutes before they fire: after a boot of its own host, site 1 may start
+  with no sample from before, and its first federation scrape brings the
+  heartbeat inside that time.
 - `WindowsPatchWindowOpen` never holds: on each site it is the source of the
   inhibit of that site's Alertmanager.
 - Each boot of a window stops the exporter of the host, so site 2 raises
@@ -506,7 +510,8 @@ cluster of a host is down in its window (task 3.1 of effort 0008):
 | `WindowsPatchWindowRecent` | A window was open on the host in the last 25 minutes. To the null receiver; Alertmanager holds `SecurityHostUnreachable` of that host while it fires (`equal: k8s_cluster, instance`) | none |
 | `WindowsPatchWindowFailed` | The last window ended `failed` or `aborted`. Not `dry-run`, not `expired` | critical |
 | `WindowsPatchWindowLong` | A window is open for more than 4 hours | critical |
-| `WindowsPatchUnapprovedInstall` | An update installed in the last 35 days is in no approved list (the Defender client's own installs apart) | warning |
+| `WindowsPatchUnapprovedInstall` | An update installed in the last 35 days is in no approved list (the Defender client's own installs and the Store installs apart) | warning |
+| `WindowsWslChangedOutsideWindow` | The version of WSL changed, and no window was open in the last 2 hours ([below](#windowswslchangedoutsidewindow)) | warning |
 | `WindowsRebootPendingOutsideWindow` | A restart is pending for 6 hours and no window is open | warning |
 
 A boot leaves no sample while the host starts, so "a window is open" reads
@@ -545,25 +550,58 @@ no path to the host, a person at the host is the way back.
 
 ### WindowsPatchUnapprovedInstall
 
-An update installed that no approved list holds: the brake did not hold,
-somebody installed it by hand, or a program asked for a Microsoft Store
-package. The alert names the titles that the count holds (the first 10
-distinct titles, newest first). The same titles are in the series
-`tnwks_windows_patch_unapproved_install_info` in Prometheus, and in
-`unapproved_titles` of `C:\ProgramData\tnwks-patch\state\status.json` on the
-host, which the daily status task writes.
+An update installed that no approved list holds: the brake did not hold, or
+somebody installed it by hand. The alert names the titles that the count
+holds (the first 10 distinct titles, newest first). The same titles are in
+the series `tnwks_windows_patch_unapproved_install_info` in Prometheus, and
+in `unapproved_titles` of `C:\ProgramData\tnwks-patch\state\status.json` on
+the host, which the daily status task writes.
 
-A Store package counts as any other install: its title starts with its Store
-product ID (12 characters, then a dash and the package name). The Store policy
-of the brake (`AutoDownload` 2) turns off the automatic app updates only; a
-program can still ask the Store to install a package, often a framework that
-an app needs. The caller of each Store install is in the log
-`Microsoft-Windows-Store/Operational` (`CallerApplicationId`).
+The count leaves out the installs from the Microsoft Store service: the
+entries of the update history whose service ID is the one of the Store
+(`windows_patch_store_service_id` of the role `windows_patch`). An entry with
+no service ID, as Windows Update leaves it, counts. The status task counts
+the Store installs apart: `tnwks_windows_patch_store_installs` and the titles
+in `tnwks_windows_patch_store_install_info` in Prometheus, and
+`store_installs` and `store_titles` in `status.json`. No alert reads them.
+The Store policy of the brake (`AutoDownload` 2) turns off the automatic app
+updates only; a program can still ask the Store to install a package, often
+a framework that an app needs. The caller of each Store install is in the
+log `Microsoft-Windows-Store/Operational` (`CallerApplicationId`). A Store
+install that changes WSL fires `WindowsWslChangedOutsideWindow`.
 
 Read the update history of the host as in
 [When WindowsHostRestarted fires](#when-windowshostrestarted-fires), step 3,
 and run the check of the brake. Keep the update numbers and the titles out of
 this public repository.
+
+### WindowsWslChangedOutsideWindow
+
+The version of WSL on the host changed, and no patch window was open in the
+last 2 hours. The alert names the new version and the one before. A window
+changes WSL only with the MSI of its request; outside a window the Microsoft
+Store (the package `MicrosoftCorporationII.WindowsSubsystemForLinux`) or a
+hand install changed it. The new version runs from the next start of WSL,
+so the next restart of the host or of WSL brings it to the cluster of that
+site with no test.
+
+The executor reads the version at each write of its textfile: the file
+version of `C:\Program Files\WSL\wslservice.exe`, which the Store package
+and the MSI both install. So a change shows at the next daily status run,
+or in the next window, which can not tell it from its own change. The alert
+compares the version now with the versions of the hour from 2 hours to 1
+hour ago, so it resolves an hour after the change, and a first sample or a
+restart of the exporter does not fire it.
+
+1. Read the installs of WSL on the host: the Store package
+   (`Get-AppxPackage -AllUsers MicrosoftCorporationII.WindowsSubsystemForLinux`)
+   and the MSI (`Windows Subsystem for Linux` in the installed programs), and
+   the caller of the Store install in `Microsoft-Windows-Store/Operational`.
+2. Check that WSL and the cluster of that site run: `wsl --version` and the
+   nodes of the site.
+3. The owner decides: keep the new version and test it at the next window,
+   or install the version of the last window again with its MSI in a window
+   (the `wsl` part of a request).
 
 ### WindowsRebootPendingOutsideWindow
 
@@ -650,4 +688,5 @@ is by hand, with the owner's go:
   proof, watched on both hosts with `WindowsHostRestarted` and
   `WindowsPatchUnapprovedInstall`.
 - Does `WindowsStore\AutoDownload` work on Pro? How is WSL 3.x updated:
-  Store, Windows Update or inbox?
+  Store, Windows Update or inbox? `WindowsWslChangedOutsideWindow` shows a
+  change outside a window.

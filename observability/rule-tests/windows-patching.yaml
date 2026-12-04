@@ -363,6 +363,92 @@ tests:
               severity: warning
               job: windows-exporter
               instance: host2
+  # The version of WSL is an info series: a change ends the series of the old
+  # version and starts one of the new.
+  - name: a change of WSL fires only outside a window, never on a first sample or a gap
+    interval: 1m
+    input_series:
+      # host-out: 3.0.5.0 to minute 99, 3.1.0.0 from minute 100, no window.
+      - series: 'tnwks_windows_patch_wsl_version_info{job="windows-exporter",instance="host-out",version="3.0.5.0"}'
+        values: "1x99"
+      - series: 'tnwks_windows_patch_wsl_version_info{job="windows-exporter",instance="host-out",version="3.1.0.0"}'
+        values: "_x100 1x120"
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host-out"}'
+        values: "0x220"
+      # host-in: the same change inside a window (open from minute 90 to 109).
+      - series: 'tnwks_windows_patch_wsl_version_info{job="windows-exporter",instance="host-in",version="3.0.5.0"}'
+        values: "1x99"
+      - series: 'tnwks_windows_patch_wsl_version_info{job="windows-exporter",instance="host-in",version="3.1.0.0"}'
+        values: "_x100 1x120"
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host-in"}'
+        values: "0x89 1x20 0x110"
+      # host-after: the change shows 20 minutes after a window (open from
+      # minute 60 to 79) closed.
+      - series: 'tnwks_windows_patch_wsl_version_info{job="windows-exporter",instance="host-after",version="3.0.5.0"}'
+        values: "1x99"
+      - series: 'tnwks_windows_patch_wsl_version_info{job="windows-exporter",instance="host-after",version="3.1.0.0"}'
+        values: "_x100 1x120"
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host-after"}'
+        values: "0x59 1x20 0x140"
+      # host-late: the change at minute 150, more than 2 hours after a window
+      # (open from minute 0 to 19) closed.
+      - series: 'tnwks_windows_patch_wsl_version_info{job="windows-exporter",instance="host-late",version="3.0.5.0"}'
+        values: "1x149"
+      - series: 'tnwks_windows_patch_wsl_version_info{job="windows-exporter",instance="host-late",version="3.1.0.0"}'
+        values: "_x150 1x70"
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host-late"}'
+        values: "1x19 0x200"
+      # host-first: the first sample of the series at minute 100 (the first
+      # textfile with the version, or a Prometheus that starts empty).
+      - series: 'tnwks_windows_patch_wsl_version_info{job="windows-exporter",instance="host-first",version="3.1.0.0"}'
+        values: "_x100 1x120"
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host-first"}'
+        values: "0x220"
+      # host-gap: no sample from minute 90 to 99 (the exporter restarts), then
+      # the same version.
+      - series: 'tnwks_windows_patch_wsl_version_info{job="windows-exporter",instance="host-gap",version="3.0.5.0"}'
+        values: "1x89 _x10 1x120"
+      - series: 'tnwks_windows_patch_window_open{job="windows-exporter",instance="host-gap"}'
+        values: "0x220"
+    alert_rule_test:
+      # Pending from minute 100.
+      - alertname: WindowsWslChangedOutsideWindow
+        eval_time: 101m
+        exp_alerts: []
+      - alertname: WindowsWslChangedOutsideWindow
+        eval_time: 103m
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: windows-exporter
+              instance: host-out
+              version: 3.1.0.0
+      - alertname: WindowsWslChangedOutsideWindow
+        eval_time: 153m
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: windows-exporter
+              instance: host-out
+              version: 3.1.0.0
+          - exp_labels:
+              severity: warning
+              job: windows-exporter
+              instance: host-late
+              version: 3.1.0.0
+      # An hour after the change, the version of host-out is in the hour it
+      # compares with: resolved.
+      - alertname: WindowsWslChangedOutsideWindow
+        eval_time: 161m
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: windows-exporter
+              instance: host-late
+              version: 3.1.0.0
+      - alertname: WindowsWslChangedOutsideWindow
+        eval_time: 211m
+        exp_alerts: []
   - name: a restart pending for 6 hours outside a window fires, for the host and not its distro
     interval: 1m
     input_series:
@@ -563,6 +649,10 @@ tests:
         values: "1x430"
       - series: 'tnwks_windows_patch_unapproved_installs{job="windows-exporter",instance="host1",k8s_cluster="homelab-wsl"}'
         values: "2x430"
+      - series: 'tnwks_windows_patch_wsl_version_info{job="windows-exporter",instance="host1",k8s_cluster="homelab-wsl",version="3.0.5.0"}'
+        values: "1x99"
+      - series: 'tnwks_windows_patch_wsl_version_info{job="windows-exporter",instance="host1",k8s_cluster="homelab-wsl",version="3.1.0.0"}'
+        values: "_x100 1x330"
       - series: 'homelab_security_host_reboot_pending{job="windows-exporter",instance="host1",k8s_cluster="homelab-wsl",system="host1",standby="true"}'
         values: "1x430"
       # The heartbeat of the watch of host1 on site 2, federated.
@@ -582,6 +672,9 @@ tests:
         exp_alerts: []
       - alertname: WindowsPatchUnapprovedInstall
         eval_time: 20m
+        exp_alerts: []
+      - alertname: WindowsWslChangedOutsideWindow
+        eval_time: 105m
         exp_alerts: []
       - alertname: WindowsPatchWindowFailed
         eval_time: 20m

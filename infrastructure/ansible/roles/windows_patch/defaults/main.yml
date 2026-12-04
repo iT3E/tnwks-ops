@@ -60,6 +60,10 @@ windows_patch_max_updates: 10
 windows_patch_max_boots: 5
 # The installs of how many days the daily count reads.
 windows_patch_history_days: 35
+# The service id of the Microsoft Store in the update history. The daily count
+# keeps the installs from it apart from the unapproved installs: the brake of
+# Windows Update does not hold the Store.
+windows_patch_store_service_id: 855e8a7c-ecb4-4ca3-b045-1dfa50104289
 # How long the resume waits for Windows to end its update work after a boot,
 # and how long the restore waits for WSL to run again.
 windows_patch_update_work_wait_seconds: 2700

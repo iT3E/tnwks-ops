@@ -131,6 +131,10 @@ function Start-TnwksService([string]$Name) { $global:Calls.Add("service $Name") 
 """
 
 
+# The service id of the Microsoft Store in the update history (the default of the role).
+STORE_SERVICE = "855e8a7c-ecb4-4ca3-b045-1dfa50104289"
+
+
 def run(tmp_path: Path, mode: str, call: str, req: dict | None = None, setup: str = "",
         offered: list[dict] | None = None, msi_sha: str = "", pending: list[bool] | None = None,
         memory: int = 64, session: bool = False, session_check: bool = True, config: dict | None = None) -> dict:
@@ -147,7 +151,8 @@ def run(tmp_path: Path, mode: str, call: str, req: dict | None = None, setup: st
            "resume_task": "tnwks-patch-resume", "session_check": session_check, "memory_min_bytes": 48,
            "max_updates": 10, "max_boots": 5, "history_days": 35, "update_work_wait_seconds": 1,
            "restore_wait_seconds": 1, "dry_run_hold_seconds": 180, "wsl_url_prefix": "https://github.com/microsoft/WSL/releases/download/",
-           "wsl_binary": str(tmp_path / "wslservice.exe"), "services": ["sshd", "windows_exporter"]}
+           "wsl_binary": str(tmp_path / "wslservice.exe"), "services": ["sshd", "windows_exporter"],
+           "store_service_id": STORE_SERVICE}
     cfg.update(config or {})
     (tmp_path / "config.json").write_text(json.dumps(cfg))
     (tmp_path / "drain.json").write_text(json.dumps({
@@ -833,6 +838,103 @@ function Get-TnwksHistory {
     status = json.loads((state / "status.json").read_text(encoding="utf-8-sig"))
     assert status["unapproved_installs"] == 0 and status["unapproved_titles"] == []
     assert "tnwks_windows_patch_unapproved_install_info" not in doc["textfile"]
+
+
+@needs_pwsh
+def test_the_status_counts_the_store_installs_apart_by_their_service_id(tmp_path):
+    """An entry of the history whose service id is the Store's (in any case, with or without
+    braces) is a Store install: counted and named apart. An entry with no service id ($null, as
+    Windows Update leaves it empty, or no such property) and one of another service count as
+    unapproved. A null entry counts nothing."""
+    state = tmp_path / "state"
+    (state / "baseline.json").write_text('{"version": 1, "since_utc": "2026-11-20T00:00:00Z"}')
+    setup = r"""
+function Get-TnwksHistory {
+    $d = $global:Now.ToUniversalTime()
+    $out = @()
+    $out += [pscustomobject]@{ update_id = 'cccccccc-0000-0000-0000-000000000001'; title = 'no service'; date_utc = $d; operation = 1; result = 2; categories = @(); service_id = $null }
+    $out += [pscustomobject]@{ update_id = 'cccccccc-0000-0000-0000-000000000002'; title = 'empty service'; date_utc = $d; operation = 1; result = 2; categories = @(); service_id = '' }
+    $out += [pscustomobject]@{ update_id = 'cccccccc-0000-0000-0000-000000000003'; title = 'no such property'; date_utc = $d; operation = 1; result = 2; categories = @() }
+    $out += [pscustomobject]@{ update_id = 'cccccccc-0000-0000-0000-000000000004'; title = 'other service'; date_utc = $d; operation = 1; result = 2; categories = @(); service_id = '8b24b027-1dee-babb-9a95-3517dfb9c552' }
+    $out += $null
+    $out += [pscustomobject]@{ update_id = 'dddddddd-0000-0000-0000-000000000001'; title = '9NSTORE00001-App'; date_utc = $d; operation = 1; result = 2; categories = @(); service_id = '855e8a7c-ecb4-4ca3-b045-1dfa50104289' }
+    $out += [pscustomobject]@{ update_id = 'dddddddd-0000-0000-0000-000000000002'; title = '9NSTORE00002-Framework'; date_utc = $d; operation = 1; result = 3; categories = $null; service_id = '{855E8A7C-ECB4-4CA3-B045-1DFA50104289}' }
+    # A Store install that failed is no install.
+    $out += [pscustomobject]@{ update_id = 'dddddddd-0000-0000-0000-000000000003'; title = '9NSTORE00003-Failed'; date_utc = $d; operation = 1; result = 4; categories = @(); service_id = '855e8a7c-ecb4-4ca3-b045-1dfa50104289' }
+    $out
+}
+"""
+    doc = run(tmp_path, "status", "Invoke-TnwksStatus", setup=setup)
+    assert doc["outcome"] == "done" and changes(doc["calls"]) == []
+    status = json.loads((state / "status.json").read_text(encoding="utf-8-sig"))
+    assert status["unapproved_installs"] == 4
+    assert status["unapproved_titles"] == ["no service", "empty service", "no such property", "other service"]
+    assert status["store_installs"] == 2 and status["store_titles"] == ["9NSTORE00001-App", "9NSTORE00002-Framework"]
+    lines = doc["textfile"].splitlines()
+    assert "tnwks_windows_patch_unapproved_installs 4" in lines and "tnwks_windows_patch_store_installs 2" in lines
+    assert [line for line in lines if line.startswith("tnwks_windows_patch_store_install_info{")] == [
+        'tnwks_windows_patch_store_install_info{title="9NSTORE00001-App"} 1',
+        'tnwks_windows_patch_store_install_info{title="9NSTORE00002-Framework"} 1']
+    assert not any(line.startswith("tnwks_windows_patch_unapproved_install_info{") and "9NSTORE" in line for line in lines)
+    # With no Store service id in the config, every install counts as unapproved.
+    doc = run(tmp_path, "status", "Invoke-TnwksStatus", setup=setup, config={"store_service_id": ""})
+    status = json.loads((state / "status.json").read_text(encoding="utf-8-sig"))
+    assert status["unapproved_installs"] == 6 and status["store_installs"] == 0 and status["store_titles"] == []
+    assert "tnwks_windows_patch_store_installs 0" in doc["textfile"].splitlines()
+    assert "tnwks_windows_patch_store_install_info" not in doc["textfile"]
+
+
+@needs_pwsh
+def test_a_status_json_from_before_the_store_count_writes_zero_store_installs(tmp_path):
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "status.json").write_text('{"version": 1, "unapproved_installs": 3, "unapproved_titles": ["a"]}')
+    doc = run(tmp_path, "status", "Write-TnwksTextfile")
+    lines = doc["textfile"].splitlines()
+    assert "tnwks_windows_patch_unapproved_installs 3" in lines and "tnwks_windows_patch_store_installs 0" in lines
+    assert 'tnwks_windows_patch_unapproved_install_info{title="a"} 1' in lines
+    assert "tnwks_windows_patch_store_install_info" not in doc["textfile"]
+    # And with no status.json at all.
+    (state / "status.json").unlink()
+    lines = run(tmp_path, "status", "Write-TnwksTextfile")["textfile"].splitlines()
+    assert "tnwks_windows_patch_unapproved_installs 0" in lines and "tnwks_windows_patch_store_installs 0" in lines
+
+
+def real_function(name: str) -> str:
+    """The text of one function of the executor, to put back over a fake of FAKES."""
+    text = SCRIPT.read_text()
+    start = text.index(f"function {name} ")
+    return text[start:text.index("\nfunction ", start) + 1]
+
+
+@needs_pwsh
+@pytest.mark.parametrize(("fake", "series"), [
+    ("function Get-TnwksWslVersion { '3.0.5.0' }", 'tnwks_windows_patch_wsl_version_info{version="3.0.5.0"} 1'),
+    ("function Get-TnwksWslVersion { ' 3.0.5.0 ' }", 'tnwks_windows_patch_wsl_version_info{version="3.0.5.0"} 1'),
+    # No version in the file: none.
+    ("function Get-TnwksWslVersion { $null }", 'tnwks_windows_patch_wsl_version_info{version="none"} 1'),
+    ("function Get-TnwksWslVersion { '' }", 'tnwks_windows_patch_wsl_version_info{version="none"} 1'),
+    # The real read with no WSL service file: none.
+    ("real", 'tnwks_windows_patch_wsl_version_info{version="none"} 1'),
+    # A read that fails writes no series, and the textfile still is written.
+    ("function Get-TnwksWslVersion { throw 'access denied' }", None),
+])
+def test_the_textfile_has_the_version_of_wsl(tmp_path, fake, series):
+    setup = real_function("Get-TnwksWslVersion") if fake == "real" else fake
+    assert not (tmp_path / "wslservice.exe").exists()
+    doc = run(tmp_path, "status", "Write-TnwksTextfile", setup=setup)
+    info = [line for line in doc["textfile"].splitlines() if line.startswith("tnwks_windows_patch_wsl_version_info")]
+    assert info == ([series] if series else [])
+    assert "tnwks_windows_patch_unapproved_installs 0" in doc["textfile"]
+
+
+def test_the_store_service_id_is_a_value_of_the_role_config():
+    """The service id of the Store is one value: the default of the role, which the config of the
+    executor carries. The executor holds no service id of its own."""
+    assert DEFAULTS["windows_patch_store_service_id"] == STORE_SERVICE
+    assert VARS["windows_patch_config"]["store_service_id"] == "{{ windows_patch_store_service_id }}"
+    assert STORE_SERVICE not in SCRIPT.read_text().lower()
+    assert "$cfg.store_service_id" in SCRIPT.read_text()
 
 
 @needs_pwsh

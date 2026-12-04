@@ -21,6 +21,7 @@ windows_patch_config:
   max_updates: "{{ windows_patch_max_updates | int }}"
   max_boots: "{{ windows_patch_max_boots | int }}"
   history_days: "{{ windows_patch_history_days | int }}"
+  store_service_id: "{{ windows_patch_store_service_id }}"
   update_work_wait_seconds: "{{ windows_patch_update_work_wait_seconds | int }}"
   restore_wait_seconds: "{{ windows_patch_restore_wait_seconds | int }}"
   dry_run_hold_seconds: "{{ windows_patch_dry_run_hold_seconds | int }}"

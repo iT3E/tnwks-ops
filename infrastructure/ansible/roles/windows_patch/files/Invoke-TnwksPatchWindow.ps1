@@ -50,8 +50,9 @@ $TnwksTerminal = @('done', 'failed', 'aborted', 'dry-run', 'expired')
 # The installs of the Defender client: definitions, the platform, and the
 # image updates. They stay outside the approved lists (Design Doc 0008, 4.1.2).
 $TnwksDefenderKbs = @('KB2267602', 'KB4052623', 'KB915597')
-# The titles of the unapproved installs that status.json and the textfile
-# name: the first 10 distinct titles, newest first, each 120 characters at most.
+# The titles of the installs that status.json and the textfile name: for the
+# unapproved installs and for the Store installs, the first 10 distinct titles,
+# newest first, each 120 characters at most.
 $TnwksTitleCap = 10
 $TnwksTitleLength = 120
 
@@ -544,16 +545,26 @@ function Read-TnwksLastResult {
     if (Test-Path -LiteralPath $path) { Read-TnwksJson $path } else { $null }
 }
 
-function Read-TnwksUnapproved {
+# The last count of the status (status.json), or $null before the first.
+function Read-TnwksStatus {
     $path = Join-Path $cfg.state_dir 'status.json'
-    if (Test-Path -LiteralPath $path) { [int64](Read-TnwksJson $path).unapproved_installs } else { 0 }
+    if (Test-Path -LiteralPath $path) { Read-TnwksJson $path } else { $null }
 }
 
-function Read-TnwksUnapprovedTitles {
-    $path = Join-Path $cfg.state_dir 'status.json'
-    if (-not (Test-Path -LiteralPath $path)) { return @() }
-    @((Read-TnwksJson $path).unapproved_titles | Where-Object { $null -ne $_ } | ForEach-Object { Format-TnwksTitle "$_" } |
+# The kept titles of a list: no null, no empty title, each title once, at most
+# $TnwksTitleCap of them.
+function Select-TnwksTitles($Titles) {
+    @($Titles | Where-Object { $null -ne $_ } | ForEach-Object { Format-TnwksTitle "$_" } |
         Where-Object { $_ } | Select-Object -Unique | Select-Object -First $TnwksTitleCap)
+}
+
+# The version of WSL for the textfile: the file version of the WSL service,
+# 'none' when it has none (no file, or no version in it), and $null when the
+# read fails, so that a failed read writes no series and shows no change.
+function Get-TnwksWslLabel {
+    try { $v = "$(Get-TnwksWslVersion)".Trim() } catch { return $null }
+    if (-not $v) { return 'none' }
+    Format-TnwksTitle $v
 }
 
 # A title as status.json and a label keep it: no control character, no space
@@ -574,9 +585,10 @@ function ConvertTo-TnwksLabelValue([string]$Value) {
     "$Value".Replace('\', '\\').Replace('"', '\"').Replace("`n", '\n')
 }
 
-# The textfile: counts and states (Appendix E), and the titles of the
-# unapproved installs that the count holds, so the alert can name them.
-function Format-TnwksTextfile([bool]$Open, [string]$State, $Last, [int64]$Unapproved, [string[]]$Titles = @()) {
+# The textfile: counts and states (Appendix E), the titles of the unapproved
+# installs that the count holds, so the alert can name them, the Store installs
+# apart, and the version of WSL. $Status is the last status.json, or $null.
+function Format-TnwksTextfile([bool]$Open, [string]$State, $Last, $Status, $Wsl) {
     $lines = New-Object System.Collections.Generic.List[string]
     function Add-Family([string]$Name, [string]$Help, [string[]]$Series) {
         $lines.Add("# HELP $Name $Help")
@@ -594,12 +606,23 @@ function Format-TnwksTextfile([bool]$Open, [string]$State, $Last, [int64]$Unappr
     }
     Add-Family 'tnwks_windows_patch_boots' 'The boots of the last patch window.' @("tnwks_windows_patch_boots $(& $n $Last.boots)")
     Add-Family 'tnwks_windows_patch_outage_seconds' 'From the drain to the end of the restore of the last patch window.' @("tnwks_windows_patch_outage_seconds $(& $n $Last.outage_seconds)")
-    Add-Family 'tnwks_windows_patch_unapproved_installs' 'Installs of the last 35 days in no approved list, apart from the Defender client.' @("tnwks_windows_patch_unapproved_installs $Unapproved")
+    Add-Family 'tnwks_windows_patch_unapproved_installs' 'Installs of the last 35 days in no approved list, apart from the Defender client and the Store.' @("tnwks_windows_patch_unapproved_installs $(& $n $Status.unapproved_installs)")
     # One series for each title; none while no title is kept.
-    $named = @($Titles | Where-Object { $_ } | Select-Object -Unique | Select-Object -First $TnwksTitleCap)
+    $named = @(Select-TnwksTitles $Status.unapproved_titles)
     if ($named.Count) {
         Add-Family 'tnwks_windows_patch_unapproved_install_info' "The titles of the installs that tnwks_windows_patch_unapproved_installs counts, newest first, at most $($TnwksTitleCap): 1 for each." @(
             $named | ForEach-Object { 'tnwks_windows_patch_unapproved_install_info{{title="{0}"}} 1' -f (ConvertTo-TnwksLabelValue $_) })
+    }
+    Add-Family 'tnwks_windows_patch_store_installs' 'Installs of the last 35 days from the Microsoft Store service, in no approved list.' @("tnwks_windows_patch_store_installs $(& $n $Status.store_installs)")
+    $store = @(Select-TnwksTitles $Status.store_titles)
+    if ($store.Count) {
+        Add-Family 'tnwks_windows_patch_store_install_info' "The titles of the installs that tnwks_windows_patch_store_installs counts, newest first, at most $($TnwksTitleCap): 1 for each." @(
+            $store | ForEach-Object { 'tnwks_windows_patch_store_install_info{{title="{0}"}} 1' -f (ConvertTo-TnwksLabelValue $_) })
+    }
+    # One series: the version of WSL, 'none' with no WSL. None when the read failed.
+    if ($Wsl) {
+        Add-Family 'tnwks_windows_patch_wsl_version_info' 'The installed version of WSL (the file version of the WSL service), or none: 1.' @(
+            'tnwks_windows_patch_wsl_version_info{{version="{0}"}} 1' -f (ConvertTo-TnwksLabelValue $Wsl))
     }
     ($lines -join "`n") + "`n"
 }
@@ -614,7 +637,7 @@ function Test-TnwksArmed {
 function Write-TnwksTextfile {
     $last = Read-TnwksLastResult
     $state = if ($script:St) { $script:St.state } elseif (Test-TnwksArmed) { 'armed' } elseif ($last) { "$($last.state)" } else { '' }
-    $text = Format-TnwksTextfile (Test-Path -LiteralPath $cfg.marker_file) $state $last (Read-TnwksUnapproved) (Read-TnwksUnapprovedTitles)
+    $text = Format-TnwksTextfile (Test-Path -LiteralPath $cfg.marker_file) $state $last (Read-TnwksStatus) (Get-TnwksWslLabel)
     $final = Join-Path $cfg.textfile_dir $cfg.textfile_name
     $partial = "$final.partial"
     [IO.File]::WriteAllText($partial, $text, (New-Object Text.UTF8Encoding $false))
@@ -1002,7 +1025,8 @@ function Get-TnwksHistory {
         $cats = @()
         try { for ($c = 0; $c -lt $e.Categories.Count; $c++) { $cats += "$($e.Categories.Item($c).Name)" } } catch { }
         $out += [pscustomobject]@{ update_id = "$($e.UpdateIdentity.UpdateID)".ToLowerInvariant(); title = "$($e.Title)"
-            date_utc = ([datetime]$e.Date).ToUniversalTime(); operation = [int]$e.Operation; result = [int]$e.ResultCode; categories = $cats }
+            date_utc = ([datetime]$e.Date).ToUniversalTime(); operation = [int]$e.Operation; result = [int]$e.ResultCode; categories = $cats
+            service_id = "$($e.ServiceID)" }
     }
     $out
 }
@@ -1013,8 +1037,18 @@ function Test-TnwksDefender($Entry) {
     $false
 }
 
+# An install from the Microsoft Store service: the service id of its history
+# entry is the one of the config. An entry with no service id (Windows Update
+# leaves it empty) is no Store install.
+function Test-TnwksStore($Entry) {
+    $id = "$($Entry.service_id)".Trim().Trim('{', '}')
+    $store = "$($cfg.store_service_id)".Trim().Trim('{', '}')
+    [bool]($id -and $store -and $id -ieq $store)
+}
+
 # The installs of the history (newest first) that no approved list holds,
-# apart from the Defender client.
+# apart from the Defender client. The status counts the Store installs among
+# them apart.
 function Get-TnwksUnapproved {
     $baseline = Read-TnwksJson $cfg.baseline_file
     $since = (Get-TnwksUtcNow).AddDays(-[int]$cfg.history_days)
@@ -1050,14 +1084,18 @@ function Invoke-TnwksStatus {
             Complete-TnwksWindow 'expired' 'the start deadline passed with no start'
             $script:St = $null; $script:WindowDir = $null
         }
+        # The Store installs are counted apart: they are no update of Windows,
+        # and the brake of Windows Update does not hold them.
         $found = @(Get-TnwksUnapproved | Where-Object { $null -ne $_ })
-        $count = $found.Count
-        $titles = @($found | ForEach-Object { Format-TnwksTitle "$($_.title)" } | Where-Object { $_ } |
-            Select-Object -Unique | Select-Object -First $TnwksTitleCap)
+        $store = @($found | Where-Object { Test-TnwksStore $_ })
+        $other = @($found | Where-Object { -not (Test-TnwksStore $_) })
+        $count = $other.Count
         Write-TnwksJson (Join-Path $cfg.state_dir 'status.json') ([ordered]@{ version = 1; unapproved_installs = $count
-                unapproved_titles = $titles; counted_utc = (Format-TnwksUtc (Get-TnwksUtcNow)) })
+                unapproved_titles = @(Select-TnwksTitles @($other | ForEach-Object { $_.title }))
+                store_installs = $store.Count; store_titles = @(Select-TnwksTitles @($store | ForEach-Object { $_.title }))
+                counted_utc = (Format-TnwksUtc (Get-TnwksUtcNow)) })
         Write-TnwksTextfile
-        Write-Log "status: $count unapproved install(s)"
+        Write-Log "status: $count unapproved install(s), $($store.Count) Store install(s)"
     } finally { Exit-TnwksLock }
     'done'
 }
