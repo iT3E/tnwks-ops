@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.502.2 - 2026-12-04
+
+### Fixed
+
+* windows patching: the daily status keeps the titles of the unapproved installs it counts (the first 10, newest first), the textfile publishes them as tnwks_windows_patch_unapproved_install_info, and WindowsPatchUnapprovedInstall lists them next to the count
+
 ## v2.502.1 - 2026-12-04
 
 ### Fixed
