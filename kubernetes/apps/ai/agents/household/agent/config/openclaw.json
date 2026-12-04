@@ -722,7 +722,7 @@
       "memory-core": {
         "config": {
           "dreaming": {
-            "enabled": false
+            "enabled": true
           }
         }
       },
