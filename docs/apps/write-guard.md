@@ -76,7 +76,7 @@ and a tool that is not one of the 14 writes. Then it refuses a write when:
 | 4 | `create_or_update_file` with `allow_symlink_write` |
 | 5 | `reviewers` or `assignees` that name anyone other than the owner. An `@` mention of another login or of a team in a title, body or message |
 | 6 | An owner or repository that is not, letter for letter, the name that GitHub gives the repository |
-| 7 | `actions_run_trigger` with a `method` other than `rerun_failed_jobs` or `rerun_workflow_run` (`rerun-method`); with any argument but `method`, `owner`, `repo` and `run_id` (`rerun-args`: the server reads them into a Go struct, which matches a key in any case, so a second `METHOD` would reach it unseen); or with a `run_id` that is not a whole number above zero, or a run that is not of a `pull_request` event off the default branch of the repository (`rerun-run`). The guard reads the run with its own token |
+| 7 | `actions_run_trigger` with a `method` other than `rerun_failed_jobs` or `rerun_workflow_run` (`rerun-method`); with any argument but `method`, `owner`, `repo` and `run_id` (`rerun-args`: the guard reads only these four, so an argument it does not read never reaches the server; the pinned server ignores a key in another case, but the guard does not lean on that); or with a `run_id` that is not a whole number above zero, or a run that is not of a `pull_request` event off the default branch of the repository (`rerun-run`). The guard reads the run with its own token |
 
 And by route: on `infra-github` a repository of the ask list, on
 `infra-github-ask` a repository that is not on it.

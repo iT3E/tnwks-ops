@@ -452,8 +452,10 @@ def test_a_trigger_that_is_not_a_rerun_is_refused(world, method):
                                    {"ref": "main"}, {"inputs": {}}, {"REPO": "tnwks-agent-image"},
                                    {"Run_Id": 12}])
 def test_a_rerun_with_another_argument_is_refused(world, extra):
-    """The server reads the arguments into a struct, and Go matches a key in
-    any case: a second key in another case would reach it unseen."""
+    """The guard reads only method, owner, repo and run_id, so it admits no
+    other key: a key it does not read never reaches the server. The pinned
+    server (2.2.0) ignores a key in another case, but the guard does not
+    lean on that."""
     assert verdict(world, "write", rerun(**extra)) == "rerun-args"
 
 

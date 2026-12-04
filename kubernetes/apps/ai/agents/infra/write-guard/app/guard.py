@@ -27,10 +27,10 @@ answer, refuses it (failureMode denyWithStatus).
      gives the repository;
   7. actions_run_trigger with any method but rerun_failed_jobs or
      rerun_workflow_run, with any argument but method, owner, repo and
-     run_id (the server reads them into a struct, and Go matches a key in
-     any case, so "METHOD" would reach it unseen), or with a run that is
-     not a run of a pull_request event, off the default branch, of that
-     repository.
+     run_id (the guard reads only those four, so it admits no other: an
+     argument the guard does not read never reaches the server, whatever
+     the server would make of it), or with a run that is not a run of a
+     pull_request event, off the default branch, of that repository.
   And by route: on infra-github, a repository of the ask list; on
   infra-github-ask, a repository not on it. The list matches by the ID of
   each repository, which the guard reads at start and each hour with the
