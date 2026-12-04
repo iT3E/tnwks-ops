@@ -152,7 +152,7 @@ def run(tmp_path: Path, mode: str, call: str, req: dict | None = None, setup: st
            "max_updates": 10, "max_boots": 5, "history_days": 35, "update_work_wait_seconds": 1,
            "restore_wait_seconds": 1, "dry_run_hold_seconds": 180, "wsl_url_prefix": "https://github.com/microsoft/WSL/releases/download/",
            "wsl_binary": str(tmp_path / "wslservice.exe"), "services": ["sshd", "windows_exporter"],
-           "store_service_id": STORE_SERVICE}
+           "store_service_id": STORE_SERVICE, "lock_wait_seconds": 120}
     cfg.update(config or {})
     (tmp_path / "config.json").write_text(json.dumps(cfg))
     (tmp_path / "drain.json").write_text(json.dumps({
@@ -739,6 +739,62 @@ def test_the_restore_refuses_while_a_window_holds_the_lock_or_its_task_runs(tmp_
     assert changes(doc["calls"]) == [*[f"enable {t}" for t in DRAIN], *[f"start {t}" for t in START_AFTER]]
 
 
+def hold_lock(tmp_path: Path) -> str:
+    return f"$global:Held = [IO.File]::Open({ps_quote(str(tmp_path / 'state/window.lock'))}, 'OpenOrCreate', 'ReadWrite', 'None')\n"
+
+
+@needs_pwsh
+def test_the_status_takes_no_lock_while_a_window_is_open(tmp_path):
+    """The window and its resume need the lock; the status leaves it to them while the marker
+    exists, and writes nothing."""
+    marker = tmp_path / "state/window.open"
+    marker.parent.mkdir(parents=True)
+    marker.write_text('{"version": 1, "window_id": "2026-12-08-1", "hard_end_utc": "2026-12-08T09:00:00Z"}')
+    # A lock taken, or a read of the history, would show.
+    setup = ("function Enter-TnwksLock { $global:Calls.Add('lock'); $true }\n"
+             "function Get-TnwksHistory { throw 'the status read the history' }")
+    doc = run(tmp_path, "status", "Invoke-TnwksStatus", setup=setup)
+    assert doc["outcome"] == "no-action" and doc["calls"] == [] and doc["textfile"] == ""
+    assert not (tmp_path / "state/status.json").exists()
+
+
+@needs_pwsh
+@pytest.mark.parametrize("who", ["the window", "the resume"])
+def test_the_window_and_the_resume_wait_for_a_lock_held_for_a_moment(tmp_path, who):
+    """The status may hold the lock for a moment: the window and the resume try again every 2
+    seconds, and go on once it is free."""
+    (tmp_path / "state").mkdir()
+    setup = hold_lock(tmp_path) + r"""
+function Start-Sleep([int]$Seconds) {
+    $global:Calls.Add("sleep $Seconds")
+    if ($global:Calls.Count -ge 3) { $global:Held.Dispose() }
+}
+"""
+    doc = run(tmp_path, "window", f"Enter-TnwksLockWait '{who}'", setup=setup)
+    assert doc["outcome"] == "True" and doc["calls"] == ["sleep 2", "sleep 2", "sleep 2"]
+    log = (tmp_path / "state/executor.log").read_text(encoding="utf-8-sig")
+    assert f"{who} waits for the lock: 0 of 120 seconds" in log and f"{who} waits for the lock: 4 of 120 seconds" in log
+
+
+@needs_pwsh
+def test_the_window_and_the_resume_refuse_after_the_bound_of_the_wait(tmp_path):
+    (tmp_path / "state").mkdir()
+    setup = hold_lock(tmp_path) + "function Start-Sleep([int]$Seconds) { $global:Calls.Add(\"sleep $Seconds\") }"
+    doc = run(tmp_path, "window", "Enter-TnwksLockWait 'the window'", setup=setup, config={"lock_wait_seconds": 6})
+    assert doc["outcome"] == "False" and doc["calls"] == ["sleep 2", "sleep 2", "sleep 2"]
+    # With no bound in the config, no wait.
+    doc = run(tmp_path, "window", "Enter-TnwksLockWait 'the window'", setup=setup, config={"lock_wait_seconds": None})
+    assert doc["outcome"] == "False" and doc["calls"] == []
+
+
+def test_the_window_and_the_resume_take_the_lock_with_the_wait():
+    main = SCRIPT.read_text().split("# --- Main ---", 1)[1]
+    assert "(Enter-TnwksLockWait 'the window')" in main and "(Enter-TnwksLockWait 'the resume')" in main
+    assert "Enter-TnwksLock)" not in main
+    assert DEFAULTS["windows_patch_lock_wait_seconds"] == 120
+    assert VARS["windows_patch_config"]["lock_wait_seconds"] == "{{ windows_patch_lock_wait_seconds | int }}"
+
+
 @needs_pwsh
 def test_the_restore_waits_between_the_boots_of_a_window(tmp_path):
     run(tmp_path, "window", "Invoke-TnwksWindow", request())
@@ -1081,6 +1137,8 @@ def test_the_window_task_is_disabled_with_no_trigger_until_a_valid_request(tmp_p
     repetition = timed.find(f"{{{TASK_NS}}}Repetition")
     assert [c.tag.split("}")[1] for c in repetition] == ["Interval"]
     assert repetition.findtext(f"{{{TASK_NS}}}Interval") == "PT1H"
+    # A missed hourly run is not caught up: the next one comes within the hour.
+    assert "StartWhenAvailable" not in out["status_True"]
     for text in out.values():
         assert "<UserId>S-1-5-18</UserId>" in text and "-Mode " in text
         assert "C:\\ProgramData\\tnwks-patch\\Invoke-TnwksPatchWindow.ps1" in text

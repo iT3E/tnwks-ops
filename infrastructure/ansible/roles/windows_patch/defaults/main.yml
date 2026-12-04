@@ -60,6 +60,9 @@ windows_patch_max_updates: 10
 windows_patch_max_boots: 5
 # The installs of how many days the status count reads.
 windows_patch_history_days: 35
+# How long the window and the resume wait for the lock (the status run may
+# hold it for a moment) before they refuse.
+windows_patch_lock_wait_seconds: 120
 # The service id of the Microsoft Store in the update history. The status count
 # keeps the installs from it apart from the unapproved installs: the brake of
 # Windows Update does not hold the Store.

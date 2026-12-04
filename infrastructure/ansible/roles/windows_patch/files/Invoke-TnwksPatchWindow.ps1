@@ -142,6 +142,23 @@ function Enter-TnwksLock {
 }
 function Exit-TnwksLock { if ($script:Lock) { $script:Lock.Dispose(); $script:Lock = $null } }
 
+# The lock for the window and the resume: the status run may hold it for a
+# moment (each hour, and after a boot), so they try again every
+# $TnwksLockWaitStep seconds, up to lock_wait_seconds of the config, before
+# they refuse.
+$TnwksLockWaitStep = 2
+function Enter-TnwksLockWait([string]$Who) {
+    $max = [int]$cfg.lock_wait_seconds
+    $waited = 0
+    while (-not (Enter-TnwksLock)) {
+        if ($waited -ge $max) { return $false }
+        Write-Log "$Who waits for the lock: $waited of $max seconds"
+        Start-Sleep -Seconds $TnwksLockWaitStep
+        $waited += $TnwksLockWaitStep
+    }
+    $true
+}
+
 # --- The request ----------------------------------------------------------------------
 
 # The digest of the plan (the contract of the plan script of the workflow):
@@ -1106,6 +1123,9 @@ function Get-TnwksUnapproved {
 }
 
 function Invoke-TnwksStatus {
+    # While a window is open, the status takes no lock: the window and its
+    # resume need it, and they write the textfile themselves.
+    if (Test-Path -LiteralPath $cfg.marker_file) { Write-Log 'no action: a window is open'; return 'no-action' }
     if (-not (Enter-TnwksLock)) { Write-Log 'no action: a window holds the lock'; return 'no-action' }
     try {
         # A request whose start deadline passed with no window: expired.
@@ -1169,11 +1189,11 @@ $outcome = 'failed'
 try {
     switch ($Mode) {
         'window' {
-            if (-not (Enter-TnwksLock)) { Write-Log 'stop: a window holds the lock. Nothing is changed.'; $outcome = 'refused'; break }
+            if (-not (Enter-TnwksLockWait 'the window')) { Write-Log 'stop: a window holds the lock. Nothing is changed.'; $outcome = 'refused'; break }
             try { $outcome = Invoke-TnwksWindow } finally { Exit-TnwksLock }
         }
         'resume' {
-            if (-not (Enter-TnwksLock)) { Write-Log 'stop: a window holds the lock.'; $outcome = 'refused'; break }
+            if (-not (Enter-TnwksLockWait 'the resume')) { Write-Log 'stop: a window holds the lock.'; $outcome = 'refused'; break }
             try { $outcome = Invoke-TnwksResume } finally { Exit-TnwksLock }
         }
         'plan' { $outcome = Invoke-TnwksPlan }

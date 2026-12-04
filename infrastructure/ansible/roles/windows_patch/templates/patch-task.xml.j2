@@ -25,9 +25,6 @@
 {% endif %}
     <ExecutionTimeLimit>{{ windows_patch_task_limits[item] }}</ExecutionTimeLimit>
     <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
-{% if item == 'status' %}
-    <StartWhenAvailable>true</StartWhenAvailable>
-{% endif %}
     <IdleSettings>
       <StopOnIdleEnd>false</StopOnIdleEnd>
       <RestartOnIdle>false</RestartOnIdle>

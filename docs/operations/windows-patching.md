@@ -226,8 +226,12 @@ SHA-256 on the host, writes its `config.json` and its drain list
 | `tnwks-patch-window` | none, and disabled, until a valid request is staged; then one start at its `not_before_local`, until its `start_deadline_local` | the precheck, the download, the install, the drain, the WSL MSI, the first restart |
 | `tnwks-patch-resume` | each boot | only while the window-open marker exists: waits for the update work, restarts while Windows needs it (at most `max_boots`), the check, the restore |
 | `tnwks-patch-plan` | none | the search of the offered updates into `state\offered.json`; it installs nothing |
-| `tnwks-patch-status` | each hour from 07:15, and 15 minutes after each boot | the count of installs in no approved list (the Defender client and the Store apart), a request that expired with no start, the textfile with the version of WSL. Each run reads the update history in well under a second |
+| `tnwks-patch-status` | each hour from 07:15, and 15 minutes after each boot; a missed run is not caught up | the count of installs in no approved list (the Defender client and the Store apart), a request that expired with no start, the textfile with the version of WSL. Each run reads the update history in well under a second. While a window is open (the marker), it does nothing |
 | `tnwks-patch-restore` | none | the restore mode: enables the drained tasks and starts the keepalive task |
+
+The window and the resume take the lock of the executor. A status run can
+hold it for a moment, so they try again every 2 seconds, up to 2 minutes
+(`windows_patch_lock_wait_seconds`), and log each wait, before they refuse.
 
 The request is `state\request.json`, staged only by the arm of the workflow
 with the owner's approval. Its local times carry the UTC offset of the host,
@@ -599,6 +603,13 @@ shows the change with no window open, so this alert fires too (and
 compares the version now with the versions of the hour from 2 hours to 1
 hour ago, so it resolves an hour after the change, and a first sample or a
 restart of the exporter does not fire it.
+
+A known limit: if the status run writes a new version and a window opens its
+marker within about 2 minutes after (before the alert leaves pending), the
+window holds the alert, and the precheck sees no change, as the textfile
+already has the new version. The window then runs with the new WSL. The
+plan of the next window shows the installed WSL version
+(`wsl_installed_version` of the offered list).
 
 1. Read the installs of WSL on the host: the Store package
    (`Get-AppxPackage -AllUsers MicrosoftCorporationII.WindowsSubsystemForLinux`)
