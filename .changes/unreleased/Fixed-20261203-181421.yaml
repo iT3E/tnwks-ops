@@ -1,3 +1,0 @@
-kind: Fixed
-body: The household keys (agents-coordinator, agents-household-finance) list their recall models in the encrypted key file, so they match the lists pinned in ensure_keys.py and the household can recall on claude-haiku-bridge-main
-time: 2026-12-03T18:14:21.014208222-08:00

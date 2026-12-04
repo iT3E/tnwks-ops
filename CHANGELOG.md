@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.500.1 - 2026-12-04
+
+### Fixed
+
+* The household keys (agents-coordinator, agents-household-finance) list their recall models in the encrypted key file, so they match the lists pinned in ensure_keys.py and the household can recall on claude-haiku-bridge-main
+
 ## v2.500.0 - 2026-12-04
 
 ### Changed
