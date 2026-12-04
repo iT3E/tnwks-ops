@@ -847,6 +847,7 @@ def test_the_status_counts_the_store_installs_apart_by_their_service_id(tmp_path
     Windows Update leaves it empty, or no such property) and one of another service count as
     unapproved. A null entry counts nothing."""
     state = tmp_path / "state"
+    state.mkdir()
     (state / "baseline.json").write_text('{"version": 1, "since_utc": "2026-11-20T00:00:00Z"}')
     setup = r"""
 function Get-TnwksHistory {
