@@ -5,6 +5,7 @@ namespace: monitoring
 resources:
   - ./oomkilled.yaml
   - ./resource-pressure.yaml
+  - ./pod-capacity.yaml
   - ./windows.yaml
   - ./windows-patching.yaml
   - ./desktop-backups.yaml

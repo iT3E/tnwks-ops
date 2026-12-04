@@ -1,0 +1,112 @@
+# Cases for the pod-slot alerts
+# (kubernetes/apps/monitoring/kube-prometheus-stack/addons/alerts/pod-capacity.yaml).
+# Samples are 1 minute apart: "a x n" is n+1 samples of a.
+rule_files:
+  - kubernetes/apps/monitoring/kube-prometheus-stack/addons/alerts/pod-capacity.yaml
+evaluation_interval: 1m
+tests:
+  # Two workers and a tainted control plane, 110 pods each. worker-1 runs
+  # 112 (counted as 0 free, not -2), worker-2 runs 95 (15 free): 15 free in
+  # all. The control plane's 100 free slots do not count.
+  - name: few free slots on the untainted nodes fire after 15 minutes
+    interval: 1m
+    input_series:
+      - series: 'kube_node_status_allocatable{job="kube-state-metrics", resource="pods", node="worker-1"}'
+        values: '110x30'
+      - series: 'kube_node_status_allocatable{job="kube-state-metrics", resource="pods", node="worker-2"}'
+        values: '110x30'
+      - series: 'kube_node_status_allocatable{job="kube-state-metrics", resource="pods", node="controlplane-1"}'
+        values: '110x30'
+      - series: 'kube_node_spec_taint{job="kube-state-metrics", node="controlplane-1", key="node-role.kubernetes.io/control-plane", effect="NoSchedule"}'
+        values: '1x30'
+      - series: 'kubelet_running_pods{job="kubelet", metrics_path="/metrics", instance="10.0.0.1:10250"}'
+        values: '112x30'
+      - series: 'kubelet_node_name{job="kubelet", metrics_path="/metrics", instance="10.0.0.1:10250", node="worker-1"}'
+        values: '1x30'
+      - series: 'kubelet_running_pods{job="kubelet", metrics_path="/metrics", instance="10.0.0.2:10250"}'
+        values: '95x30'
+      - series: 'kubelet_node_name{job="kubelet", metrics_path="/metrics", instance="10.0.0.2:10250", node="worker-2"}'
+        values: '1x30'
+      - series: 'kubelet_running_pods{job="kubelet", metrics_path="/metrics", instance="10.0.0.3:10250"}'
+        values: '10x30'
+      - series: 'kubelet_node_name{job="kubelet", metrics_path="/metrics", instance="10.0.0.3:10250", node="controlplane-1"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ClusterPodCapacityLow
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ClusterPodCapacityLow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+
+  # The same workers with room: 30 free on worker-2 alone.
+  - name: enough free slots do not fire
+    interval: 1m
+    input_series:
+      - series: 'kube_node_status_allocatable{job="kube-state-metrics", resource="pods", node="worker-1"}'
+        values: '110x30'
+      - series: 'kube_node_status_allocatable{job="kube-state-metrics", resource="pods", node="worker-2"}'
+        values: '110x30'
+      - series: 'kubelet_running_pods{job="kubelet", metrics_path="/metrics", instance="10.0.0.1:10250"}'
+        values: '110x30'
+      - series: 'kubelet_node_name{job="kubelet", metrics_path="/metrics", instance="10.0.0.1:10250", node="worker-1"}'
+        values: '1x30'
+      - series: 'kubelet_running_pods{job="kubelet", metrics_path="/metrics", instance="10.0.0.2:10250"}'
+        values: '80x30'
+      - series: 'kubelet_node_name{job="kubelet", metrics_path="/metrics", instance="10.0.0.2:10250", node="worker-2"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: ClusterPodCapacityLow
+        exp_alerts: []
+
+  # A pod is unschedulable in minutes 5 to 10 (6 minutes), then gone.
+  - name: unschedulable pods fire once they add up to 5 minutes in 30
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_status_unschedulable{job="kube-state-metrics", namespace="agents-infra", pod="default--oc-abc"}'
+        values: '0x4 1x5 0x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: PodsUnschedulable
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: PodsUnschedulable
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+      - eval_time: 45m
+        alertname: PodsUnschedulable
+        exp_alerts: []
+
+  # 330 slots. agents-infra has 70 running and 5 pending (23 percent),
+  # monitoring 30 (9 percent); the finished pods of batch do not count.
+  - name: one namespace above a fifth of the slots fires after 15 minutes
+    interval: 1m
+    input_series:
+      - series: 'kube_node_status_capacity{job="kube-state-metrics", resource="pods", node="worker-1"}'
+        values: '110x30'
+      - series: 'kube_node_status_capacity{job="kube-state-metrics", resource="pods", node="worker-2"}'
+        values: '110x30'
+      - series: 'kube_node_status_capacity{job="kube-state-metrics", resource="pods", node="controlplane-1"}'
+        values: '110x30'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", namespace="agents-infra", pod="sandboxes", phase="Running"}'
+        values: '70x30'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", namespace="agents-infra", pod="sandboxes", phase="Pending"}'
+        values: '5x30'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", namespace="monitoring", pod="all", phase="Running"}'
+        values: '30x30'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", namespace="batch", pod="done", phase="Succeeded"}'
+        values: '100x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: NamespacePodShareHigh
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: NamespacePodShareHigh
+        exp_alerts:
+          - exp_labels:
+              namespace: agents-infra
+              severity: warning

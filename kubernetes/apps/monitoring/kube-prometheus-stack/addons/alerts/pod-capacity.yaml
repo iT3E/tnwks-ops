@@ -1,0 +1,100 @@
+---
+# Pod-slot alerts: the cluster running out of room for new pods.
+#
+# Origin (2026-12-04): the OpenShell sandboxes of the infra agent piled up in
+# agents-infra (40 sandboxes, two pods each, from scope "session"). Both
+# workers reached their limit of 110 pods. New pods failed with "Too many
+# pods": every new agent sandbox stayed Pending until OpenShell rolled it back,
+# so exec and the file tools of the agents waited minutes or timed out, and
+# the github-token CronJob of agents-infra could not run, so the GitHub App
+# token expired and every GitHub tool returned 401.
+#
+# The chart's KubeletTooManyPods (severity info, a node above 95 percent) did
+# fire, from the afternoon before, but homelab-wsl-worker-1 sits near its limit
+# on an ordinary day, so a rule per node is noise. These rules read the room
+# that is left on the nodes that take ordinary pods, the share of one
+# namespace, and the pods that the scheduler can not place. Back-tested on
+# 30 hours of homelab-wsl and 48 hours of homelab-wsl-02: each fires only in
+# that incident, ClusterPodCapacityLow at about 03:15, 90 minutes before the
+# tools broke.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: pod-capacity-alert
+spec:
+  groups:
+    - name: pod-capacity
+      rules:
+        # The free pod slots of the nodes with no NoSchedule or NoExecute
+        # taint (the control plane has one): allocatable pods less the
+        # running pods of each node, at least 0, summed. 52 to 78 free on an
+        # ordinary day at homelab-wsl, 0 at the worst of the incident.
+        - alert: ClusterPodCapacityLow
+          annotations:
+            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-kubernetes?var-cluster={{ $externalLabels.cluster }}"
+            summary: >-
+              Only {{ $value }} pod slots are free on the schedulable nodes
+            description: >-
+              The nodes that take ordinary pods have fewer than 20 free pod
+              slots between them (110 pods per node). New pods, CronJob runs
+              and agent sandboxes will soon stay Pending with "Too many pods".
+              Find the namespace that grew: NamespacePodShareHigh names it, or
+              count the pods by namespace. Delete what piled up (stale agent
+              sandboxes, finished Jobs) before raising the limit.
+          expr: |
+            sum(
+              clamp_min(
+                max by (node) (kube_node_status_allocatable{job="kube-state-metrics", resource="pods"})
+                - on (node)
+                max by (node) (
+                  max by (instance) (kubelet_running_pods{job="kubelet", metrics_path="/metrics"})
+                  * on (instance) group_left (node)
+                  max by (instance, node) (kubelet_node_name{job="kubelet", metrics_path="/metrics"})
+                ),
+                0
+              )
+              unless on (node) kube_node_spec_taint{job="kube-state-metrics", effect=~"NoSchedule|NoExecute"}
+            ) < 20
+          for: 15m
+          labels:
+            severity: warning
+
+        # The scheduler could not place a pod in at least 5 of the last 30
+        # minutes. Counted over a window, not with a `for`, because a stuck
+        # agent sandbox is deleted and created again every 5 minutes, so no
+        # single pod stays unschedulable for long. It resolves about 25
+        # minutes after the last such pod.
+        - alert: PodsUnschedulable
+          annotations:
+            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-kubernetes?var-cluster={{ $externalLabels.cluster }}"
+            summary: >-
+              Pods could not be scheduled in {{ $value }} of the last 30 minutes
+            description: >-
+              kubectl get pods -A --field-selector=status.phase=Pending, then
+              describe one: the PodScheduled condition gives the reason
+              ("Too many pods", "Insufficient memory", an untolerated taint).
+              With "Too many pods", see ClusterPodCapacityLow.
+          expr: |
+            count_over_time((sum(kube_pod_status_unschedulable{job="kube-state-metrics"}) > 0)[30m:1m]) >= 5
+          labels:
+            severity: warning
+
+        # One namespace holds more than a fifth of the pod slots of the
+        # cluster (330 at each site). At most 10 percent on an ordinary day;
+        # agents-infra reached 28 percent in the incident.
+        - alert: NamespacePodShareHigh
+          annotations:
+            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-kubernetes?var-cluster={{ $externalLabels.cluster }}"
+            summary: >-
+              {{ $labels.namespace }} holds {{ $value | humanizePercentage }} of the cluster's pod slots
+            description: >-
+              kubectl -n {{ $labels.namespace }} get pods: look for pods that
+              pile up instead of being cleaned up (agent sandboxes,
+              default--oc-* and os-supervisor-*, or finished Jobs).
+          expr: |
+            sum by (namespace) (kube_pod_status_phase{job="kube-state-metrics", phase=~"Pending|Running"})
+              / scalar(sum(kube_node_status_capacity{job="kube-state-metrics", resource="pods"}))
+              > 0.2
+          for: 15m
+          labels:
+            severity: warning
