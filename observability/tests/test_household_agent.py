@@ -81,7 +81,7 @@ CLIENT_ROUTES = {
 # The tool lists of section 4.1.2.
 ALLOW = {
     "coordinator": ["memory_search", "memory_get", "web_search", "web_fetch", "message", "progress_card",
-                    "sessions_send", "sessions_list", "exec", "coord_vault__*", "coord_browser__*"],
+                    "sessions_send", "sessions_list", "exec", "automations", "coord_vault__*", "coord_browser__*"],
     "finance": ["memory_search", "memory_get", "web_search", "web_fetch", "exec", "fin_firefly__*",
                 "fin_vault__*", "fin_browser__*"],
     "health": ["memory_search", "memory_get", "web_search", "web_fetch", "exec", "health_browser__*"],
@@ -113,7 +113,7 @@ CORE = ["apply_patch", "edit", "exec", "ls", "process", "read", "write", "sessio
 CATALOG = {
     "coordinator": {"apply_patch", "edit", "exec", "ls", "process", "read", "write", "sessions_yield", "subagents",
                     "message", "memory_search", "memory_get", "web_search", "web_fetch", "progress_card",
-                    "sessions_send", "sessions_list", "coord_vault__*", "coord_browser__*"},
+                    "sessions_send", "sessions_list", "automations", "coord_vault__*", "coord_browser__*"},
     "finance": {"apply_patch", "edit", "exec", "ls", "process", "read", "write", "sessions_yield", "subagents",
                 "tool_describe", "memory_search", "memory_get", "web_search", "web_fetch", "fin_firefly__*",
                 "fin_vault__*", "fin_browser__*"},
@@ -393,6 +393,9 @@ def control_9(h):
     # The seven browser form tools ask an adult at each call, with or without
     # an answer in the session (section 4.2.5), on each browser server.
     assert set(ALWAYS_ASK) <= set(cfg["alwaysAskTools"])
+    # automations: the job tool of the coordinator, for a one-off repair of a
+    # stuck job; it asks an adult at each call.
+    assert "automations" in cfg["alwaysAskTools"]
     assert c["approvals"]["plugin"]["mode"] == "session"
     # Recall across conversations (owner item 3, OQ-005: yes) for the
     # coordinator only: its private recall of each adult's chats is the third
