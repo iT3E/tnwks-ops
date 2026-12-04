@@ -3,8 +3,8 @@
 # the Cilium network policies for the cluster server (cilium-policies.yaml), and the patch
 # right of the Flux server in the same namespaces (flux-operate.yaml). Each
 # object names its namespace, so the Flux entry (../ks.yaml) has no
-# targetNamespace. The view and the Cilium read of ai, with no patch right
-# (ai-read.yaml).
+# targetNamespace. The view and the Cilium read of ai (ai-read.yaml) and of
+# agents-household (household-read.yaml), with no patch right.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -12,3 +12,4 @@ resources:
   - ./cilium-policies.yaml
   - ./flux-operate.yaml
   - ./ai-read.yaml
+  - ./household-read.yaml

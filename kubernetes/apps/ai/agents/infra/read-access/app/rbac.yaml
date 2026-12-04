@@ -11,8 +11,10 @@
 # the API server: pods_list and events_list with no namespace, for example.
 #
 # Not bound (OQ-023 of effort 0007):
-# - agents-finance and agents-household: the data of the finance and
-#   household trust domains (R6);
+# - agents-finance: the data of the finance trust domain (R6);
+# - agents-household: its view and its Cilium read are in
+#   household-read.yaml (owner decision 2026-12-04), not here, so the patch
+#   right of flux-operate.yaml does not reach agents-household;
 # - ai: its view and its Cilium read are in ai-read.yaml (owner decision
 #   2026-12-04), not here, so the patch right of flux-operate.yaml, which
 #   follows the bindings of this file, does not reach ai;
