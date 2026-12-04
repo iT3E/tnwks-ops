@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.509.0 - 2026-12-04
+
+### Changed
+
+* Write guard: infra writes to the repositories of the ask list on infra-github and infra-github-edit like any other repository (branch, push, pull request, comment, rerun). A merge there on infra-github also needs the approving review of the owner at the head (rule 3, merge-owner-review), since it releases an image or action that tnwks-ops takes by automerge. infra-github-ask is unchanged.
+
 ## v2.508.0 - 2026-12-04
 
 ### Added
