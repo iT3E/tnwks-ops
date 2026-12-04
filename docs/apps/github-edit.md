@@ -76,7 +76,7 @@ github-edit result=refused reason="sha"
 `observability/tests/test_github_edit.py`: the two copies of `apply_edits`
 are the same; each edit applies once; the guard admits a clean edit and
 refuses a term or a key form anywhere in the resulting file, a file that is
-not the blob, the default branch, an ask-list repository, a name in another
+not the blob, the default branch, a name in another
 case, and another tool on the route; the server writes with the blob as
 the base and the token of the proxy only, over HTTP; the pod and the proxy
 (the `/edit` block is the `/mcp` block with the other upstream).

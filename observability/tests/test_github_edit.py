@@ -12,8 +12,9 @@ on a fake GitHub and a fake scanner, in this process and on loopback:
 - the guard admits a clean edit, and refuses a term or a key form anywhere
   in the file that results (a term that the edit makes out of old and new
   text, and one that was there before), a file that is not that blob, the
-  default branch, an ask-list repository, a name in another case, another
-  tool on the route, and edit_file on the other routes;
+  default branch, a name in another case, another
+  tool on the route, and edit_file on the other routes; an ask-list
+  repository takes an edit like any other;
 - the server writes with the blob SHA as the base, with the token of the
   proxy only, refuses a call with no token, and logs no path or text;
 - the pod: the edit server mounts no Secret and listens on the loopback,
@@ -256,10 +257,11 @@ def test_edits_that_do_not_apply_or_change_nothing_are_refused(world, bad):
     assert verdict(world, edit_call(edits=bad)) == "edit"
 
 
-def test_an_ask_list_repository_is_refused(world):
+def test_an_ask_list_repository_takes_an_edit(world):
     _, _, gh = world
     gh.files[("tnwks-agent-image", BRANCH, PATH)] = FILE
-    assert verdict(world, edit_call(repo="tnwks-agent-image")) == "ask-list"
+    assert verdict(world, edit_call(repo="tnwks-agent-image")) == "admitted"
+    assert verdict(world, edit_call(repo="tnwks-agent-image", branch="main")) == "default-branch"
 
 
 def test_a_name_in_another_case_is_refused(world):

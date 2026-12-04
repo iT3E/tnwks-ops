@@ -19,7 +19,10 @@ answer, refuses it (failureMode denyWithStatus).
      repository, or is not given;
   3. a merge with no expectedHeadSha, or one that is not the head of the
      pull request; a head with no check; a head with a check or status
-     that is not green (success, skipped or neutral);
+     that is not green (success, skipped or neutral); on infra-github, a
+     merge in a repository of the ask list whose head has no approving
+     review of the owner (the newest review of the owner that approves or
+     asks for changes must approve, at that head);
   4. create_or_update_file with allow_symlink_write;
   5. reviewers or assignees other than the owner, or an @ mention of
      another login or team in a title, body or message;
@@ -31,11 +34,12 @@ answer, refuses it (failureMode denyWithStatus).
      argument the guard does not read never reaches the server, whatever
      the server would make of it), or with a run that is not a run of a
      pull_request event, off the default branch, of that repository.
-  And by route: on infra-github, a repository of the ask list; on
-  infra-github-ask, a repository not on it. The list matches by the ID of
-  each repository, which the guard reads at start and each hour with the
-  read token, so each name of a repository (an old name, another case) is
-  the same entry. While an entry does not resolve, each write is refused
+  And by route: on infra-github-ask, a repository that is not on the ask
+  list (each repository takes the writes of infra-github, and the ask list
+  adds the owner review of rule 3 to a merge there). The list matches by the
+  ID of each repository, which the guard reads at start and each hour with
+  the read token, so each name of a repository (an old name, another case)
+  is the same entry. While an entry does not resolve, each write is refused
   on both routes, and the log names the position of the entry only.
 - A tool that is not a write tool of this file is refused: the reads have
   a route of their own (infra-github-read), with no guard.
@@ -46,8 +50,7 @@ answer, refuses it (failureMode denyWithStatus).
   server (apply_edits, letter for letter: a test compares the two), and
   scans the whole file that results with rule 1, not only the new text.
   A file that is not that blob, or edits that do not apply, are refused.
-  Rules 2, 5 and 6 hold as for a file write, and a repository of the ask
-  list is refused: this route asks no one.
+  Rules 2, 5 and 6 hold as for a file write, on any repository.
 
 The guard reads GitHub with the read token of the token job (the Secret
 github-guard-token, a file), at each request, so a new token takes effect
@@ -316,7 +319,7 @@ class Guard:
                 if m[2] or m[1].lower() != OWNER.lower():
                     raise Refused("mention")
 
-    def merge(self, owner: str, repo: str, args: dict) -> None:
+    def merge(self, owner: str, repo: str, args: dict, owner_review: bool = False) -> None:
         expected = args.get("expectedHeadSha")
         number = args.get("pullNumber")
         if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{40}", expected):
@@ -362,6 +365,28 @@ class Guard:
         for s in statuses:
             if s.get("state") != "success":
                 raise Refused("merge-checks")
+        if owner_review:
+            self.owner_approved(owner, repo, int(number), expected)
+
+    def owner_approved(self, owner: str, repo: str, number: int, head: str) -> None:
+        """Rule 3, for a repository of the ask list on infra-github: the
+        newest review of the owner that approves or asks for changes (a
+        comment decides nothing) approves, at the head. A push after it
+        needs a new review."""
+        reviews, page = [], 1
+        while True:
+            batch = get(f"/repos/{owner}/{repo}/pulls/{number}/reviews?per_page=100&page={page}")
+            if not isinstance(batch, list):
+                raise Refused("github")
+            reviews += batch
+            if len(batch) < 100:
+                break
+            page += 1
+        decided = [r for r in reviews if isinstance(r, dict)
+                   and str((r.get("user") or {}).get("login", "")).lower() == OWNER.lower()
+                   and r.get("state") in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED")]
+        if not decided or decided[-1].get("state") != "APPROVED" or decided[-1].get("commit_id") != head:
+            raise Refused("merge-owner-review")
 
     def check(self, path: str, body: bytes, partial: str | None) -> None:
         mode = ROUTES.get(path.split("?", 1)[0])
@@ -422,8 +447,6 @@ class Guard:
         if found.get("full_name") != f"{owner}/{repo}":
             raise Refused("name", rid)
         listed = found["id"] in self.ask_list()
-        if mode == "write" and listed:
-            raise Refused("ask-list", rid)
         if mode == "ask" and not listed:
             raise Refused("not-ask-list", rid)
         if tool in FILE_WRITES:
@@ -440,7 +463,10 @@ class Guard:
             raise Refused(e.rule, rid) from None
         if tool == "merge_pull_request":
             try:
-                self.merge(owner, repo, args)
+                # A card of infra-github-ask is the approval of the owner;
+                # on infra-github, a repository of the ask list needs his
+                # review (rule 3).
+                self.merge(owner, repo, args, owner_review=mode == "write" and listed)
             except Refused as e:
                 raise Refused(e.rule, rid) from None
         if tool == RERUN_TOOL:
@@ -482,10 +508,6 @@ class Guard:
         rid = str(found["id"])
         if found.get("full_name") != f"{owner}/{repo}":
             raise Refused("name", rid)
-        # No card on this route: a repository of the ask list goes through
-        # infra-github-ask, a whole file at a time.
-        if found["id"] in self.ask_list():
-            raise Refused("ask-list", rid)
         branch, path, sha = args.get("branch"), args.get("path"), args.get("sha")
         if isinstance(branch, str) and branch.lower().startswith("refs/heads/"):
             branch = branch[len("refs/heads/"):]
