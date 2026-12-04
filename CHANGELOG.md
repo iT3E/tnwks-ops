@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.503.0 - 2026-12-04
+
+### Removed
+
+* CI: the merge notice is gone (merge-notice.yaml, its tests and its docs). It was to post each merge of the agent App to the owner on Telegram, but the secrets of its environment were never set, so every merge of the App failed it and opened an issue. The owner did not want it
+
 ## v2.502.2 - 2026-12-04
 
 ### Fixed

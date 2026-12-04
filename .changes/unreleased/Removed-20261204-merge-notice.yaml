@@ -1,3 +1,0 @@
-kind: Removed
-body: 'CI: the merge notice is gone (merge-notice.yaml, its tests and its docs). It was to post each merge of the agent App to the owner on Telegram, but the secrets of its environment were never set, so every merge of the App failed it and opened an issue. The owner did not want it'
-time: 2026-12-04T03:16:00.000000+00:00
