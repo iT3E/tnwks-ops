@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.500.0 - 2026-12-04
+
+### Changed
+
+* photo archive, M3: the archive bucket gets a default retention of 365 days in COMPLIANCE mode for each new object version, the upload and extend roles lose pilot/, the seed has no pilot export, and the audit turns on the alert on versions with no lock
+
 ## v2.499.0 - 2026-12-04
 
 ### Added
