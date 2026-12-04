@@ -15,6 +15,9 @@ metadata:
   namespace: flux-system
 spec:
   targetNamespace: agents-main
+  # The job's pods name the PriorityClass platform-critical.
+  dependsOn:
+    - name: priority-classes
   path: ./kubernetes/apps/ai/agents/main/github-token/app
   prune: true
   sourceRef:
