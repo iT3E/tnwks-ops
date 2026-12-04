@@ -1627,9 +1627,9 @@ routes:
                 http:
                   requestTimeout: 30s
 
-  # The GitHub writes of infra, in each repository but those that ask the
-  # owner (section 4.2.8, "GitHub write"). The write guard refuses a write
-  # here in a repository of its ask list.
+  # The GitHub writes of infra, in each repository (section 4.2.8, "GitHub
+  # write"). The write guard holds a merge here in a repository of its ask
+  # list to an approving review of the owner at the head.
   - name: infra-github
     gateways: mcp
     matches:
@@ -1656,7 +1656,7 @@ routes:
       # gets each request of the route, with the whole body: up to 1 MiB,
       # and a larger body is refused, never sent in part. It gets the
       # content type and no other header, so never the key. The path names
-      # the route: /write, where it refuses a repository of the ask list. It admits with a 2xx; any other
+      # the route: /write, where a merge on the ask list needs the owner's review. It admits with a 2xx; any other
       # answer, or no answer in 40 s, refuses the request.
       extAuthz:
         host: write-guard.agents-infra.svc.cluster.local:8080
@@ -1802,9 +1802,8 @@ routes:
                   requestTimeout: 30s
   # The partial file edit of infra (docs/apps/github-edit.md): the one tool
   # edit_file of the edit server, beside the code host server in its pod, on
-  # the path /edit of its proxy. The write guard refuses an edit here in a
-  # repository of its ask list (no ask form), and scans the whole file that
-  # results.
+  # the path /edit of its proxy. The write guard scans the whole file that
+  # results, in any repository.
   - name: infra-github-edit
     gateways: mcp
     matches:
@@ -1830,8 +1829,7 @@ routes:
       # gets each request of the route, with the whole body: up to 1 MiB,
       # and a larger body is refused, never sent in part. It gets the
       # content type and no other header, so never the key. The path names
-      # the route: /edit, where it refuses a repository of the ask list and
-      # scans the whole file that results. It admits with a 2xx; any other
+      # the route: /edit, where it scans the whole file that results. It admits with a 2xx; any other
       # answer, or no answer in 40 s, refuses the request.
       extAuthz:
         host: write-guard.agents-infra.svc.cluster.local:8080

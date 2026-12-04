@@ -4,9 +4,10 @@ section 4.2.8, "The write guard"; docs/apps/write-guard.md).
 The guard (kubernetes/apps/ai/agents/infra/write-guard/app/guard.py) runs
 here on a fake GitHub and a fake scanner, in this process and on loopback:
 
-- each of its six rules, and the routes: an ask-list repository is refused
-  on infra-github, in any case of its name; a repository off the list is
-  refused on infra-github-ask; a renamed repository matches by its ID;
+- each of its rules, and the routes: an ask-list repository takes each
+  write on infra-github, and a merge there needs the approving review of
+  the owner at the head; a repository off the list is refused on
+  infra-github-ask; a renamed repository matches by its ID;
 - a list that does not resolve refuses each write on both routes;
 - a JSON-RPC batch, a partial body and a term after 8 KiB are refused;
 - the log holds the tool, the repository ID and the rule, never the text
@@ -85,7 +86,9 @@ class FakeGitHub:
         }
         # Old names: the alias of the ask list.
         self.aliases = {"old-alias": "renamed-canonical"}
-        self.pulls = {("tnwks-ops", 7): SHA, ("tnwks-agent-image", 7): SHA}
+        self.pulls = {("tnwks-ops", 7): SHA, ("tnwks-agent-image", 7): SHA, ("renamed-canonical", 7): SHA}
+        # The reviews of a pull request, oldest first, as GitHub gives them.
+        self.reviews: dict[tuple[str, int], list[dict]] = {}
         self.runs: dict[str, list[dict]] = {SHA: [check_run(1, "lint")]}
         self.statuses: dict[str, list[dict]] = {SHA: []}
         # The workflow runs, by ID: (event, head branch).
@@ -121,6 +124,11 @@ class FakeGitHub:
             runs = self.runs.get(m[1], [])
             page = int(m[2])
             return {"check_runs": runs[(page - 1) * 100:page * 100]}
+        m = re.fullmatch(r"/repos/[^/]+/([^/]+)/pulls/(\d+)/reviews\?per_page=100&page=(\d+)", path)
+        if m:
+            reviews = self.reviews.get((m[1].lower(), int(m[2])), [])
+            page = int(m[3])
+            return reviews[(page - 1) * 100:page * 100]
         m = re.fullmatch(r"/repos/[^/]+/[^/]+/commits/([0-9a-f]{40})/status", path)
         if m:
             return {"statuses": self.statuses.get(m[1], [])}
@@ -478,8 +486,8 @@ def test_a_rerun_of_a_run_that_github_does_not_give_is_refused(world):
     assert verdict(world, "write", rerun(run_id=99)) == "github"
 
 
-def test_a_rerun_holds_to_the_ask_list_and_the_name(world):
-    assert verdict(world, "write", rerun(repo="tnwks-agent-image")) == "ask-list"
+def test_a_rerun_holds_to_the_route_and_the_name(world):
+    assert verdict(world, "write", rerun(repo="tnwks-agent-image")) == "admitted"
     assert verdict(world, "ask", rerun(repo="tnwks-agent-image")) == "admitted"
     assert verdict(world, "ask", rerun()) == "not-ask-list"
     assert verdict(world, "write", rerun(repo="TNWKS-ops")) == "name"
@@ -530,22 +538,104 @@ def test_a_name_in_another_case_is_refused(world, owner, repo):
     assert verdict(world, "write", branch_write(owner=owner, repo=repo)) == "name"
 
 
-@pytest.mark.parametrize("repo", ["tnwks-agent-image", "TNWKS-Agent-Image", "github-workflows",
-                                  "GitHub-Workflows"])
-def test_an_ask_list_repository_is_refused_on_infra_github_in_any_case(world, repo):
-    assert verdict(world, "write", branch_write(repo=repo)) in ("ask-list", "name")
+@pytest.mark.parametrize("repo", ["tnwks-agent-image", "github-workflows"])
+def test_an_ask_list_repository_takes_each_write_on_infra_github(world, repo):
+    assert verdict(world, "write", branch_write(repo=repo)) == "admitted"
     # Each write tool, not only a file write.
     body = call("add_issue_comment", owner=OWNER, repo=repo, issue_number=1, body="ok")
-    assert verdict(world, "write", body) in ("ask-list", "name")
+    assert verdict(world, "write", body) == "admitted"
+    body = call("create_pull_request", owner=OWNER, repo=repo, title="t", head="feat/x", base="main")
+    assert verdict(world, "write", body) == "admitted"
 
 
-def test_an_ask_list_repository_by_its_exact_name_is_refused_by_the_list(world):
-    assert verdict(world, "write", branch_write(repo="tnwks-agent-image")) == "ask-list"
+@pytest.mark.parametrize("repo", ["TNWKS-Agent-Image", "GitHub-Workflows"])
+def test_an_ask_list_repository_in_another_case_is_refused_by_the_name(world, repo):
+    assert verdict(world, "write", branch_write(repo=repo)) == "name"
+
+
+def test_an_ask_list_repository_keeps_rule_2_on_infra_github(world):
+    assert verdict(world, "write", branch_write(repo="tnwks-agent-image", branch="main")) == "default-branch"
 
 
 def test_an_ask_list_repository_passes_on_infra_github_ask(world):
     assert verdict(world, "ask", branch_write(repo="tnwks-agent-image")) == "admitted"
     assert verdict(world, "ask", merge(repo="tnwks-agent-image", expectedHeadSha=SHA)) == "admitted"
+
+
+# --- Rule 3 on the ask list: the review of the owner.
+
+def review(state: str, login: str = OWNER, commit: str = SHA) -> dict:
+    """A review as GET /pulls/{n}/reviews gives it, with the keys the guard
+    reads."""
+    return {"user": {"login": login}, "state": state, "commit_id": commit}
+
+
+def ask_merge() -> bytes:
+    return merge(repo="tnwks-agent-image", expectedHeadSha=SHA)
+
+
+def test_a_merge_on_the_ask_list_needs_the_review_of_the_owner(world):
+    _, _, gh = world
+    assert verdict(world, "write", ask_merge()) == "merge-owner-review"
+    gh.reviews[("tnwks-agent-image", 7)] = [review("APPROVED")]
+    assert verdict(world, "write", ask_merge()) == "admitted"
+
+
+def test_the_owner_review_matches_the_login_in_any_case(world):
+    _, _, gh = world
+    gh.reviews[("tnwks-agent-image", 7)] = [review("APPROVED", login=OWNER.lower())]
+    assert verdict(world, "write", ask_merge()) == "admitted"
+
+
+@pytest.mark.parametrize("reviews", [
+    [review("APPROVED", commit=OTHER_SHA)],
+    [review("APPROVED", login="someone")],
+    [review("COMMENTED")],
+    [review("APPROVED"), review("CHANGES_REQUESTED")],
+    [review("APPROVED"), review("DISMISSED")],
+    [review("APPROVED"), review("APPROVED", commit=OTHER_SHA)],
+])
+def test_a_merge_on_the_ask_list_without_an_approval_at_the_head_is_refused(world, reviews):
+    _, _, gh = world
+    gh.reviews[("tnwks-agent-image", 7)] = reviews
+    assert verdict(world, "write", ask_merge()) == "merge-owner-review"
+
+
+@pytest.mark.parametrize("reviews", [
+    [review("CHANGES_REQUESTED", commit=OTHER_SHA), review("APPROVED")],
+    [review("APPROVED"), review("COMMENTED")],
+    [review("APPROVED"), review("APPROVED", login="someone", commit=OTHER_SHA)],
+])
+def test_the_newest_decision_of_the_owner_counts(world, reviews):
+    _, _, gh = world
+    gh.reviews[("tnwks-agent-image", 7)] = reviews
+    assert verdict(world, "write", ask_merge()) == "admitted"
+
+
+def test_the_owner_review_reads_each_page(world):
+    _, _, gh = world
+    gh.reviews[("tnwks-agent-image", 7)] = [review("COMMENTED", login="someone")] * 100 + [review("APPROVED")]
+    assert verdict(world, "write", ask_merge()) == "admitted"
+
+
+def test_the_checks_still_hold_on_the_ask_list(world):
+    _, _, gh = world
+    gh.reviews[("tnwks-agent-image", 7)] = [review("APPROVED")]
+    gh.runs[SHA] = [check_run(1, "lint", conclusion="failure")]
+    assert verdict(world, "write", ask_merge()) == "merge-checks"
+    assert verdict(world, "write", merge(repo="tnwks-agent-image", expectedHeadSha=OTHER_SHA)) == "merge-head"
+
+
+def test_a_merge_off_the_list_or_on_the_ask_route_needs_no_review(world):
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "admitted"
+    assert verdict(world, "ask", ask_merge()) == "admitted"
+
+
+def test_reviews_that_github_does_not_give_refuse(world, monkeypatch):
+    g, _, gh = world
+    real = gh.get
+    monkeypatch.setattr(g, "get", lambda path: {} if "/reviews" in path else real(path))
+    assert verdict(world, "write", ask_merge()) == "github"
 
 
 @pytest.mark.parametrize("repo", ["tnwks-ops", "public-docs"])
@@ -556,11 +646,13 @@ def test_a_repository_off_the_list_is_refused_on_infra_github_ask(world, repo):
 def test_a_renamed_repository_matches_by_its_id(world):
     """The list holds the old name (an alias). A call by the new name in
     another case is matched by the ID and refused by rule 6; a call by the
-    exact new name passes on the ask route only."""
+    exact new name passes on both routes, and a merge on infra-github needs
+    the review of the owner, as for each repository of the list."""
     assert verdict(world, "ask", branch_write(repo="Renamed-Canonical")) == "name"
     assert verdict(world, "write", branch_write(repo="Renamed-Canonical")) == "name"
     assert verdict(world, "ask", branch_write(repo="renamed-canonical")) == "admitted"
-    assert verdict(world, "write", branch_write(repo="renamed-canonical")) == "ask-list"
+    assert verdict(world, "write", branch_write(repo="renamed-canonical")) == "admitted"
+    assert verdict(world, "write", merge(repo="renamed-canonical", expectedHeadSha=SHA)) == "merge-owner-review"
     # The old name itself is not the name of GitHub.
     assert verdict(world, "ask", branch_write(repo="old-alias")) == "name"
 
@@ -1063,14 +1155,15 @@ def test_the_lab_admits_a_clean_write_and_refuses_each_planted_one(guard_lab):
     assert got["list-read"][:3] == ["ok", 200, sorted(lab["reads"])]
     assert got["clean"][:2] == ["ok", 200] and got["clean"][3] is False
     assert got["ask-on-ask"][:2] == ["ok", 200] and got["ask-on-ask"][3] is False
-    for name in ("term", "key", "batch", "ask-on-write", "ask-case-on-write", "off-on-ask"):
+    assert got["ask-on-write"][:2] == ["ok", 200] and got["ask-on-write"][3] is False
+    for name in ("term", "key", "batch", "ask-case-on-write", "off-on-ask"):
         assert got[name][:2] == ["http", 403], (name, got[name])
     # Above 1 MiB the gateway refuses before the guard: no part of the body goes.
     assert got["big"][:2] == ["http", 413], got["big"]
     # A read on a write route: refused at the gateway (its rule), not sent on.
     assert got["read-on-write"][0] in ("http", "ok") and got["read-on-write"][1] in (400, 403)
     calls = recorded(lab["rec"], "mcp.jsonl")
-    assert [c["arguments"]["content"] for c in calls] == ["ok", "ask"]
+    assert [c["arguments"]["content"] for c in calls] == ["ok", "ask", "ask"]
     for c in calls:
         assert "authorization" not in c["headers"]
     seen = recorded(lab["rec"], "guard.jsonl")

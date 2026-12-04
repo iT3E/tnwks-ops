@@ -1,5 +1,6 @@
-# The repositories where each write of infra asks the owner (Design Doc of
-# effort 0007, section 4.2.8, "The repositories that ask"): github-workflows,
+# The repositories where a merge of infra needs the approving review of the
+# owner at the head, or a card of infra-github-ask (docs/apps/write-guard.md,
+# rule 3; Design Doc of effort 0007, section 4.2.8): github-workflows,
 # app-repo-template, and the source of each ghcr.io/it3e image that
 # tnwks-ops takes by automerge. One owner/name a line, as tnwks-ops knows
 # the repository; the write guard matches each by its ID, so an old name of

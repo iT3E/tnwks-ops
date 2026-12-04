@@ -19,9 +19,9 @@ betterleaks `v1.10.1` copied in from its pinned image by an init container.
 | Route | Server of the agent | Tools | Guard |
 | --- | --- | --- | --- |
 | `infra-github-read` | `github` | the 17 reads, by exact name | none |
-| `infra-github` | `github_write` | the 14 writes, by exact name | refuses a repository of the ask list |
+| `infra-github` | `github_write` | the 14 writes, by exact name | each repository; a merge on the ask list needs the owner's approving review (rule 3) |
 | `infra-github-ask` | `github_ask` | the same 14 writes | refuses a repository that is not on the ask list |
-| `infra-github-edit` | `github_edit` | `edit_file` | refuses a repository of the ask list, and scans the whole file that results |
+| `infra-github-edit` | `github_edit` | `edit_file` | each repository, and scans the whole file that results |
 
 The three routes reach the one code host server of infra (`github-mcp/`),
 which lists the reads and the writes by exact name and runs in lockdown
@@ -72,17 +72,22 @@ and a tool that is not one of the 14 writes. Then it refuses a write when:
 | --- | --- |
 | 1 | A term of the privacy denylist, or a key form that betterleaks finds, in any text of the message: each argument (file content, title, body, comment, commit message, branch name, path) and each other field. The owner and the repository are left out, since rule 6 holds them to the name of GitHub |
 | 2 | A file or push write (`create_or_update_file`, `push_files`) whose `branch` is the default branch of the repository, in any case and with or without `refs/heads/`, or is not given |
-| 3 | A merge with no `expectedHeadSha`, or one that is not the head of the pull request. A head with no check run and no commit status. A head where the newest run of a check (app and name), as branch protection reads them, is not completed with success, skipped or neutral, or a run has no app, name or id. A commit status that is not success |
+| 3 | A merge with no `expectedHeadSha`, or one that is not the head of the pull request. A head with no check run and no commit status. A head where the newest run of a check (app and name), as branch protection reads them, is not completed with success, skipped or neutral, or a run has no app, name or id. A commit status that is not success. On `infra-github`, a merge in a repository of the ask list whose newest review of the owner that approves, asks for changes or was dismissed (a comment decides nothing) is not an approval of that head (`merge-owner-review`): a push after the review needs a new one |
 | 4 | `create_or_update_file` with `allow_symlink_write` |
 | 5 | `reviewers` or `assignees` that name anyone other than the owner. An `@` mention of another login or of a team in a title, body or message |
 | 6 | An owner or repository that is not, letter for letter, the name that GitHub gives the repository |
 | 7 | `actions_run_trigger` with a `method` other than `rerun_failed_jobs` or `rerun_workflow_run` (`rerun-method`); with any argument but `method`, `owner`, `repo` and `run_id` (`rerun-args`: the guard reads only these four, so an argument it does not read never reaches the server; the pinned server ignores a key in another case, but the guard does not lean on that); or with a `run_id` that is not a whole number above zero, or a run that is not of a `pull_request` event off the default branch of the repository (`rerun-run`). The guard reads the run with its own token |
 
-And by route: on `infra-github` a repository of the ask list, on
-`infra-github-ask` a repository that is not on it.
+And by route: on `infra-github-ask`, a repository that is not on the ask
+list. Each repository takes the writes of `infra-github`, so infra pushes a
+branch and opens a pull request on the ask list as anywhere else; the list
+only adds the review of the owner to a merge there (rule 3), since a merge
+there releases an image or an action that tnwks-ops takes by automerge.
+A merge card on `infra-github-ask` is the approval of the owner, so that
+route needs no review.
 
 On `/edit` the only tool is `edit_file`, and `edit_file` is on no other
-path. The guard holds it to rules 1, 2, 5 and 6 and the ask list as above,
+path. The guard holds it to rules 1, 2, 5 and 6 as above, on any repository,
 and also refuses:
 
 - a `path` that is not plain (a leading `/`, a `.`, `..` or empty part):
@@ -101,14 +106,16 @@ refuses the write when the file changed after the guard read it.
 
 The guard reads GitHub with the read token of the token job (the Secret
 `github-guard-token`, as a file, so a new token takes effect at once):
-the repository, the pull request, its check runs and its commit status,
+the repository, the pull request, its check runs, its commit status and,
+on the ask list, its reviews,
 the workflow run of a rerun, and the file of an edit.
 A read that fails refuses the write.
 
 ## The ask list
 
-`app/ask-repositories.txt`: the repositories where each write asks the
-owner. Each repository whose image or action tnwks-ops takes by automerge,
+`app/ask-repositories.txt`: the repositories where a merge of infra needs
+the approving review of the owner at the head (rule 3), or a card on
+`infra-github-ask`. Each repository whose image or action tnwks-ops takes by automerge,
 and `app-repo-template` (11 on 2026-12-01). One `owner/name` a line, as
 tnwks-ops knows the repository.
 
@@ -150,7 +157,7 @@ write-guard result=refused tool=create_or_update_file repository=1 rule=default-
 Never the text that matched, a term or a name. The rules in the log:
 `privacy`, `secret`, `betterleaks` (the scanner failed), `default-branch`,
 `merge-head`, `merge-no-checks`, `merge-checks`, `symlink`, `person`,
-`mention`, `name`, `ask-list`, `not-ask-list`, `ask-list-unresolved`,
+`mention`, `name`, `merge-owner-review`, `not-ask-list`, `ask-list-unresolved`,
 `github` (a read failed), `token`, `tool`, `batch`, `json`, `partial`,
 `size`, `repository`, `route`, `fault`, `rerun-method`, `rerun-args`,
 `rerun-run`, and on `/edit` `edit-path`,
