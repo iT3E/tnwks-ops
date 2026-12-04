@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'agents: on infra-grafana the gateway probe of infra expects the guard of the route, not the rule of the gateway, to refuse a call of the probe key off its counts. Since the counts came in, the gateway sends the calls of the probe key on there, and the guard refuses them; the probe failed on that row each day (AgentPlatformCronJobFailed, AgentPlatformCheckStale)'
-time: 2026-12-04T00:05:00.000000+00:00

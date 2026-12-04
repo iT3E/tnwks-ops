@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.498.1 - 2026-12-04
+
+### Fixed
+
+* agents: on infra-grafana the gateway probe of infra expects the guard of the route, not the rule of the gateway, to refuse a call of the probe key off its counts. Since the counts came in, the gateway sends the calls of the probe key on there, and the guard refuses them; the probe failed on that row each day (AgentPlatformCronJobFailed, AgentPlatformCheckStale)
+
 ## v2.498.0 - 2026-12-03
 
 ### Added
