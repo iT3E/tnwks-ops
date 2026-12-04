@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'agents: infra dreaming off for one rollout, so memory-core removes its managed job, which was stuck on an unmigrated inference account; a second change turns it back on'
+time: 2026-12-04T04:45:00.000000+00:00

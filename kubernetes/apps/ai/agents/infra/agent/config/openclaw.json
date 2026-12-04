@@ -931,6 +931,13 @@
       ]
     },
     "entries": {
+      "memory-core": {
+        "config": {
+          "dreaming": {
+            "enabled": false
+          }
+        }
+      },
       "openshell": {
         "enabled": true,
         "config": {
