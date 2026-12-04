@@ -514,7 +514,12 @@ the `?v=` on its resource in `configuration.yaml` with every change to it.
 
 Routines (chores) are UI-owned data, so the family can add, change and
 delete them on the display: `+` and `✎` next to each name on the Routines tab,
-or long-press a routine. They're the items of the Local To-do list
+or long-press a routine. The tab shows each kid's whole day in one list,
+with no period tabs: every period with routines today, in order. The one to
+do now (the clock's period, or the next one with something left, the same
+pick as the kid card on Home) is marked NOW or NEXT and open as full rows.
+The other periods, and what's already done, are a row of emoji that each
+check off or undo with a tap. They're the items of the Local To-do list
 `todo.kitchen_routines` ("Kitchen routines"), one per routine. The item's name
 is the routine, its status is "done today", and its description is JSON with
 who (`member`), when (`period`, `days`), the `emoji` and the stars (`points`,

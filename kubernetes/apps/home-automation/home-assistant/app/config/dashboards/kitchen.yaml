@@ -144,6 +144,8 @@ views:
           - path: routines
             title: Routines
             cards:
+              # Each kid's whole day in one list: the period to do now as
+              # full rows, the others (and what's done) as tappable emoji.
               # + (add) and ✎ (edit) next to each name; long-press any
               # routine to change it.
               - type: custom:kitchen-stack-card
