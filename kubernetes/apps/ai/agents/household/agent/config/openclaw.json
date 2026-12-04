@@ -390,12 +390,9 @@
       "sandbox": {
         "mode": "all",
         "backend": "openshell",
-        "scope": "session",
+        "scope": "agent",
         "workspaceAccess": "rw",
-        "sessionToolsVisibility": "all",
-        "prune": {
-          "idleHours": 2
-        }
+        "sessionToolsVisibility": "all"
       },
       "contextPruning": {
         "mode": "cache-ttl",
