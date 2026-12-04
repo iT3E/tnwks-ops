@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.502.0 - 2026-12-04
+
+### Changed
+
+* agents: the infra read servers have view in ai at both sites, logs included, with no patch right there
+
 ## v2.501.0 - 2026-12-04
 
 ### Added
