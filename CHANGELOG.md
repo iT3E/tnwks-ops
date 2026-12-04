@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.507.0 - 2026-12-04
+
+### Added
+
+* agents: the infra agent has the automations tool, each call behind an approval card of the owner (host-approval promptTools)
+
 ## v2.506.1 - 2026-12-04
 
 ### Fixed
