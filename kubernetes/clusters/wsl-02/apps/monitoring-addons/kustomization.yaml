@@ -14,6 +14,7 @@ resources:
   - ../../../../apps/monitoring/kube-prometheus-stack/addons/alerts/alertmanager.yaml
   - ../../../../apps/monitoring/kube-prometheus-stack/addons/alerts/heartbeats.yaml
   - ../../../../apps/monitoring/kube-prometheus-stack/addons/alerts/oomkilled.yaml
+  - ../../../../apps/monitoring/kube-prometheus-stack/addons/alerts/pod-capacity.yaml
   - ../../../../apps/monitoring/kube-prometheus-stack/addons/alerts/resource-pressure.yaml
   - ../../../../apps/monitoring/kube-prometheus-stack/addons/alerts/site-overrides.yaml
   - ../../../../apps/monitoring/kube-prometheus-stack/addons/alerts/windows-patching.yaml
