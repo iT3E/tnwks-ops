@@ -1,3 +1,0 @@
-kind: Fixed
-body: "OpenShell agents use one sandbox per agent instead of one per session, and the GitHub token jobs get a platform-critical PriorityClass, so finished subagents can no longer fill the nodes and starve token renewal."
-time: 2026-12-03T21:55:00-08:00

@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.503.1 - 2026-12-04
+
+### Fixed
+
+* OpenShell agents use one sandbox per agent instead of one per session, and the GitHub token jobs get a platform-critical PriorityClass, so finished subagents can no longer fill the nodes and starve token renewal.
+
 ## v2.503.0 - 2026-12-04
 
 ### Removed
