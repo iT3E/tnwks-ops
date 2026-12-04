@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.501.0 - 2026-12-04
+
+### Added
+
+* agents: infra may rerun a GitHub Actions run of a pull request (actions_run_trigger on github_write and github_ask). The write guard admits only the methods rerun_failed_jobs and rerun_workflow_run, with the arguments method, owner, repo and run_id exactly, on a run of a pull_request event off the default branch (rule 7). The server token asks for Actions write, the guard token for Actions read, and the ceiling of drift has Actions write: the owner grants it to the App before this merges
+
 ## v2.500.1 - 2026-12-04
 
 ### Fixed
