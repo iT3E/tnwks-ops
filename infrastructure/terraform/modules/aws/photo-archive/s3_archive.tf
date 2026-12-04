@@ -2,9 +2,10 @@
 ## S3: THE ARCHIVE BUCKET
 ## The Takeout zip files of both libraries, in Deep Archive (the seed Job sets
 ## the storage class on each upload). Object Lock is on from the creation of
-## the bucket, and it can never go off. The default retention stays off until
-## M3 (var.default_retention_days): until then an object is locked only by a
-## request that locks it, and the pilot under pilot/ goes after 30 days.
+## the bucket, and it can never go off. The default retention
+## (var.default_retention_days) was off until M3: an object was locked only by a
+## request that locked it. From M3 each new object version gets it. The pilot
+## under pilot/, written before M3, has no lock and goes after 30 days.
 ##
 ##   takeout/<user key>/<export date>/   the zip files of each export
 ##   immich/<user key>/, immich-db/      a feed through Immich, if the rule chooses it

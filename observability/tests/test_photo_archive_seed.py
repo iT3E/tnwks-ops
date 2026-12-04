@@ -829,6 +829,8 @@ def test_the_cronjob_keeps_the_schedule_and_the_limits_of_the_design():
     assert all(s["remote"] == "archive-drive,shared_with_me:Takeout" for s in sources[1:])
     assert env["BWLIMIT_KIB"] == "1190" and env["RATE_MARGIN"] == "1.2"
     assert env["WINDOW_END"] == "07:00" and env["QUIET_HOURS"] == "24" and env["SIZE_RATIO"] == "0.5"
+    # Since phase 3 (M3) the upload role may not write pilot/: no pilot export.
+    assert env["PILOT_EXPORT"] == ""
 
 
 def test_the_network_policy_names_the_hosts_of_the_design_and_nothing_else():
