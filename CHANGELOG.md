@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.499.0 - 2026-12-04
+
+### Added
+
+* agents: active memory recalls on each eligible turn (mode always) for main, finance and the household too; main and finance recall on Claude Haiku 5.5 on the model bridge of their trust domain (claude-haiku-bridge-main, claude-haiku-bridge-finance), and the household (one trust domain) on the bridge of the coordinator (claude-haiku-bridge-main), with Sonnet on the bridge and both on Bedrock (agents-household-haiku-bedrock and -sonnet-bedrock for the household) to switch to.
+
 ## v2.498.1 - 2026-12-04
 
 ### Fixed
