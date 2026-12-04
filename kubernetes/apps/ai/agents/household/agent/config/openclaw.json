@@ -113,6 +113,7 @@
           "sessions_send",
           "sessions_list",
           "exec",
+          "automations",
           "coord_vault__*",
           "coord_browser__*",
           "fin_firefly__*",
@@ -426,6 +427,7 @@
             "sessions_send",
             "sessions_list",
             "exec",
+            "automations",
             "coord_vault__*",
             "coord_browser__*"
           ],
@@ -778,7 +780,8 @@
             "*__browser_handle_dialog",
             "*__browser_press_key",
             "*__browser_select_option",
-            "*__browser_type"
+            "*__browser_type",
+            "automations"
           ],
           "timeoutMs": 600000,
           "resultCaps": {
@@ -867,7 +870,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:5e631a78f4837e385342c8818f8e9dfac211ca2e250b7e424ac893a99460c92a"
+          "expectedHash": "sha256:c5151206cb53f9e0028a507396426f9a5fba12cc363cf499ea2269f5a7ec6788"
         }
       }
     }

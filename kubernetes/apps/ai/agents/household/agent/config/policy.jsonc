@@ -22,7 +22,8 @@
       "agentIds": ["coordinator"],
       "tools": {
         "alsoAllow": {"expected": ["memory_search", "memory_get", "web_search", "web_fetch", "message", "progress_card",
-                                   "sessions_send", "sessions_list", "exec", "coord_vault__*", "coord_browser__*"]},
+                                   "sessions_send", "sessions_list", "exec", "automations", "coord_vault__*",
+                                   "coord_browser__*"]},
         "denyTools": ["fin_*", "health_*", "code_execution", "gateway", "openclaw", "plugins", "terminal", "portal",
                       "tool_describe", "file_fetch", "file_write", "dir_list", "dir_fetch"]
       }
