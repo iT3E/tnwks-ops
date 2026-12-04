@@ -39,8 +39,8 @@ data:
       # The agent platform (docs/apps/litellm.md, "The agent platform").
       # Agents never call these entries by name: each trust domain calls its
       # own name in router_settings.model_group_alias below, and its key
-      # lists that name only. The exception is the recall entries of infra
-      # (claude-haiku-bridge-infra, claude-sonnet-bridge-infra, below).
+      # lists that name only. The exception is the recall entries of infra,
+      # main and finance (claude-<model>-bridge-<domain>, below).
       #
       # Claude Opus on the Claude plan, through the model bridge: one entry
       # for each trust domain, each with the bridge key of that trust domain
@@ -127,6 +127,51 @@ data:
           model: bedrock/invoke/us.anthropic.claude-haiku-5-5
           aws_region_name: us-east-1
       - model_name: agents-infra-sonnet-bedrock
+        litellm_params:
+          model: bedrock/invoke/us.anthropic.claude-sonnet-5-5
+          aws_region_name: us-east-1
+      # The recall models of main and finance, in the same form: the bridge
+      # entries with the bridge key of the trust domain (in use), the -bedrock
+      # entries the backup. Only the key of the trust domain lists them. The
+      # household has none: its two agents share one active-memory config,
+      # which takes one model, so each recalls on the model of its session.
+      - model_name: claude-haiku-bridge-main
+        litellm_params:
+          model: anthropic/claude-haiku-5-5
+          api_base: http://model-bridge.ai.svc.cluster.local:8080
+          api_key: os.environ/BRIDGE_KEY_MAIN
+          num_retries: 0
+      - model_name: claude-sonnet-bridge-main
+        litellm_params:
+          model: anthropic/claude-sonnet-5-5
+          api_base: http://model-bridge.ai.svc.cluster.local:8080
+          api_key: os.environ/BRIDGE_KEY_MAIN
+          num_retries: 0
+      - model_name: agents-main-haiku-bedrock
+        litellm_params:
+          model: bedrock/invoke/us.anthropic.claude-haiku-5-5
+          aws_region_name: us-east-1
+      - model_name: agents-main-sonnet-bedrock
+        litellm_params:
+          model: bedrock/invoke/us.anthropic.claude-sonnet-5-5
+          aws_region_name: us-east-1
+      - model_name: claude-haiku-bridge-finance
+        litellm_params:
+          model: anthropic/claude-haiku-5-5
+          api_base: http://model-bridge.ai.svc.cluster.local:8080
+          api_key: os.environ/BRIDGE_KEY_FINANCE
+          num_retries: 0
+      - model_name: claude-sonnet-bridge-finance
+        litellm_params:
+          model: anthropic/claude-sonnet-5-5
+          api_base: http://model-bridge.ai.svc.cluster.local:8080
+          api_key: os.environ/BRIDGE_KEY_FINANCE
+          num_retries: 0
+      - model_name: agents-finance-haiku-bedrock
+        litellm_params:
+          model: bedrock/invoke/us.anthropic.claude-haiku-5-5
+          aws_region_name: us-east-1
+      - model_name: agents-finance-sonnet-bedrock
         litellm_params:
           model: bedrock/invoke/us.anthropic.claude-sonnet-5-5
           aws_region_name: us-east-1

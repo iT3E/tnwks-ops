@@ -758,6 +758,7 @@
             "direct",
             "group"
           ],
+          "mode": "always",
           "queryMode": "recent",
           "promptStyle": "recall-heavy",
           "timeoutMs": 25000,

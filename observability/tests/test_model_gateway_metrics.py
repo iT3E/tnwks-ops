@@ -361,6 +361,21 @@ def test_the_recall_models_of_the_infra_agent_are_on_the_bridge_with_bedrock_as_
     assert "thinking" not in recall
 
 
+@pytest.mark.parametrize("domain", ["main", "finance"])
+def test_the_recall_models_of_main_and_finance_are_on_the_bridge_of_their_domain(domain):
+    """Like infra: Haiku and Sonnet on the model bridge with the bridge key of
+    the trust domain, and the same two on Bedrock as the backup. None is a name
+    of model_group_alias (not a trust domain)."""
+    parsed = config()
+    entries = {entry["model_name"]: entry["litellm_params"] for entry in parsed["model_list"]}
+    bridge = entries[f"claude-opus-bridge-{domain}"]
+    for model in ("haiku", "sonnet"):
+        assert entries[f"claude-{model}-bridge-{domain}"] == {**bridge, "model": f"anthropic/claude-{model}-5-5"}
+        assert entries[f"agents-{domain}-{model}-bedrock"] == {
+            "model": f"bedrock/invoke/us.anthropic.claude-{model}-5-5", "aws_region_name": "us-east-1"}
+        for name in (f"claude-{model}-bridge-{domain}", f"agents-{domain}-{model}-bedrock"):
+            assert name not in parsed["router_settings"]["model_group_alias"]
+
 def test_the_check_calls_each_model_name_of_the_config():
     module = load(KEY_CHECK_SCRIPT, "key_check_under_test")
     parsed = config()
