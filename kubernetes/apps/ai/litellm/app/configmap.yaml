@@ -133,8 +133,10 @@ data:
       # The recall models of main and finance, in the same form: the bridge
       # entries with the bridge key of the trust domain (in use), the -bedrock
       # entries the backup. Only the key of the trust domain lists them. The
-      # household has none: its two agents share one active-memory config,
-      # which takes one model, so each recalls on the model of its session.
+      # household (one trust domain, one active-memory config for the
+      # coordinator and its finance agent) recalls on claude-haiku-bridge-main,
+      # the bridge of the coordinator, with its own two -bedrock entries; the
+      # keys agents-coordinator and agents-household-finance list those four.
       - model_name: claude-haiku-bridge-main
         litellm_params:
           model: anthropic/claude-haiku-5-5
@@ -172,6 +174,14 @@ data:
           model: bedrock/invoke/us.anthropic.claude-haiku-5-5
           aws_region_name: us-east-1
       - model_name: agents-finance-sonnet-bedrock
+        litellm_params:
+          model: bedrock/invoke/us.anthropic.claude-sonnet-5-5
+          aws_region_name: us-east-1
+      - model_name: agents-household-haiku-bedrock
+        litellm_params:
+          model: bedrock/invoke/us.anthropic.claude-haiku-5-5
+          aws_region_name: us-east-1
+      - model_name: agents-household-sonnet-bedrock
         litellm_params:
           model: bedrock/invoke/us.anthropic.claude-sonnet-5-5
           aws_region_name: us-east-1

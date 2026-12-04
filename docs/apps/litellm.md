@@ -18,6 +18,7 @@ Manifests: `kubernetes/apps/ai/litellm/`. Its state (keys, spend) is the cnpg
 | `agents-infra-haiku-bedrock`, `agents-infra-sonnet-bedrock` | Bedrock, `us.anthropic.claude-haiku-5-5` and `us.anthropic.claude-sonnet-5-5` (Invoke API, us-east-1): the backup of those two |
 | `claude-haiku-bridge-main`, `claude-sonnet-bridge-main`, `claude-haiku-bridge-finance`, `claude-sonnet-bridge-finance` | The same models on the model bridge with the bridge key of main or finance: the recall models of the main and the finance agent |
 | `agents-main-haiku-bedrock`, `agents-main-sonnet-bedrock`, `agents-finance-haiku-bedrock`, `agents-finance-sonnet-bedrock` | The same two Bedrock models: the backup of those |
+| `agents-household-haiku-bedrock`, `agents-household-sonnet-bedrock` | The same two Bedrock models: the backup of the household's recall, which runs on `claude-haiku-bridge-main` (the bridge of the coordinator; the household is one trust domain) |
 | `agents-pilot-embeddings` | Ollama on the WSL host (`embeddinggemma-300m-q8`, `/api/embed`): the embeddings of the pilot agent's memory search |
 | `agents-finance-embeddings` | The same model, for the finance agent's memory search |
 | `agents-main-embeddings` | The same model, for the main agent's memory search |
@@ -78,6 +79,8 @@ name from one to the other, by one line in git.
 | `claude-sonnet-bridge-finance` | The model bridge, `anthropic/claude-sonnet-5-5` with `api_base` the bridge Service | `BRIDGE_KEY_FINANCE` |
 | `agents-finance-haiku-bedrock` | Bedrock, `bedrock/invoke/us.anthropic.claude-haiku-5-5` (cross-region inference profile, us-east-1) | The Bedrock credentials of the pod |
 | `agents-finance-sonnet-bedrock` | Bedrock, `bedrock/invoke/us.anthropic.claude-sonnet-5-5` (cross-region inference profile, us-east-1) | The Bedrock credentials of the pod |
+| `agents-household-haiku-bedrock` | Bedrock, `bedrock/invoke/us.anthropic.claude-haiku-5-5` (cross-region inference profile, us-east-1) | The Bedrock credentials of the pod |
+| `agents-household-sonnet-bedrock` | Bedrock, `bedrock/invoke/us.anthropic.claude-sonnet-5-5` (cross-region inference profile, us-east-1) | The Bedrock credentials of the pod |
 | `agents-pilot-embeddings` | Ollama on the WSL host, `ollama/embeddinggemma-300m-q8` with `api_base` `OLLAMA_BASE_URL` | None |
 | `agents-finance-embeddings` | The same | None |
 | `agents-main-embeddings` | The same | None |
@@ -362,8 +365,8 @@ names the Service `litellm-app`).
 | `agents-finance` | `["agents-finance"]`, then `["agents-finance", "agents-finance-embeddings"]`, and the recall names `claude-haiku-bridge-finance`, `claude-sonnet-bridge-finance`, `agents-finance-haiku-bedrock`, `agents-finance-sonnet-bedrock` | `agents-finance` | Secret `agent-secret`, key `LITELLM_API_KEY` |
 | `agents-workflows` | `["agents-workflows"]` | `agents-workflows` | Secret `workflow-providers-secret`, key `MODEL_GATEWAY_KEY`: the provider `model-gateway` of the sandbox gateway holds it, and a sandbox gets a placeholder ([agent-platform.md](agent-platform.md#the-run-receiver)) |
 | `agents-pilot` | `["agents-pilot", "agents-pilot-embeddings"]` | `agents-pilot` | Secret `agent-secret`, key `LITELLM_API_KEY` |
-| `agents-coordinator` | `["agents-coordinator", "agents-coordinator-embeddings"]` | `agents-household` | The Secret of the household agent, key `LITELLM_KEY_COORDINATOR` |
-| `agents-household-finance` | `["agents-finance", "agents-finance-embeddings"]` | `agents-household` | The same Secret, key `LITELLM_KEY_FINANCE` |
+| `agents-coordinator` | `["agents-coordinator", "agents-coordinator-embeddings"]`, then the recall names `claude-haiku-bridge-main`, `claude-sonnet-bridge-main`, `agents-household-haiku-bedrock`, `agents-household-sonnet-bedrock` | `agents-household` | The Secret of the household agent, key `LITELLM_KEY_COORDINATOR` |
+| `agents-household-finance` | `["agents-finance", "agents-finance-embeddings"]`, then the recall names `claude-haiku-bridge-main`, `claude-sonnet-bridge-main`, `agents-household-haiku-bedrock`, `agents-household-sonnet-bedrock` | `agents-household` | The same Secret, key `LITELLM_KEY_FINANCE` |
 | `agents-health` | `["agents-health", "agents-health-embeddings"]` | `agents-household` | The same Secret, key `LITELLM_KEY_HEALTH` |
 | `agents-infra` | `["agents-infra", "agents-infra-embeddings", "agents-infra-bedrock", "claude-haiku-bridge-infra", "claude-sonnet-bridge-infra", "agents-infra-haiku-bedrock", "agents-infra-sonnet-bedrock"]` | `agents-infra` | The Secret of the infra agent, key `LITELLM_KEY_INFRA` |
 
