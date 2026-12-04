@@ -776,11 +776,63 @@ function Get-TnwksHistory {
     doc = run(tmp_path, "status", "Invoke-TnwksStatus", setup=setup)
     assert doc["outcome"] == "done" and changes(doc["calls"]) == []
     assert "tnwks_windows_patch_unapproved_installs 1" in doc["textfile"]
-    # The textfile holds counts and states only: no update id and no KB.
-    assert "KB" not in doc["textfile"] and "0b6c1f2e" not in doc["textfile"]
+    # The textfile names the unapproved install by its title, and nothing else: no update id, and
+    # no title of an approved or a Defender install.
+    assert 'tnwks_windows_patch_unapproved_install_info{title="unapproved"} 1' in doc["textfile"]
+    assert "KB" not in doc["textfile"] and "0b6c1f2e" not in doc["textfile"] and "ffffffff" not in doc["textfile"]
+    status = json.loads((state / "status.json").read_text(encoding="utf-8-sig"))
+    assert status["unapproved_installs"] == 1 and status["unapproved_titles"] == ["unapproved"]
     # A staged request that waits for its window: armed.
     doc = run(tmp_path, "status", "Invoke-TnwksStatus", request(), setup=setup)
     assert 'tnwks_windows_patch_state{state="armed"} 1' in doc["textfile"] and doc["windows"] == ["2026-11-30-1", "2026-12-01-1"]
+
+
+@needs_pwsh
+def test_the_status_keeps_the_first_ten_distinct_titles_and_counts_each_install(tmp_path):
+    """The count holds every unapproved install. status.json and the textfile name the first 10
+    distinct titles, newest first, each 120 characters at most, with no control character, and
+    the textfile escapes them as label values. A null entry of the history, a null category list
+    and a request with a null list of updates count nothing and break nothing."""
+    state = tmp_path / "state"
+    (state / "windows/2026-12-01-1").mkdir(parents=True)
+    (state / "windows/2026-12-01-1/request.json").write_text(json.dumps(request(window_id="2026-12-01-1", updates=None) | {"updates": None}))
+    (state / "windows/2026-12-01-1/state.json").write_text('{"version": 1, "install_started_utc": "2026-12-01T03:05:00Z"}')
+    (state / "baseline.json").write_text('{"version": 1, "since_utc": "2026-11-20T00:00:00Z"}')
+    setup = r"""
+function Get-TnwksHistory {
+    $d = $global:Now.ToUniversalTime()
+    $out = @()
+    $out += [pscustomobject]@{ update_id = 'aaaaaaaa-0000-0000-0000-000000000000'; title = "9NAAAAAAAAAA-Quote`"and\back`nslash"; date_utc = $d; operation = 1; result = 2; categories = $null }
+    $out += [pscustomobject]@{ update_id = 'aaaaaaaa-0000-0000-0000-000000000001'; title = ('L' * 200); date_utc = $d; operation = 1; result = 2; categories = @() }
+    # The same title again (the Store installs one package for each architecture): counted, named once.
+    $out += [pscustomobject]@{ update_id = 'aaaaaaaa-0000-0000-0000-000000000002'; title = ('L' * 200); date_utc = $d; operation = 1; result = 3; categories = $null }
+    $out += $null
+    $out += [pscustomobject]@{ update_id = 'ffffffff-0000-0000-0000-000000000001'; title = 'Security Intelligence Update (KB2267602)'; date_utc = $d; operation = 1; result = 2; categories = $null }
+    for ($i = 1; $i -le 12; $i++) {
+        $out += [pscustomobject]@{ update_id = ('bbbbbbbb-0000-0000-0000-{0:d12}' -f $i); title = "  title $i  "; date_utc = $d.AddMinutes(-$i); operation = 1; result = 2; categories = @() }
+    }
+    $out
+}
+"""
+    doc = run(tmp_path, "status", "Invoke-TnwksStatus", setup=setup)
+    assert doc["outcome"] == "done" and changes(doc["calls"]) == []
+    status = json.loads((state / "status.json").read_text(encoding="utf-8-sig"))
+    # 3 + 12 installs: the null entry and the Defender client count nothing.
+    assert status["unapproved_installs"] == 15
+    titles = ['9NAAAAAAAAAA-Quote"and\\back slash', "L" * 120] + [f"title {i}" for i in range(1, 9)]
+    assert status["unapproved_titles"] == titles
+    assert "tnwks_windows_patch_unapproved_installs 15" in doc["textfile"]
+    info = [line for line in doc["textfile"].splitlines() if line.startswith("tnwks_windows_patch_unapproved_install_info{")]
+    assert info[0] == 'tnwks_windows_patch_unapproved_install_info{title="9NAAAAAAAAAA-Quote\\"and\\\\back slash"} 1'
+    assert info[1] == f'tnwks_windows_patch_unapproved_install_info{{title="{"L" * 120}"}} 1'
+    assert info[2:] == [f'tnwks_windows_patch_unapproved_install_info{{title="title {i}"}} 1' for i in range(1, 9)]
+    assert doc["textfile"].count("# TYPE tnwks_windows_patch_unapproved_install_info gauge") == 1
+    # A count of 0 writes no title and no info series.
+    (state / "baseline.json").write_text('{"version": 1, "since_utc": "2026-12-09T00:00:00Z"}')
+    doc = run(tmp_path, "status", "Invoke-TnwksStatus", setup=setup)
+    status = json.loads((state / "status.json").read_text(encoding="utf-8-sig"))
+    assert status["unapproved_installs"] == 0 and status["unapproved_titles"] == []
+    assert "tnwks_windows_patch_unapproved_install_info" not in doc["textfile"]
 
 
 @needs_pwsh
