@@ -48,7 +48,7 @@ reports on HEAD_SHA, the head commit of the event, and passes or fails:
   - its title, its body or one of its commit messages holds a skip
     instruction of GitHub Actions (SKIP below): the squash merge would
     carry it into the commit on main, and the push to main would start no
-    workflow (the merge notice, the push checks, the applies).
+    workflow (the push checks, the applies).
 - impact/high needs owner/review; impact/critical needs owner/approved
   (.github/renovate/autoMerge.json5, docs/operations/renovate.md).
 - That label must be on the PR now, and its most recent labeled event must
@@ -106,7 +106,7 @@ RENOVATE = "renovate[bot]"
 # The bot login of the App of the agent that writes to this repository
 # ("<slug>[bot]"): since effort 0007 the App of the infra agent (App ID
 # 6002650, ADR-049), which took over the work of the main agent. The name
-# stays MAIN_AGENT_APP, as merge-notice.yaml reads it by that name. An
+# stays MAIN_AGENT_APP from before that change. An
 # empty value makes the App another author, so that each of its PRs waits
 # for owner/approved.
 MAIN_AGENT_APP = "tnwks-infra-agent[bot]"

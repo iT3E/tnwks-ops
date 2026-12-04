@@ -5,8 +5,8 @@
 
 The shell tests take the run block of one step out of its workflow file and
 run it with bash in a throwaway clone, with the env that GitHub would give
-it: the job Changes of ci.yaml, the answer of pr-trust.yaml and the merge
-notice (with curl stubbed). The condition tests evaluate the "if:" of each
+it: the job Changes of ci.yaml and the answer of pr-trust.yaml. The
+condition tests evaluate the "if:" of each
 job that guards a gate, with a small evaluator of the expressions of
 GitHub Actions (below), for each kind of run: the owner alone, Renovate,
 the App, a push of the App into the branch of the owner, a push to main, a
@@ -186,100 +186,6 @@ class TrustAnswer(Sandbox):
         self.assertEqual(self.answer("workflow_dispatch", "example-owner"), "true")
         self.assertEqual(self.answer("push", "renovate[bot]"), "true")
         self.assertEqual(self.answer("workflow_dispatch", "example-app[bot]"), "false")
-
-
-FAKE_CURL = r"""#!/usr/bin/env bash
-# Answers the GitHub API from files, and records a post to the chat API and
-# a new issue. FAKE_CHAT_FAIL makes the chat API fail.
-url=""
-for a in "$@"; do case "$a" in http*) url="$a" ;; esac; done
-case "$url" in
-  *"/contents/.github/scripts/owner-label-check.py?ref="*) cat "$FAKE_DIR/script.py" ;;
-  *"/commits/"*"/pulls") cat "$FAKE_DIR/pulls.json" ;;
-  *"/compare/"*) cat "$FAKE_DIR/compare.json" ;;
-  *"/sendMessage") [ -z "${FAKE_CHAT_FAIL:-}" ] || exit 22; printf '%s\n' "$@" > "$FAKE_DIR/post.txt" ;;
-  *"/issues") printf '%s\n' "$@" > "$FAKE_DIR/issue.txt" ;;
-  *) exit 22 ;;
-esac
-"""
-
-
-class MergeNotice(Sandbox):
-    def setUp(self):
-        super().setUp()
-        self.fake = self.base / "fake"
-        self.fake.mkdir()
-        (self.fake / "curl").write_text(FAKE_CURL)
-        (self.fake / "curl").chmod(0o755)
-        (self.fake / "sleep").write_text("#!/bin/sh\nexit 0\n")
-        (self.fake / "sleep").chmod(0o755)
-        self.app("example-app[bot]")
-        (self.fake / "pulls.json").write_text(json.dumps([
-            {"number": 42, "title": "fix(apps): a change", "body": "Why: the reason of the agent.",
-             "merged_at": "2026-11-21T10:00:00Z", "html_url": "https://github.com/example/ops/pull/42"}]))
-        (self.fake / "compare.json").write_text(json.dumps(
-            {"files": [{"filename": "kubernetes/apps/a.yaml"}, {"filename": "docs/b.md"}]}))
-
-    def app(self, login: str):
-        """The script on main, with this login as the App of the main agent."""
-        (self.fake / "script.py").write_text(f'RENOVATE = "renovate[bot]"\nMAIN_AGENT_APP = "{login}"\n')
-
-    def notice(self, token: str = "123:fake-token", chat: str = "1001", actor: str = "example-app[bot]", **env):
-        return self.run_step("merge-notice.yaml", "Post the notice", self.base, path_prefix=self.fake,
-                             FAKE_DIR=str(self.fake), GH_TOKEN="fake", BOT_TOKEN=token, CHAT_ID=chat,
-                             REPO="example/ops", BEFORE="a" * 40, AFTER="b" * 40, ACTOR=actor,
-                             SERVER="https://github.com", **env)
-
-    def test_another_actor_posts_nothing(self):
-        r = self.notice(actor="example-release[bot]")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("not a merge of the App", r.stdout)
-        self.assertFalse((self.fake / "post.txt").exists())
-
-    def test_until_the_app_is_set_nothing_posts(self):
-        self.app("")
-        r = self.notice(token="")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertFalse((self.fake / "post.txt").exists())
-
-    def test_a_failed_post_fails_the_step(self):
-        if not shutil.which("jq"):
-            self.skipTest("no jq")
-        r = self.notice(FAKE_CHAT_FAIL="1")
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertIn("the notice did not post", r.stdout)
-
-    def test_a_failed_notice_opens_an_issue_for_the_owner(self):
-        if not shutil.which("jq"):
-            self.skipTest("no jq")
-        self.assertIn("if: failure()", text("merge-notice.yaml").split("- name: Tell the owner")[1].split("run:")[0])
-        r = self.run_step("merge-notice.yaml", "Tell the owner", self.base, path_prefix=self.fake,
-                          FAKE_DIR=str(self.fake), GH_TOKEN="fake", REPO="example/ops", AFTER="b" * 40,
-                          OWNER="example-owner", RUN_URL="https://github.com/example/ops/actions/runs/7")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        issue = (self.fake / "issue.txt").read_text()
-        self.assertIn("https://api.github.com/repos/example/ops/issues", issue)
-        body = json.loads(issue.splitlines()[-1])
-        self.assertEqual(body["title"], "Merge notice failed for bbbbbbb")
-        self.assertEqual(body["assignees"], ["example-owner"])
-        self.assertIn("actions/runs/7", body["body"])
-
-    def test_the_notice_names_the_pr_its_files_and_its_reason(self):
-        if not shutil.which("jq"):
-            self.skipTest("no jq")
-        r = self.notice()
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        post = (self.fake / "post.txt").read_text()
-        self.assertIn("chat_id=1001", post)
-        self.assertIn("Merged by example-app[bot]: #42 fix(apps): a change", post)
-        self.assertIn("Files (2):\nkubernetes/apps/a.yaml\ndocs/b.md", post)
-        self.assertIn("Reason:\nWhy: the reason of the agent.", post)
-        self.assertNotIn("fake-token", post.split("https://api.telegram.org")[0])
-
-    def test_missing_secrets_fail(self):
-        r = self.notice(token="")
-        self.assertEqual(r.returncode, 1)
-        self.assertFalse((self.fake / "post.txt").exists())
 
 
 # ------------------------------------------------- the conditions of the jobs
@@ -678,15 +584,6 @@ class EdgeosPlan(unittest.TestCase):
         self.assertFalse(runs(W, "plan", pr_event(OWNER), {"trust": done("failure")}))
 
 
-class Notice(unittest.TestCase):
-    def test_the_notice_job_runs_for_each_actor_but_the_owner_and_renovate(self):
-        W = "merge-notice.yaml"
-        self.assertTrue(runs(W, "notice", push_event(actor=APP)))
-        self.assertTrue(runs(W, "notice", push_event(actor="example-release[bot]")))
-        self.assertFalse(runs(W, "notice", push_event(actor=OWNER)))
-        self.assertFalse(runs(W, "notice", push_event(actor="renovate[bot]")))
-
-
 class Static(unittest.TestCase):
     """What can not be evaluated: the text of the steps and triggers."""
 
@@ -719,14 +616,6 @@ class Static(unittest.TestCase):
             on = text(workflow).split("permissions:")[0]
             self.assertIn('branches: ["main", "agent/**"]', on, workflow)
             self.assertNotIn("paths-ignore", on, workflow)
-
-    def test_the_notice_has_no_path_filter_and_no_code_of_the_repository(self):
-        t = text("merge-notice.yaml")
-        self.assertNotIn("paths", t.split("permissions:")[0])
-        self.assertNotIn("uses:", t)
-        self.assertNotIn("actions/checkout", t)
-        self.assertIn("name: merge-notice", t)
-        self.assertNotIn("vars.", t)
 
 
 if __name__ == "__main__":
