@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.508.0 - 2026-12-04
+
+### Added
+
+* agents: the household coordinator has the automations tool, each call behind an approval card of an adult (host-approval alwaysAskTools)
+
 ## v2.507.0 - 2026-12-04
 
 ### Added
