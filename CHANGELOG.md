@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.506.1 - 2026-12-04
+
+### Fixed
+
+* GitHub: angular-sandbox, bookbot, bootdev-astroids, flask-blog and hass-config are private, as on GitHub, with no scanning and no ruleset. The GitHub apply failed on reading their rulesets.
+
 ## v2.506.0 - 2026-12-04
 
 ### Added
