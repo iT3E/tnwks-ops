@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.506.0 - 2026-12-04
+
+### Added
+
+* GitHub: the repository tnwks-diagram-mcp, the diagram server of the agents (public, release App ruleset and variable, as tnwks-vault-mcp).
+
 ## v2.505.0 - 2026-12-04
 
 ### Added
