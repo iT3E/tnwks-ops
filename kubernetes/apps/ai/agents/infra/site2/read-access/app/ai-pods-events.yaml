@@ -1,0 +1,40 @@
+---
+# The read of the pods and the events of ai for the read servers of infra
+# (cluster-mcp-site2 and flux-mcp-site2): get, list and watch of pods and events,
+# by one RoleBinding, in ai only. Owner decision 2026-12-04: infra needs the
+# state of the pods of ai (LiteLLM, the MCP gateway) and their events, to see
+# a restart, an image pull or a failing probe there.
+#
+# ai keeps no binding of the role view (rbac.yaml, OQ-023 of effort 0007):
+# the log of the MCP gateway has a line for each tool call of each agent.
+# This role reads no log: pods/log is a resource of its own, and the rule
+# names only pods. No exec, no attach, no port-forward, no Secret and no
+# ConfigMap. observability/tests/test_infra_servers.py holds it to that.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: agents-infra-read-pods-events-site2
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["events.k8s.io"]
+    resources: ["events"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-pods-events-site2
+  namespace: ai
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-read-pods-events-site2
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp-site2
+    namespace: agents-infra
+  - kind: ServiceAccount
+    name: flux-mcp-site2
+    namespace: agents-infra

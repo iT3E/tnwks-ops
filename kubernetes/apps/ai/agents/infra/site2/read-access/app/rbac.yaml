@@ -6,7 +6,8 @@
 # site 1 (../../../read-access/app/rbac.yaml).
 #
 # Not bound at site 2:
-# - ai: the namespace of the central gateway and its log, as at site 1;
+# - ai: the namespace of the central gateway and its log, as at site 1 (its
+#   pods and events, with no log: ai-pods-events.yaml);
 # - security: at site 2 it is the home of the security platform, whose pod
 #   logs, events and reports describe open weaknesses (the tools design).
 # - agents-main: as at site 1.

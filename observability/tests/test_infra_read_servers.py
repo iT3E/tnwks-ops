@@ -11,7 +11,9 @@ tnwks-coe, sections 4.1.2, 4.1.5 and 4.2.5).
   other side: test_household_agent.py).
 - The read accounts of the cluster and Flux servers, at each site, have no
   binding in agents-household, agents-finance or ai (OQ-023): those hold the
-  household and finance data and the log of the MCP gateway.
+  household and finance data and the log of the MCP gateway. In ai they
+  read only the pods and the events, with no log (ai-pods-events.yaml,
+  test_infra_servers.py).
 
 Until the infra agent is in git (kubernetes/apps/ai/agents/infra/, from the
 infra workstream), the tool list comes from the fixture in infra-fixture/

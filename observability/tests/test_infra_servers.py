@@ -20,6 +20,9 @@ of infra to its folder of main, so a change of one without the other fails:
   nothing else (OQ-023 of effort 0007), and the cluster server of infra
   the read of ciliumnetworkpolicies in the same namespaces, with no read
   of ciliumclusterwidenetworkpolicies;
+- in ai, which keeps no view (the log of the MCP gateway), the read
+  accounts read the pods and the events and nothing else, with no log
+  (ai-pods-events.yaml);
 - site 1 lists the folders of site 1 and the global Services, and only
   site 2 lists the copies of site 2 and their read rights.
 
@@ -162,6 +165,33 @@ def test_the_read_accounts_have_view_in_each_namespace_but_those_with_data_of_ot
 
 
 
+POD_READ = {"read-access": "agents-infra-read-pods-events", "site2/read-access": "agents-infra-read-pods-events-site2"}
+
+
+@pytest.mark.parametrize("folder", READ_ACCESS)
+def test_the_read_accounts_read_the_pods_and_events_of_ai_and_no_log(folder):
+    """ai keeps no view (the log of the MCP gateway): a role of its own reads
+    the pods and the events of ai, and nothing else, by one binding in ai.
+    pods/log is a resource of its own, so the rule names only pods."""
+    _, _, accounts, _ = READ_ACCESS[folder]
+    docs = [d for d in yaml.safe_load_all((INFRA / folder / "app/ai-pods-events.yaml").read_text()) if d]
+    readers = [{"kind": "ServiceAccount", "name": a, "namespace": "agents-infra"} for a in accounts]
+    assert sorted(d["kind"] for d in docs) == ["ClusterRole", "RoleBinding"]
+    (role,) = [d for d in docs if d["kind"] == "ClusterRole"]
+    assert role["metadata"]["name"] == POD_READ[folder]
+    assert role["rules"] == [
+        {"apiGroups": [""], "resources": ["pods", "events"], "verbs": ["get", "list", "watch"]},
+        {"apiGroups": ["events.k8s.io"], "resources": ["events"], "verbs": ["get", "list", "watch"]},
+    ]
+    (binding,) = [d for d in docs if d["kind"] == "RoleBinding"]
+    assert binding["metadata"] == {"name": POD_READ[folder], "namespace": "ai"}
+    assert binding["roleRef"] == {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole",
+                                  "name": POD_READ[folder]}
+    assert binding["subjects"] == readers
+    kustomization = yaml.safe_load((INFRA / folder / "app/kustomization.yaml").read_text())
+    assert "./ai-pods-events.yaml" in kustomization["resources"]
+
+
 @pytest.mark.parametrize("folder", READ_ACCESS)
 def test_the_cluster_server_reads_cilium_policies_where_it_has_view(folder):
     """The read of ciliumnetworkpolicies (cilium-policies.yaml): the cluster
@@ -213,7 +243,7 @@ def test_no_role_of_infra_reads_cluster_wide_cilium_policies():
 def test_no_other_binding_names_a_read_account_of_infra():
     accounts = {a for _, _, names, _ in READ_ACCESS.values() for a in names}
     own = {INFRA / f / "app" / name for f in READ_ACCESS
-           for name in ("rbac.yaml", "flux-operate.yaml", "cilium-policies.yaml")}
+           for name in ("rbac.yaml", "flux-operate.yaml", "cilium-policies.yaml", "ai-pods-events.yaml")}
     for path in (ROOT / "kubernetes").rglob("*.yaml"):
         if path in own or path.name.endswith(".sops.yaml") or "Binding" not in path.read_text():
             continue

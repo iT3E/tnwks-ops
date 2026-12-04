@@ -1,0 +1,3 @@
+kind: Changed
+body: 'agents: the infra read servers read the pods and events of ai (no logs, no view), at both sites'
+time: 2026-12-04T00:05:00.000000+00:00

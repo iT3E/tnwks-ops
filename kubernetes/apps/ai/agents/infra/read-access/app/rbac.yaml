@@ -14,7 +14,8 @@
 # - agents-finance and agents-household: the data of the finance and
 #   household trust domains (R6);
 # - ai: the log of the central MCP gateway, with a line for each tool call
-#   of each agent;
+#   of each agent. The pods and the events of ai, with no log, come from
+#   ai-pods-events.yaml;
 # - agents-main: the test run of the main agent until it goes. Its agent
 #   container log can hold chat content.
 #
