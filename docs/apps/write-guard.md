@@ -19,16 +19,18 @@ betterleaks `v1.10.1` copied in from its pinned image by an init container.
 | Route | Server of the agent | Tools | Guard |
 | --- | --- | --- | --- |
 | `infra-github-read` | `github` | the 17 reads, by exact name | none |
-| `infra-github` | `github_write` | the 13 writes, by exact name | refuses a repository of the ask list |
-| `infra-github-ask` | `github_ask` | the same 13 writes | refuses a repository that is not on the ask list |
+| `infra-github` | `github_write` | the 14 writes, by exact name | refuses a repository of the ask list |
+| `infra-github-ask` | `github_ask` | the same 14 writes | refuses a repository that is not on the ask list |
 | `infra-github-edit` | `github_edit` | `edit_file` | refuses a repository of the ask list, and scans the whole file that results |
 
 The three routes reach the one code host server of infra (`github-mcp/`),
 which lists the reads and the writes by exact name and runs in lockdown
-mode. Its token has write on Contents, Pull requests and Issues
+mode. Its token has write on Contents, Pull requests, Issues and Actions
 ([github-token.md](github-token.md)). No route has a tool for settings,
-rulesets, a repository create, fork or delete, a file delete, a workflow
-trigger, a gist or an alert. The App has no Workflows permission, so GitHub
+rulesets, a repository create, fork or delete, a file delete, a gist or an
+alert. The one Actions write, `actions_run_trigger`, is held by the guard
+to the rerun of a pull request run (rule 7): no workflow dispatch, cancel
+or log delete. The App has no Workflows permission, so GitHub
 refuses a change of a workflow file.
 
 The route `infra-github-edit` reaches the edit server
@@ -64,7 +66,7 @@ on Telegram, and also shows in the session that asked
 The guard passes each JSON-RPC message that is not `tools/call`
 (`initialize`, `tools/list`, a notification): it writes nothing. It refuses
 a batch (a JSON list), a body that is not one JSON object, a partial body,
-and a tool that is not one of the 13 writes. Then it refuses a write when:
+and a tool that is not one of the 14 writes. Then it refuses a write when:
 
 | # | The guard refuses |
 | --- | --- |
@@ -74,6 +76,7 @@ and a tool that is not one of the 13 writes. Then it refuses a write when:
 | 4 | `create_or_update_file` with `allow_symlink_write` |
 | 5 | `reviewers` or `assignees` that name anyone other than the owner. An `@` mention of another login or of a team in a title, body or message |
 | 6 | An owner or repository that is not, letter for letter, the name that GitHub gives the repository |
+| 7 | `actions_run_trigger` with a `method` other than `rerun_failed_jobs` or `rerun_workflow_run` (`rerun-method`); with any argument but `method`, `owner`, `repo` and `run_id` (`rerun-args`: the server reads them into a Go struct, which matches a key in any case, so a second `METHOD` would reach it unseen); or with a `run_id` that is not a whole number above zero, or a run that is not of a `pull_request` event off the default branch of the repository (`rerun-run`). The guard reads the run with its own token |
 
 And by route: on `infra-github` a repository of the ask list, on
 `infra-github-ask` a repository that is not on it.
@@ -99,7 +102,7 @@ refuses the write when the file changed after the guard read it.
 The guard reads GitHub with the read token of the token job (the Secret
 `github-guard-token`, as a file, so a new token takes effect at once):
 the repository, the pull request, its check runs and its commit status,
-and the file of an edit.
+the workflow run of a rerun, and the file of an edit.
 A read that fails refuses the write.
 
 ## The ask list
@@ -149,7 +152,8 @@ Never the text that matched, a term or a name. The rules in the log:
 `merge-head`, `merge-no-checks`, `merge-checks`, `symlink`, `person`,
 `mention`, `name`, `ask-list`, `not-ask-list`, `ask-list-unresolved`,
 `github` (a read failed), `token`, `tool`, `batch`, `json`, `partial`,
-`size`, `repository`, `route`, `fault`, and on `/edit` `edit-path`,
+`size`, `repository`, `route`, `fault`, `rerun-method`, `rerun-args`,
+`rerun-run`, and on `/edit` `edit-path`,
 `edit-sha`, `edit-file`, `edit`.
 
 ## Tests

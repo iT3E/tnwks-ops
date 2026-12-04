@@ -49,16 +49,17 @@ APP_ID = "6002650"
 # The ceiling of drift: the permissions that the owner installed the App
 # with, kept on purpose (Design Doc of effort 0007, section 4.2.8). No
 # Workflows, Administration or Secrets.
-INSTALLED = {"actions": "read", "checks": "write", "contents": "write", "deployments": "read", "issues": "write",
+INSTALLED = {"actions": "write", "checks": "write", "contents": "write", "deployments": "read", "issues": "write",
              "merge_queues": "write", "metadata": "read", "packages": "read", "pages": "read",
              "pull_requests": "write", "repository_creation": "write", "repository_projects": "write",
              "statuses": "read"}
 # The token of the code host server: the write set of the design (section
 # 4.2.8), behind the write guard.
-SERVER = {"metadata": "read", "contents": "write", "pull_requests": "write", "actions": "read", "issues": "write",
+SERVER = {"metadata": "read", "contents": "write", "pull_requests": "write", "actions": "write", "issues": "write",
           "checks": "read", "statuses": "read"}
 # The read token of the write guard.
-GUARD = {"metadata": "read", "contents": "read", "pull_requests": "read", "checks": "read", "statuses": "read"}
+GUARD = {"metadata": "read", "contents": "read", "pull_requests": "read", "actions": "read", "checks": "read",
+         "statuses": "read"}
 CONTAINERS = {"token": (SERVER, "github-mcp-app-token", "GITHUB_MCP_TOKEN"),
               "guard-token": (GUARD, "github-guard-token", "GITHUB_GUARD_TOKEN")}
 
@@ -257,9 +258,10 @@ def test_the_tokens_ask_for_the_permissions_of_the_design():
         assert c["securityContext"] == {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True,
                                         "capabilities": {"drop": ["ALL"]}}
         assert c["command"] == ["python3", "/app/github_token.py"]
-    # The server token writes Contents, Pull requests and Issues only, behind
-    # the write guard; the token of the guard reads only.
-    assert {k for k, v in SERVER.items() if v == "write"} == {"contents", "pull_requests", "issues"}
+    # The server token writes Contents, Pull requests, Issues and Actions
+    # (the rerun of a pull request run, rule 7) only, behind the write guard;
+    # the token of the guard reads only.
+    assert {k for k, v in SERVER.items() if v == "write"} == {"contents", "pull_requests", "issues", "actions"}
     assert all(v == "read" for v in GUARD.values())
     assert all(INSTALLED.get(k) in ("read", "write") and (v == "read" or INSTALLED[k] == "write")
                for k, v in SERVER.items())

@@ -88,16 +88,18 @@ spec:
                 # set of the design (section 4.2.8): the writes of the
                 # routes infra-github and infra-github-ask, which the write
                 # guard checks first (../../write-guard), need write on
-                # Contents, Pull requests and Issues; the rest is read.
+                # Contents, Pull requests and Issues, and on Actions for the
+                # rerun of a pull request run (rule 7 of the guard); the rest
+                # is read.
                 - name: GITHUB_APP_PERMISSIONS
-                  value: metadata:read,contents:write,pull_requests:write,actions:read,issues:write,checks:read,statuses:read
+                  value: metadata:read,contents:write,pull_requests:write,actions:write,issues:write,checks:read,statuses:read
                 # The ceiling of drift: the permissions that the owner
                 # installed the App with, kept on purpose (Design Doc of
                 # effort 0007, section 4.2.8). More is drift, which the job
                 # logs; less than the token asks for fails the run. The
                 # tokens ask for less (GITHUB_APP_PERMISSIONS).
                 - name: GITHUB_APP_INSTALLED
-                  value: actions:read,checks:write,contents:write,deployments:read,issues:write,merge_queues:write,metadata:read,packages:read,pages:read,pull_requests:write,repository_creation:write,repository_projects:write,statuses:read
+                  value: actions:write,checks:write,contents:write,deployments:read,issues:write,merge_queues:write,metadata:read,packages:read,pages:read,pull_requests:write,repository_creation:write,repository_projects:write,statuses:read
                 - name: TOKEN_SECRET
                   value: github-mcp-app-token
                 - name: TOKEN_KEY
@@ -148,16 +150,16 @@ spec:
                   value: iT3E/tnwks-ops
                 # Reads only, for the checks of the guard: the name and the
                 # default branch of a repository, a pull request, its checks
-                # and statuses.
+                # and statuses, and the event and branch of a workflow run.
                 - name: GITHUB_APP_PERMISSIONS
-                  value: metadata:read,contents:read,pull_requests:read,checks:read,statuses:read
+                  value: metadata:read,contents:read,pull_requests:read,actions:read,checks:read,statuses:read
                 # The ceiling of drift: the permissions that the owner
                 # installed the App with, kept on purpose (Design Doc of
                 # effort 0007, section 4.2.8). More is drift, which the job
                 # logs; less than the token asks for fails the run. The
                 # tokens ask for less (GITHUB_APP_PERMISSIONS).
                 - name: GITHUB_APP_INSTALLED
-                  value: actions:read,checks:write,contents:write,deployments:read,issues:write,merge_queues:write,metadata:read,packages:read,pages:read,pull_requests:write,repository_creation:write,repository_projects:write,statuses:read
+                  value: actions:write,checks:write,contents:write,deployments:read,issues:write,merge_queues:write,metadata:read,packages:read,pages:read,pull_requests:write,repository_creation:write,repository_projects:write,statuses:read
                 - name: TOKEN_SECRET
                   value: github-guard-token
                 - name: TOKEN_KEY
