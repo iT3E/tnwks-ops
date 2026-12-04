@@ -1,0 +1,46 @@
+---
+# The read of agents-household for the read servers of infra (owner
+# decision 2026-12-04: infra reads agents-household in full, as ai).
+# agents-household was left out at first (OQ-023 of effort 0007, R6): it
+# holds the data of the household trust domain, and its agent container log
+# can hold chat content. Site 2 has no agents-household namespace.
+#
+# - The role view for cluster-mcp and flux-mcp: pods, their logs,
+#   events, workloads, ConfigMaps. No Secret, no exec, no attach and no
+#   port-forward (the aggregated role of Kubernetes).
+# - The read of ciliumnetworkpolicies for cluster-mcp (cilium-policies.yaml).
+#
+# Not in rbac.yaml: the patch right of the Flux server (flux-operate.yaml)
+# follows the bindings of rbac.yaml, and infra gets no patch in
+# agents-household. observability/tests/test_infra_servers.py holds this
+# file to that.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-household
+  namespace: agents-household
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp
+    namespace: agents-infra
+  - kind: ServiceAccount
+    name: flux-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-cilium-policies
+  namespace: agents-household
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-read-cilium-policies
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp
+    namespace: agents-infra

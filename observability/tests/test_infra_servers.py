@@ -195,6 +195,33 @@ def test_the_read_accounts_have_view_in_ai_and_no_more(folder):
     assert "./ai-read.yaml" in kustomization["resources"]
 
 
+def test_the_read_accounts_have_view_in_agents_household_and_no_more():
+    """agents-household is read in full at site 1 (owner decision 2026-12-04,
+    as ai): the role view for both read accounts and the Cilium read for the
+    cluster server, by two RoleBindings in agents-household, in a file of its
+    own. rbac.yaml binds no view there, so the patch right of
+    flux-operate.yaml, which follows rbac.yaml, does not reach it. Site 2 has
+    no agents-household namespace, so no file there."""
+    _, _, accounts, _ = READ_ACCESS["read-access"]
+    docs = [d for d in yaml.safe_load_all((INFRA / "read-access/app/household-read.yaml").read_text()) if d]
+    readers = [{"kind": "ServiceAccount", "name": a, "namespace": "agents-infra"} for a in accounts]
+    cluster_server = [r for r in readers if r["name"].startswith("cluster-mcp")]
+    assert [d["kind"] for d in docs] == ["RoleBinding", "RoleBinding"]
+    view, cilium = docs
+    assert view["metadata"] == {"name": "agents-infra-read-household", "namespace": "agents-household"}
+    assert view["roleRef"] == {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "view"}
+    assert view["subjects"] == readers
+    role = "agents-infra-read-cilium-policies"
+    assert cilium["metadata"] == {"name": role, "namespace": "agents-household"}
+    assert cilium["roleRef"] == {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": role}
+    assert cilium["subjects"] == cluster_server
+    rbac = [d for d in yaml.safe_load_all((INFRA / "read-access/app/rbac.yaml").read_text()) if d]
+    assert "agents-household" not in {d["metadata"].get("namespace") for d in rbac}
+    kustomization = yaml.safe_load((INFRA / "read-access/app/kustomization.yaml").read_text())
+    assert "./household-read.yaml" in kustomization["resources"]
+    assert not (INFRA / "site2/read-access/app/household-read.yaml").exists()
+
+
 @pytest.mark.parametrize("folder", READ_ACCESS)
 def test_the_cluster_server_reads_cilium_policies_where_it_has_view(folder):
     """The read of ciliumnetworkpolicies (cilium-policies.yaml): the cluster
@@ -246,7 +273,8 @@ def test_no_role_of_infra_reads_cluster_wide_cilium_policies():
 def test_no_other_binding_names_a_read_account_of_infra():
     accounts = {a for _, _, names, _ in READ_ACCESS.values() for a in names}
     own = {INFRA / f / "app" / name for f in READ_ACCESS
-           for name in ("rbac.yaml", "flux-operate.yaml", "cilium-policies.yaml", "ai-read.yaml")}
+           for name in ("rbac.yaml", "flux-operate.yaml", "cilium-policies.yaml", "ai-read.yaml",
+                        "household-read.yaml")}
     for path in (ROOT / "kubernetes").rglob("*.yaml"):
         if path in own or path.name.endswith(".sops.yaml") or "Binding" not in path.read_text():
             continue
