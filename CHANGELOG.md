@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.504.4 - 2026-12-04
+
+### Fixed
+
+* agents: household dreaming on again and the git jobs weekday-check and weekly-review back, so they are created on the current inference accounts
+
 ## v2.504.3 - 2026-12-04
 
 ### Fixed
