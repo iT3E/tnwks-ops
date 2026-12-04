@@ -88,6 +88,11 @@ class FakeGitHub:
         self.pulls = {("tnwks-ops", 7): SHA, ("tnwks-agent-image", 7): SHA}
         self.runs: dict[str, list[dict]] = {SHA: [check_run(1, "lint")]}
         self.statuses: dict[str, list[dict]] = {SHA: []}
+        # The workflow runs, by ID: (event, head branch).
+        self.workflow_runs: dict[int, tuple[str, str]] = {
+            11: ("pull_request", "feat/x"), 12: ("push", "main"), 13: ("schedule", "main"),
+            14: ("pull_request_target", "feat/x"), 15: ("workflow_dispatch", "feat/x"),
+            16: ("pull_request", "main"), 17: ("pull_request", "MAIN")}
         self.calls: list[str] = []
         self.down = False
 
@@ -119,6 +124,12 @@ class FakeGitHub:
         m = re.fullmatch(r"/repos/[^/]+/[^/]+/commits/([0-9a-f]{40})/status", path)
         if m:
             return {"statuses": self.statuses.get(m[1], [])}
+        m = re.fullmatch(r"/repos/[^/]+/[^/]+/actions/runs/(\d+)", path)
+        if m:
+            if int(m[1]) not in self.workflow_runs:
+                raise self.refused("github")
+            event, branch = self.workflow_runs[int(m[1])]
+            return {"id": int(m[1]), "event": event, "head_branch": branch}
         raise AssertionError(path)
 
 
@@ -208,8 +219,8 @@ def test_an_unknown_route_is_refused(world):
     assert verdict(world, "infra-github/mcp", branch_write()) == "route"
 
 
-@pytest.mark.parametrize("tool", ["delete_file", "create_repository", "fork_repository", "actions_run_trigger",
-                                  "get_file_contents", "sub_issue_write", "Create_Branch"])
+@pytest.mark.parametrize("tool", ["delete_file", "create_repository", "fork_repository", "actions_get",
+                                  "get_file_contents", "sub_issue_write", "Create_Branch", "Actions_Run_Trigger"])
 def test_a_tool_that_is_not_a_write_of_the_route_is_refused(world, tool):
     assert verdict(world, "write", call(tool, owner=OWNER, repo="tnwks-ops")) == "tool"
 
@@ -412,6 +423,64 @@ def test_a_commit_status_alone_counts_as_a_check(world):
     gh.runs[SHA] = []
     gh.statuses[SHA] = [{"state": "success"}]
     assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "admitted"
+
+
+# --- Rule 7: a rerun of a pull request run.
+
+def rerun(method: str = "rerun_failed_jobs", run_id=11, repo: str = "tnwks-ops", **extra) -> bytes:
+    return call("actions_run_trigger", method=method, owner=OWNER, repo=repo, run_id=run_id, **extra)
+
+
+@pytest.mark.parametrize("method", ["rerun_failed_jobs", "rerun_workflow_run"])
+def test_a_rerun_of_a_pull_request_run_passes(world, method):
+    _, _, gh = world
+    assert verdict(world, "write", rerun(method)) == "admitted"
+    assert gh.calls[-1] == "/repos/iT3E/tnwks-ops/actions/runs/11"
+
+
+def test_a_rerun_with_a_run_id_of_a_float_that_is_whole_passes(world):
+    assert verdict(world, "write", rerun(run_id=11.0)) == "admitted"
+
+
+@pytest.mark.parametrize("method", ["run_workflow", "cancel_workflow_run", "delete_workflow_run_logs",
+                                    "Rerun_Failed_Jobs", "", None, ["rerun_failed_jobs"]])
+def test_a_trigger_that_is_not_a_rerun_is_refused(world, method):
+    assert verdict(world, "write", rerun(method)) == "rerun-method"
+
+
+@pytest.mark.parametrize("extra", [{"METHOD": "run_workflow"}, {"Method": "run_workflow"}, {"workflow_id": "ci.yaml"},
+                                   {"ref": "main"}, {"inputs": {}}, {"REPO": "tnwks-agent-image"},
+                                   {"Run_Id": 12}])
+def test_a_rerun_with_another_argument_is_refused(world, extra):
+    """The server reads the arguments into a struct, and Go matches a key in
+    any case: a second key in another case would reach it unseen."""
+    assert verdict(world, "write", rerun(**extra)) == "rerun-args"
+
+
+def test_a_rerun_with_no_run_id_is_refused(world):
+    assert verdict(world, "write", call("actions_run_trigger", method="rerun_failed_jobs", owner=OWNER,
+                                        repo="tnwks-ops")) == "rerun-args"
+
+
+@pytest.mark.parametrize("run_id", [0, -11, 11.5, "11", True, None])
+def test_a_run_id_that_is_not_a_whole_number_above_zero_is_refused(world, run_id):
+    assert verdict(world, "write", rerun(run_id=run_id)) == "rerun-run"
+
+
+@pytest.mark.parametrize("run_id", [12, 13, 14, 15, 16, 17])
+def test_a_rerun_of_a_run_that_is_not_of_a_pull_request_off_the_default_branch_is_refused(world, run_id):
+    assert verdict(world, "write", rerun(run_id=run_id)) == "rerun-run"
+
+
+def test_a_rerun_of_a_run_that_github_does_not_give_is_refused(world):
+    assert verdict(world, "write", rerun(run_id=99)) == "github"
+
+
+def test_a_rerun_holds_to_the_ask_list_and_the_name(world):
+    assert verdict(world, "write", rerun(repo="tnwks-agent-image")) == "ask-list"
+    assert verdict(world, "ask", rerun(repo="tnwks-agent-image")) == "admitted"
+    assert verdict(world, "ask", rerun()) == "not-ask-list"
+    assert verdict(world, "write", rerun(repo="TNWKS-ops")) == "name"
 
 
 # --- Rule 4: a link write.
@@ -656,7 +725,8 @@ def test_the_read_route_has_the_reads_and_no_guard():
 
 def test_the_write_tools_leave_out_each_tool_of_the_design():
     """No settings, rulesets, repository create, fork or delete, file
-    delete, workflow trigger, gist or alert tool."""
+    delete, workflow file, gist or alert tool. The one Actions write,
+    actions_run_trigger, is held to reruns (rule 7)."""
     g = load_guard()
     for tool in g.WRITE_TOOLS:
         assert not re.search(r"delete|fork|create_repository|setting|ruleset|workflow|gist|alert|star|secret",

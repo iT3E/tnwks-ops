@@ -1675,13 +1675,15 @@ routes:
       # The writes of the design, by exact name, from the source of the
       # pinned image (section 4.2.8, "GitHub write"): branch, file and push,
       # pull request create, update and merge, review and comment, issue and
-      # label writes. Not listed, so refused: each read (they are on
-      # infra-github-read), and each repository create, fork or delete, file
-      # delete, workflow trigger, setting, gist and alert tool.
+      # label writes, and actions_run_trigger, which the guard holds to the
+      # rerun of a pull request run (rule 7). Not listed, so refused: each
+      # read (they are on infra-github-read), and each repository create,
+      # fork or delete, file delete, setting, gist and alert tool.
       mcpAuthorization:
         rules:
           - allow: |
               mcp.tool.name in [
+                "actions_run_trigger",
                 "add_comment_to_pending_review",
                 "add_issue_comment",
                 "add_reply_to_pull_request_comment",
@@ -1761,13 +1763,15 @@ routes:
       # The writes of the design, by exact name, from the source of the
       # pinned image (section 4.2.8, "GitHub write"): branch, file and push,
       # pull request create, update and merge, review and comment, issue and
-      # label writes. Not listed, so refused: each read (they are on
-      # infra-github-read), and each repository create, fork or delete, file
-      # delete, workflow trigger, setting, gist and alert tool.
+      # label writes, and actions_run_trigger, which the guard holds to the
+      # rerun of a pull request run (rule 7). Not listed, so refused: each
+      # read (they are on infra-github-read), and each repository create,
+      # fork or delete, file delete, setting, gist and alert tool.
       mcpAuthorization:
         rules:
           - allow: |
               mcp.tool.name in [
+                "actions_run_trigger",
                 "add_comment_to_pending_review",
                 "add_issue_comment",
                 "add_reply_to_pull_request_comment",

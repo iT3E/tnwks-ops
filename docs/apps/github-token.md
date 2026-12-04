@@ -81,8 +81,8 @@ main, with these differences:
 
   | Container | Secret, key | Permissions |
   | --- | --- | --- |
-  | `token` | `github-mcp-app-token`, `GITHUB_MCP_TOKEN` | Write on Contents, Pull requests and Issues, for the writes of the routes `infra-github` and `infra-github-ask`, which the write guard checks first ([write-guard.md](write-guard.md)). Read on Metadata, Actions, Checks and Commit statuses |
-  | `guard-token` | `github-guard-token`, `GITHUB_GUARD_TOKEN` | Read on Metadata, Contents, Pull requests, Checks and Commit statuses: the write guard reads the name and default branch of a repository, a pull request and its checks |
+  | `token` | `github-mcp-app-token`, `GITHUB_MCP_TOKEN` | Write on Contents, Pull requests, Issues and Actions, for the writes of the routes `infra-github` and `infra-github-ask`, which the write guard checks first ([write-guard.md](write-guard.md)); the guard holds Actions to the rerun of a pull request run. Read on Metadata, Checks and Commit statuses |
+  | `guard-token` | `github-guard-token`, `GITHUB_GUARD_TOKEN` | Read on Metadata, Contents, Pull requests, Actions, Checks and Commit statuses: the write guard reads the name and default branch of a repository, a pull request and its checks, and the workflow run of a rerun |
 
 - **The ceiling of drift** (`GITHUB_APP_INSTALLED`): the permissions the
   owner installed the App with, kept on purpose (Design Doc of effort

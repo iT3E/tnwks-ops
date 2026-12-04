@@ -24,7 +24,13 @@ answer, refuses it (failureMode denyWithStatus).
   5. reviewers or assignees other than the owner, or an @ mention of
      another login or team in a title, body or message;
   6. an owner or repo that is not, letter for letter, the name GitHub
-     gives the repository.
+     gives the repository;
+  7. actions_run_trigger with any method but rerun_failed_jobs or
+     rerun_workflow_run, with any argument but method, owner, repo and
+     run_id (the server reads them into a struct, and Go matches a key in
+     any case, so "METHOD" would reach it unseen), or with a run that is
+     not a run of a pull_request event, off the default branch, of that
+     repository.
   And by route: on infra-github, a repository of the ask list; on
   infra-github-ask, a repository not on it. The list matches by the ID of
   each repository, which the guard reads at start and each hour with the
@@ -81,14 +87,19 @@ ROUTES = {"/write": "write", "/ask": "ask", "/edit": "edit"}
 
 # The write tools of the routes (section 4.2.8, "GitHub write"): branch,
 # file and push, pull request create, update and merge, review and comment,
-# issue and label writes. No repository create, fork or delete, no file
-# delete, no settings.
+# issue and label writes, and the rerun of a pull request run (rule 7). No
+# repository create, fork or delete, no file delete, no settings, and no
+# workflow dispatch, cancel or log delete.
 WRITE_TOOLS = frozenset({
-    "create_branch", "create_or_update_file", "push_files", "create_pull_request", "update_pull_request",
+    "actions_run_trigger", "create_branch", "create_or_update_file", "push_files", "create_pull_request", "update_pull_request",
     "update_pull_request_branch", "merge_pull_request", "pull_request_review_write",
     "add_comment_to_pending_review", "add_reply_to_pull_request_comment", "add_issue_comment", "issue_write",
     "label_write"})
 FILE_WRITES = frozenset({"create_or_update_file", "push_files"})
+# Rule 7: the one write of Actions, a rerun, and its exact arguments.
+RERUN_TOOL = "actions_run_trigger"
+RERUN_METHODS = frozenset({"rerun_failed_jobs", "rerun_workflow_run"})
+RERUN_ARGS = frozenset({"method", "owner", "repo", "run_id"})
 # The arguments that hold prose, where an @ mention reaches a person.
 PROSE = frozenset({"title", "body", "message", "commit_message", "commit_title"})
 # A mention: @ after no letter, digit, dot or other part of an address,
@@ -432,6 +443,28 @@ class Guard:
                 self.merge(owner, repo, args)
             except Refused as e:
                 raise Refused(e.rule, rid) from None
+        if tool == RERUN_TOOL:
+            try:
+                self.rerun(owner, repo, args, found)
+            except Refused as e:
+                raise Refused(e.rule, rid) from None
+
+    def rerun(self, owner: str, repo: str, args: dict, found: dict) -> None:
+        """Rule 7: a rerun of a pull request run, and nothing else."""
+        if set(args) != RERUN_ARGS:
+            raise Refused("rerun-args")
+        if not isinstance(args["method"], str) or args["method"] not in RERUN_METHODS:
+            raise Refused("rerun-method")
+        number = args["run_id"]
+        if isinstance(number, bool) or not isinstance(number, int | float) or int(number) != number or number < 1:
+            raise Refused("rerun-run")
+        run = get(f"/repos/{owner}/{repo}/actions/runs/{int(number)}")
+        if not isinstance(run, dict) or run.get("id") != int(number):
+            raise Refused("github")
+        branch = run.get("head_branch")
+        if run.get("event") != "pull_request" or not isinstance(branch, str) or \
+                branch.lower() == str(found.get("default_branch", "")).lower():
+            raise Refused("rerun-run")
 
     def edit(self, message: dict, args: dict) -> None:
         """edit_file on the route infra-github-edit. Rule 1 reads each text

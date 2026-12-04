@@ -187,6 +187,7 @@
           "github__list_tags",
           "github__pull_request_read",
           "github__search_code",
+          "github_write__actions_run_trigger",
           "github_write__add_comment_to_pending_review",
           "github_write__add_issue_comment",
           "github_write__add_reply_to_pull_request_comment",
@@ -200,6 +201,7 @@
           "github_write__push_files",
           "github_write__update_pull_request",
           "github_write__update_pull_request_branch",
+          "github_ask__actions_run_trigger",
           "github_ask__add_comment_to_pending_review",
           "github_ask__add_issue_comment",
           "github_ask__add_reply_to_pull_request_comment",
@@ -423,6 +425,7 @@
         },
         "toolFilter": {
           "include": [
+            "actions_run_trigger",
             "add_comment_to_pending_review",
             "add_issue_comment",
             "add_reply_to_pull_request_comment",
@@ -447,6 +450,7 @@
         },
         "toolFilter": {
           "include": [
+            "actions_run_trigger",
             "add_comment_to_pending_review",
             "add_issue_comment",
             "add_reply_to_pull_request_comment",
@@ -669,6 +673,7 @@
             "github__list_tags",
             "github__pull_request_read",
             "github__search_code",
+            "github_write__actions_run_trigger",
             "github_write__add_comment_to_pending_review",
             "github_write__add_issue_comment",
             "github_write__add_reply_to_pull_request_comment",
@@ -682,6 +687,7 @@
             "github_write__push_files",
             "github_write__update_pull_request",
             "github_write__update_pull_request_branch",
+            "github_ask__actions_run_trigger",
             "github_ask__add_comment_to_pending_review",
             "github_ask__add_issue_comment",
             "github_ask__add_reply_to_pull_request_comment",
@@ -962,6 +968,7 @@
             "flux__reconcile_flux_resource",
             "flux__resume_flux_reconciliation",
             "flux__suspend_flux_reconciliation",
+            "github_ask__actions_run_trigger",
             "github_ask__add_comment_to_pending_review",
             "github_ask__add_issue_comment",
             "github_ask__add_reply_to_pull_request_comment",
@@ -1060,7 +1067,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:98faf08a6a0598085fdf5b0807acff525feaab6e267f0e1c3145f9d17a50a768"
+          "expectedHash": "sha256:292b9becdb04775d99f27b6f20dc871a393aead46e66c6967e9483f3c1b39968"
         }
       }
     }
