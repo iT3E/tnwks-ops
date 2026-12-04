@@ -287,6 +287,18 @@ locals {
       rulesets              = { main = local.release_app_ruleset }
     }
 
+    # The diagram server of the agents: Excalidraw's own exporter in headless
+    # Chromium, behind the MCP gateway, so an agent renders the views of the
+    # coe-diagram kit of tnwks-coe with no egress (tnwks-coe effort 0011).
+    tnwks-diagram-mcp = {
+      visibility            = "public"
+      description           = "Renders Excalidraw scenes to SVG and PNG with Excalidraw's own exporter, over MCP Streamable HTTP"
+      has_wiki              = false
+      security_and_analysis = local.scanning_on
+      variables             = local.release_app_variables
+      rulesets              = { main = local.release_app_ruleset }
+    }
+
     hass-config = {
       visibility            = "public"
       security_and_analysis = local.scanning_on
