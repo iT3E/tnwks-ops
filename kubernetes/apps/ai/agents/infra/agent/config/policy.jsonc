@@ -35,6 +35,7 @@
             "memory_get",
             "exec",
             "web_fetch",
+            "automations",
             "cluster__api_resources_list",
             "cluster__events_list",
             "cluster__namespaces_list",

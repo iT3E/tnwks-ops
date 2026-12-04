@@ -94,6 +94,7 @@
           "memory_get",
           "exec",
           "web_fetch",
+          "automations",
           "cluster__api_resources_list",
           "cluster__events_list",
           "cluster__namespaces_list",
@@ -580,6 +581,7 @@
             "memory_get",
             "exec",
             "web_fetch",
+            "automations",
             "cluster__api_resources_list",
             "cluster__events_list",
             "cluster__namespaces_list",
@@ -967,6 +969,7 @@
             "systemctl status --no-pager --lines=0 tnwks-host-check.timer tnwks-gdrive-sync.timer tnwks-aruba-backup.timer tnwks-frr.service tnwks-site-routing.service"
           ],
           "promptTools": [
+            "automations",
             "flux2__patch_kubernetes_resource",
             "flux2__reconcile_flux_resource",
             "flux2__resume_flux_reconciliation",
@@ -1074,7 +1077,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:292b9becdb04775d99f27b6f20dc871a393aead46e66c6967e9483f3c1b39968"
+          "expectedHash": "sha256:df98467a871eadbf83f7d6883d1a9aed17406ecbff84c544d0b9fe145d75f229"
         }
       }
     }
