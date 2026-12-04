@@ -10,8 +10,10 @@ tnwks-coe, sections 4.1.2, 4.1.5 and 4.2.5).
   no client of the household is on an `infra-*` route (control 1 from the
   other side: test_household_agent.py).
 - The read accounts of the cluster and Flux servers, at each site, have no
-  binding in agents-household, agents-finance or ai (OQ-023): those hold the
-  household and finance data and the log of the MCP gateway.
+  binding in agents-household or agents-finance (OQ-023): those hold the
+  household and finance data. ai, left out at first for the log of the MCP
+  gateway, is read in full from 2026-12-04 (owner decision; ai-read.yaml,
+  test_infra_servers.py).
 
 Until the infra agent is in git (kubernetes/apps/ai/agents/infra/, from the
 infra workstream), the tool list comes from the fixture in infra-fixture/
@@ -40,7 +42,7 @@ GATEWAY_CONFIG = ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml"
 GATEWAY_URL = "http://mcp-gateway.ai.svc.cluster.local:3000"
 
 # The namespaces where no read account of infra has a binding.
-NO_READ = {"agents-household", "agents-finance", "ai"}
+NO_READ = {"agents-household", "agents-finance"}
 # The web tools that infra does not have (section 4.2.8: web search until
 # its key, O29), and a name of each kind of browser tool, of a browser
 # server of any name. Web fetch is on, through the proxy (FETCH), and may
@@ -114,7 +116,7 @@ def infra_routes_only(h):
             assert not clients & (HOUSEHOLD_CLIENTS | {"finance", "no-tools"}), r["name"]
 
 
-def read_bindings_leave_out_household_finance_and_ai(h):
+def read_bindings_leave_out_household_and_finance(h):
     for docs in h["rbac"]:
         readers = set()
         for d in docs:
@@ -132,7 +134,7 @@ def read_bindings_leave_out_household_finance_and_ai(h):
                                        "verbs": ["get", "list", "watch"]}], d["metadata"]["name"]
 
 
-CHECKS = [web_fetch_through_the_proxy_only, infra_routes_only, read_bindings_leave_out_household_finance_and_ai]
+CHECKS = [web_fetch_through_the_proxy_only, infra_routes_only, read_bindings_leave_out_household_and_finance]
 
 
 @pytest.mark.parametrize("check", CHECKS, ids=[c.__name__ for c in CHECKS])
@@ -218,13 +220,12 @@ BREAKS = [
          "mcpUrl", f"{GATEWAY_URL}/main-host/mcp")),
     ("the coordinator client on an infra route", infra_routes_only, _gateway_key("infra-cluster", "coordinator")),
     ("the finance client on an infra route", infra_routes_only, _gateway_key("infra-github", "household-finance")),
-    ("a read binding in agents-household", read_bindings_leave_out_household_finance_and_ai,
+    ("a read binding in agents-household", read_bindings_leave_out_household_and_finance,
      _binding("agents-household")),
-    ("a read binding in agents-finance", read_bindings_leave_out_household_finance_and_ai,
+    ("a read binding in agents-finance", read_bindings_leave_out_household_and_finance,
      _binding("agents-finance")),
-    ("a read binding in ai at site 2", read_bindings_leave_out_household_finance_and_ai, _binding("ai", site=1)),
-    ("view across the cluster", read_bindings_leave_out_household_finance_and_ai, _cluster_view()),
-    ("view across the cluster at site 2", read_bindings_leave_out_household_finance_and_ai, _cluster_view(site=1)),
+    ("view across the cluster", read_bindings_leave_out_household_and_finance, _cluster_view()),
+    ("view across the cluster at site 2", read_bindings_leave_out_household_and_finance, _cluster_view(site=1)),
 ]
 
 
