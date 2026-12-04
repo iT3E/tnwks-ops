@@ -272,4 +272,7 @@ def test_the_infra_list_is_the_64_read_and_host_tools_of_main_the_grafana_reads_
     assert flux == sorted(t.split("__")[1] for t in tools if t.startswith("flux2__") and not t.startswith(
         "flux2__get_") and t.split("__")[1] not in ("read_flux_doc", "search_flux_docs", "trace_kubernetes_resource"))
     assert not any("*" in t for t in tools)
-    assert [t for t in entry["tools"]["alsoAllow"] if "__" not in t] == ["memory_search", "memory_get", "exec", "web_fetch"]
+    # automations: the job tool, each call behind a card of the approver
+    # (promptTools of host-approval), for a one-off repair of a stuck job.
+    assert [t for t in entry["tools"]["alsoAllow"] if "__" not in t] == [
+        "memory_search", "memory_get", "exec", "web_fetch", "automations"]
