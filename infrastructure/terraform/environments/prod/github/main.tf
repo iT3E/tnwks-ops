@@ -299,12 +299,6 @@ locals {
       rulesets              = { main = local.release_app_ruleset }
     }
 
-    hass-config = {
-      visibility            = "public"
-      security_and_analysis = local.scanning_on
-      rulesets              = { main = local.pr_required_ruleset }
-    }
-
     vyos-config = {
       visibility            = "public"
       security_and_analysis = local.scanning_on
@@ -330,35 +324,36 @@ locals {
       rulesets              = { main = local.pr_required_ruleset }
     }
 
-    angular-sandbox = {
-      visibility            = "public"
-      security_and_analysis = local.scanning_on
-      rulesets              = { main = local.pr_required_ruleset }
-    }
-
-    bookbot = {
-      visibility            = "public"
-      security_and_analysis = local.scanning_on
-      rulesets              = { main = local.pr_required_ruleset }
-    }
-
-    bootdev-astroids = {
-      visibility            = "public"
-      security_and_analysis = local.scanning_on
-      rulesets              = { main = local.pr_required_ruleset }
-    }
-
-    flask-blog = {
-      visibility            = "public"
-      security_and_analysis = local.scanning_on
-      rulesets              = { main = local.pr_required_ruleset }
-    }
-
     #####################################
     ##            private              ##
     #####################################
     # Those already named elsewhere in this repo, outside the paths
     # .github/privacy-allow exempts. The rest are sops_repositories below.
+
+    # Public before, then made private by the owner (found 2026-12-04, owner
+    # decision to keep them private). Their names were already in this file. The rulesets of these five left the state by
+    # hand (terraform state rm): GitHub refuses to read a ruleset of a private
+    # repository on this plan, so a refresh of them fails with 403.
+
+    angular-sandbox = {
+      visibility = "private"
+    }
+
+    bookbot = {
+      visibility = "private"
+    }
+
+    bootdev-astroids = {
+      visibility = "private"
+    }
+
+    flask-blog = {
+      visibility = "private"
+    }
+
+    hass-config = {
+      visibility = "private"
+    }
 
     tnwks-coe = {
       visibility = "private"
