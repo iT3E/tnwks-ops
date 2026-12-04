@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.505.0 - 2026-12-04
+
+### Added
+
+* Alerts ClusterPodCapacityLow, PodsUnschedulable and NamespacePodShareHigh: warn when the schedulable nodes run out of pod slots, when pods can not be scheduled, and when one namespace holds over a fifth of the slots (the agents-infra sandbox pile-up of 2026-12-04).
+
 ## v2.504.4 - 2026-12-04
 
 ### Fixed
