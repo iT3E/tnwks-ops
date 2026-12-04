@@ -174,7 +174,8 @@ spec:
 
         # Updates in the history of the last 35 days that are in no approved
         # list, apart from the Defender client's definitions and platform
-        # updates: the executor counts them after each window and each day.
+        # updates and the Store installs: the executor counts them after each
+        # window and each hour.
         - alert: WindowsPatchUnapprovedInstall
           expr: >-
             (tnwks_windows_patch_unapproved_installs{job=~"windows-exporter|windows-exporter-security"} > 0)
@@ -199,8 +200,10 @@ spec:
         # The version of WSL changed, and no patch window was open in the last
         # 2 hours: the Store, or a hand install, changed it, and the next
         # restart of WSL runs the new version. The executor writes the version
-        # (tnwks_windows_patch_wsl_version_info) at each write of its textfile,
-        # so a window shows its own change while it is open. It compares the
+        # (tnwks_windows_patch_wsl_version_info) at each write of its textfile
+        # (each hour, and in each window), so a window shows its own change
+        # while it is open. A window that finds a change it did not ask for
+        # stops before its marker, so the change still fires. It compares the
         # version now with the versions of the hour from 2 hours to 1 hour
         # ago: a version that was not there fires, if another one was. So no
         # first sample fires, nor a restart of the exporter or of this

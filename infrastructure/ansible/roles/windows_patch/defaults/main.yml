@@ -8,7 +8,7 @@
 #                        is staged; then one start at not_before_local
 #   tnwks-patch-resume   at each boot; acts only while a window is open
 #   tnwks-patch-plan     no trigger; the plan job of the workflow starts it
-#   tnwks-patch-status   each day and at boot: the count of installs with no
+#   tnwks-patch-status   each hour and at boot: the count of installs with no
 #                        approval, an expired request, the textfile
 #   tnwks-patch-restore  no trigger; the restore mode of the workflow
 #
@@ -58,9 +58,9 @@ windows_patch_memory_min_bytes: 0
 # 5 boots in one window.
 windows_patch_max_updates: 10
 windows_patch_max_boots: 5
-# The installs of how many days the daily count reads.
+# The installs of how many days the status count reads.
 windows_patch_history_days: 35
-# The service id of the Microsoft Store in the update history. The daily count
+# The service id of the Microsoft Store in the update history. The status count
 # keeps the installs from it apart from the unapproved installs: the brake of
 # Windows Update does not hold the Store.
 windows_patch_store_service_id: 855e8a7c-ecb4-4ca3-b045-1dfa50104289
@@ -81,8 +81,11 @@ windows_patch_wsl_binary: 'C:\Program Files\WSL\wslservice.exe'
 # The services that the check after the last boot reads, and starts when they
 # are stopped.
 windows_patch_services: [sshd, windows_exporter]
-# The local time of the daily status run. It is no window time.
+# The local time of the first status run, and the time between two runs. It
+# is no window time. Each run reads the update history (well under a second)
+# and writes the textfile, so a change of WSL shows within the hour.
 windows_patch_status_start: '2026-12-01T07:15:00'
+windows_patch_status_interval: PT1H
 
 # The drain list (Appendix D of the Design Doc): the WSL service task first,
 # so it does not start the keepalive, then the start tasks of the account that

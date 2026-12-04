@@ -14,10 +14,11 @@ Modes:
   plan     The plan task. Searches the updates that the host offers and
            writes the offered list. It installs, downloads and changes
            nothing else.
-  status   The daily task. Counts the installs of the last 35 days that are
-           in no approved list (the Defender client apart), keeps the titles
-           of the first 10 of them, marks a request that expired with no
-           start, and writes the textfile.
+  status   The hourly task. Counts the installs of the last 35 days that are
+           in no approved list (the Defender client apart, the Store
+           installs apart), keeps the titles of the first 10 of them, marks a
+           request that expired with no start, and writes the textfile with
+           the version of WSL.
   restore  The restore mode of the workflow. Refuses while a window holds the
            lock or the window or resume task runs. Enables the drained tasks,
            starts the keepalive task (it starts WSL with no elevation), and
@@ -585,6 +586,25 @@ function ConvertTo-TnwksLabelValue([string]$Value) {
     "$Value".Replace('\', '\\').Replace('"', '\"').Replace("`n", '\n')
 }
 
+# The version of WSL in the textfile as it is, before this run writes it: the
+# last version that Prometheus can have read. $null with no textfile, or no
+# version in it.
+function Read-TnwksTextfileWsl {
+    $path = Join-Path $cfg.textfile_dir $cfg.textfile_name
+    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    $m = [regex]::Match([IO.File]::ReadAllText($path), '(?m)^tnwks_windows_patch_wsl_version_info\{version="((?:[^"\\]|\\.)*)"\} 1$')
+    if (-not $m.Success) { return $null }
+    # The escapes of a label value, back: \n is a line feed, \x is x.
+    [regex]::Replace($m.Groups[1].Value, '\\(.)', { param($e) if ($e.Groups[1].Value -ceq 'n') { "`n" } else { $e.Groups[1].Value } })
+}
+
+# Whether WSL changed since the textfile was written last: both versions are
+# known (a version, or none), and they differ. A missing last version, or a
+# read of WSL that failed, is no change.
+function Test-TnwksWslChanged($Before, $Now) {
+    [bool]("$Before" -and "$Now" -and "$Before" -cne "$Now")
+}
+
 # The textfile: counts and states (Appendix E), the titles of the unapproved
 # installs that the count holds, so the alert can name them, the Store installs
 # apart, and the version of WSL. $Status is the last status.json, or $null.
@@ -811,10 +831,22 @@ function Invoke-TnwksWindow {
         Write-Log 'stop: the marker of another window is there. Nothing is changed.'
         return 'refused'
     }
+    # The version of WSL that the textfile shows, before the first write of
+    # this window shows the version of now.
+    $wslBefore = $null
+    try { $wslBefore = Read-TnwksTextfileWsl } catch { Write-Log "the last version of WSL is not read: $($_.Exception.Message)" }
     Start-TnwksWindowState $req
     if ($fault -eq 'expired') { Complete-TnwksWindow 'expired' 'the start deadline or the hard end passed'; return 'expired' }
     if ($fault) { Complete-TnwksWindow 'aborted' $fault; return 'aborted' }
     if (Test-TnwksRestartPending) { Complete-TnwksWindow 'aborted' 'a restart is pending'; return 'aborted' }
+    # WSL changed after the last write of the textfile, and this request
+    # changes no WSL: a change outside a window. The window stops before its
+    # marker, so the textfile shows the change with no window open, and
+    # WindowsWslChangedOutsideWindow can fire.
+    if ($null -eq $req.wsl -and (Test-TnwksWslChanged $wslBefore (Get-TnwksWslLabel))) {
+        Complete-TnwksWindow 'aborted' 'WSL changed outside a window'
+        return 'aborted'
+    }
     if ($cfg.session_check -and $req.session -eq 'stop') {
         $session = $true
         try { $session = Test-TnwksUserSession } catch { Write-TnwksWindowLog "the read of the sessions failed: $($_.Exception.Message)" }

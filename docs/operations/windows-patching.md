@@ -226,7 +226,7 @@ SHA-256 on the host, writes its `config.json` and its drain list
 | `tnwks-patch-window` | none, and disabled, until a valid request is staged; then one start at its `not_before_local`, until its `start_deadline_local` | the precheck, the download, the install, the drain, the WSL MSI, the first restart |
 | `tnwks-patch-resume` | each boot | only while the window-open marker exists: waits for the update work, restarts while Windows needs it (at most `max_boots`), the check, the restore |
 | `tnwks-patch-plan` | none | the search of the offered updates into `state\offered.json`; it installs nothing |
-| `tnwks-patch-status` | each day and at boot | the count of installs in no approved list (the Defender client apart), a request that expired with no start, the textfile |
+| `tnwks-patch-status` | each hour from 07:15, and 15 minutes after each boot | the count of installs in no approved list (the Defender client and the Store apart), a request that expired with no start, the textfile with the version of WSL. Each run reads the update history in well under a second |
 | `tnwks-patch-restore` | none | the restore mode: enables the drained tasks and starts the keepalive task |
 
 The request is `state\request.json`, staged only by the arm of the workflow
@@ -525,7 +525,9 @@ is in the window log on the host ([Restore after a failed
 window](#restore-after-a-failed-window)).
 
 - `aborted`: the window stopped before the outage, with no change to the
-  host: the request was not valid, a restart was pending, the download
+  host: the request was not valid, a restart was pending, WSL changed
+  outside a window and the request names no WSL change ("WSL changed
+  outside a window", [below](#windowswslchangedoutsidewindow)), the download
   failed, or on site 1 a user session was on ([the session
   rule](#the-session-rule-on-site-1)). Nothing to restore. Fix the cause
   and arm again. An arm after an `aborted` window inside its start hour
@@ -555,7 +557,7 @@ somebody installed it by hand. The alert names the titles that the count
 holds (the first 10 distinct titles, newest first). The same titles are in
 the series `tnwks_windows_patch_unapproved_install_info` in Prometheus, and
 in `unapproved_titles` of `C:\ProgramData\tnwks-patch\state\status.json` on
-the host, which the daily status task writes.
+the host, which the hourly status task writes.
 
 The count leaves out the installs from the Microsoft Store service: the
 entries of the update history whose service ID is the one of the Store
@@ -587,8 +589,13 @@ site with no test.
 
 The executor reads the version at each write of its textfile: the file
 version of `C:\Program Files\WSL\wslservice.exe`, which the Store package
-and the MSI both install. So a change shows at the next daily status run,
-or in the next window, which can not tell it from its own change. The alert
+and the MSI both install. The status task writes it each hour, so a change
+shows within the hour. If a window starts first, its precheck compares the
+version with the one in the textfile: when it changed and the request names
+no WSL change, the window ends `aborted` with the reason "WSL changed
+outside a window", before its marker and with no outage, and the textfile
+shows the change with no window open, so this alert fires too (and
+`WindowsPatchWindowFailed`). A request with a WSL change goes on. The alert
 compares the version now with the versions of the hour from 2 hours to 1
 hour ago, so it resolves an hour after the change, and a first sample or a
 restart of the exporter does not fire it.
@@ -601,7 +608,9 @@ restart of the exporter does not fire it.
    nodes of the site.
 3. The owner decides: keep the new version and test it at the next window,
    or install the version of the last window again with its MSI in a window
-   (the `wsl` part of a request).
+   (the `wsl` part of a request). After a window that stopped on the change,
+   arm again: the textfile now holds the new version, so the next window
+   goes on.
 
 ### WindowsRebootPendingOutsideWindow
 

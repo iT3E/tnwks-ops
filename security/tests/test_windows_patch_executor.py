@@ -651,6 +651,63 @@ def test_the_wsl_msi_installs_only_with_the_sha256_of_the_request(tmp_path):
     assert doc["outcome"] == "aborted" and changes(doc["calls"]) == []
 
 
+OLD_TEXTFILE = "# TYPE tnwks_windows_patch_window_open gauge\ntnwks_windows_patch_window_open 0\n"
+
+
+@needs_pwsh
+@pytest.mark.parametrize(("before", "now", "aborts"), [
+    # The textfile showed another version, or none: WSL changed outside a window.
+    ("3.0.5.0", "'2.6.1.0'", True),
+    ("none", "'2.6.1.0'", True),
+    ("2.6.1.0", "$null", True),
+    # The same version: no change.
+    ("2.6.1.0", "'2.6.1.0'", False),
+    # No last version (no textfile, or one from before the series): no change.
+    (None, "'2.6.1.0'", False),
+    ("old", "'2.6.1.0'", False),
+    # A read of WSL that fails is no change.
+    ("3.0.5.0", "throw 'access denied'", False),
+])
+def test_the_precheck_stops_a_window_when_wsl_changed_since_the_last_textfile(tmp_path, before, now, aborts):
+    """The first write of a window shows the version of now. Before it, the precheck compares it
+    with the version of the textfile: a change and a request with no WSL stop the window before
+    its marker, and the textfile shows the change with no window open."""
+    prom = tmp_path / "textfile/tnwks_windows_patch.prom"
+    prom.parent.mkdir(parents=True)
+    if before == "old":
+        prom.write_text(OLD_TEXTFILE)
+    elif before is not None:
+        prom.write_text(OLD_TEXTFILE + f'tnwks_windows_patch_wsl_version_info{{version="{before}"}} 1\n')
+    setup = f"function Get-TnwksWslVersion {{ {now} }}"
+    doc = run(tmp_path, "window", "Invoke-TnwksWindow", request(dry_run=True), setup=setup)
+    if aborts:
+        assert doc["outcome"] == "aborted" and doc["last"]["reason"] == "WSL changed outside a window"
+        assert changes(doc["calls"]) == [] and not doc["marker"] and doc["state"]["state"] == "aborted"
+        assert "tnwks_windows_patch_window_open 0" in doc["textfile"]
+        version = "none" if now == "$null" else "2.6.1.0"
+        assert f'tnwks_windows_patch_wsl_version_info{{version="{version}"}} 1' in doc["textfile"]
+    else:
+        assert doc["outcome"] == "dry-run", doc["last"]
+
+
+@needs_pwsh
+def test_a_request_with_a_wsl_change_is_not_stopped_by_a_change_of_wsl(tmp_path):
+    prom = tmp_path / "textfile/tnwks_windows_patch.prom"
+    prom.parent.mkdir(parents=True)
+    prom.write_text(OLD_TEXTFILE + 'tnwks_windows_patch_wsl_version_info{version="3.0.5.0"} 1\n')
+    doc = run(tmp_path, "window", "Invoke-TnwksWindow", request(wsl=WSL, dry_run=True), msi_sha="b" * 64)
+    assert doc["outcome"] == "dry-run", doc["last"]
+
+
+@needs_pwsh
+def test_the_last_version_of_wsl_is_read_back_from_its_escaped_label(tmp_path):
+    prom = tmp_path / "textfile/tnwks_windows_patch.prom"
+    prom.parent.mkdir(parents=True)
+    prom.write_text(OLD_TEXTFILE + 'tnwks_windows_patch_wsl_version_info{version="a\\"b\\\\c\\nd"} 1\n')
+    doc = run(tmp_path, "status", "Read-TnwksTextfileWsl")
+    assert doc["outcome"] == 'a"b\\c\nd'
+
+
 @needs_pwsh
 def test_a_failed_install_restores_with_no_restart(tmp_path):
     setup = "function Invoke-TnwksInstall($Listed) { $global:Calls.Add('install x'); @(2, 5) }"
@@ -1012,6 +1069,18 @@ def test_the_window_task_is_disabled_with_no_trigger_until_a_valid_request(tmp_p
         assert out[f"{item}_True"] == out[f"{item}_False"]
         assert "<Enabled>false</Enabled>" not in out[f"{item}_True"]
     assert "<BootTrigger>" in out["resume_True"] and "<Triggers />" in out["plan_True"] and "<Triggers />" in out["restore_True"]
+    # The status task: 15 minutes after each boot, and each hour from its start, with no end, so a
+    # change of WSL shows in the textfile within the hour. The elements are in the order that
+    # Task Scheduler writes back.
+    triggers = ET.fromstring(out["status_True"].split("?>", 1)[-1]).find(f"{{{TASK_NS}}}Triggers")
+    assert [t.tag.split("}")[1] for t in triggers] == ["BootTrigger", "TimeTrigger"]
+    assert triggers[0].findtext(f"{{{TASK_NS}}}Delay") == "PT15M"
+    timed = triggers[1]
+    assert [c.tag.split("}")[1] for c in timed] == ["StartBoundary", "Repetition"]
+    assert timed.findtext(f"{{{TASK_NS}}}StartBoundary") == "2026-12-01T07:15:00"
+    repetition = timed.find(f"{{{TASK_NS}}}Repetition")
+    assert [c.tag.split("}")[1] for c in repetition] == ["Interval"]
+    assert repetition.findtext(f"{{{TASK_NS}}}Interval") == "PT1H"
     for text in out.values():
         assert "<UserId>S-1-5-18</UserId>" in text and "-Mode " in text
         assert "C:\\ProgramData\\tnwks-patch\\Invoke-TnwksPatchWindow.ps1" in text
