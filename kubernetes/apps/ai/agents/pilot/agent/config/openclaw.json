@@ -37,7 +37,7 @@
       "workspace": "/home/node/data/state/workspace",
       "model": {"primary": "litellm/agents-pilot"},
       "modelPolicy": {"allow": ["litellm/agents-pilot"]},
-      "sandbox": {"mode": "all", "backend": "openshell", "scope": "session", "workspaceAccess": "rw"}
+      "sandbox": {"mode": "all", "backend": "openshell", "scope": "agent", "workspaceAccess": "rw"}
     }
   },
   "models": {

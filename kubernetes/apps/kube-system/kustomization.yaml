@@ -6,6 +6,7 @@ kind: Kustomization
 resources:
   - ./namespace.yaml
   - ./metrics-server/ks.yaml
+  - ./priority-classes/ks.yaml
   - ./reflector/ks.yaml
   - ./reloader/ks.yaml
 # local-path-provisioner is WSL-only (MS-01 uses Rook Ceph). Added back

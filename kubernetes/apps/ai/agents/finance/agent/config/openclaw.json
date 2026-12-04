@@ -75,7 +75,7 @@
       "workspace": "/home/node/data/state/workspace",
       "model": {"primary": "litellm/agents-finance"},
       "modelPolicy": {"allow": ["litellm/agents-finance", "litellm/claude-haiku-bridge-finance", "litellm/claude-sonnet-bridge-finance", "litellm/agents-finance-haiku-bedrock", "litellm/agents-finance-sonnet-bedrock"]},
-      "sandbox": {"mode": "all", "backend": "openshell", "scope": "session", "workspaceAccess": "rw"}
+      "sandbox": {"mode": "all", "backend": "openshell", "scope": "agent", "workspaceAccess": "rw"}
     }
   },
   "models": {

@@ -1,0 +1,16 @@
+---
+# Short platform jobs that must run even when the nodes are full, such as
+# the GitHub App token job of agents-infra. Every other pod has priority 0,
+# so with this class the scheduler may preempt an ordinary pod (an idle
+# agent sandbox, for instance) to place the job. On 2026-12-03 both WSL
+# workers sat at their 110-pod limit with idle OpenShell sandboxes; the
+# token job couldn't schedule, the installation token expired and every
+# GitHub tool call of the infra agent returned 401.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: platform-critical
+value: 100000
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+description: Short platform jobs (token renewal) that may preempt ordinary pods when the nodes are full.

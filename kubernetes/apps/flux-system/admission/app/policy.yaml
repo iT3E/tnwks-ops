@@ -284,6 +284,7 @@ spec:
           'flux-system/plausible-db': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/plausible-exporter': ['flux-system/cluster-apps'],
           'flux-system/playwright-mcp': ['flux-system/cluster-apps'],
+          'flux-system/priority-classes': ['flux-system/cluster-apps'],
           'flux-system/pushgateway': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/pyrra': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/pyrra-crds': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
