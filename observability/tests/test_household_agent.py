@@ -334,13 +334,18 @@ def control_7(h):
     assert c["auth"]["order"] == {"litellm": [f"litellm:{i}" for i in IDS]}
     provider = c["models"]["providers"]["litellm"]
     assert "apiKey" not in provider
-    assert sorted(m["id"] for m in provider["models"]) == sorted(f"agents-{i}" for i in IDS)
+    recall = ["claude-haiku-bridge-main", "claude-sonnet-bridge-main",
+              "agents-household-haiku-bedrock", "agents-household-sonnet-bedrock"]
+    assert sorted(m["id"] for m in provider["models"]) == sorted([f"agents-{i}" for i in IDS] + recall)
     assert "remote" not in c["memory"]["search"] and "apiKey" not in json.dumps(c["memory"])
     keys = set()
     for i in IDS:
         e = entry(c, i)
         assert e["model"] == {"primary": f"litellm/agents-{i}"}, i
-        assert e["modelPolicy"] == {"allow": [f"litellm/agents-{i}"]}, i
+        # The coordinator and its finance agent share the recall models of
+        # the active memory (one trust domain, one config); health has none.
+        extra = [f"litellm/{m}" for m in recall] if i in ("coordinator", "finance") else []
+        assert e["modelPolicy"] == {"allow": [f"litellm/agents-{i}", *extra]}, i
         search = e["memory"]["search"]
         assert search["model"] == f"agents-{i}-embeddings", i
         key = search["remote"]["apiKey"]

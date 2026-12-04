@@ -53,11 +53,20 @@ OPTIONAL_FIELDS = ("max_budget", "budget_duration", "allowed_routes")
 # these keys, and each call must be refused. The infra key lists more names:
 # agents-infra-bedrock, Claude Opus on Bedrock for a session that a person
 # moves there, and the recall models of its active memory: Haiku and Sonnet on
-# the model bridge (in use) and the same two on Bedrock (the backup)
-# (configmap.yaml).
+# the model bridge (in use) and the same two on Bedrock (the backup). The two
+# household keys list the recall models of the household: the bridge of the
+# coordinator (main) and agents-household-*-bedrock (configmap.yaml).
 AGENT_KEYS = {
-    "agents-coordinator": ["agents-coordinator", "agents-coordinator-embeddings"],
-    "agents-household-finance": ["agents-finance", "agents-finance-embeddings"],
+    "agents-coordinator": [
+        "agents-coordinator", "agents-coordinator-embeddings",
+        "claude-haiku-bridge-main", "claude-sonnet-bridge-main",
+        "agents-household-haiku-bedrock", "agents-household-sonnet-bedrock",
+    ],
+    "agents-household-finance": [
+        "agents-finance", "agents-finance-embeddings",
+        "claude-haiku-bridge-main", "claude-sonnet-bridge-main",
+        "agents-household-haiku-bedrock", "agents-household-sonnet-bedrock",
+    ],
     "agents-health": ["agents-health", "agents-health-embeddings"],
     "agents-infra": [
         "agents-infra", "agents-infra-embeddings", "agents-infra-bedrock",

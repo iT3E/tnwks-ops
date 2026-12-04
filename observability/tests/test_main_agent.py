@@ -121,8 +121,12 @@ def test_the_config_has_the_tools_of_the_first_step_of_m7a():
     assert vault == other
     assert "firefly" not in CONFIG.read_text() and "finance" not in CONFIG.read_text()
     assert c["agents"]["defaults"]["model"]["primary"] == "litellm/agents-main"
-    assert c["agents"]["defaults"]["modelPolicy"]["allow"] == ["litellm/agents-main"]
-    assert [m["id"] for m in c["models"]["providers"]["litellm"]["models"]] == ["agents-main"]
+    # Its model, and the recall models of its active memory: Haiku and Sonnet
+    # on the model bridge (bridge key main), and the same two on Bedrock.
+    recall = ["claude-haiku-bridge-main", "claude-sonnet-bridge-main", "agents-main-haiku-bedrock",
+              "agents-main-sonnet-bedrock"]
+    assert c["agents"]["defaults"]["modelPolicy"]["allow"] == [f"litellm/{m}" for m in ["agents-main", *recall]]
+    assert [m["id"] for m in c["models"]["providers"]["litellm"]["models"]] == ["agents-main", *recall]
     assert c["memory"]["search"]["model"] == "agents-main-embeddings"
     # The index reads the share of main, Markdown only.
     assert c["memory"]["search"]["extraPaths"] == [{"path": "/vault", "pattern": "**/*.md"}]
@@ -162,9 +166,15 @@ def test_the_config_has_the_tools_of_the_first_step_of_m7a():
     assert {k: v for k, v in c["commands"].items() if k != "allowFrom"} == f["commands"]
     # The host approval plugin of main (test_main_host_approval.py) on top.
     assert [p for p in c["plugins"]["allow"] if p != "host-approval"] == f["plugins"]["allow"]
-    # Active memory as finance has it, on the model of the session (the
-    # decision of the owner for the first run).
-    assert c["plugins"]["entries"]["active-memory"] == f["plugins"]["entries"]["active-memory"]
+    # Active memory as finance has it (mode always), each on the Haiku entry
+    # of the bridge of its own trust domain.
+    mine = c["plugins"]["entries"]["active-memory"]
+    theirs = f["plugins"]["entries"]["active-memory"]
+    assert mine["config"]["model"] == "litellm/claude-haiku-bridge-main"
+    assert theirs["config"]["model"] == "litellm/claude-haiku-bridge-finance"
+    def but_model(entry):
+        return {**entry, "config": {**entry["config"], "model": None}}
+    assert but_model(mine) == but_model(theirs)
 
 
 def test_the_network_policy_is_the_pilots_in_agents_main_the_fetch_proxy_and_the_mcp_gateway():

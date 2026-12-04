@@ -73,10 +73,20 @@ DECLARED = {"agents-main", "agents-finance", "agents-workflows", "agents-pilot",
 # names of finance with a key of its own. The infra key also lists
 # agents-infra-bedrock, its second model (Claude Opus on Bedrock), and the
 # recall models of its active memory: Haiku and Sonnet on the model bridge (in
-# use) and on Bedrock (the backup).
+# use) and on Bedrock (the backup). The two household keys list the recall
+# models of the household: the bridge of the coordinator (main) and
+# agents-household-*-bedrock.
 AGENT_KEYS = {
-    "agents-coordinator": ["agents-coordinator", "agents-coordinator-embeddings"],
-    "agents-household-finance": ["agents-finance", "agents-finance-embeddings"],
+    "agents-coordinator": [
+        "agents-coordinator", "agents-coordinator-embeddings",
+        "claude-haiku-bridge-main", "claude-sonnet-bridge-main",
+        "agents-household-haiku-bedrock", "agents-household-sonnet-bedrock",
+    ],
+    "agents-household-finance": [
+        "agents-finance", "agents-finance-embeddings",
+        "claude-haiku-bridge-main", "claude-sonnet-bridge-main",
+        "agents-household-haiku-bedrock", "agents-household-sonnet-bedrock",
+    ],
     "agents-health": ["agents-health", "agents-health-embeddings"],
     "agents-infra": [
         "agents-infra", "agents-infra-embeddings", "agents-infra-bedrock",
@@ -359,6 +369,38 @@ def test_the_recall_models_of_the_infra_agent_are_on_the_bridge_with_bedrock_as_
     assert recall["agents"] == ["infra"]
     assert recall["allowedChatTypes"] == ["direct"]
     assert "thinking" not in recall
+
+
+@pytest.mark.parametrize("domain", ["main", "finance"])
+def test_the_recall_models_of_main_and_finance_are_on_the_bridge_of_their_domain(domain):
+    """Like infra: Haiku and Sonnet on the model bridge with the bridge key of
+    the trust domain, and the same two on Bedrock as the backup. None is a name
+    of model_group_alias (not a trust domain)."""
+    parsed = config()
+    entries = {entry["model_name"]: entry["litellm_params"] for entry in parsed["model_list"]}
+    bridge = entries[f"claude-opus-bridge-{domain}"]
+    for model in ("haiku", "sonnet"):
+        assert entries[f"claude-{model}-bridge-{domain}"] == {**bridge, "model": f"anthropic/claude-{model}-5-5"}
+        assert entries[f"agents-{domain}-{model}-bedrock"] == {
+            "model": f"bedrock/invoke/us.anthropic.claude-{model}-5-5", "aws_region_name": "us-east-1"}
+        for name in (f"claude-{model}-bridge-{domain}", f"agents-{domain}-{model}-bedrock"):
+            assert name not in parsed["router_settings"]["model_group_alias"]
+
+
+def test_the_household_recalls_on_the_bridge_of_the_coordinator_with_its_own_bedrock_backup():
+    """The household is one trust domain with one active-memory config for the
+    coordinator and its finance agent: recall on claude-haiku-bridge-main, the
+    bridge of the coordinator, and agents-household-*-bedrock as the backup."""
+    parsed = config()
+    entries = {entry["model_name"]: entry["litellm_params"] for entry in parsed["model_list"]}
+    for model in ("haiku", "sonnet"):
+        assert entries[f"agents-household-{model}-bedrock"] == {
+            "model": f"bedrock/invoke/us.anthropic.claude-{model}-5-5", "aws_region_name": "us-east-1"}
+        assert f"agents-household-{model}-bedrock" not in parsed["router_settings"]["model_group_alias"]
+    household = json.loads((ROOT / "kubernetes/apps/ai/agents/household/agent/config/openclaw.json").read_text())
+    assert household["plugins"]["entries"]["active-memory"]["config"]["model"] == "litellm/claude-haiku-bridge-main"
+    for key in ("agents-coordinator", "agents-household-finance"):
+        assert {"claude-haiku-bridge-main", "agents-household-haiku-bedrock"} <= set(AGENT_KEYS[key])
 
 
 def test_the_check_calls_each_model_name_of_the_config():
