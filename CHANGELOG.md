@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.504.2 - 2026-12-04
+
+### Fixed
+
+* agents: infra dreaming on again, so memory-core creates its managed job on the current inference account
+
 ## v2.504.1 - 2026-12-04
 
 ### Fixed
