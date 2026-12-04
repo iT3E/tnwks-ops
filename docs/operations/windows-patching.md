@@ -450,7 +450,8 @@ boots and the restore (`tnwks_windows_patch_outage_seconds`).
 ## Monitoring and alerts
 
 The executor writes `tnwks_windows_patch.prom` through the textfile
-collector of the host: counts and states only, no name and no KB.
+collector of the host: counts and states, and the titles of the installs
+that the unapproved count holds.
 
 | Series | Meaning |
 | --- | --- |
@@ -462,6 +463,7 @@ collector of the host: counts and states only, no name and no KB.
 | `tnwks_windows_patch_boots` | The boots of the last window |
 | `tnwks_windows_patch_outage_seconds` | From the drain to the end of the restore of the last window |
 | `tnwks_windows_patch_unapproved_installs` | Installs of the last 35 days in no approved list, apart from the Defender client |
+| `tnwks_windows_patch_unapproved_install_info` | 1 for each title of those installs, in the label `title`: the first 10 distinct titles, newest first, 120 characters at most. No series while the count is 0 |
 
 ### Patch alerts
 
@@ -543,11 +545,25 @@ no path to the host, a person at the host is the way back.
 
 ### WindowsPatchUnapprovedInstall
 
-An update installed that no approved list holds: the brake did not hold, or
-somebody installed it by hand. Read the update history of the host as in
+An update installed that no approved list holds: the brake did not hold,
+somebody installed it by hand, or a program asked for a Microsoft Store
+package. The alert names the titles that the count holds (the first 10
+distinct titles, newest first). The same titles are in the series
+`tnwks_windows_patch_unapproved_install_info` in Prometheus, and in
+`unapproved_titles` of `C:\ProgramData\tnwks-patch\state\status.json` on the
+host, which the daily status task writes.
+
+A Store package counts as any other install: its title starts with its Store
+product ID (12 characters, then a dash and the package name). The Store policy
+of the brake (`AutoDownload` 2) turns off the automatic app updates only; a
+program can still ask the Store to install a package, often a framework that
+an app needs. The caller of each Store install is in the log
+`Microsoft-Windows-Store/Operational` (`CallerApplicationId`).
+
+Read the update history of the host as in
 [When WindowsHostRestarted fires](#when-windowshostrestarted-fires), step 3,
-and run the check of the brake. Keep the update numbers out of this public
-repository.
+and run the check of the brake. Keep the update numbers and the titles out of
+this public repository.
 
 ### WindowsRebootPendingOutsideWindow
 
