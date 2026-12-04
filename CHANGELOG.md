@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.502.1 - 2026-12-04
+
+### Fixed
+
+* agents: the write guard of infra gives the right reason for the exact arguments of a rerun (rule 7): the guard reads only method, owner, repo and run_id, so no other argument reaches the server. The pinned GitHub MCP server decodes the arguments of a typed tool case sensitively, so the old reason (Go matches a key in any case) was wrong
+
 ## v2.502.0 - 2026-12-04
 
 ### Changed
