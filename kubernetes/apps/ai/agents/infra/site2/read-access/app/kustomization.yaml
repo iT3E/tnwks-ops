@@ -2,10 +2,12 @@
 # The read rights of the copies at site 2 (rbac.yaml), the read of the
 # Cilium network policies for the cluster copy (cilium-policies.yaml), and
 # the patch right of the Flux copy in the same namespaces
-# (flux-operate.yaml).
+# (flux-operate.yaml), and the view and the Cilium read of ai, with no patch
+# right (ai-read.yaml).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ./rbac.yaml
   - ./cilium-policies.yaml
   - ./flux-operate.yaml
+  - ./ai-read.yaml

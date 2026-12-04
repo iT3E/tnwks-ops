@@ -13,8 +13,9 @@
 # Not bound (OQ-023 of effort 0007):
 # - agents-finance and agents-household: the data of the finance and
 #   household trust domains (R6);
-# - ai: the log of the central MCP gateway, with a line for each tool call
-#   of each agent;
+# - ai: its view and its Cilium read are in ai-read.yaml (owner decision
+#   2026-12-04), not here, so the patch right of flux-operate.yaml, which
+#   follows the bindings of this file, does not reach ai;
 # - agents-main: the test run of the main agent until it goes. Its agent
 #   container log can hold chat content.
 #
