@@ -140,7 +140,7 @@
       "model": {"primary": "litellm/agents-main"},
       "thinkingDefault": "high",
       "modelPolicy": {"allow": ["litellm/agents-main", "litellm/claude-haiku-bridge-main", "litellm/claude-sonnet-bridge-main", "litellm/agents-main-haiku-bedrock", "litellm/agents-main-sonnet-bedrock"]},
-      "sandbox": {"mode": "all", "backend": "openshell", "scope": "session", "workspaceAccess": "rw", "sessionToolsVisibility": "all"}
+      "sandbox": {"mode": "all", "backend": "openshell", "scope": "session", "workspaceAccess": "rw", "sessionToolsVisibility": "all", "prune": {"idleHours": 2}}
     }
   },
   "models": {

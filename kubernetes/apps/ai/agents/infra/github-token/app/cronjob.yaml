@@ -46,6 +46,9 @@ spec:
             agents.home.arpa/dns: own-rule
         spec:
           restartPolicy: Never
+          # Above every ordinary pod, so a full node can't stop the renewal
+          # (kube-system/priority-classes).
+          priorityClassName: platform-critical
           serviceAccountName: github-token
           # The token of the account, for the update of the one Secret.
           automountServiceAccountToken: true

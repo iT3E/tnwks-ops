@@ -392,7 +392,10 @@
         "backend": "openshell",
         "scope": "session",
         "workspaceAccess": "rw",
-        "sessionToolsVisibility": "all"
+        "sessionToolsVisibility": "all",
+        "prune": {
+          "idleHours": 2
+        }
       },
       "contextPruning": {
         "mode": "cache-ttl",
