@@ -153,7 +153,7 @@ SCRAPE_ALERTS = (
     ("CoralDetectorDown", "coral-detector", "warning"),
 )
 PATCH_ALERTS = ("WindowsPatchWindowFailed", "WindowsPatchWindowLong", "WindowsPatchUnapprovedInstall",
-                "WindowsHostRestarted")
+                "WindowsHostRestarted", "WindowsWslChangedOutsideWindow")
 
 
 def held(alert, sources):
