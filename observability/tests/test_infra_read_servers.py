@@ -288,9 +288,11 @@ def test_the_infra_list_is_the_64_read_and_host_tools_of_main_the_grafana_reads_
     # suggestions, agent and skill lookups, PDF reading, chat widgets). The conversations_*
     # sends stay out: they would get around the message deny. canvas: the
     # policy family of show_widget, which the default sandbox deny of canvas
-    # takes in. web_search: the Brave plugin (O29).
+    # takes in. web_search: the Brave plugin (O29). host_call: the host
+    # server for a turn of the web UI (agent image 0.16.0), which the hook of
+    # host-approval decides as the host__ call it names.
     assert [t for t in entry["tools"]["alsoAllow"] if "__" not in t] == [
         "memory_search", "memory_get", "exec", "web_fetch", "automations", "pause",
         "ask_user", "progress_card", "sessions_create", "suggest_task", "dismiss_task",
         "agents_list", "agents_wait", "skills_search", "skill_library", "skill_workshop", "pdf",
-        "show_widget", "canvas", "web_search"]
+        "show_widget", "canvas", "web_search", "host_call"]
