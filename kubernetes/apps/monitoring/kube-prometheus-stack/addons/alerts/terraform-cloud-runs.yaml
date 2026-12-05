@@ -1,0 +1,88 @@
+---
+# Terraform Cloud's monthly run cap (docs/operations/ci.md#terraform-cloud-runs):
+# .github/workflows/terraform-cloud-runs.yaml counts the runs created in the
+# tnwks-ops organization since 00:00 UTC on the 1st, hourly on homelab-wsl's
+# ops runner, and pushes them to this site's Pushgateway
+# (apps/monitoring/pushgateway, job terraform_cloud_runs):
+#   tnwks_terraform_cloud_runs_month                        runs this month
+#   tnwks_terraform_cloud_runs_month_plan_only              of them plan-only
+#   tnwks_terraform_cloud_runs_limit                        the cap (50)
+#   tnwks_terraform_cloud_runs_collected_timestamp_seconds  when it counted
+# The Pushgateway keeps nothing across a restart, so the limit alerts read the
+# last value within 3h, and only a count made this UTC month: last month's
+# count doesn't alert after the 1st. Warning from 80% (40 of 50), critical
+# from 90% (45: about two AWS pull requests left), never both at once.
+# TerraformCloudRunsStale fires when the count the Pushgateway holds is over
+# 6h old, or none came for 6h while the Pushgateway is up (a token that can't
+# list the runs fails the workflow and lands here). Silent where no
+# Pushgateway runs.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: terraform-cloud-runs-alerts
+spec:
+  groups:
+    - name: terraform-cloud-runs
+      rules:
+        - alert: TerraformCloudRunsNearLimit
+          expr: >-
+            max(
+              last_over_time(tnwks_terraform_cloud_runs_month[3h])
+              / last_over_time(tnwks_terraform_cloud_runs_limit[3h])
+            ) >= 0.8 < 0.9
+            and on () month(max(last_over_time(tnwks_terraform_cloud_runs_collected_timestamp_seconds[3h]))) == month()
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-cloud-cost?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/ci.md#terraform-cloud-runs"
+            summary: "Terraform Cloud has used {{ $value | humanizePercentage }} of this month's runs"
+            description: >-
+              {{ with query "max(last_over_time(tnwks_terraform_cloud_runs_month[3h]))" }}{{ . | first | value }}{{ end }}
+              of {{ with query "max(last_over_time(tnwks_terraform_cloud_runs_limit[3h]))" }}{{ . | first | value }}{{ end }}
+              Terraform Cloud runs used since the 1st (UTC), {{ with query "max(last_over_time(tnwks_terraform_cloud_runs_month_plan_only[3h]))" }}{{ . | first | value }}{{ end }}
+              of them plan-only. Each AWS pull request plan, push, re-run and apply is a run.
+              Batch AWS changes into fewer pull requests and don't re-run AWS plans until the 1st.
+
+        - alert: TerraformCloudRunsAlmostExhausted
+          expr: >-
+            max(
+              last_over_time(tnwks_terraform_cloud_runs_month[3h])
+              / last_over_time(tnwks_terraform_cloud_runs_limit[3h])
+            ) >= 0.9
+            and on () month(max(last_over_time(tnwks_terraform_cloud_runs_collected_timestamp_seconds[3h]))) == month()
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-cloud-cost?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/ci.md#terraform-cloud-runs"
+            summary: "Terraform Cloud has used {{ $value | humanizePercentage }} of this month's runs"
+            description: >-
+              {{ with query "max(last_over_time(tnwks_terraform_cloud_runs_month[3h]))" }}{{ . | first | value }}{{ end }}
+              of {{ with query "max(last_over_time(tnwks_terraform_cloud_runs_limit[3h]))" }}{{ . | first | value }}{{ end }}
+              Terraform Cloud runs used since the 1st (UTC). At the cap Terraform Cloud can refuse
+              new runs: the plans and applies of the AWS workspaces (tnwks-ops-aws-prod,
+              tnwks-ops-aws-identity) stop until the next period, and a pull request that
+              touches the AWS root can't pass CI. Hold AWS changes, including Renovate's, until the 1st.
+
+        - alert: TerraformCloudRunsStale
+          expr: >-
+            (time() - max(tnwks_terraform_cloud_runs_collected_timestamp_seconds) > 6 * 3600)
+            or (max(up{job="pushgateway"}) == 1
+                unless on () count(last_over_time(tnwks_terraform_cloud_runs_collected_timestamp_seconds[6h])))
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-cloud-cost?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/ci.md#terraform-cloud-runs"
+            summary: "The Terraform Cloud run count hasn't reported for over 6 hours"
+            description: >-
+              No Terraform Cloud run count for more than 6h, while the Pushgateway is up,
+              so the run cap alerts can't fire. Check the scheduled runs of the Terraform Cloud
+              runs workflow (GitHub Actions): an HTTP 401, 403 or 404 there means TF_API_TOKEN
+              is invalid or can't list the organization's runs. Then check that homelab-wsl's
+              ops runner (tnwks-ops-runner-homelab-wsl, tools namespace) and the Pushgateway
+              in monitoring are up.

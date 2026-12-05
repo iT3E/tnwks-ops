@@ -1,0 +1,3 @@
+kind: Added
+body: 'Terraform Cloud run count: an hourly workflow counts the runs created in the tnwks-ops organization since the 1st (UTC) and pushes them to the Pushgateway; TerraformCloudRunsNearLimit (80% of 50), TerraformCloudRunsAlmostExhausted (90%) and TerraformCloudRunsStale alert before the monthly run cap, and docs/operations/ci.md explains what makes a run and what to do near the limit.'
+time: 2026-12-05T20:30:00.000000+00:00
