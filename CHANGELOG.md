@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.519.0 - 2026-12-05
+
+### Changed
+
+* Kitchen display Routines tab lists each kid's whole day as full rows that scroll inside the card, and drops the week sticker grid and the reward goal (cards 1.15.0)
+
 ## v2.518.0 - 2026-12-05
 
 ### Added
