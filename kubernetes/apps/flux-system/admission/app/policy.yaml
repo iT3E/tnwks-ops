@@ -60,7 +60,19 @@
 # - ingress-snippet: make or change an Ingress with a snippet annotation of
 #   ingress-nginx, a key nginx.ingress.kubernetes.io/<name>-snippet (in
 #   v1.15.1: configuration-snippet, server-snippet, stream-snippet,
-#   auth-snippet and modsecurity-snippet).
+#   auth-snippet and modsecurity-snippet);
+# - class-secret: make a pod spec that names a Secret of the class of its
+#   namespace (classSecrets: a Secret that a build of the class makes there)
+#   or the storage of a Helm release (sh.helm.release.v1.*), in an env
+#   secretKeyRef, an envFrom secretRef, a secret volume, a secret source of
+#   a projected volume or an image pull Secret, of a container or an init
+#   container;
+# - class-secret-values: make a HelmRelease whose valuesFrom names such a
+#   Secret (helm-controller reads valuesFrom as itself);
+# - class-secret-monitor: make a ServiceMonitor, a PodMonitor or a Probe
+#   whose endpoint names such a Secret (basicAuth, authorization,
+#   bearerTokenSecret, oauth2, tlsConfig or proxyConnectHeader), or a
+#   bearerTokenFile (a file of the Prometheus pod).
 #
 # For each request of the controllers:
 # - kustomization-spec: a Kustomization outside the class has a path in the
@@ -543,6 +555,12 @@ spec:
             'NetworkPolicy/security/default-deny'
           ]
         }
+    - name: classSecrets
+      expression: >-
+        {
+          'media': ['qbittorrent-vpn-secret'],
+          'production': ['frigate-secret']
+        }
     # END classlist.py
     # The namespace of the request; a cluster-scoped request has none.
     - name: ns
@@ -676,6 +694,48 @@ spec:
           c.?securityContext.?privileged.orValue(false) == true ||
           c.?securityContext.?capabilities.?add.orValue([]).size() > 0 ||
           c.?ports.orValue([]).exists(p, p.?hostPort.orValue(0) != 0))
+    # The Secrets of the class in the namespace of the request, and the
+    # prefix of the storage of a Helm release.
+    - name: classSecretNames
+      expression: variables.classSecrets[?variables.objNs].orValue([])
+    - name: helmStorage
+      expression: "'sh.helm.release.v1.'"
+    # The names of the Secrets that a pod spec names, as lists: the env and
+    # the envFrom of each container, the secret volumes, the secret sources
+    # of each projected volume, and the image pull Secrets.
+    - name: podSecretRefs
+      expression: >-
+        variables.containers.map(c, c.?env.orValue([]).map(e, e.?valueFrom.?secretKeyRef.?name.orValue(''))) +
+        variables.containers.map(c, c.?envFrom.orValue([]).map(e, e.?secretRef.?name.orValue(''))) +
+        [variables.podSpec.?volumes.orValue([]).map(v, v.?secret.?secretName.orValue(''))] +
+        variables.podSpec.?volumes.orValue([]).map(v, v.?projected.?sources.orValue([]).map(s, s.?secret.?name.orValue(''))) +
+        [variables.podSpec.?imagePullSecrets.orValue([]).map(s, s.?name.orValue(''))]
+    # The endpoints of a ServiceMonitor, a PodMonitor or a Probe (whose spec
+    # is its one endpoint), and the Secrets that each one names.
+    - name: isMonitor
+      expression: >-
+        variables.group == 'monitoring.coreos.com' && variables.kind in ['ServiceMonitor', 'PodMonitor', 'Probe']
+    - name: monitorEndpoints
+      expression: >-
+        !variables.isMonitor ? [] :
+        variables.kind == 'ServiceMonitor' ? object.?spec.?endpoints.orValue([]) :
+        variables.kind == 'PodMonitor' ? object.?spec.?podMetricsEndpoints.orValue([]) : [object.?spec.orValue({})]
+    - name: monitorSecretRefs
+      expression: >-
+        variables.monitorEndpoints.map(e, [
+          e.?basicAuth.?username.?name.orValue(''), e.?basicAuth.?password.?name.orValue(''),
+          e.?authorization.?credentials.?name.orValue(''), e.?bearerTokenSecret.?name.orValue(''),
+          e.?oauth2.?clientId.?secret.?name.orValue(''), e.?oauth2.?clientSecret.?name.orValue(''),
+          e.?tlsConfig.?ca.?secret.?name.orValue(''), e.?tlsConfig.?cert.?secret.?name.orValue(''),
+          e.?tlsConfig.?keySecret.?name.orValue('')])
+    # A proxyConnectHeader (of the endpoint or of its oauth2) that names such
+    # a Secret: a map of header names to lists of Secret keys.
+    - name: monitorHeaderRef
+      expression: >-
+        variables.monitorEndpoints.exists(e,
+          [e.?proxyConnectHeader.orValue({}), e.?oauth2.?proxyConnectHeader.orValue({})].exists(m,
+            m.exists(h, m[h].exists(k,
+              k.?name.orValue('') in variables.classSecretNames || k.?name.orValue('').startsWith(variables.helmStorage)))))
     - name: operatorPods
       expression: >-
         variables.group in ['actions.github.com', 'agents.x-k8s.io', 'extensions.agents.x-k8s.io',
@@ -748,6 +808,31 @@ spec:
       messageExpression: >-
         'flux-child-scope/ingress-snippet: ' + variables.child + ' is outside the class, so ' + variables.what +
         ' may have no annotation nginx.ingress.kubernetes.io/<name>-snippet, not ' + variables.snippets.join(', ')
+      reason: Forbidden
+    - expression: >-
+        !variables.outside || !variables.podSecretRefs.exists(l, l.exists(n,
+          n in variables.classSecretNames || n.startsWith(variables.helmStorage)))
+      messageExpression: >-
+        'flux-child-scope/class-secret: ' + variables.child + ' is outside the class, so the pod spec of ' +
+        variables.what + ' may not name a Secret of the class or the storage of a Helm release'
+      reason: Forbidden
+    - expression: >-
+        !variables.outside || !variables.isHelmRelease || !object.spec.?valuesFrom.orValue([]).exists(v,
+          v.?kind.orValue('') == 'Secret' &&
+          (v.?name.orValue('') in variables.classSecretNames || v.?name.orValue('').startsWith(variables.helmStorage)))
+      messageExpression: >-
+        'flux-child-scope/class-secret-values: ' + variables.child + ' is outside the class, so ' + variables.what +
+        ' may not take values from a Secret of the class or the storage of a Helm release'
+      reason: Forbidden
+    - expression: >-
+        !variables.outside || !variables.isMonitor || (
+          !variables.monitorSecretRefs.exists(l, l.exists(r,
+            r in variables.classSecretNames || r.startsWith(variables.helmStorage))) &&
+          !variables.monitorHeaderRef &&
+          !variables.monitorEndpoints.exists(e, e.?bearerTokenFile.orValue('') != ''))
+      messageExpression: >-
+        'flux-child-scope/class-secret-monitor: ' + variables.child + ' is outside the class, so ' + variables.what +
+        ' may not name a Secret of the class, the storage of a Helm release or a bearerTokenFile'
       reason: Forbidden
     - expression: "!variables.outside || !variables.oldClass"
       messageExpression: >-
