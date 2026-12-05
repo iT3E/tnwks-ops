@@ -92,7 +92,7 @@ spec:
         # only, never a value. The policy check (the Component in
         # kustomization.yaml) runs next.
         - name: values-check
-          image: &image ghcr.io/it3e/tnwks-agent-image:0.16.1@sha256:485ceb66b894b0f34f0c492325daa61eaff11332737b72ed1861f5c150177ce1
+          image: &image ghcr.io/it3e/tnwks-agent-image:0.17.0@sha256:348b64bb544f132f8fe07759f8bc2a57fcd92ff9924fb83a0b647fe059a82429
           imagePullPolicy: IfNotPresent
           command:
             - sh
@@ -571,6 +571,13 @@ spec:
             - name: DO_NOT_TRACK
               value: "1"
             - name: OPENCLAW_OFFLINE
+              value: "1"
+            # The sandboxed runs of the household agents get the skill_workshop tool and the
+            # background review of the workshop (README of tnwks-agent-image,
+            # "The skill workshop in sandboxed runs"). Every run here is
+            # sandboxed (sandbox.mode all), so no unsandboxed run reads a
+            # skill that a sandboxed run wrote.
+            - name: TNWKS_SKILL_WORKSHOP_SANDBOXED
               value: "1"
             - *clearGatewayToken
             - *localGatewayPassword

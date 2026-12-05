@@ -1009,6 +1009,15 @@
       ]
     },
     "entries": {
+      "skill-workshop": {
+        "enabled": true,
+        "config": {
+          "autonomous": {
+            "mode": "auto",
+            "channelNotices": true
+          }
+        }
+      },
       "pause": {
         "enabled": true
       },
