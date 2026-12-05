@@ -18,7 +18,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "kubernetes/apps/ai/mcp-gateway/tools"
 sys.path.insert(0, str(TOOLS))
-import hass_tools  # noqa: E402
+import hass_tools
 
 SPEC = hass_tools.classes()
 DUMP = hass_tools.dump()
