@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.522.0 - 2026-12-05
+
+### Added
+
+* host-mcp (agents-infra): a container audit ships the audit line of the host server of infra to Loki, kept 90 days (retention_stream of its stream, the rest 14 days); the server adds the entropy layer of its redactor, and the platform agent ships that line with its command as the server redacted it, with the fields of the record only, so the write tools may later go on the route infra-host
+
 ## v2.521.2 - 2026-12-05
 
 ### Fixed
