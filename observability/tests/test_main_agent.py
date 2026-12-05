@@ -35,7 +35,9 @@ CONFIG = AGENTS / "main/agent/config/openclaw.json"
 GATEWAY_CONFIG = ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml"
 SECRETS = {
     "secret.sops.yaml": ("agent-secret", {"OPENCLAW_GATEWAY_TOKEN", "LITELLM_API_KEY", "TELEGRAM_BOT_TOKEN",
-                                          "TELEGRAM_ALLOW_FROM", "MCP_GATEWAY_KEY", "OPENCLAW_UI_ALLOW_USER"}),
+                                          "TELEGRAM_ALLOW_FROM", "MCP_GATEWAY_KEY", "OPENCLAW_UI_ALLOW_USER",
+                                          # The native browser spike (test_main_native_browser.py).
+                                          "BROWSERLESS_TOKEN"}),
     "secret-search.sops.yaml": ("agent-search-secret", {"BRAVE_API_KEY"}),
     "secret-telegram-groups.sops.yaml": ("agent-telegram-groups", {"telegram-groups.json"}),
 }
