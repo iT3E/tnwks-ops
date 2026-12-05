@@ -27,6 +27,10 @@ variable "repositories" {
     is_template     = optional(bool, false)
     archived        = optional(bool, false)
 
+    # Create the repository with a first commit (a README). Used only when
+    # the repository is created; null on the imported ones.
+    auto_init = optional(bool)
+
     allow_merge_commit          = optional(bool, true)
     allow_squash_merge          = optional(bool, true)
     allow_rebase_merge          = optional(bool, true)

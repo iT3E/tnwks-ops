@@ -324,6 +324,21 @@ locals {
       rulesets              = { main = local.pr_required_ruleset }
     }
 
+    # The account's default community health files: GitHub uses its
+    # pull_request_template.md for every repository of the account, private
+    # ones too, that has none of its own (docs/operations/github.md). GitHub
+    # reads it only from a public repository named .github. auto_init gives
+    # it a first commit, so main exists for the ruleset and the first PR.
+    ".github" = {
+      visibility            = "public"
+      description           = "Default community health files of the iT3E account: the pull request template every repository starts from"
+      has_wiki              = false
+      has_projects          = false
+      auto_init             = true
+      security_and_analysis = local.scanning_on
+      rulesets              = { main = local.pr_required_ruleset }
+    }
+
     #####################################
     ##            private              ##
     #####################################

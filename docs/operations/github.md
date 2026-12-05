@@ -15,9 +15,9 @@ PR at a time, each with its own plan.
 
 | Resource | Where | Notes |
 | --- | --- | --- |
-| `github_repository` | every repository of the account: public ones and private ones named in `main.tf`, and private ones held in SOPS (below) | Description, homepage, visibility, topics, features (issues, wiki, projects, discussions), merge methods and commit messages, auto-merge, branch deletion and update, sign-off, template, archived. Secret scanning and push protection, both on for every public repository (`local.scanning_on`), and none on private ones |
+| `github_repository` | every repository of the account: public ones and private ones named in `main.tf`, and private ones held in SOPS (below) | Description, homepage, visibility, topics, features (issues, wiki, projects, discussions), merge methods and commit messages, auto-merge, branch deletion and update, sign-off, template, archived, a first commit on create (`auto_init`, `.github` only). Secret scanning and push protection, both on for every public repository (`local.scanning_on`), and none on private ones |
 | `github_repository_ruleset` | `tnwks-ops`: `main`; `tnwks-agent-image`: `main` (the same rules, with its checks `betterleaks / betterleaks`, `privacy / privacy`, `python / check` and `image / image`, and no `Owner label`) | Deletion and force-push blocked, PRs with squash merges only and no approvals, the required checks `Build Success`, `betterleaks / betterleaks`, `privacy / privacy` and `Owner label` from GitHub Actions. Admins and one GitHub App bypass it |
-| `github_repository_ruleset` | `main` of `vyos-config`, `nixos-dotfiles`, `mac-dotfiles` and `dotfiles` (`local.pr_required_ruleset`) | A pull request for each change of the default branch, any merge method, no approvals and no required checks. Admins (the owner) bypass it |
+| `github_repository_ruleset` | `main` of `vyos-config`, `nixos-dotfiles`, `mac-dotfiles`, `dotfiles` and `.github` (`local.pr_required_ruleset`) | A pull request for each change of the default branch, any merge method, no approvals and no required checks. Admins (the owner) bypass it |
 | `github_repository_ruleset` | `main` of `tnwks-host-mcp`, `tnwks-vault-mcp` and `tnwks-diagram-mcp` (`local.release_app_ruleset`) | The same pull request ruleset, and the release GitHub App bypasses it too: their release job pushes the release commit to `main` with the App |
 | `github_repository_environment` | `tnwks-ops`: `external-contributions`, `openclaw-hooks`, `patch-site1`, `patch-site2`, `prod`, `run-receiver` | The owner as required reviewer of `external-contributions`; `openclaw-hooks` and `run-receiver` deploy from `main` only; `prod` from protected branches only; `patch-site1` and `patch-site2` (the approval of each Windows patch window, [windows-patching.md](windows-patching.md)) have the owner as the one reviewer, no admin bypass, and protected branches only |
 | `github_repository_environment_deployment_policy` | `tnwks-ops`: `openclaw-hooks`, `run-receiver` | The `main` branch pattern |
@@ -33,6 +33,20 @@ The repositories come from one map in `main.tf`. Rulesets, environments
 Dependabot alerts are optional parts of each entry, so applying them to
 another repository is a data change. An entry lists only what differs from
 a new repository's defaults (`modules/github/variables.tf`).
+
+### The default pull request template
+
+`iT3E/.github` holds the account's default community health files. Its
+`pull_request_template.md` (What, Why, Notes) is the template of every
+repository of the account, private ones included, that has none of its
+own. A repository that needs more adds its own
+`.github/pull_request_template.md`, starting from this one; that file then
+replaces the default for that repository. GitHub reads the defaults only
+from a public repository named `.github`. Terraform manages the repository
+(created with `auto_init`, so `main` exists), not its files: the template
+changes by pull request in `iT3E/.github`. A template fills only the
+description of a PR opened in the web UI; one created through the API (the
+agents) gets the body it is given.
 
 ### The webhook's secret
 
