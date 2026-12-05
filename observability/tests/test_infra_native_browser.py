@@ -86,7 +86,10 @@ def test_each_profile_attaches_to_browserless_only():
     assert b["enabled"] is True
     assert b["evaluateEnabled"] is False
     assert b["attachOnly"] is True
-    assert "ssrfPolicy" not in b, "the default: no private network"
+    # The product checks a remote CDP host with the page policy, and the
+    # Service resolves to a private address: only that one host is allowed.
+    # No private network for a page.
+    assert b["ssrfPolicy"] == {"allowedHostnames": [SERVICE]}
     assert b["defaultProfile"] in b["profiles"]
     for name, p in b["profiles"].items():
         assert set(p) == {"cdpUrl", "attachOnly"}, name
