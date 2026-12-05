@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.529.0 - 2026-12-05
+
+### Added
+
+* agents: the seed Job of the main share (main/vault-seed), not listed until the owner puts his vault on the state volume of main; the coordinator lists the read tools of coord_vault only until the seed
+
 ## v2.528.0 - 2026-12-05
 
 ### Added
