@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.512.0 - 2026-12-05
+
+### Changed
+
+* Home Assistant 2026.12.0 (from 2026.11.2), ahead of the MCP Server work of effort 0013
+
 ## v2.511.0 - 2026-12-05
 
 ### Changed
