@@ -107,6 +107,7 @@
           "skill_library",
           "skill_workshop",
           "pdf",
+          "show_widget",
           "cluster__api_resources_list",
           "cluster__events_list",
           "cluster__namespaces_list",
@@ -621,6 +622,7 @@
             "skill_library",
             "skill_workshop",
             "pdf",
+            "show_widget",
             "cluster__api_resources_list",
             "cluster__events_list",
             "cluster__namespaces_list",
@@ -1123,7 +1125,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:15691b7cff1b07029069d2428a121ea35ec6eabc241e906795844c3c67ccc825"
+          "expectedHash": "sha256:048eb7fb5cefd72c593ceb2489a9395c25ad04edb46d474db636f29d52682ccd"
         }
       }
     }
