@@ -72,7 +72,7 @@
       loop_control:
         label: "{{ item.path | win_basename }}"
 
-    # The daily count reads the installs from this time on: the updates that
+    # The status count reads the installs from this time on: the updates that
     # came before the role are no install with no approval.
     - name: The baseline of the count, only when absent
       ansible.windows.win_powershell:

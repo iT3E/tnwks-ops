@@ -131,6 +131,10 @@ function Start-TnwksService([string]$Name) { $global:Calls.Add("service $Name") 
 """
 
 
+# The service id of the Microsoft Store in the update history (the default of the role).
+STORE_SERVICE = "855e8a7c-ecb4-4ca3-b045-1dfa50104289"
+
+
 def run(tmp_path: Path, mode: str, call: str, req: dict | None = None, setup: str = "",
         offered: list[dict] | None = None, msi_sha: str = "", pending: list[bool] | None = None,
         memory: int = 64, session: bool = False, session_check: bool = True, config: dict | None = None) -> dict:
@@ -147,7 +151,8 @@ def run(tmp_path: Path, mode: str, call: str, req: dict | None = None, setup: st
            "resume_task": "tnwks-patch-resume", "session_check": session_check, "memory_min_bytes": 48,
            "max_updates": 10, "max_boots": 5, "history_days": 35, "update_work_wait_seconds": 1,
            "restore_wait_seconds": 1, "dry_run_hold_seconds": 180, "wsl_url_prefix": "https://github.com/microsoft/WSL/releases/download/",
-           "wsl_binary": str(tmp_path / "wslservice.exe"), "services": ["sshd", "windows_exporter"]}
+           "wsl_binary": str(tmp_path / "wslservice.exe"), "services": ["sshd", "windows_exporter"],
+           "store_service_id": STORE_SERVICE, "lock_wait_seconds": 120}
     cfg.update(config or {})
     (tmp_path / "config.json").write_text(json.dumps(cfg))
     (tmp_path / "drain.json").write_text(json.dumps({
@@ -646,6 +651,63 @@ def test_the_wsl_msi_installs_only_with_the_sha256_of_the_request(tmp_path):
     assert doc["outcome"] == "aborted" and changes(doc["calls"]) == []
 
 
+OLD_TEXTFILE = "# TYPE tnwks_windows_patch_window_open gauge\ntnwks_windows_patch_window_open 0\n"
+
+
+@needs_pwsh
+@pytest.mark.parametrize(("before", "now", "aborts"), [
+    # The textfile showed another version, or none: WSL changed outside a window.
+    ("3.0.5.0", "'2.6.1.0'", True),
+    ("none", "'2.6.1.0'", True),
+    ("2.6.1.0", "$null", True),
+    # The same version: no change.
+    ("2.6.1.0", "'2.6.1.0'", False),
+    # No last version (no textfile, or one from before the series): no change.
+    (None, "'2.6.1.0'", False),
+    ("old", "'2.6.1.0'", False),
+    # A read of WSL that fails is no change.
+    ("3.0.5.0", "throw 'access denied'", False),
+])
+def test_the_precheck_stops_a_window_when_wsl_changed_since_the_last_textfile(tmp_path, before, now, aborts):
+    """The first write of a window shows the version of now. Before it, the precheck compares it
+    with the version of the textfile: a change and a request with no WSL stop the window before
+    its marker, and the textfile shows the change with no window open."""
+    prom = tmp_path / "textfile/tnwks_windows_patch.prom"
+    prom.parent.mkdir(parents=True)
+    if before == "old":
+        prom.write_text(OLD_TEXTFILE)
+    elif before is not None:
+        prom.write_text(OLD_TEXTFILE + f'tnwks_windows_patch_wsl_version_info{{version="{before}"}} 1\n')
+    setup = f"function Get-TnwksWslVersion {{ {now} }}"
+    doc = run(tmp_path, "window", "Invoke-TnwksWindow", request(dry_run=True), setup=setup)
+    if aborts:
+        assert doc["outcome"] == "aborted" and doc["last"]["reason"] == "WSL changed outside a window"
+        assert changes(doc["calls"]) == [] and not doc["marker"] and doc["state"]["state"] == "aborted"
+        assert "tnwks_windows_patch_window_open 0" in doc["textfile"]
+        version = "none" if now == "$null" else "2.6.1.0"
+        assert f'tnwks_windows_patch_wsl_version_info{{version="{version}"}} 1' in doc["textfile"]
+    else:
+        assert doc["outcome"] == "dry-run", doc["last"]
+
+
+@needs_pwsh
+def test_a_request_with_a_wsl_change_is_not_stopped_by_a_change_of_wsl(tmp_path):
+    prom = tmp_path / "textfile/tnwks_windows_patch.prom"
+    prom.parent.mkdir(parents=True)
+    prom.write_text(OLD_TEXTFILE + 'tnwks_windows_patch_wsl_version_info{version="3.0.5.0"} 1\n')
+    doc = run(tmp_path, "window", "Invoke-TnwksWindow", request(wsl=WSL, dry_run=True), msi_sha="b" * 64)
+    assert doc["outcome"] == "dry-run", doc["last"]
+
+
+@needs_pwsh
+def test_the_last_version_of_wsl_is_read_back_from_its_escaped_label(tmp_path):
+    prom = tmp_path / "textfile/tnwks_windows_patch.prom"
+    prom.parent.mkdir(parents=True)
+    prom.write_text(OLD_TEXTFILE + 'tnwks_windows_patch_wsl_version_info{version="a\\"b\\\\c\\nd"} 1\n')
+    doc = run(tmp_path, "status", "Read-TnwksTextfileWsl")
+    assert doc["outcome"] == 'a"b\\c\nd'
+
+
 @needs_pwsh
 def test_a_failed_install_restores_with_no_restart(tmp_path):
     setup = "function Invoke-TnwksInstall($Listed) { $global:Calls.Add('install x'); @(2, 5) }"
@@ -675,6 +737,62 @@ def test_the_restore_refuses_while_a_window_holds_the_lock_or_its_task_runs(tmp_
     doc = run(tmp_path, "restore", "Invoke-TnwksRestoreMode", setup=setup)
     assert doc["outcome"] == "done" and not doc["marker"]
     assert changes(doc["calls"]) == [*[f"enable {t}" for t in DRAIN], *[f"start {t}" for t in START_AFTER]]
+
+
+def hold_lock(tmp_path: Path) -> str:
+    return f"$global:Held = [IO.File]::Open({ps_quote(str(tmp_path / 'state/window.lock'))}, 'OpenOrCreate', 'ReadWrite', 'None')\n"
+
+
+@needs_pwsh
+def test_the_status_takes_no_lock_while_a_window_is_open(tmp_path):
+    """The window and its resume need the lock; the status leaves it to them while the marker
+    exists, and writes nothing."""
+    marker = tmp_path / "state/window.open"
+    marker.parent.mkdir(parents=True)
+    marker.write_text('{"version": 1, "window_id": "2026-12-08-1", "hard_end_utc": "2026-12-08T09:00:00Z"}')
+    # A lock taken, or a read of the history, would show.
+    setup = ("function Enter-TnwksLock { $global:Calls.Add('lock'); $true }\n"
+             "function Get-TnwksHistory { throw 'the status read the history' }")
+    doc = run(tmp_path, "status", "Invoke-TnwksStatus", setup=setup)
+    assert doc["outcome"] == "no-action" and doc["calls"] == [] and doc["textfile"] == ""
+    assert not (tmp_path / "state/status.json").exists()
+
+
+@needs_pwsh
+@pytest.mark.parametrize("who", ["the window", "the resume"])
+def test_the_window_and_the_resume_wait_for_a_lock_held_for_a_moment(tmp_path, who):
+    """The status may hold the lock for a moment: the window and the resume try again every 2
+    seconds, and go on once it is free."""
+    (tmp_path / "state").mkdir()
+    setup = hold_lock(tmp_path) + r"""
+function Start-Sleep([int]$Seconds) {
+    $global:Calls.Add("sleep $Seconds")
+    if ($global:Calls.Count -ge 3) { $global:Held.Dispose() }
+}
+"""
+    doc = run(tmp_path, "window", f"Enter-TnwksLockWait '{who}'", setup=setup)
+    assert doc["outcome"] == "True" and doc["calls"] == ["sleep 2", "sleep 2", "sleep 2"]
+    log = (tmp_path / "state/executor.log").read_text(encoding="utf-8-sig")
+    assert f"{who} waits for the lock: 0 of 120 seconds" in log and f"{who} waits for the lock: 4 of 120 seconds" in log
+
+
+@needs_pwsh
+def test_the_window_and_the_resume_refuse_after_the_bound_of_the_wait(tmp_path):
+    (tmp_path / "state").mkdir()
+    setup = hold_lock(tmp_path) + "function Start-Sleep([int]$Seconds) { $global:Calls.Add(\"sleep $Seconds\") }"
+    doc = run(tmp_path, "window", "Enter-TnwksLockWait 'the window'", setup=setup, config={"lock_wait_seconds": 6})
+    assert doc["outcome"] == "False" and doc["calls"] == ["sleep 2", "sleep 2", "sleep 2"]
+    # With no bound in the config, no wait.
+    doc = run(tmp_path, "window", "Enter-TnwksLockWait 'the window'", setup=setup, config={"lock_wait_seconds": None})
+    assert doc["outcome"] == "False" and doc["calls"] == []
+
+
+def test_the_window_and_the_resume_take_the_lock_with_the_wait():
+    main = SCRIPT.read_text().split("# --- Main ---", 1)[1]
+    assert "(Enter-TnwksLockWait 'the window')" in main and "(Enter-TnwksLockWait 'the resume')" in main
+    assert "Enter-TnwksLock)" not in main
+    assert DEFAULTS["windows_patch_lock_wait_seconds"] == 120
+    assert VARS["windows_patch_config"]["lock_wait_seconds"] == "{{ windows_patch_lock_wait_seconds | int }}"
 
 
 @needs_pwsh
@@ -836,6 +954,104 @@ function Get-TnwksHistory {
 
 
 @needs_pwsh
+def test_the_status_counts_the_store_installs_apart_by_their_service_id(tmp_path):
+    """An entry of the history whose service id is the Store's (in any case, with or without
+    braces) is a Store install: counted and named apart. An entry with no service id ($null, as
+    Windows Update leaves it empty, or no such property) and one of another service count as
+    unapproved. A null entry counts nothing."""
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "baseline.json").write_text('{"version": 1, "since_utc": "2026-11-20T00:00:00Z"}')
+    setup = r"""
+function Get-TnwksHistory {
+    $d = $global:Now.ToUniversalTime()
+    $out = @()
+    $out += [pscustomobject]@{ update_id = 'cccccccc-0000-0000-0000-000000000001'; title = 'no service'; date_utc = $d; operation = 1; result = 2; categories = @(); service_id = $null }
+    $out += [pscustomobject]@{ update_id = 'cccccccc-0000-0000-0000-000000000002'; title = 'empty service'; date_utc = $d; operation = 1; result = 2; categories = @(); service_id = '' }
+    $out += [pscustomobject]@{ update_id = 'cccccccc-0000-0000-0000-000000000003'; title = 'no such property'; date_utc = $d; operation = 1; result = 2; categories = @() }
+    $out += [pscustomobject]@{ update_id = 'cccccccc-0000-0000-0000-000000000004'; title = 'other service'; date_utc = $d; operation = 1; result = 2; categories = @(); service_id = '8b24b027-1dee-babb-9a95-3517dfb9c552' }
+    $out += $null
+    $out += [pscustomobject]@{ update_id = 'dddddddd-0000-0000-0000-000000000001'; title = '9NSTORE00001-App'; date_utc = $d; operation = 1; result = 2; categories = @(); service_id = '855e8a7c-ecb4-4ca3-b045-1dfa50104289' }
+    $out += [pscustomobject]@{ update_id = 'dddddddd-0000-0000-0000-000000000002'; title = '9NSTORE00002-Framework'; date_utc = $d; operation = 1; result = 3; categories = $null; service_id = '{855E8A7C-ECB4-4CA3-B045-1DFA50104289}' }
+    # A Store install that failed is no install.
+    $out += [pscustomobject]@{ update_id = 'dddddddd-0000-0000-0000-000000000003'; title = '9NSTORE00003-Failed'; date_utc = $d; operation = 1; result = 4; categories = @(); service_id = '855e8a7c-ecb4-4ca3-b045-1dfa50104289' }
+    $out
+}
+"""
+    doc = run(tmp_path, "status", "Invoke-TnwksStatus", setup=setup)
+    assert doc["outcome"] == "done" and changes(doc["calls"]) == []
+    status = json.loads((state / "status.json").read_text(encoding="utf-8-sig"))
+    assert status["unapproved_installs"] == 4
+    assert status["unapproved_titles"] == ["no service", "empty service", "no such property", "other service"]
+    assert status["store_installs"] == 2 and status["store_titles"] == ["9NSTORE00001-App", "9NSTORE00002-Framework"]
+    lines = doc["textfile"].splitlines()
+    assert "tnwks_windows_patch_unapproved_installs 4" in lines and "tnwks_windows_patch_store_installs 2" in lines
+    assert [line for line in lines if line.startswith("tnwks_windows_patch_store_install_info{")] == [
+        'tnwks_windows_patch_store_install_info{title="9NSTORE00001-App"} 1',
+        'tnwks_windows_patch_store_install_info{title="9NSTORE00002-Framework"} 1']
+    assert not any(line.startswith("tnwks_windows_patch_unapproved_install_info{") and "9NSTORE" in line for line in lines)
+    # With no Store service id in the config, every install counts as unapproved.
+    doc = run(tmp_path, "status", "Invoke-TnwksStatus", setup=setup, config={"store_service_id": ""})
+    status = json.loads((state / "status.json").read_text(encoding="utf-8-sig"))
+    assert status["unapproved_installs"] == 6 and status["store_installs"] == 0 and status["store_titles"] == []
+    assert "tnwks_windows_patch_store_installs 0" in doc["textfile"].splitlines()
+    assert "tnwks_windows_patch_store_install_info" not in doc["textfile"]
+
+
+@needs_pwsh
+def test_a_status_json_from_before_the_store_count_writes_zero_store_installs(tmp_path):
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "status.json").write_text('{"version": 1, "unapproved_installs": 3, "unapproved_titles": ["a"]}')
+    doc = run(tmp_path, "status", "Write-TnwksTextfile")
+    lines = doc["textfile"].splitlines()
+    assert "tnwks_windows_patch_unapproved_installs 3" in lines and "tnwks_windows_patch_store_installs 0" in lines
+    assert 'tnwks_windows_patch_unapproved_install_info{title="a"} 1' in lines
+    assert "tnwks_windows_patch_store_install_info" not in doc["textfile"]
+    # And with no status.json at all.
+    (state / "status.json").unlink()
+    lines = run(tmp_path, "status", "Write-TnwksTextfile")["textfile"].splitlines()
+    assert "tnwks_windows_patch_unapproved_installs 0" in lines and "tnwks_windows_patch_store_installs 0" in lines
+
+
+def real_function(name: str) -> str:
+    """The text of one function of the executor, to put back over a fake of FAKES."""
+    text = SCRIPT.read_text()
+    start = text.index(f"function {name} ")
+    return text[start:text.index("\nfunction ", start) + 1]
+
+
+@needs_pwsh
+@pytest.mark.parametrize(("fake", "series"), [
+    ("function Get-TnwksWslVersion { '3.0.5.0' }", 'tnwks_windows_patch_wsl_version_info{version="3.0.5.0"} 1'),
+    ("function Get-TnwksWslVersion { ' 3.0.5.0 ' }", 'tnwks_windows_patch_wsl_version_info{version="3.0.5.0"} 1'),
+    # No version in the file: none.
+    ("function Get-TnwksWslVersion { $null }", 'tnwks_windows_patch_wsl_version_info{version="none"} 1'),
+    ("function Get-TnwksWslVersion { '' }", 'tnwks_windows_patch_wsl_version_info{version="none"} 1'),
+    # The real read with no WSL service file: none.
+    ("real", 'tnwks_windows_patch_wsl_version_info{version="none"} 1'),
+    # A read that fails writes no series, and the textfile still is written.
+    ("function Get-TnwksWslVersion { throw 'access denied' }", None),
+])
+def test_the_textfile_has_the_version_of_wsl(tmp_path, fake, series):
+    setup = real_function("Get-TnwksWslVersion") if fake == "real" else fake
+    assert not (tmp_path / "wslservice.exe").exists()
+    doc = run(tmp_path, "status", "Write-TnwksTextfile", setup=setup)
+    info = [line for line in doc["textfile"].splitlines() if line.startswith("tnwks_windows_patch_wsl_version_info")]
+    assert info == ([series] if series else [])
+    assert "tnwks_windows_patch_unapproved_installs 0" in doc["textfile"]
+
+
+def test_the_store_service_id_is_a_value_of_the_role_config():
+    """The service id of the Store is one value: the default of the role, which the config of the
+    executor carries. The executor holds no service id of its own."""
+    assert DEFAULTS["windows_patch_store_service_id"] == STORE_SERVICE
+    assert VARS["windows_patch_config"]["store_service_id"] == "{{ windows_patch_store_service_id }}"
+    assert STORE_SERVICE not in SCRIPT.read_text().lower()
+    assert "$cfg.store_service_id" in SCRIPT.read_text()
+
+
+@needs_pwsh
 def test_the_status_marks_a_request_that_expired_with_no_start(tmp_path):
     start = NOW - timedelta(hours=2)
     req = request(start=start)
@@ -909,6 +1125,20 @@ def test_the_window_task_is_disabled_with_no_trigger_until_a_valid_request(tmp_p
         assert out[f"{item}_True"] == out[f"{item}_False"]
         assert "<Enabled>false</Enabled>" not in out[f"{item}_True"]
     assert "<BootTrigger>" in out["resume_True"] and "<Triggers />" in out["plan_True"] and "<Triggers />" in out["restore_True"]
+    # The status task: 15 minutes after each boot, and each hour from its start, with no end, so a
+    # change of WSL shows in the textfile within the hour. The elements are in the order that
+    # Task Scheduler writes back.
+    triggers = ET.fromstring(out["status_True"].split("?>", 1)[-1]).find(f"{{{TASK_NS}}}Triggers")
+    assert [t.tag.split("}")[1] for t in triggers] == ["BootTrigger", "TimeTrigger"]
+    assert triggers[0].findtext(f"{{{TASK_NS}}}Delay") == "PT15M"
+    timed = triggers[1]
+    assert [c.tag.split("}")[1] for c in timed] == ["StartBoundary", "Repetition"]
+    assert timed.findtext(f"{{{TASK_NS}}}StartBoundary") == "2026-12-01T07:15:00"
+    repetition = timed.find(f"{{{TASK_NS}}}Repetition")
+    assert [c.tag.split("}")[1] for c in repetition] == ["Interval"]
+    assert repetition.findtext(f"{{{TASK_NS}}}Interval") == "PT1H"
+    # A missed hourly run is not caught up: the next one comes within the hour.
+    assert "StartWhenAvailable" not in out["status_True"]
     for text in out.values():
         assert "<UserId>S-1-5-18</UserId>" in text and "-Mode " in text
         assert "C:\\ProgramData\\tnwks-patch\\Invoke-TnwksPatchWindow.ps1" in text
