@@ -81,10 +81,16 @@ CLIENT_ROUTES = {
 # The tool lists of section 4.1.2.
 ALLOW = {
     "coordinator": ["memory_search", "memory_get", "web_search", "web_fetch", "message", "progress_card",
-                    "sessions_send", "sessions_list", "exec", "automations", "coord_vault__*", "coord_browser__*"],
-    "finance": ["memory_search", "memory_get", "web_search", "web_fetch", "exec", "fin_firefly__*",
-                "fin_vault__*", "fin_browser__*"],
-    "health": ["memory_search", "memory_get", "web_search", "web_fetch", "exec", "health_browser__*"],
+                    "sessions_send", "sessions_list", "exec", "automations", "ask_user", "sessions_create",
+                    "suggest_task", "dismiss_task", "agents_list", "agents_wait", "skills_search", "skill_library",
+                    "skill_workshop", "pdf", "show_widget", "canvas", "coord_vault__*", "coord_browser__*"],
+    "finance": ["memory_search", "memory_get", "web_search", "web_fetch", "exec", "ask_user", "progress_card",
+                "sessions_create", "suggest_task", "dismiss_task", "agents_list", "agents_wait", "skills_search",
+                "skill_library", "skill_workshop", "pdf", "show_widget", "canvas", "fin_firefly__*", "fin_vault__*",
+                "fin_browser__*"],
+    "health": ["memory_search", "memory_get", "web_search", "web_fetch", "exec", "ask_user", "progress_card",
+               "sessions_create", "suggest_task", "dismiss_task", "agents_list", "agents_wait", "skills_search",
+               "skill_library", "skill_workshop", "pdf", "show_widget", "canvas", "health_browser__*"],
 }
 # The session, message and gateway tools that finance and health deny.
 NO_SEND = ["message", "conversations_send", "conversations_turn", "conversations_list", "sessions_send",
@@ -113,12 +119,19 @@ CORE = ["apply_patch", "edit", "exec", "ls", "process", "read", "write", "sessio
 CATALOG = {
     "coordinator": {"apply_patch", "edit", "exec", "ls", "process", "read", "write", "sessions_yield", "subagents",
                     "message", "memory_search", "memory_get", "web_search", "web_fetch", "progress_card",
-                    "sessions_send", "sessions_list", "automations", "coord_vault__*", "coord_browser__*"},
+                    "sessions_send", "sessions_list", "automations", "ask_user", "sessions_create", "suggest_task",
+                    "dismiss_task", "agents_list", "agents_wait", "skills_search", "skill_library",
+                    "skill_workshop", "pdf", "show_widget", "canvas", "coord_vault__*", "coord_browser__*"},
     "finance": {"apply_patch", "edit", "exec", "ls", "process", "read", "write", "sessions_yield", "subagents",
-                "tool_describe", "memory_search", "memory_get", "web_search", "web_fetch", "fin_firefly__*",
-                "fin_vault__*", "fin_browser__*"},
+                "tool_describe", "memory_search", "memory_get", "web_search", "web_fetch", "ask_user",
+                "progress_card", "sessions_create", "suggest_task", "dismiss_task", "agents_list", "agents_wait",
+                "skills_search", "skill_library", "skill_workshop", "pdf", "show_widget", "canvas",
+                "fin_firefly__*", "fin_vault__*", "fin_browser__*"},
     "health": {"apply_patch", "edit", "exec", "ls", "process", "read", "write", "sessions_yield", "subagents",
-               "tool_describe", "memory_search", "memory_get", "web_search", "web_fetch", "health_browser__*"},
+               "tool_describe", "memory_search", "memory_get", "web_search", "web_fetch", "ask_user",
+               "progress_card", "sessions_create", "suggest_task", "dismiss_task", "agents_list", "agents_wait",
+               "skills_search", "skill_library", "skill_workshop", "pdf", "show_widget", "canvas",
+               "health_browser__*"},
 }
 # The Code Mode override levels, in their order of precedence (section
 # 4.2.3): agents.entries.<id>.models["provider/model"].codeMode,

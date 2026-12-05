@@ -965,6 +965,7 @@
       "agent-guidance",
       "brave",
       "diagnostics-otel",
+      "document-extract",
       "host-approval",
       "litellm",
       "memory-core",

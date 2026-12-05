@@ -1,0 +1,3 @@
+kind: Added
+body: "household agents: ask_user, pdf, progress_card, show_widget with canvas, skills_search, skill_library, skill_workshop, sessions_create, agents_list, agents_wait, suggest_task and dismiss_task for coordinator, finance and health; the document-extract plugin on the household and infra so pdf can extract text"
+time: 2026-12-05T04:30:00.000000+00:00

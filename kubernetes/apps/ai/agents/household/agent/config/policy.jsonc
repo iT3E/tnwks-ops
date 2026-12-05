@@ -21,9 +21,11 @@
     "coordinator": {
       "agentIds": ["coordinator"],
       "tools": {
-        "alsoAllow": {"expected": ["memory_search", "memory_get", "web_search", "web_fetch", "message", "progress_card",
-                                   "sessions_send", "sessions_list", "exec", "automations", "coord_vault__*",
-                                   "coord_browser__*"]},
+        "alsoAllow": {"expected": ["memory_search", "memory_get", "web_search", "web_fetch", "message",
+                                   "progress_card", "sessions_send", "sessions_list", "exec", "automations",
+                                   "ask_user", "sessions_create", "suggest_task", "dismiss_task", "agents_list",
+                                   "agents_wait", "skills_search", "skill_library", "skill_workshop", "pdf",
+                                   "show_widget", "canvas", "coord_vault__*", "coord_browser__*"]},
         "denyTools": ["fin_*", "health_*", "code_execution", "gateway", "openclaw", "plugins", "terminal", "portal",
                       "tool_describe", "file_fetch", "file_write", "dir_list", "dir_fetch"]
       }
@@ -32,8 +34,10 @@
       "agentIds": ["finance"],
       "tools": {
         "fs": {"requireWorkspaceOnly": true},
-        "alsoAllow": {"expected": ["memory_search", "memory_get", "web_search", "web_fetch", "exec", "fin_firefly__*",
-                                   "fin_vault__*", "fin_browser__*"]},
+        "alsoAllow": {"expected": ["memory_search", "memory_get", "web_search", "web_fetch", "exec", "ask_user",
+                                   "progress_card", "sessions_create", "suggest_task", "dismiss_task", "agents_list",
+                                   "agents_wait", "skills_search", "skill_library", "skill_workshop", "pdf",
+                                   "show_widget", "canvas", "fin_firefly__*", "fin_vault__*", "fin_browser__*"]},
         "denyTools": ["coord_*", "health_*", "message", "conversations_send", "conversations_turn",
                       "conversations_list", "sessions_send", "sessions_list", "sessions_history", "gateway", "openclaw",
                       "fin_firefly__delete_*", "fin_firefly__bulk_*", "fin_firefly__trigger_*", "fin_firefly__*export*",
@@ -44,7 +48,10 @@
       "agentIds": ["health"],
       "tools": {
         "fs": {"requireWorkspaceOnly": true},
-        "alsoAllow": {"expected": ["memory_search", "memory_get", "web_search", "web_fetch", "exec", "health_browser__*"]},
+        "alsoAllow": {"expected": ["memory_search", "memory_get", "web_search", "web_fetch", "exec", "ask_user",
+                                   "progress_card", "sessions_create", "suggest_task", "dismiss_task", "agents_list",
+                                   "agents_wait", "skills_search", "skill_library", "skill_workshop", "pdf",
+                                   "show_widget", "canvas", "health_browser__*"]},
         "denyTools": ["coord_*", "fin_*", "message", "conversations_send", "conversations_turn", "conversations_list",
                       "sessions_send", "sessions_list", "sessions_history", "gateway", "openclaw"]
       }
