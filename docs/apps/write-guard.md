@@ -12,7 +12,8 @@ the writes, and only the writes: the reads have their own route,
 
 Manifests: `kubernetes/apps/ai/agents/infra/write-guard/`. Code:
 `app/guard.py`, on the Python image that tnwks-ops pins for its jobs, with
-betterleaks `v1.10.1` copied in from its pinned image by an init container.
+betterleaks `v1.10.1` copied in from its pinned image by an init container,
+and the config of tnwks-ops beside it ([The scanner](#the-scanner)).
 
 ## The routes
 
@@ -111,6 +112,34 @@ on the ask list, its reviews,
 the workflow run of a rerun, and the file of an edit.
 A read that fails refuses the write.
 
+## The scanner
+
+Rule 1 runs betterleaks on stdin, on the texts of the message joined into
+one, with the config of tnwks-ops (`--config`): `app/betterleaks.toml`, a
+copy of `.betterleaks.toml` at the root, which the config map puts beside
+`guard.py` in `/app` (`GUARD_BETTERLEAKS_CONFIG` names another file). So
+the guard has the rules and the allowlist of the secret scan of CI and of
+the pre-commit hook. What differs is what each scans: CI the lines that a
+commit adds, the guard each write whole. With the rules of the image alone,
+a whole write of `infrastructure/terraform/modules/aws/cognito.tf` was
+refused for the line of the invitation template of the user pool that
+holds the `{####}` placeholder, which Cognito fills in: a line that CI
+never scans again once it is in.
+
+- Change `.betterleaks.toml` and the copy together:
+  `observability/tests/test_write_guard_config.py` fails when they differ.
+  A new config map rolls the guard, since the generator names it by its
+  hash.
+- An allowlist regex is checked against the line of the finding
+  (`regexTarget = "line"`), and its own line must not be a finding: the
+  guard scans the config whole too. Write the characters of the line that
+  the rules key on as escapes (`\x20`, `\x3a`); the test checks that no
+  regex matches its own line.
+- The allowlist names the placeholder line, not a value in its place: a
+  key form on that line is still found.
+- A config that is missing refuses each write (`rule=betterleaks`): the
+  guard never scans with the rules of the image alone.
+
 ## The ask list
 
 `app/ask-repositories.txt`: the repositories where a merge of infra needs
@@ -155,7 +184,8 @@ write-guard result=refused tool=create_or_update_file repository=1 rule=default-
 ```
 
 Never the text that matched, a term or a name. The rules in the log:
-`privacy`, `secret`, `betterleaks` (the scanner failed), `default-branch`,
+`privacy`, `secret`, `betterleaks` (the scanner failed, or its config is
+missing), `default-branch`,
 `merge-head`, `merge-no-checks`, `merge-checks`, `symlink`, `person`,
 `mention`, `name`, `merge-owner-review`, `not-ask-list`, `ask-list-unresolved`,
 `github` (a read failed), `token`, `tool`, `batch`, `json`, `partial`,
@@ -168,8 +198,8 @@ Never the text that matched, a term or a name. The rules in the log:
 - `observability/tests/test_write_guard.py`: each rule on a fake GitHub
   and a fake scanner, the routes and the ask list (a renamed repository, a
   name in another case), a list that does not resolve, the log, and the
-  gateway config. In CI only: the pinned scanner with the flags of the
-  guard on a planted key form, and a lab of the gateway at its pin with the
+  gateway config. In CI only: the pinned scanner with the flags and the
+  config of the guard on a planted key form and on `cognito.tf` whole, and a lab of the gateway at its pin with the
   real config, the guard, a fake GitHub and a fake code host server (a
   clean write passes; a term after 8 KiB, a key form, a batch, a body above
   1 MiB, and a repository on the wrong route are refused and never reach
@@ -177,6 +207,12 @@ Never the text that matched, a term or a name. The rules in the log:
   each write while the reads go on).
 - `observability/tests/test_github_edit.py`: the path `/edit`, with the edit
   server ([github-edit.md](github-edit.md)).
+- `observability/tests/test_write_guard_config.py`: the config of the
+  scanner ([The scanner](#the-scanner)): the copy equals `.betterleaks.toml`,
+  each allowlist regex names the placeholder line only, and a missing config
+  refuses. With a scanner on the PATH (or `BETTERLEAKS`): `cognito.tf` and
+  the config pass whole, and a key form is found, also on the placeholder
+  line.
 - `observability/tests/test_write_guard_ask_list.py`: the derived list.
 - `.github/scripts/test_privacy_terms.py`: the Secret of the denylist.
 
