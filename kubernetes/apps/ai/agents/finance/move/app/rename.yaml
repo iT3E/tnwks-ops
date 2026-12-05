@@ -51,7 +51,7 @@ spec:
         # The lock step of the agent pods (recover-lock.sh of the pilot): the
         # copy can hold the state lock of the finance pod.
         - name: recover-lock
-          image: &image ghcr.io/it3e/tnwks-agent-image:0.16.0@sha256:84067dfa142d6515d7c86925ff092846e3fc0cf25795442171ced8c27b7a0795
+          image: &image ghcr.io/it3e/tnwks-agent-image:0.16.1@sha256:485ceb66b894b0f34f0c492325daa61eaff11332737b72ed1861f5c150177ce1
           imagePullPolicy: IfNotPresent
           command: ["sh", "/move/recover-lock.sh"]
           env: &env
