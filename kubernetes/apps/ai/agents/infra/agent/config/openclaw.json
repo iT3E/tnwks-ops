@@ -81,7 +81,6 @@
       "plugins",
       "terminal",
       "portal",
-      "web_search",
       "message",
       "browser",
       "browser__*",
@@ -108,6 +107,8 @@
           "skill_workshop",
           "pdf",
           "show_widget",
+          "canvas",
+          "web_search",
           "cluster__api_resources_list",
           "cluster__events_list",
           "cluster__namespaces_list",
@@ -252,7 +253,8 @@
     },
     "web": {
       "search": {
-        "enabled": false
+        "enabled": true,
+        "provider": "brave"
       },
       "fetch": {
         "enabled": true,
@@ -623,6 +625,8 @@
             "skill_workshop",
             "pdf",
             "show_widget",
+            "canvas",
+            "web_search",
             "cluster__api_resources_list",
             "cluster__events_list",
             "cluster__namespaces_list",
@@ -767,7 +771,6 @@
             "host": "sandbox"
           },
           "deny": [
-            "web_search",
             "message",
             "browser",
             "browser__*",
@@ -960,6 +963,7 @@
     "allow": [
       "active-memory",
       "agent-guidance",
+      "brave",
       "diagnostics-otel",
       "host-approval",
       "litellm",
@@ -997,6 +1001,9 @@
           "autoProviders": false,
           "timeoutSeconds": 300
         }
+      },
+      "brave": {
+        "enabled": true
       },
       "host-approval": {
         "enabled": true,
@@ -1128,7 +1135,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:048eb7fb5cefd72c593ceb2489a9395c25ad04edb46d474db636f29d52682ccd"
+          "expectedHash": "sha256:c34872e53eb6c5e1dd1edc348bb98da54c4123bcb90e2a4984bef1e97beac4f0"
         }
       }
     }

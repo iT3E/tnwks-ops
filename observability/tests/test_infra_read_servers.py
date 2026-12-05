@@ -3,9 +3,10 @@ tnwks-coe, sections 4.1.2, 4.1.5 and 4.2.5).
 
 - Web fetch is the one web tool of infra (section 4.2.8, ADR-049): on, and
   only through the fetch proxy of agents-infra (useTrustedEnvProxy; the
-  proxy itself is test_infra_fetch_proxy.py). Web search waits for the
-  search key of infra (O29): off and denied. No message and no browser: the
-  config denies each, and names no browser server.
+  proxy itself is test_infra_fetch_proxy.py). Web search is on through the
+  Brave plugin with the search key of main (O29, owner 2026-12-05). No
+  message and no browser: the config denies each, and names no browser
+  server.
 - Each MCP server of infra is on an `infra-*` route with the infra key, and
   no client of the household is on an `infra-*` route (control 1 from the
   other side: test_household_agent.py).
@@ -44,16 +45,17 @@ GATEWAY_URL = "http://mcp-gateway.ai.svc.cluster.local:3000"
 
 # The namespaces where no read account of infra has a binding.
 NO_READ = {"agents-finance"}
-# The web tools that infra does not have (section 4.2.8: web search until
-# its key, O29), and a name of each kind of browser tool, of a browser
-# server of any name. Web fetch is on, through the proxy (FETCH), and may
+# The web tools that infra does not have (section 4.2.8), and a name of
+# each kind of browser tool, of a browser server of any name. Web fetch is on, through the proxy (FETCH), and may
 # return up to 36,000 characters of page when the agent asks for them
 # (maxCharsCap, WS8 of effort 0007; the default stays 20,000). The tool
 # sends the page as JSON with its metadata, which adds a few percent, so the
 # whole result stays under the 40,000 limit of the result cap
 # (allToolsMaxChars) and the 50,000 at which the model engine behind the
 # model gateway saves a tool result to a file of its own.
-WEB = ["web_search", "message", "browser"]
+WEB = ["message", "browser"]
+# Web search: on, through the Brave plugin (O29, owner 2026-12-05).
+SEARCH = {"enabled": True, "provider": "brave"}
 FETCH = {"enabled": True, "useTrustedEnvProxy": True, "maxCharsCap": 36000}
 BROWSER_TOOLS = ["browser__browser_navigate", "coord_browser__browser_navigate", "household_browser__browser_click"]
 # The household clients of the MCP gateway (section 4.1.1).
@@ -87,6 +89,7 @@ def denied(c: dict, tool: str) -> bool:
 def web_fetch_through_the_proxy_only(h):
     c = h["config"]
     assert "web_fetch" in allowed(c) and not denied(c, "web_fetch")
+    assert "web_search" in allowed(c) and not denied(c, "web_search")
     for name in allowed(c):
         assert name not in WEB and "browser" not in name, name
         for tool in WEB + BROWSER_TOOLS:
@@ -96,7 +99,7 @@ def web_fetch_through_the_proxy_only(h):
         assert denied(c, tool), tool
     web = c["tools"].get("web", {})
     assert web.get("fetch") == FETCH
-    assert web.get("search", {}).get("enabled") is False
+    assert web.get("search") == SEARCH
     for name, server in c["mcp"]["servers"].items():
         assert "browser" not in name and "browser" not in server["url"], name
     assert "playwright" not in json.dumps(c)
@@ -201,15 +204,17 @@ def _cluster_view(site=0):
 
 
 BREAKS = [
-    ("web search allowed", web_fetch_through_the_proxy_only, _allow("web_search")),
+    ("web search denied", web_fetch_through_the_proxy_only,
+     lambda h: h["config"]["tools"]["deny"].append("web_search")),
     ("message allowed", web_fetch_through_the_proxy_only, _allow("message")),
     ("a browser glob allowed", web_fetch_through_the_proxy_only, _allow("browser__*")),
     ("a glob that takes in every tool", web_fetch_through_the_proxy_only, _allow("*")),
-    ("web search not denied", web_fetch_through_the_proxy_only, _undeny("web_search")),
+    ("web search off", web_fetch_through_the_proxy_only, _web("search", False)),
+    ("message not denied", web_fetch_through_the_proxy_only, _undeny("message")),
     ("web fetch direct", web_fetch_through_the_proxy_only, _web("fetch", True)),
     ("web fetch denied", web_fetch_through_the_proxy_only,
      lambda h: h["config"]["tools"]["deny"].append("web_fetch")),
-    ("web search on", web_fetch_through_the_proxy_only, _web("search", True)),
+    ("web search with no provider", web_fetch_through_the_proxy_only, _web("search", True)),
     ("a browser server", web_fetch_through_the_proxy_only, _server("browser", f"{GATEWAY_URL}/infra-browser/mcp")),
     ("a server on a main route", infra_routes_only, _server("vault", f"{GATEWAY_URL}/main-vault/mcp")),
     ("a server on a household route", infra_routes_only,
@@ -281,9 +286,11 @@ def test_the_infra_list_is_the_64_read_and_host_tools_of_main_the_grafana_reads_
     # ask_user to show_widget: core tools that the default sandbox allowlist leaves
     # out (structured questions, the progress card, new sessions, task
     # suggestions, agent and skill lookups, PDF reading, chat widgets). The conversations_*
-    # sends stay out: they would get around the message deny.
+    # sends stay out: they would get around the message deny. canvas: the
+    # policy family of show_widget, which the default sandbox deny of canvas
+    # takes in. web_search: the Brave plugin (O29).
     assert [t for t in entry["tools"]["alsoAllow"] if "__" not in t] == [
         "memory_search", "memory_get", "exec", "web_fetch", "automations", "pause",
         "ask_user", "progress_card", "sessions_create", "suggest_task", "dismiss_task",
         "agents_list", "agents_wait", "skills_search", "skill_library", "skill_workshop", "pdf",
-        "show_widget"]
+        "show_widget", "canvas", "web_search"]

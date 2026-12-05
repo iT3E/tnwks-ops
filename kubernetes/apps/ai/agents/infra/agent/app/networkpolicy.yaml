@@ -8,7 +8,7 @@
 # the fetch proxy of this trust domain (web_fetch, Design Doc of effort
 # 0007, section 4.2.8), the Telegram API and the Web Push service of Chrome
 # (fcm.googleapis.com, the notifications of the Control UI). No other way
-# to the web, and no search API until the search key of infra is in place.
+# to the web but the Brave search API (web_search of the gateway, direct).
 # The MCP gateway
 # admits this pod on its own side (kubernetes/apps/ai/mcp-gateway/app).
 apiVersion: cilium.io/v2
@@ -79,6 +79,14 @@ spec:
               protocol: TCP
     - toFQDNs:
         - matchName: api.telegram.org
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    # The web search of the gateway (the Brave plugin). The gateway process
+    # makes the call, not a sandbox; NO_PROXY sends it straight.
+    - toFQDNs:
+        - matchName: api.search.brave.com
       toPorts:
         - ports:
             - port: "443"

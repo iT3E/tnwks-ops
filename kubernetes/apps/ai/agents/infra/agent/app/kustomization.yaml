@@ -15,6 +15,9 @@ resources:
   - ./pvc.yaml
   - ./networkpolicy.yaml
   - ./secret.sops.yaml
+  # BRAVE_API_KEY of the web search: the key of main, by the owner's
+  # decision of 2026-12-05.
+  - ./secret-search.sops.yaml
   - ./deployment.yaml
   - ./backup.yaml
   # The Control UI of infra, for the owner only (the owner's answer of
@@ -59,13 +62,13 @@ configMapGenerator:
       - OPENCLAW_INGRESS_CIDR=${CLUSTER_CIDR}
   # HTTPS_PROXY, HTTP_PROXY and NO_PROXY of the agent container: the fetch
   # proxy of this trust domain for web_fetch (useTrustedEnvProxy in
-  # openclaw.json; ../../fetch-proxy). The cluster names and the Telegram
-  # API go straight, as their network policy rules say.
+  # openclaw.json; ../../fetch-proxy). The cluster names, the Telegram API
+  # and the Brave search API go straight, as their network policy rules say.
   - name: agent-fetch-proxy
     literals:
       - HTTPS_PROXY=http://fetch-proxy.agents-infra.svc.cluster.local:8080
       - HTTP_PROXY=http://fetch-proxy.agents-infra.svc.cluster.local:8080
-      - NO_PROXY=localhost,127.0.0.1,.svc.cluster.local,api.telegram.org
+      - NO_PROXY=localhost,127.0.0.1,.svc.cluster.local,api.telegram.org,api.search.brave.com
   # The config of the agent (../config), with no ${VAR} substitution: each
   # ${NAME} in openclaw.json is for the product, which reads it from an env
   # var of the pod. policy.jsonc is the policy of the policy plugin and of
