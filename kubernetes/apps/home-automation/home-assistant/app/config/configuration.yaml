@@ -118,7 +118,7 @@ lovelace:
     - url: /local/xiaomi-vacuum-map-card/xiaomi-vacuum-map-card.js?v=2.4.1
       type: module
     # Our own cards: bump ?v= with every change to the file.
-    - url: /local/tnwks-kitchen/kitchen-cards.js?v=1.13.2
+    - url: /local/tnwks-kitchen/kitchen-cards.js?v=1.14.0
       type: module
     - url: /local/tnwks-security/person-alerts-card.js?v=2.0.0
       type: module
