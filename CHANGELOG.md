@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.524.0 - 2026-12-05
+
+### Added
+
+* Native browser spike for the main agent: a Browserless pod in ai behind its own network policy (in from main's agent pod only, out to main's fetch proxy only), and the OpenClaw browser plugin of main attached to it over CDP for the Control UI Browser panel and Take control. The agent's browser tool stays denied, evaluate is off (docs/apps/browserless.md).
+
 ## v2.523.0 - 2026-12-05
 
 ### Added
