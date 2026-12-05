@@ -373,7 +373,7 @@ live list with it each day (a later workstream).
 
 - `tools/home-assistant-classes.json` puts each tool in one class of the
   Design Doc (section 4.1.2) and gives the classes of each route:
-  `infra-hass` 6 reads, `household-hass` 61, `household-hass-ask` 7 (an adult
+  `infra-hass` 6 reads, `household-hass` 62, `household-hass-ask` 7 (an adult
   confirms each call). The class off (any action, any template, the core
   settings, the search of actions) is on no route. A tool in `unclassified`
   is on no route either, until a pull request gives it a class.
