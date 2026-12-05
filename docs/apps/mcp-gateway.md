@@ -364,6 +364,34 @@ the image digest is what keeps the code fixed. The gateway does not check
 the arguments of a call either; the proxy of the app limits what a call can
 do at the HTTP level.
 
+**Home Assistant** (effort 0013, workstream 1). Home Assistant has no image
+that CI could run for its tools: they appear only when its MCP integration is
+on, and some schemas follow what is exposed to Assist. So
+`tools/home-assistant.json` is the `tools/list` of the live server on the
+pinned image (73 tools), given by the owner, and the infra probe compares the
+live list with it each day (a later workstream).
+
+- `tools/home-assistant-classes.json` puts each tool in one class of the
+  Design Doc (section 4.1.2) and gives the classes of each route:
+  `infra-hass` 6 reads, `household-hass` 62, `household-hass-ask` 7 (an adult
+  confirms each call). The class off (any action, any template, the core
+  settings, the search of actions) is on no route. A tool in `unclassified`
+  is on no route either, until a pull request gives it a class.
+- `tools/hass_tools.py` writes the scrubbed dump (`scrub`), the names of a
+  route (`rule`) and its guardrails (`guards`: G-A refuses a new
+  `entity_id`, G-B a flow that is not `options` or `subentry`). The routes
+  and the proxies take their rules from it as they come.
+- The scrub: the enum of `todo_list` of `todo__get_items` holds the names of
+  the to do lists of the house, so the dump has one placeholder there. The
+  probe scrubs the live list the same way, so a new list changes nothing.
+- `observability/tests/test_hass_tools.py` fails when a tool of the dump has
+  no class, a name of the class file is not in the dump, a route has another
+  size than the design, the infra route has a tool that is not a read, or a
+  route names a tool of the class off.
+- Neither Ingress of Home Assistant passes `/api/mcp`: a second Ingress on
+  each host admits no address for that path, so nginx answers 403
+  (`home-automation/home-assistant/app/helmrelease.yaml`).
+
 ## The keys
 
 Each key is 32 random bytes, as 64 hex characters. The config holds its

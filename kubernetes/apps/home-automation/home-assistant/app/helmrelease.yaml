@@ -272,6 +272,45 @@ spec:
         tls:
           - hosts:
               - *internalHost
+      # /api/mcp, the MCP server of HA, answers no client of either host
+      # (rule N5 of effort 0013): the agents reach it through the MCP gateway
+      # and the hass-proxy of their trust domain only, inside the cluster.
+      # One Ingress per host for that path admits no address, so nginx
+      # answers 403 and HA never sees the request. Prefix also covers
+      # /api/mcp/...
+      # Standard annotations only (test_ingress_snippets.py) and no
+      # use-regex, which the controller would apply to every path of the
+      # host (see mealie-embed-refused).
+      mcp-refused:
+        className: nginx
+        annotations:
+          nginx.ingress.kubernetes.io/denylist-source-range: "0.0.0.0/0,::/0"
+        hosts:
+          - host: *host
+            paths:
+              - path: /api/mcp
+                pathType: Prefix
+                service:
+                  identifier: app
+                  port: http
+        tls:
+          - hosts:
+              - *host
+      mcp-refused-internal:
+        className: nginx-internal
+        annotations:
+          nginx.ingress.kubernetes.io/denylist-source-range: "0.0.0.0/0,::/0"
+        hosts:
+          - host: *internalHost
+            paths:
+              - path: /api/mcp
+                pathType: Prefix
+                service:
+                  identifier: app
+                  port: http
+        tls:
+          - hosts:
+              - *internalHost
     persistence:
       configuration:
         type: configMap

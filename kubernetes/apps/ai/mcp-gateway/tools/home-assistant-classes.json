@@ -1,0 +1,183 @@
+{
+ "classes": {
+  "diagnostics": {
+   "title": "Diagnostics",
+   "tools": [
+    "system_health__get_system_info",
+    "system_log__get_entries",
+    "system_log__get_logs"
+   ]
+  },
+  "integration-reads": {
+   "title": "Integration reads",
+   "tools": [
+    "config__get_config_entries",
+    "config__search_integrations"
+   ]
+  },
+  "repair-reads": {
+   "title": "Repair reads",
+   "tools": [
+    "repairs__get_issues"
+   ]
+  },
+  "device-control": {
+   "title": "Device control",
+   "tools": [
+    "assist_satellite__broadcast",
+    "intent__HassCancelAllTimers",
+    "intent__HassTurnOff",
+    "intent__HassTurnOn",
+    "light__HassLightSet",
+    "llm__GetDateTime",
+    "media_player__HassMediaNext",
+    "media_player__HassMediaPause",
+    "media_player__HassMediaPlayerMute",
+    "media_player__HassMediaPlayerUnmute",
+    "media_player__HassMediaPrevious",
+    "media_player__HassMediaUnpause",
+    "media_player__HassSetVolume",
+    "media_player__HassSetVolumeRelative",
+    "media_player__play_media",
+    "media_player__search_media",
+    "vacuum__HassVacuumCleanArea",
+    "vacuum__HassVacuumReturnToBase",
+    "vacuum__HassVacuumStart"
+   ]
+  },
+  "lists": {
+   "title": "Lists",
+   "tools": [
+    "todo__HassListAddItem",
+    "todo__HassListCompleteItem",
+    "todo__HassListRemoveItem",
+    "todo__get_items"
+   ]
+  },
+  "house-reads": {
+   "title": "House reads",
+   "tools": [
+    "history__get_history",
+    "homeassistant__GetLiveContext",
+    "search__search"
+   ]
+  },
+  "registry-reads": {
+   "title": "Registry reads",
+   "tools": [
+    "config__get_area_settings",
+    "config__get_device_settings",
+    "config__get_entity_settings",
+    "config__get_floor_settings",
+    "config__get_label_settings"
+   ]
+  },
+  "views-of-git-content": {
+   "title": "Views of git content",
+   "tools": [
+    "automation__get_config",
+    "automation__list_automations",
+    "blueprint__get_blueprint",
+    "blueprint__list_blueprints",
+    "scene__get_config",
+    "scene__list_scenes",
+    "script__get_config",
+    "script__list_scripts"
+   ]
+  },
+  "debugging": {
+   "title": "Debugging",
+   "tools": [
+    "history__search_statistics",
+    "trace__get_trace",
+    "trace__list_traces"
+   ]
+  },
+  "other-reads": {
+   "title": "Other reads",
+   "tools": [
+    "config__get_flows_in_progress",
+    "energy__get_preferences"
+   ]
+  },
+  "registry-writes": {
+   "title": "Registry writes",
+   "tools": [
+    "config__create_area",
+    "config__create_floor",
+    "config__create_label",
+    "config__update_area_settings",
+    "config__update_device_settings",
+    "config__update_entity_settings",
+    "config__update_floor_settings",
+    "config__update_label_settings"
+   ]
+  },
+  "entry-and-repair-writes": {
+   "title": "Entry and repair writes",
+   "tools": [
+    "config__reload_config_entry",
+    "config__start_flow",
+    "energy__update_preferences",
+    "repairs__start_fix_flow"
+   ]
+  },
+  "writes-that-need-a-person": {
+   "title": "Writes that need a person",
+   "tools": [
+    "config__configure_flow",
+    "config__delete_area",
+    "config__delete_floor",
+    "config__delete_label",
+    "config__remove_entity",
+    "repairs__configure_fix_flow"
+   ]
+  },
+  "off": {
+   "title": "Off on every route",
+   "tools": [
+    "config__get_core_config",
+    "config__update_core_config",
+    "homeassistant__call_action",
+    "homeassistant__render_template",
+    "homeassistant__search_actions"
+   ]
+  }
+ },
+ "unclassified": [],
+ "routes": {
+  "infra-hass": {
+   "classes": [
+    "diagnostics",
+    "integration-reads",
+    "repair-reads"
+   ],
+   "tools": []
+  },
+  "household-hass": {
+   "classes": [
+    "diagnostics",
+    "integration-reads",
+    "repair-reads",
+    "device-control",
+    "lists",
+    "house-reads",
+    "registry-reads",
+    "views-of-git-content",
+    "debugging",
+    "other-reads",
+    "registry-writes",
+    "entry-and-repair-writes"
+   ],
+   "tools": []
+  },
+  "household-hass-ask": {
+   "classes": [
+    "writes-that-need-a-person"
+   ],
+   "tools": [
+    "config__start_flow"
+   ]
+  }
+ }
+}

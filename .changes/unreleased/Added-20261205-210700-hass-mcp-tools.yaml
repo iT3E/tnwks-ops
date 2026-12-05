@@ -1,0 +1,3 @@
+kind: Added
+body: 'Home Assistant MCP (effort 0013, workstream 1): the scrubbed tools/list dump of 2026.12.0 (73 tools), the class of each tool and the tools of each route (infra-hass 6, household-hass 62, household-hass-ask 7), hass_tools.py for the rule and guardrails of each route, and its CI test; both Ingresses of Home Assistant refuse /api/mcp.'
+time: 2026-12-05T21:07:00.000000+00:00
