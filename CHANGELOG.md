@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.530.1 - 2026-12-05
+
+### Fixed
+
+* Browserless for the native browser spike: TIMEOUT 0 instead of -1, since v2.65 timed out each CDP connection at once with -1 (Remote CDP websocket handshake timeout in the Browser panel), and DEBUG without the debug and trace levels, whose launch line printed the token (docs/apps/browserless.md).
+
 ## v2.530.0 - 2026-12-05
 
 ### Changed

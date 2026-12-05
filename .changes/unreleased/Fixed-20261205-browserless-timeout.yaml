@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Browserless for the native browser spike: TIMEOUT 0 instead of -1, since v2.65 timed out each CDP connection at once with -1 (Remote CDP websocket handshake timeout in the Browser panel), and DEBUG without the debug and trace levels, whose launch line printed the token (docs/apps/browserless.md).'
-time: 2026-12-05T23:25:00.000000+00:00
