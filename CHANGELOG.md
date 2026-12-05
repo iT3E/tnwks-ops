@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.521.1 - 2026-12-05
+
+### Fixed
+
+* The household web app lets the second adult sign in, now that their UI login replaces the pending placeholder.
+
 ## v2.521.0 - 2026-12-05
 
 ### Changed
