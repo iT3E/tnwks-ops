@@ -96,6 +96,7 @@ spec:
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-github-ask/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-github-edit/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-vault/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-diagram/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-host/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/main-browser/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/main-host/mcp

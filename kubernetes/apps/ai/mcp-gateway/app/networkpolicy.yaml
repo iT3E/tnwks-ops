@@ -276,6 +276,16 @@ spec:
         - ports:
             - port: "8080"
               protocol: TCP
+    # The diagram server of infra (route infra-diagram).
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: diagram-server
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
     # The browser (routes main-browser and household-browser).
     - toEndpoints:
         - matchLabels:
@@ -320,4 +330,5 @@ spec:
               - matchName: github-mcp.agents-infra.svc.cluster.local
               - matchName: write-guard.agents-infra.svc.cluster.local
               - matchName: vault-server.agents-infra.svc.cluster.local
+              - matchName: diagram-server.agents-infra.svc.cluster.local
               - matchName: host-mcp.agents-infra.svc.cluster.local

@@ -93,7 +93,8 @@ spec:
                     infra-terraform=http://mcp-gateway.ai.svc.cluster.local:3000/infra-terraform/mcp,
                     infra-grafana=http://mcp-gateway.ai.svc.cluster.local:3000/infra-grafana/mcp,
                     infra-github-read=http://mcp-gateway.ai.svc.cluster.local:3000/infra-github-read/mcp,
-                    infra-vault=http://mcp-gateway.ai.svc.cluster.local:3000/infra-vault/mcp
+                    infra-vault=http://mcp-gateway.ai.svc.cluster.local:3000/infra-vault/mcp,
+                    infra-diagram=http://mcp-gateway.ai.svc.cluster.local:3000/infra-diagram/mcp
                 # The counts of the namespaces that the Grafana server hides:
                 # the same four as its enforced matchers
                 # (grafana-mcp/app/deployment.yaml), on the Prometheus of
@@ -118,7 +119,7 @@ spec:
                 # refusal (no ready backend), an answer and a name that does
                 # not resolve fail.
                 - name: GATEWAY_ONLY_SERVERS
-                  value: cluster-mcp.agents-infra.svc.cluster.local:8080,flux-mcp.agents-infra.svc.cluster.local:8080,terraform-mcp.agents-infra.svc.cluster.local:8080,grafana-mcp.agents-infra.svc.cluster.local:8080,github-mcp.agents-infra.svc.cluster.local:8080,write-guard.agents-infra.svc.cluster.local:8080,vault-server.agents-infra.svc.cluster.local:8080,cluster-mcp-site2.agents-infra.svc.cluster.local:8080,flux-mcp-site2.agents-infra.svc.cluster.local:8080
+                  value: cluster-mcp.agents-infra.svc.cluster.local:8080,flux-mcp.agents-infra.svc.cluster.local:8080,terraform-mcp.agents-infra.svc.cluster.local:8080,grafana-mcp.agents-infra.svc.cluster.local:8080,github-mcp.agents-infra.svc.cluster.local:8080,write-guard.agents-infra.svc.cluster.local:8080,vault-server.agents-infra.svc.cluster.local:8080,diagram-server.agents-infra.svc.cluster.local:8080,cluster-mcp-site2.agents-infra.svc.cluster.local:8080,flux-mcp-site2.agents-infra.svc.cluster.local:8080
               # PROBE_KEY.
               envFrom:
                 - secretRef:
@@ -205,6 +206,11 @@ spec:
         - matchLabels:
             io.kubernetes.pod.namespace: agents-infra
             app.kubernetes.io/name: vault-server
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        # The diagram server: only the gateway may reach it.
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: diagram-server
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
         # The copies at site 2 (agents/infra/site2), over Cluster Mesh: their
         # own policy must drop this try, as the policy of each server here

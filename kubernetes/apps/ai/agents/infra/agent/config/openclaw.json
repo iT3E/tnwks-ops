@@ -232,7 +232,9 @@
           "vault__get_file_info",
           "vault__write_file",
           "vault__edit_file",
-          "vault__create_directory"
+          "vault__create_directory",
+          "diagram__render",
+          "diagram__kit"
         ]
       }
     },
@@ -500,6 +502,19 @@
             "create_directory"
           ]
         }
+      },
+      "diagram": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-diagram/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "render",
+            "kit"
+          ]
+        }
       }
     }
   },
@@ -720,7 +735,9 @@
             "vault__get_file_info",
             "vault__write_file",
             "vault__edit_file",
-            "vault__create_directory"
+            "vault__create_directory",
+            "diagram__render",
+            "diagram__kit"
           ],
           "exec": {
             "host": "sandbox"
@@ -1084,7 +1101,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:0ad130dd1a3f36387558a475e334f4842f0bdab4fe2ce50330a99c12c82206d1"
+          "expectedHash": "sha256:15691b7cff1b07029069d2428a121ea35ec6eabc241e906795844c3c67ccc825"
         }
       }
     }

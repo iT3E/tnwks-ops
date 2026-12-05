@@ -1,0 +1,24 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# The diagram server of infra (docs/apps/diagram-server.md): renders one
+# Excalidraw scene to SVG and PNG, behind the central MCP gateway
+# (kubernetes/apps/ai/mcp-gateway, route infra-diagram). No volume, no
+# Secret and no config, so it depends on nothing.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-infra-diagram-server
+  namespace: flux-system
+spec:
+  targetNamespace: agents-infra
+  path: ./kubernetes/apps/ai/agents/infra/diagram-server/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  # Ready only when the server is: a server that can not start shows as a
+  # Kustomization that is not Ready.
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

@@ -1,0 +1,10 @@
+---
+# The diagram server of infra: the coe-diagram exporter of tnwks-coe as an
+# MCP server over Streamable HTTP (image tnwks-diagram-mcp). No Secret and no
+# config: the gateway checks the key of each caller, and the server takes no
+# credential.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./deployment.yaml
+  - ./networkpolicy.yaml

@@ -104,6 +104,8 @@ the MCP server and checks the headers that arrive.
 | `/infra-host/` | `infra-host` (the host approval plugin of infra) | the six read tools of the host server | the six read tools of the host server |
 | `/infra-vault/` | `infra` | the nine tools of the vault | the nine tools of the vault |
 | `/infra-vault/` | `infra-probe` | the nine tools of the vault | nothing |
+| `/infra-diagram/` | `infra` | `render` and `kit` of the diagram server ([diagram-server.md](diagram-server.md)) | the same |
+| `/infra-diagram/` | `infra-probe` | `render` and `kit` | nothing |
 
 **The household and infra trust domains** (Design Doc of effort 0007,
 section 4.1.1) have their own clients and routes. The household agent runs
@@ -117,7 +119,9 @@ access log names the agent of each page. The infra agent has the key of
 `infra` on each `infra-*` read route, and its host approval plugin a key of
 its own on `infra-host`. Each `infra-*` route is the route of main of the
 same server, at the server in `agents-infra`: the same tools, times and
-guardrail (a test compares them). No household key opens a route of infra,
+guardrail (a test compares them), but for `infra-grafana` and
+`infra-diagram`, whose servers main does not have. No household key opens a
+route of infra,
 and no key of infra or main opens a route of the household (a test lists
 the routes of each new client, and the container test sends each new key to
 each route: 401 on each route that is not its own). The `main-*` routes and
@@ -381,7 +385,7 @@ its place for the container tests.
 | `main-host` | `MCP_HOST_KEY` of `agent-secret` of main, a key of its own for the host approval plugin, made by `host-mcp-store.py gateway-key` of the lead | `config.yaml`, route `main-host` (`metadata: {client: main-host, route: main-host}`) ([host-mcp.md](host-mcp.md#the-go-live)) |
 | `coordinator`, `household-finance`, `health` | `MCP_KEY_COORDINATOR`, `MCP_KEY_FINANCE` and `MCP_KEY_HEALTH` of the Secret of the household agent, for the agent pod only | `config.yaml`, each route of the client (`metadata: {client: <client>, route: <the route>}`) |
 | `household-probe` | `PROBE_KEY` of the gateway probe of the household | `config.yaml`, routes `coordinator-vault` and `household-browser` |
-| `infra` | `MCP_KEY_INFRA` of the Secret of the infra agent | `config.yaml`, each `infra-*` read route and `infra-vault` |
+| `infra` | `MCP_KEY_INFRA` of the Secret of the infra agent | `config.yaml`, each `infra-*` read route, `infra-vault` and `infra-diagram` |
 | `infra-host` | `MCP_HOST_KEY` of the Secret of the infra agent, a key of its own for the host approval plugin | `config.yaml`, route `infra-host` |
 
 **The hash and the value stay in step** in two ways: the owner changes both

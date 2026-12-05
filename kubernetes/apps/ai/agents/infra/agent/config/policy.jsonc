@@ -173,7 +173,9 @@
             "vault__get_file_info",
             "vault__write_file",
             "vault__edit_file",
-            "vault__create_directory"
+            "vault__create_directory",
+            "diagram__render",
+            "diagram__kit"
           ]
         },
         "denyTools": [
