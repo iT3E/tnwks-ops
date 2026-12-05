@@ -38,6 +38,7 @@
     "media_player__HassMediaUnpause",
     "media_player__HassSetVolume",
     "media_player__HassSetVolumeRelative",
+    "media_player__play_media",
     "media_player__search_media",
     "vacuum__HassVacuumCleanArea",
     "vacuum__HassVacuumReturnToBase",
@@ -143,9 +144,7 @@
    ]
   }
  },
- "unclassified": [
-  "media_player__play_media"
- ],
+ "unclassified": [],
  "routes": {
   "infra-hass": {
    "classes": [
