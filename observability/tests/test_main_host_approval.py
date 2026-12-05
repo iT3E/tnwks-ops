@@ -72,8 +72,9 @@ def test_the_image_has_the_plugin():
     # (tnwks-agent-image #49); no decision changes. 0.13.0 (OpenClaw
     # 2026.12.1) adds an optional host-mode key, webApproverDeviceIds, and
     # allows approvals.plugin.mode "both" only with it; main sets none and
-    # keeps "targets".
-    assert re.fullmatch(r"ghcr\.io/it3e/tnwks-agent-image:0\.13\.0@sha256:[0-9a-f]{64}", image)
+    # keeps "targets". 0.14.0 adds a second own plugin, pause, and keeps
+    # host-approval as it is; main does not load pause.
+    assert re.fullmatch(r"ghcr\.io/it3e/tnwks-agent-image:0\.14\.0@sha256:[0-9a-f]{64}", image)
     for name in ("restore-job.yaml", "state-inbox.yaml"):
         assert image in (APP / name).read_text(), name
 
