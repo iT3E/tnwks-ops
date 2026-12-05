@@ -237,8 +237,8 @@ def test_the_product_validates_the_config_with_the_grant(grant, ok):
 ])
 def test_the_values_check_takes_only_the_one_user_with_admin(grant, ok):
     script = container("values-check")["command"][2]
-    (check,) = re.findall(r"if ! (node -e '.*?' \"\$s\") 2> /dev/null; then", script, re.S)
-    command = "s=/home/node/config/identity-scopes.json; " + check + " && echo ok || echo refused"
+    (check,) = re.findall(r"if ! (node -e '.*?' \"\$s\") 2> /dev/null; then", script, re.DOTALL)
+    command = "s=/home/node/config/identity-scopes.json; " + check + " 2> /dev/null && echo ok || echo refused"
     code, out = lab(container("values-check"), config_dir(grant), command, {"OPENCLAW_UI_ALLOW_USER": USER})
     assert code == 0, out[-2000:]
     assert out.strip().splitlines()[-1] == ("ok" if ok else "refused"), out[-2000:]
