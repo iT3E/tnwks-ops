@@ -65,7 +65,9 @@ def lets_in_the_infra_agent_only(h):
     spec = h["policy"]["spec"]
     assert spec["endpointSelector"] == {"matchLabels": {"app.kubernetes.io/name": "fetch-proxy"}}
     sources = [r.get("fromEndpoints") or r.get("fromEntities") for r in spec["ingress"]]
-    assert sources == [[household.peer("agents-infra", "agent")], ["host"]]
+    # The agent pod, and the pages of the Browserless spike
+    # (test_infra_native_browser.py).
+    assert sources == [[household.peer("agents-infra", "agent"), household.peer("ai", "browserless")], ["host"]]
     for rule in spec["ingress"]:
         assert rule["toPorts"] == [{"ports": [{"port": "8080", "protocol": "TCP"}]}]
     assert "ingressDeny" not in spec

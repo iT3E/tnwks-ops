@@ -268,11 +268,6 @@ def test_the_network_policy_lets_in_the_agent_and_out_port_443_of_a_public_addre
                         # The browser of main (test_main_browser.py).
                         {"matchLabels": {"io.kubernetes.pod.namespace": "ai",
                                          "app.kubernetes.io/name": "playwright-mcp",
-                                         "io.cilium.k8s.policy.cluster": "${CLUSTER_NAME}"}},
-                        # The browser of the native browser spike
-                        # (test_main_native_browser.py).
-                        {"matchLabels": {"io.kubernetes.pod.namespace": "ai",
-                                         "app.kubernetes.io/name": "browserless",
                                          "io.cilium.k8s.policy.cluster": "${CLUSTER_NAME}"}}],
                        ["host"]]
     for rule in spec["ingress"]:

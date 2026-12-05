@@ -1,0 +1,245 @@
+"""The native browser spike of the infra agent (docs/apps/browserless.md).
+
+The browser plugin of the Gateway attaches over CDP to a Browserless pod in
+`ai`, for the Browser panel of the Control UI (live view, Take control).
+The panel needs an operator.admin connection (the product sets that scope
+on browser.request), so the one user of the UI gets operator.admin by
+gateway.auth.identityScopes: a grant of the connection only, never of the
+device, and each use is in the security audit log. The rails of the
+Playwright server (docs/apps/playwright-mcp.md) hold:
+
+- The agent's own `browser` tool is denied: in the spike only the owner
+  drives the browser, from the panel.
+- No local browser: every profile only attaches, to the Browserless
+  Service, with the token from the secret, and act:evaluate is off.
+- Each page of that browser goes through the fetch proxy of infra (the
+  launch args), and the network policy is the wall: in from the agent pod
+  of infra only, out to the fetch proxy of infra only.
+- deviceAutoApprove never grants admin; only the include of the owner's
+  Secret does, and the values check stops the start unless it names the
+  one user of the UI with operator.admin and nothing else.
+
+The labs run the image of the pod: the official plugins step with the
+include, `openclaw config validate` on the config of git, and the check
+of the grant. They need Docker: without it a test is skipped, except in CI.
+"""
+
+import base64
+import json
+import os
+import re
+import subprocess
+import urllib.parse
+from pathlib import Path
+
+import pytest
+import yaml
+from test_hand_written_rules import docker, scratch
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = ROOT / "kubernetes/apps/ai/playwright-mcp/app"
+AGENT = ROOT / "kubernetes/apps/ai/agents/infra/agent"
+CONFIG = AGENT / "config/openclaw.json"
+POLICY = AGENT / "config/policy.jsonc"
+DEPLOYMENT = AGENT / "app/deployment.yaml"
+AGENT_POLICY = AGENT / "app/networkpolicy.yaml"
+SERVICE = "browserless.ai.svc.cluster.local"
+PROXY = "http://fetch-proxy.agents-infra.svc.cluster.local:8080"
+CLUSTER = "${CLUSTER_NAME}"
+USER = "operator@example.invalid"
+GRANT = json.dumps({USER: ["operator.admin"]})
+
+
+def config() -> dict:
+    return json.loads(CONFIG.read_text())
+
+
+def doc(path: Path) -> dict:
+    (d,) = [d for d in yaml.safe_load_all(path.read_text()) if d]
+    return d
+
+
+def pod() -> dict:
+    (d,) = [d for d in yaml.safe_load_all(DEPLOYMENT.read_text()) if d and d.get("kind") == "Deployment"]
+    return d["spec"]["template"]["spec"]
+
+
+def container(name: str) -> dict:
+    spec = pod()
+    (c,) = [c for c in spec["initContainers"] + spec["containers"] if c["name"] == name]
+    return c
+
+
+def peers(rule: dict, key: str) -> list[dict]:
+    return [e["matchLabels"] for e in rule.get(key, [])]
+
+
+def test_the_agent_tool_is_denied():
+    c = config()
+    assert "browser" in c["plugins"]["allow"]
+    assert "browser" in c["tools"]["deny"]
+    assert "browser" not in json.dumps(c["tools"].get("sandbox", {}))
+
+
+def test_each_profile_attaches_to_browserless_only():
+    b = config()["browser"]
+    assert b["enabled"] is True
+    assert b["evaluateEnabled"] is False
+    assert b["attachOnly"] is True
+    assert "ssrfPolicy" not in b, "the default: no private network"
+    assert b["defaultProfile"] in b["profiles"]
+    for name, p in b["profiles"].items():
+        assert set(p) == {"cdpUrl", "attachOnly"}, name
+        assert p["attachOnly"] is True, name
+        url = urllib.parse.urlsplit(p["cdpUrl"])
+        assert (url.scheme, url.hostname, url.port) == ("ws", SERVICE, 3000), name
+        query = dict(q.split("=", 1) for q in url.query.split("&"))
+        assert query["token"] == "${BROWSERLESS_TOKEN}", name
+        launch = json.loads(base64.b64decode(query["launch"]))
+        assert launch == {"args": [f"--proxy-server={PROXY}"]}, name
+
+
+def test_admin_comes_from_the_include_of_the_owner_only():
+    auth = config()["gateway"]["auth"]
+    assert auth["identityScopes"] == {"$include": "./identity-scopes.json"}
+    scopes = auth["trustedProxy"]["deviceAutoApprove"]["scopes"]
+    assert scopes == ["operator.read", "operator.write", "operator.approvals", "operator.questions"]
+    resources = yaml.safe_load((AGENT / "app/kustomization.yaml").read_text())["resources"]
+    assert "./secret-identity-scopes.sops.yaml" in resources
+    (volume,) = [v for v in pod()["volumes"] if v["name"] == "config"]
+    assert volume["projected"]["sources"] == [
+        {"configMap": {"name": "agent-config"}},
+        {"secret": {"name": "agent-identity-scopes",
+                    "items": [{"key": "identity-scopes.json", "path": "identity-scopes.json"}]}},
+    ]
+    # The repair step works on a copy of the config: the grant goes with it.
+    assert "cp /home/node/config/identity-scopes.json /tmp/doctor/identity-scopes.json" in \
+        container("doctor")["command"][2]
+
+
+def test_the_values_check_wants_the_token_and_the_grant():
+    script = container("values-check")["command"][2]
+    assert "BRAVE_API_KEY BROWSERLESS_TOKEN; do" in script
+    assert "key=identity-scopes.json reason=empty" in script
+    assert "key=identity-scopes.json reason=form" in script
+
+
+def test_the_wall_lets_in_infra_only_and_out_to_the_fetch_proxy_only():
+    spec = doc(APP / "browserless-networkpolicy.yaml")["spec"]
+    assert spec["endpointSelector"] == {"matchLabels": {"app.kubernetes.io/name": "browserless"}}
+    ingress = spec["ingress"]
+    assert [peers(r, "fromEndpoints") or r["fromEntities"] for r in ingress] == [
+        [{"io.kubernetes.pod.namespace": "agents-infra", "app.kubernetes.io/name": "agent",
+          "io.cilium.k8s.policy.cluster": CLUSTER}],
+        ["host"],
+    ]
+    for r in ingress:
+        assert r["toPorts"] == [{"ports": [{"port": "3000", "protocol": "TCP"}]}]
+    egress = spec["egress"]
+    assert [peers(r, "toEndpoints") for r in egress] == [
+        [{"io.kubernetes.pod.namespace": "agents-infra", "app.kubernetes.io/name": "fetch-proxy",
+          "io.cilium.k8s.policy.cluster": CLUSTER}],
+        [{"io.kubernetes.pod.namespace": "kube-system", "k8s-app": "kube-dns",
+          "io.cilium.k8s.policy.cluster": CLUSTER}],
+    ]
+    assert egress[1]["toPorts"][0]["rules"] == {"dns": [{"matchName": "fetch-proxy.agents-infra.svc.cluster.local"}]}
+    for r in egress:
+        assert not {"toCIDR", "toCIDRSet", "toEntities", "toFQDNs", "toServices"} & set(r), r
+
+
+def test_the_agent_reaches_browserless_on_its_port_only():
+    egress = doc(AGENT_POLICY)["spec"]["egress"]
+    rules = [r for r in egress if any(p.get("app.kubernetes.io/name") == "browserless"
+                                      for p in peers(r, "toEndpoints"))]
+    assert rules == [{
+        "toEndpoints": [{"matchLabels": {"io.kubernetes.pod.namespace": "ai",
+                                         "app.kubernetes.io/name": "browserless",
+                                         "io.cilium.k8s.policy.cluster": CLUSTER}}],
+        "toPorts": [{"ports": [{"port": "3000", "protocol": "TCP"}]}],
+    }]
+
+
+def test_the_release_needs_the_token_and_sets_no_timer():
+    release = doc(APP / "browserless.yaml")
+    app = release["spec"]["values"]["controllers"]["browserless"]["containers"]["app"]
+    assert app["image"]["repository"] == "ghcr.io/browserless/chromium"
+    assert app["envFrom"] == [{"secretRef": {"name": "browserless-secret"}}]
+    assert app["env"]["EXTERNAL"] == f"ws://{SERVICE}:3000"
+    assert app["env"]["TIMEOUT"] == "-1"
+    assert "TOKEN" not in app["env"]
+    assert app["securityContext"]["runAsNonRoot"] is True
+
+
+# The labs: the image of the pod on the config of git.
+
+def config_dir(grant: str = GRANT) -> Path:
+    tmp = scratch()
+    (tmp / "openclaw.json").write_text(CONFIG.read_text())
+    (tmp / "policy.jsonc").write_text(POLICY.read_text())
+    (tmp / "identity-scopes.json").write_text(grant)
+    for path in tmp.iterdir():
+        path.chmod(0o644)
+    tmp.chmod(0o755)
+    return tmp
+
+
+def lab(step: dict, tmp: Path, command: str, extra: dict[str, str] | None = None):
+    image = os.environ.get("RESTORE_TEST_IMAGE", step["image"])
+    args = [docker(), "run", "--rm", "--quiet", "--network", "none", "--user", "1000:1000",
+            "-v", f"{tmp}:/home/node/config:ro",
+            "--tmpfs", "/home/node/data:uid=1000,gid=1000,mode=0700", "--tmpfs", "/tmp:mode=1777"]
+    for e in step.get("env", []):
+        if "value" in e:
+            args += ["-e", f"{e['name']}={e['value']}"]
+    for k, v in (extra or {}).items():
+        args += ["-e", f"{k}={v}"]
+    result = subprocess.run([*args, "--entrypoint", "sh", image, "-c", command],
+                            capture_output=True, text=True, timeout=600, check=False)
+    return result.returncode, result.stdout + result.stderr
+
+
+def lab_env() -> dict[str, str]:
+    """A value for each env var that the config names, the user of the UI
+    as the grant names it."""
+    names = set(re.findall(r"\$\{([A-Z0-9_]+)(?::-[^}]*)?\}", CONFIG.read_text()))
+    env = {n: "lab" for n in names}
+    env.update({"OPENCLAW_UI_ALLOW_USER": USER, "TELEGRAM_ALLOW_FROM": "123456",
+                "OPENCLAW_INGRESS_CIDR": "192.0.2.0/24", "OPENCLAW_UI_ORIGIN": "https://ui.example.invalid"})
+    return env
+
+
+def test_the_official_plugins_step_reads_the_config_with_the_grant():
+    step = container("official-plugins")
+    code, out = lab(step, config_dir(), step["command"][2])
+    assert code == 0, out[-4000:]
+    assert "Failed to read include file" not in out
+
+
+@pytest.mark.parametrize(("grant", "ok"), [
+    (GRANT, True),
+    (json.dumps({USER: ["operator.no-such-scope"]}), False),
+])
+def test_the_product_validates_the_config_with_the_grant(grant, ok):
+    step = container("official-plugins")
+    code, out = lab(step, config_dir(grant), "node /app/openclaw.mjs config validate", lab_env())
+    assert (code == 0) == ok, out[-4000:]
+    assert "Failed to read include file" not in out
+
+
+@pytest.mark.parametrize(("grant", "ok"), [
+    (GRANT, True),
+    (json.dumps({USER.upper(): ["operator.admin"]}), True),
+    (json.dumps({"other@example.invalid": ["operator.admin"]}), False),
+    (json.dumps({USER: ["operator.admin"], "other@example.invalid": ["operator.admin"]}), False),
+    (json.dumps({USER: ["operator.admin", "operator.pairing"]}), False),
+    (json.dumps([USER]), False),
+    ("not json", False),
+])
+def test_the_values_check_takes_only_the_one_user_with_admin(grant, ok):
+    script = container("values-check")["command"][2]
+    (check,) = re.findall(r"if ! (node -e '.*?' \"\$s\") 2> /dev/null; then", script, re.S)
+    command = "s=/home/node/config/identity-scopes.json; " + check + " && echo ok || echo refused"
+    code, out = lab(container("values-check"), config_dir(grant), command, {"OPENCLAW_UI_ALLOW_USER": USER})
+    assert code == 0, out[-2000:]
+    assert out.strip().splitlines()[-1] == ("ok" if ok else "refused"), out[-2000:]
+    assert "example.invalid" not in out

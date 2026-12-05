@@ -28,11 +28,6 @@ spec:
             io.kubernetes.pod.namespace: ai
             app.kubernetes.io/name: playwright-mcp
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
-        # The Browserless spike (docs/apps/browserless.md): its pages too.
-        - matchLabels:
-            io.kubernetes.pod.namespace: ai
-            app.kubernetes.io/name: browserless
-            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:
         - ports:
             - port: "8080"

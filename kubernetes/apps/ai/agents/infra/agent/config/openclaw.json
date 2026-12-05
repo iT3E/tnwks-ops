@@ -6,6 +6,7 @@
     "trustedProxies": ["${OPENCLAW_INGRESS_CIDR}"],
     "auth": {
       "mode": "trusted-proxy",
+      "identityScopes": {"$include": "./identity-scopes.json"},
       "trustedProxy": {
         "userHeader": "x-auth-request-email",
         "requiredHeaders": ["x-forwarded-proto", "x-forwarded-host"],
@@ -971,11 +972,24 @@
       }
     }
   },
+  "browser": {
+    "enabled": true,
+    "evaluateEnabled": false,
+    "attachOnly": true,
+    "defaultProfile": "cluster",
+    "profiles": {
+      "cluster": {
+        "cdpUrl": "ws://browserless.ai.svc.cluster.local:3000?token=${BROWSERLESS_TOKEN}&launch=eyJhcmdzIjpbIi0tcHJveHktc2VydmVyPWh0dHA6Ly9mZXRjaC1wcm94eS5hZ2VudHMtaW5mcmEuc3ZjLmNsdXN0ZXIubG9jYWw6ODA4MCJdfQ==",
+        "attachOnly": true
+      }
+    }
+  },
   "plugins": {
     "allow": [
       "active-memory",
       "agent-guidance",
       "brave",
+      "browser",
       "diagnostics-otel",
       "document-extract",
       "host-approval",
