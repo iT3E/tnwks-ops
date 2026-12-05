@@ -109,6 +109,7 @@
           "show_widget",
           "canvas",
           "web_search",
+          "host_call",
           "cluster__api_resources_list",
           "cluster__events_list",
           "cluster__namespaces_list",
@@ -627,6 +628,7 @@
             "show_widget",
             "canvas",
             "web_search",
+            "host_call",
             "cluster__api_resources_list",
             "cluster__events_list",
             "cluster__namespaces_list",
@@ -1136,7 +1138,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:c34872e53eb6c5e1dd1edc348bb98da54c4123bcb90e2a4984bef1e97beac4f0"
+          "expectedHash": "sha256:f5a6e504125a80953aba7218f88327304fcd4da5fc081754b297f621eb50e7a3"
         }
       }
     }

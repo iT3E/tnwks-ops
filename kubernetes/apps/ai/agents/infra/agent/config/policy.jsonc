@@ -51,6 +51,7 @@
             "show_widget",
             "canvas",
             "web_search",
+            "host_call",
             "cluster__api_resources_list",
             "cluster__events_list",
             "cluster__namespaces_list",

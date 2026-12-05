@@ -74,8 +74,9 @@ def test_the_image_has_the_plugin():
     # allows approvals.plugin.mode "both" only with it; main sets none and
     # keeps "targets". 0.14.0 adds a second own plugin, pause, and keeps
     # host-approval as it is; main does not load pause. 0.15.0 adds an
-    # optional host-mode key, webAgentTurnSessions; main sets none.
-    assert re.fullmatch(r"ghcr\.io/it3e/tnwks-agent-image:0\.15\.0@sha256:[0-9a-f]{64}", image)
+    # optional host-mode key, webAgentTurnSessions; main sets none. 0.16.0
+    # adds the host_call tool, which main does not allow.
+    assert re.fullmatch(r"ghcr\.io/it3e/tnwks-agent-image:0\.16\.0@sha256:[0-9a-f]{64}", image)
     for name in ("restore-job.yaml", "state-inbox.yaml"):
         assert image in (APP / name).read_text(), name
 
