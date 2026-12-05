@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Native browser spike on infra: allow the Browserless Service host in browser.ssrfPolicy.allowedHostnames, since OpenClaw checks a remote CDP host against the browser SSRF policy and refused the private Service address (Remote CDP for profile cluster is not reachable). No other private host is allowed (docs/apps/browserless.md).'
-time: 2026-12-05T22:45:00.000000+00:00

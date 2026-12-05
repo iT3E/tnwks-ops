@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.527.1 - 2026-12-05
+
+### Fixed
+
+* Native browser spike on infra: allow the Browserless Service host in browser.ssrfPolicy.allowedHostnames, since OpenClaw checks a remote CDP host against the browser SSRF policy and refused the private Service address (Remote CDP for profile cluster is not reachable). No other private host is allowed (docs/apps/browserless.md).
+
 ## v2.527.0 - 2026-12-05
 
 ### Added
