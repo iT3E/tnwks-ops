@@ -1,3 +1,0 @@
-kind: Fixed
-body: "mcp-gateway: the route coordinator-vault targets the vault server of main, the one writer of /vault-main, until agents-main goes (WS8 step 8.7); the household had no vault server, so coord_vault failed on each turn"
-time: 2026-12-05T17:55:00.000000+00:00

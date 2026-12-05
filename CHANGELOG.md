@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.521.2 - 2026-12-05
+
+### Fixed
+
+* mcp-gateway: the route coordinator-vault targets the vault server of main, the one writer of /vault-main, until agents-main goes (WS8 step 8.7); the household had no vault server, so coord_vault failed on each turn
+
 ## v2.521.1 - 2026-12-05
 
 ### Fixed
