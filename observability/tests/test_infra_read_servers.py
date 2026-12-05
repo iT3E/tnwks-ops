@@ -259,7 +259,8 @@ def test_the_infra_list_is_the_64_read_and_host_tools_of_main_the_grafana_reads_
     c = load()["config"]
     (entry,) = c["agents"]["entries"].values()
     tools = [t for t in entry["tools"]["alsoAllow"] if "__" in t]
-    assert len(tools) == len(set(tools)) == 64 + 26 + 2 * 14 + 1 + 2 * 4 + 1 + 9 + 2
+    # + 5: the host writes of infra, each behind a card (test_infra_host_writes.py).
+    assert len(tools) == len(set(tools)) == 64 + 26 + 2 * 14 + 1 + 2 * 4 + 1 + 9 + 2 + 5
     # The one GitHub read of infra that main does not have (WS8).
     assert "github__search_code" in tools
     assert {t.split("__")[0] for t in tools} == {"cluster", "flux", "cluster2", "flux2", "terraform", "github",

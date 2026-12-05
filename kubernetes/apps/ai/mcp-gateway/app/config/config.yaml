@@ -2025,14 +2025,24 @@ routes:
         request:
           replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
       # The six read tools of the read step by exact name, from the dump of
-      # the pinned image (../../tools/host.json). Not the writes
-      # (run-command, privileged-command, open-session, close-session,
-      # signal-process, sftp-upload), not reload-config, and not the two
-      # tools that move a file of the server pod.
+      # the pinned image (../../tools/host.json), and before them the five
+      # writes of infra (the owner's decision of 2026-12-05,
+      # test_infra_host_writes.py). Only the host approval plugin of infra
+      # holds the key of this route, and it asks the owner before each call
+      # that is not a listed read, so a write runs only after his card. Not
+      # privileged-command (sudo), not reload-config, and not the two tools
+      # that move a file of the server pod. main-host keeps the six reads.
+      # The server refuses more by its profiles (operator on prod with
+      # approvalPolicy deny: no destructive or privileged command).
       mcpAuthorization:
         rules:
           - allow: |
               mcp.tool.name in [
+                "close-session",
+                "open-session",
+                "run-command",
+                "sftp-upload",
+                "signal-process",
                 "list-connections",
                 "list-sessions",
                 "read-command",
