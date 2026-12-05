@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Browserless memory limit 4Gi instead of 2Gi: at 2Gi Chromium sat at the limit and re-read its own files from the shared vhdx at about 2.5 GB/s for 15 minutes, which saturated every homelab-wsl node (NodeSystemSaturation) (docs/apps/browserless.md).'
+time: 2026-12-05T23:45:00.000000+00:00
