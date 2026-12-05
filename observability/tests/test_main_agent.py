@@ -164,8 +164,10 @@ def test_the_config_has_the_tools_of_the_first_step_of_m7a():
     # The command rule of the host approval plugin comes on top
     # (test_main_host_approval.py).
     assert {k: v for k, v in c["commands"].items() if k != "allowFrom"} == f["commands"]
-    # The host approval plugin of main (test_main_host_approval.py) on top.
-    assert [p for p in c["plugins"]["allow"] if p != "host-approval"] == f["plugins"]["allow"]
+    # The host approval plugin of main (test_main_host_approval.py) and the
+    # browser plugin of the native browser spike (test_main_native_browser.py)
+    # on top.
+    assert [p for p in c["plugins"]["allow"] if p not in ("host-approval", "browser")] == f["plugins"]["allow"]
     # Active memory as finance has it (mode always), each on the Haiku entry
     # of the bridge of its own trust domain.
     mine = c["plugins"]["entries"]["active-memory"]

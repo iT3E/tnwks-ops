@@ -5,3 +5,8 @@ namespace: ai
 resources:
   - ./helmrelease.yaml
   - ./networkpolicy.yaml
+  # The native browser spike (docs/apps/browserless.md). The secret holds
+  # TOKEN, set by the owner with sops.
+  - ./browserless.yaml
+  - ./browserless-networkpolicy.yaml
+  - ./browserless-secret.sops.yaml

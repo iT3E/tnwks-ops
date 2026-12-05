@@ -1,0 +1,3 @@
+kind: Added
+body: 'Native browser spike for the main agent: a Browserless pod in ai behind its own network policy (in from main''s agent pod only, out to main''s fetch proxy only), and the OpenClaw browser plugin of main attached to it over CDP for the Control UI Browser panel and Take control. The agent''s browser tool stays denied, evaluate is off (docs/apps/browserless.md).'
+time: 2026-12-05T18:45:00.000000+00:00
