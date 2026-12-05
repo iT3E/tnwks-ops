@@ -86,7 +86,9 @@ def test_the_server_is_the_one_pod_of_main_on_the_claim_to_write():
                 text = yaml.safe_dump(d)
                 if "claimName: vault-rw" in text:
                     users.append(str(path.relative_to(MAIN)))
-    assert users == ["vault-server/app/deployment.yaml"]
+    # The seed Job of the share (vault-seed) writes it once, before the server
+    # has a note to write (the seed stops at a share that is not empty).
+    assert sorted(users) == ["vault-seed/app/job.yaml", "vault-server/app/deployment.yaml"]
 
 
 def test_the_server_gets_no_dns_rule_of_the_namespace_of_main():
@@ -104,7 +106,8 @@ def test_no_other_pod_of_main_has_the_dns_label():
     site 2, each with a DNS rule of its own for the names it needs
     (test_main_read_servers.py, test_main_read_servers_site2.py), and the
     token job of the App, with a DNS rule for the API of the code host only
-    (test_main_github_token.py), may carry it."""
+    (test_main_github_token.py), and the seed Job of the share, which has
+    no network at all, may carry it."""
     holders = []
     for path in MAIN.rglob("*.yaml"):
         if path.name.endswith(".sops.yaml"):
@@ -118,7 +121,8 @@ def test_no_other_pod_of_main_has_the_dns_label():
                                "github-mcp/app/deployment.yaml", "github-token/app/cronjob.yaml",
                                "host-mcp/app/deployment.yaml",
                                "site2/cluster-mcp/app/deployment.yaml", "site2/flux-mcp/app/deployment.yaml",
-                               "terraform-mcp/app/deployment.yaml", "vault-server/app/deployment.yaml"]
+                               "terraform-mcp/app/deployment.yaml", "vault-seed/app/job.yaml",
+                               "vault-server/app/deployment.yaml"]
 
 
 # The route of the gateway
@@ -549,3 +553,32 @@ def test_a_real_probe_key_of_main_has_its_secret_listed():
         (secret,) = docs(MAIN / "checks/app/secret-mcp-gateway-probe.sops.yaml")
         assert secret["metadata"]["name"] == "mcp-gateway-probe-secret"
         assert set(secret["stringData"]) == {"PROBE_KEY"}
+
+
+def test_the_seed_of_main_is_the_seed_of_finance_in_its_trust_domain():
+    """The seed Job of finance (test_vault_seed.py) with the names of main,
+    and the decisions of the owner on its findings (SKIP, TAKE). It is
+    listed for its run only, after the owner put the copy of his vault on
+    the state volume of main."""
+    def as_main_seed(node):
+        return yaml.safe_load(yaml.safe_dump(node).replace("agents-finance", "agents-main")
+                              .replace("agents/finance/", "agents/main/"))
+
+    def without_decisions(node):
+        for d in node:
+            if d["kind"] != "Job":
+                continue
+            spec = d["spec"]["template"]["spec"]
+            for c in spec.get("initContainers", []) + spec["containers"]:
+                for e in c.get("env", []):
+                    if e["name"] in ("SKIP", "TAKE"):
+                        e["value"] = ""
+        return node
+    for name in ("ks.yaml", "app/kustomization.yaml", "app/job.yaml"):
+        finance = docs(FINANCE / "vault-seed" / name)
+        main = docs(MAIN / "vault-seed" / name)
+        assert [as_main_seed(d) for d in finance] == without_decisions(main), name
+    assert (MAIN / "vault-seed/app/seed.mjs").read_bytes() == \
+        (FINANCE / "vault-seed/app/seed.mjs").read_bytes()
+    resources = yaml.safe_load((MAIN / "kustomization.yaml").read_text())["resources"]
+    assert {r for r in resources if "seed" in r} <= {"./vault-seed/ks.yaml"}

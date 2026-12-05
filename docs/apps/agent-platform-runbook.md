@@ -3093,6 +3093,54 @@ After step 3, the folder `vault/` on the state volume is not read by
 anything: the owner may delete it with
 `kubectl -n agents-infra exec deploy/agent -c agent -- rm -rf /home/node/data/vault`.
 
+## The seed of the main share
+
+The first notes of the main share: the whole Obsidian vault of the owner, a
+copy (the vault on his devices stays as it is). The Job is the seed Job of
+finance in `agents-main`, so its lines, decisions, pass rule and way back
+are those of [the seed of the finance share](#the-seed-of-the-finance-share),
+with `agents-main` for `agents-finance`. The main agent and the coordinator
+of the household (`coord_vault`, route `coordinator-vault`) list the six
+read tools only until the seed, so the share stays empty until the Job
+fills it.
+
+Before: the claims `vault-rw` and `vault-ro` of `agents-main` are
+`Bound`, `kubectl -n flux-system get kustomization agents-main-agent
+agents-main-vault-share agents-main-vault-server` shows each `Ready`, the
+share is empty, and the agent pod runs.
+
+**Step 0, the owner: the vault on the state volume.** On the desktop distro,
+as the user that can read the vault (the QMD role indexes it at
+`/mnt/c/Users/mh/Obsidian/tnwks`), with the kubeconfig of the cluster. The
+share holds 2 GiB, so check the size first. No Job checks this copy, so
+check the folder first: plain files and directories only, no setuid or
+setgid bit (each `find` prints nothing). The scan of the Job runs on it
+again:
+
+```bash
+V=/mnt/c/Users/mh/Obsidian/tnwks
+du -sh --exclude=.obsidian --exclude=.trash --exclude=.git "$V"
+find "$V" ! -type f ! -type d
+find "$V" -perm /6000
+kubectl -n agents-main exec deploy/agent -c agent -- mkdir -p /home/node/data/vault
+tar -C "$V" --exclude=.obsidian --exclude=.trash --exclude=.git -cf - . \
+  | kubectl -n agents-main exec -i deploy/agent -c agent -- tar -C /home/node/data/vault --no-same-owner -xf -
+kubectl -n agents-main exec deploy/agent -c agent -- sh -c 'find /home/node/data/vault -type f -name "*.md" | wc -l'
+```
+
+The count is `source-notes` of the pass rule. The nightly snapshot of the
+state holds this copy too.
+
+| Step | Change | What it does | Check | Way back |
+| --- | --- | --- | --- | --- |
+| 1 | In: the line `./vault-seed/ks.yaml` in the `kustomization.yaml` of `main`, with `SKIP` and `TAKE` empty | The scan, the finding lines, and the copy if there is no finding | `kubectl -n agents-main get job vault-seed`; in Loki, `{namespace="agents-main", app="vault-seed"} \|= "result="` | Revert step 1 |
+| 2 | Only with `reason=findings`: the ids of the owner in `SKIP` or `TAKE`, and the name `vault-seed-2` (then `-3`) | The same, with his decisions | The same, with the new name | Revert step 2 |
+| 3 | Out: `./vault-seed/ks.yaml` from that list. In: the three write tools of the vault (`write_file`, `edit_file`, `create_directory`) for the main agent and in the `toolFilter` of `coord_vault` | Flux deletes the Kustomization, the Job and its ConfigMap. The notes stay in the share, and the agents may write them through the vault server | `kubectl -n flux-system get kustomization agents-main-vault-seed` is not found | Revert step 3 |
+
+After step 3, the folder `vault/` on the state volume is not read by
+anything: the owner may delete it with
+`kubectl -n agents-main exec deploy/agent -c agent -- rm -rf /home/node/data/vault`.
+
 ## The restore test of the finance share
 
 The proof that a nightly snapshot of the finance share comes back whole:

@@ -153,6 +153,16 @@
         "transport": "streamable-http",
         "headers": {
           "Authorization": "Bearer ${MCP_KEY_COORDINATOR}"
+        },
+        "toolFilter": {
+          "include": [
+              "read_text_file",
+              "read_multiple_files",
+              "list_directory",
+              "directory_tree",
+              "search_files",
+              "get_file_info"
+            ]
         }
       },
       "coord_browser": {

@@ -523,6 +523,24 @@ which the owner filled with the infra notes on 2026-12-02 (327 files, 100
 notes). It ran once on 2026-12-02 and is not listed now. The steps are in the runbook
 ([The seed of the infra share](agent-platform-runbook.md#the-seed-of-the-infra-share)).
 
+### The seed of the main share
+
+The first notes of the main share are the whole Obsidian vault of the
+owner (his choice of 2026-12-05): a copy, and the vault on his devices stays
+as it is. The cutover of the main agent moved its workspace only, so the
+share stayed empty, and the coordinator of the household, whose route
+`coordinator-vault` reads this share, found no note. The Job is the seed
+Job of finance in `agents-main` (`kubernetes/apps/ai/agents/main/vault-seed/`,
+the Flux Kustomization `agents-main-vault-seed`), with the same scan,
+finding lines, decisions, copy and result line as [the seed of the finance
+share](#the-seed-of-the-finance-share), in the namespace `agents-main`. Its
+source is the folder `vault/` of the state volume of the main agent
+(`/home/node/data/vault` in the agent pod). Until the seed, the coordinator
+lists the six read tools of `coord_vault` only, as the main agent does, so
+no note of an agent stops the seed (`share-not-empty`). It is not listed
+until the owner has put the copy there. The steps are in the runbook
+([The seed of the main share](agent-platform-runbook.md#the-seed-of-the-main-share)).
+
 ## The model path
 
 Every model call of an agent goes to the model gateway (LiteLLM,
