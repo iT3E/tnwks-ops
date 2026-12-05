@@ -15,9 +15,9 @@ here on a fake GitHub and a fake scanner, in this process and on loopback:
 - the gateway sends each request of the write routes to the guard, with
   the whole body and no key, and fails closed.
 
-The scanner of the image (betterleaks, with the flags of the guard) runs in
-a container: in CI only (DOCKER_HOST is unset there). Without Docker that
-test is skipped, except in CI, where it fails.
+The scanner of the image (betterleaks, with the flags and the config of the
+guard) runs in a container: in CI only (DOCKER_HOST is unset there).
+Without Docker that test is skipped, except in CI, where it fails.
 """
 
 from __future__ import annotations
@@ -885,7 +885,8 @@ def test_only_the_gateway_reaches_the_guard():
 def test_the_ask_list_is_in_the_config_map_of_the_guard():
     k = yaml.safe_load((APP / "kustomization.yaml").read_text())
     (gen,) = k["configMapGenerator"]
-    assert gen["files"] == ["guard.py=./guard.py", "ask-repositories.txt=./ask-repositories.txt"]
+    assert gen["files"] == ["guard.py=./guard.py", "ask-repositories.txt=./ask-repositories.txt",
+                            "betterleaks.toml=./betterleaks.toml"]
 
 
 # --- The scanner of the image, in a container (CI only).
@@ -900,7 +901,7 @@ def docker():
     pytest.skip("docker not installed")
 
 
-def test_the_pinned_scanner_finds_a_key_form_with_the_flags_of_the_guard():
+def test_the_pinned_scanner_finds_a_key_form_with_the_flags_and_config_of_the_guard():
     tool = docker()
     g = load_guard()
     docs = [d for d in yaml.safe_load_all((APP / "deployment.yaml").read_text()) if d]
@@ -910,11 +911,31 @@ def test_the_pinned_scanner_finds_a_key_form_with_the_flags_of_the_guard():
                                for _ in range(36))
     assert "--redact" in g.SCANNER_FLAGS and "--validation=false" in g.SCANNER_FLAGS
     assert init["command"] == ["cp", "/usr/bin/betterleaks", "/tools/betterleaks"]
-    for text, want in ((f"x = '{planted}'\n", 1), ("no key here\n", 0)):
-        result = subprocess.run([tool, "run", "--rm", "-i", "--network", "none", "--entrypoint",
-                                 "/usr/bin/betterleaks", init["image"], *g.SCANNER_FLAGS],
-                                input=text, capture_output=True, text=True, timeout=300, check=False)
-        assert result.returncode == want, result.stdout[-2000:] + result.stderr[-2000:]
+    # The config of the guard (docs/apps/write-guard.md, "The scanner"): the
+    # whole of cognito.tf and of the config pass, a key form in place of the
+    # placeholder that the allowlist names is still found.
+    config = APP / "betterleaks.toml"
+    cognito = (ROOT / "infrastructure/terraform/modules/aws/cognito.tf").read_text()
+    (line,) = [x for x in cognito.splitlines() if "<code>{####}</code>" in x]
+    key = "AKIA" + "TQ4L7XN2RB5WK3PZ"
+    # A line of cognito.tf whose temporary password is a reference, with a
+    # made-up literal value in its place (generic-password must find it).
+    (ref, *_) = [x for x in cognito.splitlines() if re.search(r"^\s*temporary_" + r"password\s*=", x)]
+    value = "".join(secrets.choice("ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789") for _ in range(24))
+    cases = (("planted token", f"x = '{planted}'\n", 1), ("no key", "no key here\n", 0),
+             ("cognito.tf", cognito, 0), ("config", config.read_text(), 0),
+             ("key on the placeholder line", line.replace("{####}", key) + "\n", 1),
+             ("value in place of a reference", ref.split("=")[0] + f'= "{value}"\n', 1))
+    run = [tool, "run", "--rm", "-i", "--network", "none", "-v", f"{config}:/cfg/betterleaks.toml:ro",
+           "--entrypoint", "/usr/bin/betterleaks", init["image"], *g.SCANNER_FLAGS, "--config", "/cfg/betterleaks.toml"]
+    for name, text, want in cases:
+        result = subprocess.run(run, input=text, capture_output=True, text=True, timeout=300, check=False)
+        if result.returncode != want:
+            # The flags of the guard print nothing: run again with the
+            # findings (redacted) and the log, to name the rule and the line.
+            more = subprocess.run([*run, "--log-level", "info", "--verbose"], input=text, capture_output=True,
+                                  text=True, timeout=300, check=False)
+            pytest.fail(f"{name}: exit {result.returncode}, want {want}\n{more.stdout[-3000:]}{more.stderr[-3000:]}")
         assert planted not in result.stdout + result.stderr
 
 
@@ -1049,6 +1070,8 @@ def guard_lab(tmp_path_factory):
     app.mkdir()
     (app / "guard.py").write_text((APP / "guard.py").read_text())
     (app / "ask-repositories.txt").write_text("iT3E/tnwks-agent-image\niT3E/github-workflows\niT3E/old-alias\n")
+    # The guard refuses each write without its scanner config beside it.
+    (app / "betterleaks.toml").write_text((APP / "betterleaks.toml").read_text())
     (work / "token").write_text("lab-token\n")
     (work / "terms").write_text("\n".join(TERMS) + "\n")
     (work / "betterleaks").write_text("#!/usr/local/bin/python3\nimport sys\n"
