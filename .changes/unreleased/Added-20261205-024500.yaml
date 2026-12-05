@@ -1,3 +1,0 @@
-kind: Added
-body: "infra agent: allow ask_user, progress_card, sessions_create, suggest_task, dismiss_task, agents_list, agents_wait, skills_search, skill_library, skill_workshop, pdf and show_widget in the sandbox tool policy and the policy file"
-time: 2026-12-05T02:45:00.000000+00:00

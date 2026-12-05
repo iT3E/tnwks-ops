@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.514.0 - 2026-12-05
+
+### Added
+
+* infra agent: allow ask_user, progress_card, sessions_create, suggest_task, dismiss_task, agents_list, agents_wait, skills_search, skill_library, skill_workshop, pdf and show_widget in the sandbox tool policy and the policy file
+
 ## v2.513.0 - 2026-12-05
 
 ### Added
