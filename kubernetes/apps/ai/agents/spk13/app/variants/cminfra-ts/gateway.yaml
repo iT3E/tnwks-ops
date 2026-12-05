@@ -1142,7 +1142,7 @@ spec:
       terminationGracePeriodSeconds: 60
       initContainers:
         - name: prepare
-          image: ghcr.io/it3e/tnwks-agent-image:0.14.0@sha256:bc4339f4136ba7ec1ceefd5b3c4d8459d605ba7d0ba63418e0fa535ab82e3eff
+          image: ghcr.io/it3e/tnwks-agent-image:0.15.0@sha256:2a2654ac731d40490ee7f2589dde957eeb80a92f48a0866867b09fc3fd182fe3
           imagePullPolicy: IfNotPresent
           command:
             - sh
@@ -1195,7 +1195,7 @@ spec:
             - name: guidance
               mountPath: /guidance
         - name: auth-keys
-          image: ghcr.io/it3e/tnwks-agent-image:0.14.0@sha256:bc4339f4136ba7ec1ceefd5b3c4d8459d605ba7d0ba63418e0fa535ab82e3eff
+          image: ghcr.io/it3e/tnwks-agent-image:0.15.0@sha256:2a2654ac731d40490ee7f2589dde957eeb80a92f48a0866867b09fc3fd182fe3
           imagePullPolicy: IfNotPresent
           command:
             - sh
@@ -1259,7 +1259,7 @@ spec:
               readOnly: true
       containers:
         - name: agent
-          image: ghcr.io/it3e/tnwks-agent-image:0.14.0@sha256:bc4339f4136ba7ec1ceefd5b3c4d8459d605ba7d0ba63418e0fa535ab82e3eff
+          image: ghcr.io/it3e/tnwks-agent-image:0.15.0@sha256:2a2654ac731d40490ee7f2589dde957eeb80a92f48a0866867b09fc3fd182fe3
           imagePullPolicy: IfNotPresent
           env:
             - name: OPENCLAW_STATE_DIR
