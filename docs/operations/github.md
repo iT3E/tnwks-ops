@@ -23,6 +23,7 @@ PR at a time, each with its own plan.
 | `github_repository_environment_deployment_policy` | `tnwks-ops`: `openclaw-hooks`, `run-receiver` | The `main` branch pattern |
 | `github_actions_variable` | `tnwks-ops`: `RELEASE_APP_CLIENT_ID`, `RENOVATE_REVIEW_ROUTE`, `UNIFI_TERRAFORM_ENABLED`; `tnwks-agent-image`, `github-workflows`, `app-repo-template`, `tnwks-model-bridge`, `tnwks-workflow-agents`, `tnwks-host-mcp`, `tnwks-vault-mcp` and `tnwks-diagram-mcp`: `RELEASE_APP_CLIENT_ID` (`local.release_app_variables`; their release job pushes with the release App, with the secret `RELEASE_APP_PRIVATE_KEY` set by hand) | Values are public. `TERRAFORM_GITHUB_ENABLED` stays by hand (below) |
 | `github_actions_environment_variable` | `tnwks-ops`, `openclaw-hooks`: `OPENCLAW_NOTIFY_ACCOUNT`, `OPENCLAW_NOTIFY_CHANNEL`, `OPENCLAW_NOTIFY_TO` | Values from `tnwks-ops.sops.yaml` (below) |
+| `github_repository_file` | `.github`: `pull_request_template.md` | The account's default PR template (What, Why, Notes, a bullet under each). Defined in `main.tf`, outside the module (The default pull request template, below) |
 | `github_repository_webhook` | `tnwks-ops`: `flux` | Flux's receiver: `push` events, form content type, URL from `tnwks-ops.sops.yaml`. Its secret isn't managed, and Terraform never updates the webhook (below) |
 | `github_actions_repository_permissions` | `tnwks-ops` | Actions on, all actions allowed |
 | `github_workflow_repository_permissions` | `tnwks-ops` | `GITHUB_TOKEN` read-only by default, can't approve PRs |
@@ -43,8 +44,11 @@ own. A repository that needs more adds its own
 `.github/pull_request_template.md`, starting from this one; that file then
 replaces the default for that repository. GitHub reads the defaults only
 from a public repository named `.github`. Terraform manages the repository
-(created with `auto_init`, so `main` exists), not its files: the template
-changes by pull request in `iT3E/.github`. A template fills only the
+(created with `auto_init`, so `main` exists) and the template itself
+(`github_repository_file.pull_request_template` in `main.tf`, committed to
+`main` as the owner, past the ruleset). Change the template in `main.tf`:
+an edit made in `iT3E/.github` is drift, and the next apply reverts it.
+A template fills only the
 description of a PR opened in the web UI; one created through the API (the
 agents) gets the body it is given.
 

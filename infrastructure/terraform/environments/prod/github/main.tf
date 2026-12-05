@@ -328,7 +328,8 @@ locals {
     # pull_request_template.md for every repository of the account, private
     # ones too, that has none of its own (docs/operations/github.md). GitHub
     # reads it only from a public repository named .github. auto_init gives
-    # it a first commit, so main exists for the ruleset and the first PR.
+    # it a first commit, so main exists for the ruleset and the template
+    # (github_repository_file.pull_request_template, below).
     ".github" = {
       visibility            = "public"
       description           = "Default community health files of the iT3E account: the pull request template every repository starts from"
@@ -488,4 +489,19 @@ module "github" {
       description = nonsensitive(lookup(data.sops_file.repositories.data, "${key}.description", ""))
     })
   })
+}
+
+# The account's default pull request template, in iT3E/.github: every
+# repository of the account without its own starts from it
+# (docs/operations/github.md). Terraform owns the file: change it here, an
+# edit made in iT3E/.github shows as drift and the next apply reverts it.
+# The commit goes to main past the ruleset as the owner (admin bypass).
+resource "github_repository_file" "pull_request_template" {
+  repository          = ".github"
+  file                = "pull_request_template.md"
+  content             = "# What\n- \n\n# Why\n- \n\n# Notes\n- \n"
+  commit_message      = "Add the default pull request template"
+  overwrite_on_create = false
+
+  depends_on = [module.github]
 }
