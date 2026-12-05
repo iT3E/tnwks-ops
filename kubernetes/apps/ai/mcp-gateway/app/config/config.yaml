@@ -872,9 +872,14 @@ routes:
   # step 13. The values are in the Secret of the household agent (SOPS),
   # never here.
   #
-  # The vault of the coordinator (agents-household/vault-server), in the
-  # form of the route main-vault: the key of the coordinator, and the probe
-  # key of the household. No key of another agent or trust domain.
+  # The vault of the coordinator: the share /vault-main, in the form of the
+  # route main-vault: the key of the coordinator, and the probe key of the
+  # household. No key of another agent or trust domain. Until agents-main
+  # goes (WS8, step 8.7) the target is the vault server of main, the one
+  # writer of /vault-main: a second server on the claims of
+  # agents-household/vault-share would be a second writer. At step 8.7 the
+  # target moves to agents-household/vault-server, as household-browser
+  # takes the server of main-browser until then.
   - name: coordinator-vault
     gateways: mcp
     matches:
@@ -932,7 +937,7 @@ routes:
             # rule above drops the key of the client.
             - name: vault
               mcp:
-                host: http://vault-server.agents-household.svc.cluster.local:8080/mcp
+                host: http://vault-server.agents-main.svc.cluster.local:8080/mcp
               # The 60 s of the route, as on finance-vault.
               policies:
                 http:

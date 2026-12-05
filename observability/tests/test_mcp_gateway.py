@@ -273,8 +273,10 @@ def test_each_route_of_infra_is_the_route_of_main_at_the_server_of_infra():
 
 def test_the_household_routes_are_those_of_main_with_the_household_keys():
     vault, browser = route("coordinator-vault"), route("household-browser")
+    # The one writer of /vault-main until agents-main goes (WS8, step 8.7).
+    assert vault["backends"] == route("main-vault")["backends"]
     assert vault["backends"][0]["mcp"]["targets"][0]["mcp"]["host"] == (
-        "http://vault-server.agents-household.svc.cluster.local:8080/mcp")
+        "http://vault-server.agents-main.svc.cluster.local:8080/mcp")
     assert vault["policies"]["mcpAuthorization"] != route("main-vault")["policies"]["mcpAuthorization"]
     assert rule_list("coordinator-vault") == rule_list("main-vault") == rule_list("finance-vault")
     assert rule_list("household-browser") == rule_list("main-browser")
