@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.517.0 - 2026-12-05
+
+### Added
+
+* GitHub: the public iT3E/.github repository and its pull_request_template.md (What, Why, Notes, a bullet under each), managed by Terraform: the default PR template of every repository of the account; the github module gains auto_init for repositories it creates.
+
 ## v2.516.0 - 2026-12-05
 
 ### Added
