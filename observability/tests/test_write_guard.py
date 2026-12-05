@@ -918,9 +918,14 @@ def test_the_pinned_scanner_finds_a_key_form_with_the_flags_and_config_of_the_gu
     cognito = (ROOT / "infrastructure/terraform/modules/aws/cognito.tf").read_text()
     (line,) = [x for x in cognito.splitlines() if "<code>{####}</code>" in x]
     key = "AKIA" + "TQ4L7XN2RB5WK3PZ"
+    # A line of cognito.tf whose temporary password is a reference, with a
+    # made-up literal value in its place (generic-password must find it).
+    (ref, *_) = [x for x in cognito.splitlines() if re.search(r"^\s*temporary_" + r"password\s*=", x)]
+    value = "".join(secrets.choice("ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789") for _ in range(24))
     cases = (("planted token", f"x = '{planted}'\n", 1), ("no key", "no key here\n", 0),
              ("cognito.tf", cognito, 0), ("config", config.read_text(), 0),
-             ("key on the placeholder line", line.replace("{####}", key) + "\n", 1))
+             ("key on the placeholder line", line.replace("{####}", key) + "\n", 1),
+             ("value in place of a reference", ref.split("=")[0] + f'= "{value}"\n', 1))
     run = [tool, "run", "--rm", "-i", "--network", "none", "-v", f"{config}:/cfg/betterleaks.toml:ro",
            "--entrypoint", "/usr/bin/betterleaks", init["image"], *g.SCANNER_FLAGS, "--config", "/cfg/betterleaks.toml"]
     for name, text, want in cases:

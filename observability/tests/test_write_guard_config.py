@@ -41,11 +41,22 @@ def allowlist_regexes() -> list[str]:
     return tomllib.loads(CONFIG.read_text())["allowlist"]["regexes"]
 
 
+def allowlisted(line: str) -> bool:
+    return any(re.search(rx, line) for rx in allowlist_regexes())
+
+
 def placeholder_line() -> str:
-    found = [line for line in COGNITO.read_text().splitlines()
-             if any(re.search(rx, line) for rx in allowlist_regexes())]
+    found = [line for line in COGNITO.read_text().splitlines() if "<code>{####}</code>" in line]
     assert len(found) == 1, found
     return found[0]
+
+
+# The attribute, built at run time so that no line here is a finding.
+TEMPORARY = re.compile(r"^\s*" + "temporary_" + "password" + r"\s*=")
+
+
+def reference_lines() -> list[str]:
+    return [line for line in COGNITO.read_text().splitlines() if TEMPORARY.search(line)]
 
 
 def test_the_copy_is_the_config_of_the_repository():
@@ -71,7 +82,24 @@ def test_the_guard_scans_with_the_copy(monkeypatch):
 
 
 def test_the_allowlist_names_the_placeholder_line_of_cognito():
-    assert "<code>{####}</code>" in placeholder_line()
+    assert allowlisted(placeholder_line())
+
+
+def test_the_allowlist_names_the_references_of_cognito():
+    lines = reference_lines()
+    assert len(lines) == 3, lines
+    assert all(allowlisted(line) for line in lines), lines
+    # Only those: no other line of cognito.tf is allowlisted.
+    other = [line for line in COGNITO.read_text().splitlines()
+             if allowlisted(line) and line not in lines and line != placeholder_line()]
+    assert not other, other
+
+
+def test_a_value_in_place_of_a_reference_is_not_allowlisted():
+    for line in reference_lines():
+        head = line.split("=")[0]
+        assert not allowlisted(f'{head}= "{KEY}"'), line
+        assert not allowlisted(f"{head}= {KEY}"), line
 
 
 def test_a_value_in_place_of_the_placeholder_is_not_allowlisted():
@@ -128,3 +156,8 @@ def test_a_key_form_is_still_found(scanning):
 
 def test_a_key_form_on_the_placeholder_line_is_still_found(scanning):
     assert refused(scanning, placeholder_line().replace("{####}", KEY) + "\n") == "secret"
+
+
+def test_a_key_form_in_place_of_a_reference_is_still_found(scanning):
+    for line in reference_lines():
+        assert refused(scanning, line.split("=")[0] + f'= "{KEY}"\n') == "secret", line

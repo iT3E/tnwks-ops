@@ -22,7 +22,7 @@ path = '''\.(?:md|mmd|d2|puml|txt|rst|adoc)$'''
 keywords = ["password", "passwd", "secret", "token", "api key", "api_key", "apikey", "credential"]
 
 [allowlist]
-description = "Vendored third-party code, upstream test fixtures, template placeholders and the Cognito invitation template"
+description = "Vendored third-party code, upstream test fixtures, template placeholders, the Cognito invitation template and Terraform references"
 paths = [
   # Vendored Home Assistant custom components (translations, minified JS).
   '''kubernetes/apps/production/home-assistant/app/config/custom_components/''',
@@ -41,4 +41,10 @@ stopwords = ["CHANGEME", "CHANGEME-SEE-SOPS", "generated"]
 regexTarget = "line"
 regexes = [
   '''<li>Temporary\x20password\x3a\x20<code>\{####\}</code></li>''',
+  # The temporary password of a Cognito user in cognito.tf, set to the
+  # result of a random_password resource: a Terraform reference, not a
+  # value (generic-password finds it). The regex takes the whole line, so a
+  # literal value there is still found. The [d] keeps this line from
+  # matching itself.
+  '''^\s*temporary_passwor[d]\s*=\s*random_passwor[d]\.[a-z0-9_]+\.result\s*$''',
 ]

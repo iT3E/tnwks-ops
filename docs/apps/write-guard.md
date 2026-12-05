@@ -120,11 +120,13 @@ copy of `.betterleaks.toml` at the root, which the config map puts beside
 `guard.py` in `/app` (`GUARD_BETTERLEAKS_CONFIG` names another file). So
 the guard has the rules and the allowlist of the secret scan of CI and of
 the pre-commit hook. What differs is what each scans: CI the lines that a
-commit adds, the guard each write whole. With the rules of the image alone,
-a whole write of `infrastructure/terraform/modules/aws/cognito.tf` was
-refused for the line of the invitation template of the user pool that
-holds the `{####}` placeholder, which Cognito fills in: a line that CI
-never scans again once it is in.
+commit adds, the guard each write whole. So a whole write of
+`infrastructure/terraform/modules/aws/cognito.tf` was refused for lines
+that CI never scans again once they are in: the line of the invitation
+template of the user pool that holds the `{####}` placeholder, which
+Cognito fills in, and the three lines that set the temporary password of a
+user to the result of a `random_password` resource (generic-password finds
+them; they are Terraform references, not values).
 
 - Change `.betterleaks.toml` and the copy together:
   `observability/tests/test_write_guard_config.py` fails when they differ.
@@ -133,10 +135,11 @@ never scans again once it is in.
 - An allowlist regex is checked against the line of the finding
   (`regexTarget = "line"`), and its own line must not be a finding: the
   guard scans the config whole too. Write the characters of the line that
-  the rules key on as escapes (`\x20`, `\x3a`); the test checks that no
-  regex matches its own line.
-- The allowlist names the placeholder line, not a value in its place: a
-  key form on that line is still found.
+  the rules key on as escapes (`\x20`, `\x3a`) or classes (`[d]`); the
+  test checks that no regex matches its own line.
+- The allowlist names the placeholder line and the reference lines whole,
+  not a value in their place: a key form or a literal value there is still
+  found, and no other line of `cognito.tf` is allowlisted.
 - A config that is missing refuses each write (`rule=betterleaks`): the
   guard never scans with the rules of the image alone.
 
@@ -212,7 +215,7 @@ missing), `default-branch`,
   each allowlist regex names the placeholder line only, and a missing config
   refuses. With a scanner on the PATH (or `BETTERLEAKS`): `cognito.tf` and
   the config pass whole, and a key form is found, also on the placeholder
-  line.
+  line and in place of a reference.
 - `observability/tests/test_write_guard_ask_list.py`: the derived list.
 - `.github/scripts/test_privacy_terms.py`: the Secret of the denylist.
 
