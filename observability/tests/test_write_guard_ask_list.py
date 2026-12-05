@@ -39,6 +39,7 @@ OWNER = "iT3E"
 # here; the write guard matches each entry by its ID.
 IMAGE_REPOSITORIES = {
     "tnwks-agent-image": "tnwks-agent-image",
+    "tnwks-diagram-mcp": "tnwks-diagram-mcp",
     "tnwks-finance-sync": "tnwks-finance-sync",
     "tnwks-host-mcp": "tnwks-host-mcp",
     "tnwks-model-bridge": "tnwks-model-bridge",
@@ -149,10 +150,11 @@ def test_the_ask_list_is_sorted_with_one_entry_a_line():
 
 
 def test_the_derived_list_today():
-    """The 11 repositories of the design on 2026-12-01: the host server of
-    the main agent is reviewed, so not asked."""
+    """The 11 repositories of the design on 2026-12-01, and the diagram
+    server of infra since 2026-12-05: the host server of the main agent is
+    reviewed, so not asked."""
     names = {e.split("/")[1] for e in derived()}
-    assert len(names) == 11
+    assert len(names) == 12
     assert {"github-workflows", "app-repo-template", "tnwks-agent-image"} <= names
     assert "tnwks-host-mcp" not in names
     assert "tnwks-ops" not in names

@@ -1932,6 +1932,68 @@ routes:
               policies:
                 http:
                   requestTimeout: 60s
+  # The diagram server of infra (agents-infra/diagram-server,
+  # docs/apps/diagram-server.md), in the form of the route infra-vault: the
+  # key of the infra agent (client infra, the hash of the read routes of
+  # infra) and the probe key of infra, which may list the tools and call
+  # none. New in infra: main has no diagram server, so no route of main to
+  # compare with. Its two tools are reads: render takes the scene in the
+  # request and sends the SVG and the PNG back; kit tells the stamp of the
+  # kit of the server.
+  - name: infra-diagram
+    gateways: mcp
+    matches:
+      - path:
+          pathPrefix: /infra-diagram/
+    policies:
+      apiKey:
+        mode: strict
+        location:
+          header:
+            name: Authorization
+            prefix: "Bearer "
+        keys:
+          - keyHash: "sha256:03e413d8fa40dcefffe576b8d6132ed11cfd734fc842bd8d2e8c06c1656e19c3"
+            metadata: {client: infra, route: infra-diagram}
+          # The gateway probe of infra (agents-infra/checks). A key of its
+          # own (PROBE_KEY of agents/infra/checks/app).
+          - keyHash: "sha256:31598a5c14cc9badac2c9ee58c64fd6232bc7d2c3dbc6ce82cc9bec377a989d5"
+            metadata: {client: infra-probe, route: infra-diagram}
+      # A render starts Chromium and the server renders one scene at a time,
+      # so a call can wait for the one before it. The server stops a render
+      # after 170 s: 180 s here.
+      timeout:
+        requestTimeout: 180s
+      transformations:
+        request:
+          replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
+      # The two tools of the server (src/serve.mjs of iT3E/tnwks-diagram-mcp),
+      # both read only.
+      mcpAuthorization:
+        rules:
+          - allow: |
+              mcp.tool.name in [
+                "kit",
+                "render"
+              ] && (
+                apiKey.client == "infra" ||
+                (apiKey.client == "infra-probe" && mcp.methodName == "tools/list")
+              )
+    backends:
+      - mcp:
+          statefulMode: stateless
+          prefixMode: conditional
+          failureMode: failClosed
+          targets:
+            # The diagram server takes no credential: no backendAuth, and the
+            # rule above drops the key of the client.
+            - name: diagram
+              mcp:
+                host: http://diagram-server.agents-infra.svc.cluster.local:8080/mcp
+              # The 180 s of the route.
+              policies:
+                http:
+                  requestTimeout: 180s
   # The host server of infra (agents-infra/host-mcp): the key of its own of
   # the host approval plugin of the infra agent (MCP_HOST_KEY of the infra
   # agent pod), never the key of infra: the plugin refuses each call when

@@ -798,6 +798,16 @@
         ]
       },
       {
+        "trust_domain": "infra",
+        "part": "Diagram server",
+        "namespace": "agents-infra",
+        "kind": "deployment",
+        "workload": "diagram-server",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
         "trust_domain": "household",
         "part": "Control UI sign-in check",
         "namespace": "agents-household",

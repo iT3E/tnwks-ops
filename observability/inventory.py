@@ -89,6 +89,10 @@ AI_PARTS = [
     # proxy of the household.
     {"trust_domain": "infra", "part": "Fetch proxy", "namespace": "agents-infra", "kind": "deployment",
      "workload": "fetch-proxy"},
+    # The diagram server of infra (docs/apps/diagram-server.md, tnwks-coe
+    # effort 0011): renders Excalidraw scenes behind the MCP gateway.
+    {"trust_domain": "infra", "part": "Diagram server", "namespace": "agents-infra", "kind": "deployment",
+     "workload": "diagram-server"},
     # The sign-in check in front of the Control UI of main (task 6.57).
     # The sign-in check in front of the Control UI of the household (effort
     # 0007).

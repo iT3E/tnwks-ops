@@ -1,0 +1,117 @@
+---
+# The diagram server of infra (docs/apps/diagram-server.md). The image
+# (iT3E/tnwks-diagram-mcp) renders one Excalidraw scene to SVG and PNG with
+# the exporter of the coe-diagram kit of tnwks-coe (Excalidraw's own
+# exportToSvg in headless Chromium) and serves MCP on port 8080: MCP on /mcp
+# (stateless), a health path on /healthz, 404 on any other path, a body limit
+# of 2 MiB (the buffer of the gateway), and a 403 for a request with an
+# Origin header. Two tools, both read only: render and kit; the gateway lets
+# the agent call those two only
+# (kubernetes/apps/ai/mcp-gateway/app/config/config.yaml, route
+# infra-diagram). The scene comes in the request and the SVG and PNG go back
+# in the answer: it reads no file of a caller and opens no connection out.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: diagram-server
+  labels:
+    app.kubernetes.io/name: diagram-server
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: diagram-server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: diagram-server
+        # No DNS at all: the server calls nothing (networkpolicy.yaml), and
+        # this label keeps it out of the namespace's rule for any name
+        # (../../namespace.yaml).
+        agents.home.arpa/dns: none
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        # The user of the image.
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          # A release by digest: the first release of iT3E/tnwks-diagram-mcp.
+          image: ghcr.io/it3e/tnwks-diagram-mcp:0.1.0@sha256:fb820e5cb0f96790264b770d5bd749d67d33fea5545885f2b21dab2fc11b94af
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          # The health path starts no Chromium and waits for no render: the
+          # renders run in a child process, one at a time, and the event loop
+          # stays free.
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+          # Unlike the vault server, no share to wait for: a process that
+          # stops answering is restarted. A generous window, so a render
+          # under load never trips it.
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 4
+          # The peak was 639 MiB over three renders (memory.peak), one render
+          # at a time. /dev/shm below is memory and counts in this limit too.
+          resources:
+            requests:
+              cpu: 100m
+              memory: 768Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            # The one place the server writes (HOME=/tmp in the image): the
+            # kit folder /tmp/kit, a folder for each render, and the profile
+            # of Chromium.
+            - name: tmp
+              mountPath: /tmp
+            # The shared memory of Chromium; the default 64 MiB of the
+            # runtime is too small for its renderer.
+            - name: shm
+              mountPath: /dev/shm
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 512Mi
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: diagram-server
+  labels:
+    app.kubernetes.io/name: diagram-server
+spec:
+  selector:
+    app.kubernetes.io/name: diagram-server
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
