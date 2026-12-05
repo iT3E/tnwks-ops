@@ -729,6 +729,145 @@ tests:
       source: 'assert_eq!(.message, "memory-index result=failed")
 
         '
+- name: 'host audit: an audit line of the host server of infra ships with its command'
+  inputs:
+  - insert_at: allowlist_redact
+    type: log
+    log_fields:
+      message: '{"mcpRequestId":7,"profile":"distro","user":"agent","command":"systemctl status tnwks-host-check.timer","commandClass":"read","binary":"systemctl","decision":"allow","ruleId":"read-list","exitCode":0,"durationMs":412,"timestamp":"2026-12-05T18:00:00.000Z","eventId":"0b6c9a3e-1111-4222-8333-444455556666"}'
+      kubernetes.container_name: audit
+      kubernetes.pod_name: host-mcp-6d9f8b7c5-x2x7q
+      kubernetes.pod_namespace: agents-infra
+  outputs:
+  - extract_from: allowlist_redact
+    conditions:
+    - type: vrl
+      source: |
+        rec = object!(parse_json!(.message))
+        assert_eq!(rec.command, "systemctl status tnwks-host-check.timer")
+        assert_eq!(rec.eventId, "0b6c9a3e-1111-4222-8333-444455556666")
+        assert_eq!(rec.timestamp, "2026-12-05T18:00:00.000Z")
+        assert_eq!(rec.mcpRequestId, 7)
+        assert_eq!(rec.profile, "distro")
+        assert_eq!(rec.user, "agent")
+        assert_eq!(rec.commandClass, "read")
+        assert_eq!(rec.binary, "systemctl")
+        assert_eq!(rec.decision, "allow")
+        assert_eq!(rec.ruleId, "read-list")
+        assert_eq!(rec.exitCode, 0)
+        assert_eq!(rec.durationMs, 412)
+        assert_eq!(length(rec), 12)
+- name: 'host audit: a field the record does not name goes, the redacted command and error stay'
+  inputs:
+  - insert_at: allowlist_redact
+    type: log
+    log_fields:
+      message: '{"mcpRequestId":"r-9","profile":"distro","user":"agent","command":"curl -H [REDACTED] https://example.org/","commandClass":"write","binary":"curl","decision":"deny","ruleId":"denylist","error":"denied: [REDACTED]","timestamp":"2026-12-05T18:00:01.000Z","eventId":"1b6c9a3e-1111-4222-8333-444455556666","output":"SECRET","hash":"SECRET"}'
+      kubernetes.container_name: audit
+      kubernetes.pod_name: host-mcp-6d9f8b7c5-x2x7q
+      kubernetes.pod_namespace: agents-infra
+  outputs:
+  - extract_from: allowlist_redact
+    conditions:
+    - type: vrl
+      source: |
+        rec = object!(parse_json!(.message))
+        assert!(!contains(string!(.message), "SECRET"))
+        assert!(is_null(rec.output))
+        assert!(is_null(rec.hash))
+        assert_eq!(rec.command, "curl -H [REDACTED] https://example.org/")
+        assert_eq!(rec.error, "denied: [REDACTED]")
+        assert_eq!(rec.mcpRequestId, "r-9")
+- name: 'host audit: a line of the audit container that is not a record becomes a marker'
+  inputs:
+  - insert_at: allowlist_redact
+    type: log
+    log_fields:
+      message: 'tail: can''t open ''/audit/ssh-mcp/audit.log'': No such file or directory command=SECRET'
+      kubernetes.container_name: audit
+      kubernetes.pod_name: host-mcp-6d9f8b7c5-x2x7q
+      kubernetes.pod_namespace: agents-infra
+  outputs:
+  - extract_from: allowlist_redact
+    conditions:
+    - type: vrl
+      source: |
+        assert_eq!(.message, "(dropped: not an audit record)")
+- name: 'host audit: a JSON line with no eventId or no command string becomes a marker'
+  inputs:
+  - insert_at: allowlist_redact
+    type: log
+    log_fields:
+      message: '{"command":{"text":"SECRET"},"eventId":"2b6c9a3e-1111-4222-8333-444455556666"}'
+      kubernetes.container_name: audit
+      kubernetes.pod_name: host-mcp-6d9f8b7c5-x2x7q
+      kubernetes.pod_namespace: agents-infra
+  outputs:
+  - extract_from: allowlist_redact
+    conditions:
+    - type: vrl
+      source: |
+        assert_eq!(.message, "(dropped: not an audit record)")
+- name: 'host audit: the same line from the gateway loses its command'
+  inputs:
+  - insert_at: allowlist_redact
+    type: log
+    log_fields:
+      message: '{"mcpRequestId":7,"profile":"distro","user":"agent","command":"cat SECRET","commandClass":"read","binary":"cat","decision":"allow","eventId":"0b6c9a3e-1111-4222-8333-444455556666"}'
+      kubernetes.container_name: openshell-gateway
+      kubernetes.pod_name: host-mcp-6d9f8b7c5-x2x7q
+      kubernetes.pod_namespace: agents-infra
+  outputs:
+  - extract_from: allowlist_redact
+    conditions:
+    - type: vrl
+      source: |
+        assert!(!contains(string!(.message), "SECRET"))
+- name: 'host audit: the rule is for agents-infra only: an audit container of agents-main is not touched'
+  inputs:
+  - insert_at: allowlist_redact
+    type: log
+    log_fields:
+      message: 'tail: not a record'
+      kubernetes.container_name: audit
+      kubernetes.pod_name: host-mcp-6d9f8b7c5-x2x7q
+      kubernetes.pod_namespace: agents-main
+  outputs:
+  - extract_from: allowlist_redact
+    conditions:
+    - type: vrl
+      source: |
+        assert_eq!(.message, "tail: not a record")
+- name: 'host audit: the rule is for the pod host-mcp only: an audit container of another pod is not touched'
+  inputs:
+  - insert_at: allowlist_redact
+    type: log
+    log_fields:
+      message: 'tail: not a record'
+      kubernetes.container_name: audit
+      kubernetes.pod_name: fetch-proxy-6d9f8b7c5-x2x7q
+      kubernetes.pod_namespace: agents-infra
+  outputs:
+  - extract_from: allowlist_redact
+    conditions:
+    - type: vrl
+      source: |
+        assert_eq!(.message, "tail: not a record")
+- name: 'host audit: the rule is for the container audit only: another container of the pod is not touched'
+  inputs:
+  - insert_at: allowlist_redact
+    type: log
+    log_fields:
+      message: 'tail: not a record'
+      kubernetes.container_name: proxy
+      kubernetes.pod_name: host-mcp-6d9f8b7c5-x2x7q
+      kubernetes.pod_namespace: agents-infra
+  outputs:
+  - extract_from: allowlist_redact
+    conditions:
+    - type: vrl
+      source: |
+        assert_eq!(.message, "tail: not a record")
 - name: 'supervisor: a known line type passes (1)'
   inputs:
   - insert_at: supervisor_filter

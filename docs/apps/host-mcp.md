@@ -71,11 +71,48 @@ place for the line. So `XDG_DATA_HOME` is `/audit`, an emptyDir of its own
 with a limit of 64Mi. In the lab a line was 270 to 330 bytes, so the limit
 holds about 200,000 calls; past it, the kubelet evicts the pod.
 
-**The log is lost at each new pod.** It is a file on an emptyDir, and
-no other container reads it. The design keeps it so for the read step:
-before the write tools go on the route, the design names how the audit
-line ships, its retention and its privacy boundary. In the read step the
-records of a host call are:
+**The server of infra ships its log to Loki** (owner decision of
+2026-12-05, so that the write tools may go on the route of infra). The
+file stays on its emptyDir and is still lost at each new pod; each line
+that the server writes also goes to Loki and stays there 90 days:
+
+- **How it ships.** A container `audit` in the pod follows the file
+  (`tail -n +1 -F`, the busybox of the proxy image, so no other image) and
+  writes each line to its own log. It runs as the uid of the server (the
+  file has mode 0600), mounts the volume read only, and holds no token and
+  no key. The pod has the label `logs.home.arpa/ship=true`, so the platform
+  agent (kubernetes/apps/monitoring/vector/agent-platform) reads it, and
+  the annotation `vector.dev/exclude-containers: files,server,proxy`, so
+  that only the container `audit` ships: the logs of the step, of the
+  server and of the proxy stay on the node. A new start of the container
+  sends the whole file again; the `eventId` of a line tells a copy.
+- **Its privacy boundary.** The line ships as the server's redactor left
+  it, with its command. The server takes the secrets out of the command and
+  of the error before it writes the line, in three layers: by field, by
+  pattern and, with the flag `--auditEntropyScan` on the server of infra,
+  by entropy (a word that looks random, as a token does). The record holds
+  no output of a command and no content of a file. On the node, the
+  transform `allowlist_redact` of the platform agent takes a line of the
+  container `audit` of a pod `host-mcp-*` in `agents-infra` (and of no
+  other) only when it is a JSON record with an `eventId` and a `command`,
+  and ships only the fields that the record names (the time, the event,
+  the request, the profile and user, the command, its class and binary,
+  the decision and its rule, the exit code, the duration, the approver and
+  the error); a field it does not name goes, and any other line of the
+  container becomes `(dropped: not an audit record)`. The line of the same
+  form from the gateway still loses its command. The tests are in
+  observability/vector-tests/agent-platform-logs.yaml (`host audit:`) and
+  observability/tests/test_infra_host_audit.py.
+- **Its retention.** In Loki the stream is
+  `{namespace="agents-infra", app="host-mcp"}` (the aggregator's labels:
+  the app from `app.kubernetes.io/name`, and the node). It has a
+  `retention_stream` of 2160h (90 days) of its own; each other stream keeps
+  the 14 days of `retention_period`. Each account that reads Loki can read
+  it, as the access log of the gateway.
+
+The server of main does not ship its log yet: it has the read tools only,
+and its file is lost at each new pod. In the read step the records of a
+host call of main are:
 
 - **The session store of the main agent**, on its own volume: each tool
   call with its arguments, its result and any yes of the owner.
@@ -174,7 +211,7 @@ server straight; `test_main_host_approval.py` checks the plugin entry.
 | Item | Who | Where |
 | --- | --- | --- |
 | The owner's test questions after the go-live: each line of the read list, a read with no card, a call with a card, a call of another sender | The owner | His direct chat with the agent |
-| The shipping of the audit line, its retention and its privacy boundary | The design, before the write tools go on the route | [The audit log](#the-audit-log) |
+| The audit line of the server of main to Loki, as infra's ships (90 days, the same boundary) | A later step, before the write tools go on the route of main | [The audit log](#the-audit-log) |
 | The lines of the Windows profile | The write step | The read list |
 | A probe key on the route, for `initialize` and `tools/list` | A later step | [What is left](#what-is-left) |
 | The pod at site 2 | A later step: site 2 runs no part of the AI domain yet | The cluster of site 2, with a global Service |
