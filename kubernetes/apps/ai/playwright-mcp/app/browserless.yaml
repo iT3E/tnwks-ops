@@ -96,7 +96,11 @@ spec:
                 cpu: 100m
                 memory: 512Mi
               limits:
-                memory: 2Gi
+                # Room for two sessions (CONCURRENT 2) with no session timer.
+                # At 2Gi Chromium sat at the limit and re-read its own files
+                # from the shared sdd at ~2.5 GB/s for 15 min, which saturated
+                # every node of homelab-wsl (docs/apps/browserless.md).
+                memory: 4Gi
             securityContext:
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: false # Chromium needs writable dirs
