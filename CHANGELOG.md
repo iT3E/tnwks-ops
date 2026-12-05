@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.530.0 - 2026-12-05
+
+### Changed
+
+* windows patching: the unapproved install count leaves out the installs whose update history service ID is the Microsoft Store (windows_patch_store_service_id of the role), and an install with no service ID still counts; the Store installs are counted apart in tnwks_windows_patch_store_installs with their titles, with no alert; the textfile publishes the installed WSL version (tnwks_windows_patch_wsl_version_info), and WindowsWslChangedOutsideWindow fires when it changes with no patch window open in the last 2 hours; the status task runs each hour, and a window whose request names no WSL change stops before its marker when WSL changed since the last textfile
+
 ## v2.529.0 - 2026-12-05
 
 ### Added
