@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.518.0 - 2026-12-05
+
+### Added
+
+* household agents: ask_user, pdf, progress_card, show_widget with canvas, skills_search, skill_library, skill_workshop, sessions_create, agents_list, agents_wait, suggest_task and dismiss_task for coordinator, finance and health; the document-extract plugin on the household and infra so pdf can extract text
+
 ## v2.517.0 - 2026-12-05
 
 ### Added
