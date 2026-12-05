@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.528.0 - 2026-12-05
+
+### Added
+
+* infra and household agents: self-learning with the skill workshop in their sandboxed runs (agent image 0.17.0, TNWKS_SKILL_WORKSHOP_SANDBOXED on the gateway, autonomous mode auto with channel notices)
+
 ## v2.527.1 - 2026-12-05
 
 ### Fixed
