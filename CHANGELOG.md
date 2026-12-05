@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.519.1 - 2026-12-05
+
+### Fixed
+
+* The write guard of infra scans with the betterleaks config of tnwks-ops, which allowlists the placeholder line of the Cognito invitation template and the temporary password references of cognito.tf, so a whole write of cognito.tf is no longer refused.
+
 ## v2.519.0 - 2026-12-05
 
 ### Changed
