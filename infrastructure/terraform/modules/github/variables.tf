@@ -87,6 +87,11 @@ variable "repositories" {
       variables       = optional(map(string), {})
     })), {})
 
+    # Files Terraform owns in the repository, path => content, committed to
+    # the default branch (files.tf). On a repository with a ruleset the
+    # commit goes past it as the owner (admin bypass).
+    files = optional(map(string), {})
+
     # Repository webhooks by a key of our own (GitHub gives them no name).
     # No secret, and never updated: a webhook is created with these settings
     # or imported, and a change after that is made on GitHub (webhooks.tf).
