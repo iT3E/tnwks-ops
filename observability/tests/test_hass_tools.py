@@ -24,7 +24,7 @@ SPEC = hass_tools.classes()
 DUMP = hass_tools.dump()
 BY_NAME = {t["name"]: t for t in DUMP["tools"]}
 # The size of each route in the Design Doc (4.1.2).
-ROUTES = {"infra-hass": 6, "household-hass": 61, "household-hass-ask": 7}
+ROUTES = {"infra-hass": 6, "household-hass": 62, "household-hass-ask": 7}
 # Never on a route: any action, any template, and the core settings.
 NEVER = ["homeassistant__call_action", "homeassistant__render_template",
          "config__update_core_config", "config__get_core_config"]
