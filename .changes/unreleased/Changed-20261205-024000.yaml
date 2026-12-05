@@ -1,3 +1,0 @@
-kind: Changed
-body: 'Agent image 0.15.0 for each agent. Infra sets the new host-approval key webAgentTurnSessions to the Control UI session of the owner: a turn that infra starts itself there (the end of a sub-agent, the wake of a watcher) now gets an approval card for a promptTools tool instead of a refusal; host server calls of such a turn stay refused.'
-time: 2026-12-05T02:40:00.000000+00:00

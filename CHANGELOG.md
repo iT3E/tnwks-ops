@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.515.0 - 2026-12-05
+
+### Changed
+
+* Agent image 0.15.0 for each agent. Infra sets the new host-approval key webAgentTurnSessions to the Control UI session of the owner: a turn that infra starts itself there (the end of a sub-agent, the wake of a watcher) now gets an approval card for a promptTools tool instead of a refusal; host server calls of such a turn stay refused.
+
 ## v2.514.0 - 2026-12-05
 
 ### Added
