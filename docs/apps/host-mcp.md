@@ -123,6 +123,32 @@ each turn and gets none of them, so it makes no call and no card. A test
 holds the six names equal to the rule of the route
 (`test_main_host_approval.py`).
 
+### The writes of infra
+
+The host server of infra (agents-infra/host-mcp: the same server and the
+same targets) has a route of its own, `infra-host`, with the key of the host
+approval plugin of infra. By the owner's decision of 2026-12-05 its rule
+names five writes beside the six reads: `run-command`, `open-session`,
+`close-session`, `signal-process` and `sftp-upload`. Each runs only after
+the owner allows its card: only the plugin holds the key of the route, and
+it asks before each host call that is not a listed read-command, in the chat
+that asked (Telegram, or the web UI through `host_call`).
+`privileged-command`, `reload-config` and the two tools that move a file of
+the server pod stay refused at the gateway, and `main-host` keeps the six
+reads. The writes go on the route only with the audit line shipped
+([The audit log](#the-audit-log)).
+
+The server decides too. The profiles of infra (`config.toml` in the Secret,
+a change of the owner) take `role = "operator"` on `group = "prod"` with
+`approvalPolicy = "deny"`: a command of the class read-only or safe runs,
+and a destructive or privileged one is refused with no prompt. The prompt
+of the server goes through MCP elicitation, which no client of the route
+answers, so the card of the plugin is the human approval. So `sftp-upload`
+and an interactive `open-session`, which the server classes as destructive,
+stay refused until the owner changes the profiles. The host user has no
+sudo and no admin group, so a write reaches only what that user may write.
+The tests: `test_infra_host_writes.py`.
+
 ## Network policy
 
 - **In:** port 8080 from the central MCP gateway, and ports 8080 and 3000

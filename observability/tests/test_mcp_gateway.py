@@ -206,6 +206,8 @@ def without_keys(r: dict, domain: str) -> str:
 GITHUB_OF_INFRA = {"infra-github-read", "infra-github", "infra-github-ask", "infra-github-edit"}
 # The Flux routes of infra and the writes that they add to the reads of main.
 FLUX_OF_INFRA = {"infra-flux", "infra-flux-site2"}
+# The host writes of infra (test_infra_host_writes.py).
+HOST_WRITES = ["close-session", "open-session", "run-command", "sftp-upload", "signal-process"]
 FLUX_WRITES = ["patch_kubernetes_resource", "reconcile_flux_resource", "resume_flux_reconciliation",
                "suspend_flux_reconciliation"]
 
@@ -233,6 +235,14 @@ def test_each_route_of_infra_is_the_route_of_main_at_the_server_of_infra():
             assert r["policies"].pop("mcpGuardrails")
             rule = r["policies"]["mcpAuthorization"]["rules"][0]
             for w in FLUX_WRITES:
+                rule["allow"], found = re.subn(rf'\n *"{w}",', "", rule["allow"])
+                assert found == 1, (mine, w)
+        if mine == "infra-host":
+            # The host route of infra: the route of main, and the five host
+            # writes, each behind a card of the owner (test_infra_host_writes.py).
+            r = json.loads(json.dumps(r))
+            rule = r["policies"]["mcpAuthorization"]["rules"][0]
+            for w in HOST_WRITES:
                 rule["allow"], found = re.subn(rf'\n *"{w}",', "", rule["allow"])
                 assert found == 1, (mine, w)
         theirs = route(theirs)

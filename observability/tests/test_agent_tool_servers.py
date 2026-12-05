@@ -84,8 +84,8 @@ def test_the_host_server_is_the_plugin_one_only(config):
 
 
 def test_the_infra_agent_allows_the_host_and_github_tools():
-    """The case of SPK-08: infra allows the six read tools of the host route
-    and the tools of the code host, and the servers exist for it: the reads
+    """The case of SPK-08: infra allows the six read tools and the five
+    writes of the host route (test_infra_host_writes.py) and the tools of the code host, and the servers exist for it: the reads
     on infra-github-read, the writes on infra-github and infra-github-ask
     (Design Doc of effort 0007, section 4.2.8), and edit_file on
     infra-github-edit (docs/apps/github-edit.md)."""
@@ -94,7 +94,9 @@ def test_the_infra_agent_allows_the_host_and_github_tools():
     (allowed,) = {tuple(names) for names in allow_lists(c) if names} - {()}
     hosts = {n for n in allowed if n.startswith("host__")}
     assert hosts == {"host__list-connections", "host__list-sessions", "host__read-command",
-                     "host__read-session-output", "host__sftp-download", "host__sftp-list"}
+                     "host__read-session-output", "host__sftp-download", "host__sftp-list",
+                     "host__run-command", "host__open-session", "host__close-session",
+                     "host__signal-process", "host__sftp-upload"}
     for name, route in (("github", "infra-github-read"), ("github_write", "infra-github"),
                         ("github_ask", "infra-github-ask"), ("github_edit", "infra-github-edit")):
         github = c["mcp"]["servers"][name]

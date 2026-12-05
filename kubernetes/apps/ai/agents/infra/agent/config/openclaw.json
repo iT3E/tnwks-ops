@@ -238,6 +238,11 @@
           "host__read-session-output",
           "host__sftp-download",
           "host__sftp-list",
+          "host__run-command",
+          "host__open-session",
+          "host__close-session",
+          "host__signal-process",
+          "host__sftp-upload",
           "vault__read_text_file",
           "vault__read_multiple_files",
           "vault__list_directory",
@@ -757,6 +762,11 @@
             "host__read-session-output",
             "host__sftp-download",
             "host__sftp-list",
+            "host__run-command",
+            "host__open-session",
+            "host__close-session",
+            "host__signal-process",
+            "host__sftp-upload",
             "vault__read_text_file",
             "vault__read_multiple_files",
             "vault__list_directory",
@@ -1138,7 +1148,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:f5a6e504125a80953aba7218f88327304fcd4da5fc081754b297f621eb50e7a3"
+          "expectedHash": "sha256:06445f372e0b2bf35e072cb5984bd80b676229d5137cd51836e9dcf32d5731fe"
         }
       }
     }
