@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.520.0 - 2026-12-05
+
+### Changed
+
+* Agent image 0.16.0 for each agent. Infra allows the new host_call tool of host-approval (tools.sandbox.tools.alsoAllow, the infra entry and its policy): a web UI turn, which gets no host__ tools, runs a host server tool through it, and the hook decides each call as the host__ call it names, so a gated call asks the owner in the chat that asked.
+
 ## v2.519.2 - 2026-12-05
 
 ### Fixed
