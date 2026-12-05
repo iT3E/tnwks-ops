@@ -18,6 +18,9 @@ resources:
   # BRAVE_API_KEY of the web search: the key of main, by the owner's
   # decision of 2026-12-05.
   - ./secret-search.sops.yaml
+  # The admin grant of the Control UI (docs/apps/browserless.md): Secret
+  # agent-identity-scopes, set by the owner with sops.
+  - ./secret-identity-scopes.sops.yaml
   - ./deployment.yaml
   - ./backup.yaml
   # The Control UI of infra, for the owner only (the owner's answer of

@@ -92,18 +92,6 @@ spec:
         - ports:
             - port: "8080"
               protocol: TCP
-    # The Browserless spike (docs/apps/browserless.md): the browser plugin
-    # of the Gateway attaches to that browser over CDP, for the Browser
-    # panel of the Control UI.
-    - toEndpoints:
-        - matchLabels:
-            io.kubernetes.pod.namespace: ai
-            app.kubernetes.io/name: browserless
-            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
-      toPorts:
-        - ports:
-            - port: "3000"
-              protocol: TCP
     # The Telegram channel.
     - toFQDNs:
         - matchName: api.telegram.org

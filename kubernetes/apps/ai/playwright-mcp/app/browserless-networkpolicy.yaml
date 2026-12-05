@@ -1,8 +1,8 @@
 ---
 # The wall of the Browserless spike (docs/apps/browserless.md), as for the
-# Playwright server (networkpolicy.yaml): in from the Gateway of the main
-# agent only, out to the fetch proxy of the main agent only. So a page loads
-# HTTPS of a public site only, and a CDP client other than main's Gateway
+# Playwright server (networkpolicy.yaml): in from the Gateway of the infra
+# agent only, out to the fetch proxy of the infra agent only. So a page loads
+# HTTPS of a public site only, and a CDP client other than the infra Gateway
 # can not reach the browser.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -15,7 +15,7 @@ spec:
   ingress:
     - fromEndpoints:
         - matchLabels:
-            io.kubernetes.pod.namespace: agents-main
+            io.kubernetes.pod.namespace: agents-infra
             app.kubernetes.io/name: agent
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:
@@ -32,7 +32,7 @@ spec:
   egress:
     - toEndpoints:
         - matchLabels:
-            io.kubernetes.pod.namespace: agents-main
+            io.kubernetes.pod.namespace: agents-infra
             app.kubernetes.io/name: fetch-proxy
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:
@@ -50,4 +50,4 @@ spec:
               protocol: ANY
           rules:
             dns:
-              - matchName: fetch-proxy.agents-main.svc.cluster.local
+              - matchName: fetch-proxy.agents-infra.svc.cluster.local
