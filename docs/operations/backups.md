@@ -466,8 +466,8 @@ spec:
     enableFileDeletion: true      # exact mirror; omit for an additive restore
   mover:
     securityContext:
-      runAsUser: 1000
-      runAsGroup: 1000
+      runAsUser: 568 # the app's user, as in its SnapshotPolicy (Home Assistant: 568)
+      runAsGroup: 568
 ```
 
 `kubectl get snapshots -n <ns>` lists what exists; `source.snapshotRef.name`
