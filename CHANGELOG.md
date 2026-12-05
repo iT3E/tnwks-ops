@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.521.0 - 2026-12-05
+
+### Changed
+
+* Agent image 0.16.1 for each agent: host_call of host-approval gives its result text in the details too, so a Code Mode cell of infra sees the output of a host server tool.
+
 ## v2.520.0 - 2026-12-05
 
 ### Changed
