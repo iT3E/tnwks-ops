@@ -21,3 +21,4 @@ resources:
   - ./radio-gateway.yaml
   - ./site-overrides.yaml
   - ./terraform-drift.yaml
+  - ./terraform-cloud-runs.yaml

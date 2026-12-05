@@ -77,6 +77,8 @@ caller, for example `kubernetes / Render`.
   than to a PR: the Ansible hosts'
   ([`windows-ansible.md`](../wsl/windows-ansible.md#nightly-drift-check))
   and the Terraform roots' ([below](#terraform-drift)).
+- **Terraform Cloud run count.** Hourly, reported to Prometheus
+  ([below](#terraform-cloud-runs)).
 
 ## Agent pull requests
 
@@ -356,6 +358,80 @@ silence them in Alertmanager until then.
 check applies there: a `local` root with a `lock`, whose runner label
 homelab-wsl's ops runner also carries. `test_ci_changes.py` checks all
 three.
+
+## Terraform Cloud runs
+
+Terraform Cloud allows the `tnwks-ops` organization 50 runs a month, since
+it manages more than 5000 resources. Only the `tfc-remote` workspaces make
+runs; a `local` root keeps its state there, but plans and applies on the
+runner, and makes none (so does the drift check, `local` roots only):
+
+- `tnwks-ops-aws-prod` (root `aws`): each plan of a PR that touches the
+  root (`terraform / Plan AWS`) is a plan-only run, so each push to such
+  a PR and each re-run of the check is one more, Renovate's PRs included;
+  each apply in Deploy is one. Its paths include `terraform.yaml` and the
+  `tfc-*` actions, so a change to those plans AWS too. An outside PR the
+  owner approves in `external-contributions` plans it as well.
+- `tnwks-ops-aws-identity`: runs started by hand.
+
+HashiCorp's notice doesn't say whether plan-only runs count or on which day
+the period starts, so the count is the strict one: every run created in the
+organization since 00:00 UTC on the 1st, of any kind and status. The
+plan-only share is published beside it.
+
+```
+terraform-cloud-runs.yaml (hourly at :41, or dispatch on main), homelab-wsl's ops runner
+  GET app.terraform.io/api/v2/organizations/tnwks-ops/runs (TF_API_TOKEN),
+  100 a page, newest first, until a page has no run of this month
+  -> PUT pushgateway.monitoring:9091/metrics/job/terraform_cloud_runs
+       tnwks_terraform_cloud_runs_month, _month_plan_only, _limit (TFC_RUN_LIMIT),
+       _collected_timestamp_seconds
+  -> alerts in kube-prometheus-stack/addons/alerts/terraform-cloud-runs.yaml
+```
+
+Reading the API isn't a run. The log shows the count and nothing else; an
+API error shows its HTTP status, never the response. The token sees the runs
+of the workspaces it can read: one it can't read is missing from the count.
+A page that lists the oldest run first fails the job rather than count too
+few.
+
+- `TerraformCloudRunsNearLimit` (warning): 80% of the limit used, 40 of 50.
+- `TerraformCloudRunsAlmostExhausted` (critical): 90%, 45 of 50, through
+  the cap. A PR to the AWS root costs at least two runs (its plan and the
+  apply), more with each push, so 5 left is about two PRs. The warning
+  stops when this one starts.
+- `TerraformCloudRunsStale` (warning, after 30 minutes): the count is over
+  6 hours old, or none came for 6 hours while the Pushgateway is up. An
+  HTTP 401 in the workflow's log means `TF_API_TOKEN` is invalid or
+  expired; a 403 or 404, that it can't list the organization's runs (a
+  team token needs read access to the workspaces). Otherwise the schedule,
+  homelab-wsl's ops runner or the Pushgateway is broken.
+
+The limit alerts read the last count within 3 hours, and only one made this
+UTC month, so the count of the last days of a month doesn't alert after
+the 1st.
+
+**Near the limit**, until the 1st:
+
+- Batch AWS changes into one PR, and push its commits together: each push
+  plans again.
+- Don't re-run a failed `terraform / Plan AWS` to retry it; find the cause
+  first. Don't dispatch Deploy with `roots=aws` unless an apply is due.
+- Leave Renovate's PRs for the AWS root, and changes to `terraform.yaml`
+  and the `tfc-*` actions, unmerged and unrebased: each update plans.
+- Runs of `tnwks-ops-aws-identity` by hand count too.
+
+At the cap Terraform Cloud can refuse new runs: the AWS plan then fails, and
+a PR that touches the root can't pass Build Success until the period starts
+again.
+
+**Changing it.** The limit is `TFC_RUN_LIMIT` in the workflow. If the cap
+turns out to skip plan-only runs or to reset on another day, change the
+window or the filter in `.github/scripts/terraform-cloud-runs.py` (tested by
+`test_terraform_cloud_runs.py` in the Actionlint workflow) and this
+section. To check by hand, dispatch the workflow on `main` and compare
+`tnwks_terraform_cloud_runs_month` in Prometheus with the organization's
+run list in Terraform Cloud.
 
 ## CI stats
 
