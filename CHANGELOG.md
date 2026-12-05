@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.516.0 - 2026-12-05
+
+### Added
+
+* infra agent: web_search through the Brave plugin with the search key of main (O29), and canvas in the sandbox allowlist so show_widget leaves the default sandbox deny
+
 ## v2.515.1 - 2026-12-05
 
 ### Fixed
