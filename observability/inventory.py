@@ -156,6 +156,9 @@ AI_PARTS = [
     # Beside the MCP gateway and the fetch proxy (docs/apps/playwright-mcp.md).
     {"trust_domain": "shared", "part": "Browser tool server", "namespace": "ai", "kind": "deployment",
      "workload": "playwright-mcp"},
+    # The native browser spike, beside it (docs/apps/browserless.md).
+    {"trust_domain": "shared", "part": "Browser spike (Browserless)", "namespace": "ai", "kind": "deployment",
+     "workload": "browserless"},
 ]
 # Each CronJob of the domain, and the longest time since its last good run:
 # a day and two hours for a daily check, two runs and slack for the others.

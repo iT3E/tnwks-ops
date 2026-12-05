@@ -343,6 +343,7 @@ spec:
           'agents-main/openshell',
           'agents-pilot/openshell',
           'agents-workflows/openshell',
+          'ai/browserless',
           'ai/litellm',
           'ai/playwright-mcp',
           'auth/oauth2-proxy',

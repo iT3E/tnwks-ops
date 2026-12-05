@@ -35,7 +35,9 @@ CONFIG = AGENTS / "main/agent/config/openclaw.json"
 GATEWAY_CONFIG = ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml"
 SECRETS = {
     "secret.sops.yaml": ("agent-secret", {"OPENCLAW_GATEWAY_TOKEN", "LITELLM_API_KEY", "TELEGRAM_BOT_TOKEN",
-                                          "TELEGRAM_ALLOW_FROM", "MCP_GATEWAY_KEY", "OPENCLAW_UI_ALLOW_USER"}),
+                                          "TELEGRAM_ALLOW_FROM", "MCP_GATEWAY_KEY", "OPENCLAW_UI_ALLOW_USER",
+                                          # The native browser spike (test_main_native_browser.py).
+                                          "BROWSERLESS_TOKEN"}),
     "secret-search.sops.yaml": ("agent-search-secret", {"BRAVE_API_KEY"}),
     "secret-telegram-groups.sops.yaml": ("agent-telegram-groups", {"telegram-groups.json"}),
 }
@@ -164,8 +166,10 @@ def test_the_config_has_the_tools_of_the_first_step_of_m7a():
     # The command rule of the host approval plugin comes on top
     # (test_main_host_approval.py).
     assert {k: v for k, v in c["commands"].items() if k != "allowFrom"} == f["commands"]
-    # The host approval plugin of main (test_main_host_approval.py) on top.
-    assert [p for p in c["plugins"]["allow"] if p != "host-approval"] == f["plugins"]["allow"]
+    # The host approval plugin of main (test_main_host_approval.py) and the
+    # browser plugin of the native browser spike (test_main_native_browser.py)
+    # on top.
+    assert [p for p in c["plugins"]["allow"] if p not in ("host-approval", "browser")] == f["plugins"]["allow"]
     # Active memory as finance has it (mode always), each on the Haiku entry
     # of the bridge of its own trust domain.
     mine = c["plugins"]["entries"]["active-memory"]
@@ -188,11 +192,13 @@ def test_the_network_policy_is_the_pilots_in_agents_main_the_fetch_proxy_and_the
         assert len(found) == 1, name
         return found[0]
 
-    # The two rules more: the fetch proxy of main (test_main_fetch_proxy.py),
-    # and the MCP gateway for the vault route, the rule of finance.
+    # The three rules more: the fetch proxy of main (test_main_fetch_proxy.py),
+    # the MCP gateway for the vault route, the rule of finance, and the
+    # Browserless spike (test_main_native_browser.py).
     assert rule(main, "mcp-gateway") == rule(finance, "mcp-gateway")
     main["spec"]["egress"].remove(rule(main, "fetch-proxy"))
     main["spec"]["egress"].remove(rule(main, "mcp-gateway"))
+    main["spec"]["egress"].remove(rule(main, "browserless"))
     text = json.dumps({k: v for k, v in main["spec"].items() if k != "ingress"}).replace("agents-main", "agents-pilot")
     assert json.loads(text) == pilot["spec"]
     # Not the vault server straight: the gateway stands between.

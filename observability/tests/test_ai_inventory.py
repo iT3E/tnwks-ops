@@ -23,7 +23,9 @@ from inventory import AI_BACKUPS, AI_PARTS, AI_RESULT_WINDOWS, AI_RESULTS, AI_SC
 AI = ROOT / "kubernetes/apps/ai"
 # The workload that each chart of the domain makes.
 CHARTS = {"openshell": ("statefulset", "openshell"), "agent-sandbox": ("deployment", "agent-sandbox-controller"),
-          "litellm": ("deployment", "litellm"), "playwright-mcp": ("deployment", "playwright-mcp")}
+          "litellm": ("deployment", "litellm"), "playwright-mcp": ("deployment", "playwright-mcp"),
+          # The native browser spike (docs/apps/browserless.md).
+          "browserless": ("deployment", "browserless")}
 WORKLOADS = {"Deployment": "deployment", "StatefulSet": "statefulset"}
 
 

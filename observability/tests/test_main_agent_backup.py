@@ -38,6 +38,7 @@ FAKE = {
     "OPENCLAW_UI_ORIGIN": "https://openclaw.example.invalid", "OPENCLAW_INGRESS_CIDR": "192.0.2.0/24",
     "OPENCLAW_UI_ALLOW_USER": "operator@example.invalid",
     "TELEGRAM_BOT_TOKEN": "123456:lab-not-a-real-token", "TELEGRAM_ALLOW_FROM": "123456",
+    "BROWSERLESS_TOKEN": "lab",
 }
 
 

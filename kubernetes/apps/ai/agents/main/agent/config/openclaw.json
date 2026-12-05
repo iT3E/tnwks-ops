@@ -37,7 +37,7 @@
   "tools": {
     "elevated": {"enabled": false},
     "deny": ["code_execution", "file_fetch", "file_write", "dir_list", "dir_fetch", "gateway", "github_publish",
-             "openclaw", "plugins", "terminal", "portal"],
+             "openclaw", "plugins", "terminal", "portal", "browser"],
     "sandbox": {"tools": {"alsoAllow": [
       "memory_search",
       "memory_get",
@@ -220,10 +220,23 @@
       "execApprovals": {"enabled": true, "approvers": ["${TELEGRAM_ALLOW_FROM}"]}
     }
   },
+  "browser": {
+    "enabled": true,
+    "evaluateEnabled": false,
+    "attachOnly": true,
+    "defaultProfile": "cluster",
+    "profiles": {
+      "cluster": {
+        "cdpUrl": "ws://browserless.ai.svc.cluster.local:3000?token=${BROWSERLESS_TOKEN}&launch=eyJhcmdzIjpbIi0tcHJveHktc2VydmVyPWh0dHA6Ly9mZXRjaC1wcm94eS5hZ2VudHMtbWFpbi5zdmMuY2x1c3Rlci5sb2NhbDo4MDgwIl19",
+        "attachOnly": true
+      }
+    }
+  },
   "plugins": {
     "allow": [
       "active-memory",
       "brave",
+      "browser",
       "diagnostics-otel",
       "host-approval",
       "litellm",
