@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.511.0 - 2026-12-05
+
+### Changed
+
+* Agent image 0.14.0 for each agent. Infra loads its new pause plugin: the pause tool waits up to 55 s in the gateway with no sandbox lease, and an exec that sleeps 5 s or more, or sleeps in a while or until loop, is refused. In the mirror mode each exec holds the workspace lease of the agent until it ends, so a poll loop of exec sleep made the tools of every other infra session wait.
+
 ## v2.510.0 - 2026-12-05
 
 ### Changed
