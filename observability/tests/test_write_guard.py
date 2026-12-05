@@ -918,14 +918,19 @@ def test_the_pinned_scanner_finds_a_key_form_with_the_flags_and_config_of_the_gu
     cognito = (ROOT / "infrastructure/terraform/modules/aws/cognito.tf").read_text()
     (line,) = [x for x in cognito.splitlines() if "<code>{####}</code>" in x]
     key = "AKIA" + "TQ4L7XN2RB5WK3PZ"
-    cases = ((f"x = '{planted}'\n", 1), ("no key here\n", 0), (cognito, 0), (config.read_text(), 0),
-             (line.replace("{####}", key) + "\n", 1))
-    for text, want in cases:
-        result = subprocess.run([tool, "run", "--rm", "-i", "--network", "none", "-v",
-                                 f"{config}:/cfg/betterleaks.toml:ro", "--entrypoint", "/usr/bin/betterleaks",
-                                 init["image"], *g.SCANNER_FLAGS, "--config", "/cfg/betterleaks.toml"],
-                                input=text, capture_output=True, text=True, timeout=300, check=False)
-        assert result.returncode == want, result.stdout[-2000:] + result.stderr[-2000:]
+    cases = (("planted token", f"x = '{planted}'\n", 1), ("no key", "no key here\n", 0),
+             ("cognito.tf", cognito, 0), ("config", config.read_text(), 0),
+             ("key on the placeholder line", line.replace("{####}", key) + "\n", 1))
+    run = [tool, "run", "--rm", "-i", "--network", "none", "-v", f"{config}:/cfg/betterleaks.toml:ro",
+           "--entrypoint", "/usr/bin/betterleaks", init["image"], *g.SCANNER_FLAGS, "--config", "/cfg/betterleaks.toml"]
+    for name, text, want in cases:
+        result = subprocess.run(run, input=text, capture_output=True, text=True, timeout=300, check=False)
+        if result.returncode != want:
+            # The flags of the guard print nothing: run again with the
+            # findings (redacted) and the log, to name the rule and the line.
+            more = subprocess.run([*run, "--log-level", "info", "--verbose"], input=text, capture_output=True,
+                                  text=True, timeout=300, check=False)
+            pytest.fail(f"{name}: exit {result.returncode}, want {want}\n{more.stdout[-3000:]}{more.stderr[-3000:]}")
         assert planted not in result.stdout + result.stderr
 
 
