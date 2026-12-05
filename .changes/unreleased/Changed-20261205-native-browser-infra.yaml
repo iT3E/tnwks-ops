@@ -1,3 +1,0 @@
-kind: Changed
-body: 'Native browser spike moves from the main agent (it runs no pod) to the infra agent: the browser plugin of infra attaches to Browserless over CDP through the fetch proxy of infra, the Browserless network policy lets in infra only, and the one user of the infra Control UI gets operator.admin per connection by gateway.auth.identityScopes from an owner sops Secret, for the Browser panel and Take control. Main loses its browser config (docs/apps/browserless.md).'
-time: 2026-12-05T21:10:00.000000+00:00
