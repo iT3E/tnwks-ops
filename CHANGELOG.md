@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.510.0 - 2026-12-05
+
+### Changed
+
+* Kitchen display Routines tab shows each kid's whole day in one list (the current period as full rows, the rest as tappable emoji) instead of Morning/Afternoon/Evening tabs (cards 1.14.0)
+
 ## v2.509.0 - 2026-12-04
 
 ### Changed
