@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.527.0 - 2026-12-05
+
+### Added
+
+* Home Assistant MCP (effort 0013, workstream 1): the scrubbed tools/list dump of 2026.12.0 (73 tools), the class of each tool and the tools of each route (infra-hass 6, household-hass 62, household-hass-ask 7), hass_tools.py for the rule and guardrails of each route, and its CI test; both Ingresses of Home Assistant refuse /api/mcp.
+
 ## v2.526.0 - 2026-12-05
 
 ### Changed
