@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.513.0 - 2026-12-05
+
+### Added
+
+* Diagram render server for the infra agent (agents-infra/diagram-server, image tnwks-diagram-mcp), behind the MCP gateway on the new route infra-diagram with the read-only tools render and kit and no egress
+
 ## v2.512.0 - 2026-12-05
 
 ### Changed
