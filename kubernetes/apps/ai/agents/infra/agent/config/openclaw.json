@@ -95,6 +95,7 @@
           "exec",
           "web_fetch",
           "automations",
+          "pause",
           "cluster__api_resources_list",
           "cluster__events_list",
           "cluster__namespaces_list",
@@ -582,6 +583,7 @@
             "exec",
             "web_fetch",
             "automations",
+            "pause",
             "cluster__api_resources_list",
             "cluster__events_list",
             "cluster__namespaces_list",
@@ -922,6 +924,7 @@
       "litellm",
       "memory-core",
       "openshell",
+      "pause",
       "policy",
       "skill-workshop",
       "telegram"
@@ -929,10 +932,14 @@
     "load": {
       "paths": [
         "/opt/openclaw/plugins/node_modules/@openclaw/openshell-sandbox",
-        "/opt/openclaw/local-plugins/host-approval"
+        "/opt/openclaw/local-plugins/host-approval",
+        "/opt/openclaw/local-plugins/pause"
       ]
     },
     "entries": {
+      "pause": {
+        "enabled": true
+      },
       "memory-core": {
         "config": {
           "dreaming": {
@@ -1077,7 +1084,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:df98467a871eadbf83f7d6883d1a9aed17406ecbff84c544d0b9fe145d75f229"
+          "expectedHash": "sha256:0ad130dd1a3f36387558a475e334f4842f0bdab4fe2ce50330a99c12c82206d1"
         }
       }
     }

@@ -1,0 +1,3 @@
+kind: Changed
+body: 'Agent image 0.14.0 for each agent. Infra loads its new pause plugin: the pause tool waits up to 55 s in the gateway with no sandbox lease, and an exec that sleeps 5 s or more, or sleeps in a while or until loop, is refused. In the mirror mode each exec holds the workspace lease of the agent until it ends, so a poll loop of exec sleep made the tools of every other infra session wait.'
+time: 2026-12-05T01:09:34.136Z

@@ -274,5 +274,7 @@ def test_the_infra_list_is_the_64_read_and_host_tools_of_main_the_grafana_reads_
     assert not any("*" in t for t in tools)
     # automations: the job tool, each call behind a card of the approver
     # (promptTools of host-approval), for a one-off repair of a stuck job.
+    # pause: the wait of the pause plugin (agent image 0.14.0), in the
+    # gateway with no sandbox lease, for the waits of a poll.
     assert [t for t in entry["tools"]["alsoAllow"] if "__" not in t] == [
-        "memory_search", "memory_get", "exec", "web_fetch", "automations"]
+        "memory_search", "memory_get", "exec", "web_fetch", "automations", "pause"]

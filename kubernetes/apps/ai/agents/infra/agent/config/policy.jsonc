@@ -36,6 +36,7 @@
             "exec",
             "web_fetch",
             "automations",
+            "pause",
             "cluster__api_resources_list",
             "cluster__events_list",
             "cluster__namespaces_list",
