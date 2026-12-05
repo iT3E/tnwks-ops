@@ -55,8 +55,13 @@ spec:
               CONCURRENT: "2"
               QUEUED: "2"
               # No session timer: the default 30 s would cut a Take control
-              # session. The Gateway closes its sessions (tab cleanup).
-              TIMEOUT: "-1"
+              # session. The Gateway closes its sessions (tab cleanup). It is
+              # 0, not -1: the limiter takes the start value as it is
+              # (src/limiter.ts), and -1 timed out each job at once (408).
+              TIMEOUT: "0"
+              # The image default without its debug level: the debug line of
+              # each launch prints the env of the browser, the TOKEN with it.
+              DEBUG: "browserless*,-**:verbose,-**:debug,-**:trace"
               # No GET form of the APIs (a link can not start a session).
               ALLOW_GET: "false"
             envFrom:
