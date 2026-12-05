@@ -12,6 +12,7 @@ What it manages, what stays by hand, the token and the bootstrap:
 | `environments.tf` | `github_repository_environment`, `github_repository_environment_deployment_policy` and `github_actions_environment_variable`: an entry's `environments` |
 | `actions.tf`      | `github_actions_repository_permissions`, `github_workflow_repository_permissions`, `github_actions_variable`                                            |
 | `webhooks.tf`     | `github_repository_webhook`: an entry's `webhooks`. Created or adopted, never updated                                                                   |
+| `files.tf`        | `github_repository_file`: an entry's `files`, committed to the default branch                                                                           |
 | `security.tf`     | `github_repository_vulnerability_alerts`: an entry's `vulnerability_alerts`                                                                             |
 
 Provider: [`integrations/github`](https://registry.terraform.io/providers/integrations/github/latest/docs).

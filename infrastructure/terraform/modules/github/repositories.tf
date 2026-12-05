@@ -32,6 +32,10 @@ resource "github_repository" "this" {
   is_template     = each.value.is_template
   archived        = each.value.archived
 
+  # Only read when the repository is created; null leaves an existing one
+  # as it is.
+  auto_init = each.value.auto_init
+
   # Archive, never delete, if a destroy ever gets past prevent_destroy.
   archive_on_destroy = true
 

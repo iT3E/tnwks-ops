@@ -27,6 +27,10 @@ variable "repositories" {
     is_template     = optional(bool, false)
     archived        = optional(bool, false)
 
+    # Create the repository with a first commit (a README). Used only when
+    # the repository is created; null on the imported ones.
+    auto_init = optional(bool)
+
     allow_merge_commit          = optional(bool, true)
     allow_squash_merge          = optional(bool, true)
     allow_rebase_merge          = optional(bool, true)
@@ -82,6 +86,11 @@ variable "repositories" {
       branch_patterns = optional(list(string), [])
       variables       = optional(map(string), {})
     })), {})
+
+    # Files Terraform owns in the repository, path => content, committed to
+    # the default branch (files.tf). On a repository with a ruleset the
+    # commit goes past it as the owner (admin bypass).
+    files = optional(map(string), {})
 
     # Repository webhooks by a key of our own (GitHub gives them no name).
     # No secret, and never updated: a webhook is created with these settings

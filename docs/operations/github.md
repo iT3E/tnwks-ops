@@ -15,14 +15,15 @@ PR at a time, each with its own plan.
 
 | Resource | Where | Notes |
 | --- | --- | --- |
-| `github_repository` | every repository of the account: public ones and private ones named in `main.tf`, and private ones held in SOPS (below) | Description, homepage, visibility, topics, features (issues, wiki, projects, discussions), merge methods and commit messages, auto-merge, branch deletion and update, sign-off, template, archived. Secret scanning and push protection, both on for every public repository (`local.scanning_on`), and none on private ones |
+| `github_repository` | every repository of the account: public ones and private ones named in `main.tf`, and private ones held in SOPS (below) | Description, homepage, visibility, topics, features (issues, wiki, projects, discussions), merge methods and commit messages, auto-merge, branch deletion and update, sign-off, template, archived, a first commit on create (`auto_init`, `.github` only). Secret scanning and push protection, both on for every public repository (`local.scanning_on`), and none on private ones |
 | `github_repository_ruleset` | `tnwks-ops`: `main`; `tnwks-agent-image`: `main` (the same rules, with its checks `betterleaks / betterleaks`, `privacy / privacy`, `python / check` and `image / image`, and no `Owner label`) | Deletion and force-push blocked, PRs with squash merges only and no approvals, the required checks `Build Success`, `betterleaks / betterleaks`, `privacy / privacy` and `Owner label` from GitHub Actions. Admins and one GitHub App bypass it |
-| `github_repository_ruleset` | `main` of `vyos-config`, `nixos-dotfiles`, `mac-dotfiles` and `dotfiles` (`local.pr_required_ruleset`) | A pull request for each change of the default branch, any merge method, no approvals and no required checks. Admins (the owner) bypass it |
+| `github_repository_ruleset` | `main` of `vyos-config`, `nixos-dotfiles`, `mac-dotfiles`, `dotfiles` and `.github` (`local.pr_required_ruleset`) | A pull request for each change of the default branch, any merge method, no approvals and no required checks. Admins (the owner) bypass it |
 | `github_repository_ruleset` | `main` of `tnwks-host-mcp`, `tnwks-vault-mcp` and `tnwks-diagram-mcp` (`local.release_app_ruleset`) | The same pull request ruleset, and the release GitHub App bypasses it too: their release job pushes the release commit to `main` with the App |
 | `github_repository_environment` | `tnwks-ops`: `external-contributions`, `openclaw-hooks`, `patch-site1`, `patch-site2`, `prod`, `run-receiver` | The owner as required reviewer of `external-contributions`; `openclaw-hooks` and `run-receiver` deploy from `main` only; `prod` from protected branches only; `patch-site1` and `patch-site2` (the approval of each Windows patch window, [windows-patching.md](windows-patching.md)) have the owner as the one reviewer, no admin bypass, and protected branches only |
 | `github_repository_environment_deployment_policy` | `tnwks-ops`: `openclaw-hooks`, `run-receiver` | The `main` branch pattern |
 | `github_actions_variable` | `tnwks-ops`: `RELEASE_APP_CLIENT_ID`, `RENOVATE_REVIEW_ROUTE`, `UNIFI_TERRAFORM_ENABLED`; `tnwks-agent-image`, `github-workflows`, `app-repo-template`, `tnwks-model-bridge`, `tnwks-workflow-agents`, `tnwks-host-mcp`, `tnwks-vault-mcp` and `tnwks-diagram-mcp`: `RELEASE_APP_CLIENT_ID` (`local.release_app_variables`; their release job pushes with the release App, with the secret `RELEASE_APP_PRIVATE_KEY` set by hand) | Values are public. `TERRAFORM_GITHUB_ENABLED` stays by hand (below) |
 | `github_actions_environment_variable` | `tnwks-ops`, `openclaw-hooks`: `OPENCLAW_NOTIFY_ACCOUNT`, `OPENCLAW_NOTIFY_CHANNEL`, `OPENCLAW_NOTIFY_TO` | Values from `tnwks-ops.sops.yaml` (below) |
+| `github_repository_file` | `.github`: `pull_request_template.md` (an entry's `files`) | The account's default PR template (What, Why, Notes, a bullet under each), committed to `main` as the owner past the ruleset. An edit made on GitHub is reverted by the next apply (The default pull request template, below) |
 | `github_repository_webhook` | `tnwks-ops`: `flux` | Flux's receiver: `push` events, form content type, URL from `tnwks-ops.sops.yaml`. Its secret isn't managed, and Terraform never updates the webhook (below) |
 | `github_actions_repository_permissions` | `tnwks-ops` | Actions on, all actions allowed |
 | `github_workflow_repository_permissions` | `tnwks-ops` | `GITHUB_TOKEN` read-only by default, can't approve PRs |
@@ -33,6 +34,23 @@ The repositories come from one map in `main.tf`. Rulesets, environments
 Dependabot alerts are optional parts of each entry, so applying them to
 another repository is a data change. An entry lists only what differs from
 a new repository's defaults (`modules/github/variables.tf`).
+
+### The default pull request template
+
+`iT3E/.github` holds the account's default community health files. Its
+`pull_request_template.md` (What, Why, Notes) is the template of every
+repository of the account, private ones included, that has none of its
+own. A repository that needs more adds its own
+`.github/pull_request_template.md`, starting from this one; that file then
+replaces the default for that repository. GitHub reads the defaults only
+from a public repository named `.github`. Terraform manages the repository
+(created with `auto_init`, so `main` exists) and the template itself
+(the `files` of its entry in `main.tf`, committed to `main` as the owner,
+past the ruleset). Change the template in `main.tf`:
+an edit made in `iT3E/.github` is drift, and the next apply reverts it.
+A template fills only the
+description of a PR opened in the web UI; one created through the API (the
+agents) gets the body it is given.
 
 ### The webhook's secret
 
@@ -275,8 +293,8 @@ The owner has to choose the token type. What this phase needs:
 
 | | Classic PAT | Fine-grained PAT |
 | --- | --- | --- |
-| Scopes or permissions | `repo` | Repository access: all repositories. Administration: read and write. Variables: read and write. Environments: read and write. Webhooks: read and write. Actions: read. Metadata: read |
-| Not needed | `workflow` (it pushes workflow files; this root writes no files), `delete_repo` | Secrets (this root manages none) |
+| Scopes or permissions | `repo` | Repository access: all repositories. Administration: read and write. Variables: read and write. Environments: read and write. Webhooks: read and write. Contents: read and write (an entry's `files`). Actions: read. Metadata: read |
+| Not needed | `workflow` (it pushes workflow files; this root writes none, only an entry's `files`), `delete_repo` | Secrets (this root manages none) |
 | Can it delete a repository? | No, without `delete_repo` | Yes: deleting a repository needs Administration write, which this root needs too |
 | Reach | Read and write to the code of every repository too | Only the permissions listed |
 
