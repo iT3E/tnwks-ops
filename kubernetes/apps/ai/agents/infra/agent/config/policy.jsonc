@@ -49,6 +49,8 @@
             "skill_workshop",
             "pdf",
             "show_widget",
+            "canvas",
+            "web_search",
             "cluster__api_resources_list",
             "cluster__events_list",
             "cluster__namespaces_list",
@@ -191,7 +193,6 @@
           ]
         },
         "denyTools": [
-          "web_search",
           "message",
           "browser",
           "browser__*",

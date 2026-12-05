@@ -6,8 +6,8 @@
 # host servers at both sites and the host tools, each through the central
 # MCP gateway on an infra-* route with the keys of this agent (MCP_KEY_INFRA,
 # and MCP_HOST_KEY for the host approval plugin). Web fetch through the
-# fetch proxy of this trust domain (../../fetch-proxy); no web search until
-# its key is in the Secret, no browser, no vault and no scheduled job. Each command it runs goes to a sandbox of
+# fetch proxy of this trust domain (../../fetch-proxy); web search through
+# the Brave plugin with the key of agent-search-secret, no browser, no vault and no scheduled job. Each command it runs goes to a sandbox of
 # this trust domain; each model call goes to the model gateway with the key
 # of this trust domain, from the auth profile of the agent (the auth-keys
 # step), not from the config.
@@ -37,8 +37,8 @@ metadata:
   labels:
     app.kubernetes.io/name: agent
   annotations:
-    # Start the pod again when a Secret it uses changes: agent-secret or
-    # openshell-client-tls (a renewal). Not for a ConfigMap: a change of the
+    # Start the pod again when a Secret it uses changes: agent-secret,
+    # agent-search-secret or openshell-client-tls (a renewal). Not for a ConfigMap: a change of the
     # config or of a script gives the ConfigMap a new name
     # (app/kustomization.yaml), so Flux changes the pod template and that is
     # the one rollout.
@@ -108,7 +108,7 @@ spec:
             - |
               set -eu
               for k in OPENCLAW_GATEWAY_TOKEN LITELLM_KEY_INFRA TELEGRAM_BOT_TOKEN TELEGRAM_ALLOW_FROM MCP_KEY_INFRA MCP_HOST_KEY \
-                OPENCLAW_UI_ALLOW_USER; do
+                OPENCLAW_UI_ALLOW_USER BRAVE_API_KEY; do
                 v=$(printenv "$k" || true)
                 if [ -z "$v" ]; then echo "values-check result=failed key=$k reason=empty"; exit 1; fi
                 if [ "$v" = pending ]; then echo "values-check result=failed key=$k reason=placeholder"; exit 1; fi
@@ -159,6 +159,8 @@ spec:
           envFrom:
             - secretRef:
                 name: agent-secret
+            - secretRef:
+                name: agent-search-secret
           volumeMounts:
             - name: config
               mountPath: /home/node/config
@@ -562,6 +564,11 @@ spec:
             - secretRef:
                 name: agent-secret
             - *uiSettings
+            # BRAVE_API_KEY, for the web search of the gateway. This container
+            # and values-check only: not the other init containers, not the backup container,
+            # and no sandbox (autoProviders is off).
+            - secretRef:
+                name: agent-search-secret
             # HTTPS_PROXY, HTTP_PROXY and NO_PROXY: the fetch proxy of this
             # trust domain for web_fetch (agent-fetch-proxy in
             # kustomization.yaml). This container only.

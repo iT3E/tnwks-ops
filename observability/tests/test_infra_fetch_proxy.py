@@ -79,10 +79,10 @@ def the_agent_reaches_the_proxy_and_no_web_site(h):
     assert rule["toPorts"] == [{"ports": [{"port": "8080", "protocol": "TCP"}]}]
     for r in egress:
         assert not {"toCIDR", "toCIDRSet", "toEntities", "toServices"} & set(r), r
-    # The Telegram API and the Web Push service of the Control UI only: no
-    # search API until the search key of infra.
+    # The Telegram API, the Brave search API (web_search of the gateway) and
+    # the Web Push service of the Control UI only.
     names = [f["matchName"] for r in egress for f in r.get("toFQDNs", [])]
-    assert names == ["api.telegram.org", "fcm.googleapis.com"]
+    assert names == ["api.telegram.org", "api.search.brave.com", "fcm.googleapis.com"]
     assert not [f for r in egress for f in r.get("toFQDNs", []) if "matchPattern" in f]
 
 
@@ -119,8 +119,8 @@ BREAKS = [b for b in household.BREAKS if b[1] in HOUSEHOLD_CHECKS] + [
      lambda h: h["policy"]["spec"]["ingress"].append({"fromEntities": ["cluster"]})),
     ("the agent reaches the web direct", the_agent_reaches_the_proxy_and_no_web_site,
      _agent_egress({"toEntities": ["world"], "toPorts": [{"ports": [{"port": "443", "protocol": "TCP"}]}]})),
-    ("the agent reaches a search API", the_agent_reaches_the_proxy_and_no_web_site,
-     _agent_egress({"toFQDNs": [{"matchName": "api.search.brave.com"}],
+    ("the agent reaches a web site direct", the_agent_reaches_the_proxy_and_no_web_site,
+     _agent_egress({"toFQDNs": [{"matchName": "search.brave.com"}],
                     "toPorts": [{"ports": [{"port": "443", "protocol": "TCP"}]}]})),
     ("the agent reaches the household proxy", the_agent_reaches_the_proxy_and_no_web_site,
      lambda h: [r.__setitem__("toEndpoints", [household.peer("agents-household", "fetch-proxy")])
@@ -196,7 +196,7 @@ def test_the_gateway_sends_web_fetch_to_the_proxy_and_each_other_call_direct():
     hosts |= {"localhost", "127.0.0.1", urlsplit(PROXY_URL).hostname}
     for host in hosts:
         assert no_proxy(host, entries), host
-    for host in ("example.com", "telegram.org", "api.search.brave.com", "evil-api.telegram.org.example.com"):
+    for host in ("example.com", "telegram.org", "search.brave.com", "evil-api.telegram.org.example.com"):
         assert not no_proxy(host, entries), host
 
 
