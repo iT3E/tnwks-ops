@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.515.1 - 2026-12-05
+
+### Fixed
+
+* agents: the auth-keys step of infra and the household pastes the LiteLLM key only when its sha256 differs from the last paste (or no profile is saved). Each paste was a new sign-in to OpenClaw, so every pod start broke each saved automation with "signed in again or replaced": the dreaming jobs, the heartbeat jobs and the finance jobs.
+
 ## v2.515.0 - 2026-12-05
 
 ### Changed

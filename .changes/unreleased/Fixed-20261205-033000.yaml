@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'agents: the auth-keys step of infra and the household pastes the LiteLLM key only when its sha256 differs from the last paste (or no profile is saved). Each paste was a new sign-in to OpenClaw, so every pod start broke each saved automation with "signed in again or replaced": the dreaming jobs, the heartbeat jobs and the finance jobs.'
-time: 2026-12-05T03:30:00.000000+00:00
