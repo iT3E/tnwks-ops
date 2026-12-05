@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.525.0 - 2026-12-05
+
+### Added
+
+* Terraform Cloud run count: an hourly workflow counts the runs created in the tnwks-ops organization since the 1st (UTC) and pushes them to the Pushgateway; TerraformCloudRunsNearLimit (80% of 50), TerraformCloudRunsAlmostExhausted (90%) and TerraformCloudRunsStale alert before the monthly run cap, and docs/operations/ci.md explains what makes a run and what to do near the limit.
+
 ## v2.524.0 - 2026-12-05
 
 ### Added
