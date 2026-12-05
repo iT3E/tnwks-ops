@@ -1,0 +1,38 @@
+---
+name: Terraform Cloud runs
+
+# Terraform Cloud allows the organization 50 runs a month. Hourly, this counts
+# the runs created since the 1st (UTC) and pushes the count to homelab-wsl's
+# Pushgateway (docs/operations/ci.md#terraform-cloud-runs), for
+# TerraformCloudRunsNearLimit, TerraformCloudRunsAlmostExhausted and
+# TerraformCloudRunsStale. Reading the API is not a run. Logs show the count
+# only.
+on:
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: terraform-cloud-runs
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'iT3E/tnwks-ops' && github.ref == 'refs/heads/main'
+    runs-on: tnwks-ops-homelab-wsl
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish the run count
+        env:
+          TF_API_TOKEN: ${{ secrets.TF_API_TOKEN }}
+          TFC_ORGANIZATION: tnwks-ops
+          TFC_RUN_LIMIT: "50"
+          PUSHGATEWAY_URL: http://pushgateway.monitoring.svc.cluster.local:9091
+        run: python3 -I .github/scripts/terraform-cloud-runs.py
