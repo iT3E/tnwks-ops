@@ -192,11 +192,13 @@ def test_the_network_policy_is_the_pilots_in_agents_main_the_fetch_proxy_and_the
         assert len(found) == 1, name
         return found[0]
 
-    # The two rules more: the fetch proxy of main (test_main_fetch_proxy.py),
-    # and the MCP gateway for the vault route, the rule of finance.
+    # The three rules more: the fetch proxy of main (test_main_fetch_proxy.py),
+    # the MCP gateway for the vault route, the rule of finance, and the
+    # Browserless spike (test_main_native_browser.py).
     assert rule(main, "mcp-gateway") == rule(finance, "mcp-gateway")
     main["spec"]["egress"].remove(rule(main, "fetch-proxy"))
     main["spec"]["egress"].remove(rule(main, "mcp-gateway"))
+    main["spec"]["egress"].remove(rule(main, "browserless"))
     text = json.dumps({k: v for k, v in main["spec"].items() if k != "ingress"}).replace("agents-main", "agents-pilot")
     assert json.loads(text) == pilot["spec"]
     # Not the vault server straight: the gateway stands between.
