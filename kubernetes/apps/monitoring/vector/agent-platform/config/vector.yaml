@@ -179,11 +179,44 @@ transforms:
   # gateway are JSON that a text rule would break.
   # No regex replacement here uses a capture group: Flux and Vector would
   # both read its dollar sign as a variable.
+  # The audit line of the host server of infra (docs/apps/host-mcp.md, "The
+  # audit log") is the one line on the allowlist that ships a command: the
+  # container audit of a pod host-mcp-* in agents-infra, and no other, gives
+  # the JSON record that the server wrote, with the secrets of its command
+  # and of its error taken out by the server's redactor (field, pattern and
+  # entropy). It ships with the fields of that record only, in a new order;
+  # a field the record does not name (an output, a later field) goes. Any
+  # other line of that container (a word of tail) becomes a marker. Loki
+  # keeps the stream 90 days (kubernetes/apps/monitoring/loki).
   allowlist_redact:
     type: remap
     inputs:
       - allowlist
     source: |
+      if (string(.kubernetes.pod_namespace) ?? "") == "agents-infra" && (string(.kubernetes.container_name) ?? "") == "audit" && starts_with(string(.kubernetes.pod_name) ?? "", "host-mcp-") {
+        parsed, err = parse_json(string(.message) ?? "")
+        rec = object(parsed) ?? {}
+        if err == null && is_string(rec.eventId) && is_string(rec.command) {
+          .message = encode_json(compact({
+            "timestamp": rec.timestamp,
+            "eventId": rec.eventId,
+            "mcpRequestId": rec.mcpRequestId,
+            "profile": rec.profile,
+            "user": rec.user,
+            "command": rec.command,
+            "commandClass": rec.commandClass,
+            "binary": rec.binary,
+            "decision": rec.decision,
+            "ruleId": rec.ruleId,
+            "exitCode": rec.exitCode,
+            "durationMs": rec.durationMs,
+            "approver": rec.approver,
+            "error": rec.error
+          }, string: false, object: false, array: false))
+        } else {
+          .message = "(dropped: not an audit record)"
+        }
+      }
       if (string(.kubernetes.container_name) ?? "") == "openshell-gateway" {
         msg = replace(string(.message) ?? "", r'\x1b\[[0-9;]*[A-Za-z]', "")
         if match(msg, r'\{.*"class_uid"') {

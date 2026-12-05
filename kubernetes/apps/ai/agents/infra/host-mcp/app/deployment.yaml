@@ -27,6 +27,14 @@ spec:
         # name the SSH addresses, and the proxy calls the server on
         # loopback, so the pod looks up no name (networkpolicy.yaml).
         agents.home.arpa/dns: none
+        # The audit line of the server goes to Loki, through the platform
+        # agent (kubernetes/apps/monitoring/vector/agent-platform), and is
+        # kept there 90 days (docs/apps/host-mcp.md, "The audit log"). Of
+        # this pod only the container audit ships: the annotation below
+        # names each other container, the step files too.
+        logs.home.arpa/ship: "true"
+      annotations:
+        vector.dev/exclude-containers: files,server,proxy
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -101,6 +109,11 @@ spec:
             # The kubelet fills this from the env var above; Flux does not
             # touch this form.
             - --bearerToken=$(HOST_MCP_TOKEN)
+            # The third layer of the redactor of the audit line (field, then
+            # pattern, then entropy): a word that looks random, as a token
+            # does, leaves the command before the line is written. The line
+            # goes to Loki as it is in the file.
+            - --auditEntropyScan
           ports:
             # Not in the Service, and no rule of the network policy names
             # it: only the proxy calls it, on loopback.
@@ -186,6 +199,37 @@ spec:
               mountPath: /tmp
             - name: cache
               mountPath: /var/cache/nginx
+        # The audit log to the log of the pod, so that the platform agent
+        # reads it: each line of the file once, from its first line (a new
+        # start of this container sends the file again; the eventId of a
+        # line tells a copy). -F opens the file again when it comes or is
+        # renamed. The busybox of the proxy image, so no other image. The
+        # uid of the pod: the server writes the file with mode 0600 as
+        # 65532. It reads the volume only, and holds no token and no key.
+        - name: audit
+          image: docker.io/nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+          imagePullPolicy: IfNotPresent
+          command:
+            - tail
+            - -n
+            - "+1"
+            - -F
+            - /audit/ssh-mcp/audit.log
+          resources:
+            requests:
+              cpu: 5m
+              memory: 8Mi
+            limits:
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: audit
+              mountPath: /audit
+              readOnly: true
       volumes:
         # The config and the key, read by the step files only (group
         # 65532 by fsGroup).
@@ -209,9 +253,10 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 16Mi
-        # The audit log: lost at each new pod. A record is a few hundred
-        # bytes, so 64Mi holds well over 100,000 calls; past the limit the
-        # kubelet evicts the pod, and the new pod starts an empty log.
+        # The audit log: lost at each new pod, but each line is in Loki by
+        # then (the container audit). A record is a few hundred bytes, so
+        # 64Mi holds well over 100,000 calls; past the limit the kubelet
+        # evicts the pod, and the new pod starts an empty log.
         - name: audit
           emptyDir:
             sizeLimit: 64Mi

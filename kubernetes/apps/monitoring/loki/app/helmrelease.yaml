@@ -50,6 +50,17 @@ spec:
 
       limits_config:
         retention_period: 14d
+        # The audit line of the host server of infra, 90 days: only its
+        # container audit ships from that pod (the label app comes from
+        # app.kubernetes.io/name, kubernetes/apps/monitoring/vector/aggregator).
+        # Each other stream keeps the 14 days above. Site 2 sets its own list
+        # for the security streams (kubernetes/clusters/wsl-02/apps), and that
+        # list takes the place of this one there; the host server runs at
+        # site 1 only (docs/apps/host-mcp.md, "The audit log").
+        retention_stream:
+          - selector: '{namespace="agents-infra", app="host-mcp"}'
+            priority: 1
+            period: 2160h
         reject_old_samples: true
         reject_old_samples_max_age: 168h
         max_cache_freshness_per_query: 10m

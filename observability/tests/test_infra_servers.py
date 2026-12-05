@@ -13,7 +13,9 @@ of infra to its folder of main, so a change of one without the other fails:
   agents-main and main-<route> of that render set to agents-infra and
   infra-<route>, and each Flux Kustomization is its one of main the same way;
   a SOPS Secret compares by its names and keys (the host server of infra
-  holds the values of the host server of main, moved by a SOPS step);
+  holds the values of the host server of main, moved by a SOPS step); the
+  host server of infra also ships its audit line (test_infra_host_audit.py),
+  and those parts come out of its render before the compare;
 - the read accounts of infra have the role view in each namespace but
   agents-finance, agents-household, agents-main and ai at site 1, and but
   ai, security, photo-archive and agents-main at site 2, the list of the namespaces, and
@@ -105,6 +107,30 @@ def without_comment_data(docs: list[dict]) -> list[dict]:
 # The servers of infra that run in write mode (test_infra_flux_writes.py):
 # the same objects as main, but --read-only.
 WRITE_MODE = {"flux-mcp", "site2/flux-mcp"}
+# The host server of infra ships its audit line to Loki and main's does not
+# yet (test_infra_host_audit.py): the same pod as main, plus the label and
+# the annotation of the platform agent, the container audit and the flag
+# --auditEntropyScan of the server.
+AUDIT_SHIP = {"host-mcp"}
+
+
+def without_audit_shipping(docs: list[dict]) -> list[dict]:
+    """The objects of infra with the parts that ship the audit line taken
+    out, each of them asserted first."""
+    out = json.loads(json.dumps(docs))
+    (d,) = [d for d in out if d["kind"] == "Deployment"]
+    meta = d["spec"]["template"]["metadata"]
+    assert meta["labels"].pop("logs.home.arpa/ship") == "true"
+    assert meta["annotations"].pop("vector.dev/exclude-containers") == "files,server,proxy"
+    if not meta["annotations"]:
+        del meta["annotations"]
+    spec = d["spec"]["template"]["spec"]
+    assert [c["name"] for c in spec["containers"]] == ["server", "proxy", "audit"]
+    spec["containers"] = [c for c in spec["containers"] if c["name"] != "audit"]
+    (server,) = [c for c in spec["containers"] if c["name"] == "server"]
+    assert server["args"].count("--auditEntropyScan") == 1
+    server["args"] = [a for a in server["args"] if a != "--auditEntropyScan"]
+    return out
 
 
 @pytest.mark.parametrize("folder", FOLDERS)
@@ -116,6 +142,8 @@ def test_the_folder_renders_the_objects_of_main_with_the_names_of_infra(folder):
             for c in d.get("spec", {}).get("template", {}).get("spec", {}).get("containers", []):
                 assert "--read-only" in c["args"]
                 c["args"] = [a for a in c["args"] if a != "--read-only"]
+    if folder in AUDIT_SHIP:
+        mine = without_audit_shipping(mine)
     assert without_hash(json.dumps(mine, sort_keys=True)) == without_hash(as_infra(json.dumps(theirs, sort_keys=True)))
     assert "agents-main" not in json.dumps(mine)
 
