@@ -168,7 +168,10 @@ def test_the_release_needs_the_token_and_sets_no_timer():
     assert app["image"]["repository"] == "ghcr.io/browserless/chromium"
     assert app["envFrom"] == [{"secretRef": {"name": "browserless-secret"}}]
     assert app["env"]["EXTERNAL"] == f"ws://{SERVICE}:3000"
-    assert app["env"]["TIMEOUT"] == "-1"
+    # 0 is no timer; -1 timed out each job at once (the limiter of v2.65).
+    assert app["env"]["TIMEOUT"] == "0"
+    # No debug level: it logs the launch env, the token with it.
+    assert "-**:debug" in app["env"]["DEBUG"]
     assert "TOKEN" not in app["env"]
     assert app["securityContext"]["runAsNonRoot"] is True
 

@@ -81,8 +81,13 @@ connection.
   remote CDP host with the same policy and the Service has a private address;
   without it the panel says "Remote CDP for profile cluster is not
   reachable".
-- **No session timer** (`TIMEOUT=-1`): the default 30 s would cut a Take
-  control session. The Gateway's tab cleanup closes the tabs it opened.
+- **No session timer** (`TIMEOUT=0`): the default 30 s would cut a Take
+  control session. The Gateway's tab cleanup closes the tabs it opened. Not
+  `-1`: the limiter of v2.65 keeps the start value as it is, and `-1` timed out
+  each connection at once with a 408 (the panel showed a websocket handshake
+  timeout).
+- **No debug log**: its launch line prints the env of the browser, the token
+  with it, so `DEBUG` drops the debug and trace levels.
 - **The values check** of the agent pod wants `BROWSERLESS_TOKEN`, and an
   `identity-scopes.json` with one key, the user of the UI
   (`OPENCLAW_UI_ALLOW_USER`, any case), and `["operator.admin"]` only. Else
