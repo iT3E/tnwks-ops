@@ -976,6 +976,7 @@
     "enabled": true,
     "evaluateEnabled": false,
     "attachOnly": true,
+    "ssrfPolicy": {"allowedHostnames": ["browserless.ai.svc.cluster.local"]},
     "defaultProfile": "cluster",
     "profiles": {
       "cluster": {

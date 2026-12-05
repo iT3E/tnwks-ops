@@ -76,7 +76,11 @@ connection.
   `--proxy-server` as a base64 `launch` argument. The wall holds without it.
 - **No local browser.** `attachOnly` on the plugin and the profile.
 - **No page script from the agent.** `evaluateEnabled: false`.
-- **SSRF policy at its default**: no private network for a navigation.
+- **SSRF policy**: no private network for a navigation. One exact host is
+  allowed, `browserless.ai.svc.cluster.local`, since the product checks the
+  remote CDP host with the same policy and the Service has a private address;
+  without it the panel says "Remote CDP for profile cluster is not
+  reachable".
 - **No session timer** (`TIMEOUT=-1`): the default 30 s would cut a Take
   control session. The Gateway's tab cleanup closes the tabs it opened.
 - **The values check** of the agent pod wants `BROWSERLESS_TOKEN`, and an
