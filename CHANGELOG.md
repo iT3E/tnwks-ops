@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.519.2 - 2026-12-05
+
+### Fixed
+
+* The viewer account of Cognito is in the household group, so the second adult can open the web app of the household agents.
+
 ## v2.519.1 - 2026-12-05
 
 ### Fixed
