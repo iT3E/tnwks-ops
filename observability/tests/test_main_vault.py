@@ -549,3 +549,32 @@ def test_a_real_probe_key_of_main_has_its_secret_listed():
         (secret,) = docs(MAIN / "checks/app/secret-mcp-gateway-probe.sops.yaml")
         assert secret["metadata"]["name"] == "mcp-gateway-probe-secret"
         assert set(secret["stringData"]) == {"PROBE_KEY"}
+
+
+def test_the_seed_of_main_is_the_seed_of_finance_in_its_trust_domain():
+    """The seed Job of finance (test_vault_seed.py) with the names of main,
+    and the decisions of the owner on its findings (SKIP, TAKE). It is
+    listed for its run only, after the owner put the copy of his vault on
+    the state volume of main."""
+    def as_main_seed(node):
+        return yaml.safe_load(yaml.safe_dump(node).replace("agents-finance", "agents-main")
+                              .replace("agents/finance/", "agents/main/"))
+
+    def without_decisions(node):
+        for d in node:
+            if d["kind"] != "Job":
+                continue
+            spec = d["spec"]["template"]["spec"]
+            for c in spec.get("initContainers", []) + spec["containers"]:
+                for e in c.get("env", []):
+                    if e["name"] in ("SKIP", "TAKE"):
+                        e["value"] = ""
+        return node
+    for name in ("ks.yaml", "app/kustomization.yaml", "app/job.yaml"):
+        finance = docs(FINANCE / "vault-seed" / name)
+        main = docs(MAIN / "vault-seed" / name)
+        assert [as_main_seed(d) for d in finance] == without_decisions(main), name
+    assert (MAIN / "vault-seed/app/seed.mjs").read_bytes() == \
+        (FINANCE / "vault-seed/app/seed.mjs").read_bytes()
+    resources = yaml.safe_load((MAIN / "kustomization.yaml").read_text())["resources"]
+    assert {r for r in resources if "seed" in r} <= {"./vault-seed/ks.yaml"}

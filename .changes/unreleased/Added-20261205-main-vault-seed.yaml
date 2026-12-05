@@ -1,0 +1,3 @@
+kind: Added
+body: "agents: the seed Job of the main share (main/vault-seed), not listed until the owner puts his vault on the state volume of main; the coordinator lists the read tools of coord_vault only until the seed"
+time: 2026-12-05T23:00:00.000000+00:00
