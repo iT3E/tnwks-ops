@@ -514,12 +514,13 @@ the `?v=` on its resource in `configuration.yaml` with every change to it.
 
 Routines (chores) are UI-owned data, so the family can add, change and
 delete them on the display: `+` and `✎` next to each name on the Routines tab,
-or long-press a routine. The tab shows each kid's whole day in one list,
-with no period tabs: every period with routines today, in order. The one to
-do now (the clock's period, or the next one with something left, the same
-pick as the kid card on Home) is marked NOW or NEXT and open as full rows.
-The other periods, and what's already done, are a row of emoji that each
-check off or undo with a tap. They're the items of the Local To-do list
+or long-press a routine. The tab shows each kid's whole day as one list
+that scrolls inside the kid's card, with no period tabs: every period with
+routines today, in order, each routine a full row (done ones dimmed, a tap
+undoes them). The one to do now (the clock's period, or the next one with
+something left, the same pick as the kid card on Home) is marked NOW or NEXT
+and scrolled to. The list is sized so the tab fits the screen with the
+grown-ups' strip below it. They're the items of the Local To-do list
 `todo.kitchen_routines` ("Kitchen routines"), one per routine. The item's name
 is the routine, its status is "done today", and its description is JSON with
 who (`member`), when (`period`, `days`), the `emoji` and the stars (`points`,
@@ -561,9 +562,8 @@ own devices: the card shows those controls to the HA users of
 display, and the package's scripts (`script.kitchen_reward_save`,
 `kitchen_stars_adjust`, `kitchen_stars_undo`) refuse anyone else by
 `context.user_id`. `script.kitchen_reward_redeem` is open to everyone,
-including the tablet's kiosk user. The Routines tab shows each kid the
-reward they can get now or the next one to save for, and "this week" on
-the Home tab doesn't drop when stars are spent. Log entries older than 60
+including the tablet's kiosk user. "This week" on the Home tab doesn't drop
+when stars are spent. Log entries older than 60
 days are removed at night. The rewards replaced the per-kid reward goal
 helpers (`input_text`/`input_number.routines_goal_*`) on 2026-11-01.
 

@@ -12,7 +12,7 @@
  * this file changes.
  */
 
-const VERSION = "1.14.0";
+const VERSION = "1.15.0";
 
 // The HA app keeps this module in memory until the page reloads, but HA hands
 // the page a new dashboard config live, including right after a restart. An
@@ -3010,19 +3010,19 @@ class RoutineCard extends KitchenCard {
     .ph.ok .n { color:var(--okt); }
     .ph.now { font-weight:500; }
     .ph .tag { font-size:10px; font-weight:700; letter-spacing:.08em; color:#111; border-radius:8px; padding:2px 7px; }
-    .dots { display:flex; flex-wrap:wrap; gap:6px; }
-    .dot { position:relative; width:42px; height:42px; border-radius:50%; background:var(--card2); border:2px solid color-mix(in srgb, var(--sub) 55%, transparent); display:grid; place-items:center; font-size:21px; flex:none; transition:background-color .25s, border-color .25s, opacity .3s; }
-    .dot.done { border-color:transparent; background:color-mix(in srgb, var(--ok) 22%, var(--card2)); }
-    .dot.done .e { opacity:.6; }
-    .dot.done::after, .dot.checking::after { content:"✓"; position:absolute; right:-3px; bottom:-3px; width:17px; height:17px; border-radius:50%; background:var(--ok); color:#111; font-size:11px; font-weight:700; display:grid; place-items:center; }
-    .dot.checking { border-color:var(--ok); background:color-mix(in srgb, var(--ok) 30%, var(--card2)); animation:kpop .4s ease-out; }
-    .dot.pending { opacity:.45; }
+    .list { display:flex; flex-direction:column; gap:6px; height:var(--rh, auto); overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; scrollbar-width:none; margin:0 -4px; padding:6px 4px 10px;
+      -webkit-mask-image:linear-gradient(transparent, #000 8px, #000 calc(100% - 12px), transparent); mask-image:linear-gradient(transparent, #000 8px, #000 calc(100% - 12px), transparent); }
+    .list::-webkit-scrollbar { display:none; }
+    .list.edit { gap:8px; }
     .ch { display:flex; align-items:center; gap:12px; background:var(--card2); border-radius:16px; padding:7px 12px; font-size:18px; min-height:54px; width:100%; }
     .ch .ic { font-size:26px; width:34px; text-align:center; flex:none; }
     .ch .tt { flex:1; }
     .ch .p { font-size:13px; color:var(--acct); font-weight:500; white-space:nowrap; }
     .ch .tick { width:36px; height:36px; border-radius:50%; border:2.5px solid var(--sub); flex:none; display:grid; place-items:center; font-size:20px; }
     .ch .tick { transition:background-color .25s, border-color .25s; }
+    .ch.done .tt { color:var(--sub); }
+    .ch.done .ic { opacity:.6; }
+    .ch.done .tick { border-color:var(--ok); background:var(--ok); color:#111; font-weight:700; }
     .ch.checking { background:color-mix(in srgb, var(--ok) 20%, var(--card2)); }
     .ch.checking .tick { background:var(--ok); border-color:var(--ok); animation:kpop .4s ease-out; }
     .ch.checking .tick::after { content:"✓"; color:#111; font-weight:700; }
@@ -3036,24 +3036,60 @@ class RoutineCard extends KitchenCard {
     .er .tt { flex:1; min-width:0; }
     .er .tt i { display:block; font-style:normal; font-size:12px; color:var(--sub); margin-top:2px; }
     .er .pen { color:var(--sub); font-size:16px; }
-    .wk { background:var(--card2); border-radius:16px; padding:12px; }
-    .wk .t { font-size:12px; color:var(--sub); text-transform:uppercase; letter-spacing:.06em; margin-bottom:8px; }
-    .wk .g { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; text-align:center; font-size:11px; color:var(--sub); }
-    .wk .c { height:26px; border-radius:7px; background:var(--card); display:grid; place-items:center; font-size:14px; }
-    .wk .c.y { background:rgba(255,200,60,.18); }
-    .wk .c.td { outline:1px solid var(--sub); }
-    .goal { display:block; width:100%; background:var(--card2); border-radius:16px; padding:12px; font-size:14px; color:var(--sub); }
-    .goal b { color:var(--txt); font-weight:500; }
     .none { color:var(--sub); font-size:15px; padding:8px 2px; }
   `;
-  shouldRender(h) {
-    weekHistory(h, this.config.member).then((w) => {
-      if (w !== this._week) {
-        this._week = w;
-        this._queue();
-      }
-    });
-    return true;
+  connectedCallback() {
+    super.connectedCallback?.();
+    if (!this._onResize) {
+      this._onResize = () => this._fit();
+      window.addEventListener("resize", this._onResize);
+    }
+  }
+  disconnectedCallback() {
+    super.disconnectedCallback?.();
+    if (this._onResize) window.removeEventListener("resize", this._onResize);
+    this._onResize = null;
+  }
+  rendered() {
+    requestAnimationFrame(() => this._fit());
+  }
+  /**
+   * The list scrolls inside the card, sized so the whole Routines tab fits
+   * the screen with the grown-ups' strip below it. Then it scrolls to the
+   * period to do now when that changes, or when the tab comes back after a
+   * minute without anyone scrolling it.
+   */
+  _fit() {
+    const list = this.shadowRoot?.querySelector(".list");
+    if (!list || !this.isConnected) return;
+    const r = list.getBoundingClientRect();
+    if (!r.width) {
+      this._hiddenSince = this._hiddenSince || Date.now();
+      return;
+    }
+    const kids = this.getRootNode()?.host; // the kids' kitchen-stack-card
+    const page = kids?.parentNode; // the tab's own stack, holding the grown-ups' strip too
+    let below = 16 + 16; // this card's bottom padding + the page's
+    if (kids?.getBoundingClientRect && page?.getBoundingClientRect) below += Math.max(0, page.getBoundingClientRect().bottom - kids.getBoundingClientRect().bottom);
+    const h = Math.max(240, Math.floor(window.innerHeight - (r.top + window.scrollY) - below));
+    if (this._rh !== h) {
+      this._rh = h;
+      this.style.setProperty("--rh", `${h}px`);
+    }
+    if (!list._watch) {
+      list._watch = true;
+      const touched = () => (this._scrolledAt = Date.now());
+      list.addEventListener("touchstart", touched, { passive: true });
+      list.addEventListener("wheel", touched, { passive: true });
+    }
+    const back = this._hiddenSince && Date.now() - (this._scrolledAt || 0) > 60000;
+    this._hiddenSince = 0;
+    if (this._edit) return;
+    if (this._spotFor !== this._spot || back) {
+      this._spotFor = this._spot;
+      const hd = this._spot && list.querySelector(`.ph[data-k="h${this._spot}"]`);
+      list.scrollTo({ top: hd ? Math.max(0, hd.offsetTop - list.offsetTop - 2) : 0, behavior: back || this._spotFor == null ? "auto" : "smooth" });
+    }
   }
   action(a, d) {
     if (a === "add") routineEditor(this._hass, { member: this.config.member });
@@ -3072,19 +3108,17 @@ class RoutineCard extends KitchenCard {
     const todayPts = done.reduce((n, c) => n + c.points, 0);
     const pct = list.length ? (100 * done.length) / list.length : 0;
     const st = stars(this._hass, m.key);
-    // One list for the whole day, no period tabs: every period that has
-    // routines today, in order. The one to do now (the clock's period, or
-    // the next one with something left, as on Home) is open with full rows;
-    // the others are a row of emoji, each still a tap to check it off.
+    // The whole day in one list that scrolls (no period tabs): every period
+    // with routines today, in order, each routine a full row. The period to
+    // do now (the clock's, or the next one with something left, as on Home)
+    // is tagged and scrolled to.
     const clock = currentPeriod();
     const spot = nextChore(list)?.period || null;
-    const order = PERIODS.map((p) => p.key);
+    this._spot = spot;
     const row = (c) =>
-      `<button class="ch enter" data-k="${esc(c.id)}" data-chore="${esc(c.id)}" data-on="0" data-pts="${c.points}"><span class="ic">${c.emoji}</span><span class="tt">${esc(c.title)}</span>${
-        c.points ? `<span class="p">+${c.points}</span>` : ""
-      }<div class="tick"></div></button>`;
-    const dot = (c) =>
-      `<button class="dot ${c.done ? "done" : ""}" data-k="d${esc(c.id)}" data-chore="${esc(c.id)}" data-on="${c.done ? 1 : 0}" data-pts="${c.points}" aria-label="${esc(c.title)}" title="${esc(c.title)}"><span class="e">${c.emoji}</span></button>`;
+      `<button class="ch ${c.done ? "done" : ""} enter" data-k="${esc(c.id)}" data-chore="${esc(c.id)}" data-on="${c.done ? 1 : 0}" data-pts="${c.points}"><span class="ic">${c.emoji}</span><span class="tt">${esc(c.title)}</span>${
+        c.points && !c.done ? `<span class="p">+${c.points}</span>` : ""
+      }<div class="tick">${c.done ? "✓" : ""}</div></button>`;
     let body = "";
     for (const p of PERIODS) {
       const items = list.filter((c) => c.period === p.key);
@@ -3097,15 +3131,7 @@ class RoutineCard extends KitchenCard {
         : "";
       const label = p.key === "anytime" ? "Anytime today" : p.label;
       body += `<div class="ph ${all ? "ok" : ""} ${isSpot ? "now" : ""}" data-k="h${p.key}" style="${isSpot ? `color:${m.color}` : ""}"><span class="pi">${p.icon}</span>${label}${tag}<span class="n">${all ? "✓ all done" : `${items.length - left.length} / ${items.length}`}</span></div>`;
-      if (isSpot) {
-        body += left.map(row).join("");
-        const fin = items.filter((c) => c.done);
-        if (fin.length) body += `<div class="dots">${fin.map(dot).join("")}</div>`;
-      } else {
-        // Missed ones first, then the rest in list order.
-        const shown = order.indexOf(p.key) < order.indexOf(clock) && p.key !== "anytime" ? [...left, ...items.filter((c) => c.done)] : items;
-        body += `<div class="dots">${shown.map(dot).join("")}</div>`;
-      }
+      body += items.map(row).join("");
     }
     if (list.length && !spot) body = `<div class="none" style="color:var(--okt)">All done today! 🎉</div>` + body;
     if (!list.length) body = `<div class="none">No chores today.</div>`;
@@ -3128,29 +3154,10 @@ class RoutineCard extends KitchenCard {
       if (p.key !== "anytime") this._celebrate(`p-${p.key}`, items.length > 0 && items.every((c) => c.done));
     }
 
-    let week = "";
-    if (m.kid && this._week?.grid) {
-      const di = new Date().getDay();
-      const cells = DAYS.map((d) => `<div>${d[0].toUpperCase()}</div>`).join("") +
-        ["am", "pm"].map((h) => this._week.grid[h].map((y, i) => `<div class="c ${y ? "y" : ""} ${i === di ? "td" : ""}">${y ? "⭐" : ""}</div>`).join("")).join("");
-      week = `<div class="wk"><div class="t">This week · AM / PM</div><div class="g">${cells}</div></div>`;
-    }
-    // The reward this kid can get now (the priciest one), or the next one to save for.
-    let goal = "";
-    if (m.kid && Rewards.active(this._hass)) {
-      Rewards.sync(this._hass);
-      const rw = Rewards.forMember(m.key);
-      const can = rw.filter((r) => r.cost <= st).pop();
-      const next = rw.find((r) => r.cost > st);
-      if (can) goal = `<button class="goal" data-action="page" data-page="rewards">🎁 <b>Enough stars for ${can.emoji} ${esc(can.title)}!</b> Tap to pick a reward</button>`;
-      else if (next) goal = `<button class="goal" data-action="page" data-page="rewards">🎁 <b>${next.cost - st} more stars</b> to ${next.emoji} ${esc(next.title)}</button>`;
-    }
     return `<div class="rk">
       <div class="hd"><div class="av" style="background:${m.color}">${m.name[0]}</div><div class="nm">${m.name}</div>${tools}<div class="pts"><span class="${this._bumpAt === st ? "bump" : ""}" data-k="s${st}">⭐ ${st}</span><small>${todayPts ? `+${todayPts} today` : "stars"}</small></div></div>
       <div class="bar"><div style="width:${pct}%;background:${m.color}"></div></div>
-      <div class="fade" data-k="${this._edit ? "edit" : "day"}" style="display:flex;flex-direction:column;gap:${this._edit ? 8 : 6}px">${body}</div>
-      ${this._edit ? "" : week}
-      ${this._edit ? "" : goal}
+      <div class="list fade ${this._edit ? "edit" : ""}" data-k="${this._edit ? "edit" : "day"}">${body}</div>
     </div>`;
   }
 }
