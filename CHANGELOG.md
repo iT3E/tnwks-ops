@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.543.0 - 2026-12-06
+
+### Changed
+
+* Household native browser: WebGL on SwiftShader (the pod has no GPU, and pages saw no WebGL), and the stealth of Browserless off, since its defaults claim Windows on a Linux host while the other signals say Linux. Headed Chrome, no automation flag, 1920x1080, en-US and the proxy stay (docs/apps/browserless.md).
+
 ## v2.542.1 - 2026-12-06
 
 ### Fixed
