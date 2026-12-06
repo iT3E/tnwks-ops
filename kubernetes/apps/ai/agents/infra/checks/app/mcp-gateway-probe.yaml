@@ -8,6 +8,12 @@
 #   of the route (the list in the gateway's config, mounted here), through
 #   the gateway and the server; and a call of a tool of that list is refused
 #   at the gateway (the probe key may list only);
+# - on infra-hass (effort 0013): no key and a random key get a 401 each; the
+#   probe key lists each tool of the Home Assistant proxy, and the list is
+#   the scrubbed dump in git (mcp-gateway/tools/home-assistant.json, in the
+#   ConfigMap mcp-gateway-probe-hass), so a new or changed tool after an
+#   upgrade fails the run; its call of system health reaches Home
+#   Assistant, and a call of another tool is refused at the gateway;
 # - on infra-grafana, for each namespace that the server hides: a count of
 #   the Prometheus series under each label that carries a namespace, and a
 #   count of the Loki lines of the last hour, each empty or zero; and a
@@ -47,11 +53,12 @@ spec:
       # A finished Job goes after 26 hours, also a failed one
       # (docs/apps/agent-platform.md, "A failed Job").
       ttlSecondsAfterFinished: 93600
-      # The worst case, in seconds: nine straight connections of 5 each
-      # (45), then fifty-three MCP requests of 30 each (1590): four on each
-      # of eight read routes, four refused lists, and seventeen counts. That
-      # is 1635. The deadline only stops a Job that hangs.
-      activeDeadlineSeconds: 1800
+      # The worst case, in seconds: eleven straight connections of 5 each
+      # (55), then sixty-two MCP requests of 30 each (1860): four on each
+      # of nine read routes, four refused lists, seventeen counts, and five
+      # on infra-hass. That is 1915. The deadline only stops a Job that
+      # hangs.
+      activeDeadlineSeconds: 2100
       template:
         metadata:
           labels: *labels
@@ -107,6 +114,12 @@ spec:
                   value: prometheus-global
                 - name: HIDDEN_LOKI
                   value: loki
+                # The Home Assistant route of infra, route=URL, and the
+                # folder of hass_tools.py and the dump (effort 0013).
+                - name: HASS_ROUTE
+                  value: infra-hass=http://mcp-gateway.ai.svc.cluster.local:3000/infra-hass/mcp
+                - name: HASS_TOOLS
+                  value: /hass
                 # Routes that are not the probe's: a 401 on each.
                 - name: REFUSED_ROUTES
                   value: >-
@@ -119,7 +132,7 @@ spec:
                 # refusal (no ready backend), an answer and a name that does
                 # not resolve fail.
                 - name: GATEWAY_ONLY_SERVERS
-                  value: cluster-mcp.agents-infra.svc.cluster.local:8080,flux-mcp.agents-infra.svc.cluster.local:8080,terraform-mcp.agents-infra.svc.cluster.local:8080,grafana-mcp.agents-infra.svc.cluster.local:8080,github-mcp.agents-infra.svc.cluster.local:8080,write-guard.agents-infra.svc.cluster.local:8080,vault-server.agents-infra.svc.cluster.local:8080,diagram-server.agents-infra.svc.cluster.local:8080,cluster-mcp-site2.agents-infra.svc.cluster.local:8080,flux-mcp-site2.agents-infra.svc.cluster.local:8080
+                  value: cluster-mcp.agents-infra.svc.cluster.local:8080,flux-mcp.agents-infra.svc.cluster.local:8080,terraform-mcp.agents-infra.svc.cluster.local:8080,grafana-mcp.agents-infra.svc.cluster.local:8080,github-mcp.agents-infra.svc.cluster.local:8080,write-guard.agents-infra.svc.cluster.local:8080,vault-server.agents-infra.svc.cluster.local:8080,diagram-server.agents-infra.svc.cluster.local:8080,cluster-mcp-site2.agents-infra.svc.cluster.local:8080,flux-mcp-site2.agents-infra.svc.cluster.local:8080,hass-proxy.agents-infra.svc.cluster.local:3000
               # PROBE_KEY.
               envFrom:
                 - secretRef:
@@ -144,6 +157,9 @@ spec:
                 - name: gateway
                   mountPath: /gateway
                   readOnly: true
+                - name: hass
+                  mountPath: /hass
+                  readOnly: true
           volumes:
             - name: scripts
               configMap:
@@ -152,6 +168,11 @@ spec:
             - name: gateway
               configMap:
                 name: mcp-gateway-probe-config
+            # hass_tools.py and the dump of Home Assistant, the same files
+            # (kustomization.yaml).
+            - name: hass
+              configMap:
+                name: mcp-gateway-probe-hass
 ---
 # The gateway probe may call the MCP gateway, and may try the servers of
 # infra straight: the policy of each server, not this one, must stop that.
@@ -226,4 +247,14 @@ spec:
       toPorts:
         - ports:
             - port: "8080"
+              protocol: TCP
+    # The Home Assistant proxy of infra: only the gateway may reach it.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: hass-proxy
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "3000"
               protocol: TCP

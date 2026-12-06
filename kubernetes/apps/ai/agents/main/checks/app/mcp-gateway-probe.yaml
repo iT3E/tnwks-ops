@@ -55,11 +55,11 @@ spec:
       # itself (docs/apps/agent-platform.md, "A failed Job").
       ttlSecondsAfterFinished: 93600
       # The worst case, in seconds: eight straight connections of 5 each
-      # (40), then twenty-five MCP requests of 30 each (750): seven for the
+      # (40), then twenty-eight MCP requests of 30 each (840): seven for the
       # vaults, seven for the browser route (two refused initialize, then
       # initialize, initialized, tools/list, one refused call and the close
-      # of the session), and one on each of the eleven routes of infra. That
-      # is 790. The
+      # of the session), and one on each of the fourteen routes of infra.
+      # That is 880. The
       # deadline only stops a Job that hangs; 900 leaves room for more tries.
       activeDeadlineSeconds: 900
       template:
@@ -134,6 +134,7 @@ spec:
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-github-edit/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-vault/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-diagram/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/infra-hass/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-host/mcp
               # PROBE_KEY, once the lead makes the Secret.
               envFrom:
