@@ -123,3 +123,66 @@ def test_the_infra_agent_has_the_tools_of_the_route():
     allowed = sorted(t.split("__", 1)[1] for t in config["tools"]["sandbox"]["tools"]["alsoAllow"]
                      if t.startswith("hass__"))
     assert allowed == hass_tools.route_names(SPEC, "infra-hass")
+
+
+# The household route (WS3 of effort 0013): the proxy, the gateway and the
+# coordinator name the same 62 tools, and the proxy and the gateway run the
+# same two guardrails.
+
+HOUSEHOLD_PROXY_CONFIG = ROOT / "kubernetes/apps/ai/agents/household/hass-proxy/app/config/config.yaml"
+HOUSEHOLD_AGENT = ROOT / "kubernetes/apps/ai/agents/household/agent/config/openclaw.json"
+HOUSEHOLD_POLICY = ROOT / "kubernetes/apps/ai/agents/household/agent/config/policy.jsonc"
+# The four tools that the household probe may call: the date and time, the
+# live context for the exposure count, and the two tools of the guardrails.
+HOUSEHOLD_PROBE_TOOLS = ["llm__GetDateTime", "homeassistant__GetLiveContext",
+                         "config__update_entity_settings", "config__start_flow"]
+
+
+def household_route() -> str:
+    text = GATEWAY_CONFIG.read_text()
+    return re.search(r"(?ms)^  - name: household-hass\n.*?(?=^  - name: |\Z)", text).group(0)
+
+
+def test_the_proxy_config_of_the_household_is_the_one_the_script_writes():
+    assert HOUSEHOLD_PROXY_CONFIG.read_text() == hass_tools.proxy_config(SPEC, "household-hass")
+
+
+def test_the_household_proxy_lists_its_own_tools_only():
+    assert "household-hass" not in hass_tools.LISTS_ALL
+    assert 'mcp.methodName == "tools/list"' not in HOUSEHOLD_PROXY_CONFIG.read_text()
+
+
+def test_the_gateway_rule_of_the_household_names_the_tools_of_the_route():
+    route = household_route()
+    (names,) = re.findall(r"mcp\.tool\.name in \[(.*?)\]", route, re.DOTALL)
+    assert sorted(re.findall(r'"([^"]+)"', names)) == hass_tools.route_names(SPEC, "household-hass")
+    probe = sorted(re.findall(r'mcp\.tool\.name == "([^"]+)"', route))
+    assert probe == sorted(HOUSEHOLD_PROBE_TOOLS)
+    assert set(probe) <= set(hass_tools.route_names(SPEC, "household-hass"))
+    assert "http://hass-proxy.agents-household.svc.cluster.local:3000/mcp" in route
+    assert "backendAuth:" not in route
+
+
+def test_the_gateway_runs_the_guardrails_of_the_household_and_the_probe_guard():
+    route = household_route()
+    for guard in hass_tools.GUARDS["household-hass"]:
+        assert guard in route, guard
+    assert route.count("- kind: expression") == len(hass_tools.GUARDS["household-hass"]) + 1
+    # The probe's guard: of the two writes, only the forms that G-A and G-B
+    # refuse.
+    assert "apiKey.client == 'household-probe' &&" in route
+    assert "has(mcp.params.arguments.new_entity_id)" in route
+
+
+def test_the_coordinator_has_the_tools_of_the_household_route():
+    config = json.loads(HOUSEHOLD_AGENT.read_text())
+    server = config["mcp"]["servers"]["coord_hass"]
+    assert server["url"] == "http://mcp-gateway.ai.svc.cluster.local:3000/household-hass/mcp"
+    assert server["headers"] == {"Authorization": "Bearer ${MCP_KEY_COORDINATOR}"}
+    assert sorted(server["toolFilter"]["include"]) == hass_tools.route_names(SPEC, "household-hass")
+    # Only the coordinator: no other agent of the household has the server.
+    agents = config["agents"]["entries"]
+    assert "coord_hass__*" in agents["coordinator"]["tools"]["alsoAllow"]
+    for other in ("finance", "health"):
+        assert not any("hass" in t for t in agents[other]["tools"].get("alsoAllow", []))
+    assert '"coord_hass__*"' in HOUSEHOLD_POLICY.read_text()
