@@ -65,14 +65,30 @@ def test_the_seed_ran_once_and_is_not_listed_and_main_has_none():
     assert not (AGENTS / "main/vault-seed").exists()
 
 
-def test_after_the_seed_the_coordinator_calls_the_nine_tools_of_the_vault():
+def test_after_the_seed_the_coordinator_calls_the_ten_tools_of_the_vault():
     """Step 3 of the seed: the three write tools join the six read tools in
-    the filter of coord_vault, the nine of the route coordinator-vault."""
+    the filter of coord_vault, with read_media_file (2026-12-06), the read of
+    an image such as a screenshot: the ten of the route coordinator-vault."""
     import json
     config = json.loads((AGENTS / "household/agent/config/openclaw.json").read_text())
     tools = config["mcp"]["servers"]["coord_vault"]["toolFilter"]["include"]
     gateway = yaml.safe_load((ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml").read_text())
     (route,) = [r for r in gateway["routes"] if r["name"] == "coordinator-vault"]
     rule = route["policies"]["mcpAuthorization"]["rules"][0]["allow"]
-    assert len(tools) == 9 == len(set(tools))
+    assert len(tools) == 10 == len(set(tools))
     assert all(f'"{t}"' in rule for t in tools)
+
+
+def test_each_household_vault_server_lists_the_read_of_an_image():
+    """A screenshot in a vault is an image: read_text_file gives no image,
+    read_media_file gives it as an MCP image block, which OpenClaw passes to
+    the model (the household models take image input)."""
+    import json
+    config = json.loads((AGENTS / "household/agent/config/openclaw.json").read_text())
+    gateway = yaml.safe_load((ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml").read_text())
+    for server, name in (("coord_vault", "coordinator-vault"), ("fin_vault", "finance-vault")):
+        entry = config["mcp"]["servers"][server]
+        assert entry["url"].endswith(f"/{name}/mcp")
+        assert "read_media_file" in entry["toolFilter"]["include"]
+        (route,) = [r for r in gateway["routes"] if r["name"] == name]
+        assert '"read_media_file"' in route["policies"]["mcpAuthorization"]["rules"][0]["allow"]
