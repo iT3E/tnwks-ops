@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.531.0 - 2026-12-06
+
+### Changed
+
+* The infra agent drives the native browser with its own browser tool, with no prompt: browser leaves tools.deny, the sandbox and agent deny lists and the policy denyTools, and joins the alsoAllow lists (policy hash updated). The browser MCP servers stay denied, and the Browserless rails hold: fetch proxy only, no private network, evaluate off (docs/apps/browserless.md).
+
 ## v2.530.2 - 2026-12-06
 
 ### Fixed
