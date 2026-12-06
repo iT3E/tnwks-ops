@@ -27,9 +27,11 @@
   register: windows_exporter_installed
 
 # Written before the MSI runs, which reads it through CONFIG_FILE.
+# collector.process.cmdline false: no command line in a label (it can hold a
+# secret); windows_exporter turns each key into the flag of that name.
 - name: windows_exporter config.yaml (collectors)
   ansible.windows.win_copy:
-    content: "collectors:\n  enabled: {{ windows_exporter_collectors | join(',') }}\n"
+    content: "collectors:\n  enabled: {{ windows_exporter_collectors | join(',') }}\ncollector:\n  process:\n    cmdline: false\n"
     dest: '{{ windows_exporter_dir }}\config.yaml'
   notify: Restart windows_exporter
 
