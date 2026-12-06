@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.532.0 - 2026-12-06
+
+### Changed
+
+* agents: the seed of the share of the coordinator runs from the household (household/vault-seed, listed for its one run with the owner's decisions on its four findings), not from the legacy main agent
+
 ## v2.531.0 - 2026-12-06
 
 ### Changed
