@@ -1,3 +1,0 @@
-kind: Added
-body: 'agents: the infra agent reads the health of Home Assistant through its MCP server (effort 0013, workstream 2). A proxy, hass-proxy in agents-infra, holds the token of the Home Assistant user agent-infra and reaches only POST /api/mcp; the central MCP gateway has the route infra-hass with the six reads of the infra row, and the agent has them as the server hass. The infra gateway probe holds the tool list of Home Assistant to the dump in git each day, so a new or changed tool after an upgrade fails it, and a daily egress check shows what a proxy pod can reach. The probes of the other domains try infra-hass and get a 401. Runbook: docs/apps/home-assistant.md, "MCP for the agents".'
-time: 2026-12-06T03:20:00.000000+00:00
