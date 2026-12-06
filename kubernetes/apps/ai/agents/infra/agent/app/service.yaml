@@ -10,3 +10,8 @@ spec:
     - name: gateway
       port: 18789
       targetPort: gateway
+    # The sandbox listener of the gateway, for the dashboard widgets (mcp.apps
+    # in ../config/openclaw.json). The sign-in check alone reaches it.
+    - name: sandbox
+      port: 18790
+      targetPort: sandbox

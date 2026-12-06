@@ -53,6 +53,10 @@ def ui_settings() -> dict[str, str]:
     return dict(literal.split("=", 1) for literal in generator["literals"])
 
 
+def sandbox() -> dict:
+    return json.loads(CONFIG.read_text())["mcp"]["apps"]
+
+
 def code(path: Path) -> list[str]:
     return [line for line in path.read_text().splitlines() if not line.lstrip().startswith("#")]
 
@@ -74,7 +78,9 @@ def test_the_ingress_lets_in_the_group_admins_and_sends_the_ui_to_the_proxy():
     # The proxy asks the same URL and group, and sends on to the gateway
     # Service of this namespace.
     assert settings() == {"UI_PROXY_AUTH_URL": AUTH_URL,
-                          "UI_PROXY_UPSTREAM": f"agent.{NAMESPACE}.svc.cluster.local:{gateway()['port']}"}
+                          "UI_PROXY_UPSTREAM": f"agent.{NAMESPACE}.svc.cluster.local:{gateway()['port']}",
+                          "UI_PROXY_SANDBOX_UPSTREAM":
+                              f"agent.{NAMESPACE}.svc.cluster.local:{sandbox()['sandboxPort']}"}
     resources = yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
     assert {"./ui-proxy", "./ingress.yaml", "./service.yaml"} <= set(resources)
 
@@ -89,7 +95,8 @@ def test_the_gateway_binds_the_pod_network_behind_the_trusted_proxy():
     service = one(APP / "service.yaml", "Service")
     assert service["metadata"]["name"] == "agent"
     assert service["spec"]["selector"] == {"app.kubernetes.io/name": "agent"}
-    assert service["spec"]["ports"] == [{"name": "gateway", "port": g["port"], "targetPort": "gateway"}]
+    assert service["spec"]["ports"] == [{"name": "gateway", "port": g["port"], "targetPort": "gateway"},
+                                        {"name": "sandbox", "port": sandbox()["sandboxPort"], "targetPort": "sandbox"}]
     assert service["spec"].get("type", "ClusterIP") == "ClusterIP"
 
 
@@ -115,7 +122,8 @@ def test_only_the_proxy_reaches_the_gateway_port():
             "io.cilium.k8s.policy.cluster": "${CLUSTER_NAME}",
             "app.kubernetes.io/name": LABEL,
         }}],
-        "toPorts": [{"ports": [{"port": str(gateway()["port"]), "protocol": "TCP"}]}],
+        "toPorts": [{"ports": [{"port": str(gateway()["port"]), "protocol": "TCP"},
+                               {"port": str(sandbox()["sandboxPort"]), "protocol": "TCP"}]}],
     }]
     for path in (ROOT / "kubernetes/apps/ai/agents/infra").rglob("*.yaml"):
         if path.name.endswith(".sops.yaml"):
@@ -126,13 +134,14 @@ def test_only_the_proxy_reaches_the_gateway_port():
             if doc["metadata"]["name"] == "agent" and path == APP / "networkpolicy.yaml":
                 continue
             assert str(gateway()["port"]) not in json.dumps(doc.get("spec", {}).get("ingress", [])), path
+            assert str(sandbox()["sandboxPort"]) not in json.dumps(doc.get("spec", {}).get("ingress", [])), path
 
 
 def test_the_proxy_policy_reaches_the_sign_in_server_and_this_gateway_only():
     policy = one(PROXY, "CiliumNetworkPolicy")
     out = {rule["toEndpoints"][0]["matchLabels"]["io.kubernetes.pod.namespace"]:
            [p["port"] for tp in rule["toPorts"] for p in tp["ports"]] for rule in policy["spec"]["egress"]}
-    assert out == {"auth": ["4180"], NAMESPACE: ["18789"], "kube-system": ["53"]}
+    assert out == {"auth": ["4180"], NAMESPACE: ["18789", "18790"], "kube-system": ["53"]}
     dns = policy["spec"]["egress"][2]["toPorts"][0]["rules"]["dns"]
     assert dns == [{"matchName": "oauth2-proxy.auth.svc.cluster.local"},
                    {"matchName": f"agent.{NAMESPACE}.svc.cluster.local"}]
@@ -160,3 +169,25 @@ def test_the_pod_checks_the_one_user_and_clears_the_gateway_token():
     for name in ("doctor", "official-plugins", "memory-index", "agent", "backup"):
         refs = [e.get("configMapRef", {}).get("name") for e in containers[name].get("envFrom", [])]
         assert "agent-ui-settings" in refs, name
+
+
+def test_the_sandbox_origin_is_its_own_host_behind_the_same_check():
+    """The HTML widgets of the dashboard load their frame from a sandbox
+    origin other than the one of the UI (mcp.apps.sandboxOrigin, the MCP Apps
+    page of OpenClaw): its own Ingress with the same check and group as the
+    UI, to the sandbox port of the proxy, and on to the sandbox listener of
+    the gateway. MCP Apps stay off: the gateway starts the listener for the
+    first widget."""
+    assert sandbox() == {"sandboxOrigin": "${OPENCLAW_UI_SANDBOX_ORIGIN}", "sandboxPort": gateway()["port"] + 1}
+    ingress = one(APP / "sandbox-ingress.yaml", "Ingress")
+    annotations = ingress["metadata"]["annotations"]
+    assert annotations["nginx.ingress.kubernetes.io/auth-url"] == AUTH_URL
+    assert ingress["spec"]["ingressClassName"] == "nginx-internal"
+    (rule,) = ingress["spec"]["rules"]
+    assert rule["host"] == "infra-agents-sandbox.${INTERNAL_DOMAIN}"
+    (route,) = rule["http"]["paths"]
+    assert route["backend"]["service"] == {"name": LABEL, "port": {"name": "sandbox"}}
+    origin = ui_settings()["OPENCLAW_UI_SANDBOX_ORIGIN"]
+    assert origin == f"https://{rule['host']}"
+    assert origin != ui_settings()["OPENCLAW_UI_ORIGIN"]
+    assert "./sandbox-ingress.yaml" in yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]

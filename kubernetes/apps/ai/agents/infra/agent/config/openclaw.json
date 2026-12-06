@@ -277,6 +277,10 @@
     }
   },
   "mcp": {
+    "apps": {
+      "sandboxOrigin": "${OPENCLAW_UI_SANDBOX_ORIGIN}",
+      "sandboxPort": 18790
+    },
     "servers": {
       "cluster": {
         "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-cluster/mcp",

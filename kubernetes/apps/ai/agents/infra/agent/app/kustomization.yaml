@@ -30,6 +30,9 @@ resources:
   # network policy of the agent admits the sign-in check only.
   - ./service.yaml
   - ./ingress.yaml
+  # The sandbox origin of the dashboard widgets, its own host with the same
+  # sign-in check (./sandbox-ingress.yaml).
+  - ./sandbox-ingress.yaml
   - ./ui-proxy
 components:
   - ../../../../../../components/agent-policy-check
@@ -58,6 +61,9 @@ configMapGenerator:
   - name: agent-ui-settings
     literals:
       - OPENCLAW_UI_ORIGIN=https://infra-agents.${INTERNAL_DOMAIN}
+      # The sandbox origin of the dashboard widgets: the host of
+      # ./sandbox-ingress.yaml, never the origin of the UI.
+      - OPENCLAW_UI_SANDBOX_ORIGIN=https://infra-agents-sandbox.${INTERNAL_DOMAIN}
       # The trusted proxies of the gateway: the pod range, as the address of
       # a pod changes (Cilium's cluster pool gives no fixed address). The
       # network policy of the agent limits this range to the pod identity of
