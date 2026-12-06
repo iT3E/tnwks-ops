@@ -77,10 +77,10 @@ the MCP server and checks the headers that arrive.
 | `/finance/` | `finance` | the 73 kept tools | the 73 kept tools |
 | `/finance/` | `finance-probe` | the 73 kept tools | `get_about` only |
 | `/finance/` | `no-tools` | nothing | nothing |
-| `/finance-vault/` | `finance` | the nine tools of the vault | the nine tools of the vault |
-| `/finance-vault/` | `finance-probe` | the nine tools of the vault | `get_file_info` only |
-| `/main-vault/` | `main` | the nine tools of the vault | the nine tools of the vault |
-| `/main-vault/` | `main-probe` | the nine tools of the vault | `get_file_info` only |
+| `/finance-vault/` | `finance` | the ten tools of the vault | the ten tools of the vault |
+| `/finance-vault/` | `finance-probe` | the ten tools of the vault | `get_file_info` only |
+| `/main-vault/` | `main` | the ten tools of the vault | the ten tools of the vault |
+| `/main-vault/` | `main-probe` | the ten tools of the vault | `get_file_info` only |
 | `/main-cluster/` | `main` | the eight kept reads of the cluster server | the eight kept reads of the cluster server |
 | `/main-flux/` | `main` | the eight kept reads of the Flux server | the eight kept reads of the Flux server |
 | `/main-cluster-site2/` | `main` | the eight kept reads of the cluster server, at site 2 | the eight kept reads of the cluster server, at site 2 |
@@ -90,8 +90,8 @@ the MCP server and checks the headers that arrive.
 | `/main-browser/` | `main` | the 21 kept tools of the browser | the 21 kept tools of the browser |
 | `/main-browser/` | `main-probe` | the 21 kept tools of the browser | nothing |
 | `/main-host/` | `main-host` (the host approval plugin of main) | the six read tools of the host server | the six read tools of the host server |
-| `/coordinator-vault/` | `coordinator` | the nine tools of the vault | the nine tools of the vault |
-| `/coordinator-vault/` | `household-probe` | the nine tools of the vault | `get_file_info` only |
+| `/coordinator-vault/` | `coordinator` | the ten tools of the vault | the ten tools of the vault |
+| `/coordinator-vault/` | `household-probe` | the ten tools of the vault | `get_file_info` only |
 | `/household-browser/` | `coordinator`, `household-finance`, `health` | the 21 kept tools of the browser | the 21 kept tools of the browser |
 | `/household-browser/` | `household-probe` | the 21 kept tools of the browser | nothing |
 | `/infra-cluster/`, `/infra-cluster-site2/`, `/infra-terraform/` | `infra` | the kept reads of the route of main of the same server | the same |
@@ -102,8 +102,8 @@ the MCP server and checks the headers that arrive.
 | `/infra-github/`, `/infra-github-ask/` | `infra` | the 14 writes of the code host server | the 14 writes, after the write guard ([write-guard.md](write-guard.md)): `/infra-github-ask/` for the repositories that ask the owner only, `/infra-github/` for the others |
 | `/infra-github-edit/` | `infra` | `edit_file` of the edit server ([github-edit.md](github-edit.md)) | `edit_file`, after the write guard, which scans the whole file that results; not in the repositories that ask the owner |
 | `/infra-host/` | `infra-host` (the host approval plugin of infra) | the six read tools of the host server | the six read tools of the host server |
-| `/infra-vault/` | `infra` | the nine tools of the vault | the nine tools of the vault |
-| `/infra-vault/` | `infra-probe` | the nine tools of the vault | nothing |
+| `/infra-vault/` | `infra` | the ten tools of the vault | the ten tools of the vault |
+| `/infra-vault/` | `infra-probe` | the ten tools of the vault | nothing |
 | `/infra-diagram/` | `infra` | `render` and `kit` of the diagram server ([diagram-server.md](diagram-server.md)) | the same |
 | `/infra-diagram/` | `infra-probe` | `render` and `kit` | nothing |
 
@@ -132,9 +132,12 @@ routes gets the error of a target that does not answer.
 **The vault of finance** has a route of its own, `/finance-vault/`, so the
 tool names of the finance app do not change. Its target is the vault server
 of finance ([agent-platform.md](agent-platform.md), "The vault server"),
-with no credential. Its rule names nine tools of the file server (six reads
-and `write_file`, `edit_file`, `create_directory`); the server has no delete
-tool, and the gateway refuses its move, copy, append and the other tools.
+with no credential. Its rule names ten tools of the file server: six reads,
+`write_file`, `edit_file`, `create_directory`, and `read_media_file`, which
+gives an image of the vault (a screenshot) as an MCP image block. The server
+has no delete tool, and the gateway refuses its move, copy, append and the
+other tools. The four vault routes have one list; each agent lists the tools
+it calls in its `toolFilter` (`read_media_file`: the household agents only).
 The gateway waits 10 s for an MCP target unless the target sets a time
 (agentgateway 1.7.0), so each target sets the 60 s of its route
 (`policies.http.requestTimeout`), by the choice of the owner at the gate of
@@ -146,7 +149,7 @@ leak of that key also gives the writes of the vault
 ([agent-platform.md](agent-platform.md), "The vault server").
 
 **The vault of main** has the same form: the route `/main-vault/`, the
-nine tools, the 60 s, and the vault server of main as its target. Its one
+ten tools, the 60 s, and the vault server of main as its target. Its one
 client is the main agent, so its key is a key of its own and no key of
 finance is on it (a test holds the two routes apart). The main agent calls
 it from its gateway process (`mcp.servers.vault` of its config, with
@@ -570,7 +573,7 @@ agent does, with two keys of its own and none of the agent's:
 4. The key `no-tools` lists nothing, and its `get_about` is refused.
 5. The vault route (`VAULT_GATEWAY_URL`): a straight connection from its
    pod to the vault server fails; no key and a random key get a 401; the
-   probe key lists exactly the nine tools of the vault rule, and its
+   probe key lists exactly the tools of the vault rule, and its
    `get_file_info` of `/vault` (the facts of the root of the share, no note
    name and no note text) reaches the server through the NFS mount;
    `write_file` and `move_file` are refused at the gateway; the key
