@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.542.1 - 2026-12-06
+
+### Fixed
+
+* Household native browser would not start: a Chrome that outlived its Browserless session held the persistent profile /profiles/household, and each later launch exited (Opening in existing browser session). The launch drops userDataDir, and Browserless no longer mounts the profiles volume (kept, unmounted), which also restarts it and stops the left-over Chrome. Headed Chrome, stealth and the other flags stay (docs/apps/browserless.md).
+
 ## v2.542.0 - 2026-12-06
 
 ### Changed
