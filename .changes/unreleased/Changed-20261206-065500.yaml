@@ -1,0 +1,3 @@
+kind: Changed
+body: 'infra and household agents: agent image 0.18.0; on infra a background review of the skill workshop waits only for its own chat to be idle (TNWKS_SKILL_WORKSHOP_REVIEW_PER_SESSION)'
+time: 2026-12-06T06:55:00.000000+00:00

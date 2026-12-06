@@ -92,7 +92,7 @@ spec:
         # only, never a value. The policy check (the Component in
         # kustomization.yaml) runs next.
         - name: values-check
-          image: &image ghcr.io/it3e/tnwks-agent-image:0.17.0@sha256:348b64bb544f132f8fe07759f8bc2a57fcd92ff9924fb83a0b647fe059a82429
+          image: &image ghcr.io/it3e/tnwks-agent-image:0.18.0@sha256:05665bcb4f34e1ed4efdfe2043788885092f3f7379544c7899babebb11bdda53
           imagePullPolicy: IfNotPresent
           command:
             - sh
