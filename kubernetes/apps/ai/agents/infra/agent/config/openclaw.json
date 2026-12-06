@@ -83,7 +83,6 @@
       "terminal",
       "portal",
       "message",
-      "browser",
       "browser__*",
       "*_browser__*"
     ],
@@ -111,6 +110,7 @@
           "canvas",
           "web_search",
           "host_call",
+          "browser",
           "cluster__api_resources_list",
           "cluster__events_list",
           "cluster__namespaces_list",
@@ -635,6 +635,7 @@
             "canvas",
             "web_search",
             "host_call",
+            "browser",
             "cluster__api_resources_list",
             "cluster__events_list",
             "cluster__namespaces_list",
@@ -785,7 +786,6 @@
           },
           "deny": [
             "message",
-            "browser",
             "browser__*",
             "*_browser__*",
             "code_execution",
@@ -1172,7 +1172,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:06445f372e0b2bf35e072cb5984bd80b676229d5137cd51836e9dcf32d5731fe"
+          "expectedHash": "sha256:cdda01b470d645982df4e37647c02952054c6643b8a68480b7f2a9725c634326"
         }
       }
     }

@@ -5,8 +5,10 @@ tnwks-coe, sections 4.1.2, 4.1.5 and 4.2.5).
   only through the fetch proxy of agents-infra (useTrustedEnvProxy; the
   proxy itself is test_infra_fetch_proxy.py). Web search is on through the
   Brave plugin with the search key of main (O29, owner 2026-12-05). No
-  message and no browser: the config denies each, and names no browser
-  server.
+  message: the config denies it. The native browser tool is on, with no
+  prompt (owner 2026-12-06: the agent drives it on its own;
+  test_infra_native_browser.py holds its rails), but no browser MCP server:
+  the config denies each kind and names none.
 - Each MCP server of infra is on an `infra-*` route with the infra key, and
   no client of the household is on an `infra-*` route (control 1 from the
   other side: test_household_agent.py).
@@ -53,7 +55,9 @@ NO_READ = {"agents-finance"}
 # whole result stays under the 40,000 limit of the result cap
 # (allToolsMaxChars) and the 50,000 at which the model engine behind the
 # model gateway saves a tool result to a file of its own.
-WEB = ["message", "browser"]
+WEB = ["message"]
+# The native browser tool of the Gateway (Browserless, docs/apps/browserless.md).
+NATIVE_BROWSER = "browser"
 # Web search: on, through the Brave plugin (O29, owner 2026-12-05).
 SEARCH = {"enabled": True, "provider": "brave"}
 FETCH = {"enabled": True, "useTrustedEnvProxy": True, "maxCharsCap": 36000}
@@ -90,8 +94,9 @@ def web_fetch_through_the_proxy_only(h):
     c = h["config"]
     assert "web_fetch" in allowed(c) and not denied(c, "web_fetch")
     assert "web_search" in allowed(c) and not denied(c, "web_search")
+    assert NATIVE_BROWSER in allowed(c) and not denied(c, NATIVE_BROWSER)
     for name in allowed(c):
-        assert name not in WEB and "browser" not in name, name
+        assert name not in WEB and (name == NATIVE_BROWSER or "browser" not in name), name
         for tool in WEB + BROWSER_TOOLS:
             # A glob of the list that takes in a web tool.
             assert not fnmatch.fnmatchcase(tool, name), (name, tool)
@@ -291,9 +296,11 @@ def test_the_infra_list_is_the_64_read_and_host_tools_of_main_the_grafana_reads_
     # policy family of show_widget, which the default sandbox deny of canvas
     # takes in. web_search: the Brave plugin (O29). host_call: the host
     # server for a turn of the web UI (agent image 0.16.0), which the hook of
-    # host-approval decides as the host__ call it names.
+    # host-approval decides as the host__ call it names. browser: the native
+    # browser tool (test_infra_native_browser.py), which the default sandbox
+    # deny takes in.
     assert [t for t in entry["tools"]["alsoAllow"] if "__" not in t] == [
         "memory_search", "memory_get", "exec", "web_fetch", "automations", "pause",
         "ask_user", "progress_card", "sessions_create", "suggest_task", "dismiss_task",
         "agents_list", "agents_wait", "skills_search", "skill_library", "skill_workshop", "pdf",
-        "show_widget", "canvas", "web_search", "host_call"]
+        "show_widget", "canvas", "web_search", "host_call", "browser"]

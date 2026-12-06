@@ -5,10 +5,11 @@ panel of the Control UI, its live view and **Take control** (sign-ins, 2FA,
 CAPTCHAs), with the browser outside the agent pod. The Playwright server
 ([playwright-mcp.md](playwright-mcp.md)) stays as it is beside it.
 
-**Spike, not live for use.** The agent's own `browser` tool is denied
-(`tools.deny` of `agents/infra/agent/config/openclaw.json`). Only the owner
-drives this browser, from the panel. The way back is the revert of the pull
-request.
+**Live for the infra agent.** The agent drives this browser with its own
+`browser` tool, with no prompt (owner 2026-12-06: as autonomous as the rails
+allow), and the owner watches it and takes over in the Browser panel. The
+rails below hold either way. The browser servers of MCP (`browser__*`) stay
+denied. The way back is `browser` in `tools.deny` again.
 
 The first version of the spike was on the main agent, which runs no pod
 (`replicas: 0` since effort 0007), so it moved to infra, the agent whose
@@ -105,12 +106,11 @@ connection.
 | A private address is refused | Open `http://192.168.1.1`: blocked |
 | Live view | The panel streams the page, not screenshots only |
 | Take control | **Take control** shows; a click and typing reach the page; **Release control** hands back |
-| The agent can not drive it | Ask the agent to use the browser: no `browser` tool |
+| The agent drives it | Ask the agent to open a public site: the panel shows its tab, and Take control works on it |
 | Admin is audited | The security audit log has the identity scope grant of the connection |
 
-When the rows pass, the next steps: household, with a profile and the grant
-for both adults; then an effort for the agent's `browser` tool, with the
-prompt before a form (the host approval plugin matches tool names, and the
-native tool has one name for every action) and the turns that may use it.
-When Take control fails on a remote browser, revert this and keep the
-Playwright server.
+Next: household, with a profile, its fetch proxy and the grant for both
+adults. No action of the tool asks first: the host approval plugin matches
+tool names, and the native tool has one name for every action, so a prompt
+would cover each read and click. When Take control fails on a remote
+browser, revert this and keep the Playwright server.
