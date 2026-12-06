@@ -3093,53 +3093,58 @@ After step 3, the folder `vault/` on the state volume is not read by
 anything: the owner may delete it with
 `kubectl -n agents-infra exec deploy/agent -c agent -- rm -rf /home/node/data/vault`.
 
-## The seed of the main share
+## The seed of the share of the coordinator
 
-The first notes of the main share: the whole Obsidian vault of the owner, a
-copy (the vault on his devices stays as it is). The Job is the seed Job of
-finance in `agents-main`, so its lines, decisions, pass rule and way back
-are those of [the seed of the finance share](#the-seed-of-the-finance-share),
-with `agents-main` for `agents-finance`. The main agent and the coordinator
-of the household (`coord_vault`, route `coordinator-vault`) list the six
-read tools only until the seed, so the share stays empty until the Job
-fills it.
+The first notes of the share of the coordinator (the export `/vault-main`,
+route `coordinator-vault`): the whole Obsidian vault of the owner, a copy
+(the vault on his devices stays as it is). The Job is the seed Job of
+finance in `agents-household`, so its lines, decisions, pass rule and way
+back are those of [the seed of the finance share](#the-seed-of-the-finance-share),
+with `agents-household` for `agents-finance`. The coordinator
+(`coord_vault`) lists the six read tools only until the seed, so the share
+stays empty until the Job fills it.
 
-Before: the claims `vault-rw` and `vault-ro` of `agents-main` are
-`Bound`, `kubectl -n flux-system get kustomization agents-main-agent
-agents-main-vault-share agents-main-vault-server` shows each `Ready`, the
-share is empty, and the agent pod runs.
+Before: the claims `vault-rw` and `vault-ro` of `agents-household` are
+`Bound`, `kubectl -n flux-system get kustomization agents-household-agent
+agents-household-vault-share` shows each `Ready`, the share is empty, and
+the agent pod runs.
 
 **Step 0, the owner: the vault on the state volume.** On the desktop distro,
-as the user that can read the vault (the QMD role indexes it at
-`/mnt/c/Users/mh/Obsidian/tnwks`), with the kubeconfig of the cluster. The
-share holds 2 GiB, so check the size first. No Job checks this copy, so
-check the folder first: plain files and directories only, no setuid or
-setgid bit (each `find` prints nothing). The scan of the Job runs on it
-again:
+with the kubeconfig of the cluster. The distro runs as the Windows account
+`tnwks-wsl`, which reads the vault folder; on 2026-12-05 it also got
+traverse and read-attributes (no list, no inheritance) on the two folders
+above it (the profile folder and its `Obsidian` folder), so that `/mnt/c`
+reaches it. The share holds
+2 GiB, so check the size first. No Job checks this copy, so check the
+folder first: plain files and directories only, no setuid or setgid bit
+(each `find` prints nothing). The scan of the Job runs on it again:
 
 ```bash
 V=/mnt/c/Users/mh/Obsidian/tnwks
 du -sh --exclude=.obsidian --exclude=.trash --exclude=.git "$V"
 find "$V" ! -type f ! -type d
 find "$V" -perm /6000
-kubectl -n agents-main exec deploy/agent -c agent -- mkdir -p /home/node/data/vault
+kubectl -n agents-household exec deploy/agent -c agent -- mkdir -p /home/node/data/vault
 tar -C "$V" --exclude=.obsidian --exclude=.trash --exclude=.git -cf - . \
-  | kubectl -n agents-main exec -i deploy/agent -c agent -- tar -C /home/node/data/vault --no-same-owner -xf -
-kubectl -n agents-main exec deploy/agent -c agent -- sh -c 'find /home/node/data/vault -type f -name "*.md" | wc -l'
+  | kubectl -n agents-household exec -i deploy/agent -c agent -- tar -C /home/node/data/vault --no-same-owner -xf -
+kubectl -n agents-household exec deploy/agent -c agent -- sh -c 'find /home/node/data/vault -type f -name "*.md" | wc -l'
 ```
 
-The count is `source-notes` of the pass rule. The nightly snapshot of the
-state holds this copy too.
+The count is `source-notes` of the pass rule (177 on 2026-12-05, 434
+files). The nightly snapshot of the state holds this copy too. A scan of
+the copy before step 1 (`betterleaks dir` with the config of this
+repository) gives the finding ids of the Job ahead of its run, so the owner
+can decide them in the pull request of step 1.
 
 | Step | Change | What it does | Check | Way back |
 | --- | --- | --- | --- | --- |
-| 1 | In: the line `./vault-seed/ks.yaml` in the `kustomization.yaml` of `main`, with `SKIP` and `TAKE` empty | The scan, the finding lines, and the copy if there is no finding | `kubectl -n agents-main get job vault-seed`; in Loki, `{namespace="agents-main", app="vault-seed"} \|= "result="` | Revert step 1 |
+| 1 | In: the line `./vault-seed/ks.yaml` in the `kustomization.yaml` of `household`, with the owner's decisions in `SKIP` and `TAKE` | The scan, the finding lines, and the copy when each finding has a decision | `kubectl -n agents-household get job vault-seed`; in Loki, `{namespace="agents-household", app="vault-seed"} \|= "result="` | Revert step 1 |
 | 2 | Only with `reason=findings`: the ids of the owner in `SKIP` or `TAKE`, and the name `vault-seed-2` (then `-3`) | The same, with his decisions | The same, with the new name | Revert step 2 |
-| 3 | Out: `./vault-seed/ks.yaml` from that list. In: the three write tools of the vault (`write_file`, `edit_file`, `create_directory`) for the main agent and in the `toolFilter` of `coord_vault` | Flux deletes the Kustomization, the Job and its ConfigMap. The notes stay in the share, and the agents may write them through the vault server | `kubectl -n flux-system get kustomization agents-main-vault-seed` is not found | Revert step 3 |
+| 3 | Out: `./vault-seed/ks.yaml` from that list. In: the three write tools of the vault (`write_file`, `edit_file`, `create_directory`) in the `toolFilter` of `coord_vault` | Flux deletes the Kustomization, the Job and its ConfigMap. The notes stay in the share, and the coordinator may write them through the vault server | `kubectl -n flux-system get kustomization agents-household-vault-seed` is not found | Revert step 3 |
 
 After step 3, the folder `vault/` on the state volume is not read by
 anything: the owner may delete it with
-`kubectl -n agents-main exec deploy/agent -c agent -- rm -rf /home/node/data/vault`.
+`kubectl -n agents-household exec deploy/agent -c agent -- rm -rf /home/node/data/vault`.
 
 ## The restore test of the finance share
 

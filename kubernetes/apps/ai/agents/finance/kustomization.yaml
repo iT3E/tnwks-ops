@@ -26,4 +26,5 @@ resources:
   # (vault-backup/restore-test/). It is not listed: its files stay in git
   # for the next run, with the name of the snapshot as a placeholder.
   # The seed of the share ran once on 2026-11-19 (vault-seed/). It is not
-  # listed: its files stay in git for the seed of the main share.
+  # listed: its files stay in git, the form of the seeds of infra and of
+  # the share of the coordinator.
