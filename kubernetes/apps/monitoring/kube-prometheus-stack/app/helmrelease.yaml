@@ -295,6 +295,20 @@ spec:
                 regex: homelab_security_.+
                 target_label: standby
                 replacement: "true"
+              # The process collector (Ansible role windows_monitoring): keep
+              # 4 metrics of each process and drop the other 12, about 5
+              # series a process instead of about 25. windows_process_info
+              # goes with them, as its cmdline label can hold a secret (the
+              # host turns that label off too).
+              - source_labels: [__name__]
+                regex: windows_process_(private_bytes|working_set_private_bytes|handles|cpu_time_total)
+                target_label: __tmp_keep
+                replacement: "true"
+              - source_labels: [__name__, __tmp_keep]
+                regex: windows_process_.+;
+                action: drop
+              - regex: __tmp_keep
+                action: labeldrop
 
           # SMART disk health on the Windows host. smartctl_exporter runs there as the
           # SYSTEM scheduled task \Prometheus\smartctl_exporter and re-reads the drives

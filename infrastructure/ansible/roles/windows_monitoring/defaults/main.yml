@@ -19,6 +19,11 @@ windows_exporter_port: 9182
 # time feeds the clock skew panel on the Windows Exporter dashboard
 # (windows_time_current_timestamp_seconds; the NTP counters are absent
 # because W32Time is trigger-start on this desktop).
+# process: memory, handles and CPU time of each process, so a host that runs
+# short of memory shows which process grew. homelab-wsl's Prometheus keeps 4 of
+# its metrics (job windows-exporter in kube-prometheus-stack) and drops the
+# rest; its cmdline label is off (config.yaml in tasks/main.yml), as a command
+# line can hold a secret. pagefile: use and size of each paging file, next to the commit limit.
 # textfile serves the .prom files in <dir>\textfile_inputs, where the nightly
 # drift check (tnwks-windows-drift-check) writes its result.
 windows_exporter_collectors:
@@ -33,6 +38,8 @@ windows_exporter_collectors:
   - diskdrive
   - time
   - textfile
+  - process
+  - pagefile
 
 smartmontools_version: "7.5"
 smartmontools_installer:
