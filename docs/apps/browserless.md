@@ -9,7 +9,10 @@ CAPTCHAs), with the browser outside the agent pod. The Playwright server
 `browser` tool, with no prompt (owner 2026-12-06: as autonomous as the rails
 allow), and the owner watches it and takes over in the Browser panel. The
 rails below hold either way. The browser servers of MCP (`browser__*`) stay
-denied. The way back is `browser` in `tools.deny` again.
+denied. Each session of the agent runs sandboxed, so
+`agents.defaults.sandbox.browser.allowHostControl` lets it use the browser of
+the Gateway; without it the tool answers "Host browser control is disabled by
+sandbox policy". The way back is `browser` in `tools.deny` again.
 
 The first version of the spike was on the main agent, which runs no pod
 (`replicas: 0` since effort 0007), so it moved to infra, the agent whose

@@ -88,6 +88,9 @@ def test_the_agent_drives_the_browser():
         assert "browser" not in deny
         # The Playwright routes of MCP stay out.
         assert {"browser__*", "*_browser__*"} <= set(deny)
+    # A sandboxed session may use the browser of the Gateway (the cluster
+    # profile); no sandbox browser of its own (OpenShell has none).
+    assert c["agents"]["defaults"]["sandbox"]["browser"] == {"enabled": False, "allowHostControl": True}
     # No prompt: host-approval names no browser tool.
     host = c["plugins"]["entries"]["host-approval"]["config"]
     assert not [t for t in host.get("promptTools", []) if "browser" in t]

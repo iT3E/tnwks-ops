@@ -574,7 +574,8 @@
         "backend": "openshell",
         "scope": "agent",
         "workspaceAccess": "rw",
-        "sessionToolsVisibility": "all"
+        "sessionToolsVisibility": "all",
+        "browser": {"enabled": false, "allowHostControl": true}
       },
       "model": {
         "primary": "litellm/agents-infra"
