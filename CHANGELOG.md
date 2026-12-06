@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.532.1 - 2026-12-06
+
+### Fixed
+
+* Infra agent browser tool: agents.defaults.sandbox.browser.allowHostControl true, since every session of infra is sandboxed and the tool refused with Host browser control is disabled by sandbox policy. No sandbox browser of its own (docs/apps/browserless.md).
+
 ## v2.532.0 - 2026-12-06
 
 ### Changed

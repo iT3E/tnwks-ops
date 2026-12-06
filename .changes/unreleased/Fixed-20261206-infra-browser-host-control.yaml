@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Infra agent browser tool: agents.defaults.sandbox.browser.allowHostControl true, since every session of infra is sandboxed and the tool refused with Host browser control is disabled by sandbox policy. No sandbox browser of its own (docs/apps/browserless.md).'
-time: 2026-12-06T03:15:00.000000+00:00
