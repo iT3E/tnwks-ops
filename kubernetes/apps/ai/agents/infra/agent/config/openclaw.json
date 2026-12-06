@@ -254,7 +254,13 @@
           "vault__edit_file",
           "vault__create_directory",
           "diagram__render",
-          "diagram__kit"
+          "diagram__kit",
+          "hass__config__get_config_entries",
+          "hass__config__search_integrations",
+          "hass__repairs__get_issues",
+          "hass__system_health__get_system_info",
+          "hass__system_log__get_entries",
+          "hass__system_log__get_logs"
         ]
       }
     },
@@ -536,6 +542,23 @@
             "kit"
           ]
         }
+      },
+      "hass": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-hass/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "config__get_config_entries",
+            "config__search_integrations",
+            "repairs__get_issues",
+            "system_health__get_system_info",
+            "system_log__get_entries",
+            "system_log__get_logs"
+          ]
+        }
       }
     }
   },
@@ -780,7 +803,13 @@
             "vault__edit_file",
             "vault__create_directory",
             "diagram__render",
-            "diagram__kit"
+            "diagram__kit",
+            "hass__config__get_config_entries",
+            "hass__config__search_integrations",
+            "hass__repairs__get_issues",
+            "hass__system_health__get_system_info",
+            "hass__system_log__get_entries",
+            "hass__system_log__get_logs"
           ],
           "exec": {
             "host": "sandbox"
@@ -1173,7 +1202,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:cdda01b470d645982df4e37647c02952054c6643b8a68480b7f2a9725c634326"
+          "expectedHash": "sha256:af308f0512c7ba4a3cf86bdb99fb88e0244d8df9fc09a5cf94caef10c93c07c9"
         }
       }
     }

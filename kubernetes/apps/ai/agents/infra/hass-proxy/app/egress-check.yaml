@@ -1,0 +1,74 @@
+---
+# The egress check of the Home Assistant proxy of infra (effort 0013, Design
+# Doc 4.1.7): config/egress_check.py, once a day, in a pod with the name label
+# of the proxy and no token, under the policy of the proxy. The Service of
+# the proxy selects the component proxy too, so this pod gets no traffic. A
+# failed run alerts as the other checks of the platform do
+# (AgentPlatformCronJobFailed).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: hass-proxy-egress-check
+  labels: &labels
+    app.kubernetes.io/name: hass-proxy
+    app.kubernetes.io/component: egress-check
+spec:
+  # 11:53 UTC: after the gateway probe of infra (11:41), at a minute of no
+  # other check.
+  schedule: "53 11 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      # A finished Job goes after 26 hours, also a failed one
+      # (docs/apps/agent-platform.md, "A failed Job").
+      ttlSecondsAfterFinished: 93600
+      # Six rows of 10 s at most each.
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels:
+            <<: *labels
+            # The DNS rule of the proxy, not the namespace's rule.
+            agents.home.arpa/dns: own-rule
+        spec:
+          restartPolicy: Never
+          dnsConfig:
+            options:
+              - name: ndots
+                value: "1"
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: check
+              image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+              command: ["python3", "-I", "/scripts/egress_check.py"]
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: scripts
+              configMap:
+                name: hass-proxy-egress-check

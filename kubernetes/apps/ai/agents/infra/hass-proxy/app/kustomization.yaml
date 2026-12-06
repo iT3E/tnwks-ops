@@ -1,0 +1,23 @@
+---
+# The Home Assistant proxy of infra: agentgateway with the token of the
+# Home Assistant user agent-infra (the SOPS Secret hass-proxy-token, made by
+# the owner), and its daily egress check.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  # The token of the Home Assistant user agent-infra (HASS_TOKEN), made and
+  # rotated by the owner (docs/apps/home-assistant.md, "Rotate a token").
+  - ./secret.sops.yaml
+  - ./deployment.yaml
+  - ./networkpolicy.yaml
+  - ./egress-check.yaml
+configMapGenerator:
+  # The config of the proxy with a placeholder for the token, and the step
+  # that writes the token in. The name has a hash, so a change rolls the pod.
+  - name: hass-proxy-config
+    files:
+      - config.yaml=./config/config.yaml
+      - render.py=./config/render.py
+  - name: hass-proxy-egress-check
+    files:
+      - egress_check.py=./config/egress_check.py

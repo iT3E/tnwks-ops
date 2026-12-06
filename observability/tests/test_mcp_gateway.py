@@ -160,11 +160,11 @@ NEW_CLIENTS = {
     "household-probe": {"coordinator-vault", "household-browser"},
     "infra": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
               "infra-grafana", "infra-github-read", "infra-github", "infra-github-ask", "infra-github-edit",
-              "infra-vault", "infra-diagram"},
+              "infra-vault", "infra-diagram", "infra-hass"},
     "infra-host": {"infra-host"},
     # The gateway probe of infra: a list only on each read route (SPK-08).
     "infra-probe": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
-                    "infra-grafana", "infra-github-read", "infra-vault", "infra-diagram"},
+                    "infra-grafana", "infra-github-read", "infra-vault", "infra-diagram", "infra-hass"},
 }
 
 
@@ -221,11 +221,12 @@ def test_each_route_of_infra_is_the_route_of_main_at_the_server_of_infra():
     writes and a guard. The vault route of infra is main-vault."""
     pairs = [(r["name"], r["name"].replace("infra-", "main-", 1)) for r in config()["routes"]
              if r["name"].startswith("infra-") and r["name"] not in GITHUB_OF_INFRA]
-    assert len(pairs) == 9
+    assert len(pairs) == 10
     for mine, theirs in pairs:
-        # New in infra, with no route of main: the Grafana route, and the
-        # diagram route (test_infra_diagram_server.py).
-        if mine in ("infra-grafana", "infra-diagram"):
+        # New in infra, with no route of main: the Grafana route, the
+        # diagram route (test_infra_diagram_server.py) and the Home
+        # Assistant route (test_hass_tools.py).
+        if mine in ("infra-grafana", "infra-diagram", "infra-hass"):
             continue
         r = route(mine)
         if mine in FLUX_OF_INFRA:
@@ -272,9 +273,10 @@ def test_each_route_of_infra_is_the_route_of_main_at_the_server_of_infra():
     assert route_clients()["infra-host"] == {"infra-host"}
     assert route_clients()["main-host"] == {"main-host"}
     # The probe of infra may list on each read route, and call nothing; on
-    # the Grafana route, also its counts (test_infra_grafana_server.py).
+    # the Grafana route, also its counts (test_infra_grafana_server.py); on
+    # the Home Assistant route, also system health (test_hass_tools.py).
     for mine, _ in pairs + [("infra-github-read", "")]:
-        if mine in ("infra-host", "infra-grafana"):
+        if mine in ("infra-host", "infra-grafana", "infra-hass"):
             continue
         allow = " ".join(route(mine)["policies"]["mcpAuthorization"]["rules"][0]["allow"].split())
         assert allow.endswith('] && ( apiKey.client == "infra" || '
@@ -516,6 +518,8 @@ def test_the_gateway_takes_the_agent_and_its_probe_and_reaches_the_mcp_server_on
                    ("agents-infra", "grafana-mcp"): ["8080"],
                    # The diagram server of infra (route infra-diagram).
                    ("agents-infra", "diagram-server"): ["8080"],
+                   # The Home Assistant proxy of infra (route infra-hass).
+                   ("agents-infra", "hass-proxy"): ["3000"],
                    ("kube-system", "kube-dns"): ["53"]}
     (dns,) = [r for r in policy["egress"] if peers(r)[0].get("k8s-app") == "kube-dns"]
     names = [d for tp in dns["toPorts"] for d in tp["rules"]["dns"]]
@@ -1082,7 +1086,7 @@ def test_each_key_of_main_is_refused_on_each_route_of_infra(lab):
     """SPK-08: the gateway refuses (401) each key of main on each route of
     infra, the host route infra-host too, with the real config."""
     routes = [r["name"] for r in config()["routes"] if r["name"].startswith("infra-")]
-    assert "infra-host" in routes and len(routes) == 13, routes
+    assert "infra-host" in routes and len(routes) == 14, routes
     keys = {c: lab["keys"][c] for c in MAIN_CLIENTS}
     result = on_front(lab["tool"], lab["front"], lab["python"], "python3", "-I", "-c", EACH_ROUTE,
                       json.dumps(keys), json.dumps(routes))

@@ -93,6 +93,11 @@ AI_PARTS = [
     # effort 0011): renders Excalidraw scenes behind the MCP gateway.
     {"trust_domain": "infra", "part": "Diagram server", "namespace": "agents-infra", "kind": "deployment",
      "workload": "diagram-server"},
+    # The Home Assistant proxy of infra (docs/apps/home-assistant.md, tnwks-coe
+    # effort 0013): holds the token of the HA user agent-infra behind the MCP
+    # gateway.
+    {"trust_domain": "infra", "part": "Home Assistant proxy", "namespace": "agents-infra", "kind": "deployment",
+     "workload": "hass-proxy"},
     # The sign-in check in front of the Control UI of main (task 6.57).
     # The sign-in check in front of the Control UI of the household (effort
     # 0007).
@@ -179,6 +184,8 @@ AI_SCHEDULES = [
     {"trust_domain": "main", "namespace": "agents-main", "cronjob": "github-token", "within": 35 * 60},
     # The token job of the App of infra, the same App and job (effort 0007).
     {"trust_domain": "infra", "namespace": "agents-infra", "cronjob": "github-token", "within": 35 * 60},
+    # The egress check of the Home Assistant proxy of infra (effort 0013).
+    {"trust_domain": "infra", "namespace": "agents-infra", "cronjob": "hass-proxy-egress-check", "within": DAILY},
     {"trust_domain": "shared", "namespace": "monitoring", "cronjob": "agent-heartbeat-check", "within": DAILY},
     {"trust_domain": "shared", "namespace": "monitoring", "cronjob": "trace-filter-check", "within": DAILY},
     # The network rule of Prometheus: a reader may not write (step 3 of the

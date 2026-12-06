@@ -16,3 +16,10 @@ configMapGenerator:
   - name: mcp-gateway-probe-config
     files:
       - config.yaml=../../../../mcp-gateway/app/config/config.yaml
+  # The tools of Home Assistant (effort 0013): hass_tools.py and the
+  # scrubbed dump that the probe holds the live list of infra-hass to.
+  - name: mcp-gateway-probe-hass
+    files:
+      - hass_tools.py=../../../../mcp-gateway/tools/hass_tools.py
+      - home-assistant.json=../../../../mcp-gateway/tools/home-assistant.json
+      - home-assistant-classes.json=../../../../mcp-gateway/tools/home-assistant-classes.json

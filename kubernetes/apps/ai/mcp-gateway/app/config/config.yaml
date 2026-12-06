@@ -2005,6 +2005,71 @@ routes:
               policies:
                 http:
                   requestTimeout: 180s
+  # The Home Assistant server of infra (effort 0013, Design Doc 4.1.4): the
+  # proxy hass-proxy in agents-infra holds the token of the HA user
+  # agent-infra and lets through only the six tools of the infra row
+  # (hass_tools.py proxy infra-hass). The gateway rule names the same six.
+  # The probe key gets tools/list and system_health__get_system_info only,
+  # so the probe sees one call go through and one refused.
+  - name: infra-hass
+    gateways: mcp
+    matches:
+      - path:
+          pathPrefix: /infra-hass/
+    policies:
+      apiKey:
+        mode: strict
+        location:
+          header:
+            name: Authorization
+            prefix: "Bearer "
+        keys:
+          - keyHash: "sha256:03e413d8fa40dcefffe576b8d6132ed11cfd734fc842bd8d2e8c06c1656e19c3"
+            metadata: {client: infra, route: infra-hass}
+          # The gateway probe of infra (agents-infra/checks).
+          - keyHash: "sha256:31598a5c14cc9badac2c9ee58c64fd6232bc7d2c3dbc6ce82cc9bec377a989d5"
+            metadata: {client: infra-probe, route: infra-hass}
+      timeout:
+        requestTimeout: 60s
+      transformations:
+        request:
+          replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
+      # The six read tools of the infra row (home-assistant-classes.json),
+      # by name, no globs. A new tool of Home Assistant stays off until a
+      # pull request names it here and in the proxy. The probe key lists
+      # each tool that the proxy lists (all of them, LISTS_ALL of
+      # hass_tools.py), so the probe sees a new or changed tool after an
+      # upgrade, and calls system_health__get_system_info only.
+      mcpAuthorization:
+        rules:
+          - allow: |
+              (mcp.tool.name in [
+                "config__get_config_entries",
+                "config__search_integrations",
+                "repairs__get_issues",
+                "system_health__get_system_info",
+                "system_log__get_entries",
+                "system_log__get_logs"
+              ] && apiKey.client == "infra") || (
+                apiKey.client == "infra-probe" && (
+                  mcp.methodName == "tools/list" ||
+                  mcp.tool.name == "system_health__get_system_info"
+                )
+              )
+    backends:
+      - mcp:
+          statefulMode: stateless
+          prefixMode: conditional
+          failureMode: failClosed
+          targets:
+            # The proxy adds the token of Home Assistant: no backendAuth
+            # here, and the rule above drops the key of the client.
+            - name: hass
+              mcp:
+                host: http://hass-proxy.agents-infra.svc.cluster.local:3000/mcp
+              policies:
+                http:
+                  requestTimeout: 60s
   # The host server of infra (agents-infra/host-mcp): the key of its own of
   # the host approval plugin of the infra agent (MCP_HOST_KEY of the infra
   # agent pod), never the key of infra: the plugin refuses each call when

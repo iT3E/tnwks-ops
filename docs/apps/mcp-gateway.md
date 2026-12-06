@@ -106,6 +106,8 @@ the MCP server and checks the headers that arrive.
 | `/infra-vault/` | `infra-probe` | the ten tools of the vault | nothing |
 | `/infra-diagram/` | `infra` | `render` and `kit` of the diagram server ([diagram-server.md](diagram-server.md)) | the same |
 | `/infra-diagram/` | `infra-probe` | `render` and `kit` | nothing |
+| `/infra-hass/` | `infra` | the six reads of Home Assistant of the infra row ([home-assistant.md](home-assistant.md)) | the same, through `hass-proxy`, which holds the token |
+| `/infra-hass/` | `infra-probe` | each tool that the proxy lists | `system_health__get_system_info` |
 
 **The household and infra trust domains** (Design Doc of effort 0007,
 section 4.1.1) have their own clients and routes. The household agent runs
@@ -119,8 +121,8 @@ access log names the agent of each page. The infra agent has the key of
 `infra` on each `infra-*` read route, and its host approval plugin a key of
 its own on `infra-host`. Each `infra-*` route is the route of main of the
 same server, at the server in `agents-infra`: the same tools, times and
-guardrail (a test compares them), but for `infra-grafana` and
-`infra-diagram`, whose servers main does not have. No household key opens a
+guardrail (a test compares them), but for `infra-grafana`,
+`infra-diagram` and `infra-hass`, whose servers main does not have. No household key opens a
 route of infra,
 and no key of infra or main opens a route of the household (a test lists
 the routes of each new client, and the container test sends each new key to
@@ -372,7 +374,7 @@ that CI could run for its tools: they appear only when its MCP integration is
 on, and some schemas follow what is exposed to Assist. So
 `tools/home-assistant.json` is the `tools/list` of the live server on the
 pinned image (73 tools), given by the owner, and the infra probe compares the
-live list with it each day (a later workstream).
+live list with it each day (since workstream 2, "The probe" below).
 
 - `tools/home-assistant-classes.json` puts each tool in one class of the
   Design Doc (section 4.1.2) and gives the classes of each route:
@@ -416,7 +418,7 @@ its place for the container tests.
 | `main-host` | `MCP_HOST_KEY` of `agent-secret` of main, a key of its own for the host approval plugin, made by `host-mcp-store.py gateway-key` of the lead | `config.yaml`, route `main-host` (`metadata: {client: main-host, route: main-host}`) ([host-mcp.md](host-mcp.md#the-go-live)) |
 | `coordinator`, `household-finance`, `health` | `MCP_KEY_COORDINATOR`, `MCP_KEY_FINANCE` and `MCP_KEY_HEALTH` of the Secret of the household agent, for the agent pod only | `config.yaml`, each route of the client (`metadata: {client: <client>, route: <the route>}`) |
 | `household-probe` | `PROBE_KEY` of the gateway probe of the household | `config.yaml`, routes `coordinator-vault` and `household-browser` |
-| `infra` | `MCP_KEY_INFRA` of the Secret of the infra agent | `config.yaml`, each `infra-*` read route, `infra-vault` and `infra-diagram` |
+| `infra` | `MCP_KEY_INFRA` of the Secret of the infra agent | `config.yaml`, each `infra-*` read route, `infra-vault`, `infra-diagram` and `infra-hass` |
 | `infra-host` | `MCP_HOST_KEY` of the Secret of the infra agent, a key of its own for the host approval plugin | `config.yaml`, route `infra-host` |
 
 **The hash and the value stay in step** in two ways: the owner changes both
@@ -628,6 +630,14 @@ the health checks) only, and no other policy lets anything into these pods
 agent pod meet the same rule. The run does not prove the rule for the
 identity of the agent pod itself, and it does not try the egress policy of
 the agent pod, which is a second wall.
+
+The probe of infra (`agents/infra/checks/app/`, daily at 11:41) also checks
+`infra-hass` (`HASS_ROUTE`): no key and a random key get a 401, the probe
+key lists each tool of the Home Assistant proxy and the list must be the
+scrubbed dump in git, its call of `system_health__get_system_info` reaches
+Home Assistant, and a call of another tool is refused at the gateway. A
+straight connection to `hass-proxy` times out. The rows and what a failure
+means are in [home-assistant.md](home-assistant.md), "Read the probe".
 
 ## Updates
 
