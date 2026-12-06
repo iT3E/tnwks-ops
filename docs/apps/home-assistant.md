@@ -752,7 +752,9 @@ with the file.
 
 Effort 0013 gives the agents the MCP server of Home Assistant (`/api/mcp`),
 one trust domain at a time. Infra comes first: it reads the health of Home
-Assistant and changes nothing.
+Assistant and changes nothing. The household follows: the coordinator reads
+and runs the house through its own route and proxy ("The household route"
+below).
 
 - **The path.** The infra agent calls the central MCP gateway on the route
   `infra-hass` with its own key ([mcp-gateway.md](mcp-gateway.md)). The gateway
@@ -774,6 +776,49 @@ Assistant and changes nothing.
   in `agents-infra`, daily at 11:41 UTC) and the egress check of the proxy
   (`hass-proxy-egress-check`, daily at 11:53 UTC). A failed run of either
   fires `AgentPlatformCronJobFailed`.
+
+### The household route
+
+- **The path.** The coordinator agent of the household calls the route
+  `household-hass` with its own key. The gateway sends the call on to
+  `hass-proxy` in `agents-household`, which holds the token of the Home
+  Assistant user `agent-household` (the SOPS Secret `hass-proxy-token` of
+  that namespace) and has the same network policy as the infra proxy. Finance
+  and health have no Home Assistant server.
+- **The tools.** The 62 tools of the household row of the class file
+  (`python3 hass_tools.py rule household-hass`): the infra reads, device
+  control through Assist (exposed entities only), the to do lists, the house
+  reads, the registry reads and writes, and the entry and repair writes. The
+  writes that need a person (`config__configure_flow`, the deletes,
+  `config__remove_entity`, `repairs__configure_fix_flow`) are not on it:
+  they come with the ask route `household-hass-ask` and its cards.
+  `homeassistant__call_action`, `homeassistant__render_template` and the
+  core settings are off on every route.
+- **The guardrails.** The gateway and the proxy both refuse
+  `config__update_entity_settings` with `new_entity_id` (G-A: a rename
+  breaks the automations and scripts in git), and `config__start_flow` unless
+  `flow_type` is `options` or `subentry` (G-B: a config flow adds an
+  integration, a reconfigure flow changes its connection). The gateway has a
+  third one for the probe key: of the two writes it may send only the forms
+  that G-A and G-B refuse.
+- **The checks.** The household gateway probe
+  (`platform-check-mcp-gateway-probe` in `agents-household`, daily at 14:19
+  UTC) and the egress check of the household proxy (`hass-proxy-egress-check`,
+  daily at 15:16 UTC).
+
+The `household-hass` rows of the household gateway probe:
+
+| Row | Passes on | A failure means |
+| --- | --- | --- |
+| `no key: tools/list`, `a key that is not in the config: tools/list` | `refused: HTTP 401` | the gateway takes a call with no valid key |
+| `probe key: lists the 62 tools of the rule` | `same` | the proxy and the gateway disagree, or Home Assistant lost a tool of the rule |
+| `probe key: a call (llm__GetDateTime)` | `reached: ok` | the proxy, its token or Home Assistant, as for infra |
+| `probe key: G-A: ...`, `G-B: ...`, `the probe's guard: ...` | `refused: guard` | a guardrail is gone. The test calls name an entity and an integration that do not exist, so a call that got through changed nothing |
+| `probe key: a call (...), not on the route` | `refused: gateway` | a write that needs a person, or a tool of the class off, is on the route |
+| `exposure by domain` | `none sensitive` | an entity of `lock`, `alarm_control_panel`, `cover`, `valve`, `camera`, `person` or `device_tracker` is exposed to Assist: turn it off in Settings > Voice assistants > Expose. The row lists the count of each domain, never a name |
+
+To stop or rotate the household, take the steps below with
+`agent-household` and the files under `kubernetes/apps/ai/agents/household/hass-proxy/`.
 
 ### Stop the agents
 
