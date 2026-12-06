@@ -101,7 +101,7 @@ spec:
               set -eu
               for k in OPENCLAW_GATEWAY_TOKEN LITELLM_KEY_COORDINATOR LITELLM_KEY_FINANCE LITELLM_KEY_HEALTH \
                 MCP_KEY_COORDINATOR MCP_KEY_FINANCE MCP_KEY_HEALTH TELEGRAM_TOKEN_COORDINATOR TELEGRAM_ADULT1 \
-                OPENCLAW_UI_ADULT1; do
+                OPENCLAW_UI_ADULT1 BROWSERLESS_TOKEN; do
                 v=$(printenv "$k" || true)
                 if [ -z "$v" ]; then echo "values-check result=failed key=$k reason=empty"; exit 1; fi
                 if [ "$v" = pending ]; then echo "values-check result=failed key=$k reason=placeholder"; exit 1; fi
@@ -139,6 +139,23 @@ spec:
                   *) echo "values-check result=failed key=$k reason=form"; exit 1 ;;
                 esac
               done
+              # The admin grant of the Control UI (gateway.auth.identityScopes,
+              # docs/apps/browserless.md): one key for each adult of the UI that
+              # is set (not pending), each with operator.admin only, and no other
+              # key. No email in the output.
+              s=/home/node/config/identity-scopes.json
+              if [ ! -s "$s" ]; then echo "values-check result=failed key=identity-scopes.json reason=empty"; exit 1; fi
+              if ! node -e '
+                const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+                const k = s && typeof s === "object" && !Array.isArray(s) ? Object.keys(s) : [];
+                const want = ["OPENCLAW_UI_ADULT1", "OPENCLAW_UI_ADULT2"].map((n) => String(process.env[n]))
+                  .filter((v) => v !== "pending").map((v) => v.toLowerCase()).sort();
+                const have = k.map((x) => x.toLowerCase()).sort();
+                const admin = k.every((x) => JSON.stringify(s[x]) === JSON.stringify(["operator.admin"]));
+                process.exit(admin && JSON.stringify(have) === JSON.stringify(want) ? 0 : 1);
+              ' "$s" 2> /dev/null; then
+                echo "values-check result=failed key=identity-scopes.json reason=form"; exit 1
+              fi
               rc=0
               node --input-type=module -e '
                 import fs from "node:fs";
@@ -305,6 +322,7 @@ spec:
             - >-
               mkdir -p /tmp/doctor
               && cp /home/node/config/openclaw.json /tmp/doctor/openclaw.json
+              && cp /home/node/config/identity-scopes.json /tmp/doctor/identity-scopes.json
               && node -e 'const fs = require("fs");
               const p = "/tmp/doctor/openclaw.json";
               const c = JSON.parse(fs.readFileSync(p, "utf8"));
@@ -372,7 +390,25 @@ spec:
         - name: official-plugins
           image: *image
           imagePullPolicy: IfNotPresent
-          command: ["install-official-plugins"]
+          # The step of the image copies only openclaw.json to its work
+          # directory, and the config includes the admin grant of the UI
+          # (./identity-scopes.json), which the copy then can not read. So the
+          # step gets one file with the include filled in, in a directory of
+          # its own in /tmp that goes away at the end (as infra does).
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              d="$(mktemp -d /tmp/plugins-config.XXXXXX)"
+              trap 'rm -rf "$d"' EXIT
+              node -e '
+                const fs = require("fs");
+                const c = JSON.parse(fs.readFileSync("/home/node/config/openclaw.json", "utf8"));
+                c.gateway.auth.identityScopes = JSON.parse(fs.readFileSync("/home/node/config/identity-scopes.json", "utf8"));
+                fs.writeFileSync(process.argv[1], JSON.stringify(c));
+              ' "$d/openclaw.json"
+              OPENCLAW_CONFIG_PATH="$d/openclaw.json" install-official-plugins
           env: *env
           envFrom:
             - *uiSettings
@@ -652,10 +688,29 @@ spec:
           volumeMounts: *stateMounts
         # The daily backup of the state (scripts/daily-backup.sh of the
         # pilot), with the env of the gateway.
+        #
+        # It runs on a copy of the config, as infra does. The backup command
+        # refuses an include file that is a link ("include alias cannot be
+        # represented in this archive"), and in the projected volume each
+        # file is a link (..data/), and the config includes
+        # ./identity-scopes.json. The copy holds regular files, in a private
+        # directory of /tmp, made at each start of the container. A change of
+        # the config gives the pod a new template, and a change of the Secret
+        # starts the pod again (Reloader), so the copy is never older than
+        # the files of the gateway.
         - name: backup
           image: *image
           imagePullPolicy: IfNotPresent
-          command: ["sh", "/scripts/daily-backup.sh"]
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              d=/tmp/backup-config
+              if [ -e "$d" ]; then find "$d" -mindepth 1 -delete; else mkdir "$d"; fi
+              chmod 0700 "$d"
+              cp /home/node/config/openclaw.json /home/node/config/identity-scopes.json "$d/"
+              OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh
           env: *gatewayEnv
           envFrom: *secrets
           resources:
@@ -744,10 +799,20 @@ spec:
           persistentVolumeClaim:
             claimName: agent-state
         # openclaw.json, sandbox-policy.yaml, policy.jsonc, automations.json
-        # and homes.json (kustomization.yaml).
+        # and homes.json (kustomization.yaml). Beside them, the admin grant of
+        # the Control UI from the Secret of the owner (openclaw.json includes
+        # it: an email is a key there, and the product puts an env value in a
+        # value only, not in a key).
         - name: config
-          configMap:
-            name: agent-config
+          projected:
+            sources:
+              - configMap:
+                  name: agent-config
+              - secret:
+                  name: agent-identity-scopes
+                  items:
+                    - key: identity-scopes.json
+                      path: identity-scopes.json
         - name: scripts
           configMap:
             name: agent-scripts

@@ -51,9 +51,11 @@ spec:
               # The Service name, so /json/version hands out a WebSocket URL
               # that the Gateway can reach.
               EXTERNAL: ws://browserless.ai.svc.cluster.local:3000
-              # One browser for the panel and one spare: a spike, not a pool.
-              CONCURRENT: "2"
-              QUEUED: "2"
+              # Two trust domains (infra and household) share it: one browser
+              # for each and one spare for each. Each Chromium holds a few
+              # hundred MiB, so the limit below is 4Gi.
+              CONCURRENT: "4"
+              QUEUED: "4"
               # No session timer: the default 30 s would cut a Take control
               # session. The Gateway closes its sessions (tab cleanup). It is
               # 0, not -1: the limiter takes the start value as it is
@@ -66,7 +68,8 @@ spec:
               ALLOW_GET: "false"
             envFrom:
               # TOKEN: Browserless refuses a client without it. The same value
-              # is BROWSERLESS_TOKEN in the agent secret of infra.
+              # is BROWSERLESS_TOKEN in the agent secrets of infra and
+              # household.
               - secretRef:
                   name: browserless-secret
             probes:
@@ -96,7 +99,7 @@ spec:
                 cpu: 100m
                 memory: 512Mi
               limits:
-                memory: 2Gi
+                memory: 4Gi
             securityContext:
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: false # Chromium needs writable dirs

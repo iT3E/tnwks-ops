@@ -110,6 +110,9 @@ def lab():
         (work / sub).chmod(0o755)
     for path in CONFIG_DIR.iterdir():
         shutil.copy(path, work / "config" / path.name)
+    # The admin grant of the UI that openclaw.json includes (the Secret of
+    # the owner in the pod, docs/apps/browserless.md).
+    (work / "config/identity-scopes.json").write_text(json.dumps({"adult1@example.invalid": ["operator.admin"]}))
     (work / "config/telegram-groups.json").write_text("{}")
     (work / "config/automations.json").write_text(json.dumps({"jobs": JOBS}))
     shutil.copy(SCRIPT, work / "scripts/automations-sync.sh")

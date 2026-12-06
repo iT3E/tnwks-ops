@@ -16,8 +16,8 @@ sandbox policy". The way back is `browser` in `tools.deny` again.
 
 The first version of the spike was on the main agent, which runs no pod
 (`replicas: 0` since effort 0007), so it moved to infra, the agent whose
-Control UI the owner uses. Household follows once the rows below pass: a
-profile of its own, its fetch proxy, and the grant for both adults.
+Control UI the owner uses. Household has it too, for the coordinator only
+(see Household below).
 
 Manifests: `kubernetes/apps/ai/playwright-mcp/app/browserless*.yaml`, in the
 Flux Kustomization of the Playwright server, so homelab-wsl only, the cluster
@@ -112,8 +112,42 @@ connection.
 | The agent drives it | Ask the agent to open a public site: the panel shows its tab, and Take control works on it |
 | Admin is audited | The security audit log has the identity scope grant of the connection |
 
-Next: household, with a profile, its fetch proxy and the grant for both
-adults. No action of the tool asks first: the host approval plugin matches
+On infra no action of the tool asks first: the host approval plugin matches
 tool names, and the native tool has one name for every action, so a prompt
-would cover each read and click. When Take control fails on a remote
+would cover each read and click. Household takes that trade the other way
+(below). When Take control fails on a remote
 browser, revert this and keep the Playwright server.
+
+## Household
+
+The household gateway has the same browser, for the coordinator only (owner
+2026-12-06):
+
+- **One profile, `household`.** It attaches to the same Browserless Service
+  with the same token (BROWSERLESS_TOKEN in the household agent-secret), and
+  its launch argument sends each page through the household fetch proxy
+  (fetch-proxy.agents-household), so the walls of that trust domain hold.
+  Browserless lets in the household agent pod and goes out to that proxy;
+  the proxy lets in Browserless. Browserless holds 4 browsers now (2 before),
+  for the two trust domains.
+- **The coordinator only.** The product has no browser profile for one
+  agent: an agent with the tool can use each profile. So finance and health
+  deny `browser` in openclaw.json and in policy.jsonc, and keep their own
+  Playwright servers (`fin_browser`, `health_browser`); their bank and
+  health sign-ins never share a browser with another agent.
+- **Each call asks an adult.** Household keeps its rule of section 4.2.5:
+  the browser form tools ask at each call. The native tool is one name for
+  navigate, click and type, and the approval plugin matches the name, so
+  `browser` is in `alwaysAskTools`: each call of the coordinator asks. The
+  live view and Take control in the panel are no tool call and ask nothing.
+  A read without a card needs the plugin to match the action (a change of
+  tnwks-agent-image).
+- **Admin for both adults.** The grant (`gateway.auth.identityScopes`, the
+  include of the owner's Secret agent-identity-scopes) names each adult of
+  the UI that is set, with operator.admin only. The values check stops the
+  start on any other form. With admin, each adult can also read the other's
+  sessions and the config in the UI.
+- Browserless runs on homelab-wsl only. If household moves to the second
+  site, its browser is out of reach until Browserless moves too.
+
+Tests: observability/tests/test_household_native_browser.py.

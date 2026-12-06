@@ -27,6 +27,9 @@
             "operator.questions"
           ]
         }
+      },
+      "identityScopes": {
+        "$include": "./identity-scopes.json"
       }
     },
     "controlUi": {
@@ -128,6 +131,7 @@
           "canvas",
           "coord_vault__*",
           "coord_browser__*",
+          "browser",
           "fin_firefly__*",
           "fin_vault__*",
           "fin_browser__*",
@@ -418,7 +422,11 @@
         "backend": "openshell",
         "scope": "agent",
         "workspaceAccess": "rw",
-        "sessionToolsVisibility": "all"
+        "sessionToolsVisibility": "all",
+        "browser": {
+          "enabled": false,
+          "allowHostControl": true
+        }
       },
       "contextPruning": {
         "mode": "cache-ttl",
@@ -466,7 +474,8 @@
             "show_widget",
             "canvas",
             "coord_vault__*",
-            "coord_browser__*"
+            "coord_browser__*",
+            "browser"
           ],
           "deny": [
             "fin_*",
@@ -549,6 +558,7 @@
           ],
           "deny": [
             "coord_*",
+            "browser",
             "health_*",
             "message",
             "conversations_send",
@@ -632,6 +642,7 @@
           ],
           "deny": [
             "coord_*",
+            "browser",
             "fin_*",
             "message",
             "conversations_send",
@@ -763,11 +774,29 @@
       "mode": "session"
     }
   },
+  "browser": {
+    "enabled": true,
+    "evaluateEnabled": false,
+    "attachOnly": true,
+    "ssrfPolicy": {
+      "allowedHostnames": [
+        "browserless.ai.svc.cluster.local"
+      ]
+    },
+    "defaultProfile": "household",
+    "profiles": {
+      "household": {
+        "cdpUrl": "ws://browserless.ai.svc.cluster.local:3000?token=${BROWSERLESS_TOKEN}&launch=eyJhcmdzIjpbIi0tcHJveHktc2VydmVyPWh0dHA6Ly9mZXRjaC1wcm94eS5hZ2VudHMtaG91c2Vob2xkLnN2Yy5jbHVzdGVyLmxvY2FsOjgwODAiXX0=",
+        "attachOnly": true
+      }
+    }
+  },
   "plugins": {
     "allow": [
       "active-memory",
       "agent-guidance",
       "brave",
+      "browser",
       "diagnostics-otel",
       "document-extract",
       "host-approval",
@@ -847,6 +876,7 @@
             "coord_browser__*"
           ],
           "alwaysAskTools": [
+            "browser",
             "*__browser_click",
             "*__browser_drag",
             "*__browser_fill_form",
@@ -943,7 +973,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:31bdc1cc2f0273cba959253b817643d0b7261e3fd60971457683733b182faa90"
+          "expectedHash": "sha256:bbc133b6aeb491f052b8b49add37e6c36bce24536a62c63ef910b7b46ae84461"
         }
       }
     }

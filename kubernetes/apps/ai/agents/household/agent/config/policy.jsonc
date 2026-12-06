@@ -25,7 +25,7 @@
                                    "progress_card", "sessions_send", "sessions_list", "exec", "automations",
                                    "ask_user", "sessions_create", "suggest_task", "dismiss_task", "agents_list",
                                    "agents_wait", "skills_search", "skill_library", "skill_workshop", "pdf",
-                                   "show_widget", "canvas", "coord_vault__*", "coord_browser__*"]},
+                                   "show_widget", "canvas", "coord_vault__*", "coord_browser__*", "browser"]},
         "denyTools": ["fin_*", "health_*", "code_execution", "gateway", "openclaw", "plugins", "terminal", "portal",
                       "tool_describe", "file_fetch", "file_write", "dir_list", "dir_fetch"]
       }
@@ -38,7 +38,7 @@
                                    "progress_card", "sessions_create", "suggest_task", "dismiss_task", "agents_list",
                                    "agents_wait", "skills_search", "skill_library", "skill_workshop", "pdf",
                                    "show_widget", "canvas", "fin_firefly__*", "fin_vault__*", "fin_browser__*"]},
-        "denyTools": ["coord_*", "health_*", "message", "conversations_send", "conversations_turn",
+        "denyTools": ["coord_*", "health_*", "browser", "message", "conversations_send", "conversations_turn",
                       "conversations_list", "sessions_send", "sessions_list", "sessions_history", "gateway", "openclaw",
                       "fin_firefly__delete_*", "fin_firefly__bulk_*", "fin_firefly__trigger_*", "fin_firefly__*export*",
                       "fin_firefly__*attachment*", "fin_firefly__create_rule*", "fin_firefly__update_rule*"]
@@ -52,7 +52,7 @@
                                    "progress_card", "sessions_create", "suggest_task", "dismiss_task", "agents_list",
                                    "agents_wait", "skills_search", "skill_library", "skill_workshop", "pdf",
                                    "show_widget", "canvas", "health_browser__*"]},
-        "denyTools": ["coord_*", "fin_*", "message", "conversations_send", "conversations_turn", "conversations_list",
+        "denyTools": ["coord_*", "fin_*", "browser", "message", "conversations_send", "conversations_turn", "conversations_list",
                       "sessions_send", "sessions_list", "sessions_history", "gateway", "openclaw"]
       }
     }

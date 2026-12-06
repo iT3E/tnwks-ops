@@ -173,6 +173,9 @@ def run_check(config: dict | None = None, policy_text: str | None = None) -> tup
     (tmp / "policy.jsonc").write_text(policy_text if policy_text is not None
                                       else (HOUSEHOLD_DIR / "policy.jsonc").read_text())
     (tmp / "telegram-groups.json").write_text('{"-1000000000001": {"requireMention": false}}')
+    # The admin grant of the UI that openclaw.json includes (the Secret of
+    # the owner in the pod, docs/apps/browserless.md).
+    (tmp / "identity-scopes.json").write_text(json.dumps({"adult1@example.invalid": ["operator.admin"]}))
     for path in tmp.iterdir():
         path.chmod(0o644)
     scripts = scratch()

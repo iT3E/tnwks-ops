@@ -1,9 +1,10 @@
 ---
 # The wall of the Browserless spike (docs/apps/browserless.md), as for the
-# Playwright server (networkpolicy.yaml): in from the Gateway of the infra
-# agent only, out to the fetch proxy of the infra agent only. So a page loads
-# HTTPS of a public site only, and a CDP client other than the infra Gateway
-# can not reach the browser.
+# Playwright server (networkpolicy.yaml): in from the Gateways of the infra
+# and household agents only, out to the fetch proxies of those two trust
+# domains only. So a page loads HTTPS of a public site only, and a CDP client
+# other than those two Gateways can not reach the browser. Each profile names
+# the proxy of its own trust domain (the launch argument of its cdpUrl).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -16,6 +17,10 @@ spec:
     - fromEndpoints:
         - matchLabels:
             io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: agent
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-household
             app.kubernetes.io/name: agent
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:
@@ -35,6 +40,10 @@ spec:
             io.kubernetes.pod.namespace: agents-infra
             app.kubernetes.io/name: fetch-proxy
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-household
+            app.kubernetes.io/name: fetch-proxy
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:
         - ports:
             - port: "8080"
@@ -51,3 +60,4 @@ spec:
           rules:
             dns:
               - matchName: fetch-proxy.agents-infra.svc.cluster.local
+              - matchName: fetch-proxy.agents-household.svc.cluster.local
