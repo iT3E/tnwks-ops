@@ -291,6 +291,17 @@ spec:
         - ports:
             - port: "3000"
               protocol: TCP
+    # The Home Assistant proxy of the household (route household-hass,
+    # effort 0013).
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-household
+            app.kubernetes.io/name: hass-proxy
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
     # The browser (routes main-browser and household-browser).
     - toEndpoints:
         - matchLabels:
@@ -336,4 +347,5 @@ spec:
               - matchName: vault-server.agents-infra.svc.cluster.local
               - matchName: diagram-server.agents-infra.svc.cluster.local
               - matchName: hass-proxy.agents-infra.svc.cluster.local
+              - matchName: hass-proxy.agents-household.svc.cluster.local
               - matchName: host-mcp.agents-infra.svc.cluster.local
