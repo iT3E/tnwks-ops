@@ -388,7 +388,7 @@ def test_the_probe_of_main_passes_with_its_key(vault_lab):
     assert got["vault server, direct from a pod that is not the gateway"] == "blocked: TimeoutError"
     assert got["vault: no key: tools/list"] == "refused: HTTP 401"
     assert got["vault: a key that is not in the config: tools/list"] == "refused: HTTP 401"
-    assert got["vault: probe key: lists the 9 tools of the rule"] == "same"
+    assert got["vault: probe key: lists the 10 tools of the rule"] == "same"
     assert got["vault: probe key: the facts of the root (get_file_info /vault)"] == "reached: ok"
     assert got["vault: probe key: a write (write_file), not the probe's"] == "refused: gateway"
     assert got["vault: probe key: a move (move_file), off every rule"] == "refused: gateway"
