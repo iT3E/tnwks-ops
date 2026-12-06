@@ -1,3 +1,0 @@
-kind: Fixed
-body: "The daily backup of the infra agent runs on a copy of its config, so the include of identity-scopes.json no longer fails each backup and keeps the pod not ready"
-time: 2026-12-05T17:45:00-08:00

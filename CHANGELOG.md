@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.530.2 - 2026-12-06
+
+### Fixed
+
+* The daily backup of the infra agent runs on a copy of its config, so the include of identity-scopes.json no longer fails each backup and keeps the pod not ready
+
 ## v2.530.1 - 2026-12-05
 
 ### Fixed
