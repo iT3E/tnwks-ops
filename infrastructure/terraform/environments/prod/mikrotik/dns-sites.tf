@@ -104,6 +104,15 @@ locals {
       match_subdomain = true
       comment         = "shared VIP (homelab-wsl first): infra agent Control UI"
     }
+    # The host of the Ingress agents-infra/openclaw-sandbox (kubernetes/apps/ai/agents/infra/agent/app/sandbox-ingress.yaml).
+    vip_infra_agents_sandbox = {
+      name            = "infra-agents-sandbox.internal.tnwks.us"
+      address         = local.vip_wsl
+      type            = "A"
+      ttl             = "5m"
+      match_subdomain = true
+      comment         = "shared VIP (homelab-wsl first): infra agent dashboard widget sandbox"
+    }
     wsl02_transcriber = {
       name            = "transcriber.internal.tnwks.us"
       address         = local.vip_wsl_02
