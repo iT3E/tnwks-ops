@@ -5,6 +5,11 @@
 # sessions and a page sees a browser with a past. Sign-ins of that profile
 # stay here too. The volume is made on the node of the first pod
 # (local-path).
+#
+# Not mounted since 2026-12-06: a Chrome that Browserless did not stop held
+# the household profile, and each launch on it after that failed ("Opening
+# in existing browser session"). Kept, with the profile of that day, until a
+# persistent profile has a design that holds (docs/apps/browserless.md).
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
