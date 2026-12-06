@@ -146,12 +146,17 @@ The household gateway has the same browser, for the coordinator only (owner
   panel are no tool call and ask nothing.
 - **Less like a bot.** The launch of the profile: `headless: false` (a
   headed Chrome on the Xvfb screen of the pod, so the user agent is plain
-  Chrome with no fake to disagree with the client hints), `stealth: true`
-  (the puppeteer-extra stealth of Browserless), `--enable-automation` off
-  and `--disable-blink-features=AutomationControlled` (no
-  navigator.webdriver), a 1920x1080 window on a 1920x1080 screen
+  Chrome with no fake to disagree with the client hints), `stealth: false`,
+  `--enable-automation` off and `--disable-blink-features=AutomationControlled`
+  (no navigator.webdriver), a 1920x1080 window on a 1920x1080 screen
   (browserless.yaml starts Xvfb at that size; the image starts it at
-  1024x768) and `--lang=en-US`. No persistent profile: Browserless starts a
+  1024x768), `--lang=en-US`, and WebGL on SwiftShader (`--use-gl=angle
+  --use-angle=swiftshader --enable-unsafe-swiftshader`: the pod has no GPU,
+  and Chrome no longer falls back to SwiftShader by itself, so pages saw no
+  WebGL at all). Stealth is off because the stealth plugin of Browserless
+  runs with its defaults, and its user agent override claims Windows
+  (maskLinux) while fonts and the rest still say Linux; Browserless has no
+  option to turn that part off (2026-12-06). No persistent profile: Browserless starts a
   Chrome for each connection, and with `userDataDir: /profiles/household` a
   Chrome that outlived its session held the profile, so each later launch
   exited at once ("Opening in existing browser session") and the tool timed
