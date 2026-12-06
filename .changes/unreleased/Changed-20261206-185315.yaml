@@ -1,3 +1,0 @@
-kind: Changed
-body: 'agents: the household agents (coordinator, finance, health) declare a 400k context window (was 200k) on their Opus models, agents-coordinator, agents-finance and agents-health, the same as the infra agent, so compaction starts near 340k tokens instead of 150k; maxTokens stays 32000.'
-time: 2026-12-06T18:53:15.000000000+00:00

@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.542.0 - 2026-12-06
+
+### Changed
+
+* agents: the household agents (coordinator, finance, health) declare a 400k context window (was 200k) on their Opus models, agents-coordinator, agents-finance and agents-health, the same as the infra agent, so compaction starts near 340k tokens instead of 150k; maxTokens stays 32000.
+
 ## v2.541.0 - 2026-12-06
 
 ### Changed
