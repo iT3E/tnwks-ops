@@ -7,10 +7,13 @@ profile of its own whose pages go through the household fetch proxy.
 - The coordinator only (owner 2026-12-06): the product has no browser profile
   for one agent, so finance and health deny the tool at each layer, and keep
   their own Playwright servers (fin_browser, health_browser).
-- Each call of the tool asks an adult (alwaysAskTools of the approval
-  plugin): navigate, click and type are parameters of one tool, and the
-  plugin matches the tool name only, so the form rule of section 4.2.5
-  holds. The live view and Take control of the panel are no tool call.
+- The tool asks an adult as the coordinator's Playwright server does: after
+  an answer of finance or health in the session (askTools of the approval
+  plugin), not to start a browser session (owner 2026-12-06).
+- The profile launches a headed Chrome with the stealth of Browserless, no
+  automation flag, a 1920x1080 window on a 1920x1080 screen, and a
+  persistent user data dir on a volume of Browserless, so pages see an
+  ordinary browser with a history.
 - No local browser: the one profile only attaches, to the Browserless
   Service, with the token from the secret, and act:evaluate is off.
 - Both adults of the UI get operator.admin (the Browser panel needs it) by
@@ -105,10 +108,11 @@ def test_the_coordinator_alone_has_the_browser():
     assert c["agents"]["defaults"]["sandbox"]["browser"] == {"enabled": False, "allowHostControl": True}
 
 
-def test_each_call_of_the_browser_asks_an_adult():
+def test_the_browser_asks_as_the_playwright_server_does():
     host = config()["plugins"]["entries"]["host-approval"]["config"]
     assert host["mode"] == "household"
-    assert "browser" in host["alwaysAskTools"]
+    assert {"coord_browser__*", "browser"} <= set(host["askTools"])
+    assert "browser" not in host["alwaysAskTools"]
 
 
 def test_the_one_profile_attaches_to_browserless_through_the_household_proxy():
@@ -125,7 +129,12 @@ def test_the_one_profile_attaches_to_browserless_through_the_household_proxy():
         query = urllib.parse.parse_qs(url.query)
         assert query["token"] == ["${BROWSERLESS_TOKEN}"], name
         launch = json.loads(base64.b64decode(query["launch"][0]))
-        assert launch == {"args": [f"--proxy-server={PROXY}"]}, name
+        assert launch == {
+            "headless": False, "stealth": True, "userDataDir": f"/profiles/{name}",
+            "ignoreDefaultArgs": ["--enable-automation"],
+            "args": [f"--proxy-server={PROXY}", "--disable-blink-features=AutomationControlled",
+                     "--window-size=1920,1080", "--lang=en-US"],
+        }, name
 
 
 def test_admin_comes_from_the_include_of_the_owner_only():
@@ -178,6 +187,28 @@ def test_browserless_holds_a_browser_for_each_trust_domain():
     release = doc(APP / "browserless.yaml")
     app = release["spec"]["values"]["controllers"]["browserless"]["containers"]["app"]
     assert app["env"]["CONCURRENT"] == "4"
+
+
+def test_browserless_gives_a_headed_browser_a_full_screen_and_keeps_the_profiles():
+    values = doc(APP / "browserless.yaml")["spec"]["values"]
+    controller = values["controllers"]["browserless"]
+    script = controller["containers"]["app"]["command"][2]
+    # The screen of the headed browser: start.sh starts none with DISPLAY set.
+    assert "Xvfb :99 -noreset -screen 0 1920x1080x24" in script
+    assert "export DISPLAY=:99" in script
+    assert script.rstrip().endswith("exec ./scripts/start.sh")
+    # A lock of a pod that is gone would stop Chrome on the profile.
+    assert "/profiles/*/SingletonLock" in script
+    assert values["persistence"]["profiles"] == {
+        "existingClaim": "browserless-profiles",
+        "advancedMounts": {"browserless": {"app": [{"path": "/profiles"}]}},
+    }
+    # One pod at a time on the volume and on each profile.
+    assert controller["strategy"] == "Recreate"
+    claim = doc(APP / "browserless-pvc.yaml")
+    assert claim["kind"] == "PersistentVolumeClaim" and claim["metadata"]["name"] == "browserless-profiles"
+    resources = yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
+    assert "./browserless-pvc.yaml" in resources
 
 
 # The labs: the image of the pod on the config of git.

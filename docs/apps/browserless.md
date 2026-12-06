@@ -135,13 +135,28 @@ The household gateway has the same browser, for the coordinator only (owner
   deny `browser` in openclaw.json and in policy.jsonc, and keep their own
   Playwright servers (`fin_browser`, `health_browser`); their bank and
   health sign-ins never share a browser with another agent.
-- **Each call asks an adult.** Household keeps its rule of section 4.2.5:
-  the browser form tools ask at each call. The native tool is one name for
-  navigate, click and type, and the approval plugin matches the name, so
-  `browser` is in `alwaysAskTools`: each call of the coordinator asks. The
-  live view and Take control in the panel are no tool call and ask nothing.
-  A read without a card needs the plugin to match the action (a change of
-  tnwks-agent-image).
+- **Asks as the Playwright server does.** `browser` is in `askTools` with
+  `coord_browser__*`: no card to start or use a browser session, and a card
+  for each call once finance or health answered in that session (owner
+  2026-12-06; before, it was in `alwaysAskTools` and each call asked). The
+  native tool is one name for navigate, click and type, and the approval
+  plugin matches the name, so a click or a typed form does not ask either,
+  unlike the form tools of the Playwright servers (`*__browser_click` and the
+  rest stay in `alwaysAskTools`). The live view and Take control in the
+  panel are no tool call and ask nothing.
+- **Less like a bot.** The launch of the profile: `headless: false` (a
+  headed Chrome on the Xvfb screen of the pod, so the user agent is plain
+  Chrome with no fake to disagree with the client hints), `stealth: true`
+  (the puppeteer-extra stealth of Browserless), `--enable-automation` off
+  and `--disable-blink-features=AutomationControlled` (no
+  navigator.webdriver), a 1920x1080 window on a 1920x1080 screen
+  (browserless.yaml starts Xvfb at that size; the image starts it at
+  1024x768), `--lang=en-US`, and `userDataDir: /profiles/household` on the
+  volume browserless-profiles, so cookies and history stay. One session at a
+  time on a profile (Chrome locks it); Browserless runs Recreate. The pages
+  leave from the home address, so a site that flags the browser flags the
+  house: few calls to one site, and stop at the first block. Sites with
+  top-tier bot walls (Akamai and the like) can still refuse it.
 - **Admin for both adults.** The grant (`gateway.auth.identityScopes`, the
   include of the owner's Secret agent-identity-scopes) names each adult of
   the UI that is set, with operator.admin only. The values check stops the

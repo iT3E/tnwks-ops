@@ -1,0 +1,19 @@
+---
+# The persistent Chrome profiles of Browserless (docs/apps/browserless.md):
+# /profiles/<profile>, the userDataDir of the launch of a profile of the
+# browser plugin (household today), so cookies and history stay between
+# sessions and a page sees a browser with a past. Sign-ins of that profile
+# stay here too. The volume is made on the node of the first pod
+# (local-path).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: browserless-profiles
+  labels:
+    app.kubernetes.io/name: browserless
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: ${STORAGE_CLASS_DEFAULT}
+  resources:
+    requests:
+      storage: 2Gi
