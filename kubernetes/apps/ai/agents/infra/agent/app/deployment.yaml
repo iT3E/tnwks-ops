@@ -646,10 +646,30 @@ spec:
           volumeMounts: *stateMounts
         # The daily backup of the state (scripts/daily-backup.sh of the
         # pilot), with the secret env of the gateway.
+        #
+        # It runs on a copy of the config, as main does (#2415). The backup
+        # command refuses an include file that is a link ("include alias
+        # cannot be represented in this archive"), and in the projected
+        # volume each file is a link (..data/), so since the config includes
+        # ./identity-scopes.json (#2941) each backup failed and the container
+        # restarted until the pod was not ready. The copy holds regular
+        # files, in a private directory of /tmp, made at each start of the
+        # container. A change of the config gives the pod a new template, and
+        # a change of the Secret starts the pod again (Reloader), so the copy
+        # is never older than the files of the gateway.
         - name: backup
           image: *image
           imagePullPolicy: IfNotPresent
-          command: ["sh", "/scripts/daily-backup.sh"]
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              d=/tmp/backup-config
+              if [ -e "$d" ]; then find "$d" -mindepth 1 -delete; else mkdir "$d"; fi
+              chmod 0700 "$d"
+              cp /home/node/config/openclaw.json /home/node/config/identity-scopes.json "$d/"
+              OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh
           env: *gatewayEnv
           envFrom: *secrets
           resources:
