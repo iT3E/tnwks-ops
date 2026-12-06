@@ -158,6 +158,7 @@
           "include": [
               "read_text_file",
               "read_multiple_files",
+              "read_media_file",
               "list_directory",
               "directory_tree",
               "search_files",
@@ -215,6 +216,7 @@
           "include": [
               "read_text_file",
               "read_multiple_files",
+              "read_media_file",
               "list_directory",
               "directory_tree",
               "search_files",
