@@ -1,0 +1,53 @@
+# The agentgateway config of the Home Assistant proxy of the route
+# infra-hass, written by kubernetes/apps/ai/mcp-gateway/tools/hass_tools.py
+# (python3 hass_tools.py proxy infra-hass); do not edit by hand. The init
+# container puts the token in place of the placeholder (render.py).
+config:
+  adminAddr: localhost:15000
+  statsAddr: 0.0.0.0:15020
+  readinessAddr: 0.0.0.0:15021
+  metrics:
+    remove:
+      - agentgateway_mcp_requests_total
+  session:
+    key: disabled
+  logging:
+    format: json
+
+gateways:
+  mcp:
+    port: 3000
+
+routes:
+  - name: infra-hass
+    gateways: mcp
+    matches:
+      - path:
+          pathPrefix: /mcp
+    policies:
+      mcpAuthorization:
+        rules:
+          - allow: |
+              mcp.tool.name in [
+                "config__get_config_entries",
+                "config__search_integrations",
+                "repairs__get_issues",
+                "system_health__get_system_info",
+                "system_log__get_entries",
+                "system_log__get_logs"
+              ] ||
+              mcp.methodName == "tools/list"
+    backends:
+      - mcp:
+          statefulMode: stateless
+          prefixMode: conditional
+          failureMode: failClosed
+          targets:
+            - name: hass
+              mcp:
+                host: http://home-assistant.home-automation.svc.cluster.local:8123/api/mcp
+              policies:
+                backendAuth:
+                  key: "__HASS_TOKEN__"
+                http:
+                  requestTimeout: 60s
