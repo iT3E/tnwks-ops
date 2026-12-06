@@ -5,8 +5,8 @@ only.
 
 - The proxy takes a CONNECT to a host name on port 443 and nothing else,
   drops each address inside after its own DNS lookup, and logs the host only.
-- Its network policy lets in the household agent pod and the browser server
-  only, and lets out port 443 of a public address only: the same ranges, a
+- Its network policy lets in the household agent pod, the browser server
+  and Browserless (the household profile of the native browser) only, and lets out port 443 of a public address only: the same ranges, a
   second wall.
 - The household config sends web fetch to the proxy (useTrustedEnvProxy).
 - The browser server (playwright-mcp in ai) gives each MCP session its own
@@ -132,7 +132,7 @@ def lets_in_the_household_agent_and_the_browser_only(h):
     spec = h["policy"]["spec"]
     assert spec["endpointSelector"] == {"matchLabels": {"app.kubernetes.io/name": "fetch-proxy"}}
     sources = [r.get("fromEndpoints") or r.get("fromEntities") for r in spec["ingress"]]
-    assert sources == [[peer(NAMESPACE, "agent"), peer("ai", "playwright-mcp")], ["host"]]
+    assert sources == [[peer(NAMESPACE, "agent"), peer("ai", "playwright-mcp"), peer("ai", "browserless")], ["host"]]
     assert "ingressDeny" not in spec
 
 

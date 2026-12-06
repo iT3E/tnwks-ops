@@ -6,7 +6,8 @@
 # gateway of this trust domain, the trace collector (its ingress line is in
 # kubernetes/apps/monitoring/alloy/app/networkpolicy.yaml), the MCP gateway,
 # the fetch proxy of this trust domain (web_fetch), the search API, the
-# Telegram API and the Web Push service of Chrome (fcm.googleapis.com). The MCP gateway admits this pod on its own side
+# Telegram API, the Web Push service of Chrome (fcm.googleapis.com) and
+# Browserless (the native browser of the coordinator). The MCP gateway admits this pod on its own side
 # (kubernetes/apps/ai/mcp-gateway/app).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -97,4 +98,16 @@ spec:
       toPorts:
         - ports:
             - port: "443"
+              protocol: TCP
+    # Browserless (docs/apps/browserless.md): the browser plugin of the
+    # gateway attaches to that browser over CDP, for the browser tool of the
+    # coordinator and the Browser panel of the Control UI.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: ai
+            app.kubernetes.io/name: browserless
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "3000"
               protocol: TCP

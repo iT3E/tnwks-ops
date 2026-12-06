@@ -14,8 +14,9 @@ Playwright server (docs/apps/playwright-mcp.md) hold:
 - No local browser: every profile only attaches, to the Browserless
   Service, with the token from the secret, and act:evaluate is off.
 - Each page of that browser goes through the fetch proxy of infra (the
-  launch args), and the network policy is the wall: in from the agent pod
-  of infra only, out to the fetch proxy of infra only.
+  launch args), and the network policy is the wall: in from the agent pods
+  of infra and household only, out to the fetch proxies of those two trust
+  domains only (the household side: test_household_native_browser.py).
 - deviceAutoApprove never grants admin; only the include of the owner's
   Secret does, and the values check stops the start unless it names the
   one user of the UI with operator.admin and nothing else.
@@ -142,12 +143,14 @@ def test_the_values_check_wants_the_token_and_the_grant():
     assert "key=identity-scopes.json reason=form" in script
 
 
-def test_the_wall_lets_in_infra_only_and_out_to_the_fetch_proxy_only():
+def test_the_wall_lets_in_the_two_agents_only_and_out_to_their_fetch_proxies_only():
     spec = doc(APP / "browserless-networkpolicy.yaml")["spec"]
     assert spec["endpointSelector"] == {"matchLabels": {"app.kubernetes.io/name": "browserless"}}
     ingress = spec["ingress"]
     assert [peers(r, "fromEndpoints") or r["fromEntities"] for r in ingress] == [
         [{"io.kubernetes.pod.namespace": "agents-infra", "app.kubernetes.io/name": "agent",
+          "io.cilium.k8s.policy.cluster": CLUSTER},
+         {"io.kubernetes.pod.namespace": "agents-household", "app.kubernetes.io/name": "agent",
           "io.cilium.k8s.policy.cluster": CLUSTER}],
         ["host"],
     ]
@@ -156,11 +159,14 @@ def test_the_wall_lets_in_infra_only_and_out_to_the_fetch_proxy_only():
     egress = spec["egress"]
     assert [peers(r, "toEndpoints") for r in egress] == [
         [{"io.kubernetes.pod.namespace": "agents-infra", "app.kubernetes.io/name": "fetch-proxy",
+          "io.cilium.k8s.policy.cluster": CLUSTER},
+         {"io.kubernetes.pod.namespace": "agents-household", "app.kubernetes.io/name": "fetch-proxy",
           "io.cilium.k8s.policy.cluster": CLUSTER}],
         [{"io.kubernetes.pod.namespace": "kube-system", "k8s-app": "kube-dns",
           "io.cilium.k8s.policy.cluster": CLUSTER}],
     ]
-    assert egress[1]["toPorts"][0]["rules"] == {"dns": [{"matchName": "fetch-proxy.agents-infra.svc.cluster.local"}]}
+    assert egress[1]["toPorts"][0]["rules"] == {"dns": [{"matchName": "fetch-proxy.agents-infra.svc.cluster.local"},
+                                                        {"matchName": "fetch-proxy.agents-household.svc.cluster.local"}]}
     for r in egress:
         assert not {"toCIDR", "toCIDRSet", "toEntities", "toFQDNs", "toServices"} & set(r), r
 

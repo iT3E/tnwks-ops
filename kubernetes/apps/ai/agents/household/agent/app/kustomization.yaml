@@ -1,14 +1,16 @@
 ---
 # The household agent: the coordinator, finance and health in one gateway
 # (Design Doc of effort 0007 in tnwks-coe, sections 4.1.2 to 4.2.7). Listed
-# now: the config, the two Secrets, the state volume, the network policy and
+# now: the config, the three Secrets, the state volume, the network policy and
 # the Deployment at replicas 1 (task 6.7), the coordinator on the bot of the
 # main agent (owner, 2026-11-30), finance and health off. The volume is
 # made on the node of the first pod.
 #
 # The Secrets: agent-secret, with the MCP and model keys of each agent, the
 # gateway token, the bot tokens and the adults' channel ids and sign-in
-# emails (section 4.2.2), and agent-search-secret, with the search key (D2).
+# emails (section 4.2.2) and the Browserless token, agent-search-secret, with
+# the search key (D2), and agent-identity-scopes, the admin grant of the
+# Control UI for both adults (docs/apps/browserless.md).
 #
 # The sandbox gateway and the fetch proxy of this trust domain are in
 # ../../sandbox-gateway and ../../fetch-proxy.
@@ -30,6 +32,8 @@ kind: Kustomization
 resources:
   - ./secret.sops.yaml
   - ./secret-search.sops.yaml
+  # agent-identity-scopes, set by the owner with sops.
+  - ./secret-identity-scopes.sops.yaml
   - ./pvc.yaml
   - ./backup.yaml
   - ./networkpolicy.yaml

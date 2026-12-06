@@ -2,7 +2,8 @@
 # The fetch proxy. In: the household agent pod (the coordinator, finance
 # and health), the browser server (the Playwright MCP server in ai,
 # docs/apps/playwright-mcp.md, from the cutover of effort 0007, when it
-# points at this proxy), and the kubelet for the probes. Out: port 443 of an
+# points at this proxy), Browserless in ai (the household profile of the
+# native browser, docs/apps/browserless.md), and the kubelet for the probes. Out: port 443 of an
 # address outside the cluster that is not in a private, shared, link-local,
 # loopback or special range, and DNS (allow-dns in ../../namespace.yaml). A
 # CIDR rule never selects a pod or a node of the
@@ -29,6 +30,12 @@ spec:
         - matchLabels:
             io.kubernetes.pod.namespace: ai
             app.kubernetes.io/name: playwright-mcp
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        # Browserless: the pages of the household profile come through here
+        # (the launch proxy of that profile in ../../agent/config/openclaw.json).
+        - matchLabels:
+            io.kubernetes.pod.namespace: ai
+            app.kubernetes.io/name: browserless
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:
         - ports:

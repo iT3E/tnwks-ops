@@ -83,7 +83,7 @@ ALLOW = {
     "coordinator": ["memory_search", "memory_get", "web_search", "web_fetch", "message", "progress_card",
                     "sessions_send", "sessions_list", "exec", "automations", "ask_user", "sessions_create",
                     "suggest_task", "dismiss_task", "agents_list", "agents_wait", "skills_search", "skill_library",
-                    "skill_workshop", "pdf", "show_widget", "canvas", "coord_vault__*", "coord_browser__*"],
+                    "skill_workshop", "pdf", "show_widget", "canvas", "coord_vault__*", "coord_browser__*", "browser"],
     "finance": ["memory_search", "memory_get", "web_search", "web_fetch", "exec", "ask_user", "progress_card",
                 "sessions_create", "suggest_task", "dismiss_task", "agents_list", "agents_wait", "skills_search",
                 "skill_library", "skill_workshop", "pdf", "show_widget", "canvas", "fin_firefly__*", "fin_vault__*",
@@ -102,10 +102,13 @@ DENY = {
                     "tool_describe", "file_fetch", "file_write", "dir_list", "dir_fetch"],
     # The finance tools of today that finance denies (OBS-142): the deletes,
     # bulk, trigger, export and rule tools.
-    "finance": ["coord_*", "health_*", *NO_SEND, "fin_firefly__delete_*", "fin_firefly__bulk_*",
+    # browser: the native browser of the gateway, for the coordinator only
+    # (owner 2026-12-06, docs/apps/browserless.md): the product has no
+    # browser profile for one agent, so finance and health deny the tool.
+    "finance": ["coord_*", "health_*", "browser", *NO_SEND, "fin_firefly__delete_*", "fin_firefly__bulk_*",
                 "fin_firefly__trigger_*", "fin_firefly__*export*", "fin_firefly__*attachment*",
                 "fin_firefly__create_rule*", "fin_firefly__update_rule*"],
-    "health": ["coord_*", "fin_*", *NO_SEND],
+    "health": ["coord_*", "fin_*", "browser", *NO_SEND],
 }
 # The core tools of the default profile in each agent's catalog at OpenClaw
 # 2026.11.12 (SPK-12, OBS-357). The discovery tools (tool_search,
@@ -121,7 +124,8 @@ CATALOG = {
                     "message", "memory_search", "memory_get", "web_search", "web_fetch", "progress_card",
                     "sessions_send", "sessions_list", "automations", "ask_user", "sessions_create", "suggest_task",
                     "dismiss_task", "agents_list", "agents_wait", "skills_search", "skill_library",
-                    "skill_workshop", "pdf", "show_widget", "canvas", "coord_vault__*", "coord_browser__*"},
+                    "skill_workshop", "pdf", "show_widget", "canvas", "coord_vault__*", "coord_browser__*",
+                    "browser"},
     "finance": {"apply_patch", "edit", "exec", "ls", "process", "read", "write", "sessions_yield", "subagents",
                 "tool_describe", "memory_search", "memory_get", "web_search", "web_fetch", "ask_user",
                 "progress_card", "sessions_create", "suggest_task", "dismiss_task", "agents_list", "agents_wait",
@@ -409,6 +413,11 @@ def control_9(h):
     # automations: the job tool of the coordinator, for a one-off repair of a
     # stuck job; it asks an adult at each call.
     assert "automations" in cfg["alwaysAskTools"]
+    # browser: the native browser tool of the coordinator. Its actions are
+    # one tool (navigate, click, type are its parameters), and the plugin
+    # matches the tool name only, so each call asks an adult, as the form
+    # tools do (docs/apps/browserless.md).
+    assert "browser" in cfg["alwaysAskTools"]
     assert c["approvals"]["plugin"]["mode"] == "session"
     # Recall across conversations (owner item 3, OQ-005: yes) for the
     # coordinator only: its private recall of each adult's chats is the third
@@ -691,6 +700,7 @@ BREAKS = [
     ("cards outside the session", 9, _set((*C, "approvals", "plugin", "mode"), "targets")),
     ("a browser form tool that does not always ask", 9, _remove((*P, "alwaysAskTools"), "*__browser_fill_form")),
     ("no always-ask list", 9, _drop((*P, "alwaysAskTools"))),
+    ("the native browser that does not always ask", 9, _remove((*P, "alwaysAskTools"), "browser")),
     ("recall across chats at finance", 9,
      _set((*E, "finance", "memory", "search", "rememberAcrossConversations"), True)),
     ("recall across chats at health", 9,
