@@ -4,8 +4,8 @@
 # (Design Doc of effort 0007 in tnwks-coe, section 4.1.5): two static
 # PersistentVolumes on the export /vault-main, the vault of main that the
 # coordinator takes, and their two claims in agents-household. The volumes
-# of main on the same export stay until agents-main goes. Only the seed Job
-# (../vault-seed) mounts the claim vault-rw, for its one run.
+# of main on the same export stay until agents-main goes. The seed Job
+# (../vault-seed) wrote the claim vault-rw once, on 2026-12-06.
 #
 # Each volume names its claim, and each claim names its volume, so they bind
 # at once, with no pod: the Kustomization is Ready when both claims are

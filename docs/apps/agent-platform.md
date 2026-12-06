@@ -542,9 +542,11 @@ the household, on the same export. Its source is the folder `vault/` of
 the state volume of the household agent (`/home/node/data/vault` in the
 agent pod), which the owner filled on 2026-12-05 (434 files, 177 notes).
 The scan found four findings in three notes before the run, and the owner
-took each one as it is (`TAKE`). Until the seed, the coordinator lists the
-six read tools of `coord_vault` only, so no note of an agent stops the seed
-(`share-not-empty`). The vault server behind the route is still the one of
+took each one as it is (`TAKE`). Until the seed, the coordinator listed the
+six read tools of `coord_vault` only, so no note of an agent stopped the
+seed (`share-not-empty`). It ran once on 2026-12-06 with `result=ok`
+(434 files, 177 notes, four findings taken) and is not listed now; the
+coordinator calls the nine tools of the vault. The vault server behind the route is still the one of
 `agents-main`; it moves to the household with the removal of `agents-main`.
 The steps are in the runbook
 ([The seed of the share of the coordinator](agent-platform-runbook.md#the-seed-of-the-share-of-the-coordinator)).

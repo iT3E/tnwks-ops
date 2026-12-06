@@ -59,7 +59,20 @@ def test_the_seed_writes_the_share_of_the_coordinator_on_the_export_of_main():
     assert rw["spec"]["nfs"]["readOnly"] is False
 
 
-def test_the_seed_is_listed_after_the_share_and_main_has_none():
+def test_the_seed_ran_once_and_is_not_listed_and_main_has_none():
     resources = yaml.safe_load((AGENTS / "household/kustomization.yaml").read_text())["resources"]
-    assert resources.index("./vault-seed/ks.yaml") > resources.index("./vault-share/ks.yaml")
+    assert not [r for r in resources if "seed" in r]
     assert not (AGENTS / "main/vault-seed").exists()
+
+
+def test_after_the_seed_the_coordinator_calls_the_nine_tools_of_the_vault():
+    """Step 3 of the seed: the three write tools join the six read tools in
+    the filter of coord_vault, the nine of the route coordinator-vault."""
+    import json
+    config = json.loads((AGENTS / "household/agent/config/openclaw.json").read_text())
+    tools = config["mcp"]["servers"]["coord_vault"]["toolFilter"]["include"]
+    gateway = yaml.safe_load((ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml").read_text())
+    (route,) = [r for r in gateway["routes"] if r["name"] == "coordinator-vault"]
+    rule = route["policies"]["mcpAuthorization"]["rules"][0]["allow"]
+    assert len(tools) == 9 == len(set(tools))
+    assert all(f'"{t}"' in rule for t in tools)
