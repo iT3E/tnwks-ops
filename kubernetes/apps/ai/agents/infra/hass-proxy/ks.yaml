@@ -1,0 +1,23 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# The Home Assistant proxy of infra (effort 0013, Design Doc section 4.1,
+# docs/apps/home-assistant.md "MCP for the agents"): agentgateway with the
+# token of the Home Assistant user agent-infra, behind the central MCP
+# gateway (kubernetes/apps/ai/mcp-gateway, route infra-hass).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-infra-hass-proxy
+  namespace: flux-system
+spec:
+  targetNamespace: agents-infra
+  path: ./kubernetes/apps/ai/agents/infra/hass-proxy/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  # Ready only when the proxy is.
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m
