@@ -10,10 +10,10 @@ profile of its own whose pages go through the household fetch proxy.
 - The tool asks an adult as the coordinator's Playwright server does: after
   an answer of finance or health in the session (askTools of the approval
   plugin), not to start a browser session (owner 2026-12-06).
-- The profile launches a headed Chrome with the stealth of Browserless, no
-  automation flag, a 1920x1080 window on a 1920x1080 screen, and a
-  persistent user data dir on a volume of Browserless, so pages see an
-  ordinary browser with a history.
+- The profile launches a headed Chrome with no automation flag, a 1920x1080
+  window on a 1920x1080 screen and WebGL on SwiftShader, and without the
+  stealth of Browserless (its defaults claim Windows on a Linux host), so
+  pages see an ordinary Linux Chromium whose signals agree.
 - No local browser: the one profile only attaches, to the Browserless
   Service, with the token from the secret, and act:evaluate is off.
 - Both adults of the UI get operator.admin (the Browser panel needs it) by
@@ -130,10 +130,11 @@ def test_the_one_profile_attaches_to_browserless_through_the_household_proxy():
         assert query["token"] == ["${BROWSERLESS_TOKEN}"], name
         launch = json.loads(base64.b64decode(query["launch"][0]))
         assert launch == {
-            "headless": False, "stealth": True,
+            "headless": False, "stealth": False,
             "ignoreDefaultArgs": ["--enable-automation"],
             "args": [f"--proxy-server={PROXY}", "--disable-blink-features=AutomationControlled",
-                     "--window-size=1920,1080", "--lang=en-US"],
+                     "--window-size=1920,1080", "--lang=en-US",
+                     "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
         }, name
 
 
