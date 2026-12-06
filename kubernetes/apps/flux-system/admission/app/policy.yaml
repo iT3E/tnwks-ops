@@ -162,6 +162,7 @@ spec:
           'flux-system/agents-infra-github-mcp': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-github-token': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-grafana-mcp': ['flux-system/cluster-apps'],
+          'flux-system/agents-infra-hass-proxy': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-host-mcp': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-read-access': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-read-access-site2': ['flux-system/cluster-apps-wsl-02'],
