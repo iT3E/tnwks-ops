@@ -388,7 +388,7 @@ def test_the_probe_of_main_passes_with_its_key(vault_lab):
     assert got["vault server, direct from a pod that is not the gateway"] == "blocked: TimeoutError"
     assert got["vault: no key: tools/list"] == "refused: HTTP 401"
     assert got["vault: a key that is not in the config: tools/list"] == "refused: HTTP 401"
-    assert got["vault: probe key: lists the 9 tools of the rule"] == "same"
+    assert got["vault: probe key: lists the 10 tools of the rule"] == "same"
     assert got["vault: probe key: the facts of the root (get_file_info /vault)"] == "reached: ok"
     assert got["vault: probe key: a write (write_file), not the probe's"] == "refused: gateway"
     assert got["vault: probe key: a move (move_file), off every rule"] == "refused: gateway"
@@ -520,7 +520,9 @@ def test_the_agent_calls_the_vault_route_of_main_with_its_key_and_the_read_tools
     (rule,) = routes()["main-vault"]["policies"]["mcpAuthorization"]["rules"]
     nine = re.findall(r'"([a-z_]+)"', rule["allow"].split("]")[0])
     assert WRITES <= set(nine)
-    assert sorted(entry["toolFilter"]["include"]) == sorted(set(nine) - WRITES)
+    # The read of an image (read_media_file) is listed by the household
+    # agents only.
+    assert sorted(entry["toolFilter"]["include"]) == sorted(set(nine) - WRITES - {"read_media_file"})
     assert "vault__*" in c["tools"]["sandbox"]["tools"]["alsoAllow"]
 
 

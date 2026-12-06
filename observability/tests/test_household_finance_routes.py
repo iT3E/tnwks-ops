@@ -105,7 +105,11 @@ def test_the_finance_entry_calls_the_real_routes():
     assert servers["fin_firefly"]["url"] == f"{base}/finance/mcp"
     assert servers["fin_vault"]["url"] == f"{base}/finance-vault/mcp"
     assert servers["fin_firefly"]["toolFilter"] == old["mcp"]["servers"]["firefly"]["toolFilter"]
-    assert servers["fin_vault"]["toolFilter"] == old["mcp"]["servers"]["vault"]["toolFilter"]
+    # The filter of the old entry, and the read of an image (read_media_file,
+    # 2026-12-06), which the household agents list only.
+    vault = servers["fin_vault"]["toolFilter"]["include"]
+    assert [t for t in vault if t != "read_media_file"] == old["mcp"]["servers"]["vault"]["toolFilter"]["include"]
+    assert "read_media_file" in vault
     for name in ("fin_firefly", "fin_vault"):
         assert servers[name]["headers"] == {"Authorization": "Bearer ${MCP_KEY_FINANCE}"}, name
     for name, server in servers.items():

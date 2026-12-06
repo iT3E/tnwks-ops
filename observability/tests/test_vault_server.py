@@ -161,7 +161,9 @@ def test_the_vault_route_lets_the_finance_agent_call_the_nine_tools_only():
     assert r["matches"] == [{"path": {"pathPrefix": "/finance-vault/"}}]
     (rule,) = r["policies"]["mcpAuthorization"]["rules"]
     names = re.findall(r'"([a-z_]+)"', rule["allow"].split("]")[0])
-    assert names == NINE
+    # The nine of the design and the read of an image (read_media_file,
+    # 2026-12-06): the one list of each vault route.
+    assert names == sorted(NINE + ["read_media_file"])
     # The finance agent of today, with its key, the finance agent of the
     # household (from step 9 of the move of finance, WS7 of effort 0007),
     # and the probe.
