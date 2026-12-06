@@ -1082,7 +1082,10 @@ def test_the_probe_of_infra_lists_on_each_route_of_its_key_and_is_refused_on_the
     clients = {r["name"]: {k["metadata"]["client"] for k in r["policies"]["apiKey"]["keys"]} for r in config["routes"]}
     probe_routes = {name for name, c in clients.items() if "infra-probe" in c}
     read = [tuple(p.strip().split("=", 1)) for p in env["READ_ROUTES"].split(",")]
-    assert {r for r, _ in read} == probe_routes
+    # The Home Assistant route has a check of its own (HASS_ROUTE, below).
+    hass = tuple(env["HASS_ROUTE"].split("=", 1))
+    assert {r for r, _ in read} | {hass[0]} == probe_routes
+    assert hass == ("infra-hass", "http://mcp-gateway.ai.svc.cluster.local:3000/infra-hass/mcp")
     assert "infra-github-read" in probe_routes and not {"infra-github", "infra-github-ask", "infra-github-edit"} & probe_routes
     for route, url in read:
         assert url == f"http://mcp-gateway.ai.svc.cluster.local:3000/{route}/mcp"
@@ -1091,6 +1094,47 @@ def test_the_probe_of_infra_lists_on_each_route_of_its_key_and_is_refused_on_the
     assert set(names) == {"infra-host", "main-cluster", "coordinator-vault", "finance"}
     for name in names:
         assert name in clients and "infra-probe" not in clients[name]
+
+
+# The Home Assistant route of infra (infra-hass, effort 0013): the probe key
+# lists each tool of the proxy and holds the list to the dump in git, its call
+# of system health goes through, and a call of another tool is refused.
+
+HASS_TOOLS = ROOT / "kubernetes/apps/ai/mcp-gateway/tools"
+
+
+@pytest.mark.parametrize(("change", "health", "other", "fails"), [
+    (None, "reached: ok", "refused: gateway", 0),
+    # An upgrade of Home Assistant changed the description of a tool.
+    ("description", "reached: ok", "refused: gateway", 1),
+    # An upgrade of Home Assistant added a tool.
+    ("new", "reached: ok", "refused: gateway", 1),
+    # The call of system health does not reach Home Assistant.
+    (None, "refused: gateway", "refused: gateway", 1),
+    # The probe key may call another tool.
+    (None, "reached: ok", "reached: ok", 1),
+])
+def test_the_hass_route_passes_only_on_the_dump_and_its_one_call(checks, monkeypatch, capsys, change, health,
+                                                               other, fails):
+    url = "http://gw/infra-hass/mcp"
+    monkeypatch.setattr(checks, "GATEWAY_CONFIG", str(GATEWAY_CONFIG))
+    monkeypatch.setattr(checks, "HASS_ROUTE", f"infra-hass={url}")
+    monkeypatch.setattr(checks, "HASS_TOOLS", str(HASS_TOOLS))
+    tools = json.loads((HASS_TOOLS / "home-assistant.json").read_text())["tools"]
+    if change == "description":
+        tools[0]["description"] = tools[0].get("description", "") + " More."
+    if change == "new":
+        tools.append({"name": "new_domain__new_tool", "description": "New.", "inputSchema": {"type": "object"}})
+    monkeypatch.setattr(checks, "listed", lambda key, url="": "refused: HTTP 401")
+    monkeypatch.setattr(checks, "mcp_request",
+                        lambda key, method, params, extra=None, url="": (200, {"result": {"tools": tools}}))
+    monkeypatch.setattr(checks, "called", lambda key, name, arguments, extra=None, url="":
+                        health if name == "system_health__get_system_info" else other)
+    checks.hass("mcp-gateway", "probe")
+    got = rows(capsys)
+    assert got["infra-hass: probe key: lists the 73 tools of the dump"]["ok"] is (change is None)
+    assert got["infra-hass: no key: tools/list"]["ok"] is True
+    assert checks.failures == fails
 
 
 HOUSEHOLD_PROBE = ROOT / "kubernetes/apps/ai/agents/household/checks/app/mcp-gateway-probe.yaml"
