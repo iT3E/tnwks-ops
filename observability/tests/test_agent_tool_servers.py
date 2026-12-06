@@ -23,7 +23,9 @@ ROOT = Path(__file__).resolve().parents[2]
 CONFIGS = sorted((ROOT / "kubernetes/apps/ai/agents").glob("*/agent/config/openclaw.json"))
 # The server that the host approval plugin declares (MCP_SERVER_NAME).
 HOST_SERVER = "host"
-PREFIX = re.compile(r"^([a-z][a-z0-9_]*)__")
+# The server is the part before the first "__": the tools of Home Assistant
+# have a "__" of their own (hass__system_log__get_logs, effort 0013).
+PREFIX = re.compile(r"^([a-z][a-z0-9_]*?)__")
 # A server that an allow list names before it exists, by design. None now:
 # the vault of finance in the household agent came with step 9 of the
 # finance move. The test fails when such a server comes, so its entry goes
