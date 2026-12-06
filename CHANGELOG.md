@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.533.0 - 2026-12-06
+
+### Changed
+
+* agents: the seed of the share of the coordinator ran (result=ok, 177 notes) and is out of the list; the coordinator calls the three write tools of coord_vault too
+
 ## v2.532.1 - 2026-12-06
 
 ### Fixed

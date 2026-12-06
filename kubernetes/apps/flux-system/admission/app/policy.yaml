@@ -149,7 +149,6 @@ spec:
           'flux-system/agents-household-checks': ['flux-system/cluster-apps'],
           'flux-system/agents-household-fetch-proxy': ['flux-system/cluster-apps'],
           'flux-system/agents-household-sandbox-gateway': ['flux-system/cluster-apps'],
-          'flux-system/agents-household-vault-seed': ['flux-system/cluster-apps'],
           'flux-system/agents-household-vault-share': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-agent': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-checks': ['flux-system/cluster-apps'],
