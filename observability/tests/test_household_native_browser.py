@@ -130,7 +130,7 @@ def test_the_one_profile_attaches_to_browserless_through_the_household_proxy():
         assert query["token"] == ["${BROWSERLESS_TOKEN}"], name
         launch = json.loads(base64.b64decode(query["launch"][0]))
         assert launch == {
-            "headless": False, "stealth": True, "userDataDir": f"/profiles/{name}",
+            "headless": False, "stealth": True,
             "ignoreDefaultArgs": ["--enable-automation"],
             "args": [f"--proxy-server={PROXY}", "--disable-blink-features=AutomationControlled",
                      "--window-size=1920,1080", "--lang=en-US"],
@@ -189,7 +189,7 @@ def test_browserless_holds_a_browser_for_each_trust_domain():
     assert app["env"]["CONCURRENT"] == "4"
 
 
-def test_browserless_gives_a_headed_browser_a_full_screen_and_keeps_the_profiles():
+def test_browserless_gives_a_headed_browser_a_full_screen_and_no_shared_profile():
     values = doc(APP / "browserless.yaml")["spec"]["values"]
     controller = values["controllers"]["browserless"]
     script = controller["containers"]["app"]["command"][2]
@@ -197,18 +197,16 @@ def test_browserless_gives_a_headed_browser_a_full_screen_and_keeps_the_profiles
     assert "Xvfb :99 -noreset -screen 0 1920x1080x24" in script
     assert "export DISPLAY=:99" in script
     assert script.rstrip().endswith("exec ./scripts/start.sh")
-    # A lock of a pod that is gone would stop Chrome on the profile.
-    assert "/profiles/*/SingletonLock" in script
-    assert values["persistence"]["profiles"] == {
-        "existingClaim": "browserless-profiles",
-        "advancedMounts": {"browserless": {"app": [{"path": "/profiles"}]}},
-    }
-    # One pod at a time on the volume and on each profile.
-    assert controller["strategy"] == "Recreate"
-    claim = doc(APP / "browserless-pvc.yaml")
-    assert claim["kind"] == "PersistentVolumeClaim" and claim["metadata"]["name"] == "browserless-profiles"
-    resources = yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
-    assert "./browserless-pvc.yaml" in resources
+    # No profile dir that two launches share: Browserless starts a Chrome
+    # for each connection, and a second Chrome on a profile in use exits at
+    # once ("Opening in existing browser session"), so each launch failed
+    # while one Chrome held it (2026-12-06).
+    assert "profiles" not in values["persistence"]
+    assert "/profiles" not in script
+    for name, profile in config()["browser"]["profiles"].items():
+        launch = json.loads(base64.b64decode(urllib.parse.parse_qs(urllib.parse.urlsplit(profile["cdpUrl"]).query)["launch"][0]))
+        assert "userDataDir" not in launch, name
+        assert not [a for a in launch.get("args", []) if a.startswith("--user-data-dir")], name
 
 
 # The labs: the image of the pod on the config of git.

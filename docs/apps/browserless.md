@@ -151,9 +151,14 @@ The household gateway has the same browser, for the coordinator only (owner
   and `--disable-blink-features=AutomationControlled` (no
   navigator.webdriver), a 1920x1080 window on a 1920x1080 screen
   (browserless.yaml starts Xvfb at that size; the image starts it at
-  1024x768), `--lang=en-US`, and `userDataDir: /profiles/household` on the
-  volume browserless-profiles, so cookies and history stay. One session at a
-  time on a profile (Chrome locks it); Browserless runs Recreate. The pages
+  1024x768) and `--lang=en-US`. No persistent profile: Browserless starts a
+  Chrome for each connection, and with `userDataDir: /profiles/household` a
+  Chrome that outlived its session held the profile, so each later launch
+  exited at once ("Opening in existing browser session") and the tool timed
+  out, got 429 and 500 (2026-12-06). So each session starts clean again; the
+  volume browserless-profiles stays, not mounted, until a design keeps one
+  Chrome on the profile (a reconnectable session, not a launch per
+  connection). The pages
   leave from the home address, so a site that flags the browser flags the
   house: few calls to one site, and stop at the first block. Sites with
   top-tier bot walls (Akamai and the like) can still refuse it.
