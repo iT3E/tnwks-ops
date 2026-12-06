@@ -231,7 +231,8 @@ def lab_env() -> dict[str, str]:
     names = set(re.findall(r"\$\{([A-Z0-9_]+)(?::-[^}]*)?\}", CONFIG.read_text()))
     env = {n: "lab" for n in names}
     env.update({"OPENCLAW_UI_ALLOW_USER": USER, "TELEGRAM_ALLOW_FROM": "123456",
-                "OPENCLAW_INGRESS_CIDR": "192.0.2.0/24", "OPENCLAW_UI_ORIGIN": "https://ui.example.invalid"})
+                "OPENCLAW_INGRESS_CIDR": "192.0.2.0/24", "OPENCLAW_UI_ORIGIN": "https://ui.example.invalid",
+                "OPENCLAW_UI_SANDBOX_ORIGIN": "https://sandbox.example.invalid"})
     return env
 
 

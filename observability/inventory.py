@@ -277,10 +277,12 @@ SITE_RECORDS = ROOT / "infrastructure/terraform/environments/prod/mikrotik/dns-s
 # Entries here are probed only at the sites that run the service: a client
 # of a site reaches the ingress of its own site, so the other site answers
 # 404 (tests/test_internal_dns_records.py holds this map to the Ingresses of
-# each site). The Control UI of the main agent runs on homelab-wsl only, and
+# each site). The Control UI of the main agent runs on homelab-wsl only (and
+# the widget sandbox of infra with it), and
 # the media apps on homelab-wsl-02 only.
 INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "agents": ["homelab-wsl"],
-                    "infra-agents": ["homelab-wsl"], "qbittorrent": ["homelab-wsl-02"]}
+                    "infra-agents": ["homelab-wsl"], "infra-agents-sandbox": ["homelab-wsl"],
+                    "qbittorrent": ["homelab-wsl-02"]}
 
 
 def shared_vips():

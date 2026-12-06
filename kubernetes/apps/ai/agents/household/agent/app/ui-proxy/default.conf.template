@@ -70,6 +70,54 @@ server {
     }
 }
 
+# The sandbox origin of the HTML widgets of the dashboard
+# (mcp.apps.sandboxOrigin in openclaw.json). Its own host on the internal
+# ingress controller sends each request to this port, and this server sends
+# it on to the sandbox listener of the gateway (the gateway port plus one).
+# The browser loads only the frame of a widget from it, never the UI, a
+# gateway route or user data. The same check as the UI, but the listener
+# needs no user: each identity header is dropped, the email too.
+server {
+    listen 8082;
+    server_tokens off;
+    client_max_body_size 1m;
+
+    location = /_ui_proxy_auth {
+        internal;
+        proxy_pass ${UI_PROXY_AUTH_URL};
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Upgrade "";
+        proxy_set_header X-Original-URI $request_uri;
+        proxy_set_header X-Original-Method $request_method;
+    }
+
+    location / {
+        auth_request /_ui_proxy_auth;
+
+        proxy_pass http://${UI_PROXY_SANDBOX_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+        # No user header, and no identity header of the client.
+        proxy_set_header X-Auth-Request-Email "";
+        proxy_set_header X-Auth-Request-User "";
+        proxy_set_header X-Auth-Request-Groups "";
+        proxy_set_header X-Auth-Request-Preferred-Username "";
+        proxy_set_header X-Auth-Request-Access-Token "";
+        proxy_set_header X-Forwarded-User "";
+        proxy_set_header X-Forwarded-Email "";
+        proxy_set_header X-Forwarded-Groups "";
+        proxy_set_header X-Forwarded-Preferred-Username "";
+        proxy_set_header X-Forwarded-Access-Token "";
+        proxy_set_header Remote-User "";
+        proxy_set_header X-Remote-User "";
+        proxy_set_header X-User "";
+        proxy_set_header X-Email "";
+    }
+}
+
 # The health path, for the kubelet only (the policy in ./ui-proxy.yaml): no
 # check and no upstream.
 server {

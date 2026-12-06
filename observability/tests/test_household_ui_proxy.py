@@ -67,7 +67,12 @@ def test_the_ingress_lets_in_the_group_household_and_sends_the_ui_to_the_proxy()
     # The proxy asks the same URL and group, and sends on to the gateway
     # Service of this namespace.
     assert settings() == {"UI_PROXY_AUTH_URL": AUTH_URL,
-                          "UI_PROXY_UPSTREAM": f"agent.{NAMESPACE}.svc.cluster.local:{gateway()['port']}"}
+                          "UI_PROXY_UPSTREAM": f"agent.{NAMESPACE}.svc.cluster.local:{gateway()['port']}",
+                          # The sandbox route of the dashboard widgets, the form of
+                          # infra (test_infra_ui_proxy.py). Not wired here yet: no
+                          # Ingress, and the agent admits the gateway port only.
+                          "UI_PROXY_SANDBOX_UPSTREAM":
+                              f"agent.{NAMESPACE}.svc.cluster.local:{gateway()['port'] + 1}"}
     resources = yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
     assert {"./ui-proxy", "./ingress.yaml", "./service.yaml"} <= set(resources)
 
@@ -110,7 +115,7 @@ def test_the_proxy_policy_reaches_the_sign_in_server_and_this_gateway_only():
     policy = one(PROXY, "CiliumNetworkPolicy")
     out = {rule["toEndpoints"][0]["matchLabels"]["io.kubernetes.pod.namespace"]:
            [p["port"] for tp in rule["toPorts"] for p in tp["ports"]] for rule in policy["spec"]["egress"]}
-    assert out == {"auth": ["4180"], NAMESPACE: ["18789"], "kube-system": ["53"]}
+    assert out == {"auth": ["4180"], NAMESPACE: ["18789", "18790"], "kube-system": ["53"]}
     dns = policy["spec"]["egress"][2]["toPorts"][0]["rules"]["dns"]
     assert dns == [{"matchName": "oauth2-proxy.auth.svc.cluster.local"},
                    {"matchName": f"agent.{NAMESPACE}.svc.cluster.local"}]

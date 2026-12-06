@@ -1,0 +1,37 @@
+---
+# The sandbox origin of the HTML widgets of the dashboard of the infra
+# Control UI (mcp.apps.sandboxOrigin in ../config/openclaw.json). OpenClaw
+# renders each HTML widget in a frame from an origin other than the one of
+# the UI, served by a second listener of the gateway (the gateway port plus
+# one), so the code of a widget reaches neither the UI nor the gateway. MCP
+# Apps stay off: the gateway starts that listener for the first widget.
+# Its own host, with the same sign-in check and group as the UI
+# (./ingress.yaml), to the sandbox port of the sign-in check
+# (ui-proxy/default.conf.template), which sends it on to that listener with
+# no identity header. The sign-in cookie is on the parent domain
+# (cookie_domains of oauth2-proxy), so a signed-in browser loads the frame
+# with no second sign-in. Its router record is in
+# infrastructure/terraform/environments/prod/mikrotik/dns-sites.tf.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openclaw-sandbox
+  annotations:
+    nginx.ingress.kubernetes.io/auth-url: "${OAUTH2_PROXY_URL:=http://oauth2-proxy.auth.svc.cluster.local:80}/oauth2/auth?allowed_groups=admins"
+    nginx.ingress.kubernetes.io/auth-signin: "https://oauth2.${INTERNAL_DOMAIN}/oauth2/start?rd=$scheme://$host$escaped_request_uri"
+spec:
+  ingressClassName: nginx-internal
+  tls:
+    - hosts:
+        - &host "infra-agents-sandbox.${INTERNAL_DOMAIN}"
+  rules:
+    - host: *host
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ui-proxy
+                port:
+                  name: sandbox

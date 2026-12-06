@@ -1,6 +1,7 @@
 ---
 # The infra agent pod. In: the sign-in check of the Control UI (ui-proxy)
-# on the gateway port, the one caller that the trusted proxy mode of the
+# on the gateway port and the sandbox port of the dashboard widgets
+# (18790), the one caller that the trusted proxy mode of the
 # gateway trusts. No other pod, the ingress controllers included, reaches
 # the gateway port. It calls the model gateway, the sandbox gateway
 # of this trust domain, the trace collector (its ingress line is in
@@ -28,6 +29,8 @@ spec:
       toPorts:
         - ports:
             - port: "18789"
+              protocol: TCP
+            - port: "18790"
               protocol: TCP
   egress:
     - toEndpoints:

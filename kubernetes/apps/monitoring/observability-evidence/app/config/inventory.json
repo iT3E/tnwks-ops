@@ -584,6 +584,14 @@
       ]
     },
     {
+      "name": "infra-agents-sandbox",
+      "host": "infra-agents-sandbox.internal.tnwks.us",
+      "vip": "10.10.95.10",
+      "clusters": [
+        "homelab-wsl"
+      ]
+    },
+    {
       "name": "jellyfin",
       "host": "jellyfin.internal.tnwks.us",
       "vip": "10.10.95.200"
