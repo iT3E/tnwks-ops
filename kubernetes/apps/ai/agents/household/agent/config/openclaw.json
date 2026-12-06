@@ -161,7 +161,10 @@
               "list_directory",
               "directory_tree",
               "search_files",
-              "get_file_info"
+              "get_file_info",
+              "write_file",
+              "edit_file",
+              "create_directory"
             ]
         }
       },

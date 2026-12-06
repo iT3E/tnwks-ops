@@ -22,11 +22,9 @@ resources:
   # of the vault of main, and their two claims (vault-share/ks.yaml). The
   # vault server of the route coordinator-vault is still the one of main.
   - ./vault-share/ks.yaml
-  # The seed of that share (vault-seed/ks.yaml): one run of the Job, from
-  # the copy of the vault that the owner put on the state volume of the
-  # agent on 2026-12-05, with his decisions on its four findings. The next
-  # pull request takes it out of this list.
-  - ./vault-seed/ks.yaml
+  # The seed of that share (vault-seed/) ran once on 2026-12-06 with
+  # result=ok (434 files, 177 notes). It is not listed: its files stay in
+  # git, the form of the seeds of finance and infra.
   # The sandbox gateway (OpenShell) of the three household agents, with the
   # one sandbox policy of agent/config.
   - ./sandbox-gateway/ks.yaml
