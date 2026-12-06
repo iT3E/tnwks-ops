@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.544.0 - 2026-12-06
+
+### Added
+
+* infra agent: HTML dashboard widgets get their sandbox origin, infra-agents-sandbox.internal.tnwks.us (mcp.apps.sandboxOrigin, MCP Apps stay off). Its own Ingress with the same sign-in and group as the Control UI, to a new sandbox port of the sign-in check (ui-proxy), which sends it on to the sandbox listener of the gateway (18790) with no identity header. The agent policy admits the sign-in check alone on that port too. The household sign-in check gets the same route, not wired yet (no Ingress, no agent port). A router record for the new host (dns-sites.tf) and its inventory entry.
+
 ## v2.543.0 - 2026-12-06
 
 ### Changed
