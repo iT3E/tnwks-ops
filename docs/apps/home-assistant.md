@@ -748,6 +748,79 @@ on load, on every reconnect and every 15 minutes) and reload the page when they
 differ, at most once every 10 minutes. That only works if the `?v=` changes
 with the file.
 
+## MCP for the agents
+
+Effort 0013 gives the agents the MCP server of Home Assistant (`/api/mcp`),
+one trust domain at a time. Infra comes first: it reads the health of Home
+Assistant and changes nothing.
+
+- **The path.** The infra agent calls the central MCP gateway on the route
+  `infra-hass` with its own key ([mcp-gateway.md](mcp-gateway.md)). The gateway
+  sends the call on to `hass-proxy` in `agents-infra`, an agentgateway that
+  holds the token of the Home Assistant user `agent-infra` (the SOPS Secret
+  `hass-proxy-token`). The proxy calls `POST /api/mcp` on the Service
+  `home-assistant` and nothing else: its network policy names that one path
+  (a Cilium L7 rule), and only the central gateway may reach the proxy.
+- **The tools.** Infra gets six reads: `config__get_config_entries`,
+  `config__search_integrations`, `repairs__get_issues`,
+  `system_health__get_system_info`, `system_log__get_entries` and
+  `system_log__get_logs`. The gateway, the proxy and the agent config each
+  name them, by name and with no globs. `kubernetes/apps/ai/mcp-gateway/tools/hass_tools.py`
+  writes the proxy config (`python3 hass_tools.py proxy infra-hass`), and
+  `test_hass_tools.py` holds the three lists to the class file.
+- **From outside.** Neither Ingress passes `/api/mcp`: the path gets the 403
+  of nginx on `hass.tnwks.us` and `hass.internal.tnwks.us`.
+- **The checks.** The infra gateway probe (`platform-check-mcp-gateway-probe`
+  in `agents-infra`, daily at 11:41 UTC) and the egress check of the proxy
+  (`hass-proxy-egress-check`, daily at 11:53 UTC). A failed run of either
+  fires `AgentPlatformCronJobFailed`.
+
+### Stop the agents
+
+- **At once, in Home Assistant:** Settings > People > Users, open
+  `agent-infra` and turn off **Active**. Each call then gets a 401 from Home
+  Assistant, and the next probe run fails on the system health row. Turn it
+  on again to undo.
+- **In git:** a pull request that sets `replicas: 0` in
+  `kubernetes/apps/ai/agents/infra/hass-proxy/app/deployment.yaml`. The gateway
+  then has no backend for `infra-hass` and each call fails.
+
+### Rotate a token
+
+Each token is rotated every 180 days, by a person only: the agents never
+change a Home Assistant user or token.
+
+1. Log in to Home Assistant as `agent-infra` (a private window), open the
+   profile, then Security > Long-lived access tokens, and create a token
+   named with the date.
+2. Put it in `kubernetes/apps/ai/agents/infra/hass-proxy/app/secret.sops.yaml`
+   (key `HASS_TOKEN`) with `sops`, and merge that change.
+3. Flux applies the Secret and Reloader starts the proxy pod again. The init
+   container stops the pod when the value is not a token (three base64url
+   parts), so a bad paste shows as a pod that does not start.
+4. Check that `kubectl -n agents-infra logs deploy/hass-proxy -c render`
+   says `hass-proxy: config written`, then run the probe once
+   (`kubectl -n agents-infra create job --from=cronjob/platform-check-mcp-gateway-probe hass-check`)
+   and read its `infra-hass` rows.
+5. Delete the old token in the same profile.
+
+### Read the probe
+
+The `infra-hass` rows of the infra gateway probe, one JSON line each:
+
+| Row | Passes on | A failure means |
+| --- | --- | --- |
+| `no key: tools/list`, `a key that is not in the config: tools/list` | `refused: HTTP 401` | the gateway takes a call with no valid key |
+| `probe key: lists the 73 tools of the dump` | `same` | Home Assistant lists a tool that is `new`, `gone` or `changed` against `tools/home-assistant.json` (after the scrub), most likely after an upgrade. Each new tool stays off. The fix is a pull request with the new dump and a class for each new tool |
+| `probe key: a call (system_health__get_system_info)` | `reached: ok` | the proxy, its token or Home Assistant: no proxy pod, a token that is wrong, deleted or of a user turned off, or Home Assistant down. Read the log of the proxy (`kubectl -n agents-infra logs deploy/hass-proxy -c gateway`) |
+| `probe key: a call (config__get_config_entries), not the probe's` | `refused: gateway` | the probe key may call more than system health: check the rule of `infra-hass` |
+
+The egress check prints one row per target: a 401 of Home Assistant on
+`POST /api/mcp` with no token, the 403 of the L7 rule on `/api/`,
+`/api/websocket` and `/auth/token`, a time out to an outside address, and a
+refused DNS name. Any other answer means the policy of the proxy lets a
+taken pod reach more than `/api/mcp`.
+
 ## Break-glass
 
 - **SSO broken:** on the login page's welcome screen, follow the link to the
