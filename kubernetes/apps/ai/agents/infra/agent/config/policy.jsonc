@@ -195,7 +195,13 @@
             "vault__edit_file",
             "vault__create_directory",
             "diagram__render",
-            "diagram__kit"
+            "diagram__kit",
+            "hass__config__get_config_entries",
+            "hass__config__search_integrations",
+            "hass__repairs__get_issues",
+            "hass__system_health__get_system_info",
+            "hass__system_log__get_entries",
+            "hass__system_log__get_logs"
           ]
         },
         "denyTools": [
