@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.538.0 - 2026-12-06
+
+### Changed
+
+* infra and household agents: agent image 0.18.0; on infra a background review of the skill workshop waits only for its own chat to be idle (TNWKS_SKILL_WORKSHOP_REVIEW_PER_SESSION)
+
 ## v2.537.0 - 2026-12-06
 
 ### Added
