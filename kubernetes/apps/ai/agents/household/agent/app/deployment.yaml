@@ -615,6 +615,13 @@ spec:
             # skill that a sandboxed run wrote.
             - name: TNWKS_SKILL_WORKSHOP_SANDBOXED
               value: "1"
+            # A queued background review of the workshop starts when its own
+            # chat is idle, not only when no run is active on the whole
+            # gateway (README of tnwks-agent-image, "The skill workshop review
+            # and other chats"). The cost: a review can run next to other
+            # chats on the model gateway.
+            - name: TNWKS_SKILL_WORKSHOP_REVIEW_PER_SESSION
+              value: "1"
             - *clearGatewayToken
             - *localGatewayPassword
             # The embeddings key of each agent: its model key, which lists
