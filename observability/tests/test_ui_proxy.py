@@ -83,13 +83,18 @@ def test_the_ingress_sends_the_ui_to_the_proxy_after_the_same_check():
     assert route["backend"]["service"] == {"name": LABEL, "port": {"name": "ui"}}
     service = one(PROXY, "Service")
     assert service["metadata"]["name"] == LABEL
-    assert service["spec"]["ports"] == [{"name": "ui", "port": 8080, "targetPort": "ui", "protocol": "TCP"}]
+    assert service["spec"]["ports"] == [{"name": "ui", "port": 8080, "targetPort": "ui", "protocol": "TCP"},
+                                        {"name": "sandbox", "port": 8082, "targetPort": "sandbox", "protocol": "TCP"}]
     assert service["spec"].get("type", "ClusterIP") == "ClusterIP"
     # The proxy asks the URL of the Ingress, with its Flux variable, default
     # and group, and sends on to the gateway Service.
     assert settings()["UI_PROXY_AUTH_URL"] == annotations["nginx.ingress.kubernetes.io/auth-url"]
     gateway = json.loads(CONFIG.read_text())["gateway"]
     assert settings()["UI_PROXY_UPSTREAM"] == f"agent.{NAMESPACE}.svc.cluster.local:{gateway['port']}"
+    # The sandbox origin of the dashboard widgets goes to the sandbox listener
+    # of the gateway: the gateway port plus one, the default of OpenClaw
+    # (mcp.apps.sandboxPort).
+    assert settings()["UI_PROXY_SANDBOX_UPSTREAM"] == f"agent.{NAMESPACE}.svc.cluster.local:{gateway['port'] + 1}"
     # In the apply of the agent, with its own ConfigMaps.
     assert "./ui-proxy" in yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
     own = yaml.safe_load((UI / "kustomization.yaml").read_text())
@@ -114,7 +119,7 @@ def test_the_proxy_sets_the_user_header_from_the_answer_and_drops_each_identity_
     # The only names that the entrypoint fills.
     assert {e["name"]: e["value"] for e in proxy()["env"]} == {"NGINX_ENVSUBST_FILTER": "^UI_PROXY_"}
     assert proxy()["envFrom"] == [{"configMapRef": {"name": "ui-proxy-settings"}}]
-    assert set(settings()) == {"UI_PROXY_AUTH_URL", "UI_PROXY_UPSTREAM"}
+    assert set(settings()) == {"UI_PROXY_AUTH_URL", "UI_PROXY_UPSTREAM", "UI_PROXY_SANDBOX_UPSTREAM"}
 
 
 def test_only_the_proxy_reaches_the_gateway_port():
@@ -151,11 +156,11 @@ def test_the_proxy_policy_lets_in_the_internal_controller_and_out_two_servers():
         "io.kubernetes.pod.namespace": "networking", "io.cilium.k8s.policy.cluster": "${CLUSTER_NAME}",
         "app.kubernetes.io/name": "ingress-nginx", "app.kubernetes.io/instance": "ingress-nginx-internal",
         "app.kubernetes.io/component": "controller"}
-    assert controller["toPorts"] == [{"ports": [{"port": "8080", "protocol": "TCP"}]}]
+    assert controller["toPorts"] == [{"ports": [{"port": "8080", "protocol": "TCP"}, {"port": "8082", "protocol": "TCP"}]}]
     assert kubelet == {"fromEntities": ["host"], "toPorts": [{"ports": [{"port": "8081", "protocol": "TCP"}]}]}
     out = {rule["toEndpoints"][0]["matchLabels"]["io.kubernetes.pod.namespace"]:
            [p["port"] for tp in rule["toPorts"] for p in tp["ports"]] for rule in policy["spec"]["egress"]}
-    assert out == {"auth": ["4180"], NAMESPACE: ["18789"], "kube-system": ["53"]}
+    assert out == {"auth": ["4180"], NAMESPACE: ["18789", "18790"], "kube-system": ["53"]}
     dns = policy["spec"]["egress"][2]["toPorts"][0]["rules"]["dns"]
     assert dns == [{"matchName": "oauth2-proxy.auth.svc.cluster.local"},
                    {"matchName": f"agent.{NAMESPACE}.svc.cluster.local"}]
@@ -237,14 +242,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
 http.server.ThreadingHTTPServer(("0.0.0.0", 4180), Handler).serve_forever()
 '''
 
-# The fake gateway: it records the headers of each request, answers a plain
+# The fake gateway, on the gateway port and on the sandbox port, each with
+# its own record: it records the headers of each request, answers a plain
 # request with 200, and a WebSocket upgrade with 101 and one text frame.
 GATEWAY = r'''
-import base64, hashlib, http.server, json
+import base64, hashlib, http.server, json, threading
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     def do_GET(self):
-        with open("/rec/gateway.jsonl", "a") as f:
+        with open(REC[self.server.server_address[1]], "a") as f:
             f.write(json.dumps({k.lower(): v for k, v in self.headers.items()}) + "\n")
         if (self.headers.get("Upgrade") or "").lower() == "websocket":
             key = self.headers["Sec-WebSocket-Key"]
@@ -264,7 +270,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(b"ok")
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        with open("/rec/gateway.jsonl", "a") as f:
+        with open(REC[self.server.server_address[1]], "a") as f:
             f.write(json.dumps({**{k.lower(): v for k, v in self.headers.items()}, "body": body.decode()}) + "\n")
         self.send_response(200)
         self.send_header("Content-Length", "2")
@@ -272,7 +278,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(b"ok")
     def log_message(self, *args):
         pass
-http.server.ThreadingHTTPServer(("0.0.0.0", 18789), Handler).serve_forever()
+REC = {18789: "/rec/gateway.jsonl", 18790: "/rec/sandbox.jsonl"}
+servers = [http.server.ThreadingHTTPServer(("0.0.0.0", port), Handler) for port in REC]
+threading.Thread(target=servers[1].serve_forever, daemon=True).start()
+servers[0].serve_forever()
 '''
 
 # The client: each case as the controller would send it, with the forwarded
@@ -328,6 +337,8 @@ out = {
     "a post, signed in": ask(cookie="member", body="lab-body")["status"],
     "upgrade, forged, no sign-in": ask(upgrade=True),
     "upgrade, forged, signed in": ask(cookie="member", upgrade=True),
+    "sandbox, forged, no sign-in": ask(port=8082)["status"],
+    "sandbox, forged, signed in": ask(cookie="member", port=8082)["status"],
 }
 print(json.dumps(out))
 '''
@@ -358,6 +369,7 @@ def lab():
     env = {e["name"]: e["value"] for e in proxy()["env"]}
     env["UI_PROXY_AUTH_URL"] = "http://auth:4180/oauth2/auth?allowed_groups=admins"
     env["UI_PROXY_UPSTREAM"] = "gateway:18789"
+    env["UI_PROXY_SANDBOX_UPSTREAM"] = "gateway:18790"
     tag = uuid.uuid4().hex[:8]
     net = f"uiproxy-{tag}"
     names = {part: f"uiproxy-{part}-{tag}" for part in ("auth", "gateway", "proxy")}
@@ -400,6 +412,9 @@ def test_the_lab_answers(lab):
         "a post, signed in": 200,
         "upgrade, forged, no sign-in": {"status": 401, "frame": False},
         "upgrade, forged, signed in": {"status": 101, "frame": True},
+        # The sandbox port: the same check, then the sandbox listener.
+        "sandbox, forged, no sign-in": 401,
+        "sandbox, forged, signed in": 200,
     }, (answer, lab["logs"][-3000:])
 
 
@@ -424,13 +439,28 @@ def test_the_gateway_gets_the_user_header_of_the_sign_in_server_only(lab):
     assert upgrade["upgrade"] == "websocket" and upgrade["connection"].lower() == "upgrade"
 
 
+def test_the_sandbox_listener_gets_no_identity_header(lab):
+    """The sandbox listener of the gateway serves the frame of a widget and
+    trusts no user: it gets no identity header, the email of the sign-in
+    server and the forged ones of the client alike."""
+    seen = records(lab["work"], "sandbox")
+    # Only the signed-in request on the sandbox port reached it.
+    assert len(seen) == 1, seen
+    (headers,) = seen
+    names = [name.lower() for name in IDENTITY]
+    assert not [name for name in names if name in headers], headers
+    assert "forged@example.invalid" not in json.dumps(headers)
+    assert "owner@example.invalid" not in json.dumps(headers)
+    assert headers["host"] == "ui.example.invalid"
+
+
 def test_the_sign_in_server_gets_the_cookie_and_the_url_of_the_ingress(lab):
     asked = records(lab["work"], "auth")
-    # One check for each request on the UI port, the upgrade too.
-    assert len(asked) == 7, asked
+    # One check for each request on the UI and sandbox ports, the upgrade too.
+    assert len(asked) == 9, asked
     assert {a["path"] for a in asked} == {"/oauth2/auth?allowed_groups=admins"}
     assert sorted(a["cookie"] for a in asked) == sorted(
         ["", "_oauth2_proxy=other", "_oauth2_proxy=nomail", "_oauth2_proxy=member", "_oauth2_proxy=member", "",
-         "_oauth2_proxy=member"])
+         "_oauth2_proxy=member", "", "_oauth2_proxy=member"])
     # No body, and no upgrade, in the check itself.
     assert all(a["length"] in (None, "0") and a["upgrade"] is None for a in asked), asked

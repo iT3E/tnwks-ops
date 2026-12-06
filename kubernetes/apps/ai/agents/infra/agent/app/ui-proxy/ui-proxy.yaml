@@ -66,6 +66,11 @@ spec:
             - name: ui
               containerPort: 8080
               protocol: TCP
+            # The sandbox origin of the dashboard widgets
+            # (default.conf.template).
+            - name: sandbox
+              containerPort: 8082
+              protocol: TCP
             # The health path only, for the kubelet.
             - name: health
               containerPort: 8081
@@ -133,12 +138,17 @@ spec:
       port: 8080
       targetPort: ui
       protocol: TCP
+    - name: sandbox
+      port: 8082
+      targetPort: sandbox
+      protocol: TCP
 ---
 # The sign-in check of the Control UI. In: the internal ingress controller
-# on the UI port (8080), and the kubelet on the node on the health port
-# (8081) only. Out: the sign-in server and the gateway port of the agent,
-# and DNS for those two names only. The namespace's default deny holds the
-# rest (../../../namespace.yaml).
+# on the UI port (8080) and the sandbox port of the widgets (8082), and the
+# kubelet on the node on the health port (8081) only. Out: the sign-in
+# server, the gateway and sandbox ports of the agent, and DNS for those two
+# names only. The namespace's default deny holds the rest
+# (../../../namespace.yaml).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -160,6 +170,8 @@ spec:
         - ports:
             - port: "8080"
               protocol: TCP
+            - port: "8082"
+              protocol: TCP
     - fromEntities:
         - host
       toPorts:
@@ -178,7 +190,7 @@ spec:
         - ports:
             - port: "4180"
               protocol: TCP
-    # The gateway port of the agent.
+    # The gateway port of the agent, and its sandbox port (the widgets).
     - toEndpoints:
         - matchLabels:
             io.kubernetes.pod.namespace: agents-infra
@@ -187,6 +199,8 @@ spec:
       toPorts:
         - ports:
             - port: "18789"
+              protocol: TCP
+            - port: "18790"
               protocol: TCP
     - toEndpoints:
         - matchLabels:

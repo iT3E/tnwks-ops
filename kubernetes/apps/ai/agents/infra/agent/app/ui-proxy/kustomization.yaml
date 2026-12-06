@@ -23,3 +23,6 @@ configMapGenerator:
     literals:
       - UI_PROXY_AUTH_URL=${OAUTH2_PROXY_URL:=http://oauth2-proxy.auth.svc.cluster.local:80}/oauth2/auth?allowed_groups=admins
       - UI_PROXY_UPSTREAM=agent.agents-infra.svc.cluster.local:18789
+      # The sandbox listener of the gateway, the gateway port plus one, for the
+      # sandbox origin of the dashboard widgets (default.conf.template).
+      - UI_PROXY_SANDBOX_UPSTREAM=agent.agents-infra.svc.cluster.local:18790
