@@ -146,9 +146,17 @@ def test_site_1_scrapes_both_hosts_and_marks_the_security_series_as_the_standby(
     job = scrape_jobs_of_site_1()["windows-exporter"]
     targets = [target for group in job["static_configs"] for target in group["targets"]]
     assert targets == ["${WINDOWS_HOST_IP}:9182", "${PEER_WINDOWS_HOST_ADDR}:9182"]
-    assert job["metric_relabel_configs"] == [
-        {"source_labels": ["__name__"], "regex": "homelab_security_.+", "target_label": "standby",
-         "replacement": "true"}]
+    standby, *process = job["metric_relabel_configs"]
+    assert standby == {"source_labels": ["__name__"], "regex": "homelab_security_.+",
+                       "target_label": "standby", "replacement": "true"}
+    # The rest is the filter of the process collector, which drops no security series.
+    assert process == [
+        {"source_labels": ["__name__"],
+         "regex": "windows_process_(private_bytes|working_set_private_bytes|handles|cpu_time_total)",
+         "target_label": "__tmp_keep", "replacement": "true"},
+        {"source_labels": ["__name__", "__tmp_keep"], "regex": "windows_process_.+;", "action": "drop"},
+        {"regex": "__tmp_keep", "action": "labeldrop"}]
+    assert not re.fullmatch(process[1]["regex"], "homelab_security_finding;")
 
 
 def test_peer_federate_of_site_1_brings_the_scrape_state_of_site_2_and_the_accepted_findings_of_trivy():
