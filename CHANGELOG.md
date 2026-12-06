@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.534.0 - 2026-12-06
+
+### Changed
+
+* infra agent: debug logging (file and console) for a short test of the skill workshop background review; to be reverted after the test
+
 ## v2.533.0 - 2026-12-06
 
 ### Changed
