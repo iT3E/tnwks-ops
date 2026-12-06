@@ -30,6 +30,9 @@ so a new to do list changes nothing in git.
       The reject conditions of ROUTE (guardrails G-A and G-B), one a line.
   python3 hass_tools.py table
       The classes and the routes of each, as a Markdown table.
+  python3 hass_tools.py proxy ROUTE > config.yaml
+      The agentgateway config of the proxy of ROUTE, with the placeholder
+      of the token (kubernetes/apps/ai/agents/<domain>/hass-proxy).
 
 Standard library only.
 """
@@ -62,6 +65,16 @@ GUARDS = {
         " && mcp.params.arguments.flow_type in ['options', 'subentry'])",
     ],
 }
+
+
+# The route whose proxy lists every tool of the server: the infra probe
+# compares the live list with the dump (Design Doc 4.1.7). A call stays
+# limited to the tools of the route.
+LISTS_ALL = {"infra-hass"}
+# The one tool that the probe of infra calls.
+PROBE_TOOL = "system_health__get_system_info"
+TOKEN = "__HASS_TOKEN__"
+HASS_URL = "http://home-assistant.home-automation.svc.cluster.local:8123/api/mcp"
 
 
 def scrub(tools: list[dict]) -> list[dict]:
@@ -153,6 +166,70 @@ def table(spec: dict) -> str:
     return "\n".join(lines)
 
 
+def proxy_config(spec: dict, route: str) -> str:
+    names = "".join(f'\n                "{n}",' for n in route_names(spec, route)).rstrip(",")
+    rule = f"mcp.tool.name in [{names}\n              ]"
+    if route in LISTS_ALL:
+        rule += ' ||\n              mcp.methodName == "tools/list"'
+    lines = [
+        "# The agentgateway config of the Home Assistant proxy of the route",
+        f"# {route}, written by kubernetes/apps/ai/mcp-gateway/tools/hass_tools.py",
+        f"# (python3 hass_tools.py proxy {route}); do not edit by hand. The init",
+        "# container puts the token in place of the placeholder (render.py).",
+        "config:",
+        "  adminAddr: localhost:15000",
+        "  statsAddr: 0.0.0.0:15020",
+        "  readinessAddr: 0.0.0.0:15021",
+        "  metrics:",
+        "    remove:",
+        "      - agentgateway_mcp_requests_total",
+        "  session:",
+        "    key: disabled",
+        "  logging:",
+        "    format: json",
+        "",
+        "gateways:",
+        "  mcp:",
+        "    port: 3000",
+        "",
+        "routes:",
+        f"  - name: {route}",
+        "    gateways: mcp",
+        "    matches:",
+        "      - path:",
+        "          pathPrefix: /mcp",
+        "    policies:",
+        "      mcpAuthorization:",
+        "        rules:",
+        "          - allow: |",
+        f"              {rule}",
+    ]
+    for guard in GUARDS.get(route, []):
+        if guard is GUARDS[route][0]:
+            lines += ["      mcpGuardrails:", "        processors:"]
+        lines += ["          - kind: expression",
+                  '            methods: {"tools/call": request}',
+                  f"            condition: >-\n              {guard}",
+                  f'            reject: "{route}: refused by a guardrail"']
+    lines += [
+        "    backends:",
+        "      - mcp:",
+        "          statefulMode: stateless",
+        "          prefixMode: conditional",
+        "          failureMode: failClosed",
+        "          targets:",
+        "            - name: hass",
+        "              mcp:",
+        f"                host: {HASS_URL}",
+        "              policies:",
+        "                backendAuth:",
+        f'                  key: "{TOKEN}"',
+        "                http:",
+        "                  requestTimeout: 60s",
+    ]
+    return "\n".join(lines) + "\n"
+
+
 def main() -> None:
     command = sys.argv[1] if len(sys.argv) > 1 else ""
     if command == "scrub":
@@ -166,6 +243,8 @@ def main() -> None:
     elif command == "guards":
         route_names(classes(), sys.argv[2])
         print("\n".join(GUARDS.get(sys.argv[2], [])))
+    elif command == "proxy":
+        sys.stdout.write(proxy_config(classes(), sys.argv[2]))
     elif command == "table":
         print(table(classes()))
     else:
