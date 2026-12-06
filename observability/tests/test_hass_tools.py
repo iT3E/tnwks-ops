@@ -9,6 +9,8 @@ no name of a to do list. These tests read files only.
 """
 
 import copy
+import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -88,3 +90,36 @@ def test_the_script_prints_the_rule_of_each_route(route):
     out = subprocess.run([sys.executable, "-I", str(TOOLS / "hass_tools.py"), "rule", route],
                          check=True, capture_output=True, text=True).stdout.split()
     assert out == hass_tools.route_names(SPEC, route)
+
+
+# The infra route (WS2 of effort 0013): the proxy, the gateway and the agent
+# name the same six tools.
+
+PROXY_CONFIG = ROOT / "kubernetes/apps/ai/agents/infra/hass-proxy/app/config/config.yaml"
+GATEWAY_CONFIG = ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml"
+INFRA_AGENT = ROOT / "kubernetes/apps/ai/agents/infra/agent/config/openclaw.json"
+
+
+def test_the_proxy_config_of_infra_is_the_one_the_script_writes():
+    assert PROXY_CONFIG.read_text() == hass_tools.proxy_config(SPEC, "infra-hass")
+
+
+def test_the_gateway_rule_of_infra_names_the_tools_of_the_route():
+    text = GATEWAY_CONFIG.read_text()
+    route = re.search(r"(?ms)^  - name: infra-hass\n.*?(?=^  - name: |\Z)", text).group(0)
+    (names,) = re.findall(r"mcp\.tool\.name in \[(.*?)\]", route, re.DOTALL)
+    assert sorted(re.findall(r'"([^"]+)"', names)) == hass_tools.route_names(SPEC, "infra-hass")
+    # The probe key calls system health only.
+    assert f'mcp.tool.name == "{hass_tools.PROBE_TOOL}"' in route
+    assert "http://hass-proxy.agents-infra.svc.cluster.local:3000/mcp" in route
+    assert "backendAuth:" not in route
+
+
+def test_the_infra_agent_has_the_tools_of_the_route():
+    config = json.loads(INFRA_AGENT.read_text())
+    server = config["mcp"]["servers"]["hass"]
+    assert server["url"] == "http://mcp-gateway.ai.svc.cluster.local:3000/infra-hass/mcp"
+    assert sorted(server["toolFilter"]["include"]) == hass_tools.route_names(SPEC, "infra-hass")
+    allowed = sorted(t.split("__", 1)[1] for t in config["tools"]["sandbox"]["tools"]["alsoAllow"]
+                     if t.startswith("hass__"))
+    assert allowed == hass_tools.route_names(SPEC, "infra-hass")
