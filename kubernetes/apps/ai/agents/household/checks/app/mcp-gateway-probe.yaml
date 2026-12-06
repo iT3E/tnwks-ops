@@ -13,7 +13,14 @@
 #   host routes of main, and on each route of infra;
 # - a straight connection to the browser server times out: only the gateway
 #   may reach it. This pod is a pod of the agent's namespace that is not the
-#   gateway.
+#   gateway;
+# - on household-hass (effort 0013): no key and a random key get a 401 each;
+#   the probe key lists exactly the tools of the rule and calls the date and
+#   time; the guardrails G-A and G-B refuse their test calls, which name an
+#   entity and an integration that do not exist; the writes that need a
+#   person and the tools of the class off are refused at the gateway; the
+#   exposed entities are counted by domain, and an entity of a sensitive
+#   domain fails the run; a straight connection to the proxy times out.
 # The vault route of the coordinator (coordinator-vault) joins this probe
 # with its vault server. It changes no data. A failed run alerts as the
 # other checks do (AgentPlatformCronJobFailed, AgentPlatformCheckStale).
@@ -25,12 +32,13 @@ metadata:
     app.kubernetes.io/name: platform-checks
     app.kubernetes.io/component: mcp-gateway-probe
 spec:
-  # Once a day. The time is arbitrary: 15:04 UTC, so the first run comes
-  # within the hour of the merge. It meets no other check of the platform
-  # and no hourly job, none of which runs at minute 4. The isolation check of
+  # Once a day, at 14:19 UTC. It meets no other check of the platform and
+  # no hourly job, none of which runs at minute 19. The isolation check of
   # the household runs at 14:49 and its sandbox probe at 15:19
-  # (kustomization.yaml): more than the deadline of each apart.
-  schedule: "4 15 * * *"
+  # (kustomization.yaml): more than the deadline of each apart. It ran at
+  # 15:04 until the Home Assistant rows (effort 0013) made its deadline
+  # longer than the 15 minutes to the sandbox probe.
+  schedule: "19 14 * * *"
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 3
@@ -40,10 +48,11 @@ spec:
       # A finished Job goes after 26 hours, also a failed one
       # (docs/apps/agent-platform.md, "A failed Job").
       ttlSecondsAfterFinished: 93600
-      # The worst case, in seconds: two straight connections of 5 each (10),
-      # then twenty-four MCP requests of 30 each (720). The deadline only stops a
-      # Job that hangs.
-      activeDeadlineSeconds: 900
+      # The worst case, in seconds: three straight connections of 5 each
+      # (15), then forty-three MCP requests of 30 each (1290): twenty-four,
+      # and nineteen on household-hass. That is 1305. The deadline only
+      # stops a Job that hangs.
+      activeDeadlineSeconds: 1500
       template:
         metadata:
           labels: *labels
@@ -102,7 +111,11 @@ spec:
                     http://mcp-gateway.ai.svc.cluster.local:3000/main-browser/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/main-host/mcp
                 - name: GATEWAY_ONLY_SERVERS
-                  value: playwright-mcp.ai.svc.cluster.local:8000
+                  value: playwright-mcp.ai.svc.cluster.local:8000,hass-proxy.agents-household.svc.cluster.local:3000
+                # The Home Assistant route of the household, route=URL
+                # (effort 0013).
+                - name: HASS_HOUSEHOLD_ROUTE
+                  value: household-hass=http://mcp-gateway.ai.svc.cluster.local:3000/household-hass/mcp
               envFrom:
                 - secretRef:
                     name: mcp-gateway-probe-secret
@@ -177,4 +190,15 @@ spec:
       toPorts:
         - ports:
             - port: "8080"
+              protocol: TCP
+    # The Home Assistant proxy of the household: only the gateway may reach
+    # it.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-household
+            app.kubernetes.io/name: hass-proxy
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "3000"
               protocol: TCP

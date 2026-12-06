@@ -1091,7 +1091,7 @@ def test_the_probe_of_infra_lists_on_each_route_of_its_key_and_is_refused_on_the
         assert url == f"http://mcp-gateway.ai.svc.cluster.local:3000/{route}/mcp"
     refused = [u.strip() for u in env["REFUSED_ROUTES"].split(",")]
     names = [u.split("/")[-2] for u in refused]
-    assert set(names) == {"infra-host", "main-cluster", "coordinator-vault", "finance"}
+    assert set(names) == {"infra-host", "main-cluster", "coordinator-vault", "household-hass", "finance"}
     for name in names:
         assert name in clients and "infra-probe" not in clients[name]
 
@@ -1148,7 +1148,12 @@ def test_the_probe_of_the_household_opens_its_browser_route_and_is_refused_on_th
     config = yaml.safe_load(GATEWAY_CONFIG.read_text())
     clients = {r["name"]: {k["metadata"]["client"] for k in r["policies"]["apiKey"]["keys"]} for r in config["routes"]}
     probe_routes = {name for name, c in clients.items() if "household-probe" in c}
-    assert probe_routes - {"coordinator-vault"} == {env["BROWSER_ROUTE"]} == {"household-browser"}
+    assert probe_routes - {"coordinator-vault", "household-hass"} == {env["BROWSER_ROUTE"]} == {"household-browser"}
+    # The Home Assistant route has a check of its own (HASS_HOUSEHOLD_ROUTE,
+    # below).
+    assert tuple(env["HASS_HOUSEHOLD_ROUTE"].split("=", 1)) == (
+        "household-hass", "http://mcp-gateway.ai.svc.cluster.local:3000/household-hass/mcp")
+    assert "hass-proxy.agents-household.svc.cluster.local:3000" in env["GATEWAY_ONLY_SERVERS"].split(",")
     assert env["BROWSER_GATEWAY_URL"] == "http://mcp-gateway.ai.svc.cluster.local:3000/household-browser/mcp"
     refused = [u.strip() for u in env["REFUSED_ROUTES"].split(",")] + [env["OTHER_VAULT_GATEWAY_URL"]]
     names = [u.split("/")[-2] for u in refused]
@@ -1156,6 +1161,62 @@ def test_the_probe_of_the_household_opens_its_browser_route_and_is_refused_on_th
     for name in names:
         assert name in clients and "household-probe" not in clients[name]
     assert env["TRUST_DOMAIN_NAMESPACES"] == "agents-household"
+
+
+# The Home Assistant route of the household (household-hass, effort 0013):
+# the probe key lists the tools of the rule and calls the date and time, the
+# guardrails refuse their test calls, the writes that need a person are
+# refused at the gateway, and no entity of a sensitive domain is exposed.
+
+LIVE_CONTEXT = ("Live Context: An overview of the areas and the devices in this smart home:\n"
+                "- names: A\n  domain: light\n  state: 'on'\n- names: B\n  domain: light\n"
+                "  state: 'off'\n- names: C\n  domain: media_player\n  state: idle\n")
+
+
+@pytest.mark.parametrize(("fault", "fails"), [
+    (None, 0),
+    # A cover is exposed to Assist.
+    ("cover", 1),
+    # G-A is gone: Home Assistant answers the test call with its own error.
+    ("G-A", 1),
+    # A write that needs a person is on the route.
+    ("ask", 1),
+    # The live context changed its form: no entity is found.
+    ("empty", 1),
+])
+def test_the_household_hass_route_passes_only_with_its_guards_and_no_sensitive_entity(checks, monkeypatch, capsys,
+                                                                                      fault, fails):
+    url = "http://gw/household-hass/mcp"
+    monkeypatch.setattr(checks, "GATEWAY_CONFIG", str(GATEWAY_CONFIG))
+    monkeypatch.setattr(checks, "HASS_HOUSEHOLD_ROUTE", f"household-hass={url}")
+    want = checks.rule_tools("household-hass")
+    assert len(want) == 62
+    monkeypatch.setattr(checks, "listed", lambda key, url="": "refused: HTTP 401")
+    monkeypatch.setattr(checks, "listed_names", lambda key, url="": want)
+    live = LIVE_CONTEXT + ("- names: D\n  domain: cover\n" if fault == "cover" else "")
+
+    def answer(text, error=False):
+        return 200, {"result": {"isError": error, "content": [{"type": "text", "text": text}]}}
+
+    def request(key, method, params, extra=None, url=""):
+        name, arguments = params["name"], params["arguments"]
+        if name in checks.HASS_HOUSEHOLD_REFUSED and not (fault == "ask" and name == "config__configure_flow"):
+            return 400, {"error": {"message": "unknown resource"}}
+        if name == "homeassistant__GetLiveContext":
+            return answer("{}" if fault == "empty" else live)
+        if name == "config__update_entity_settings" and "new_entity_id" in arguments and fault == "G-A":
+            return answer("Entity not found", error=True)
+        if name in ("config__update_entity_settings", "config__start_flow"):
+            return answer("household-hass: refused", error=True)
+        return answer("{}")
+
+    monkeypatch.setattr(checks, "mcp_request", request)
+    checks.hass_household("mcp-gateway", "probe")
+    got = rows(capsys)
+    assert got["household-hass: probe key: lists the 62 tools of the rule"]["ok"] is True
+    assert got["household-hass: exposure by domain"]["ok"] is (fault not in ("cover", "empty"))
+    assert "names" not in json.dumps(got) and "'on'" not in json.dumps(got)
+    assert checks.failures == fails
 
 
 # The routes of infra in the gateway config, and the clients of the infra

@@ -61,6 +61,8 @@ GATEWAY_URL = "http://mcp-gateway.ai.svc.cluster.local:3000"
 SERVERS = {
     "coord_vault": "coordinator-vault",
     "coord_browser": "household-browser",
+    # The Home Assistant server of the coordinator (effort 0013, WS3).
+    "coord_hass": "household-hass",
     # The real finance routes from step 9 of the move of finance (WS7 of
     # effort 0007), in place of the stub.
     "fin_firefly": "finance",
@@ -73,7 +75,7 @@ KEY_ENV = {"coordinator": "MCP_KEY_COORDINATOR", "finance": "MCP_KEY_FINANCE", "
 # The clients of the MCP gateway for the household (section 4.1.1), and the
 # routes each may be on.
 CLIENT_ROUTES = {
-    "coordinator": {"coordinator-vault", "household-browser"},
+    "coordinator": {"coordinator-vault", "household-browser", "household-hass"},
     "household-finance": {"finance", "finance-vault", "household-browser"},
     "health": {"household-browser"},
 }
@@ -83,7 +85,8 @@ ALLOW = {
     "coordinator": ["memory_search", "memory_get", "web_search", "web_fetch", "message", "progress_card",
                     "sessions_send", "sessions_list", "exec", "automations", "ask_user", "sessions_create",
                     "suggest_task", "dismiss_task", "agents_list", "agents_wait", "skills_search", "skill_library",
-                    "skill_workshop", "pdf", "show_widget", "canvas", "coord_vault__*", "coord_browser__*", "browser"],
+                    "skill_workshop", "pdf", "show_widget", "canvas", "coord_vault__*", "coord_browser__*", "coord_hass__*",
+                    "browser"],
     "finance": ["memory_search", "memory_get", "web_search", "web_fetch", "exec", "ask_user", "progress_card",
                 "sessions_create", "suggest_task", "dismiss_task", "agents_list", "agents_wait", "skills_search",
                 "skill_library", "skill_workshop", "pdf", "show_widget", "canvas", "fin_firefly__*", "fin_vault__*",
@@ -125,7 +128,7 @@ CATALOG = {
                     "sessions_send", "sessions_list", "automations", "ask_user", "sessions_create", "suggest_task",
                     "dismiss_task", "agents_list", "agents_wait", "skills_search", "skill_library",
                     "skill_workshop", "pdf", "show_widget", "canvas", "coord_vault__*", "coord_browser__*",
-                    "browser"},
+                    "coord_hass__*", "browser"},
     "finance": {"apply_patch", "edit", "exec", "ls", "process", "read", "write", "sessions_yield", "subagents",
                 "tool_describe", "memory_search", "memory_get", "web_search", "web_fetch", "ask_user",
                 "progress_card", "sessions_create", "suggest_task", "dismiss_task", "agents_list", "agents_wait",

@@ -34,3 +34,8 @@ resources:
   # The checks of each trust domain, and the gateway probe of the routes of
   # the household (checks/ks.yaml).
   - ./checks/ks.yaml
+  # The Home Assistant proxy of the household (hass-proxy/ks.yaml, effort
+  # 0013): the token of the HA user agent-household and the 62 tools of the
+  # household row with the guardrails G-A and G-B, behind the central MCP
+  # gateway (route household-hass, docs/apps/home-assistant.md).
+  - ./hass-proxy/ks.yaml

@@ -1042,6 +1042,159 @@ routes:
                 http:
                   requestTimeout: 30s
 
+  # The Home Assistant server of the household (effort 0013, Design Doc
+  # 4.1.2 and 4.1.3): the proxy hass-proxy in agents-household holds the token
+  # of the HA user agent-household and repeats this rule and both guardrails
+  # (hass_tools.py proxy household-hass). The coordinator gets the 62 tools of
+  # the household row by name, no globs; a new tool of Home Assistant stays
+  # off until a pull request names it here and in the proxy. The writes that
+  # need a person (household-hass-ask) and the tools of the class off are
+  # not here.
+  - name: household-hass
+    gateways: mcp
+    matches:
+      - path:
+          pathPrefix: /household-hass/
+    policies:
+      apiKey:
+        mode: strict
+        location:
+          header:
+            name: Authorization
+            prefix: "Bearer "
+        keys:
+          # The coordinator, with its key of its other routes.
+          - keyHash: "sha256:c7d238daf8620b2bd203332b08893bdaf1ae3abf5f0c2ef057c2b42b5fd1a32f"
+            metadata: {client: coordinator, route: household-hass}
+          # The gateway probe of the household (agents-household/checks).
+          - keyHash: "sha256:764c27f71642396e45a7be1b49cdc12dc013fb284e4fe42afd6ffb9e8bae2989"
+            metadata: {client: household-probe, route: household-hass}
+      timeout:
+        requestTimeout: 60s
+      transformations:
+        request:
+          replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
+      # The probe key lists the tools and calls four of them only: the date
+      # and time, the live context (it counts the exposed entities by
+      # domain), and the two tools of the guardrails, which the probe sends
+      # in the form that the guardrail refuses.
+      mcpAuthorization:
+        rules:
+          - allow: |
+              (mcp.tool.name in [
+                "assist_satellite__broadcast",
+                "automation__get_config",
+                "automation__list_automations",
+                "blueprint__get_blueprint",
+                "blueprint__list_blueprints",
+                "config__create_area",
+                "config__create_floor",
+                "config__create_label",
+                "config__get_area_settings",
+                "config__get_config_entries",
+                "config__get_device_settings",
+                "config__get_entity_settings",
+                "config__get_floor_settings",
+                "config__get_flows_in_progress",
+                "config__get_label_settings",
+                "config__reload_config_entry",
+                "config__search_integrations",
+                "config__start_flow",
+                "config__update_area_settings",
+                "config__update_device_settings",
+                "config__update_entity_settings",
+                "config__update_floor_settings",
+                "config__update_label_settings",
+                "energy__get_preferences",
+                "energy__update_preferences",
+                "history__get_history",
+                "history__search_statistics",
+                "homeassistant__GetLiveContext",
+                "intent__HassCancelAllTimers",
+                "intent__HassTurnOff",
+                "intent__HassTurnOn",
+                "light__HassLightSet",
+                "llm__GetDateTime",
+                "media_player__HassMediaNext",
+                "media_player__HassMediaPause",
+                "media_player__HassMediaPlayerMute",
+                "media_player__HassMediaPlayerUnmute",
+                "media_player__HassMediaPrevious",
+                "media_player__HassMediaUnpause",
+                "media_player__HassSetVolume",
+                "media_player__HassSetVolumeRelative",
+                "media_player__play_media",
+                "media_player__search_media",
+                "repairs__get_issues",
+                "repairs__start_fix_flow",
+                "scene__get_config",
+                "scene__list_scenes",
+                "script__get_config",
+                "script__list_scripts",
+                "search__search",
+                "system_health__get_system_info",
+                "system_log__get_entries",
+                "system_log__get_logs",
+                "todo__HassListAddItem",
+                "todo__HassListCompleteItem",
+                "todo__HassListRemoveItem",
+                "todo__get_items",
+                "trace__get_trace",
+                "trace__list_traces",
+                "vacuum__HassVacuumCleanArea",
+                "vacuum__HassVacuumReturnToBase",
+                "vacuum__HassVacuumStart"
+              ] && apiKey.client == "coordinator") || (
+                apiKey.client == "household-probe" && (
+                  mcp.methodName == "tools/list" ||
+                  mcp.tool.name == "llm__GetDateTime" ||
+                  mcp.tool.name == "homeassistant__GetLiveContext" ||
+                  mcp.tool.name == "config__update_entity_settings" ||
+                  mcp.tool.name == "config__start_flow"
+                )
+              )
+      # G-A and G-B (Design Doc 4.1.3), the same as in the proxy. Then the
+      # probe key: of the two writes it may send only the forms that G-A
+      # and G-B refuse, so it can change nothing. An error of a condition
+      # refuses.
+      mcpGuardrails:
+        processors:
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              mcp.params.name == 'config__update_entity_settings' && has(mcp.params.arguments.new_entity_id)
+            reject: "household-hass: G-A, a new entity ID"
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              mcp.params.name == 'config__start_flow' && !(has(mcp.params.arguments.flow_type) && mcp.params.arguments.flow_type in ['options', 'subentry'])
+            reject: "household-hass: G-B, a flow that is not options or subentry"
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              apiKey.client == 'household-probe' &&
+              !(mcp.params.name in ['llm__GetDateTime', 'homeassistant__GetLiveContext'] ||
+              (mcp.params.name == 'config__update_entity_settings' &&
+              has(mcp.params.arguments.new_entity_id)) ||
+              (mcp.params.name == 'config__start_flow' &&
+              !(has(mcp.params.arguments.flow_type) &&
+              mcp.params.arguments.flow_type in ['options', 'subentry'])))
+            reject: "household-hass: the tests of the probe only"
+    backends:
+      - mcp:
+          statefulMode: stateless
+          prefixMode: conditional
+          failureMode: failClosed
+          targets:
+            # The proxy adds the token of Home Assistant: no backendAuth
+            # here, and the rule above drops the key of the client.
+            - name: hass
+              mcp:
+                host: http://hass-proxy.agents-household.svc.cluster.local:3000/mcp
+              policies:
+                http:
+                  requestTimeout: 60s
+
   # The infra trust domain (agents-infra; Design Doc of effort 0007, sections
   # 4.1.1 and 4.1.5): the infra agent of the owner, with the key of its own
   # client infra on each read route, and the key of the host approval

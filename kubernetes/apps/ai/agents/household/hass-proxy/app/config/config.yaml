@@ -1,0 +1,120 @@
+# The agentgateway config of the Home Assistant proxy of the route
+# household-hass, written by kubernetes/apps/ai/mcp-gateway/tools/hass_tools.py
+# (python3 hass_tools.py proxy household-hass); do not edit by hand. The init
+# container puts the token in place of the placeholder (render.py).
+config:
+  adminAddr: localhost:15000
+  statsAddr: 0.0.0.0:15020
+  readinessAddr: 0.0.0.0:15021
+  metrics:
+    remove:
+      - agentgateway_mcp_requests_total
+  session:
+    key: disabled
+  logging:
+    format: json
+
+gateways:
+  mcp:
+    port: 3000
+
+routes:
+  - name: household-hass
+    gateways: mcp
+    matches:
+      - path:
+          pathPrefix: /mcp
+    policies:
+      mcpAuthorization:
+        rules:
+          - allow: |
+              mcp.tool.name in [
+                "assist_satellite__broadcast",
+                "automation__get_config",
+                "automation__list_automations",
+                "blueprint__get_blueprint",
+                "blueprint__list_blueprints",
+                "config__create_area",
+                "config__create_floor",
+                "config__create_label",
+                "config__get_area_settings",
+                "config__get_config_entries",
+                "config__get_device_settings",
+                "config__get_entity_settings",
+                "config__get_floor_settings",
+                "config__get_flows_in_progress",
+                "config__get_label_settings",
+                "config__reload_config_entry",
+                "config__search_integrations",
+                "config__start_flow",
+                "config__update_area_settings",
+                "config__update_device_settings",
+                "config__update_entity_settings",
+                "config__update_floor_settings",
+                "config__update_label_settings",
+                "energy__get_preferences",
+                "energy__update_preferences",
+                "history__get_history",
+                "history__search_statistics",
+                "homeassistant__GetLiveContext",
+                "intent__HassCancelAllTimers",
+                "intent__HassTurnOff",
+                "intent__HassTurnOn",
+                "light__HassLightSet",
+                "llm__GetDateTime",
+                "media_player__HassMediaNext",
+                "media_player__HassMediaPause",
+                "media_player__HassMediaPlayerMute",
+                "media_player__HassMediaPlayerUnmute",
+                "media_player__HassMediaPrevious",
+                "media_player__HassMediaUnpause",
+                "media_player__HassSetVolume",
+                "media_player__HassSetVolumeRelative",
+                "media_player__play_media",
+                "media_player__search_media",
+                "repairs__get_issues",
+                "repairs__start_fix_flow",
+                "scene__get_config",
+                "scene__list_scenes",
+                "script__get_config",
+                "script__list_scripts",
+                "search__search",
+                "system_health__get_system_info",
+                "system_log__get_entries",
+                "system_log__get_logs",
+                "todo__HassListAddItem",
+                "todo__HassListCompleteItem",
+                "todo__HassListRemoveItem",
+                "todo__get_items",
+                "trace__get_trace",
+                "trace__list_traces",
+                "vacuum__HassVacuumCleanArea",
+                "vacuum__HassVacuumReturnToBase",
+                "vacuum__HassVacuumStart"
+              ]
+      mcpGuardrails:
+        processors:
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              mcp.params.name == 'config__update_entity_settings' && has(mcp.params.arguments.new_entity_id)
+            reject: "household-hass: refused by a guardrail"
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              mcp.params.name == 'config__start_flow' && !(has(mcp.params.arguments.flow_type) && mcp.params.arguments.flow_type in ['options', 'subentry'])
+            reject: "household-hass: refused by a guardrail"
+    backends:
+      - mcp:
+          statefulMode: stateless
+          prefixMode: conditional
+          failureMode: failClosed
+          targets:
+            - name: hass
+              mcp:
+                host: http://home-assistant.home-automation.svc.cluster.local:8123/api/mcp
+              policies:
+                backendAuth:
+                  key: "__HASS_TOKEN__"
+                http:
+                  requestTimeout: 60s

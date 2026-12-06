@@ -108,6 +108,8 @@ the MCP server and checks the headers that arrive.
 | `/infra-diagram/` | `infra-probe` | `render` and `kit` | nothing |
 | `/infra-hass/` | `infra` | the six reads of Home Assistant of the infra row ([home-assistant.md](home-assistant.md)) | the same, through `hass-proxy`, which holds the token |
 | `/infra-hass/` | `infra-probe` | each tool that the proxy lists | `system_health__get_system_info` |
+| `/household-hass/` | `coordinator` | the 62 tools of the household row ([home-assistant.md](home-assistant.md)) | the same, through `hass-proxy` of the household, with the guardrails G-A and G-B |
+| `/household-hass/` | `household-probe` | the 62 tools | `llm__GetDateTime`, `homeassistant__GetLiveContext`, and the forms of `config__update_entity_settings` and `config__start_flow` that G-A and G-B refuse |
 
 **The household and infra trust domains** (Design Doc of effort 0007,
 section 4.1.1) have their own clients and routes. The household agent runs
@@ -417,7 +419,7 @@ its place for the container tests.
 | `main-probe` | `PROBE_KEY` of `agents/main/checks/app/secret-mcp-gateway-probe.sops.yaml`, made on 2026-11-20 and listed in that `kustomization.yaml` | `config.yaml`, routes `main-vault` and `main-browser` (the same hash) |
 | `main-host` | `MCP_HOST_KEY` of `agent-secret` of main, a key of its own for the host approval plugin, made by `host-mcp-store.py gateway-key` of the lead | `config.yaml`, route `main-host` (`metadata: {client: main-host, route: main-host}`) ([host-mcp.md](host-mcp.md#the-go-live)) |
 | `coordinator`, `household-finance`, `health` | `MCP_KEY_COORDINATOR`, `MCP_KEY_FINANCE` and `MCP_KEY_HEALTH` of the Secret of the household agent, for the agent pod only | `config.yaml`, each route of the client (`metadata: {client: <client>, route: <the route>}`) |
-| `household-probe` | `PROBE_KEY` of the gateway probe of the household | `config.yaml`, routes `coordinator-vault` and `household-browser` |
+| `household-probe` | `PROBE_KEY` of the gateway probe of the household | `config.yaml`, routes `coordinator-vault`, `household-browser` and `household-hass` |
 | `infra` | `MCP_KEY_INFRA` of the Secret of the infra agent | `config.yaml`, each `infra-*` read route, `infra-vault`, `infra-diagram` and `infra-hass` |
 | `infra-host` | `MCP_HOST_KEY` of the Secret of the infra agent, a key of its own for the host approval plugin | `config.yaml`, route `infra-host` |
 
@@ -638,6 +640,14 @@ scrubbed dump in git, its call of `system_health__get_system_info` reaches
 Home Assistant, and a call of another tool is refused at the gateway. A
 straight connection to `hass-proxy` times out. The rows and what a failure
 means are in [home-assistant.md](home-assistant.md), "Read the probe".
+
+The probe of the household (`agents/household/checks/app/`, daily at 14:19)
+also checks `household-hass` (`HASS_HOUSEHOLD_ROUTE`): no key and a random key
+get a 401, the probe key lists exactly the tools of the rule and calls the
+date and time, the guardrails refuse their test calls, the writes that need
+a person are refused at the gateway, and an exposed entity of a sensitive
+domain fails the run ([home-assistant.md](home-assistant.md), "The household
+route").
 
 ## Updates
 
