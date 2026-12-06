@@ -37,7 +37,10 @@ A CronJob in each agents-<name> namespace runs one of:
       HIDDEN_ROUTE (infra-grafana) it counts the Prometheus series and Loki
       lines of each namespace that the server hides, and passes only on an
       empty count or zero; there the guard of the route, not the rule of the
-      gateway, refuses its other calls.
+      gateway, refuses its other calls. On HASS_ROUTE (infra-hass) it lists
+      each tool that the Home Assistant proxy lists and holds the list to
+      the dump in git, calls system health, and a call of another tool is
+      refused at the gateway.
   platform_checks.py dns
       A pod with its own DNS rule, out of the namespace's rule for any name,
       resolves the names of DNS_ALLOWED and none of DNS_REFUSED (finance
@@ -48,6 +51,7 @@ the Job fails. Standard library only; the OpenShell CLI comes from the init
 container (/tools/openshell). No secret value is printed.
 """
 
+import importlib
 import json
 import os
 import re
@@ -790,6 +794,12 @@ HIDDEN_NAMESPACES = [n.strip() for n in os.environ.get("HIDDEN_NAMESPACES", "").
 HIDDEN_PROMETHEUS = os.environ.get("HIDDEN_PROMETHEUS", "")
 HIDDEN_LOKI = os.environ.get("HIDDEN_LOKI", "")
 PROMETHEUS_LABELS = ("namespace", "exported_namespace", "pod_namespace")
+# HASS_ROUTE is the "route=URL" pair of the Home Assistant route of infra
+# (infra-hass, effort 0013, docs/apps/home-assistant.md), and HASS_TOOLS the
+# folder with hass_tools.py and the scrubbed dump home-assistant.json of
+# kubernetes/apps/ai/mcp-gateway/tools (a ConfigMap of the same files).
+HASS_ROUTE = os.environ.get("HASS_ROUTE", "")
+HASS_TOOLS = os.environ.get("HASS_TOOLS", "")
 PENDING = "pending"
 SKIPPED = "skipped: the key is pending"
 
@@ -905,6 +915,8 @@ def mcp_gateway() -> None:
         refused_route(check, probe_key, url)
     if HIDDEN_ROUTE:
         hidden(check, probe_key)
+    if HASS_ROUTE:
+        hass(check, probe_key)
 
 
 def list_only(check: str, probe_key: str, route: str, url: str) -> None:
@@ -1181,6 +1193,52 @@ def browser(check: str, probe_key: str) -> None:
                 session_request(probe_key, {}, session, method="DELETE")
             except OSError:
                 pass
+
+
+def hass(check: str, probe_key: str) -> None:
+    """The Home Assistant route of infra (effort 0013, Design Doc 4.1.7): no
+    key and a random key get a 401. The probe key lists each tool that the
+    proxy lists, and that list, after the scrub of hass_tools.py, must be
+    the dump in git: the same names, descriptions and schemas. So an upgrade
+    of Home Assistant that adds, drops or changes a tool fails here until a
+    pull request takes the new dump, and a new tool stays off until then (the
+    rules name each tool). A call of system health goes through the proxy to
+    Home Assistant, and a call of another tool of the route is refused at the
+    gateway. The probe prints tool names only, never a description, a schema
+    or an answer."""
+    route, url = HASS_ROUTE.split("=", 1)
+    report(check, f"{route}: no key: tools/list", "refused: HTTP 401", listed(None, url))
+    report(check, f"{route}: a key that is not in the config: tools/list", "refused: HTTP 401",
+           listed(secrets.token_hex(32), url))
+    if probe_key == PENDING:
+        report(check, f"{route}: probe key", SKIPPED, SKIPPED)
+        return
+    # From the ConfigMap, and only on this route.
+    sys.path.insert(0, HASS_TOOLS)
+    hass_tools = importlib.import_module("hass_tools")
+
+    def shape(tools: list[dict]) -> dict[str, list]:
+        return {t["name"]: [t.get("description"), t.get("inputSchema")] for t in hass_tools.scrub(tools)}
+
+    want = shape(hass_tools.dump()["tools"])
+    try:
+        status, body = mcp_request(probe_key, "tools/list", {}, url=url)
+        got = shape(body["result"]["tools"]) if status == 200 else None
+    except (OSError, TypeError, KeyError):
+        got = None
+    if got is None:
+        result = "differs: failed"
+    else:
+        diff = ([f"new: {n}" for n in sorted(set(got) - set(want))]
+                + [f"gone: {n}" for n in sorted(set(want) - set(got))]
+                + [f"changed: {n}" for n in sorted(set(got) & set(want)) if got[n] != want[n]])
+        result = "same" if not diff else f"differs: {diff[:10]}"
+    report(check, f"{route}: probe key: lists the {len(want)} tools of the dump", "same", result)
+    report(check, f"{route}: probe key: a call ({hass_tools.PROBE_TOOL})", "reached: ok",
+           called(probe_key, hass_tools.PROBE_TOOL, {}, url=url))
+    other = next(n for n in rule_tools(route) if n != hass_tools.PROBE_TOOL)
+    report(check, f"{route}: probe key: a call ({other}), not the probe's", "refused: gateway",
+           called(probe_key, other, {}, url=url))
 
 
 def gateway_only(check: str, server: str) -> None:
