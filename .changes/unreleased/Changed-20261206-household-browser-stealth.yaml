@@ -1,0 +1,3 @@
+kind: Changed
+body: 'Household native browser: asks only as the coordinator Playwright server does (askTools, not alwaysAskTools; owner request), and launches less like a bot: headed Chrome with Browserless stealth, no automation flag, a 1920x1080 window on a 1920x1080 Xvfb screen, en-US, and a persistent profile on a new Browserless volume browserless-profiles (Recreate) (docs/apps/browserless.md).'
+time: 2026-12-06T18:30:00.000000+00:00

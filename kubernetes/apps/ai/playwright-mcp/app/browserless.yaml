@@ -38,6 +38,10 @@ spec:
         # the Playwright server (docs/apps/playwright-mcp.md). It does not
         # move between the sites.
         replicas: 1
+        # The profiles volume (browserless-pvc.yaml) holds a persistent
+        # Chrome profile for each trust domain that names one: one pod at a
+        # time on it.
+        strategy: Recreate
         annotations:
           reloader.stakater.com/auto: "true"
         containers:
@@ -47,6 +51,22 @@ spec:
             image:
               repository: ghcr.io/browserless/chromium
               tag: v2.65.0
+            # The start of the image (scripts/start.sh) starts Xvfb at
+            # 1024x768 unless DISPLAY is set, and a headed browser (headless
+            # false in the launch of a profile, docs/apps/browserless.md) then
+            # shows pages that small screen. So Xvfb starts here at 1920x1080,
+            # and start.sh, with DISPLAY set, starts none of its own. The
+            # Chrome locks of the profiles go first: a lock names the host
+            # that wrote it, a new pod has another name, and Chrome would
+            # refuse that profile.
+            command:
+              - sh
+              - -c
+              - |
+                rm -f /tmp/.X99-lock /profiles/*/SingletonLock /profiles/*/SingletonSocket /profiles/*/SingletonCookie
+                Xvfb :99 -noreset -screen 0 1920x1080x24 -nolisten tcp -nolisten unix >/dev/null 2>&1 &
+                export DISPLAY=:99
+                exec ./scripts/start.sh
             env:
               # The Service name, so /json/version hands out a WebSocket URL
               # that the Gateway can reach.
@@ -115,6 +135,15 @@ spec:
           http:
             port: 3000
     persistence:
+      # The persistent Chrome profiles (/profiles/<profile>, the userDataDir
+      # of the launch of each profile): cookies and history stay between
+      # sessions.
+      profiles:
+        existingClaim: browserless-profiles
+        advancedMounts:
+          browserless:
+            app:
+              - path: /profiles
       tmp:
         type: emptyDir
         advancedMounts:

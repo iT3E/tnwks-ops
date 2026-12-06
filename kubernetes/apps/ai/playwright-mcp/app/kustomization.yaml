@@ -10,3 +10,5 @@ resources:
   - ./browserless.yaml
   - ./browserless-networkpolicy.yaml
   - ./browserless-secret.sops.yaml
+  # The persistent Chrome profiles of Browserless.
+  - ./browserless-pvc.yaml

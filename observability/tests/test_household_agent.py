@@ -416,11 +416,12 @@ def control_9(h):
     # automations: the job tool of the coordinator, for a one-off repair of a
     # stuck job; it asks an adult at each call.
     assert "automations" in cfg["alwaysAskTools"]
-    # browser: the native browser tool of the coordinator. Its actions are
-    # one tool (navigate, click, type are its parameters), and the plugin
-    # matches the tool name only, so each call asks an adult, as the form
-    # tools do (docs/apps/browserless.md).
-    assert "browser" in cfg["alwaysAskTools"]
+    # browser: the native browser tool of the coordinator. It asks as the
+    # Playwright server of the coordinator does: after an answer of finance
+    # or health in the session, not before (owner 2026-12-06, no card to
+    # start a browser session; docs/apps/browserless.md).
+    assert "browser" in cfg["askTools"]
+    assert "browser" not in cfg["alwaysAskTools"]
     assert c["approvals"]["plugin"]["mode"] == "session"
     # Recall across conversations (owner item 3, OQ-005: yes) for the
     # coordinator only: its private recall of each adult's chats is the third
@@ -703,7 +704,7 @@ BREAKS = [
     ("cards outside the session", 9, _set((*C, "approvals", "plugin", "mode"), "targets")),
     ("a browser form tool that does not always ask", 9, _remove((*P, "alwaysAskTools"), "*__browser_fill_form")),
     ("no always-ask list", 9, _drop((*P, "alwaysAskTools"))),
-    ("the native browser that does not always ask", 9, _remove((*P, "alwaysAskTools"), "browser")),
+    ("the native browser after an answer asks no one", 9, _remove((*P, "askTools"), "browser")),
     ("recall across chats at finance", 9,
      _set((*E, "finance", "memory", "search", "rememberAcrossConversations"), True)),
     ("recall across chats at health", 9,
