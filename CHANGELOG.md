@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.545.0 - 2026-12-06
+
+### Added
+
+* Windows hosts: windows_exporter collects process and pagefile; homelab-wsl keeps private bytes, private working set, handles and CPU time of each process (no command line label), so a host short of memory shows which process grew
+
 ## v2.544.0 - 2026-12-06
 
 ### Added

@@ -1,3 +1,0 @@
-kind: Added
-body: 'Windows hosts: windows_exporter collects process and pagefile; homelab-wsl keeps private bytes, private working set, handles and CPU time of each process (no command line label), so a host short of memory shows which process grew'
-time: 2026-12-06T20:05:00.000000+00:00
