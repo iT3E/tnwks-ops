@@ -100,7 +100,7 @@ spec:
         # It prints the key name and the reason only, never a value. The
         # policy check (the Component in app/kustomization.yaml) runs next.
         - name: values-check
-          image: &image ghcr.io/it3e/tnwks-agent-image:0.17.0@sha256:348b64bb544f132f8fe07759f8bc2a57fcd92ff9924fb83a0b647fe059a82429
+          image: &image ghcr.io/it3e/tnwks-agent-image:0.18.0@sha256:05665bcb4f34e1ed4efdfe2043788885092f3f7379544c7899babebb11bdda53
           imagePullPolicy: IfNotPresent
           command:
             - sh
@@ -592,6 +592,13 @@ spec:
             # sandboxed (sandbox.mode all), so no unsandboxed run reads a
             # skill that a sandboxed run wrote.
             - name: TNWKS_SKILL_WORKSHOP_SANDBOXED
+              value: "1"
+            # A queued background review of the workshop starts when its own
+            # chat is idle, not only when no run is active on the whole
+            # gateway (README of tnwks-agent-image, "The skill workshop review
+            # and other chats"). The cost: a review can run next to other
+            # chats on the model gateway.
+            - name: TNWKS_SKILL_WORKSHOP_REVIEW_PER_SESSION
               value: "1"
             - *clearGatewayToken
             - *localGatewayPassword
