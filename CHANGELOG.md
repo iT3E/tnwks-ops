@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.540.0 - 2026-12-06
+
+### Added
+
+* agents: the coordinator of the household reads and runs Home Assistant through its MCP server (effort 0013, workstream 3). A proxy, hass-proxy in agents-household, holds the token of the Home Assistant user agent-household and reaches only POST /api/mcp; the central MCP gateway has the route household-hass with the 62 tools of the household row and the guardrails G-A (no rename of an entity ID) and G-B (only options and subentry flows), which the proxy runs too. The writes that need a person stay off until the ask route. The household gateway probe, now daily at 14:19 UTC, checks the rule, the guardrails and the refused writes, and fails when an entity of a sensitive domain is exposed to Assist; a daily egress check shows what the proxy pod can reach. Runbook: docs/apps/home-assistant.md, "The household route".
+
 ## v2.539.0 - 2026-12-06
 
 ### Changed
