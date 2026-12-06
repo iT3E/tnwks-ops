@@ -1178,10 +1178,6 @@
       }
     }
   },
-  "logging": {
-    "level": "debug",
-    "consoleLevel": "debug"
-  },
   "diagnostics": {
     "otel": {
       "enabled": true,
