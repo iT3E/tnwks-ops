@@ -1,9 +1,10 @@
 ---
-# The seed of the main share (docs/apps/agent-platform.md, "The seed of
-# the main share"; the steps are in docs/apps/agent-platform-runbook.md,
-# "The seed of the main share").
+# The seed of the share of the coordinator (docs/apps/agent-platform.md,
+# "The seed of the share of the coordinator"; the steps are in
+# docs/apps/agent-platform-runbook.md, "The seed of the share of the
+# coordinator").
 #
-# From: the copy of the vault on the state volume of the main agent
+# From: the copy of the vault on the state volume of the household agent
 # (agent-state, folder vault/), mounted read only. The volume is
 # ReadWriteOnce on the node of the agent pod, and pods of one node can
 # share it: the Job runs on that node, beside the running agent, as the
@@ -30,7 +31,7 @@
 #
 # The pod is gone about 20 s after it ends (terminated-pod-gc-threshold),
 # and the log of each Job pod of this cluster goes to Loki, for 14 days:
-# {namespace="agents-main", app="vault-seed"}. So the names of the files
+# {namespace="agents-household", app="vault-seed"}. So the names of the files
 # with a finding are in Loki; the result line has counts only.
 #
 # With a finding that has no decision, the Job copies nothing and fails
@@ -130,7 +131,7 @@ spec:
             - name: SKIP
               value: ""
             - name: TAKE
-              value: ""
+              value: "1ae28e808a16ec8b d35675b7fbdcff24 2fb246e6b0729b65 8b213827a6859159"
           securityContext: *containerSecurity
           resources: &small
             requests:

@@ -1,10 +1,12 @@
 ---
 # yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
-# The seed of the main share (docs/apps/agent-platform.md, "The seed of
-# the main share"): the seed Job of finance (../../finance/vault-seed) in
-# the main trust domain. A one-time Job that scans the copy of the vault
-# that the owner put on the state volume of the agent (folder vault/), then
-# copies it to the share.
+# The seed of the share of the coordinator (docs/apps/agent-platform.md,
+# "The seed of the share of the coordinator"): the seed Job of finance
+# (../../finance/vault-seed) in the household trust domain. A one-time Job that scans the copy of the
+# vault that the owner put on the state volume of the household agent
+# (folder vault/), then copies it to the share of the coordinator (the
+# export /vault-main, ../vault-share), which the route coordinator-vault
+# serves.
 #
 # Not listed until the notes are there. The pull request of the run lists it
 # in ../kustomization.yaml, and a later one takes it out of that list: Flux
@@ -13,20 +15,20 @@
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
-  name: agents-main-vault-seed
+  name: agents-household-vault-seed
   namespace: flux-system
 spec:
-  targetNamespace: agents-main
-  path: ./kubernetes/apps/ai/agents/main/vault-seed/app
+  targetNamespace: agents-household
+  path: ./kubernetes/apps/ai/agents/household/vault-seed/app
   prune: true
   sourceRef:
     kind: GitRepository
     name: flux-system
   dependsOn:
     # The claim of the share (vault-rw), Bound.
-    - name: agents-main-vault-share
+    - name: agents-household-vault-share
     # The state volume (agent-state), with the copy of the vault in it.
-    - name: agents-main-agent
+    - name: agents-household-agent
   wait: false
   interval: 30m
   retryInterval: 1m

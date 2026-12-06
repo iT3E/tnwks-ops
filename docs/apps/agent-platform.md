@@ -338,8 +338,9 @@ read only, and the vault server is the one writer. The flag
 takes the read-only flag from the pod (its claim or its mount), so a pod
 that does not set it would get a mount that writes.
 
-What is still not there: the seed of the main share, and the change of
-the two admission rules to `Deny`.
+What is still not there: the change of the two admission rules to
+`Deny`. The seed of the share of the coordinator runs from the
+household ([The seed of the share of the coordinator](#the-seed-of-the-share-of-the-coordinator)).
 
 The server checks the address of a client only, and a kubelet mounts from
 the address of its node. So a pod address gets no access, and which pod may
@@ -504,7 +505,8 @@ Job of the cutover.
 git for its run: a pull request lists `vault-seed/ks.yaml` in
 `kubernetes/apps/ai/agents/finance/kustomization.yaml`, and the next one
 takes it out of that list, so Flux deletes the Kustomization, the Job and
-its ConfigMap. The files stay in git for the seed of the main share. A run
+its ConfigMap. The files stay in git, the form of the seeds of infra and of the share
+of the coordinator. A run
 on a share that has any file or folder (but a folder of a stopped run)
 copies nothing and fails with `share-not-empty`, so a second run never
 writes over a note.
@@ -523,23 +525,29 @@ which the owner filled with the infra notes on 2026-12-02 (327 files, 100
 notes). It ran once on 2026-12-02 and is not listed now. The steps are in the runbook
 ([The seed of the infra share](agent-platform-runbook.md#the-seed-of-the-infra-share)).
 
-### The seed of the main share
+### The seed of the share of the coordinator
 
-The first notes of the main share are the whole Obsidian vault of the
-owner (his choice of 2026-12-05): a copy, and the vault on his devices stays
-as it is. The cutover of the main agent moved its workspace only, so the
-share stayed empty, and the coordinator of the household, whose route
-`coordinator-vault` reads this share, found no note. The Job is the seed
-Job of finance in `agents-main` (`kubernetes/apps/ai/agents/main/vault-seed/`,
-the Flux Kustomization `agents-main-vault-seed`), with the same scan,
-finding lines, decisions, copy and result line as [the seed of the finance
-share](#the-seed-of-the-finance-share), in the namespace `agents-main`. Its
-source is the folder `vault/` of the state volume of the main agent
-(`/home/node/data/vault` in the agent pod). Until the seed, the coordinator
-lists the six read tools of `coord_vault` only, as the main agent does, so
-no note of an agent stops the seed (`share-not-empty`). It is not listed
-until the owner has put the copy there. The steps are in the runbook
-([The seed of the main share](agent-platform-runbook.md#the-seed-of-the-main-share)).
+The first notes of the share of the coordinator (the export `/vault-main`,
+which the route `coordinator-vault` serves) are the whole Obsidian vault of
+the owner (his choice of 2026-12-05): a copy, and the vault on his devices
+stays as it is. The cutover of the main agent moved its workspace only, so
+the share stayed empty, and the coordinator found no note. The main agent
+is legacy and runs no pod, so the seed runs from the household: the Job is
+the seed Job of finance in `agents-household`
+(`kubernetes/apps/ai/agents/household/vault-seed/`, the Flux Kustomization
+`agents-household-vault-seed`), with the same scan, finding lines,
+decisions, copy and result line as [the seed of the finance
+share](#the-seed-of-the-finance-share). It writes the claim `vault-rw` of
+the household, on the same export. Its source is the folder `vault/` of
+the state volume of the household agent (`/home/node/data/vault` in the
+agent pod), which the owner filled on 2026-12-05 (434 files, 177 notes).
+The scan found four findings in three notes before the run, and the owner
+took each one as it is (`TAKE`). Until the seed, the coordinator lists the
+six read tools of `coord_vault` only, so no note of an agent stops the seed
+(`share-not-empty`). The vault server behind the route is still the one of
+`agents-main`; it moves to the household with the removal of `agents-main`.
+The steps are in the runbook
+([The seed of the share of the coordinator](agent-platform-runbook.md#the-seed-of-the-share-of-the-coordinator)).
 
 ## The model path
 
