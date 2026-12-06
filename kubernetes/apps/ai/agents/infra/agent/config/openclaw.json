@@ -278,7 +278,7 @@
   },
   "mcp": {
     "apps": {
-      "sandboxOrigin": "${OPENCLAW_UI_SANDBOX_ORIGIN}",
+      "sandboxOrigin": "${OPENCLAW_UI_SANDBOX_ORIGIN:-https://widget-sandbox.invalid}",
       "sandboxPort": 18790
     },
     "servers": {

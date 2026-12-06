@@ -62,7 +62,10 @@ configMapGenerator:
     literals:
       - OPENCLAW_UI_ORIGIN=https://infra-agents.${INTERNAL_DOMAIN}
       # The sandbox origin of the dashboard widgets: the host of
-      # ./sandbox-ingress.yaml, never the origin of the UI.
+      # ./sandbox-ingress.yaml, never the origin of the UI. A container
+      # with no such value (auth-keys, archive, backup) reads the fallback
+      # of openclaw.json, a valid URL that never resolves: OpenClaw checks
+      # sandboxOrigin as a URL, and those containers render no widget.
       - OPENCLAW_UI_SANDBOX_ORIGIN=https://infra-agents-sandbox.${INTERNAL_DOMAIN}
       # The trusted proxies of the gateway: the pod range, as the address of
       # a pod changes (Cilium's cluster pool gives no fixed address). The

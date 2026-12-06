@@ -178,7 +178,14 @@ def test_the_sandbox_origin_is_its_own_host_behind_the_same_check():
     UI, to the sandbox port of the proxy, and on to the sandbox listener of
     the gateway. MCP Apps stay off: the gateway starts the listener for the
     first widget."""
-    assert sandbox() == {"sandboxOrigin": "${OPENCLAW_UI_SANDBOX_ORIGIN}", "sandboxPort": gateway()["port"] + 1}
+    # The gateway reads the origin from the UI settings; a container with no
+    # such value reads a fallback that OpenClaw takes as a URL and that
+    # never resolves.
+    assert sandbox() == {"sandboxOrigin": "${OPENCLAW_UI_SANDBOX_ORIGIN:-https://widget-sandbox.invalid}",
+                         "sandboxPort": gateway()["port"] + 1}
+    (deployment,) = [d for d in docs(APP / "deployment.yaml") if d.get("kind") == "Deployment"]
+    (agent,) = [c for c in deployment["spec"]["template"]["spec"]["containers"] if c["name"] == "agent"]
+    assert {"configMapRef": {"name": "agent-ui-settings"}} in agent["envFrom"]
     ingress = one(APP / "sandbox-ingress.yaml", "Ingress")
     annotations = ingress["metadata"]["annotations"]
     assert annotations["nginx.ingress.kubernetes.io/auth-url"] == AUTH_URL
