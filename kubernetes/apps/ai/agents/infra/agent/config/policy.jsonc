@@ -52,6 +52,7 @@
             "canvas",
             "web_search",
             "host_call",
+            "browser",
             "cluster__api_resources_list",
             "cluster__events_list",
             "cluster__namespaces_list",
@@ -200,7 +201,6 @@
         },
         "denyTools": [
           "message",
-          "browser",
           "browser__*",
           "*_browser__*",
           "code_execution",

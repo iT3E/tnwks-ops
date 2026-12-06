@@ -1,4 +1,4 @@
-"""The native browser spike of the infra agent (docs/apps/browserless.md).
+"""The native browser of the infra agent (docs/apps/browserless.md).
 
 The browser plugin of the Gateway attaches over CDP to a Browserless pod in
 `ai`, for the Browser panel of the Control UI (live view, Take control).
@@ -8,8 +8,9 @@ gateway.auth.identityScopes: a grant of the connection only, never of the
 device, and each use is in the security audit log. The rails of the
 Playwright server (docs/apps/playwright-mcp.md) hold:
 
-- The agent's own `browser` tool is denied: in the spike only the owner
-  drives the browser, from the panel.
+- The agent drives the browser with its own `browser` tool, with no prompt
+  (owner 2026-12-06), and the owner watches and takes over in the panel.
+  The browser servers of MCP stay denied.
 - No local browser: every profile only attaches, to the Browserless
   Service, with the token from the secret, and act:evaluate is off.
 - Each page of that browser goes through the fetch proxy of infra (the
@@ -74,11 +75,22 @@ def peers(rule: dict, key: str) -> list[dict]:
     return [e["matchLabels"] for e in rule.get(key, [])]
 
 
-def test_the_agent_tool_is_denied():
+def test_the_agent_drives_the_browser():
     c = config()
+    policy = json.loads("\n".join(line for line in POLICY.read_text().splitlines()
+                                  if not line.lstrip().startswith("//")))
+    scope = policy["scopes"]["infra"]["tools"]
+    entry = c["agents"]["entries"]["infra"]["tools"]
     assert "browser" in c["plugins"]["allow"]
-    assert "browser" in c["tools"]["deny"]
-    assert "browser" not in json.dumps(c["tools"].get("sandbox", {}))
+    for allow in (c["tools"]["sandbox"]["tools"]["alsoAllow"], entry["alsoAllow"], scope["alsoAllow"]["expected"]):
+        assert "browser" in allow
+    for deny in (c["tools"]["deny"], entry["deny"], scope["denyTools"]):
+        assert "browser" not in deny
+        # The Playwright routes of MCP stay out.
+        assert {"browser__*", "*_browser__*"} <= set(deny)
+    # No prompt: host-approval names no browser tool.
+    host = c["plugins"]["entries"]["host-approval"]["config"]
+    assert not [t for t in host.get("promptTools", []) if "browser" in t]
 
 
 def test_each_profile_attaches_to_browserless_only():
