@@ -392,9 +392,11 @@ def test_the_log_adds_the_client_and_nothing_of_a_call():
     # of the code host route of main, the patch guard of the Flux routes of
     # infra (guardrails on tools/call, which log nothing;
     # test_main_read_servers.py, test_infra_flux_writes.py) and the counts
-    # of the probe on the Grafana route (test_infra_grafana_server.py).
+    # of the probe on the Grafana route (test_infra_grafana_server.py), and
+    # the guardrails G-A and G-B of the Home Assistant route of the household
+    # (test_hass_tools.py).
     guardrails = [r["name"] for r in cfg["routes"] if "mcpGuardrails" in r["policies"]]
-    assert guardrails == ["main-github", "infra-flux", "infra-flux-site2", "infra-grafana"]
+    assert guardrails == ["main-github", "household-hass", "infra-flux", "infra-flux-site2", "infra-grafana"]
     text = text.replace("mcp.params.arguments", "")
     for word in ("arguments", "result", "request.body", "response.body", "unredacted"):
         assert word not in re.sub(r"(?m)^\s*#.*$", "", text), word
