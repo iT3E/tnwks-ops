@@ -309,7 +309,7 @@ read only. The parts come in steps; this table says what is there now.
 | Active memory of the household | The same settings for the coordinator and the finance agent, mode `always`, and recall on `litellm/claude-haiku-bridge-main`: the household is one trust domain, so the one config of the plugin uses the bridge of the coordinator for both agents. `agents-household-haiku-bedrock` and `agents-household-sonnet-bedrock` are the backup, and both keys list all four names |
 | Active memory of infra | Mode `always` on `claude-haiku-bridge-infra`, the direct chats of the infra agent only |
 | The vault server of infra | `vault-server` in `agents-infra` (`kubernetes/apps/ai/agents/infra/vault-server/`): the pod of finance in the infra trust domain, on its own claim `vault-rw`, behind the route `infra-vault` of the central MCP gateway, with the key of the infra agent (client `infra`, the hash of the read routes of infra). The probe key of infra may list its tools and call none, as on each read route of infra. The infra agent calls it (the row below) |
-| The mount of the infra agent | As main: the claim `vault-ro` of infra at `/vault` in the agent pod (the gateway, its repair, plugin and key steps, the lock step, the index step and the backup container), with `readOnly: true` on the claim and on each mount and no `subPath`. The index reads `/vault` (`memory.search.extraPaths`, Markdown only), and the gateway polls (`CHOKIDAR_USEPOLLING`). The vault tools go through the route `infra-vault` with `MCP_KEY_INFRA`: the nine tools of the gateway rule, the three write tools since the seed of the share on 2026-12-02 |
+| The mount of the infra agent | As main: the claim `vault-ro` of infra at `/vault` in the agent pod (the gateway, its repair, plugin and key steps, the lock step, the index step and the backup container), with `readOnly: true` on the claim and on each mount and no `subPath`. The index reads `/vault` (`memory.search.extraPaths`, Markdown only), and the gateway polls (`CHOKIDAR_USEPOLLING`). The vault tools go through the route `infra-vault` with `MCP_KEY_INFRA`: nine of the ten tools of the gateway rule (not `read_media_file`), the three write tools since the seed of the share on 2026-12-02 |
 | The backup of the infra share | The SnapshotPolicy `vault` in `agents-infra` (`kubernetes/apps/ai/agents/infra/vault-backup/`), the same as for main: each night, the claim `vault-ro` to the repository `agents-infra`, with the retention of the state volume. The first run (`runOnCreate`) is of the empty share |
 | The vault server of main | `vault-server` in `agents-main` (`kubernetes/apps/ai/agents/main/vault-server/`): the pod of finance in the main trust domain, on its own claim `vault-rw`, behind the route `main-vault` of the central MCP gateway, with the key of the main agent, which calls it (the row below) |
 | The mount of the main agent | As finance: the claim `vault-ro` of main at `/vault` in the agent pod (the gateway, its repair step and the index step), with `readOnly: true` on the claim and on each mount and no `subPath`. The index reads `/vault` (`memory.search.extraPaths`, Markdown only) and polls (`CHOKIDAR_USEPOLLING`). The vault tools go through the route `main-vault` with `MCP_GATEWAY_KEY`: the six read tools only until the seed of the share, because the seed stops at a share that is not empty, and the step of the seed adds the three write tools (the gateway allows all nine). The values check of the pod stops the start when the SHA-256 of that key is not the hash of the client `main` |
@@ -429,7 +429,7 @@ tries again, and an edit with the old text fails on a note that changed.
   after its grace time and drops the write that waits.
 - **A leaked agent key also writes the vault.** The route takes the key of
   the finance agent, the same key as the finance app route. Whoever has
-  that key can call the nine tools, writes included, from a pod that the
+  that key can call the ten tools, writes included, from a pod that the
   network policy of the gateway lets in. A key of its own for the route is
   the stricter option, and only the owner makes it.
 - **60 s.** The gateway waits 60 s for the vault server and for the finance
@@ -546,7 +546,7 @@ took each one as it is (`TAKE`). Until the seed, the coordinator listed the
 six read tools of `coord_vault` only, so no note of an agent stopped the
 seed (`share-not-empty`). It ran once on 2026-12-06 with `result=ok`
 (434 files, 177 notes, four findings taken) and is not listed now; the
-coordinator calls the nine tools of the vault. The vault server behind the route is still the one of
+coordinator calls the nine tools of the vault, and since 2026-12-06 `read_media_file`, the read of an image such as a screenshot (the finance agent of the household too, on `fin_vault`). The vault server behind the route is still the one of
 `agents-main`; it moves to the household with the removal of `agents-main`.
 The steps are in the runbook
 ([The seed of the share of the coordinator](agent-platform-runbook.md#the-seed-of-the-share-of-the-coordinator)).
