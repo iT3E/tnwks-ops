@@ -1,3 +1,0 @@
-kind: Fixed
-body: Household agents can read images in their vaults, such as screenshots. The four vault routes of the MCP gateway allow read_media_file, and the coordinator and the finance agent of the household list it on coord_vault and fin_vault.
-time: 2026-12-06T04:30:00.000000000Z

@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.535.1 - 2026-12-06
+
+### Fixed
+
+* Household agents can read images in their vaults, such as screenshots. The four vault routes of the MCP gateway allow read_media_file, and the coordinator and the finance agent of the household list it on coord_vault and fin_vault.
+
 ## v2.535.0 - 2026-12-06
 
 ### Added
