@@ -54,9 +54,9 @@ spec:
       # (docs/apps/agent-platform.md, "A failed Job").
       ttlSecondsAfterFinished: 93600
       # The worst case, in seconds: eleven straight connections of 5 each
-      # (55), then sixty-two MCP requests of 30 each (1860): four on each
-      # of nine read routes, four refused lists, seventeen counts, and five
-      # on infra-hass. That is 1915. The deadline only stops a Job that
+      # (55), then sixty-three MCP requests of 30 each (1890): four on each
+      # of nine read routes, five refused lists, seventeen counts, and five
+      # on infra-hass. That is 1945. The deadline only stops a Job that
       # hangs.
       activeDeadlineSeconds: 2100
       template:
@@ -126,6 +126,7 @@ spec:
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-host/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/main-cluster/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/coordinator-vault/mcp,
+                    http://mcp-gateway.ai.svc.cluster.local:3000/household-hass/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/finance/mcp
                 # The servers of infra, straight from this namespace: their
                 # own policies must drop that. Only a time out passes; a

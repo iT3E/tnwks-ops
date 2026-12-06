@@ -151,13 +151,13 @@ def route_clients() -> dict[str, set[str]]:
 # 0007, section 4.1.1), and the routes of each. The old clients main and
 # finance stay until their pods are gone.
 NEW_CLIENTS = {
-    "coordinator": {"coordinator-vault", "household-browser"},
+    "coordinator": {"coordinator-vault", "household-browser", "household-hass"},
     # From step 9 of the move of finance (WS7): the routes finance and
     # finance-vault, as the finance agent of agents-finance. The stub route
     # went with the stub at step 13.
     "household-finance": {"finance", "finance-vault", "household-browser"},
     "health": {"household-browser"},
-    "household-probe": {"coordinator-vault", "household-browser"},
+    "household-probe": {"coordinator-vault", "household-browser", "household-hass"},
     "infra": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
               "infra-grafana", "infra-github-read", "infra-github", "infra-github-ask", "infra-github-edit",
               "infra-vault", "infra-diagram", "infra-hass"},
@@ -178,7 +178,7 @@ def test_each_new_client_has_its_routes_only():
     for name, c in clients.items():
         if name.startswith("infra-"):
             assert c <= {"infra", "infra-host", "infra-probe"}, name
-        if name in ("coordinator-vault", "household-browser"):
+        if name in ("coordinator-vault", "household-browser", "household-hass"):
             assert c <= {"coordinator", "household-finance", "health", "household-probe"}, name
 
 
@@ -392,9 +392,11 @@ def test_the_log_adds_the_client_and_nothing_of_a_call():
     # of the code host route of main, the patch guard of the Flux routes of
     # infra (guardrails on tools/call, which log nothing;
     # test_main_read_servers.py, test_infra_flux_writes.py) and the counts
-    # of the probe on the Grafana route (test_infra_grafana_server.py).
+    # of the probe on the Grafana route (test_infra_grafana_server.py), and
+    # the guardrails G-A and G-B of the Home Assistant route of the household
+    # (test_hass_tools.py).
     guardrails = [r["name"] for r in cfg["routes"] if "mcpGuardrails" in r["policies"]]
-    assert guardrails == ["main-github", "infra-flux", "infra-flux-site2", "infra-grafana"]
+    assert guardrails == ["main-github", "household-hass", "infra-flux", "infra-flux-site2", "infra-grafana"]
     text = text.replace("mcp.params.arguments", "")
     for word in ("arguments", "result", "request.body", "response.body", "unredacted"):
         assert word not in re.sub(r"(?m)^\s*#.*$", "", text), word
@@ -520,6 +522,9 @@ def test_the_gateway_takes_the_agent_and_its_probe_and_reaches_the_mcp_server_on
                    ("agents-infra", "diagram-server"): ["8080"],
                    # The Home Assistant proxy of infra (route infra-hass).
                    ("agents-infra", "hass-proxy"): ["3000"],
+                   # The Home Assistant proxy of the household (route
+                   # household-hass).
+                   ("agents-household", "hass-proxy"): ["3000"],
                    ("kube-system", "kube-dns"): ["53"]}
     (dns,) = [r for r in policy["egress"] if peers(r)[0].get("k8s-app") == "kube-dns"]
     names = [d for tp in dns["toPorts"] for d in tp["rules"]["dns"]]

@@ -1,0 +1,157 @@
+---
+# The Home Assistant proxy of the household (effort 0013, Design Doc 4.1,
+# 4.1.3 and 4.1.5). agentgateway, the image of the central MCP gateway, with
+# one route at /mcp to the MCP server of Home Assistant (/api/mcp of its
+# Service). It puts the token of the Home Assistant user agent-household on
+# each request (backendAuth), and repeats the tool rule of the route
+# household-hass (the 62 tools of the household row, and no other) and its
+# two guardrails, G-A and G-B.
+#
+# The token is in the Secret hass-proxy-token (SOPS, made by the owner) and
+# only this pod reads it. The init container takes it as an env var and
+# writes the config with the token into a volume in memory, mode 0400; the
+# gateway reads that file. Nothing else in the pod has the token.
+#
+# The central gateway is its one client (networkpolicy.yaml), and it reaches
+# POST /api/mcp of Home Assistant and nothing else.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hass-proxy
+  labels:
+    app.kubernetes.io/name: hass-proxy
+    app.kubernetes.io/component: proxy
+  annotations:
+    # A new token starts the pod again (a new config has a new name).
+    reloader.stakater.com/auto: "true"
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: hass-proxy
+      app.kubernetes.io/component: proxy
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hass-proxy
+        app.kubernetes.io/component: proxy
+        # Its own DNS rule, for the name of Home Assistant only
+        # (networkpolicy.yaml), and not the namespace's rule for any name.
+        agents.home.arpa/dns: own-rule
+    spec:
+      # A name with a dot is looked up as it is: the DNS rule allows the one
+      # full name.
+      dnsConfig:
+        options:
+          - name: ndots
+            value: "1"
+      # No account and no token at the API server.
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        # The user of the agentgateway image.
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Writes the config with the token (config/render.py). The Python
+        # image that the checks of the platform pin.
+        - name: render
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "-I", "/template/render.py"]
+          env:
+            - name: HASS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: hass-proxy-token
+                  key: HASS_TOKEN
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext: &security
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: template
+              mountPath: /template
+              readOnly: true
+            - name: config
+              mountPath: /config
+      containers:
+        - name: gateway
+          # The image of the central MCP gateway (mcp-gateway/app/deployment.yaml).
+          image: ghcr.io/agentgateway/agentgateway:v1.7.0@sha256:60216aafb03d37f94e952ff3d51d2f630a65b10ecaebdc0a864882f92610c45b
+          imagePullPolicy: IfNotPresent
+          args: ["-f", "/config/config.yaml"]
+          ports:
+            - name: mcp
+              containerPort: 3000
+              protocol: TCP
+            - name: health
+              containerPort: 15021
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: health
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: health
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          securityContext: *security
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: template
+          configMap:
+            name: hass-proxy-config
+        # The config with the token: in memory only.
+        - name: config
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+---
+# The Service of the proxy selects the component too, so the pod of the
+# egress check (egress-check.yaml), which carries the name label for the
+# policy, gets no traffic.
+apiVersion: v1
+kind: Service
+metadata:
+  name: hass-proxy
+  labels:
+    app.kubernetes.io/name: hass-proxy
+spec:
+  selector:
+    app.kubernetes.io/name: hass-proxy
+    app.kubernetes.io/component: proxy
+  ports:
+    - name: mcp
+      port: 3000
+      targetPort: mcp
+      protocol: TCP

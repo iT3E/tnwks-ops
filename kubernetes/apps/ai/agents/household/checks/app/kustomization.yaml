@@ -21,7 +21,8 @@ patches:
   # runs come within the hour of the merge. The times are arbitrary: they
   # meet no other check of the platform and no hourly job (none runs at
   # minute 19 or 49), and each is more than the deadline of the one before
-  # apart (600 s for the isolation check, 900 s for the gateway probe).
+  # apart (1500 s for the gateway probe at 14:19, 600 s for the isolation
+  # check at 14:49).
   - target:
       kind: CronJob
       name: platform-check-isolation

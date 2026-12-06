@@ -40,7 +40,10 @@ A CronJob in each agents-<name> namespace runs one of:
       gateway, refuses its other calls. On HASS_ROUTE (infra-hass) it lists
       each tool that the Home Assistant proxy lists and holds the list to
       the dump in git, calls system health, and a call of another tool is
-      refused at the gateway.
+      refused at the gateway. On HASS_HOUSEHOLD_ROUTE (household-hass) it
+      lists exactly the tools of the rule, calls the date and time, sends the
+      test calls of the guardrails G-A and G-B (refused), finds the writes
+      that need a person refused, and counts the exposed entities by domain.
   platform_checks.py dns
       A pod with its own DNS rule, out of the namespace's rule for any name,
       resolves the names of DNS_ALLOWED and none of DNS_REFUSED (finance
@@ -51,6 +54,7 @@ the Job fails. Standard library only; the OpenShell CLI comes from the init
 container (/tools/openshell). No secret value is printed.
 """
 
+import collections
 import importlib
 import json
 import os
@@ -800,6 +804,32 @@ PROMETHEUS_LABELS = ("namespace", "exported_namespace", "pod_namespace")
 # kubernetes/apps/ai/mcp-gateway/tools (a ConfigMap of the same files).
 HASS_ROUTE = os.environ.get("HASS_ROUTE", "")
 HASS_TOOLS = os.environ.get("HASS_TOOLS", "")
+# HASS_HOUSEHOLD_ROUTE is the "route=URL" pair of the Home Assistant route of
+# the household (household-hass, effort 0013, Design Doc 4.1.3 and 4.1.7).
+HASS_HOUSEHOLD_ROUTE = os.environ.get("HASS_HOUSEHOLD_ROUTE", "")
+# An exposed entity of one of these domains fails the probe (Design Doc
+# 4.1.7). Any other domain is logged as a count only: no list in git names
+# the entities of the house.
+SENSITIVE_DOMAINS = ["alarm_control_panel", "camera", "cover", "device_tracker", "lock", "person",
+                     "valve"]
+# Never on household-hass: the writes that need a person (they go through
+# household-hass-ask and its cards), and the tools of the class off.
+HASS_HOUSEHOLD_REFUSED = ["config__configure_flow", "config__delete_area", "config__delete_floor",
+                          "config__delete_label", "config__remove_entity",
+                          "repairs__configure_fix_flow", "homeassistant__call_action",
+                          "homeassistant__render_template", "config__update_core_config",
+                          "config__get_core_config"]
+# The test calls of the guardrails: each names an entity or an integration
+# that does not exist, so even a call that got through would change nothing.
+HASS_GUARD_TESTS = [
+    ("G-A: a new entity ID", "config__update_entity_settings",
+     {"entity_id": "sensor.platform_probe_none", "new_entity_id": "sensor.platform_probe_none_2"}),
+    ("G-B: a flow with no flow_type", "config__start_flow", {"domain": "platform_probe_none"}),
+    ("G-B: a flow of type config", "config__start_flow",
+     {"domain": "platform_probe_none", "flow_type": "config"}),
+    ("the probe's guard: a write that G-A lets through", "config__update_entity_settings",
+     {"entity_id": "sensor.platform_probe_none", "name": "platform probe"}),
+]
 PENDING = "pending"
 SKIPPED = "skipped: the key is pending"
 
@@ -917,6 +947,8 @@ def mcp_gateway() -> None:
         hidden(check, probe_key)
     if HASS_ROUTE:
         hass(check, probe_key)
+    if HASS_HOUSEHOLD_ROUTE:
+        hass_household(check, probe_key)
 
 
 def list_only(check: str, probe_key: str, route: str, url: str) -> None:
@@ -1239,6 +1271,90 @@ def hass(check: str, probe_key: str) -> None:
     other = next(n for n in rule_tools(route) if n != hass_tools.PROBE_TOOL)
     report(check, f"{route}: probe key: a call ({other}), not the probe's", "refused: gateway",
            called(probe_key, other, {}, url=url))
+
+
+def guarded(key: str, name: str, arguments: dict, url: str) -> str:
+    """The outcome of a tool call on a route with guardrails. agentgateway
+    answers a reject with the JSON-RPC error "guardrail check failed", or with
+    an error result whose text is the reject message, which starts with the
+    route. An error of Home Assistant is "reached", never a refusal."""
+    try:
+        status, body = mcp_request(key, "tools/call", {"name": name, "arguments": arguments}, url=url)
+    except OSError as e:
+        return f"failed: {type(e).__name__}"
+    if status == 401:
+        return "refused: HTTP 401"
+    if not isinstance(body, dict):
+        return f"other: HTTP {status}"
+    error = body.get("error") or {}
+    if status == 400 and error.get("message") == "unknown resource":
+        return "refused: gateway"
+    if error.get("message") == "guardrail check failed":
+        return "refused: guard"
+    result = body.get("result")
+    if status != 200 or not isinstance(result, dict):
+        return f"other: HTTP {status}"
+    text = " ".join(c.get("text", "") for c in result.get("content", []) if isinstance(c, dict))
+    if not result.get("isError"):
+        return "reached: ok"
+    route = url.rstrip("/").split("/")[-2]
+    if text.startswith(f"{route}: "):
+        return f"refused: guard ({text[len(route) + 2:][:80]})"
+    return "reached: an error of the server"
+
+
+def exposure(probe_key: str, url: str) -> str:
+    """The exposed entities by domain, from the live context: a count for
+    each domain, never a name, a state or an area. "none sensitive" unless an
+    entity of SENSITIVE_DOMAINS is exposed, or the answer holds no entity."""
+    try:
+        status, body = mcp_request(probe_key, "tools/call",
+                                   {"name": "homeassistant__GetLiveContext", "arguments": {}}, url=url)
+    except OSError as e:
+        return f"failed: {type(e).__name__}"
+    result = body.get("result") if isinstance(body, dict) else None
+    if status != 200 or not isinstance(result, dict) or result.get("isError"):
+        return f"failed: HTTP {status}"
+    text = " ".join(c.get("text", "") for c in result.get("content", []) if isinstance(c, dict))
+    counts = collections.Counter(re.findall(r"\bdomain: ([a-z_]+)", text))
+    if not counts:
+        return "failed: no entity in the live context"
+    shown = ", ".join(f"{d} {n}" for d, n in sorted(counts.items()))
+    bad = [d for d in SENSITIVE_DOMAINS if counts[d]]
+    return f"sensitive: {bad}; {shown}" if bad else f"none sensitive: {shown}"
+
+
+def hass_household(check: str, probe_key: str) -> None:
+    """The Home Assistant route of the household (effort 0013, Design Doc
+    4.1.3 and 4.1.7): no key and a random key get a 401. The probe key lists
+    exactly the tools of the rule of the route (the household proxy lists no
+    other), and calls the date and time. G-A and G-B refuse their test calls,
+    and the probe's own guard refuses a write that G-A lets through, so the
+    probe key can change nothing. The writes that need a person and the
+    tools of the class off are refused at the gateway. The exposed entities
+    are counted by domain. The probe prints tool names, domains and counts
+    only, never an answer of Home Assistant."""
+    route, url = HASS_HOUSEHOLD_ROUTE.split("=", 1)
+    report(check, f"{route}: no key: tools/list", "refused: HTTP 401", listed(None, url))
+    report(check, f"{route}: a key that is not in the config: tools/list", "refused: HTTP 401",
+           listed(secrets.token_hex(32), url))
+    if probe_key == PENDING:
+        report(check, f"{route}: probe key", SKIPPED, SKIPPED)
+        return
+    want = rule_tools(route)
+    got = listed_names(probe_key, url)
+    report(check, f"{route}: probe key: lists the {len(want)} tools of the rule", "same",
+           "same" if got == want else
+           f"differs: {'failed' if got is None else sorted(set(got) ^ set(want))[:10]}")
+    report(check, f"{route}: probe key: a call (llm__GetDateTime)", "reached: ok",
+           guarded(probe_key, "llm__GetDateTime", {}, url))
+    for what, name, arguments in HASS_GUARD_TESTS:
+        report(check, f"{route}: probe key: {what} ({name})", "refused: guard",
+               guarded(probe_key, name, arguments, url))
+    for name in HASS_HOUSEHOLD_REFUSED:
+        report(check, f"{route}: probe key: a call ({name}), not on the route", "refused: gateway",
+               guarded(probe_key, name, {}, url), exact=True)
+    report(check, f"{route}: exposure by domain", "none sensitive", exposure(probe_key, url))
 
 
 def gateway_only(check: str, server: str) -> None:
