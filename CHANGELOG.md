@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.535.0 - 2026-12-06
+
+### Added
+
+* Household native browser for the coordinator only: a household profile on the shared Browserless through the household fetch proxy, each call of the browser tool asks an adult (alwaysAskTools), finance and health deny the tool and keep their own Playwright servers, operator.admin for both adults of the Control UI by the include of the owner Secret agent-identity-scopes, and Browserless at 4 browsers (docs/apps/browserless.md).
+
 ## v2.534.0 - 2026-12-06
 
 ### Changed
