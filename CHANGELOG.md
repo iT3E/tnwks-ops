@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.541.0 - 2026-12-06
+
+### Changed
+
+* Household native browser: asks only as the coordinator Playwright server does (askTools, not alwaysAskTools; owner request), and launches less like a bot: headed Chrome with Browserless stealth, no automation flag, a 1920x1080 window on a 1920x1080 Xvfb screen, en-US, and a persistent profile on a new Browserless volume browserless-profiles (Recreate) (docs/apps/browserless.md).
+
 ## v2.540.0 - 2026-12-06
 
 ### Added
