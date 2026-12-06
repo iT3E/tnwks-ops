@@ -357,7 +357,7 @@
               "cacheRead": 0,
               "cacheWrite": 0
             },
-            "contextWindow": 200000,
+            "contextWindow": 400000,
             "maxTokens": 32000
           },
           {
@@ -377,7 +377,7 @@
               "cacheRead": 0,
               "cacheWrite": 0
             },
-            "contextWindow": 200000,
+            "contextWindow": 400000,
             "maxTokens": 32000
           },
           {
@@ -397,7 +397,7 @@
               "cacheRead": 0,
               "cacheWrite": 0
             },
-            "contextWindow": 200000,
+            "contextWindow": 400000,
             "maxTokens": 32000
           },
           {
