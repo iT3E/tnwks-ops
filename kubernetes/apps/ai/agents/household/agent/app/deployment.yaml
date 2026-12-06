@@ -659,6 +659,11 @@ spec:
             - name: gateway
               containerPort: 18789
               protocol: TCP
+            # The sandbox listener of the dashboard widgets: the gateway
+            # starts it for the first HTML widget (mcp.apps in openclaw.json).
+            - name: sandbox
+              containerPort: 18790
+              protocol: TCP
           startupProbe:
             exec:
               command: &healthz
