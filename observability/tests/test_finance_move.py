@@ -647,8 +647,12 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     # The household with its test entry, as it runs before the move: the keys
     # step of the pod (one profile for each agent), and one start.
     hh = state_volume(lab, "household", HOUSEHOLD / "agent/app/pvc.yaml")
-    hconf = config_dir(lab, "household-config", {p.name: p.read_text()
-                                                 for p in (HOUSEHOLD / "agent/config").iterdir()})
+    # With the admin grant of the UI that openclaw.json includes (the Secret
+    # of the owner in the pod, docs/apps/browserless.md).
+    hconf = config_dir(lab, "household-config", {**{p.name: p.read_text()
+                                                    for p in (HOUSEHOLD / "agent/config").iterdir()},
+                                                 "identity-scopes.json": json.dumps(
+                                                     {"adult1@example.invalid": ["operator.admin"]})})
     henv = {"OPENCLAW_STATE_DIR": "/home/node/data/state", "OPENCLAW_CONFIG_PATH": "/home/node/config/openclaw.json",
             "OPENCLAW_CONFIG_READONLY": "1", "XDG_CACHE_HOME": "/home/node/data/state/.cache", **household_env()}
     keys = "".join(f"printf %s lab-{i} | node /app/openclaw.mjs models auth paste-api-key --provider litellm "
