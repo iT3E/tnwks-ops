@@ -197,6 +197,22 @@ locals {
       delete_branch_on_merge = true
       security_and_analysis  = local.scanning_on
       variables              = local.release_app_variables
+      # The PRIVACY_TERMS secret of its own privacy checks (self-privacy.yaml
+      # on push to main, self-privacy-pr.yaml on workflow_run, which runs
+      # from main): only a job of main can read it (design 0010 in
+      # tnwks-coe, OQ-003). A run created the environment with no policy, so
+      # a workflow of any branch could take the secret until this. No v*
+      # pattern: no workflow of this repository takes the environment on a
+      # tag. Its value is set by task privacy:sync, never here.
+      environments = {
+        privacy = {
+          deployment_branch_policy = {
+            protected_branches     = false
+            custom_branch_policies = true
+          }
+          branch_patterns = ["main"]
+        }
+      }
     }
 
     app-repo-template = {
