@@ -907,7 +907,9 @@
       "memory-core": {
         "config": {
           "dreaming": {
-            "enabled": true
+            "enabled": true,
+            "timezone": "America/Los_Angeles",
+            "frequency": "0 3 * * *"
           }
         }
       },
