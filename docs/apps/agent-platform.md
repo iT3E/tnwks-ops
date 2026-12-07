@@ -60,15 +60,12 @@ domain in its own namespace, through the sandbox controller.
 | Client certificate | Secret `openshell-client-tls` in the same namespace: `ca.crt`, `tls.crt`, `tls.key` |
 | Server name in the certificate | `openshell.agents-<name>.svc.cluster.local` (also the short forms) |
 
-- **Chart:** `oci://ghcr.io/nvidia/openshell/helm-chart`, from an
+- **Chart:** `oci://quay.io/ai-openshell/charts/openshell`, from an
   `OCIRepository` in each namespace. The gateway, supervisor and sandbox
-  images follow the chart version. The copies move in one Renovate PR.
-  `agents-infra` runs 0.1.10 ahead of the others, for GitHub App tokens
-  that the gateway mints, and `agents-main` (no agent pod) with it, since
-  `test_infra_servers.py` holds the folder of infra to the one of main.
-  From 0.1.10 the chart is `oci://quay.io/ai-openshell/charts/openshell`
-  and the images are on `quay.io/ai-openshell`. The others follow once it
-  works there.
+  images follow the chart version and come from `quay.io/ai-openshell`.
+  The copies move in one Renovate PR. Before 0.1.10 the chart was
+  `oci://ghcr.io/nvidia/openshell/helm-chart`. From 0.1.10 the gateway
+  mints GitHub App tokens (the github-app provider).
 - **Certificates:** cert-manager (`certManager.enabled`) makes a certificate
   authority for each gateway (a self-signed `Issuer`, then a CA `Issuer`),
   the server certificate and the client certificate, valid for a year and
