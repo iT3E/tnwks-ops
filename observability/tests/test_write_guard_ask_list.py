@@ -6,7 +6,9 @@ The list in git (kubernetes/apps/ai/agents/infra/write-guard/app/
 ask-repositories.txt) must be the list that this test derives from the
 source of tnwks-ops:
 
-- the images ghcr.io/it3e/<name> that the manifests under kubernetes/ pin,
+- the images ghcr.io/it3e/<name> that the manifests and the JSON configs
+  under kubernetes/ pin (the OpenShell sandbox image of infra is in its
+  openclaw.json),
   whose last Renovate rule of .github/renovate/autoMerge.json5 that holds
   for every update automerges them, each to its source repository by
   IMAGE_REPOSITORIES below;
@@ -44,6 +46,7 @@ IMAGE_REPOSITORIES = {
     "tnwks-host-mcp": "tnwks-host-mcp",
     "tnwks-model-bridge": "tnwks-model-bridge",
     "tnwks-packing-api": "tnwks-packing-api",
+    "tnwks-sandbox-image": "tnwks-sandbox-image",
     "tnwks-things-api": "tnwks-things-api",
     "tnwks-transcriber": "tnwks-transcriber",
     "tnwks-transcriber-web": "tnwks-transcriber-web",
@@ -113,7 +116,7 @@ def tracked(*pathspecs: str) -> list[Path]:
 
 def our_images() -> set[str]:
     names = set()
-    for path in tracked("kubernetes/**.yaml", "kubernetes/**.yml"):
+    for path in tracked("kubernetes/**.yaml", "kubernetes/**.yml", "kubernetes/**.json"):
         names |= {m.lower() for m in re.findall(r"(?i)\bghcr\.io/it3e/([a-z0-9._-]+)", path.read_text())}
     return names
 
@@ -150,12 +153,13 @@ def test_the_ask_list_is_sorted_with_one_entry_a_line():
 
 
 def test_the_derived_list_today():
-    """The 11 repositories of the design on 2026-12-01, and the diagram
-    server of infra since 2026-12-05: the host server of the main agent is
+    """The 11 repositories of the design on 2026-12-01, the diagram server
+    of infra since 2026-12-05, and the OpenShell sandbox image of infra
+    (openclaw.json) since 2026-12-07: the host server of the main agent is
     reviewed, so not asked."""
     names = {e.split("/")[1] for e in derived()}
-    assert len(names) == 12
-    assert {"github-workflows", "app-repo-template", "tnwks-agent-image"} <= names
+    assert len(names) == 13
+    assert {"github-workflows", "app-repo-template", "tnwks-agent-image", "tnwks-sandbox-image"} <= names
     assert "tnwks-host-mcp" not in names
     assert "tnwks-ops" not in names
 
