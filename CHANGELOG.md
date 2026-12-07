@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.551.2 - 2026-12-07
+
+### Fixed
+
+* Browserless memory limit 6Gi (4Gi before) for its 4 browsers: at 4Gi it sat at the limit on 2026-12-06 and re-read its files from the shared sdd, as at 2Gi on 2026-12-05 (docs/apps/browserless.md).
+
 ## v2.551.1 - 2026-12-07
 
 ### Fixed
