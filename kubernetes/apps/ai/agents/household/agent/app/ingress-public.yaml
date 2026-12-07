@@ -1,0 +1,44 @@
+---
+# The PUBLIC host of the Control UI of the household agents, the same UI as
+# ./ingress.yaml (agents.${INTERNAL_DOMAIN}) for a browser off the home
+# network: the public ingress controller (class nginx), reached through the
+# cloudflared tunnel. Its DNS record is the key "agents" in
+# tunnel_public_hosts (infrastructure/terraform/environments/prod/cloudflare/main.tf).
+# The same sign-in check and group as the internal Ingress (household only,
+# not admins), to the same sign-in check in agents-household (ui-proxy). Only
+# the sign-in page differs: the public oauth2.${SECRET_DOMAIN}
+# (kubernetes/apps/auth/oauth2-proxy/app/ingress-public.yaml), since a
+# browser off the home network cannot reach oauth2.${INTERNAL_DOMAIN}. The
+# session cookie is on .${SECRET_DOMAIN} (cookie_domains of oauth2-proxy),
+# so one sign-in serves both hosts. The gateway admits this origin too
+# (OPENCLAW_UI_PUBLIC_ORIGIN in ./kustomization.yaml).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openclaw-public
+  annotations:
+    nginx.ingress.kubernetes.io/auth-url: "${OAUTH2_PROXY_URL:=http://oauth2-proxy.auth.svc.cluster.local:80}/oauth2/auth?allowed_groups=household"
+    nginx.ingress.kubernetes.io/auth-signin: "https://oauth2.${SECRET_DOMAIN}/oauth2/start?rd=$scheme://$host$escaped_request_uri"
+    nginx.ingress.kubernetes.io/auth-response-headers: "X-Auth-Request-Email"
+    nginx.ingress.kubernetes.io/proxy-buffer-size: "16k"
+    nginx.ingress.kubernetes.io/proxy-buffers-number: "8"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  ingressClassName: nginx
+  # No secretName: the default-ssl-certificate of the public controller is
+  # the wildcard *.${SECRET_DOMAIN} cert, which covers this host.
+  tls:
+    - hosts:
+        - &host "agents.${SECRET_DOMAIN}"
+  rules:
+    - host: *host
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ui-proxy
+                port:
+                  name: ui

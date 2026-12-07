@@ -9,9 +9,13 @@ agents-household and the group household.
   the sign-in server only, and drops each identity header of the client:
   the nginx template that main had.
 - The policy of the agent admits the sign-in check alone to the gateway
-  port; the sign-in check lets in the internal ingress controller and
-  reaches the sign-in server and that gateway only.
-- The origin of the UI in the gateway config is the host of the Ingress.
+  port; the sign-in check lets in the internal and the public ingress
+  controllers and reaches the sign-in server and that gateway only.
+- The origins of the UI in the gateway config are the hosts of the internal
+  and the public Ingress.
+- The public Ingresses (the UI and the widget sandbox, through the
+  cloudflared tunnel) have the same check and group as the internal ones,
+  with the public sign-in page, and a DNS key in the cloudflare root.
 
 The pieces of the sign-in check, and its lab (a fake sign-in server and
 gateway in Docker), are in test_ui_proxy.py, on the household proxy.
@@ -32,6 +36,8 @@ NAMESPACE = "agents-household"
 LABEL = "ui-proxy"
 AUTH_URL = ("${OAUTH2_PROXY_URL:=http://oauth2-proxy.auth.svc.cluster.local:80}"
             "/oauth2/auth?allowed_groups=household")
+PUBLIC_SIGNIN = "https://oauth2.${SECRET_DOMAIN}/oauth2/start?rd=$scheme://$host$escaped_request_uri"
+CLOUDFLARE = ROOT / "infrastructure/terraform/environments/prod/cloudflare/main.tf"
 
 
 def gateway() -> dict:
@@ -67,7 +73,7 @@ def test_the_ingress_lets_in_the_group_household_and_sends_the_ui_to_the_proxy()
     assert route["backend"]["service"] == {"name": LABEL, "port": {"name": "ui"}}
     # The origin of the UI is the host of the Ingress.
     assert ui_settings()["OPENCLAW_UI_ORIGIN"] == f"https://{rule['host']}"
-    assert gateway()["controlUi"]["allowedOrigins"] == ["${OPENCLAW_UI_ORIGIN}"]
+    assert gateway()["controlUi"]["allowedOrigins"] == ["${OPENCLAW_UI_ORIGIN}", "${OPENCLAW_UI_PUBLIC_ORIGIN}"]
     # The proxy asks the same URL and group, and sends on to the gateway
     # Service of this namespace.
     assert settings() == {"UI_PROXY_AUTH_URL": AUTH_URL,
@@ -148,7 +154,42 @@ def test_the_sandbox_origin_is_its_own_host_behind_the_same_check():
     assert rule["host"] == "agents-sandbox.${INTERNAL_DOMAIN}"
     (route,) = rule["http"]["paths"]
     assert route["backend"]["service"] == {"name": LABEL, "port": {"name": "sandbox"}}
-    origin = ui_settings()["OPENCLAW_UI_SANDBOX_ORIGIN"]
-    assert origin == f"https://{rule['host']}"
-    assert origin != ui_settings()["OPENCLAW_UI_ORIGIN"]
     assert "./sandbox-ingress.yaml" in yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
+    # OpenClaw takes one sandbox origin: the public host, which a browser
+    # on and off the home network reaches, for both UI hosts.
+    public = one(APP / "sandbox-ingress-public.yaml", "Ingress")
+    assert public["metadata"]["annotations"] == {
+        "nginx.ingress.kubernetes.io/auth-url": AUTH_URL, "nginx.ingress.kubernetes.io/auth-signin": PUBLIC_SIGNIN}
+    assert public["spec"]["ingressClassName"] == "nginx"
+    (public_rule,) = public["spec"]["rules"]
+    assert public_rule["host"] == "agents-sandbox.${SECRET_DOMAIN}"
+    (public_route,) = public_rule["http"]["paths"]
+    assert public_route["backend"]["service"] == {"name": LABEL, "port": {"name": "sandbox"}}
+    origin = ui_settings()["OPENCLAW_UI_SANDBOX_ORIGIN"]
+    assert origin == f"https://{public_rule['host']}"
+    assert origin not in (ui_settings()["OPENCLAW_UI_ORIGIN"], ui_settings()["OPENCLAW_UI_PUBLIC_ORIGIN"])
+    assert "./sandbox-ingress-public.yaml" in yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
+    assert '"agents-sandbox",' in CLOUDFLARE.read_text()
+
+
+def test_the_public_ingress_has_the_check_of_the_internal_one():
+    """The public host of the UI, on the public controller behind the
+    cloudflared tunnel: the same check, group, user header and timeouts as
+    the internal Ingress, only the sign-in page is the public one. Its origin
+    is in the gateway config and its DNS key in the cloudflare root."""
+    internal = one(APP / "ingress.yaml", "Ingress")
+    public = one(APP / "ingress-public.yaml", "Ingress")
+    signin = "nginx.ingress.kubernetes.io/auth-signin"
+    annotations = dict(public["metadata"]["annotations"])
+    assert annotations.pop(signin) == PUBLIC_SIGNIN
+    expected = dict(internal["metadata"]["annotations"])
+    expected.pop(signin)
+    assert annotations == expected
+    assert public["spec"]["ingressClassName"] == "nginx"
+    (rule,) = public["spec"]["rules"]
+    assert rule["host"] == "agents.${SECRET_DOMAIN}"
+    (route,) = rule["http"]["paths"]
+    assert route["backend"]["service"] == {"name": LABEL, "port": {"name": "ui"}}
+    assert ui_settings()["OPENCLAW_UI_PUBLIC_ORIGIN"] == f"https://{rule['host']}"
+    assert "./ingress-public.yaml" in yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
+    assert '"agents",' in CLOUDFLARE.read_text()

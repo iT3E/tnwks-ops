@@ -43,6 +43,10 @@ resources:
   # The sandbox origin of the dashboard widgets, its own host with the same
   # sign-in check (./sandbox-ingress.yaml).
   - ./sandbox-ingress.yaml
+  # The same two hosts on the public ingress controller, for a browser off
+  # the home network (./ingress-public.yaml, ./sandbox-ingress-public.yaml).
+  - ./ingress-public.yaml
+  - ./sandbox-ingress-public.yaml
   # The sign-in check of the Control UI, with its own ConfigMaps.
   - ./ui-proxy
 components:
@@ -88,17 +92,21 @@ configMapGenerator:
   - name: agent-mcp-gateway-config
     files:
       - config.yaml=../../../../mcp-gateway/app/config/config.yaml
-  # The values of the Control UI that openclaw.json names: its origin, the
-  # host of ./ingress.yaml, and the trusted proxies of the gateway.
+  # The values of the Control UI that openclaw.json names: its origins, the
+  # hosts of ./ingress.yaml and ./ingress-public.yaml, and the trusted
+  # proxies of the gateway.
   - name: agent-ui-settings
     literals:
       - OPENCLAW_UI_ORIGIN=https://agents.${INTERNAL_DOMAIN}
+      # The public host of the same UI (./ingress-public.yaml).
+      - OPENCLAW_UI_PUBLIC_ORIGIN=https://agents.${SECRET_DOMAIN}
       # The sandbox origin of the dashboard widgets: the host of
-      # ./sandbox-ingress.yaml, never the origin of the UI. A container
+      # ./sandbox-ingress-public.yaml, which serves the widgets of both UI
+      # hosts (OpenClaw takes one), never an origin of the UI. A container
       # with no such value reads the fallback of openclaw.json, a valid URL
       # that never resolves: OpenClaw checks sandboxOrigin as a URL, and
       # those containers render no widget.
-      - OPENCLAW_UI_SANDBOX_ORIGIN=https://agents-sandbox.${INTERNAL_DOMAIN}
+      - OPENCLAW_UI_SANDBOX_ORIGIN=https://agents-sandbox.${SECRET_DOMAIN}
       # The trusted proxies of the gateway: the pod range, as the address of
       # a pod changes (Cilium's cluster pool gives no fixed address). The
       # network policy of the agent limits this range to the pod identity of

@@ -1,0 +1,36 @@
+---
+# The PUBLIC sandbox origin of the HTML widgets of the dashboard of the
+# household Control UI, the twin of ./sandbox-ingress.yaml on the public
+# ingress controller (class nginx, through the cloudflared tunnel; DNS: the
+# key "agents-sandbox" in tunnel_public_hosts of
+# infrastructure/terraform/environments/prod/cloudflare/main.tf).
+# OpenClaw takes one sandbox origin (mcp.apps.sandboxOrigin in
+# ../config/openclaw.json), and a browser off the home network cannot reach
+# agents-sandbox.${INTERNAL_DOMAIN}, so OPENCLAW_UI_SANDBOX_ORIGIN
+# (./kustomization.yaml) names this host. It serves the widgets of both UI
+# hosts. The same sign-in check and group as the UI, the public sign-in page,
+# and the cookie on .${SECRET_DOMAIN}, so a signed-in browser loads the frame
+# with no second sign-in.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openclaw-sandbox-public
+  annotations:
+    nginx.ingress.kubernetes.io/auth-url: "${OAUTH2_PROXY_URL:=http://oauth2-proxy.auth.svc.cluster.local:80}/oauth2/auth?allowed_groups=household"
+    nginx.ingress.kubernetes.io/auth-signin: "https://oauth2.${SECRET_DOMAIN}/oauth2/start?rd=$scheme://$host$escaped_request_uri"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - &host "agents-sandbox.${SECRET_DOMAIN}"
+  rules:
+    - host: *host
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ui-proxy
+                port:
+                  name: sandbox
