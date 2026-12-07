@@ -1195,6 +1195,61 @@ routes:
                 http:
                   requestTimeout: 60s
 
+  # The writes of Home Assistant that need a person (effort 0013, Design
+  # Doc 4.1.4, workstream 4): the 6 tools of that class and config__start_flow
+  # with any flow type. The household approval plugin holds each call of the
+  # server entry coord_hass_ask (alwaysAskTools coord_hass_ask__*) until an
+  # adult says yes on a card. The key of the coordinator only: no probe key
+  # and no guardrail, since the card is the check. The proxy repeats the rule
+  # on its second route (hass_tools.py proxy household-hass household-hass-ask).
+  - name: household-hass-ask
+    gateways: mcp
+    matches:
+      - path:
+          pathPrefix: /household-hass-ask/
+    policies:
+      apiKey:
+        mode: strict
+        location:
+          header:
+            name: Authorization
+            prefix: "Bearer "
+        keys:
+          # The coordinator, with its key of its other routes.
+          - keyHash: "sha256:c7d238daf8620b2bd203332b08893bdaf1ae3abf5f0c2ef057c2b42b5fd1a32f"
+            metadata: {client: coordinator, route: household-hass-ask}
+      timeout:
+        requestTimeout: 60s
+      transformations:
+        request:
+          replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
+      mcpAuthorization:
+        rules:
+          - allow: |
+              mcp.tool.name in [
+                "config__configure_flow",
+                "config__delete_area",
+                "config__delete_floor",
+                "config__delete_label",
+                "config__remove_entity",
+                "config__start_flow",
+                "repairs__configure_fix_flow"
+              ] && apiKey.client == "coordinator"
+    backends:
+      - mcp:
+          statefulMode: stateless
+          prefixMode: conditional
+          failureMode: failClosed
+          targets:
+            # The proxy adds the token of Home Assistant: no backendAuth
+            # here, and the rule above drops the key of the client.
+            - name: hass
+              mcp:
+                host: http://hass-proxy.agents-household.svc.cluster.local:3000/household-hass-ask/mcp
+              policies:
+                http:
+                  requestTimeout: 60s
+
   # The infra trust domain (agents-infra; Design Doc of effort 0007, sections
   # 4.1.1 and 4.1.5): the infra agent of the owner, with the key of its own
   # client infra on each read route, and the key of the host approval
