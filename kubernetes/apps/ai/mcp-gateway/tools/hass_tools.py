@@ -30,9 +30,10 @@ so a new to do list changes nothing in git.
       The reject conditions of ROUTE (guardrails G-A and G-B), one a line.
   python3 hass_tools.py table
       The classes and the routes of each, as a Markdown table.
-  python3 hass_tools.py proxy ROUTE > config.yaml
-      The agentgateway config of the proxy of ROUTE, with the placeholder
-      of the token (kubernetes/apps/ai/agents/<domain>/hass-proxy).
+  python3 hass_tools.py proxy ROUTE [ROUTE ...] > config.yaml
+      The agentgateway config of the proxy of the routes, with the
+      placeholder of the token (kubernetes/apps/ai/agents/<domain>/hass-proxy).
+      The first route is at /mcp, each further one at /ROUTE/mcp.
 
 Standard library only.
 """
@@ -166,38 +167,18 @@ def table(spec: dict) -> str:
     return "\n".join(lines)
 
 
-def proxy_config(spec: dict, route: str) -> str:
+def proxy_route(spec: dict, route: str, path: str) -> list[str]:
+    """The lines of one route of a proxy, at the path given."""
     names = "".join(f'\n                "{n}",' for n in route_names(spec, route)).rstrip(",")
     rule = f"mcp.tool.name in [{names}\n              ]"
     if route in LISTS_ALL:
         rule += ' ||\n              mcp.methodName == "tools/list"'
     lines = [
-        "# The agentgateway config of the Home Assistant proxy of the route",
-        f"# {route}, written by kubernetes/apps/ai/mcp-gateway/tools/hass_tools.py",
-        f"# (python3 hass_tools.py proxy {route}); do not edit by hand. The init",
-        "# container puts the token in place of the placeholder (render.py).",
-        "config:",
-        "  adminAddr: localhost:15000",
-        "  statsAddr: 0.0.0.0:15020",
-        "  readinessAddr: 0.0.0.0:15021",
-        "  metrics:",
-        "    remove:",
-        "      - agentgateway_mcp_requests_total",
-        "  session:",
-        "    key: disabled",
-        "  logging:",
-        "    format: json",
-        "",
-        "gateways:",
-        "  mcp:",
-        "    port: 3000",
-        "",
-        "routes:",
         f"  - name: {route}",
         "    gateways: mcp",
         "    matches:",
         "      - path:",
-        "          pathPrefix: /mcp",
+        f"          pathPrefix: {path}",
         "    policies:",
         "      mcpAuthorization:",
         "        rules:",
@@ -227,8 +208,50 @@ def proxy_config(spec: dict, route: str) -> str:
         "                http:",
         "                  requestTimeout: 60s",
     ]
-    return "\n".join(lines) + "\n"
+    return lines
 
+
+def proxy_config(spec: dict, route: str, *more: str) -> str:
+    """The agentgateway config of a proxy: the first route at /mcp, each
+    further route at /<route>/mcp (the household proxy serves household-hass
+    and the ask route household-hass-ask, effort 0013 WS4)."""
+    routes = (route, *more)
+    if more:
+        header = ["# The agentgateway config of the Home Assistant proxy of the routes",
+                  f"# {', '.join(routes)}, written by",
+                  "# kubernetes/apps/ai/mcp-gateway/tools/hass_tools.py (python3",
+                  f"# hass_tools.py proxy {' '.join(routes)}); do not edit by",
+                  "# hand. The init"]
+    else:
+        header = ["# The agentgateway config of the Home Assistant proxy of the route",
+                  f"# {route}, written by kubernetes/apps/ai/mcp-gateway/tools/hass_tools.py",
+                  f"# (python3 hass_tools.py proxy {route}); do not edit by hand. The init"]
+    lines = [
+        *header,
+        "# container puts the token in place of the placeholder (render.py).",
+        "config:",
+        "  adminAddr: localhost:15000",
+        "  statsAddr: 0.0.0.0:15020",
+        "  readinessAddr: 0.0.0.0:15021",
+        "  metrics:",
+        "    remove:",
+        "      - agentgateway_mcp_requests_total",
+        "  session:",
+        "    key: disabled",
+        "  logging:",
+        "    format: json",
+        "",
+        "gateways:",
+        "  mcp:",
+        "    port: 3000",
+        "",
+        "routes:",
+    ]
+    for n, r in enumerate(routes):
+        if n:
+            lines.append("")
+        lines += proxy_route(spec, r, "/mcp" if n == 0 else f"/{r}/mcp")
+    return "\n".join(lines) + "\n"
 
 def main() -> None:
     command = sys.argv[1] if len(sys.argv) > 1 else ""
@@ -244,7 +267,7 @@ def main() -> None:
         route_names(classes(), sys.argv[2])
         print("\n".join(GUARDS.get(sys.argv[2], [])))
     elif command == "proxy":
-        sys.stdout.write(proxy_config(classes(), sys.argv[2]))
+        sys.stdout.write(proxy_config(classes(), *sys.argv[2:]))
     elif command == "table":
         print(table(classes()))
     else:
