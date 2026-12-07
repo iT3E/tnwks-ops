@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.552.1 - 2026-12-07
+
+### Security
+
+* Write guard: on infra-github, a merge in any repository whose pull request changes a file under .github/workflows/ needs the approving review of the owner at the head (refusal merge-workflow-review). The guard reads the files of the pull request with its own token, each page, and refuses when that read fails. This comes before the Workflows permission of the infra App, so infra can push workflow files on branches and open pull requests but not merge them alone.
+
 ## v2.552.0 - 2026-12-07
 
 ### Changed
