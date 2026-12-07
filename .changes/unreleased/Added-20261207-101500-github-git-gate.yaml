@@ -1,0 +1,3 @@
+kind: Added
+body: 'github: a new public repository iT3E/tnwks-git-gate, the image source of the git gate of the agents: git http-backend with a pre-receive hook that checks each push of a sandbox before it forwards it to GitHub (tnwks-coe effort 0010).'
+time: 2026-12-07T10:15:00.000000000Z
