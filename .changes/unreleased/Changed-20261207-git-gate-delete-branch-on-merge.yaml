@@ -1,3 +1,3 @@
 kind: Changed
-body: 'GitHub Terraform: tnwks-git-gate deletes the head branch of a merged pull request (delete_branch_on_merge)'
+body: 'GitHub Terraform: every repository deletes the head branch of a merged pull request (delete_branch_on_merge now defaults to true in the github module, an account standard)'
 time: 2026-12-07T23:00:00.000000+00:00
