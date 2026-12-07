@@ -26,17 +26,17 @@ and the config of tnwks-ops beside it ([The scanner](#the-scanner)).
 
 The three routes reach the one code host server of infra (`github-mcp/`),
 which lists the reads and the writes by exact name and runs in lockdown
-mode. Its token has write on Contents, Pull requests, Issues and Actions
-([github-token.md](github-token.md)). No route has a tool for settings,
+mode. Its token has write on Contents, Pull requests, Issues, Actions and
+Workflows ([github-token.md](github-token.md)). No route has a tool for settings,
 rulesets, a repository create, fork or delete, a file delete, a gist or an
 alert. The one Actions write, `actions_run_trigger`, is held by the guard
 to the rerun of a pull request run (rule 7): no workflow dispatch, cancel
-or log delete. By the design the App has the Workflows permission (Read
-and write), so infra can push a workflow file under `.github/workflows/`
-on a branch and open a pull request with it; GitHub refuses a change of a
-workflow file to a token without that permission. The owner grants it on
-the App once the guard of this page runs, and the token job requests it
-after that ([github-token.md](github-token.md)). The guard refuses the
+or log delete. The App has the Workflows permission (Read and write), and
+the token of the server asks for it ([github-token.md](github-token.md)),
+so infra can push a workflow file under `.github/workflows/` on a branch
+and open a pull request with it; GitHub refuses a change of a workflow
+file to a token without that permission. The owner granted it after the
+guard of this page ran. The guard refuses the
 merge of such a pull request until the owner approves its head (rule 3,
 `merge-workflow-review`). That review covers the merge only: GitHub runs
 a workflow file of a branch on the `pull_request` events of that branch,

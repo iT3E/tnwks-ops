@@ -92,17 +92,23 @@ spec:
                 # routes infra-github and infra-github-ask, which the write
                 # guard checks first (../../write-guard), need write on
                 # Contents, Pull requests and Issues, and on Actions for the
-                # rerun of a pull request run (rule 7 of the guard); the rest
-                # is read.
+                # rerun of a pull request run (rule 7 of the guard), and on
+                # Workflows for the pushes of a workflow file on a branch (a
+                # merge of such a pull request needs the review of the owner
+                # at its head, rule 3 of the guard, merge-workflow-review);
+                # the rest is read.
                 - name: GITHUB_APP_PERMISSIONS
-                  value: metadata:read,contents:write,pull_requests:write,actions:write,issues:write,checks:read,statuses:read
+                  value: metadata:read,contents:write,pull_requests:write,actions:write,issues:write,checks:read,statuses:read,workflows:write
                 # The ceiling of drift: the permissions that the owner
                 # installed the App with, kept on purpose (Design Doc of
                 # effort 0007, section 4.2.8). More is drift, which the job
                 # logs; less than the token asks for fails the run. The
-                # tokens ask for less (GITHUB_APP_PERMISSIONS).
+                # tokens ask for less (GITHUB_APP_PERMISSIONS). Workflows
+                # write, which the owner granted after the guard rule
+                # merge-workflow-review: the pushes of a workflow file on a
+                # branch; the guard holds the merge for the owner.
                 - name: GITHUB_APP_INSTALLED
-                  value: actions:write,checks:write,contents:write,deployments:read,issues:write,merge_queues:write,metadata:read,packages:read,pages:read,pull_requests:write,repository_creation:write,repository_projects:write,statuses:read
+                  value: actions:write,checks:write,contents:write,deployments:read,issues:write,merge_queues:write,metadata:read,packages:read,pages:read,pull_requests:write,repository_creation:write,repository_projects:write,statuses:read,workflows:write
                 - name: TOKEN_SECRET
                   value: github-mcp-app-token
                 - name: TOKEN_KEY
@@ -160,9 +166,12 @@ spec:
                 # installed the App with, kept on purpose (Design Doc of
                 # effort 0007, section 4.2.8). More is drift, which the job
                 # logs; less than the token asks for fails the run. The
-                # tokens ask for less (GITHUB_APP_PERMISSIONS).
+                # tokens ask for less (GITHUB_APP_PERMISSIONS). Workflows
+                # write, which the owner granted after the guard rule
+                # merge-workflow-review: the pushes of a workflow file on a
+                # branch; the guard holds the merge for the owner.
                 - name: GITHUB_APP_INSTALLED
-                  value: actions:write,checks:write,contents:write,deployments:read,issues:write,merge_queues:write,metadata:read,packages:read,pages:read,pull_requests:write,repository_creation:write,repository_projects:write,statuses:read
+                  value: actions:write,checks:write,contents:write,deployments:read,issues:write,merge_queues:write,metadata:read,packages:read,pages:read,pull_requests:write,repository_creation:write,repository_projects:write,statuses:read,workflows:write
                 - name: TOKEN_SECRET
                   value: github-guard-token
                 - name: TOKEN_KEY

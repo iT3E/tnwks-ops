@@ -81,12 +81,13 @@ main, with these differences:
 
   | Container | Secret, key | Permissions |
   | --- | --- | --- |
-  | `token` | `github-mcp-app-token`, `GITHUB_MCP_TOKEN` | Write on Contents, Pull requests, Issues and Actions, for the writes of the routes `infra-github` and `infra-github-ask`, which the write guard checks first ([write-guard.md](write-guard.md)); the guard holds Actions to the rerun of a pull request run. Read on Metadata, Checks and Commit statuses |
+  | `token` | `github-mcp-app-token`, `GITHUB_MCP_TOKEN` | Write on Contents, Pull requests, Issues, Actions and Workflows, for the writes of the routes `infra-github` and `infra-github-ask`, which the write guard checks first ([write-guard.md](write-guard.md)); the guard holds Actions to the rerun of a pull request run. Workflows write lets infra push a workflow file on a branch; the guard refuses the merge of such a pull request without the review of the owner at its head (`merge-workflow-review`). Read on Metadata, Checks and Commit statuses |
   | `guard-token` | `github-guard-token`, `GITHUB_GUARD_TOKEN` | Read on Metadata, Contents, Pull requests, Actions, Checks and Commit statuses: the write guard reads the name and default branch of a repository, a pull request and its checks, and the workflow run of a rerun |
 
 - **The ceiling of drift** (`GITHUB_APP_INSTALLED`): the permissions the
   owner installed the App with, kept on purpose (Design Doc of effort
-  0007, section 4.2.8). A normal run logs no drift; more is drift
+  0007, section 4.2.8), and Workflows write, which the owner granted after
+  the guard rule `merge-workflow-review`. A normal run logs no drift; more is drift
   (`github-token result=drift what=permissions`), and
   `InfraGithubAppDrift` fires. The tokens ask for less.
 - **Alerts:** `InfraGithubTokenStale` and `InfraGithubAppDrift`, the rules
