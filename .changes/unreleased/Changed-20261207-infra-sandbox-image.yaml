@@ -1,3 +1,0 @@
-kind: Changed
-body: 'Infra sandbox: the OpenShell workload image of infra is ghcr.io/it3e/tnwks-sandbox-image 0.1.0 (python:3.13-slim plus git, pytest, PyYAML, ruff, kustomize and kubeconform) instead of python:3.13-slim; a Renovate regex manager reads the pin in openclaw.json, and its source repository joins the ask list of the write guard (docs/apps/agent-platform.md, docs/operations/renovate.md).'
-time: 2026-12-07T08:20:00.000000+00:00

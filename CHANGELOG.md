@@ -3,6 +3,13 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.556.0 - 2026-12-07
+
+### Changed
+
+* infra and household agents: agent image 0.19.0 with the OpenShell CLI 0.1.10, the version of the gateways
+* Infra sandbox: the OpenShell workload image of infra is ghcr.io/it3e/tnwks-sandbox-image 0.1.0 (python:3.13-slim plus git, pytest, PyYAML, ruff, kustomize and kubeconform) instead of python:3.13-slim; a Renovate regex manager reads the pin in openclaw.json, and its source repository joins the ask list of the write guard (docs/apps/agent-platform.md, docs/operations/renovate.md).
+
 ## v2.555.0 - 2026-12-07
 
 ### Added
