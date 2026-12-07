@@ -66,6 +66,13 @@ domain in its own namespace, through the sandbox controller.
   The copies move in one Renovate PR. Before 0.1.10 the chart was
   `oci://ghcr.io/nvidia/openshell/helm-chart`. From 0.1.10 the gateway
   mints GitHub App tokens (the github-app provider).
+- **Workload image of infra:** `ghcr.io/it3e/tnwks-sandbox-image`, by tag
+  and digest at `plugins.entries.openshell.config.from` of
+  `infra/agent/config/openclaw.json`: python slim with git, pytest, PyYAML,
+  ruff, kustomize and kubeconform (its README holds the contract). Renovate
+  moves the pin and automerges it, as our other images
+  ([renovate.md](../operations/renovate.md)). The other trust domains keep
+  `python:3.13-slim`.
 - **Certificates:** cert-manager (`certManager.enabled`) makes a certificate
   authority for each gateway (a self-signed `Issuer`, then a CA `Issuer`),
   the server certificate and the client certificate, valid for a year and
