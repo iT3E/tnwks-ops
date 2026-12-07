@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.555.0 - 2026-12-07
+
+### Added
+
+* github: the main ruleset of iT3E/tnwks-sandbox-image (local.release_app_ruleset), now that the release App is installed on it (tnwks-coe effort 0010).
+
 ## v2.554.0 - 2026-12-07
 
 ### Changed
