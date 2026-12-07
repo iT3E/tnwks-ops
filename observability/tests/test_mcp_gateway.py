@@ -151,7 +151,7 @@ def route_clients() -> dict[str, set[str]]:
 # 0007, section 4.1.1), and the routes of each. The old clients main and
 # finance stay until their pods are gone.
 NEW_CLIENTS = {
-    "coordinator": {"coordinator-vault", "household-browser", "household-hass"},
+    "coordinator": {"coordinator-vault", "household-browser", "household-hass", "household-hass-ask"},
     # From step 9 of the move of finance (WS7): the routes finance and
     # finance-vault, as the finance agent of agents-finance. The stub route
     # went with the stub at step 13.
@@ -178,7 +178,7 @@ def test_each_new_client_has_its_routes_only():
     for name, c in clients.items():
         if name.startswith("infra-"):
             assert c <= {"infra", "infra-host", "infra-probe"}, name
-        if name in ("coordinator-vault", "household-browser", "household-hass"):
+        if name in ("coordinator-vault", "household-browser", "household-hass", "household-hass-ask"):
             assert c <= {"coordinator", "household-finance", "health", "household-probe"}, name
 
 

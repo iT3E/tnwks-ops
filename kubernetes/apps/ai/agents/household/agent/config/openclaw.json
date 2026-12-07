@@ -132,6 +132,7 @@
           "coord_vault__*",
           "coord_browser__*",
           "coord_hass__*",
+          "coord_hass_ask__*",
           "browser",
           "fin_firefly__*",
           "fin_vault__*",
@@ -255,6 +256,24 @@
             "vacuum__HassVacuumCleanArea",
             "vacuum__HassVacuumReturnToBase",
             "vacuum__HassVacuumStart"
+          ]
+        }
+      },
+      "coord_hass_ask": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/household-hass-ask/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_COORDINATOR}"
+        },
+        "toolFilter": {
+          "include": [
+            "config__configure_flow",
+            "config__delete_area",
+            "config__delete_floor",
+            "config__delete_label",
+            "config__remove_entity",
+            "config__start_flow",
+            "repairs__configure_fix_flow"
           ]
         }
       },
@@ -556,6 +575,7 @@
             "coord_vault__*",
             "coord_browser__*",
             "coord_hass__*",
+            "coord_hass_ask__*",
             "browser"
           ],
           "deny": [
@@ -967,7 +987,8 @@
             "*__browser_press_key",
             "*__browser_select_option",
             "*__browser_type",
-            "automations"
+            "automations",
+            "coord_hass_ask__*"
           ],
           "timeoutMs": 600000,
           "resultCaps": {
@@ -1056,7 +1077,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:cf1deb62c642b251f586362ab75babc67a4f7d02b3617c01cf1f12266c2aba96"
+          "expectedHash": "sha256:4428020b4142d24251ac93822e83e7b8653c06230c55e995db3940ae8b9538f4"
         }
       }
     }

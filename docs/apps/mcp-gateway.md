@@ -110,6 +110,7 @@ the MCP server and checks the headers that arrive.
 | `/infra-hass/` | `infra-probe` | each tool that the proxy lists | `system_health__get_system_info` |
 | `/household-hass/` | `coordinator` | the 62 tools of the household row ([home-assistant.md](home-assistant.md)) | the same, through `hass-proxy` of the household, with the guardrails G-A and G-B |
 | `/household-hass/` | `household-probe` | the 62 tools | `llm__GetDateTime`, `homeassistant__GetLiveContext`, and the forms of `config__update_entity_settings` and `config__start_flow` that G-A and G-B refuse |
+| `/household-hass-ask/` | `coordinator` | the 7 tools of the ask route ([home-assistant.md](home-assistant.md)) | the same, through `hass-proxy` of the household at its path `/household-hass-ask/mcp`, after an adult says yes on the card of the household approval plugin |
 
 **The household and infra trust domains** (Design Doc of effort 0007,
 section 4.1.1) have their own clients and routes. The household agent runs

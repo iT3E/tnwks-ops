@@ -20,8 +20,11 @@ if not JWT.match(token):
     sys.exit("HASS_TOKEN is not a token of Home Assistant (three base64url parts)")
 with open("/template/config.yaml") as f:
     text = f.read()
-if text.count(PLACEHOLDER) != 1:
-    sys.exit(f"want one {PLACEHOLDER} in the config, found {text.count(PLACEHOLDER)}")
+# One placeholder for each route: the proxy serves household-hass and the
+# ask route household-hass-ask (effort 0013 WS4), each with its backend.
+routes = text.count("\n  - name: ")
+if routes < 1 or text.count(PLACEHOLDER) != routes:
+    sys.exit(f"want one {PLACEHOLDER} for each of the {routes} routes, found {text.count(PLACEHOLDER)}")
 fd = os.open("/config/config.yaml", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o400)
 with os.fdopen(fd, "w") as f:
     f.write(text.replace(PLACEHOLDER, token))

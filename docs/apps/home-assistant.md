@@ -820,6 +820,37 @@ The `household-hass` rows of the household gateway probe:
 To stop or rotate the household, take the steps below with
 `agent-household` and the files under `kubernetes/apps/ai/agents/household/hass-proxy/`.
 
+### The ask route
+
+The writes that need a person go through the route `household-hass-ask`
+(workstream 4): `config__delete_area`, `config__delete_floor`,
+`config__delete_label`, `config__remove_entity`, `config__configure_flow`,
+`repairs__configure_fix_flow`, and `config__start_flow` with any flow type.
+
+- **The card.** The coordinator has these tools as the server
+  `coord_hass_ask`. The household approval plugin has `coord_hass_ask__*`
+  in `alwaysAskTools`: it holds each call before it leaves the agent and
+  asks an adult in that session, `allow-once` or `deny`. No answer in 10
+  minutes is a no. The pattern holds each tool of the server, also a tool
+  that a later pull request adds (decision D1 of the Execution Plan). The
+  card has the title of the browser form tools, "Browser action", until the
+  plugin gets a title of its own; the tool name and its arguments on the card
+  show the write.
+- **The route.** The key of the coordinator only, no probe key. The gateway
+  and the second route of the household proxy (`/household-hass-ask/mcp`)
+  allow the 7 tools and no other. No guardrail: the card is the check.
+- **Flow steps.** The agent starts an options or subentry flow, or a repair
+  fix flow, on `household-hass` with no card, and sends each step on the ask
+  route, with a card for each.
+- **The test.** `test_hass_tools.py` fails when the list of tools that
+  always ask does not hold a tool of the route, by the match of the plugin.
+- **The gap.** The gateway does not know that a person said yes: a key that
+  leaves the agent pod skips the card (Design Doc, section 7).
+
+To take the ask route away, remove the route from the gateway config and the
+server `coord_hass_ask` from the household agent, or revert its pull request.
+The household route and the proxy stay.
+
 ### Stop the agents
 
 - **At once, in Home Assistant:** Settings > People > Users, open
