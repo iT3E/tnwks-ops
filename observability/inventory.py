@@ -148,6 +148,10 @@ AI_PARTS = [
     # The write guard of the GitHub write routes (docs/apps/write-guard.md).
     {"trust_domain": "infra", "part": "Code host write guard", "namespace": "agents-infra", "kind": "deployment",
      "workload": "write-guard"},
+    # The git gate of infra (docs/apps/git-gate.md, tnwks-coe effort 0010):
+    # the sandboxes of infra clone and push through it.
+    {"trust_domain": "infra", "part": "Git gate", "namespace": "agents-infra", "kind": "deployment",
+     "workload": "git-gate"},
     {"trust_domain": "infra", "part": "Host MCP server", "namespace": "agents-infra", "kind": "deployment",
      "workload": "host-mcp"},
     {"trust_domain": "finance", "part": "Finance MCP server", "namespace": "agents-finance", "kind": "deployment",
