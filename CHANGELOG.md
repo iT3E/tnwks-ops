@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.547.0 - 2026-12-07
+
+### Changed
+
+* Memory dreaming on the infra and household agents runs at 03:00 Pacific time (America/Los_Angeles) instead of 03:00 UTC.
+
 ## v2.546.0 - 2026-12-07
 
 ### Added
