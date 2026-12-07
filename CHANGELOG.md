@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.548.0 - 2026-12-07
+
+### Added
+
+* github: a new public repository iT3E/tnwks-calendar-mcp, the image source of the calendar server of the household (tnwks-coe effort 0014).
+
 ## v2.547.0 - 2026-12-07
 
 ### Changed
