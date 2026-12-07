@@ -187,16 +187,15 @@ locals {
     }
 
     github-workflows = {
-      visibility             = "public"
-      description            = "Reusable GitHub Actions workflows and Renovate presets for app repos"
-      topics                 = ["github-actions", "renovate-config", "reusable-workflows"]
-      has_wiki               = false
-      has_projects           = false
-      allow_merge_commit     = false
-      allow_rebase_merge     = false
-      delete_branch_on_merge = true
-      security_and_analysis  = local.scanning_on
-      variables              = local.release_app_variables
+      visibility            = "public"
+      description           = "Reusable GitHub Actions workflows and Renovate presets for app repos"
+      topics                = ["github-actions", "renovate-config", "reusable-workflows"]
+      has_wiki              = false
+      has_projects          = false
+      allow_merge_commit    = false
+      allow_rebase_merge    = false
+      security_and_analysis = local.scanning_on
+      variables             = local.release_app_variables
       # The PRIVACY_TERMS secret of its own privacy checks (self-privacy.yaml
       # on push to main, self-privacy-pr.yaml on workflow_run, which runs
       # from main): only a job of main can read it (design 0010 in
@@ -216,16 +215,15 @@ locals {
     }
 
     app-repo-template = {
-      visibility             = "public"
-      description            = "Copier template for app repos; their CI runs from iT3E/github-workflows"
-      topics                 = ["copier-template", "github-actions"]
-      has_wiki               = false
-      is_template            = true
-      allow_merge_commit     = false
-      allow_rebase_merge     = false
-      delete_branch_on_merge = true
-      security_and_analysis  = local.scanning_on
-      variables              = local.release_app_variables
+      visibility            = "public"
+      description           = "Copier template for app repos; their CI runs from iT3E/github-workflows"
+      topics                = ["copier-template", "github-actions"]
+      has_wiki              = false
+      is_template           = true
+      allow_merge_commit    = false
+      allow_rebase_merge    = false
+      security_and_analysis = local.scanning_on
+      variables             = local.release_app_variables
     }
 
     tnwks-model-bridge = {

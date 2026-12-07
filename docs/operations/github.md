@@ -34,7 +34,10 @@ The repositories come from one map in `main.tf`. Rulesets, environments
 (with their variables), webhooks, Actions settings, variables and
 Dependabot alerts are optional parts of each entry, so applying them to
 another repository is a data change. An entry lists only what differs from
-a new repository's defaults (`modules/github/variables.tf`).
+a new repository's defaults (`modules/github/variables.tf`). Those are
+GitHub's own defaults except one account standard: every repository
+deletes the head branch of a merged pull request (`delete_branch_on_merge`
+defaults to `true`), so no entry sets it.
 
 ### The default pull request template
 
