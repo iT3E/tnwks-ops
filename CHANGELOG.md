@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.552.0 - 2026-12-07
+
+### Changed
+
+* agents-household, agents-finance and agents-pilot: the sandbox gateway moves to OpenShell 0.1.10 (chart and images from quay.io/ai-openshell), as agents-infra and agents-main did. Every gateway is then on one release, so the agent image can take the 0.1.10 CLI.
+
 ## v2.551.2 - 2026-12-07
 
 ### Fixed
