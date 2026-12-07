@@ -301,9 +301,8 @@ locals {
 
     # The calendar server of the household: google-calendar-mcp from its
     # upstream release, built as an image for the gateway route
-    # household-calendar (tnwks-coe effort 0014, ADR-062). auto_init gives it
-    # a main branch for its first files. Its ruleset
-    # (local.release_app_ruleset) comes in a later PR, once the owner has
+    # household-calendar (tnwks-coe effort 0014, ADR-062). auto_init gave it
+    # a main branch for its first files. Its ruleset came after the owner
     # installed the release App on it: GitHub refuses a bypass actor that
     # is not installed (422, as on tnwks-diagram-mcp).
     tnwks-calendar-mcp = {
@@ -313,6 +312,7 @@ locals {
       auto_init             = true
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
+      rulesets              = { main = local.release_app_ruleset }
     }
 
     vyos-config = {
