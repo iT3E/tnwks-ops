@@ -68,6 +68,10 @@ resources:
   # the central MCP gateway (route infra-diagram): renders an Excalidraw
   # scene to SVG and PNG (docs/apps/diagram-server.md).
   - ./diagram-server/ks.yaml
+  # The git gate of infra (git-gate/ks.yaml, effort 0010): the sandboxes of
+  # infra clone and push through it and hold no credential
+  # (docs/apps/git-gate.md).
+  - ./git-gate/ks.yaml
   # The Home Assistant proxy of infra (hass-proxy/ks.yaml, effort 0013):
   # the token of the HA user agent-infra and the six read tools of the
   # infra row, behind the central MCP gateway (route infra-hass,
