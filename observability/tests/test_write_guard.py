@@ -6,7 +6,8 @@ here on a fake GitHub and a fake scanner, in this process and on loopback:
 
 - each of its rules, and the routes: an ask-list repository takes each
   write on infra-github, and a merge there needs the approving review of
-  the owner at the head; a repository off the list is refused on
+  the owner at the head; so does a merge of a pull request that changes a
+  workflow file, in any repository; a repository off the list is refused on
   infra-github-ask; a renamed repository matches by its ID;
 - a list that does not resolve refuses each write on both routes;
 - a JSON-RPC batch, a partial body and a term after 8 KiB are refused;
@@ -89,6 +90,9 @@ class FakeGitHub:
         self.pulls = {("tnwks-ops", 7): SHA, ("tnwks-agent-image", 7): SHA, ("renamed-canonical", 7): SHA}
         # The reviews of a pull request, oldest first, as GitHub gives them.
         self.reviews: dict[tuple[str, int], list[dict]] = {}
+        # The files of a pull request, as GET /pulls/{n}/files gives them;
+        # the pull request counts them in changed_files.
+        self.files: dict[tuple[str, int], list[dict]] = {}
         self.runs: dict[str, list[dict]] = {SHA: [check_run(1, "lint")]}
         self.statuses: dict[str, list[dict]] = {SHA: []}
         # The workflow runs, by ID: (event, head branch).
@@ -118,7 +122,14 @@ class FakeGitHub:
             return {"id": rid, "full_name": f"{OWNER}/{name}", "default_branch": branch}
         m = re.fullmatch(r"/repos/([^/]+)/([^/]+)/pulls/(\d+)", path)
         if m:
-            return {"head": {"sha": self.pulls.get((m[2], int(m[3])), OTHER_SHA)}}
+            key = (m[2].lower(), int(m[3]))
+            return {"head": {"sha": self.pulls.get((m[2], int(m[3])), OTHER_SHA)},
+                    "changed_files": len(self.files.get(key, [{"filename": "a.txt"}]))}
+        m = re.fullmatch(r"/repos/[^/]+/([^/]+)/pulls/(\d+)/files\?per_page=100&page=(\d+)", path)
+        if m:
+            files = self.files.get((m[1].lower(), int(m[2])), [{"filename": "a.txt"}])
+            page = int(m[3])
+            return files[(page - 1) * 100:page * 100]
         m = re.fullmatch(r"/repos/[^/]+/[^/]+/commits/([0-9a-f]{40})/check-runs\?per_page=100&page=(\d+)", path)
         if m:
             runs = self.runs.get(m[1], [])
@@ -636,6 +647,110 @@ def test_reviews_that_github_does_not_give_refuse(world, monkeypatch):
     real = gh.get
     monkeypatch.setattr(g, "get", lambda path: {} if "/reviews" in path else real(path))
     assert verdict(world, "write", ask_merge()) == "github"
+
+
+# --- Rule 3 in any repository: a change of a workflow file needs the
+# review of the owner.
+
+WORKFLOW = {"filename": ".github/workflows/ci.yaml", "status": "modified"}
+
+
+def test_a_merge_that_changes_a_workflow_file_with_no_review_is_refused(world):
+    _, _, gh = world
+    gh.files[("tnwks-ops", 7)] = [{"filename": "docs/a.md"}, WORKFLOW]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-workflow-review"
+    # A review of another login, or one that asks for changes, is no
+    # approval of the owner.
+    gh.reviews[("tnwks-ops", 7)] = [review("APPROVED", login="someone-else")]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-workflow-review"
+    gh.reviews[("tnwks-ops", 7)] = [review("APPROVED"), review("CHANGES_REQUESTED")]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-workflow-review"
+
+
+def test_a_merge_that_changes_a_workflow_file_with_the_owner_review_at_the_head_passes(world):
+    _, _, gh = world
+    gh.files[("tnwks-ops", 7)] = [WORKFLOW]
+    gh.reviews[("tnwks-ops", 7)] = [review("APPROVED")]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "admitted"
+
+
+def test_a_merge_that_changes_a_workflow_file_with_a_review_of_an_older_head_is_refused(world):
+    _, _, gh = world
+    gh.files[("tnwks-ops", 7)] = [WORKFLOW]
+    gh.reviews[("tnwks-ops", 7)] = [review("APPROVED", commit=OTHER_SHA)]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-workflow-review"
+
+
+@pytest.mark.parametrize("file", [
+    {"filename": ".github/workflows/sub/x.yml", "status": "added"},
+    {"filename": ".github/WORKFLOWS/ci.yaml", "status": "added"},
+    {"filename": "old/ci.yaml", "previous_filename": ".github/workflows/ci.yaml", "status": "renamed"},
+    {"filename": ".github/workflows/ci.yaml", "status": "removed"},
+])
+def test_each_change_of_a_workflow_file_needs_the_review(world, file):
+    _, _, gh = world
+    gh.files[("tnwks-ops", 7)] = [file]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-workflow-review"
+
+
+def test_the_files_of_each_page_are_read(world):
+    _, _, gh = world
+    gh.files[("tnwks-ops", 7)] = [{"filename": f"docs/{i}.md"} for i in range(150)] + [WORKFLOW]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-workflow-review"
+    assert any(p.endswith("/pulls/7/files?per_page=100&page=2") for p in gh.calls)
+
+
+@pytest.mark.parametrize("answer", [{}, None, [{"filename": ""}], ["a.txt"], [{"status": "added"}]])
+def test_files_that_github_does_not_give_refuse(world, monkeypatch, answer):
+    g, _, gh = world
+    real = gh.get
+    monkeypatch.setattr(g, "get", lambda path: answer if "/files" in path else real(path))
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "github"
+
+
+def test_a_read_of_the_files_that_fails_refuses(world, monkeypatch):
+    g, _, gh = world
+    real = gh.get
+
+    def failing(path):
+        if "/files" in path:
+            raise g.Refused("github")
+        return real(path)
+
+    monkeypatch.setattr(g, "get", failing)
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "github"
+
+
+def test_fewer_files_than_the_pull_request_counts_refuse(world, monkeypatch):
+    """GitHub lists 3000 files at most: a pull request with more could hide
+    a workflow file."""
+    g, _, gh = world
+    real = gh.get
+
+    def more(path):
+        answer = real(path)
+        return {**answer, "changed_files": 3001} if path.endswith("/pulls/7") else answer
+
+    monkeypatch.setattr(g, "get", more)
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "github"
+
+
+def test_a_merge_with_no_workflow_file_keeps_the_rules_of_today(world):
+    _, _, gh = world
+    gh.files[("tnwks-ops", 7)] = [{"filename": "docs/workflows.md"}, {"filename": "github/workflows/x.yaml"},
+                                  {"filename": ".github/actions/x/action.yaml"}]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "admitted"
+    # The ask list still needs its own review, with its own refusal.
+    gh.files[("tnwks-agent-image", 7)] = [WORKFLOW]
+    assert verdict(world, "write", ask_merge()) == "merge-owner-review"
+    gh.reviews[("tnwks-agent-image", 7)] = [review("APPROVED")]
+    assert verdict(world, "write", ask_merge()) == "admitted"
+
+
+def test_the_card_of_infra_github_ask_needs_no_workflow_review(world):
+    _, _, gh = world
+    gh.files[("tnwks-agent-image", 7)] = [WORKFLOW]
+    assert verdict(world, "ask", ask_merge()) == "admitted"
 
 
 @pytest.mark.parametrize("repo", ["tnwks-ops", "public-docs"])

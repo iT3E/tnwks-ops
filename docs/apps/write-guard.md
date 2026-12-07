@@ -20,7 +20,7 @@ and the config of tnwks-ops beside it ([The scanner](#the-scanner)).
 | Route | Server of the agent | Tools | Guard |
 | --- | --- | --- | --- |
 | `infra-github-read` | `github` | the 17 reads, by exact name | none |
-| `infra-github` | `github_write` | the 14 writes, by exact name | each repository; a merge on the ask list needs the owner's approving review (rule 3) |
+| `infra-github` | `github_write` | the 14 writes, by exact name | each repository; a merge on the ask list, or of a pull request that changes a workflow file in any repository, needs the owner's approving review (rule 3) |
 | `infra-github-ask` | `github_ask` | the same 14 writes | refuses a repository that is not on the ask list |
 | `infra-github-edit` | `github_edit` | `edit_file` | each repository, and scans the whole file that results |
 
@@ -31,8 +31,16 @@ mode. Its token has write on Contents, Pull requests, Issues and Actions
 rulesets, a repository create, fork or delete, a file delete, a gist or an
 alert. The one Actions write, `actions_run_trigger`, is held by the guard
 to the rerun of a pull request run (rule 7): no workflow dispatch, cancel
-or log delete. The App has no Workflows permission, so GitHub
-refuses a change of a workflow file.
+or log delete. By the design the App has the Workflows permission (Read
+and write), so infra can push a workflow file under `.github/workflows/`
+on a branch and open a pull request with it; GitHub refuses a change of a
+workflow file to a token without that permission. The owner grants it on
+the App once the guard of this page runs, and the token job requests it
+after that ([github-token.md](github-token.md)). The guard refuses the
+merge of such a pull request until the owner approves its head (rule 3,
+`merge-workflow-review`). That review covers the merge only: GitHub runs
+a workflow file of a branch on the `pull_request` events of that branch,
+with the secrets of the repository, before any review.
 
 The route `infra-github-edit` reaches the edit server
 ([github-edit.md](github-edit.md)) in the same pod, on the path `/edit` of
@@ -73,7 +81,7 @@ and a tool that is not one of the 14 writes. Then it refuses a write when:
 | --- | --- |
 | 1 | A term of the privacy denylist, or a key form that betterleaks finds, in any text of the message: each argument (file content, title, body, comment, commit message, branch name, path) and each other field. The owner and the repository are left out, since rule 6 holds them to the name of GitHub |
 | 2 | A file or push write (`create_or_update_file`, `push_files`) whose `branch` is the default branch of the repository, in any case and with or without `refs/heads/`, or is not given |
-| 3 | A merge with no `expectedHeadSha`, or one that is not the head of the pull request. A head with no check run and no commit status. A head where the newest run of a check (app and name), as branch protection reads them, is not completed with success, skipped or neutral, or a run has no app, name or id. A commit status that is not success. On `infra-github`, a merge in a repository of the ask list whose newest review of the owner that approves, asks for changes or was dismissed (a comment decides nothing) is not an approval of that head (`merge-owner-review`): a push after the review needs a new one |
+| 3 | A merge with no `expectedHeadSha`, or one that is not the head of the pull request. A head with no check run and no commit status. A head where the newest run of a check (app and name), as branch protection reads them, is not completed with success, skipped or neutral, or a run has no app, name or id. A commit status that is not success. On `infra-github`, a merge in a repository of the ask list whose newest review of the owner that approves, asks for changes or was dismissed (a comment decides nothing) is not an approval of that head (`merge-owner-review`): a push after the review needs a new one. On `infra-github`, in any repository, the same review for a merge whose pull request changes a file under `.github/workflows/`, by its name or its previous name (`merge-workflow-review`). The guard reads the files of the pull request with its own token, each page; a read that fails, or fewer files than the pull request counts (GitHub lists 3000 at most), refuses (`github`) |
 | 4 | `create_or_update_file` with `allow_symlink_write` |
 | 5 | `reviewers` or `assignees` that name anyone other than the owner. An `@` mention of another login or of a team in a title, body or message |
 | 6 | An owner or repository that is not, letter for letter, the name that GitHub gives the repository |
