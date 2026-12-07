@@ -1,3 +1,0 @@
-kind: Added
-body: 'Infra git gate: the sandboxes of infra clone and push through a gate in agents-infra (ghcr.io/it3e/tnwks-git-gate 0.2.0) that holds the token of the App, serves an allow list (iT3E/tnwks-git-gate for now) and lets only agent/* pushes through; the sandbox policy of infra allows git to the gate only (docs/apps/git-gate.md).'
-time: 2026-12-07T20:30:00.000000+00:00

@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.563.0 - 2026-12-07
+
+### Added
+
+* Infra git gate: the sandboxes of infra clone and push through a gate in agents-infra (ghcr.io/it3e/tnwks-git-gate 0.2.0) that holds the token of the App, serves an allow list (iT3E/tnwks-git-gate for now) and lets only agent/* pushes through; the sandbox policy of infra allows git to the gate only (docs/apps/git-gate.md).
+
 ## v2.562.0 - 2026-12-07
 
 ### Added
