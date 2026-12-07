@@ -36,7 +36,7 @@ variable "repositories" {
     allow_rebase_merge          = optional(bool, true)
     allow_auto_merge            = optional(bool, false)
     allow_update_branch         = optional(bool, false)
-    delete_branch_on_merge      = optional(bool, false)
+    delete_branch_on_merge      = optional(bool, true) # account standard; GitHub's own default is false
     web_commit_signoff_required = optional(bool, false)
     squash_merge_commit_title   = optional(string, "COMMIT_OR_PR_TITLE")
     squash_merge_commit_message = optional(string, "COMMIT_MESSAGES")
