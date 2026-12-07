@@ -156,7 +156,7 @@ them; they are Terraform references, not values).
 `app/ask-repositories.txt`: the repositories where a merge of infra needs
 the approving review of the owner at the head (rule 3), or a card on
 `infra-github-ask`. Each repository whose image or action tnwks-ops takes by automerge,
-and `app-repo-template` (11 on 2026-12-01, 13 on 2026-12-07). One `owner/name` a line, as
+and `app-repo-template` (11 on 2026-12-01, 14 on 2026-12-07). One `owner/name` a line, as
 tnwks-ops knows the repository.
 
 - `observability/tests/test_write_guard_ask_list.py` derives the list from
