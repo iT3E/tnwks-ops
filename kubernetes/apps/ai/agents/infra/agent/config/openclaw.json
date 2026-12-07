@@ -1014,7 +1014,7 @@
     "defaultProfile": "cluster",
     "profiles": {
       "cluster": {
-        "cdpUrl": "ws://browserless.ai.svc.cluster.local:3000?token=${BROWSERLESS_TOKEN}&launch=eyJhcmdzIjpbIi0tcHJveHktc2VydmVyPWh0dHA6Ly9mZXRjaC1wcm94eS5hZ2VudHMtaW5mcmEuc3ZjLmNsdXN0ZXIubG9jYWw6ODA4MCJdfQ==",
+        "cdpUrl": "ws://browserless.ai.svc.cluster.local:3000?token=${BROWSERLESS_TOKEN}&launch=eyJoZWFkbGVzcyI6ZmFsc2UsInN0ZWFsdGgiOmZhbHNlLCJpZ25vcmVEZWZhdWx0QXJncyI6WyItLWVuYWJsZS1hdXRvbWF0aW9uIl0sImFyZ3MiOlsiLS1wcm94eS1zZXJ2ZXI9aHR0cDovL2ZldGNoLXByb3h5LmFnZW50cy1pbmZyYS5zdmMuY2x1c3Rlci5sb2NhbDo4MDgwIiwiLS1kaXNhYmxlLWJsaW5rLWZlYXR1cmVzPUF1dG9tYXRpb25Db250cm9sbGVkIiwiLS13aW5kb3ctc2l6ZT0xOTIwLDEwODAiLCItLWxhbmc9ZW4tVVMiLCItLXVzZS1nbD1hbmdsZSIsIi0tdXNlLWFuZ2xlPXN3aWZ0c2hhZGVyIiwiLS1lbmFibGUtdW5zYWZlLXN3aWZ0c2hhZGVyIl19",
         "attachOnly": true
       }
     }

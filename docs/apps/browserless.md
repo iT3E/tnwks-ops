@@ -78,6 +78,13 @@ connection.
   public site only, and no other pod reaches the browser.
 - **Every page through the fetch proxy.** The profile's CDP URL passes
   `--proxy-server` as a base64 `launch` argument. The wall holds without it.
+- **Less like a bot, as household.** The same `launch` argument starts a
+  headed Chrome with no automation flag, `stealth: false`, a 1920x1080
+  window, `--lang=en-US` and WebGL on SwiftShader: the launch of the
+  household profile (Household, "Less like a bot") with the proxy of infra.
+  With the default launch (headless, `--enable-automation`) Cloudflare's
+  challenge on acehardware.com reloaded itself without end, while the
+  household profile on the same pod got through (2026-12-07).
 - **No local browser.** `attachOnly` on the plugin and the profile.
 - **No page script from the agent.** `evaluateEnabled: false`.
 - **SSRF policy**: no private network for a navigation. One exact host is
