@@ -16,6 +16,10 @@ module "cf_domain_1" {
   # "unlisted" is the one whose name is a secret (SECRET_PREFIX on the clusters).
   tunnel_id = data.sops_file.secrets.data["cf_domain_1_tunnel_id"]
   tunnel_public_hosts = [
+    # The household Control UI and the sandbox origin of its widgets
+    # (kubernetes/apps/ai/agents/household/agent/app/ingress-public.yaml).
+    "agents",
+    "agents-sandbox",
     "analytics",
     "bitwarden",
     "echo-server",

@@ -81,6 +81,11 @@ spec:
             any: true
       extraArgs:
         default-ssl-certificate: "networking/${SECRET_DOMAIN/./-}-production-tls"
+        # No Service of type ExternalName as a backend, as on the internal
+        # controller (task 6.57): this one fronts the household Control UI
+        # too (kubernetes/apps/ai/agents/household/agent/app/ingress-public.yaml).
+        # No app uses one (observability/tests/test_ui_proxy.py).
+        disable-svc-external-name: "true"
       resources:
         requests:
           cpu: 20m

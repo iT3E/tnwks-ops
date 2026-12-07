@@ -247,6 +247,7 @@ def lab_env() -> dict[str, str]:
     env.update({"OPENCLAW_UI_ADULT1": ADULT1, "OPENCLAW_UI_ADULT2": ADULT2,
                 "TELEGRAM_ADULT1": "123456", "TELEGRAM_ADULT2": "234567",
                 "OPENCLAW_INGRESS_CIDR": "192.0.2.0/24", "OPENCLAW_UI_ORIGIN": "https://ui.example.invalid",
+                "OPENCLAW_UI_PUBLIC_ORIGIN": "https://ui-public.example.invalid",
                 "OPENCLAW_UI_SANDBOX_ORIGIN": "https://sandbox.example.invalid"})
     return env
 

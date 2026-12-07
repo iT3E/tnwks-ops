@@ -61,6 +61,26 @@ def code(path: Path) -> list[str]:
     return [line for line in path.read_text().splitlines() if not line.lstrip().startswith("#")]
 
 
+# The one difference of the policy: the household admits the public
+# controller too, for its public hosts (household/agent/app/ingress-public.yaml).
+# Infra has no public host, so its policy admits the internal controller only.
+PUBLIC_CONTROLLER = [
+    "        - matchLabels:",
+    "            io.kubernetes.pod.namespace: networking",
+    "            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}",
+    "            app.kubernetes.io/name: ingress-nginx",
+    "            app.kubernetes.io/instance: ingress-nginx",
+    "            app.kubernetes.io/component: controller",
+]
+
+
+def without(lines: list[str], block: list[str]) -> list[str]:
+    for i in range(len(lines) - len(block) + 1):
+        if lines[i:i + len(block)] == block:
+            return lines[:i] + lines[i + len(block):]
+    raise AssertionError("the household policy has no rule for the public controller")
+
+
 def test_the_ingress_lets_in_the_group_admins_and_sends_the_ui_to_the_proxy():
     ingress = one(APP / "ingress.yaml", "Ingress")
     annotations = ingress["metadata"]["annotations"]
@@ -103,10 +123,10 @@ def test_the_gateway_binds_the_pod_network_behind_the_trusted_proxy():
 def test_the_proxy_is_the_one_of_the_household_but_for_its_namespace():
     """The template is the household's, line for line; the Deployment,
     Service and policy are the household's with agents-household read as
-    agents-infra."""
+    agents-infra, less the household's rule for the public controller."""
     assert code(UI / "default.conf.template") == code(HOUSEHOLD_UI / "default.conf.template")
-    assert "".join(code(PROXY)) == "".join(code(HOUSEHOLD_UI / "ui-proxy.yaml")).replace("agents-household",
-                                                                                         NAMESPACE)
+    household = without(code(HOUSEHOLD_UI / "ui-proxy.yaml"), PUBLIC_CONTROLLER)
+    assert "".join(code(PROXY)) == "".join(household).replace("agents-household", NAMESPACE)
     template = (UI / "default.conf.template").read_text()
     lines = [line.strip() for line in template.splitlines()]
     for name in IDENTITY:
