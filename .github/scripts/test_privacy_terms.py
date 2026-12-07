@@ -124,6 +124,13 @@ GH_STUB_BODY = textwrap.dedent(r"""
         if name in state["secret"]:
             print("PRIVACY_TERMS"); sys.exit(0)
         not_found()
+    if args[0] == "api" and args[1].endswith("/environments/privacy"):
+        name = args[1].split("/")[2]
+        if name in state.get("env_error", []):
+            sys.stderr.write(f"gh: Server Error (HTTP 500) for {name}\n"); sys.exit(1)
+        if name in state.get("env", []):
+            print("privacy"); sys.exit(0)
+        not_found()
     if args[0] == "api" and "/contents/" in args[1]:
         name = args[1].split("/")[2]
         path, _, ref = args[1].split("/contents/", 1)[1].partition("?ref=")
@@ -316,6 +323,56 @@ class PrivacyTerms(unittest.TestCase):
         self.assertIn("1 public (tnwks-ops) and 3 private (not named)", out)
         self.assertIn("Archived, skipped: 1 public (old-public)", out)
         self.assertNotRegex(out, r"\d+ terms?\b")
+        self.assertNothingLeaks(out)
+
+    def test_sync_sets_the_environment_secret_where_the_environment_exists(self):
+        self.set_state(env=["tnwks-ops", "public-without"])
+        rc, out = self.run_main("sync")
+        self.assertEqual(rc, 0, out)
+        repo_sets = sorted(c["argv"][4] for c in self.sets() if "--env" not in c["argv"])
+        env_sets = sorted(c["argv"][4] for c in self.sets() if "--env" in c["argv"])
+        self.assertEqual(repo_sets, sorted(["iT3E/tnwks-ops", *[f"iT3E/{n}" for n in PRIVATE]]))
+        self.assertEqual(env_sets, ["iT3E/public-without", "iT3E/tnwks-ops"])
+        for c in self.sets():
+            if "--env" in c["argv"]:
+                self.assertEqual(c["argv"][5:], ["--env", "privacy"])
+        self.assertTrue(all(c["stdin"] == TERMS for c in self.sets()), "the same value in both places")
+        self.assertIn("privacy environment, for its PRIVACY_TERMS secret: 2 public (public-without, tnwks-ops)", out)
+        self.assertNothingLeaks(out)
+
+    def test_sync_asks_no_private_repo_for_an_environment(self):
+        self.set_state(env=PRIVATE)
+        rc, out = self.run_main("sync")
+        self.assertEqual(rc, 0, out)
+        asked = [c["argv"][1] for c in self.calls() if c["argv"][1].endswith("/environments/privacy")]
+        self.assertTrue(asked)
+        self.assertFalse([a for a in asked if any(f"/{n}/" in a for n in (*PRIVATE, "private-without"))])
+        self.assertFalse([c for c in self.sets() if "--env" in c["argv"]])
+
+    def test_sync_stops_before_setting_when_an_environment_is_unknown(self):
+        self.set_state(env_error=["public-without"])
+        rc, out = self.run_main("sync")
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.sets(), [])
+        self.assertIn("can't tell whether public-without has the privacy environment", out)
+        self.assertNothingLeaks(out)
+
+    def test_sync_failed_environment_secret_is_loud(self):
+        self.set_state(env=["tnwks-ops"], fail_set=["tnwks-ops"])
+        rc, out = self.run_main("sync")
+        self.assertEqual(rc, 1)
+        self.assertIn("  tnwks-ops: gh exit 1\n", out)
+        self.assertIn("  tnwks-ops (privacy environment): gh exit 1\n", out)
+        self.assertIn("FAILED on 1 public (tnwks-ops)", out)
+        self.assertNotIn("failed to set secret", out)
+
+    def test_sync_dry_run_names_the_environments_and_sets_nothing(self):
+        self.set_state(env=["public-without"])
+        rc, out = self.run_main("sync", "--dry-run")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.sets(), [])
+        self.assertIn("would set PRIVACY_TERMS on these 4 repositories", out)
+        self.assertIn("would set the privacy environment's PRIVACY_TERMS on 1", out)
         self.assertNothingLeaks(out)
 
     def test_sync_dry_run_sets_nothing(self):
