@@ -55,5 +55,7 @@ The root pins the version and configures the owner and token.
   managed. Variables are, and their values may come from SOPS in the root;
   they are never secrets.
 - **Keys** are `<repo>/<name>` for rulesets, environments, variables and
-  webhooks, `<repo>/<environment>/<pattern>` for deployment policies and
-  `<repo>/<environment>/<name>` for environment variables.
+  webhooks, `<repo>/<environment>/<pattern>` for deployment policies (the
+  resource `this` for an environment's `branch_patterns`, `tag` for its
+  `tag_patterns`) and `<repo>/<environment>/<name>` for environment
+  variables.
