@@ -43,6 +43,7 @@ IMAGE_REPOSITORIES = {
     "tnwks-agent-image": "tnwks-agent-image",
     "tnwks-diagram-mcp": "tnwks-diagram-mcp",
     "tnwks-finance-sync": "tnwks-finance-sync",
+    "tnwks-git-gate": "tnwks-git-gate",
     "tnwks-host-mcp": "tnwks-host-mcp",
     "tnwks-model-bridge": "tnwks-model-bridge",
     "tnwks-packing-api": "tnwks-packing-api",
@@ -155,11 +156,12 @@ def test_the_ask_list_is_sorted_with_one_entry_a_line():
 def test_the_derived_list_today():
     """The 11 repositories of the design on 2026-12-01, the diagram server
     of infra since 2026-12-05, and the OpenShell sandbox image of infra
-    (openclaw.json) since 2026-12-07: the host server of the main agent is
-    reviewed, so not asked."""
+    (openclaw.json) and the git gate of infra since 2026-12-07: the host
+    server of the main agent is reviewed, so not asked."""
     names = {e.split("/")[1] for e in derived()}
-    assert len(names) == 13
-    assert {"github-workflows", "app-repo-template", "tnwks-agent-image", "tnwks-sandbox-image"} <= names
+    assert len(names) == 14
+    assert {"github-workflows", "app-repo-template", "tnwks-agent-image", "tnwks-sandbox-image",
+            "tnwks-git-gate"} <= names
     assert "tnwks-host-mcp" not in names
     assert "tnwks-ops" not in names
 
