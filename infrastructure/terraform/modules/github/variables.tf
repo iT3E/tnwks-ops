@@ -71,7 +71,8 @@ variable "repositories" {
     variables = optional(map(string), {})
 
     # Deployment environments by name. reviewer_users are numeric user IDs.
-    # branch_patterns need deployment_branch_policy.custom_branch_policies.
+    # branch_patterns and tag_patterns need
+    # deployment_branch_policy.custom_branch_policies.
     # variables are the environment's Actions variables by name: never a
     # secret, but the root may pass values from SOPS that stay out of the code.
     environments = optional(map(object({
@@ -84,6 +85,7 @@ variable "repositories" {
         custom_branch_policies = bool
       }))
       branch_patterns = optional(list(string), [])
+      tag_patterns    = optional(list(string), [])
       variables       = optional(map(string), {})
     })), {})
 
@@ -103,7 +105,8 @@ variable "repositories" {
       active       = optional(bool, true)
     })), {})
 
-    # Branch rulesets by name. bypass_actors: RepositoryRole 5 is admin,
+    # Rulesets by name: of branches, or of tags with target = "tag".
+    # bypass_actors: RepositoryRole 5 is admin,
     # Integration is a GitHub App ID.
     rulesets = optional(map(object({
       target      = optional(string, "branch")
