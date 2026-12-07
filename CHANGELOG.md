@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.564.0 - 2026-12-07
+
+### Changed
+
+* GitHub Terraform: every repository deletes the head branch of a merged pull request (delete_branch_on_merge now defaults to true in the github module, an account standard)
+
 ## v2.563.1 - 2026-12-07
 
 ### Fixed
