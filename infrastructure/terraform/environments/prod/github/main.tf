@@ -346,7 +346,17 @@ locals {
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
       rulesets = {
-        main = local.release_app_ruleset
+        # The pull request ruleset, and the commit status privacy / pr from
+        # GitHub Actions on a PR head: privacy-pr.yaml of github-workflows
+        # posts it from main (workflow_run), with the environment privacy,
+        # after it checks the PR with the list. On a PR, privacy / privacy
+        # passes without the list, so only this status checks it (design
+        # 0010 in tnwks-coe, OQ-003).
+        main = merge(local.release_app_ruleset, {
+          required_status_checks = {
+            checks = { "privacy / pr" = local.github_actions_app_id }
+          }
+        })
         # Only the release App creates, moves or deletes a v* tag: a tag
         # deploys to the privacy environment below.
         release-tags = {
