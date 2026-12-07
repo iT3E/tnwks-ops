@@ -21,10 +21,12 @@ The root pins the version and configures the owner and token.
 ## Notes
 
 - **Defaults.** Each setting defaults to what GitHub gives a new
-  repository, so an entry lists only what differs. The optional parts
-  (`vulnerability_alerts`, `actions`, `workflow_permissions`, `variables`,
-  `environments` and their `variables`, `webhooks`, `rulesets`) are managed
-  only where an entry sets them.
+  repository, so an entry lists only what differs. One exception, an
+  account standard: `delete_branch_on_merge` defaults to `true`, so every
+  repository deletes the head branch of a merged pull request. The optional
+  parts (`vulnerability_alerts`, `actions`, `workflow_permissions`,
+  `variables`, `environments` and their `variables`, `webhooks`, `rulesets`)
+  are managed only where an entry sets them.
 - **Never a delete.** `prevent_destroy` on every repository, and
   `archive_on_destroy` to archive instead should the guard be lifted. No
   `template`, `fork` or `source_*` arguments: on an existing repository they
