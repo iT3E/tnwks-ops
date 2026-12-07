@@ -24,11 +24,17 @@ editor closes:
 sync decrypts the terms and sets PRIVACY_TERMS on every repository of iT3E
 that already has the secret, found at run time: GET /user/repos (owned),
 then GET /repos/iT3E/<repo>/actions/secrets/PRIVACY_TERMS for each (200 has
-it, 404 hasn't). It never creates the secret where there is none, and skips
-archived repositories (read-only). Any other answer stops it before it sets
-anything. Repository names print for public repositories only; private ones
-are counted, since some of their names stay out of this public repo
-(docs/operations/github.md).
+it, 404 hasn't). A public repository with the environment `privacy` (GET
+/repos/iT3E/<repo>/environments/privacy, 200 or 404) gets the environment
+secret PRIVACY_TERMS of that environment too, or only that one once its
+repository secret is gone: the environment deploys from main and v* tags
+only, so a job of another branch can't read it (docs/operations/github.md).
+Private repositories have no environment secrets on this account's plan,
+so sync doesn't look for one there. It never creates a repository secret
+or an environment where there is none, and skips archived repositories
+(read-only). Any other answer stops it before it sets anything. Repository
+names print for public repositories only; private ones are counted, since
+some of their names stay out of this public repo (docs/operations/github.md).
 
 --dry-run does every read (the decrypt and the GETs) and prints what it
 would set, without setting anything.
@@ -93,6 +99,9 @@ OWNER = "iT3E"
 # names GitHub returns (the login, public repositories): never from gh's or
 # sops's stderr, which can quote what they were given.
 COPY_NAME = "PRIVACY_TERMS"
+# The environment whose secret of the same name holds the copy for the jobs
+# that may read it (main and v* tags only), on public repositories.
+ENV_NAME = "privacy"
 # sops 3.7: codes.FileHasNotBeenModified.
 SOPS_UNCHANGED = 200
 # The Secret of the write guard of infra: the same terms, in the opaque form.
@@ -291,6 +300,8 @@ def file_digest() -> str:
 class Repo:
     def __init__(self, name: str, private: bool, archived: bool):
         self.name, self.private, self.archived = name, private, archived
+        # Where the copy goes: the repository secret, the environment secret.
+        self.copy, self.env = False, False
 
 
 def describe(repos: list[Repo]) -> str:
@@ -335,6 +346,20 @@ def has_copy(repo: Repo) -> bool:
     raise Stop(f"can't tell whether {where} has {COPY_NAME} (gh exit {r.returncode}); nothing was set")
 
 
+def has_environment(repo: Repo) -> bool:
+    """Whether a public repository has the environment ENV_NAME. A private
+    one has no environment secrets on this account's plan: not asked."""
+    if repo.private:
+        return False
+    r = gh(["api", f"repos/{OWNER}/{repo.name}/environments/{ENV_NAME}", "--jq", ".name"])
+    if r.returncode == 0 and r.stdout.strip() == ENV_NAME:
+        return True
+    if r.returncode != 0 and "HTTP 404" in r.stderr:
+        return False
+    raise Stop(f"can't tell whether {repo.name} has the {ENV_NAME} environment "
+               f"(gh exit {r.returncode}); nothing was set")
+
+
 def fetch(repo: Repo, path: str, ref: str | None = None) -> str | None:
     """A file of a repository, on its default branch or at ref. None: no
     such file (404). Anything else stops the sync before it sets anything."""
@@ -371,8 +396,14 @@ def not_ready(repo: Repo) -> str | None:
 
 
 def targets() -> tuple[list[Repo], list[Repo]]:
-    """Repositories with the secret: (to set, archived and skipped)."""
-    found = [r for r in owned_repos() if has_copy(r)]
+    """Repositories with the secret or the environment: (to set, archived
+    and skipped)."""
+    found = []
+    for r in owned_repos():
+        r.copy = has_copy(r)
+        r.env = has_environment(r)
+        if r.copy or r.env:
+            found.append(r)
     return [r for r in found if not r.archived], [r for r in found if r.archived]
 
 
@@ -389,8 +420,12 @@ def sync(dry_run: bool) -> int:
     if archived:
         say(f"Archived, skipped: {describe(archived)}")
     if not todo:
-        raise Stop(f"no repository of {OWNER} has a {COPY_NAME} secret: nothing to sync")
-    say(f"Repositories with a {COPY_NAME} secret: {describe(todo)}")
+        raise Stop(f"no repository of {OWNER} has a {COPY_NAME} secret or a {ENV_NAME} environment: nothing to sync")
+    copies = [r for r in todo if r.copy]
+    envs = [r for r in todo if r.env]
+    say(f"Repositories with a {COPY_NAME} secret: {describe(copies)}")
+    if envs:
+        say(f"Repositories with a {ENV_NAME} environment, for its {COPY_NAME} secret: {describe(envs)}")
     why = {r.name: not_ready(r) for r in todo}
     opaque = [r for r in todo if why[r.name] is None]
     plain = [r for r in todo if why[r.name] is not None]
@@ -401,18 +436,25 @@ def sync(dry_run: bool) -> int:
         if not r.private:
             say(f"    {r.name}: {why[r.name]}")
     if dry_run:
-        say(f"--dry-run: would set {COPY_NAME} on these {len(todo)} repositories (gh secret set, on stdin)")
+        say(f"--dry-run: would set {COPY_NAME} on these {len(copies)} repositories (gh secret set, on stdin)")
+        if envs:
+            say(f"--dry-run: would set the {ENV_NAME} environment's {COPY_NAME} on {len(envs)}")
         return 0
     failed = []
     for repo in todo:
-        r = gh(["secret", "set", COPY_NAME, "--repo", f"{OWNER}/{repo.name}"],
-               stdin=value if repo in opaque else raw)
-        if r.returncode != 0:
-            failed.append(repo)
-            # Only the exit code: gh's stderr isn't printed (see COPY_NAME), and
-            # a private repository's name stays unprinted.
-            where = repo.name if not repo.private else "a private repository"
-            say(f"  {where}: gh exit {r.returncode}")
+        # The repository secret, then the environment secret, with the same value.
+        places = ([[]] if repo.copy else []) + ([["--env", ENV_NAME]] if repo.env else [])
+        for place in places:
+            r = gh(["secret", "set", COPY_NAME, "--repo", f"{OWNER}/{repo.name}", *place],
+                   stdin=value if repo in opaque else raw)
+            if r.returncode != 0:
+                if repo not in failed:
+                    failed.append(repo)
+                # Only the exit code: gh's stderr isn't printed (see COPY_NAME), and
+                # a private repository's name stays unprinted.
+                where = repo.name if not repo.private else "a private repository"
+                what = f" ({ENV_NAME} environment)" if place else ""
+                say(f"  {where}{what}: gh exit {r.returncode}")
     done = [r for r in todo if r not in failed]
     say(f"Set {COPY_NAME} on {describe(done)}")
     if failed:
