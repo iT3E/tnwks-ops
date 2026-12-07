@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.554.0 - 2026-12-07
+
+### Changed
+
+* Infra token job: the token of the code host server asks for Workflows write, and the ceiling of drift of both tokens holds it, after the owner granted Workflows (Read and write) on the infra App. Infra can push workflow files on branches and open pull requests; the write guard rule merge-workflow-review holds the merge for the owner. The read token of the guard stays read-only.
+
 ## v2.553.0 - 2026-12-07
 
 ### Added
