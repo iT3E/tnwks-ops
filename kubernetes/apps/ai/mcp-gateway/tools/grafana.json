@@ -10,8 +10,8 @@
   "--disable-dsquery",
   "--disable-snapshot",
   "--disable-tempo",
-  "--loki-enforced-matchers=namespace!~\"agents-household|agents-finance|agents-main|ai\"",
-  "--prometheus-enforced-matchers=namespace!~\"agents-household|agents-finance|agents-main|ai\",exported_namespace!~\"agents-household|agents-finance|agents-main|ai\",pod_namespace!~\"agents-household|agents-finance|agents-main|ai\"",
+  "--loki-enforced-matchers=namespace!~\"agents-household|agents-finance|agents-main\"",
+  "--prometheus-enforced-matchers=namespace!~\"agents-household|agents-finance|agents-main\",exported_namespace!~\"agents-household|agents-finance|agents-main\",pod_namespace!~\"agents-household|agents-finance|agents-main\"",
   "--usage-stats=disabled"
  ],
  "image": "docker.io/grafana/mcp-grafana:2.4.0@sha256:63d4501d3166c2b9242d8a2b5b7df8892c59c6c477be3a2a61bcf8a252671f31",

@@ -7,15 +7,16 @@
 # (networkpolicy.yaml), and it refuses each tool that its route
 # infra-grafana does not name.
 #
-# Read only, and no data of the household, finance, main or the gateway
-# (control 40 of the Design Doc):
+# Read only, and no data of the household, finance or main (control 40 of
+# the Design Doc):
 # - --disable-write takes out each tool that writes;
 # - the Loki and Prometheus tools add the enforced matchers below to each
-#   query, so no stream or series of agents-household, agents-finance,
-#   agents-main or ai is read (the read bindings of infra leave out the
-#   same namespaces). A query that the server can not parse is refused. The
-#   Prometheus matchers also cover exported_namespace and pod_namespace,
-#   which carry the namespace of a pod in some series;
+#   query, so no stream or series of agents-household, agents-finance or
+#   agents-main is read. ai is not hidden: infra reads all of the
+#   infrastructure, ai with it (owner decision 2026-12-04,
+#   ../../read-access/app/ai-read.yaml). A query that the server can not
+#   parse is refused. The Prometheus matchers also cover exported_namespace
+#   and pod_namespace, which carry the namespace of a pod in some series;
 # - the tools that go around the matchers are off: the raw API
 #   (--disable-api), panel images (--disable-rendering), the datasource
 #   source of render_grafana_app (--disable-dsquery) and snapshots
@@ -92,8 +93,8 @@ spec:
             - --disable-dsquery
             - --disable-snapshot
             - --disable-tempo
-            - --loki-enforced-matchers=namespace!~"agents-household|agents-finance|agents-main|ai"
-            - --prometheus-enforced-matchers=namespace!~"agents-household|agents-finance|agents-main|ai",exported_namespace!~"agents-household|agents-finance|agents-main|ai",pod_namespace!~"agents-household|agents-finance|agents-main|ai"
+            - --loki-enforced-matchers=namespace!~"agents-household|agents-finance|agents-main"
+            - --prometheus-enforced-matchers=namespace!~"agents-household|agents-finance|agents-main",exported_namespace!~"agents-household|agents-finance|agents-main",pod_namespace!~"agents-household|agents-finance|agents-main"
             - --usage-stats=disabled
           env:
             # Grafana of this site, through its Service (affinity local).

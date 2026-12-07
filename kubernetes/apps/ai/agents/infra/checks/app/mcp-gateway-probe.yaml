@@ -103,13 +103,13 @@ spec:
                     infra-vault=http://mcp-gateway.ai.svc.cluster.local:3000/infra-vault/mcp,
                     infra-diagram=http://mcp-gateway.ai.svc.cluster.local:3000/infra-diagram/mcp
                 # The counts of the namespaces that the Grafana server hides:
-                # the same four as its enforced matchers
+                # the same three as its enforced matchers
                 # (grafana-mcp/app/deployment.yaml), on the Prometheus of
                 # both sites (Thanos) and on Loki.
                 - name: HIDDEN_ROUTE
                   value: infra-grafana=http://mcp-gateway.ai.svc.cluster.local:3000/infra-grafana/mcp
                 - name: HIDDEN_NAMESPACES
-                  value: agents-household,agents-finance,agents-main,ai
+                  value: agents-household,agents-finance,agents-main
                 - name: HIDDEN_PROMETHEUS
                   value: prometheus-global
                 - name: HIDDEN_LOKI

@@ -6,8 +6,9 @@ MCP gateway on the route infra-grafana.
   image, no datasource source of render_grafana_app, no snapshot, no Tempo,
   and no usage report.
 - The Loki and Prometheus matchers leave out agents-household,
-  agents-finance, agents-main and ai, on each label that names the
-  namespace of a pod.
+  agents-finance and agents-main, on each label that names the namespace
+  of a pod. They do not leave out ai: infra reads it (owner decision
+  2026-12-04).
 - The container test (CI, Docker) runs the pinned image with the args of
   git before a stand-in Grafana that keeps each request: the tool list is
   the dump in git (kubernetes/apps/ai/mcp-gateway/tools/grafana.json), and
@@ -46,9 +47,10 @@ AGENT_CONFIG = ROOT / "kubernetes/apps/ai/agents/infra/agent/config/openclaw.jso
 GATEWAY_URL = "http://mcp-gateway.ai.svc.cluster.local:3000"
 PYTHON = "docker.io/library/python:3.13-alpine"
 
-# The namespaces whose logs and metrics infra never reads (control 40), as
-# the read bindings of infra leave them out.
-HIDDEN = {"agents-household", "agents-finance", "agents-main", "ai"}
+# The namespaces whose logs and metrics infra never reads (control 40). ai
+# is not one of them: infra reads all of the infrastructure, ai with it
+# (owner decision 2026-12-04, infra/read-access/app/ai-read.yaml).
+HIDDEN = {"agents-household", "agents-finance", "agents-main"}
 # The labels that carry the namespace of a pod: on Loki the one label of
 # the log agent, on Prometheus also those of the exporters.
 LOKI_LABELS = ["namespace"]
@@ -118,11 +120,11 @@ def _hides_each_namespace(found: dict, labels: list[str]):
         assert set(regex.split("|")) == HIDDEN, (label, regex)
 
 
-def loki_hides_the_four_namespaces(h):
+def loki_hides_the_hidden_namespaces(h):
     _hides_each_namespace(matchers(h, "--loki-enforced-matchers"), LOKI_LABELS)
 
 
-def prometheus_hides_the_four_namespaces(h):
+def prometheus_hides_the_hidden_namespaces(h):
     _hides_each_namespace(matchers(h, "--prometheus-enforced-matchers"), PROMETHEUS_LABELS)
 
 
@@ -139,7 +141,7 @@ def reads_grafana_with_its_own_token_only(h):
     assert pod["automountServiceAccountToken"] is False
 
 
-CHECKS = [the_flags_of_the_design_are_on, loki_hides_the_four_namespaces, prometheus_hides_the_four_namespaces,
+CHECKS = [the_flags_of_the_design_are_on, loki_hides_the_hidden_namespaces, prometheus_hides_the_hidden_namespaces,
           reads_grafana_with_its_own_token_only]
 
 
@@ -174,7 +176,7 @@ def _env(name, value):
     return change
 
 
-ALL = "agents-household|agents-finance|agents-main|ai"
+ALL = "agents-household|agents-finance|agents-main"
 BREAKS = [
     *[(f"no {f}", the_flags_of_the_design_are_on, _drop(f)) for f in FLAGS],
     ("a write tool kept", the_flags_of_the_design_are_on, _add("--enable-write-tools=update_dashboard")),
@@ -183,20 +185,20 @@ BREAKS = [
     ("label names unscoped", the_flags_of_the_design_are_on, _add("--loki-label-enumeration-fallback=unfiltered")),
     ("the SSE entrypoint", the_flags_of_the_design_are_on,
      lambda h: container(h["deploy"]).__setitem__("command", None)),
-    ("loki without finance", loki_hides_the_four_namespaces,
-     _set_matcher("--loki-enforced-matchers", 'namespace!~"agents-household|agents-main|ai"')),
-    ("loki as an allow list", loki_hides_the_four_namespaces,
+    ("loki without finance", loki_hides_the_hidden_namespaces,
+     _set_matcher("--loki-enforced-matchers", 'namespace!~"agents-household|agents-main"')),
+    ("loki as an allow list", loki_hides_the_hidden_namespaces,
      _set_matcher("--loki-enforced-matchers", f'namespace=~"{ALL}"')),
-    ("loki off", loki_hides_the_four_namespaces, _set_matcher("--loki-enforced-matchers", "")),
-    ("loki a prefix only", loki_hides_the_four_namespaces,
-     _set_matcher("--loki-enforced-matchers", 'namespace!~"agents-.*|ai"')),
-    ("prometheus without pod_namespace", prometheus_hides_the_four_namespaces,
+    ("loki off", loki_hides_the_hidden_namespaces, _set_matcher("--loki-enforced-matchers", "")),
+    ("loki a prefix only", loki_hides_the_hidden_namespaces,
+     _set_matcher("--loki-enforced-matchers", 'namespace!~"agents-.*"')),
+    ("prometheus without pod_namespace", prometheus_hides_the_hidden_namespaces,
      _set_matcher("--prometheus-enforced-matchers", f'namespace!~"{ALL}",exported_namespace!~"{ALL}"')),
-    ("prometheus without ai", prometheus_hides_the_four_namespaces,
+    ("prometheus without main", prometheus_hides_the_hidden_namespaces,
      _set_matcher("--prometheus-enforced-matchers",
-                  'namespace!~"agents-household|agents-finance|agents-main",'
+                  'namespace!~"agents-household|agents-finance",'
                   f'exported_namespace!~"{ALL}",pod_namespace!~"{ALL}"')),
-    ("prometheus one label twice", prometheus_hides_the_four_namespaces,
+    ("prometheus one label twice", prometheus_hides_the_hidden_namespaces,
      _set_matcher("--prometheus-enforced-matchers",
                   f'namespace!~"{ALL}",namespace!~"x",exported_namespace!~"{ALL}",pod_namespace!~"{ALL}"')),
     ("a second credential", reads_grafana_with_its_own_token_only, _env("GRAFANA_PASSWORD", "x")),
@@ -562,8 +564,7 @@ def test_the_guard_names_each_hidden_namespace_and_label_of_the_matchers():
     hidden_prom = {k: v for k, v in matchers(h, "--prometheus-enforced-matchers").items()}
     hidden_loki = {k: v for k, v in matchers(h, "--loki-enforced-matchers").items()}
     rx = guard_regexes()
-    names = "|".join(sorted(HIDDEN, key=lambda n: ["agents-household", "agents-finance", "agents-main",
-                                                     "ai"].index(n)))
+    names = "|".join(sorted(HIDDEN, key=lambda n: ["agents-household", "agents-finance", "agents-main"].index(n)))
     assert set(hidden_prom) == set(PROMETHEUS_LABELS) and set(hidden_loki) == set(LOKI_LABELS)
     assert rx["expr"] == r'^count\(\{(' + "|".join(PROMETHEUS_LABELS) + r')="(' + names + r')"\}\)$'
     assert rx["logql"] == r'^sum\(count_over_time\(\{namespace="(' + names + r')"\}\[1h\]\)\)$'
