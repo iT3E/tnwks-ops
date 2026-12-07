@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.551.1 - 2026-12-07
+
+### Fixed
+
+* Infra Grafana server reads ai: its Loki and Prometheus matchers, the guard of the probe key on infra-grafana and the probe of infra hide agents-household, agents-finance and agents-main only, as the read of ai for infra (owner decision 2026-12-04, ai-read.yaml) asked. ai had stayed hidden in Grafana by mistake.
+
 ## v2.551.0 - 2026-12-07
 
 ### Added

@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Infra Grafana server reads ai: its Loki and Prometheus matchers, the guard of the probe key on infra-grafana and the probe of infra hide agents-household, agents-finance and agents-main only, as the read of ai for infra (owner decision 2026-12-04, ai-read.yaml) asked. ai had stayed hidden in Grafana by mistake.'
-time: 2026-12-07T05:20:00.000000+00:00
