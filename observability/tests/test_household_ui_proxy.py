@@ -44,6 +44,10 @@ def settings() -> dict[str, str]:
     return dict(literal.split("=", 1) for literal in generator["literals"])
 
 
+def sandbox() -> dict:
+    return json.loads(CONFIG.read_text())["mcp"]["apps"]
+
+
 def ui_settings() -> dict[str, str]:
     kustomization = yaml.safe_load((APP / "kustomization.yaml").read_text())
     (generator,) = [g for g in kustomization["configMapGenerator"] if g["name"] == "agent-ui-settings"]
@@ -69,8 +73,7 @@ def test_the_ingress_lets_in_the_group_household_and_sends_the_ui_to_the_proxy()
     assert settings() == {"UI_PROXY_AUTH_URL": AUTH_URL,
                           "UI_PROXY_UPSTREAM": f"agent.{NAMESPACE}.svc.cluster.local:{gateway()['port']}",
                           # The sandbox route of the dashboard widgets, the form of
-                          # infra (test_infra_ui_proxy.py). Not wired here yet: no
-                          # Ingress, and the agent admits the gateway port only.
+                          # infra (test_infra_ui_proxy.py).
                           "UI_PROXY_SANDBOX_UPSTREAM":
                               f"agent.{NAMESPACE}.svc.cluster.local:{gateway()['port'] + 1}"}
     resources = yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
@@ -86,7 +89,8 @@ def test_the_gateway_binds_the_pod_network_behind_the_trusted_proxy():
     service = one(APP / "service.yaml", "Service")
     assert service["metadata"]["name"] == "agent"
     assert service["spec"]["selector"] == {"app.kubernetes.io/name": "agent"}
-    assert service["spec"]["ports"] == [{"name": "gateway", "port": g["port"], "targetPort": "gateway"}]
+    assert service["spec"]["ports"] == [{"name": "gateway", "port": g["port"], "targetPort": "gateway"},
+                                        {"name": "sandbox", "port": sandbox()["sandboxPort"], "targetPort": "sandbox"}]
     assert service["spec"].get("type", "ClusterIP") == "ClusterIP"
 
 
@@ -98,7 +102,8 @@ def test_only_the_proxy_reaches_the_gateway_port():
             "io.cilium.k8s.policy.cluster": "${CLUSTER_NAME}",
             "app.kubernetes.io/name": LABEL,
         }}],
-        "toPorts": [{"ports": [{"port": str(gateway()["port"]), "protocol": "TCP"}]}],
+        "toPorts": [{"ports": [{"port": str(gateway()["port"]), "protocol": "TCP"},
+                               {"port": str(sandbox()["sandboxPort"]), "protocol": "TCP"}]}],
     }]
     for path in (ROOT / "kubernetes/apps/ai/agents/household").rglob("*.yaml"):
         if path.name.endswith(".sops.yaml"):
@@ -109,6 +114,7 @@ def test_only_the_proxy_reaches_the_gateway_port():
             if doc["metadata"]["name"] == "agent" and path == APP / "networkpolicy.yaml":
                 continue
             assert str(gateway()["port"]) not in json.dumps(doc.get("spec", {}).get("ingress", [])), path
+            assert str(sandbox()["sandboxPort"]) not in json.dumps(doc.get("spec", {}).get("ingress", [])), path
 
 
 def test_the_proxy_policy_reaches_the_sign_in_server_and_this_gateway_only():
@@ -121,3 +127,28 @@ def test_the_proxy_policy_reaches_the_sign_in_server_and_this_gateway_only():
                    {"matchName": f"agent.{NAMESPACE}.svc.cluster.local"}]
     release = ROOT / "kubernetes/apps/ai/agents/household/sandbox-gateway/app/helmrelease.yaml"
     assert "allowed_pod_labels" not in release.read_text()
+
+
+def test_the_sandbox_origin_is_its_own_host_behind_the_same_check():
+    """The HTML widgets of the dashboard load their frame from a sandbox
+    origin other than the one of the UI (mcp.apps.sandboxOrigin): its own
+    Ingress with the same check and group as the UI, to the sandbox port of
+    the proxy, and on to the sandbox listener of the gateway. MCP Apps stay
+    off. A container with no UI settings reads a fallback that OpenClaw takes
+    as a URL and that never resolves."""
+    assert sandbox() == {"sandboxOrigin": "${OPENCLAW_UI_SANDBOX_ORIGIN:-https://widget-sandbox.invalid}",
+                         "sandboxPort": gateway()["port"] + 1}
+    (deployment,) = [d for d in docs(APP / "deployment.yaml") if d.get("kind") == "Deployment"]
+    (agent,) = [c for c in deployment["spec"]["template"]["spec"]["containers"] if c["name"] == "agent"]
+    assert {"configMapRef": {"name": "agent-ui-settings"}} in agent["envFrom"]
+    ingress = one(APP / "sandbox-ingress.yaml", "Ingress")
+    assert ingress["metadata"]["annotations"]["nginx.ingress.kubernetes.io/auth-url"] == AUTH_URL
+    assert ingress["spec"]["ingressClassName"] == "nginx-internal"
+    (rule,) = ingress["spec"]["rules"]
+    assert rule["host"] == "agents-sandbox.${INTERNAL_DOMAIN}"
+    (route,) = rule["http"]["paths"]
+    assert route["backend"]["service"] == {"name": LABEL, "port": {"name": "sandbox"}}
+    origin = ui_settings()["OPENCLAW_UI_SANDBOX_ORIGIN"]
+    assert origin == f"https://{rule['host']}"
+    assert origin != ui_settings()["OPENCLAW_UI_ORIGIN"]
+    assert "./sandbox-ingress.yaml" in yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]

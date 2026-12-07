@@ -278,9 +278,9 @@ SITE_RECORDS = ROOT / "infrastructure/terraform/environments/prod/mikrotik/dns-s
 # of a site reaches the ingress of its own site, so the other site answers
 # 404 (tests/test_internal_dns_records.py holds this map to the Ingresses of
 # each site). The Control UI of the main agent runs on homelab-wsl only (and
-# the widget sandbox of infra with it), and
+# the widget sandboxes of infra and household with it), and
 # the media apps on homelab-wsl-02 only.
-INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "agents": ["homelab-wsl"],
+INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "agents": ["homelab-wsl"], "agents-sandbox": ["homelab-wsl"],
                     "infra-agents": ["homelab-wsl"], "infra-agents-sandbox": ["homelab-wsl"],
                     "qbittorrent": ["homelab-wsl-02"]}
 

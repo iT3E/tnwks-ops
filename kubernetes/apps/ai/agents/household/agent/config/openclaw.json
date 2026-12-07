@@ -152,6 +152,10 @@
     }
   },
   "mcp": {
+    "apps": {
+      "sandboxOrigin": "${OPENCLAW_UI_SANDBOX_ORIGIN:-https://widget-sandbox.invalid}",
+      "sandboxPort": 18790
+    },
     "servers": {
       "coord_vault": {
         "url": "http://mcp-gateway.ai.svc.cluster.local:3000/coordinator-vault/mcp",

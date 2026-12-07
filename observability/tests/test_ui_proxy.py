@@ -134,7 +134,10 @@ def test_only_the_proxy_reaches_the_gateway_port():
             "io.cilium.k8s.policy.cluster": "${CLUSTER_NAME}",
             "app.kubernetes.io/name": LABEL,
         }}],
-        "toPorts": [{"ports": [{"port": str(gateway["port"]), "protocol": "TCP"}]}],
+        # The gateway port, and its sandbox listener (the dashboard widgets,
+        # mcp.apps in openclaw.json).
+        "toPorts": [{"ports": [{"port": str(gateway["port"]), "protocol": "TCP"},
+                               {"port": str(gateway["port"] + 1), "protocol": "TCP"}]}],
     }]
     # No other policy of the namespace opens the gateway port.
     for path in AGENT.rglob("*.yaml"):
@@ -146,6 +149,7 @@ def test_only_the_proxy_reaches_the_gateway_port():
             if doc["metadata"]["name"] == "agent" and path.name == "networkpolicy.yaml" and path.parent == APP:
                 continue
             assert str(gateway["port"]) not in json.dumps(doc.get("spec", {}).get("ingress", [])), path
+            assert str(gateway["port"] + 1) not in json.dumps(doc.get("spec", {}).get("ingress", [])), path
 
 
 def test_the_proxy_policy_lets_in_the_internal_controller_and_out_two_servers():

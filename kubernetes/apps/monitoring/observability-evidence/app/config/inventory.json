@@ -541,6 +541,14 @@
       ]
     },
     {
+      "name": "agents-sandbox",
+      "host": "agents-sandbox.internal.tnwks.us",
+      "vip": "10.10.95.10",
+      "clusters": [
+        "homelab-wsl"
+      ]
+    },
+    {
       "name": "changedetection",
       "host": "changedetection.internal.tnwks.us",
       "vip": "10.10.95.200"
