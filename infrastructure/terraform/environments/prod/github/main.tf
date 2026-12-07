@@ -359,6 +359,25 @@ locals {
         }
       }
     }
+
+    # The git gate of the agents: stock git http-backend with a pre-receive
+    # hook, so a sandbox clones and pushes with plain git and holds no GitHub
+    # credential. The gate holds the token, lets only agent/* branches
+    # through, refuses workflow changes and denylist terms, and forwards the
+    # push to GitHub (tnwks-coe effort 0010). auto_init gives it a main branch
+    # for its first files. Its ruleset (local.release_app_ruleset) comes in a
+    # later PR, once the owner has installed the release App on it: GitHub
+    # refuses a bypass actor that is not installed (422, as on
+    # tnwks-diagram-mcp).
+    tnwks-git-gate = {
+      visibility            = "public"
+      description           = "The git gate of the tnwks agents: git http-backend with a pre-receive hook that checks each push before it reaches GitHub"
+      has_wiki              = false
+      auto_init             = true
+      security_and_analysis = local.scanning_on
+      variables             = local.release_app_variables
+    }
+
     vyos-config = {
       visibility            = "public"
       security_and_analysis = local.scanning_on
