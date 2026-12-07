@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.557.0 - 2026-12-07
+
+### Added
+
+* github: a new public repository iT3E/tnwks-git-gate, the image source of the git gate of the agents: git http-backend with a pre-receive hook that checks each push of a sandbox before it forwards it to GitHub (tnwks-coe effort 0010).
+
 ## v2.556.0 - 2026-12-07
 
 ### Changed
