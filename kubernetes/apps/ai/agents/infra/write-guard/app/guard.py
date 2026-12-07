@@ -23,7 +23,13 @@ answer, refuses it (failureMode denyWithStatus).
      that is not green (success, skipped or neutral); on infra-github, a
      merge in a repository of the ask list whose head has no approving
      review of the owner (the newest review of the owner that approves or
-     asks for changes must approve, at that head);
+     asks for changes must approve, at that head), refusal
+     merge-owner-review; on infra-github, a merge in any repository whose
+     pull request changes a file under .github/workflows/ (a name or a
+     previous name there), with no such review, refusal
+     merge-workflow-review. The guard reads the files of the pull request
+     with the read token, each page; a read that fails, or that gives
+     fewer files than the pull request has, refuses;
   4. create_or_update_file with allow_symlink_write;
   5. reviewers or assignees other than the owner, or an @ mention of
      another login or team in a title, body or message;
@@ -37,7 +43,9 @@ answer, refuses it (failureMode denyWithStatus).
      pull_request event, off the default branch, of that repository.
   And by route: on infra-github-ask, a repository that is not on the ask
   list (each repository takes the writes of infra-github, and the ask list
-  adds the owner review of rule 3 to a merge there). The list matches by the
+  adds the owner review of rule 3 to a merge there; the card of
+  infra-github-ask is itself the approval of the owner, so neither review
+  of rule 3 applies on that route). The list matches by the
   ID of each repository, which the guard reads at start and each hour with
   the read token, so each name of a repository (an old name, another case)
   is the same entry. While an entry does not resolve, each write is refused
@@ -115,6 +123,9 @@ PROSE = frozenset({"title", "body", "message", "commit_message", "commit_title"}
 # then a login, or an org/team.
 MENTION = re.compile(r"(?<![A-Za-z0-9_.@/-])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(/[A-Za-z0-9_.-]+)?")
 GREEN = frozenset({"success", "skipped", "neutral"})
+# Rule 3: a merge whose pull request changes a file here needs the review
+# of the owner on infra-github, in any repository.
+WORKFLOW_DIR = ".github/workflows/"
 # The one tool of the route infra-github-edit, and the largest file it edits
 # (the contents API gives a file above 1 MiB with no content).
 EDIT_TOOL = "edit_file"
@@ -330,7 +341,8 @@ class Guard:
                 if m[2] or m[1].lower() != OWNER.lower():
                     raise Refused("mention")
 
-    def merge(self, owner: str, repo: str, args: dict, owner_review: bool = False) -> None:
+    def merge(self, owner: str, repo: str, args: dict, owner_review: bool = False,
+              workflow_review: bool = False) -> None:
         expected = args.get("expectedHeadSha")
         number = args.get("pullNumber")
         if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{40}", expected):
@@ -378,9 +390,40 @@ class Guard:
                 raise Refused("merge-checks")
         if owner_review:
             self.owner_approved(owner, repo, int(number), expected)
+        elif workflow_review and self.changes_workflow(owner, repo, int(number), pull):
+            self.owner_approved(owner, repo, int(number), expected, rule="merge-workflow-review")
 
-    def owner_approved(self, owner: str, repo: str, number: int, head: str) -> None:
-        """Rule 3, for a repository of the ask list on infra-github: the
+    def changes_workflow(self, owner: str, repo: str, number: int, pull: dict) -> bool:
+        """Rule 3: whether the pull request changes a file under
+        .github/workflows/, by its name or its previous name (a rename or a
+        move out of the folder changes the workflows too). Each page of the
+        files; a page that is not a list of files, or fewer files than the
+        pull request counts (GitHub lists 3000 at most), refuses."""
+        files, page = [], 1
+        while True:
+            batch = get(f"/repos/{owner}/{repo}/pulls/{number}/files?per_page=100&page={page}")
+            if not isinstance(batch, list) or not all(isinstance(f, dict) for f in batch):
+                raise Refused("github")
+            files += batch
+            if len(batch) < 100:
+                break
+            page += 1
+        count = pull.get("changed_files")
+        if not is_int(count) or len(files) < count:
+            raise Refused("github")
+        for f in files:
+            names = [f.get("filename"), f.get("previous_filename")]
+            if not isinstance(names[0], str) or not names[0]:
+                raise Refused("github")
+            if any(isinstance(n, str) and n.lower().startswith(WORKFLOW_DIR) for n in names):
+                return True
+        return False
+
+    def owner_approved(self, owner: str, repo: str, number: int, head: str,
+                       rule: str = "merge-owner-review") -> None:
+        """Rule 3, on infra-github, for a repository of the ask list
+        (refusal merge-owner-review) and for a pull request that changes a
+        workflow file in any repository (refusal merge-workflow-review): the
         newest review of the owner that approves or asks for changes (a
         comment decides nothing) approves, at the head. A push after it
         needs a new review."""
@@ -397,7 +440,7 @@ class Guard:
                    and str((r.get("user") or {}).get("login", "")).lower() == OWNER.lower()
                    and r.get("state") in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED")]
         if not decided or decided[-1].get("state") != "APPROVED" or decided[-1].get("commit_id") != head:
-            raise Refused("merge-owner-review")
+            raise Refused(rule)
 
     def check(self, path: str, body: bytes, partial: str | None) -> None:
         mode = ROUTES.get(path.split("?", 1)[0])
@@ -475,9 +518,11 @@ class Guard:
         if tool == "merge_pull_request":
             try:
                 # A card of infra-github-ask is the approval of the owner;
-                # on infra-github, a repository of the ask list needs his
-                # review (rule 3).
-                self.merge(owner, repo, args, owner_review=mode == "write" and listed)
+                # on infra-github, a repository of the ask list, or a pull
+                # request that changes a workflow file in any repository,
+                # needs his review (rule 3).
+                self.merge(owner, repo, args, owner_review=mode == "write" and listed,
+                           workflow_review=mode == "write")
             except Refused as e:
                 raise Refused(e.rule, rid) from None
         if tool == RERUN_TOOL:

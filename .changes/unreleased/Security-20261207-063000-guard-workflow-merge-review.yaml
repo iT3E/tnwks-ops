@@ -1,0 +1,3 @@
+kind: Security
+body: 'Write guard: on infra-github, a merge in any repository whose pull request changes a file under .github/workflows/ needs the approving review of the owner at the head (refusal merge-workflow-review). The guard reads the files of the pull request with its own token, each page, and refuses when that read fails. This comes before the Workflows permission of the infra App, so infra can push workflow files on branches and open pull requests but not merge them alone.'
+time: 2026-12-07T06:30:00.000000+00:00
