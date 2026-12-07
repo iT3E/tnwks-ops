@@ -1,0 +1,6 @@
+# The repositories that the git gate serves (GATE_ALLOW of the gate;
+# docs/apps/git-gate.md): one owner/name a line. A sandbox can clone, fetch
+# and push agent/* branches of these only. One for now: the first test of
+# the gate (OQ-009 of effort 0010) pushes agent/oq-009-test there. More
+# repositories come after that test.
+iT3E/tnwks-git-gate

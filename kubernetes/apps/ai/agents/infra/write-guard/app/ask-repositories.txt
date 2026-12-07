@@ -11,6 +11,7 @@ iT3E/github-workflows
 iT3E/tnwks-agent-image
 iT3E/tnwks-diagram-mcp
 iT3E/tnwks-finance-sync
+iT3E/tnwks-git-gate
 iT3E/tnwks-model-bridge
 iT3E/tnwks-packing-api
 iT3E/tnwks-sandbox-image

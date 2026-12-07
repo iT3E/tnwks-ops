@@ -1,0 +1,28 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# The git gate of infra (docs/apps/git-gate.md; effort 0010 in tnwks-coe): the
+# sandboxes of infra clone and push through it, and hold no credential. It
+# needs the installation token of the token job (the Secret
+# github-mcp-app-token) and the denylist of the write guard (the Secret
+# write-guard-terms), so it comes after both.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-infra-git-gate
+  namespace: flux-system
+spec:
+  targetNamespace: agents-infra
+  path: ./kubernetes/apps/ai/agents/infra/git-gate/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: agents-infra-github-token
+    - name: agents-infra-write-guard
+  # Ready only when the gate is: a gate with no usable denylist does not
+  # start, and shows as a Kustomization that is not Ready.
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

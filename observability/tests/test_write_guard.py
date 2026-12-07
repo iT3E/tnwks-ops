@@ -978,13 +978,17 @@ def test_the_guard_runs_with_the_read_token_the_denylist_and_the_pinned_images()
     for x in (init, c):
         assert x["securityContext"]["readOnlyRootFilesystem"] is True
         assert x["securityContext"]["capabilities"] == {"drop": ["ALL"]}
-    # No other pod mounts the denylist or the read token.
+    # No other pod mounts the denylist or the read token. The git gate of
+    # infra reads the denylist too (docs/apps/git-gate.md), never the read
+    # token.
     own = (APP.parent, ROOT / "kubernetes/apps/ai/agents/infra/github-token")
+    gate = ROOT / "kubernetes/apps/ai/agents/infra/git-gate"
     for path in (ROOT / "kubernetes").rglob("*.yaml"):
         if any(d in path.parents for d in own):
             continue
         text = path.read_text()
-        assert "write-guard-terms" not in text and "github-guard-token" not in text, path
+        assert "github-guard-token" not in text, path
+        assert gate in path.parents or "write-guard-terms" not in text, path
 
 
 def test_only_the_gateway_reaches_the_guard():

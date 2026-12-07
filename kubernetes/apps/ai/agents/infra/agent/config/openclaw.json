@@ -1079,6 +1079,7 @@
           "mode": "mirror",
           "from": "ghcr.io/it3e/tnwks-sandbox-image:0.1.0@sha256:260f72bb4d05ff72dfbf5e4187ed9d584555482f446f56ea184389ddc2a3017f",
           "gatewayEndpoint": "https://openshell.agents-infra.svc.cluster.local:8080",
+          "policy": "/home/node/config/sandbox-policy.yaml",
           "autoProviders": false,
           "timeoutSeconds": 300
         }

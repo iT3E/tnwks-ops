@@ -89,6 +89,9 @@ configMapGenerator:
     files:
       - openclaw.json=../config/openclaw.json
       - policy.jsonc=../config/policy.jsonc
+      # The sandbox policy (the policy of the openshell entry of
+      # openclaw.json): one network rule, to the git gate.
+      - sandbox-policy.yaml=../config/sandbox-policy.yaml
     options:
       annotations:
         kustomize.toolkit.fluxcd.io/substitute: disabled

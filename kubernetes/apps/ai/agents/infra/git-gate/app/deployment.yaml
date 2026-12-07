@@ -1,0 +1,170 @@
+---
+# The git gate of infra (docs/apps/git-gate.md). The image
+# (iT3E/tnwks-git-gate) runs stock git http-backend behind a small Python
+# server on port 8080. It keeps a bare mirror of each repository of the
+# allow list under /data, and a pre-receive hook checks each push (only
+# agent/* branches, no change under .github/workflows/, no denylist term)
+# and forwards it to GitHub with git push --atomic, with the installation
+# token of the App of infra. A sandbox reaches it through its supervisor
+# (networkpolicy.yaml, ../../agent/config/sandbox-policy.yaml) and holds no
+# credential.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: git-gate
+  labels:
+    app.kubernetes.io/name: git-gate
+  annotations:
+    # A new denylist restarts the gate, so its start checks the list again.
+    # Not the token: it changes each 30 minutes, the gate reads it at each
+    # call to GitHub, and a restart drops the mirrors.
+    secret.reloader.stakater.com/reload: write-guard-terms
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  # One gate at a time: two would each keep their own mirrors and locks.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: git-gate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: git-gate
+        # Its own DNS rule, for github.com only (networkpolicy.yaml).
+        agents.home.arpa/dns: own-rule
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      dnsConfig:
+        options:
+          - name: ndots
+            value: "1"
+      securityContext:
+        runAsNonRoot: true
+        # The user of the image.
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: gate
+          # A release by digest: iT3E/tnwks-git-gate v0.2.0, which reads the
+          # opaque denylist and does not start without terms.
+          image: ghcr.io/it3e/tnwks-git-gate:0.2.0@sha256:f6005defa49b65bb8927f136b10ab4289c4563c51e9ada6ccc3534584815c3d3
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: HOME
+              value: /tmp
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+            - name: GATE_DATA
+              value: /data
+            - name: GATE_UPSTREAM_BASE
+              value: https://github.com
+            - name: GATE_ALLOW
+              value: /etc/git-gate/allow-repositories.txt
+            # The denylist of the write guard, in the opaque form of
+            # bin/privacy-check --encode, which the gate reads as the guard
+            # does. With no term the gate exits at start.
+            - name: GATE_DENYLIST
+              value: /var/run/privacy-terms/PRIVACY_TERMS
+            - name: GATE_TOKEN_FILE
+              value: /var/run/github-token/GITHUB_MCP_TOKEN
+            - name: GATE_PREFIX
+              value: agent/
+            - name: GATE_PORT
+              value: "8080"
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          # TCP only: the gate has no health path, and each other path is a
+          # repository.
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # git keeps a pack of a push or a clone in memory, and the gate
+          # buffers each response; our repositories are small.
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            # The mirrors. A restart fetches them again.
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+            - name: allow
+              mountPath: /etc/git-gate
+              readOnly: true
+            # Directory mounts, not subPath, so a new token or denylist
+            # reaches the running pod.
+            - name: token
+              mountPath: /var/run/github-token
+              readOnly: true
+            - name: terms
+              mountPath: /var/run/privacy-terms
+              readOnly: true
+      volumes:
+        - name: data
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: allow
+          configMap:
+            name: git-gate
+        # The installation token of the App of infra (github-token/app).
+        - name: token
+          secret:
+            secretName: github-mcp-app-token
+            defaultMode: 0440
+            items:
+              - key: GITHUB_MCP_TOKEN
+                path: GITHUB_MCP_TOKEN
+        # The denylist of the write guard (write-guard/app/secret.sops.yaml).
+        - name: terms
+          secret:
+            secretName: write-guard-terms
+            defaultMode: 0440
+            items:
+              - key: PRIVACY_TERMS
+                path: PRIVACY_TERMS
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: git-gate
+  labels:
+    app.kubernetes.io/name: git-gate
+spec:
+  selector:
+    app.kubernetes.io/name: git-gate
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
