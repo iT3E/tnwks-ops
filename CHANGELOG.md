@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.563.1 - 2026-12-07
+
+### Fixed
+
+* GitHub Terraform: the environment privacy of github-workflows deploys from main only. A run had created it with no deployment policy, so a workflow of any branch could read its PRIVACY_TERMS
+
 ## v2.563.0 - 2026-12-07
 
 ### Added

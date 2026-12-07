@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'GitHub Terraform: the environment privacy of github-workflows deploys from main only. A run had created it with no deployment policy, so a workflow of any branch could read its PRIVACY_TERMS'
-time: 2026-12-07T22:50:00.000000+00:00
