@@ -100,7 +100,7 @@ spec:
         # It prints the key name and the reason only, never a value. The
         # policy check (the Component in app/kustomization.yaml) runs next.
         - name: values-check
-          image: &image ghcr.io/it3e/tnwks-agent-image:0.18.0@sha256:05665bcb4f34e1ed4efdfe2043788885092f3f7379544c7899babebb11bdda53
+          image: &image ghcr.io/it3e/tnwks-agent-image:0.19.0@sha256:596a24ce8c5b5d29a733787eff2ba67600a0eac55c80fa01585ab0d14b6609f1
           imagePullPolicy: IfNotPresent
           command:
             - sh
