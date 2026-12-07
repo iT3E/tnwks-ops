@@ -19,8 +19,9 @@ PR at a time, each with its own plan.
 | `github_repository_ruleset` | `tnwks-ops`: `main`; `tnwks-agent-image`: `main` (the same rules, with its checks `betterleaks / betterleaks`, `privacy / privacy`, `python / check` and `image / image`, and no `Owner label`) | Deletion and force-push blocked, PRs with squash merges only and no approvals, the required checks `Build Success`, `betterleaks / betterleaks`, `privacy / privacy` and `Owner label` from GitHub Actions. Admins and one GitHub App bypass it |
 | `github_repository_ruleset` | `main` of `vyos-config`, `nixos-dotfiles`, `mac-dotfiles`, `dotfiles` and `.github` (`local.pr_required_ruleset`) | A pull request for each change of the default branch, any merge method, no approvals and no required checks. Admins (the owner) bypass it |
 | `github_repository_ruleset` | `main` of `tnwks-host-mcp`, `tnwks-vault-mcp`, `tnwks-diagram-mcp`, `tnwks-calendar-mcp` and `tnwks-sandbox-image` (`local.release_app_ruleset`) | The same pull request ruleset, and the release GitHub App bypasses it too: their release job pushes the release commit to `main` with the App |
-| `github_repository_environment` | `tnwks-ops`: `external-contributions`, `openclaw-hooks`, `patch-site1`, `patch-site2`, `prod`, `run-receiver` | The owner as required reviewer of `external-contributions`; `openclaw-hooks` and `run-receiver` deploy from `main` only; `prod` from protected branches only; `patch-site1` and `patch-site2` (the approval of each Windows patch window, [windows-patching.md](windows-patching.md)) have the owner as the one reviewer, no admin bypass, and protected branches only |
-| `github_repository_environment_deployment_policy` | `tnwks-ops`: `openclaw-hooks`, `run-receiver` | The `main` branch pattern |
+| `github_repository_ruleset` | `tnwks-sandbox-image`: `release-tags` (target `tag`, `refs/tags/v*`) | Creating, moving or deleting a `v*` tag is blocked for everyone but the release GitHub App, admins included: a `v*` tag deploys to the `privacy` environment |
+| `github_repository_environment` | `tnwks-ops`: `external-contributions`, `openclaw-hooks`, `patch-site1`, `patch-site2`, `prod`, `run-receiver`; `tnwks-sandbox-image`: `privacy` | The owner as required reviewer of `external-contributions`; `openclaw-hooks` and `run-receiver` deploy from `main` only; `prod` from protected branches only; `patch-site1` and `patch-site2` (the approval of each Windows patch window, [windows-patching.md](windows-patching.md)) have the owner as the one reviewer, no admin bypass, and protected branches only; `privacy` deploys from `main` and `v*` tags only, and holds the environment's `PRIVACY_TERMS` (What stays by hand, below) |
+| `github_repository_environment_deployment_policy` | `tnwks-ops`: `openclaw-hooks`, `run-receiver`; `tnwks-sandbox-image`: `privacy` | The `main` branch pattern; on `privacy` also the `v*` tag pattern (an entry's `tag_patterns`) |
 | `github_actions_variable` | `tnwks-ops`: `RELEASE_APP_CLIENT_ID`, `RENOVATE_REVIEW_ROUTE`, `UNIFI_TERRAFORM_ENABLED`; `tnwks-agent-image`, `github-workflows`, `app-repo-template`, `tnwks-model-bridge`, `tnwks-workflow-agents`, `tnwks-host-mcp`, `tnwks-vault-mcp`, `tnwks-diagram-mcp`, `tnwks-calendar-mcp` and `tnwks-sandbox-image`: `RELEASE_APP_CLIENT_ID` (`local.release_app_variables`; their release job pushes with the release App, with the secret `RELEASE_APP_PRIVATE_KEY` set by hand) | Values are public. `TERRAFORM_GITHUB_ENABLED` stays by hand (below) |
 | `github_actions_environment_variable` | `tnwks-ops`, `openclaw-hooks`: `OPENCLAW_NOTIFY_ACCOUNT`, `OPENCLAW_NOTIFY_CHANNEL`, `OPENCLAW_NOTIFY_TO` | Values from `tnwks-ops.sops.yaml` (below) |
 | `github_repository_file` | `.github`: `pull_request_template.md` (an entry's `files`) | The account's default PR template (What, Why, Notes, a bullet under each), committed to `main` as the owner past the ruleset. An edit made on GitHub is reverted by the next apply (The default pull request template, below) |
@@ -268,6 +269,12 @@ Left alone on purpose:
   the family denylist in Terraform Cloud's state and need the CI runner's
   key as a recipient of `.github/privacy-terms.sops.yaml`. `task privacy:edit`
   copies a changed list to each of them (`bin/privacy-terms`, AGENTS.md).
+  A public repository with the environment `privacy` (deployable from
+  `main` and `v*` tags only) also gets the environment's own
+  `PRIVACY_TERMS` from the same sync, which a job of another branch or of
+  a `pull_request` run can't read (design 0010 in tnwks-coe, OQ-003). The
+  repository secret stays there until every caller names the environment;
+  then the owner deletes it.
 - **Dependabot secrets**, and Actions or environment secrets of other
   repositories.
 - **The `flux` webhook's secret.** It belongs to the Flux receiver in the
