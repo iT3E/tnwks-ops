@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.549.0 - 2026-12-07
+
+### Changed
+
+* Infra native browser: the cluster profile launches as the household one does (headed Chrome, no automation flag, no stealth, 1920x1080, en-US, WebGL on SwiftShader), with the infra proxy; with the default launch, Cloudflare's challenge never let a page through (docs/apps/browserless.md).
+
 ## v2.548.0 - 2026-12-07
 
 ### Added
