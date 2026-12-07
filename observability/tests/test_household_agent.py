@@ -63,6 +63,9 @@ SERVERS = {
     "coord_browser": "household-browser",
     # The Home Assistant server of the coordinator (effort 0013, WS3).
     "coord_hass": "household-hass",
+    # The ask route of the coordinator (effort 0013, WS4): each call asks an
+    # adult (alwaysAskTools coord_hass_ask__*).
+    "coord_hass_ask": "household-hass-ask",
     # The real finance routes from step 9 of the move of finance (WS7 of
     # effort 0007), in place of the stub.
     "fin_firefly": "finance",
@@ -86,7 +89,7 @@ ALLOW = {
                     "sessions_send", "sessions_list", "exec", "automations", "ask_user", "sessions_create",
                     "suggest_task", "dismiss_task", "agents_list", "agents_wait", "skills_search", "skill_library",
                     "skill_workshop", "pdf", "show_widget", "canvas", "coord_vault__*", "coord_browser__*", "coord_hass__*",
-                    "browser"],
+                    "coord_hass_ask__*", "browser"],
     "finance": ["memory_search", "memory_get", "web_search", "web_fetch", "exec", "ask_user", "progress_card",
                 "sessions_create", "suggest_task", "dismiss_task", "agents_list", "agents_wait", "skills_search",
                 "skill_library", "skill_workshop", "pdf", "show_widget", "canvas", "fin_firefly__*", "fin_vault__*",
@@ -128,7 +131,7 @@ CATALOG = {
                     "sessions_send", "sessions_list", "automations", "ask_user", "sessions_create", "suggest_task",
                     "dismiss_task", "agents_list", "agents_wait", "skills_search", "skill_library",
                     "skill_workshop", "pdf", "show_widget", "canvas", "coord_vault__*", "coord_browser__*",
-                    "coord_hass__*", "browser"},
+                    "coord_hass__*", "coord_hass_ask__*", "browser"},
     "finance": {"apply_patch", "edit", "exec", "ls", "process", "read", "write", "sessions_yield", "subagents",
                 "tool_describe", "memory_search", "memory_get", "web_search", "web_fetch", "ask_user",
                 "progress_card", "sessions_create", "suggest_task", "dismiss_task", "agents_list", "agents_wait",
@@ -416,6 +419,9 @@ def control_9(h):
     # automations: the job tool of the coordinator, for a one-off repair of a
     # stuck job; it asks an adult at each call.
     assert "automations" in cfg["alwaysAskTools"]
+    # coord_hass_ask: the writes of Home Assistant that need a person
+    # (effort 0013, WS4); each call asks an adult, in each session.
+    assert "coord_hass_ask__*" in cfg["alwaysAskTools"]
     # browser: the native browser tool of the coordinator. It asks as the
     # Playwright server of the coordinator does: after an answer of finance
     # or health in the session, not before (owner 2026-12-06, no card to
@@ -704,6 +710,8 @@ BREAKS = [
     ("cards outside the session", 9, _set((*C, "approvals", "plugin", "mode"), "targets")),
     ("a browser form tool that does not always ask", 9, _remove((*P, "alwaysAskTools"), "*__browser_fill_form")),
     ("no always-ask list", 9, _drop((*P, "alwaysAskTools"))),
+    ("a Home Assistant write that needs a person asks no one", 9,
+     _remove((*P, "alwaysAskTools"), "coord_hass_ask__*")),
     ("the native browser after an answer asks no one", 9, _remove((*P, "askTools"), "browser")),
     ("recall across chats at finance", 9,
      _set((*E, "finance", "memory", "search", "rememberAcrossConversations"), True)),

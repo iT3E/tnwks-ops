@@ -144,7 +144,7 @@ def household_route() -> str:
 
 
 def test_the_proxy_config_of_the_household_is_the_one_the_script_writes():
-    assert HOUSEHOLD_PROXY_CONFIG.read_text() == hass_tools.proxy_config(SPEC, "household-hass")
+    assert HOUSEHOLD_PROXY_CONFIG.read_text() == hass_tools.proxy_config(SPEC, "household-hass", "household-hass-ask")
 
 
 def test_the_household_proxy_lists_its_own_tools_only():
@@ -186,3 +186,98 @@ def test_the_coordinator_has_the_tools_of_the_household_route():
     for other in ("finance", "health"):
         assert not any("hass" in t for t in agents[other]["tools"].get("alsoAllow", []))
     assert '"coord_hass__*"' in HOUSEHOLD_POLICY.read_text()
+
+
+# The ask route (WS4 of effort 0013, Design Doc 4.1.4): the writes that need
+# a person. The proxy serves it on a second path, the gateway gives it to the
+# coordinator only, and the household approval plugin holds each call of its
+# server entry until an adult says yes on a card.
+
+ASK_SERVER = "coord_hass_ask"
+
+
+def ask_route() -> str:
+    text = GATEWAY_CONFIG.read_text()
+    return re.search(r"(?ms)^  - name: household-hass-ask\n.*?(?=^  - name: |^  # The infra trust|\Z)", text).group(0)
+
+
+def test_the_household_proxy_serves_the_ask_route_on_its_own_path():
+    text = HOUSEHOLD_PROXY_CONFIG.read_text()
+    assert re.findall(r"(?m)^  - name: (\S+)$", text) == ["household-hass", "household-hass-ask"]
+    assert re.findall(r"pathPrefix: (\S+)", text) == ["/mcp", "/household-hass-ask/mcp"]
+    # render.py of the proxy wants one placeholder of the token for each route.
+    assert text.count(hass_tools.TOKEN) == 2
+    rules = re.findall(r"mcp\.tool\.name in \[(.*?)\]", text, re.DOTALL)
+    assert sorted(re.findall(r'"([^"]+)"', rules[1])) == hass_tools.route_names(SPEC, "household-hass-ask")
+    assert "household-hass-ask" not in hass_tools.GUARDS
+
+
+def test_the_gateway_gives_the_ask_route_to_the_coordinator_only():
+    route = ask_route()
+    (names,) = re.findall(r"mcp\.tool\.name in \[(.*?)\]", route, re.DOTALL)
+    assert sorted(re.findall(r'"([^"]+)"', names)) == hass_tools.route_names(SPEC, "household-hass-ask")
+    assert re.findall(r"client: ([a-z-]+), route: household-hass-ask", route) == ["coordinator"]
+    assert '] && apiKey.client == "coordinator"' in route
+    assert "mcpGuardrails" not in route
+    assert "http://hass-proxy.agents-household.svc.cluster.local:3000/household-hass-ask/mcp" in route
+    assert "backendAuth:" not in route
+
+
+def test_the_coordinator_has_the_tools_of_the_ask_route():
+    config = json.loads(HOUSEHOLD_AGENT.read_text())
+    server = config["mcp"]["servers"][ASK_SERVER]
+    assert server["url"] == "http://mcp-gateway.ai.svc.cluster.local:3000/household-hass-ask/mcp"
+    assert server["headers"] == {"Authorization": "Bearer ${MCP_KEY_COORDINATOR}"}
+    assert sorted(server["toolFilter"]["include"]) == hass_tools.route_names(SPEC, "household-hass-ask")
+    agents = config["agents"]["entries"]
+    assert "coord_hass_ask__*" in agents["coordinator"]["tools"]["alsoAllow"]
+    for other in ("finance", "health"):
+        assert not any("hass" in t for t in agents[other]["tools"].get("alsoAllow", []))
+    assert '"coord_hass_ask__*"' in HOUSEHOLD_POLICY.read_text()
+
+
+def plugin_matches(patterns: list[str], name: str) -> bool:
+    """matchesTool of the approval plugin (tnwks-agent-image,
+    plugins/host-approval/household.js): an exact name, a prefix pattern
+    server__* or a suffix pattern *__tool, never the bare affix."""
+    for p in patterns:
+        if p == name:
+            return True
+        if p.endswith("*") and name.startswith(p[:-1]) and len(name) > len(p) - 1:
+            return True
+        if p.startswith("*") and name.endswith(p[1:]) and len(name) > len(p) - 1:
+            return True
+    return False
+
+
+def unheld(always_ask: list[str]) -> list[str]:
+    """The tools of the ask route that the list of tools that always ask does
+    not hold, by the names that the agent calls (<server>__<tool>)."""
+    return [n for n in hass_tools.route_names(SPEC, "household-hass-ask")
+            if not plugin_matches(always_ask, f"{ASK_SERVER}__{n}")]
+
+
+def household_always_ask() -> list[str]:
+    config = json.loads(HOUSEHOLD_AGENT.read_text())
+    return config["plugins"]["entries"]["host-approval"]["config"]["alwaysAskTools"]
+
+
+def test_the_approval_list_holds_each_tool_of_the_ask_route():
+    """Decision D1 of the Execution Plan: one pattern for the prefix of the
+    server entry, so a tool that a later pull request adds to the route is
+    held too."""
+    always_ask = household_always_ask()
+    assert "coord_hass_ask__*" in always_ask
+    assert unheld(always_ask) == []
+    # The tools of household-hass ask no one: no pattern of the list holds
+    # them (coord_hass__* would hold the device control).
+    assert not [n for n in hass_tools.route_names(SPEC, "household-hass")
+                if plugin_matches(always_ask, f"coord_hass__{n}")]
+
+
+@pytest.mark.parametrize("left_out", hass_tools.route_names(SPEC, "household-hass-ask"))
+def test_the_list_check_finds_a_tool_of_the_ask_route_left_out(left_out):
+    """The check fails on a list of exact names that leaves out one tool."""
+    names = [f"{ASK_SERVER}__{n}" for n in hass_tools.route_names(SPEC, "household-hass-ask") if n != left_out]
+    other = [p for p in household_always_ask() if p != "coord_hass_ask__*"]
+    assert unheld(other + names) == [left_out]
