@@ -115,7 +115,12 @@ spec:
                 cpu: 100m
                 memory: 512Mi
               limits:
-                memory: 4Gi
+                # Room for 4 sessions (CONCURRENT 4) with no session timer. At
+                # the limit Chromium is not OOM-killed: it re-reads its own
+                # files from the shared sdd, which saturated every node of
+                # homelab-wsl at 2Gi (2026-12-05) and at 4Gi (2026-12-06)
+                # (docs/apps/browserless.md).
+                memory: 6Gi
             securityContext:
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: false # Chromium needs writable dirs
