@@ -1,0 +1,3 @@
+kind: Changed
+body: 'Infra native browser: the cluster profile launches as the household one does (headed Chrome, no automation flag, no stealth, 1920x1080, en-US, WebGL on SwiftShader), with the infra proxy; with the default launch, Cloudflare''s challenge never let a page through (docs/apps/browserless.md).'
+time: 2026-12-07T03:45:00.000000+00:00

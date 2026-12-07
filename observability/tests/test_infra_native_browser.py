@@ -17,6 +17,10 @@ Playwright server (docs/apps/playwright-mcp.md) hold:
   launch args), and the network policy is the wall: in from the agent pods
   of infra and household only, out to the fetch proxies of those two trust
   domains only (the household side: test_household_native_browser.py).
+- The launch is the household one with the proxy of infra: a headed Chrome
+  with no automation flag, no stealth, a 1920x1080 window, en-US and WebGL
+  on SwiftShader, so a bot wall such as Cloudflare's lets the pages through
+  (owner 2026-12-07).
 - deviceAutoApprove never grants admin; only the include of the owner's
   Secret does, and the values check stops the start unless it names the
   one user of the UI with operator.admin and nothing else.
@@ -115,7 +119,13 @@ def test_each_profile_attaches_to_browserless_only():
         query = dict(q.split("=", 1) for q in url.query.split("&"))
         assert query["token"] == "${BROWSERLESS_TOKEN}", name
         launch = json.loads(base64.b64decode(query["launch"]))
-        assert launch == {"args": [f"--proxy-server={PROXY}"]}, name
+        assert launch == {
+            "headless": False, "stealth": False,
+            "ignoreDefaultArgs": ["--enable-automation"],
+            "args": [f"--proxy-server={PROXY}", "--disable-blink-features=AutomationControlled",
+                     "--window-size=1920,1080", "--lang=en-US",
+                     "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+        }, name
 
 
 def test_admin_comes_from_the_include_of_the_owner_only():
