@@ -282,6 +282,21 @@
         "= \"(?<depName>[a-z0-9./_-]+):(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[a-f0-9]{64})\""
       ],
       "datasourceTemplate": "docker"
+    },
+    {
+      // The workload image of the OpenShell sandboxes of infra
+      // (plugins.entries.openshell.config.from), ours since 0.1.0
+      // (ghcr.io/it3e/tnwks-sandbox-image). JSON has no comments, so the
+      // generic manager above can't see it. The pin is <image>:<tag>@<digest>
+      // like a manifest's, and the rules of autoMerge.json5 decide by the
+      // image: ours automerge.
+      "customType": "regex",
+      "description": "The OpenShell sandbox image of infra in openclaw.json",
+      "managerFilePatterns": ["/^kubernetes/apps/ai/agents/infra/agent/config/openclaw\\.json$/"],
+      "matchStrings": [
+        "\"from\": \"(?<depName>[a-z0-9./_-]+):(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ],
+      "datasourceTemplate": "docker"
     }
   ]
 }
