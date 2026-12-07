@@ -589,9 +589,11 @@ def test_the_code_host_server_reads_only_with_the_token_of_its_proxy():
     assert spec["automountServiceAccountToken"] is False
     # No other pod of the repository reads the Secret, by an env var, a
     # volume or a projection, but the copy of infra, in its own namespace
-    # (test_infra_servers.py). The token job writes it through the API.
+    # (test_infra_servers.py), and the git gate of infra, which pushes with it
+    # (test_infra_git_gate.py). The token job writes it through the API.
     reads = re.compile(r'"(?:name|secretName)": "github-mcp-app-token"')
-    own = {MAIN / "github-mcp/app/deployment.yaml", ROOT / "kubernetes/apps/ai/agents/infra/github-mcp/app/deployment.yaml"}
+    own = {MAIN / "github-mcp/app/deployment.yaml", ROOT / "kubernetes/apps/ai/agents/infra/github-mcp/app/deployment.yaml",
+           ROOT / "kubernetes/apps/ai/agents/infra/git-gate/app/deployment.yaml"}
     for doc in manifests("Deployment", "StatefulSet", "CronJob", "Job", "DaemonSet", "Pod"):
         if doc["__path"] not in own:
             assert not reads.search(json.dumps({k: v for k, v in doc.items() if k != "__path"})), doc["__path"]
