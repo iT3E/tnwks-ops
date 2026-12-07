@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.559.0 - 2026-12-07
+
+### Added
+
+* infra agent: agent image 0.20.0 and the ClawHub plugin better-prompt (the Better button of the Control UI composer), loaded from the image, with conversation access granted in plugins.entries
+
 ## v2.558.0 - 2026-12-07
 
 ### Added
