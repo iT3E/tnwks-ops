@@ -896,6 +896,7 @@
     "allow": [
       "active-memory",
       "agent-guidance",
+      "better-prompt",
       "brave",
       "browser",
       "diagnostics-otel",
@@ -911,10 +912,17 @@
     "load": {
       "paths": [
         "/opt/openclaw/plugins/node_modules/@openclaw/openshell-sandbox",
-        "/opt/openclaw/local-plugins/host-approval"
+        "/opt/openclaw/local-plugins/host-approval",
+        "/opt/openclaw/plugins/node_modules/@obviyus/better-prompt"
       ]
     },
     "entries": {
+      "better-prompt": {
+        "enabled": true,
+        "hooks": {
+          "allowConversationAccess": true
+        }
+      },
       "skill-workshop": {
         "enabled": true,
         "config": {
