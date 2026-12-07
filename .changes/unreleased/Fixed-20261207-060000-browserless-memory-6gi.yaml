@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Browserless memory limit 6Gi (4Gi before) for its 4 browsers: at 4Gi it sat at the limit on 2026-12-06 and re-read its files from the shared sdd, as at 2Gi on 2026-12-05 (docs/apps/browserless.md).'
+time: 2026-12-07T06:00:00.000000+00:00

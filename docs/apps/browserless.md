@@ -99,6 +99,16 @@ connection.
   timeout).
 - **No debug log**: its launch line prints the env of the browser, the token
   with it, so `DEBUG` drops the debug and trace levels.
+- **A 6Gi memory limit.** Chromium is not OOM-killed at the limit: it sits
+  there, and the kernel re-reads its evicted files from the shared `sdd`
+  vhdx. Every node of `homelab-wsl` then shows `NodeSystemSaturation`, and
+  `ContainerHighDiskReadThrash` names the pod. That happened at 2Gi with 2
+  browsers (2026-12-05, over 1 GB/s of reads for 15 minutes) and at 4Gi
+  with 4 (2026-12-06, 3.8 to 3.9 GiB for about 10 minutes, until a rollout
+  replaced the pod). With no session timer, a tab that the cleanup misses
+  keeps its memory until the pod restarts. If `ContainerMemoryNearLimit`
+  fires for browserless, find the open sessions before you raise the limit
+  again.
 - **The values check** of the agent pod wants `BROWSERLESS_TOKEN`, and an
   `identity-scopes.json` with one key, the user of the UI
   (`OPENCLAW_UI_ALLOW_USER`, any case), and `["operator.admin"]` only. Else
