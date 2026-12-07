@@ -385,13 +385,14 @@ locals {
     # release App on it: GitHub refuses a bypass actor that is not installed
     # (422, as on tnwks-diagram-mcp).
     tnwks-git-gate = {
-      visibility            = "public"
-      description           = "The git gate of the tnwks agents: git http-backend with a pre-receive hook that checks each push before it reaches GitHub"
-      has_wiki              = false
-      auto_init             = true
-      security_and_analysis = local.scanning_on
-      variables             = local.release_app_variables
-      rulesets              = { main = local.release_app_ruleset }
+      visibility             = "public"
+      description            = "The git gate of the tnwks agents: git http-backend with a pre-receive hook that checks each push before it reaches GitHub"
+      has_wiki               = false
+      auto_init              = true
+      delete_branch_on_merge = true
+      security_and_analysis  = local.scanning_on
+      variables              = local.release_app_variables
+      rulesets               = { main = local.release_app_ruleset }
     }
 
     vyos-config = {
