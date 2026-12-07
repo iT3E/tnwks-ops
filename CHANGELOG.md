@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.553.0 - 2026-12-07
+
+### Added
+
+* github: a new public repository iT3E/tnwks-sandbox-image, the image source of the sandbox of the agents: python slim (the image the sandboxes run today) with git and the test tools of the repositories (tnwks-coe effort 0010).
+
 ## v2.552.1 - 2026-12-07
 
 ### Security
