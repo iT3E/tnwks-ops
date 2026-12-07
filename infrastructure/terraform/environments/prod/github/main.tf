@@ -318,10 +318,10 @@ locals {
     # The sandbox image of the agents: python slim, the image the sandboxes
     # run today, with git and the test tools of the repositories, so an
     # agent runs a repository's own checks before it pushes (tnwks-coe
-    # effort 0010, OQ-012). auto_init gives it a main branch for its first files. Its
-    # ruleset (local.release_app_ruleset) comes in a later PR, once the owner
-    # has installed the release App on it: GitHub refuses a bypass actor that
-    # is not installed (422, as on tnwks-diagram-mcp).
+    # effort 0010, OQ-012). auto_init gave it a main branch for its first
+    # files. Its ruleset came after the owner installed the release App on it:
+    # GitHub refuses a bypass actor that is not installed (422, as on
+    # tnwks-diagram-mcp).
     tnwks-sandbox-image = {
       visibility            = "public"
       description           = "The sandbox image of the tnwks agents: python slim with git and the test tools of the repositories"
@@ -329,6 +329,7 @@ locals {
       auto_init             = true
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
+      rulesets              = { main = local.release_app_ruleset }
     }
     vyos-config = {
       visibility            = "public"
