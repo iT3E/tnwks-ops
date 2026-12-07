@@ -64,6 +64,14 @@ negation as their package matcher. Terraform, ImmichFrame and the Flux CLI
 rules can't match an `it3e` image, so they are left as they are. A third
 party's 0.x minor or major still gets `impact/high`.
 
+One of our own images is pinned in JSON: the OpenShell sandbox image of
+infra (`ghcr.io/it3e/tnwks-sandbox-image`), at
+`plugins.entries.openshell.config.from` of its `openclaw.json`. JSON takes
+no `# renovate:` comment, so a regex manager in `renovate.json5` reads that
+one key, as `<tag>@sha256:<digest>`, and the rule of our own images
+automerges it like the others. Its source repository is on the ask list of
+the write guard ([write-guard.md](../apps/write-guard.md)).
+
 One of our own images is reviewed: the host server of main
 (`ghcr.io/it3e/tnwks-host-mcp`, [host-mcp.md](../apps/host-mcp.md)). It
 runs commands on a host for the main agent, and each of its releases
