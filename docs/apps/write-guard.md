@@ -156,12 +156,14 @@ them; they are Terraform references, not values).
 `app/ask-repositories.txt`: the repositories where a merge of infra needs
 the approving review of the owner at the head (rule 3), or a card on
 `infra-github-ask`. Each repository whose image or action tnwks-ops takes by automerge,
-and `app-repo-template` (11 on 2026-12-01). One `owner/name` a line, as
+and `app-repo-template` (11 on 2026-12-01, 13 on 2026-12-07). One `owner/name` a line, as
 tnwks-ops knows the repository.
 
 - `observability/tests/test_write_guard_ask_list.py` derives the list from
   `.github/renovate/autoMerge.json5`, the `ghcr.io/it3e/*` images that the
-  manifests pin, and the iT3E actions that the workflows pin. It fails when
+  manifests and the JSON configs under `kubernetes/` pin (the OpenShell
+  sandbox image of infra is in its `openclaw.json`), and the iT3E actions
+  that the workflows pin. It fails when
   an automerged image has no source repository in its map, and when the
   list differs from the derived one. A new image of ours therefore needs a
   map entry and a list line in the same pull request.
