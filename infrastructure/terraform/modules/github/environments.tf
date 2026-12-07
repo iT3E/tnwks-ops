@@ -1,6 +1,6 @@
 ## ---------------------------------------------------------------------------------------------------------------------
 ## ENVIRONMENTS
-## Deployment environments, their branch policies and their Actions variables,
+## Deployment environments, their branch and tag policies and their Actions variables,
 ## from each repository's environments map. Environment secrets are not
 ## managed here.
 ## ---------------------------------------------------------------------------------------------------------------------
@@ -18,6 +18,16 @@ locals {
       for pattern in env.branch_patterns : "${key}/${pattern}" => {
         environment_key = key
         branch_pattern  = pattern
+      }
+    }
+  ]...)
+
+  # One policy per tag pattern of an environment.
+  environment_tag_policies = merge([
+    for key, env in local.environments : {
+      for pattern in env.tag_patterns : "${key}/${pattern}" => {
+        environment_key = key
+        tag_pattern     = pattern
       }
     }
   ]...)
@@ -65,6 +75,14 @@ resource "github_repository_environment_deployment_policy" "this" {
   repository     = github_repository_environment.this[each.value.environment_key].repository
   environment    = github_repository_environment.this[each.value.environment_key].environment
   branch_pattern = each.value.branch_pattern
+}
+
+resource "github_repository_environment_deployment_policy" "tag" {
+  for_each = local.environment_tag_policies
+
+  repository  = github_repository_environment.this[each.value.environment_key].repository
+  environment = github_repository_environment.this[each.value.environment_key].environment
+  tag_pattern = each.value.tag_pattern
 }
 
 resource "github_actions_environment_variable" "this" {
