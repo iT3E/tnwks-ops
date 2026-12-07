@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.550.0 - 2026-12-07
+
+### Changed
+
+* github: tnwks-calendar-mcp gets the pull request ruleset on main, with the release App as bypass actor (tnwks-coe effort 0014).
+
 ## v2.549.0 - 2026-12-07
 
 ### Changed
