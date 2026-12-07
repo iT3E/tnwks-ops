@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.562.0 - 2026-12-07
+
+### Added
+
+* Household agents: the Control UI and its widget sandbox on public hosts (agents and agents-sandbox on the public domain) through the cloudflared tunnel, with the same sign-in check and group as the internal hosts; the public ingress controller refuses ExternalName backends like the internal one
+
 ## v2.561.0 - 2026-12-07
 
 ### Added
