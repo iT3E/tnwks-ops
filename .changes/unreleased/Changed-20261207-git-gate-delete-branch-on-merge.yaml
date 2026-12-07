@@ -1,0 +1,3 @@
+kind: Changed
+body: 'GitHub Terraform: tnwks-git-gate deletes the head branch of a merged pull request (delete_branch_on_merge)'
+time: 2026-12-07T23:00:00.000000+00:00
