@@ -1750,10 +1750,10 @@ routes:
               (mcp.params.name == 'query_prometheus' && size(a) == 4 &&
               a.datasourceUid == 'prometheus-global' && a.queryType == 'instant' &&
               a.endTime == 'now' &&
-              a.expr.matches('^count\\(\\{(namespace|exported_namespace|pod_namespace)="(agents-household|agents-finance|agents-main|ai)"\\}\\)$')) ||
+              a.expr.matches('^count\\(\\{(namespace|exported_namespace|pod_namespace)="(agents-household|agents-finance|agents-main)"\\}\\)$')) ||
               (mcp.params.name == 'query_loki_logs' && size(a) == 3 &&
               a.datasourceUid == 'loki' && a.queryType == 'instant' &&
-              a.logql.matches('^sum\\(count_over_time\\(\\{namespace="(agents-household|agents-finance|agents-main|ai)"\\}\\[1h\\]\\)\\)$'))))
+              a.logql.matches('^sum\\(count_over_time\\(\\{namespace="(agents-household|agents-finance|agents-main)"\\}\\[1h\\]\\)\\)$'))))
             reject: "infra-grafana: the counts of the probe only"
     backends:
       - mcp:
