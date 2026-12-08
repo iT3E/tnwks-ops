@@ -9,9 +9,11 @@ whose README holds the rules and the settings in full.
 ## What it does
 
 - Stock `git http-backend` behind a Python server of the standard library,
-  on port 8080 (Service `git-gate`). It keeps a bare mirror of each
-  repository it serves under `/data` (an emptyDir; a restart fetches
-  again), and refreshes it from GitHub before each ref advertisement.
+  on port 8080 (Service `git-gate`). Since v0.4.0 a clone or fetch is
+  proxied straight to GitHub, streamed, with no copy on disk, so a shallow or
+  partial clone costs only what GitHub sends. Only a push gets a bare mirror
+  under `/data` (an emptyDir; a restart fetches again), with branches only,
+  refreshed from GitHub before the push.
 - A pre-receive hook checks each push, and refuses the whole push when one
   ref breaks a rule:
   1. only `refs/heads/agent/*`; force-push and delete are allowed there, no
@@ -68,8 +70,8 @@ still go through a pull request and the checks of that repository.
 As far as the GitHub MCP tools reach (design 0010 in tnwks-coe), with no list
 of its own since v0.3.0:
 
-- **Clone and fetch:** any repository on github.com. The gate fetches with
-  the installation token of the App of infra first, then once with no
+- **Clone and fetch:** any repository on github.com. The gate asks GitHub
+  with the installation token of the App of infra first, then once with no
   credential, so a public repository outside the installation clones too,
   and a private one only where the App is installed.
 - **Push:** `agent/*` branches only, with the token only. GitHub refuses a
@@ -92,10 +94,14 @@ git clone http://git-gate.agents-infra.svc.cluster.local:8080/iT3E/tnwks-git-gat
 
 - The gate scans with the denylist only, not with betterleaks as the write
   guard does; binary files and LFS are not scanned.
-- Disk: the mirrors share `GATE_MAX_DATA`; the least recently used go first.
-  The budget is checked after a fetch, so one fetch larger than the free
-  space can still fill `/data`. A push body is held in memory, up to
-  `GATE_MAX_BODY` (512 MiB).
+- Disk: the push mirrors share `GATE_MAX_DATA`; the least recently used go
+  first. Before a mirror is built the gate reads the repository size from
+  `api.github.com` and refuses a push (413) to one that does not fit; a
+  thread watches `/data` during the fetch and kills git past the budget.
+  A push to a repository whose branches do not fit is refused; change it
+  through the GitHub MCP tools. A push body is held in memory, up to
+  `GATE_MAX_BODY` (512 MiB), and git holds each fetched object whole in
+  memory while it checks it.
 - No authentication from sandbox to gate: the network policy and the
   sandbox policy decide who may connect.
 - The image is ours (`ghcr.io/it3e/*`), so Renovate automerges its updates.
