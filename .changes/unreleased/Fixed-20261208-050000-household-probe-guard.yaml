@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'agents: the household gateway probe passes again (effort 0013). The probe-only guardrail of the route household-hass held every tool, so the 10 tools that are not on the route were refused by the guardrail before the tool rule, and the probe rows that want the refusal of the gateway failed. The guardrail now holds only the 62 tools of the route, and a test keeps it to that list.'
-time: 2026-12-08T05:00:00.000000+00:00

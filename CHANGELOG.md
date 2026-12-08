@@ -3,6 +3,16 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.571.0 - 2026-12-08
+
+### Added
+
+* GitHub Terraform: tnwks-calendar-mcp gets the environment privacy (main and v* tags only) and the tag ruleset release-tags (only the release App creates, moves or deletes a v* tag), as tnwks-sandbox-image has, so its first files can take privacy_environment of app-repo-template v0.16.0; the status privacy / pr is required later, once privacy-pr.yaml is on main (effort 0014 in tnwks-coe).
+
+### Fixed
+
+* agents: the household gateway probe passes again (effort 0013). The probe-only guardrail of the route household-hass held every tool, so the 10 tools that are not on the route were refused by the guardrail before the tool rule, and the probe rows that want the refusal of the gateway failed. The guardrail now holds only the 62 tools of the route, and a test keeps it to that list.
+
 ## v2.570.0 - 2026-12-08
 
 ### Changed
