@@ -60,7 +60,7 @@ def test_allow_list_is_every_repository_the_github_root_names():
     # name; sops_repositories (names from SOPS) stay off this public list.
     root = (ROOT / "infrastructure/terraform/environments/prod/github/main.tf").read_text()
     block = root.split("\n  repositories = {\n", 1)[1].split("\n  sops_repositories = {\n", 1)[0]
-    keys = re.findall(r'^    "?([A-Za-z0-9._-]+)"? = \{$', block, re.M)
+    keys = re.findall(r'^    "?([A-Za-z0-9._-]+)"? = \{$', block, re.MULTILINE)
     lines = (APP / "allow-repositories.txt").read_text().splitlines()
     allow = [x for x in lines if x.strip() and not x.startswith("#")]
     assert len(allow) == len(set(allow))
