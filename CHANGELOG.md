@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.574.0 - 2026-12-08
+
+### Added
+
+* monitoring: the alert AgentGatewayWriteIopsHigh (warning) fires when the agent container of a gateway pod writes more than 300 times a second for 30 min. The likely cause is the OpenShell mirror copy of a large workspace; the runbook starts with the file count of the workspace (tnwks-coe effort 0017).
+
 ## v2.573.0 - 2026-12-08
 
 ### Added
