@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.567.0 - 2026-12-08
+
+### Changed
+
+* git gate v0.3.0: no allow list, so git reaches what the GitHub MCP tools reach (clone any repository on github.com, push agent/* branches where the App of infra may push); the sandbox policy of infra lets git reach the gate on any path
+
 ## v2.566.0 - 2026-12-08
 
 ### Changed
