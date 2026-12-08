@@ -3,13 +3,8 @@
 # - deployment.yaml: the gate (image iT3E/tnwks-git-gate) and its Service.
 # - networkpolicy.yaml: in from the supervisors of the sandboxes of infra
 #   only; out to github.com only.
-# - allow-repositories.txt: the repositories that the gate serves.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ./deployment.yaml
   - ./networkpolicy.yaml
-configMapGenerator:
-  - name: git-gate
-    files:
-      - allow-repositories.txt=./allow-repositories.txt

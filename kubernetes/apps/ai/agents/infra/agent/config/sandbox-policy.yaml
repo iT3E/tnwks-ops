@@ -8,10 +8,10 @@
 # over plain HTTP in the cluster, for git only. git runs its HTTP transport
 # as git-remote-http (git-remote-https is a link to it), so both binaries
 # are named. The sandbox holds no credential for it: the gate holds the
-# token of the App, serves the repositories of its allow list only, and lets
-# a push through to agent/* branches only. This rule is a second wall in
-# front of it: the smart HTTP calls of git under /iT3E/ only. Nothing else
-# leaves the sandbox.
+# token of the App, serves any repository that GitHub serves to that token
+# or to anyone, and lets a push through to agent/* branches only. This rule
+# is a second wall in front of it: the smart HTTP calls of git, GET and
+# POST, to the gate only. Nothing else leaves the sandbox.
 version: 1
 filesystem_policy:
   include_workdir: true
@@ -29,8 +29,8 @@ network_policies:
         tls: ""
         enforcement: enforce
         rules:
-          - allow: {method: GET, path: "/iT3E/**"}
-          - allow: {method: POST, path: "/iT3E/**"}
+          - allow: {method: GET, path: "/**"}
+          - allow: {method: POST, path: "/**"}
     binaries:
       - {path: /usr/bin/git}
       - {path: /usr/lib/git-core/git-remote-http}

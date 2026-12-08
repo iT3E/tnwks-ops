@@ -1,7 +1,6 @@
 """The git gate of infra (docs/apps/git-gate.md): the manifests, the sandbox
 policy that lets git reach it, and the pieces that must agree."""
 
-import re
 from pathlib import Path
 
 import yaml
@@ -55,17 +54,13 @@ def test_secrets_are_directory_mounts_that_the_env_names():
     assert env["GATE_UPSTREAM_BASE"] == "https://github.com"
 
 
-def test_allow_list_is_every_repository_the_github_root_names():
-    # The entries of local.repositories in the GitHub root, whose key is the
-    # name; sops_repositories (names from SOPS) stay off this public list.
-    root = (ROOT / "infrastructure/terraform/environments/prod/github/main.tf").read_text()
-    block = root.split("\n  repositories = {\n", 1)[1].split("\n  sops_repositories = {\n", 1)[0]
-    keys = re.findall(r'^    "?([A-Za-z0-9._-]+)"? = \{$', block, re.MULTILINE)
-    lines = (APP / "allow-repositories.txt").read_text().splitlines()
-    allow = [x for x in lines if x.strip() and not x.startswith("#")]
-    assert len(allow) == len(set(allow))
-    assert sorted(allow) == sorted(f"iT3E/{k}" for k in keys)
-    assert "iT3E/tnwks-git-gate" in allow
+def test_gate_has_no_allow_list():
+    # Gate v0.3.0 serves any repository when GATE_ALLOW is not set: GitHub
+    # decides, as for the GitHub MCP tools (docs/apps/git-gate.md).
+    (c,) = gate()["containers"]
+    assert "GATE_ALLOW" not in {e["name"] for e in c["env"]}
+    assert "configMapGenerator" not in yaml.safe_load((APP / "kustomization.yaml").read_text())
+    assert not (APP / "allow-repositories.txt").exists()
 
 
 def test_only_supervisors_of_infra_and_the_host_reach_it():
@@ -87,6 +82,8 @@ def test_sandbox_policy_lets_git_reach_the_gate_only():
     assert endpoint["host"] == f"{service['metadata']['name']}.agents-infra.svc.cluster.local"
     assert endpoint["port"] == service["spec"]["ports"][0]["port"]
     assert {b["path"] for b in rule["binaries"]} == {"/usr/bin/git", "/usr/lib/git-core/git-remote-http"}
+    rules = [(r["allow"]["method"], r["allow"]["path"]) for r in endpoint["rules"]]
+    assert rules == [("GET", "/**"), ("POST", "/**")]
     config = (INFRA / "agent/config/openclaw.json").read_text()
     assert '"policy": "/home/node/config/sandbox-policy.yaml"' in config
     assert "sandbox-policy.yaml=../config/sandbox-policy.yaml" in (INFRA / "agent/app/kustomization.yaml").read_text()

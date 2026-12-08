@@ -1,8 +1,9 @@
 ---
 # The git gate of infra (docs/apps/git-gate.md). The image
 # (iT3E/tnwks-git-gate) runs stock git http-backend behind a small Python
-# server on port 8080. It keeps a bare mirror of each repository of the
-# allow list under /data, and a pre-receive hook checks each push (only
+# server on port 8080. It serves any repository GitHub serves to the token
+# of the App or to anyone, keeps a bare mirror of each under /data (within
+# the budget GATE_MAX_DATA), and a pre-receive hook checks each push (only
 # agent/* branches, no change under .github/workflows/, no denylist term)
 # and forwards it to GitHub with git push --atomic, with the installation
 # token of the App of infra. A sandbox reaches it through its supervisor
@@ -51,9 +52,10 @@ spec:
           type: RuntimeDefault
       containers:
         - name: gate
-          # A release by digest: iT3E/tnwks-git-gate v0.2.0, which reads the
-          # opaque denylist and does not start without terms.
-          image: ghcr.io/it3e/tnwks-git-gate:0.2.0@sha256:f6005defa49b65bb8927f136b10ab4289c4563c51e9ada6ccc3534584815c3d3
+          # A release by digest: iT3E/tnwks-git-gate v0.3.0, which reads any
+          # repository with no GATE_ALLOW, streams its answers, and does not
+          # start without terms.
+          image: ghcr.io/it3e/tnwks-git-gate:0.3.0@sha256:35c880dea72170a64f325ae01ecaded3a4a893d7ea059fc11774d181ade5acf6
           imagePullPolicy: IfNotPresent
           env:
             - name: HOME
@@ -66,8 +68,6 @@ spec:
               value: /data
             - name: GATE_UPSTREAM_BASE
               value: https://github.com
-            - name: GATE_ALLOW
-              value: /etc/git-gate/allow-repositories.txt
             # The denylist of the write guard, in the opaque form of
             # bin/privacy-check --encode, which the gate reads as the guard
             # does. With no term the gate exits at start.
@@ -116,9 +116,6 @@ spec:
               mountPath: /data
             - name: tmp
               mountPath: /tmp
-            - name: allow
-              mountPath: /etc/git-gate
-              readOnly: true
             # Directory mounts, not subPath, so a new token or denylist
             # reaches the running pod.
             - name: token
@@ -134,9 +131,6 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi
-        - name: allow
-          configMap:
-            name: git-gate
         # The installation token of the App of infra (github-token/app).
         - name: token
           secret:

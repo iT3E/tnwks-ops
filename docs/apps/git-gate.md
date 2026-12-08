@@ -10,7 +10,7 @@ whose README holds the rules and the settings in full.
 
 - Stock `git http-backend` behind a Python server of the standard library,
   on port 8080 (Service `git-gate`). It keeps a bare mirror of each
-  repository of its allow list under `/data` (an emptyDir; a restart fetches
+  repository it serves under `/data` (an emptyDir; a restart fetches
   again), and refreshes it from GitHub before each ref advertisement.
 - A pre-receive hook checks each push, and refuses the whole push when one
   ref breaks a rule:
@@ -36,7 +36,8 @@ still go through a pull request and the checks of that repository.
 | --- | --- |
 | `GATE_UPSTREAM_BASE` | `https://github.com` |
 | `GATE_DATA` | `/data` (emptyDir) |
-| `GATE_ALLOW` | `/etc/git-gate/allow-repositories.txt` (ConfigMap from `app/allow-repositories.txt`) |
+| `GATE_ALLOW` | not set: no list, GitHub decides (Which repositories, below) |
+| `GATE_MAX_DATA` | not set: the default of the image, 1.5 GiB, under the 2Gi of `/data` |
 | `GATE_DENYLIST` | `/var/run/privacy-terms/PRIVACY_TERMS`: the Secret `write-guard-terms` of the write guard, in its opaque form |
 | `GATE_TOKEN_FILE` | `/var/run/github-token/GITHUB_MCP_TOKEN`: the Secret `github-mcp-app-token` of the token job |
 | `GATE_PREFIX` | `agent/` |
@@ -59,18 +60,24 @@ still go through a pull request and the checks of that repository.
   (`openshell.ai/boundary-role: supervisor`) on 8080 and the kubelet for its
   probes, and lets out `github.com:443` and DNS for that one name.
 
-## The allow list
+## Which repositories
 
-`app/allow-repositories.txt`, one `owner/name` a line. It holds every
-repository that the GitHub root names in plain text
-(`infrastructure/terraform/environments/prod/github`), public and private;
-a new entry there gets its line here too. The private repositories whose
-names come from SOPS are not on it, since the file is public. The first test
-of the gate (OQ-009 of effort 0010) ran on `iT3E/tnwks-git-gate` alone.
+As far as the GitHub MCP tools reach (design 0010 in tnwks-coe), with no list
+of its own since v0.3.0:
 
-To add a repository: add its line in a pull request (an ask-first change:
-the owner approves it), and check that the App of infra is installed on it.
-A new list rolls the gate, since the ConfigMap is named by its hash.
+- **Clone and fetch:** any repository on github.com. The gate fetches with
+  the installation token of the App of infra first, then once with no
+  credential, so a public repository outside the installation clones too,
+  and a private one only where the App is installed.
+- **Push:** `agent/*` branches only, with the token only. GitHub refuses a
+  repository the App may not push to, and the gate then refuses the push.
+  A repository outside the account takes a pull request from a fork, not a
+  push.
+- The sandbox policy of infra lets git reach the gate on any path
+  (`/**`), GET and POST only.
+
+The first test of the gate (OQ-009 of effort 0010) ran on
+`iT3E/tnwks-git-gate` alone, then a list of the repositories of the GitHub root.
 
 In a sandbox, clone through the gate with its URL in place of github.com:
 
@@ -82,10 +89,10 @@ git clone http://git-gate.agents-infra.svc.cluster.local:8080/iT3E/tnwks-git-gat
 
 - The gate scans with the denylist only, not with betterleaks as the write
   guard does; binary files and LFS are not scanned.
-- A repository the App of infra is not installed on: GitHub refuses the
-  fetch of a private one and the push to any, so the gate refuses it too.
-- The private repositories whose names come from SOPS are not served: their
-  names would have to come from a Secret, not from this public list.
+- Disk: the mirrors share `GATE_MAX_DATA`; the least recently used go first.
+  The budget is checked after a fetch, so one fetch larger than the free
+  space can still fill `/data`. A push body is held in memory, up to
+  `GATE_MAX_BODY` (512 MiB).
 - No authentication from sandbox to gate: the network policy and the
   sandbox policy decide who may connect.
 - The image is ours (`ghcr.io/it3e/*`), so Renovate automerges its updates.
