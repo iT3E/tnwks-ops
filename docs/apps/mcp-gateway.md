@@ -96,8 +96,8 @@ the MCP server and checks the headers that arrive.
 | `/household-browser/` | `household-probe` | the 21 kept tools of the browser | nothing |
 | `/infra-cluster/`, `/infra-cluster-site2/`, `/infra-terraform/` | `infra` | the kept reads of the route of main of the same server | the same |
 | `/infra-flux/`, `/infra-flux-site2/` | `infra` | the kept reads of the route of main, and the reconcile, the suspend, the resume and the patch of the Flux server in write mode | the same; the patch guard of the route admits the patch only as the restart of a workload ([agent-platform.md](agent-platform.md), "The Flux operations") |
-| `/infra-grafana/` | `infra` | the 26 reads of the Grafana server (`tools/grafana.json`) | the same, with the Loki and Prometheus matchers of the server |
-| `/infra-grafana/` | `infra-probe` | the same 26 reads | `query_prometheus` and `query_loki_logs`, with the exact counts of the probe only (the guard of the route) |
+| `/infra-grafana/` | `infra` | the 33 reads of the Grafana server (`tools/grafana.json`), Tempo with them | the same, with the Loki and Prometheus matchers of the server; Tempo has none, so every trace (owner decision 2026-12-08) |
+| `/infra-grafana/` | `infra-probe` | the same 33 reads | `query_prometheus` and `query_loki_logs`, with the exact counts of the probe only (the guard of the route) |
 | `/infra-github-read/` | `infra` | the 17 reads of the code host server | the 17 reads, in each repository that the token reaches |
 | `/infra-github/`, `/infra-github-ask/` | `infra` | the 14 writes of the code host server | the 14 writes, after the write guard ([write-guard.md](write-guard.md)): `/infra-github-ask/` for the repositories that ask the owner only, `/infra-github/` for the others |
 | `/infra-github-edit/` | `infra` | `edit_file` of the edit server ([github-edit.md](github-edit.md)) | `edit_file`, after the write guard, which scans the whole file that results; not in the repositories that ask the owner |

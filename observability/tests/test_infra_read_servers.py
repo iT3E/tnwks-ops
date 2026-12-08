@@ -251,7 +251,7 @@ def test_each_check_has_a_planted_break():
 
 def test_the_infra_list_is_the_64_read_and_host_tools_of_main_the_grafana_reads_and_the_writes():
     """The infra row of section 4.1.2: the read and host tools of main
-    today, the 26 reads of the Grafana server (section 4.2.8,
+    today, the 33 reads of the Grafana server (section 4.2.8,
     test_infra_grafana_server.py), search_code of the GitHub server (WS8),
     memory_search, memory_get, exec and web_fetch (section 4.2.8), by their
     exact names; the 14 GitHub writes
@@ -266,7 +266,7 @@ def test_the_infra_list_is_the_64_read_and_host_tools_of_main_the_grafana_reads_
     (entry,) = c["agents"]["entries"].values()
     tools = [t for t in entry["tools"]["alsoAllow"] if "__" in t]
     # + 5: the host writes of infra, each behind a card (test_infra_host_writes.py).
-    assert len(tools) == len(set(tools)) == 64 + 26 + 2 * 14 + 1 + 2 * 4 + 1 + 9 + 2 + 5 + 6
+    assert len(tools) == len(set(tools)) == 64 + 33 + 2 * 14 + 1 + 2 * 4 + 1 + 9 + 2 + 5 + 6
     # The one GitHub read of infra that main does not have (WS8).
     assert "github__search_code" in tools
     assert {t.split("__")[0] for t in tools} == {"cluster", "flux", "cluster2", "flux2", "terraform", "github",
