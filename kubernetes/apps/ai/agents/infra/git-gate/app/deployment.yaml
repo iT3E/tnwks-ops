@@ -33,7 +33,8 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: git-gate
-        # Its own DNS rule, for github.com only (networkpolicy.yaml).
+        # Its own DNS rule, for github.com and api.github.com only
+        # (networkpolicy.yaml).
         agents.home.arpa/dns: own-rule
     spec:
       automountServiceAccountToken: false

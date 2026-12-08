@@ -1,0 +1,3 @@
+kind: Changed
+body: The git gate may reach api.github.com on 443 (and its DNS name), so gate v0.4.0 can read the size of a repository before it builds the mirror of a push.
+time: 2026-12-08T03:54:29.217305+00:00

@@ -58,7 +58,10 @@ still go through a pull request and the checks of that repository.
   `/iT3E/`, for `/usr/bin/git` and `/usr/lib/git-core/git-remote-http`.
 - The CiliumNetworkPolicy of the gate lets in the supervisors of infra
   (`openshell.ai/boundary-role: supervisor`) on 8080 and the kubelet for its
-  probes, and lets out `github.com:443` and DNS for that one name.
+  probes, and lets out `github.com:443`, `api.github.com:443` and DNS for
+  those two names. From v0.4.0 the gate reads the size of a repository from
+  `api.github.com` before it builds the mirror of a push; without that egress
+  the size is unknown and only the disk watch bounds the mirror.
 
 ## Which repositories
 
