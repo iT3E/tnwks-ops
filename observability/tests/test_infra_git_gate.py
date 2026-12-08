@@ -71,7 +71,14 @@ def test_only_supervisors_of_infra_and_the_host_reach_it():
     assert sel["matchLabels"]["io.kubernetes.pod.namespace"] == "agents-infra"
     assert host["fromEntities"] == ["host"]
     fqdns = [f["matchName"] for rule in policy["egress"] for f in rule.get("toFQDNs", [])]
-    assert fqdns == ["github.com"]
+    assert fqdns == ["github.com", "api.github.com"]
+    dns = [
+        n["matchName"]
+        for rule in policy["egress"]
+        for port in rule.get("toPorts", [])
+        for n in port.get("rules", {}).get("dns", [])
+    ]
+    assert dns == ["github.com", "api.github.com"]
 
 
 def test_sandbox_policy_lets_git_reach_the_gate_only():
@@ -81,9 +88,15 @@ def test_sandbox_policy_lets_git_reach_the_gate_only():
     service = one(APP / "deployment.yaml", "Service")
     assert endpoint["host"] == f"{service['metadata']['name']}.agents-infra.svc.cluster.local"
     assert endpoint["port"] == service["spec"]["ports"][0]["port"]
-    assert {b["path"] for b in rule["binaries"]} == {"/usr/bin/git", "/usr/lib/git-core/git-remote-http"}
+    assert {b["path"] for b in rule["binaries"]} == {
+        "/usr/bin/git",
+        "/usr/lib/git-core/git-remote-http",
+    }
     rules = [(r["allow"]["method"], r["allow"]["path"]) for r in endpoint["rules"]]
     assert rules == [("GET", "/**"), ("POST", "/**")]
     config = (INFRA / "agent/config/openclaw.json").read_text()
     assert '"policy": "/home/node/config/sandbox-policy.yaml"' in config
-    assert "sandbox-policy.yaml=../config/sandbox-policy.yaml" in (INFRA / "agent/app/kustomization.yaml").read_text()
+    assert (
+        "sandbox-policy.yaml=../config/sandbox-policy.yaml"
+        in (INFRA / "agent/app/kustomization.yaml").read_text()
+    )

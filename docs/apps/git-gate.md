@@ -54,11 +54,14 @@ still go through a pull request and the checks of that repository.
 - The workload pod of a sandbox has no egress; its supervisor opens each
   connection that the sandbox policy approves. The policy of infra
   (`infra/agent/config/sandbox-policy.yaml`) has one network rule: the gate,
-  `git-gate.agents-infra.svc.cluster.local:8080`, GET and POST under
-  `/iT3E/`, for `/usr/bin/git` and `/usr/lib/git-core/git-remote-http`.
+  `git-gate.agents-infra.svc.cluster.local:8080` (the full name; the short
+  `git-gate.agents-infra.svc` is refused), GET and POST under `/`, for `/usr/bin/git` and `/usr/lib/git-core/git-remote-http`.
 - The CiliumNetworkPolicy of the gate lets in the supervisors of infra
   (`openshell.ai/boundary-role: supervisor`) on 8080 and the kubelet for its
-  probes, and lets out `github.com:443` and DNS for that one name.
+  probes, and lets out `github.com:443`, `api.github.com:443` and DNS for
+  those two names. From v0.4.0 the gate reads the size of a repository from
+  `api.github.com` before it builds the mirror of a push; without that egress
+  the size is unknown and only the disk watch bounds the mirror.
 
 ## Which repositories
 
