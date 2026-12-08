@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.572.0 - 2026-12-08
+
+### Changed
+
+* infra-grafana: the Tempo tools of the Grafana server of infra are on (owner decision 2026-12-08). infra reads every trace, those of agents-household, agents-finance and agents-main too; the Loki and Prometheus matchers stay.
+
 ## v2.571.0 - 2026-12-08
 
 ### Added
