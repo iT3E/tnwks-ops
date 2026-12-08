@@ -1,0 +1,3 @@
+kind: Added
+body: 'monitoring: the alert AgentGatewayWriteIopsHigh (warning) fires when the agent container of a gateway pod writes more than 300 times a second for 30 min. The likely cause is the OpenShell mirror copy of a large workspace; the runbook starts with the file count of the workspace (tnwks-coe effort 0017).'
+time: 2026-12-08T14:49:29.000000000Z

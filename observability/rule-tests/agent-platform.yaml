@@ -839,3 +839,33 @@ tests:
       - alertname: AgentPluginRefusingTools
         eval_time: 20m
         exp_alerts: []
+
+  - name: an agent gateway that writes more than 300 a second for 30 min, not the sandbox pod, a busy evening or a burst
+    interval: 1m
+    input_series:
+      # 30000 more each minute is 500 a second.
+      - series: container_fs_writes_total{namespace="agents-infra", pod="agent-c6585495-jqbnx", container="agent", device="/dev/sdd"}
+        values: 0+30000x45
+      # The sandbox pod: its container is named agent too.
+      - series: container_fs_writes_total{namespace="agents-pilot", pod="default--oc-1xq4os1q6gv2p7xa", container="agent", device="/dev/sdd"}
+        values: 0+30000x45
+      # The series of the whole pod has no container label.
+      - series: container_fs_writes_total{namespace="agents-pilot", pod="agent-775dcb7b84-xzq5r", device="/dev/sdd"}
+        values: 0+30000x45
+      # A busy evening: 250 a second.
+      - series: container_fs_writes_total{namespace="agents-workflows", pod="agent-5b654f95c7-7tvw2", container="agent", device="/dev/sdd"}
+        values: 0+15000x45
+      # A burst: 500 a second for 20 min, then no writes.
+      - series: container_fs_writes_total{namespace="agents-main", pod="agent-6c5f5df7d5-z4n5x", container="agent", device="/dev/sdd"}
+        values: 0+30000x20 600000x25
+    alert_rule_test:
+      # The counter starts at 0, so the rate over 5m is 100, 200 and 300
+      # a second at 1m to 3m and 400 at 4m: above 300 from 4m, so 29 min
+      # at 33m and 31 min at 35m.
+      - alertname: AgentGatewayWriteIopsHigh
+        eval_time: 33m
+        exp_alerts: []
+      - alertname: AgentGatewayWriteIopsHigh
+        eval_time: 35m
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-infra}

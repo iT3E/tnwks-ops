@@ -675,3 +675,30 @@ spec:
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentpluginrefusingtools"
             summary: "The approval plugin of {{ $labels.pod_namespace }} logged that it refuses each tool call, in the last hour."
             description: "The agent chats but has no tool until the plugin loads. Only the count leaves the node; the runbook says how to read the line on the pod and whether the plugin loaded after it. The alert ends one hour after the line, also when the fault is still there."
+
+        - alert: AgentGatewayWriteIopsHigh
+          # The write operations of the agent container of a gateway pod (the
+          # Deployment agent of each trust domain), as cAdvisor counts them
+          # through the kubelet. In mode mirror the OpenShell backend copies
+          # the whole workspace up to the sandbox and back on each exec and
+          # each file tool call (tnwks-coe effort 0017, OBS-002), so a
+          # workspace with many files keeps the gateway writing, and each call
+          # of the agent waits for the copy. The threshold (OBS-053, live
+          # 2026-12-08): more than 300 a second for 30 min parts the incident
+          # of 2026-12-08 (about 20,000 files, up to about 3,900 a second) from
+          # a busy evening, and still fires on the load in the hour after the
+          # stopgap. pod=~"agent-.+" leaves out the sandbox pod, whose
+          # container is named agent too. The sum takes each device of the
+          # container and both pods of a rollout. No file count here: it needs
+          # a container in the gateway pod (effort 0017). Warning: the agent is
+          # slow, not down; the owner trims the workspace in the day.
+          expr: |
+            sum by (namespace) (rate(container_fs_writes_total{namespace=~"agents-.+", pod=~"agent-.+", container="agent"}[5m])) > 300
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentgatewaywriteiopshigh"
+            summary: "The agent gateway of {{ $labels.namespace }} writes about {{ $value | humanize }} times a second, for 30 min. Likely cause: the OpenShell mirror copy of a large workspace; first check the file count of the workspace."
+            description: "Each exec and file tool call of the agent waits for the copy of the workspace, so the agent is slow. The runbook says how to count the files in the gateway pod and what to move out of the workspace."
