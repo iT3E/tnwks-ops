@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.566.0 - 2026-12-08
+
+### Changed
+
+* git gate: serves every repository the GitHub root names in plain text (17 public, 11 private), not only tnwks-git-gate; the private repositories named in SOPS stay off the public allow list
+
 ## v2.565.0 - 2026-12-07
 
 ### Changed
