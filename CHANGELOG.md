@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.570.0 - 2026-12-08
+
+### Changed
+
+* The gateway of the infra agent gets a memory limit of 6Gi (was 4Gi) and a request of 3Gi (was 2Gi). It ran at its own memory-pressure threshold, and its SQLite worker locked up and killed turns. The agent pod restarts once.
+
 ## v2.569.0 - 2026-12-08
 
 ### Changed
