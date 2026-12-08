@@ -61,9 +61,12 @@ still go through a pull request and the checks of that repository.
 
 ## The allow list
 
-`app/allow-repositories.txt`, one `owner/name` a line. Today it holds
-`iT3E/tnwks-git-gate` only: the first test of the gate (OQ-009) pushes the
-branch `agent/oq-009-test` there.
+`app/allow-repositories.txt`, one `owner/name` a line. It holds every
+repository that the GitHub root names in plain text
+(`infrastructure/terraform/environments/prod/github`), public and private;
+a new entry there gets its line here too. The private repositories whose
+names come from SOPS are not on it, since the file is public. The first test
+of the gate (OQ-009 of effort 0010) ran on `iT3E/tnwks-git-gate` alone.
 
 To add a repository: add its line in a pull request (an ask-first change:
 the owner approves it), and check that the App of infra is installed on it.
@@ -79,6 +82,10 @@ git clone http://git-gate.agents-infra.svc.cluster.local:8080/iT3E/tnwks-git-gat
 
 - The gate scans with the denylist only, not with betterleaks as the write
   guard does; binary files and LFS are not scanned.
+- A repository the App of infra is not installed on: GitHub refuses the
+  fetch of a private one and the push to any, so the gate refuses it too.
+- The private repositories whose names come from SOPS are not served: their
+  names would have to come from a Secret, not from this public list.
 - No authentication from sandbox to gate: the network policy and the
   sandbox policy decide who may connect.
 - The image is ours (`ghcr.io/it3e/*`), so Renovate automerges its updates.
