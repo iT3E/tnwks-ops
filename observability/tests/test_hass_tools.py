@@ -281,3 +281,25 @@ def test_the_list_check_finds_a_tool_of_the_ask_route_left_out(left_out):
     names = [f"{ASK_SERVER}__{n}" for n in hass_tools.route_names(SPEC, "household-hass-ask") if n != left_out]
     other = [p for p in household_always_ask() if p != "coord_hass_ask__*"]
     assert unheld(other + names) == [left_out]
+
+
+PLATFORM_CHECKS = ROOT / "kubernetes/apps/ai/agents/checks/app/scripts/platform_checks.py"
+
+
+def probe_guard() -> str:
+    route = household_route()
+    start = route.index("apiKey.client == 'household-probe' &&")
+    return route[start:route.index('reject: "household-hass: the tests of the probe only"', start)]
+
+
+def test_the_probe_guard_holds_only_the_tools_of_the_household_route():
+    """The probe guard runs before the tool rule. If it held a tool that is
+    not on the route, the probe row of that tool would see the refusal of the
+    guard where it wants the refusal of the gateway (the first household
+    probe failed on this), and the rule would go untested."""
+    (names,) = re.findall(r"mcp\.params\.name in \[(.*?)\]", probe_guard(), re.DOTALL)[:1]
+    assert sorted(re.findall(r"'([^']+)'", names)) == hass_tools.route_names(SPEC, "household-hass")
+    (refused,) = re.findall(r"HASS_HOUSEHOLD_REFUSED = \[(.*?)\]", PLATFORM_CHECKS.read_text(), re.DOTALL)
+    refused = re.findall(r'"([^"]+)"', refused)
+    assert len(refused) == 10
+    assert not set(refused) & set(hass_tools.route_names(SPEC, "household-hass"))

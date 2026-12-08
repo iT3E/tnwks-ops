@@ -1156,7 +1156,10 @@ routes:
       # G-A and G-B (Design Doc 4.1.3), the same as in the proxy. Then the
       # probe key: of the two writes it may send only the forms that G-A
       # and G-B refuse, so it can change nothing. An error of a condition
-      # refuses.
+      # refuses. The probe guard holds only the 62 tools of the rule above
+      # (hass_tools.py rule household-hass): a tool that is not on the
+      # route goes on to the rule, which refuses it, so the probe rows of
+      # the tools not on the route see the refusal of the gateway.
       mcpGuardrails:
         processors:
           - kind: expression
@@ -1173,6 +1176,35 @@ routes:
             methods: {"tools/call": request}
             condition: >-
               apiKey.client == 'household-probe' &&
+              mcp.params.name in [
+                'assist_satellite__broadcast', 'automation__get_config',
+                'automation__list_automations', 'blueprint__get_blueprint',
+                'blueprint__list_blueprints', 'config__create_area', 'config__create_floor',
+                'config__create_label', 'config__get_area_settings',
+                'config__get_config_entries', 'config__get_device_settings',
+                'config__get_entity_settings', 'config__get_floor_settings',
+                'config__get_flows_in_progress', 'config__get_label_settings',
+                'config__reload_config_entry', 'config__search_integrations',
+                'config__start_flow', 'config__update_area_settings',
+                'config__update_device_settings', 'config__update_entity_settings',
+                'config__update_floor_settings', 'config__update_label_settings',
+                'energy__get_preferences', 'energy__update_preferences',
+                'history__get_history', 'history__search_statistics',
+                'homeassistant__GetLiveContext', 'intent__HassCancelAllTimers',
+                'intent__HassTurnOff', 'intent__HassTurnOn', 'light__HassLightSet',
+                'llm__GetDateTime', 'media_player__HassMediaNext',
+                'media_player__HassMediaPause', 'media_player__HassMediaPlayerMute',
+                'media_player__HassMediaPlayerUnmute', 'media_player__HassMediaPrevious',
+                'media_player__HassMediaUnpause', 'media_player__HassSetVolume',
+                'media_player__HassSetVolumeRelative', 'media_player__play_media',
+                'media_player__search_media', 'repairs__get_issues',
+                'repairs__start_fix_flow', 'scene__get_config', 'scene__list_scenes',
+                'script__get_config', 'script__list_scripts', 'search__search',
+                'system_health__get_system_info', 'system_log__get_entries',
+                'system_log__get_logs', 'todo__HassListAddItem', 'todo__HassListCompleteItem',
+                'todo__HassListRemoveItem', 'todo__get_items', 'trace__get_trace',
+                'trace__list_traces', 'vacuum__HassVacuumCleanArea',
+                'vacuum__HassVacuumReturnToBase', 'vacuum__HassVacuumStart'] &&
               !(mcp.params.name in ['llm__GetDateTime', 'homeassistant__GetLiveContext'] ||
               (mcp.params.name == 'config__update_entity_settings' &&
               has(mcp.params.arguments.new_entity_id)) ||
