@@ -648,12 +648,16 @@ spec:
             periodSeconds: 60
             timeoutSeconds: 10
             failureThreshold: 3
+          # The gateway holds 3.0-3.2 GB working set under normal load. At a
+          # 4Gi limit it ran at its own memory-pressure threshold for hours, and
+          # its SQLite worker locked up and killed turns (2026-12-08). The
+          # gateway takes its pressure thresholds as a share of this limit.
           resources:
             requests:
               cpu: 250m
-              memory: 2Gi
+              memory: 3Gi
             limits:
-              memory: 4Gi
+              memory: 6Gi
           securityContext: *containerSecurity
           volumeMounts: *stateMounts
         # The daily backup of the state (scripts/daily-backup.sh of the
