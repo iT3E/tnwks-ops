@@ -9,7 +9,6 @@
   "--disable-rendering",
   "--disable-dsquery",
   "--disable-snapshot",
-  "--disable-tempo",
   "--loki-enforced-matchers=namespace!~\"agents-household|agents-finance|agents-main\"",
   "--prometheus-enforced-matchers=namespace!~\"agents-household|agents-finance|agents-main\",exported_namespace!~\"agents-household|agents-finance|agents-main\",pod_namespace!~\"agents-household|agents-finance|agents-main\"",
   "--usage-stats=disabled"
@@ -400,6 +399,72 @@
     "type": "object"
    },
    "name": "check_datasources_health"
+  },
+  {
+   "_meta": {
+    "grafana.com/requiredPermissions": [
+     "datasources:query",
+     "datasources:read"
+    ]
+   },
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Diff Tempo traces"
+   },
+   "description": "Compare two complete traces. Returns a compact summary and includes the full span-level patch when it is at most 64 KiB. Request trace-patch-v0 only when full details are required; full patches are not size-bounded.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "base_end": {
+      "description": "Optional end of the baseline trace search range in RFC3339 format. Must be provided with base_start.",
+      "type": "string"
+     },
+     "base_start": {
+      "description": "Optional start of the baseline trace search range in RFC3339 format. Must be provided with base_end.",
+      "type": "string"
+     },
+     "base_trace_id": {
+      "description": "Trace ID for the baseline trace",
+      "type": "string"
+     },
+     "compare_end": {
+      "description": "Optional end of the comparison trace search range in RFC3339 format. Must be provided with compare_start.",
+      "type": "string"
+     },
+     "compare_start": {
+      "description": "Optional start of the comparison trace search range in RFC3339 format. Must be provided with compare_end.",
+      "type": "string"
+     },
+     "compare_trace_id": {
+      "description": "Trace ID for the comparison trace",
+      "type": "string"
+     },
+     "datasourceUid": {
+      "description": "UID of the tempo datasource to query",
+      "type": "string"
+     },
+     "format": {
+      "default": "trace-summary-v0-composed",
+      "description": "Output format. The composed format returns a compact summary and attaches the full patch only when it is at most 64 KiB. trace-patch-v0 has no output-size guarantee.",
+      "enum": [
+       "trace-summary-v0-composed",
+       "trace-summary-v0-native",
+       "trace-patch-v0"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "datasourceUid",
+     "base_trace_id",
+     "compare_trace_id"
+    ],
+    "type": "object"
+   },
+   "name": "diff_tempo_traces"
   },
   {
    "_meta": {
@@ -1020,6 +1085,86 @@
     "type": "object"
    },
    "name": "get_plugin"
+  },
+  {
+   "_meta": {
+    "grafana.com/requiredPermissions": [
+     "datasources:query",
+     "datasources:read"
+    ]
+   },
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Get Tempo trace"
+   },
+   "description": "Retrieve a specific trace by ID. Returns its spans grouped by service and resource, with span attributes, events and links.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "datasourceUid": {
+      "description": "UID of the tempo datasource to query",
+      "type": "string"
+     },
+     "end": {
+      "description": "Optional end of the trace search range in RFC3339 format. Must be provided with start.",
+      "type": "string"
+     },
+     "focus_span_id": {
+      "description": "Optional 16-character hexadecimal span ID to select initially. The full trace remains available.",
+      "type": "string"
+     },
+     "start": {
+      "description": "Optional start of the trace search range in RFC3339 format. Must be provided with end. Narrowing the range makes the lookup much cheaper.",
+      "type": "string"
+     },
+     "trace_id": {
+      "description": "Trace ID to retrieve",
+      "type": "string"
+     }
+    },
+    "required": [
+     "datasourceUid",
+     "trace_id"
+    ],
+    "type": "object"
+   },
+   "name": "get_tempo_trace"
+  },
+  {
+   "_meta": {
+    "grafana.com/requiredPermissions": []
+   },
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Get TraceQL documentation"
+   },
+   "description": "Retrieve TraceQL reference documentation with examples, covering attribute filters, aggregates, structural operators, and metrics queries. Consult this before writing a non-trivial TraceQL query, or after one returns an error or no results.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "topic": {
+      "description": "Which section of the TraceQL reference to retrieve: 'basic' for attribute and duration filters, 'aggregates' for count/avg/sum and by() grouping, 'structural' for parent/child and descendant operators, 'metrics' for rate/quantile_over_time metrics queries",
+      "enum": [
+       "basic",
+       "aggregates",
+       "structural",
+       "metrics"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "topic"
+    ],
+    "type": "object"
+   },
+   "name": "get_tempo_traceql_docs"
   },
   {
    "_meta": {
@@ -1861,6 +2006,95 @@
     "idempotentHint": true,
     "openWorldHint": false,
     "readOnlyHint": true,
+    "title": "List Tempo attribute names"
+   },
+   "description": "List available attribute names for TraceQL queries. Without a scope (resource, span, etc.) the response can be very large.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "datasourceUid": {
+      "description": "UID of the tempo datasource to query",
+      "type": "string"
+     },
+     "end": {
+      "description": "End time for the search (RFC3339 format). If not provided will search the past 1 hour. If provided, must be after start.",
+      "type": "string"
+     },
+     "scope": {
+      "description": "Scope to filter attributes by (span, resource, event, link, instrumentation). Strongly recommended \u2014 omitting scope returns all attributes across all scopes which can be very large (100K+ chars).",
+      "type": "string"
+     },
+     "start": {
+      "description": "Start time for the search (RFC3339 format). If not provided will search the past 1 hour. If provided, must be before end.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "datasourceUid"
+    ],
+    "type": "object"
+   },
+   "name": "list_tempo_attribute_names"
+  },
+  {
+   "_meta": {
+    "grafana.com/requiredPermissions": [
+     "datasources:query",
+     "datasources:read"
+    ]
+   },
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List Tempo attribute values"
+   },
+   "description": "List values for a fully scoped attribute name (e.g. resource.service.name). Useful for discovering what values exist for a specific attribute.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "datasourceUid": {
+      "description": "UID of the tempo datasource to query",
+      "type": "string"
+     },
+     "end": {
+      "description": "End time for the search (RFC3339 format). If not provided will search the past 1 hour. If provided, must be after start.",
+      "type": "string"
+     },
+     "filter-query": {
+      "description": "Filter query to apply to the attribute values. It can only have one spanset and only &&'ed conditions like { <cond> && <cond> && ... }. This is useful for filtering the values to a specific set of values.",
+      "type": "string"
+     },
+     "name": {
+      "description": "The attribute name to get values for (e.g. 'span.http.method', 'resource.service.name')",
+      "type": "string"
+     },
+     "start": {
+      "description": "Start time for the search (RFC3339 format). If not provided will search the past 1 hour. If provided, must be before end.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "datasourceUid",
+     "name"
+    ],
+    "type": "object"
+   },
+   "name": "list_tempo_attribute_values"
+  },
+  {
+   "_meta": {
+    "grafana.com/requiredPermissions": [
+     "datasources:query",
+     "datasources:read"
+    ]
+   },
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
     "title": "Query Loki logs"
    },
    "description": "Executes a log query against a Loki or VictoriaLogs datasource and returns matching log entries (or metric samples on Loki). Defaults to the last hour, a limit of 10 entries, and 'backward' direction (newest first). The `logql` parameter takes LogQL on Loki and LogsQL on VictoriaLogs (e.g., Loki: `{app=\"foo\"} |= \"error\"`; VictoriaLogs: `{app=\"foo\"} \"error\"`). To count matching log lines precisely, use a `count_over_time()` metric query with queryType='instant'. For broad queries that match many lines, set `format` to 'compact' to group results by stream and avoid repeating label metadata on every line. Query cost is the bytes scanned, which the index statistics for the stream selector over the same time range estimate before a broad selector or long time range is run. If this server enables the Loki cost guardrail, expensive queries are rejected before execution: query cost is bytes SCANNED, determined only by the stream selector and time range \u2014 line filters (|=) and parsers (| json) reduce what is returned, not what is scanned. Use a stream selector with at least one selective positive label matcher (never `{}`, `=~\".*\"`/`=~\".+\"`, or negative-only matchers), keep time ranges narrow; rejected queries return rewrite guidance.",
@@ -2205,6 +2439,58 @@
   {
    "_meta": {
     "grafana.com/requiredPermissions": [
+     "datasources:query",
+     "datasources:read"
+    ]
+   },
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Query Tempo metrics"
+   },
+   "description": "Compute trace-derived metrics using a TraceQL metrics query. The syntax is unlike PromQL. Use type 'instant' for a single value or 'range' for a time series (default). Instant queries over large time ranges may timeout \u2014 keep the window under 15 minutes for instant, or use range instead. Returns each series with its labels and either its samples and exemplars (range) or a single value (instant).",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "datasourceUid": {
+      "description": "UID of the tempo datasource to query",
+      "type": "string"
+     },
+     "end": {
+      "description": "End time (RFC3339 format). If not provided will search the past 1 hour.",
+      "type": "string"
+     },
+     "query": {
+      "description": "TraceQL metrics query of the form '{ <selector> } | <aggregation> [by (<attribute>)]'. Example: '{ } | quantile_over_time(span:duration, .99) by (span.name)'.",
+      "type": "string"
+     },
+     "start": {
+      "description": "Start time (RFC3339 format). If not provided will search the past 1 hour.",
+      "type": "string"
+     },
+     "type": {
+      "default": "range",
+      "description": "Query type: 'instant' returns a single value at the end of the time range; 'range' returns a time series. Default is 'range'.",
+      "enum": [
+       "instant",
+       "range"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "datasourceUid",
+     "query"
+    ],
+    "type": "object"
+   },
+   "name": "query_tempo_metrics"
+  },
+  {
+   "_meta": {
+    "grafana.com/requiredPermissions": [
      "dashboards:read",
      "folders:read"
     ]
@@ -2342,6 +2628,59 @@
     "type": "object"
    },
    "name": "search_plugin_information"
+  },
+  {
+   "_meta": {
+    "grafana.com/requiredPermissions": [
+     "datasources:query",
+     "datasources:read"
+    ]
+   },
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Search Tempo traces"
+   },
+   "description": "Search for traces using TraceQL queries. Returns each matching trace with its root service, root span name, start time and duration, and the span sets the query matched. Each span lists its ID, start time, duration and the attributes the query returned, as an object mapping attribute names to values.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "datasourceUid": {
+      "description": "UID of the tempo datasource to query",
+      "type": "string"
+     },
+     "end": {
+      "description": "End time for the search (RFC3339 format). If not provided will search the past 1 hour. If provided, must be after start.",
+      "type": "string"
+     },
+     "limit": {
+      "default": 20,
+      "description": "Maximum number of traces to return",
+      "type": "integer"
+     },
+     "query": {
+      "description": "TraceQL query string",
+      "type": "string"
+     },
+     "spss": {
+      "default": 3,
+      "description": "Maximum number of matching spans to return per span set",
+      "type": "integer"
+     },
+     "start": {
+      "description": "Start time for the search (RFC3339 format). If not provided will search the past 1 hour. If provided, must be before end.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "datasourceUid",
+     "query"
+    ],
+    "type": "object"
+   },
+   "name": "search_tempo_traces"
   },
   {
    "_meta": {

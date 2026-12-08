@@ -20,8 +20,11 @@
 # - the tools that go around the matchers are off: the raw API
 #   (--disable-api), panel images (--disable-rendering), the datasource
 #   source of render_grafana_app (--disable-dsquery) and snapshots
-#   (--disable-snapshot). Tempo is off (--disable-tempo): a trace is not
-#   under the matchers.
+#   (--disable-snapshot).
+# Tempo is on (owner decision 2026-12-08): a trace is NOT under the
+# matchers, so infra reads every trace, the spans of agents-household,
+# agents-finance and agents-main with them. That replaces the Tempo part of
+# control 40 only; the Loki and Prometheus matchers above stay.
 # No usage report to Grafana Labs (--usage-stats=disabled); its policy lets
 # out nothing but Grafana anyway.
 apiVersion: apps/v1
@@ -92,7 +95,6 @@ spec:
             - --disable-rendering
             - --disable-dsquery
             - --disable-snapshot
-            - --disable-tempo
             - --loki-enforced-matchers=namespace!~"agents-household|agents-finance|agents-main"
             - --prometheus-enforced-matchers=namespace!~"agents-household|agents-finance|agents-main",exported_namespace!~"agents-household|agents-finance|agents-main",pod_namespace!~"agents-household|agents-finance|agents-main"
             - --usage-stats=disabled

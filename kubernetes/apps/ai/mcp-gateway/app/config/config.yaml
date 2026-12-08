@@ -1698,6 +1698,9 @@ routes:
       # list_prometheus_metric_metadata), the tools of apps that this Grafana
       # does not run (OnCall, Incident, Asserts, Pyroscope, provisioning,
       # plugins), the docs, which would go to the internet, and user_info.
+      # The Tempo tools are in (owner decision 2026-12-08): no matcher covers
+      # a trace, so infra reads every trace; get_tempo_traceql_docs serves
+      # docs built into the server and reaches no network.
       # A tool of a later release is refused here until a PR names it.
       mcpAuthorization:
         rules:
@@ -1707,6 +1710,7 @@ routes:
                 "alerting_rules_read",
                 "alerting_silences_read",
                 "check_datasources_health",
+                "diff_tempo_traces",
                 "generate_deeplink",
                 "get_annotation_tags",
                 "get_annotations",
@@ -1715,6 +1719,8 @@ routes:
                 "get_dashboard_property",
                 "get_dashboard_summary",
                 "get_datasource",
+                "get_tempo_trace",
+                "get_tempo_traceql_docs",
                 "list_dashboard_versions",
                 "list_datasources",
                 "list_loki_label_names",
@@ -1722,13 +1728,17 @@ routes:
                 "list_prometheus_label_names",
                 "list_prometheus_label_values",
                 "list_prometheus_metric_names",
+                "list_tempo_attribute_names",
+                "list_tempo_attribute_values",
                 "query_loki_logs",
                 "query_loki_patterns",
                 "query_loki_stats",
                 "query_prometheus",
                 "query_prometheus_histogram",
+                "query_tempo_metrics",
                 "search_dashboards",
-                "search_folders"
+                "search_folders",
+                "search_tempo_traces"
               ] && (
                 apiKey.client == "infra" ||
                 (apiKey.client == "infra-probe" && mcp.methodName == "tools/list") ||

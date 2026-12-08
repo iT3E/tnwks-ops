@@ -3,8 +3,10 @@ section 4.2.8, and control 40): mcp-grafana, read only, behind the central
 MCP gateway on the route infra-grafana.
 
 - The flags of the design are on: no write tool, no raw API, no panel
-  image, no datasource source of render_grafana_app, no snapshot, no Tempo,
-  and no usage report.
+  image, no datasource source of render_grafana_app, no snapshot, and no
+  usage report. Tempo is on: infra reads every trace, the hidden
+  namespaces with them (owner decision 2026-12-08); no matcher covers a
+  trace.
 - The Loki and Prometheus matchers leave out agents-household,
   agents-finance and agents-main, on each label that names the namespace
   of a pod. They do not leave out ai: infra reads it (owner decision
@@ -67,7 +69,7 @@ LEFT_OUT = {"analyze_loki_labels", "suggest_loki_alloy_label_config", "list_prom
             "list_provisioning_repositories", "validate_provisioning_file", "get_plugin",
             "search_plugin_information", "get_doc", "search_docs", "user_info"}
 FLAGS = ["--disable-write", "--disable-api", "--disable-rendering", "--disable-dsquery",
-         "--disable-snapshot", "--disable-tempo", "--usage-stats=disabled"]
+         "--disable-snapshot", "--usage-stats=disabled"]
 
 
 def docs(path: Path) -> list[dict]:
