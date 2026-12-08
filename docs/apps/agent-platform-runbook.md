@@ -1097,6 +1097,47 @@ again with it. If the cause is outside the config (the gateway route, DNS),
 delete the agent pod after the cause is fixed, so the plugin checks again
 (`kubectl -n agents-main delete pod -l app.kubernetes.io/name=agent`).
 
+### AgentGatewayWriteIopsHigh
+
+**What it means.** The agent container of the gateway pod of a trust domain
+(the label `namespace`) wrote more than 300 times a second, as cAdvisor
+counts it, for 30 minutes. The likely cause is the copy of mode mirror: the
+OpenShell backend copies the whole workspace up to the sandbox and back on
+each exec and each file tool call, under one lock that every session of the
+agent shares. A workspace with many files keeps the gateway writing, and
+each call of the agent waits for the copy. The agent is slow, not down, so
+the alert is a warning.
+
+- **The incident.** On 2026-12-08 the workspace of infra held about 20,000
+  files (clones, scratch, old trees). Each call waited 20 to 90 seconds, and
+  the gateway wrote up to about 3,900 times a second. The stopgap moved
+  14,610 files out of the workspace, to about 5,300 files.
+- **The threshold.** tnwks-coe effort 0017 (OBS-053): more than 300 for 30
+  minutes parts the incident from a busy evening. Over the 24 hours to
+  2026-12-08 14:46 UTC the rule would have fired three times, all in infra:
+  from 12-07 23:33 to 12-08 02:18, from 03:16 to 05:25, and from 06:30 to
+  07:41 UTC, the last in the hour after the stopgap.
+- **Not counted.** The sandbox pod (`default--oc-...`) has a container named
+  `agent` too; `pod=~"agent-.+"` leaves it out. The rule has no check of the
+  file count: that needs a container in the gateway pod (effort 0017).
+
+**First checks.** Read only.
+
+1. The rate, in Grafana Explore on the Prometheus of the site:
+   `sum by (namespace) (rate(container_fs_writes_total{namespace=~"agents-.+", pod=~"agent-.+", container="agent"}[5m]))`.
+2. The file count and size of each workspace in the gateway pod:
+   `kubectl -n <namespace> exec deploy/agent -c agent -- sh -c 'for w in /home/node/data/state/workspace*; do echo "$w $(find "$w" | wc -l) $(du -sh "$w" | cut -f1)"; done'`.
+   Infra held about 20,000 files in the incident and about 5,300 after the
+   stopgap.
+3. The folders with the most files in a workspace:
+   `kubectl -n <namespace> exec deploy/agent -c agent -- sh -c 'cd /home/node/data/state/workspace-<domain> && du -s --inodes * .[!.]* 2>/dev/null | sort -n | tail -10'`.
+
+**Fix.** With the go of the owner. Move clones, virtual environments,
+installs, extracted archives and scratch out of the workspace: the agent
+keeps them in `/tmp` of the sandbox, which the copy does not take. Move a
+folder out rather than delete it. The lasting fix, state storage without
+the copy, is effort 0017 in tnwks-coe.
+
 ### AgentHeartbeatMissing
 
 **What it means.** The daily `agent-heartbeat-check` (06:33 UTC) found no
