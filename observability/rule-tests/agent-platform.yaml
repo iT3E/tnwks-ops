@@ -859,11 +859,13 @@ tests:
       - series: container_fs_writes_total{namespace="agents-main", pod="agent-6c5f5df7d5-z4n5x", container="agent", device="/dev/sdd"}
         values: 0+30000x20 600000x25
     alert_rule_test:
-      # Above 300 from 1m: 29 min at 30m, 31 min at 32m.
+      # The counter starts at 0, so the rate over 5m is 100, 200 and 300
+      # a second at 1m to 3m and 400 at 4m: above 300 from 4m, so 29 min
+      # at 33m and 31 min at 35m.
       - alertname: AgentGatewayWriteIopsHigh
-        eval_time: 30m
+        eval_time: 33m
         exp_alerts: []
       - alertname: AgentGatewayWriteIopsHigh
-        eval_time: 32m
+        eval_time: 35m
         exp_alerts:
           - exp_labels: {severity: warning, namespace: agents-infra}
