@@ -37,6 +37,35 @@ spec:
       # Faro traces. The chart's default set also opens jaeger/zipkin listeners;
       # they're left in place (the chart's Service template hard-references the
       # jaeger block, so nulling it breaks rendering) and simply go unused.
+      # The metrics-generator, for TraceQL metrics only (owner, 2026-12-08):
+      # rate, count and quantile of spans over time, like
+      # { name = "openclaw.tool.execution" } | quantile_over_time(duration, .95).
+      # Without it a metrics query of recent data fails with "empty ring".
+      # Only the local-blocks processor runs: it keeps a copy of recent spans
+      # for those queries and writes no series. span-metrics and
+      # service-graphs stay off, so nothing is remote-written to Prometheus
+      # (the chart still renders its default remote_write URL; it gets no
+      # samples). filter_server_spans is off because the OpenClaw spans are
+      # not server spans, and the default would drop nearly all of them.
+      # flush_to_storage lets the queriers read those blocks after the
+      # generator cuts them. At about 2 spans/s this adds a few KB/s of writes
+      # and well under 1 GB over the 7 days of retention.
+      metricsGenerator:
+        enabled: true
+        processor:
+          local_blocks:
+            filter_server_spans: false
+            flush_to_storage: true
+        # On the PVC (mounted at /var/tempo), not the chart's /tmp defaults.
+        storage:
+          path: /var/tempo/generator/wal
+        traces_storage:
+          path: /var/tempo/generator/traces
+      overrides:
+        defaults:
+          metrics_generator:
+            processors:
+              - local-blocks
       resources:
         requests:
           cpu: 50m
