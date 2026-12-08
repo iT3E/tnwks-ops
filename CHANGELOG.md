@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.569.0 - 2026-12-08
+
+### Changed
+
+* The git gate runs v0.4.0, which proxies clones and fetches straight to GitHub with no mirror, so a large repository no longer fills the disk of the gate; the mirror of a push is bounded by a size check and a disk watch.
+
 ## v2.568.0 - 2026-12-08
 
 ### Changed
