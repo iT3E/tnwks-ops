@@ -326,7 +326,38 @@ locals {
       auto_init             = true
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets              = { main = local.release_app_ruleset }
+      rulesets = {
+        # The status privacy / pr joins this ruleset once the first files,
+        # with privacy-pr.yaml, are on main: workflow_run runs the file of
+        # main, so no PR could get it before (as on tnwks-sandbox-image).
+        main = local.release_app_ruleset
+        # Only the release App creates, moves or deletes a v* tag: a tag
+        # deploys to the privacy environment below.
+        release-tags = {
+          target  = "tag"
+          include = ["refs/tags/v*"]
+          bypass_actors = [
+            { actor_type = "Integration", actor_id = local.bypass_app_id },
+          ]
+          creation = true
+          update   = true
+          deletion = true
+        }
+      }
+      # The PRIVACY_TERMS secret of the privacy checks, for the jobs of main
+      # and of v* tags only (design 0010 in tnwks-coe, OQ-003): a job of
+      # another branch or of a pull_request run can't read it. Its value is
+      # set by task privacy:sync, never here.
+      environments = {
+        privacy = {
+          deployment_branch_policy = {
+            protected_branches     = false
+            custom_branch_policies = true
+          }
+          branch_patterns = ["main"]
+          tag_patterns    = ["v*"]
+        }
+      }
     }
 
     # The sandbox image of the agents: python slim, the image the sandboxes
