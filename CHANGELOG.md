@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.568.0 - 2026-12-08
+
+### Changed
+
+* The git gate may reach api.github.com on 443 (and its DNS name), so gate v0.4.0 can read the size of a repository before it builds the mirror of a push.
+
 ## v2.567.0 - 2026-12-08
 
 ### Changed
