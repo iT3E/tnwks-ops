@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.573.0 - 2026-12-08
+
+### Added
+
+* tempo: the metrics-generator runs with the local-blocks processor only, so TraceQL metrics queries (rate, count, quantile over time) work. No span-metrics or service-graph series reach Prometheus.
+
 ## v2.572.0 - 2026-12-08
 
 ### Changed

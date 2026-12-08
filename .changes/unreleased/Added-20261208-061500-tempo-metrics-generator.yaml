@@ -1,3 +1,0 @@
-kind: Added
-body: 'tempo: the metrics-generator runs with the local-blocks processor only, so TraceQL metrics queries (rate, count, quantile over time) work. No span-metrics or service-graph series reach Prometheus.'
-time: 2026-12-08T06:15:00.000000000Z
