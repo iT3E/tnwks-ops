@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.578.0 - 2026-12-09
+
+### Changed
+
+* TLS: the default certificate of the internal controller on site 1 also names the apex and its wildcard, through a patch in kubernetes/clusters/wsl/apps.yaml; check 4 of the record test reads the patched names (effort 0016, WS4, site 1 first).
+
 ## v2.577.0 - 2026-12-09
 
 ### Changed
