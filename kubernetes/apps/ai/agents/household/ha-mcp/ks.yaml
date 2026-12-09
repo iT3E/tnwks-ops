@@ -1,0 +1,24 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# HA-MCP of the household (homeassistant-ai/ha-mcp; docs/apps/home-assistant.md,
+# "HA-MCP route"): the Home Assistant server of the coordinator, with the token
+# of the Home Assistant admin user agent-household-mcp, behind the central MCP
+# gateway (kubernetes/apps/ai/mcp-gateway, routes household-hamcp and
+# household-hamcp-ask).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-household-ha-mcp
+  namespace: flux-system
+spec:
+  targetNamespace: agents-household
+  path: ./kubernetes/apps/ai/agents/household/ha-mcp/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  # Ready only when the server is.
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

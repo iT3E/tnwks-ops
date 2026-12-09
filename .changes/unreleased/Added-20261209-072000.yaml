@@ -1,0 +1,3 @@
+kind: Added
+body: 'household: HA-MCP (homeassistant-ai/ha-mcp 9.4.0) for the coordinator, with its own Home Assistant admin user, behind the MCP gateway routes household-hamcp (guardrails G-C, G-D, G-E) and household-hamcp-ask (each call asks an adult)'
+time: 2026-12-09T07:20:00.000000+00:00

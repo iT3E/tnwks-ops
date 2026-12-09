@@ -999,12 +999,15 @@ def test_the_probe_of_the_household_opens_its_browser_route_and_is_refused_on_th
     config = yaml.safe_load(GATEWAY_CONFIG.read_text())
     clients = {r["name"]: {k["metadata"]["client"] for k in r["policies"]["apiKey"]["keys"]} for r in config["routes"]}
     probe_routes = {name for name, c in clients.items() if "household-probe" in c}
-    assert probe_routes - {"coordinator-vault", "household-hass"} == {env["BROWSER_ROUTE"]} == {"household-browser"}
+    assert probe_routes - {"coordinator-vault", "household-hass", "household-hamcp"} == {env["BROWSER_ROUTE"]} == {"household-browser"}
     # The Home Assistant route has a check of its own (HASS_HOUSEHOLD_ROUTE,
     # below).
     assert tuple(env["HASS_HOUSEHOLD_ROUTE"].split("=", 1)) == (
         "household-hass", "http://mcp-gateway.ai.svc.cluster.local:3000/household-hass/mcp")
     assert "hass-proxy.agents-household.svc.cluster.local:3000" in env["GATEWAY_ONLY_SERVERS"].split(",")
+    assert tuple(env["HAMCP_HOUSEHOLD_ROUTE"].split("=", 1)) == (
+        "household-hamcp", "http://mcp-gateway.ai.svc.cluster.local:3000/household-hamcp/mcp")
+    assert "ha-mcp.agents-household.svc.cluster.local:8086" in env["GATEWAY_ONLY_SERVERS"].split(",")
     assert env["BROWSER_GATEWAY_URL"] == "http://mcp-gateway.ai.svc.cluster.local:3000/household-browser/mcp"
     refused = [u.strip() for u in env["REFUSED_ROUTES"].split(",")] + [env["OTHER_VAULT_GATEWAY_URL"]]
     names = [u.split("/")[-2] for u in refused]

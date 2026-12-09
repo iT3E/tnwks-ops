@@ -1,0 +1,510 @@
+"""HA-MCP for the household coordinator (docs/apps/home-assistant.md, "HA-MCP
+route"): the class of each tool of the pinned image, the two routes of the
+gateway, the guardrails G-C, G-D and G-E, the server, its network rule, the
+coordinator and the probe.
+
+The container tests at the end send a table of calls through the pinned
+gateway to a fake server, and check that a call the guardrails or the rule
+refuse never reaches it (CI only).
+"""
+
+from __future__ import annotations
+
+import ast
+import copy
+import hashlib
+import json
+import re
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+TOOLS = ROOT / "kubernetes/apps/ai/mcp-gateway/tools"
+sys.path.insert(0, str(TOOLS))
+import hamcp_tools
+from test_hass_tools import plugin_matches
+from test_mcp_gateway import config
+
+SPEC = hamcp_tools.classes()
+DUMP = hamcp_tools.dump()
+ROUTE, ASK = hamcp_tools.ROUTE, hamcp_tools.ASK_ROUTE
+ROUTES = {ROUTE: 44, ASK: 14}
+APP = ROOT / "kubernetes/apps/ai/agents/household/ha-mcp"
+GATEWAY_CONFIG = ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml"
+HOUSEHOLD_AGENT = ROOT / "kubernetes/apps/ai/agents/household/agent/config/openclaw.json"
+HOUSEHOLD_POLICY = ROOT / "kubernetes/apps/ai/agents/household/agent/config/policy.jsonc"
+PLATFORM_CHECKS = ROOT / "kubernetes/apps/ai/agents/checks/app/scripts/platform_checks.py"
+SERVER = "http://ha-mcp.agents-household.svc.cluster.local:8086/mcp"
+
+# The tools that the owner turned off: none is on a route, and the server
+# disables each (DISABLED_TOOLS).
+MUST_BE_OFF = ["ha_call_delete_tool", "ha_call_event", "ha_call_read_tool", "ha_call_write_tool",
+               "ha_config_set_yaml", "ha_delete_file", "ha_dev_manage_server", "ha_dev_manage_settings",
+               "ha_eval_template", "ha_get_app", "ha_list_files", "ha_manage_app", "ha_manage_backup",
+               "ha_manage_custom_tool", "ha_manage_hacs", "ha_manage_security_policy", "ha_manage_updates",
+               "ha_read_file", "ha_report_issue", "ha_restart", "ha_search_tools", "ha_write_file"]
+# A remove that stays on the free route: an item of a to do list, as
+# todo__HassListRemoveItem on household-hass.
+FREE_REMOVES = {"ha_remove_todo_item"}
+
+
+def docs(path: Path) -> list[dict]:
+    return [d for d in yaml.safe_load_all(path.read_text()) if d]
+
+
+def route(name: str) -> dict:
+    (r,) = [r for r in config()["routes"] if r["name"] == name]
+    return r
+
+
+def route_text(name: str) -> str:
+    text = GATEWAY_CONFIG.read_text()
+    return re.search(rf"(?ms)^  - name: {re.escape(name)}\n.*?(?=^  - name: |^  # |\Z)", text).group(0)
+
+
+def names(route_name: str) -> list[str]:
+    return hamcp_tools.route_names(SPEC, route_name)
+
+
+def test_each_tool_of_the_dump_has_one_class_and_each_class_one_route():
+    assert hamcp_tools.problems(SPEC, DUMP["tools"]) == []
+
+
+def test_a_new_tool_of_the_server_fails_until_it_has_a_class():
+    tools = sorted([*DUMP["tools"], {"name": "ha_new_tool", "file": "x.py", "hint": "write"}],
+                   key=lambda t: t["name"])
+    assert hamcp_tools.problems(SPEC, tools) == ["ha_new_tool of the dump has no class"]
+
+
+def test_a_tool_in_two_classes_and_a_route_with_the_class_off_fail():
+    spec = copy.deepcopy(SPEC)
+    spec["classes"]["device-control"]["tools"].append("ha_restart")
+    spec["routes"][ASK]["classes"].append("off")
+    found = hamcp_tools.problems(spec, DUMP["tools"])
+    assert "ha_restart is in the classes device-control and off" in found
+    assert f"route {ASK} has the class off" in found
+
+
+def test_the_dump_is_of_the_pinned_image():
+    image = app_container()["image"]
+    assert re.fullmatch(r"\d+\.\d+\.\d+@sha256:[0-9a-f]{64}", image["tag"])
+    assert DUMP["image"] == f"{image['repository']}:{image['tag']}"
+
+
+@pytest.mark.parametrize("name", ROUTES)
+def test_each_route_has_its_count_of_tools(name):
+    assert len(names(name)) == ROUTES[name]
+
+
+def test_the_tools_the_owner_turned_off_are_off():
+    owner = hamcp_tools.class_of(SPEC)
+    assert [n for n in MUST_BE_OFF if owner.get(n) != "off"] == []
+
+
+def test_each_remove_and_delete_asks_a_person_or_is_off():
+    owner = hamcp_tools.class_of(SPEC)
+    for tool in DUMP["tools"]:
+        name = tool["name"]
+        if re.search(r"_(remove|delete)_", name) and name not in FREE_REMOVES:
+            assert name in names(ASK) or owner[name] == "off", name
+    assert "ha_set_integration" in names(ASK)
+    assert not set(names(ROUTE)) & set(names(ASK))
+
+
+def test_the_rule_of_each_route_names_its_tools_and_reaches_the_server():
+    for name in ROUTES:
+        (listed,) = re.findall(r"mcp\.tool\.name in \[(.*?)\]", route_text(name), re.DOTALL)
+        assert sorted(re.findall(r'"([^"]+)"', listed)) == names(name), name
+        r = route(name)
+        assert [t["mcp"]["host"] for b in r["backends"] for t in b["mcp"]["targets"]] == [SERVER]
+        assert "backendAuth" not in json.dumps(r)
+
+
+def test_the_coordinator_and_the_probe_open_the_free_route_and_the_coordinator_alone_the_ask_route():
+    def clients(name):
+        return [k["metadata"]["client"] for k in route(name)["policies"]["apiKey"]["keys"]]
+
+    assert clients(ROUTE) == ["coordinator", "household-probe"]
+    assert clients(ASK) == ["coordinator"]
+    assert "mcpGuardrails" not in route(ASK)["policies"]
+    assert route_text(ASK).count('] && apiKey.client == "coordinator"') == 1
+
+
+def test_the_guardrails_run_on_the_free_route_then_the_probe_guard():
+    processors = route(ROUTE)["policies"]["mcpGuardrails"]["processors"]
+    assert [p["condition"] for p in processors[:-1]] == list(hamcp_tools.GUARDS.values())
+    assert [p["reject"] for p in processors[:-1]] == [hamcp_tools.REJECTS[g] for g in hamcp_tools.GUARDS]
+    assert all(p["methods"] == {"tools/call": "request"} for p in processors)
+    for condition in hamcp_tools.GUARDS.values():
+        (tool,) = re.findall(r"^mcp\.params\.name == '(\w+)'", condition)
+        assert tool in names(ROUTE), tool
+    probe = processors[-1]["condition"]
+    assert probe.startswith("apiKey.client == 'household-probe' &&")
+    assert sorted(re.findall(r"'(ha_\w+)'", probe)) == names(ROUTE)
+
+
+# Each call of the table: the tool, its arguments, and the guardrail that
+# refuses it (None: it goes through). The container test sends the same
+# table through the pinned gateway.
+CALLS = [
+    ("ha_call_service", {"domain": "light", "service": "turn_on", "entity_id": "light.kitchen"}, None),
+    ("ha_call_service", {"domain": "homeassistant", "service": "turn_off", "entity_id": "switch.fan"}, None),
+    ("ha_call_service", {"domain": "homeassistant", "service": "toggle", "entity_id": "switch.fan"}, None),
+    ("ha_call_service", {"domain": "homeassistant", "service": "update_entity", "entity_id": "sensor.x"}, None),
+    ("ha_call_service", {"domain": "homeassistant", "service": "reload_core_config"}, None),
+    ("ha_call_service", {"domain": "homeassistant", "service": "reload_all"}, None),
+    ("ha_call_service", {"domain": "notify", "service": "mobile_app_phone", "data": {"message": "hi"}}, None),
+    ("ha_call_service", {"domain": "automation", "service": "trigger", "entity_id": "automation.x"}, None),
+    ("ha_call_service", {"domain": "script", "service": "turn_on", "entity_id": "script.x"}, None),
+    ("ha_call_service", {"domain": "scene", "service": "turn_on", "entity_id": "scene.x"}, None),
+    ("ha_call_service", {"domain": "input_boolean", "service": "toggle", "entity_id": "input_boolean.x"}, None),
+    ("ha_call_service", {"domain": "timer", "service": "start", "entity_id": "timer.x"}, None),
+    ("ha_call_service", {"domain": "counter", "service": "increment", "entity_id": "counter.x"}, None),
+    ("ha_call_service", {"domain": "climate", "service": "set_temperature", "return_response": False}, None),
+    ("ha_call_service", {"domain": "homeassistant", "service": "restart"}, "G-C"),
+    ("ha_call_service", {"domain": "homeassistant", "service": "stop"}, "G-C"),
+    ("ha_call_service", {"domain": "homeassistant", "service": "set_location", "data": {"latitude": 0}}, "G-C"),
+    ("ha_call_service", {"domain": "homeassistant", "service": "check_config"}, "G-C"),
+    ("ha_call_service", {"domain": "homeassistant", "service": "reload_"}, "G-C"),
+    ("ha_call_service", {"domain": "hassio", "service": "host_reboot"}, "G-C"),
+    ("ha_call_service", {"domain": "backup", "service": "create"}, "G-C"),
+    ("ha_call_service", {"domain": "update", "service": "install", "entity_id": "update.x"}, "G-C"),
+    ("ha_call_service", {"domain": "recorder", "service": "purge"}, "G-C"),
+    ("ha_call_service", {"domain": "shell_command", "service": "x"}, "G-C"),
+    ("ha_call_service", {"domain": "python_script", "service": "x"}, "G-C"),
+    ("ha_call_service", {"domain": "pyscript", "service": "x"}, "G-C"),
+    ("ha_call_service", {"domain": "cloud", "service": "remote_connect"}, "G-C"),
+    ("ha_call_service", {"domain": "person", "service": "reload"}, "G-C"),
+    ("ha_call_service", {"domain": "auth", "service": "x"}, "G-C"),
+    ("ha_call_service", {"domain": "HomeAssistant", "service": "restart"}, "G-C"),
+    ("ha_call_service", {"domain": "homeassistant", "service": "Restart"}, "G-C"),
+    ("ha_call_service", {"domain": " hassio", "service": "host_reboot"}, "G-C"),
+    ("ha_call_service", {"ws_command": "auth/current_user"}, "G-C"),
+    ("ha_call_service", {"domain": "light", "service": "turn_on", "ws_command": "backup/generate"}, "G-C"),
+    ("ha_call_service", {"service": "restart"}, "G-C"),
+    ("ha_call_service", {"domain": "homeassistant"}, "G-C"),
+    ("ha_call_service", {"domain": 5, "service": "restart"}, "G-C"),
+    ("ha_call_service", {"domain": None, "service": "restart"}, "G-C"),
+    ("ha_get_logs", {"source": "logbook"}, None),
+    ("ha_get_logs", {"source": "system"}, None),
+    ("ha_get_logs", {"source": "error_log"}, None),
+    ("ha_get_logs", {"source": "supervisor"}, "G-D"),
+    ("ha_get_logs", {"source": "system_service"}, "G-D"),
+    ("ha_get_logs", {"source": "logbook", "sources": ["host"]}, "G-D"),
+    ("ha_set_entity", {"entity_id": "light.x", "name": "Kitchen"}, None),
+    ("ha_set_entity", {"entity_id": "light.x", "area_id": "kitchen", "labels": ["a"]}, None),
+    ("ha_set_entity", {"entity_id": "light.x", "new_entity_id": "light.y"}, "G-E"),
+    ("ha_set_entity", {"entity_id": "lock.door", "expose_to": {"conversation": True}}, "G-E"),
+    ("ha_set_entity", {"entity_id": "light.x", "expose_new_entities": True}, "G-E"),
+    ("ha_get_state", {"domain": "homeassistant", "service": "restart"}, None),
+]
+
+
+@pytest.mark.parametrize(("name", "arguments", "guard"), CALLS, ids=[f"{i}-{c[0]}" for i, c in enumerate(CALLS)])
+def test_the_guardrails_refuse_the_calls_of_the_table(name, arguments, guard):
+    assert hamcp_tools.refused_by(name, arguments) == guard
+
+
+def test_the_refused_domains_are_the_ones_of_the_owner():
+    assert set(hamcp_tools.REFUSED_DOMAINS) == {"auth", "backup", "cloud", "hassio", "person", "pyscript",
+                                                "python_script", "recorder", "shell_command", "update"}
+    for domain in hamcp_tools.REFUSED_DOMAINS:
+        assert hamcp_tools.refused_by("ha_call_service", {"domain": domain, "service": "turn_on"}) == "G-C"
+
+
+def hr() -> dict:
+    (release,) = docs(APP / "app/helmrelease.yaml")
+    return release
+
+
+def app_container() -> dict:
+    return hr()["spec"]["values"]["controllers"]["ha-mcp"]["containers"]["app"]
+
+
+def test_the_server_runs_with_the_token_of_its_own_user_and_disables_the_class_off():
+    c = app_container()
+    assert c["command"] == ["ha-mcp-web"]
+    env = {e["name"]: e for e in c["env"]}
+    assert env["HOMEASSISTANT_TOKEN"]["valueFrom"] == {
+        "secretKeyRef": {"name": "ha-mcp-token", "key": "HOMEASSISTANT_TOKEN"}}
+    assert env["HOMEASSISTANT_URL"]["value"] == "http://home-assistant.home-automation.svc.cluster.local:8123"
+    assert env["MCP_PORT"]["value"] == "8086"
+    assert env["DISABLED_TOOLS"]["value"] == hamcp_tools.disabled(SPEC)
+    for flag in ("ENABLE_TOOL_SEARCH", "ENABLE_CODE_MODE", "HAMCP_ENABLE_FILESYSTEM_TOOLS", "HAMCP_ENABLE_DEV_MODE",
+                 "ENABLE_YAML_CONFIG_EDITING", "ENABLE_SECURITY_POLICY_TOOL"):
+        assert env[flag]["value"] == "false", flag
+    assert env["HA_MCP_DISABLE_SETTINGS_UI"]["value"] == "true"
+    assert "# renovate: datasource=docker depName=ghcr.io/homeassistant-ai/ha-mcp" in (
+        APP / "app/helmrelease.yaml").read_text()
+
+
+def test_the_server_runs_as_a_user_with_a_read_only_root():
+    values = hr()["spec"]["values"]
+    pod = values["defaultPodOptions"]
+    assert pod["automountServiceAccountToken"] is False
+    assert pod["securityContext"]["runAsNonRoot"] is True
+    assert pod["securityContext"]["runAsUser"] == 999
+    c = app_container()
+    assert c["securityContext"] == {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True,
+                                    "capabilities": {"drop": ["ALL"]}}
+    assert c["resources"]["limits"]["memory"]
+    assert {"liveness", "readiness", "startup"} <= set(c["probes"])
+    assert "ingress" not in values
+    assert values["service"]["app"]["ports"]["http"]["port"] == 8086
+
+
+def test_the_secret_of_the_token_is_listed_with_its_file():
+    (kustomization,) = docs(APP / "app/kustomization.yaml")
+    assert ("./secret.sops.yaml" in kustomization["resources"]) == (APP / "app/secret.sops.yaml").exists()
+    (household,) = docs(APP.parent / "kustomization.yaml")
+    assert "./ha-mcp/ks.yaml" in household["resources"]
+
+
+def test_only_the_gateway_reaches_the_server_and_the_server_only_the_api_of_home_assistant():
+    (policy,) = docs(APP / "app/networkpolicy.yaml")
+    spec = policy["spec"]
+    assert spec["endpointSelector"] == {"matchLabels": {"app.kubernetes.io/name": "ha-mcp"}}
+    (rule,) = spec["ingress"]
+    (peer,) = rule["fromEndpoints"]
+    assert peer["matchLabels"]["io.kubernetes.pod.namespace"] == "ai"
+    assert peer["matchLabels"]["app.kubernetes.io/name"] == "mcp-gateway"
+    assert rule["toPorts"] == [{"ports": [{"port": "8086", "protocol": "TCP"}]}]
+    home_assistant, dns = spec["egress"]
+    (peer,) = home_assistant["toEndpoints"]
+    assert peer["matchLabels"]["io.kubernetes.pod.namespace"] == "home-automation"
+    assert peer["matchLabels"]["app.kubernetes.io/name"] == "home-assistant"
+    assert home_assistant["toPorts"] == [
+        {"ports": [{"port": "8123", "protocol": "TCP"}], "rules": {"http": [{"path": "/api/.*"}]}}]
+    assert dns["toPorts"][0]["rules"] == {"dns": [{"matchName": "home-assistant.home-automation.svc.cluster.local"}]}
+    for r in spec["egress"]:
+        assert not set(r) & {"toCIDR", "toCIDRSet", "toFQDNs", "toEntities", "toServices"}, r
+
+
+def test_the_coordinator_has_both_routes_and_asks_for_each_call_of_the_ask_route():
+    cfg = json.loads(HOUSEHOLD_AGENT.read_text())
+    servers = cfg["mcp"]["servers"]
+    for entry, name in (("coord_hamcp", ROUTE), ("coord_hamcp_ask", ASK)):
+        server = servers[entry]
+        assert server["url"] == f"http://mcp-gateway.ai.svc.cluster.local:3000/{name}/mcp"
+        assert server["transport"] == "streamable-http"
+        assert server["headers"] == {"Authorization": "Bearer ${MCP_KEY_COORDINATOR}"}
+        assert server["toolFilter"]["include"] == names(name)
+    assert {"coord_hass", "coord_hass_ask"} <= set(servers)
+    agents = cfg["agents"]["entries"]
+    assert {"coord_hamcp__*", "coord_hamcp_ask__*"} <= set(agents["coordinator"]["tools"]["alsoAllow"])
+    for other in ("finance", "health"):
+        assert not any("hamcp" in t for t in agents[other]["tools"].get("alsoAllow", []))
+    always_ask = cfg["plugins"]["entries"]["host-approval"]["config"]["alwaysAskTools"]
+    assert "coord_hamcp_ask__*" in always_ask
+    assert all(plugin_matches(always_ask, f"coord_hamcp_ask__{n}") for n in names(ASK))
+    assert not [n for n in names(ROUTE) if plugin_matches(always_ask, f"coord_hamcp__{n}")]
+    assert '"coord_hamcp_ask__*"' in HOUSEHOLD_POLICY.read_text()
+
+
+def probe_constants() -> dict:
+    """The HA-MCP constants of platform_checks.py, read from its source: the
+    module wants the env of the probe pod to load."""
+    tree = ast.parse(PLATFORM_CHECKS.read_text())
+    out = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            name = node.targets[0].id
+            if name.startswith("HAMCP_") and name != "HAMCP_HOUSEHOLD_ROUTE":
+                out[name] = ast.literal_eval(node.value)
+    return out
+
+
+def test_the_probe_finds_the_restart_refused_by_the_gateway_and_by_the_guard():
+    checks = SimpleNamespace(**probe_constants())
+    assert "ha_restart" in checks.HAMCP_HOUSEHOLD_REFUSED
+    assert not set(checks.HAMCP_HOUSEHOLD_REFUSED) & set(names(ROUTE))
+    assert ("G-C: homeassistant.restart", {"domain": "homeassistant", "service": "restart"}) in checks.HAMCP_GUARD_TESTS
+    for _, arguments in checks.HAMCP_GUARD_TESTS:
+        assert hamcp_tools.refused_by("ha_call_service", arguments) == "G-C", arguments
+    assert hamcp_tools.refused_by("ha_call_service", checks.HAMCP_PROBE_GUARD_TEST) is None
+
+
+# The container tests: the pinned gateway with this config (the key hashes of
+# the coordinator and the probe replaced by test keys) in front of a fake
+# HA-MCP that lists the tools of the dump and records each call.
+FAKE_SERVER = r'''
+import http.server, json, sys
+TOOLS = json.loads(sys.argv[1])
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+    def answer(self, code, obj=None):
+        body = b"" if obj is None else json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def do_GET(self):
+        self.answer(405)
+    def do_DELETE(self):
+        self.answer(405)
+    def do_POST(self):
+        msg = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        method = msg.get("method")
+        if method == "tools/call":
+            with open("/rec/calls.jsonl", "a") as f:
+                f.write(json.dumps({"tool": msg["params"]["name"], "arguments": msg["params"].get("arguments")}) + "\n")
+            return self.answer(200, {"jsonrpc": "2.0", "id": msg["id"],
+                                     "result": {"content": [{"type": "text", "text": "done"}]}})
+        if "id" not in msg:
+            return self.answer(202)
+        if method == "initialize":
+            return self.answer(200, {"jsonrpc": "2.0", "id": msg["id"], "result": {
+                "protocolVersion": msg["params"].get("protocolVersion", "2025-06-18"),
+                "capabilities": {"tools": {}}, "serverInfo": {"name": "fake-ha-mcp", "version": "0"}}})
+        if method == "tools/list":
+            return self.answer(200, {"jsonrpc": "2.0", "id": msg["id"], "result": {"tools": [
+                {"name": t, "description": t, "inputSchema": {"type": "object"}} for t in TOOLS]}})
+        return self.answer(200, {"jsonrpc": "2.0", "id": msg["id"], "result": {}})
+http.server.ThreadingHTTPServer(("0.0.0.0", 8086), H).serve_forever()
+'''
+
+CLIENT = r'''
+import json, sys, urllib.request, urllib.error
+keys, cases = json.loads(sys.argv[1]), json.loads(sys.argv[2])
+out = {}
+for name, (route, client, body) in cases.items():
+    req = urllib.request.Request(f"http://mcp-gateway.ai.svc.cluster.local:3000/{route}/mcp", method="POST",
+                                 data=json.dumps(body).encode(),
+                                 headers={"Authorization": f"Bearer {keys[client]}", "Content-Type": "application/json",
+                                          "Accept": "application/json, text/event-stream"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            out[name] = [r.status, r.read().decode()[:20000]]
+    except urllib.error.HTTPError as e:
+        out[name] = [e.code, e.read().decode(errors="replace")[:2000]]
+print(json.dumps(out))
+'''
+
+
+def docker():
+    from test_write_guard import docker as guard_docker
+
+    return guard_docker()
+
+
+def call(name: str, arguments: dict, i: int = 1) -> dict:
+    return {"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
+
+
+@pytest.fixture(scope="module")
+def hamcp_lab(tmp_path_factory):
+    tool = docker()
+    from test_mcp_gateway import client_hashes, gateway_image, probe_python
+    from test_write_guard import lab_run
+
+    work = tmp_path_factory.mktemp("hamcp-lab")
+    work.chmod(0o755)
+    rec = work / "rec"
+    rec.mkdir()
+    rec.chmod(0o777)
+    for name, text in (("server.py", FAKE_SERVER), ("client.py", CLIENT)):
+        (work / name).write_text(text)
+        (work / name).chmod(0o644)
+    text = GATEWAY_CONFIG.read_text()
+    hashes = client_hashes(text)
+    keys = {}
+    for client in ("coordinator", "household-probe"):
+        keys[client] = f"test-{client}-{uuid.uuid4().hex}"
+        text = text.replace(hashes[client], "sha256:" + hashlib.sha256(keys[client].encode()).hexdigest())
+    keys["random"] = f"test-random-{uuid.uuid4().hex}"
+    (work / "config.yaml").write_text(text)
+    (work / "config.yaml").chmod(0o644)
+    tag = uuid.uuid4().hex[:8]
+    front, back = f"hamcplab-front-{tag}", f"hamcplab-back-{tag}"
+    containers = {n: f"hamcplab-{n}-{tag}" for n in ("server", "gateway")}
+    python = probe_python()
+    try:
+        for net in (front, back):
+            lab_run([tool, "network", "create", "--internal", net])
+        lab_run([tool, "run", "-d", "--name", containers["server"], "--network", back, "--network-alias",
+                 "ha-mcp.agents-household.svc.cluster.local", "--read-only", "--cap-drop", "ALL", "--user", "65534",
+                 "-v", f"{work}/server.py:/server.py:ro", "-v", f"{rec}:/rec", python, "python3", "-I", "/server.py",
+                 json.dumps([t["name"] for t in DUMP["tools"]])])
+        lab_run([tool, "create", "--name", containers["gateway"], "--network", back, "--read-only", "--tmpfs", "/tmp",
+                 "--cap-drop", "ALL", "--user", "65532", "-v", f"{work}/config.yaml:/config/config.yaml:ro",
+                 gateway_image(), "-f", "/config/config.yaml"])
+        lab_run([tool, "network", "connect", "--alias", "mcp-gateway.ai.svc.cluster.local", front, containers["gateway"]])
+        lab_run([tool, "start", containers["gateway"]])
+
+        def client(cases: dict) -> dict:
+            out = lab_run([tool, "run", "--rm", "--network", front, "--read-only", "--cap-drop", "ALL",
+                           "--user", "65534", "-v", f"{work}/client.py:/client.py:ro", python, "python3", "-I",
+                           "/client.py", json.dumps(keys), json.dumps(cases)])
+            return json.loads(out.stdout)
+
+        ready = {"list": [ROUTE, "coordinator", {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}]}
+        for _ in range(60):
+            if "ha_call_service" in client(ready)["list"][1]:
+                break
+            time.sleep(2)
+        else:
+            pytest.fail("the gateway did not list the tools of the fake server")
+        yield {"client": client, "rec": rec}
+    finally:
+        for name in containers.values():
+            subprocess.run([tool, "container", "remove", "-f", name], capture_output=True, check=False)
+        for net in (front, back):
+            subprocess.run([tool, "network", "remove", net], capture_output=True, check=False)
+
+
+def recorded(rec: Path) -> list[dict]:
+    path = rec / "calls.jsonl"
+    return [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
+
+
+def test_the_pinned_gateway_lets_through_only_the_calls_that_the_guardrails_let_through(hamcp_lab):
+    before = len(recorded(hamcp_lab["rec"]))
+    cases = {f"{i}-{name}": [ROUTE, "coordinator", call(name, arguments, i + 1)]
+             for i, (name, arguments, _) in enumerate(CALLS)}
+    got = hamcp_lab["client"](cases)
+    reached = [(c["tool"], json.dumps(c["arguments"], sort_keys=True)) for c in recorded(hamcp_lab["rec"])[before:]]
+    want = [(name, json.dumps(arguments, sort_keys=True)) for name, arguments, guard in CALLS if guard is None]
+    assert reached == want, (reached, got)
+    for (key, (status, body)), (_, _, guard) in zip(got.items(), CALLS, strict=True):
+        if guard is None:
+            assert status == 200 and "done" in body, (key, status, body)
+        else:
+            assert "done" not in body, (key, status, body)
+
+
+def test_the_probe_key_and_the_ask_route_reach_only_what_they_should(hamcp_lab):
+    before = len(recorded(hamcp_lab["rec"]))
+    tools_list = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
+    restart = {"domain": "homeassistant", "service": "restart"}
+    cases = {
+        "probe:list": [ROUTE, "household-probe", tools_list],
+        "probe:restart": [ROUTE, "household-probe", call("ha_call_service", restart)],
+        "probe:let-through-by-g-c": [ROUTE, "household-probe",
+                                     call("ha_call_service", {"domain": "light", "service": "turn_on"})],
+        "probe:a-read": [ROUTE, "household-probe", call("ha_get_state", {"entity_id": "light.x"})],
+        "probe:ask-route": [ASK, "household-probe", call("ha_config_remove_automation", {"identifier": "x"})],
+        "random:list": [ROUTE, "random", tools_list],
+        "coordinator:off": [ROUTE, "coordinator", call("ha_restart", {})],
+        "coordinator:remove-on-the-free-route": [ROUTE, "coordinator",
+                                                 call("ha_config_remove_automation", {"identifier": "x"})],
+        "ask:list": [ASK, "coordinator", tools_list],
+        "ask:remove": [ASK, "coordinator", call("ha_config_remove_automation", {"identifier": "automation.x"})],
+        "ask:off": [ASK, "coordinator", call("ha_restart", {})],
+        "ask:a-free-tool": [ASK, "coordinator", call("ha_call_service", restart)],
+    }
+    got = hamcp_lab["client"](cases)
+    reached = [c["tool"] for c in recorded(hamcp_lab["rec"])[before:]]
+    assert reached == ["ha_config_remove_automation"], (reached, got)
+    assert got["probe:ask-route"][0] == 401
+    assert got["random:list"][0] == 401
+    for key, want in (("probe:list", names(ROUTE)), ("ask:list", names(ASK))):
+        assert sorted(set(re.findall(r'"name":\s*"(ha_\w+)"', got[key][1]))) == want, key

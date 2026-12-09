@@ -25,7 +25,9 @@ AI = ROOT / "kubernetes/apps/ai"
 CHARTS = {"openshell": ("statefulset", "openshell"), "agent-sandbox": ("deployment", "agent-sandbox-controller"),
           "litellm": ("deployment", "litellm"), "playwright-mcp": ("deployment", "playwright-mcp"),
           # The native browser spike (docs/apps/browserless.md).
-          "browserless": ("deployment", "browserless")}
+          "browserless": ("deployment", "browserless"),
+          # HA-MCP of the household (docs/apps/home-assistant.md, "HA-MCP route").
+          "ha-mcp": ("deployment", "ha-mcp")}
 WORKLOADS = {"Deployment": "deployment", "StatefulSet": "statefulset"}
 
 

@@ -39,3 +39,4 @@ resources:
   # household row with the guardrails G-A and G-B, behind the central MCP
   # gateway (route household-hass, docs/apps/home-assistant.md).
   - ./hass-proxy/ks.yaml
+  - ./ha-mcp/ks.yaml

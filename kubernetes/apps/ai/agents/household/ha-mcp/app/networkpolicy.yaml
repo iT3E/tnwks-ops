@@ -1,0 +1,59 @@
+---
+# HA-MCP of the household (docs/apps/home-assistant.md, "HA-MCP route"),
+# the rules N1 and N2 of effort 0013 for this server. In: the MCP gateway
+# only, on the MCP port; the probes run inside the pod. Out: Home Assistant
+# of this site on port 8123, where the L7 rule lets through the paths under
+# /api/ only (the REST API and the WebSocket API /api/websocket, which
+# HA-MCP uses; not the frontend, not /auth), and DNS for the name of its
+# Service only. No other address: no update check, no other way out. The
+# namespace's default deny holds the rest. Home Assistant runs on site 1
+# only, and has no network rule of its own to open.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: ha-mcp
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: ha-mcp
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: ai
+            app.kubernetes.io/name: mcp-gateway
+            # Both WSL clusters are one Cilium Cluster Mesh: name this cluster.
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8086"
+              protocol: TCP
+  egress:
+    # The API of Home Assistant, and no other path of the app.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: home-automation
+            app.kubernetes.io/name: home-assistant
+            app.kubernetes.io/instance: home-assistant
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8123"
+              protocol: TCP
+          rules:
+            http:
+              - path: "/api/.*"
+    # DNS for the name of the Service of Home Assistant, and no other name:
+    # DNS would be a way out too. ndots is 1 in the pods, so the full name
+    # is asked as it is.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchName: home-assistant.home-automation.svc.cluster.local

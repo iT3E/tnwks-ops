@@ -1,0 +1,288 @@
+"""The tools of HA-MCP for the household coordinator, by class.
+
+HA-MCP (homeassistant-ai/ha-mcp) runs as ha-mcp in agents-household with the
+token of the Home Assistant admin user agent-household-mcp
+(docs/apps/home-assistant.md, "HA-MCP route"). The central MCP gateway gives
+it to the coordinator on two routes: household-hamcp, where each call is
+free and the guardrails G-C, G-D and G-E check the arguments, and
+household-hamcp-ask, where the household approval plugin holds each call
+until an adult says yes (alwaysAskTools coord_hamcp_ask__*). Each other tool
+is off: no route names it, and the server disables it too (DISABLED_TOOLS
+of the HelmRelease).
+
+ha-mcp.json
+    The tools of the pinned image (image in the file), read from the source
+    of its release tag: each @tool of src/ha_mcp, and the tools that the
+    server builds itself (SERVER_TOOLS). CI has no Home Assistant to start
+    the image against, so the dump comes from the source; the household
+    probe compares the tools that the gateway lists with the rule each day.
+ha-mcp-classes.json
+    Each tool of the dump in one class, and the classes of each route. A
+    tool of the dump with no class fails the test, as does a name that is
+    not in the dump, a route with the class off, and a tool on both routes.
+
+  python3 hamcp_tools.py dump SRC IMAGE > ha-mcp.json
+      SRC is src/ha_mcp of a checkout of the release tag of IMAGE.
+  python3 hamcp_tools.py rule ROUTE
+      The names of the tools of ROUTE, one a line, as its rule lists them.
+  python3 hamcp_tools.py guards
+      The reject conditions of household-hamcp (G-C, G-D, G-E), one a line.
+  python3 hamcp_tools.py disabled
+      The value of DISABLED_TOOLS: the tools of the class off.
+  python3 hamcp_tools.py table
+      The classes and the routes of each, as a Markdown table.
+
+Standard library only.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+DUMP = HERE / "ha-mcp.json"
+CLASSES = HERE / "ha-mcp-classes.json"
+ROUTE = "household-hamcp"
+ASK_ROUTE = "household-hamcp-ask"
+
+# The tools that the server builds itself, with no @tool: the skill guide,
+# and the search tool and the three call proxies of ENABLE_TOOL_SEARCH (off
+# in the HelmRelease). A call proxy runs any tool by its name in the
+# arguments, past the rule of the gateway, so the proxies are off.
+SERVER_TOOLS = [
+    "ha_call_delete_tool",
+    "ha_call_read_tool",
+    "ha_call_write_tool",
+    "ha_get_skill_guide",
+    "ha_search_tools",
+]
+
+# G-C, on ha_call_service, the catch-all of the server. It refuses:
+# - ws_command, a raw WebSocket command of Home Assistant (users, tokens,
+#   backups, the core settings): the rule could not see what it does;
+# - a domain or a service that is absent or not lower case: Home Assistant
+#   lower-cases both, so an upper-case form would pass the lists below;
+# - each domain of REFUSED_DOMAINS;
+# - each service of the domain homeassistant but HOMEASSISTANT_SERVICES and
+#   reload_<name>: so restart, stop, set_location and check_config are refused.
+# The domains of devices, notify, automation, script, scene, input_*, timer
+# and counter pass.
+REFUSED_DOMAINS = [
+    "auth",
+    "backup",
+    "cloud",
+    "hassio",
+    "person",
+    "pyscript",
+    "python_script",
+    "recorder",
+    "shell_command",
+    "update",
+]
+HOMEASSISTANT_SERVICES = ["toggle", "turn_off", "turn_on", "update_entity"]
+NAME = "^[a-z0-9_]+$"
+# G-D, on ha_get_logs: the logs of the Supervisor and of the host (source
+# supervisor or system_service, or any timeline of sources) are refused; the
+# logbook, the system log, the error log, the logger and the fault log pass.
+SUPERVISOR_LOG_SOURCES = ["supervisor", "system_service"]
+
+# G-E, on ha_set_entity: a new entity ID (as G-A on household-hass, it breaks
+# the automations and scripts in git that use the old one), and a change of
+# what Assist and the voice assistants see, which stays a choice of a person.
+SET_ENTITY_REFUSED = ["expose_new_entities", "expose_to", "new_entity_id"]
+
+_A = "mcp.params.arguments"
+
+
+def _quoted(names: list[str]) -> str:
+    return ", ".join(f"'{n}'" for n in names)
+
+
+# The reject conditions of agentgateway on tools/call, in the order of the
+# route. An error of a condition (a field of another type) refuses the call.
+GUARDS = {
+    "G-C": (
+        f"mcp.params.name == 'ha_call_service' && (has({_A}.ws_command) ||"
+        f" !has({_A}.domain) || !has({_A}.service) ||"
+        f" !{_A}.domain.matches('{NAME}') || !{_A}.service.matches('{NAME}') ||"
+        f" {_A}.domain in [{_quoted(REFUSED_DOMAINS)}] ||"
+        f" ({_A}.domain == 'homeassistant' && !({_A}.service in [{_quoted(HOMEASSISTANT_SERVICES)}] ||"
+        f" {_A}.service.matches('^reload_[a-z0-9_]+$'))))"
+    ),
+    "G-D": (
+        f"mcp.params.name == 'ha_get_logs' && (has({_A}.sources) ||"
+        f" (has({_A}.source) && {_A}.source in [{_quoted(SUPERVISOR_LOG_SOURCES)}]))"
+    ),
+    "G-E": "mcp.params.name == 'ha_set_entity' && ("
+    + " || ".join(f"has({_A}.{k})" for k in SET_ENTITY_REFUSED)
+    + ")",
+}
+REJECTS = {
+    "G-C": f"{ROUTE}: G-C, a service or a WebSocket command that is off",
+    "G-D": f"{ROUTE}: G-D, a log of the Supervisor or the host",
+    "G-E": f"{ROUTE}: G-E, a new entity ID or a change of what Assist sees",
+}
+
+
+def refused_by(name: str, arguments: dict) -> str | None:
+    """The guardrail that refuses a call, as GUARDS reads it, or None. The
+    tests hold this to a table of calls, and the container test sends the
+    same table through the pinned gateway."""
+    if name == "ha_call_service":
+        domain, service = arguments.get("domain"), arguments.get("service")
+        if (
+            "ws_command" in arguments
+            or not isinstance(domain, str)
+            or not isinstance(service, str)
+        ):
+            return "G-C"
+        if not re.fullmatch(NAME[1:-1], domain) or not re.fullmatch(
+            NAME[1:-1], service
+        ):
+            return "G-C"
+        if domain in REFUSED_DOMAINS:
+            return "G-C"
+        if domain == "homeassistant" and not (
+            service in HOMEASSISTANT_SERVICES
+            or re.fullmatch("reload_[a-z0-9_]+", service)
+        ):
+            return "G-C"
+    if name == "ha_get_logs" and (
+        "sources" in arguments or arguments.get("source") in SUPERVISOR_LOG_SOURCES
+    ):
+        return "G-D"
+    if name == "ha_set_entity" and any(k in arguments for k in SET_ENTITY_REFUSED):
+        return "G-E"
+    return None
+
+
+def scan(src: Path) -> list[dict]:
+    """The tools of src/ha_mcp: the name of each @tool (or of its function
+    when the decorator names none), its file and its hint, then SERVER_TOOLS."""
+    tools = {}
+    for path in sorted(src.rglob("*.py")):
+        if "_vendor" in path.parts:
+            continue
+        text = path.read_text()
+        for m in re.finditer(r"^\s*@(?:mcp\.)?tool\(", text, re.MULTILINE):
+            seg = text[m.end() : m.end() + 3000]
+            d = re.search(r"\n\s*(?:async\s+)?def\s+(\w+)", seg)
+            if d is None:
+                raise SystemExit(f"{path}: a @tool with no function")
+            head = seg[: d.start()]
+            n = re.search(r"name\s*=\s*[\"'](\w+)[\"']", head)
+            name = n.group(1) if n else d.group(1)
+            if name in tools:
+                raise SystemExit(f"{name} is twice in the source")
+            hint = "read" if "read_only_hints" in head else "write"
+            tools[name] = {
+                "name": name,
+                "file": path.relative_to(src).as_posix(),
+                "hint": hint,
+            }
+    for name in SERVER_TOOLS:
+        tools.setdefault(
+            name, {"name": name, "file": "(built by the server)", "hint": "server"}
+        )
+    return sorted(tools.values(), key=lambda t: t["name"])
+
+
+def dump() -> dict:
+    return json.loads(DUMP.read_text())
+
+
+def classes() -> dict:
+    return json.loads(CLASSES.read_text())
+
+
+def class_of(spec: dict) -> dict[str, str]:
+    owner = {}
+    for cls, body in spec["classes"].items():
+        for name in body["tools"]:
+            owner.setdefault(name, cls)
+    return owner
+
+
+def route_names(spec: dict, route: str) -> list[str]:
+    if route not in spec["routes"]:
+        raise SystemExit(f"no route {route}, want one of {sorted(spec['routes'])}")
+    names = set()
+    for cls in spec["routes"][route]["classes"]:
+        names.update(spec["classes"][cls]["tools"])
+    return sorted(names)
+
+
+def disabled(spec: dict) -> str:
+    return ",".join(sorted(spec["classes"]["off"]["tools"]))
+
+
+def problems(spec: dict, tools: list[dict]) -> list[str]:
+    """Where the dump and the classes differ. Empty when they agree."""
+    found = []
+    names = [t["name"] for t in tools]
+    if names != sorted(set(names)):
+        found.append("the dump is not sorted by name, or a name is twice in it")
+    seen = {}
+    for cls, body in spec["classes"].items():
+        for name in body["tools"]:
+            if name in seen:
+                found.append(f"{name} is in the classes {seen[name]} and {cls}")
+            seen.setdefault(name, cls)
+    for name in sorted(set(names) - set(seen)):
+        found.append(f"{name} of the dump has no class")
+    for name in sorted(set(seen) - set(names)):
+        found.append(f"{name} is not in the dump")
+    if "off" not in spec["classes"]:
+        found.append("there is no class off")
+    on_route = {}
+    for route, body in spec["routes"].items():
+        for cls in body["classes"]:
+            if cls not in spec["classes"]:
+                found.append(f"route {route} names no class {cls}")
+            elif cls == "off":
+                found.append(f"route {route} has the class off")
+            elif cls in on_route:
+                found.append(
+                    f"the class {cls} is on the routes {on_route[cls]} and {route}"
+                )
+            on_route.setdefault(cls, route)
+    for cls in spec["classes"]:
+        if cls != "off" and cls not in on_route:
+            found.append(f"the class {cls} is on no route")
+    return found
+
+
+def table(spec: dict) -> str:
+    routes = list(spec["routes"])
+    lines = [
+        "| Class | Tools | " + " | ".join(f"\x60{r}\x60" for r in routes) + " |",
+        "| --- | --- | " + " | ".join("---" for _ in routes) + " |",
+    ]
+    for cls, body in spec["classes"].items():
+        cells = ["Yes" if cls in spec["routes"][r]["classes"] else "No" for r in routes]
+        tools = ", ".join(f"\x60{n}\x60" for n in body["tools"])
+        lines.append(f"| {body['title']} | {tools} | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+def main(argv: list[str]) -> None:
+    if len(argv) == 3 and argv[0] == "dump":
+        out = {"image": argv[2], "tools": scan(Path(argv[1]))}
+        print(json.dumps(out, indent=2))
+    elif len(argv) == 2 and argv[0] == "rule":
+        print("\n".join(route_names(classes(), argv[1])))
+    elif argv == ["guards"]:
+        print("\n".join(GUARDS.values()))
+    elif argv == ["disabled"]:
+        print(disabled(classes()))
+    elif argv == ["table"]:
+        print(table(classes()))
+    else:
+        raise SystemExit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
