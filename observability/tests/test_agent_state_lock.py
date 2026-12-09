@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 AGENTS = ROOT / "kubernetes/apps/ai/agents"
 NAMES = ["finance", "main"]
 SCRIPT = AGENTS / "pilot/agent/config/scripts/recover-lock.sh"
+LAB_CONFIG = Path(__file__).parent / "lock-lab/openclaw.json"
 PROVISIONER = ROOT / "kubernetes/apps/kube-system/local-path-provisioner"
 
 
@@ -191,11 +192,14 @@ def lab():
     for sub, mode in (("data", 0o1777), ("cfg", 0o755), ("scripts", 0o755)):
         (base / sub).mkdir()
         (base / sub).chmod(mode)
-    shutil.copy(AGENTS / "pilot/agent/config/openclaw.json", base / "cfg/openclaw.json")
+    # The config of the pilot as it ran (the pilot is removed; its config is
+    # kept here as the fixture of the lab), with the image of finance, the
+    # same digest as the pilot had.
+    shutil.copy(LAB_CONFIG, base / "cfg/openclaw.json")
     shutil.copy(SCRIPT, base / "scripts/recover-lock.sh")
     for path in (base / "cfg/openclaw.json", base / "scripts/recover-lock.sh"):
         path.chmod(0o644)
-    lab = Lab(tool, base, init(pod("pilot"), "recover-lock")["image"])
+    lab = Lab(tool, base, init(pod("finance"), "recover-lock")["image"])
     try:
         yield lab
     finally:

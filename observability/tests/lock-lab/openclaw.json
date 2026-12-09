@@ -1,0 +1,119 @@
+{
+  "gateway": {
+    "mode": "local",
+    "bind": "loopback",
+    "port": 18789,
+    "auth": {"mode": "token"},
+    "controlUi": {"enabled": false}
+  },
+  "update": {"checkOnStart": false},
+  "telemetry": {"enabled": false},
+  "acp": {"enabled": false},
+  "commands": {
+    "config": false,
+    "ownerAllowFrom": ["telegram:${TELEGRAM_ALLOW_FROM}"]
+  },
+  "session": {"dmScope": "per-channel-peer"},
+  "tools": {
+    "elevated": {"enabled": false},
+    "deny": ["code_execution", "file_fetch", "file_write", "dir_list", "dir_fetch", "gateway", "github_publish"],
+    "sandbox": {"tools": {"alsoAllow": ["memory_search", "memory_get", "web_search"]}},
+    "web": {"search": {"enabled": true, "provider": "brave"}}
+  },
+  "memory": {
+    "search": {
+      "provider": "openai-compatible",
+      "model": "agents-pilot-embeddings",
+      "remote": {
+        "baseUrl": "http://litellm-app.ai.svc.cluster.local:4000/v1",
+        "apiKey": {"source": "env", "provider": "default", "id": "LITELLM_API_KEY"}
+      },
+      "sources": ["memory"],
+      "rememberAcrossConversations": false
+    }
+  },
+  "agents": {
+    "defaults": {
+      "workspace": "/home/node/data/state/workspace",
+      "model": {"primary": "litellm/agents-pilot"},
+      "modelPolicy": {"allow": ["litellm/agents-pilot"]},
+      "sandbox": {"mode": "all", "backend": "openshell", "scope": "agent", "workspaceAccess": "rw"}
+    }
+  },
+  "models": {
+    "mode": "replace",
+    "catalogRefresh": {"enabled": false},
+    "providers": {
+      "litellm": {
+        "baseUrl": "http://litellm-app.ai.svc.cluster.local:4000",
+        "apiKey": {"source": "env", "provider": "default", "id": "LITELLM_API_KEY"},
+        "api": "anthropic-messages",
+        "models": [
+          {
+            "id": "agents-pilot",
+            "name": "Claude Opus 5.5 (agents-pilot at the model gateway)",
+            "params": {"canonicalModelId": "claude-opus-5-5"},
+            "reasoning": true,
+            "input": ["text", "image"],
+            "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
+            "contextWindow": 200000,
+            "maxTokens": 32000
+          }
+        ]
+      }
+    }
+  },
+  "channels": {
+    "telegram": {
+      "enabled": false,
+      "dmPolicy": "allowlist",
+      "allowFrom": ["${TELEGRAM_ALLOW_FROM}"],
+      "groupPolicy": "disabled",
+      "configWrites": false
+    }
+  },
+  "plugins": {
+    "allow": [
+      "brave",
+      "diagnostics-otel",
+      "litellm",
+      "memory-core",
+      "openshell",
+      "skill-workshop",
+      "telegram"
+    ],
+    "load": {
+      "paths": [
+        "/opt/openclaw/plugins/node_modules/@openclaw/openshell-sandbox"
+      ]
+    },
+    "entries": {
+      "openshell": {
+        "enabled": true,
+        "config": {
+          "mode": "mirror",
+          "from": "docker.io/library/python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90",
+          "gatewayEndpoint": "https://openshell.agents-pilot.svc.cluster.local:8080",
+          "autoProviders": false,
+          "timeoutSeconds": 300
+        }
+      },
+      "brave": {"enabled": true},
+      "diagnostics-otel": {"enabled": true},
+      "litellm": {"enabled": true}
+    }
+  },
+  "diagnostics": {
+    "otel": {
+      "enabled": true,
+      "endpoint": "http://alloy.monitoring.svc.cluster.local:4318",
+      "protocol": "http/protobuf",
+      "serviceName": "openclaw-agents-pilot",
+      "traces": true,
+      "metrics": true,
+      "logs": false,
+      "sampleRate": 1.0
+    }
+  },
+  "meta": {"migrations": {"skillWorkshopPlugin": true}}
+}
