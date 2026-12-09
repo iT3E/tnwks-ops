@@ -717,6 +717,16 @@ turns two kinds of line into series:
 
 ## The pilot agent
 
+**Removed on 2026-12-09** (the owner's decision): Flux no longer applies
+`pilot/`, and the namespace `agents-pilot` is gone with its agent pod, sandbox
+gateway, Signal daemon and their volumes. Two things stay. The directory
+`pilot/agent/config/scripts/` stays in git, because the pods of infra and
+household load those scripts. The ClusterRepository `agents` keeps the
+snapshots of the pilot and keeps `agents-pilot` in its `allowedNamespaces`, so
+the deleted policies can finish their delete ("Move a trust domain to
+another repository"); a later pull request removes that line. The text
+below describes the pilot as it ran.
+
 One personal agent in `agents-pilot` (`pilot/agent/`,
 `pilot/signal-daemon/`), with no chat channel now: its test Telegram bot
 moved to the main agent (below). The product is

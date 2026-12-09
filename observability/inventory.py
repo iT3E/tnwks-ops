@@ -74,9 +74,9 @@ OTHER_DATABASES = [
 AI_SITE = "homelab-wsl"
 AI_PARTS = [
     *[{"trust_domain": domain, "part": "Agent pod", "namespace": f"agents-{domain}", "kind": "deployment",
-       "workload": "agent"} for domain in ("pilot", "main", "finance", "household", "infra")],
+       "workload": "agent"} for domain in ("main", "finance", "household", "infra")],
     *[{"trust_domain": domain, "part": "Sandbox gateway", "namespace": f"agents-{domain}", "kind": "statefulset",
-       "workload": "openshell"} for domain in ("pilot", "main", "finance", "workflows", "infra", "household")],
+       "workload": "openshell"} for domain in ("main", "finance", "workflows", "infra", "household")],
     *[{"trust_domain": domain, "part": "Vault server", "namespace": f"agents-{domain}", "kind": "deployment",
        "workload": "vault-server"} for domain in ("main", "finance", "infra")],
     {"trust_domain": "main", "part": "Fetch proxy", "namespace": "agents-main", "kind": "deployment",
@@ -184,7 +184,7 @@ AI_PARTS = [
 DAILY = 26 * 3600
 AI_SCHEDULES = [
     *[{"trust_domain": domain, "namespace": f"agents-{domain}", "cronjob": cronjob, "within": DAILY}
-      for domain in ("pilot", "main", "finance", "workflows", "infra", "household")
+      for domain in ("main", "finance", "workflows", "infra", "household")
       for cronjob in ("platform-check-isolation", "platform-check-probe")],
     *[{"trust_domain": "finance", "namespace": "agents-finance", "cronjob": cronjob, "within": DAILY}
       for cronjob in ("platform-check-firefly-probe", "platform-check-firefly-dns")],
@@ -228,7 +228,7 @@ AI_RESULT_WINDOWS = {"instruction-check": "26h", "daily-backup": "26h", "memory-
 # A line that ends a pass well. Any other result (failed, drift) is a failure.
 AI_GOOD_RESULTS = ("ok", "first", "none")
 AI_RESULTS = [
-    *[{"trust_domain": domain, "check": check} for domain in ("pilot", "main", "finance")
+    *[{"trust_domain": domain, "check": check} for domain in ("main", "finance")
       for check in ("instruction-check", "daily-backup", "memory-index")],
     {"trust_domain": "finance", "check": "automations-sync"},
     {"trust_domain": "workflows", "check": "app-drift"},
@@ -236,7 +236,6 @@ AI_RESULTS = [
 # The snapshot policies of the state volumes and the vault shares. Their
 # recovery point objective is the one of every app (OBJECTIVES).
 AI_BACKUPS = [
-    {"trust_domain": "pilot", "namespace": "agents-pilot", "policy": "agent-state-v2"},
     *[{"trust_domain": domain, "namespace": f"agents-{domain}", "policy": policy}
       for domain in ("main", "finance") for policy in ("agent-state", "vault")],
     *[{"trust_domain": "infra", "namespace": "agents-infra", "policy": policy}

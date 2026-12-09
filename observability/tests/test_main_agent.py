@@ -177,26 +177,6 @@ def test_the_config_has_the_tools_of_the_first_step_of_m7a():
     assert but_model(mine) == but_model(theirs)
 
 
-def test_the_network_policy_is_the_pilots_in_agents_main_the_fetch_proxy_and_the_mcp_gateway():
-    main = doc(APP / "networkpolicy.yaml")
-    pilot = doc(AGENTS / "pilot/agent/app/networkpolicy.yaml")
-    finance = doc(FINANCE / "networkpolicy.yaml")
-
-    def rule(policy, name):
-        found = [r for r in policy["spec"]["egress"]
-                 if r.get("toEndpoints", [{}])[0].get("matchLabels", {}).get("app.kubernetes.io/name") == name]
-        assert len(found) == 1, name
-        return found[0]
-
-    # The two rules more: the fetch proxy of main (test_main_fetch_proxy.py),
-    # and the MCP gateway for the vault route, the rule of finance.
-    assert rule(main, "mcp-gateway") == rule(finance, "mcp-gateway")
-    main["spec"]["egress"].remove(rule(main, "fetch-proxy"))
-    main["spec"]["egress"].remove(rule(main, "mcp-gateway"))
-    text = json.dumps({k: v for k, v in main["spec"].items() if k != "ingress"}).replace("agents-main", "agents-pilot")
-    assert json.loads(text) == pilot["spec"]
-    # Not the vault server straight: the gateway stands between.
-    assert "vault-server" not in json.dumps(main)
 
 
 def test_the_restore_job_is_the_one_of_finance_with_no_vault():
