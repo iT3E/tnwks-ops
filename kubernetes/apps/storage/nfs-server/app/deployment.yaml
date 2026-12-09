@@ -34,20 +34,54 @@ spec:
       nodeSelector:
         kubernetes.io/hostname: homelab-wsl-worker-1
       initContainers:
-        # The root of each squashed export (gdrive-sync and the vault shares)
-        # belongs to the squash uid (1000) and nobody else: every client is
-        # mapped to it (configmap.yaml).
+        # The root of each squashed export belongs to its squash uid and
+        # nobody else: every client is mapped to it (configmap.yaml).
+        # /gdrive-sync and /vault-infra squash to 1000. /vault-main,
+        # /vault-finance and the share of each agent (a folder on the data
+        # claim) squash to 10001, the uid of the sandbox (effort 0017).
+        # Each file of /vault-main and /vault-finance moves to 10001 here, on
+        # the server, before Ganesha serves the squash: each client is
+        # squashed, so it can not do it through NFS. The find takes only a
+        # file that is not 10001 yet, so a later start changes nothing, and
+        # chown -h changes a link, not its target. The log shows the owner and
+        # mode of each root, and the count of files of each tree of 10001
+        # that 10001 did not own, before and after.
+        # The way back: 1000 in both lists, and the same find with 1000.
         - name: export-perms
           image: docker.io/library/busybox:1.38@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
           command:
             - sh
             - -c
-            - chown 1000:1000 /gdrive-sync /vault-main /vault-finance /vault-infra && chmod 0700 /gdrive-sync /vault-main /vault-finance /vault-infra
+            - |
+              set -eu
+              mkdir -p /export/agents-infra
+              for root in /gdrive-sync /vault-infra; do
+                chown 1000:1000 "$root"
+                chmod 0700 "$root"
+              done
+              for root in /vault-main /vault-finance /export/agents-infra; do
+                chown 10001:10001 "$root"
+                chmod 0700 "$root"
+              done
+              for root in /vault-main /vault-finance; do
+                before=$(find "$root" ! -uid 10001 | wc -l)
+                find "$root" ! -uid 10001 -exec chown -h 10001:10001 {} + || echo "export-perms: $root: chown failed for some files"
+                after=$(find "$root" ! -uid 10001 | wc -l)
+                echo "export-perms: $root: $before files not owned by 10001 before, $after after"
+              done
+              for root in /gdrive-sync /vault-infra /vault-main /vault-finance /export/agents-infra; do
+                echo "export-perms: root $root $(stat -c '%u:%g 0%a' "$root")"
+              done
           securityContext:
             capabilities:
               drop: ["ALL"]
-              add: ["CHOWN", "FOWNER"]
+              # DAC_READ_SEARCH: the find walks folders of 0700 that another
+              # uid owns.
+              add: ["CHOWN", "FOWNER", "DAC_READ_SEARCH"]
           volumeMounts:
+            # The share of each agent is a folder on the data claim.
+            - name: data
+              mountPath: /export
             - name: gdrive-sync
               mountPath: /gdrive-sync
             - name: vault-main

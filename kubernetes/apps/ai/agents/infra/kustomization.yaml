@@ -64,6 +64,8 @@ resources:
   # The nightly snapshot of the share (vault-backup/ks.yaml), to the
   # repository of infra.
   - ./vault-backup/ks.yaml
+  - ./workspace-share/ks.yaml
+  - ./workspace-backup/ks.yaml
   # The diagram server of infra (diagram-server/ks.yaml), read only, behind
   # the central MCP gateway (route infra-diagram): renders an Excalidraw
   # scene to SVG and PNG (docs/apps/diagram-server.md).

@@ -1,0 +1,68 @@
+---
+# The two volumes of the share /agents-infra (effort 0017): the workspace and
+# the vault of the infra agent, a folder on the claim nfs-server-data in
+# storage. Each one is on the list of the admission rule
+# nfs-persistent-volumes (kubernetes/apps/storage/nfs-server/admission), with
+# its name, server, path, read-only flag and claim.
+#
+# - The server is the node address of the NFS server (host network).
+# - Retain: the files stay on the claim of the server when a volume goes.
+# - The capacity is the size of that claim. NFS does not enforce it, and the
+#   folder has no limit of its own: NfsBackingDiskUsageHigh watches the disk.
+# - The source and the claim of a volume can not change after it is made.
+#
+# The sandbox and the gateway both write the share through the one claim
+# workspace-share, so it mounts with hard: a write waits for the NFS server
+# and does not end half done. The backup mover mounts the same claim read
+# only in its pod.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nfs-ws-infra
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes: ["ReadWriteMany"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions:
+    - nfsvers=4.1
+    - hard
+    - actimeo=3
+    - nosuid
+    - nodev
+  nfs:
+    server: 10.5.0.3
+    path: /agents-infra
+    readOnly: false
+  claimRef:
+    namespace: agents-infra
+    name: workspace-share
+---
+# The link check of the share reads it, as the read only volumes of the vault
+# shares: soft, with a short timeout, so a read fails and does not hang when
+# the NFS server is away, and ro in the kernel.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nfs-ws-infra-ro
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes: ["ReadOnlyMany"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions:
+    - nfsvers=4.1
+    - soft
+    - timeo=50
+    - retrans=2
+    - actimeo=3
+    - ro
+  nfs:
+    server: 10.5.0.3
+    path: /agents-infra
+    readOnly: true
+  claimRef:
+    namespace: agents-infra
+    name: workspace-share-ro

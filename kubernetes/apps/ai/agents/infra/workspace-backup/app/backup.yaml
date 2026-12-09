@@ -1,0 +1,59 @@
+---
+# The share of the infra agent to the Kopia repository of the infra trust
+# domain (ClusterRepository agents-infra), as the vault share
+# (../../vault-backup/app/backup.yaml). The mover mounts the claim
+# workspace-share read only in its pod. The copy is encrypted on the client.
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: SnapshotPolicy
+metadata:
+  name: workspace
+spec:
+  repository:
+    kind: ClusterRepository
+    name: agents-infra
+  # An NFS volume has no CSI snapshots: the mover reads the live share.
+  copyMethod: Direct
+  compression:
+    compressor: zstd
+  credentialProjection:
+    enabled: true
+  mover:
+    # The uid that the export squashes each client to, and the owner of the
+    # root of the share (mode 0700); the restricted level of the namespace.
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      runAsGroup: 10001
+      seccompProfile:
+        type: RuntimeDefault
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      runAsGroup: 10001
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["ALL"]
+      seccompProfile:
+        type: RuntimeDefault
+  # The retention of the vault share: 3 latest, 7 daily, 4 weekly and 6
+  # monthly. A blanked note comes back from a snapshot.
+  retention:
+    keepLatest: 3
+    keepDaily: 7
+    keepWeekly: 4
+    keepMonthly: 6
+  sources:
+    - pvc:
+        name: workspace-share
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: SnapshotSchedule
+metadata:
+  name: workspace
+spec:
+  policyRef:
+    name: workspace
+  schedule:
+    # Nightly, spread across 02:00-03:00 (H), as the other volumes.
+    cron: "H 2 * * *"
+    runOnCreate: true
