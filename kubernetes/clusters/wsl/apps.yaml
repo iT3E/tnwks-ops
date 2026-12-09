@@ -112,6 +112,39 @@ spec:
         # BEGIN classlist.py: written by classlist.py write, do not edit by hand.
         name: actions-runner-controller|actions-runner-controller-monitoring|agent-sandbox|agents-admission|agents-finance-agent|agents-finance-checks|agents-finance-firefly-mcp|agents-finance-sandbox-gateway|agents-finance-vault-backup|agents-finance-vault-server|agents-finance-vault-share|agents-household-agent|agents-household-checks|agents-household-fetch-proxy|agents-household-hass-proxy|agents-household-sandbox-gateway|agents-household-vault-share|agents-infra-agent|agents-infra-checks|agents-infra-cluster-mcp|agents-infra-diagram-server|agents-infra-fetch-proxy|agents-infra-flux-mcp|agents-infra-git-gate|agents-infra-github-mcp|agents-infra-github-token|agents-infra-grafana-mcp|agents-infra-hass-proxy|agents-infra-host-mcp|agents-infra-read-access|agents-infra-sandbox-gateway|agents-infra-site2-services|agents-infra-terraform-mcp|agents-infra-vault-backup|agents-infra-vault-server|agents-infra-vault-share|agents-infra-write-guard|agents-main-agent|agents-main-checks|agents-main-cluster-mcp|agents-main-fetch-proxy|agents-main-flux-mcp|agents-main-github-mcp|agents-main-github-token|agents-main-host-mcp|agents-main-read-access|agents-main-sandbox-gateway|agents-main-site2-services|agents-main-terraform-mcp|agents-main-vault-backup|agents-main-vault-server|agents-main-vault-share|agents-monitoring|agents-workflows-checks|agents-workflows-run-admission|agents-workflows-run-receiver|agents-workflows-sandbox-gateway|alertmanager|alloy|aws-backup-credentials|blackbox-exporter|blackbox-exporter-ingress-vip|cert-manager|cert-manager-issuers|cert-manager-prometheusrules|cilium|cilium-bgp|cilium-clustermesh|cilium-config|cloudflared|cloudnative-pg-app|cloudnative-pg-cluster-prometheusrules|cloudnative-pg-plugin-barman-cloud|coe-runner|descheduler|device-access|finance-sync-db|firefly-db|flow-collector|flux-accounts|flux-admission|flux-alerts|flux-substitution|flux-webhooks|frigate|frigate-ingress-vip|grafana|grafana-db|hajimari|hajimari-ingress-vip|home-assistant-db|ingress-nginx|ingress-nginx-certificates|ingress-nginx-internal|ingress-nginx-internal-shared-vip|k8s-gateway|kopiur|kopiur-agents-finance-repository|kopiur-agents-household-repository|kopiur-agents-infra-repository|kopiur-agents-main-repository|kopiur-agents-repository|kopiur-policies|kopiur-repository|kopiur-standby-repository|kube-prometheus-stack|kube-prometheus-stack-addons|litellm|litellm-db|local-path-agent-state|local-path-provisioner|loki|mcp-gateway|mealie-db|metrics-server|mktxp|model-bridge|nfs-admission|nfs-server|node-exporter|oauth2-ingress-vip|oauth2-proxy|observability-dashboards|observability-evidence|observability-pki|observability-rules|observability-storage-check|obsidian-couchdb-ingress-vip|onboard|openclaw-hooks-runner|packing-api-db|packing-api-runner|plausible-db|plausible-exporter|playwright-mcp|priority-classes|pushgateway|pyrra|pyrra-crds|reflector|reloader|security-trivy-operator|site-lease-fence|sites-runner|smokeping-prober|snmp-exporter|standby-restore|tempo|thanos-metrics|things-api-db|tnwks-ansible-runner|tnwks-ops-runner|transcriber-db|tuppr|tuppr-upgrades|unifi|unifi-inform-vip|unms-exporter|unpoller|vaultwarden-db|vector-agent|vector-agent-platform|vector-aggregator|vector-audit-reader|weave-gitops|zwave-ingress-vip|zwave-js-ui
         # END classlist.py
+    # Effort 0016, WS4 (docs/wsl/multi-site.md, "Names under the apex"): site 1
+    # first (decision D3 of its plan). The default certificate of the internal
+    # controller gets the name set of option A of the Design Doc (section
+    # 5.1.1): the apex as its common name, and the apex, its wildcard and the
+    # internal wildcard as its names. The patch replaces both and never appends:
+    # the certificate authority refuses an order that names the internal
+    # subdomain next to the apex wildcard. A later pull request puts the same
+    # names in the shared certificate file for both sites, and this patch goes.
+    - patch: |-
+        apiVersion: kustomize.toolkit.fluxcd.io/v1
+        kind: Kustomization
+        metadata:
+          name: not-used
+        spec:
+          patches:
+          - patch: |-
+              - op: replace
+                path: /spec/commonName
+                value: tnwks.us
+              - op: replace
+                path: /spec/dnsNames
+                value:
+                - tnwks.us
+                - "*.tnwks.us"
+                - "*.internal.tnwks.us"
+            target:
+              group: cert-manager.io
+              kind: Certificate
+              name: internal-tnwks-us-production
+      target:
+        group: kustomize.toolkit.fluxcd.io
+        kind: Kustomization
+        name: ingress-nginx-certificates
     # Each child outside the class names its own account (step 2c of
     # docs/operations/flux-lockdown.md): flux-child-<name>, and
     # flux-release-<name> for each HelmRelease of its build, by a patch of
