@@ -21,6 +21,9 @@ whose README holds the rules and the settings in full.
   2. no change under `.github/workflows/` in a new commit;
   3. no denylist term in an added line, a changed path, or the author,
      committer or message of a new commit. A refusal never names the term.
+     Since v0.5.0 an exact rename (the same content under a new path) adds
+     no line to this check; the path check still sees both the old and the
+     new path.
 - When a push passes, the hook forwards it with `git push --atomic` and a
   lease on each old value, with the installation token of the App of infra.
   The mirror moves only when GitHub took the push.
