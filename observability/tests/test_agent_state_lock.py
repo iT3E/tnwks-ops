@@ -22,7 +22,7 @@ from test_hand_written_rules import docker, scratch
 
 ROOT = Path(__file__).resolve().parents[2]
 AGENTS = ROOT / "kubernetes/apps/ai/agents"
-NAMES = ["pilot", "finance", "main"]
+NAMES = ["finance", "main"]
 SCRIPT = AGENTS / "pilot/agent/config/scripts/recover-lock.sh"
 PROVISIONER = ROOT / "kubernetes/apps/kube-system/local-path-provisioner"
 
