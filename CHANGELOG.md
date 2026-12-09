@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.576.0 - 2026-12-09
+
+### Added
+
+* Router DNS: the first name under the apex, the LAN-only test name apex-test on the shared VIP of site 1 with its dummy AAAA, and the runbook of its checks in docs/wsl/multi-site.md (effort 0016, WS2).
+
 ## v2.575.0 - 2026-12-09
 
 ### Added
