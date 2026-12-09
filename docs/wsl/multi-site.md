@@ -519,9 +519,10 @@ off it. The router holds the LAN answer: the map `apex_apps` in
 `lan_only`. The root makes an A record for each entry, and a dummy AAAA
 (`::ffff`) for a LAN-only one, so a LAN-only name gets no NXDOMAIN for AAAA.
 The records are plain names, not `match_subdomain`, so each answers its own
-name only. The map is empty until the first entry, the test name
-`apex-test`. The internal records above stay until the clean-up of the
-effort.
+name only. The first entry is the test name `apex-test` (WS2): LAN-only, on
+the shared VIP of site 1, with no Ingress and no probe. It goes when the
+checks below pass (task 2.8 of the plan). The internal records above stay
+until the clean-up of the effort.
 
 `observability/tests/test_internal_dns_records.py` holds six checks on both
 sites, each with a test case that fails on purpose:
@@ -554,6 +555,43 @@ apply, a second pull request adds the app to `APEX_PROBES` in
    then forwards the name upstream, as before the entry. If the app is on
    `APEX_PROBES`, take it off in the same pull request.
 3. Read the plan of the MikroTik root after the apply: it shows no change.
+
+#### Runbook: the checks of the test name
+
+The owner runs these on a Windows host of the LAN (VLAN 910), whose DNS
+server is the router (`10.10.91.1`). Each step ends on its checks: they pass,
+or the entry goes back out. There is no waiting period.
+
+Before the merge (OQ-001):
+
+```powershell
+ipconfig /all   # DNS Servers: 10.10.91.1
+Resolve-DnsName grafana.internal.tnwks.us -Type A -Server 10.10.91.1
+Resolve-DnsName grafana.internal.tnwks.us -Type AAAA -Server 10.10.91.1
+Resolve-DnsName <an app name with a public path> -Type A -Server 10.10.91.1
+Resolve-DnsName apex-test.tnwks.us -Type AAAA -Server 10.10.91.1   # NXDOMAIN
+```
+
+Then ask the same four against a public resolver (`-Server <public resolver>`).
+
+After the apply:
+
+```powershell
+Resolve-DnsName apex-test.tnwks.us -Type A -Server 10.10.91.1      # 10.10.95.10
+Resolve-DnsName apex-test.tnwks.us -Type AAAA -Server 10.10.91.1   # ::ffff, no NXDOMAIN
+Test-NetConnection apex-test.tnwks.us -Port 443                    # TcpTestSucceeded True, 10.10.95.10
+Resolve-DnsName apex-test.tnwks.us -Type HTTPS -Server 10.10.91.1  # NXDOMAIN from upstream
+Resolve-DnsName <an app name with a public path> -Type HTTPS -Server 10.10.91.1
+```
+
+`-Type 65` asks the same when this Windows does not know the name HTTPS. The
+last answer shows whether the public HTTPS record of the app carries an ECH
+key.
+
+Then open `https://apex-test.tnwks.us` in Chrome on a laptop and on a
+household phone. The internal controller answers with a certificate warning,
+which is expected until the apex is in its default certificate. A DNS error
+stops the phase: revert the entry and apply, as in the runbook above.
 
 ## Cluster Mesh
 
