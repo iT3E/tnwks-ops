@@ -150,13 +150,15 @@ def test_the_debug_flag_makes_the_cli_print_the_reason():
     failed." With the env of the step it prints the reason too. The state
     directory is a file here, so the CLI fails at once, with no network."""
     tool = docker()
-    pod = deployment("finance")["spec"]["template"]["spec"]
+    # The pod of main: the finance agent, which this test used first, was
+    # removed on 2026-12-09.
+    pod = deployment("main")["spec"]["template"]["spec"]
     step = init(pod, "official-plugins")
     image = step["image"]
     env = {e["name"]: e["value"] for e in step["env"]}
     env |= {"OPENCLAW_STATE_DIR": "/tmp/state", "OPENCLAW_CONFIG_PATH": "/tmp/openclaw.json",
             "XDG_CACHE_HOME": "/tmp/cache"}
-    del env["OPENCLAW_CONFIG_READONLY"]
+    env.pop("OPENCLAW_CONFIG_READONLY", None)
     script = ("echo '{}' > /tmp/openclaw.json && echo x > /tmp/state && "
               "node /app/openclaw.mjs plugins install @openclaw/brave-plugin --pin --no-enable --force")
     outputs = {}

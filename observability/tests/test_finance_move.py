@@ -533,11 +533,15 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
 
     # The old finance gateway: the config of the finance agent, with the
     # sandbox off (the lab has no sandbox gateway) and no tool server.
-    old_cfg = json.loads((FINANCE / "agent/config/openclaw.json").read_text())
+    # (The config as it ran, kept as the fixture of the automations lab: the
+    # finance agent was removed on 2026-12-09.)
+    old_cfg = json.loads((ROOT / "observability/tests/automations-lab/config/openclaw.json").read_text())
     old_cfg["agents"]["defaults"]["sandbox"] = {"mode": "off"}
     old_cfg.pop("mcp")
     old_conf = config_dir(lab, "old-config", {"openclaw.json": json.dumps(old_cfg)})
-    old = state_volume(lab, "old", FINANCE / "agent/app/pvc.yaml")
+    # The claim of the old finance agent is gone; the claim of the household
+    # agent matches the same patterns of the sticky bit.
+    old = state_volume(lab, "old", HOUSEHOLD / "agent/app/pvc.yaml")
     old_env = {"OPENCLAW_STATE_DIR": "/home/node/data/state", "OPENCLAW_CONFIG_PATH": "/home/node/config/openclaw.json",
                "OPENCLAW_CONFIG_READONLY": "1", "XDG_CACHE_HOME": "/home/node/data/state/.cache",
                "OPENCLAW_GATEWAY_TOKEN": TOKEN, "LITELLM_API_KEY": "lab", "TELEGRAM_BOT_TOKEN": "123456:lab",
