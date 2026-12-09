@@ -548,6 +548,27 @@ MikroTik root (additions under `apex_` keys only), then apply. After the
 apply, a second pull request adds the app to `APEX_PROBES` in
 `observability/inventory.py`, so its probe asks the apex name.
 
+The default certificate of the internal controller (WS4) gets the apex and
+its wildcard, next to the internal names, so each apex name gets a valid
+certificate on the LAN. Site 1 first: a patch of the Kustomization
+`ingress-nginx-certificates` in `kubernetes/clusters/wsl/apps.yaml`. Then the
+names move into the shared file `kubernetes/apps/networking/ingress-nginx/certificates/internal-production.yaml`,
+and the patch goes. Check 4 reads the names through the patch. The checks
+after each merge, from a LAN host with openssl:
+
+```sh
+# The test name, on the shared VIP of the site: the SAN lists the apex wildcard.
+openssl s_client -connect 10.10.95.10:443 -servername apex-test.tnwks.us </dev/null 2>/dev/null \
+  | openssl x509 -noout -ext subjectAltName
+# An internal name still verifies: Verify return code: 0 (ok).
+openssl s_client -connect 10.10.95.10:443 -servername grafana.internal.tnwks.us -verify_return_error </dev/null 2>&1 \
+  | grep 'Verify return code'
+```
+
+For site 2, use its shared VIP `10.10.95.200`. If the new certificate is not
+issued, revert the pull request: cert-manager keeps the old certificate in its
+Secret until a new one is ready.
+
 #### Runbook: an apex name fails on the LAN
 
 1. Use the internal name of the app. It answers until the clean-up.

@@ -1,0 +1,3 @@
+kind: Changed
+body: 'TLS: the default certificate of the internal controller on site 1 also names the apex and its wildcard, through a patch in kubernetes/clusters/wsl/apps.yaml; check 4 of the record test reads the patched names (effort 0016, WS4, site 1 first).'
+time: 2026-12-09T06:00:00.000000+00:00

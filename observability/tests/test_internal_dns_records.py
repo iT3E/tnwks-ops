@@ -355,6 +355,23 @@ def chart_issued_hosts(node):
             yield from chart_issued_hosts(value)
 
 
+def parent_certificate_patches(site: str) -> dict[str, list[dict]]:
+    """The JSON patches that the parent of the apps of a site gives to a
+    Certificate, through a patch of a child Kustomization, by the name of the
+    Certificate (WS4 of effort 0016: the apex on site 1 first)."""
+    text = (ROOT / "kubernetes/clusters" / site / "apps.yaml").read_text()
+    parent = next(d for d in yaml.safe_load_all(text) if d)
+    found: dict[str, list[dict]] = {}
+    for patch in parent["spec"].get("patches") or []:
+        body = yaml.safe_load(patch["patch"])
+        spec = body.get("spec") if isinstance(body, dict) else None
+        for inner in (spec or {}).get("patches") or []:
+            target = inner.get("target") or {}
+            if target.get("kind") == "Certificate":
+                found.setdefault(target["name"], []).extend(yaml.safe_load(inner["patch"]))
+    return found
+
+
 @functools.cache
 def internal_certificates(site: str) -> dict[str, frozenset[str]]:
     """The input of check 4 on a site: the names of the default certificate of
@@ -373,6 +390,9 @@ def internal_certificates(site: str) -> dict[str, frozenset[str]]:
         if doc.get("kind") == "Certificate" and spec.get("secretName") == secret \
                 and metadata.get("namespace", namespace) == namespace:
             names = [spec.get("commonName"), *spec.get("dnsNames", [])]
+            for op in parent_certificate_patches(site).get(metadata["name"], []):
+                assert (op["op"], op["path"]) == ("add", "/spec/dnsNames/-"), op
+                names.append(op["value"])
             certificates[f"Certificate {metadata['name']}"] = frozenset(substitute(n, site) for n in names if n)
         elif doc.get("kind") == "Ingress" and spec.get("ingressClassName") == CLASS and asks_cert_manager(
                 metadata.get("annotations") or {}):
@@ -593,3 +613,15 @@ def test_the_test_name_is_lan_only_on_the_shared_vip_of_site_1():
     assert records == {("A", locals_of(DNS.read_text())["vip_wsl"]), ("AAAA", DUMMY_AAAA)}
     assert TEST_NAME in NO_INGRESS
     assert TEST_NAME not in inventory.APEX_PROBES
+
+
+def test_site_1_names_the_apex_in_the_default_certificate_first():
+    """WS4 of effort 0016, decision D3: the patch of site 1 in its apps.yaml
+    adds the apex and its wildcard to the default certificate of the internal
+    controller. Check 4 reads the patched names. Site 2 gets them when the
+    names move into the shared file, and the patch goes."""
+    key = "Certificate internal-tnwks-us-production"
+    site_1, site_2 = internal_certificates("wsl")[key], internal_certificates("wsl-02")[key]
+    assert {APEX, f"*.{APEX}"} | INTERNAL_UNTIL_CLEANUP == site_1
+    assert INTERNAL_UNTIL_CLEANUP == site_2
+    assert parent_certificate_patches("wsl-02") == {}
