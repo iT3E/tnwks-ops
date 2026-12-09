@@ -218,8 +218,9 @@ AI_BACKUPS = [
     # The share /vault-finance of the finance agent of the household: its
     # policy stays in agents-finance (finance/vault-backup).
     {"trust_domain": "finance", "namespace": "agents-finance", "policy": "vault"},
+    # workspace: the share of the infra agent, its workspace (effort 0017).
     *[{"trust_domain": "infra", "namespace": "agents-infra", "policy": policy}
-      for policy in ("agent-state", "vault")],
+      for policy in ("agent-state", "vault", "workspace")],
     # The state of the household agent (effort 0007). Its vault policy comes
     # with the vault server of the coordinator.
     {"trust_domain": "household", "namespace": "agents-household", "policy": "agent-state"},
