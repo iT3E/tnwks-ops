@@ -24,7 +24,7 @@ configMapGenerator:
       - copy.sh=../scripts/copy.sh
       - db-snapshot.sh=../scripts/db-snapshot.sh
       # The lock step of the agent pods, for the rename gateway.
-      - recover-lock.sh=../../../pilot/agent/config/scripts/recover-lock.sh
+      - recover-lock.sh=../../../shared/scripts/recover-lock.sh
     options:
       annotations:
         kustomize.toolkit.fluxcd.io/substitute: disabled

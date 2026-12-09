@@ -1,0 +1,3 @@
+kind: Removed
+body: 'Agents: the standalone finance agent (agents-finance): Flux no longer applies its agent scaffold, state volume, sandbox gateway and platform checks, and the inventory drops them. The share /vault-finance with its claims, vault server and nightly backup, firefly-mcp, the move files and the repository agents-finance stay for the finance agent of the household.'
+time: 2026-12-09T05:00:00.000000+00:00

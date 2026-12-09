@@ -634,7 +634,7 @@ again, start the pod again (owner approval):
 step runs at the start, and the alert clears with `memory-index result=ok`.
 If the step fails again while both answer, it ran over its limit: a pull
 request raises `LIMIT_SECONDS` in
-`kubernetes/apps/ai/agents/pilot/agent/config/scripts/memory-index.sh`, and
+`kubernetes/apps/ai/agents/shared/scripts/memory-index.sh`, and
 the change of the script starts the pod again.
 
 ### AgentAutomationsSyncFailed
