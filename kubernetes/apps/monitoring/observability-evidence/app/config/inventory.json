@@ -644,16 +644,6 @@
   "ai": {
     "parts": [
       {
-        "trust_domain": "pilot",
-        "part": "Agent pod",
-        "namespace": "agents-pilot",
-        "kind": "deployment",
-        "workload": "agent",
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
         "trust_domain": "finance",
         "part": "Agent pod",
         "namespace": "agents-finance",
@@ -679,16 +669,6 @@
         "namespace": "agents-infra",
         "kind": "deployment",
         "workload": "agent",
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
-        "trust_domain": "pilot",
-        "part": "Sandbox gateway",
-        "namespace": "agents-pilot",
-        "kind": "statefulset",
-        "workload": "openshell",
         "clusters": [
           "homelab-wsl"
         ]
@@ -1026,24 +1006,6 @@
     ],
     "schedules": [
       {
-        "trust_domain": "pilot",
-        "namespace": "agents-pilot",
-        "cronjob": "platform-check-isolation",
-        "within": 93600,
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
-        "trust_domain": "pilot",
-        "namespace": "agents-pilot",
-        "cronjob": "platform-check-probe",
-        "within": 93600,
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
         "trust_domain": "finance",
         "namespace": "agents-finance",
         "cronjob": "platform-check-isolation",
@@ -1253,27 +1215,6 @@
     ],
     "results": [
       {
-        "trust_domain": "pilot",
-        "check": "instruction-check",
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
-        "trust_domain": "pilot",
-        "check": "daily-backup",
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
-        "trust_domain": "pilot",
-        "check": "memory-index",
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
         "trust_domain": "finance",
         "check": "instruction-check",
         "clusters": [
@@ -1310,15 +1251,6 @@
       }
     ],
     "backups": [
-      {
-        "trust_domain": "pilot",
-        "namespace": "agents-pilot",
-        "policy": "agent-state-v2",
-        "clusters": [
-          "homelab-wsl"
-        ],
-        "within": 108000
-      },
       {
         "trust_domain": "finance",
         "namespace": "agents-finance",

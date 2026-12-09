@@ -70,20 +70,6 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: agents-infra-flux-operate
-  namespace: agents-pilot
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: agents-infra-flux-operate
-subjects:
-  - kind: ServiceAccount
-    name: flux-mcp
-    namespace: agents-infra
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: agents-infra-flux-operate
   namespace: agents-workflows
 roleRef:
   apiGroup: rbac.authorization.k8s.io

@@ -53,7 +53,7 @@ talosctl cluster destroy --name homelab-wsl
   and the pod user can't write there. A mount with no `subPath` works,
   because containerd binds the host path directly. Mount the volume at its
   root, and make the directories in an init container
-  (`kubernetes/apps/ai/agents/pilot/agent/app/deployment.yaml`)
+  (`kubernetes/apps/ai/agents/infra/agent/app/deployment.yaml`)
 - Port-forward or a LoadBalancer VIP (Cilium LB IPAM + L2) for service access; the LB range
   (`10.5.0.200-220`) is reachable from the WSL host directly and from
   the LAN via the socat bridge (`wsl-lan-bridge.yml`)

@@ -3,6 +3,24 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.579.1 - 2026-12-09
+
+### Fixed
+
+* Revert the site 1 patch that added the apex and its wildcard to the default certificate of the internal controller. The ACME server refused the new order because the internal name is redundant with the apex wildcard in the same request. The old certificate kept serving.
+
+## v2.579.0 - 2026-12-09
+
+### Removed
+
+* Agents: the legacy pilot agent (namespace agents-pilot): its Flux Kustomizations, sandbox gateway, Signal daemon and volumes, the read and alert entries of infra and main, its admission entries, the agents-pilot model alias and embeddings entry of the model gateway, and its parts in the observability inventory. Its shared scripts and its snapshots in the repository agents stay.
+
+## v2.578.0 - 2026-12-09
+
+### Changed
+
+* TLS: the default certificate of the internal controller on site 1 also names the apex and its wildcard, through a patch in kubernetes/clusters/wsl/apps.yaml; check 4 of the record test reads the patched names (effort 0016, WS4, site 1 first).
+
 ## v2.577.0 - 2026-12-09
 
 ### Changed
