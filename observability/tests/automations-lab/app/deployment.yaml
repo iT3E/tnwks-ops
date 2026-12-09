@@ -1,0 +1,170 @@
+# The containers of the pod of the standalone finance agent as it ran (the
+# agent was removed on 2026-12-09), kept as the fixture of the lab of
+# test_agent_automations.py: the image, the doctor step and the sync container.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent
+spec:
+  template:
+    spec:
+      initContainers:
+      - name: doctor
+        image: ghcr.io/it3e/tnwks-agent-image:0.16.1@sha256:485ceb66b894b0f34f0c492325daa61eaff11332737b72ed1861f5c150177ce1
+        imagePullPolicy: IfNotPresent
+        command:
+        - sh
+        - -c
+        - 'mkdir -p /tmp/doctor && cp /home/node/config/openclaw.json /tmp/doctor/openclaw.json && node -e ''const fs = require("fs"); const p = "/tmp/doctor/openclaw.json"; const c = JSON.parse(fs.readFileSync(p,
+          "utf8")); c.agents.defaults.heartbeat = {every: "24h", target: "none", isolatedSession: true, lightContext: true, prompt: "This is the daily scheduled check of the platform. Run the shell command
+          `date -u` one time, then reply with its output and nothing else."}; fs.writeFileSync(p, JSON.stringify(c, null, 2));'' && cp -R /opt/openclaw/npm-cache /tmp/doctor/npm-cache && printf ''cache=/tmp/doctor/npm-cache\noffline=true\n''
+          > /tmp/doctor/npmrc && NPM_CONFIG_USERCONFIG=/tmp/doctor/npmrc npm_config_offline=true exec node /app/openclaw.mjs doctor --fix --non-interactive'
+        env:
+        - name: OPENCLAW_STATE_DIR
+          value: /home/node/data/state
+        - name: OPENCLAW_CONFIG_PATH
+          value: /tmp/doctor/openclaw.json
+        - name: XDG_CACHE_HOME
+          value: /home/node/data/state/.cache
+        - name: OPENCLAW_NO_AUTO_UPDATE
+          value: '1'
+        - name: DO_NOT_TRACK
+          value: '1'
+        - name: OPENCLAW_OFFLINE
+          value: '1'
+        envFrom:
+        - secretRef:
+            name: agent-secret
+        securityContext: &id002
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            memory: 2Gi
+        volumeMounts: &id003
+        - name: state
+          mountPath: /home/node/data
+        - name: vault
+          mountPath: /vault
+          readOnly: true
+        - name: config
+          mountPath: /home/node/config
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+          subPath: tmp
+        - name: user-config
+          mountPath: /home/node/.config
+      containers:
+      - name: agent
+        image: ghcr.io/it3e/tnwks-agent-image:0.16.1@sha256:485ceb66b894b0f34f0c492325daa61eaff11332737b72ed1861f5c150177ce1
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: CHOKIDAR_USEPOLLING
+          value: '1'
+        - name: OPENCLAW_STATE_DIR
+          value: /home/node/data/state
+        - name: OPENCLAW_CONFIG_PATH
+          value: /home/node/config/openclaw.json
+        - name: OPENCLAW_CONFIG_READONLY
+          value: '1'
+        - name: XDG_CACHE_HOME
+          value: /home/node/data/state/.cache
+        - name: OPENCLAW_NO_AUTO_UPDATE
+          value: '1'
+        - name: DO_NOT_TRACK
+          value: '1'
+        - name: OPENCLAW_OFFLINE
+          value: '1'
+        envFrom:
+        - secretRef:
+            name: agent-secret
+        - secretRef:
+            name: agent-search-secret
+        ports:
+        - name: gateway
+          containerPort: 18789
+          protocol: TCP
+        startupProbe:
+          exec:
+            command: &id001
+            - node
+            - -e
+            - 'require(''http'').get(''http://127.0.0.1:18789/healthz'', r => process.exit(r.statusCode < 400 ? 0 : 1)).on(''error'', () => process.exit(1))'
+          periodSeconds: 10
+          timeoutSeconds: 10
+          failureThreshold: 30
+        readinessProbe:
+          exec:
+            command:
+            - node
+            - -e
+            - 'require(''http'').get(''http://127.0.0.1:18789/readyz'', r => process.exit(r.statusCode < 400 ? 0 : 1)).on(''error'', () => process.exit(1))'
+          periodSeconds: 30
+          timeoutSeconds: 10
+        livenessProbe:
+          exec:
+            command: *id001
+          periodSeconds: 60
+          timeoutSeconds: 10
+          failureThreshold: 3
+        resources:
+          requests:
+            cpu: 250m
+            memory: 2Gi
+          limits:
+            memory: 4Gi
+        securityContext: *id002
+        volumeMounts: *id003
+      - name: automations-sync
+        image: ghcr.io/it3e/tnwks-agent-image:0.16.1@sha256:485ceb66b894b0f34f0c492325daa61eaff11332737b72ed1861f5c150177ce1
+        imagePullPolicy: IfNotPresent
+        command:
+        - sh
+        - /scripts/automations-sync.sh
+        env:
+        - name: OPENCLAW_CONFIG_PATH
+          value: /home/node/config/openclaw.json
+        - name: OPENCLAW_CONFIG_READONLY
+          value: '1'
+        - name: OPENCLAW_NO_AUTO_UPDATE
+          value: '1'
+        - name: DO_NOT_TRACK
+          value: '1'
+        - name: OPENCLAW_OFFLINE
+          value: '1'
+        - name: TZ
+          value: ${TIMEZONE}
+        - name: OPENCLAW_GATEWAY_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: agent-secret
+              key: OPENCLAW_GATEWAY_TOKEN
+        - name: TELEGRAM_ALLOW_FROM
+          valueFrom:
+            secretKeyRef:
+              name: agent-secret
+              key: TELEGRAM_ALLOW_FROM
+        resources:
+          requests:
+            cpu: 10m
+            memory: 128Mi
+          limits:
+            memory: 512Mi
+        securityContext: *id002
+        volumeMounts:
+        - name: config
+          mountPath: /home/node/config
+          readOnly: true
+        - name: scripts
+          mountPath: /scripts
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+          subPath: tmp

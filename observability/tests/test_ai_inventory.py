@@ -114,7 +114,7 @@ def test_each_snapshot_policy_of_a_trust_domain_is_a_declared_backup():
 
 
 def test_each_declared_result_line_is_printed_by_the_platform():
-    """The scripts of the agent pods are shared (pilot/agent/config/scripts), so a
+    """The scripts of the agent pods are shared (shared/scripts), so a
     line is found once. Each trust domain with a result line of the agent pod
     has an agent pod; app-drift is the line of the providers job of workflows."""
     assert {item["check"] for item in AI_RESULTS} == set(AI_RESULT_WINDOWS)

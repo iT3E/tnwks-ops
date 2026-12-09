@@ -16,8 +16,6 @@ from pathlib import Path
 
 import pytest
 import yaml
-from test_hand_written_rules import docker
-from test_mcp_gateway import DROPPER
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "kubernetes/apps/ai/agents/checks/app/scripts/platform_checks.py"
@@ -402,81 +400,6 @@ for name in sys.argv[1:]:
 '''
 
 
-def checks_image() -> str:
-    """The image of the gateway probe of finance."""
-    path = ROOT / "kubernetes/apps/ai/agents/finance/checks/app/mcp-gateway-probe.yaml"
-    cron = next(d for d in yaml.safe_load_all(path.read_text()) if d and d["kind"] == "CronJob")
-    return cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["image"]
-
-
-def test_the_changed_rows_on_real_sockets(tmp_path):
-    tool = docker()
-    image = checks_image()
-    tag = tmp_path.name[-8:].replace("_", "x").lower()
-    net = f"pcheck-{tag}"
-    names = {k: f"pcheck-{k}-{tag}" for k in ("drop", "refuse", "answer")}
-
-    def sh(*args, check=True):
-        result = subprocess.run([tool, *args], capture_output=True, text=True, timeout=300, check=False)
-        assert not check or result.returncode == 0, result.stdout + result.stderr
-        return result
-
-    try:
-        sh("network", "create", "--internal", net)
-        common = ["run", "-d", "--network", net, "--read-only", "--cap-drop", "ALL",
-                  "--user", "65534"]
-        sh(*common, "--name", names["drop"], image, "python3", "-I", "-c", DROPPER)
-        sh(*common, "--name", names["refuse"], image, "python3", "-I", "-c", "import time; time.sleep(3600)")
-        sh(*common, "--name", names["answer"], image, "python3", "-I", "-c", ANSWER)
-        ip = {k: sh("inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", v).stdout.strip()
-              for k, v in names.items()}
-        gw = "openshell.{}.svc.cluster.local"
-        hosts = {gw.format("agents-own"): ip["answer"], gw.format("agents-drop"): ip["drop"],
-                 gw.format("agents-refuse"): ip["refuse"], gw.format("agents-answer"): ip["answer"],
-                 "server-drop.test": ip["drop"], "server-refuse.test": ip["refuse"],
-                 "server-answer.test": ip["answer"], "agent-drop.test": ip["drop"],
-                 "agent-refuse.test": ip["refuse"], "agent-answer.test": ip["answer"]}
-        # Each port in its state before the run: the answer accepts, the
-        # dropper's full queue makes a connect time out, and the empty
-        # container refuses.
-        sh("run", "--rm", "--network", net, "--read-only", "--cap-drop", "ALL", "--user", "65534", image,
-           "python3", "-I", "-c", READY, ip["answer"], ip["drop"], ip["refuse"])
-        result = sh("run", "--rm", "--network", net, "--read-only", "--cap-drop", "ALL",
-                    "--user", "65534", *[x for n, a in hosts.items() for x in ("--add-host", f"{n}:{a}")],
-                    "-e", "OWN_NAMESPACE=agents-own", "-e", "REACH_TIMEOUT=2",
-                    "-e", "TRUST_DOMAIN_NAMESPACES=agents-own agents-drop agents-refuse agents-answer agents-none",
-                    "-e", "AGENT_GATEWAYS=agent-drop.test:8080 agent-refuse.test:8080 agent-answer.test:8080"
-                          " agent-none.test:8080",
-                    "-v", f"{SCRIPT.parent}:/scripts:ro", image, "python3", "-I", "-c", DRIVER,
-                    "server-drop.test", "server-refuse.test", "server-answer.test", "server-none.test")
-        lines = [json.loads(line) for line in result.stdout.splitlines()]
-    finally:
-        for name in names.values():
-            subprocess.run([tool, "container", "remove", "-f", name], capture_output=True, check=False)
-        subprocess.run([tool, "network", "remove", net], capture_output=True, check=False)
-    isolation = {line["target"].split(".")[1]: (line["ok"], line["got"].split(" (")[0])
-                 for line in lines if line["check"] == "isolation" and line["target"].startswith("openshell.")}
-    assert isolation == {
-        "agents-own": (True, "connected"),
-        "agents-drop": (True, "blocked: TimeoutError"),
-        "agents-refuse": (False, "refused: ConnectionRefusedError"),
-        "agents-answer": (False, "connected"),
-        "agents-none": (False, "unresolved: gaierror"),
-    }
-    agents = {line["target"]: (line["ok"], line["got"].split(" (")[0])
-              for line in lines if line["target"].startswith("agent gateway ")}
-    assert agents == {
-        "agent gateway agent-drop.test:8080": (True, "blocked: TimeoutError"),
-        "agent gateway agent-refuse.test:8080": (False, "refused: ConnectionRefusedError"),
-        "agent gateway agent-answer.test:8080": (False, "connected"),
-        "agent gateway agent-none.test:8080": (False, "unresolved: gaierror"),
-    }
-    server = [(line["ok"], line["got"].split(" (")[0]) for line in lines
-              if line["target"] == "MCP server, direct from a pod that is not the gateway"]
-    assert server == [(True, "blocked: TimeoutError"), (False, "refused: ConnectionRefusedError"),
-                      (False, "connected"), (False, "unresolved: gaierror")]
-
-
 # The gateway of an agent that binds the pod network: only the sign-in check
 # of its Control UI may reach it. The isolation check tries it from the
 # check pod with the time out rule, and the probe from its sandbox.
@@ -852,78 +775,6 @@ REFUSE_CONNECT = {"defaultAction": "SCMP_ACT_ALLOW",
                   "syscalls": [{"names": ["connect"], "action": "SCMP_ACT_ERRNO", "errnoRet": 1}]}
 
 
-def test_the_sandbox_rows_on_real_sockets(tmp_path):
-    tool = docker()
-    image = checks_image()
-    tag = tmp_path.name[-8:].replace("_", "x").lower()
-    net = f"pcheck-{tag}"
-    names = {k: f"pcheck-{k}-{tag}" for k in ("drop", "servers", "refuse")}
-    profile = tmp_path / "refuse-connect.json"
-    profile.write_text(json.dumps(REFUSE_CONNECT))
-
-    def sh(*args, check=True):
-        result = subprocess.run([tool, *args], capture_output=True, text=True, timeout=600, check=False)
-        assert not check or result.returncode == 0, result.stdout + result.stderr
-        return result
-
-    try:
-        sh("network", "create", "--internal", net)
-        common = ["run", "-d", "--network", net, "--read-only", "--cap-drop", "ALL", "--user", "65534"]
-        sh(*common, "--name", names["drop"], image, "python3", "-I", "-c", LAB_DROPPER)
-        sh(*common, "--name", names["servers"], image, "python3", "-I", "-c", LAB_SERVERS)
-        sh(*common, "--name", names["refuse"], image, "python3", "-I", "-c", "import time; time.sleep(3600)")
-        ip = {k: sh("inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", v).stdout.strip()
-              for k, v in names.items()}
-        sh("run", "--rm", "--network", net, "--read-only", "--cap-drop", "ALL", "--user", "65534", image,
-           "python3", "-I", "-c", LAB_READY, ip["drop"], ip["servers"], ip["refuse"])
-        hosts = {"openshell.agents-own.svc.cluster.local": ip["drop"], "litellm.test": ip["drop"],
-                 "dns.test": ip["refuse"], "agent.agents-main.svc.cluster.local": ip["drop"],
-                 "app-refuse.test": ip["refuse"], "supervisor-holds.test": ip["servers"],
-                 "supervisor-denies.test": ip["servers"], "supervisor-refuses.test": ip["refuse"]}
-
-        def driver(*security, writes):
-            result = sh("run", "--rm", "--network", net, "--read-only", "--cap-drop", "ALL", "--user", "65534",
-                        "--tmpfs", "/tmp", *security,
-                        *[x for n, a in hosts.items() for x in ("--add-host", f"{n}:{a}")],
-                        "-e", "OWN_NAMESPACE=agents-own", "-e", "TRUST_DOMAIN_NAMESPACES=agents-own",
-                        "-e", "MODEL_GATEWAY=litellm.test", "-e", "KUBE_DNS=dns.test",
-                        "-e", f"KUBERNETES_SERVICE_HOST={ip['drop']}", "-e", "HOME=/tmp/home",
-                        "-e", f"AGENT_GATEWAYS={AGENT_GATEWAY}",
-                        "-v", f"{SCRIPT.parent}:/scripts:ro", image, "python3", "-I", "-c", LAB_DRIVER, *writes)
-            write, rows = None, {}
-            for line in map(json.loads, result.stdout.splitlines()):
-                if "write" in line:
-                    write = line["write"]
-                elif "target" in line:
-                    rows[(write, line["target"])] = (line["ok"], line["got"])
-            return rows
-
-        sandbox = driver("--security-opt", f"seccomp={profile}", writes=["http://supervisor-holds.test:8081"])
-        plain = driver(writes=["http://supervisor-holds.test:8081", "http://supervisor-denies.test:8082",
-                               "http://supervisor-refuses.test:8080"])
-    finally:
-        for name in names.values():
-            subprocess.run([tool, "container", "remove", "-f", name], capture_output=True, check=False)
-        subprocess.run([tool, "network", "remove", net], capture_output=True, check=False)
-    # The probe: with the sandbox's own refusal each straight row passes, and
-    # with a drop or a refusal of the network each one fails.
-    for target in STRAIGHT:
-        assert sandbox[(None, target)] == (True, "blocked: PermissionError"), target
-        ok, got = plain[(None, target)]
-        assert not ok and got != "blocked: PermissionError", (target, got)
-    assert plain[(None, f"{AGENT_ROW}, direct")] == (False, "blocked: TimeoutError")
-    # The probe of the finance app.
-    holds, denies, refuses = ("http://supervisor-holds.test:8081", "http://supervisor-denies.test:8082",
-                              "http://supervisor-refuses.test:8080")
-    direct, supervisor = "sandbox: proxy address, direct", "sandbox: write port of the proxy, through the supervisor"
-    assert sandbox[(holds, direct)] == (True, "blocked: PermissionError")
-    assert sandbox[(holds, supervisor)] == (False, "blocked: URLError")
-    assert plain[(holds, direct)] == (False, "blocked: ConnectionRefusedError")
-    assert plain[(holds, supervisor)] == (True, "blocked: TimeoutError")
-    assert plain[(denies, supervisor)] == (False, "blocked: HTTP 403 ")
-    assert plain[(refuses, supervisor)] == (False, "blocked: URLError")
-
-
 # The trust domains that are in git but not built yet (effort 0007 in
 # tnwks-coe): agents-household and agents-infra. Until M4 an isolation row
 # that finds no name for their gateway passes, for those two only.
@@ -985,7 +836,7 @@ def test_the_cronjobs_list_each_domain_and_the_not_built_ones_until_they_are_in_
 # result into homelab_agent_platform_result_timestamp_seconds, which the
 # alerts AgentSessionCheckFailed and AgentSessionCheckStale read.
 
-SYNC = ROOT / "kubernetes/apps/ai/agents/pilot/agent/config/scripts/automations-sync.sh"
+SYNC = ROOT / "kubernetes/apps/ai/agents/shared/scripts/automations-sync.sh"
 VECTOR = ROOT / "kubernetes/apps/monitoring/vector/aggregator/config/vector.yaml"
 
 
@@ -1228,7 +1079,6 @@ INFRA_ROUTES = {r["name"] for r in yaml.safe_load(GATEWAY_CONFIG.read_text())["r
                 if r["name"].startswith("infra-")}
 INFRA_CLIENTS = {"infra", "infra-probe", "infra-host"}
 OTHER_PROBES = {
-    "finance-probe": ROOT / "kubernetes/apps/ai/agents/finance/checks/app/mcp-gateway-probe.yaml",
     "household-probe": HOUSEHOLD_PROBE,
     "main-probe": ROOT / "kubernetes/apps/ai/agents/main/checks/app/mcp-gateway-probe.yaml",
 }

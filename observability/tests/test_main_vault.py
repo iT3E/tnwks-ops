@@ -11,7 +11,6 @@ other fails here.
 
 import copy
 import hashlib
-import importlib.util
 import json
 import re
 import subprocess
@@ -189,7 +188,6 @@ def test_the_gateway_reaches_the_server_of_main_by_its_name():
 
 
 PROBE = MAIN / "checks/app/mcp-gateway-probe.yaml"
-FINANCE_PROBE = FINANCE / "checks/app/mcp-gateway-probe.yaml"
 CHECKS = ROOT / "kubernetes/apps/ai/agents/checks/app/scripts/platform_checks.py"
 
 
@@ -223,33 +221,6 @@ def test_the_checks_of_main_are_the_shared_checks_and_the_probe():
     assert secret["stringData"]["PROBE_KEY"].startswith("ENC[")
     (gen,) = app["configMapGenerator"]
     assert gen["files"] == ["config.yaml=../../../../mcp-gateway/app/config/config.yaml"]
-
-
-def test_the_probe_of_main_is_the_probe_of_finance_for_the_vault_route_only():
-    main, finance = probe_container(PROBE), probe_container(FINANCE_PROBE)
-    for key in ("image", "command", "securityContext", "resources", "volumeMounts"):
-        assert main[key] == finance[key], key
-    env = probe_env(PROBE)
-    assert "MCP_GATEWAY_URL" not in env and "MCP_SERVER" not in env
-    assert env["VAULT_GATEWAY_URL"] == "http://mcp-gateway.ai.svc.cluster.local:3000/main-vault/mcp"
-    assert "http://" + env["VAULT_SERVER"] + "/mcp" == HOST
-    assert env["VAULT_ROUTE"] == "main-vault"
-    assert env["TRUST_DOMAIN_NAMESPACES"] == "agents-main"
-    # The Secret stays optional: with no Secret the probe runs with no key
-    # and says "skipped" for the checks that need one.
-    assert main["envFrom"] == [{"secretRef": {"name": "mcp-gateway-probe-secret", "optional": True}}]
-
-
-def test_each_probe_tries_the_vault_of_the_other_trust_domain():
-    main, finance = probe_env(PROBE), probe_env(FINANCE_PROBE)
-    assert main["OTHER_VAULT_GATEWAY_URL"] == finance["VAULT_GATEWAY_URL"]
-    assert main["OTHER_VAULT_SERVER"] == finance["VAULT_SERVER"]
-    assert finance["OTHER_VAULT_GATEWAY_URL"] == main["VAULT_GATEWAY_URL"]
-    assert finance["OTHER_VAULT_SERVER"] == main["VAULT_SERVER"]
-    for path in (PROBE, FINANCE_PROBE):
-        out = egress(path)
-        assert ("agents-main", "vault-server", ["8080"]) in out
-        assert ("agents-finance", "vault-server", ["8080"]) in out
 
 
 def test_the_probe_key_of_main_may_list_and_read_the_facts_of_a_path_only():
@@ -410,56 +381,6 @@ def test_the_probe_of_main_skips_and_passes_with_no_key(vault_lab):
     assert got["vault: no key: tools/list"] == "refused: HTTP 401"
 
 
-@pytest.mark.parametrize("path", [PROBE, FINANCE_PROBE], ids=["main", "finance"])
-@pytest.mark.parametrize(("connect", "ok", "got"), [
-    ("timeout", True, "blocked: TimeoutError"),
-    ("refused", False, "refused: ConnectionRefusedError (no ready backend or a closed port: proves nothing)"),
-    ("answer", False, "connected"),
-    ("no name", False, "unresolved: gaierror"),
-])
-def test_the_straight_tries_to_the_vault_servers_pass_on_a_time_out_only(monkeypatch, capsys, path,
-                                                                          connect, ok, got):
-    """The two straight tries of each probe, to its own vault server and to
-    the one of the other trust domain, have the rule of the read servers
-    (test_main_read_servers.py): a time out passes, since a policy drop is
-    silent. A refusal fails, since a vault server that is down or rolling
-    refuses at once; an answer and a name that does not resolve fail."""
-    env = probe_env(path)
-    for name in ("OWN_NAMESPACE", "TRUST_DOMAIN_NAMESPACES", "VAULT_SERVER", "OTHER_VAULT_SERVER"):
-        monkeypatch.setenv(name, env.get(name) or "agents-x")
-    spec = importlib.util.spec_from_file_location("platform_checks_vault", CHECKS)
-    checks = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(checks)
-
-    def getaddrinfo(host, port, *args, **kwargs):
-        if connect == "no name":
-            raise checks.socket.gaierror(-2, "Name or service not known")
-        return [(2, 1, 6, "", ("192.0.2.1", port))]
-
-    class Answer:
-        def close(self):
-            pass
-
-    def create_connection(address, timeout=None):
-        if connect == "refused":
-            raise ConnectionRefusedError(111, "Connection refused")
-        if connect == "timeout":
-            raise TimeoutError("timed out")
-        return Answer()
-    monkeypatch.setattr(checks.socket, "getaddrinfo", getaddrinfo)
-    monkeypatch.setattr(checks.socket, "create_connection", create_connection)
-    # The calls through the gateway are not this test's: each gets its 401.
-    monkeypatch.setattr(checks, "listed", lambda *a, **k: "refused: HTTP 401")
-    checks.vault("mcp-gateway", checks.PENDING, None)
-    checks.other_vault("mcp-gateway", checks.PENDING)
-    lines = {line["target"]: line for line in map(json.loads, capsys.readouterr().out.splitlines())}
-    straight = ["vault server, direct from a pod that is not the gateway",
-                "other vault server, direct from this trust domain"]
-    assert {(lines[t]["ok"], lines[t]["got"]) for t in straight} == {(ok, got)}
-    assert all(line["ok"] for t, line in lines.items() if t not in straight)
-    assert checks.failures == (0 if ok else 2)
-
-
 # The main agent and its share (step D)
 
 
@@ -470,28 +391,6 @@ OPENCLAW = MAIN / "agent/config/openclaw.json"
 def agent_pod() -> dict:
     (d,) = [x for x in docs(AGENT) if x["kind"] == "Deployment"]
     return d["spec"]["template"]["spec"]
-
-
-def test_the_agent_mounts_the_share_read_only_at_its_root_where_finance_does():
-    """`ro` on the volume is not enough: the kubelet takes the flag from the
-    pod, so the claim and each mount say readOnly. No subPath on the share."""
-    main = agent_pod()
-    (fin,) = [x for x in docs(FINANCE / "agent/app/deployment.yaml") if x["kind"] == "Deployment"]
-    finance = fin["spec"]["template"]["spec"]
-    (volume,) = [v for v in main["volumes"] if v["name"] == "vault"]
-    assert volume == {"name": "vault", "persistentVolumeClaim": {"claimName": "vault-ro", "readOnly": True}}
-
-    def users(spec):
-        return {c["name"]: [m for m in c.get("volumeMounts", []) if m["name"] == "vault"]
-                for c in spec.get("initContainers", []) + spec["containers"]}
-
-    mains, fins = users(main), users(finance)
-    assert {n for n, m in mains.items() if m} == {n for n, m in fins.items() if m}
-    for name, mounts in mains.items():
-        for m in mounts:
-            assert m == {"name": "vault", "mountPath": "/vault", "readOnly": True}, name
-    # The share of finance never: R6.
-    assert "agents-finance" not in AGENT.read_text()
 
 
 def test_the_index_of_the_agent_polls_and_reads_the_share():

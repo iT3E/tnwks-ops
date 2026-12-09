@@ -720,7 +720,7 @@ turns two kinds of line into series:
 **Removed on 2026-12-09** (the owner's decision): Flux no longer applies
 `pilot/`, and the namespace `agents-pilot` is gone with its agent pod, sandbox
 gateway, Signal daemon and their volumes. Two things stay. The directory
-`pilot/agent/config/scripts/` stays in git, because the pods of infra and
+`shared/scripts/` stays in git, because the pods of infra and
 household load those scripts. The ClusterRepository `agents` keeps the
 snapshots of the pilot and keeps `agents-pilot` in its `allowedNamespaces`, so
 the deleted policies can finish their delete ("Move a trust domain to

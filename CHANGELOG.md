@@ -3,6 +3,18 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.581.0 - 2026-12-09
+
+### Changed
+
+* TLS: on site 1 the default certificate of the internal controller gets the name set of option A (common name the apex; names the apex, its wildcard and the internal wildcard) through a patch in kubernetes/clusters/wsl/apps.yaml that replaces the names; check 4 of the record test also refuses a name that a wildcard of the same certificate covers (effort 0016, WS4, site 1 first).
+
+## v2.580.0 - 2026-12-09
+
+### Removed
+
+* Agents: the standalone finance agent (agents-finance): Flux no longer applies its agent scaffold, state volume, sandbox gateway and platform checks, and the inventory drops them. The share /vault-finance with its claims, vault server and nightly backup, firefly-mcp, the move files and the repository agents-finance stay for the finance agent of the household.
+
 ## v2.579.1 - 2026-12-09
 
 ### Fixed

@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[2]
 AGENTS = ROOT / "kubernetes/apps/ai/agents"
 APP = AGENTS / "main/agent/app"
 CONFIG = AGENTS / "main/agent/config/openclaw.json"
-SCRIPTS = AGENTS / "pilot/agent/config/scripts"
+SCRIPTS = AGENTS / "shared/scripts"
 GROUP = '{"-1000000000001": {"requireMention": false}}'
 FAKE = {
     "OPENCLAW_GATEWAY_PASSWORD": "lab", "LITELLM_API_KEY": "lab", "BRAVE_API_KEY": "lab",

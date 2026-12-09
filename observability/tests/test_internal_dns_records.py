@@ -17,6 +17,7 @@ import json
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 from test_ai_inventory import walk
 
@@ -253,9 +254,11 @@ def address_of(expr: str, text: str) -> str:
 APEX = locals_of(DNS.read_text())["apex"]
 INTERNAL = f"internal.{APEX}"
 # Check 4: until the clean-up of effort 0016, the default certificate also
-# names the internal subdomain.
+# names the internal wildcard, and the internal subdomain on a site before WS4
+# (Design Doc of effort 0016, section 5.1.1).
 INTERNAL_UNTIL_CLEANUP = {INTERNAL, f"*.{INTERNAL}"}
 ALLOWED_CERTIFICATE_NAMES = {APEX, f"*.{APEX}"} | INTERNAL_UNTIL_CLEANUP
+SHARED_CERTIFICATES = ROOT / "kubernetes/apps/networking/ingress-nginx/certificates"
 
 
 def apex_apps(text: str | None = None) -> dict[str, dict]:
@@ -355,11 +358,51 @@ def chart_issued_hosts(node):
             yield from chart_issued_hosts(value)
 
 
+def parent_certificate_patches(site: str) -> dict[str, list[dict]]:
+    """The JSON patches that the parent of the apps of a site gives to a
+    Certificate, through a patch of a child Kustomization, by the name of the
+    Certificate (WS4 of effort 0016: the name set of site 1 first)."""
+    text = (ROOT / "kubernetes/clusters" / site / "apps.yaml").read_text()
+    parent = next(d for d in yaml.safe_load_all(text) if d)
+    found: dict[str, list[dict]] = {}
+    for patch in parent["spec"].get("patches") or []:
+        body = yaml.safe_load(patch["patch"])
+        spec = body.get("spec") if isinstance(body, dict) else None
+        for inner in (spec or {}).get("patches") or []:
+            target = inner.get("target") or {}
+            if target.get("kind") == "Certificate":
+                found.setdefault(target["name"], []).extend(yaml.safe_load(inner["patch"]))
+    return found
+
+
+# The fields that a patch of the parent may replace in a Certificate. It
+# replaces the whole list of names and never appends to it (task 4.1 of the
+# plan of effort 0016): the first try appended the apex and its wildcard next
+# to the internal subdomain, and the certificate authority refused that order.
+REPLACEABLE_FIELDS = {"/spec/commonName": "commonName", "/spec/dnsNames": "dnsNames"}
+
+
+def patched_spec(spec: dict, ops: list[dict]) -> dict:
+    """The spec of a Certificate after the JSON patch of the parent."""
+    spec = dict(spec)
+    for op in ops:
+        assert op.get("op") == "replace" and op.get("path") in REPLACEABLE_FIELDS, op
+        spec[REPLACEABLE_FIELDS[op["path"]]] = op["value"]
+    return spec
+
+
+def certificate_names(spec: dict, site: str) -> tuple[str | None, tuple[str, ...]]:
+    """The common name and the names of a Certificate, with the variables of a site."""
+    common = spec.get("commonName")
+    names = tuple(substitute(name, site) for name in spec.get("dnsNames", []))
+    return (substitute(common, site) if common else None), names
+
+
 @functools.cache
-def internal_certificates(site: str) -> dict[str, frozenset[str]]:
-    """The input of check 4 on a site: the names of the default certificate of
-    the internal controller, and the hosts of each internal Ingress that asks
-    cert-manager for a certificate of its own."""
+def default_certificates(site: str) -> dict[str, tuple[str | None, tuple[str, ...]]]:
+    """The default certificate of the internal controller on a site: the
+    common name and the names of each Certificate of its Secret, after the
+    patches of the parent of the apps of the site."""
     docs = [doc for _, doc in walk(ROOT / "kubernetes/clusters" / site / "apps")]
     secrets = {secret for doc in docs if doc.get("kind") == "HelmRelease"
                and CLASS in {c.get("name") for c in find_key(doc["spec"].get("values") or {}, "ingressClassResource")
@@ -367,14 +410,26 @@ def internal_certificates(site: str) -> dict[str, frozenset[str]]:
                for secret in find_key(doc["spec"]["values"], "default-ssl-certificate")}
     assert len(secrets) == 1, f"the default certificate of the internal controller on {site}: {secrets}"
     namespace, secret = substitute(secrets.pop(), site).split("/")
-    certificates = {}
+    patches = parent_certificate_patches(site)
+    found = {}
     for doc in docs:
         spec, metadata = doc.get("spec") or {}, doc.get("metadata") or {}
         if doc.get("kind") == "Certificate" and spec.get("secretName") == secret \
                 and metadata.get("namespace", namespace) == namespace:
-            names = [spec.get("commonName"), *spec.get("dnsNames", [])]
-            certificates[f"Certificate {metadata['name']}"] = frozenset(substitute(n, site) for n in names if n)
-        elif doc.get("kind") == "Ingress" and spec.get("ingressClassName") == CLASS and asks_cert_manager(
+            found[metadata["name"]] = certificate_names(patched_spec(spec, patches.get(metadata["name"], [])), site)
+    return found
+
+
+@functools.cache
+def internal_certificates(site: str) -> dict[str, frozenset[str]]:
+    """The input of check 4 on a site: the names of the default certificate of
+    the internal controller, and the hosts of each internal Ingress that asks
+    cert-manager for a certificate of its own."""
+    certificates = {f"Certificate {name}": frozenset(n for n in [common, *names] if n)
+                    for name, (common, names) in default_certificates(site).items()}
+    for _, doc in walk(ROOT / "kubernetes/clusters" / site / "apps"):
+        spec, metadata = doc.get("spec") or {}, doc.get("metadata") or {}
+        if doc.get("kind") == "Ingress" and spec.get("ingressClassName") == CLASS and asks_cert_manager(
                 metadata.get("annotations") or {}):
             certificates[f"Ingress {metadata['name']}"] = frozenset(
                 substitute(host, site) for tls in spec.get("tls", []) for host in tls.get("hosts", []))
@@ -406,11 +461,24 @@ def check_3_no_lan_only_name_is_public(apps: dict, public: set[str]) -> list[str
             for app, entry in sorted(apps.items()) if entry["lan_only"] and f"{app}.{APEX}" in public]
 
 
+def covered_by_a_wildcard(names) -> list[str]:
+    """The names of a set that a wildcard of the same set covers. A wildcard
+    covers each name one label under its base, and the certificate authority
+    refuses an order that names both ("400 malformed": redundant with a
+    wildcard domain in the same request). A wildcard is not checked against
+    another wildcard: the internal wildcard is two labels under the apex."""
+    wildcards = {name.removeprefix("*.") for name in names if name.startswith("*.")}
+    return sorted(name for name in names if not name.startswith("*.") and name.partition(".")[2] in wildcards)
+
+
 def check_4_certificates_name_only_the_apex(certificates: dict, allowed: set[str]) -> list[str]:
     """Check 4: each certificate of the internal controller names only the
-    apex and wildcards."""
+    apex and wildcards, and no name that a wildcard of the same certificate
+    covers (Design Doc of effort 0016, section 5.1.1)."""
     return [f"{source} names {name}" for source, names in sorted(certificates.items())
-            for name in sorted(names) if name not in allowed]
+            for name in sorted(names) if name not in allowed] + [
+        f"{source} names {name}, which a wildcard of the same certificate covers"
+        for source, names in sorted(certificates.items()) for name in covered_by_a_wildcard(names)]
 
 
 def check_5_each_entry_keeps_the_address_of_today(apps: dict, records: dict, site_1_uis: frozenset[str],
@@ -593,3 +661,73 @@ def test_the_test_name_is_lan_only_on_the_shared_vip_of_site_1():
     assert records == {("A", locals_of(DNS.read_text())["vip_wsl"]), ("AAAA", DUMMY_AAAA)}
     assert TEST_NAME in NO_INGRESS
     assert TEST_NAME not in inventory.APEX_PROBES
+
+
+CERTIFICATE = "internal-tnwks-us-production"
+# The name set of the first try on site 1, refused with "400 malformed".
+REFUSED_NAME_SET = frozenset({INTERNAL, f"*.{INTERNAL}", APEX, f"*.{APEX}"})
+OPTION_A = (APEX, f"*.{APEX}", f"*.{INTERNAL}")
+
+
+def test_site_1_replaces_the_name_set_of_the_default_certificate_first():
+    """WS4 of effort 0016, task 4.1 of its plan and decision D3: the patch of
+    site 1 in its apps.yaml replaces the common name with the apex, and the
+    names with the apex, its wildcard and the internal wildcard (option A).
+    Site 2 keeps the internal names until the shared file gets the same set,
+    and the patch goes."""
+    assert default_certificates("wsl")[CERTIFICATE] == (APEX, OPTION_A)
+    assert default_certificates("wsl-02")[CERTIFICATE] == (INTERNAL, (INTERNAL, f"*.{INTERNAL}"))
+    assert [op["op"] for op in parent_certificate_patches("wsl")[CERTIFICATE]] == ["replace", "replace"]
+    assert parent_certificate_patches("wsl-02") == {}
+    assert internal_certificates("wsl")[f"Certificate {CERTIFICATE}"] == set(OPTION_A)
+    assert internal_certificates("wsl-02")[f"Certificate {CERTIFICATE}"] == INTERNAL_UNTIL_CLEANUP
+
+
+def test_the_reader_of_the_patch_replaces_and_refuses_an_appended_name():
+    spec = {"commonName": INTERNAL, "dnsNames": [INTERNAL, f"*.{INTERNAL}"]}
+    ops = [{"op": "replace", "path": "/spec/commonName", "value": APEX},
+           {"op": "replace", "path": "/spec/dnsNames", "value": list(OPTION_A)}]
+    assert patched_spec(spec, ops) == {"commonName": APEX, "dnsNames": list(OPTION_A)}
+    assert spec == {"commonName": INTERNAL, "dnsNames": [INTERNAL, f"*.{INTERNAL}"]}
+    with pytest.raises(AssertionError):
+        patched_spec(spec, [{"op": "add", "path": "/spec/dnsNames/-", "value": APEX}])
+
+
+def test_check_4_refuses_the_name_set_that_the_certificate_authority_refused():
+    """The first try on site 1 named the internal subdomain next to the apex
+    wildcard. The certificate authority refused the order, and check 4
+    refuses that set now. The set of option A passes."""
+    refused = {f"Certificate {CERTIFICATE}": REFUSED_NAME_SET}
+    assert covered_by_a_wildcard(REFUSED_NAME_SET) == [INTERNAL]
+    assert check_4_certificates_name_only_the_apex(refused, ALLOWED_CERTIFICATE_NAMES) == [
+        f"Certificate {CERTIFICATE} names {INTERNAL}, which a wildcard of the same certificate covers"]
+    option_a = {f"Certificate {CERTIFICATE}": frozenset(OPTION_A)}
+    assert check_4_certificates_name_only_the_apex(option_a, ALLOWED_CERTIFICATE_NAMES) == []
+    assert covered_by_a_wildcard({APEX, f"*.{APEX}", f"grafana.{APEX}", f"a.grafana.{APEX}"}) == [f"grafana.{APEX}"]
+
+
+def shared_certificates(site: str) -> dict[str, tuple[str | None, tuple[str, ...]]]:
+    """The common name and the names of each Certificate of the shared
+    certificate files, with the variables of a site."""
+    found = {}
+    for path in sorted(SHARED_CERTIFICATES.glob("*.yaml")):
+        for doc in yaml.safe_load_all(path.read_text()):
+            if doc and doc.get("kind") == "Certificate":
+                found[f"{path.name} {doc['metadata']['name']}"] = certificate_names(doc["spec"], site)
+    return found
+
+
+def test_no_shared_certificate_names_a_name_that_its_wildcard_covers():
+    for site in SITES.values():
+        certificates = shared_certificates(site)
+        assert f"internal-production.yaml {CERTIFICATE}" in certificates, certificates
+        assert {source: covered_by_a_wildcard(names) for source, (_, names) in certificates.items()
+                if covered_by_a_wildcard(names)} == {}, site
+
+
+def test_the_common_name_is_one_of_the_names():
+    """On both sites and in the shared files: after the patch of site 1 the
+    common name of the default certificate is the apex, one of its names."""
+    for site in SITES.values():
+        for source, (common, names) in {**default_certificates(site), **shared_certificates(site)}.items():
+            assert common is None or common in names, (site, source, common, names)

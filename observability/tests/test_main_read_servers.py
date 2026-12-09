@@ -312,8 +312,7 @@ def test_the_gateway_reaches_the_server_by_its_name(server):
 # gateway only (above) and no other policy lets anything into the server
 # (below), so the agent pod meets the rule that the probe of main meets.
 
-PROBES = {"main": MAIN / "checks/app/mcp-gateway-probe.yaml",
-          "finance": ROOT / "kubernetes/apps/ai/agents/finance/checks/app/mcp-gateway-probe.yaml"}
+PROBES = {"main": MAIN / "checks/app/mcp-gateway-probe.yaml"}
 CHECKS = ROOT / "kubernetes/apps/ai/agents/checks/app/scripts/platform_checks.py"
 POLICY_SELECTORS = {"CiliumNetworkPolicy": "endpointSelector",
                     "CiliumClusterwideNetworkPolicy": "endpointSelector", "NetworkPolicy": "podSelector"}

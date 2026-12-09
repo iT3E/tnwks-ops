@@ -34,7 +34,7 @@ from test_agent_automations import IMAGE, add_retrying, message, run
 from test_hand_written_rules import docker, scratch
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "kubernetes/apps/ai/agents/pilot/agent/config/scripts/automations-sync.sh"
+SCRIPT = ROOT / "kubernetes/apps/ai/agents/shared/scripts/automations-sync.sh"
 CONFIG_DIR = household.CONFIG_DIR
 VECTOR = ROOT / "kubernetes/apps/monitoring/vector/aggregator/config/vector.yaml"
 
