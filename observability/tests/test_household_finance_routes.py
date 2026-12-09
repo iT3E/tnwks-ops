@@ -99,17 +99,13 @@ def test_a_planted_real_route_fails(change):
 
 def test_the_finance_entry_calls_the_real_routes():
     cfg = json.loads((AGENT / "config/openclaw.json").read_text())
-    old = json.loads((AGENT / "../../finance/agent/config/openclaw.json").read_text())
     servers = cfg["mcp"]["servers"]
     base = "http://mcp-gateway.ai.svc.cluster.local:3000"
     assert servers["fin_firefly"]["url"] == f"{base}/finance/mcp"
     assert servers["fin_vault"]["url"] == f"{base}/finance-vault/mcp"
-    assert servers["fin_firefly"]["toolFilter"] == old["mcp"]["servers"]["firefly"]["toolFilter"]
-    # The filter of the old entry, and the read of an image (read_media_file,
-    # 2026-12-06), which the household agents list only.
-    vault = servers["fin_vault"]["toolFilter"]["include"]
-    assert [t for t in vault if t != "read_media_file"] == old["mcp"]["servers"]["vault"]["toolFilter"]["include"]
-    assert "read_media_file" in vault
+    # The read of an image (read_media_file, 2026-12-06); the filters of the
+    # two entries: test_firefly_proxy.py and test_vault_server.py.
+    assert "read_media_file" in servers["fin_vault"]["toolFilter"]["include"]
     for name in ("fin_firefly", "fin_vault"):
         assert servers[name]["headers"] == {"Authorization": "Bearer ${MCP_KEY_FINANCE}"}, name
     for name, server in servers.items():

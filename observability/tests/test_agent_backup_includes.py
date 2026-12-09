@@ -54,9 +54,9 @@ def backup(agent: str) -> dict:
     raise AssertionError(f"no Deployment for {agent}")
 
 
-def test_infra_and_main_include_a_file():
+def test_infra_includes_a_file():
     # If this changes, the parametrized test below covers the new set.
-    assert {"infra", "main"} <= set(agents_with_includes())
+    assert {"infra"} <= set(agents_with_includes())
 
 
 @pytest.mark.parametrize("agent", agents_with_includes())

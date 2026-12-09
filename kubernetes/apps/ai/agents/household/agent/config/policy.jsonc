@@ -26,7 +26,7 @@
                                    "ask_user", "sessions_create", "suggest_task", "dismiss_task", "agents_list",
                                    "agents_wait", "skills_search", "skill_library", "skill_workshop", "pdf",
                                    "show_widget", "canvas", "coord_vault__*", "coord_browser__*", "coord_hass__*",
-                                   "coord_hass_ask__*", "browser"]},
+                                   "coord_hass_ask__*", "coord_hamcp__*", "coord_hamcp_ask__*", "browser"]},
         "denyTools": ["fin_*", "health_*", "code_execution", "gateway", "openclaw", "plugins", "terminal", "portal",
                       "tool_describe", "file_fetch", "file_write", "dir_list", "dir_fetch"]
       }

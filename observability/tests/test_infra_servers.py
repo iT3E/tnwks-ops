@@ -39,13 +39,12 @@ from pathlib import Path
 
 import pytest
 import yaml
+from site2_parts import namespaces_of_site_2, site_docs
 from test_agent_rollout import kustomize
 from test_main_read_servers import namespaces_of_the_cluster
-from test_main_read_servers_site2 import namespaces_of_site_2, site_docs
 
 ROOT = Path(__file__).resolve().parents[2]
 AGENTS = ROOT / "kubernetes/apps/ai/agents"
-MAIN = AGENTS / "main"
 INFRA = AGENTS / "infra"
 
 # Each folder of infra that is a folder of main with the names of infra.
@@ -133,40 +132,6 @@ def without_audit_shipping(docs: list[dict]) -> list[dict]:
     return out
 
 
-@pytest.mark.parametrize("folder", FOLDERS)
-def test_the_folder_renders_the_objects_of_main_with_the_names_of_infra(folder):
-    mine = without_comment_data(render(INFRA / folder / "app"))
-    theirs = without_comment_data(render(MAIN / folder / "app"))
-    if folder in WRITE_MODE:
-        for d in theirs:
-            for c in d.get("spec", {}).get("template", {}).get("spec", {}).get("containers", []):
-                assert "--read-only" in c["args"]
-                c["args"] = [a for a in c["args"] if a != "--read-only"]
-    if folder in AUDIT_SHIP:
-        mine = without_audit_shipping(mine)
-    assert without_hash(json.dumps(mine, sort_keys=True)) == without_hash(as_infra(json.dumps(theirs, sort_keys=True)))
-    assert "agents-main" not in json.dumps(mine)
-
-
-@pytest.mark.parametrize("folder", FOLDERS + FLUX_ONLY + list(READ_ACCESS))
-def test_the_flux_entry_is_the_entry_of_main_with_the_names_of_infra(folder):
-    (mine,) = [d for d in yaml.safe_load_all((INFRA / folder / "ks.yaml").read_text()) if d]
-    (theirs,) = [d for d in yaml.safe_load_all((MAIN / folder / "ks.yaml").read_text()) if d]
-    assert mine == json.loads(as_infra(json.dumps(theirs)))
-    assert mine["metadata"]["name"].startswith("agents-infra-")
-
-
-def test_the_namespace_is_the_namespace_of_main_with_the_names_of_infra():
-    mine = [d for d in yaml.safe_load_all((INFRA / "namespace.yaml").read_text()) if d]
-    theirs = [d for d in yaml.safe_load_all((MAIN / "namespace.yaml").read_text()) if d]
-    want = json.loads(as_infra(json.dumps(theirs)))
-    want[0]["metadata"]["labels"]["agents.home.arpa/trust-domain"] = "infra"
-    assert mine == want
-    for name in ("backup-mover.yaml",):
-        assert [d for d in yaml.safe_load_all((INFRA / name).read_text()) if d] == json.loads(
-            as_infra(json.dumps([d for d in yaml.safe_load_all((MAIN / name).read_text()) if d])))
-
-
 @pytest.mark.parametrize("folder", list(READ_ACCESS))
 def test_the_read_accounts_have_view_in_each_namespace_but_those_with_data_of_others(folder):
     """A namespace that comes later fails here until a PR adds its binding
@@ -190,7 +155,6 @@ def test_the_read_accounts_have_view_in_each_namespace_but_those_with_data_of_ot
     assert binding["roleRef"]["name"] == role["metadata"]["name"]
     assert binding["subjects"] == readers
     assert {d["kind"] for d in docs} == {"ClusterRole", "ClusterRoleBinding", "RoleBinding"}
-
 
 
 AI_READ = {"read-access": ("agents-infra-read-ai", "agents-infra-read-cilium-policies"),

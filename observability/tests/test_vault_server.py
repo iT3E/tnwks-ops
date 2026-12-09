@@ -8,9 +8,7 @@ of the finance agent and lets through the nine tools of the design only;
 and the values check of the agent pod still finds one hash for its key.
 """
 
-import json
 import re
-import subprocess
 from pathlib import Path
 
 import yaml
@@ -184,20 +182,6 @@ def test_the_vault_route_takes_the_keys_of_the_finance_agents_and_its_probe_only
         assert k["keyHash"] == finance[k["metadata"]["client"]]
 
 
-def test_the_probe_checks_the_vault_route_and_tries_the_server_straight():
-    probe = FINANCE / "checks/app/mcp-gateway-probe.yaml"
-    (cron,) = [d for d in docs(probe) if d["kind"] == "CronJob"]
-    (container,) = cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"]
-    env = {e["name"]: e.get("value") for e in container["env"]}
-    assert env["VAULT_GATEWAY_URL"] == "http://mcp-gateway.ai.svc.cluster.local:3000/finance-vault/mcp"
-    assert "http://" + env["VAULT_SERVER"] + "/mcp" == HOST
-    (policy,) = [d for d in docs(probe) if d["kind"] == "CiliumNetworkPolicy"]
-    out = [(p["matchLabels"]["io.kubernetes.pod.namespace"], p["matchLabels"]["app.kubernetes.io/name"],
-            [x["port"] for tp in r["toPorts"] for x in tp["ports"]])
-           for r in policy["spec"]["egress"] for p in r.get("toEndpoints", [])]
-    assert ("agents-finance", "vault-server", ["8080"]) in out
-
-
 def test_the_target_is_the_vault_server_with_no_credential():
     r = route("finance-vault")
     (backend,) = r["backends"]
@@ -208,21 +192,6 @@ def test_the_target_is_the_vault_server_with_no_credential():
     # The gateway's own wait for an MCP target is 10 s unless the target
     # sets one; the route and the target wait the same time.
     assert target["policies"] == {"http": {"requestTimeout": r["policies"]["timeout"]["requestTimeout"]}}
-
-
-def test_the_values_check_of_the_agent_finds_one_hash():
-    """The first start step of the finance agent pod reads the hash of the
-    client finance with awk; a second line with the same metadata would give
-    two hashes and stop the start of the agent."""
-    deployment = kind(FINANCE / "agent/app/deployment.yaml", "Deployment")
-    (check,) = [c for c in deployment["spec"]["template"]["spec"]["initContainers"]
-                if c["name"] == "values-check"]
-    (program,) = re.findall(r"awk '([^']+)' /gateway/config.yaml", check["command"][2])
-    found = subprocess.run(["awk", program, str(CONFIG)], capture_output=True, text=True,
-                           check=True).stdout.split()
-    (agent,) = [k for k in route("finance")["policies"]["apiKey"]["keys"]
-                if k["metadata"]["client"] == "finance"]
-    assert found == [agent["keyHash"]]
 
 
 # The backup of the share
@@ -245,7 +214,7 @@ def test_the_backup_comes_after_the_share_and_the_repository_and_holds_nothing_u
 
 def test_the_share_goes_to_the_finance_repository_as_the_state_volume_does():
     policy = kind(BACKUP / "app/backup.yaml", "SnapshotPolicy")["spec"]
-    state = kind(FINANCE / "agent/app/backup.yaml", "SnapshotPolicy")["spec"]
+    state = kind(ROOT / "kubernetes/apps/ai/agents/household/agent/app/backup.yaml", "SnapshotPolicy")["spec"]
     assert policy["repository"] == {"kind": "ClusterRepository", "name": "agents-finance"}
     # The read-only claim: the mover never writes the share.
     assert policy["sources"] == [{"pvc": {"name": "vault-ro"}}]
@@ -259,59 +228,3 @@ def test_the_share_goes_to_the_finance_repository_as_the_state_volume_does():
 # The agent of finance
 
 
-AGENT = FINANCE / "agent/app/deployment.yaml"
-OPENCLAW = FINANCE / "agent/config/openclaw.json"
-
-
-def agent_pod() -> dict:
-    return kind(AGENT, "Deployment")["spec"]["template"]["spec"]
-
-
-def test_the_agent_mounts_the_share_read_only_on_the_claim_and_the_mount():
-    spec = agent_pod()
-    (volume,) = [v for v in spec["volumes"] if v["name"] == "vault"]
-    # The kubelet takes the flag from the pod; the volume has the option ro.
-    assert volume["persistentVolumeClaim"] == {"claimName": "vault-ro", "readOnly": True}
-    users = {c["name"]: [m for m in c.get("volumeMounts", []) if m["name"] == "vault"]
-             for c in spec["initContainers"] + spec["containers"]}
-    # The product, its repair step and the index step at the start read it;
-    # no other container mounts it.
-    assert {n for n, m in users.items() if m} == {"doctor", "memory-index", "agent"}
-    for name in ("doctor", "memory-index", "agent"):
-        assert users[name] == [{"name": "vault", "mountPath": "/vault", "readOnly": True}], name
-
-
-def test_the_index_of_the_agent_polls_and_reads_the_share():
-    (agent,) = [c for c in agent_pod()["containers"] if c["name"] == "agent"]
-    env = {e["name"]: e.get("value") for e in agent["env"]}
-    assert env["CHOKIDAR_USEPOLLING"] == "1"
-    search = json.loads(OPENCLAW.read_text())["memory"]["search"]
-    assert {"path": "/vault", "pattern": "**/*.md"} in search["extraPaths"]
-
-
-def test_the_agent_calls_the_vault_route_with_its_key_and_the_nine_tools():
-    cfg = json.loads(OPENCLAW.read_text())
-    entry = cfg["mcp"]["servers"]["vault"]
-    assert entry["url"] == "http://mcp-gateway.ai.svc.cluster.local:3000/finance-vault/mcp"
-    assert entry["url"].split(":3000")[1].startswith(route("finance-vault")["matches"][0]["path"]["pathPrefix"])
-    assert entry["headers"] == cfg["mcp"]["servers"]["firefly"]["headers"]
-    assert sorted(entry["toolFilter"]["include"]) == NINE
-    assert "vault__*" in cfg["tools"]["sandbox"]["tools"]["alsoAllow"]
-
-
-def test_active_memory_recalls_on_each_turn_on_haiku_on_the_bridge_of_finance():
-    plugins = json.loads(OPENCLAW.read_text())["plugins"]
-    assert "active-memory" in plugins["allow"]
-    entry = plugins["entries"]["active-memory"]
-    assert entry["enabled"] is True
-    # The settings of the host, on each eligible turn (mode always), on a model
-    # of its own: Haiku on the model bridge with the bridge key of finance
-    # (claude-haiku-bridge-finance; Sonnet and both on Bedrock are there to
-    # switch to). Not its list of chat ids (no chat id in git), so it runs on
-    # each chat of the agent: the direct chat of the owner only.
-    assert entry["config"] == {"enabled": True, "agents": ["main"],
-                               "allowedChatTypes": ["direct", "group"], "mode": "always",
-                               "model": "litellm/claude-haiku-bridge-finance", "queryMode": "recent",
-                               "promptStyle": "recall-heavy", "timeoutMs": 25000,
-                               "maxSummaryChars": 220, "logging": True}
-    assert "allowedChatIds" not in entry["config"]

@@ -43,7 +43,7 @@ def test_each_cronjob_of_the_trust_domains_and_ai_deletes_a_finished_job_after_2
     # Ten, the gateway probes of infra and of the household, and the token
     # job of infra (effort 0007); the egress checks of the Home Assistant
     # proxies of infra and of the household (effort 0013).
-    assert len(seen) == 15, seen
+    assert len(seen) == 10, seen
 
 
 def test_a_failed_job_stays_until_the_next_run_has_ended():

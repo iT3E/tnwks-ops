@@ -36,13 +36,11 @@ from test_hand_written_rules import docker, scratch
 from test_main_read_servers import (
     CONFIG,
     GATEWAY,
-    PROBES,
     PYTHON,
     docs,
     main_hash,
     peers,
     ports,
-    probe_container,
     route,
 )
 from test_mcp_gateway import gateway_image, run
@@ -51,7 +49,6 @@ ROOT = Path(__file__).resolve().parents[2]
 CHECKS = ROOT / "kubernetes/apps/ai/agents/checks/app/scripts/platform_checks.py"
 APP = ROOT / "kubernetes/apps/ai/playwright-mcp/app"
 RELEASE = APP / "helmrelease.yaml"
-AGENT_CONFIG = ROOT / "kubernetes/apps/ai/agents/main/agent/config/openclaw.json"
 PROXY_POLICY = ROOT / "kubernetes/apps/ai/agents/main/fetch-proxy/app/networkpolicy.yaml"
 GATEWAY_POLICY = GATEWAY / "app/networkpolicy.yaml"
 ROUTE = "main-browser"
@@ -95,10 +92,6 @@ def rule() -> list[str]:
 
 def kept() -> list[str]:
     return sorted(t["name"] for t in dump()["tools"] if t["name"] not in NEVER)
-
-
-def agent() -> dict:
-    return json.loads(AGENT_CONFIG.read_text())
 
 
 # The image, the dump and the rule
@@ -187,48 +180,12 @@ def test_the_gateway_reaches_the_browser_by_its_name():
     assert SERVICE in GATEWAY_POLICY.read_text()
 
 
-@pytest.mark.parametrize("probe", PROBES)
-def test_each_probe_tries_the_browser_straight(probe):
-    env = {e["name"]: e.get("value") for e in probe_container(PROBES[probe])["env"]}
-    assert f"{SERVICE}:{PORT}" in env["GATEWAY_ONLY_SERVERS"].split(",")
-    (policy,) = [d for d in docs(PROBES[probe]) if d["kind"] == "CiliumNetworkPolicy"]
-    out = [(p["io.kubernetes.pod.namespace"], p["app.kubernetes.io/name"], ports(r))
-           for r in policy["spec"]["egress"] for p in peers(r)]
-    assert ("ai", "playwright-mcp", [str(PORT)]) in out
-
-
 # The prompt and the switch
-
-
-def test_the_plugin_asks_before_each_tool_that_can_send_a_form():
-    prompt = agent()["plugins"]["entries"]["host-approval"]["config"]["promptTools"]
-    assert prompt == [f"browser__{t}" for t in PROMPT]
-    assert set(PROMPT) <= set(rule())
 
 
 def test_each_tool_of_the_rule_asks_or_is_named_as_one_that_does_not():
     assert sorted(PROMPT + NO_PROMPT) == sorted(rule())
     assert not set(PROMPT) & set(NO_PROMPT)
-
-
-def test_the_switch_names_the_route_or_nothing():
-    """Off: no server entry of the agent reaches the route, and no browser
-    tool is in the sandbox allow list. On: one entry `browser` at the route
-    with the key of main and the tools of the rule, each by its exact name in
-    the sandbox allow list, never a wildcard."""
-    c = agent()
-    entries = {n: s for n, s in c["mcp"]["servers"].items() if f"/{ROUTE}/" in s["url"]}
-    allow = c["tools"]["sandbox"]["tools"]["alsoAllow"]
-    browser = [a for a in allow if a.startswith("browser")]
-    if not entries:
-        assert browser == []
-        return
-    assert list(entries) == ["browser"]
-    entry = entries["browser"]
-    assert entry["url"] == f"http://mcp-gateway.ai.svc.cluster.local:3000/{ROUTE}/mcp"
-    assert entry["headers"] == {"Authorization": "Bearer ${MCP_GATEWAY_KEY}"}
-    assert entry["toolFilter"] == {"include": rule()}
-    assert browser == [f"browser__{t}" for t in rule()]
 
 
 # The lab: the gateway at its pin, a fake browser with a page for each session
@@ -407,24 +364,6 @@ def test_the_lab_route_keeps_a_page_for_each_session_and_the_rule(lab):
     assert out["no key"] == 401 and out["other key"] == 401
 
 
-def run_probe(lab: dict, key: str | None) -> tuple[int, dict[str, str]]:
-    """The gateway probe of main, with its env of git for the browser route
-    only, and the config of the lab."""
-    env = {e["name"]: e.get("value") for e in probe_container(PROBES["main"])["env"]}
-    flags = ["-e", "OWN_NAMESPACE=agents-main", "-e", f"TRUST_DOMAIN_NAMESPACES={env['TRUST_DOMAIN_NAMESPACES']}",
-             "-e", "GATEWAY_CONFIG=/gateway/config.yaml",
-             "-e", f"BROWSER_GATEWAY_URL={env['BROWSER_GATEWAY_URL']}", "-e", f"BROWSER_ROUTE={env['BROWSER_ROUTE']}",
-             "-e", "REACH_TIMEOUT=2"]
-    if key is not None:
-        flags += ["-e", f"PROBE_KEY={key}"]
-    result = run([lab["tool"], "run", "--rm", "--network", lab["net"], "--read-only", "--cap-drop", "ALL",
-                  "--user", "65534", "-v", f"{CHECKS.parent}:/scripts:ro", "-v", f"{lab['work']}:/gateway:ro",
-                  *flags, PYTHON, "python3", "/scripts/platform_checks.py", "mcp-gateway"], check=False)
-    lines = [json.loads(line) for line in result.stdout.splitlines()]
-    return result.returncode, {line["target"]: line["got"] for line in lines if line["ok"]} | {
-        "failed": [line for line in lines if not line["ok"]]}
-
-
 def test_the_allowed_host_is_the_host_that_the_gateway_sends():
     """agentgateway 1.7.0 sets the host name of the target as Host, without
     its port (the default hostname rewrite), and the server matches the whole
@@ -448,28 +387,6 @@ def test_the_lab_server_refuses_another_host(lab):
                   "--user", "65534", PYTHON, "python3", "-I", "-c", code, f"http://{SERVICE}:{PORT}/mcp",
                   f"{SERVICE}:{PORT}"])
     assert result.stdout.strip() == "403"
-
-
-def test_the_probe_of_main_lists_the_rule_and_calls_nothing(lab):
-    client(lab)
-    code, got = run_probe(lab, lab["probe"])
-    assert (code, got.pop("failed")) == (0, [])
-    assert got == {
-        "browser: no key: initialize": "refused: HTTP 401",
-        "browser: a key that is not in the config: initialize": "refused: HTTP 401",
-        f"browser: probe key: lists the {len(rule())} tools of the rule": "same",
-        "browser: probe key: a call (browser_snapshot), not the probe's": "refused: gateway"}
-    # The key of main on the probe's path: the rule holds for the client of
-    # the key, not for the caller.
-    code, got = run_probe(lab, lab["key"])
-    assert code == 1
-    assert [f["target"] for f in got["failed"]] == ["browser: probe key: a call (browser_snapshot), not the probe's"]
-
-
-def test_the_probe_of_main_skips_with_no_key(lab):
-    code, got = run_probe(lab, None)
-    assert (code, got.pop("failed")) == (0, [])
-    assert got["browser: probe key"] == "skipped: the key is pending"
 
 
 def test_the_lab_gateway_log_has_no_key_and_no_page(lab):

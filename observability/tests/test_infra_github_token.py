@@ -20,7 +20,6 @@ need openssl on the PATH; without it they are skipped, except in CI.
 from __future__ import annotations
 
 import base64
-import difflib
 import http.server
 import json
 import os
@@ -34,15 +33,14 @@ from pathlib import Path
 
 import pytest
 import yaml
-from test_main_github_token import KUBE_MEDIA, MARKER, TOKEN, docs, keys, needs_openssl, openssl  # noqa: F401
-from test_main_github_token import Fake as MainFake
+from github_app_fake import KUBE_MEDIA, MARKER, TOKEN, docs, keys, needs_openssl, openssl  # noqa: F401
+from github_app_fake import Fake as MainFake
 
 ROOT = Path(__file__).resolve().parents[2]
 INFRA = ROOT / "kubernetes/apps/ai/agents/infra"
 FOLDER = INFRA / "github-token"
 APP = FOLDER / "app"
 JOB = APP / "scripts/github_token.py"
-MAIN_JOB = ROOT / "kubernetes/apps/ai/agents/main/github-token/app/scripts/github_token.py"
 KEY_SECRET = APP / "secret.sops.yaml"
 REPOSITORY = "iT3E/tnwks-ops"
 APP_ID = "6002650"
@@ -297,32 +295,6 @@ def test_flux_makes_each_token_secret_once_and_the_job_owns_it():
     for _, secret, key in CONTAINERS.values():
         assert made[secret]["metadata"]["annotations"] == {"kustomize.toolkit.fluxcd.io/ssa": "IfNotPresent"}
         assert made[secret]["stringData"] == {key: "pending"}
-
-
-def test_the_script_is_the_script_of_main_but_for_the_repositories():
-    """The copy differs from the job of main only in its Flux owner and the
-    repositories of the token, as the docstring of this file says."""
-    def code(path: Path) -> list[str]:
-        text = path.read_text()
-        return [x for x in text[text.index("from __future__"):].splitlines()
-                if x.strip() and not x.strip().startswith("#")]
-    changed = [x for x in difflib.unified_diff(code(MAIN_JOB), code(JOB), lineterm="", n=0)
-               if x[:1] in "+-" and x[:3] not in ("---", "+++")]
-    assert changed == [
-        '-FLUX_OWNER = {"kustomize.toolkit.fluxcd.io/name": "agents-main-github-token",',
-        '+FLUX_OWNER = {"kustomize.toolkit.fluxcd.io/name": "agents-infra-github-token",',
-        '-    if install.get("repository_selection") != "selected":',
-        '-        drift.append("repositories")',
-        '-                 {"repositories": [repo], "permissions": want}, step="token")',
-        '+                 {"permissions": want}, step="token")',
-        '-    names = [r.get("full_name", "").lower() for r in token.get("repositories") or []]',
-        '-    if names != [repository.lower()]:',
-        '-        raise Failed("token", "repositories=not-as-asked")',
-        '-    if token.get("repository_selection") not in (None, "selected"):',
-        '-        raise Failed("token", "repositories=not-as-asked")',
-        '+    if token.get("repository_selection") != install.get("repository_selection"):',
-        '+        raise Failed("token", "repositories=not-as-installed")',
-    ]
 
 
 def test_the_folder_builds(tmp_path):

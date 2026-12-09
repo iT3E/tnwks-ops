@@ -32,9 +32,11 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/ai/agents/finance/firefly-mcp/app"
 TEMPLATE = APP / "proxy/default.conf.template"
 MCP = APP / "mcp.yaml"
-OPENCLAW = ROOT / "kubernetes/apps/ai/agents/finance/agent/config/openclaw.json"
-SANDBOX_POLICY = ROOT / "kubernetes/apps/ai/agents/finance/agent/config/sandbox-policy.yaml"
-PROBE = ROOT / "kubernetes/apps/ai/agents/finance/checks/app/firefly-probe.yaml"
+# The finance agent of the household and its entry of the finance app (the
+# standalone finance agent was removed on 2026-12-09).
+OPENCLAW = ROOT / "kubernetes/apps/ai/agents/household/agent/config/openclaw.json"
+ENTRY = "finance"
+ENTRY_SERVER = "fin_firefly"
 SERVER = "firefly"
 
 TOOLS = {
@@ -341,8 +343,8 @@ def agent_sees(tools: list[str], *, include: bool = True, deny: bool = True) -> 
     the server entry, then the deny list of tools.deny on the name
     "<server>__<tool>" (src/agents/glob-pattern.ts: "*" is any text)."""
     config = openclaw()
-    tool_filter = config["mcp"]["servers"][SERVER].get("toolFilter", {})
-    denied = config["tools"]["deny"]
+    tool_filter = config["mcp"]["servers"][ENTRY_SERVER].get("toolFilter", {})
+    denied = config["agents"]["entries"][ENTRY]["tools"]["deny"]
     seen = []
     for tool in tools:
         if include and tool_filter.get("include") and not any(
@@ -350,7 +352,7 @@ def agent_sees(tools: list[str], *, include: bool = True, deny: bool = True) -> 
             continue
         if include and any(mcp_filter_matches(p, tool) for p in tool_filter.get("exclude", [])):
             continue
-        if deny and any(mcp_filter_matches(p, f"{SERVER}__{tool}") for p in denied):
+        if deny and any(mcp_filter_matches(p, f"{ENTRY_SERVER}__{tool}") for p in denied):
             continue
         seen.append(tool)
     return seen
@@ -391,32 +393,7 @@ def test_the_deny_list_alone_hides_every_forbidden_tool():
 
 
 def test_sandboxed_sessions_get_the_tools():
-    assert f"{SERVER}__*" in openclaw()["tools"]["sandbox"]["tools"]["alsoAllow"]
-
-
-def test_the_pieces_name_the_same_addresses():
-    """The MCP entry of the agent names the MCP gateway (test_mcp_gateway.py)."""
-    config = openclaw()
-    policy = yaml.safe_load(SANDBOX_POLICY.read_text())
-    (rule,) = policy["network_policies"].values()
-    (endpoint,) = rule["endpoints"]
-    # The read port.
-    assert (endpoint["host"], endpoint["port"]) == ("firefly-proxy.agents-finance.svc.cluster.local", 8081)
-    # Reads only: the scripts of the agent only read.
-    assert {r["allow"]["method"] for r in endpoint["rules"]} == {"GET"}
-    assert config["plugins"]["entries"]["openshell"]["config"]["policy"] == \
-        "/home/node/config/sandbox-policy.yaml"
-    cronjob = next(yaml.safe_load_all(PROBE.read_text()))
-    container = cronjob["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]
-    env = {e["name"]: e.get("value") for e in container["env"]}
-    assert "MCP_URL" not in env
-    assert env["APP_PROXY"] == f"http://{endpoint['host']}:{endpoint['port']}"
-    (mcp,) = [d for d in docs(APP / "mcp.yaml") if d["kind"] == "Deployment"]
-    server_env = {e["name"]: e.get("value")
-                  for e in mcp["spec"]["template"]["spec"]["containers"][0]["env"]}
-    assert env["APP_PROXY_WRITE"] == server_env["FIREFLY_URL"]
-    # The probe's sandbox runs the image of the agent's sandboxes.
-    assert env["PROBE_IMAGE"] == config["plugins"]["entries"]["openshell"]["config"]["from"]
+    assert f"{ENTRY_SERVER}__*" in openclaw()["agents"]["entries"][ENTRY]["tools"]["alsoAllow"]
 
 
 def docs(path: Path) -> list[dict]:
@@ -445,7 +422,7 @@ def test_the_app_pods_resolve_one_name_each():
              for d in docs(POLICY)}
     assert names == {"firefly-proxy": ["firefly.production.svc.cluster.local"],
                      "firefly-mcp": ["firefly-proxy.agents-finance.svc.cluster.local"]}
-    for path in (APP / "mcp.yaml", APP / "proxy.yaml", PROBE):
+    for path in (APP / "mcp.yaml", APP / "proxy.yaml"):
         for doc in docs(path):
             spec = (doc["spec"]["template"]["spec"] if doc["kind"] == "Deployment" else
                     doc["spec"]["jobTemplate"]["spec"]["template"]["spec"]
@@ -467,42 +444,6 @@ def test_each_client_reaches_its_own_port():
         who = labels.get("app.kubernetes.io/component") or labels.get("app.kubernetes.io/name") \
             or labels.get("openshell.ai/boundary-role")
         ports[who] = sorted(p["port"] for tp in rule["toPorts"] for p in tp["ports"])
-    assert ports == {"firefly-mcp": ["8080"], "supervisor": ["8081"],
-                     "firefly-probe": ["8080", "8081"]}
+    assert ports == {"firefly-mcp": ["8080"]}
 
 
-def test_the_probe_policy_adds_the_write_port_rule(monkeypatch, tmp_path):
-    """The probe's sandbox gets the agent's policy with each method on the read
-    port, and one rule for the write port, which the network policy must stop
-    at the supervisor."""
-    import importlib.util
-    monkeypatch.setenv("OWN_NAMESPACE", "agents-finance")
-    monkeypatch.setenv("TRUST_DOMAIN_NAMESPACES", "agents-finance")
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("SANDBOX_POLICY", str(SANDBOX_POLICY))
-    monkeypatch.setenv("APP_PROXY_WRITE", "http://firefly-proxy.agents-finance.svc.cluster.local:8080")
-    script = ROOT / "kubernetes/apps/ai/agents/checks/app/scripts/platform_checks.py"
-    spec = importlib.util.spec_from_file_location("platform_checks_firefly", script)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    policy = yaml.safe_load(Path(module.probe_policy()).read_text())
-    agent = yaml.safe_load(SANDBOX_POLICY.read_text())
-    assert {k: v for k, v in policy.items() if k != "network_policies"} == \
-        {k: v for k, v in agent.items() if k != "network_policies"}
-    probe_app, agent_app = policy["network_policies"]["finance_app"], agent["network_policies"]["finance_app"]
-    # Each method on the read port, so the proxy must refuse the writes.
-    assert agent_app["endpoints"][0]["rules"] == [{"allow": {"method": "GET", "path": "/api/v1/**"}}]
-    assert probe_app["endpoints"][0]["rules"] == [{"allow": {"method": "*", "path": "/api/v1/**"}}]
-    probe_app["endpoints"][0]["rules"] = agent_app["endpoints"][0]["rules"]
-    assert probe_app == agent_app
-    (endpoint,) = policy["network_policies"]["write_port_probe"]["endpoints"]
-    assert (endpoint["host"], endpoint["port"]) == ("firefly-proxy.agents-finance.svc.cluster.local", 8080)
-
-
-def test_no_sandbox_can_carry_the_labels_of_a_client_of_the_write_port():
-    """A sandbox's pod gets a caller's label only when the gateway's
-    allowed_pod_labels names it (OpenShell 0.1.8, driver.rs
-    validate_pod_metadata; the default is empty). The finance gateway sets
-    none, so no sandbox can carry the labels of the MCP pod or the probe."""
-    release = ROOT / "kubernetes/apps/ai/agents/finance/sandbox-gateway/app/helmrelease.yaml"
-    assert "allowed_pod_labels" not in release.read_text()

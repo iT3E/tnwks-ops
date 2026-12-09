@@ -367,7 +367,7 @@ spec:
         - alert: AgentMemoryIndexFailed
           # The newest `memory-index result=` line of the agent pod of a trust
           # domain is result=failed: the init container memory-index
-          # (pilot/agent/config/scripts/memory-index.sh) could not bring the
+          # (shared/scripts/memory-index.sh) could not bring the
           # memory index up to date at the start of the pod. The pod still
           # starts, and a stale index stays stale (each search returns no
           # result) until a start that ends with result=ok. Each trust domain
@@ -408,7 +408,7 @@ spec:
         - alert: AgentAutomationsSyncFailed
           # The newest `automations-sync result=` line of a trust domain is
           # result=failed: the automations-sync container of the agent pod
-          # (pilot/agent/config/scripts/automations-sync.sh) could not make
+          # (shared/scripts/automations-sync.sh) could not make
           # the scheduled jobs of the product equal to automations.json (a
           # list that does not parse, a failed add or remove, no gateway).
           # A pass ends with one such line at the start of the pod and then
@@ -435,7 +435,7 @@ spec:
         - alert: AgentSessionCheckFailed
           # The newest `session-check result=` line of a trust domain is
           # result=failed: the session check of the automations-sync
-          # container (pilot/agent/config/scripts/automations-sync.sh, with
+          # container (shared/scripts/automations-sync.sh, with
           # homes.json in the config: the household) found a live session
           # setting that is not as git. A receive override on a session that
           # is not a Home, a Home with no override, a default receive that is

@@ -1,0 +1,165 @@
+{
+  "classes": {
+    "house-reads": {
+      "title": "House reads",
+      "tools": [
+        "ha_config_get_category",
+        "ha_config_get_label",
+        "ha_get_device",
+        "ha_get_entity",
+        "ha_get_integration",
+        "ha_get_operation_status",
+        "ha_get_overview",
+        "ha_get_skill_guide",
+        "ha_get_state",
+        "ha_get_system_health",
+        "ha_get_zone",
+        "ha_list_floors_areas",
+        "ha_list_services",
+        "ha_search"
+      ]
+    },
+    "history-and-logs": {
+      "title": "History, logs and traces (G-D on ha_get_logs)",
+      "tools": [
+        "ha_get_automation_traces",
+        "ha_get_history",
+        "ha_get_logs"
+      ]
+    },
+    "automations-scripts-scenes": {
+      "title": "Automations, scripts and scenes",
+      "tools": [
+        "ha_config_get_automation",
+        "ha_config_get_scene",
+        "ha_config_get_script",
+        "ha_config_set_automation",
+        "ha_config_set_scene",
+        "ha_config_set_script",
+        "ha_reload_core"
+      ]
+    },
+    "helpers-and-groups": {
+      "title": "Helpers and groups",
+      "tools": [
+        "ha_config_list_groups",
+        "ha_config_list_helpers",
+        "ha_config_set_group",
+        "ha_config_set_helper"
+      ]
+    },
+    "registry-writes": {
+      "title": "Registry writes",
+      "tools": [
+        "ha_config_set_category",
+        "ha_config_set_label",
+        "ha_set_area_or_floor",
+        "ha_set_device",
+        "ha_set_entity",
+        "ha_set_zone"
+      ]
+    },
+    "dashboards": {
+      "title": "Dashboards",
+      "tools": [
+        "ha_config_get_dashboard",
+        "ha_config_list_dashboard_resources",
+        "ha_config_set_dashboard"
+      ]
+    },
+    "lists-and-calendars": {
+      "title": "To do lists and calendars",
+      "tools": [
+        "ha_config_get_calendar_events",
+        "ha_config_set_calendar_event",
+        "ha_get_todo",
+        "ha_remove_todo_item",
+        "ha_set_todo_item"
+      ]
+    },
+    "device-control": {
+      "title": "Device control (G-C on ha_call_service)",
+      "tools": [
+        "ha_bulk_control",
+        "ha_call_service"
+      ]
+    },
+    "writes-that-need-a-person": {
+      "title": "Writes that need a person",
+      "tools": [
+        "ha_config_delete_dashboard",
+        "ha_config_remove_automation",
+        "ha_config_remove_calendar_event",
+        "ha_config_remove_category",
+        "ha_config_remove_group",
+        "ha_config_remove_label",
+        "ha_config_remove_scene",
+        "ha_config_remove_script",
+        "ha_remove_area_or_floor",
+        "ha_remove_device",
+        "ha_remove_entity",
+        "ha_remove_helpers_integrations",
+        "ha_remove_zone",
+        "ha_set_integration"
+      ]
+    },
+    "off": {
+      "title": "Off on every route (and DISABLED_TOOLS of the server)",
+      "tools": [
+        "ha_call_delete_tool",
+        "ha_call_event",
+        "ha_call_read_tool",
+        "ha_call_write_tool",
+        "ha_config_delete_dashboard_resource",
+        "ha_config_get_yaml",
+        "ha_config_set_dashboard_resource",
+        "ha_config_set_yaml",
+        "ha_delete_file",
+        "ha_dev_manage_server",
+        "ha_dev_manage_settings",
+        "ha_eval_template",
+        "ha_get_app",
+        "ha_get_camera_image",
+        "ha_get_dashboard_screenshot",
+        "ha_get_hacs_info",
+        "ha_list_files",
+        "ha_manage_app",
+        "ha_manage_backup",
+        "ha_manage_blueprints",
+        "ha_manage_custom_tool",
+        "ha_manage_energy_prefs",
+        "ha_manage_hacs",
+        "ha_manage_logs",
+        "ha_manage_pipeline",
+        "ha_manage_radio",
+        "ha_manage_security_policy",
+        "ha_manage_theme",
+        "ha_manage_updates",
+        "ha_read_file",
+        "ha_report_issue",
+        "ha_restart",
+        "ha_search_tools",
+        "ha_write_file"
+      ]
+    }
+  },
+  "routes": {
+    "household-hamcp": {
+      "classes": [
+        "house-reads",
+        "history-and-logs",
+        "automations-scripts-scenes",
+        "helpers-and-groups",
+        "registry-writes",
+        "dashboards",
+        "lists-and-calendars",
+        "device-control"
+      ]
+    },
+    "household-hamcp-ask": {
+      "classes": [
+        "writes-that-need-a-person"
+      ]
+    }
+  }
+}

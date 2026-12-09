@@ -1,0 +1,157 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/app-template-3.7.3/charts/other/app-template/values.schema.json
+# HA-MCP (homeassistant-ai/ha-mcp) for the household coordinator
+# (docs/apps/home-assistant.md, "HA-MCP route"). Streamable HTTP on port 8086
+# at /mcp, with the token of the Home Assistant admin user
+# agent-household-mcp (the SOPS Secret ha-mcp-token). Its only caller is the
+# central MCP gateway (networkpolicy.yaml), which gives the coordinator the
+# tools of kubernetes/apps/ai/mcp-gateway/tools/ha-mcp-classes.json by name.
+# The tool list of this image is in mcp-gateway/tools/ha-mcp.json: write it
+# again from the source of the new tag at each update (hamcp_tools.py dump).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app ha-mcp
+spec:
+  chart:
+    spec:
+      chart: app-template
+      version: 3.7.3
+      sourceRef:
+        kind: HelmRepository
+        name: bjw-s
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  interval: 30m
+  maxHistory: 2
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  uninstall:
+    keepHistory: false
+  values:
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        # The user mcpuser of the image.
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+    controllers:
+      ha-mcp:
+        replicas: 1
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            image:
+              # renovate: datasource=docker depName=ghcr.io/homeassistant-ai/ha-mcp
+              repository: ghcr.io/homeassistant-ai/ha-mcp
+              tag: 9.4.0@sha256:c06b7797a4d2901de84b70a4fca73d8ae585346e2c90b825749108a13a730291
+            # The HTTP server (the default command is the stdio server).
+            command:
+              - ha-mcp-web
+            env:
+              - name: HOMEASSISTANT_URL
+                value: http://home-assistant.home-automation.svc.cluster.local:8123
+              - name: HOMEASSISTANT_TOKEN
+                valueFrom:
+                  secretKeyRef:
+                    name: ha-mcp-token
+                    key: HOMEASSISTANT_TOKEN
+              - name: MCP_HOST
+                value: 0.0.0.0
+              - name: MCP_PORT
+                value: "8086"
+              # GET /healthz for the probes, with no call to Home Assistant.
+              - name: MCP_HEALTHZ
+                value: "true"
+              # No settings page and no OAuth: the gateway is the door.
+              - name: HA_MCP_DISABLE_SETTINGS_UI
+                value: "true"
+              # The full catalog at /mcp. The search mode adds call proxies
+              # that run any tool by name, past the rule of the gateway.
+              - name: ENABLE_TOOL_SEARCH
+                value: "false"
+              - name: ENABLE_CODE_MODE
+                value: "false"
+              - name: HAMCP_ENABLE_FILESYSTEM_TOOLS
+                value: "false"
+              - name: HAMCP_ENABLE_DEV_MODE
+                value: "false"
+              - name: ENABLE_YAML_CONFIG_EDITING
+                value: "false"
+              - name: ENABLE_SECURITY_POLICY_TOOL
+                value: "false"
+              # The class off of ha-mcp-classes.json (hamcp_tools.py
+              # disabled): the server disables them too, behind the rule.
+              - name: DISABLED_TOOLS
+                value: ha_call_delete_tool,ha_call_event,ha_call_read_tool,ha_call_write_tool,ha_config_delete_dashboard_resource,ha_config_get_yaml,ha_config_set_dashboard_resource,ha_config_set_yaml,ha_delete_file,ha_dev_manage_server,ha_dev_manage_settings,ha_eval_template,ha_get_app,ha_get_camera_image,ha_get_dashboard_screenshot,ha_get_hacs_info,ha_list_files,ha_manage_app,ha_manage_backup,ha_manage_blueprints,ha_manage_custom_tool,ha_manage_energy_prefs,ha_manage_hacs,ha_manage_logs,ha_manage_pipeline,ha_manage_radio,ha_manage_security_policy,ha_manage_theme,ha_manage_updates,ha_read_file,ha_report_issue,ha_restart,ha_search_tools,ha_write_file
+            probes:
+              # /healthz shares the port of /mcp, so the probe asks it from
+              # inside the pod: no rule lets the node reach the MCP port.
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command:
+                      - python3
+                      - -c
+                      - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8086/healthz", timeout=4)
+                  initialDelaySeconds: 10
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              readiness: *probes
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command:
+                      - python3
+                      - -c
+                      - import urllib.request; urllib.request.urlopen("http://127.0.0.1:8086/healthz", timeout=4)
+                  initialDelaySeconds: 5
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 24
+            resources:
+              requests:
+                cpu: 20m
+                memory: 192Mi
+              limits:
+                memory: 768Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+    service:
+      app:
+        controller: ha-mcp
+        # Local to this cluster: its only caller, the central MCP gateway,
+        # runs here too. No ingress.
+        ports:
+          http:
+            port: 8086
+    persistence:
+      # The settings and the local snapshots of the server (auto backup of
+      # an edit): nothing that must outlive the pod.
+      home:
+        type: emptyDir
+        globalMounts:
+          - path: /home/mcpuser
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp

@@ -1,0 +1,465 @@
+{
+  "image": "ghcr.io/homeassistant-ai/ha-mcp:9.4.0@sha256:c06b7797a4d2901de84b70a4fca73d8ae585346e2c90b825749108a13a730291",
+  "tools": [
+    {
+      "name": "ha_bulk_control",
+      "file": "tools/tools_service.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_call_delete_tool",
+      "file": "(built by the server)",
+      "hint": "server"
+    },
+    {
+      "name": "ha_call_event",
+      "file": "tools/event_call.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_call_read_tool",
+      "file": "(built by the server)",
+      "hint": "server"
+    },
+    {
+      "name": "ha_call_service",
+      "file": "tools/tools_service.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_call_write_tool",
+      "file": "(built by the server)",
+      "hint": "server"
+    },
+    {
+      "name": "ha_config_delete_dashboard",
+      "file": "tools/tools_config_dashboards.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_config_delete_dashboard_resource",
+      "file": "tools/tools_resources.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_config_get_automation",
+      "file": "tools/tools_config_automations.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_config_get_calendar_events",
+      "file": "tools/tools_calendar.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_config_get_category",
+      "file": "tools/tools_categories.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_config_get_dashboard",
+      "file": "tools/tools_config_dashboards.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_config_get_label",
+      "file": "tools/tools_labels.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_config_get_scene",
+      "file": "tools/tools_config_scenes.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_config_get_script",
+      "file": "tools/tools_config_scripts.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_config_get_yaml",
+      "file": "tools/tools_yaml_read.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_config_list_dashboard_resources",
+      "file": "tools/tools_resources.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_config_list_groups",
+      "file": "tools/tools_groups.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_config_list_helpers",
+      "file": "tools/tools_config_helpers.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_config_remove_automation",
+      "file": "tools/tools_config_automations.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_config_remove_calendar_event",
+      "file": "tools/tools_calendar.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_config_remove_category",
+      "file": "tools/tools_categories.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_config_remove_group",
+      "file": "tools/tools_groups.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_config_remove_label",
+      "file": "tools/tools_labels.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_config_remove_scene",
+      "file": "tools/tools_config_scenes.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_config_remove_script",
+      "file": "tools/tools_config_scripts.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_config_set_automation",
+      "file": "tools/tools_config_automations.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_config_set_calendar_event",
+      "file": "tools/tools_calendar.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_config_set_category",
+      "file": "tools/tools_categories.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_config_set_dashboard",
+      "file": "tools/tools_config_dashboards.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_config_set_dashboard_resource",
+      "file": "tools/tools_resources.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_config_set_group",
+      "file": "tools/tools_groups.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_config_set_helper",
+      "file": "tools/tools_config_helpers.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_config_set_label",
+      "file": "tools/tools_labels.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_config_set_scene",
+      "file": "tools/tools_config_scenes.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_config_set_script",
+      "file": "tools/tools_config_scripts.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_config_set_yaml",
+      "file": "tools/tools_yaml_config.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_delete_file",
+      "file": "tools/tools_filesystem.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_dev_manage_server",
+      "file": "tools/tools_dev.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_dev_manage_settings",
+      "file": "tools/tools_dev.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_eval_template",
+      "file": "tools/tools_utility.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_get_app",
+      "file": "tools/tools_addons.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_get_automation_traces",
+      "file": "tools/tools_traces.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_get_camera_image",
+      "file": "tools/tools_camera.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_get_dashboard_screenshot",
+      "file": "tools/tools_dashboard_screenshot.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_get_device",
+      "file": "tools/tools_registry.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_get_entity",
+      "file": "tools/tools_entities.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_get_hacs_info",
+      "file": "tools/tools_hacs.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_get_history",
+      "file": "tools/tools_history.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_get_integration",
+      "file": "tools/tools_integrations.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_get_logs",
+      "file": "tools/tools_logs.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_get_operation_status",
+      "file": "tools/tools_service.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_get_overview",
+      "file": "tools/tools_search.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_get_skill_guide",
+      "file": "(built by the server)",
+      "hint": "server"
+    },
+    {
+      "name": "ha_get_state",
+      "file": "tools/tools_search.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_get_system_health",
+      "file": "tools/tools_system.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_get_todo",
+      "file": "tools/tools_todo.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_get_zone",
+      "file": "tools/tools_zones.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_list_files",
+      "file": "tools/tools_filesystem.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_list_floors_areas",
+      "file": "tools/tools_areas.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_list_services",
+      "file": "tools/tools_services.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_manage_app",
+      "file": "tools/tools_addons.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_manage_backup",
+      "file": "tools/backup.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_manage_blueprints",
+      "file": "tools/tools_blueprints.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_manage_custom_tool",
+      "file": "tools/tools_code.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_manage_energy_prefs",
+      "file": "tools/tools_energy.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_manage_hacs",
+      "file": "tools/tools_hacs.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_manage_logs",
+      "file": "tools/tools_logs_manage.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_manage_pipeline",
+      "file": "tools/tools_assist_pipeline.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_manage_radio",
+      "file": "tools/tools_radio.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_manage_security_policy",
+      "file": "tools/tools_security_policy.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_manage_theme",
+      "file": "tools/tools_themes.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_manage_updates",
+      "file": "tools/tools_updates.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_read_file",
+      "file": "tools/tools_filesystem.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_reload_core",
+      "file": "tools/tools_system.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_remove_area_or_floor",
+      "file": "tools/tools_areas.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_remove_device",
+      "file": "tools/tools_registry.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_remove_entity",
+      "file": "tools/tools_entities.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_remove_helpers_integrations",
+      "file": "tools/tools_integrations.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_remove_todo_item",
+      "file": "tools/tools_todo.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_remove_zone",
+      "file": "tools/tools_zones.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_report_issue",
+      "file": "tools/tools_bug_report.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_restart",
+      "file": "tools/tools_system.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_search",
+      "file": "tools/tools_search.py",
+      "hint": "read"
+    },
+    {
+      "name": "ha_search_tools",
+      "file": "(built by the server)",
+      "hint": "server"
+    },
+    {
+      "name": "ha_set_area_or_floor",
+      "file": "tools/tools_areas.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_set_device",
+      "file": "tools/tools_registry.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_set_entity",
+      "file": "tools/tools_entities.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_set_integration",
+      "file": "tools/tools_integrations.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_set_todo_item",
+      "file": "tools/tools_todo.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_set_zone",
+      "file": "tools/tools_zones.py",
+      "hint": "write"
+    },
+    {
+      "name": "ha_write_file",
+      "file": "tools/tools_filesystem.py",
+      "hint": "write"
+    }
+  ]
+}

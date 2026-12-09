@@ -19,7 +19,7 @@ import json
 import re
 from pathlib import Path
 
-from test_main_host_server import NEVER, READS, WRITES
+from host_tool_lists import NEVER, READS, WRITES
 from test_mcp_gateway import HOST_WRITES, route
 
 ROOT = Path(__file__).resolve().parents[2]

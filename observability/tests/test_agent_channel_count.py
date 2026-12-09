@@ -43,7 +43,7 @@ HELMRELEASE = ROOT / "kubernetes/apps/monitoring/vector/agent-platform/helmrelea
 # The reader of the file sources logs nothing: at the pinned Vector its error
 # for a line over max_line_bytes holds the first 1000 bytes of the line.
 VECTOR_LOG = "info,vector::internal_events::file::source=off"
-AGENTS = ["main", "finance", "infra"]
+AGENTS = ["infra"]
 SOURCE = "agent_channel"
 COUNT = "agent_channel_count"
 METRIC = "homelab_agent_channel_error_lines_total"
@@ -134,10 +134,10 @@ def plugin_namespaces() -> list[str]:
     return found
 
 
-def test_main_and_infra_load_the_approval_plugin_today():
+def test_infra_loads_the_approval_plugin_today():
     """When another agent loads it, its zero series of the refuse line comes
     with it (the test below), and the lab and the docs change too."""
-    assert plugin_namespaces() == ["agents-main", "agents-infra"]
+    assert plugin_namespaces() == ["agents-infra"]
 
 
 def test_each_namespace_and_pattern_has_a_zero_series():

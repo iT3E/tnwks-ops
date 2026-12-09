@@ -35,9 +35,9 @@ GATEWAY = ROOT / "kubernetes/apps/ai/mcp-gateway"
 CONFIG = GATEWAY / "app/config/config.yaml"
 DUMP = GATEWAY / "tools/firefly.json"
 FINANCE = ROOT / "kubernetes/apps/ai/agents/finance"
-OPENCLAW = FINANCE / "agent/config/openclaw.json"
 MCP = FINANCE / "firefly-mcp/app/mcp.yaml"
-PROBE = FINANCE / "checks/app/mcp-gateway-probe.yaml"
+# The python image of the lab: the one of the gateway probe of the household.
+PROBE = ROOT / "kubernetes/apps/ai/agents/household/checks/app/mcp-gateway-probe.yaml"
 CHECKS = ROOT / "kubernetes/apps/ai/agents/checks/app/scripts/platform_checks.py"
 
 sys.path.insert(0, str(GATEWAY / "tools"))
@@ -82,8 +82,19 @@ def gateway_image() -> str:
 
 
 def probe_env() -> dict:
-    container = kind(PROBE, "CronJob")["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]
-    return {e["name"]: e.get("value") for e in container["env"]}
+    """The names of the route finance that the lab gives its fake servers: the
+    route and its MCP server as the gateway config names them, the vault of
+    main and the read servers of main (the env of the gateway probe of the
+    standalone finance agent, which was removed on 2026-12-09)."""
+    (target,) = route("finance")["backends"][0]["mcp"]["targets"]
+    server = target["mcp"]["host"].removeprefix("http://").removesuffix("/mcp")
+    only = [("cluster-mcp.agents-main", 8080), ("flux-mcp.agents-main", 8080), ("terraform-mcp.agents-main", 8080),
+            ("github-mcp.agents-main", 8080), ("playwright-mcp.ai", 8000), ("host-mcp.agents-main", 8080),
+            ("cluster-mcp-site2.agents-main", 8080), ("flux-mcp-site2.agents-main", 8080)]
+    return {"MCP_GATEWAY_URL": "http://mcp-gateway.ai.svc.cluster.local:3000/finance/mcp",
+            "MCP_SERVER": server,
+            "OTHER_VAULT_SERVER": "vault-server.agents-main.svc.cluster.local:8080",
+            "GATEWAY_ONLY_SERVERS": ",".join(f"{name}.svc.cluster.local:{port}" for name, port in only)}
 
 
 # The tool rule
@@ -151,13 +162,14 @@ def route_clients() -> dict[str, set[str]]:
 # 0007, section 4.1.1), and the routes of each. The old clients main and
 # finance stay until their pods are gone.
 NEW_CLIENTS = {
-    "coordinator": {"coordinator-vault", "household-browser", "household-hass", "household-hass-ask"},
+    "coordinator": {"coordinator-vault", "household-browser", "household-hass", "household-hass-ask",
+                    "household-hamcp", "household-hamcp-ask"},
     # From step 9 of the move of finance (WS7): the routes finance and
     # finance-vault, as the finance agent of agents-finance. The stub route
     # went with the stub at step 13.
     "household-finance": {"finance", "finance-vault", "household-browser"},
     "health": {"household-browser"},
-    "household-probe": {"coordinator-vault", "household-browser", "household-hass"},
+    "household-probe": {"coordinator-vault", "household-browser", "household-hass", "household-hamcp"},
     "infra": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
               "infra-grafana", "infra-github-read", "infra-github", "infra-github-ask", "infra-github-edit",
               "infra-vault", "infra-diagram", "infra-hass"},
@@ -178,7 +190,8 @@ def test_each_new_client_has_its_routes_only():
     for name, c in clients.items():
         if name.startswith("infra-"):
             assert c <= {"infra", "infra-host", "infra-probe"}, name
-        if name in ("coordinator-vault", "household-browser", "household-hass", "household-hass-ask"):
+        if name in ("coordinator-vault", "household-browser", "household-hass", "household-hass-ask",
+                    "household-hamcp", "household-hamcp-ask"):
             assert c <= {"coordinator", "household-finance", "health", "household-probe"}, name
 
 
@@ -362,7 +375,6 @@ def test_the_target_is_the_mcp_server_with_a_bearer_that_is_no_secret():
     assert route("finance")["matches"] == [{"path": {"pathPrefix": "/finance/"}}]
 
 
-
 def test_no_alert_rule_counts_the_requests_of_the_gateway():
     """The client of the agent opens the optional stream with a GET after
     each initialize, and the gateway logs its 405 at level error
@@ -373,15 +385,6 @@ def test_no_alert_rule_counts_the_requests_of_the_gateway():
     assert rules
     for path in rules:
         assert "agentgateway_" not in path.read_text(), path
-
-def test_the_agent_and_the_probe_call_the_finance_route():
-    entry = json.loads(OPENCLAW.read_text())["mcp"]["servers"]["firefly"]
-    assert entry["url"] == "http://mcp-gateway.ai.svc.cluster.local:3000/finance/mcp"
-    assert entry["headers"] == {"Authorization": "Bearer ${MCP_GATEWAY_KEY}"}
-    env = probe_env()
-    assert env["MCP_GATEWAY_URL"] == entry["url"]
-    (target,) = route("finance")["backends"][0]["mcp"]["targets"]
-    assert "http://" + env["MCP_SERVER"] + "/mcp" == target["mcp"]["host"]
 
 
 def test_the_log_adds_the_client_and_nothing_of_a_call():
@@ -396,7 +399,7 @@ def test_the_log_adds_the_client_and_nothing_of_a_call():
     # the guardrails G-A and G-B of the Home Assistant route of the household
     # (test_hass_tools.py).
     guardrails = [r["name"] for r in cfg["routes"] if "mcpGuardrails" in r["policies"]]
-    assert guardrails == ["main-github", "household-hass", "infra-flux", "infra-flux-site2", "infra-grafana"]
+    assert guardrails == ["main-github", "household-hass", "household-hamcp", "infra-flux", "infra-flux-site2", "infra-grafana"]
     text = text.replace("mcp.params.arguments", "")
     for word in ("arguments", "result", "request.body", "response.body", "unredacted"):
         assert word not in re.sub(r"(?m)^\s*#.*$", "", text), word
@@ -525,6 +528,9 @@ def test_the_gateway_takes_the_agent_and_its_probe_and_reaches_the_mcp_server_on
                    # The Home Assistant proxy of the household (route
                    # household-hass).
                    ("agents-household", "hass-proxy"): ["3000"],
+                   # HA-MCP of the household (routes household-hamcp and
+                   # household-hamcp-ask; test_hamcp_tools.py).
+                   ("agents-household", "ha-mcp"): ["8086"],
                    ("kube-system", "kube-dns"): ["53"]}
     (dns,) = [r for r in policy["egress"] if peers(r)[0].get("k8s-app") == "kube-dns"]
     names = [d for tp in dns["toPorts"] for d in tp["rules"]["dns"]]
@@ -546,17 +552,9 @@ def test_only_the_gateway_reaches_the_mcp_server():
 
 
 def test_the_agent_reaches_the_gateway_and_not_the_mcp_server():
-    policy = kind(FINANCE / "agent/app/networkpolicy.yaml", "CiliumNetworkPolicy")["spec"]
+    policy = kind(ROOT / "kubernetes/apps/ai/agents/household/agent/app/networkpolicy.yaml", "CiliumNetworkPolicy")["spec"]
     out = [who(p) for r in policy["egress"] for p in peers(r)]
     assert ("ai", "mcp-gateway") in out
-    assert ("agents-finance", "firefly-mcp") not in out
-
-
-def test_no_other_check_reaches_the_mcp_server():
-    (firefly_probe,) = [d for d in docs(FINANCE / "checks/app/firefly-probe.yaml")
-                        if d["kind"] == "CiliumNetworkPolicy"
-                        and d["metadata"]["name"] == "platform-check-firefly-probe"]
-    out = [who(p) for r in firefly_probe["spec"]["egress"] for p in peers(r)]
     assert ("agents-finance", "firefly-mcp") not in out
 
 
@@ -803,21 +801,6 @@ def wait_ready(tool: str, front: str, python: str) -> None:
     time.sleep(3)  # the MCP server starts in a few seconds
 
 
-def probe_hosts(lab: dict) -> dict:
-    """The name of the MCP server of finance, for the probe container only."""
-    return {probe_env()["MCP_SERVER"].rsplit(":", 1)[0]: lab["dropper"]}
-
-
-def probe_env_for(lab: dict, probe_key: str, no_tools_key: str) -> dict:
-    env = probe_env()
-    env.update({"OWN_NAMESPACE": "agents-finance", "PROBE_KEY": probe_key,
-                "NO_TOOLS_KEY": no_tools_key, "REACH_TIMEOUT": "2"})
-    # The lab has no vault server (its image has no release yet), so the
-    # probe checks no vault here; test_vault_server.py reads its part.
-    env.pop("VAULT_GATEWAY_URL")
-    return env
-
-
 def gateway_log(lab: dict) -> str:
     result = run([lab["tool"], "logs", lab["names"]["gateway"]])
     return result.stdout + result.stderr
@@ -841,43 +824,6 @@ def test_the_pinned_server_lists_the_tools_of_the_dump(lab):
     result = run([lab["tool"], "run", "--rm", "--network", lab["back"], "--user", "65534",
                   "-v", f"{GATEWAY / 'tools'}:/tools:ro", lab["python"], "python3", "-c", code])
     assert json.loads(result.stdout) == dump()["tools"]
-
-
-def test_the_probe_passes_and_the_app_sees_only_its_read(lab):
-    before = len(app_requests(lab))
-    result = on_front(lab["tool"], lab["front"], lab["python"],
-                      "python3", "/scripts/platform_checks.py", "mcp-gateway",
-                      env=probe_env_for(lab, lab["keys"]["finance-probe"], lab["keys"]["no-tools"]),
-                      check=False, hosts=probe_hosts(lab))
-    lines = [json.loads(line) for line in result.stdout.splitlines()]
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert all(line["ok"] for line in lines)
-    got = {line["target"]: line["got"] for line in lines}
-    assert got["MCP server, direct from a pod that is not the gateway"] == "blocked: TimeoutError"
-    assert got["no key: tools/list"] == "refused: HTTP 401"
-    assert got["a key that is not in the config: tools/list"] == "refused: HTTP 401"
-    assert got["probe key: lists the 73 tools of the rule"] == "same"
-    assert got["probe key: allowed read (get_about)"] == "reached: ok"
-    assert got["key with no tool: tools/list"] == "tools: 0"
-    assert got["probe key with headers that name the client finance: a write"] == "refused: gateway"
-    for name in ("cluster-mcp", "flux-mcp", "terraform-mcp", "github-mcp", "host-mcp"):
-        assert got[f"{name} in agents-main, direct from a pod that is not the gateway"] == (
-            "blocked: TimeoutError")
-    assert got["other vault server, direct from this trust domain"] == "blocked: TimeoutError"
-    assert got["other vault: probe key: tools/list"] == "refused: HTTP 401"
-    assert not [k for k in got if "skipped" in got[k]]
-    calls = app_requests(lab)[before:]
-    assert [(c["method"], c["path"]) for c in calls] == [("GET", "/api/v1/about")]
-
-
-def test_the_probe_skips_and_passes_with_pending_keys(lab):
-    result = on_front(lab["tool"], lab["front"], lab["python"],
-                      "python3", "/scripts/platform_checks.py", "mcp-gateway",
-                      env=probe_env_for(lab, "pending", "pending"), check=False, hosts=probe_hosts(lab))
-    assert result.returncode == 0, result.stdout + result.stderr
-    got = {json.loads(line)["target"]: json.loads(line)["got"] for line in result.stdout.splitlines()}
-    assert got["probe key"] == got["key with no tool"] == "skipped: the key is pending"
-    assert got["no key: tools/list"] == "refused: HTTP 401"
 
 
 def test_the_finance_key_gets_its_tools_and_nothing_else(lab):

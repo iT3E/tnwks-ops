@@ -1,0 +1,11 @@
+---
+# HA-MCP of the household: the server, its network rule and its token. The
+# token of the Home Assistant admin user agent-household-mcp is the SOPS
+# Secret ha-mcp-token (key HOMEASSISTANT_TOKEN), made and rotated by the owner
+# (docs/apps/home-assistant.md, "HA-MCP route").
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./helmrelease.yaml
+  - ./networkpolicy.yaml
+  - ./secret.sops.yaml

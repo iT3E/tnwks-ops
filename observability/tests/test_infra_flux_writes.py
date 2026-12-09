@@ -33,12 +33,11 @@ from pathlib import Path
 
 import pytest
 import yaml
+from site2_parts import namespaces_of_site_2
 from test_main_read_servers import namespaces_of_the_cluster
-from test_main_read_servers_site2 import namespaces_of_site_2
 
 ROOT = Path(__file__).resolve().parents[2]
 INFRA = ROOT / "kubernetes/apps/ai/agents/infra"
-MAIN = ROOT / "kubernetes/apps/ai/agents/main"
 GATEWAY = ROOT / "kubernetes/apps/ai/mcp-gateway"
 GATEWAY_CONFIG = GATEWAY / "app/config/config.yaml"
 DUMP = GATEWAY / "tools/flux-write.json"
@@ -106,16 +105,6 @@ def dump() -> dict:
 
 
 # --- The servers, the dump and the routes
-
-
-@pytest.mark.parametrize("site", SITES)
-def test_each_server_runs_the_pinned_image_of_main_in_write_mode(site):
-    c = container(site)
-    main = next(d for d in docs(MAIN / "flux-mcp/app/deployment.yaml") if d["kind"] == "Deployment")
-    (theirs,) = main["spec"]["template"]["spec"]["containers"]
-    assert c["image"] == theirs["image"]
-    assert c["args"] == ARGS
-    assert "--read-only" in theirs["args"], "the server of main stays read only"
 
 
 def test_the_dump_is_of_the_pinned_image_in_write_mode():

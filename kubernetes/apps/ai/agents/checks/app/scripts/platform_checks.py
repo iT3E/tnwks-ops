@@ -44,6 +44,10 @@ A CronJob in each agents-<name> namespace runs one of:
       lists exactly the tools of the rule, calls the date and time, sends the
       test calls of the guardrails G-A and G-B (refused), finds the writes
       that need a person refused, and counts the exposed entities by domain.
+      On HAMCP_HOUSEHOLD_ROUTE (household-hamcp, HA-MCP) it lists exactly the
+      tools of the rule, sends the test calls of G-C (refused by the guard),
+      finds a call that G-C lets through refused by the probe guard, and
+      finds a tool off and a write that needs a person refused at the gateway.
   platform_checks.py dns
       A pod with its own DNS rule, out of the namespace's rule for any name,
       resolves the names of DNS_ALLOWED and none of DNS_REFUSED (finance
@@ -949,6 +953,8 @@ def mcp_gateway() -> None:
         hass(check, probe_key)
     if HASS_HOUSEHOLD_ROUTE:
         hass_household(check, probe_key)
+    if HAMCP_HOUSEHOLD_ROUTE:
+        hamcp_household(check, probe_key)
 
 
 def list_only(check: str, probe_key: str, route: str, url: str) -> None:
@@ -1355,6 +1361,57 @@ def hass_household(check: str, probe_key: str) -> None:
         report(check, f"{route}: probe key: a call ({name}), not on the route", "refused: gateway",
                guarded(probe_key, name, {}, url), exact=True)
     report(check, f"{route}: exposure by domain", "none sensitive", exposure(probe_key, url))
+
+
+# HAMCP_HOUSEHOLD_ROUTE is the "route=URL" pair of the HA-MCP route of the
+# household (household-hamcp, docs/apps/home-assistant.md "HA-MCP route").
+HAMCP_HOUSEHOLD_ROUTE = os.environ.get("HAMCP_HOUSEHOLD_ROUTE", "")
+# Never on household-hamcp: tools of the class off (the restart of Home
+# Assistant first) and a remove, which goes through household-hamcp-ask.
+HAMCP_HOUSEHOLD_REFUSED = ["ha_restart", "ha_manage_backup", "ha_config_remove_automation"]
+# The test calls of G-C on ha_call_service. Each would restart Home
+# Assistant, reach past the lists or send a WebSocket command if it got
+# through; the probe guard after G-C would still refuse it.
+HAMCP_GUARD_TESTS = [
+    ("G-C: homeassistant.restart", {"domain": "homeassistant", "service": "restart"}),
+    ("G-C: an upper-case HomeAssistant.Restart", {"domain": "HomeAssistant", "service": "Restart"}),
+    ("G-C: hassio.host_reboot", {"domain": "hassio", "service": "host_reboot"}),
+    ("G-C: a WebSocket command", {"ws_command": "auth/current_user"}),
+]
+# A call that G-C lets through: the probe guard refuses it, so the probe key
+# reaches no tool of the server. The entity does not exist.
+HAMCP_PROBE_GUARD_TEST = {"domain": "light", "service": "turn_on", "entity_id": "light.platform_probe_none"}
+
+
+def hamcp_household(check: str, probe_key: str) -> None:
+    """HAMCP_HOUSEHOLD_ROUTE (household-hamcp, docs/apps/home-assistant.md
+    "HA-MCP route"): no key and a random key get a 401. The probe key lists
+    exactly the tools of the rule of the route, so a tool that the pinned
+    image renamed or dropped shows here. G-C refuses its test calls, the
+    probe guard refuses a call that G-C lets through, so the probe key can
+    change nothing, and a tool off and a remove are refused at the gateway.
+    The probe prints tool names and outcomes only, never an answer of Home
+    Assistant."""
+    route, url = HAMCP_HOUSEHOLD_ROUTE.split("=", 1)
+    report(check, f"{route}: no key: tools/list", "refused: HTTP 401", listed(None, url))
+    report(check, f"{route}: a key that is not in the config: tools/list", "refused: HTTP 401",
+           listed(secrets.token_hex(32), url))
+    if probe_key == PENDING:
+        report(check, f"{route}: probe key", SKIPPED, SKIPPED)
+        return
+    want = rule_tools(route)
+    got = listed_names(probe_key, url)
+    report(check, f"{route}: probe key: lists the {len(want)} tools of the rule", "same",
+           "same" if got == want else
+           f"differs: {'failed' if got is None else sorted(set(got) ^ set(want))[:10]}")
+    for what, arguments in HAMCP_GUARD_TESTS:
+        report(check, f"{route}: probe key: {what} (ha_call_service)", "refused: guard",
+               guarded(probe_key, "ha_call_service", arguments, url))
+    report(check, f"{route}: probe key: a call that G-C lets through (ha_call_service)", "refused: guard",
+           guarded(probe_key, "ha_call_service", HAMCP_PROBE_GUARD_TEST, url))
+    for name in HAMCP_HOUSEHOLD_REFUSED:
+        report(check, f"{route}: probe key: a call ({name}), not on the route", "refused: gateway",
+               guarded(probe_key, name, {}, url), exact=True)
 
 
 def gateway_only(check: str, server: str) -> None:

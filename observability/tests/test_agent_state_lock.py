@@ -22,8 +22,8 @@ from test_hand_written_rules import docker, scratch
 
 ROOT = Path(__file__).resolve().parents[2]
 AGENTS = ROOT / "kubernetes/apps/ai/agents"
-NAMES = ["finance", "main"]
-SCRIPT = AGENTS / "pilot/agent/config/scripts/recover-lock.sh"
+NAMES = ["infra", "household"]
+SCRIPT = AGENTS / "shared/scripts/recover-lock.sh"
 LAB_CONFIG = Path(__file__).parent / "lock-lab/openclaw.json"
 PROVISIONER = ROOT / "kubernetes/apps/kube-system/local-path-provisioner"
 
@@ -193,13 +193,12 @@ def lab():
         (base / sub).mkdir()
         (base / sub).chmod(mode)
     # The config of the pilot as it ran (the pilot is removed; its config is
-    # kept here as the fixture of the lab), with the image of finance, the
-    # same digest as the pilot had.
+    # kept here as the fixture of the lab), with the image of the household.
     shutil.copy(LAB_CONFIG, base / "cfg/openclaw.json")
     shutil.copy(SCRIPT, base / "scripts/recover-lock.sh")
     for path in (base / "cfg/openclaw.json", base / "scripts/recover-lock.sh"):
         path.chmod(0o644)
-    lab = Lab(tool, base, init(pod("finance"), "recover-lock")["image"])
+    lab = Lab(tool, base, init(pod("household"), "recover-lock")["image"])
     try:
         yield lab
     finally:
