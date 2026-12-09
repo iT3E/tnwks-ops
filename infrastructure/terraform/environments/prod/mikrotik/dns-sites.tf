@@ -223,7 +223,38 @@ locals {
     }
   }
 
-  site_dns_records = merge(local.site_fixed_dns_records, {
+  # Names under the apex (effort 0016, docs/wsl/multi-site.md "Names under the apex"). One entry for each app
+  # name, on one line: name = { address = <VIP of the app, or the site 1 address>, lan_only = <true or false> }.
+  # An app with a VIP local reads its address from it (local.vip_wsl, local.wsl_app_ingress_vips["zwave"]).
+  # lan_only adds the dummy AAAA, so a LAN-only name gets no NXDOMAIN for AAAA. The records are plain names, not
+  # match_subdomain, so each answers its own name only. observability/tests/test_internal_dns_records.py holds the
+  # rules of an entry.
+  apex = "tnwks.us"
+
+  apex_apps = {
+    # None yet: the first entry is the test name (apex-test).
+  }
+
+  apex_app_records = merge(
+    { for app, a in local.apex_apps : "apex_${replace(app, "-", "_")}" => {
+      name            = "${app}.${local.apex}"
+      address         = a.address
+      type            = "A"
+      ttl             = "5m"
+      match_subdomain = false
+      comment         = "app name under the apex"
+    } },
+    { for app, a in local.apex_apps : "apex_${replace(app, "-", "_")}_aaaa" => {
+      name            = "${app}.${local.apex}"
+      address         = "::ffff"
+      type            = "AAAA"
+      ttl             = "5m"
+      match_subdomain = false
+      comment         = "dummy AAAA: no NXDOMAIN for a LAN-only name"
+    } if a.lan_only },
+  )
+
+  site_dns_records = merge(local.site_fixed_dns_records, local.apex_app_records, {
     for app, vip in merge(local.wsl_app_ingress_vips, {
       prowlarr = local.vip_wsl_02
       radarr   = local.vip_wsl_02

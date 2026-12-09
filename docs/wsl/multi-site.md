@@ -468,10 +468,10 @@ time (9 s, or immediately after a clean FRR stop):
 
 | VIP | Preferred | Names (router site records, `dns-sites.tf`) |
 | --- | --- | --- |
-| `10.10.95.10` | homelab-wsl | `hass`, `firefly`, `grafana`, `grafana-embed`, `mealie-embed`, `openclaw` (the Control UI of the main agent, site 1 only) |
+| `10.10.95.10` | homelab-wsl | `hass`, `firefly`, `grafana`, `grafana-embed`, `mealie-embed`, and on site 1 only `agents` (the Control UI of the household agent), `agents-sandbox`, `infra-agents`, `infra-agents-sandbox` |
 | `10.10.95.11` | homelab-wsl | `mqtt` (Mosquitto) |
 | `10.10.95.12–17` | homelab-wsl today | `oauth2`, `frigate`, `zwave`, `obsidian-couchdb`, `blackbox-exporter`, `hajimari` (in that order) |
-| `10.10.95.200` | homelab-wsl-02 | `transcriber`, `changedetection`, `immich`, `immichframe`, `kitchen-screensaver`, `qbittorrent`, `unifi`, `prowlarr`, `radarr`, `sonarr` |
+| `10.10.95.200` | homelab-wsl-02 | `transcriber`, `changedetection`, `immich`, `immichframe`, `kitchen-screensaver`, `qbittorrent`, `jellyfin`, `wazuh`, `unifi`, `prowlarr`, `radarr`, `sonarr` |
 | `10.10.95.201` | homelab-wsl-02 only | `wazuh-agents` (TCP 1517) |
 | `10.10.95.202` | homelab-wsl-02 only | `valheim` (UDP 2456–2457) |
 | `10.10.95.203` | active UniFi controller | `unifi` for AP inform and STUN (VLAN 900) |
@@ -510,6 +510,50 @@ Known issues:
   new one isn't announced: restart the agents, one node at a time.
 - The router answers AAAA for these names with NXDOMAIN, which musl (Alpine)
   resolvers treat as "no such name"; glibc clients are fine.
+
+### Names under the apex
+
+Effort 0016 gives each app one name under the apex, the same on the LAN and
+off it. The router holds the LAN answer: the map `apex_apps` in
+`dns-sites.tf` has one entry for each app name, with its address and
+`lan_only`. The root makes an A record for each entry, and a dummy AAAA
+(`::ffff`) for a LAN-only one, so a LAN-only name gets no NXDOMAIN for AAAA.
+The records are plain names, not `match_subdomain`, so each answers its own
+name only. The map is empty until the first entry, the test name
+`apex-test`. The internal records above stay until the clean-up of the
+effort.
+
+`observability/tests/test_internal_dns_records.py` holds six checks on both
+sites, each with a test case that fails on purpose:
+
+1. Each apex host of an internal Ingress has an entry. `OPTION_2` lists the
+   apps with a public path that keep their LAN path through the tunnel. It is
+   empty.
+2. Each LAN-only entry has its dummy AAAA.
+3. No LAN-only entry is a host of a public Ingress or a record of the
+   Cloudflare root.
+4. The default certificate of the internal controller names only the apex and
+   its wildcard, and no internal Ingress asks cert-manager for its own. Until
+   the clean-up, the internal subdomain and its wildcard are allowed too.
+5. An entry holds the address of the internal record of its app, or the site 1
+   address of the internal wildcard for a UI of site 1, or the shared VIP of
+   site 1 for the test name. An app with a VIP local reads its address from it.
+6. An entry with no Ingress is on `NO_INGRESS`: `mqtt`, `wazuh-agents`,
+   `valheim` and the test name.
+
+To move an app: add the apex host to its internal Ingress. When Flux shows the
+Ingress ready on each site that serves it, add the entry, read the plan of the
+MikroTik root (additions under `apex_` keys only), then apply. After the
+apply, a second pull request adds the app to `APEX_PROBES` in
+`observability/inventory.py`, so its probe asks the apex name.
+
+#### Runbook: an apex name fails on the LAN
+
+1. Use the internal name of the app. It answers until the clean-up.
+2. Revert the entry in `apex_apps` and apply the MikroTik root. The router
+   then forwards the name upstream, as before the entry. If the app is on
+   `APEX_PROBES`, take it off in the same pull request.
+3. Read the plan of the MikroTik root after the apply: it shows no change.
 
 ## Cluster Mesh
 

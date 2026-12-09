@@ -289,6 +289,14 @@ INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "agents": ["homelab-wsl"], "age
                     "qbittorrent": ["homelab-wsl-02"]}
 
 
+# The apps whose probe asks the name under the apex (apex_apps in dns-sites.tf,
+# docs/wsl/multi-site.md "Names under the apex"). An app joins in a pull request
+# after the apply of its router record, so a probe never asks for a name that
+# the router does not hold yet. Its internal record stays for clients. An entry
+# with no Ingress (the services that are not HTTP) never joins.
+APEX_PROBES: set[str] = set()
+
+
 def shared_vips():
     """The shared ingress VIPs, each with the site the router prefers, and every
     name on them, from the router's site records (dns-sites.tf)."""
@@ -300,9 +308,12 @@ def shared_vips():
     names = [{"name": host.split(".")[0], "host": host, "vip": vips[local]["address"]}
              for host, local in re.findall(
                  r'name\s*=\s*"([^"]+)"\s*\n\s*address\s*=\s*local\.(vip_wsl(?:_02)?)\b', text)]
+    apex = re.search(r'^  apex\s*=\s*"([^"]+)"', text, re.MULTILINE)[1]
     for name in names:
         if name["name"] in INGRESS_CLUSTERS:
             name["clusters"] = INGRESS_CLUSTERS[name["name"]]
+        if name["name"] in APEX_PROBES:
+            name["host"] = f"{name['name']}.{apex}"
     assert {n["vip"] for n in names} == {v["address"] for v in vips.values()}, "a shared VIP has no names"
     return list(vips.values()), sorted(names, key=lambda n: n["name"])
 

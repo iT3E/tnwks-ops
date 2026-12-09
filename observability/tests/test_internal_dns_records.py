@@ -12,12 +12,15 @@ holds each one to a record of that name, except the site-local UIs that
 reach site 1 through the wildcard on purpose (WILDCARD_ONLY).
 """
 
+import functools
 import json
 import re
 from pathlib import Path
 
 import yaml
 from test_ai_inventory import walk
+
+import inventory
 
 ROOT = Path(__file__).resolve().parents[2]
 DNS = ROOT / "infrastructure/terraform/environments/prod/mikrotik/dns-sites.tf"
@@ -36,7 +39,7 @@ WILDCARD_ONLY = {
 }
 
 
-def substitute(text: str, site: str = "wsl") -> str:
+def substitute(text: str, site: str = "wsl", keep_unknown: bool = False) -> str:
     """The Flux variables of a site. SECRET_DOMAIN in cluster-settings.yaml
     has no effect: the Secret that comes after it gives the apex, which is
     INTERNAL_DOMAIN without its first label (the comment in the file of
@@ -47,38 +50,46 @@ def substitute(text: str, site: str = "wsl") -> str:
     def one(match: re.Match) -> str:
         if match[1] in values:
             return str(values[match[1]])
+        if match[3] is None and keep_unknown:
+            return match[0]  # a secret variable (the public hosts): no app name matches it
         assert match[3] is not None, f"no value for {match[0]}"
         return match[3]
 
     return re.sub(r"\$\{([A-Z0-9_]+)(:=([^}]*))?\}", one, text)
 
 
-def chart_hosts(node):
+def chart_hosts(node, cls: str = CLASS):
     """The hosts of each ingress of the class in chart values: app-template
     (className and hosts of dicts) and other charts (ingressClassName and
     hosts of names)."""
     if isinstance(node, dict):
-        if CLASS in (node.get("className"), node.get("ingressClassName")) and isinstance(node.get("hosts"), list):
+        if cls in (node.get("className"), node.get("ingressClassName")) and isinstance(node.get("hosts"), list):
             for host in node["hosts"]:
                 yield host["host"] if isinstance(host, dict) else host
         for value in node.values():
-            yield from chart_hosts(value)
+            yield from chart_hosts(value, cls)
     elif isinstance(node, list):
         for value in node:
-            yield from chart_hosts(value)
+            yield from chart_hosts(value, cls)
 
 
-def internal_hosts(site: str = "wsl") -> set[str]:
-    """The hosts of the class in the apps that a site applies."""
+@functools.cache
+def ingress_hosts(site: str = "wsl", cls: str = CLASS) -> frozenset[str]:
+    """The hosts of the Ingresses of a class in the apps that a site applies."""
     found = set()
     for _, doc in walk(ROOT / "kubernetes/clusters" / site / "apps"):
-        if doc.get("kind") == "Ingress" and doc["spec"].get("ingressClassName") == CLASS:
-            found |= {substitute(rule["host"], site) for rule in doc["spec"]["rules"]}
+        if doc.get("kind") == "Ingress" and doc["spec"].get("ingressClassName") == cls:
+            found |= {substitute(rule["host"], site, cls != CLASS) for rule in doc["spec"]["rules"] if "host" in rule}
         elif doc.get("kind") == "HelmRelease":
             release = doc["spec"].get("releaseName") or doc["metadata"]["name"]
-            found |= {substitute(str(host), site).replace("{{ .Release.Name }}", release)
-                      for host in chart_hosts(doc["spec"].get("values") or {})}
-    return found
+            found |= {substitute(str(host), site, cls != CLASS).replace("{{ .Release.Name }}", release)
+                      for host in chart_hosts(doc["spec"].get("values") or {}, cls)}
+    return frozenset(found)
+
+
+def internal_hosts(site: str = "wsl") -> frozenset[str]:
+    """The hosts of the class in the apps that a site applies."""
+    return ingress_hosts(site, CLASS)
 
 
 def block(text: str, name: str) -> str:
@@ -163,3 +174,400 @@ def test_each_name_on_a_shared_vip_is_probed_at_the_sites_that_serve_it():
     for name in names:
         probed = name.get("clusters", list(SITES))
         assert probed == [cluster for cluster in SITES if name["host"] in hosts[cluster]], name
+
+
+# Names under the apex (effort 0016, docs/wsl/multi-site.md "Names under the
+# apex"). The six checks of the record test are functions of their inputs, so
+# a test case can give each one a bad input and see it fail. The tests run
+# each check on the files of both sites, and once on a bad input.
+
+LOCALS = DNS.parent / "locals.tf"
+CLOUDFLARE = ROOT / "infrastructure/terraform/environments/prod/cloudflare"
+PUBLIC_CLASS = "nginx"
+DUMMY_AAAA = "::ffff"
+# The test name of the first entry: it names no app and has no Ingress.
+TEST_NAME = "apex-test"
+# Check 6: the entries with no Ingress, by name: the services that are not
+# HTTP, and the test name. The list is exact: a name on it with an Ingress
+# fails too.
+NO_INGRESS = {"mqtt", "wazuh-agents", "valheim", TEST_NAME}
+# Check 1 skips these apps: the apps with a public path that keep their LAN
+# path through the tunnel (option 2 of the ECH question of effort 0016).
+# Empty unless that option is chosen.
+OPTION_2: set[str] = set()
+ENTRY = re.compile(r"^    ([a-z0-9-]+) += \{ address = (.+), lan_only = (true|false) \}$")
+# The two loops of local.apex_app_records, as apex_records() writes them.
+APEX_APP_RECORDS = '''merge(
+    { for app, a in local.apex_apps : "apex_${replace(app, "-", "_")}" => {
+      name            = "${app}.${local.apex}"
+      address         = a.address
+      type            = "A"
+      ttl             = "5m"
+      match_subdomain = false
+      comment         = "app name under the apex"
+    } },
+    { for app, a in local.apex_apps : "apex_${replace(app, "-", "_")}_aaaa" => {
+      name            = "${app}.${local.apex}"
+      address         = "::ffff"
+      type            = "AAAA"
+      ttl             = "5m"
+      match_subdomain = false
+      comment         = "dummy AAAA: no NXDOMAIN for a LAN-only name"
+    } if a.lan_only },
+  )'''
+
+
+def locals_of(text: str) -> dict[str, str]:
+    """The string locals of the file, two spaces in (vip_wsl, apex, ...)."""
+    return dict(re.findall(r'^  ([a-z0-9_]+) += "([^"]*)"', text, re.MULTILINE))
+
+
+def app_vips(text: str) -> dict[str, str]:
+    """The apps of local.wsl_app_ingress_vips and their VIPs."""
+    body = block(text, "wsl_app_ingress_vips")
+    return dict(re.findall(r'^\s+([a-z0-9-]+) += "([0-9.]+)"', body, re.MULTILINE))
+
+
+def generated_vips(text: str) -> dict[str, str]:
+    """The apps of the generated records of local.site_dns_records and the
+    expression of their VIP: the VIP map, and the apps of site 2 next to it."""
+    head, _, _ = block(text, "site_dns_records").partition("}) :")
+    found = {app: f'local.wsl_app_ingress_vips["{app}"]' for app in app_vips(text)}
+    found |= dict(re.findall(r"^\s+([a-z0-9-]+)\s+= (local\.\w+)", head, re.MULTILINE))
+    return found
+
+
+def address_of(expr: str, text: str) -> str:
+    """The address of an HCL expression of the file: a literal, a string
+    local, or an app of local.wsl_app_ingress_vips."""
+    expr = expr.strip()
+    if literal := re.fullmatch(r'"([^"]+)"', expr):
+        return literal[1]
+    if vip := re.fullmatch(r'local\.wsl_app_ingress_vips(?:\.([a-z0-9_]+)|\["([a-z0-9-]+)"\])', expr):
+        return app_vips(text)[vip[1] or vip[2]]
+    if local := re.fullmatch(r"local\.([a-z0-9_]+)", expr):
+        return locals_of(text)[local[1]]
+    raise AssertionError(f"no address for {expr} in {DNS.name}")
+
+
+APEX = locals_of(DNS.read_text())["apex"]
+INTERNAL = f"internal.{APEX}"
+# Check 4: until the clean-up of effort 0016, the default certificate also
+# names the internal subdomain.
+INTERNAL_UNTIL_CLEANUP = {INTERNAL, f"*.{INTERNAL}"}
+ALLOWED_CERTIFICATE_NAMES = {APEX, f"*.{APEX}"} | INTERNAL_UNTIL_CLEANUP
+
+
+def apex_apps(text: str | None = None) -> dict[str, dict]:
+    """The entries of local.apex_apps, one on each line."""
+    text = DNS.read_text() if text is None else text
+    apps = {}
+    for line in block(text, "apex_apps").splitlines()[1:]:
+        if not line.strip() or line.strip().startswith("#"):
+            continue
+        entry = ENTRY.match(line)
+        assert entry, f"an entry of apex_apps is not on one line: {line!r}"
+        apps[entry[1]] = {"expr": entry[2], "address": address_of(entry[2], text),
+                          "lan_only": entry[3] == "true"}
+    return apps
+
+
+def apex_records(apps: dict[str, dict]) -> list[dict]:
+    """The records of local.apex_app_records for the entries, as its two loops
+    write them (test_the_records_of_the_map_are_those_of_the_file)."""
+    records = []
+    for app, entry in sorted(apps.items()):
+        records.append({"name": f"{app}.{APEX}", "type": "A", "address": entry["address"]})
+        if entry["lan_only"]:
+            records.append({"name": f"{app}.{APEX}", "type": "AAAA", "address": DUMMY_AAAA})
+    return records
+
+
+def internal_records(text: str | None = None) -> dict[str, str]:
+    """The internal records of local.site_dns_records and their addresses."""
+    text = DNS.read_text() if text is None else text
+    pairs = re.findall(r'^\s+name\s+= "([^"]+)"\s*\n\s+address\s+= ([^\n#]+)',
+                       block(text, "site_fixed_dns_records"), re.MULTILINE)
+    records = {name: address_of(expr, text) for name, expr in pairs if name.endswith(f".{INTERNAL}")}
+    records |= {f"{app}.{INTERNAL}": address_of(expr, text) for app, expr in generated_vips(text).items()}
+    return records
+
+
+def wildcard_address() -> str:
+    """The site 1 address of the internal wildcard (locals.tf)."""
+    match = re.search(rf'^\s+name\s+= "{re.escape(INTERNAL)}"\s*\n\s+address\s+= "([0-9.]+)"',
+                      LOCALS.read_text(), re.MULTILINE)
+    assert match, f"no internal wildcard in {LOCALS.name}"
+    return match[1]
+
+
+def apex_label(host: str) -> str | None:
+    """The app name of a host directly under the apex, or None."""
+    label, _, rest = host.partition(".")
+    return label if rest == APEX else None
+
+
+def hosts_of_both_sites() -> dict[str, frozenset[str]]:
+    return {cluster: internal_hosts(site) for cluster, site in SITES.items()}
+
+
+def public_names() -> set[str]:
+    """The names under the apex with a public path: the hosts of the public
+    Ingresses of both sites (the tunnel sends the apex and its wildcard to the
+    public controller), and the records of the Cloudflare root."""
+    names = {host for site in SITES.values() for host in ingress_hosts(site, PUBLIC_CLASS)}
+    for tf in sorted(CLOUDFLARE.glob("*.tf")):
+        for name in re.findall(r'^\s+name\s+= "([^"$]+)"', tf.read_text(), re.MULTILINE):
+            names.add(name if name.endswith(APEX) else f"{name}.{APEX}")
+    return names
+
+
+def find_key(node, key: str):
+    """Each value of a key, anywhere in a tree of chart values."""
+    if isinstance(node, dict):
+        if key in node:
+            yield node[key]
+        for value in node.values():
+            yield from find_key(value, key)
+    elif isinstance(node, list):
+        for value in node:
+            yield from find_key(value, key)
+
+
+def chart_issued_hosts(node):
+    """The TLS hosts of each ingress of the class in chart values that asks
+    cert-manager for a certificate of its own."""
+    if isinstance(node, dict):
+        annotations = node.get("annotations") if isinstance(node.get("annotations"), dict) else {}
+        if CLASS in (node.get("className"), node.get("ingressClassName")) and any(
+                str(key).startswith("cert-manager.io/") for key in annotations):
+            for tls in node.get("tls") or []:
+                yield from tls.get("hosts", [])
+        for value in node.values():
+            yield from chart_issued_hosts(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from chart_issued_hosts(value)
+
+
+@functools.cache
+def internal_certificates(site: str) -> dict[str, frozenset[str]]:
+    """The input of check 4 on a site: the names of the default certificate of
+    the internal controller, and the hosts of each internal Ingress that asks
+    cert-manager for a certificate of its own."""
+    docs = [doc for _, doc in walk(ROOT / "kubernetes/clusters" / site / "apps")]
+    secrets = {secret for doc in docs if doc.get("kind") == "HelmRelease"
+               and CLASS in {c.get("name") for c in find_key(doc["spec"].get("values") or {}, "ingressClassResource")
+                             if isinstance(c, dict)}
+               for secret in find_key(doc["spec"]["values"], "default-ssl-certificate")}
+    assert len(secrets) == 1, f"the default certificate of the internal controller on {site}: {secrets}"
+    namespace, secret = substitute(secrets.pop(), site).split("/")
+    certificates = {}
+    for doc in docs:
+        spec, metadata = doc.get("spec") or {}, doc.get("metadata") or {}
+        if doc.get("kind") == "Certificate" and spec.get("secretName") == secret \
+                and metadata.get("namespace", namespace) == namespace:
+            names = [spec.get("commonName"), *spec.get("dnsNames", [])]
+            certificates[f"Certificate {metadata['name']}"] = frozenset(substitute(n, site) for n in names if n)
+        elif doc.get("kind") == "Ingress" and spec.get("ingressClassName") == CLASS and any(
+                key.startswith("cert-manager.io/") for key in metadata.get("annotations") or {}):
+            certificates[f"Ingress {metadata['name']}"] = frozenset(
+                substitute(host, site) for tls in spec.get("tls", []) for host in tls.get("hosts", []))
+        elif doc.get("kind") == "HelmRelease":
+            hosts = frozenset(substitute(str(host), site) for host in chart_issued_hosts(spec.get("values") or {}))
+            if hosts:
+                certificates[f"HelmRelease {metadata['name']}"] = hosts
+    assert any(key.startswith("Certificate ") for key in certificates), f"no default certificate on {site}"
+    return certificates
+
+
+def check_1_each_apex_host_has_an_entry(hosts: dict, apps: dict, option_2: set[str]) -> list[str]:
+    """Check 1: each apex host of an internal Ingress has a router record."""
+    return [f"{cluster}: {host} has no entry in apex_apps"
+            for cluster, names in sorted(hosts.items()) for host in sorted(names)
+            if (app := apex_label(host)) and app not in apps and app not in option_2]
+
+
+def check_2_each_lan_only_name_has_its_dummy_aaaa(apps: dict, records: list[dict]) -> list[str]:
+    """Check 2: each LAN-only name has its dummy AAAA."""
+    dummies = {r["name"] for r in records if r["type"] == "AAAA" and r["address"] == DUMMY_AAAA}
+    return [f"{app}.{APEX} is LAN-only and has no dummy AAAA"
+            for app, entry in sorted(apps.items()) if entry["lan_only"] and f"{app}.{APEX}" not in dummies]
+
+
+def check_3_no_lan_only_name_is_public(apps: dict, public: set[str]) -> list[str]:
+    """Check 3: no LAN-only name is a tunnel host or a public record."""
+    return [f"{app}.{APEX} is LAN-only and has a public path"
+            for app, entry in sorted(apps.items()) if entry["lan_only"] and f"{app}.{APEX}" in public]
+
+
+def check_4_certificates_name_only_the_apex(certificates: dict, allowed: set[str]) -> list[str]:
+    """Check 4: each certificate of the internal controller names only the
+    apex and wildcards."""
+    return [f"{source} names {name}" for source, names in sorted(certificates.items())
+            for name in sorted(names) if name not in allowed]
+
+
+def check_5_each_entry_keeps_the_address_of_today(apps: dict, records: dict, site_1_uis: frozenset[str],
+                                                  wildcard: str, vip_site_1: str, vip_apps: set[str]) -> list[str]:
+    """Check 5: an entry holds the address of the internal record of its app,
+    or the site 1 address of the internal wildcard for a UI of site 1, or the
+    shared VIP of site 1 for the test name, which has no internal record. An
+    app with a VIP local reads its address from that local."""
+    problems = []
+    for app, entry in sorted(apps.items()):
+        internal = f"{app}.{INTERNAL}"
+        if internal in records:
+            expected = records[internal]
+        elif internal in site_1_uis:
+            expected = wildcard
+        elif app == TEST_NAME:
+            expected = vip_site_1
+        else:
+            problems.append(f"{app}: no internal record and no UI of site 1 to compare with")
+            continue
+        if entry["address"] != expected:
+            problems.append(f"{app}: {entry['address']}, and its internal name answers {expected}")
+        if app in vip_apps and not entry["expr"].startswith("local."):
+            problems.append(f"{app}: read the address from its VIP local, not {entry['expr']}")
+    return problems
+
+
+def check_6_each_entry_with_no_ingress_is_listed(apps: dict, hosts: dict, no_ingress: set[str]) -> list[str]:
+    """Check 6: each entry with no Ingress is on the named list, and no name on
+    the list has an Ingress."""
+    served = {host.partition(".")[0] for names in hosts.values() for host in names
+              if host.partition(".")[2] in (APEX, INTERNAL)}
+    return ([f"{app} has no Ingress and is not on NO_INGRESS" for app in sorted(apps) if app not in served | no_ingress]
+            + [f"{app} is on NO_INGRESS and has an Ingress" for app in sorted(no_ingress & served)])
+
+
+def entry(address: str, lan_only: bool = True, expr: str | None = None) -> dict:
+    return {"expr": expr or f'"{address}"', "address": address, "lan_only": lan_only}
+
+
+def test_the_apex_is_the_domain_of_both_sites():
+    for site in SITES.values():
+        settings = yaml.safe_load((ROOT / "kubernetes/clusters" / site / "cluster-settings.yaml").read_text())["data"]
+        assert settings["INTERNAL_DOMAIN"] == INTERNAL
+
+
+def test_the_records_of_the_map_are_those_of_the_file():
+    text = DNS.read_text()
+    match = re.search(r"^  apex_app_records = (merge\(.*?^  \))$", text, re.MULTILINE | re.DOTALL)
+    assert match, f"no apex_app_records in {DNS.name}"
+    assert " ".join(match[1].split()) == " ".join(APEX_APP_RECORDS.split())
+    assert "merge(local.site_fixed_dns_records, local.apex_app_records, {" in text
+    assert all(entry["address"] for entry in apex_apps().values())
+
+
+def test_the_parse_reads_the_addresses_of_today():
+    records = internal_records()
+    vips = locals_of(DNS.read_text())
+    assert records[f"grafana.{INTERNAL}"] == vips["vip_wsl"]
+    assert records[f"radarr.{INTERNAL}"] == vips["vip_wsl_02"]
+    assert records[f"zwave.{INTERNAL}"] == app_vips(DNS.read_text())["zwave"]
+    assert records[f"mqtt.{INTERNAL}"] == "10.10.95.11"
+    assert re.fullmatch(r"[0-9.]+", wildcard_address())
+
+
+def test_check_1_each_apex_host_of_an_internal_ingress_has_an_entry():
+    assert check_1_each_apex_host_has_an_entry(hosts_of_both_sites(), apex_apps(), OPTION_2) == []
+
+
+def test_check_1_fails_on_purpose():
+    hosts = {"homelab-wsl": frozenset({f"newapp.{APEX}", f"newapp.{INTERNAL}"})}
+    assert check_1_each_apex_host_has_an_entry(hosts, {}, set()) == [
+        f"homelab-wsl: newapp.{APEX} has no entry in apex_apps"]
+    assert check_1_each_apex_host_has_an_entry(hosts, {"newapp": entry("10.10.95.10")}, set()) == []
+    assert check_1_each_apex_host_has_an_entry(hosts, {}, {"newapp"}) == []
+
+
+def test_check_2_each_lan_only_name_has_its_dummy_aaaa():
+    apps = apex_apps()
+    assert check_2_each_lan_only_name_has_its_dummy_aaaa(apps, apex_records(apps)) == []
+
+
+def test_check_2_fails_on_purpose():
+    apps = {"vault": entry("10.10.95.10"), "public": entry("10.10.95.10", lan_only=False)}
+    records = apex_records(apps)
+    assert check_2_each_lan_only_name_has_its_dummy_aaaa(apps, records) == []
+    assert check_2_each_lan_only_name_has_its_dummy_aaaa(apps, [r for r in records if r["type"] == "A"]) == [
+        f"vault.{APEX} is LAN-only and has no dummy AAAA"]
+
+
+def test_check_3_no_lan_only_name_is_public():
+    public = public_names()
+    assert any(apex_label(name) for name in public), "the parse found no public name"
+    assert check_3_no_lan_only_name_is_public(apex_apps(), public) == []
+
+
+def test_check_3_fails_on_purpose():
+    apps = {"lan-app": entry("10.10.95.10"), "public": entry("10.10.95.10", lan_only=False)}
+    public = {f"lan-app.{APEX}", f"public.{APEX}"}
+    assert check_3_no_lan_only_name_is_public(apps, public) == [f"lan-app.{APEX} is LAN-only and has a public path"]
+
+
+def test_check_4_the_certificates_of_the_internal_controller_name_only_the_apex():
+    for site in SITES.values():
+        certificates = internal_certificates(site)
+        assert check_4_certificates_name_only_the_apex(certificates, ALLOWED_CERTIFICATE_NAMES) == [], site
+
+
+def test_check_4_fails_on_purpose():
+    certificates = {"Certificate default": frozenset({APEX, f"*.{APEX}", f"*.{INTERNAL}"}),
+                    "Ingress grafana": frozenset({f"grafana.{APEX}"})}
+    assert check_4_certificates_name_only_the_apex(certificates, ALLOWED_CERTIFICATE_NAMES) == [
+        f"Ingress grafana names grafana.{APEX}"]
+    # After the clean-up the internal names fail too.
+    assert check_4_certificates_name_only_the_apex(certificates, {APEX, f"*.{APEX}"}) == [
+        f"Certificate default names *.{INTERNAL}", f"Ingress grafana names grafana.{APEX}"]
+
+
+def check_5_on(apps: dict) -> list[str]:
+    text = DNS.read_text()
+    records = internal_records(text)
+    return check_5_each_entry_keeps_the_address_of_today(
+        apps, records, internal_hosts() - set(records), wildcard_address(), locals_of(text)["vip_wsl"],
+        set(generated_vips(text)))
+
+
+def test_check_5_each_entry_keeps_the_address_of_today():
+    assert check_5_on(apex_apps()) == []
+
+
+def test_check_5_fails_on_purpose():
+    vips = locals_of(DNS.read_text())
+    good = {"grafana": entry(vips["vip_wsl"], False, "local.vip_wsl"),
+            "radarr": entry(vips["vip_wsl_02"], expr="local.vip_wsl_02"),
+            "prometheus": entry(wildcard_address()),
+            TEST_NAME: entry(vips["vip_wsl"], expr="local.vip_wsl")}
+    assert check_5_on(good) == []
+    zwave = app_vips(DNS.read_text())["zwave"]
+    assert check_5_on({"grafana": entry(vips["vip_wsl_02"]), "zwave": entry(zwave), "nothing": entry("10.10.95.10")}) == [
+        f"grafana: {vips['vip_wsl_02']}, and its internal name answers {vips['vip_wsl']}",
+        "nothing: no internal record and no UI of site 1 to compare with",
+        f"zwave: read the address from its VIP local, not \"{zwave}\""]
+
+
+def test_check_6_each_entry_with_no_ingress_is_listed():
+    assert check_6_each_entry_with_no_ingress_is_listed(apex_apps(), hosts_of_both_sites(), NO_INGRESS) == []
+
+
+def test_check_6_fails_on_purpose():
+    hosts = {"homelab-wsl": frozenset({f"grafana.{INTERNAL}"})}
+    apps = {"grafana": entry("10.10.95.10"), "mqtt": entry("10.10.95.11"), "nothing": entry("10.10.95.10")}
+    assert check_6_each_entry_with_no_ingress_is_listed(apps, hosts, {"mqtt"}) == [
+        "nothing has no Ingress and is not on NO_INGRESS"]
+    assert check_6_each_entry_with_no_ingress_is_listed({}, hosts, {"grafana"}) == [
+        "grafana is on NO_INGRESS and has an Ingress"]
+
+
+def test_an_app_on_the_apex_probe_list_is_probed_under_the_apex(monkeypatch):
+    monkeypatch.setattr(inventory, "APEX_PROBES", {"grafana"})
+    _, names = inventory.shared_vips()
+    assert [name["host"] for name in names if name["name"] == "grafana"] == [f"grafana.{APEX}"]
+
+
+def test_each_app_on_the_apex_probe_list_has_an_entry_with_an_ingress():
+    assert inventory.APEX_PROBES <= set(apex_apps()) - NO_INGRESS
