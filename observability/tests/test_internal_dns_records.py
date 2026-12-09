@@ -581,3 +581,15 @@ def test_an_app_on_the_apex_probe_list_is_probed_under_the_apex(monkeypatch):
 
 def test_each_app_on_the_apex_probe_list_has_an_entry_with_an_ingress():
     assert inventory.APEX_PROBES <= set(apex_apps()) - NO_INGRESS
+
+
+def test_the_test_name_is_lan_only_on_the_shared_vip_of_site_1():
+    """WS2 of effort 0016: the test name answers A with the shared VIP of site 1
+    and AAAA with the dummy address. It has no Ingress, so it is never probed."""
+    apps = apex_apps()
+    assert apps[TEST_NAME]["expr"] == "local.vip_wsl"
+    assert apps[TEST_NAME]["lan_only"]
+    records = {(r["type"], r["address"]) for r in apex_records(apps) if r["name"] == f"{TEST_NAME}.{APEX}"}
+    assert records == {("A", locals_of(DNS.read_text())["vip_wsl"]), ("AAAA", DUMMY_AAAA)}
+    assert TEST_NAME in NO_INGRESS
+    assert TEST_NAME not in inventory.APEX_PROBES
