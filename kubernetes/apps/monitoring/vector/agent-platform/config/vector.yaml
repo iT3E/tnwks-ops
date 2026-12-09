@@ -154,6 +154,7 @@ sources:
       - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-main, pattern: poll_stall}}
       - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-main, pattern: poll_restart}}
       - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-main, pattern: channel_restart}}
+      - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-main, pattern: plugin_refuse}}
       - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-finance, pattern: send_failed}}
       - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-finance, pattern: poll_stall}}
       - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-finance, pattern: poll_restart}}
