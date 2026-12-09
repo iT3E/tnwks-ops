@@ -1,0 +1,3 @@
+kind: Changed
+body: 'TLS: the default certificate of the internal controller has the name set of option A on both sites (common name the apex; names the apex, its wildcard and the internal wildcard) in the shared certificate file; the patch of site 1 in kubernetes/clusters/wsl/apps.yaml goes, with the same spec, so only site 2 orders a new certificate (effort 0016, WS4, task 4.5).'
+time: 2026-12-09T09:30:00.000000+00:00
