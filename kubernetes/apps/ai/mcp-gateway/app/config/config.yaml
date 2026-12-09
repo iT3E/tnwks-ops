@@ -1282,6 +1282,211 @@ routes:
                 http:
                   requestTimeout: 60s
 
+  # HA-MCP of the household (homeassistant-ai/ha-mcp; docs/apps/home-assistant.md,
+  # "HA-MCP route"): the server ha-mcp in agents-household holds the token of
+  # the Home Assistant admin user agent-household-mcp. The coordinator gets
+  # the tools of the classes of this route by name, no globs (python3
+  # mcp-gateway/tools/hamcp_tools.py rule household-hamcp); a new tool of the
+  # server stays off until a pull request gives it a class. The writes that
+  # need a person are on household-hamcp-ask, and the class off is on no
+  # route (the server disables it too, DISABLED_TOOLS of its HelmRelease).
+  - name: household-hamcp
+    gateways: mcp
+    matches:
+      - path:
+          pathPrefix: /household-hamcp/
+    policies:
+      apiKey:
+        mode: strict
+        location:
+          header:
+            name: Authorization
+            prefix: "Bearer "
+        keys:
+          # The coordinator, with its key of its other routes.
+          - keyHash: "sha256:c7d238daf8620b2bd203332b08893bdaf1ae3abf5f0c2ef057c2b42b5fd1a32f"
+            metadata: {client: coordinator, route: household-hamcp}
+          # The gateway probe of the household (agents-household/checks).
+          - keyHash: "sha256:764c27f71642396e45a7be1b49cdc12dc013fb284e4fe42afd6ffb9e8bae2989"
+            metadata: {client: household-probe, route: household-hamcp}
+      timeout:
+        requestTimeout: 60s
+      transformations:
+        request:
+          replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
+      # The probe key lists the tools of the rule and calls ha_call_service
+      # only, in the forms that G-C refuses (platform_checks.py
+      # hamcp_household).
+      mcpAuthorization:
+        rules:
+          - allow: |
+              mcp.tool.name in [
+                "ha_bulk_control",
+                "ha_call_service",
+                "ha_config_get_automation",
+                "ha_config_get_calendar_events",
+                "ha_config_get_category",
+                "ha_config_get_dashboard",
+                "ha_config_get_label",
+                "ha_config_get_scene",
+                "ha_config_get_script",
+                "ha_config_list_dashboard_resources",
+                "ha_config_list_groups",
+                "ha_config_list_helpers",
+                "ha_config_set_automation",
+                "ha_config_set_calendar_event",
+                "ha_config_set_category",
+                "ha_config_set_dashboard",
+                "ha_config_set_group",
+                "ha_config_set_helper",
+                "ha_config_set_label",
+                "ha_config_set_scene",
+                "ha_config_set_script",
+                "ha_get_automation_traces",
+                "ha_get_device",
+                "ha_get_entity",
+                "ha_get_history",
+                "ha_get_integration",
+                "ha_get_logs",
+                "ha_get_operation_status",
+                "ha_get_overview",
+                "ha_get_skill_guide",
+                "ha_get_state",
+                "ha_get_system_health",
+                "ha_get_todo",
+                "ha_get_zone",
+                "ha_list_floors_areas",
+                "ha_list_services",
+                "ha_reload_core",
+                "ha_remove_todo_item",
+                "ha_search",
+                "ha_set_area_or_floor",
+                "ha_set_device",
+                "ha_set_entity",
+                "ha_set_todo_item",
+                "ha_set_zone"
+              ] && (apiKey.client == "coordinator" || (
+                apiKey.client == "household-probe" &&
+                (mcp.methodName == "tools/list" || mcp.tool.name == "ha_call_service")
+              ))
+      # G-C and G-D (python3 hamcp_tools.py guards): G-C on ha_call_service
+      # refuses a WebSocket command, a domain or service that is not lower
+      # case, the domains of REFUSED_DOMAINS, and each service of the domain
+      # homeassistant but turn_on, turn_off, toggle, update_entity and
+      # reload_*; G-D on ha_get_logs refuses the logs of the Supervisor and
+      # the host. Then the probe guard: the probe key reaches no tool of the
+      # server, so a G-C that let a call through would still restart
+      # nothing. It holds only the tools of the rule above, so the probe row
+      # of a tool off sees the refusal of the gateway. An error of a
+      # condition refuses.
+      mcpGuardrails:
+        processors:
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              mcp.params.name == 'ha_call_service' && (has(mcp.params.arguments.ws_command) || !has(mcp.params.arguments.domain) || !has(mcp.params.arguments.service) || !mcp.params.arguments.domain.matches('^[a-z0-9_]+$') || !mcp.params.arguments.service.matches('^[a-z0-9_]+$') || mcp.params.arguments.domain in ['auth', 'backup', 'cloud', 'hassio', 'person', 'pyscript', 'python_script', 'recorder', 'shell_command', 'update'] || (mcp.params.arguments.domain == 'homeassistant' && !(mcp.params.arguments.service in ['toggle', 'turn_off', 'turn_on', 'update_entity'] || mcp.params.arguments.service.startsWith('reload_'))))
+            reject: "household-hamcp: G-C, a service or a WebSocket command that is off"
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              mcp.params.name == 'ha_get_logs' && (has(mcp.params.arguments.sources) || (has(mcp.params.arguments.source) && mcp.params.arguments.source in ['supervisor', 'system_service']))
+            reject: "household-hamcp: G-D, a log of the Supervisor or the host"
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              apiKey.client == 'household-probe' &&
+              mcp.params.name in [
+                'ha_bulk_control', 'ha_call_service', 'ha_config_get_automation',
+                'ha_config_get_calendar_events', 'ha_config_get_category',
+                'ha_config_get_dashboard', 'ha_config_get_label', 'ha_config_get_scene',
+                'ha_config_get_script', 'ha_config_list_dashboard_resources',
+                'ha_config_list_groups', 'ha_config_list_helpers', 'ha_config_set_automation',
+                'ha_config_set_calendar_event', 'ha_config_set_category', 'ha_config_set_dashboard',
+                'ha_config_set_group', 'ha_config_set_helper', 'ha_config_set_label',
+                'ha_config_set_scene', 'ha_config_set_script', 'ha_get_automation_traces',
+                'ha_get_device', 'ha_get_entity', 'ha_get_history', 'ha_get_integration',
+                'ha_get_logs', 'ha_get_operation_status', 'ha_get_overview', 'ha_get_skill_guide',
+                'ha_get_state', 'ha_get_system_health', 'ha_get_todo', 'ha_get_zone',
+                'ha_list_floors_areas', 'ha_list_services', 'ha_reload_core', 'ha_remove_todo_item',
+                'ha_search', 'ha_set_area_or_floor', 'ha_set_device', 'ha_set_entity',
+                'ha_set_todo_item', 'ha_set_zone']
+            reject: "household-hamcp: the tests of the probe only"
+    backends:
+      - mcp:
+          statefulMode: stateless
+          prefixMode: conditional
+          failureMode: failClosed
+          targets:
+            # The server holds the token of Home Assistant: no backendAuth
+            # here, and the rule above drops the key of the client.
+            - name: hamcp
+              mcp:
+                host: http://ha-mcp.agents-household.svc.cluster.local:8086/mcp
+              policies:
+                http:
+                  requestTimeout: 60s
+
+  # The writes of HA-MCP that need a person: each remove and delete, and
+  # ha_set_integration (python3 hamcp_tools.py rule household-hamcp-ask). The
+  # household approval plugin holds each call of the server entry
+  # coord_hamcp_ask (alwaysAskTools coord_hamcp_ask__*) until an adult says
+  # yes on a card. The key of the coordinator only: no probe key and no
+  # guardrail, since the card is the check.
+  - name: household-hamcp-ask
+    gateways: mcp
+    matches:
+      - path:
+          pathPrefix: /household-hamcp-ask/
+    policies:
+      apiKey:
+        mode: strict
+        location:
+          header:
+            name: Authorization
+            prefix: "Bearer "
+        keys:
+          # The coordinator, with its key of its other routes.
+          - keyHash: "sha256:c7d238daf8620b2bd203332b08893bdaf1ae3abf5f0c2ef057c2b42b5fd1a32f"
+            metadata: {client: coordinator, route: household-hamcp-ask}
+      timeout:
+        requestTimeout: 60s
+      transformations:
+        request:
+          replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
+      mcpAuthorization:
+        rules:
+          - allow: |
+              mcp.tool.name in [
+                "ha_config_delete_dashboard",
+                "ha_config_remove_automation",
+                "ha_config_remove_calendar_event",
+                "ha_config_remove_category",
+                "ha_config_remove_group",
+                "ha_config_remove_label",
+                "ha_config_remove_scene",
+                "ha_config_remove_script",
+                "ha_remove_area_or_floor",
+                "ha_remove_device",
+                "ha_remove_entity",
+                "ha_remove_helpers_integrations",
+                "ha_remove_zone",
+                "ha_set_integration"
+              ] && apiKey.client == "coordinator"
+    backends:
+      - mcp:
+          statefulMode: stateless
+          prefixMode: conditional
+          failureMode: failClosed
+          targets:
+            # The server holds the token of Home Assistant: no backendAuth
+            # here, and the rule above drops the key of the client.
+            - name: hamcp
+              mcp:
+                host: http://ha-mcp.agents-household.svc.cluster.local:8086/mcp
+              policies:
+                http:
+                  requestTimeout: 60s
+
   # The infra trust domain (agents-infra; Design Doc of effort 0007, sections
   # 4.1.1 and 4.1.5): the infra agent of the owner, with the key of its own
   # client infra on each read route, and the key of the host approval

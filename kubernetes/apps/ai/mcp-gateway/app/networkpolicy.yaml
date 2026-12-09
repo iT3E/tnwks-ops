@@ -302,6 +302,16 @@ spec:
         - ports:
             - port: "3000"
               protocol: TCP
+    # HA-MCP of the household (routes household-hamcp and household-hamcp-ask).
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-household
+            app.kubernetes.io/name: ha-mcp
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8086"
+              protocol: TCP
     # The browser (routes main-browser and household-browser).
     - toEndpoints:
         - matchLabels:
@@ -337,6 +347,7 @@ spec:
               - matchName: playwright-mcp.ai.svc.cluster.local
               - matchName: host-mcp.agents-main.svc.cluster.local
               - matchName: hass-proxy.agents-household.svc.cluster.local
+              - matchName: ha-mcp.agents-household.svc.cluster.local
               - matchName: cluster-mcp.agents-infra.svc.cluster.local
               - matchName: flux-mcp.agents-infra.svc.cluster.local
               - matchName: cluster-mcp-site2.agents-infra.svc.cluster.local
