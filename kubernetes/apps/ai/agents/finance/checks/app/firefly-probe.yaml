@@ -103,7 +103,7 @@ spec:
                     fieldRef:
                       fieldPath: metadata.namespace
                 - name: TRUST_DOMAIN_NAMESPACES
-                  value: agents-main agents-finance agents-workflows agents-pilot
+                  value: agents-main agents-finance agents-workflows
                 - name: HOME
                   value: /tmp/home
                 - name: XDG_CONFIG_HOME

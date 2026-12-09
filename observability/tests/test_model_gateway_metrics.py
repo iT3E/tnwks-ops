@@ -65,7 +65,7 @@ GATE = 5000
 # The key names that the scrape keeps as they are. The key of each trust
 # domain, the transcriber's key, the key of the scrape, "None" (a call with no
 # valid key) and "other" (the cap). Each other name reads `undeclared`.
-DECLARED = {"agents-main", "agents-finance", "agents-workflows", "agents-pilot", "agents-coordinator",
+DECLARED = {"agents-main", "agents-finance", "agents-workflows", "agents-coordinator",
             "agents-household-finance", "agents-health", "agents-infra", "transcriber", "metrics-scrape", "None",
             "other"}
 # The keys of the agents of the household and infra trust domains (effort

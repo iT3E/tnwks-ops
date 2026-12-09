@@ -185,15 +185,8 @@ data:
         litellm_params:
           model: bedrock/invoke/us.anthropic.claude-sonnet-5-5
           aws_region_name: us-east-1
-      # The memory search of the pilot agent: embeddings of its memory files
-      # and of its search queries, on the Ollama of the host, so no vendor
-      # gets that text. Only the pilot's key lists this name. It is an entry,
-      # not a name of model_group_alias, and it does not move with a name.
-      - model_name: agents-pilot-embeddings
-        litellm_params:
-          model: ollama/embeddinggemma-300m-q8
-          api_base: ${OLLAMA_BASE_URL}
-      # The same for the finance agent, on its own name: only the key
+      # The memory search of the finance agent: embeddings of its memory
+      # files and of its search queries, on the Ollama of the host, on its own name: only the key
       # agents-finance lists it (docs/apps/litellm.md), so no other trust
       # domain can send text to it, and finance text goes to no vendor.
       - model_name: agents-finance-embeddings
@@ -228,15 +221,13 @@ data:
       # entry behind it. Moving a name between the plan and Bedrock is a
       # change of its one line here, by a person, in a pull request; a
       # revert moves it back. There is no fallback anywhere in this file, on
-      # purpose: nothing moves a name but that line. The pilot has no bridge
-      # key of its own and uses the main one, and so does the coordinator of
-      # the household. The finance agent of the household calls agents-finance
+      # purpose: nothing moves a name but that line. The coordinator of the
+      # household has no bridge key of its own and uses the main one. The finance agent of the household calls agents-finance
       # with a key of its own.
       model_group_alias:
         agents-main: claude-opus-bridge-main
         agents-finance: claude-opus-bridge-finance
         agents-workflows: claude-opus-bridge-workflows
-        agents-pilot: claude-opus-bridge-main
         agents-coordinator: claude-opus-bridge-main
         agents-health: claude-opus-bridge-health
         agents-infra: claude-opus-bridge-infra
