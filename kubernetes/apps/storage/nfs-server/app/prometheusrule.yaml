@@ -1,7 +1,7 @@
 ---
 # The disk under the claims of the NFS server (effort 0017, design section
-# 4.1.7). Each claim of the server, and the folder of
-# the share of each agent on its data claim, is a local-path folder on
+# 4.1.7). Each claim of the server, the one of the
+# share of each agent too, is a local-path folder on
 # worker-1, and local-path gives no kubelet volume stats. So the rule reads
 # node-exporter: the filesystem of /var on that node, which also holds the
 # images and logs of the node. When it is full, each share on the server

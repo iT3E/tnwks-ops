@@ -153,17 +153,15 @@ data:
       }
     }
 
-    # The share of the infra agent (effort 0017): its workspace
-    # and and its vault. A folder on the claim of this server
-    # (nfs-server-data), not a claim of its own, so it has no size limit:
-    # NfsBackingDiskUsageHigh (prometheusrule.yaml) watches the disk. The same
-    # clients as the vault shares, each client squashed to uid/gid 10001, the
-    # uid of the sandbox and the owner of the 0700 root (export-perms), and a
-    # client must mount from a privileged port.
+    # The share of the infra agent (effort 0017): its workspace and its
+    # vault, on a claim of its own (pvc nfs-agents-infra), as each vault.
+    # The same clients as the vault shares, each client squashed to uid/gid
+    # 10001, the uid of the sandbox and the owner of the 0700 root
+    # (export-perms), and a client must mount from a privileged port.
     EXPORT {
       Export_Id = 6;
       Pseudo = /agents-infra;
-      Path = /export/agents-infra;
+      Path = /agents-infra;
       Access_Type = None;
       Squash = All_Squash;
       Anonymous_Uid = 10001;

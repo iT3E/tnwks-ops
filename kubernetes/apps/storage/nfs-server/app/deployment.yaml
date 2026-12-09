@@ -37,8 +37,8 @@ spec:
         # The root of each squashed export belongs to its squash uid and
         # nobody else: every client is mapped to it (configmap.yaml).
         # /gdrive-sync and /vault-infra squash to 1000. /vault-main,
-        # /vault-finance and the share of each agent (a folder on the data
-        # claim) squash to 10001, the uid of the sandbox (effort 0017).
+        # /vault-finance and the share of each agent (a claim of its own,
+        # as each vault) squash to 10001, the uid of the sandbox (effort 0017).
         # Each file of /vault-main and /vault-finance moves to 10001 here, on
         # the server, before Ganesha serves the squash: each client is
         # squashed, so it can not do it through NFS. The find takes only a
@@ -54,12 +54,11 @@ spec:
             - -c
             - |
               set -eu
-              mkdir -p /export/agents-infra
               for root in /gdrive-sync /vault-infra; do
                 chown 1000:1000 "$root"
                 chmod 0700 "$root"
               done
-              for root in /vault-main /vault-finance /export/agents-infra; do
+              for root in /vault-main /vault-finance /agents-infra; do
                 chown 10001:10001 "$root"
                 chmod 0700 "$root"
               done
@@ -69,7 +68,7 @@ spec:
                 after=$(find "$root" ! -uid 10001 | wc -l)
                 echo "export-perms: $root: $before files not owned by 10001 before, $after after"
               done
-              for root in /gdrive-sync /vault-infra /vault-main /vault-finance /export/agents-infra; do
+              for root in /gdrive-sync /vault-infra /vault-main /vault-finance /agents-infra; do
                 echo "export-perms: root $root $(stat -c '%u:%g 0%a' "$root")"
               done
           securityContext:
@@ -79,9 +78,6 @@ spec:
               # uid owns.
               add: ["CHOWN", "FOWNER", "DAC_READ_SEARCH"]
           volumeMounts:
-            # The share of each agent is a folder on the data claim.
-            - name: data
-              mountPath: /export
             - name: gdrive-sync
               mountPath: /gdrive-sync
             - name: vault-main
@@ -90,6 +86,8 @@ spec:
               mountPath: /vault-finance
             - name: vault-infra
               mountPath: /vault-infra
+            - name: agents-infra
+              mountPath: /agents-infra
       containers:
         - name: nfs-server
           # Userspace NFS-Ganesha (vfs FSAL) from the kubernetes-sigs
@@ -132,6 +130,8 @@ spec:
               mountPath: /vault-finance
             - name: vault-infra
               mountPath: /vault-infra
+            - name: agents-infra
+              mountPath: /agents-infra
             - name: config
               mountPath: /etc/ganesha
               readOnly: true
@@ -157,6 +157,9 @@ spec:
         - name: vault-infra
           persistentVolumeClaim:
             claimName: nfs-vault-infra
+        - name: agents-infra
+          persistentVolumeClaim:
+            claimName: nfs-agents-infra
         - name: config
           configMap:
             name: nfs-ganesha-config

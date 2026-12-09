@@ -1,14 +1,14 @@
 ---
 # The two volumes of the share /agents-infra (effort 0017): the workspace and
-# the vault of the infra agent, a folder on the claim nfs-server-data in
+# the vault of the infra agent, on the claim nfs-agents-infra in
 # storage. Each one is on the list of the admission rule
 # nfs-persistent-volumes (kubernetes/apps/storage/nfs-server/admission), with
 # its name, server, path, read-only flag and claim.
 #
 # - The server is the node address of the NFS server (host network).
 # - Retain: the files stay on the claim of the server when a volume goes.
-# - The capacity is the size of that claim. NFS does not enforce it, and the
-#   folder has no limit of its own: NfsBackingDiskUsageHigh watches the disk.
+# - The capacity is the size of that claim. NFS does not enforce it, nor
+#   does local-path: NfsBackingDiskUsageHigh watches the disk.
 # - The source and the claim of a volume can not change after it is made.
 #
 # The sandbox and the gateway both write the share through the one claim
