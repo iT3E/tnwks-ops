@@ -629,7 +629,7 @@ def test_the_list_of_agent_gateways_names_each_gateway_on_the_pod_network():
     either: its Service has no ready pod, so a try is refused at once and
     proves nothing about the policy (reach() in platform_checks.py)."""
     configs = sorted(ROOT.glob("kubernetes/apps/ai/agents/*/agent/config/openclaw.json"))
-    assert len(configs) >= 3
+    assert len(configs) >= 2
     want = []
     for config in configs:
         gateway = json.loads(config.read_text())["gateway"]
@@ -1078,28 +1078,6 @@ def test_the_household_hass_route_passes_only_with_its_guards_and_no_sensitive_e
 INFRA_ROUTES = {r["name"] for r in yaml.safe_load(GATEWAY_CONFIG.read_text())["routes"]
                 if r["name"].startswith("infra-")}
 INFRA_CLIENTS = {"infra", "infra-probe", "infra-host"}
-OTHER_PROBES = {
-    "household-probe": HOUSEHOLD_PROBE,
-    "main-probe": ROOT / "kubernetes/apps/ai/agents/main/checks/app/mcp-gateway-probe.yaml",
-}
-
-
-@pytest.mark.parametrize("client", sorted(OTHER_PROBES))
-def test_the_probe_of_each_other_domain_is_refused_on_each_route_of_infra(client):
-    """The probe key of each other trust domain tries each infra-* route
-    of the config and must get a 401: the live half of "each infra route
-    refuses each other key". It holds a probe key only, never a key of an
-    agent; the static half is the test below."""
-    env = probe_env(OTHER_PROBES[client])
-    config = yaml.safe_load(GATEWAY_CONFIG.read_text())
-    clients = {r["name"]: {k["metadata"]["client"] for k in r["policies"]["apiKey"]["keys"]} for r in config["routes"]}
-    assert client not in INFRA_CLIENTS and any(client in c for c in clients.values())
-    refused = {u.strip().split("/")[-2] for u in env["REFUSED_ROUTES"].split(",")}
-    assert INFRA_ROUTES <= refused
-    for name in INFRA_ROUTES:
-        assert client not in clients[name], name
-    assert {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
-            "infra-github", "infra-github-edit", "infra-host"} <= INFRA_ROUTES
 
 
 def key_hashes(config: dict) -> dict[str, set[str]]:

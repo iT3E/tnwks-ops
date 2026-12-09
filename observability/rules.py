@@ -3551,18 +3551,18 @@ def ai_fixtures():
     the 5 minutes of its line. Then the request panel of the AI board, which leaves
     out the GET with 405 of a client start."""
     from dashboards.boards.ai import mcp
-    part = ('homelab_%s_ai_part_info{k8s_cluster="%s",observer_cluster="%s",trust_domain="main",part="%s",'
-            'namespace="agents-main",kind="%s",workload="%s"}')
-    out = 'homelab:ai_part_state{k8s_cluster="%s",trust_domain="main",part="%s",namespace="agents-main",kind="%s",workload="%s"}'
+    part = ('homelab_%s_ai_part_info{k8s_cluster="%s",observer_cluster="%s",trust_domain="infra",part="%s",'
+            'namespace="agents-infra",kind="%s",workload="%s"}')
+    out = 'homelab:ai_part_state{k8s_cluster="%s",trust_domain="infra",part="%s",namespace="agents-infra",kind="%s",workload="%s"}'
     kube = {"deployment": ("kube_deployment_spec_replicas", "kube_deployment_status_replicas_available"),
             "statefulset": ("kube_statefulset_replicas", "kube_statefulset_status_replicas_ready")}
     parts = (("ok", "deployment", 1, 1, 1), ("some", "statefulset", 2, 1, 2), ("down", "deployment", 1, 0, 3),
              ("zero", "deployment", 0, 0, 4))
-    job = 'namespace="agents-main",cronjob="%s"'
-    schedule = 'homelab_ai_schedule_objective_seconds{k8s_cluster="one",observer_cluster="one",trust_domain="main",%s}'
+    job = 'namespace="agents-infra",cronjob="%s"'
+    schedule = 'homelab_ai_schedule_objective_seconds{k8s_cluster="one",observer_cluster="one",trust_domain="infra",%s}'
     result = 'homelab_agent_platform_result_timestamp_seconds{k8s_cluster="one",pod_namespace="agents-%s",app="agent",check="%s",result="%s"}'
     expected_result = 'homelab_expected_ai_result_info{k8s_cluster="one",observer_cluster="one",trust_domain="%s",check="%s"}'
-    backup = 'homelab_ai_backup_objective_seconds{k8s_cluster="one",observer_cluster="one",trust_domain="main",namespace="agents-main",policy="%s"}'
+    backup = 'homelab_ai_backup_objective_seconds{k8s_cluster="one",observer_cluster="one",trust_domain="infra",namespace="agents-infra",policy="%s"}'
     requests = 'agentgateway_requests_total{k8s_cluster="one",route="default/finance",method="%s",status="%s"}'
     key_check = 'namespace="ai",cronjob="litellm-key-check"'
     plan = ('homelab_model_bridge_plan_%s{k8s_cluster="one",namespace="monitoring",window="%s",'
@@ -3573,9 +3573,9 @@ def ai_fixtures():
          "input_series": [
              *[{"series": part % ("expected", "one", observer, name, kind, name), "values": "1+0x10"}
                for name, kind, *_ in parts for observer in ("one", "two")],
-             *[{"series": f'{kube[kind][0]}{{k8s_cluster="one",namespace="agents-main",{kind}="{name}"}}', "values": f"{desired}+0x10"}
+             *[{"series": f'{kube[kind][0]}{{k8s_cluster="one",namespace="agents-infra",{kind}="{name}"}}', "values": f"{desired}+0x10"}
                for name, kind, desired, _, _ in parts],
-             *[{"series": f'{kube[kind][1]}{{k8s_cluster="one",namespace="agents-main",{kind}="{name}"}}', "values": f"{ready}+0x10"}
+             *[{"series": f'{kube[kind][1]}{{k8s_cluster="one",namespace="agents-infra",{kind}="{name}"}}', "values": f"{ready}+0x10"}
                for name, kind, _, ready, _ in parts],
              # Declared, but kube-state-metrics has no such workload: it stays a row.
              {"series": part % ("expected", "one", "one", "gone", "deployment", "gone"), "values": "1+0x10"},
@@ -3597,21 +3597,21 @@ def ai_fixtures():
                for name, time in (("good", 5000), ("stale", 100), ("failed", 1000), ("paused", 5000), ("recovered", 5000))],
              {"series": f'kube_cronjob_spec_suspend{{k8s_cluster="one",{job % "paused"}}}', "values": "1+0x110"},
              *[series for name in ("failed", "never", "recovered") for series in (
-                 {"series": f'kube_job_owner{{k8s_cluster="one",namespace="agents-main",job_name="{name}-1",owner_kind="CronJob",owner_name="{name}"}}',
+                 {"series": f'kube_job_owner{{k8s_cluster="one",namespace="agents-infra",job_name="{name}-1",owner_kind="CronJob",owner_name="{name}"}}',
                   "values": "1+0x110"},
-                 {"series": f'kube_job_status_start_time{{k8s_cluster="one",namespace="agents-main",job_name="{name}-1"}}',
+                 {"series": f'kube_job_status_start_time{{k8s_cluster="one",namespace="agents-infra",job_name="{name}-1"}}',
                   "values": "4000+0x110"},
-                 {"series": f'kube_job_status_failed{{k8s_cluster="one",namespace="agents-main",job_name="{name}-1",reason="BackoffLimitExceeded"}}',
+                 {"series": f'kube_job_status_failed{{k8s_cluster="one",namespace="agents-infra",job_name="{name}-1",reason="BackoffLimitExceeded"}}',
                   "values": "1+0x110"})],
              # A failed run of a CronJob in a namespace that is not the domain's.
              {"series": 'kube_job_status_start_time{k8s_cluster="one",namespace="apps",job_name="good-1"}', "values": "5500+0x110"},
              # A declared schedule outside agents-* and monitoring (the key check of the model gateway).
-             {"series": schedule.replace('trust_domain="main"', 'trust_domain="shared"') % key_check,
+             {"series": schedule.replace('trust_domain="infra"', 'trust_domain="shared"') % key_check,
               "values": "86400+0x110"},
              {"series": f'kube_cronjob_status_last_successful_time{{k8s_cluster="one",{key_check}}}', "values": "5000+0x110"},
          ], "promql_expr_test": [
              {"expr": "homelab:ai_schedule_state", "eval_time": "100m", "exp_samples": [
-                 *[{"labels": f'homelab:ai_schedule_state{{k8s_cluster="one",trust_domain="main",{job % name}}}', "value": value}
+                 *[{"labels": f'homelab:ai_schedule_state{{k8s_cluster="one",trust_domain="infra",{job % name}}}', "value": value}
                    for name, value in (("good", 1), ("stale", 2), ("failed", 3), ("never", 3), ("paused", 4),
                                        ("unseen", 0), ("recovered", 1))],
                  {"labels": 'homelab:ai_schedule_state{k8s_cluster="one",trust_domain="shared",namespace="ai",cronjob="litellm-key-check"}',
@@ -3640,14 +3640,14 @@ def ai_fixtures():
         {"name": "AI backups: within the objective, past it, no evidence", "interval": "1m",
          "input_series": [
              *[{"series": backup % name, "values": "100+0x10"} for name in ("fresh", "old", "none")],
-             {"series": 'kopiur_policy_last_backup_success_timestamp_seconds{k8s_cluster="one",namespace="agents-main",policy="fresh"}', "values": "550+0x10"},
-             {"series": 'kopiur_policy_last_backup_success_timestamp_seconds{k8s_cluster="one",namespace="agents-main",policy="old"}', "values": "100+0x10"},
+             {"series": 'kopiur_policy_last_backup_success_timestamp_seconds{k8s_cluster="one",namespace="agents-infra",policy="fresh"}', "values": "550+0x10"},
+             {"series": 'kopiur_policy_last_backup_success_timestamp_seconds{k8s_cluster="one",namespace="agents-infra",policy="old"}', "values": "100+0x10"},
          ], "promql_expr_test": [
              {"expr": "homelab:ai_backup_state", "eval_time": "10m", "exp_samples": [
-                 {"labels": f'homelab:ai_backup_state{{k8s_cluster="one",trust_domain="main",namespace="agents-main",policy="{name}"}}', "value": value}
+                 {"labels": f'homelab:ai_backup_state{{k8s_cluster="one",trust_domain="infra",namespace="agents-infra",policy="{name}"}}', "value": value}
                  for name, value in (("fresh", 1), ("old", 3), ("none", 0))]},
              {"expr": "homelab:ai_backup_age_seconds", "eval_time": "10m", "exp_samples": [
-                 {"labels": f'homelab:ai_backup_age_seconds{{k8s_cluster="one",trust_domain="main",namespace="agents-main",policy="{name}"}}', "value": value}
+                 {"labels": f'homelab:ai_backup_age_seconds{{k8s_cluster="one",trust_domain="infra",namespace="agents-infra",policy="{name}"}}', "value": value}
                  for name, value in (("fresh", 50), ("old", 500))]},
          ]},
         {"name": "AI plan use: the newest reading of any pod, until its window resets", "interval": "10m",

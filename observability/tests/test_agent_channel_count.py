@@ -43,7 +43,7 @@ HELMRELEASE = ROOT / "kubernetes/apps/monitoring/vector/agent-platform/helmrelea
 # The reader of the file sources logs nothing: at the pinned Vector its error
 # for a line over max_line_bytes holds the first 1000 bytes of the line.
 VECTOR_LOG = "info,vector::internal_events::file::source=off"
-AGENTS = ["main", "infra"]
+AGENTS = ["infra"]
 SOURCE = "agent_channel"
 COUNT = "agent_channel_count"
 METRIC = "homelab_agent_channel_error_lines_total"
@@ -134,10 +134,10 @@ def plugin_namespaces() -> list[str]:
     return found
 
 
-def test_main_and_infra_load_the_approval_plugin_today():
+def test_infra_loads_the_approval_plugin_today():
     """When another agent loads it, its zero series of the refuse line comes
     with it (the test below), and the lab and the docs change too."""
-    assert plugin_namespaces() == ["agents-main", "agents-infra"]
+    assert plugin_namespaces() == ["agents-infra"]
 
 
 def test_each_namespace_and_pattern_has_a_zero_series():
@@ -148,8 +148,11 @@ def test_each_namespace_and_pattern_has_a_zero_series():
     assert all(m["name"] == "agent_channel_error_lines_total" and m["kind"] == "incremental"
                and m["value"] == {"counter": {"value": 0}} for m in source["metrics"])
     found = sorted((m["tags"]["pod_namespace"], m["tags"]["pattern"]) for m in source["metrics"])
+    # Vector still reads agents-main and keeps its zero series of the refuse
+    # line until a later change drops the namespace, though no agent of main
+    # runs since 2026-12-09.
     assert found == sorted([*((ns, p) for ns in NAMESPACES for p in CHANNEL_PATTERNS),
-                            *((ns, PLUGIN_PATTERN) for ns in plugin_namespaces())])
+                            *((ns, PLUGIN_PATTERN) for ns in ["agents-main", *plugin_namespaces()])])
     assert {"agent_channel_metrics", "channel_zero"} <= set(config["sinks"]["prometheus"]["inputs"])
 
 

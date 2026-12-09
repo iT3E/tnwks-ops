@@ -28,20 +28,6 @@ def test_the_backup_of_main_is_the_backup_of_finance_in_its_trust_domain():
         assert [as_finance(d) for d in main] == finance, name
 
 
-def test_the_share_of_main_goes_to_the_repository_of_main_from_the_claim_to_read():
-    (policy,) = [d for d in docs(AGENTS / "main/vault-backup/app/backup.yaml") if d["kind"] == "SnapshotPolicy"]
-    assert policy["metadata"]["name"] == "vault"
-    assert policy["spec"]["repository"] == {"kind": "ClusterRepository", "name": "agents-main"}
-    assert policy["spec"]["sources"] == [{"pvc": {"name": "vault-ro"}}]
-    (state,) = [d for d in docs(AGENTS / "main/agent/app/backup.yaml") if d["kind"] == "SnapshotPolicy"]
-    assert state["spec"]["repository"] == policy["spec"]["repository"]
-    (ks,) = docs(AGENTS / "main/vault-backup/ks.yaml")
-    assert ks["spec"]["targetNamespace"] == "agents-main"
-    assert ks["spec"]["dependsOn"] == [{"name": "agents-main-vault-share"},
-                                       {"name": "kopiur-agents-main-repository"}]
-    assert (ROOT / "kubernetes/apps/kopiur-system/agents-main-repository/ks.yaml").is_file()
-
-
 def test_the_backup_is_listed_after_the_share():
     resources = yaml.safe_load((AGENTS / "main/kustomization.yaml").read_text())["resources"]
     assert resources.index("./vault-backup/ks.yaml") > resources.index("./vault-share/ks.yaml")

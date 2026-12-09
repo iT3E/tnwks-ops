@@ -22,7 +22,7 @@ from test_hand_written_rules import docker, scratch
 
 ROOT = Path(__file__).resolve().parents[2]
 AGENTS = ROOT / "kubernetes/apps/ai/agents"
-NAMES = ["main", "infra", "household"]
+NAMES = ["infra", "household"]
 SCRIPT = AGENTS / "shared/scripts/recover-lock.sh"
 LAB_CONFIG = Path(__file__).parent / "lock-lab/openclaw.json"
 PROVISIONER = ROOT / "kubernetes/apps/kube-system/local-path-provisioner"

@@ -24,7 +24,7 @@ from test_hand_written_rules import docker
 
 ROOT = Path(__file__).resolve().parents[2]
 AGENTS = ROOT / "kubernetes/apps/ai/agents"
-NAMES = ["main"]
+NAMES = ["infra"]
 NO_SUBSTITUTION = {"kustomize.toolkit.fluxcd.io/substitute": "disabled"}
 
 
@@ -129,30 +129,15 @@ def test_the_render_puts_the_names_with_the_hash_in_the_pod(agent):
     assert "${TELEGRAM_ALLOW_FROM}" in config["data"]["openclaw.json"]
 
 
-@pytest.mark.parametrize("agent", NAMES)
-def test_the_official_plugins_step_runs_with_the_debug_flag_and_no_secret(agent):
-    pod = deployment(agent)["spec"]["template"]["spec"]
-    step = init(pod, "official-plugins")
-    env = {e["name"]: e for e in step["env"]}
-    assert env.pop("OPENCLAW_DEBUG") == {"name": "OPENCLAW_DEBUG", "value": "1"}
-    # The archive step has the same base environment.
-    assert list(env.values()) == init(pod, "archive")["env"]
-    assert step.get("envFrom", []) == ([{"configMapRef": {"name": "agent-ui-settings"}}] if agent == "main" else [])
-    assert all("valueFrom" not in e for e in step["env"])
-    # After doctor: OpenClaw 2026.11.10 refuses a CLI command on the state of
-    # an older release until doctor migrates it.
-    names = [c["name"] for c in pod["initContainers"]]
-    assert names.index("doctor") < names.index("official-plugins")
-
-
 def test_the_debug_flag_makes_the_cli_print_the_reason():
     """A failed install in the agent image prints only "The CLI command
     failed." With the env of the step it prints the reason too. The state
     directory is a file here, so the CLI fails at once, with no network."""
     tool = docker()
-    # The pod of main: the finance agent, which this test used first, was
-    # removed on 2026-12-09.
-    pod = deployment("main")["spec"]["template"]["spec"]
+    # The pod of infra: the finance and main agents, which this test used
+    # first, were removed on 2026-12-09. The debug flag is set here, as the
+    # step of main set it.
+    pod = deployment("infra")["spec"]["template"]["spec"]
     step = init(pod, "official-plugins")
     image = step["image"]
     env = {e["name"]: e["value"] for e in step["env"]}
@@ -163,7 +148,7 @@ def test_the_debug_flag_makes_the_cli_print_the_reason():
               "node /app/openclaw.mjs plugins install @openclaw/brave-plugin --pin --no-enable --force")
     outputs = {}
     for debug in (False, True):
-        values = dict(env) if debug else {k: v for k, v in env.items() if k != "OPENCLAW_DEBUG"}
+        values = {**env, "OPENCLAW_DEBUG": "1"} if debug else {k: v for k, v in env.items() if k != "OPENCLAW_DEBUG"}
         args = [tool, "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
                 "--tmpfs", "/tmp:uid=1000,gid=1000", "--user", "1000:1000"]
         for key, value in values.items():

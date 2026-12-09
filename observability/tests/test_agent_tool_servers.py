@@ -55,7 +55,7 @@ def name_of(config: Path) -> str:
 
 
 def test_the_walk_finds_the_agents():
-    assert {"household", "infra", "main"} <= {name_of(c) for c in CONFIGS}
+    assert {"household", "infra"} <= {name_of(c) for c in CONFIGS}
 
 
 @pytest.mark.parametrize("config", CONFIGS, ids=name_of)

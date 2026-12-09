@@ -42,7 +42,7 @@ ALLOY = ROOT / "kubernetes/apps/monitoring/alloy/app/helmrelease.yaml"
 PROMETHEUS_RELEASE = ROOT / "kubernetes/apps/monitoring/kube-prometheus-stack/app/helmrelease.yaml"
 POLICY = ROOT / "kubernetes/apps/monitoring/kube-prometheus-stack/app/networkpolicy.yaml"
 AGENTS = ROOT / "kubernetes/apps/ai/agents"
-DOMAINS = ("main",)
+DOMAINS = ()
 
 # The table of the design: each instrument and the labels that it keeps.
 KEEP = {
@@ -116,26 +116,10 @@ def test_the_transform_keeps_the_labels_of_each_instrument_and_cuts_the_resource
     assert statements()[-1] == 'set(attributes["k8s_cluster"], "${CLUSTER_NAME}")'
 
 
-def test_the_declared_models_and_providers_are_the_ones_of_the_agent_configs():
-    lists = value_lists()
-    providers, models, channels = {"unknown"}, {"unknown"}, set()
-    for domain in DOMAINS:
-        config = agent_config(domain)
-        for provider, entry in config["models"]["providers"].items():
-            providers.add(provider)
-            models.update(m["id"] for m in entry["models"])
-        channels.update(config.get("channels", {}))
-        assert not config.get("agents", {}).get("list"), "a named agent needs its id in the list of openclaw.agent"
-    assert set(lists["openclaw.provider"]) == set(lists["openclaw.failover.to_provider"]) == providers
-    assert set(lists["openclaw.model"]) == set(lists["openclaw.failover.to_model"]) == models
-    assert channels <= set(lists["openclaw.channel"])
-    assert lists["openclaw.agent"] == ["main", "unknown"]
-
-
 # The agents that send metrics. They turn on one at a time, each in its own
 # merge, because a change of openclaw.json restarts the pod of that agent:
 # pilot, then finance, then main (docs/apps/agent-platform.md, "Metrics").
-METRICS_ON = ("main",)
+METRICS_ON = ()
 
 
 def test_each_personal_agent_sends_its_metrics_to_alloy_and_no_text():

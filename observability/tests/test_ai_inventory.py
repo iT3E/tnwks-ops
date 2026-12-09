@@ -117,7 +117,9 @@ def test_each_declared_result_line_is_printed_by_the_platform():
     """The scripts of the agent pods are shared (shared/scripts), so a
     line is found once. Each trust domain with a result line of the agent pod
     has an agent pod; app-drift is the line of the providers job of workflows."""
-    assert {item["check"] for item in AI_RESULTS} == set(AI_RESULT_WINDOWS)
+    # The main agent declared the result lines of the agent pod until it was
+    # removed on 2026-12-09; the windows stay for the next domain that does.
+    assert {item["check"] for item in AI_RESULTS} <= set(AI_RESULT_WINDOWS)
     text = "\n".join(path.read_text(errors="replace") for path in AI.rglob("*")
                      if path.is_file() and path.suffix in (".sh", ".yaml", ".py")
                      and not path.name.endswith(".sops.yaml"))

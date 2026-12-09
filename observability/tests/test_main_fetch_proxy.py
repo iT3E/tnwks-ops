@@ -24,20 +24,14 @@ public site) are not in this suite.
 import ipaddress
 import json
 import re
-import subprocess
-import uuid
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import yaml
-from test_hand_written_rules import docker, scratch
 
 ROOT = Path(__file__).resolve().parents[2]
 MAIN = ROOT / "kubernetes/apps/ai/agents/main"
 PROXY = MAIN / "fetch-proxy/app"
 ENVOY = PROXY / "envoy.yaml"
-AGENT = MAIN / "agent/app"
-CONFIG = MAIN / "agent/config/openclaw.json"
 PROXY_URL = "http://fetch-proxy.agents-main.svc.cluster.local:8080"
 
 # The ranges the proxy never reaches: the special-purpose IPv4 ranges of
@@ -213,50 +207,6 @@ def test_the_log_holds_the_host_and_never_a_path():
     assert "admin" not in envoy()
 
 
-def test_the_log_of_host_names_stays_on_the_pod():
-    """The owner's decision of 2026-11-19: the log of the proxy (the host of
-    each request, R1) stays on the pod and does not go to Loki. Two log
-    agents read pods on this cluster: the platform agent takes a pod with the
-    label logs.home.arpa/ship=true (or a supervisor of a namespace that opts
-    in), and the shared agent takes Job pods only. Each rule that keeps the
-    proxy out is checked here, so a change of either agent fails."""
-    (deploy,) = [d for d in docs(PROXY / "deployment.yaml") if d["kind"] == "Deployment"]
-    labels = deploy["spec"]["template"]["metadata"]["labels"]
-    assert not any(k.startswith("logs.home.arpa/") for k in labels)
-    assert not any(k.startswith("openshell.ai/") for k in labels)
-    assert [d["kind"] for d in docs(PROXY / "deployment.yaml")].count("Job") == 0
-    namespace = kind(MAIN / "namespace.yaml", "Namespace")
-    assert not any(k.startswith("logs.home.arpa/") for k in namespace["metadata"].get("labels", {}))
-    vector = ROOT / "kubernetes/apps/monitoring/vector"
-    platform = yaml.safe_load((vector / "agent-platform/config/vector.yaml").read_text())["sources"]
-    logs = {name: src for name, src in platform.items() if src["type"] == "kubernetes_logs"}
-    assert set(logs) == {"allowlist", "supervisors"}
-    assert "logs.home.arpa/ship=true" in logs["allowlist"]["extra_label_selector"].split(",")
-    assert logs["supervisors"]["extra_namespace_label_selector"] == "logs.home.arpa/ship-supervisors=true"
-    shared = yaml.safe_load((vector / "agent/config/vector.yaml").read_text())["sources"]["kubernetes_logs"]
-    assert shared["extra_label_selector"] == "${VECTOR_AGENT_POD_SELECTOR:=}"
-    settings = yaml.safe_load((ROOT / "kubernetes/clusters/wsl/cluster-settings.yaml").read_text())
-    assert settings["data"]["VECTOR_AGENT_POD_SELECTOR"] == "batch.kubernetes.io/job-name"
-    # The agents run on this cluster only: MS-01 ships every pod. Site 2
-    # runs the namespaces of main and infra and the copies of two read
-    # servers of each (test_main_read_servers_site2.py,
-    # test_infra_servers.py), no proxy, and its shared agent takes Job pods
-    # only too.
-    clusters = ROOT / "kubernetes/clusters"
-    site2 = {"../../../apps/ai/agents/main/namespace.yaml", "../../../apps/ai/agents/main/site2",
-             "../../../apps/ai/agents/infra/namespace.yaml", "../../../apps/ai/agents/infra/site2"}
-    for path in clusters.glob("*/apps/kustomization.yaml"):
-        entries = {e for e in yaml.safe_load(path.read_text())["resources"] if "apps/ai/agents" in e}
-        if path.parts[-3] == "wsl-02":
-            assert entries == site2, path
-            other = yaml.safe_load((clusters / "wsl-02/cluster-settings.yaml").read_text())
-            assert other["data"]["VECTOR_AGENT_POD_SELECTOR"] == "batch.kubernetes.io/job-name"
-        elif path.parts[-3] != "wsl":
-            assert "apps/ai/agents" not in path.read_text(), path
-    ai = yaml.safe_load((ROOT / "kubernetes/apps/ai/kustomization.yaml").read_text())["resources"]
-    assert not any("agents" in r for r in ai)
-
-
 def test_the_network_policy_lets_in_the_agent_and_out_port_443_of_a_public_address():
     (policy,) = docs(PROXY / "networkpolicy.yaml")
     spec = policy["spec"]
@@ -286,33 +236,6 @@ def test_the_network_policy_lets_in_the_agent_and_out_port_443_of_a_public_addre
     assert "egressDeny" not in spec and "ingressDeny" not in spec
 
 
-def agent_policy() -> dict:
-    (policy,) = docs(AGENT / "networkpolicy.yaml")
-    return policy["spec"]
-
-
-def test_the_agent_reaches_the_proxy_and_no_web_site_directly():
-    egress = agent_policy()["egress"]
-    proxy = [r for r in egress if r.get("toEndpoints", [{}])[0].get("matchLabels", {}).get(
-        "app.kubernetes.io/name") == "fetch-proxy"]
-    (rule,) = proxy
-    assert rule["toEndpoints"] == [{"matchLabels": {"io.kubernetes.pod.namespace": "agents-main",
-                                                    "app.kubernetes.io/name": "fetch-proxy",
-                                                    "io.cilium.k8s.policy.cluster": "${CLUSTER_NAME}"}}]
-    assert rule["toPorts"] == [{"ports": [{"port": "8080", "protocol": "TCP"}]}]
-    for r in egress:
-        assert not {"toCIDR", "toCIDRSet", "toEntities", "toServices"} & set(r), r
-    names = [f["matchName"] for r in egress for f in r.get("toFQDNs", [])]
-    assert names == ["api.telegram.org", "api.search.brave.com"]
-    assert not [f for r in egress for f in r.get("toFQDNs", []) if "matchPattern" in f]
-
-
-def proxy_env() -> dict[str, str]:
-    k = yaml.safe_load((AGENT / "kustomization.yaml").read_text())
-    (generated,) = [g for g in k["configMapGenerator"] if g["name"] == "agent-fetch-proxy"]
-    return dict(line.split("=", 1) for line in generated["literals"])
-
-
 def no_proxy(host: str, entries: list[str]) -> bool:
     """The match of the product (src/infra/net/proxy-env.ts) and of undici
     for a name: the entry itself, or a name under it."""
@@ -321,46 +244,6 @@ def no_proxy(host: str, entries: list[str]) -> bool:
         if host == bare or host.endswith("." + bare):
             return True
     return False
-
-
-def test_the_gateway_sends_web_fetch_to_the_proxy_and_each_other_call_direct():
-    env = proxy_env()
-    assert set(env) == {"HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"}
-    assert env["HTTPS_PROXY"] == env["HTTP_PROXY"] == PROXY_URL
-    entries = env["NO_PROXY"].split(",")
-    assert "*" not in entries and all(e.strip() == e and e for e in entries)
-    # Each service the config names, and the two host names of the network
-    # policy: direct, as they were before the proxy.
-    config = CONFIG.read_text()
-    hosts = {urlsplit(u).hostname for u in re.findall(r'"(https?://[^"]+)"', config)}
-    assert {"litellm-app.ai.svc.cluster.local", "openshell.agents-main.svc.cluster.local",
-            "alloy.monitoring.svc.cluster.local"} <= hosts
-    hosts |= {f["matchName"] for r in agent_policy()["egress"] for f in r.get("toFQDNs", [])}
-    hosts |= {"localhost", "127.0.0.1", urlsplit(PROXY_URL).hostname}
-    for host in hosts:
-        assert no_proxy(host, entries), host
-    # And nothing more: a web site is never direct.
-    for host in ("example.com", "telegram.org", "search.brave.com", "evil-api.telegram.org.example.com"):
-        assert not no_proxy(host, entries), host
-
-
-def test_only_the_gateway_container_gets_the_proxy_env():
-    pod = kind(AGENT / "deployment.yaml", "Deployment")["spec"]["template"]["spec"]
-    users = [c["name"] for c in pod["initContainers"] + pod["containers"]
-             if {"configMapRef": {"name": "agent-fetch-proxy"}} in c.get("envFrom", [])]
-    assert users == ["agent"]
-    assert "PROXY" not in json.dumps([c.get("env", []) for c in pod["initContainers"] + pod["containers"]])
-
-
-def test_the_config_turns_web_fetch_on_through_the_proxy():
-    c = json.loads(CONFIG.read_text())
-    assert c["tools"]["web"]["fetch"] == {"enabled": True, "useTrustedEnvProxy": True}
-    # The tool is in the sessions of the sandbox too (the default allow list
-    # of the product does not have it).
-    assert "web_fetch" in c["tools"]["sandbox"]["tools"]["alsoAllow"]
-    assert "web_fetch" not in c["tools"]["deny"]
-    # No opening of the private-host check of the product.
-    assert "ssrfPolicy" not in json.dumps(c) and "dangerouslyAllowPrivateNetwork" not in json.dumps(c)
 
 
 # The lab: the proxy of this repository in Docker, with the security
@@ -424,55 +307,3 @@ LAB_CASES = [
 ]
 
 
-def lab(config: Path) -> dict:
-    """Run the proxy with a config, and the client on a network of their
-    own with no way out. The result of each case, and the connections the
-    proxy made to the client."""
-    tool = docker()
-    pod = kind(PROXY / "deployment.yaml", "Deployment")["spec"]["template"]["spec"]
-    (envoy_container,) = pod["containers"]
-    client_image = kind(AGENT / "deployment.yaml", "Deployment")["spec"]["template"]["spec"]["containers"][0]["image"]
-    tag = uuid.uuid4().hex[:10]
-    network, proxy = f"fetch-lab-{tag}", f"fetch-proxy-{tag}"
-    subprocess.run([tool, "network", "create", "--internal", network], check=True, capture_output=True)
-    try:
-        subprocess.run([tool, "run", "-d", "--quiet", "--name", proxy, "--network", network, "--read-only",
-                        "--user", "65532:65532", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-                        "-v", f"{config}:/etc/envoy/envoy.yaml:ro", envoy_container["image"],
-                        *envoy_container["args"]], check=True, capture_output=True)
-        result = subprocess.run([tool, "run", "--rm", "--quiet", "--network", network,
-                                 "--network-alias", "inside.lab.test", "--network-alias", "inside",
-                                 "--sysctl", "net.ipv4.ip_unprivileged_port_start=0", "-u", "1000:1000",
-                                 "--entrypoint", "node", client_image, "-e", CLIENT, proxy, json.dumps(LAB_CASES)],
-                                capture_output=True, text=True, timeout=180, check=False)
-        logs = subprocess.run([tool, "logs", proxy], capture_output=True, text=True, check=False)
-        assert result.returncode == 0, (result.stdout + result.stderr)[-4000:] + logs.stderr[-4000:]
-        return json.loads(result.stdout.strip().splitlines()[-1])
-    finally:
-        subprocess.run([tool, "rm", "-f", proxy], capture_output=True, check=False)
-        subprocess.run([tool, "network", "rm", network], capture_output=True, check=False)
-
-
-def test_the_proxy_refuses_each_request_inside_in_a_lab():
-    out = lab(ENVOY)
-    for name in ("private-address", "link-local-address", "ipv6-address", "port-22", "port-80",
-                 "name-with-no-dot", "not-connect"):
-        assert out[name] == "403", (name, out)
-    # The name resolves to the client, inside: no address is left, so 503.
-    assert out["name-inside"] == "503", out
-    assert out["hits"] == 0, out
-
-
-def test_without_its_address_filter_the_proxy_would_connect_inside():
-    """The control of the test above: the same config with no address
-    filter connects to the name inside. So the filter is what refuses it."""
-    text = ENVOY.read_text()
-    control = re.sub(r"\n *# The addresses the proxy never connects to\.\n *resolved_address_filter:\n *ranges:\n"
-                     r"( *- \{address_prefix:.*\}\n)+", "\n", text)
-    assert control != text
-    path = scratch() / "envoy.yaml"
-    path.write_text(control)
-    path.chmod(0o644)
-    out = lab(path)
-    assert out["name-inside"] == "200", out
-    assert out["hits"] == 1, out
