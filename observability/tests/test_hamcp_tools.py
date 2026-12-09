@@ -10,9 +10,9 @@ refuse never reaches it (CI only).
 
 from __future__ import annotations
 
+import ast
 import copy
 import hashlib
-import importlib.util
 import json
 import re
 import subprocess
@@ -20,6 +20,7 @@ import sys
 import time
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -307,16 +308,21 @@ def test_the_coordinator_has_both_routes_and_asks_for_each_call_of_the_ask_route
     assert '"coord_hamcp_ask__*"' in HOUSEHOLD_POLICY.read_text()
 
 
-def platform_checks():
-    spec = importlib.util.spec_from_file_location("platform_checks_hamcp", PLATFORM_CHECKS)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def probe_constants() -> dict:
+    """The HA-MCP constants of platform_checks.py, read from its source: the
+    module wants the env of the probe pod to load."""
+    tree = ast.parse(PLATFORM_CHECKS.read_text())
+    out = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            name = node.targets[0].id
+            if name.startswith("HAMCP_") and name != "HAMCP_HOUSEHOLD_ROUTE":
+                out[name] = ast.literal_eval(node.value)
+    return out
 
 
-def test_the_probe_finds_the_restart_refused_by_the_gateway_and_by_the_guard(monkeypatch):
-    monkeypatch.setenv("OWN_NAMESPACE", "agents-household")
-    checks = platform_checks()
+def test_the_probe_finds_the_restart_refused_by_the_gateway_and_by_the_guard():
+    checks = SimpleNamespace(**probe_constants())
     assert "ha_restart" in checks.HAMCP_HOUSEHOLD_REFUSED
     assert not set(checks.HAMCP_HOUSEHOLD_REFUSED) & set(names(ROUTE))
     assert ("G-C: homeassistant.restart", {"domain": "homeassistant", "service": "restart"}) in checks.HAMCP_GUARD_TESTS

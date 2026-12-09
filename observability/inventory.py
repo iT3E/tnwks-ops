@@ -103,6 +103,11 @@ AI_PARTS = [
     # behind the MCP gateway.
     {"trust_domain": "household", "part": "Home Assistant proxy", "namespace": "agents-household",
      "kind": "deployment", "workload": "hass-proxy"},
+    # HA-MCP of the household (docs/apps/home-assistant.md, "HA-MCP route"):
+    # holds the token of the HA admin user agent-household-mcp behind the MCP
+    # gateway.
+    {"trust_domain": "household", "part": "HA-MCP", "namespace": "agents-household",
+     "kind": "deployment", "workload": "ha-mcp"},
     # The sign-in check in front of the Control UI of main (task 6.57).
     # The sign-in check in front of the Control UI of the household (effort
     # 0007).
