@@ -24,7 +24,7 @@ from test_hand_written_rules import docker
 
 ROOT = Path(__file__).resolve().parents[2]
 AGENTS = ROOT / "kubernetes/apps/ai/agents"
-NAMES = ["finance", "main"]
+NAMES = ["main"]
 NO_SUBSTITUTION = {"kustomize.toolkit.fluxcd.io/substitute": "disabled"}
 
 

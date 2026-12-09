@@ -131,7 +131,9 @@ def test_the_check_runs_once_as_the_agent_with_no_secret_no_token_and_no_network
     assert sc["readOnlyRootFilesystem"] is True
     assert sc["allowPrivilegeEscalation"] is False
     assert p["securityContext"]["runAsUser"] == 1000
-    agent = one(FINANCE / "agent/app/deployment.yaml")["spec"]["template"]["spec"]
+    # The image of the old finance agent (removed on 2026-12-09), as the scan
+    # job of the move pins it.
+    agent = one(FINANCE / "move/app/scan-job.yaml")["spec"]["template"]["spec"]
     assert check()["image"] == agent["containers"][0]["image"]
 
 

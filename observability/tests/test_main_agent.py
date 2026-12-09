@@ -30,7 +30,6 @@ from test_hand_written_rules import docker, scratch
 ROOT = Path(__file__).resolve().parents[2]
 AGENTS = ROOT / "kubernetes/apps/ai/agents"
 APP = AGENTS / "main/agent/app"
-FINANCE = AGENTS / "finance/agent/app"
 CONFIG = AGENTS / "main/agent/config/openclaw.json"
 GATEWAY_CONFIG = ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml"
 SECRETS = {
@@ -64,27 +63,6 @@ def names(containers: list[dict]) -> list[str]:
 
 
 MAIN = pod(APP / "deployment.yaml")
-FIN = pod(FINANCE / "deployment.yaml")
-
-
-def test_the_pod_is_the_finance_pod_with_no_scheduled_job():
-    assert names(MAIN["initContainers"]) == names(FIN["initContainers"])
-    assert names(MAIN["containers"]) == [n for n in names(FIN["containers"]) if n != "automations-sync"]
-    # Each pod mounts the share of its own trust domain (task 3.37), and
-    # has the config of the MCP gateway for its values check.
-    assert {v["name"] for v in MAIN["volumes"]} == {v["name"] for v in FIN["volumes"]}
-    assert MAIN["nodeSelector"] == FIN["nodeSelector"]
-    assert MAIN["securityContext"] == FIN["securityContext"]
-    for a, b in zip(MAIN["containers"], FIN["containers"], strict=False):
-        # The same image repository. Main runs 0.5.0 first, for the host
-        # approval plugin (test_main_host_approval.py); finance takes the
-        # release when Renovate moves its pin.
-        assert a["image"].split(":")[0] == b["image"].split(":")[0]
-        assert a["securityContext"] == b["securityContext"], a["name"]
-    text = (APP / "deployment.yaml").read_text()
-    body = text[text.index("apiVersion:"):]
-    assert "finance" not in body
-    assert "openshell.agents-main.svc.cluster.local" in body
 
 
 def test_the_config_volume_joins_the_group_file_of_the_owner():
@@ -99,94 +77,6 @@ def test_the_config_volume_joins_the_group_file_of_the_owner():
     # with it, so the relative include resolves there too.
     (doctor,) = [c for c in MAIN["initContainers"] if c["name"] == "doctor"]
     assert "/home/node/config/telegram-groups.json /tmp/doctor/" in doctor["command"][2]
-
-
-def test_the_config_has_the_tools_of_the_first_step_of_m7a():
-    c = json.loads(CONFIG.read_text())
-    f = json.loads((FINANCE.parent / "config/openclaw.json").read_text())
-    # The vault of main, as finance calls its own vault (task 3.37), then the
-    # read servers of M7b (test_main_read_servers.py) and the browser
-    # (test_main_browser.py). No finance app.
-    assert next(iter(c["mcp"]["servers"])) == "vault"
-    assert set(c["mcp"]["servers"]) <= {"vault", "cluster", "flux", "cluster2", "flux2", "terraform", "github",
-                                       "browser"}
-    vault = dict(c["mcp"]["servers"]["vault"])
-    assert vault.pop("url") == "http://mcp-gateway.ai.svc.cluster.local:3000/main-vault/mcp"
-    other = dict(f["mcp"]["servers"]["vault"])
-    other.pop("url")
-    # Until the seed of the share, the read tools of finance only
-    # (test_main_vault.py, WRITES).
-    other["toolFilter"] = {"include": [t for t in other["toolFilter"]["include"]
-                                       if t not in ("write_file", "edit_file", "create_directory")]}
-    assert vault == other
-    assert "firefly" not in CONFIG.read_text() and "finance" not in CONFIG.read_text()
-    assert c["agents"]["defaults"]["model"]["primary"] == "litellm/agents-main"
-    # Its model, and the recall models of its active memory: Haiku and Sonnet
-    # on the model bridge (bridge key main), and the same two on Bedrock.
-    recall = ["claude-haiku-bridge-main", "claude-sonnet-bridge-main", "agents-main-haiku-bedrock",
-              "agents-main-sonnet-bedrock"]
-    assert c["agents"]["defaults"]["modelPolicy"]["allow"] == [f"litellm/{m}" for m in ["agents-main", *recall]]
-    assert [m["id"] for m in c["models"]["providers"]["litellm"]["models"]] == ["agents-main", *recall]
-    assert c["memory"]["search"]["model"] == "agents-main-embeddings"
-    # The index reads the share of main, Markdown only.
-    assert c["memory"]["search"]["extraPaths"] == [{"path": "/vault", "pattern": "**/*.md"}]
-    # D16: the agent keeps the message tool, in its sandboxed sessions too.
-    # The owner's decisions of 2026-11-19: the progress card, and each session
-    # of main sees the other sessions of main, as on the host. Web fetch goes
-    # through the fetch proxy (test_main_fetch_proxy.py).
-    # The read tools of M7b follow, each by its exact name (test_main_read_servers.py).
-    assert c["tools"]["sandbox"]["tools"]["alsoAllow"][:7] == ["memory_search", "memory_get", "web_search",
-                                                               "web_fetch", "message", "progress_card", "vault__*"]
-    assert c["tools"]["sessions"] == {"visibility": "all"}
-    assert c["agents"]["defaults"]["sandbox"]["sessionToolsVisibility"] == "all"
-    telegram = c["channels"]["telegram"]
-    assert telegram["dmPolicy"] == "allowlist" and telegram["allowFrom"] == ["${TELEGRAM_ALLOW_FROM}"]
-    # D108: one group, from the file of the owner, and no chat id in git.
-    assert telegram["groupPolicy"] == "allowlist"
-    assert telegram["groups"] == {"$include": "./telegram-groups.json"}
-    # As the account of main on the host: the last 15 messages of a group as
-    # context, and the reply streamed as it is written.
-    assert telegram["historyLimit"] == 15 and telegram["streaming"] == {"mode": "partial"}
-    # The senders of the group: the owner. From OpenClaw 2026.11.10 a group
-    # allowlist no longer falls back to allowFrom, so it is set on its own.
-    assert telegram["groupAllowFrom"] == ["${TELEGRAM_ALLOW_FROM}"]
-    # The owner set "high" on 2026-11-20. The host has "off", and the model of
-    # the platform does not take "off": the product then used "low" and said
-    # so in each run.
-    assert c["agents"]["defaults"]["thinkingDefault"] == "high"
-    assert not re.search(r"-100\d{6,}", CONFIG.read_text())
-    assert c["plugins"]["entries"]["openshell"]["config"]["gatewayEndpoint"] == \
-        "https://openshell.agents-main.svc.cluster.local:8080"
-    assert "policy" not in c["plugins"]["entries"]["openshell"]["config"]
-    assert c["diagnostics"]["otel"]["serviceName"] == "openclaw-agents-main"
-    for key in ("update", "telemetry", "acp", "session"):
-        assert c[key] == f[key], key
-    # The command rule of the host approval plugin comes on top
-    # (test_main_host_approval.py).
-    assert {k: v for k, v in c["commands"].items() if k != "allowFrom"} == f["commands"]
-    # The host approval plugin of main (test_main_host_approval.py) on top.
-    assert [p for p in c["plugins"]["allow"] if p != "host-approval"] == f["plugins"]["allow"]
-    # Active memory as finance has it (mode always), each on the Haiku entry
-    # of the bridge of its own trust domain.
-    mine = c["plugins"]["entries"]["active-memory"]
-    theirs = f["plugins"]["entries"]["active-memory"]
-    assert mine["config"]["model"] == "litellm/claude-haiku-bridge-main"
-    assert theirs["config"]["model"] == "litellm/claude-haiku-bridge-finance"
-    def but_model(entry):
-        return {**entry, "config": {**entry["config"], "model": None}}
-    assert but_model(mine) == but_model(theirs)
-
-
-
-
-def test_the_restore_job_is_the_one_of_finance_with_no_vault():
-    main = pod(APP / "restore-job.yaml")
-    fin = pod(FINANCE / "restore-job.yaml")
-    assert main["containers"][0]["args"] == fin["containers"][0]["args"]
-    assert main["nodeSelector"] == fin["nodeSelector"]
-    env = {e["name"]: e["value"] for e in main["containers"][0]["env"]}
-    assert env["VAULT"] == ""
-    assert env["ARCHIVE"].startswith("start/openclaw-state-")
 
 
 def test_the_steps_never_meet_in_a_wrong_order():

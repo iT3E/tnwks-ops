@@ -162,19 +162,11 @@ def load() -> dict:
         "policy": yaml.safe_load((CONFIG_DIR / "sandbox-policy.yaml").read_text()),
         "homes": json.loads((CONFIG_DIR / "homes.json").read_text()),
         "gateway": yaml.safe_load(GATEWAY_CONFIG.read_text()),
-        "old_finance": yaml.safe_load((AGENTS / "finance/agent/app/deployment.yaml").read_text()),
     }
 
 
 def entry(c: dict, i: str) -> dict:
     return c["agents"]["entries"][i]
-
-
-def finance_moving(h: dict) -> bool:
-    """Steps 3 to 9 of the move of the finance agent: the old finance agent is
-    at zero, and the finance entry of the household has the stub route."""
-    stub = h["config"]["mcp"]["servers"]["fin_firefly"]["url"].endswith("/household-finance-stub/mcp")
-    return h["old_finance"]["spec"]["replicas"] == 0 and stub
 
 
 def denied(tool: str, patterns: list[str]) -> bool:
@@ -246,19 +238,11 @@ def control_1(h):
 
 def control_2(h):
     """One-way sends: allow names the three agents, the coordinator sends to
-    finance and health, and finance and health send to none. During the move
-    of the finance agent (steps 3 to 9 of the runbook) the coordinator sends
-    to health only, so it can not reach the test entry while finance is away:
-    only while the old finance agent is at zero and the finance entry still
-    has the stub route."""
+    finance and health, and finance and health send to none."""
     c = h["config"]
     a2a = c["tools"]["agentToAgent"]
     assert a2a == {"enabled": True, "allow": list(IDS)}
-    send = entry(c, "coordinator")["tools"]["agentToAgent"]
-    if send == {"send": ["health"]}:
-        assert finance_moving(h), send
-    else:
-        assert send == {"send": ["finance", "health"]}
+    assert entry(c, "coordinator")["tools"]["agentToAgent"] == {"send": ["finance", "health"]}
     for i in ("finance", "health"):
         assert entry(c, i)["tools"]["agentToAgent"] == {"send": []}, i
 
@@ -770,23 +754,6 @@ def test_a_planted_break_fails_its_control(name, number, change):
     change(h)
     with pytest.raises((AssertionError, KeyError)):
         CONTROLS[number](h)
-
-
-def test_the_coordinator_sends_to_health_only_while_the_finance_agent_moves():
-    # Steps 3 to 9 of the move of the finance agent (runbook, "The move of the
-    # finance agent into the household"): the old finance agent at zero, the
-    # stub route, and the coordinator sends to health only. With the old agent
-    # running, that send list fails.
-    h = copy.deepcopy(load())
-    entry(h["config"], "coordinator")["tools"]["agentToAgent"]["send"] = ["health"]
-    # The finance entry as it is from step 3 to step 9: the stub route.
-    fin = h["config"]["mcp"]["servers"]["fin_firefly"]
-    fin["url"] = fin["url"].rsplit("/", 2)[0] + "/household-finance-stub/mcp"
-    h["old_finance"]["spec"]["replicas"] = 1
-    with pytest.raises(AssertionError):
-        control_2(h)
-    h["old_finance"]["spec"]["replicas"] = 0
-    control_2(h)
 
 
 def test_each_control_has_a_planted_break():

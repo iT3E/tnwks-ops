@@ -55,7 +55,9 @@ def container(name: str) -> dict:
 
 
 def agent_pod() -> dict:
-    (d,) = docs(FINANCE / "agent/app/deployment.yaml")
+    # The scan job of the move pins the image and the node of the old finance
+    # agent, which was removed on 2026-12-09.
+    (d,) = docs(FINANCE / "move/app/scan-job.yaml")
     return d["spec"]["template"]["spec"]
 
 

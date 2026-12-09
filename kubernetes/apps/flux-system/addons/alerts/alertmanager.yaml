@@ -64,12 +64,6 @@ spec:
       namespace: agents-main
       name: "*"
     - kind: HelmRelease
-      namespace: agents-finance
-      name: "*"
-    - kind: OCIRepository
-      namespace: agents-finance
-      name: "*"
-    - kind: HelmRelease
       namespace: agents-workflows
       name: "*"
     - kind: OCIRepository

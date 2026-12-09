@@ -133,7 +133,7 @@ def test_the_read_list_is_the_nine_lines_of_the_design_for_the_distro_profile():
     assert not [line for line in READ_LIST if line.split()[0] in ("dig", "nslookup", "host", "ping", "traceroute")]
 
 
-@pytest.mark.parametrize("probe", ["main", "finance"])
+@pytest.mark.parametrize("probe", ["main"])
 def test_each_probe_tries_the_host_server_straight(probe):
     path = ROOT / f"kubernetes/apps/ai/agents/{probe}/checks/app/mcp-gateway-probe.yaml"
     (cron,) = [d for d in docs(path) if d["kind"] == "CronJob"]

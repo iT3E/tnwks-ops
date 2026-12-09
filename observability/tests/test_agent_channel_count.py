@@ -43,7 +43,7 @@ HELMRELEASE = ROOT / "kubernetes/apps/monitoring/vector/agent-platform/helmrelea
 # The reader of the file sources logs nothing: at the pinned Vector its error
 # for a line over max_line_bytes holds the first 1000 bytes of the line.
 VECTOR_LOG = "info,vector::internal_events::file::source=off"
-AGENTS = ["main", "finance", "infra"]
+AGENTS = ["main", "infra"]
 SOURCE = "agent_channel"
 COUNT = "agent_channel_count"
 METRIC = "homelab_agent_channel_error_lines_total"

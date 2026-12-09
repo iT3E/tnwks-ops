@@ -18,7 +18,6 @@ Docker is needed: without it the lab is skipped, except in CI, where it
 fails.
 """
 
-import copy
 import hashlib
 import json
 import os
@@ -100,13 +99,14 @@ def test_each_state_volume_of_the_move_gets_the_sticky_bit():
     """The claims that hold an OpenClaw state in the move match the patterns
     of the sticky bit: the old finance volume, the scratch volume of the move
     and the household volume."""
-    for claim in (FINANCE / "agent/app/pvc.yaml", FMOVE / "app/pvc.yaml", HOUSEHOLD / "agent/app/pvc.yaml"):
+    for claim in (FMOVE / "app/pvc.yaml", HOUSEHOLD / "agent/app/pvc.yaml"):
         assert sticky(claim), claim
 
 
 def finance_image() -> str:
-    (agent,) = [c for c in pod(FINANCE / "agent/app/deployment.yaml")["containers"] if c["name"] == "agent"]
-    return agent["image"]
+    """The image of the old finance agent, which each part of the move pins
+    (the agent was removed on 2026-12-09): the one of the scan job."""
+    return pod(FMOVE / "app/scan-job.yaml")["containers"][0]["image"]
 
 
 def listed(kustomization: Path) -> list[str]:
@@ -198,7 +198,7 @@ def test_the_scan_and_the_copy_read_the_finance_volume_and_write_only_the_scratc
                 assert claim["readOnly"] is True and mounts[name]["readOnly"] is True
             else:
                 assert claim["claimName"] in writes
-        assert spec["nodeSelector"] == pod(FINANCE / "agent/app/deployment.yaml")["nodeSelector"]
+        assert spec["nodeSelector"] == pod(FMOVE / "app/scan-job.yaml")["nodeSelector"]
 
 
 def test_the_hand_over_and_its_scratch_claim_are_on_the_node_of_the_household_volume():
@@ -220,34 +220,8 @@ def test_the_hand_over_and_its_scratch_claim_are_on_the_node_of_the_household_vo
     assert "readOnly" not in claims["agent-state"]
 
 
-def rename_from(finance: dict) -> dict:
-    """The config of the rename gateway, from the config of the finance agent:
-    one agent finance at the old workspace path (SPK-06, condition 1), and no
-    channel, tool server, sandbox, search or export."""
-    r = copy.deepcopy(finance)
-    for k in ("channels", "mcp", "diagnostics"):
-        r.pop(k)
-    r["commands"].pop("ownerAllowFrom")
-    r["tools"].pop("sandbox")
-    r["tools"].pop("web")
-    d = r["agents"]["defaults"]
-    d.pop("sandbox")
-    d["systemAgent"] = {"agentId": "finance"}
-    r["agents"] = {"ownership": "explicit", "defaults": d,
-                   "entries": {"finance": {"name": "finance", "workspace": d["workspace"]}}}
-    p = r["plugins"]
-    p["allow"] = [x for x in p["allow"] if x not in ("brave", "diagnostics-otel", "openshell", "telegram")]
-    p.pop("load")
-    for k in ("openshell", "brave", "diagnostics-otel"):
-        p["entries"].pop(k)
-    p["entries"]["active-memory"]["config"]["agents"] = ["finance"]
-    return r
-
-
-def test_the_rename_config_is_the_finance_config_with_one_agent_and_no_channel():
-    finance = json.loads((FINANCE / "agent/config/openclaw.json").read_text())
+def test_the_rename_config_binds_loopback_and_holds_no_secret():
     rename = json.loads((FMOVE / "config/rename.json").read_text())
-    assert rename == rename_from(finance)
     assert rename["gateway"]["bind"] == "loopback"
     assert not re.search(r"\$\{(?!LITELLM_API_KEY)", json.dumps(rename))
 
@@ -267,7 +241,6 @@ def test_the_scan_prints_names_of_files_and_never_a_line():
     text = (FMOVE / "scripts/scan.sh").read_text()
     greps = re.findall(r"\bgrep -r\S*", text)
     assert greps and all("l" in g for g in greps), greps
-
 
 
 FAKE_CLI = r"""
@@ -552,7 +525,7 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
         "scan.sh": (FMOVE / "scripts/scan.sh").read_text(), "copy.sh": (FMOVE / "scripts/copy.sh").read_text(),
         "count.sh": (FMOVE / "scripts/count.sh").read_text(),
         "db-snapshot.sh": (FMOVE / "scripts/db-snapshot.sh").read_text(),
-        "recover-lock.sh": (AGENTS / "pilot/agent/config/scripts/recover-lock.sh").read_text(),
+        "recover-lock.sh": (AGENTS / "shared/scripts/recover-lock.sh").read_text(),
         "check.sh": (HMOVE / "scripts/check.sh").read_text(),
         "handover.sh": (HMOVE / "scripts/handover.sh").read_text(),
         "finance-answer-shape.md": SHAPE.read_text()})

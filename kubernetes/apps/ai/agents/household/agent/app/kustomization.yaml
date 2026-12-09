@@ -126,11 +126,11 @@ configMapGenerator:
   # Deployment (memory-index.sh of the pilot indexes main only).
   - name: agent-scripts
     files:
-      - archive-state.sh=../../../pilot/agent/config/scripts/archive-state.sh
-      - automations-sync.sh=../../../pilot/agent/config/scripts/automations-sync.sh
-      - daily-backup.sh=../../../pilot/agent/config/scripts/daily-backup.sh
-      - recover-lock.sh=../../../pilot/agent/config/scripts/recover-lock.sh
-      - sandbox-start.sh=../../../pilot/agent/config/scripts/sandbox-start.sh
+      - archive-state.sh=../../../shared/scripts/archive-state.sh
+      - automations-sync.sh=../../../shared/scripts/automations-sync.sh
+      - daily-backup.sh=../../../shared/scripts/daily-backup.sh
+      - recover-lock.sh=../../../shared/scripts/recover-lock.sh
+      - sandbox-start.sh=../../../shared/scripts/sandbox-start.sh
     # The sandbox gateway of this trust domain, for sandbox-start.sh (the
     # same address as the openshell entry of openclaw.json).
     literals:

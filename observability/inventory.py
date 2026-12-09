@@ -74,9 +74,9 @@ OTHER_DATABASES = [
 AI_SITE = "homelab-wsl"
 AI_PARTS = [
     *[{"trust_domain": domain, "part": "Agent pod", "namespace": f"agents-{domain}", "kind": "deployment",
-       "workload": "agent"} for domain in ("main", "finance", "household", "infra")],
+       "workload": "agent"} for domain in ("main", "household", "infra")],
     *[{"trust_domain": domain, "part": "Sandbox gateway", "namespace": f"agents-{domain}", "kind": "statefulset",
-       "workload": "openshell"} for domain in ("main", "finance", "workflows", "infra", "household")],
+       "workload": "openshell"} for domain in ("main", "workflows", "infra", "household")],
     *[{"trust_domain": domain, "part": "Vault server", "namespace": f"agents-{domain}", "kind": "deployment",
        "workload": "vault-server"} for domain in ("main", "finance", "infra")],
     {"trust_domain": "main", "part": "Fetch proxy", "namespace": "agents-main", "kind": "deployment",
@@ -179,12 +179,10 @@ AI_PARTS = [
 DAILY = 26 * 3600
 AI_SCHEDULES = [
     *[{"trust_domain": domain, "namespace": f"agents-{domain}", "cronjob": cronjob, "within": DAILY}
-      for domain in ("main", "finance", "workflows", "infra", "household")
+      for domain in ("main", "workflows", "infra", "household")
       for cronjob in ("platform-check-isolation", "platform-check-probe")],
-    *[{"trust_domain": "finance", "namespace": "agents-finance", "cronjob": cronjob, "within": DAILY}
-      for cronjob in ("platform-check-firefly-probe", "platform-check-firefly-dns")],
     *[{"trust_domain": domain, "namespace": f"agents-{domain}", "cronjob": "platform-check-mcp-gateway-probe",
-       "within": DAILY} for domain in ("main", "finance", "infra", "household")],
+       "within": DAILY} for domain in ("main", "infra", "household")],
     {"trust_domain": "workflows", "namespace": "agents-workflows", "cronjob": "workflow-providers",
      "within": 35 * 60},
     {"trust_domain": "workflows", "namespace": "agents-workflows", "cronjob": "workflow-sweep", "within": 35 * 60},
@@ -219,20 +217,22 @@ AI_SCHEDULES = [
 # the window in which a line must come. The memory index runs at each start
 # of the pod, so its window is the local history of Prometheus (15 days).
 AI_RESULT_WINDOWS = {"instruction-check": "26h", "daily-backup": "26h", "memory-index": "15d",
-                     "automations-sync": "3h", "app-drift": "30m"}
+                     "app-drift": "30m"}
 # A line that ends a pass well. Any other result (failed, drift) is a failure.
 AI_GOOD_RESULTS = ("ok", "first", "none")
 AI_RESULTS = [
-    *[{"trust_domain": domain, "check": check} for domain in ("main", "finance")
+    *[{"trust_domain": domain, "check": check} for domain in ("main",)
       for check in ("instruction-check", "daily-backup", "memory-index")],
-    {"trust_domain": "finance", "check": "automations-sync"},
     {"trust_domain": "workflows", "check": "app-drift"},
 ]
 # The snapshot policies of the state volumes and the vault shares. Their
 # recovery point objective is the one of every app (OBJECTIVES).
 AI_BACKUPS = [
-    *[{"trust_domain": domain, "namespace": f"agents-{domain}", "policy": policy}
-      for domain in ("main", "finance") for policy in ("agent-state", "vault")],
+    *[{"trust_domain": "main", "namespace": "agents-main", "policy": policy}
+      for policy in ("agent-state", "vault")],
+    # The share /vault-finance of the finance agent of the household: its
+    # policy stays in agents-finance (finance/vault-backup).
+    {"trust_domain": "finance", "namespace": "agents-finance", "policy": "vault"},
     *[{"trust_domain": "infra", "namespace": "agents-infra", "policy": policy}
       for policy in ("agent-state", "vault")],
     # The state of the household agent (effort 0007). Its vault policy comes

@@ -1,4 +1,4 @@
-"""The scheduled jobs of the finance agent (docs/apps/agent-platform.md,
+"""The scheduled jobs of the old finance agent (docs/apps/agent-platform.md,
 "Scheduled jobs"): automations.json of its config, and the
 automations-sync container that makes the jobs of the product equal to it.
 
@@ -27,10 +27,14 @@ from test_hand_written_rules import docker, scratch
 
 ROOT = Path(__file__).resolve().parents[2]
 AGENTS = ROOT / "kubernetes/apps/ai/agents"
-FINANCE = AGENTS / "finance/agent"
-SCRIPT = AGENTS / "pilot/agent/config/scripts/automations-sync.sh"
+# The config and the pod of the standalone finance agent as they ran (the
+# agent was removed on 2026-12-09), kept as the fixture of the lab: the
+# household agent runs the same sync script (test_session_check.py).
+FINANCE = ROOT / "observability/tests/automations-lab"
+SCRIPT = AGENTS / "shared/scripts/automations-sync.sh"
 LIST = FINANCE / "config/automations.json"
-PROBE = AGENTS / "finance/checks/app/mcp-gateway-probe.yaml"
+# The python image of the labs: the one of the gateway probe of the household.
+PROBE = AGENTS / "household/checks/app/mcp-gateway-probe.yaml"
 
 ZONE = "Europe/Vienna"
 CHAT = "111111111"
@@ -128,34 +132,6 @@ def test_the_account_of_a_job_goes_to_its_add(tmp_path):
     text = SCRIPT.read_text()
     assert '    account=${rest#*,}\n' in text
     assert '    if [ "$account" != - ]; then set -- "$@" --account "$account"; fi\n' in text
-
-
-def test_the_config_maps_hold_the_list_and_the_script():
-    # In the Kustomization of the pod, with a hash in each name: a change of
-    # the list starts the pod again (test_agent_rollout.py).
-    kustomization = yaml.safe_load((FINANCE / "app/kustomization.yaml").read_text())
-    files = {m["name"]: m["files"] for m in kustomization["configMapGenerator"]}
-    assert "automations.json=../config/automations.json" in files["agent-config"]
-    assert ("automations-sync.sh=../../../pilot/agent/config/scripts/automations-sync.sh"
-            in files["agent-scripts"])
-
-
-def test_the_sync_container_gets_two_values_of_the_secret_and_the_zone_of_the_cluster():
-    sync = container("automations-sync")
-    assert sync["command"] == ["sh", "/scripts/automations-sync.sh"]
-    assert "envFrom" not in sync
-    env = {e["name"]: e for e in sync["env"]}
-    secret = {n for n, e in env.items() if "valueFrom" in e}
-    assert secret == {"OPENCLAW_GATEWAY_TOKEN", "TELEGRAM_ALLOW_FROM"}
-    for name in secret:
-        assert env[name]["valueFrom"]["secretKeyRef"] == {"name": "agent-secret", "key": name}
-    assert env["TZ"]["value"] == "${TIMEZONE}"
-    assert env["OPENCLAW_CONFIG_PATH"]["value"] == "/home/node/config/openclaw.json"
-    # The config and the scripts, read only: no state, and not the client
-    # certificate of the sandbox gateway (user-config).
-    mounts = {m["name"]: m for m in sync["volumeMounts"]}
-    assert set(mounts) == {"config", "scripts", "tmp"}
-    assert mounts["config"]["readOnly"] and mounts["scripts"]["readOnly"]
 
 
 # The lab
