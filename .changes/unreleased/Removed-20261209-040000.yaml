@@ -1,3 +1,0 @@
-kind: Removed
-body: 'Agents: the legacy pilot agent (namespace agents-pilot): its Flux Kustomizations, sandbox gateway, Signal daemon and volumes, the read and alert entries of infra and main, its admission entries, the agents-pilot model alias and embeddings entry of the model gateway, and its parts in the observability inventory. Its shared scripts and its snapshots in the repository agents stay.'
-time: 2026-12-09T04:00:00.000000+00:00
