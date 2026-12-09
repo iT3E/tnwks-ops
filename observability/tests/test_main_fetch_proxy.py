@@ -108,19 +108,6 @@ def cluster_ranges() -> list[ipaddress.IPv4Network]:
     return found
 
 
-def test_the_proxy_is_its_own_kustomization_in_agents_main():
-    resources = yaml.safe_load((MAIN / "kustomization.yaml").read_text())["resources"]
-    assert "./fetch-proxy/ks.yaml" in resources
-    (ks,) = docs(MAIN / "fetch-proxy/ks.yaml")
-    assert ks["metadata"]["name"] == "agents-main-fetch-proxy"
-    assert ks["spec"]["targetNamespace"] == "agents-main"
-    assert ks["spec"]["path"] == "./kubernetes/apps/ai/agents/main/fetch-proxy/app"
-    assert ks["spec"]["prune"] is True
-    k = yaml.safe_load((PROXY / "kustomization.yaml").read_text())
-    assert k["resources"] == ["./deployment.yaml", "./networkpolicy.yaml"]
-    (generated,) = k["configMapGenerator"]
-    assert generated["name"] == "fetch-proxy-config" and "disableNameSuffixHash" not in generated.get("options", {})
-
 
 def test_the_proxy_pod_holds_no_secret_and_no_token():
     d = kind(PROXY / "deployment.yaml", "Deployment")
@@ -238,13 +225,11 @@ def test_the_log_of_host_names_stays_on_the_pod():
     settings = yaml.safe_load((ROOT / "kubernetes/clusters/wsl/cluster-settings.yaml").read_text())
     assert settings["data"]["VECTOR_AGENT_POD_SELECTOR"] == "batch.kubernetes.io/job-name"
     # The agents run on this cluster only: MS-01 ships every pod. Site 2
-    # runs the namespaces of main and infra and the copies of two read
-    # servers of each (test_main_read_servers_site2.py,
-    # test_infra_servers.py), no proxy, and its shared agent takes Job pods
-    # only too.
+    # runs the namespace of infra and the copies of two of its read servers
+    # (test_infra_servers.py; main is removed), no proxy, and its shared
+    # agent takes Job pods only too.
     clusters = ROOT / "kubernetes/clusters"
-    site2 = {"../../../apps/ai/agents/main/namespace.yaml", "../../../apps/ai/agents/main/site2",
-             "../../../apps/ai/agents/infra/namespace.yaml", "../../../apps/ai/agents/infra/site2"}
+    site2 = {"../../../apps/ai/agents/infra/namespace.yaml", "../../../apps/ai/agents/infra/site2"}
     for path in clusters.glob("*/apps/kustomization.yaml"):
         entries = {e for e in yaml.safe_load(path.read_text())["resources"] if "apps/ai/agents" in e}
         if path.parts[-3] == "wsl-02":

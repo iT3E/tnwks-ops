@@ -2,47 +2,22 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
+  # The main agent is removed (2026-12-09). Flux applies only what the
+  # coordinator of the household uses: the share /vault-main, its vault
+  # server (the one writer of the share, the target of the route
+  # coordinator-vault) and its nightly backup, until they move to
+  # agents-household (WS8, step 8.7). The other folders of main are not
+  # listed, so Flux prunes them; their files stay in git as the reference
+  # that the tests of infra and household read.
   - ./namespace.yaml
-  # The network policy of the backup movers. It selects no pod until the
-  # backup policy of agent/app is applied.
+  # The network policy of the backup movers (the movers of vault-backup).
   - ./backup-mover.yaml
-  - ./sandbox-gateway/ks.yaml
-  - ./checks/ks.yaml
-  # The main agent: its state volume and the inbox only, so far
-  # (agent/app/kustomization.yaml).
-  - ./agent/ks.yaml
-  # The fetch proxy of the main agent: its one way to a web site that the
-  # agent picks (fetch-proxy/ks.yaml).
-  - ./fetch-proxy/ks.yaml
   # The share of the vault: its two volumes and two claims
   # (vault-share/ks.yaml).
   - ./vault-share/ks.yaml
   # The vault server of the share, behind the central MCP gateway
-  # (vault-server/ks.yaml). The main agent mounts the share read only and
-  # calls the route (agent/app).
+  # (vault-server/ks.yaml), on the route coordinator-vault.
   - ./vault-server/ks.yaml
   # The nightly snapshot of the share (vault-backup/ks.yaml), to the
   # repository of main.
   - ./vault-backup/ks.yaml
-  # The read rights of the read servers of main (read-access/ks.yaml): the
-  # role view in each namespace but agents-finance and ai.
-  - ./read-access/ks.yaml
-  # The read servers of M7b, each behind the central MCP gateway with a
-  # route of its own (Design Doc, section 4.2.6). The config of the agent
-  # of main names each route, with the tools of the read step only.
-  - ./cluster-mcp/ks.yaml
-  - ./flux-mcp/ks.yaml
-  # The global Services of the copies at site 2 (./site2), on both sites.
-  - ./site2/services/ks.yaml
-  - ./terraform-mcp/ks.yaml
-  # After the token job of the App of main, which makes the Secret of its
-  # token (github-mcp/ks.yaml, dependsOn).
-  - ./github-mcp/ks.yaml
-  # The host server of main (host-mcp/ks.yaml), behind the central MCP
-  # gateway (route main-host), with the host approval plugin of the agent as
-  # its prompt (docs/apps/host-mcp.md). The way back is to remove this line:
-  # Flux then prunes its pod, Service, policy and Secret.
-  - ./host-mcp/ks.yaml
-  # The token job of the App of main (github-token/ks.yaml), with its key
-  # (docs/apps/github-token.md, "The key").
-  - ./github-token/ks.yaml

@@ -74,13 +74,11 @@ OTHER_DATABASES = [
 AI_SITE = "homelab-wsl"
 AI_PARTS = [
     *[{"trust_domain": domain, "part": "Agent pod", "namespace": f"agents-{domain}", "kind": "deployment",
-       "workload": "agent"} for domain in ("pilot", "main", "finance", "household", "infra")],
+       "workload": "agent"} for domain in ("pilot", "finance", "household", "infra")],
     *[{"trust_domain": domain, "part": "Sandbox gateway", "namespace": f"agents-{domain}", "kind": "statefulset",
-       "workload": "openshell"} for domain in ("pilot", "main", "finance", "workflows", "infra", "household")],
+       "workload": "openshell"} for domain in ("pilot", "finance", "workflows", "infra", "household")],
     *[{"trust_domain": domain, "part": "Vault server", "namespace": f"agents-{domain}", "kind": "deployment",
        "workload": "vault-server"} for domain in ("main", "finance", "infra")],
-    {"trust_domain": "main", "part": "Fetch proxy", "namespace": "agents-main", "kind": "deployment",
-     "workload": "fetch-proxy"},
     # The fetch proxy of the household trust domain (effort 0007), a copy of
     # the proxy of main.
     {"trust_domain": "household", "part": "Fetch proxy", "namespace": "agents-household", "kind": "deployment",
@@ -111,22 +109,8 @@ AI_PARTS = [
     # The sign-in check in front of the Control UI of infra (effort 0007).
     {"trust_domain": "infra", "part": "Control UI sign-in check", "namespace": "agents-infra",
      "kind": "deployment", "workload": "ui-proxy"},
-    {"trust_domain": "main", "part": "Cluster MCP server", "namespace": "agents-main", "kind": "deployment",
-     "workload": "cluster-mcp"},
-    {"trust_domain": "main", "part": "Flux MCP server", "namespace": "agents-main", "kind": "deployment",
-     "workload": "flux-mcp"},
     # The copies at site 2 (kubernetes/apps/ai/agents/main/site2), behind the
     # central MCP gateway of homelab-wsl.
-    {"trust_domain": "main", "part": "Cluster MCP server, site 2 copy", "namespace": "agents-main",
-     "kind": "deployment", "workload": "cluster-mcp-site2", "clusters": ["homelab-wsl-02"]},
-    {"trust_domain": "main", "part": "Flux MCP server, site 2 copy", "namespace": "agents-main",
-     "kind": "deployment", "workload": "flux-mcp-site2", "clusters": ["homelab-wsl-02"]},
-    {"trust_domain": "main", "part": "Terraform MCP server", "namespace": "agents-main", "kind": "deployment",
-     "workload": "terraform-mcp"},
-    {"trust_domain": "main", "part": "Code host MCP server", "namespace": "agents-main", "kind": "deployment",
-     "workload": "github-mcp"},
-    {"trust_domain": "main", "part": "Host MCP server", "namespace": "agents-main", "kind": "deployment",
-     "workload": "host-mcp"},
     # The infra trust domain (effort 0007): the read servers of main, moved
     # as they are (kubernetes/apps/ai/agents/infra).
     {"trust_domain": "infra", "part": "Cluster MCP server", "namespace": "agents-infra", "kind": "deployment",
@@ -179,18 +163,15 @@ AI_PARTS = [
 DAILY = 26 * 3600
 AI_SCHEDULES = [
     *[{"trust_domain": domain, "namespace": f"agents-{domain}", "cronjob": cronjob, "within": DAILY}
-      for domain in ("pilot", "main", "finance", "workflows", "infra", "household")
+      for domain in ("pilot", "finance", "workflows", "infra", "household")
       for cronjob in ("platform-check-isolation", "platform-check-probe")],
     *[{"trust_domain": "finance", "namespace": "agents-finance", "cronjob": cronjob, "within": DAILY}
       for cronjob in ("platform-check-firefly-probe", "platform-check-firefly-dns")],
     *[{"trust_domain": domain, "namespace": f"agents-{domain}", "cronjob": "platform-check-mcp-gateway-probe",
-       "within": DAILY} for domain in ("main", "finance", "infra", "household")],
+       "within": DAILY} for domain in ("finance", "infra", "household")],
     {"trust_domain": "workflows", "namespace": "agents-workflows", "cronjob": "workflow-providers",
      "within": 35 * 60},
     {"trust_domain": "workflows", "namespace": "agents-workflows", "cronjob": "workflow-sweep", "within": 35 * 60},
-    # The token job of the App of main (docs/apps/github-token.md): two runs
-    # an hour, as the providers job.
-    {"trust_domain": "main", "namespace": "agents-main", "cronjob": "github-token", "within": 35 * 60},
     # The token job of the App of infra, the same App and job (effort 0007).
     {"trust_domain": "infra", "namespace": "agents-infra", "cronjob": "github-token", "within": 35 * 60},
     # The egress check of the Home Assistant proxy of infra (effort 0013).
@@ -223,7 +204,7 @@ AI_RESULT_WINDOWS = {"instruction-check": "26h", "daily-backup": "26h", "memory-
 # A line that ends a pass well. Any other result (failed, drift) is a failure.
 AI_GOOD_RESULTS = ("ok", "first", "none")
 AI_RESULTS = [
-    *[{"trust_domain": domain, "check": check} for domain in ("pilot", "main", "finance")
+    *[{"trust_domain": domain, "check": check} for domain in ("pilot", "finance")
       for check in ("instruction-check", "daily-backup", "memory-index")],
     {"trust_domain": "finance", "check": "automations-sync"},
     {"trust_domain": "workflows", "check": "app-drift"},
@@ -232,8 +213,11 @@ AI_RESULTS = [
 # recovery point objective is the one of every app (OBJECTIVES).
 AI_BACKUPS = [
     {"trust_domain": "pilot", "namespace": "agents-pilot", "policy": "agent-state-v2"},
-    *[{"trust_domain": domain, "namespace": f"agents-{domain}", "policy": policy}
-      for domain in ("main", "finance") for policy in ("agent-state", "vault")],
+    *[{"trust_domain": "finance", "namespace": "agents-finance", "policy": policy}
+      for policy in ("agent-state", "vault")],
+    # The share /vault-main of the coordinator of the household: its policy
+    # stays in agents-main (main/vault-backup).
+    {"trust_domain": "main", "namespace": "agents-main", "policy": "vault"},
     *[{"trust_domain": "infra", "namespace": "agents-infra", "policy": policy}
       for policy in ("agent-state", "vault")],
     # The state of the household agent (effort 0007). Its vault policy comes

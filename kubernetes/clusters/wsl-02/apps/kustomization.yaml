@@ -40,11 +40,6 @@ resources:
   # homelab-wsl only (docs/apps/playwright-mcp.md), and Flux does not prune
   # this namespace (prune: disabled).
   - ../../../apps/ai/namespace.yaml
-  # The copies of the cluster and Flux servers of main, in agents-main here,
-  # behind the central MCP gateway of homelab-wsl (docs/apps/mcp-gateway.md,
-  # "Site 2"). No other part of agents-main runs here.
-  - ../../../apps/ai/agents/main/namespace.yaml
-  - ../../../apps/ai/agents/main/site2
   # The same copies for the infra trust domain (effort 0007), in
   # agents-infra here, on the routes infra-cluster-site2 and
   # infra-flux-site2. No other part of agents-infra runs here.

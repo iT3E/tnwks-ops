@@ -654,16 +654,6 @@
         ]
       },
       {
-        "trust_domain": "main",
-        "part": "Agent pod",
-        "namespace": "agents-main",
-        "kind": "deployment",
-        "workload": "agent",
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
         "trust_domain": "finance",
         "part": "Agent pod",
         "namespace": "agents-finance",
@@ -697,16 +687,6 @@
         "trust_domain": "pilot",
         "part": "Sandbox gateway",
         "namespace": "agents-pilot",
-        "kind": "statefulset",
-        "workload": "openshell",
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
-        "trust_domain": "main",
-        "part": "Sandbox gateway",
-        "namespace": "agents-main",
         "kind": "statefulset",
         "workload": "openshell",
         "clusters": [
@@ -784,16 +764,6 @@
         ]
       },
       {
-        "trust_domain": "main",
-        "part": "Fetch proxy",
-        "namespace": "agents-main",
-        "kind": "deployment",
-        "workload": "fetch-proxy",
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
         "trust_domain": "household",
         "part": "Fetch proxy",
         "namespace": "agents-household",
@@ -859,76 +829,6 @@
         "namespace": "agents-infra",
         "kind": "deployment",
         "workload": "ui-proxy",
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
-        "trust_domain": "main",
-        "part": "Cluster MCP server",
-        "namespace": "agents-main",
-        "kind": "deployment",
-        "workload": "cluster-mcp",
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
-        "trust_domain": "main",
-        "part": "Flux MCP server",
-        "namespace": "agents-main",
-        "kind": "deployment",
-        "workload": "flux-mcp",
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
-        "trust_domain": "main",
-        "part": "Cluster MCP server, site 2 copy",
-        "namespace": "agents-main",
-        "kind": "deployment",
-        "workload": "cluster-mcp-site2",
-        "clusters": [
-          "homelab-wsl-02"
-        ]
-      },
-      {
-        "trust_domain": "main",
-        "part": "Flux MCP server, site 2 copy",
-        "namespace": "agents-main",
-        "kind": "deployment",
-        "workload": "flux-mcp-site2",
-        "clusters": [
-          "homelab-wsl-02"
-        ]
-      },
-      {
-        "trust_domain": "main",
-        "part": "Terraform MCP server",
-        "namespace": "agents-main",
-        "kind": "deployment",
-        "workload": "terraform-mcp",
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
-        "trust_domain": "main",
-        "part": "Code host MCP server",
-        "namespace": "agents-main",
-        "kind": "deployment",
-        "workload": "github-mcp",
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
-        "trust_domain": "main",
-        "part": "Host MCP server",
-        "namespace": "agents-main",
-        "kind": "deployment",
-        "workload": "host-mcp",
         "clusters": [
           "homelab-wsl"
         ]
@@ -1144,24 +1044,6 @@
         ]
       },
       {
-        "trust_domain": "main",
-        "namespace": "agents-main",
-        "cronjob": "platform-check-isolation",
-        "within": 93600,
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
-        "trust_domain": "main",
-        "namespace": "agents-main",
-        "cronjob": "platform-check-probe",
-        "within": 93600,
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
         "trust_domain": "finance",
         "namespace": "agents-finance",
         "cronjob": "platform-check-isolation",
@@ -1252,15 +1134,6 @@
         ]
       },
       {
-        "trust_domain": "main",
-        "namespace": "agents-main",
-        "cronjob": "platform-check-mcp-gateway-probe",
-        "within": 93600,
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
         "trust_domain": "finance",
         "namespace": "agents-finance",
         "cronjob": "platform-check-mcp-gateway-probe",
@@ -1300,15 +1173,6 @@
         "trust_domain": "workflows",
         "namespace": "agents-workflows",
         "cronjob": "workflow-sweep",
-        "within": 2100,
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
-        "trust_domain": "main",
-        "namespace": "agents-main",
-        "cronjob": "github-token",
         "within": 2100,
         "clusters": [
           "homelab-wsl"
@@ -1410,27 +1274,6 @@
         ]
       },
       {
-        "trust_domain": "main",
-        "check": "instruction-check",
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
-        "trust_domain": "main",
-        "check": "daily-backup",
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
-        "trust_domain": "main",
-        "check": "memory-index",
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
         "trust_domain": "finance",
         "check": "instruction-check",
         "clusters": [
@@ -1477,8 +1320,8 @@
         "within": 108000
       },
       {
-        "trust_domain": "main",
-        "namespace": "agents-main",
+        "trust_domain": "finance",
+        "namespace": "agents-finance",
         "policy": "agent-state",
         "clusters": [
           "homelab-wsl"
@@ -1486,8 +1329,8 @@
         "within": 108000
       },
       {
-        "trust_domain": "main",
-        "namespace": "agents-main",
+        "trust_domain": "finance",
+        "namespace": "agents-finance",
         "policy": "vault",
         "clusters": [
           "homelab-wsl"
@@ -1495,17 +1338,8 @@
         "within": 108000
       },
       {
-        "trust_domain": "finance",
-        "namespace": "agents-finance",
-        "policy": "agent-state",
-        "clusters": [
-          "homelab-wsl"
-        ],
-        "within": 108000
-      },
-      {
-        "trust_domain": "finance",
-        "namespace": "agents-finance",
+        "trust_domain": "main",
+        "namespace": "agents-main",
         "policy": "vault",
         "clusters": [
           "homelab-wsl"

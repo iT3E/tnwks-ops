@@ -165,34 +165,6 @@ def template_labels(doc: dict) -> dict:
     return ((spec.get("template") or {}).get("metadata") or {}).get("labels") or {}
 
 
-def test_no_pod_of_site_1_carries_the_label_of_a_copy():
-    """So each global Service of a copy has no local endpoint at site 1, and a
-    call through a site 2 route never gets an answer of site 1."""
-    labels = {name(s) for s in COPIES}
-    found = []
-    for _, doc in site_docs("homelab-wsl"):
-        if doc.get("kind") in POD_KINDS and template_labels(doc).get("app.kubernetes.io/name") in labels:
-            found.append(doc["metadata"]["name"])
-        assert doc["metadata"].get("name") not in labels or doc["kind"] == "Service", doc["metadata"]["name"]
-    assert found == []
-    # Site 2 runs each copy.
-    deployments = {(ns, d["metadata"]["name"]) for ns, d in site_docs("homelab-wsl-02") if d.get("kind") == "Deployment"}
-    assert {("agents-main", name(s)) for s in COPIES} <= deployments
-
-
-def test_the_global_services_are_on_both_sites_and_select_a_copy():
-    services = {d["metadata"]["name"]: d for d in docs(SERVICES)}
-    assert set(services) == {name(s) for s in COPIES}
-    for server in COPIES:
-        s = services[name(server)]
-        assert s["metadata"]["annotations"] == {"service.cilium.io/global": "true"}
-        assert "service.cilium.io/affinity" not in s["metadata"]["annotations"]
-        assert s["spec"]["selector"] == {"app.kubernetes.io/name": name(server)}
-        assert s["spec"]["ports"] == [{"name": "mcp", "port": 8080, "targetPort": 8080, "protocol": "TCP"}]
-    for site in SITES:
-        listed = {(ns, d["metadata"]["name"]) for ns, d in site_docs(site) if d.get("kind") == "Service"}
-        assert {("agents-main", name(s)) for s in COPIES} <= listed, site
-
 
 # The read rights at site 2
 
@@ -206,41 +178,6 @@ def readers() -> list[dict]:
     return [{"kind": "ServiceAccount", "name": name(s), "namespace": "agents-main"} for s in COPIES]
 
 
-def test_the_read_account_of_site_2_has_view_in_each_namespace_but_no_read():
-    """A namespace that comes later at site 2 fails here until a PR adds its
-    binding or names it in NO_READ."""
-    bindings = [d for d in docs(READ_ACCESS) if d["kind"] == "RoleBinding"]
-    bound = [b["metadata"]["namespace"] for b in bindings]
-    assert len(bound) == len(set(bound))
-    assert namespaces_of_site_2() - set(bound) == NO_READ
-    assert set(bound) <= namespaces_of_site_2()
-    for b in bindings:
-        assert b["metadata"]["name"] == "agents-main-read-site2"
-        assert b["roleRef"] == {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "view"}
-        assert b["subjects"] == readers()
-    (role,) = [d for d in docs(READ_ACCESS) if d["kind"] == "ClusterRole"]
-    assert role["rules"] == [{"apiGroups": [""], "resources": ["namespaces"], "verbs": ["get", "list", "watch"]}]
-    (binding,) = [d for d in docs(READ_ACCESS) if d["kind"] == "ClusterRoleBinding"]
-    assert binding["roleRef"]["name"] == role["metadata"]["name"]
-    assert binding["subjects"] == readers()
-
-
-def test_only_site_2_applies_its_read_rights_and_copies():
-    site1 = {d["metadata"]["name"] for _, d in site_docs("homelab-wsl")
-             if d.get("kind") in {"RoleBinding", "ClusterRoleBinding", "ClusterRole"}}
-    assert not {"agents-main-read-site2", "agents-main-read-namespaces-site2"} & site1
-    site2 = [(ns, d) for ns, d in site_docs("homelab-wsl-02")]
-    assert {("agents-main", "ServiceAccount", name(s)) for s in COPIES} <= {
-        (ns, d["kind"], d["metadata"]["name"]) for ns, d in site2}
-    # No other binding of the repository names an account of a copy.
-    names = {r["name"] for r in readers()}
-    for path in (ROOT / "kubernetes").rglob("*.yaml"):
-        if path == READ_ACCESS or path.name.endswith(".sops.yaml") or "Binding" not in path.read_text():
-            continue
-        for d in yaml.safe_load_all(path.read_text()):
-            if isinstance(d, dict) and d.get("kind") in {"RoleBinding", "ClusterRoleBinding"}:
-                for s in d.get("subjects") or []:
-                    assert not (s.get("namespace") == "agents-main" and s.get("name") in names), path
 
 
 # The routes, the gateway, the agent and the probes

@@ -125,6 +125,17 @@ charts make have no cluster label; they stay local because Cilium 1.19 sets
 HelmRelease (`kubernetes/apps/kube-system/cilium/app/helmrelease.yaml`) does
 not change it.
 
+## The main agent (removed)
+
+Removed on 2026-12-09 (the owner's decision). Flux applies only what the
+coordinator of the household uses from `agents-main`: the share `/vault-main`
+(vault-share), its vault server (the one writer of the share, the target of
+the route coordinator-vault) and its nightly backup (vault-backup). The
+agent, its sandbox gateway, checks, fetch proxy, read servers, host server,
+code host server and their site 2 copies are pruned. Their files stay in git as
+the reference that the tests of infra and household read. The vault parts
+move to `agents-household` at WS8, step 8.7.
+
 ## The backup mover and ConfigMaps
 
 The mover roles of kopiur give `get` and `patch` on each ConfigMap of the

@@ -599,23 +599,6 @@ def test_the_code_host_server_reads_only_with_the_token_of_its_proxy():
             assert not reads.search(json.dumps({k: v for k, v in doc.items() if k != "__path"})), doc["__path"]
 
 
-def test_the_code_host_server_has_no_stopgap_and_waits_for_the_token_job():
-    """The write step does not start on the stopgap token of the owner
-    (D143): no Secret of the app, and no file of the repository names it.
-    The server waits for the token job, which makes the Secret of its
-    token, and the token job is listed with it."""
-    app = yaml.safe_load((MAIN / "github-mcp/app/kustomization.yaml").read_text())
-    assert app["resources"] == ["./deployment.yaml", "./networkpolicy.yaml"]
-    assert not (MAIN / "github-mcp/app/secret.sops.yaml").exists()
-    for path in (ROOT / "kubernetes").rglob("*.yaml"):
-        assert not re.search(r"\bgithub-mcp-token\b", path.read_text()), path
-    (ks,) = docs(MAIN / "github-mcp/ks.yaml")
-    assert ks["spec"]["dependsOn"] == [{"name": "agents-main-github-token"}]
-    resources = yaml.safe_load((MAIN / "kustomization.yaml").read_text())["resources"]
-    # The token job is listed only with its key (test_main_github_token.py),
-    # so this branch merges after the commit of the key.
-    assert "./github-token/ks.yaml" in resources and "./github-mcp/ks.yaml" in resources
-
 
 def test_the_code_host_route_takes_the_ops_repository_only():
     """The repository of the guardrail is the repository that Flux reads."""

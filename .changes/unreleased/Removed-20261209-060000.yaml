@@ -1,0 +1,3 @@
+kind: Removed
+body: 'Agents: the legacy main agent (agents-main): Flux no longer applies its agent, sandbox gateway, checks, fetch proxy, read access, cluster, Flux, Terraform, code host and host servers, its token job, or its site 2 copies, and the inventory drops them. The share /vault-main, its vault server (route coordinator-vault) and its nightly backup stay for the coordinator of the household.'
+time: 2026-12-09T06:00:00.000000+00:00

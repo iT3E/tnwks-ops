@@ -729,12 +729,6 @@ def test_the_policy_lets_out_the_code_host_and_the_api_server_only():
     assert labels == {"app.kubernetes.io/name": "github-token", "agents.home.arpa/dns": "own-rule"}
 
 
-def test_the_folder_is_listed_only_with_its_key():
-    resources = yaml.safe_load((MAIN / "kustomization.yaml").read_text())["resources"]
-    listed = "./github-token/ks.yaml" in resources
-    assert listed == KEY_SECRET.exists()
-    assert "./secret.sops.yaml" in yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
-
 
 def test_the_key_secret_holds_ciphertext_only_with_the_recipients_of_the_namespace():
     if not KEY_SECRET.exists():
