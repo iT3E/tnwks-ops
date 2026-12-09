@@ -1,0 +1,3 @@
+kind: Changed
+body: 'TLS: on site 1 the default certificate of the internal controller gets the name set of option A (common name the apex; names the apex, its wildcard and the internal wildcard) through a patch in kubernetes/clusters/wsl/apps.yaml that replaces the names; check 4 of the record test also refuses a name that a wildcard of the same certificate covers (effort 0016, WS4, site 1 first).'
+time: 2026-12-09T08:00:00.000000+00:00
