@@ -334,13 +334,18 @@ def find_key(node, key: str):
             yield from find_key(value, key)
 
 
+def asks_cert_manager(annotations) -> bool:
+    """An annotation of cert-manager (cert-manager.io/cluster-issuer, ...): the
+    part of the key before its slash."""
+    return any(str(key).partition("/")[0] == "cert-manager.io" for key in annotations)
+
+
 def chart_issued_hosts(node):
     """The TLS hosts of each ingress of the class in chart values that asks
     cert-manager for a certificate of its own."""
     if isinstance(node, dict):
         annotations = node.get("annotations") if isinstance(node.get("annotations"), dict) else {}
-        if CLASS in (node.get("className"), node.get("ingressClassName")) and any(
-                str(key).startswith("cert-manager.io/") for key in annotations):
+        if CLASS in (node.get("className"), node.get("ingressClassName")) and asks_cert_manager(annotations):
             for tls in node.get("tls") or []:
                 yield from tls.get("hosts", [])
         for value in node.values():
@@ -369,8 +374,8 @@ def internal_certificates(site: str) -> dict[str, frozenset[str]]:
                 and metadata.get("namespace", namespace) == namespace:
             names = [spec.get("commonName"), *spec.get("dnsNames", [])]
             certificates[f"Certificate {metadata['name']}"] = frozenset(substitute(n, site) for n in names if n)
-        elif doc.get("kind") == "Ingress" and spec.get("ingressClassName") == CLASS and any(
-                key.startswith("cert-manager.io/") for key in metadata.get("annotations") or {}):
+        elif doc.get("kind") == "Ingress" and spec.get("ingressClassName") == CLASS and asks_cert_manager(
+                metadata.get("annotations") or {}):
             certificates[f"Ingress {metadata['name']}"] = frozenset(
                 substitute(host, site) for tls in spec.get("tls", []) for host in tls.get("hosts", []))
         elif doc.get("kind") == "HelmRelease":
@@ -512,6 +517,11 @@ def test_check_4_the_certificates_of_the_internal_controller_name_only_the_apex(
     for site in SITES.values():
         certificates = internal_certificates(site)
         assert check_4_certificates_name_only_the_apex(certificates, ALLOWED_CERTIFICATE_NAMES) == [], site
+
+
+def test_an_annotation_of_cert_manager_is_read_by_its_key():
+    assert asks_cert_manager({"cert-manager.io/cluster-issuer": "letsencrypt-production"})
+    assert not asks_cert_manager({"nginx.ingress.kubernetes.io/cert-manager.io": "x"})
 
 
 def test_check_4_fails_on_purpose():
