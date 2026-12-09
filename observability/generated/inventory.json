@@ -825,6 +825,16 @@
       },
       {
         "trust_domain": "household",
+        "part": "HA-MCP",
+        "namespace": "agents-household",
+        "kind": "deployment",
+        "workload": "ha-mcp",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
         "part": "Control UI sign-in check",
         "namespace": "agents-household",
         "kind": "deployment",
