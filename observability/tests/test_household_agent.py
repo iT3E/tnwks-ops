@@ -66,6 +66,10 @@ SERVERS = {
     # The ask route of the coordinator (effort 0013, WS4): each call asks an
     # adult (alwaysAskTools coord_hass_ask__*).
     "coord_hass_ask": "household-hass-ask",
+    # HA-MCP of the coordinator (test_hamcp_tools.py): free calls, and the
+    # removes that ask an adult (alwaysAskTools coord_hamcp_ask__*).
+    "coord_hamcp": "household-hamcp",
+    "coord_hamcp_ask": "household-hamcp-ask",
     # The real finance routes from step 9 of the move of finance (WS7 of
     # effort 0007), in place of the stub.
     "fin_firefly": "finance",
@@ -78,7 +82,8 @@ KEY_ENV = {"coordinator": "MCP_KEY_COORDINATOR", "finance": "MCP_KEY_FINANCE", "
 # The clients of the MCP gateway for the household (section 4.1.1), and the
 # routes each may be on.
 CLIENT_ROUTES = {
-    "coordinator": {"coordinator-vault", "household-browser", "household-hass", "household-hass-ask"},
+    "coordinator": {"coordinator-vault", "household-browser", "household-hass", "household-hass-ask",
+                    "household-hamcp", "household-hamcp-ask"},
     "household-finance": {"finance", "finance-vault", "household-browser"},
     "health": {"household-browser"},
 }
@@ -89,7 +94,7 @@ ALLOW = {
                     "sessions_send", "sessions_list", "exec", "automations", "ask_user", "sessions_create",
                     "suggest_task", "dismiss_task", "agents_list", "agents_wait", "skills_search", "skill_library",
                     "skill_workshop", "pdf", "show_widget", "canvas", "coord_vault__*", "coord_browser__*", "coord_hass__*",
-                    "coord_hass_ask__*", "browser"],
+                    "coord_hass_ask__*", "coord_hamcp__*", "coord_hamcp_ask__*", "browser"],
     "finance": ["memory_search", "memory_get", "web_search", "web_fetch", "exec", "ask_user", "progress_card",
                 "sessions_create", "suggest_task", "dismiss_task", "agents_list", "agents_wait", "skills_search",
                 "skill_library", "skill_workshop", "pdf", "show_widget", "canvas", "fin_firefly__*", "fin_vault__*",
@@ -131,7 +136,8 @@ CATALOG = {
                     "sessions_send", "sessions_list", "automations", "ask_user", "sessions_create", "suggest_task",
                     "dismiss_task", "agents_list", "agents_wait", "skills_search", "skill_library",
                     "skill_workshop", "pdf", "show_widget", "canvas", "coord_vault__*", "coord_browser__*",
-                    "coord_hass__*", "coord_hass_ask__*", "browser"},
+                    "coord_hass__*", "coord_hass_ask__*", "coord_hamcp__*",
+                    "coord_hamcp_ask__*", "browser"},
     "finance": {"apply_patch", "edit", "exec", "ls", "process", "read", "write", "sessions_yield", "subagents",
                 "tool_describe", "memory_search", "memory_get", "web_search", "web_fetch", "ask_user",
                 "progress_card", "sessions_create", "suggest_task", "dismiss_task", "agents_list", "agents_wait",

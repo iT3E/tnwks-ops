@@ -134,6 +134,8 @@
           "coord_browser__*",
           "coord_hass__*",
           "coord_hass_ask__*",
+          "coord_hamcp__*",
+          "coord_hamcp_ask__*",
           "browser",
           "fin_firefly__*",
           "fin_vault__*",
@@ -275,6 +277,86 @@
             "config__remove_entity",
             "config__start_flow",
             "repairs__configure_fix_flow"
+          ]
+        }
+      },
+      "coord_hamcp": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/household-hamcp/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_COORDINATOR}"
+        },
+        "toolFilter": {
+          "include": [
+            "ha_bulk_control",
+            "ha_call_service",
+            "ha_config_get_automation",
+            "ha_config_get_calendar_events",
+            "ha_config_get_category",
+            "ha_config_get_dashboard",
+            "ha_config_get_label",
+            "ha_config_get_scene",
+            "ha_config_get_script",
+            "ha_config_list_dashboard_resources",
+            "ha_config_list_groups",
+            "ha_config_list_helpers",
+            "ha_config_set_automation",
+            "ha_config_set_calendar_event",
+            "ha_config_set_category",
+            "ha_config_set_dashboard",
+            "ha_config_set_group",
+            "ha_config_set_helper",
+            "ha_config_set_label",
+            "ha_config_set_scene",
+            "ha_config_set_script",
+            "ha_get_automation_traces",
+            "ha_get_device",
+            "ha_get_entity",
+            "ha_get_history",
+            "ha_get_integration",
+            "ha_get_logs",
+            "ha_get_operation_status",
+            "ha_get_overview",
+            "ha_get_skill_guide",
+            "ha_get_state",
+            "ha_get_system_health",
+            "ha_get_todo",
+            "ha_get_zone",
+            "ha_list_floors_areas",
+            "ha_list_services",
+            "ha_reload_core",
+            "ha_remove_todo_item",
+            "ha_search",
+            "ha_set_area_or_floor",
+            "ha_set_device",
+            "ha_set_entity",
+            "ha_set_todo_item",
+            "ha_set_zone"
+          ]
+        }
+      },
+      "coord_hamcp_ask": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/household-hamcp-ask/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_COORDINATOR}"
+        },
+        "toolFilter": {
+          "include": [
+            "ha_config_delete_dashboard",
+            "ha_config_remove_automation",
+            "ha_config_remove_calendar_event",
+            "ha_config_remove_category",
+            "ha_config_remove_group",
+            "ha_config_remove_label",
+            "ha_config_remove_scene",
+            "ha_config_remove_script",
+            "ha_remove_area_or_floor",
+            "ha_remove_device",
+            "ha_remove_entity",
+            "ha_remove_helpers_integrations",
+            "ha_remove_zone",
+            "ha_set_integration"
           ]
         }
       },
@@ -577,6 +659,8 @@
             "coord_browser__*",
             "coord_hass__*",
             "coord_hass_ask__*",
+            "coord_hamcp__*",
+            "coord_hamcp_ask__*",
             "browser"
           ],
           "deny": [
@@ -989,7 +1073,8 @@
             "*__browser_select_option",
             "*__browser_type",
             "automations",
-            "coord_hass_ask__*"
+            "coord_hass_ask__*",
+            "coord_hamcp_ask__*"
           ],
           "timeoutMs": 600000,
           "resultCaps": {

@@ -111,11 +111,15 @@ spec:
                     http://mcp-gateway.ai.svc.cluster.local:3000/main-browser/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/main-host/mcp
                 - name: GATEWAY_ONLY_SERVERS
-                  value: playwright-mcp.ai.svc.cluster.local:8000,hass-proxy.agents-household.svc.cluster.local:3000
+                  value: playwright-mcp.ai.svc.cluster.local:8000,hass-proxy.agents-household.svc.cluster.local:3000,ha-mcp.agents-household.svc.cluster.local:8086
                 # The Home Assistant route of the household, route=URL
                 # (effort 0013).
                 - name: HASS_HOUSEHOLD_ROUTE
                   value: household-hass=http://mcp-gateway.ai.svc.cluster.local:3000/household-hass/mcp
+                # HA-MCP of the household, route=URL (docs/apps/home-assistant.md,
+                # "HA-MCP route").
+                - name: HAMCP_HOUSEHOLD_ROUTE
+                  value: household-hamcp=http://mcp-gateway.ai.svc.cluster.local:3000/household-hamcp/mcp
               envFrom:
                 - secretRef:
                     name: mcp-gateway-probe-secret
