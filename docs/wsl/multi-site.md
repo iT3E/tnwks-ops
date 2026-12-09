@@ -548,41 +548,46 @@ MikroTik root (additions under `apex_` keys only), then apply. After the
 apply, a second pull request adds the app to `APEX_PROBES` in
 `observability/inventory.py`, so its probe asks the apex name.
 
-The default certificate of the internal controller (WS4) gets the name set of
-option A of the Design Doc of effort 0016 (section 5.1.1). The common name is
-the apex, and the names are the apex, its wildcard and the internal wildcard,
-so each apex name gets a valid certificate on the LAN. The internal subdomain
-leaves the list: the certificate authority refuses an order that names it next
-to the apex wildcard ("400 malformed", redundant with a wildcard domain in the
-same request), and the apex wildcard still covers it. Site 1 first: a patch of
-the Kustomization `ingress-nginx-certificates` in
-`kubernetes/clusters/wsl/apps.yaml` replaces the common name and the list of
-names, and never appends. Then the shared file
-`kubernetes/apps/networking/ingress-nginx/certificates/internal-production.yaml`
-gets the same names, and the patch goes. Check 4 reads the names through the
-patch, and refuses a name that a wildcard of the same certificate covers. The
-checks after each merge:
+The default certificate of the internal controller (WS4) has the name set of
+option A of the Design Doc of effort 0016 (section 5.1.1) on both sites. The
+common name is the apex, and the names are the apex, its wildcard and the
+internal wildcard, so each apex name gets a valid certificate on the LAN. The
+internal subdomain is not in the list: the certificate authority refuses an
+order that names it next to the apex wildcard ("400 malformed", redundant with
+a wildcard domain in the same request), and the apex wildcard covers it. The
+names are in the shared file
+`kubernetes/apps/networking/ingress-nginx/certificates/internal-production.yaml`.
+Site 1 got them first, through a patch of the Kustomization
+`ingress-nginx-certificates` in `kubernetes/clusters/wsl/apps.yaml`. The
+shared file now holds the same spec (the same common name, and the same names
+in the same order), so the patch is gone and site 1 orders no new certificate.
+Check 4 reads the names of both sites, refuses a patch of the parent that
+appends a name, and refuses a name that a wildcard of the same certificate
+covers. The checks after a change of the names:
 
 ```sh
-# On the cluster of the site: Ready is True, and the revision is a new one.
+# On the cluster of each site: Ready is True. Site 2 shows a new revision.
+# Site 1 keeps its revision (5): its spec did not change when the patch went.
 kubectl -n networking get certificate internal-tnwks-us-production \
   -o jsonpath='{.status.conditions[?(@.type=="Ready")].status} {.status.revision}{"\n"}'
-# From a LAN host, the test name on the shared VIP of the site: the subject is
-# the apex, and the SAN lists exactly the apex, its wildcard and the internal wildcard.
-openssl s_client -connect 10.10.95.10:443 -servername apex-test.tnwks.us </dev/null 2>/dev/null \
+# From a LAN host, the test name on the shared VIP of a site (site 1 10.10.95.10,
+# site 2 10.10.95.200): the subject is the apex, and the SAN lists exactly the
+# apex, its wildcard and the internal wildcard.
+openssl s_client -connect 10.10.95.200:443 -servername apex-test.tnwks.us </dev/null 2>/dev/null \
   | openssl x509 -noout -subject -ext subjectAltName
 # An internal name still verifies: Verify return code: 0 (ok).
-openssl s_client -connect 10.10.95.10:443 -servername lan-probe.internal.tnwks.us -verify_return_error </dev/null 2>&1 \
+openssl s_client -connect 10.10.95.200:443 -servername lan-probe.internal.tnwks.us -verify_return_error </dev/null 2>&1 \
   | grep 'Verify return code'
 # The same with curl: any HTTP code means the chain verified, exit code 60 means it did not.
-curl -sS -o /dev/null -w '%{http_code}\n' --resolve lan-probe.internal.tnwks.us:443:10.10.95.10 https://lan-probe.internal.tnwks.us/
+curl -sS -o /dev/null -w '%{http_code}\n' --resolve lan-probe.internal.tnwks.us:443:10.10.95.200 https://lan-probe.internal.tnwks.us/
 ```
 
-The CT entry of the new certificate names exactly the apex, its wildcard and the
-internal wildcard, and no app name. For site 2, use its shared VIP
-`10.10.95.200`. There is no waiting period: the step passes these checks, or
-the pull request is reverted. If the new certificate is not issued, revert: the
-old certificate keeps serving until a new one is ready.
+The CT entry of each new certificate names exactly the apex, its wildcard and
+the internal wildcard, and no app name. There is no waiting period: a change
+passes these checks, or its pull request is reverted. If the new certificate is
+not issued, revert: the old certificate keeps serving until a new one is ready.
+A revert of the move to the shared file brings the patch of site 1 back with the
+same names, so site 1 keeps its certificate.
 
 #### Runbook: an apex name fails on the LAN
 

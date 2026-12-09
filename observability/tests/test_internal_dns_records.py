@@ -254,8 +254,9 @@ def address_of(expr: str, text: str) -> str:
 APEX = locals_of(DNS.read_text())["apex"]
 INTERNAL = f"internal.{APEX}"
 # Check 4: until the clean-up of effort 0016, the default certificate also
-# names the internal wildcard, and the internal subdomain on a site before WS4
-# (Design Doc of effort 0016, section 5.1.1).
+# names the internal wildcard (Design Doc of effort 0016, section 5.1.1). The
+# internal subdomain stays allowed by name, but the overlap check below refuses
+# it next to the apex wildcard.
 INTERNAL_UNTIL_CLEANUP = {INTERNAL, f"*.{INTERNAL}"}
 ALLOWED_CERTIFICATE_NAMES = {APEX, f"*.{APEX}"} | INTERNAL_UNTIL_CLEANUP
 SHARED_CERTIFICATES = ROOT / "kubernetes/apps/networking/ingress-nginx/certificates"
@@ -669,18 +670,16 @@ REFUSED_NAME_SET = frozenset({INTERNAL, f"*.{INTERNAL}", APEX, f"*.{APEX}"})
 OPTION_A = (APEX, f"*.{APEX}", f"*.{INTERNAL}")
 
 
-def test_site_1_replaces_the_name_set_of_the_default_certificate_first():
-    """WS4 of effort 0016, task 4.1 of its plan and decision D3: the patch of
-    site 1 in its apps.yaml replaces the common name with the apex, and the
-    names with the apex, its wildcard and the internal wildcard (option A).
-    Site 2 keeps the internal names until the shared file gets the same set,
-    and the patch goes."""
-    assert default_certificates("wsl")[CERTIFICATE] == (APEX, OPTION_A)
-    assert default_certificates("wsl-02")[CERTIFICATE] == (INTERNAL, (INTERNAL, f"*.{INTERNAL}"))
-    assert [op["op"] for op in parent_certificate_patches("wsl")[CERTIFICATE]] == ["replace", "replace"]
-    assert parent_certificate_patches("wsl-02") == {}
-    assert internal_certificates("wsl")[f"Certificate {CERTIFICATE}"] == set(OPTION_A)
-    assert internal_certificates("wsl-02")[f"Certificate {CERTIFICATE}"] == INTERNAL_UNTIL_CLEANUP
+def test_both_sites_read_the_name_set_of_option_a_from_the_shared_file():
+    """WS4 of effort 0016, task 4.5 of its plan: the shared certificate file
+    holds the name set of option A for both sites, and the patch of site 1 is
+    gone. The spec is the one that the patch gave site 1 (the same common name,
+    and the same names in the same order), so site 1 orders no new certificate."""
+    assert shared_certificates("wsl")[f"internal-production.yaml {CERTIFICATE}"] == (APEX, OPTION_A)
+    for site in SITES.values():
+        assert parent_certificate_patches(site) == {}, site
+        assert default_certificates(site)[CERTIFICATE] == (APEX, OPTION_A), site
+        assert internal_certificates(site)[f"Certificate {CERTIFICATE}"] == set(OPTION_A), site
 
 
 def test_the_reader_of_the_patch_replaces_and_refuses_an_appended_name():

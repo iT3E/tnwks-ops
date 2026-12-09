@@ -9,7 +9,8 @@ spec:
   issuerRef:
     name: letsencrypt-production
     kind: ClusterIssuer
-  commonName: internal.tnwks.us
+  commonName: tnwks.us
   dnsNames:
-    - internal.tnwks.us
+    - tnwks.us
+    - "*.tnwks.us"
     - "*.internal.tnwks.us"
