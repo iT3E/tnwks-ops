@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.582.0 - 2026-12-09
+
+### Added
+
+* household: HA-MCP (homeassistant-ai/ha-mcp 9.4.0) for the coordinator, with its own Home Assistant admin user, behind the MCP gateway routes household-hamcp (guardrails G-C, G-D, G-E) and household-hamcp-ask (each call asks an adult)
+
 ## v2.581.0 - 2026-12-09
 
 ### Changed
