@@ -283,6 +283,27 @@ so the agent pod reaches the gateway on its MCP port, and no sandbox does.
 pods, the network rules, the bindings and the config of the agent, and
 runs the pinned gateway with the pinned servers in containers.
 
+### HA-MCP of the household
+
+The routes `household-hamcp` and `household-hamcp-ask` give the coordinator
+HA-MCP in `agents-household` (`http://ha-mcp.agents-household.svc.cluster.local:8086/mcp`,
+[home-assistant.md](home-assistant.md#ha-mcp-route)). The server holds the
+token of Home Assistant, so neither route has `backendAuth`, and the header
+rule drops the key of the client.
+
+| Route | Keys | Tools | Guardrails |
+| --- | --- | --- | --- |
+| `household-hamcp` | `coordinator`, `household-probe` | The 44 tools of its classes in `tools/ha-mcp-classes.json`, by name | G-C (`ha_call_service`), G-D (`ha_get_logs`), G-E (`ha_set_entity`), then the probe guard |
+| `household-hamcp-ask` | `coordinator` | The 14 removes and deletes, and `ha_set_integration` | None: each call waits for an adult on a card (`alwaysAskTools` `coord_hamcp_ask__*`) |
+
+The probe key lists the tools of `household-hamcp` and may call only
+`ha_call_service`, and the probe guard refuses each such call, so the probe
+changes nothing. `tools/hamcp_tools.py` prints the rule of each route, the
+conditions and the value of `DISABLED_TOOLS`; `observability/tests/test_hamcp_tools.py`
+holds the config to it and, in CI, sends a table of calls through the pinned
+gateway to a fake server. The egress rule of the gateway names port 8086 of
+`ha-mcp` and the DNS name of its Service.
+
 ## Site 2
 
 The cluster server and the Flux server of main have a copy at site 2

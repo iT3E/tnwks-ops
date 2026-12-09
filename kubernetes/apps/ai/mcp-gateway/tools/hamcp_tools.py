@@ -4,7 +4,7 @@ HA-MCP (homeassistant-ai/ha-mcp) runs as ha-mcp in agents-household with the
 token of the Home Assistant admin user agent-household-mcp
 (docs/apps/home-assistant.md, "HA-MCP route"). The central MCP gateway gives
 it to the coordinator on two routes: household-hamcp, where each call is
-free and the guardrails G-C and G-D check the arguments, and
+free and the guardrails G-C, G-D and G-E check the arguments, and
 household-hamcp-ask, where the household approval plugin holds each call
 until an adult says yes (alwaysAskTools coord_hamcp_ask__*). Each other tool
 is off: no route names it, and the server disables it too (DISABLED_TOOLS
@@ -26,7 +26,7 @@ ha-mcp-classes.json
   python3 hamcp_tools.py rule ROUTE
       The names of the tools of ROUTE, one a line, as its rule lists them.
   python3 hamcp_tools.py guards
-      The reject conditions of household-hamcp (G-C, G-D), one a line.
+      The reject conditions of household-hamcp (G-C, G-D, G-E), one a line.
   python3 hamcp_tools.py disabled
       The value of DISABLED_TOOLS: the tools of the class off.
   python3 hamcp_tools.py table
@@ -67,7 +67,7 @@ SERVER_TOOLS = [
 #   lower-cases both, so an upper-case form would pass the lists below;
 # - each domain of REFUSED_DOMAINS;
 # - each service of the domain homeassistant but HOMEASSISTANT_SERVICES and
-#   reload_*: so restart, stop, set_location and check_config are refused.
+#   reload_<name>: so restart, stop, set_location and check_config are refused.
 # The domains of devices, notify, automation, script, scene, input_*, timer
 # and counter pass.
 REFUSED_DOMAINS = [
@@ -89,6 +89,11 @@ NAME = "^[a-z0-9_]+$"
 # logbook, the system log, the error log, the logger and the fault log pass.
 SUPERVISOR_LOG_SOURCES = ["supervisor", "system_service"]
 
+# G-E, on ha_set_entity: a new entity ID (as G-A on household-hass, it breaks
+# the automations and scripts in git that use the old one), and a change of
+# what Assist and the voice assistants see, which stays a choice of a person.
+SET_ENTITY_REFUSED = ["expose_new_entities", "expose_to", "new_entity_id"]
+
 _A = "mcp.params.arguments"
 
 
@@ -105,16 +110,20 @@ GUARDS = {
         f" !{_A}.domain.matches('{NAME}') || !{_A}.service.matches('{NAME}') ||"
         f" {_A}.domain in [{_quoted(REFUSED_DOMAINS)}] ||"
         f" ({_A}.domain == 'homeassistant' && !({_A}.service in [{_quoted(HOMEASSISTANT_SERVICES)}] ||"
-        f" {_A}.service.startsWith('reload_'))))"
+        f" {_A}.service.matches('^reload_[a-z0-9_]+$'))))"
     ),
     "G-D": (
         f"mcp.params.name == 'ha_get_logs' && (has({_A}.sources) ||"
         f" (has({_A}.source) && {_A}.source in [{_quoted(SUPERVISOR_LOG_SOURCES)}]))"
     ),
+    "G-E": "mcp.params.name == 'ha_set_entity' && ("
+    + " || ".join(f"has({_A}.{k})" for k in SET_ENTITY_REFUSED)
+    + ")",
 }
 REJECTS = {
     "G-C": f"{ROUTE}: G-C, a service or a WebSocket command that is off",
     "G-D": f"{ROUTE}: G-D, a log of the Supervisor or the host",
+    "G-E": f"{ROUTE}: G-E, a new entity ID or a change of what Assist sees",
 }
 
 
@@ -137,13 +146,16 @@ def refused_by(name: str, arguments: dict) -> str | None:
         if domain in REFUSED_DOMAINS:
             return "G-C"
         if domain == "homeassistant" and not (
-            service in HOMEASSISTANT_SERVICES or service.startswith("reload_")
+            service in HOMEASSISTANT_SERVICES
+            or re.fullmatch("reload_[a-z0-9_]+", service)
         ):
             return "G-C"
     if name == "ha_get_logs" and (
         "sources" in arguments or arguments.get("source") in SUPERVISOR_LOG_SOURCES
     ):
         return "G-D"
+    if name == "ha_set_entity" and any(k in arguments for k in SET_ENTITY_REFUSED):
+        return "G-E"
     return None
 
 

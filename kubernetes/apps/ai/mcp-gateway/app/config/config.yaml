@@ -1369,13 +1369,14 @@ routes:
                 apiKey.client == "household-probe" &&
                 (mcp.methodName == "tools/list" || mcp.tool.name == "ha_call_service")
               ))
-      # G-C and G-D (python3 hamcp_tools.py guards): G-C on ha_call_service
+      # G-C, G-D and G-E (python3 hamcp_tools.py guards): G-C on ha_call_service
       # refuses a WebSocket command, a domain or service that is not lower
       # case, the domains of REFUSED_DOMAINS, and each service of the domain
       # homeassistant but turn_on, turn_off, toggle, update_entity and
-      # reload_*; G-D on ha_get_logs refuses the logs of the Supervisor and
-      # the host. Then the probe guard: the probe key reaches no tool of the
-      # server, so a G-C that let a call through would still restart
+      # reload_<name>; G-D on ha_get_logs refuses the logs of the Supervisor and
+      # the host; G-E on ha_set_entity refuses a new entity ID and a change
+      # of what Assist sees, as G-A does on household-hass. Then the probe
+      # guard: the probe key reaches no tool of the server, so a G-C that let a call through would still restart
       # nothing. It holds only the tools of the rule above, so the probe row
       # of a tool off sees the refusal of the gateway. An error of a
       # condition refuses.
@@ -1384,13 +1385,18 @@ routes:
           - kind: expression
             methods: {"tools/call": request}
             condition: >-
-              mcp.params.name == 'ha_call_service' && (has(mcp.params.arguments.ws_command) || !has(mcp.params.arguments.domain) || !has(mcp.params.arguments.service) || !mcp.params.arguments.domain.matches('^[a-z0-9_]+$') || !mcp.params.arguments.service.matches('^[a-z0-9_]+$') || mcp.params.arguments.domain in ['auth', 'backup', 'cloud', 'hassio', 'person', 'pyscript', 'python_script', 'recorder', 'shell_command', 'update'] || (mcp.params.arguments.domain == 'homeassistant' && !(mcp.params.arguments.service in ['toggle', 'turn_off', 'turn_on', 'update_entity'] || mcp.params.arguments.service.startsWith('reload_'))))
+              mcp.params.name == 'ha_call_service' && (has(mcp.params.arguments.ws_command) || !has(mcp.params.arguments.domain) || !has(mcp.params.arguments.service) || !mcp.params.arguments.domain.matches('^[a-z0-9_]+$') || !mcp.params.arguments.service.matches('^[a-z0-9_]+$') || mcp.params.arguments.domain in ['auth', 'backup', 'cloud', 'hassio', 'person', 'pyscript', 'python_script', 'recorder', 'shell_command', 'update'] || (mcp.params.arguments.domain == 'homeassistant' && !(mcp.params.arguments.service in ['toggle', 'turn_off', 'turn_on', 'update_entity'] || mcp.params.arguments.service.matches('^reload_[a-z0-9_]+$'))))
             reject: "household-hamcp: G-C, a service or a WebSocket command that is off"
           - kind: expression
             methods: {"tools/call": request}
             condition: >-
               mcp.params.name == 'ha_get_logs' && (has(mcp.params.arguments.sources) || (has(mcp.params.arguments.source) && mcp.params.arguments.source in ['supervisor', 'system_service']))
             reject: "household-hamcp: G-D, a log of the Supervisor or the host"
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              mcp.params.name == 'ha_set_entity' && (has(mcp.params.arguments.expose_new_entities) || has(mcp.params.arguments.expose_to) || has(mcp.params.arguments.new_entity_id))
+            reject: "household-hamcp: G-E, a new entity ID or a change of what Assist sees"
           - kind: expression
             methods: {"tools/call": request}
             condition: >-

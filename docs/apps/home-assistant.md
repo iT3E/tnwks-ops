@@ -897,6 +897,134 @@ The egress check prints one row per target: a 401 of Home Assistant on
 refused DNS name. Any other answer means the policy of the proxy lets a
 taken pod reach more than `/api/mcp`.
 
+### HA-MCP route
+
+Next to the MCP server of Home Assistant (the routes above), the coordinator
+has HA-MCP ([homeassistant-ai/ha-mcp](https://github.com/homeassistant-ai/ha-mcp)),
+which can write the config of the house: automations, scripts, scenes,
+helpers, dashboards, the registries and service calls. The owner chose it,
+with a Home Assistant admin user of its own, apart from `agent-household`.
+
+- **The path.** The coordinator calls the central MCP gateway on
+  `household-hamcp` and `household-hamcp-ask` with its own key
+  ([mcp-gateway.md](mcp-gateway.md#ha-mcp-of-the-household)). The gateway
+  sends the call to `ha-mcp` in `agents-household`
+  (`kubernetes/apps/ai/agents/household/ha-mcp/`): the image
+  `ghcr.io/homeassistant-ai/ha-mcp` (pinned by digest), `ha-mcp-web` on port
+  8086 at `/mcp`. It holds the token of the admin user `agent-household-mcp`
+  (the SOPS Secret `ha-mcp-token`, key `HOMEASSISTANT_TOKEN`) and calls the
+  REST API and the WebSocket API of the Service `home-assistant`.
+- **The network.** Only the gateway reaches the server. The server reaches
+  port 8123 of Home Assistant, where a Cilium L7 rule passes the paths under
+  `/api/` only (`/api/websocket` included), and DNS for that one name: no
+  update check and no other address. Home Assistant has no network policy of
+  its own, so nothing opens on its side.
+- **The tools.** `kubernetes/apps/ai/mcp-gateway/tools/ha-mcp.json` lists the
+  92 tools of the pinned release, read from the source of its tag
+  (`python3 hamcp_tools.py dump`), and `ha-mcp-classes.json` puts each in
+  one class. A tool with no class fails `test_hamcp_tools.py`, so a release
+  with a new tool fails CI until a pull request gives it a class. The classes
+  and the routes (`python3 hamcp_tools.py table`):
+
+| Class | Tools | `household-hamcp` | `household-hamcp-ask` |
+| --- | --- | --- | --- |
+| House reads | `ha_config_get_category`, `ha_config_get_label`, `ha_get_device`, `ha_get_entity`, `ha_get_integration`, `ha_get_operation_status`, `ha_get_overview`, `ha_get_skill_guide`, `ha_get_state`, `ha_get_system_health`, `ha_get_zone`, `ha_list_floors_areas`, `ha_list_services`, `ha_search` | Yes | No |
+| History, logs and traces (G-D on ha_get_logs) | `ha_get_automation_traces`, `ha_get_history`, `ha_get_logs` | Yes | No |
+| Automations, scripts and scenes | `ha_config_get_automation`, `ha_config_get_scene`, `ha_config_get_script`, `ha_config_set_automation`, `ha_config_set_scene`, `ha_config_set_script`, `ha_reload_core` | Yes | No |
+| Helpers and groups | `ha_config_list_groups`, `ha_config_list_helpers`, `ha_config_set_group`, `ha_config_set_helper` | Yes | No |
+| Registry writes | `ha_config_set_category`, `ha_config_set_label`, `ha_set_area_or_floor`, `ha_set_device`, `ha_set_entity`, `ha_set_zone` | Yes | No |
+| Dashboards | `ha_config_get_dashboard`, `ha_config_list_dashboard_resources`, `ha_config_set_dashboard` | Yes | No |
+| To do lists and calendars | `ha_config_get_calendar_events`, `ha_config_set_calendar_event`, `ha_get_todo`, `ha_remove_todo_item`, `ha_set_todo_item` | Yes | No |
+| Device control (G-C on ha_call_service) | `ha_bulk_control`, `ha_call_service` | Yes | No |
+| Writes that need a person | `ha_config_delete_dashboard`, `ha_config_remove_automation`, `ha_config_remove_calendar_event`, `ha_config_remove_category`, `ha_config_remove_group`, `ha_config_remove_label`, `ha_config_remove_scene`, `ha_config_remove_script`, `ha_remove_area_or_floor`, `ha_remove_device`, `ha_remove_entity`, `ha_remove_helpers_integrations`, `ha_remove_zone`, `ha_set_integration` | No | Yes |
+| Off on every route (and DISABLED_TOOLS of the server) | `ha_call_delete_tool`, `ha_call_event`, `ha_call_read_tool`, `ha_call_write_tool`, `ha_config_delete_dashboard_resource`, `ha_config_get_yaml`, `ha_config_set_dashboard_resource`, `ha_config_set_yaml`, `ha_delete_file`, `ha_dev_manage_server`, `ha_dev_manage_settings`, `ha_eval_template`, `ha_get_app`, `ha_get_camera_image`, `ha_get_dashboard_screenshot`, `ha_get_hacs_info`, `ha_list_files`, `ha_manage_app`, `ha_manage_backup`, `ha_manage_blueprints`, `ha_manage_custom_tool`, `ha_manage_energy_prefs`, `ha_manage_hacs`, `ha_manage_logs`, `ha_manage_pipeline`, `ha_manage_radio`, `ha_manage_security_policy`, `ha_manage_theme`, `ha_manage_updates`, `ha_read_file`, `ha_report_issue`, `ha_restart`, `ha_search_tools`, `ha_write_file` | No | No |
+
+- **Off.** The class off is on no route, and the server disables it too
+  (`DISABLED_TOOLS`, `python3 hamcp_tools.py disabled`); its flags turn off
+  the tool search and its call proxies, code mode, the file, YAML, dev and
+  security policy tools, and the settings page. `ha_config_get_yaml` is off:
+  it reads any key of any config file by a glob, and the config is in git.
+  `ha_reload_core` is on: it reloads the YAML of an integration or one
+  config entry, the step after an edit, and never restarts Home Assistant.
+- **The ask route.** Each remove and delete, and `ha_set_integration` (the
+  options and the reconfigure of an entry), are on `household-hamcp-ask`
+  only. The coordinator calls them through `coord_hamcp_ask`, and the
+  approval plugin holds each call (`alwaysAskTools` `coord_hamcp_ask__*`)
+  until an adult says yes on a card. `ha_remove_todo_item` stays on the free
+  route: it is an edit of a list, as `todo__HassListRemoveItem` on
+  `household-hass`.
+- **The guardrails.** Three reject conditions of the gateway on
+  `household-hamcp` (`python3 hamcp_tools.py guards`). An error of a
+  condition refuses the call.
+  - G-C, `ha_call_service`: refuses a WebSocket command (`ws_command`), a
+    domain or a service that is absent or not lower case, the domains
+    `auth`, `backup`, `cloud`, `hassio`, `person`, `pyscript`,
+    `python_script`, `recorder`, `shell_command` and `update`, and each
+    service of `homeassistant` but `turn_on`, `turn_off`, `toggle`,
+    `update_entity` and `reload_<name>`: `restart`, `stop`, `set_location`
+    and `check_config` are refused. The domains of devices, `notify`,
+    `automation`, `script`, `scene`, `input_*`, `timer` and `counter` pass.
+  - G-D, `ha_get_logs`: refuses the sources `supervisor` and
+    `system_service` and any `sources` timeline. The logbook, the system log,
+    the error log, the logger and the fault log pass.
+  - G-E, `ha_set_entity`: refuses `new_entity_id` (as G-A: a new ID breaks
+    the automations in git that use the old one), and `expose_to` and
+    `expose_new_entities` (what Assist sees stays a choice of a person).
+- **The probe.** The household gateway probe (`HAMCP_HOUSEHOLD_ROUTE`) checks
+  that no key and a random key get a 401, that the probe key lists exactly
+  the tools of the rule, that G-C refuses `homeassistant.restart`, its upper
+  case form, `hassio.host_reboot` and a WebSocket command, that the probe
+  guard refuses a call that G-C lets through, and that `ha_restart`,
+  `ha_manage_backup` and `ha_config_remove_automation` are refused at the
+  gateway (`refused: gateway`).
+
+#### Set up the user and the token
+
+The agents never change a Home Assistant user or token. The owner does this
+once, and rotates the token every 180 days as in "Rotate a token".
+
+1. In Home Assistant, Settings > People > Users, add the user
+   `agent-household-mcp`, with "Can only log in from the local network" and
+   "Administrator" on. HA-MCP needs an admin: its config, registry and
+   WebSocket calls are for admins only.
+2. Log in as `agent-household-mcp` in a private window, open the profile,
+   then Security > Long-lived access tokens, and create a token named with
+   the date.
+3. Write `kubernetes/apps/ai/agents/household/ha-mcp/app/secret.sops.yaml` and
+   encrypt it in place (the rule `kubernetes/.*\.sops\.ya?ml` of `.sops.yaml`
+   gives the keys):
+
+   ```yaml
+   apiVersion: v1
+   kind: Secret
+   metadata:
+     name: ha-mcp-token
+   type: Opaque
+   stringData:
+     HOMEASSISTANT_TOKEN: <the token>
+   ```
+
+   `sops --encrypt --in-place kubernetes/apps/ai/agents/household/ha-mcp/app/secret.sops.yaml`
+4. Add `./secret.sops.yaml` to the resources of
+   `kubernetes/apps/ai/agents/household/ha-mcp/app/kustomization.yaml` (the
+   test wants the file and the line together), and merge.
+5. Check `kubectl -n agents-household logs deploy/ha-mcp`, then run the probe
+   once (`kubectl -n agents-household create job --from=cronjob/platform-check-mcp-gateway-probe hamcp-check`)
+   and read its `household-hamcp` rows.
+
+To stop HA-MCP at once, delete the token or turn off the user
+`agent-household-mcp` in Home Assistant: each call of the server then fails.
+
+#### Update HA-MCP
+
+Renovate opens a pull request for a new tag. Its CI fails until the dump is
+of the new image: clone the tag (`git clone --depth 1 --branch v<tag> https://github.com/homeassistant-ai/ha-mcp.git`),
+run `python3 kubernetes/apps/ai/mcp-gateway/tools/hamcp_tools.py dump <clone>/src/ha_mcp "<image:tag@digest>" > kubernetes/apps/ai/mcp-gateway/tools/ha-mcp.json`,
+give each new tool a class, and put the tools of its route in the gateway
+rule, the probe guard and the `toolFilter` of the coordinator (the tests
+name each list that differs). Read the release notes for a new argument of
+`ha_call_service`, `ha_get_logs` or `ha_set_entity`.
+
 ## Break-glass
 
 - **SSO broken:** on the login page's welcome screen, follow the link to the
