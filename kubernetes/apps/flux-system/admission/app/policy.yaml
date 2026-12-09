@@ -138,10 +138,7 @@ spec:
           'flux-system/actions-runner-controller-monitoring': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/agent-sandbox': ['flux-system/cluster-apps'],
           'flux-system/agents-admission': ['flux-system/cluster-apps'],
-          'flux-system/agents-finance-agent': ['flux-system/cluster-apps'],
-          'flux-system/agents-finance-checks': ['flux-system/cluster-apps'],
           'flux-system/agents-finance-firefly-mcp': ['flux-system/cluster-apps'],
-          'flux-system/agents-finance-sandbox-gateway': ['flux-system/cluster-apps'],
           'flux-system/agents-finance-vault-backup': ['flux-system/cluster-apps'],
           'flux-system/agents-finance-vault-server': ['flux-system/cluster-apps'],
           'flux-system/agents-finance-vault-share': ['flux-system/cluster-apps'],
@@ -340,7 +337,6 @@ spec:
       expression: >-
         [
           'agent-sandbox-system/agent-sandbox',
-          'agents-finance/openshell',
           'agents-household/openshell',
           'agents-infra/openshell',
           'agents-main/openshell',

@@ -290,6 +290,17 @@ To check: `kubectl get clusterrepository agents` is `Ready`, and
 `kubectl -n agents-pilot get snapshotpolicies,snapshots.kopiur.home-operations.com`
 shows the newest snapshot of `agent-state-v2` `Succeeded`.
 
+## The standalone finance agent (removed)
+
+Removed on 2026-12-09 (the owner's decision). Flux no longer applies
+`finance/agent/`, `finance/sandbox-gateway/` or `finance/checks/`: the agent
+scaffold, its state volume, its sandbox gateway and its platform checks are
+pruned. The namespace `agents-finance` stays for what the finance agent of
+the household uses: the share `/vault-finance` (vault-share, vault-server,
+vault-backup), the finance app as a tool (firefly-mcp), the move files and
+the repository `agents-finance`. The files of `finance/agent/` stay in git as
+the reference that the controls and tests of the household read.
+
 ## The vault shares
 
 Each trust domain with a vault gets a share of its own: one NFSv4 export on
