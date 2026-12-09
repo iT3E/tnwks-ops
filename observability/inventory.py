@@ -217,7 +217,7 @@ AI_SCHEDULES = [
 # the window in which a line must come. The memory index runs at each start
 # of the pod, so its window is the local history of Prometheus (15 days).
 AI_RESULT_WINDOWS = {"instruction-check": "26h", "daily-backup": "26h", "memory-index": "15d",
-                     "automations-sync": "3h", "app-drift": "30m"}
+                     "app-drift": "30m"}
 # A line that ends a pass well. Any other result (failed, drift) is a failure.
 AI_GOOD_RESULTS = ("ok", "first", "none")
 AI_RESULTS = [
