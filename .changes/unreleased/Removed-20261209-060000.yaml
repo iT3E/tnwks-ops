@@ -1,3 +1,0 @@
-kind: Removed
-body: 'Agents: the main agent (agents-main): Flux no longer applies its agent pod and config, sandbox gateway, platform checks, read servers (cluster, Flux, Terraform, code host, host, and the site 2 copies), read access and the token job of its GitHub App; bin/main-app-key and bin/main-mcp-key are gone, and the tests of those parts with them. The share /vault-main with its vault server and nightly backup, and the fetch proxy of the shared browser, stay for the household.'
-time: 2026-12-09T06:00:00.000000+00:00
