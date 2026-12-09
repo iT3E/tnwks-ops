@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.579.1 - 2026-12-09
+
+### Fixed
+
+* Revert the site 1 patch that added the apex and its wildcard to the default certificate of the internal controller. The ACME server refused the new order because the internal name is redundant with the apex wildcard in the same request. The old certificate kept serving.
+
 ## v2.579.0 - 2026-12-09
 
 ### Removed

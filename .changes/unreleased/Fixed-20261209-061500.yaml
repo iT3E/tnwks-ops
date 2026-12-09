@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'Revert the site 1 patch that added the apex and its wildcard to the default certificate of the internal controller. The ACME server refused the new order because the internal name is redundant with the apex wildcard in the same request. The old certificate kept serving.'
-time: 2026-12-09T06:15:00.000000+00:00
