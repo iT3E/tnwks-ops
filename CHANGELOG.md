@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.575.0 - 2026-12-09
+
+### Added
+
+* Router DNS: the empty map of app names under the apex (`apex_apps` in dns-sites.tf), six record checks on both sites in test_internal_dns_records.py, the empty `APEX_PROBES` list of the probe inventory, and a runbook in docs/wsl/multi-site.md (effort 0016, WS1).
+
 ## v2.574.0 - 2026-12-08
 
 ### Added
