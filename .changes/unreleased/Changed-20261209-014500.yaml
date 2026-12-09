@@ -1,3 +1,0 @@
-kind: Changed
-body: The git gate runs v0.5.0, in which an exact rename adds no line to the denylist check; the path check still sees both the old and the new path.
-time: 2026-12-09T01:45:00.000000+00:00

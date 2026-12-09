@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.577.0 - 2026-12-09
+
+### Changed
+
+* The git gate runs v0.5.0, in which an exact rename adds no line to the denylist check; the path check still sees both the old and the new path.
+
 ## v2.576.0 - 2026-12-09
 
 ### Added
