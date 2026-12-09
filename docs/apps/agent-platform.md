@@ -290,17 +290,6 @@ To check: `kubectl get clusterrepository agents` is `Ready`, and
 `kubectl -n agents-pilot get snapshotpolicies,snapshots.kopiur.home-operations.com`
 shows the newest snapshot of `agent-state-v2` `Succeeded`.
 
-## The standalone finance agent (removed)
-
-Removed on 2026-12-09 (the owner's decision). Flux no longer applies
-`finance/agent/`, `finance/sandbox-gateway/` or `finance/checks/`: the agent
-scaffold, its state volume, its sandbox gateway and its platform checks are
-pruned. The namespace `agents-finance` stays for what the finance agent of
-the household uses: the share `/vault-finance` (vault-share, vault-server,
-vault-backup), the finance app as a tool (firefly-mcp), the move files and
-the repository `agents-finance`. The files of `finance/agent/` stay in git as
-the reference that the controls and tests of the household read.
-
 ## The vault shares
 
 Each trust domain with a vault gets a share of its own: one NFSv4 export on
@@ -727,6 +716,16 @@ turns two kinds of line into series:
   gives them. The two do not have to be equal.
 
 ## The pilot agent
+
+**Removed on 2026-12-09** (the owner's decision): Flux no longer applies
+`pilot/`, and the namespace `agents-pilot` is gone with its agent pod, sandbox
+gateway, Signal daemon and their volumes. Two things stay. The directory
+`pilot/agent/config/scripts/` stays in git, because the pods of infra and
+household load those scripts. The ClusterRepository `agents` keeps the
+snapshots of the pilot and keeps `agents-pilot` in its `allowedNamespaces`, so
+the deleted policies can finish their delete ("Move a trust domain to
+another repository"); a later pull request removes that line. The text
+below describes the pilot as it ran.
 
 One personal agent in `agents-pilot` (`pilot/agent/`,
 `pilot/signal-daemon/`), with no chat channel now: its test Telegram bot

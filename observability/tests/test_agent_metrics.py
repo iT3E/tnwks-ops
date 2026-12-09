@@ -42,7 +42,7 @@ ALLOY = ROOT / "kubernetes/apps/monitoring/alloy/app/helmrelease.yaml"
 PROMETHEUS_RELEASE = ROOT / "kubernetes/apps/monitoring/kube-prometheus-stack/app/helmrelease.yaml"
 POLICY = ROOT / "kubernetes/apps/monitoring/kube-prometheus-stack/app/networkpolicy.yaml"
 AGENTS = ROOT / "kubernetes/apps/ai/agents"
-DOMAINS = ("pilot", "finance", "main")
+DOMAINS = ("finance", "main")
 
 # The table of the design: each instrument and the labels that it keeps.
 KEEP = {
@@ -135,7 +135,7 @@ def test_the_declared_models_and_providers_are_the_ones_of_the_agent_configs():
 # The agents that send metrics. They turn on one at a time, each in its own
 # merge, because a change of openclaw.json restarts the pod of that agent:
 # pilot, then finance, then main (docs/apps/agent-platform.md, "Metrics").
-METRICS_ON = ("pilot", "finance", "main")
+METRICS_ON = ("finance", "main")
 
 
 def test_each_personal_agent_sends_its_metrics_to_alloy_and_no_text():

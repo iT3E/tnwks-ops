@@ -76,12 +76,6 @@ spec:
       namespace: agents-workflows
       name: "*"
     - kind: HelmRelease
-      namespace: agents-pilot
-      name: "*"
-    - kind: OCIRepository
-      namespace: agents-pilot
-      name: "*"
-    - kind: HelmRelease
       namespace: auth
       name: "*"
     - kind: HelmRelease

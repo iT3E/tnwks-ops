@@ -3622,12 +3622,13 @@ def ai_fixtures():
              *[{"series": expected_result % (domain, check), "values": "1+0x60"}
                for domain, check in (("pilot", "instruction-check"), ("main", "instruction-check"),
                                      ("finance", "instruction-check"), ("main", "memory-index"),
-                                     ("workflows", "app-drift"))],
+                                     ("finance", "automations-sync"), ("workflows", "app-drift"))],
              {"series": result % ("pilot", "instruction-check", "first"), "values": "1000+0x60"},
              {"series": result % ("main", "instruction-check", "ok"), "values": "1000+0x60"},
              {"series": result % ("main", "instruction-check", "failed"), "values": "2000+0x60"},
              {"series": result % ("finance", "instruction-check", "failed"), "values": "1000+0x60"},
              {"series": result % ("finance", "instruction-check", "ok"), "values": "2000+0x60"},
+             {"series": result % ("finance", "automations-sync", "failed"), "values": "3000+0x60"},
              # A good line 55 minutes ago is outside the 30 minutes of app-drift.
              {"series": result % ("workflows", "app-drift", "ok"), "values": "100+0x5"},
          ], "promql_expr_test": [
@@ -3635,7 +3636,7 @@ def ai_fixtures():
                  {"labels": f'homelab:ai_result_state{{k8s_cluster="one",trust_domain="{domain}",check="{check}"}}', "value": value}
                  for domain, check, value in (("pilot", "instruction-check", 1), ("main", "instruction-check", 3),
                                               ("finance", "instruction-check", 1), ("main", "memory-index", 0),
-                                              ("workflows", "app-drift", 0))]},
+                                              ("finance", "automations-sync", 3), ("workflows", "app-drift", 0))]},
          ]},
         {"name": "AI backups: within the objective, past it, no evidence", "interval": "1m",
          "input_series": [

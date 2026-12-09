@@ -25,7 +25,6 @@ spec:
                 - agents-main
                 - agents-finance
                 - agents-workflows
-                - agents-pilot
                 - agents-infra
                 - agents-household
       toPorts:

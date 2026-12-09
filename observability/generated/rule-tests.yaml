@@ -1012,6 +1012,8 @@ tests:
     values: 1+0x60
   - series: homelab_expected_ai_result_info{k8s_cluster="one",observer_cluster="one",trust_domain="main",check="memory-index"}
     values: 1+0x60
+  - series: homelab_expected_ai_result_info{k8s_cluster="one",observer_cluster="one",trust_domain="finance",check="automations-sync"}
+    values: 1+0x60
   - series: homelab_expected_ai_result_info{k8s_cluster="one",observer_cluster="one",trust_domain="workflows",check="app-drift"}
     values: 1+0x60
   - series: homelab_agent_platform_result_timestamp_seconds{k8s_cluster="one",pod_namespace="agents-pilot",app="agent",check="instruction-check",result="first"}
@@ -1024,6 +1026,8 @@ tests:
     values: 1000+0x60
   - series: homelab_agent_platform_result_timestamp_seconds{k8s_cluster="one",pod_namespace="agents-finance",app="agent",check="instruction-check",result="ok"}
     values: 2000+0x60
+  - series: homelab_agent_platform_result_timestamp_seconds{k8s_cluster="one",pod_namespace="agents-finance",app="agent",check="automations-sync",result="failed"}
+    values: 3000+0x60
   - series: homelab_agent_platform_result_timestamp_seconds{k8s_cluster="one",pod_namespace="agents-workflows",app="agent",check="app-drift",result="ok"}
     values: 100+0x5
   promql_expr_test:
@@ -1038,6 +1042,8 @@ tests:
       value: 1
     - labels: homelab:ai_result_state{k8s_cluster="one",trust_domain="main",check="memory-index"}
       value: 0
+    - labels: homelab:ai_result_state{k8s_cluster="one",trust_domain="finance",check="automations-sync"}
+      value: 3
     - labels: homelab:ai_result_state{k8s_cluster="one",trust_domain="workflows",check="app-drift"}
       value: 0
 - name: 'AI backups: within the objective, past it, no evidence'

@@ -92,7 +92,7 @@ spec:
                     fieldRef:
                       fieldPath: metadata.namespace
                 - name: TRUST_DOMAIN_NAMESPACES
-                  value: agents-main agents-finance agents-workflows agents-pilot agents-household agents-infra
+                  value: agents-main agents-finance agents-workflows agents-household agents-infra
                 # The gateway of each agent that binds the pod network and
                 # runs a pod: only the sign-in check of its Control UI may
                 # reach it (a test holds the list to the agent configs). The
@@ -237,7 +237,7 @@ spec:
                     fieldRef:
                       fieldPath: metadata.namespace
                 - name: TRUST_DOMAIN_NAMESPACES
-                  value: agents-main agents-finance agents-workflows agents-pilot agents-household agents-infra
+                  value: agents-main agents-finance agents-workflows agents-household agents-infra
                 # The gateway of each agent that binds the pod network and
                 # runs a pod: only the sign-in check of its Control UI may
                 # reach it (a test holds the list to the agent configs). The

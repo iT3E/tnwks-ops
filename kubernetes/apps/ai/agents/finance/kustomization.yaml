@@ -3,13 +3,14 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ./namespace.yaml
-  # The network policy of the backup movers (the movers of vault-backup).
+  # The network policy of the backup movers. It selects no pod until the
+  # backup policy of agent/app is applied.
   - ./backup-mover.yaml
-  # The standalone finance agent is removed (2026-12-09): agent/,
-  # sandbox-gateway/ and checks/ are not listed, so Flux prunes them. Their
-  # files stay in git as the reference that the controls and tests of the
-  # finance agent of the household read (agent/app, agent/config). The parts
-  # below serve the finance agent of the household and stay.
+  - ./sandbox-gateway/ks.yaml
+  - ./checks/ks.yaml
+  # The finance agent: a scaffold, its network policy and config only
+  # (agent/app/kustomization.yaml).
+  - ./agent/ks.yaml
   # The finance app as a tool of the agent: the proxy that holds the token of
   # the agent at the app, and the MCP server of the app.
   - ./firefly-mcp/ks.yaml
