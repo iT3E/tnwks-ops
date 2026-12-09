@@ -89,10 +89,15 @@ NAME = "^[a-z0-9_]+$"
 # logbook, the system log, the error log, the logger and the fault log pass.
 SUPERVISOR_LOG_SOURCES = ["supervisor", "system_service"]
 
-# G-E, on ha_set_entity: a new entity ID (as G-A on household-hass, it breaks
+# G-E, on ha_set_entity: a new entity ID, whole or in parts (as G-A on household-hass, it breaks
 # the automations and scripts in git that use the old one), and a change of
 # what Assist and the voice assistants see, which stays a choice of a person.
-SET_ENTITY_REFUSED = ["expose_new_entities", "expose_to", "new_entity_id"]
+SET_ENTITY_REFUSED = [
+    "entity_id_parts",
+    "expose_new_entities",
+    "expose_to",
+    "new_entity_id",
+]
 
 _A = "mcp.params.arguments"
 
@@ -101,11 +106,20 @@ def _quoted(names: list[str]) -> str:
     return ", ".join(f"'{n}'" for n in names)
 
 
+def _set(field: str) -> str:
+    """A field that the call sends with a value. A client may send each
+    optional argument with the default of the schema, null, and has() is true
+    for a null field: on 2026-12-09 the coordinator's calls carried
+    ws_command: null and new_entity_id: null, and G-C and G-E refused them
+    all. A null field counts as absent."""
+    return f"(has({_A}.{field}) && {_A}.{field} != null)"
+
+
 # The reject conditions of agentgateway on tools/call, in the order of the
 # route. An error of a condition (a field of another type) refuses the call.
 GUARDS = {
     "G-C": (
-        f"mcp.params.name == 'ha_call_service' && (has({_A}.ws_command) ||"
+        f"mcp.params.name == 'ha_call_service' && ({_set('ws_command')} ||"
         f" !has({_A}.domain) || !has({_A}.service) ||"
         f" !{_A}.domain.matches('{NAME}') || !{_A}.service.matches('{NAME}') ||"
         f" {_A}.domain in [{_quoted(REFUSED_DOMAINS)}] ||"
@@ -113,11 +127,11 @@ GUARDS = {
         f" {_A}.service.matches('^reload_[a-z0-9_]+$'))))"
     ),
     "G-D": (
-        f"mcp.params.name == 'ha_get_logs' && (has({_A}.sources) ||"
+        f"mcp.params.name == 'ha_get_logs' && ({_set('sources')} ||"
         f" (has({_A}.source) && {_A}.source in [{_quoted(SUPERVISOR_LOG_SOURCES)}]))"
     ),
     "G-E": "mcp.params.name == 'ha_set_entity' && ("
-    + " || ".join(f"has({_A}.{k})" for k in SET_ENTITY_REFUSED)
+    + " || ".join(_set(k) for k in SET_ENTITY_REFUSED)
     + ")",
 }
 REJECTS = {
@@ -134,7 +148,7 @@ def refused_by(name: str, arguments: dict) -> str | None:
     if name == "ha_call_service":
         domain, service = arguments.get("domain"), arguments.get("service")
         if (
-            "ws_command" in arguments
+            arguments.get("ws_command") is not None
             or not isinstance(domain, str)
             or not isinstance(service, str)
         ):
@@ -151,10 +165,13 @@ def refused_by(name: str, arguments: dict) -> str | None:
         ):
             return "G-C"
     if name == "ha_get_logs" and (
-        "sources" in arguments or arguments.get("source") in SUPERVISOR_LOG_SOURCES
+        arguments.get("sources") is not None
+        or arguments.get("source") in SUPERVISOR_LOG_SOURCES
     ):
         return "G-D"
-    if name == "ha_set_entity" and any(k in arguments for k in SET_ENTITY_REFUSED):
+    if name == "ha_set_entity" and any(
+        arguments.get(k) is not None for k in SET_ENTITY_REFUSED
+    ):
         return "G-E"
     return None
 

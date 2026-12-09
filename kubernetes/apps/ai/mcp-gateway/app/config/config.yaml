@@ -1385,17 +1385,17 @@ routes:
           - kind: expression
             methods: {"tools/call": request}
             condition: >-
-              mcp.params.name == 'ha_call_service' && (has(mcp.params.arguments.ws_command) || !has(mcp.params.arguments.domain) || !has(mcp.params.arguments.service) || !mcp.params.arguments.domain.matches('^[a-z0-9_]+$') || !mcp.params.arguments.service.matches('^[a-z0-9_]+$') || mcp.params.arguments.domain in ['auth', 'backup', 'cloud', 'hassio', 'person', 'pyscript', 'python_script', 'recorder', 'shell_command', 'update'] || (mcp.params.arguments.domain == 'homeassistant' && !(mcp.params.arguments.service in ['toggle', 'turn_off', 'turn_on', 'update_entity'] || mcp.params.arguments.service.matches('^reload_[a-z0-9_]+$'))))
+              mcp.params.name == 'ha_call_service' && ((has(mcp.params.arguments.ws_command) && mcp.params.arguments.ws_command != null) || !has(mcp.params.arguments.domain) || !has(mcp.params.arguments.service) || !mcp.params.arguments.domain.matches('^[a-z0-9_]+$') || !mcp.params.arguments.service.matches('^[a-z0-9_]+$') || mcp.params.arguments.domain in ['auth', 'backup', 'cloud', 'hassio', 'person', 'pyscript', 'python_script', 'recorder', 'shell_command', 'update'] || (mcp.params.arguments.domain == 'homeassistant' && !(mcp.params.arguments.service in ['toggle', 'turn_off', 'turn_on', 'update_entity'] || mcp.params.arguments.service.matches('^reload_[a-z0-9_]+$'))))
             reject: "household-hamcp: G-C, a service or a WebSocket command that is off"
           - kind: expression
             methods: {"tools/call": request}
             condition: >-
-              mcp.params.name == 'ha_get_logs' && (has(mcp.params.arguments.sources) || (has(mcp.params.arguments.source) && mcp.params.arguments.source in ['supervisor', 'system_service']))
+              mcp.params.name == 'ha_get_logs' && ((has(mcp.params.arguments.sources) && mcp.params.arguments.sources != null) || (has(mcp.params.arguments.source) && mcp.params.arguments.source in ['supervisor', 'system_service']))
             reject: "household-hamcp: G-D, a log of the Supervisor or the host"
           - kind: expression
             methods: {"tools/call": request}
             condition: >-
-              mcp.params.name == 'ha_set_entity' && (has(mcp.params.arguments.expose_new_entities) || has(mcp.params.arguments.expose_to) || has(mcp.params.arguments.new_entity_id))
+              mcp.params.name == 'ha_set_entity' && ((has(mcp.params.arguments.entity_id_parts) && mcp.params.arguments.entity_id_parts != null) || (has(mcp.params.arguments.expose_new_entities) && mcp.params.arguments.expose_new_entities != null) || (has(mcp.params.arguments.expose_to) && mcp.params.arguments.expose_to != null) || (has(mcp.params.arguments.new_entity_id) && mcp.params.arguments.new_entity_id != null))
             reject: "household-hamcp: G-E, a new entity ID or a change of what Assist sees"
           - kind: expression
             methods: {"tools/call": request}

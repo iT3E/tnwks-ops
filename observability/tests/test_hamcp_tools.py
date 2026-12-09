@@ -150,6 +150,16 @@ def test_the_guardrails_run_on_the_free_route_then_the_probe_guard():
     assert sorted(re.findall(r"'(ha_\w+)'", probe)) == names(ROUTE)
 
 
+# The optional arguments of ha_call_service and ha_set_entity as a client sends
+# them when it fills in the defaults of the schema (null). On 2026-12-09 the
+# coordinator's calls came in this form, and G-C and G-E refused each one.
+CALL_SERVICE_NULLS = {
+    "entity_id": None, "data": None, "return_response": None, "wait": None, "verbose": None,
+    "result_fields": None, "result_attribute_keys": None, "ws_command": None,
+}
+SET_ENTITY_NULLS = {"entity_id_parts": None, "expose_new_entities": None, "expose_to": None, "new_entity_id": None}
+
+
 # Each call of the table: the tool, its arguments, and the guardrail that
 # refuses it (None: it goes through). The container test sends the same
 # table through the pinned gateway.
@@ -203,6 +213,22 @@ CALLS = [
     ("ha_set_entity", {"entity_id": "light.x", "new_entity_id": "light.y"}, "G-E"),
     ("ha_set_entity", {"entity_id": "lock.door", "expose_to": {"conversation": True}}, "G-E"),
     ("ha_set_entity", {"entity_id": "light.x", "expose_new_entities": True}, "G-E"),
+    ("ha_call_service", {**CALL_SERVICE_NULLS, "domain": "automation", "service": "trigger", "entity_id": "automation.x"}, None),
+    ("ha_call_service", {**CALL_SERVICE_NULLS, "domain": "automation", "service": "turn_off", "entity_id": "automation.x"}, None),
+    ("ha_call_service", {**CALL_SERVICE_NULLS, "domain": "logbook", "service": "log", "data": {"name": "Alfred", "message": "test"}}, None),
+    ("ha_call_service", {**CALL_SERVICE_NULLS, "domain": "homeassistant", "service": "update_entity", "entity_id": "sensor.x"}, None),
+    ("ha_call_service", {**CALL_SERVICE_NULLS, "domain": "persistent_notification", "service": "create", "data": {"message": "test"}}, None),
+    ("ha_call_service", {**CALL_SERVICE_NULLS, "domain": "notify", "service": "mobile_app_phone", "data": {"message": "test"}}, None),
+    ("ha_call_service", {**CALL_SERVICE_NULLS, "domain": "homeassistant", "service": "restart"}, "G-C"),
+    ("ha_call_service", {**CALL_SERVICE_NULLS, "domain": "backup", "service": "create"}, "G-C"),
+    ("ha_call_service", {**CALL_SERVICE_NULLS, "ws_command": "auth/current_user"}, "G-C"),
+    ("ha_call_service", {**CALL_SERVICE_NULLS, "domain": "light", "service": "turn_on", "ws_command": "backup/generate"}, "G-C"),
+    ("ha_get_logs", {"source": "logbook", "sources": None}, None),
+    ("ha_get_logs", {"source": "supervisor", "sources": None}, "G-D"),
+    ("ha_set_entity", {**SET_ENTITY_NULLS, "entity_id": "automation.x", "enabled": False}, None),
+    ("ha_set_entity", {**SET_ENTITY_NULLS, "entity_id": "light.x", "new_entity_id": "light.y"}, "G-E"),
+    ("ha_set_entity", {**SET_ENTITY_NULLS, "entity_id": "light.x", "entity_id_parts": {"object_id": "y"}}, "G-E"),
+    ("ha_set_entity", {**SET_ENTITY_NULLS, "entity_id": "lock.door", "expose_to": {"conversation": True}}, "G-E"),
     ("ha_get_state", {"domain": "homeassistant", "service": "restart"}, None),
 ]
 
