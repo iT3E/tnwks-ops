@@ -6,8 +6,7 @@ admission/tests/run.sh. These tests check what that harness can not see: that
 each NFS volume of a pod in the manifests of this repository is on the list
 of pods, that the list holds nothing else, that the volumes of the shares
 come in pairs, that the PersistentVolumes in git are the ones of the list
-and each one and its claim name each other, and that the bindings are still
-Audit and Warn only.
+and each one and its claim name each other, and that the bindings deny.
 """
 
 import ast
@@ -175,14 +174,15 @@ def test_each_share_has_one_volume_to_write_and_one_to_read():
     }
 
 
-def test_the_bindings_audit_and_warn_and_deny_nothing_yet():
-    # The first step. The change that turns them to Deny changes this test.
+def test_the_bindings_deny():
+    # Effort 0017, phase 2: each user is on the lists, so both rules deny.
+    # The way back is ["Audit", "Warn"].
     found = policies()
     for name in ("nfs-pod-volumes", "nfs-persistent-volumes"):
         binding = found[f"ValidatingAdmissionPolicyBinding/{name}"]["spec"]
         policy = found[f"ValidatingAdmissionPolicy/{name}"]["spec"]
         assert binding["policyName"] == name
-        assert binding["validationActions"] == ["Audit", "Warn"]
+        assert binding["validationActions"] == ["Deny"]
         assert "matchResources" not in binding, "each namespace"
         assert policy["failurePolicy"] == "Fail"
 

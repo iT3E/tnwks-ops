@@ -1,0 +1,3 @@
+kind: Changed
+body: 'storage: the NFS admission rules nfs-pod-volumes and nfs-persistent-volumes deny (effort 0017, phase 2)'
+time: 2026-12-09T12:00:00.000000+00:00

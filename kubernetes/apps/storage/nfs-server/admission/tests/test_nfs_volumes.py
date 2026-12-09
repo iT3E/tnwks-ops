@@ -3,7 +3,7 @@
 The API server is the version of the clusters. The test talks to it with
 the client certificate of its admin, over HTTPS, with the standard library
 only. It first binds both policies with Deny, to test each rule, then with
-the bindings of git (Audit and Warn), to show that those refuse nothing and
+the bindings of the way back (Audit and Warn), to show that those refuse nothing and
 warn. Each pod is a dry run, so no pod is made. No kubelet runs. The
 volumes and claims of the vault shares of git are made for real, under both
 bindings: the binder of the controller manager binds each claim to its
@@ -340,12 +340,12 @@ class Deny(unittest.TestCase):
 
 
 class AuditAndWarn(unittest.TestCase):
-    """The bindings of git: a pod that Deny refuses is admitted, with a warning."""
+    """The way back (Audit and Warn): a pod that Deny refuses is admitted, with a warning."""
 
     @classmethod
     def setUpClass(cls):
         bindings = [d["spec"]["validationActions"] for d in POLICIES if d["kind"] == "ValidatingAdmissionPolicyBinding"]
-        assert bindings == [["Audit", "Warn"], ["Audit", "Warn"]], bindings
+        assert bindings == [["Deny"], ["Deny"]], bindings  # git denies (effort 0017)
         bind(["Audit", "Warn"])
 
         def warned():
