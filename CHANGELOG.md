@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.582.1 - 2026-12-09
+
+### Fixed
+
+* household-hamcp guardrails: a field sent as null counts as absent, so G-C and G-E no longer refuse every call of a client that fills in the schema defaults; G-E also refuses entity_id_parts.
+
 ## v2.582.0 - 2026-12-09
 
 ### Added
