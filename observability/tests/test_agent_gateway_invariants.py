@@ -311,3 +311,50 @@ def test_the_link_check_fails_without_the_share(tmp_path):
     result = link_check(tmp_path / "none")
     assert result.returncode == 2
     assert "status=failed reason=no-share" in result.stdout
+
+
+def backup_create(tmp_path, value):
+    # A fake node records the arguments of the backup command of the day.
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    args = tmp_path / "args"
+    node = bin_dir / "node"
+    node.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "' + str(args) + '"\n')
+    node.chmod(0o755)
+    out = tmp_path / "out.tar.gz"
+    env = {"PATH": f"{bin_dir}:{os.environ['PATH']}", "BACKUP_NO_WORKSPACE": value}
+    result = run("daily-backup.sh", "--backup-create", str(out), env=env)
+    recorded = args.read_text().splitlines() if args.exists() else None
+    command = ["/app/openclaw.mjs", "backup", "create", "--verify", "--output", str(out)]
+    return result, recorded, command
+
+
+def test_the_daily_backup_keeps_the_workspaces_by_default(tmp_path):
+    result, recorded, command = backup_create(tmp_path, "")
+    assert result.returncode == 0, result.stderr
+    assert recorded == command
+
+
+def test_the_daily_backup_drops_the_workspaces_when_they_are_shares(tmp_path):
+    # At OpenClaw v2026.12.1 the flag drops the workspace of every agent of the
+    # gateway (src/commands/backup-shared.ts), so a gateway sets it only when
+    # all of its workspaces are shares: infra at phase 3, household at phase 7.
+    result, recorded, command = backup_create(tmp_path, "1")
+    assert result.returncode == 0, result.stderr
+    assert recorded == [*command, "--no-include-workspace"]
+
+
+def test_the_daily_backup_refuses_another_value(tmp_path):
+    result, recorded, _ = backup_create(tmp_path, "yes")
+    assert result.returncode == 2
+    assert recorded is None
+
+
+@pytest.mark.parametrize("agent", GATEWAYS)
+def test_no_gateway_drops_the_workspaces_of_its_backup_yet(agent):
+    # Phase 1: no workspace is a share yet. The phase that moves the last
+    # workspace of a gateway to a share sets it, and changes this test.
+    pod = deployment(agent)["spec"]["template"]["spec"]
+    for container in pod.get("initContainers", []) + pod["containers"]:
+        names = {e["name"] for e in container.get("env", [])}
+        assert "BACKUP_NO_WORKSPACE" not in names, (agent, container["name"])

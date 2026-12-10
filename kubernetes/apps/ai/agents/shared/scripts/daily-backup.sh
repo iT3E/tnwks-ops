@@ -29,6 +29,21 @@ LISTS="$ARCHIVES/instruction-files"
 WORKSPACE=${INSTRUCTION_WORKSPACE:-/home/node/data/state/workspace}
 KEEP=7
 HASH_TIMEOUT=${HASH_TIMEOUT:-60}
+# The backup of the day includes the workspace of each agent by default
+# (OpenClaw v2026.12.1, docs/cli/backup.md). A workspace that is a share has a
+# backup of its own (its SnapshotPolicy, effort 0017), so BACKUP_NO_WORKSPACE=1
+# passes --no-include-workspace. The flag drops the workspaces of every agent
+# of the gateway, not of one agent: a gateway sets it only when all of its
+# workspaces are shares (infra at phase 3, household at phase 7). Empty, the
+# default, keeps them.
+BACKUP_NO_WORKSPACE=${BACKUP_NO_WORKSPACE:-}
+case "$BACKUP_NO_WORKSPACE" in
+  "" | 1) ;;
+  *)
+    echo "daily-backup: BACKUP_NO_WORKSPACE is 1 or empty, not: $BACKUP_NO_WORKSPACE" >&2
+    exit 2
+    ;;
+esac
 
 
 instruction_list() (
@@ -84,6 +99,13 @@ instruction_check() {
   find "$LISTS" -maxdepth 1 -type f -name '*.sha256' -mtime +30 -delete
 }
 
+backup_create() {
+  if [ "$BACKUP_NO_WORKSPACE" = 1 ]; then
+    set -- "$@" --no-include-workspace
+  fi
+  node /app/openclaw.mjs backup create --verify --output "$@"
+}
+
 gateway_ready() {
   node -e "require('http').get('http://127.0.0.1:18789/readyz', r => process.exit(r.statusCode < 400 ? 0 : 1)).on('error', () => process.exit(1))"
 }
@@ -92,6 +114,13 @@ gateway_ready() {
 # (observability/tests/test_agent_gateway_invariants.py).
 if [ "${1:-}" = "--instruction-list" ]; then
   instruction_list
+  exit 0
+fi
+
+# The test of the backup flags runs only the backup command, into the file of
+# its argument.
+if [ "${1:-}" = "--backup-create" ]; then
+  backup_create "$2"
   exit 0
 fi
 
@@ -108,7 +137,7 @@ while true; do
     until gateway_ready; do
       sleep 10
     done
-    if ! node /app/openclaw.mjs backup create --verify --output "$out"; then
+    if ! backup_create "$out"; then
       echo "daily-backup result=failed day=$today"
       rm -f "$out"
       exit 1
