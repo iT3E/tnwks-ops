@@ -17,9 +17,9 @@
 #   the one claim (namespace and name) it binds to. An update that moves the
 #   claim to another one is refused too.
 #
-# The bindings start with Audit and Warn only: a refusal is an audit
-# annotation and a warning, not a denial. A later change turns them to Deny,
-# after a read of the audit lines. Admission sees the API only: a privileged
+# Both bindings deny (effort 0017, phase 2), after a read of the audit lines
+# of the Audit and Warn start. The way back is ["Audit", "Warn"]: a refusal
+# is then an audit annotation and a warning, not a denial. Admission sees the API only: a privileged
 # container can still mount with a system call, and a userspace NFS client
 # needs no mount. The list of clients of each export is the other control.
 #
@@ -70,7 +70,7 @@ metadata:
 spec:
   policyName: nfs-pod-volumes
   # Each namespace: no selector.
-  validationActions: ["Audit", "Warn"]
+  validationActions: ["Deny"]
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
@@ -131,4 +131,4 @@ metadata:
   name: nfs-persistent-volumes
 spec:
   policyName: nfs-persistent-volumes
-  validationActions: ["Audit", "Warn"]
+  validationActions: ["Deny"]
