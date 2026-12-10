@@ -1,3 +1,0 @@
-kind: Added
-body: 'DNS: a LAN-only probe on the router of site 1, cname-probe under the apex as a static CNAME to the test name apex-test, through a new local apex_cnames in dns-sites.tf; check 7 of the record test: a CNAME points at a LAN-only entry (effort 0016, WS3).'
-time: 2026-12-10T08:00:00.000000+00:00

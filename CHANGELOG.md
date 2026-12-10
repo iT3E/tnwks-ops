@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.586.0 - 2026-12-10
+
+### Added
+
+* DNS: a LAN-only probe on the router of site 1, cname-probe under the apex as a static CNAME to the test name apex-test, through a new local apex_cnames in dns-sites.tf; check 7 of the record test: a CNAME points at a LAN-only entry (effort 0016, WS3).
+
 ## v2.585.1 - 2026-12-10
 
 ### Fixed
