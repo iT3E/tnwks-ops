@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.585.1 - 2026-12-10
+
+### Fixed
+
+* storage: export-perms of the NFS server uses find -user, which BusyBox find supports, and logs count failed instead of 0 when find fails (effort 0017, phase 2)
+
 ## v2.585.0 - 2026-12-10
 
 ### Added
