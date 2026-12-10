@@ -237,6 +237,15 @@ locals {
     apex-test = { address = local.vip_wsl, lan_only = true }
   }
 
+  # Static CNAMEs under the apex (WS3 of effort 0016): name = "<a LAN-only entry of apex_apps>", one on each line.
+  # A CNAME is the only record of its name, so a resolver answers it for each query type, the HTTPS type too, and
+  # the client then asks the LAN-only target, which has no public record. cname-probe names no app: it tests that
+  # the router answers its CNAME for a type it holds no entry for (TXT, MX), and goes when the checks of the owner
+  # pass. observability/tests/test_internal_dns_records.py (check 7) holds the rules of an entry.
+  apex_cnames = {
+    cname-probe = "apex-test"
+  }
+
   apex_app_records = merge(
     { for app, a in local.apex_apps : "apex_${replace(app, "-", "_")}" => {
       name            = "${app}.${local.apex}"
@@ -254,6 +263,14 @@ locals {
       match_subdomain = false
       comment         = "dummy AAAA: no NXDOMAIN for a LAN-only name"
     } if a.lan_only },
+    { for name, target in local.apex_cnames : "apex_${replace(name, "-", "_")}_cname" => {
+      name            = "${name}.${local.apex}"
+      cname           = "${target}.${local.apex}"
+      type            = "CNAME"
+      ttl             = "5m"
+      match_subdomain = false
+      comment         = "CNAME to a LAN-only name under the apex"
+    } },
   )
 
   site_dns_records = merge(local.site_fixed_dns_records, local.apex_app_records, {
