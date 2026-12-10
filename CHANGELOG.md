@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.587.0 - 2026-12-10
+
+### Changed
+
+* storage: the NFS admission rules nfs-pod-volumes and nfs-persistent-volumes deny (effort 0017, phase 2)
+
 ## v2.586.0 - 2026-12-10
 
 ### Added
