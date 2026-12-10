@@ -1,6 +1,5 @@
 ---
-# Task 5.0 of effort 0017 (issue 3031): the scratch share and the scratch
-# gateway for the test of sandbox-reset, before the move of infra. The
+# Task 5.0 of effort 0017 (issue 3031): the scratch gateway for the test of sandbox-reset, before the move of infra. The
 # gateway is off (replicas 0) before the owner runs the test. The revert PR
 # removes all of it.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
@@ -16,7 +15,7 @@ spec:
     kind: GitRepository
     name: flux-system
   dependsOn:
-    - name: nfs-admission
+    - name: agents-infra-workspace-scratch
     - name: agents-infra-sandbox-gateway
     - name: agents-infra-sandbox-scratch-admission
   wait: true

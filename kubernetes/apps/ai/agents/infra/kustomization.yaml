@@ -65,6 +65,7 @@ resources:
   # repository of infra.
   - ./vault-backup/ks.yaml
   - ./workspace-share/ks.yaml
+  - ./workspace-scratch/ks.yaml
   - ./sandbox-scratch/admission/ks.yaml
   - ./sandbox-scratch/ks.yaml
   - ./workspace-backup/ks.yaml

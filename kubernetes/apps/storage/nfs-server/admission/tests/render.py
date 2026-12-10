@@ -32,7 +32,7 @@ SHARES = [
     "kubernetes/apps/ai/agents/household/vault-share",
     "kubernetes/apps/ai/agents/infra/vault-share",
     "kubernetes/apps/ai/agents/infra/workspace-share",
-    "kubernetes/apps/ai/agents/infra/sandbox-scratch",
+    "kubernetes/apps/ai/agents/infra/workspace-scratch",
 ]
 
 
