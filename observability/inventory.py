@@ -179,6 +179,9 @@ AI_SCHEDULES = [
     {"trust_domain": "infra", "namespace": "agents-infra", "cronjob": "github-token", "within": 35 * 60},
     # The egress check of the Home Assistant proxy of infra (effort 0013).
     {"trust_domain": "infra", "namespace": "agents-infra", "cronjob": "hass-proxy-egress-check", "within": DAILY},
+    # The link check of the share of infra, before its dreaming cron (effort
+    # 0017, Design Doc section 4.1.4).
+    {"trust_domain": "infra", "namespace": "agents-infra", "cronjob": "workspace-link-check", "within": DAILY},
     # The egress check of the Home Assistant proxy of the household (effort
     # 0013).
     {"trust_domain": "household", "namespace": "agents-household", "cronjob": "hass-proxy-egress-check",

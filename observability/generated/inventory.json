@@ -1114,6 +1114,15 @@
         ]
       },
       {
+        "trust_domain": "infra",
+        "namespace": "agents-infra",
+        "cronjob": "workspace-link-check",
+        "within": 93600,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
         "trust_domain": "household",
         "namespace": "agents-household",
         "cronjob": "hass-proxy-egress-check",

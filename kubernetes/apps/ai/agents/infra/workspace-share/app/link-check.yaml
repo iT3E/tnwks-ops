@@ -1,0 +1,77 @@
+---
+# The link check of the share of infra (effort 0017, Design Doc section
+# 4.1.4; shared/scripts/workspace-link-check.sh). It runs at 02:50 in the time
+# zone of the dreaming cron of the gateway (plugins.entries.memory-core of
+# agent/config/openclaw.json: 03:00, America/Los_Angeles), and mounts the
+# share through its read only claim. A link at MEMORY.md, DREAMS.md or
+# memory/ fails the Job, and AgentPlatformCronJobFailed fires for it. The
+# test test_agent_gateway_invariants.py holds the time, the time zone and the
+# read only mount against the config.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: workspace-link-check
+  labels: &labels
+    app.kubernetes.io/name: workspace-link-check
+    app.kubernetes.io/component: workspace-share
+spec:
+  schedule: "50 2 * * *"
+  timeZone: America/Los_Angeles
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      ttlSecondsAfterFinished: 93600
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels: *labels
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          # The export squashes each client to 10001, the owner of the share.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: check
+              image: docker.io/library/busybox:1.38@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
+              command: ["sh", "/scripts/workspace-link-check.sh"]
+              env:
+                - name: LINK_CHECK_SHARE
+                  value: /share
+                - name: LINK_CHECK_NAME
+                  value: infra
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 16Mi
+                limits:
+                  memory: 64Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: share
+                  mountPath: /share
+                  readOnly: true
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: share
+              persistentVolumeClaim:
+                claimName: workspace-share-ro
+                readOnly: true
+            - name: scripts
+              configMap:
+                name: workspace-link-check

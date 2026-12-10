@@ -83,6 +83,31 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, namespace: agents-main, cronjob: platform-check-probe}
 
+  - name: the link check of the share of infra finds a link (effort 0017), then a good run resolves it
+    interval: 1m
+    input_series:
+      # A link at MEMORY.md, DREAMS.md or memory/: the Job of 10m failed; the
+      # last success was at 0, and a good run at 25m.
+      - series: kube_job_status_start_time{namespace="agents-infra", job_name="workspace-link-check-1"}
+        values: 600x40
+      - series: kube_job_owner{namespace="agents-infra", job_name="workspace-link-check-1", owner_kind="CronJob", owner_name="workspace-link-check"}
+        values: 1x40
+      - series: kube_job_status_failed{namespace="agents-infra", job_name="workspace-link-check-1", reason="BackoffLimitExceeded"}
+        values: _x10 1x30
+      - series: kube_cronjob_status_last_successful_time{namespace="agents-infra", cronjob="workspace-link-check"}
+        values: 0x24 1500x15
+    alert_rule_test:
+      - alertname: AgentPlatformCronJobFailed
+        eval_time: 5m
+        exp_alerts: []
+      - alertname: AgentPlatformCronJobFailed
+        eval_time: 15m
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-infra, cronjob: workspace-link-check}
+      - alertname: AgentPlatformCronJobFailed
+        eval_time: 30m
+        exp_alerts: []
+
   - name: no good run of the providers job in 35 minutes
     interval: 1m
     input_series:

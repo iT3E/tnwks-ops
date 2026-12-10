@@ -1,0 +1,313 @@
+"""The invariants of the agent gateways (effort 0017, Design Doc section 4.1.4).
+
+The workspace of an agent becomes an NFS share that its sandbox writes, and
+dreaming follows a link at MEMORY.md (R5 of the owner). These checks hold the
+containment of section 4.1.4 in git, for each gateway Deployment
+(kubernetes/apps/ai/agents/<agent>/agent/app/deployment.yaml), so each later
+change of a gateway passes them:
+
+- the gateway container has a read only root file system, no privilege
+  escalation, and drops ALL capabilities;
+- each mount of the gateway is read only, except the agent-state claim, /tmp,
+  /home/node/.config and a share of its own trust domain;
+- each share that a gateway mounts is a claim of its own trust domain
+  (<agent>/workspace-share/app), bound to a volume of that app, and the pod
+  has no NFS volume of its own;
+- the Deployment keeps the strategy Recreate;
+- the guards of the noexec row that git holds: the gateway runs as uid 1000
+  (each file on a share belongs to 10001), the official-plugins step runs
+  before it, and the internal hooks are not on;
+- each share with a read only claim has a link check CronJob ten minutes
+  before the dreaming cron of its gateway, in the same time zone, with the
+  share mounted read only.
+
+The script tests run the scripts: archive-state.sh skips the share, and
+daily-backup.sh and the link check do not follow a link or block on a FIFO.
+"""
+
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+AGENTS = ROOT / "kubernetes/apps/ai/agents"
+SCRIPTS = AGENTS / "shared/scripts"
+GATEWAYS = sorted(p.parents[2].name for p in AGENTS.glob("*/agent/app/deployment.yaml"))
+SHARE_APPS = sorted(p.parents[2].name for p in AGENTS.glob("*/workspace-share/app/claims.yaml"))
+# The mounts that the gateway writes, besides the agent-state claim and its share.
+WRITABLE = {"/tmp", "/home/node/.config"}
+
+
+def documents(path):
+    if not path.is_file():
+        return []
+    return [doc for doc in yaml.safe_load_all(path.read_text()) if doc]
+
+
+def deployment(agent):
+    for doc in documents(AGENTS / agent / "agent/app/deployment.yaml"):
+        if doc["kind"] == "Deployment":
+            return doc
+    raise AssertionError(f"no Deployment for {agent}")
+
+
+def gateway(agent):
+    spec = deployment(agent)["spec"]["template"]["spec"]
+    (container,) = [c for c in spec["containers"] if c["name"] == "agent"]
+    return spec, container
+
+
+def config(agent):
+    return json.loads((AGENTS / agent / "agent/config/openclaw.json").read_text())
+
+
+def shares(agent):
+    """The claims of the shares of a trust domain with their volume, and its volumes."""
+    app = AGENTS / agent / "workspace-share/app"
+    claims = {
+        doc["metadata"]["name"]: doc["spec"].get("volumeName")
+        for doc in documents(app / "claims.yaml")
+        if doc["kind"] == "PersistentVolumeClaim"
+    }
+    volumes = {
+        doc["metadata"]["name"]
+        for doc in documents(app / "volumes.yaml")
+        if doc["kind"] == "PersistentVolume"
+    }
+    return claims, volumes
+
+
+def target_namespace(path):
+    (ks,) = [doc for doc in documents(path) if doc["kind"] == "Kustomization"]
+    return ks["spec"]["targetNamespace"]
+
+
+def test_the_gateways():
+    # If this changes, the parametrized tests below cover the new set.
+    assert {"infra", "household"} <= set(GATEWAYS), GATEWAYS
+
+
+@pytest.mark.parametrize("agent", GATEWAYS)
+def test_the_gateway_container_is_locked_down(agent):
+    _, container = gateway(agent)
+    context = container.get("securityContext") or {}
+    assert context.get("readOnlyRootFilesystem") is True, agent
+    assert context.get("allowPrivilegeEscalation") is False, agent
+    assert "ALL" in (context.get("capabilities") or {}).get("drop", []), agent
+
+
+@pytest.mark.parametrize("agent", GATEWAYS)
+def test_each_mount_of_the_gateway_is_read_only_but_state_tmp_config_and_its_share(agent):
+    spec, container = gateway(agent)
+    volumes = {volume["name"]: volume for volume in spec["volumes"]}
+    claims, _ = shares(agent)
+    writable = []
+    for mount in container.get("volumeMounts", []):
+        if mount.get("readOnly") is True:
+            continue
+        claim = volumes[mount["name"]].get("persistentVolumeClaim", {}).get("claimName")
+        if claim == "agent-state" or mount["mountPath"] in WRITABLE:
+            continue
+        if claim in claims and not claim.endswith("-ro"):
+            continue
+        writable.append(mount["mountPath"])
+    assert not writable, (agent, writable)
+
+
+@pytest.mark.parametrize("agent", GATEWAYS)
+def test_the_gateway_mounts_only_the_shares_of_its_trust_domain(agent):
+    spec, _ = gateway(agent)
+    claims, volumes = shares(agent)
+    for volume in spec["volumes"]:
+        assert "nfs" not in volume, (agent, volume["name"])
+        claim = volume.get("persistentVolumeClaim", {}).get("claimName", "")
+        if claim.startswith("workspace-share"):
+            assert claim in claims, (agent, claim)
+            assert claims[claim] in volumes, (agent, claim, claims[claim])
+    if claims:
+        own = target_namespace(AGENTS / agent / "agent/ks.yaml")
+        assert target_namespace(AGENTS / agent / "workspace-share/ks.yaml") == own, agent
+
+
+@pytest.mark.parametrize("agent", GATEWAYS)
+def test_the_gateway_deployment_keeps_the_strategy_recreate(agent):
+    # The old pod ends before the new one starts: two gateways never write one
+    # state or one share.
+    assert deployment(agent)["spec"].get("strategy") == {"type": "Recreate"}, agent
+
+
+@pytest.mark.parametrize("agent", GATEWAYS)
+def test_the_guards_of_the_noexec_row(agent):
+    spec, container = gateway(agent)
+    pod = spec.get("securityContext") or {}
+    uid = (container.get("securityContext") or {}).get("runAsUser", pod.get("runAsUser"))
+    # Plugin discovery refuses a plugin that is not bundled when its owner uid
+    # is not the uid of the process or 0, and each file of a share is 10001's.
+    assert uid == 1000 and pod.get("runAsNonRoot") is True, agent
+    assert "official-plugins" in [c["name"] for c in spec.get("initContainers", [])], agent
+    hooks = config(agent).get("hooks") or {}
+    assert (hooks.get("internal") or {}).get("enabled") is not True, agent
+
+
+def read_only_claims(agent):
+    claims, _ = shares(agent)
+    return sorted(claim for claim in claims if claim.endswith("-ro"))
+
+
+def test_infra_has_a_read_only_claim_of_its_share():
+    assert read_only_claims("infra") == ["workspace-share-ro"]
+
+
+@pytest.mark.parametrize("agent", [a for a in SHARE_APPS if read_only_claims(a)])
+def test_each_read_only_share_has_a_link_check_before_dreaming(agent):
+    dreaming = config(agent)["plugins"]["entries"]["memory-core"]["config"]["dreaming"]
+    minute, hour, *rest = dreaming["frequency"].split()
+    start = (int(hour) * 60 + int(minute) - 10) % (24 * 60)
+    schedule = " ".join([str(start % 60), str(start // 60), *rest])
+    app = AGENTS / agent / "workspace-share/app"
+    crons = [doc for path in sorted(app.glob("*.yaml")) for doc in documents(path)]
+    checked = set()
+    for cron in [doc for doc in crons if doc["kind"] == "CronJob"]:
+        spec = cron["spec"]
+        pod = spec["jobTemplate"]["spec"]["template"]["spec"]
+        volumes = {volume["name"]: volume for volume in pod["volumes"]}
+        (container,) = pod["containers"]
+        assert container["command"] == ["sh", "/scripts/workspace-link-check.sh"], agent
+        assert spec["schedule"] == schedule, (agent, spec["schedule"], schedule)
+        assert spec["timeZone"] == dreaming["timezone"], agent
+        context = container["securityContext"]
+        assert context["readOnlyRootFilesystem"] is True, agent
+        assert context["allowPrivilegeEscalation"] is False, agent
+        for mount in container["volumeMounts"]:
+            claim = volumes[mount["name"]].get("persistentVolumeClaim")
+            if claim:
+                assert mount.get("readOnly") is True and claim.get("readOnly") is True, agent
+                checked.add(claim["claimName"])
+    assert checked == set(read_only_claims(agent)), (agent, checked)
+
+
+def run(script, *args, env, timeout=60):
+    return subprocess.run(
+        ["sh", str(SCRIPTS / script), *args],
+        env={**os.environ, **env},
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+    )
+
+
+def test_the_archive_skips_the_share_and_the_cache(tmp_path):
+    state = tmp_path / "state"
+    (state / ".cache").mkdir(parents=True)
+    (state / "workspace-x").mkdir()
+    (state / "a.json").write_text("{}")
+    (state / ".cache/c").write_text("c")
+    (state / "workspace-x/MEMORY.md").write_text("m")
+    dest = tmp_path / "dest"
+    env = {
+        "ARCHIVE_STATE_DIR": str(state),
+        "ARCHIVE_DEST": str(dest),
+        "ARCHIVE_SKIP": "workspace-x",
+    }
+    result = run("archive-state.sh", env=env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    (archive,) = dest.glob("openclaw-state-*.tar.gz")
+    listing = subprocess.run(
+        ["tar", "-tzf", str(archive)], capture_output=True, text=True, check=True
+    )
+    names = listing.stdout.split()
+    assert "./a.json" in names, names
+    assert not [n for n in names if n.startswith(("./workspace-x", "./.cache"))], names
+
+
+def test_the_archive_refuses_a_skip_out_of_the_state(tmp_path):
+    state = tmp_path / "state"
+    state.mkdir()
+    dest = tmp_path / "dest"
+    env = {"ARCHIVE_STATE_DIR": str(state), "ARCHIVE_DEST": str(dest), "ARCHIVE_SKIP": "../x"}
+    result = run("archive-state.sh", env=env)
+    assert result.returncode != 0
+    assert not list(dest.glob("openclaw-state-*.tar.gz"))
+
+
+def test_the_archive_stays_on_the_file_system_of_the_state():
+    # The share is an NFS mount under the state directory.
+    assert "--one-file-system" in (SCRIPTS / "archive-state.sh").read_text()
+
+
+def test_the_instruction_list_hashes_only_regular_files_that_are_not_links(tmp_path):
+    workspace = tmp_path / "workspace"
+    (workspace / "skills/a").mkdir(parents=True)
+    outside = tmp_path / "outside"
+    (outside / "dir").mkdir(parents=True)
+    (outside / "x.md").write_text("x")
+    (outside / "dir/y.md").write_text("y")
+    (workspace / "AGENTS.md").write_text("a")
+    (workspace / "SOUL.md").symlink_to(outside / "x.md")
+    os.mkfifo(workspace / "USER.md")
+    (workspace / "skills/a/SKILL.md").write_text("s")
+    (workspace / "skills/a/link.md").symlink_to(outside / "x.md")
+    os.mkfifo(workspace / "skills/a/pipe")
+    (workspace / "skills/b").symlink_to(outside / "dir")
+    env = {"INSTRUCTION_WORKSPACE": str(workspace), "HASH_TIMEOUT": "5"}
+    result = run("daily-backup.sh", "--instruction-list", env=env, timeout=30)
+    assert result.returncode == 0, result.stderr
+    # sha256sum prints the hash, two spaces and the name.
+    names = sorted(line[66:] for line in result.stdout.splitlines())
+    assert names == ["AGENTS.md", "skills/a/SKILL.md"], result.stdout
+
+
+def test_each_hash_of_the_instruction_check_has_a_time_limit():
+    text = (SCRIPTS / "daily-backup.sh").read_text()
+    assert re.search(r'timeout "\$HASH_TIMEOUT" sha256sum', text)
+    assert re.search(r'timeout "\$HASH_TIMEOUT" find skills', text)
+
+
+def share_with(tmp_path, link=None):
+    share = tmp_path / "share"
+    (share / "memory").mkdir(parents=True)
+    (share / "MEMORY.md").write_text("m")
+    (share / "memory/2026-12-10.md").write_text("d")
+    os.mkfifo(share / "AGENTS.md")
+    if link:
+        target = tmp_path / "target"
+        target.write_text("t")
+        path = share / link
+        if path.is_dir():
+            for child in path.iterdir():
+                child.unlink()
+            path.rmdir()
+        elif path.exists():
+            path.unlink()
+        path.symlink_to(target)
+    return share
+
+
+def link_check(share):
+    env = {"LINK_CHECK_SHARE": str(share), "LINK_CHECK_NAME": "infra", "LINK_CHECK_TIMEOUT": "10"}
+    return run("workspace-link-check.sh", env=env, timeout=30)
+
+
+@pytest.mark.parametrize("link", ["MEMORY.md", "DREAMS.md", "memory", "memory/2026-12-10.md"])
+def test_the_link_check_reports_a_link(tmp_path, link):
+    result = link_check(share_with(tmp_path, link))
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert f"workspace-link-check share=infra status=link path={link}\n" in result.stdout
+
+
+def test_the_link_check_passes_a_share_with_no_link(tmp_path):
+    result = link_check(share_with(tmp_path))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout == "workspace-link-check share=infra status=ok\n"
+
+
+def test_the_link_check_fails_without_the_share(tmp_path):
+    result = link_check(tmp_path / "none")
+    assert result.returncode == 2
+    assert "status=failed reason=no-share" in result.stdout
