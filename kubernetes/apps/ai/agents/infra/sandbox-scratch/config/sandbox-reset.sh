@@ -7,11 +7,14 @@
 # extensions/openshell/src/backend.ts). OpenClaw then finds the sandbox with
 # sandbox get, its managed roots are not empty, and it does not seed.
 #
-# Usage: sandbox-reset.sh NAME
+# Usage: sandbox-reset.sh NAME          delete NAME, then create it again
+#        sandbox-reset.sh delete NAME   delete NAME only (cleanup, control)
 #   NAME is required and has the form oc-<16 base36>. There is no default
-#   name, and the sandbox of infra is refused.
-# Environment: OPENSHELL_GATEWAY_ENDPOINT, OPENSHELL_FROM, OPENSHELL_POLICY,
-#   OPENSHELL_PROVIDERS (names split by spaces, may be empty).
+#   name, and the sandbox of infra is refused, in both modes. This is the
+#   only delete in the runbook: os.sh refuses delete.
+# Environment: OPENSHELL_GATEWAY_ENDPOINT; to create also OPENSHELL_FROM,
+#   OPENSHELL_POLICY and OPENSHELL_PROVIDERS (names split by spaces, may be
+#   empty).
 set -eu
 
 # The sandbox of infra (pod default--oc-1xq4os1q6gv2p7xa).
@@ -23,15 +26,17 @@ die() {
 }
 not_found() { printf '%s\n' "$1" | grep -qi 'sandbox not found'; }
 
-[ "$#" -eq 1 ] || die "usage: sandbox-reset.sh NAME (no default name)"
+mode=reset
+if [ "$#" -eq 2 ] && [ "$1" = delete ]; then
+  mode=delete
+  shift
+fi
+[ "$#" -eq 1 ] || die "usage: sandbox-reset.sh [delete] NAME (no default name)"
 name=$1
 [ "$name" != "$INFRA_SANDBOX" ] || die "refused: $name is the sandbox of infra"
 printf '%s\n' "$name" | grep -Eqx 'oc-[0-9a-z]{16}' || die "refused: $name is not oc-<16 base36>"
 
 endpoint=${OPENSHELL_GATEWAY_ENDPOINT:?not set}
-from=${OPENSHELL_FROM:?not set}
-policy=${OPENSHELL_POLICY:?not set}
-providers=${OPENSHELL_PROVIDERS:-}
 
 os() { openshell --gateway-endpoint "$endpoint" "$@"; }
 
@@ -55,6 +60,14 @@ for _ in $(seq 1 60); do
 done
 [ "$gone" = yes ] || die "$name is still there after 120 s"
 not_found "$out" || die "sandbox get failed: $out"
+if [ "$mode" = delete ]; then
+  echo "sandbox-reset: $name deleted"
+  exit 0
+fi
+
+from=${OPENSHELL_FROM:?not set}
+policy=${OPENSHELL_POLICY:?not set}
+providers=${OPENSHELL_PROVIDERS:-}
 
 # 2. The last arguments, chosen as OpenClaw does
 # (supportsDetachedSandboxCreation): a CLI whose sandbox create --help has a
