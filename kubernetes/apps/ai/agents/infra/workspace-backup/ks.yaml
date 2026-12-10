@@ -1,0 +1,27 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# The backup of the share of the infra agent (effort 0017): a nightly
+# snapshot of the claim workspace-share to the Kopia repository of the infra
+# trust domain. A Kustomization of its own, so a backup that is not Ready
+# does not hold the share.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-infra-workspace-backup
+  namespace: flux-system
+spec:
+  targetNamespace: agents-infra
+  path: ./kubernetes/apps/ai/agents/infra/workspace-backup/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    # The claim workspace-share, Bound to its volume.
+    - name: agents-infra-workspace-share
+    # The repository of the infra trust domain.
+    - name: kopiur-agents-infra-repository
+  wait: false
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

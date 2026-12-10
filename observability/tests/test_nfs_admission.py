@@ -32,6 +32,8 @@ SHARES = {
     "finance": ROOT / "kubernetes/apps/ai/agents/finance/vault-share",
     "household": ROOT / "kubernetes/apps/ai/agents/household/vault-share",
     "infra": ROOT / "kubernetes/apps/ai/agents/infra/vault-share",
+    # The share of the infra agent, its workspace (effort 0017).
+    "infra-workspace": ROOT / "kubernetes/apps/ai/agents/infra/workspace-share",
 }
 
 
@@ -138,10 +140,13 @@ def test_each_share_has_one_volume_to_write_and_one_to_read():
         assert entry_server in server, name
         assert read_only in ("true", "false"), name
         assert namespace.startswith("agents-"), name
-        assert (
-            name
-            == f"nfs-vault-{namespace.removeprefix('agents-')}-{'ro' if read_only == 'true' else 'rw'}"
-        )
+        domain = namespace.removeprefix("agents-")
+        if path.startswith("/agents-"):
+            # The share of an agent (effort 0017): nfs-ws-<agent> to write,
+            # and one to read for its link check.
+            assert name == f"nfs-ws-{domain}{'-ro' if read_only == 'true' else ''}", name
+        else:
+            assert name == f"nfs-vault-{domain}-{'ro' if read_only == 'true' else 'rw'}", name
         shares.setdefault(path, set()).add((read_only, namespace, claim))
     assert shares == {
         # The vault of main, which the coordinator of the household takes
@@ -159,6 +164,13 @@ def test_each_share_has_one_volume_to_write_and_one_to_read():
         "/vault-finance": {
             ("false", "agents-finance", "vault-rw"),
             ("true", "agents-finance", "vault-ro"),
+        },
+        # The share of the infra agent (effort 0017): its sandbox, its
+        # gateway and its backup mover use the claim to write, its link
+        # check the claim to read.
+        "/agents-infra": {
+            ("false", "agents-infra", "workspace-share"),
+            ("true", "agents-infra", "workspace-share-ro"),
         },
     }
 
@@ -238,21 +250,27 @@ def test_the_writer_mounts_hard_and_the_readers_soft():
             # from nfs.readOnly, so the option makes the mount read only.
             assert options == ["nfsvers=4.1", "soft", "timeo=50", "retrans=2", "actimeo=3", "ro"], name
         else:
-            assert name.endswith("-rw") and spec["accessModes"] == ["ReadWriteMany"], name
-            assert options == ["nfsvers=4.1", "hard"], name
+            assert spec["accessModes"] == ["ReadWriteMany"], name
+            if name.startswith("nfs-ws-"):
+                # The share of an agent: its sandbox and its gateway both
+                # write it (design 0017, section 4.1.3).
+                assert options == ["nfsvers=4.1", "hard", "actimeo=3", "nosuid", "nodev"], name
+            else:
+                assert name.endswith("-rw"), name
+                assert options == ["nfsvers=4.1", "hard"], name
 
 
 def test_each_share_is_applied_after_the_policies():
-    for domain, base in SHARES.items():
+    for base in SHARES.values():
         (ks,) = [d for d in yaml.safe_load_all((base / "ks.yaml").read_text()) if d]
         spec = ks["spec"]
-        assert ks["metadata"]["name"] == f"agents-{domain}-vault-share"
-        assert spec["targetNamespace"] == f"agents-{domain}"
+        assert ks["metadata"]["name"] == f"agents-{base.parent.name}-{base.name}"
+        assert spec["targetNamespace"] == f"agents-{base.parent.name}"
         assert spec["path"] == f"./{base.relative_to(ROOT)}/app"
         assert {"name": "nfs-admission"} in spec["dependsOn"]
         assert spec["wait"] is True
         parent = yaml.safe_load((base.parent / "kustomization.yaml").read_text())["resources"]
-        assert "./vault-share/ks.yaml" in parent
+        assert f"./{base.name}/ks.yaml" in parent
         assert yaml.safe_load((base / "app/kustomization.yaml").read_text())["resources"] == [
             "./volumes.yaml",
             "./claims.yaml",

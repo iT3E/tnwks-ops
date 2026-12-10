@@ -73,3 +73,20 @@ spec:
   resources:
     requests:
       storage: 2Gi
+---
+# The share of the infra agent (effort 0017): its workspace and its vault,
+# exported as /agents-infra (configmap.yaml), a claim of its own as each
+# vault. local-path does not enforce the size: NfsBackingDiskUsageHigh
+# (prometheusrule.yaml) watches the disk.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nfs-agents-infra
+  namespace: storage
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: "${STORAGE_CLASS_DEFAULT}"
+  resources:
+    requests:
+      storage: 10Gi

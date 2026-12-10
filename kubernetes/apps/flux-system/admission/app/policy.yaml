@@ -171,6 +171,8 @@ spec:
           'flux-system/agents-infra-vault-backup': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-vault-server': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-vault-share': ['flux-system/cluster-apps'],
+          'flux-system/agents-infra-workspace-backup': ['flux-system/cluster-apps'],
+          'flux-system/agents-infra-workspace-share': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-write-guard': ['flux-system/cluster-apps'],
           'flux-system/agents-main-fetch-proxy': ['flux-system/cluster-apps'],
           'flux-system/agents-main-vault-backup': ['flux-system/cluster-apps'],

@@ -3,7 +3,7 @@
 
 Each trust domain with a vault has a claim of its own in `storage`, in the
 form of the drop box claim, and an export of its own: read and write for the
-nodes of this site only, each client squashed to the user of the agent image.
+nodes of this site only, each client squashed to one uid (UIDS).
 The exports of today keep their ids, so the file handles of their clients
 stay valid when the server restarts.
 """
@@ -21,6 +21,17 @@ SHARES = {
     "nfs-vault-main": "/vault-main",
     "nfs-vault-finance": "/vault-finance",
     "nfs-vault-infra": "/vault-infra",
+    # The share of the infra agent, its workspace (effort 0017).
+    "nfs-agents-infra": "/agents-infra",
+}
+# The uid that each share squashes its clients to: the uid of the sandbox
+# (10001) for a share that is the workspace of an agent (effort 0017), else
+# the user of the agent image.
+UIDS = {
+    "/vault-main": "10001",
+    "/vault-finance": "10001",
+    "/vault-infra": "1000",
+    "/agents-infra": "10001",
 }
 
 
@@ -72,6 +83,16 @@ def nodes_of_this_site() -> set[str]:
     return clients
 
 
+def owners(script: str) -> dict[str, str]:
+    """The uid that each loop of export-perms gives its roots, with mode 0700."""
+    found = {}
+    pattern = r'for root in ([^;]+); do\n\s*chown (\d+):\2 "\$root"\n\s*chmod 0700 "\$root"'
+    for paths, uid in re.findall(pattern, script):
+        for path in paths.split():
+            found[path] = uid
+    return found
+
+
 def pod_volumes(path: Path) -> list[dict]:
     (deployment,) = [d for d in docs(path) if d["kind"] == "Deployment"]
     return deployment["spec"]["template"]["spec"]["volumes"]
@@ -101,8 +122,7 @@ def test_the_server_mounts_each_share_where_it_exports_it():
         assert {"name": volume, "mountPath": path} in server["volumeMounts"]
         assert {"name": volume, "mountPath": path} in init["volumeMounts"]
         # The root belongs to the squash uid, mode 0700.
-        assert path in init["command"][-1].split("&&")[0]
-        assert path in init["command"][-1].split("&&")[1]
+        assert owners(init["command"][-1]).get(path) == UIDS[path], path
 
 
 def test_the_exports_of_today_keep_their_ids():
@@ -121,8 +141,8 @@ def test_each_share_is_for_the_nodes_of_this_site_squashed_to_one_uid():
         block = by_path[path]
         assert setting(block, "Pseudo") == [path]
         assert setting(block, "Squash") == ["All_Squash"]
-        assert setting(block, "Anonymous_Uid") == ["1000"]
-        assert setting(block, "Anonymous_Gid") == ["1000"]
+        assert setting(block, "Anonymous_Uid") == [UIDS[path]]
+        assert setting(block, "Anonymous_Gid") == [UIDS[path]]
         assert setting(block, "SecType") == ["sys"]
         assert setting(block, "Protocols") == ["4"]
         clients = re.findall(r"CLIENT \{(.*?)\}", block, re.DOTALL)

@@ -1,0 +1,50 @@
+---
+# The disk under the claims of the NFS server (effort 0017, design section
+# 4.1.7). Each claim of the server, the one of the
+# share of each agent too, is a local-path folder on
+# worker-1, and local-path gives no kubelet volume stats. So the rule reads
+# node-exporter: the filesystem of /var on that node, which also holds the
+# images and logs of the node. When it is full, each share on the server
+# stops writes, for all agents.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: nfs-server
+  namespace: storage
+spec:
+  groups:
+    - name: nfs-server
+      rules:
+        - alert: NfsBackingDiskUsageHigh
+          expr: >-
+            1 - node_filesystem_avail_bytes{kubernetes_node="homelab-wsl-worker-1", mountpoint="/var"}
+            / node_filesystem_size_bytes{kubernetes_node="homelab-wsl-worker-1", mountpoint="/var"}
+            > 0.80
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $externalLabels.cluster }}"
+            summary: "The disk of the NFS server is {{ $value | humanizePercentage }} full."
+            description: >-
+              /var on homelab-wsl-worker-1 holds each claim of the NFS server
+              in storage, and the share of each agent. Above 90% this is
+              critical; when it is full, each share stops writes, for all
+              agents. Find what grew: the shares, the images or the logs of
+              the node.
+        - alert: NfsBackingDiskUsageHigh
+          expr: >-
+            1 - node_filesystem_avail_bytes{kubernetes_node="homelab-wsl-worker-1", mountpoint="/var"}
+            / node_filesystem_size_bytes{kubernetes_node="homelab-wsl-worker-1", mountpoint="/var"}
+            > 0.90
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $externalLabels.cluster }}"
+            summary: "The disk of the NFS server is {{ $value | humanizePercentage }} full."
+            description: >-
+              /var on homelab-wsl-worker-1 holds each claim of the NFS server
+              in storage, and the share of each agent. When it is full, each
+              share stops writes, for all agents: commands that write fail
+              with ENOSPC. Free space now.

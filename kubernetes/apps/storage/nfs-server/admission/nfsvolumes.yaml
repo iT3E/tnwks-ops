@@ -91,8 +91,10 @@ spec:
       expression: has(object.spec.nfs)
   variables:
     # Name, server, path, read only, and the namespace and name of the one
-    # claim. Two volumes for each share: read and write for its vault
-    # server, read only for its agent and its backup mover.
+    # claim. Two volumes for each vault share: read and write for its vault
+    # server, read only for its agent and its backup mover. Two for the share
+    # of each agent (effort 0017): read and write for its sandbox, its
+    # gateway and its backup mover, read only for its link check.
     - name: allowed
       expression: >-
         [
@@ -103,7 +105,9 @@ spec:
           ['nfs-vault-household-rw', '10.5.0.3', '/vault-main', 'false', 'agents-household', 'vault-rw'],
           ['nfs-vault-household-ro', '10.5.0.3', '/vault-main', 'true', 'agents-household', 'vault-ro'],
           ['nfs-vault-infra-rw', '10.5.0.3', '/vault-infra', 'false', 'agents-infra', 'vault-rw'],
-          ['nfs-vault-infra-ro', '10.5.0.3', '/vault-infra', 'true', 'agents-infra', 'vault-ro']
+          ['nfs-vault-infra-ro', '10.5.0.3', '/vault-infra', 'true', 'agents-infra', 'vault-ro'],
+          ['nfs-ws-infra', '10.5.0.3', '/agents-infra', 'false', 'agents-infra', 'workspace-share'],
+          ['nfs-ws-infra-ro', '10.5.0.3', '/agents-infra', 'true', 'agents-infra', 'workspace-share-ro']
         ]
   validations:
     - expression: >-

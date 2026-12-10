@@ -21,7 +21,7 @@ import urllib.request
 API = "https://apiserver:6443"
 ADMISSION = "/apis/admissionregistration.k8s.io/v1"
 SERVER = "10.5.0.3"
-NAMESPACES = ["production", "tools", "networking", "agents-main", "agents-finance", "agents-household", "other"]
+NAMESPACES = ["production", "tools", "networking", "agents-main", "agents-finance", "agents-household", "agents-infra", "other"]
 CONTEXT = ssl.create_default_context(cafile="/pki/ca.crt")
 CONTEXT.load_cert_chain("/pki/admin.crt", "/pki/admin.key")
 
@@ -184,6 +184,8 @@ LISTED_VOLUMES = [
     ("nfs-vault-household-ro", "/vault-main", True, "agents-household", "vault-ro"),
     ("nfs-vault-infra-rw", "/vault-infra", False, "agents-infra", "vault-rw"),
     ("nfs-vault-infra-ro", "/vault-infra", True, "agents-infra", "vault-ro"),
+    ("nfs-ws-infra", "/agents-infra", False, "agents-infra", "workspace-share"),
+    ("nfs-ws-infra-ro", "/agents-infra", True, "agents-infra", "workspace-share-ro"),
 ]
 
 
@@ -303,8 +305,8 @@ class Deny(unittest.TestCase):
         self.assertRefused(create_volume(volume("sites", "/export", True, "production", "sites")), "nfs-persistent-volumes")
 
     def test_the_volumes_and_claims_of_git_bind_at_once_with_no_pod(self):
-        self.assertEqual(len(GIT_VOLUMES), 6)
-        self.assertEqual(len(GIT_CLAIMS), 6)
+        self.assertEqual(len(GIT_VOLUMES), 10)
+        self.assertEqual(len(GIT_CLAIMS), 10)
         try:
             for name, status, body, _ in make_shares():
                 with self.subTest(name=name):
