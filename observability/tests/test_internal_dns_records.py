@@ -197,7 +197,8 @@ NO_INGRESS = {"mqtt", "wazuh-agents", "valheim", TEST_NAME}
 # Empty unless that option is chosen.
 OPTION_2: set[str] = set()
 ENTRY = re.compile(r"^    ([a-z0-9-]+) += \{ address = (.+), lan_only = (true|false) \}$")
-# The two loops of local.apex_app_records, as apex_records() writes them.
+# The loops of local.apex_app_records: the two that apex_records() writes, and
+# the CNAMEs of local.apex_cnames (check 7).
 APEX_APP_RECORDS = '''merge(
     { for app, a in local.apex_apps : "apex_${replace(app, "-", "_")}" => {
       name            = "${app}.${local.apex}"
@@ -215,6 +216,14 @@ APEX_APP_RECORDS = '''merge(
       match_subdomain = false
       comment         = "dummy AAAA: no NXDOMAIN for a LAN-only name"
     } if a.lan_only },
+    { for name, target in local.apex_cnames : "apex_${replace(name, "-", "_")}_cname" => {
+      name            = "${name}.${local.apex}"
+      cname           = "${target}.${local.apex}"
+      type            = "CNAME"
+      ttl             = "5m"
+      match_subdomain = false
+      comment         = "CNAME to a LAN-only name under the apex"
+    } },
   )'''
 
 
@@ -730,3 +739,73 @@ def test_the_common_name_is_one_of_the_names():
     for site in SITES.values():
         for source, (common, names) in {**default_certificates(site), **shared_certificates(site)}.items():
             assert common is None or common in names, (site, source, common, names)
+
+
+# Check 7: the static CNAMEs under the apex (local.apex_cnames, WS3 of effort
+# 0016). The probe of the first one names no app and has no Ingress.
+CNAME_PROBE = "cname-probe"
+CNAME_ENTRY = re.compile(r'^    ([a-z0-9-]+) += "([a-z0-9-]+)"$')
+
+
+def apex_cnames(text: str | None = None) -> dict[str, str]:
+    """The entries of local.apex_cnames, one on each line: name -> target."""
+    text = DNS.read_text() if text is None else text
+    cnames = {}
+    for line in block(text, "apex_cnames").splitlines()[1:]:
+        if not line.strip() or line.strip().startswith("#"):
+            continue
+        entry = CNAME_ENTRY.match(line)
+        assert entry, f"an entry of apex_cnames is not on one line: {line!r}"
+        cnames[entry[1]] = entry[2]
+    return cnames
+
+
+def check_7_each_cname_points_at_a_lan_only_entry(cnames: dict, apps: dict, public: set[str]) -> list[str]:
+    """Check 7: the target of each CNAME is a LAN-only entry of apex_apps with
+    no public record, so a query of any type at the name ends on the LAN. The
+    name of a CNAME is no entry of apex_apps (a CNAME is the only record of its
+    name), and no target is a CNAME itself."""
+    problems = []
+    for name, target in sorted(cnames.items()):
+        if name in apps:
+            problems.append(f"{name} is a CNAME and an entry of apex_apps")
+        if target in cnames:
+            problems.append(f"{name}: its target {target} is a CNAME too")
+        elif target not in apps:
+            problems.append(f"{name}: its target {target} is no entry of apex_apps")
+        elif not apps[target]["lan_only"]:
+            problems.append(f"{name}: its target {target} is not LAN-only")
+        if f"{target}.{APEX}" in public:
+            problems.append(f"{name}: its target {target} has a public record")
+    return problems
+
+
+def test_check_7_each_cname_points_at_a_lan_only_entry():
+    assert check_7_each_cname_points_at_a_lan_only_entry(apex_cnames(), apex_apps(), public_names()) == []
+
+
+def test_check_7_fails_on_purpose():
+    apps = {TEST_NAME: entry("10.10.95.10"), "grafana": entry("10.10.95.10"),
+            "jellyfin": entry("10.10.95.10", lan_only=False)}
+    cnames = {"a": "missing", "b": "jellyfin", "c": "a", "grafana": TEST_NAME}
+    assert check_7_each_cname_points_at_a_lan_only_entry(cnames, apps, set()) == [
+        "a: its target missing is no entry of apex_apps",
+        "b: its target jellyfin is not LAN-only",
+        "c: its target a is a CNAME too",
+        "grafana is a CNAME and an entry of apex_apps",
+    ]
+    assert check_7_each_cname_points_at_a_lan_only_entry({"d": TEST_NAME}, apps, {f"{TEST_NAME}.{APEX}"}) == [
+        "d: its target apex-test has a public record"]
+    assert check_7_each_cname_points_at_a_lan_only_entry({"d": TEST_NAME}, apps, set()) == []
+
+
+def test_the_cname_probe_points_at_the_test_name_and_is_lan_only():
+    """WS3 of effort 0016: cname-probe is a static CNAME to the test name on the
+    router of site 1. It has no entry of its own, no public record and no
+    Ingress, and the loop of apex_app_records writes it as a CNAME."""
+    assert apex_cnames() == {CNAME_PROBE: TEST_NAME}
+    assert CNAME_PROBE not in apex_apps()
+    assert f"{CNAME_PROBE}.{APEX}" not in public_names()
+    assert all(not host.startswith(f"{CNAME_PROBE}.") for hosts in hosts_of_both_sites().values() for host in hosts)
+    assert apex_apps()[TEST_NAME]["lan_only"]
+    assert CNAME_PROBE not in inventory.APEX_PROBES

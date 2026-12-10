@@ -3,6 +3,24 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.586.0 - 2026-12-10
+
+### Added
+
+* DNS: a LAN-only probe on the router of site 1, cname-probe under the apex as a static CNAME to the test name apex-test, through a new local apex_cnames in dns-sites.tf; check 7 of the record test: a CNAME points at a LAN-only entry (effort 0016, WS3).
+
+## v2.585.1 - 2026-12-10
+
+### Fixed
+
+* storage: export-perms of the NFS server uses find -user, which BusyBox find supports, and logs count failed instead of 0 when find fails (effort 0017, phase 2)
+
+## v2.585.0 - 2026-12-10
+
+### Added
+
+* storage: the NFS share /agents-infra of the infra agent with its volume, claim and backup, the squash of /vault-main and /vault-finance to uid 10001 and NfsBackingDiskUsageHigh (effort 0017, phase 2)
+
 ## v2.584.0 - 2026-12-09
 
 ### Removed
