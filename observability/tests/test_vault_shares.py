@@ -159,3 +159,27 @@ def test_the_kustomization_still_waits_for_each_object():
     # The claims bind when the server mounts them, so `wait: true` holds.
     (ks,) = docs(KS)
     assert ks["spec"]["wait"] is True
+
+
+# The options of BusyBox find, the find of the image of export-perms, that
+# its script may use. BusyBox find has no -uid or -gid: -user and -group take
+# a name or an id, and an unknown option stops find with an error.
+BUSYBOX_FIND = {"-user", "-group", "-type", "-name", "-maxdepth", "-mindepth", "-print", "-exec"}
+
+
+def test_export_perms_uses_only_options_of_busybox_find():
+    (init,) = pod()["initContainers"]
+    assert "/busybox:" in init["image"]
+    script = init["command"][-1]
+    calls = re.findall(r"\bfind\b([^|;\n]*)", script)
+    assert calls
+    for call in calls:
+        # The words after -exec are the command that find runs.
+        head = call.split(" -exec ")[0]
+        options = {word for word in head.split() if word.startswith("-")}
+        if " -exec " in call:
+            options.add("-exec")
+        assert options <= BUSYBOX_FIND, call
+    # A failed count must not read as 0 in the log.
+    assert "count failed" in script
+
