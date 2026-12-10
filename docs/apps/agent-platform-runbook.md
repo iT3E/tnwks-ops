@@ -119,6 +119,21 @@ often in Loki only. A run of the providers job logs one line:
 `workflow-providers result=ok`, or
 `workflow-providers result=failed step=<step> name=<name>`.
 
+**The link check of a share (effort 0017).** `workspace-link-check` in
+`agents-infra` fails when MEMORY.md, DREAMS.md or `memory/` of the share of
+the agent is a link, or `memory/` holds one: the next dreaming run of the
+gateway (03:00 in the time zone of its config) would read and rewrite the
+file that the link names. Its log has a line for each link,
+`workspace-link-check share=<share> status=link path=<path>`, or
+`status=failed reason=<reason>` when it could not read the share. The check
+only reports. Look at the link before 03:00, remove it in the share, and run
+the check again:
+
+```sh
+kubectl -n agents-infra create job --from=cronjob/workspace-link-check link-check-now
+kubectl -n agents-infra logs job/link-check-now
+```
+
 **Seen so far.** On 2026-11-13 the providers job passed its first run and
 failed each run after it, at its lint step: the lint of the sandbox CLI
 refuses a profile that is already in the store. No provider got a new token,

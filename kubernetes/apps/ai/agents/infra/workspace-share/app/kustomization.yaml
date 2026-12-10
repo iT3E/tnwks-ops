@@ -4,3 +4,13 @@ kind: Kustomization
 resources:
   - ./volumes.yaml
   - ./claims.yaml
+  - ./link-check.yaml
+configMapGenerator:
+  # The script of the link check, the file of shared/scripts, so each share
+  # runs the same one.
+  - name: workspace-link-check
+    files:
+      - workspace-link-check.sh=../../../shared/scripts/workspace-link-check.sh
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled

@@ -283,9 +283,13 @@ def test_each_share_is_applied_after_the_policies():
         assert spec["wait"] is True
         parent = yaml.safe_load((base.parent / "kustomization.yaml").read_text())["resources"]
         assert f"./{base.name}/ks.yaml" in parent
+        # A share with a read only claim also has its link check (design 0017,
+        # section 4.1.4; test_agent_gateway_invariants.py checks it).
+        extra = ["./link-check.yaml"] if (base / "app/link-check.yaml").exists() else []
         assert yaml.safe_load((base / "app/kustomization.yaml").read_text())["resources"] == [
             "./volumes.yaml",
             "./claims.yaml",
+            *extra,
         ]
 
 

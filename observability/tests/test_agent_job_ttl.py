@@ -40,10 +40,11 @@ def test_each_cronjob_of_the_trust_domains_and_ai_deletes_a_finished_job_after_2
         assert spec["jobTemplate"]["spec"].get("ttlSecondsAfterFinished") == TTL, (path, cron["metadata"]["name"])
         # The time to live is the limit; the history limits stay as before.
         assert spec["failedJobsHistoryLimit"] == 3 and spec["successfulJobsHistoryLimit"] == 1, path
-    # Ten, the gateway probes of infra and of the household, and the token
+    # Eleven: the gateway probes of infra and of the household, and the token
     # job of infra (effort 0007); the egress checks of the Home Assistant
     # proxies of infra and of the household (effort 0013).
-    assert len(seen) == 10, seen
+    # And the link check of the share of infra (effort 0017).
+    assert len(seen) == 11, seen
 
 
 def test_a_failed_job_stays_until_the_next_run_has_ended():

@@ -14,16 +14,37 @@
 # The backup command must see the gateway process, so the pod shares one
 # PID namespace (app/deployment.yaml). A failed backup ends the container,
 # so the restart shows on the pod.
+#
+# The workspace becomes a share that the sandbox writes (effort 0017, Design
+# Doc section 4.1.4). So the check hashes only regular files that are not
+# links, each with a time limit (HASH_TIMEOUT seconds): a link, a FIFO or a
+# large file there can not take the hash out of the workspace or stop the
+# loop. A file that it can not hash in time is left out of the list, so it
+# shows as gone, and a line `instruction-check skipped=<file>` says why.
 set -eu
 
 ARCHIVES=/home/node/data/archives
 DAILY="$ARCHIVES/daily"
 LISTS="$ARCHIVES/instruction-files"
-WORKSPACE=/home/node/data/state/workspace
+WORKSPACE=${INSTRUCTION_WORKSPACE:-/home/node/data/state/workspace}
 KEEP=7
+HASH_TIMEOUT=${HASH_TIMEOUT:-60}
+# The backup of the day includes the workspace of each agent by default
+# (OpenClaw v2026.12.1, docs/cli/backup.md). A workspace that is a share has a
+# backup of its own (its SnapshotPolicy, effort 0017), so BACKUP_NO_WORKSPACE=1
+# passes --no-include-workspace. The flag drops the workspaces of every agent
+# of the gateway, not of one agent: a gateway sets it only when all of its
+# workspaces are shares (infra at phase 3, household at phase 7). Empty, the
+# default, keeps them.
+BACKUP_NO_WORKSPACE=${BACKUP_NO_WORKSPACE:-}
+case "$BACKUP_NO_WORKSPACE" in
+  "" | 1) ;;
+  *)
+    echo "daily-backup: BACKUP_NO_WORKSPACE is 1 or empty, not: $BACKUP_NO_WORKSPACE" >&2
+    exit 2
+    ;;
+esac
 
-mkdir -p "$DAILY" "$LISTS"
-chmod 0700 "$DAILY" "$LISTS"
 
 instruction_list() (
   # One line for each file: "<sha256>  <path in the workspace>", sorted.
@@ -31,11 +52,14 @@ instruction_list() (
   cd "$WORKSPACE"
   {
     for f in AGENTS.md SOUL.md USER.md IDENTITY.md; do
-      if [ -f "$f" ]; then printf '%s\n' "$f"; fi
+      if [ -f "$f" ] && [ ! -L "$f" ]; then printf '%s\n' "$f"; fi
     done
-    if [ -d skills ]; then find skills -type f; fi
+    if [ -d skills ] && [ ! -L skills ]; then timeout "$HASH_TIMEOUT" find skills -type f; fi
   } | LC_ALL=C sort | while IFS= read -r f; do
-    sha256sum "$f"
+    # Again at the hash: the file can change after the list.
+    if [ -f "$f" ] && [ ! -L "$f" ]; then
+      timeout "$HASH_TIMEOUT" sha256sum -- "$f" || echo "instruction-check skipped=$f" >&2
+    fi
   done
 )
 
@@ -75,9 +99,33 @@ instruction_check() {
   find "$LISTS" -maxdepth 1 -type f -name '*.sha256' -mtime +30 -delete
 }
 
+backup_create() {
+  if [ "$BACKUP_NO_WORKSPACE" = 1 ]; then
+    set -- "$@" --no-include-workspace
+  fi
+  node /app/openclaw.mjs backup create --verify --output "$@"
+}
+
 gateway_ready() {
   node -e "require('http').get('http://127.0.0.1:18789/readyz', r => process.exit(r.statusCode < 400 ? 0 : 1)).on('error', () => process.exit(1))"
 }
+
+# The test of the list runs only the list
+# (observability/tests/test_agent_gateway_invariants.py).
+if [ "${1:-}" = "--instruction-list" ]; then
+  instruction_list
+  exit 0
+fi
+
+# The test of the backup flags runs only the backup command, into the file of
+# its argument.
+if [ "${1:-}" = "--backup-create" ]; then
+  backup_create "$2"
+  exit 0
+fi
+
+mkdir -p "$DAILY" "$LISTS"
+chmod 0700 "$DAILY" "$LISTS"
 
 while true; do
   today=$(date -u +%Y-%m-%d)
@@ -89,7 +137,7 @@ while true; do
     until gateway_ready; do
       sleep 10
     done
-    if ! node /app/openclaw.mjs backup create --verify --output "$out"; then
+    if ! backup_create "$out"; then
       echo "daily-backup result=failed day=$today"
       rm -f "$out"
       exit 1
