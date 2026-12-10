@@ -46,6 +46,8 @@ spec:
         # chown -h changes a link, not its target. The log shows the owner and
         # mode of each root, and the count of files of each tree of 10001
         # that 10001 did not own, before and after.
+        # BusyBox find (this image) has no -uid: -user takes a name or an id.
+        # A count is "count failed" when find fails, never a 0 that hides it.
         # The way back: 1000 in both lists, and the same find with 1000.
         - name: export-perms
           image: docker.io/library/busybox:1.38@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
@@ -62,10 +64,17 @@ spec:
                 chown 10001:10001 "$root"
                 chmod 0700 "$root"
               done
+              count() {
+                if out=$(find "$1" ! -user 10001); then
+                  if [ -n "$out" ]; then printf '%s\n' "$out" | wc -l; else echo 0; fi
+                else
+                  echo "count failed"
+                fi
+              }
               for root in /vault-main /vault-finance; do
-                before=$(find "$root" ! -uid 10001 | wc -l)
-                find "$root" ! -uid 10001 -exec chown -h 10001:10001 {} + || echo "export-perms: $root: chown failed for some files"
-                after=$(find "$root" ! -uid 10001 | wc -l)
+                before=$(count "$root")
+                find "$root" ! -user 10001 -exec chown -h 10001:10001 {} + || echo "export-perms: $root: chown failed for some files"
+                after=$(count "$root")
                 echo "export-perms: $root: $before files not owned by 10001 before, $after after"
               done
               for root in /gdrive-sync /vault-infra /vault-main /vault-finance /agents-infra; do
