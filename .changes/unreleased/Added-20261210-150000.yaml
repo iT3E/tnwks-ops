@@ -1,0 +1,3 @@
+kind: Added
+body: 'agents-infra: a scratch NFS share (/agents-scratch) and a scratch OpenClaw gateway for the sandbox-reset test of effort 0017, task 5.0. The gateway is off before the owner runs the test; a revert PR removes it'
+time: 2026-12-10T15:00:00.000000000+00:00

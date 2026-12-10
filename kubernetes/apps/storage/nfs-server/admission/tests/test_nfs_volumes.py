@@ -186,6 +186,7 @@ LISTED_VOLUMES = [
     ("nfs-vault-infra-ro", "/vault-infra", True, "agents-infra", "vault-ro"),
     ("nfs-ws-infra", "/agents-infra", False, "agents-infra", "workspace-share"),
     ("nfs-ws-infra-ro", "/agents-infra", True, "agents-infra", "workspace-share-ro"),
+    ("nfs-ws-scratch", "/agents-scratch", False, "agents-infra", "workspace-scratch"),
 ]
 
 

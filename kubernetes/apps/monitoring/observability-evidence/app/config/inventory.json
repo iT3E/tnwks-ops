@@ -905,6 +905,16 @@
       },
       {
         "trust_domain": "infra",
+        "part": "Scratch sandbox gateway",
+        "namespace": "agents-infra",
+        "kind": "deployment",
+        "workload": "sandbox-scratch",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "infra",
         "part": "Host MCP server",
         "namespace": "agents-infra",
         "kind": "deployment",

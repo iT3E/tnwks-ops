@@ -141,6 +141,10 @@ AI_PARTS = [
     # the sandboxes of infra clone and push through it.
     {"trust_domain": "infra", "part": "Git gate", "namespace": "agents-infra", "kind": "deployment",
      "workload": "git-gate"},
+    # The scratch gateway of task 5.0 (tnwks-coe effort 0017): replicas 0
+    # except during the test of sandbox-reset. The revert PR removes it.
+    {"trust_domain": "infra", "part": "Scratch sandbox gateway", "namespace": "agents-infra", "kind": "deployment",
+     "workload": "sandbox-scratch"},
     {"trust_domain": "infra", "part": "Host MCP server", "namespace": "agents-infra", "kind": "deployment",
      "workload": "host-mcp"},
     {"trust_domain": "finance", "part": "Finance MCP server", "namespace": "agents-finance", "kind": "deployment",

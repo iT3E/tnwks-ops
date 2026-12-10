@@ -1,0 +1,22 @@
+---
+# The scratch share of task 5.0 of effort 0017 (issue 3031): the volume and
+# the claim workspace-scratch, which the scratch sandbox of sandbox-scratch
+# mounts. The same form as workspace-share. The revert PR removes it.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-infra-workspace-scratch
+  namespace: flux-system
+spec:
+  targetNamespace: agents-infra
+  path: ./kubernetes/apps/ai/agents/infra/workspace-scratch/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: nfs-admission
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

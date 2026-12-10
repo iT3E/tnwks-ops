@@ -33,6 +33,9 @@ SHARES = {
     "infra": ROOT / "kubernetes/apps/ai/agents/infra/vault-share",
     # The share of the infra agent, its workspace (effort 0017).
     "infra-workspace": ROOT / "kubernetes/apps/ai/agents/infra/workspace-share",
+    # The scratch share of task 5.0 (effort 0017), for the test of
+    # sandbox-reset. The revert PR removes it.
+    "infra-scratch": ROOT / "kubernetes/apps/ai/agents/infra/workspace-scratch",
 }
 
 
@@ -140,7 +143,11 @@ def test_each_share_has_one_volume_to_write_and_one_to_read():
         assert read_only in ("true", "false"), name
         assert namespace.startswith("agents-"), name
         domain = namespace.removeprefix("agents-")
-        if path.startswith("/agents-"):
+        if path == "/agents-scratch":
+            # The scratch share of task 5.0 (effort 0017): one volume to
+            # write, and no link check reads it. The revert PR removes it.
+            assert name == "nfs-ws-scratch", name
+        elif path.startswith("/agents-"):
             # The share of an agent (effort 0017): nfs-ws-<agent> to write,
             # and one to read for its link check.
             assert name == f"nfs-ws-{domain}{'-ro' if read_only == 'true' else ''}", name
@@ -170,6 +177,11 @@ def test_each_share_has_one_volume_to_write_and_one_to_read():
         "/agents-infra": {
             ("false", "agents-infra", "workspace-share"),
             ("true", "agents-infra", "workspace-share-ro"),
+        },
+        # The scratch share of task 5.0 (effort 0017): the scratch sandbox
+        # writes it, no link check reads it. The revert PR removes it.
+        "/agents-scratch": {
+            ("false", "agents-infra", "workspace-scratch"),
         },
     }
 
