@@ -60,7 +60,7 @@ spec:
                 chown 1000:1000 "$root"
                 chmod 0700 "$root"
               done
-              for root in /vault-main /vault-finance /agents-infra; do
+              for root in /vault-main /vault-finance /agents-infra /agents-scratch; do
                 chown 10001:10001 "$root"
                 chmod 0700 "$root"
               done
@@ -77,7 +77,7 @@ spec:
                 after=$(count "$root")
                 echo "export-perms: $root: $before files not owned by 10001 before, $after after"
               done
-              for root in /gdrive-sync /vault-infra /vault-main /vault-finance /agents-infra; do
+              for root in /gdrive-sync /vault-infra /vault-main /vault-finance /agents-infra /agents-scratch; do
                 echo "export-perms: root $root $(stat -c '%u:%g 0%a' "$root")"
               done
           securityContext:
@@ -97,6 +97,8 @@ spec:
               mountPath: /vault-infra
             - name: agents-infra
               mountPath: /agents-infra
+            - name: agents-scratch
+              mountPath: /agents-scratch
       containers:
         - name: nfs-server
           # Userspace NFS-Ganesha (vfs FSAL) from the kubernetes-sigs
@@ -141,6 +143,8 @@ spec:
               mountPath: /vault-infra
             - name: agents-infra
               mountPath: /agents-infra
+            - name: agents-scratch
+              mountPath: /agents-scratch
             - name: config
               mountPath: /etc/ganesha
               readOnly: true
@@ -169,6 +173,9 @@ spec:
         - name: agents-infra
           persistentVolumeClaim:
             claimName: nfs-agents-infra
+        - name: agents-scratch
+          persistentVolumeClaim:
+            claimName: nfs-agents-scratch
         - name: config
           configMap:
             name: nfs-ganesha-config

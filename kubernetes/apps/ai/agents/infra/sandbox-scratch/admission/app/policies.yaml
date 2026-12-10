@@ -1,0 +1,117 @@
+---
+# The scratch sandbox gets the scratch share. Each OpenShell workload pod in
+# agents-infra with a volume workspace, other than the sandbox pod of infra,
+# gets the claim workspace-scratch at /sandbox. Before the test the sandbox
+# pod of infra is the only workload pod here, and the scratch gateway
+# (sandbox-scratch/app) is the only other client of the OpenShell gateway.
+# The name of the scratch sandbox comes from a hash of the workspace of its
+# agent, so the match excludes the name of infra instead of naming it.
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata:
+  name: agents-sandbox-scratch-share
+spec:
+  failurePolicy: Fail
+  reinvocationPolicy: Never
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  matchConditions:
+    - name: is-a-workload-pod
+      expression: >-
+        has(object.metadata.labels) && 'openshell.ai/boundary-role' in object.metadata.labels &&
+        object.metadata.labels['openshell.ai/boundary-role'] == 'workload'
+    - name: has-a-workspace-claim
+      expression: >-
+        object.spec.?volumes.orValue([]).exists(v, v.name == 'workspace' && has(v.persistentVolumeClaim))
+    - name: is-not-the-sandbox-of-infra
+      expression: >-
+        object.metadata.?name.orValue('') != 'default--oc-1xq4os1q6gv2p7xa'
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: >-
+          Object{
+            spec: Object.spec{
+              volumes: [Object.spec.volumes{
+                name: "workspace",
+                persistentVolumeClaim: Object.spec.volumes.persistentVolumeClaim{
+                  claimName: "workspace-scratch"
+                }
+              }]
+            }
+          }
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicyBinding
+metadata:
+  name: agents-sandbox-scratch-share
+spec:
+  policyName: agents-sandbox-scratch-share
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: agents-infra
+---
+# The guard of the mutation above. It refuses the sandbox pod of infra when it
+# mounts the claim workspace-scratch, and a workload pod with a volume
+# workspace that is neither the sandbox pod of infra nor mutated to the claim
+# workspace-scratch.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: agents-sandbox-scratch-guard
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  variables:
+    - name: infraPod
+      expression: "'default--oc-1xq4os1q6gv2p7xa'"
+    - name: name
+      expression: object.metadata.?name.orValue('')
+    - name: volumes
+      expression: object.spec.?volumes.orValue([])
+    - name: mountsScratch
+      expression: >-
+        variables.volumes.exists(v, has(v.persistentVolumeClaim) &&
+        v.persistentVolumeClaim.claimName == 'workspace-scratch')
+    - name: isWorkload
+      expression: >-
+        has(object.metadata.labels) && 'openshell.ai/boundary-role' in object.metadata.labels &&
+        object.metadata.labels['openshell.ai/boundary-role'] == 'workload'
+    - name: workspaces
+      expression: variables.volumes.filter(v, v.name == 'workspace')
+  validations:
+    - expression: >-
+        !(variables.name == variables.infraPod && variables.mountsScratch)
+      message: The sandbox pod of infra may not mount the claim workspace-scratch.
+      reason: Forbidden
+    - expression: >-
+        !variables.isWorkload || variables.workspaces.size() == 0 ||
+        variables.name == variables.infraPod ||
+        variables.workspaces.all(v, has(v.persistentVolumeClaim) &&
+        v.persistentVolumeClaim.claimName == 'workspace-scratch')
+      messageExpression: >-
+        'A workload pod with a volume workspace in agents-infra must be the
+        sandbox pod of infra or mount the claim workspace-scratch: ' + variables.name
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: agents-sandbox-scratch-guard
+spec:
+  policyName: agents-sandbox-scratch-guard
+  validationActions: ["Deny"]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: agents-infra

@@ -65,6 +65,8 @@ resources:
   # repository of infra.
   - ./vault-backup/ks.yaml
   - ./workspace-share/ks.yaml
+  - ./sandbox-scratch/admission/ks.yaml
+  - ./sandbox-scratch/ks.yaml
   - ./workspace-backup/ks.yaml
   # The diagram server of infra (diagram-server/ks.yaml), read only, behind
   # the central MCP gateway (route infra-diagram): renders an Excalidraw

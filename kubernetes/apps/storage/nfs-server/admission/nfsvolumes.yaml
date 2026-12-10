@@ -107,7 +107,8 @@ spec:
           ['nfs-vault-infra-rw', '10.5.0.3', '/vault-infra', 'false', 'agents-infra', 'vault-rw'],
           ['nfs-vault-infra-ro', '10.5.0.3', '/vault-infra', 'true', 'agents-infra', 'vault-ro'],
           ['nfs-ws-infra', '10.5.0.3', '/agents-infra', 'false', 'agents-infra', 'workspace-share'],
-          ['nfs-ws-infra-ro', '10.5.0.3', '/agents-infra', 'true', 'agents-infra', 'workspace-share-ro']
+          ['nfs-ws-infra-ro', '10.5.0.3', '/agents-infra', 'true', 'agents-infra', 'workspace-share-ro'],
+          ['nfs-ws-scratch', '10.5.0.3', '/agents-scratch', 'false', 'agents-infra', 'workspace-scratch']
         ]
   validations:
     - expression: >-

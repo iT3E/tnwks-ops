@@ -1,0 +1,23 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./volumes.yaml
+  - ./claims.yaml
+  - ./networkpolicy.yaml
+  - ./deployment.yaml
+configMapGenerator:
+  # The files of the scratch gateway. No Flux substitution: the scripts use
+  # shell variables. sandbox-policy.yaml is the sandbox policy of infra, so
+  # the scratch sandbox runs under the same policy as the sandbox of infra.
+  - name: sandbox-scratch
+    files:
+      - openclaw.json=../config/openclaw.json
+      - start.sh=../config/start.sh
+      - os.sh=../config/os.sh
+      - invoke.mjs=../config/invoke.mjs
+      - sandbox-reset.sh=../config/sandbox-reset.sh
+      - sandbox-policy.yaml=../../agent/config/sandbox-policy.yaml
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled

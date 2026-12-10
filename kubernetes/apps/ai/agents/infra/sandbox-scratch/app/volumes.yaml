@@ -1,0 +1,26 @@
+---
+# The scratch share of task 5.0 (effort 0017), at /sandbox of the scratch
+# sandbox (admission/app/policies.yaml). The same form as nfs-ws-infra.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nfs-ws-scratch
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes: ["ReadWriteMany"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions:
+    - nfsvers=4.1
+    - hard
+    - actimeo=3
+    - nosuid
+    - nodev
+  nfs:
+    server: 10.5.0.3
+    path: /agents-scratch
+    readOnly: false
+  claimRef:
+    namespace: agents-infra
+    name: workspace-scratch

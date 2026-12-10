@@ -1,0 +1,18 @@
+---
+# The two admission policies of the scratch share (task 5.0 of effort 0017).
+# Cluster scoped, so no target namespace.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-infra-sandbox-scratch-admission
+  namespace: flux-system
+spec:
+  path: ./kubernetes/apps/ai/agents/infra/sandbox-scratch/admission/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

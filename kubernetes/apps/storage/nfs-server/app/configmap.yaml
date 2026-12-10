@@ -179,6 +179,29 @@ data:
       }
     }
 
+    # The scratch share of task 5.0 of effort 0017, for the test of
+    # sandbox-reset before the move of infra (sandbox-scratch of agents-infra).
+    # The same form as /agents-infra. The revert PR removes it.
+    EXPORT {
+      Export_Id = 7;
+      Pseudo = /agents-scratch;
+      Path = /agents-scratch;
+      Access_Type = None;
+      Squash = All_Squash;
+      Anonymous_Uid = 10001;
+      Anonymous_Gid = 10001;
+      SecType = sys;
+      Protocols = 4;
+      Transports = TCP;
+      PrivilegedPort = true;
+      CLIENT {
+        Clients = 10.5.0.2, 10.5.0.3, 10.5.0.4;
+        Access_Type = RW;
+      }
+      FSAL {
+        Name = VFS;
+      }
+    }
     LOG {
       Default_Log_Level = WARN;
     }

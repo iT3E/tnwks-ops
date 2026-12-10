@@ -90,3 +90,18 @@ spec:
   resources:
     requests:
       storage: 10Gi
+---
+# The scratch share of task 5.0 of effort 0017 (configmap.yaml), for the test
+# of sandbox-reset. The revert PR removes it.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nfs-agents-scratch
+  namespace: storage
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: "${STORAGE_CLASS_DEFAULT}"
+  resources:
+    requests:
+      storage: 1Gi
