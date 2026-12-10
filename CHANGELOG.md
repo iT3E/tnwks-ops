@@ -3,6 +3,13 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.588.0 - 2026-12-10
+
+### Added
+
+* agents: the start archive skips the share and stays on the state file system, the instruction check hashes only regular files with a time limit, a CI test of the gateway invariants, and the link check CronJob of the share of infra (effort 0017, WS2, phase 1)
+* agents-infra: a scratch NFS share (/agents-scratch) and a scratch OpenClaw gateway for the sandbox-reset test of effort 0017, task 5.0. The gateway is off before the owner runs the test; a revert PR removes it
+
 ## v2.587.0 - 2026-12-10
 
 ### Changed

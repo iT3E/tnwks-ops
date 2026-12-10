@@ -1,3 +1,0 @@
-kind: Added
-body: 'agents: the start archive skips the share and stays on the state file system, the instruction check hashes only regular files with a time limit, a CI test of the gateway invariants, and the link check CronJob of the share of infra (effort 0017, WS2, phase 1)'
-time: 2026-12-10T10:26:39.000000+00:00
