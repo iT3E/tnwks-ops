@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.585.0 - 2026-12-10
+
+### Added
+
+* storage: the NFS share /agents-infra of the infra agent with its volume, claim and backup, the squash of /vault-main and /vault-finance to uid 10001 and NfsBackingDiskUsageHigh (effort 0017, phase 2)
+
 ## v2.584.0 - 2026-12-09
 
 ### Removed

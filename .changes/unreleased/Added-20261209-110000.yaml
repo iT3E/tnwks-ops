@@ -1,3 +1,0 @@
-kind: Added
-body: 'storage: the NFS share /agents-infra of the infra agent with its volume, claim and backup, the squash of /vault-main and /vault-finance to uid 10001 and NfsBackingDiskUsageHigh (effort 0017, phase 2)'
-time: 2026-12-09T11:00:00.000000+00:00
