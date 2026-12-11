@@ -42,7 +42,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: prowler
-              image: docker.io/prowlercloud/prowler:5.49.0@sha256:0113d8ee9d42674d1b1baf3b64505835fd2f14b0bb0ab2bbe5d4a52f49ff3d22
+              image: docker.io/prowlercloud/prowler:5.55.0@sha256:04538c3d4e52f7ec31317ed4f6e3869ab497a0ab8145ec76c480b25a0ab4f86f
               command: ["/home/prowler/.venv/bin/python", "/app/run.py"]
               args:
                 - --provider=aws
@@ -150,7 +150,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: prowler
-              image: docker.io/prowlercloud/prowler:5.49.0@sha256:0113d8ee9d42674d1b1baf3b64505835fd2f14b0bb0ab2bbe5d4a52f49ff3d22
+              image: docker.io/prowlercloud/prowler:5.55.0@sha256:04538c3d4e52f7ec31317ed4f6e3869ab497a0ab8145ec76c480b25a0ab4f86f
               command: ["/home/prowler/.venv/bin/python", "/app/run.py"]
               args:
                 - --provider=aws
