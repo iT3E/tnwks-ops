@@ -11,7 +11,7 @@
 # the NFS server: the pre-file, the marker and the sums.
 #
 # Safety: it refuses to start when the OpenShell gateway has any sandbox
-# other than the one of infra. It never passes the name of infra, or its
+# other than the one of infra, or does not list the one of infra. It never passes the name of infra, or its
 # claim, to a command. It deletes only through sandbox-reset.sh, which
 # refuses that name too.
 #
@@ -116,10 +116,12 @@ printf 'seeded by OpenClaw from the host workspace\n' > "$WS/HOST-SEED-0017"
 # 0. Refuse to start unless the sandbox of infra is the only one.
 list=$(os sandbox list 2>&1) || stop 0 "sandbox list failed: $(short "$list")"
 log "sandbox list: $(short "$list")"
+# An empty or unparseable list must not pass: infra must be in it.
+printf '%s\n' "$list" | grep -qwF "$INFRA" || stop 0 "refused: the sandbox of infra is not in the list"
 o=$(others)
 [ -z "$o" ] || stop 0 "refused: other sandboxes: $(short "$o")"
 [ -d "$SHARE" ] || stop 0 "the scratch share is not mounted"
-ok 0 "only the sandbox of infra; the scratch share is mounted"
+ok 0 "the sandbox of infra is listed and is the only one; the scratch share is mounted"
 
 # 1. The live create branch of the OpenShell CLI.
 if os sandbox create --help 2>&1 | grep -Eq '^[[:space:]]*--detach([[:space:]]|$)'; then
@@ -182,7 +184,8 @@ ok 7b "notes/a.md read back"
 ok 7c "the sums match"
 o=$(others)
 [ "$o" = "$N" ] || stop 7d "sandboxes: $(short "$o")"
-ok 7d "the same sandbox $N on workspace-scratch"
+[ -f "$SHARE/HOST-SEED-0017" ] || stop 7d "HOST-SEED-0017 is not on the scratch share"
+ok 7d "only $N; HOST-SEED-0017 and the sums (7c) on the mounted workspace-scratch"
 log "step=7e result=info seed-lines=$(grep -ci seed "$WORK/gateway-b.log") (extra evidence only)"
 
 # 8. Negative control: OpenClaw creates the sandbox itself and seeds.
