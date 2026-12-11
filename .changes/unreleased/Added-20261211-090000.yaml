@@ -1,0 +1,3 @@
+kind: Added
+body: 'agents-infra: two one-off Jobs for effort 0017. scratch-test runs the task 5.0 runbook of the scratch share; link-test runs exit check 2 of the link check on the share of infra. A revert PR removes them'
+time: 2026-12-11T09:00:00.000000000+00:00
