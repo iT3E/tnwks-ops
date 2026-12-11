@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.588.1 - 2026-12-11
+
+### Fixed
+
+* Tempo: stop the OOM kills. Drop the chart default 1 GiB memory ballast, set GOMEMLIMIT to 1300MiB and raise the memory limit to 1536Mi (request 512Mi).
+
 ## v2.588.0 - 2026-12-10
 
 ### Added
