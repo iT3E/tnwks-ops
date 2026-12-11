@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Tempo: stop the OOM kills. Drop the chart default 1 GiB memory ballast, set GOMEMLIMIT to 1300MiB and raise the memory limit to 1536Mi (request 512Mi).'
+time: 2026-12-11T08:45:00.000000000+00:00
