@@ -66,12 +66,22 @@ spec:
           metrics_generator:
             processors:
               - local-blocks
+      # The chart default -mem-ballast-size-mbs=1024 put a 1 GiB ballast in
+      # the Go heap. Go collects only when the heap doubles, so the GC target
+      # sat near 2.2 GB, above the 1Gi limit, and the kernel OOMKilled the pod
+      # before Go ever collected (19 kills after the metrics-generator went
+      # live). No ballast, and GOMEMLIMIT a bit below the limit, so Go
+      # collects against the container limit instead.
+      memBallastSizeMbs: 0
+      extraEnv:
+        - name: GOMEMLIMIT
+          value: 1300MiB
       resources:
         requests:
           cpu: 50m
-          memory: 256Mi
+          memory: 512Mi
         limits:
-          memory: 1Gi
+          memory: 1536Mi
 
     persistence:
       enabled: true
