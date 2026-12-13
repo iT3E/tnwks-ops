@@ -528,7 +528,7 @@ $R '. /work/rb.sh
 share_reset'
 ```
 
-Expect: the `before:` list (what the run left: `HOST-SEED-*`, `PRE-0017`, `notes`, `.openshell-initialized`), then `after: []`. It refuses while a scratch sandbox exists: run C1 first.
+Expect: the `before:` list (what the run left: `HOST-SEED-*`, `PRE-0017`, `notes`, `.openshell-initialized`), then `after: []`. It refuses as long as a scratch sandbox exists: run C1 first.
 
 ### Step C2: on a FAIL, the logs
 
