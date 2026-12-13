@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.590.0 - 2026-12-13
+
+### Changed
+
+* agents: the household agents (coordinator, finance, health) think at level high by default (thinkingDefault), as the infra agent does. Before, they had no setting and the product used medium for Claude.
+
 ## v2.589.3 - 2026-12-13
 
 ### Fixed
