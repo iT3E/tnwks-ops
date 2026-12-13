@@ -158,9 +158,13 @@ spec:
       medium: Memory
       sizeLimit: 1Mi
   - name: tmp
+    # OpenClaw needs at least 512 MiB free where it captures plugin sources
+    # (src/plugins/plugin-source-capture-path.ts L40-47, called at L54-55); a
+    # memory emptyDir uses RAM only for what is written, and the capture is the
+    # small plugin source, so the memory limit of 1536Mi holds.
     emptyDir:
       medium: Memory
-      sizeLimit: 128Mi
+      sizeLimit: 640Mi
   activeDeadlineSeconds: 10800
 EOF
 $k wait --for=condition=Ready pod/scratch-manual --timeout=300s
@@ -289,7 +293,7 @@ echo "-- explain stderr"; cat $W/explain.err'
 
 Expect: `validate exit=0`, `explain exit=0`, and a JSON object for the agent `scratch` (sandbox mode `all`, backend `openshell`) on stdout. On stderr there is no `[gateway] startup trace` line. `[gateway] startup phase: ...` lines may still appear: they are bootstrap progress lines (src/cli/startup-trace.ts L116-131), not errors, and are fine to ignore.
 
-**PASS:** both exits 0. **FAIL:** stop here; nothing touched OpenShell yet. Send the whole output of this step and of `$R 'cat /work/validate.out'`, then delete the pod (C4).
+**PASS:** both exits 0. **FAIL:** stop here; nothing touched OpenShell yet. Send the whole output of this step and of `$R 'cat /work/validate.out'`, then delete the pod (C4). Known cause: `plugin load failed: openshell: Error: Plugin source capture refused: <n> bytes available at /tmp; at least 512 MiB required.` OpenClaw checks for 512 MiB free where it captures plugin sources (src/plugins/plugin-source-capture-path.ts L40-47), and the `tmp` emptyDir of the pod is too small: check that its sizeLimit in step S2 is 640Mi.
 
 ### Step 0: refuse unless the sandbox of infra is the only one
 
