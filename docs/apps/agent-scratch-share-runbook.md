@@ -1,12 +1,12 @@
 # Manual runbook: the scratch share re-create test (effort 0017, task 5.0)
 
-The owner runs this runbook from the host with kubectl (operator role). It replaces the owner runbook of PR 3044 and follows the flow of `scratch-test.sh` at PR 3049, one step at a time, with every output in full. The fourth harness run (Job scratch-test-4, PR 3049) stopped at its pre-flight step 2a, before any sandbox existed, and its log kept no error text. That was the last harness run.
+The owner runs this runbook from the host with kubectl (operator role). It replaces the owner runbook of PR 3044 and follows the flow of `scratch-test.sh` at PR 3049, one step at a time, with every output in full. Run every step in your own terminal with kubectl (operator role). It cannot go through the host_call of the agent: kubectl exec is refused there, and the pod manifest is too long for it. The fourth harness run (Job scratch-test-4, PR 3049) stopped at its pre-flight step 2a, before any sandbox existed, and its log kept no error text. That was the last harness run.
 
 ## Why the steps changed
 
 - **No HTTP tool calls.** OpenClaw v2026.12.1 builds `ls`, `read` and `write` for agent turns only: src/gateway/tool-resolution.ts L496-550 adds them for the loopback surface, and src/gateway/tools-invoke-shared.ts passes the surface http (L524) and answers 404 `Tool not available` (L549-554). The `invoke.mjs` steps of 3044 would fail the same way. Each phase here is one `openclaw agent --local` turn against `stub-model.mjs` on 127.0.0.1:18790, which asks for `ls` once and then ends the turn. The turn builds the real sandbox tools, so OpenClaw finds or creates the sandbox as in any chat turn.
 - **Not in the Deployment sandbox-scratch.** Its emptyDirs are disk directories, mode 0777 with no sticky bit, and OpenClaw refuses such a temp root (src/infra/tmp-openclaw-dir.ts L61-138, PR 3047). The steps run in a pod made by hand from the pod template of the Job scratch-test-4: memory emptyDirs, the scratch share at `/scratch-share`, the ConfigMap of scratch-test-4 at `/scratch`, and the CiliumNetworkPolicy of scratch-test-4 (it selects the same label). The pod only sleeps; each step is one `kubectl exec`.
-- **No startup trace.** The `[gateway] startup trace` lines come from the variable OPENCLAW_GATEWAY_STARTUP_TRACE: src/cli/startup-trace.ts reads it at L115 and L150, and L140 prints the line. The Job set it to "1" (test-4/app/job.yaml L58-59). The pod below leaves it out, and `rb.sh` runs every OpenClaw command with `env -u OPENCLAW_GATEWAY_STARTUP_TRACE`.
+- **No startup trace.** The `[gateway] startup trace` lines come from the variable OPENCLAW_GATEWAY_STARTUP_TRACE: src/cli/startup-trace.ts reads it at L115 and L150, and L140 prints the line. The Job set it to "1" (test-4/app/job.yaml L58-59). The pod below leaves it out, and `rb.sh` runs every OpenClaw command with `env -u OPENCLAW_GATEWAY_STARTUP_TRACE`. Without it, `[gateway] startup phase: ...` lines may still print for the bootstrap phases (L116-131); they are progress lines, not errors.
 - **No cut output.** In scratch-test.sh at 3049, L82 (`short()`, `cut -c1-300`) cut each output to 300 characters, and L297 logged `sandbox explain: $(short "$out")`: with its prefix, the 350-character line. Here each OpenClaw output goes to a file under `/work` and is printed whole.
 
 ## What sandbox explain needs
@@ -45,7 +45,7 @@ Each step runs `$R '. /work/rb.sh; ...'`. When a step prints anything other than
 CM=$($k get configmap -o name | sed -n 's#^configmap/\(scratch-test-4-.*\)$#\1#p'); echo "$CM"
 ```
 
-Expect: one name, `scratch-test-4-48mmk88887`. **FAIL:** none or more than one: stop.
+Expect: one name, the one `scratch-test-4-<hash>` ConfigMap. The hash changes with each build, so this command finds it; do not type it. **FAIL:** none or more than one: stop.
 
 ### Step S2: the pod
 
@@ -196,7 +196,11 @@ oc() {
 os() { openshell --gateway-endpoint "$OPENSHELL_GATEWAY_ENDPOINT" "$@"; }
 # The sandbox names on the OpenShell gateway other than the one of infra.
 others() { os sandbox list 2>&1 | grep -oE 'oc-[0-9a-z]+' | sort -u | grep -vx "$INFRA"; }
-valid() { [ "$1" != "$INFRA" ] && printf '%s\n' "$1" | grep -Eqx 'oc-[0-9a-z]{16}'; }
+# One name of the form oc-<16 base36>, not the one of infra; a value of more
+# than one line is refused.
+valid() {
+  [ "$1" != "$INFRA" ] && [ "$(printf '%s\n' "$1" | wc -l)" -eq 1 ] && printf '%s\n' "$1" | grep -Eqx 'oc-[0-9a-z]{16}'
+}
 # The client certificate of OpenShell where its CLI reads it, and the seed
 # file of phase a in the host workspace.
 setup() {
@@ -283,23 +287,25 @@ echo "-- explain stdout"; cat $W/explain.out
 echo "-- explain stderr"; cat $W/explain.err'
 ```
 
-Expect: `validate exit=0`, `explain exit=0`, a JSON object for the agent `scratch` (sandbox mode `all`, backend `openshell`) on stdout, and an empty stderr: no `[gateway] startup trace` line.
+Expect: `validate exit=0`, `explain exit=0`, and a JSON object for the agent `scratch` (sandbox mode `all`, backend `openshell`) on stdout. On stderr there is no `[gateway] startup trace` line. `[gateway] startup phase: ...` lines may still appear: they are bootstrap progress lines (src/cli/startup-trace.ts L116-131), not errors, and are fine to ignore.
 
-**PASS:** both exits 0. **FAIL:** stop here; nothing touched OpenShell yet. Send the whole output of this step and of `$R 'cat /work/validate.out'`, then delete the pod (C3).
+**PASS:** both exits 0. **FAIL:** stop here; nothing touched OpenShell yet. Send the whole output of this step and of `$R 'cat /work/validate.out'`, then delete the pod (C4).
 
 ### Step 0: refuse unless the sandbox of infra is the only one
 
 ```bash
-$R '. /work/rb.sh
-for p in $W $WS $HOME /tmp; do echo "$p open=$(open_dir $p)"; done
-os sandbox list
-echo "others=[$(others | tr "\n" " ")]"
-ls -ld $SHARE'
+$R '. /work/rb.sh; ok=yes
+for p in $W $WS $HOME /tmp; do o=$(open_dir $p); echo "$p open=$o"; [ -z "$o" ] || ok=no; done
+list=$(os sandbox list 2>&1) || ok=no; echo "$list"
+printf "%s\n" "$list" | grep -qwF $INFRA || { echo "the sandbox of infra is not listed"; ok=no; }
+o=$(others); echo "others=[$(echo $o)]"; [ -z "$o" ] || ok=no
+[ -d $SHARE ] || { echo "the scratch share is not mounted"; ok=no; }
+if [ $ok = yes ]; then : > $W/owned; echo "step 0 PASS"; else rm -f $W/owned; echo "step 0 FAIL"; fi'
 ```
 
-Expect: each `open=` is empty; the list shows `oc-1xq4os1q6gv2p7xa`; `others=[]`; `/scratch-share` is a directory.
+Expect: each `open=` is empty; the list shows `oc-1xq4os1q6gv2p7xa`; `others=[]`; then `step 0 PASS`, which writes `/work/owned`.
 
-**PASS:** all four. **FAIL:** `oc-1xq4os1q6gv2p7xa` is not listed, `others` names any sandbox, or a path follows `open=`. Stop. Delete nothing but the pod (C3).
+**PASS:** `step 0 PASS`. **FAIL:** `step 0 FAIL`: stop. There is no `/work/owned`, so C1 refuses to delete; delete only the pod (C4).
 
 ### Step 1: the create branch of the OpenShell CLI
 
@@ -341,12 +347,12 @@ Expect: `turn-a exit=0`, `replies: ls done`, `HOST-SEED-0017` in the ls result a
 
 ```bash
 $R '. /work/rb.sh
-others > $W/N; N=$(cat $W/N)
-if valid "$N" && [ "$(grep -c . $W/N)" = 1 ]; then echo "N=$N"; else echo "NOT ONE NAME: $N"; fi
+others > $W/N; N=$(cat $W/N); cat $W/N >> $W/made
+if valid "$N"; then echo "N=$N"; else echo "NOT ONE NAME: $(tr "\n" " " < $W/N)"; fi
 ls -l $SHARE/HOST-SEED-0017'
 ```
 
-Expect: `N=oc-<16 base36>`, and `HOST-SEED-0017` on the share. Later steps read the name from `/work/N`.
+Expect: `N=oc-<16 base36>`, and `HOST-SEED-0017` on the share. Later steps read the name from `/work/N`; `/work/made` keeps each name for C3.
 
 **FAIL:** `NOT ONE NAME`: go to C1.
 
@@ -418,13 +424,14 @@ Expect: `delete exit=0` and `others=[]`.
 $R '. /work/rb.sh
 printf "seeded by OpenClaw from the host workspace, phase c\n" > $WS/HOST-SEED-C-0017
 prep c; turn c
-others > $W/N; echo "others=[$(tr "\n" " " < $W/N)]"
+others > $W/N; N=$(cat $W/N); cat $W/N >> $W/made
+if valid "$N"; then echo "N=$N"; else echo "NOT ONE NAME: $(tr "\n" " " < $W/N)"; fi
 ls -la $SHARE'
 ```
 
-Expect: `turn-c exit=0`, `replies: ls done`, `HOST-SEED-C-0017` in the ls result and on the share, one name in `others` (it may differ from step 3). `MARKER-0017` kept or removed: information only.
+Expect: `turn-c exit=0`, `replies: ls done`, `HOST-SEED-C-0017` in the ls result and on the share, and `N=oc-<16 base36>` (it may differ from step 3). `MARKER-0017` kept or removed: information only.
 
-**PASS:** `HOST-SEED-C-0017` on the share. **FAIL:** no `HOST-SEED-C-0017`: the control failed, and the test proves nothing.
+**PASS:** `HOST-SEED-C-0017` on the share and one name. **FAIL:** no `HOST-SEED-C-0017`: the control failed, and the test proves nothing. `NOT ONE NAME`: go to C1.
 
 ## Result
 
@@ -433,17 +440,18 @@ Expect: `turn-c exit=0`, `replies: ls done`, `HOST-SEED-C-0017` in the ls result
 
 ## Cleanup
 
-### Step C1: delete each scratch sandbox (only once step 0 passed)
+### Step C1: delete each scratch sandbox (refused unless step 0 passed)
 
 ```bash
 $R '. /work/rb.sh
+[ -f $W/owned ] || { echo "REFUSED: step 0 did not pass, so this run deletes no sandbox"; exit 1; }
 for s in $(others); do
-  if valid "$s"; then sh $D/sandbox-reset.sh delete "$s"; echo "deleted=$s exit=$?"; else echo "not deleted, not oc-<16 base36>: $s"; fi
+  if valid "$s"; then sh $D/sandbox-reset.sh delete "$s"; echo "deleted=$s exit=$?"; echo "$s" >> $W/deleted; else echo "not deleted, not oc-<16 base36>: $s"; fi
 done
 echo "others=[$(others | tr "\n" " ")]"'
 ```
 
-Expect: one `deleted=<name> exit=0` for each scratch sandbox, then `others=[]`. Write each name down for C4. If step 0 failed, skip C1: the run made no sandbox.
+Expect: one `deleted=<name> exit=0` for each scratch sandbox, then `others=[]`. The names go to `/work/deleted` for C3. Without `/work/owned` (step 0 did not pass) it prints `REFUSED` and deletes nothing.
 
 ### Step C2: on a FAIL, the logs
 
@@ -451,15 +459,33 @@ Expect: one `deleted=<name> exit=0` for each scratch sandbox, then `others=[]`. 
 $R 'cd /work && for f in turn-*.log stub-*.out explain.err; do [ -f "$f" ] && { echo "== $f"; tail -n 80 "$f"; }; done'
 ```
 
-### Step C3: the pod
+### Step C3: the claims of the back end, before the pod goes
+
+The names come from the pod: `/work/made` (steps 3 and 8c) and `/work/deleted` (C1). Nothing is typed by hand, and the loop refuses the name of infra and any other form.
+
+```bash
+names=$($R 'cat /work/deleted /work/made 2>/dev/null' | sort -u); echo "names: $(echo $names)"
+for n in $names; do
+  case $n in
+    oc-1xq4os1q6gv2p7xa) echo "REFUSED infra" ;;
+    oc-[0-9a-z]*)
+      if [ ${#n} -eq 19 ] && printf '%s\n' "$n" | grep -Eqx 'oc-[0-9a-z]{16}'; then
+        $k delete pvc "workspace-default--$n"
+      else
+        echo "BAD $n"
+      fi ;;
+    *) echo "BAD $n" ;;
+  esac
+done
+```
+
+Expect: `names:` lists the names of steps 3, 8c and C1, then for each one `persistentvolumeclaim "workspace-default--<name>" deleted`, or `NotFound` when the back end made no claim for it. `REFUSED infra` or `BAD` must never print: if one does, stop and send the output. When step 0 failed, the list is empty and nothing is deleted.
+
+### Step C4: the pod
 
 ```bash
 $k delete pod scratch-manual
 ```
-
-### Step C4: the claims of the back end
-
-For each name from C1, and for the step 3 name if C1 did not list it: `$k delete pvc workspace-default--<name>`. Never `workspace-default--oc-1xq4os1q6gv2p7xa`, the claim of infra.
 
 ### Step C5: the revert
 
