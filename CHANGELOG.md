@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.589.2 - 2026-12-13
+
+### Fixed
+
+* agents-infra: the scratch test runs again as the Job scratch-test-3. The scratch config gets the Skill Workshop migration marker that infra has, so startup no longer writes the config (scratch-test-2 exited 78 under OPENCLAW_CONFIG_READONLY). Each phase runs the throwaway gateway on a writable copy and logs what OpenClaw changed in it; a gateway failure prints the last warn and error lines of the file log
+
 ## v2.589.1 - 2026-12-13
 
 ### Fixed
