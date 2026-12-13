@@ -25,6 +25,11 @@
 # directory, or a directory above it, is open to a group or others with no
 # sticky bit: OpenClaw refuses its state, temp and log roots there (the first
 # run, scratch-test, lost its file log and its gateway exited).
+#
+# Each phase runs the gateway on its own writable copy of openclaw.json,
+# without OPENCLAW_CONFIG_READONLY (scratch-test-2 exited 78 on a startup
+# config write), and logs "config-diff-<phase>: <what OpenClaw changed>". The
+# test is about seeding, not about config writes; infra stays read-only.
 set -u
 
 INFRA=oc-1xq4os1q6gv2p7xa
@@ -38,6 +43,7 @@ TLS=${OPENSHELL_TLS:-/openshell-tls}
 APP=${OPENCLAW_APP:-/app/openclaw.mjs}
 N=
 GW=
+PH=
 FAILED=no
 FINISHED=no
 
@@ -62,13 +68,45 @@ open_dir() {
   done
 }
 inv() { node "$DIR/invoke.mjs" "$@" 2>&1; }
+# The config keys that differ between two openclaw.json files (comments and
+# trailing commas stripped), on one line; "none" when they are the same.
+cfg_diff() {
+  node -e '
+const fs = require("fs");
+const read = (p) => JSON.parse(fs.readFileSync(p, "utf8").replace(/^\s*\/\/.*$/gm, "").replace(/,(\s*[}\]])/g, "$1"));
+const flat = (o, p, out) => {
+  if (o && typeof o === "object" && !Array.isArray(o)) {
+    for (const k of Object.keys(o)) flat(o[k], p ? p + "." + k : k, out);
+  } else {
+    out[p] = JSON.stringify(o);
+  }
+  return out;
+};
+try {
+  const a = flat(read(process.argv[1]), "", {});
+  const b = flat(read(process.argv[2]), "", {});
+  const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].sort();
+  const d = keys.filter((k) => a[k] !== b[k]).map((k) => k + ": " + (a[k] ?? "-") + " -> " + (b[k] ?? "-"));
+  console.log(d.length ? d.join("; ").slice(0, 600) : "none");
+} catch (e) {
+  console.log("unreadable: " + String(e.message).slice(0, 200));
+}
+' "$1" "$2"
+}
+cfg_note() {
+  [ -n "$1" ] || return 0
+  log "config-diff-$1: $(cfg_diff "$DIR/openclaw.json" "$WORK/state-$1/openclaw.json" 2>&1 | head -n 1)"
+}
 valid() { [ "$1" != "$INFRA" ] && printf '%s\n' "$1" | grep -Eqx 'oc-[0-9a-z]{16}'; }
 short() { printf '%s' "$1" | tr '\n' ' ' | cut -c1-300; }
 
 gw_start() {
   st=$WORK/state-$1
   mkdir -p "$st"
-  OPENCLAW_STATE_DIR=$st XDG_CACHE_HOME=$st/.cache OPENCLAW_GATEWAY_TOKEN=$(cat "$RUN/key") \
+  PH=$1
+  # A writable copy of the config for this phase (see the top of this file).
+  cp "$DIR/openclaw.json" "$st/openclaw.json" && chmod 0600 "$st/openclaw.json" || return 1
+  env -u OPENCLAW_CONFIG_READONLY OPENCLAW_CONFIG_PATH="$st/openclaw.json" OPENCLAW_STATE_DIR="$st" XDG_CACHE_HOME="$st/.cache" OPENCLAW_GATEWAY_TOKEN="$(cat "$RUN/key")" \
     node "$APP" gateway > "$WORK/gateway-$1.log" 2>&1 &
   GW=$!
   for _ in $(seq 1 150); do
@@ -91,7 +129,10 @@ gw_start() {
   for f in $(find "${TMPDIR:-/tmp}/openclaw" "$st" -name 'openclaw-*.log' -type f 2>/dev/null); do
     log "file-log=$f"
     tail -n 40 "$f" | cut -c1-400
+    log "file-log warn and error lines, the last 15:"
+    grep -E '"logLevelId": ?[4-6]|"logLevelName": ?"(WARN|ERROR|FATAL)"' "$f" | tail -n 15 | cut -c1-600
   done
+  cfg_note "$1"
   return 1
 }
 
@@ -100,6 +141,7 @@ gw_stop() {
   kill "$GW" 2>/dev/null
   wait "$GW" 2>/dev/null
   GW=
+  cfg_note "$PH"
 }
 
 finish() {
