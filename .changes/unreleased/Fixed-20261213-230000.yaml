@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'docs: the scratch share runbook runs its pod as uid 1000, as the agent, so OpenSSH finds its user. A new step R empties the scratch share before step 0, which now refuses a share that is not empty; the cleanup empties the share, prep() clears an old state directory, and C3 refuses without a passed step 0 and warns on an empty list.'
-time: 2026-12-13T23:00:00.000000000+00:00

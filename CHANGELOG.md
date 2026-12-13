@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.591.2 - 2026-12-13
+
+### Fixed
+
+* docs: the scratch share runbook runs its pod as uid 1000, as the agent, so OpenSSH finds its user. A new step R empties the scratch share before step 0, which now refuses a share that is not empty; the cleanup empties the share, prep() clears an old state directory, and C3 refuses without a passed step 0 and warns on an empty list.
+
 ## v2.591.1 - 2026-12-13
 
 ### Fixed
