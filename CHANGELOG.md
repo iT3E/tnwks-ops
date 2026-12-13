@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.591.1 - 2026-12-13
+
+### Fixed
+
+* docs: the scratch share runbook reads the ls result from the stub log with a JSON parse. The old grep stopped at the first escaped quote and printed only a backslash, so step 2a could not show PREFLIGHT-0017.
+
 ## v2.591.0 - 2026-12-13
 
 ### Added
