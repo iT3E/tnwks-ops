@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.589.0 - 2026-12-13
+
+### Added
+
+* agents-infra: two one-off Jobs for effort 0017. scratch-test runs the task 5.0 runbook of the scratch share; link-test runs exit check 2 of the link check on the share of infra. A revert PR removes them
+
 ## v2.588.1 - 2026-12-11
 
 ### Fixed
