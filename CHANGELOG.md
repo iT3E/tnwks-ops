@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.593.0 - 2026-12-13
+
+### Removed
+
+* nfs-server: the scratch export /agents-scratch of task 5.0 of effort 0017 is removed, with its volume and mounts in deploy/nfs-server, the claim storage/nfs-agents-scratch (local-path, reclaim Delete, emptied after the test) and the row nfs-ws-scratch of the NFS admission policy. The merge restarts deploy/nfs-server (Recreate). This corrects the entry of PR 3054: the test resources it removed came from PRs 3044 and 3046 to 3053 (3051 to 3053 were the runbook PRs).
+
 ## v2.592.0 - 2026-12-13
 
 ### Removed
