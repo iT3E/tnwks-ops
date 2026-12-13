@@ -1,5 +1,7 @@
 # Manual runbook: the scratch share re-create test (effort 0017, task 5.0)
 
+> **Record, 2026-12-13.** The run of this runbook passed: the owner ran it from main at aea1e361 (PR 3053) at about 21:40 UTC, and OQ-030 is closed (tnwks-coe PR 197). The revert PR that added this note removed the test resources that the steps use: the Kustomizations agents-infra-workspace-scratch, agents-infra-sandbox-scratch, agents-infra-sandbox-scratch-admission, agents-infra-scratch-test-4 and agents-infra-link-test, so also the ConfigMap of scratch-test-4 (step S1), its network policy, and the claim workspace-scratch. The scratch export of deploy/nfs-server (/agents-scratch) and its row in the NFS admission policy stay for a later PR: removing the export restarts the NFS server of the share of infra. The steps below no longer run as written; they stay as the record of the test.
+
 The owner runs this runbook from the host with kubectl (operator role). It replaces the owner runbook of PR 3044 and follows the flow of `scratch-test.sh` at PR 3049, one step at a time, with every output in full. Run every step in your own terminal with kubectl (operator role). It cannot go through the host_call of the agent: kubectl exec is refused there, and the pod manifest is too long for it. The fourth harness run (Job scratch-test-4, PR 3049) stopped at its pre-flight step 2a, before any sandbox existed, and its log kept no error text. That was the last harness run.
 
 ## Why the steps changed
@@ -24,6 +26,7 @@ So the Job pod lacked nothing that explain needs from a gateway or the network, 
 - Each sandbox command of OpenClaw, the ls of a turn included, runs `ssh -F <config> -T -o RequestTTY=no <host> <command>` (src/agents/sandbox/ssh.ts L139-151, OpenClaw v2026.12.1). The config is the output of `openshell sandbox ssh-config <name>`, with `--server <endpoint>` added to its ProxyCommand `openshell ssh-proxy` (extensions/openshell/src/cli.ts L29-46 and L62-79). OpenClaw writes it, mode 0600, to `openclaw-sandbox-ssh-*/config` under its temp root (ssh.ts L186-196, L232-234) and removes that directory after the call (L135-137). It writes nothing else for ssh.
 - OpenSSH looks up its own uid in /etc/passwd first, and exits 255 with `No user exists for uid <n>` when there is no entry. The image has node (1000) only, so the pod now runs as 1000:1000 with fsGroup 1000, as deploy/agent (agent/app/deployment.yaml L83-85). The Jobs used 10001, and so did the run of 13 December, whose step 2 failed this way.
 - As 1000, ssh and `openshell ssh-proxy` need a writable temp root (/tmp, a memory emptyDir of 640Mi) and the client certificate under `.config/openshell` in the home directory (step S3 copies it there). deploy/agent gives its containers the same two, the volumes tmp and user-config. The pod mounts all of /home/node as a memory emptyDir, so OpenSSH can also make `.ssh` there if it wants one. The ConfigMap (mode 0444) and the certificate secret (0440, group fsGroup) stay readable.
+- Each memory emptyDir counts what is written in it against the memory limit of the container (1536Mi). The sizeLimits of the pod add up to 801Mi (home 16Mi, work 128Mi, workspace 16Mi, run 1Mi, tmp 640Mi), so the volumes can never take the whole limit, and the plugin capture writes far less to /tmp than the 512 MiB it checks for.
 
 ## What seeds the share
 
@@ -231,7 +234,7 @@ valid() {
 # file that this uid may write the share. find -mindepth 1 never removes the
 # root of the share.
 share_reset() {
-  case $SHARE in *share) ;; *) echo "REFUSED: SHARE=$SHARE"; return 1 ;; esac
+  case $SHARE in /scratch-share) ;; *) echo "REFUSED: SHARE=$SHARE"; return 1 ;; esac
   [ -d "$SHARE" ] || { echo "REFUSED: $SHARE is not a directory"; return 1; }
   os sandbox list 2>&1 | grep -qwF "$INFRA" || { echo "REFUSED: the sandbox of infra is not listed"; return 1; }
   o=$(others)
@@ -352,10 +355,10 @@ Expect: `uid=1000 gid=1000`, the `before:` list (a stale `.openshell-initialized
 **PASS:** `after: []`. **FAIL:** `REFUSED: ...`: stop; nothing was deleted. A scratch sandbox still exists (go to C1), or the sandbox of infra is not listed. `SHARE NOT WRITABLE`: stop and send the output. The fallback, as root on the NFS server side, and only when step 0 would show `others=[]`:
 
 ```bash
-kubectl -n storage exec deploy/nfs-server -c nfs-server -- sh -c 'find /agents-scratch -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + && chgrp 1000 /agents-scratch && chmod 2770 /agents-scratch && ls -lan /agents-scratch'
+kubectl -n storage exec deploy/nfs-server -c nfs-server -- sh -c 'find /agents-scratch -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + && ls -lan /agents-scratch'
 ```
 
-The export-perms start of deploy/nfs-server sets the root back to 10001:10001 0700 at its next restart (nfs-server/app/deployment.yaml L63-65). The fallback was not run here.
+The export squashes each client to 10001, the owner of the root, so the fallback only empties the share and leaves the owner and mode of the root as they are. The fallback was not run here.
 
 ### Step 0: refuse unless the sandbox of infra is the only one and the share is empty
 
