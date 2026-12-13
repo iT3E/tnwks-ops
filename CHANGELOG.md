@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.591.0 - 2026-12-13
+
+### Added
+
+* docs: a manual runbook for the scratch share re-create test of effort 0017 (task 5.0), with agent turns on a loopback stub model, no startup trace and full outputs, run by the owner from the host after the last harness run stopped at its pre-flight.
+
 ## v2.590.0 - 2026-12-13
 
 ### Changed
