@@ -19,9 +19,26 @@ From src/commands/sandbox-explain.ts (v2026.12.1):
 
 So the Job pod lacked nothing that explain needs from a gateway or the network, and its config was the copy that `config validate` had just passed. The error was in the part that L82 cut. Step E runs explain first and keeps its whole output.
 
+## What ssh needs
+
+- Each sandbox command of OpenClaw, the ls of a turn included, runs `ssh -F <config> -T -o RequestTTY=no <host> <command>` (src/agents/sandbox/ssh.ts L139-151, OpenClaw v2026.12.1). The config is the output of `openshell sandbox ssh-config <name>`, with `--server <endpoint>` added to its ProxyCommand `openshell ssh-proxy` (extensions/openshell/src/cli.ts L29-46 and L62-79). OpenClaw writes it, mode 0600, to `openclaw-sandbox-ssh-*/config` under its temp root (ssh.ts L186-196, L232-234) and removes that directory after the call (L135-137). It writes nothing else for ssh.
+- OpenSSH looks up its own uid in /etc/passwd first, and exits 255 with `No user exists for uid <n>` when there is no entry. The image has node (1000) only, so the pod now runs as 1000:1000 with fsGroup 1000, as deploy/agent (agent/app/deployment.yaml L83-85). The Jobs used 10001, and so did the run of 13 December, whose step 2 failed this way.
+- As 1000, ssh and `openshell ssh-proxy` need a writable temp root (/tmp, a memory emptyDir of 640Mi) and the client certificate under `.config/openshell` in the home directory (step S3 copies it there). deploy/agent gives its containers the same two, the volumes tmp and user-config. The pod mounts all of /home/node as a memory emptyDir, so OpenSSH can also make `.ssh` there if it wants one. The ConfigMap (mode 0444) and the certificate secret (0440, group fsGroup) stay readable.
+
+## What seeds the share
+
+- **The OpenShell supervisor** writes `.openshell-initialized` (`initialized` and a newline: 12 bytes, mode 0600) into the workspace volume on sandbox start, after it copies the /sandbox of the image there, and skips both when the file exists (ai-openshell/openshell, crates/openshell-sandbox/src/main.rs L1743-1777, called at L1686; default branch at d8707611, the deployed version not checked). The sandbox image puts nothing under /sandbox (tnwks-sandbox-image Dockerfile L52-53), so that copy brings no file and the sentinel is its only trace. OpenClaw never reads the file by name.
+- **OpenClaw** always seeds a sandbox that it creates (extensions/openshell/src/backend.ts L732-755). A sandbox that it finds is seeded only when each managed root is empty to `ls -A` (L76-80, L718-723, L943-951): any entry, the sentinel included, means no seed. The seed first empties each root over ssh (L837-840, through runRemoteShellScriptInternal, L550-569), then uploads with `openshell sandbox upload` (L600-611).
+- So the run of 13 December says nothing about seeding: its seed stopped at its first ssh call, the one that empties the roots, before any upload. In step 7, MARKER-0017 alone makes the root non-empty, so a stale sentinel cannot change that result; what step 7 proves is that OpenClaw finds the sandbox that sandbox-reset.sh made and keeps its files. Step R still empties the share and step 0 refuses a share that is not empty, so each run starts from the same state. The seed of steps 2 and 8c empties the share before its upload, so it removes PRE-0017, the sentinel and MARKER-0017.
+
+## The scratch share and uid 1000
+
+The export of the share squashes every client uid to 10001 (`Squash = All_Squash`, `Anonymous_Uid` and `Anonymous_Gid` 10001: nfs-server/app/configmap.yaml L190-192). So the NFS server checks each request of the pod as 10001, the owner of the root (0700), and fsGroup does not apply to NFS: the pod as 1000 should use the share as the Jobs did as 10001. A reset pod as 10001 with supplementalGroups [1000] and `chgrp 1000` cannot help: the squash drops the extra group, so the server refuses that chgrp, and the export-perms start of deploy/nfs-server sets the root back to 10001:10001 0700 at each restart (nfs-server/app/deployment.yaml L63-65). Step R therefore runs in the runbook pod: it proves write access with a probe file, then empties the share. This access is read from the export, not tried here. If the probe fails, step R gives a fallback as root in deploy/nfs-server.
+
 ## Safety
 
 - Step 0 refuses unless the sandbox of infra, `oc-1xq4os1q6gv2p7xa`, is listed and is the only sandbox. If step 0 fails, delete only the pod.
+- Steps R and C1b empty only the scratch share, and only when the sandbox of infra is listed and no other sandbox exists. Step 0 also refuses a share that is not empty.
 - Each sandbox delete goes through `sandbox-reset.sh`, which refuses the name of infra and any name not of the form `oc-<16 base36>`. No step passes the name of infra, or its claim, to a command.
 - Nothing in Git changes. The pod is not a Job: it ends by itself after 3 hours (activeDeadlineSeconds). Deleting the pod deletes no sandbox.
 - Run it before the revert PR merges: the ConfigMap and the network policy of scratch-test-4 go with that PR.
@@ -49,7 +66,7 @@ Expect: one name, the one `scratch-test-4-<hash>` ConfigMap. The hash changes wi
 
 ### Step S2: the pod
 
-The pod template of the Job scratch-test-4, with `sleep` as its command and without OPENCLAW_GATEWAY_STARTUP_TRACE.
+The pod template of the Job scratch-test-4, with `sleep` as its command and without OPENCLAW_GATEWAY_STARTUP_TRACE. It runs as uid 1000, not 10001 as the Job did (see "What ssh needs").
 
 ```bash
 $k apply -f - <<EOF
@@ -65,9 +82,13 @@ spec:
   enableServiceLinks: false
   securityContext:
     runAsNonRoot: true
-    runAsUser: 10001
-    runAsGroup: 10001
-    fsGroup: 10001
+    # uid 1000, as deploy/agent (agent/app/deployment.yaml L83-85). OpenClaw
+    # runs ssh for each sandbox command (src/agents/sandbox/ssh.ts L139-151),
+    # and OpenSSH exits 255 with "No user exists for uid" when its uid is not
+    # in /etc/passwd. The image has node (1000) only.
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
     seccompProfile:
       type: RuntimeDefault
   containers:
@@ -205,6 +226,27 @@ others() { os sandbox list 2>&1 | grep -oE 'oc-[0-9a-z]+' | sort -u | grep -vx "
 valid() {
   [ "$1" != "$INFRA" ] && [ "$(printf '%s\n' "$1" | wc -l)" -eq 1 ] && printf '%s\n' "$1" | grep -Eqx 'oc-[0-9a-z]{16}'
 }
+# Empties the scratch share (steps R and C1b). Refuses unless the sandbox of
+# infra is listed and no other sandbox exists, and first proves with a probe
+# file that this uid may write the share. find -mindepth 1 never removes the
+# root of the share.
+share_reset() {
+  case $SHARE in *share) ;; *) echo "REFUSED: SHARE=$SHARE"; return 1 ;; esac
+  [ -d "$SHARE" ] || { echo "REFUSED: $SHARE is not a directory"; return 1; }
+  os sandbox list 2>&1 | grep -qwF "$INFRA" || { echo "REFUSED: the sandbox of infra is not listed"; return 1; }
+  o=$(others)
+  [ -z "$o" ] || { echo "REFUSED: a scratch sandbox exists: $(echo $o)"; return 1; }
+  echo "uid=$(id -u) gid=$(id -g) groups=$(id -G)"
+  echo "before: [$(ls -A "$SHARE" | tr '\n' ' ')]"
+  if printf 'probe\n' > "$SHARE/.rb-probe" && rm -f "$SHARE/.rb-probe"; then
+    echo "the share is writable"
+  else
+    echo "SHARE NOT WRITABLE as uid $(id -u): see step R"
+    return 1
+  fi
+  find "$SHARE" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+  echo "after: [$(ls -A "$SHARE" | tr '\n' ' ')]"
+}
 # The client certificate of OpenShell where its CLI reads it, and the seed
 # file of phase a in the host workspace.
 setup() {
@@ -215,11 +257,13 @@ setup() {
   echo "setup ok; host workspace: $(ls "$WS" | tr '\n' ' ')"
 }
 # Phase $1: its own state directory (an empty sandbox registry) and its own
-# writable copy of the config.
+# writable copy of the config. A state directory left by an earlier try of
+# the same step is cleared, so each turn starts on an empty registry.
 prep() {
   ST=$W/state-$1
   CFG=$ST/openclaw.json
   BASE=$D/openclaw.json
+  if [ -e "$ST" ]; then rm -rf "$ST" && echo "prep: cleared the old $ST"; fi
   mkdir -p "$ST"
   cp "$D/openclaw.json" "$CFG" && chmod 0600 "$CFG"
 }
@@ -297,7 +341,23 @@ Expect: `validate exit=0`, `explain exit=0`, and a JSON object for the agent `sc
 
 **PASS:** both exits 0. **FAIL:** stop here; nothing touched OpenShell yet. Send the whole output of this step and of `$R 'cat /work/validate.out'`, then delete the pod (C4). Known cause: `plugin load failed: openshell: Error: Plugin source capture refused: <n> bytes available at /tmp; at least 512 MiB required.` OpenClaw checks for 512 MiB free where it captures plugin sources (src/plugins/plugin-source-capture-path.ts L40-47), and the `tmp` emptyDir of the pod is too small: check that its sizeLimit in step S2 is 640Mi.
 
-### Step 0: refuse unless the sandbox of infra is the only one
+### Step R: empty the scratch share
+
+```bash
+$R '. /work/rb.sh; share_reset'
+```
+
+Expect: `uid=1000 gid=1000`, the `before:` list (a stale `.openshell-initialized` or `PRE-0017` of an earlier run is fine), `the share is writable`, and `after: []`.
+
+**PASS:** `after: []`. **FAIL:** `REFUSED: ...`: stop; nothing was deleted. A scratch sandbox still exists (go to C1), or the sandbox of infra is not listed. `SHARE NOT WRITABLE`: stop and send the output. The fallback, as root on the NFS server side, and only when step 0 would show `others=[]`:
+
+```bash
+kubectl -n storage exec deploy/nfs-server -c nfs-server -- sh -c 'find /agents-scratch -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + && chgrp 1000 /agents-scratch && chmod 2770 /agents-scratch && ls -lan /agents-scratch'
+```
+
+The export-perms start of deploy/nfs-server sets the root back to 10001:10001 0700 at its next restart (nfs-server/app/deployment.yaml L63-65). The fallback was not run here.
+
+### Step 0: refuse unless the sandbox of infra is the only one and the share is empty
 
 ```bash
 $R '. /work/rb.sh; ok=yes
@@ -306,12 +366,13 @@ list=$(os sandbox list 2>&1) || ok=no; echo "$list"
 printf "%s\n" "$list" | grep -qwF $INFRA || { echo "the sandbox of infra is not listed"; ok=no; }
 o=$(others); echo "others=[$(echo $o)]"; [ -z "$o" ] || ok=no
 [ -d $SHARE ] || { echo "the scratch share is not mounted"; ok=no; }
+s=$(ls -A $SHARE 2>&1); echo "share=[$(echo $s)]"; [ -z "$s" ] || { echo "the scratch share is not empty: run step R first"; ok=no; }
 if [ $ok = yes ]; then : > $W/owned; echo "step 0 PASS"; else rm -f $W/owned; echo "step 0 FAIL"; fi'
 ```
 
-Expect: each `open=` is empty; the list shows `oc-1xq4os1q6gv2p7xa`; `others=[]`; then `step 0 PASS`, which writes `/work/owned`.
+Expect: each `open=` is empty; the list shows `oc-1xq4os1q6gv2p7xa`; `others=[]`; `share=[]`; then `step 0 PASS`, which writes `/work/owned`.
 
-**PASS:** `step 0 PASS`. **FAIL:** `step 0 FAIL`: stop. There is no `/work/owned`, so C1 refuses to delete; delete only the pod (C4).
+**PASS:** `step 0 PASS`. **FAIL:** `step 0 FAIL`: stop. When the only reason is `the scratch share is not empty`, run step R, then step 0 again. There is no `/work/owned`, so C1 refuses to delete; delete only the pod (C4).
 
 ### Step 1: the create branch of the OpenShell CLI
 
@@ -441,7 +502,7 @@ Expect: `turn-c exit=0`, `replies: ls done`, `HOST-SEED-C-0017` in the ls result
 
 ## Result
 
-**PASS:** steps E, 0, 2a, 2, 3, 4, 5, 7 (with 7b, 7c and 7d), 8 and 8c as expected. The proof is 7, 7b and 7c: after `sandbox-reset.sh` made the sandbox again, a new registry found it with the marker and did not seed. 8c shows that OpenClaw does seed a sandbox it creates. OQ-030 closes with this result.
+**PASS:** steps E, R, 0, 2a, 2, 3, 4, 5, 7 (with 7b, 7c and 7d), 8 and 8c as expected. The proof is 7, 7b and 7c: after `sandbox-reset.sh` made the sandbox again, a new registry found it with the marker and did not seed. 8c shows that OpenClaw does seed a sandbox it creates. OQ-030 closes with this result.
 **FAIL:** any other result. OQ-030 stays open, the phase 3 PR stays blocked, and the output goes to the owner.
 
 ## Cleanup
@@ -459,6 +520,16 @@ echo "others=[$(others | tr "\n" " ")]"'
 
 Expect: one `deleted=<name> exit=0` for each scratch sandbox, then `others=[]`. The names go to `/work/deleted` for C3. Without `/work/owned` (step 0 did not pass) it prints `REFUSED` and deletes nothing.
 
+### Step C1b: empty the scratch share
+
+```bash
+$R '. /work/rb.sh
+[ -f $W/owned ] || { echo "REFUSED: step 0 did not pass"; exit 1; }
+share_reset'
+```
+
+Expect: the `before:` list (what the run left: `HOST-SEED-*`, `PRE-0017`, `notes`, `.openshell-initialized`), then `after: []`. It refuses while a scratch sandbox exists: run C1 first.
+
 ### Step C2: on a FAIL, the logs
 
 ```bash
@@ -470,22 +541,27 @@ $R 'cd /work && for f in turn-*.log stub-*.out explain.err; do [ -f "$f" ] && { 
 The names come from the pod: `/work/made` (steps 3 and 8c) and `/work/deleted` (C1). Nothing is typed by hand, and the loop refuses the name of infra and any other form.
 
 ```bash
-names=$($R 'cat /work/deleted /work/made 2>/dev/null' | sort -u); echo "names: $(echo $names)"
-for n in $names; do
-  case $n in
-    oc-1xq4os1q6gv2p7xa) echo "REFUSED infra" ;;
-    oc-[0-9a-z]*)
-      if [ ${#n} -eq 19 ] && printf '%s\n' "$n" | grep -Eqx 'oc-[0-9a-z]{16}'; then
-        $k delete pvc "workspace-default--$n"
-      else
-        echo "BAD $n"
-      fi ;;
-    *) echo "BAD $n" ;;
-  esac
-done
+if $R 'test -f /work/owned'; then
+  names=$($R 'cat /work/deleted /work/made 2>/dev/null; true' | sort -u); echo "names: $(echo $names)"
+  [ -n "$names" ] || echo "WARNING: /work/made and /work/deleted name no sandbox, so no claim is deleted"
+  for n in $names; do
+    case $n in
+      oc-1xq4os1q6gv2p7xa) echo "REFUSED infra" ;;
+      oc-[0-9a-z]*)
+        if [ ${#n} -eq 19 ] && printf '%s\n' "$n" | grep -Eqx 'oc-[0-9a-z]{16}'; then
+          $k delete pvc "workspace-default--$n"
+        else
+          echo "BAD $n"
+        fi ;;
+      *) echo "BAD $n" ;;
+    esac
+  done
+else
+  echo "REFUSED: step 0 did not pass (no /work/owned), so no claim is deleted"
+fi
 ```
 
-Expect: `names:` lists the names of steps 3, 8c and C1, then for each one `persistentvolumeclaim "workspace-default--<name>" deleted`, or `NotFound` when the back end made no claim for it. `REFUSED infra` or `BAD` must never print: if one does, stop and send the output. When step 0 failed, the list is empty and nothing is deleted.
+Expect: `names:` lists the names of steps 3, 8c and C1, then for each one `persistentvolumeclaim "workspace-default--<name>" deleted`, or `NotFound` when the back end made no claim for it. `REFUSED infra` or `BAD` must never print: if one does, stop and send the output. When step 0 did not pass, it prints `REFUSED` and deletes nothing; when the two files name no sandbox, it prints `WARNING` and deletes nothing.
 
 ### Step C4: the pod
 
