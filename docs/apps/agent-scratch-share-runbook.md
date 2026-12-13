@@ -253,7 +253,9 @@ turn() {
   echo "replies: $(grep -o '"reply":"[a-z-]*"' "$L" | cut -d'"' -f4 | tr '\n' ' ')"
   echo "tools offered: $(head -n 1 "$L" | grep -o '"tools":\[[^]]*\]')"
   echo "ls result:"
-  grep -o '"toolResult":"[^"]*' "$L" | head -n 1 | cut -c15- | sed 's/\\n/\n/g'
+  # The first tool result of the stub log, read as JSON, and decoded once more
+  # when it is itself a JSON string (the ls result is one, with \" and \n).
+  node -e 'const rows=require("fs").readFileSync(process.argv[1],"utf8").split("\n").map((l)=>{try{return JSON.parse(l)}catch{return null}});const r=rows.find((x)=>x&&x.toolResult!=null);let v=r?r.toolResult:"";if(typeof v==="string"){try{const p=JSON.parse(v);if(typeof p==="string")v=p}catch{}}else{v=JSON.stringify(v)}console.log(v)' "$L"
   echo "config-diff-$1: $(cfg_diff "$BASE" "$CFG" 2>&1 | head -n 1)"
   if [ "$rc" != 0 ]; then
     echo "turn-$1 stderr, the last 40 lines:"
