@@ -5,6 +5,15 @@
 // default deny list of that endpoint. The bearer value comes from the
 // environment (start.sh).
 {
+  // The marker of the Skill Workshop plugin migration, as on infra. Without
+  // it, startup adds skill-workshop to plugins.allow and writes the marker to
+  // the config, and a read-only config makes the gateway exit 78
+  // (scratch-test-2; OpenClaw v2026.12.1,
+  // src/config/skill-workshop-plugin-migration.ts L72-82). With it,
+  // plugins.allow holds: only openshell.
+  "meta": { "migrations": { "skillWorkshopPlugin": true } },
+  // As on infra: no update check at start.
+  "update": { "checkOnStart": false },
   "gateway": {
     "mode": "local",
     "bind": "loopback",

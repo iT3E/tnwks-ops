@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'agents-infra: the scratch test runs again as the Job scratch-test-3. The scratch config gets the Skill Workshop migration marker that infra has, so startup no longer writes the config (scratch-test-2 exited 78 under OPENCLAW_CONFIG_READONLY). Each phase runs the throwaway gateway on a writable copy and logs what OpenClaw changed in it; a gateway failure prints the last warn and error lines of the file log'
+time: 2026-12-13T12:00:00.000000000+00:00

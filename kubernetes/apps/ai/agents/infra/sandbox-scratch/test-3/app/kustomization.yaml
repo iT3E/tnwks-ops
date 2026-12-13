@@ -7,7 +7,7 @@ resources:
 configMapGenerator:
   # The files of the scratch gateway, mounted at /scratch as in the
   # Deployment sandbox-scratch, and the test.
-  - name: scratch-test-2
+  - name: scratch-test-3
     files:
       - openclaw.json=../../config/openclaw.json
       - invoke.mjs=../../config/invoke.mjs
