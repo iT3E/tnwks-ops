@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.589.1 - 2026-12-13
+
+### Fixed
+
+* agents-infra: the scratch test runs again as the Job scratch-test-2. Its work, temp, home and workspace directories are Memory emptyDirs (mode 1777), since OpenClaw refuses its state, temp and log roots under the open root of a disk emptyDir. On a gateway failure it prints the exit code and the OpenClaw file log
+
 ## v2.589.0 - 2026-12-13
 
 ### Added
