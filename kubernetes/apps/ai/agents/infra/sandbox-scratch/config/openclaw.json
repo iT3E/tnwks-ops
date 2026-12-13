@@ -1,17 +1,25 @@
-// The config of the scratch gateway of task 5.0 (effort 0017). One agent,
-// scratch, in mode remote: its sandbox gets the scratch share (the admission
-// policies of sandbox-scratch). No model, no channel, no heartbeat. The owner
-// calls ls, read and write over /tools/invoke on loopback; exec stays on the
-// default deny list of that endpoint. The bearer value comes from the
-// environment (start.sh).
+// The config of the scratch gateway and the scratch test of task 5.0 (effort
+// 0017). One agent, scratch, in mode remote: its sandbox gets the scratch
+// share (the admission policies of sandbox-scratch). No channel and no
+// heartbeat (heartbeat settings are automations in OpenClaw v2026.12.1, and
+// none is set). The only model is stub/stub-1, stub-model.mjs on loopback,
+// which the scratch test starts (scratch-test.sh). The bearer value of the
+// gateway comes from the environment (start.sh).
 {
-  // The marker of the Skill Workshop plugin migration, as on infra. Without
-  // it, startup adds skill-workshop to plugins.allow and writes the marker to
-  // the config, and a read-only config makes the gateway exit 78
-  // (scratch-test-2; OpenClaw v2026.12.1,
-  // src/config/skill-workshop-plugin-migration.ts L72-82). With it,
-  // plugins.allow holds: only openshell.
-  "meta": { "migrations": { "skillWorkshopPlugin": true } },
+  // The startup migrations of OpenClaw v2026.12.1 are done, as these markers
+  // say, so startup writes nothing: scratch-test-2 exited 78 on the Skill
+  // Workshop one (src/config/skill-workshop-plugin-migration.ts L72-82), and
+  // scratch-test-3 logged the other three and lastTouchedVersion in its
+  // config-diff.
+  "meta": {
+    "lastTouchedVersion": "2026.12.1",
+    "migrations": {
+      "skillWorkshopPlugin": true,
+      "modelPolicyAllowlist": true,
+      "skillLibraryToolSplit": true,
+      "utilityModelSeparation": true
+    }
+  },
   // As on infra: no update check at start.
   "update": { "checkOnStart": false },
   "gateway": {
@@ -21,10 +29,39 @@
     "auth": { "mode": "token" },
     "controlUi": { "enabled": false }
   },
+  // The stand-in model of the scratch test, on loopback only.
+  "models": {
+    "providers": {
+      "stub": {
+        "baseUrl": "http://127.0.0.1:18790/v1",
+        "apiKey": "stub",
+        "api": "openai-completions",
+        "models": [
+          {
+            "id": "stub-1",
+            "name": "scratch test stub",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
+            "contextWindow": 128000,
+            "maxTokens": 4096
+          }
+        ]
+      }
+    }
+  },
+  // Plain tools, so the stub model sees ls by its name: no Code Mode, no Tool
+  // Search.
+  "tools": { "codeMode": false, "toolSearch": false },
+  // The roster shape of infra: explicit ownership and agents.entries. The old
+  // agents.list is a legacy roster that startup rewrites
+  // (src/config/legacy.roster.ts L56-110); scratch-test-3 lost it.
   "agents": {
+    "ownership": "explicit",
     "defaults": {
       "workspace": "/scratch-ws",
-      "heartbeat": { "every": "0m" },
+      "model": { "primary": "stub/stub-1" },
+      "modelPolicy": { "allow": ["stub/stub-1"] },
       "sandbox": {
         "mode": "all",
         "backend": "openshell",
@@ -35,7 +72,9 @@
         "prune": { "idleHours": 0, "maxAgeDays": 0 }
       }
     },
-    "list": [{ "id": "scratch", "default": true }]
+    "entries": {
+      "scratch": { "name": "scratch", "workspace": "/scratch-ws" }
+    }
   },
   "plugins": {
     "allow": ["openshell"],
