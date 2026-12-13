@@ -55,6 +55,8 @@ STUB_FROM=1
 TURN_RC=none
 FAILED=no
 FINISHED=no
+# yes once step 0 has proven that no sandbox but the one of infra exists.
+OWNED=no
 
 log() { echo "scratch-test $*"; }
 ok() { log "step=$1 result=ok $2"; }
@@ -202,9 +204,11 @@ finish() {
   [ "$FINISHED" = no ] || exit 1
   FINISHED=yes
   stub_stop
-  # Each sandbox other than the one of infra was made by this run: step 0
-  # refused to start with any other. Deleted through sandbox-reset.sh only.
-  left=$(others)
+  # Each sandbox other than the one of infra was made by this run, once step
+  # 0 has passed (it refuses to start with any other). Before that, nothing is
+  # deleted. Deleted through sandbox-reset.sh only.
+  left=
+  [ "$OWNED" = yes ] && left=$(others)
   for s in $left; do
     if ! valid "$s"; then
       log "step=cleanup result=fail not deleted, not oc-<16 base36>: $s"
@@ -265,6 +269,7 @@ printf '%s\n' "$list" | grep -qwF "$INFRA" || stop 0 "refused: the sandbox of in
 o=$(others)
 [ -z "$o" ] || stop 0 "refused: other sandboxes: $(short "$o")"
 [ -d "$SHARE" ] || stop 0 "the scratch share is not mounted"
+OWNED=yes
 ok 0 "the directories are private; the sandbox of infra is listed and is the only one; the scratch share is mounted"
 
 # 1. The live create branch of the OpenShell CLI.
@@ -286,9 +291,9 @@ pf=$WORK/state-pre
 mkdir -p "$pf" "$WORK/pre-ws"
 printf 'pre-flight\n' > "$WORK/pre-ws/PREFLIGHT-0017"
 cp "$DIR/openclaw.json" "$pf/check.json" && chmod 0600 "$pf/check.json" || stop 2a "cannot copy the config"
-out=$(env -u OPENCLAW_CONFIG_READONLY OPENCLAW_CONFIG_PATH="$pf/check.json" OPENCLAW_STATE_DIR="$pre" node "$APP" config validate 2>&1) ||
+out=$(env -u OPENCLAW_CONFIG_READONLY OPENCLAW_CONFIG_PATH="$pf/check.json" OPENCLAW_STATE_DIR="$pf" node "$APP" config validate 2>&1) ||
   stop 2a "config validate: $(short "$out")"
-out=$(env -u OPENCLAW_CONFIG_READONLY OPENCLAW_CONFIG_PATH="$pf/check.json" OPENCLAW_STATE_DIR="$pre" node "$APP" sandbox explain --agent scratch --json 2>&1) ||
+out=$(env -u OPENCLAW_CONFIG_READONLY OPENCLAW_CONFIG_PATH="$pf/check.json" OPENCLAW_STATE_DIR="$pf" node "$APP" sandbox explain --agent scratch --json 2>&1) ||
   stop 2a "sandbox explain: $(short "$out")"
 log "step=2a result=info sandbox explain: $(short "$out")"
 cfg_patch "$DIR/openclaw.json" "$pf/openclaw.json" '{"agents":{"defaults":{"workspace":"'"$WORK"'/pre-ws","sandbox":{"mode":"off"}},"entries":{"scratch":{"workspace":"'"$WORK"'/pre-ws"}}}}' ||
