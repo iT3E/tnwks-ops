@@ -33,9 +33,6 @@ SHARES = {
     "infra": ROOT / "kubernetes/apps/ai/agents/infra/vault-share",
     # The share of the infra agent, its workspace (effort 0017).
     "infra-workspace": ROOT / "kubernetes/apps/ai/agents/infra/workspace-share",
-    # The scratch share of task 5.0 (effort 0017), for the test of
-    # sandbox-reset. The revert PR removes it.
-    "infra-scratch": ROOT / "kubernetes/apps/ai/agents/infra/workspace-scratch",
 }
 
 
@@ -178,8 +175,8 @@ def test_each_share_has_one_volume_to_write_and_one_to_read():
             ("false", "agents-infra", "workspace-share"),
             ("true", "agents-infra", "workspace-share-ro"),
         },
-        # The scratch share of task 5.0 (effort 0017): the scratch sandbox
-        # writes it, no link check reads it. The revert PR removes it.
+        # The scratch share of task 5.0 (effort 0017): its row stays with the
+        # scratch export of nfs-server, which a later PR removes.
         "/agents-scratch": {
             ("false", "agents-infra", "workspace-scratch"),
         },
@@ -214,8 +211,15 @@ def test_homelab_wsl_lists_the_policies():
 def test_the_volumes_in_git_are_the_volumes_of_the_list():
     found = volumes_in_git()
     listed = allowed("nfs-persistent-volumes")
-    assert sorted(found) == sorted(entry[0] for entry in listed)
+    # The row of the scratch share (effort 0017, task 5.0) outlives its
+    # volume: nfs-persistent-volumes checks each UPDATE of an NFS volume, and
+    # the finalizer of the volume that Flux prunes comes off by an UPDATE. The
+    # row goes with the scratch export of nfs-server, in a later PR.
+    assert "nfs-ws-scratch" not in found
+    assert sorted(found) == sorted(entry[0] for entry in listed if entry[0] != "nfs-ws-scratch")
     for name, server, path, read_only, namespace, claim in listed:
+        if name == "nfs-ws-scratch":
+            continue
         source, doc = found[name]
         spec = doc["spec"]
         assert source.startswith("kubernetes/apps/ai/agents/"), source
