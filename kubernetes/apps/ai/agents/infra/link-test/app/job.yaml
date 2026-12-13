@@ -1,0 +1,59 @@
+---
+# The link test of the share of infra (link-test.sh). It mounts the share
+# through its claim to write, since it makes and removes DREAMS.md, as user
+# 10001, the owner of the root of the share. The agent reads the result in
+# the log: kubectl -n agents-infra logs job/link-test.
+# No time to live: Flux makes a deleted one-off Job again at its next
+# reconcile and it runs again (observability/tests/test_agent_job_ttl.py). So
+# the Job and its pod, with the log, stay; the revert PR removes them.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: link-test
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: link-test
+        agents.home.arpa/dns: none
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: test
+          image: docker.io/library/busybox:1.38@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
+          command: ["sh", "/scripts/link-test.sh"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: share
+              mountPath: /share
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        - name: share
+          persistentVolumeClaim:
+            claimName: workspace-share
+        - name: scripts
+          configMap:
+            name: link-test

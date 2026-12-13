@@ -1,0 +1,22 @@
+---
+# Exit check 2 of tnwks-ops PR 3043 (effort 0017, issue 3031): the link test
+# on the share of infra, one Job. wait: false, as each one-off Job. The
+# revert PR of the task 5.0 Jobs removes it.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-infra-link-test
+  namespace: flux-system
+spec:
+  targetNamespace: agents-infra
+  path: ./kubernetes/apps/ai/agents/infra/link-test/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: agents-infra-workspace-share
+  wait: false
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m
