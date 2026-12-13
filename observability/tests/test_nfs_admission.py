@@ -140,11 +140,7 @@ def test_each_share_has_one_volume_to_write_and_one_to_read():
         assert read_only in ("true", "false"), name
         assert namespace.startswith("agents-"), name
         domain = namespace.removeprefix("agents-")
-        if path == "/agents-scratch":
-            # The scratch share of task 5.0 (effort 0017): one volume to
-            # write, and no link check reads it. The revert PR removes it.
-            assert name == "nfs-ws-scratch", name
-        elif path.startswith("/agents-"):
+        if path.startswith("/agents-"):
             # The share of an agent (effort 0017): nfs-ws-<agent> to write,
             # and one to read for its link check.
             assert name == f"nfs-ws-{domain}{'-ro' if read_only == 'true' else ''}", name
@@ -174,11 +170,6 @@ def test_each_share_has_one_volume_to_write_and_one_to_read():
         "/agents-infra": {
             ("false", "agents-infra", "workspace-share"),
             ("true", "agents-infra", "workspace-share-ro"),
-        },
-        # The scratch share of task 5.0 (effort 0017): its row stays with the
-        # scratch export of nfs-server, which a later PR removes.
-        "/agents-scratch": {
-            ("false", "agents-infra", "workspace-scratch"),
         },
     }
 
@@ -211,15 +202,8 @@ def test_homelab_wsl_lists_the_policies():
 def test_the_volumes_in_git_are_the_volumes_of_the_list():
     found = volumes_in_git()
     listed = allowed("nfs-persistent-volumes")
-    # The row of the scratch share (effort 0017, task 5.0) outlives its
-    # volume: nfs-persistent-volumes checks each UPDATE of an NFS volume, and
-    # the finalizer of the volume that Flux prunes comes off by an UPDATE. The
-    # row goes with the scratch export of nfs-server, in a later PR.
-    assert "nfs-ws-scratch" not in found
-    assert sorted(found) == sorted(entry[0] for entry in listed if entry[0] != "nfs-ws-scratch")
+    assert sorted(found) == sorted(entry[0] for entry in listed)
     for name, server, path, read_only, namespace, claim in listed:
-        if name == "nfs-ws-scratch":
-            continue
         source, doc = found[name]
         spec = doc["spec"]
         assert source.startswith("kubernetes/apps/ai/agents/"), source
