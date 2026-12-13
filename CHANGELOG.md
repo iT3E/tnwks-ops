@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.589.3 - 2026-12-13
+
+### Fixed
+
+* agents-infra: the scratch test runs a fourth time as the Job scratch-test-4. HTTP /tools/invoke never offers ls, read or write in OpenClaw 2026.12.1, so each phase now runs one embedded agent turn against a loopback stub model, after a pre-flight turn with the sandbox off. The scratch config takes the roster shape and migration markers of infra, so startup changes nothing
+
 ## v2.589.2 - 2026-12-13
 
 ### Fixed
