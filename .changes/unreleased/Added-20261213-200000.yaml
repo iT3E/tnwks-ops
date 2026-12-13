@@ -1,0 +1,3 @@
+kind: Added
+body: 'docs: a manual runbook for the scratch share re-create test of effort 0017 (task 5.0), with agent turns on a loopback stub model, no startup trace and full outputs, run by the owner from the host after the last harness run stopped at its pre-flight.'
+time: 2026-12-13T20:00:00.000000000+00:00
