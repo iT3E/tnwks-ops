@@ -20,6 +20,11 @@
 # read back (7, 7b), the sums match (7c), the sandbox is on workspace-scratch
 # (3, 7d), the reset took the live create branch (5), and the negative
 # control shows the seed (8c).
+#
+# Before any call it refuses when the work, workspace, home or temp
+# directory, or a directory above it, is open to a group or others with no
+# sticky bit: OpenClaw refuses its state, temp and log roots there (the first
+# run, scratch-test, lost its file log and its gateway exited).
 set -u
 
 INFRA=oc-1xq4os1q6gv2p7xa
@@ -41,6 +46,21 @@ ok() { log "step=$1 result=ok $2"; }
 os() { openshell --gateway-endpoint "$E" "$@"; }
 # The sandbox names on the OpenShell gateway, other than the one of infra.
 others() { os sandbox list 2>&1 | grep -oE 'oc-[0-9a-z]+' | sort -u | grep -vx "$INFRA"; }
+# The first directory from $1 up to / that a group or others may write and
+# that has no sticky bit. Nothing when the path and each directory above it
+# are private.
+open_dir() {
+  d=$(cd "$1" && pwd -P) || { echo "$1"; return 0; }
+  for _ in $(seq 1 32); do
+    m=$(stat -c %a "$d") || { echo "$d"; return 0; }
+    if [ $((0$m & 022)) -ne 0 ] && [ $((0$m & 01000)) -eq 0 ]; then
+      echo "$d"
+      return 0
+    fi
+    [ "$d" = / ] && return 0
+    d=$(dirname "$d")
+  done
+}
 inv() { node "$DIR/invoke.mjs" "$@" 2>&1; }
 valid() { [ "$1" != "$INFRA" ] && printf '%s\n' "$1" | grep -Eqx 'oc-[0-9a-z]{16}'; }
 short() { printf '%s' "$1" | tr '\n' ' ' | cut -c1-300; }
@@ -58,7 +78,20 @@ gw_start() {
     kill -0 "$GW" 2>/dev/null || break
     sleep 2
   done
+  # The exit code, the stdout log, and the file log of OpenClaw (under the
+  # temp root, or under the state dir when the temp root is refused).
+  rc=running
+  if ! kill -0 "$GW" 2>/dev/null; then
+    wait "$GW"
+    rc=$?
+    GW=
+  fi
+  log "gateway-$1 exit=$rc"
   tail -n 20 "$WORK/gateway-$1.log"
+  for f in $(find "${TMPDIR:-/tmp}/openclaw" "$st" -name 'openclaw-*.log' -type f 2>/dev/null); do
+    log "file-log=$f"
+    tail -n 40 "$f" | cut -c1-400
+  done
   return 1
 }
 
@@ -113,6 +146,11 @@ od -An -tx1 -N32 /dev/urandom | tr -d ' \n' > "$RUN/key"
 # The host workspace. OpenClaw seeds each sandbox that it creates from it.
 printf 'seeded by OpenClaw from the host workspace\n' > "$WS/HOST-SEED-0017"
 
+# 0. Private directories, before any call (see the top of this file).
+for p in "$WORK" "$WS" "$HOME" "${TMPDIR:-/tmp}"; do
+  o=$(open_dir "$p")
+  [ -z "$o" ] || stop 0 "refused: $o is open to a group or others with no sticky bit (for $p)"
+done
 # 0. Refuse to start unless the sandbox of infra is the only one.
 list=$(os sandbox list 2>&1) || stop 0 "sandbox list failed: $(short "$list")"
 log "sandbox list: $(short "$list")"
@@ -121,7 +159,7 @@ printf '%s\n' "$list" | grep -qwF "$INFRA" || stop 0 "refused: the sandbox of in
 o=$(others)
 [ -z "$o" ] || stop 0 "refused: other sandboxes: $(short "$o")"
 [ -d "$SHARE" ] || stop 0 "the scratch share is not mounted"
-ok 0 "the sandbox of infra is listed and is the only one; the scratch share is mounted"
+ok 0 "the directories are private; the sandbox of infra is listed and is the only one; the scratch share is mounted"
 
 # 1. The live create branch of the OpenShell CLI.
 if os sandbox create --help 2>&1 | grep -Eq '^[[:space:]]*--detach([[:space:]]|$)'; then

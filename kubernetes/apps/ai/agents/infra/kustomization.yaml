@@ -68,7 +68,7 @@ resources:
   - ./workspace-scratch/ks.yaml
   - ./sandbox-scratch/admission/ks.yaml
   - ./sandbox-scratch/ks.yaml
-  - ./sandbox-scratch/test/ks.yaml
+  - ./sandbox-scratch/test-2/ks.yaml
   - ./link-test/ks.yaml
   - ./workspace-backup/ks.yaml
   # The diagram server of infra (diagram-server/ks.yaml), read only, behind
