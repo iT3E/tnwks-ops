@@ -160,6 +160,15 @@ and after the next snapshot of a trust domain,
 `kubectl -n agents-pilot get snapshots.kopiur.home-operations.com` shows the
 newest one `Succeeded`.
 
+## The workspace share of a sandbox
+
+Effort 0017 moves the workspace of each agent onto its NFS share. Two cluster-wide policies in `kubernetes/apps/ai/agents/admission/app/workspace-share.yaml` (Kustomization agents-admission) do it when a sandbox pod is made, with no change to OpenShell or OpenClaw:
+
+- MutatingAdmissionPolicy `agents-sandbox-workspace-share`: a pod with the label `openshell.ai/boundary-role: workload` whose volume `workspace` is a claim gets the claim `workspace-share` of its namespace in that volume, which OpenShell mounts at /sandbox.
+- ValidatingAdmissionPolicy `agents-sandbox-workspace-guard`: refuses such a pod when its volume `workspace` is anything else, so a sandbox never starts on a new, empty claim. Both policies fail closed.
+
+Both bindings select the namespaces with the label `agents.home.arpa/workspace-share: "true"`. No namespace has it yet: an agent gets it in its own phase (infra in phase 3), and removing it is the way back. The policies act on a pod CREATE only, so a running sandbox keeps its volume, and the next sandbox pod that is made gets the share. household has three agents in one namespace and needs a match by pod name before it gets the label. `observability/tests/test_agent_workspace_admission.py` pins the policies.
+
 ## NFS volumes and admission
 
 The NFS server of the cluster (`kubernetes/apps/storage/nfs-server/`) checks

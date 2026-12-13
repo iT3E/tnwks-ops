@@ -1,0 +1,3 @@
+kind: Added
+body: 'agents: the workspace share policies of a sandbox (task 5.1 of effort 0017). MutatingAdmissionPolicy agents-sandbox-workspace-share points the volume workspace of an OpenShell workload pod at the claim workspace-share, and ValidatingAdmissionPolicy agents-sandbox-workspace-guard refuses the pod otherwise. Both bind to namespaces with the label agents.home.arpa/workspace-share, which no namespace has yet, so nothing changes before a phase labels one.'
+time: 2026-12-14T00:10:00.000000000+00:00

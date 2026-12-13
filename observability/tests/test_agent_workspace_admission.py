@@ -1,0 +1,79 @@
+"""The workspace share policies of a sandbox (tnwks-coe effort 0017, task 5.1).
+
+kubernetes/apps/ai/agents/admission/app/workspace-share.yaml points the volume
+workspace of each sandbox workload pod at the claim workspace-share, and
+refuses the pod otherwise, in each namespace with the label of LABEL.
+"""
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = ROOT / "kubernetes/apps/ai/agents/admission/app"
+LABEL = "agents.home.arpa/workspace-share"
+SELECTOR = {"matchLabels": {LABEL: "true"}}
+
+
+def objects():
+    return {
+        (doc["kind"], doc["metadata"]["name"]): doc
+        for doc in yaml.safe_load_all((APP / "workspace-share.yaml").read_text())
+        if doc
+    }
+
+
+def test_the_app_lists_the_file():
+    kustomization = yaml.safe_load((APP / "kustomization.yaml").read_text())
+    assert "./workspace-share.yaml" in kustomization["resources"]
+
+
+def test_the_file_has_the_two_policies_and_their_bindings():
+    assert sorted(objects()) == [
+        ("MutatingAdmissionPolicy", "agents-sandbox-workspace-share"),
+        ("MutatingAdmissionPolicyBinding", "agents-sandbox-workspace-share"),
+        ("ValidatingAdmissionPolicy", "agents-sandbox-workspace-guard"),
+        ("ValidatingAdmissionPolicyBinding", "agents-sandbox-workspace-guard"),
+    ]
+
+
+def test_both_policies_act_on_a_pod_create_only_and_fail_closed():
+    for key in [
+        ("MutatingAdmissionPolicy", "agents-sandbox-workspace-share"),
+        ("ValidatingAdmissionPolicy", "agents-sandbox-workspace-guard"),
+    ]:
+        spec = objects()[key]["spec"]
+        assert spec["failurePolicy"] == "Fail", key
+        assert spec["matchConstraints"]["resourceRules"] == [
+            {"apiGroups": [""], "apiVersions": ["v1"], "operations": ["CREATE"], "resources": ["pods"]}
+        ], key
+        assert "'openshell.ai/boundary-role'] == 'workload'" in spec["matchConditions"][0]["expression"], key
+
+
+def test_the_policy_sets_the_claim_and_the_guard_checks_it():
+    found = objects()
+    mutation = found[("MutatingAdmissionPolicy", "agents-sandbox-workspace-share")]["spec"]["mutations"]
+    assert len(mutation) == 1
+    assert 'claimName: "workspace-share"' in mutation[0]["applyConfiguration"]["expression"]
+    validations = found[("ValidatingAdmissionPolicy", "agents-sandbox-workspace-guard")]["spec"]["validations"]
+    assert len(validations) == 1
+    assert "claimName == 'workspace-share'" in validations[0]["expression"]
+
+
+def test_both_bindings_select_the_label_and_the_guard_denies():
+    found = objects()
+    for kind in ["MutatingAdmissionPolicyBinding", "ValidatingAdmissionPolicyBinding"]:
+        name = next(n for k, n in found if k == kind)
+        assert found[(kind, name)]["spec"]["matchResources"] == {"namespaceSelector": SELECTOR}, kind
+    guard = found[("ValidatingAdmissionPolicyBinding", "agents-sandbox-workspace-guard")]["spec"]
+    assert guard["validationActions"] == ["Deny"]
+
+
+def test_no_namespace_has_the_label_yet():
+    # Task 5.1 adds the policies with no namespace labeled. The PR of phase 3
+    # labels agents-infra and changes this test.
+    hits = [
+        str(path.relative_to(ROOT))
+        for path in (ROOT / "kubernetes").rglob("*.yaml")
+        if path.parent != APP and LABEL in path.read_text(errors="replace")
+    ]
+    assert hits == []
