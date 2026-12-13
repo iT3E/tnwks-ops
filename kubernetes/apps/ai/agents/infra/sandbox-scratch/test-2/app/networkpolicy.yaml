@@ -1,13 +1,13 @@
 ---
-# The scratch-test Job (its own scratch gateway): no ingress, egress to the OpenShell gateway only.
+# The scratch-test-2 Job (its own scratch gateway): no ingress, egress to the OpenShell gateway only.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: scratch-test
+  name: scratch-test-2
 spec:
   endpointSelector:
     matchLabels:
-      app.kubernetes.io/name: scratch-test
+      app.kubernetes.io/name: scratch-test-2
   egress:
     - toEndpoints:
         - matchLabels:
