@@ -599,6 +599,7 @@
       "model": {
         "primary": "litellm/agents-coordinator"
       },
+      "thinkingDefault": "high",
       "sandbox": {
         "mode": "all",
         "backend": "openshell",
