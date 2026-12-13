@@ -1,3 +1,0 @@
-kind: Removed
-body: 'agents-infra: the test resources of task 5.0 of effort 0017 are removed (PRs 3044 and 3046 to 3049): the Kustomizations workspace-scratch, sandbox-scratch, sandbox-scratch-admission, scratch-test-4 and link-test, with their class-list entries and the inventory row of the scratch gateway. The test passed. The scratch export of nfs-server and its admission row stay for a later PR, because that change restarts the NFS server of the share of infra.'
-time: 2026-12-14T00:00:00.000000000+00:00

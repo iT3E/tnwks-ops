@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.592.0 - 2026-12-13
+
+### Removed
+
+* agents-infra: the test resources of task 5.0 of effort 0017 are removed (PRs 3044 and 3046 to 3049): the Kustomizations workspace-scratch, sandbox-scratch, sandbox-scratch-admission, scratch-test-4 and link-test, with their class-list entries and the inventory row of the scratch gateway. The test passed. The scratch export of nfs-server and its admission row stay for a later PR, because that change restarts the NFS server of the share of infra.
+
 ## v2.591.2 - 2026-12-13
 
 ### Fixed
