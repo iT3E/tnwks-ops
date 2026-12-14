@@ -1,0 +1,104 @@
+---
+# The workspace of a sandbox is the share of its agent (tnwks-coe effort 0017,
+# Design Doc sections 4.1.3 and 4.1.7; docs/apps/agent-platform.md, "The
+# workspace share of a sandbox"). OpenShell names the volume of the workload
+# pod "workspace" and mounts it at /sandbox (OpenShell v0.1.10). When such a
+# pod is made in a namespace with the label
+# agents.home.arpa/workspace-share: "true", this policy points that volume at
+# the claim workspace-share of the namespace; the pod keeps every other field.
+# No namespace has the label yet: each agent gets it in its own phase (infra
+# in phase 3), and removing it is the way back. household has three agents in
+# one namespace and needs a match by pod name (Design Doc section 4.1.7)
+# before its namespace gets the label.
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata:
+  name: agents-sandbox-workspace-share
+spec:
+  failurePolicy: Fail
+  reinvocationPolicy: Never
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  matchConditions:
+    - name: is-a-workload-pod
+      expression: >-
+        has(object.metadata.labels) && 'openshell.ai/boundary-role' in object.metadata.labels &&
+        object.metadata.labels['openshell.ai/boundary-role'] == 'workload'
+    - name: has-a-workspace-claim
+      expression: >-
+        object.spec.?volumes.orValue([]).exists(v, v.name == 'workspace' && has(v.persistentVolumeClaim))
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: >-
+          Object{
+            spec: Object.spec{
+              volumes: [Object.spec.volumes{
+                name: "workspace",
+                persistentVolumeClaim: Object.spec.volumes.persistentVolumeClaim{
+                  claimName: "workspace-share"
+                }
+              }]
+            }
+          }
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicyBinding
+metadata:
+  name: agents-sandbox-workspace-share
+spec:
+  policyName: agents-sandbox-workspace-share
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        agents.home.arpa/workspace-share: "true"
+---
+# The guard of the policy above. The mutation runs first, so a workload pod
+# reaches the guard with the claim workspace-share. A missing or broken
+# mutation leaves another claim, and the guard refuses the pod: a sandbox
+# never starts on a new, empty claim, which OpenClaw would seed from an old
+# copy of the workspace.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: agents-sandbox-workspace-guard
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  matchConditions:
+    - name: is-a-workload-pod
+      expression: >-
+        has(object.metadata.labels) && 'openshell.ai/boundary-role' in object.metadata.labels &&
+        object.metadata.labels['openshell.ai/boundary-role'] == 'workload'
+    - name: has-a-workspace-volume
+      expression: >-
+        object.spec.?volumes.orValue([]).exists(v, v.name == 'workspace')
+  validations:
+    - expression: >-
+        object.spec.volumes.all(v, v.name != 'workspace' ||
+        (has(v.persistentVolumeClaim) && v.persistentVolumeClaim.claimName == 'workspace-share'))
+      messageExpression: >-
+        'The volume workspace of a sandbox workload pod must be the claim workspace-share: ' +
+        object.metadata.?name.orValue('')
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: agents-sandbox-workspace-guard
+spec:
+  policyName: agents-sandbox-workspace-guard
+  validationActions: ["Deny"]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        agents.home.arpa/workspace-share: "true"
