@@ -82,7 +82,7 @@ main, with these differences:
   | Container | Secret, key | Permissions |
   | --- | --- | --- |
   | `token` | `github-mcp-app-token`, `GITHUB_MCP_TOKEN` | Write on Contents, Pull requests, Issues, Actions and Workflows, for the writes of the routes `infra-github` and `infra-github-ask`, which the write guard checks first ([write-guard.md](write-guard.md)); the guard holds Actions to the rerun of a pull request run. Workflows write lets infra push a workflow file on a branch; the guard refuses the merge of such a pull request without the review of the owner at its head (`merge-workflow-review`). Read on Metadata, Checks and Commit statuses |
-  | `guard-token` | `github-guard-token`, `GITHUB_GUARD_TOKEN` | Read on Metadata, Contents, Pull requests, Actions, Checks and Commit statuses: the write guard reads the name and default branch of a repository, a pull request and its checks, and the workflow run of a rerun |
+  | `guard-token` | `github-guard-token`, `GITHUB_GUARD_TOKEN` | Read on Metadata, Contents, Pull requests, Actions, Checks, Commit statuses and Issues: the write guard reads the name and default branch of a repository, a pull request and its checks, the workflow run of a rerun, and the sub-issues of an issue |
 
 - **The ceiling of drift** (`GITHUB_APP_INSTALLED`): the permissions the
   owner installed the App with, kept on purpose (Design Doc of effort

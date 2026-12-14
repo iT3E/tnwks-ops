@@ -159,9 +159,10 @@ spec:
                   value: iT3E/tnwks-ops
                 # Reads only, for the checks of the guard: the name and the
                 # default branch of a repository, a pull request, its checks
-                # and statuses, and the event and branch of a workflow run.
+                # and statuses, the event and branch of a workflow run, and
+                # the sub-issues of an issue (rule 8).
                 - name: GITHUB_APP_PERMISSIONS
-                  value: metadata:read,contents:read,pull_requests:read,actions:read,checks:read,statuses:read
+                  value: metadata:read,contents:read,pull_requests:read,actions:read,checks:read,statuses:read,issues:read
                 # The ceiling of drift: the permissions that the owner
                 # installed the App with, kept on purpose (Design Doc of
                 # effort 0007, section 4.2.8). More is drift, which the job

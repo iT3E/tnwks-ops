@@ -58,7 +58,7 @@ INSTALLED = {"actions": "write", "checks": "write", "contents": "write", "deploy
 SERVER = {"metadata": "read", "contents": "write", "pull_requests": "write", "actions": "write", "issues": "write",
           "checks": "read", "statuses": "read", "workflows": "write"}
 # The read token of the write guard.
-GUARD = {"metadata": "read", "contents": "read", "pull_requests": "read", "actions": "read", "checks": "read",
+GUARD = {"metadata": "read", "issues": "read", "contents": "read", "pull_requests": "read", "actions": "read", "checks": "read",
          "statuses": "read"}
 CONTAINERS = {"token": (SERVER, "github-mcp-app-token", "GITHUB_MCP_TOKEN"),
               "guard-token": (GUARD, "github-guard-token", "GITHUB_GUARD_TOKEN")}
