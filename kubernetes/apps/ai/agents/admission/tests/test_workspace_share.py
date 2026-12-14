@@ -152,7 +152,9 @@ class Labeled(unittest.TestCase):
             with self.subTest(volumes=volumes):
                 status, body = pod(LABELED, volumes, WORKLOAD)
                 self.assertEqual(status, 201, body)
-                self.assertEqual([v["name"] for v in body["spec"].get("volumes", [])], [v["name"] for v in volumes])
+                # The ServiceAccount admission adds the volume kube-api-access-*.
+                names = [v["name"] for v in body["spec"].get("volumes", []) if not v["name"].startswith("kube-api-access-")]
+                self.assertEqual(names, [v["name"] for v in volumes])
         status, body = pod(LABELED, [claim("data", volume="data")], WORKLOAD)
         self.assertEqual(claim_name(body, "data"), "data")
 
