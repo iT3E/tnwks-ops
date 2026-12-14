@@ -77,11 +77,15 @@ module "aws" {
     # infra gateway archives its base backups and WAL there (effort 0017 WS4),
     # with this role and its session. The bucket policy keeps it to this role
     # as well; the shared role, which writes cnpg/, does not reach it.
+    # allow_head_bucket lets the HeadBucket check of barman-cloud pass: a list
+    # with no prefix, which shows key names across the bucket but no data
+    # (docs/operations/backups.md).
     "agents-infra" = {
-      common_names   = ["homelab-wsl-agents-infra-backups"]
-      prefix         = "kopiur-infra/"
-      extra_prefixes = ["cnpg-infra/"]
-      exclusive      = true
+      common_names      = ["homelab-wsl-agents-infra-backups"]
+      prefix            = "kopiur-infra/"
+      extra_prefixes    = ["cnpg-infra/"]
+      exclusive         = true
+      allow_head_bucket = true
     }
   }
   # The owner's way into an exclusive prefix: the AdministratorAccess

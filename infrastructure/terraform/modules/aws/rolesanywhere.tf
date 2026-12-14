@@ -299,6 +299,23 @@ data "aws_iam_policy_document" "rolesanywhere_backups_prefixed" {
       values   = flatten([for p in local.rolesanywhere_backups_prefixed_prefixes[each.key] : [p, "${p}*"]])
     }
   }
+  # HeadBucket, which barman-cloud calls before each archive and backup, is authorized as s3:ListBucket with no
+  # s3:prefix key, so ListOwnPrefix does not match it. With allow_head_bucket the role may list with no prefix: it
+  # then sees the key names, not the data, across the bucket (s3_backups.tf). Without it nothing renders, and the
+  # policy stays as it was.
+  dynamic "statement" {
+    for_each = each.value.allow_head_bucket ? [1] : []
+    content {
+      sid       = "HeadBucket"
+      actions   = ["s3:ListBucket"]
+      resources = [aws_s3_bucket.homelab_backups.arn]
+      condition {
+        test     = "Null"
+        variable = "s3:prefix"
+        values   = ["true"]
+      }
+    }
+  }
   statement {
     sid = "OwnPrefixObjects"
     actions = [

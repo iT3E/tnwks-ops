@@ -43,7 +43,8 @@ def terraform_entries() -> dict[str, dict]:
         if prefix and names:
             entries[name] = {"prefix": prefix.group(1), "cn": names.group(1),
                              "extra_prefixes": re.findall(r'"([^"]+)"', extra.group(1)) if extra else [],
-                             "exclusive": re.search(r'exclusive\s*=\s*true', body) is not None}
+                             "exclusive": re.search(r'exclusive\s*=\s*true', body) is not None,
+                             "allow_head_bucket": re.search(r'allow_head_bucket\s*=\s*true', body) is not None}
     return entries
 
 
@@ -140,6 +141,31 @@ def test_the_database_prefix_of_infra_is_on_its_role_only():
     for name, entry in entries.items():
         if name != "agents-infra":
             assert entry["extra_prefixes"] == []
+
+
+RA_TF = ROOT / "infrastructure/terraform/modules/aws/rolesanywhere.tf"
+
+
+def test_only_infra_may_list_the_bucket_with_no_prefix():
+    entries = terraform_entries()
+    assert entries["agents-infra"]["allow_head_bucket"]
+    for name, entry in entries.items():
+        if name != "agents-infra":
+            assert not entry["allow_head_bucket"]
+
+
+def test_the_list_with_no_prefix_renders_only_when_asked():
+    # HeadBucket is s3:ListBucket with no s3:prefix key: the statement needs
+    # that key absent, and renders nothing without allow_head_bucket.
+    text = RA_TF.read_text()
+    assert text.count('"HeadBucket"') == 1
+    before, _, after = text.partition('sid       = "HeadBucket"')
+    assert "for_each = each.value.allow_head_bucket ? [1] : []" in before[-200:]
+    statement = after[:400]
+    assert 'actions   = ["s3:ListBucket"]' in statement
+    assert 'test     = "Null"' in statement
+    assert 'variable = "s3:prefix"' in statement
+    assert 'values   = ["true"]' in statement
 
 
 @pytest.mark.parametrize("domain", DOMAINS)

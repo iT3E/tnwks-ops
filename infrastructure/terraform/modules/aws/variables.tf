@@ -65,13 +65,16 @@ variable "rolesanywhere_backups_prefixed" {
     extra_prefixes gives the same role more prefixes of the same kind, for a second store of the same trust domain
     (agents-infra: cnpg-infra/, the CloudNativePG archive of its gateway). The role reaches nothing else in the
     bucket. With exclusive = true, a bucket policy (s3_backups.tf) also denies each of its prefixes to every other
-    principal but backups_break_glass_role_arn_patterns.
+    principal but backups_break_glass_role_arn_patterns. With allow_head_bucket = true, the role may also list the
+    bucket with no prefix (HeadBucket, which barman-cloud calls before each archive and backup): it then sees the key
+    names, not the data, across the bucket.
   EOT
   type = map(object({
-    common_names   = list(string)
-    prefix         = string
-    extra_prefixes = optional(list(string), [])
-    exclusive      = optional(bool, false)
+    common_names      = list(string)
+    prefix            = string
+    extra_prefixes    = optional(list(string), [])
+    exclusive         = optional(bool, false)
+    allow_head_bucket = optional(bool, false)
   }))
   default = {}
   validation {

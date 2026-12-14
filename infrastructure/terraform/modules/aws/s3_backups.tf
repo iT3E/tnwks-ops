@@ -114,7 +114,12 @@ data "aws_iam_policy_document" "homelab_backups_bucket" {
   # without its final / (for kopiur-finance/, a prefix such as "kopiur" or
   # "kopiur-fin"), still shows the key names under it (content-addressed names
   # of Kopia, no data); a list with a prefix that starts with that name is
-  # denied. Not
+  # denied. The role of an entry with allow_head_bucket (agents-infra, for the
+  # HeadBucket check of barman-cloud) may list with no prefix: it sees the key
+  # names across the bucket, those under the exclusive prefixes too, but no
+  # data: the same residual as for the shared backup role and the Kopia names.
+  # The CloudNativePG names show the cluster name and the times of its base
+  # backups and WAL. Not
   # s3:ListBucketMultipartUploads: it does not take the s3:prefix condition key,
   # and S3 refuses the whole policy with it (MalformedPolicy). It shows only the
   # key names of uploads in progress; their parts are objects, denied above.
