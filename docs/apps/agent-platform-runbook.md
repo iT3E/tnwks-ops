@@ -2106,8 +2106,14 @@ with the go of the owner, and nothing is changed on the cluster by hand.
    `sandbox-reset` made the new sandbox before the label is on, the new
    sandbox pod would miss the share, but the marker would still be written:
    the move would not run again, and the sandbox and the gateway would
-   write two trees. In the suspend, a sandbox pod that restarts comes back
-   on its old local claim, for a few minutes. Only the owner suspends and
+   write two trees. In the suspend, a sandbox pod that is made again before
+   the label is on comes back on its old local claim. One that is made
+   after the label is on gets the empty share (the policy of
+   `agents-admission`), and the old gateway, still in mode mirror,
+   uploads the host workspace into it. After the resume, `copy-in` then
+   stops with `share-not-empty`, and infra stays in Init: no data is
+   lost, but the share must be emptied by hand. So keep that window short,
+   and resume right after the checks of step 3. Only the owner suspends and
    resumes a Kustomization; an agent never does. A later pull request that
    adds `cluster-apps` to `dependsOn` of `infra/agent/ks.yaml` could
    replace this hand step, at the choice of the owner.
@@ -2115,9 +2121,16 @@ with the go of the owner, and nothing is changed on the cluster by hand.
    `flux reconcile source git flux-system -n flux-system` and
    `flux reconcile kustomization cluster-apps -n flux-system --with-source`.
    Check: `kubectl get ns agents-infra --show-labels` shows
-   `agents.home.arpa/workspace-share=true`. If it does not, stop here,
-   with `agents-infra-agent` still suspended.
-4. Run `flux resume kustomization agents-infra-agent -n flux-system`.
+   `agents.home.arpa/workspace-share=true`, and
+   `flux get kustomization agents-admission -n flux-system` is Ready (the
+   label acts only through its policies). If not, stop here, with
+   `agents-infra-agent` still suspended.
+4. Right after step 3, run again
+   `kubectl -n storage exec deploy/nfs-server -c nfs-server -- ls -A /agents-infra`.
+   If it prints anything, stop, with `agents-infra-agent` still suspended:
+   a sandbox pod got the share in the window of step 2, and the share is
+   emptied by hand before the resume. If it prints nothing, run
+   `flux resume kustomization agents-infra-agent -n flux-system` at once.
    This changes the Deployment `agent` (strategy Recreate). The new pod runs `copy-in` and `sandbox-reset`
    after `archive`, then the other init steps. Infra is down for about 5 to
    10 minutes.
