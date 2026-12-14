@@ -4,9 +4,14 @@ kubernetes/apps/ai/agents/admission/app/workspace-share.yaml points the volume
 workspace of each sandbox workload pod at the claim workspace-share, and
 refuses the pod otherwise, in each namespace with the label of LABEL.
 """
+import os
+import re
+import subprocess
+import sys
 from pathlib import Path
 
 import yaml
+from test_hand_written_rules import docker
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/ai/agents/admission/app"
@@ -77,3 +82,26 @@ def test_no_namespace_has_the_label_yet():
         if path.parent != APP and LABEL in path.read_text(errors="replace")
     ]
     assert hits == []
+
+
+CASES = [
+    "test_a_workload_pod_gets_the_claim_workspace_share",
+    "test_a_workload_pod_on_the_share_already_is_admitted",
+    "test_a_workload_pod_with_an_emptydir_workspace_is_refused",
+    "test_a_workload_pod_with_no_workspace_volume_passes",
+    "test_a_pod_that_is_not_a_workload_pod_is_left_alone",
+    "test_a_workload_pod_in_an_unlabeled_namespace_is_left_alone",
+    "test_a_workload_pod_is_refused_when_the_mutation_is_gone",
+]
+
+
+def test_the_cases_on_a_throwaway_api_server():
+    docker()
+    env = dict(os.environ, PYTHON=sys.executable)
+    env.pop("KUBECONFIG", None)
+    result = subprocess.run(["bash", str(APP.parent / "tests/run.sh")], capture_output=True, text=True,
+                            timeout=900, check=False, env=env)
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output[-12000:]
+    for case in CASES:
+        assert re.search(rf"^{case} \(.*\) \.\.\. ok$", output, re.M), (case, output[-6000:])
