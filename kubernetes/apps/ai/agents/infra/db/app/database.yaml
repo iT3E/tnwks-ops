@@ -1,0 +1,22 @@
+---
+# The database of the gateway, made at initdb, and its three extensions. The
+# operator makes them as the superuser at the start of the cluster; the
+# runtime role can not make extensions.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: openclaw-infra
+spec:
+  cluster:
+    name: openclaw-infra-pg
+  name: openclaw_infra
+  owner: openclaw_infra
+  ensure: present
+  databaseReclaimPolicy: retain
+  extensions:
+    - name: vector
+      ensure: present
+    - name: pg_trgm
+      ensure: present
+    - name: unaccent
+      ensure: present

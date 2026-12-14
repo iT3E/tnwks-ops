@@ -1,0 +1,72 @@
+---
+# The network of the cluster of the infra gateway. The namespace denies all
+# (../../namespace.yaml, default-deny) and allow-dns gives DNS. This adds:
+#   * the operator (databases/cloudnative-pg) to each instance: the status
+#     port 8000 and PostgreSQL 5432;
+#   * the instances and their jobs (initdb, join) to each other: 5432 for
+#     replication, and 8000;
+#   * each instance and job to the API server;
+#   * the gateway (agent) to 5432. Its own egress to the database comes with
+#     the port (phase 4);
+#   * Prometheus to the metrics port 9187 (the PodMonitor of the component).
+# Both WSL clusters are one Cilium Cluster Mesh: each peer names this cluster.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: openclaw-infra-pg
+spec:
+  endpointSelector:
+    matchLabels:
+      cnpg.io/cluster: openclaw-infra-pg
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: databases
+            app.kubernetes.io/name: cloudnative-pg
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8000"
+              protocol: TCP
+            - port: "5432"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            cnpg.io/cluster: openclaw-infra-pg
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+            - port: "8000"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: agent
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "9187"
+              protocol: TCP
+  egress:
+    - toEntities:
+        - kube-apiserver
+    - toEndpoints:
+        - matchLabels:
+            cnpg.io/cluster: openclaw-infra-pg
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+            - port: "8000"
+              protocol: TCP

@@ -79,3 +79,7 @@ resources:
   # infra row, behind the central MCP gateway (route infra-hass,
   # docs/apps/home-assistant.md).
   - ./hass-proxy/ks.yaml
+  # The CloudNativePG cluster of the infra gateway (db/ks.yaml, effort 0017
+  # WS4): openclaw-infra-pg, in this namespace. No gateway uses it before
+  # its port; the way back is to remove this line.
+  - ./db/ks.yaml

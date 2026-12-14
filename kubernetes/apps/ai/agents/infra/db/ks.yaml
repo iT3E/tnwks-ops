@@ -1,0 +1,50 @@
+---
+# The CloudNativePG cluster of the infra gateway (effort 0017 WS4, tnwks-ops
+# 3030; section 4.1.5 of the Design Doc of effort 0017 in tnwks-coe). It is
+# the cnpg-cluster component (kubernetes/components/cnpg-cluster/README.md)
+# in the namespace of the gateway, with the patches of app/: two instances
+# on two nodes, a synchronous standby with dataDurability preferred,
+# PostgreSQL 17 pinned by digest, the extensions vector, pg_trgm and
+# unaccent, and a runtime role with no superuser and a limit of 40
+# connections. The app Secret that CloudNativePG generates,
+# openclaw-infra-pg-app, holds the connection data. No gateway uses the
+# cluster before its port (phase 4); the way back is to remove this
+# Kustomization.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-infra-db
+  namespace: flux-system
+spec:
+  targetNamespace: agents-infra
+  path: ./kubernetes/apps/ai/agents/infra/db/app
+  components:
+    - ../../../../../../components/cnpg-cluster
+  dependsOn:
+    - name: cloudnative-pg-app
+  prune: true
+  # The Cluster's Ready condition gates the Kustomization; kstatus alone
+  # calls a Cluster with no status yet Current (cnpg-cluster/README.md).
+  wait: true
+  healthCheckExprs:
+    - apiVersion: postgresql.cnpg.io/v1
+      kind: Cluster
+      current: status.conditions.exists(e, e.type == 'Ready' && e.status == 'True')
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  interval: 30m
+  retryInterval: 1m
+  timeout: 15m
+  postBuild:
+    substitute:
+      CNPG_APP: openclaw-infra
+      CNPG_USER: openclaw_infra
+      CNPG_DATABASE: openclaw_infra
+      CNPG_INSTANCES: "2"
+      CNPG_SIZE: 5Gi
+      CNPG_SHARED_BUFFERS: 128MB
+      CNPG_MEMORY_REQUEST: 256Mi
+      CNPG_MEMORY_LIMIT: 1Gi
+      # The quotes stay inside (cnpg-cluster/README.md).
+      CNPG_MAX_CONNECTIONS: '"100"'
