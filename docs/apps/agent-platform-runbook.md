@@ -2106,6 +2106,25 @@ written. A share that is not mounted or can not be read fails the step.
 once, and only after `copy-back` copied, behind
 `/home/node/data/.tnwks-sandbox-back`. The share and its export stay (R4).
 
+Notes on the way back:
+
+- Mode mirror is slow on a large tree: at about 19,900 files a read of a
+  24 KB note took 90 s (OBS-005, OBS-006). Before the merge, count the files
+  of the share with
+  `kubectl -n storage exec deploy/nfs-server -c nfs-server -- find /agents-infra -type f | wc -l`,
+  and plan the way back as a short stay.
+- The notes that infra wrote in its vault during phase 3 (in `_meta/`,
+  `docs/`, `ideas/` and `projects/`) come back into the host
+  workspace, not into `/vault-infra`. So the vault tools that the revert
+  brings back do not show them. They go to the vault server only if the
+  owner asks.
+- A name clash, where a root entry is a file on one side and a folder on
+  the other, makes `cp` fail (`reason=copy`). The pod then stays in
+  Init, and the entry must be fixed by hand.
+- A late write of the old sandbox pod after `copy-back` stays only on the
+  share: it is kept there, and not copied back. So read the share before
+  you empty it.
+
 The hand steps of the way back, in this order:
 
 1. Before the merge, the owner runs
@@ -2146,10 +2165,19 @@ Before phase 3 runs again for infra:
 
 1. The share still holds the files of the first move, and `copy-in`
    stops on them. Emptying it deletes data, so do it only when both hold:
-   the log of `copy-back` ended with `result=ok`, and
+   `kubectl -n agents-infra exec deploy/agent -c agent -- cat /home/node/data/.tnwks-copy-back`
+   prints `<timestamp> copied` (read the file, not the log: after a later
+   restart the log of `copy-back` shows `result=skipped reason=marker`),
+   and
    `kubectl -n agents-infra get snapshots.kopiur.home-operations.com --sort-by=.metadata.creationTimestamp`
    lists a snapshot of the share (SnapshotPolicy `workspace`) with phase
-   `Succeeded`, made after that log line. Then run
+   `Succeeded`, made after that timestamp. Read the share first with
+   `kubectl -n storage exec deploy/nfs-server -c nfs-server -- find /agents-infra -newer /agents-infra/.openshell-initialized -type f`
+   is not possible once the marks are gone, so use
+   `kubectl -n storage exec deploy/nfs-server -c nfs-server -- find /agents-infra -type f -newermt '<timestamp>'`
+   with the timestamp of `.tnwks-copy-back`: each file it lists is a late
+   write, kept only on the share. Copy any that infra needs into its
+   workspace before the next step. Then run
    `kubectl -n storage exec deploy/nfs-server -c nfs-server -- find /agents-infra -mindepth 1 -delete`,
    and check that
    `kubectl -n storage exec deploy/nfs-server -c nfs-server -- ls -A /agents-infra`
