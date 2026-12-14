@@ -104,4 +104,4 @@ def test_the_cases_on_a_throwaway_api_server():
     output = result.stdout + result.stderr
     assert result.returncode == 0, output[-12000:]
     for case in CASES:
-        assert re.search(rf"^{case} \(.*\) \.\.\. ok$", output, re.M), (case, output[-6000:])
+        assert re.search(rf"^{case} \(.*\) \.\.\. ok$", output, re.MULTILINE), (case, output[-6000:])
