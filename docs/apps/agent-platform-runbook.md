@@ -2172,10 +2172,8 @@ Before phase 3 runs again for infra:
    `kubectl -n agents-infra get snapshots.kopiur.home-operations.com --sort-by=.metadata.creationTimestamp`
    lists a snapshot of the share (SnapshotPolicy `workspace`) with phase
    `Succeeded`, made after that timestamp. Read the share first with
-   `kubectl -n storage exec deploy/nfs-server -c nfs-server -- find /agents-infra -newer /agents-infra/.openshell-initialized -type f`
-   is not possible once the marks are gone, so use
-   `kubectl -n storage exec deploy/nfs-server -c nfs-server -- find /agents-infra -type f -newermt '<timestamp>'`
-   with the timestamp of `.tnwks-copy-back`: each file it lists is a late
+   `kubectl -n storage exec deploy/nfs-server -c nfs-server -- find /agents-infra -type f -newermt '<timestamp>'`,
+   where `<timestamp>` is the one in `.tnwks-copy-back`: each file it lists is a late
    write, kept only on the share. Copy any that infra needs into its
    workspace before the next step. Then run
    `kubectl -n storage exec deploy/nfs-server -c nfs-server -- find /agents-infra -mindepth 1 -delete`,
