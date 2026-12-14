@@ -2099,18 +2099,38 @@ with the go of the owner, and nothing is changed on the cluster by hand.
    It prints nothing, or only `.tnwks-copy-in` with no files. This is
    narrower than what `copy-in` accepts, on purpose. Any other line
    stops the merge.
-2. The merge labels `agents-infra` and changes the Deployment `agent`
-   (strategy Recreate). The new pod runs `copy-in` and `sandbox-reset`
+2. Before the merge, the owner runs
+   `flux suspend kustomization agents-infra-agent -n flux-system`. The
+   namespace label comes from the Kustomization `cluster-apps`, and
+   `agents-infra-agent` (the Deployment) does not depend on it. If
+   `sandbox-reset` made the new sandbox before the label is on, the new
+   sandbox pod would miss the share, but the marker would still be written:
+   the move would not run again, and the sandbox and the gateway would
+   write two trees. In the suspend, a sandbox pod that restarts comes back
+   on its old local claim, for a few minutes. Only the owner suspends and
+   resumes a Kustomization; an agent never does. A later pull request that
+   adds `cluster-apps` to `dependsOn` of `infra/agent/ks.yaml` could
+   replace this hand step, at the choice of the owner.
+3. Merge the pull request. Then run
+   `flux reconcile source git flux-system -n flux-system` and
+   `flux reconcile kustomization cluster-apps -n flux-system --with-source`.
+   Check: `kubectl get ns agents-infra --show-labels` shows
+   `agents.home.arpa/workspace-share=true`. If it does not, stop here,
+   with `agents-infra-agent` still suspended.
+4. Run `flux resume kustomization agents-infra-agent -n flux-system`.
+   This changes the Deployment `agent` (strategy Recreate). The new pod runs `copy-in` and `sandbox-reset`
    after `archive`, then the other init steps. Infra is down for about 5 to
    10 minutes.
-3. Check:
+5. Check:
+   - `flux get kustomization agents-infra-agent -n flux-system` is Ready
+     at the merge commit.
    - The log of `copy-in` ends with `result=ok`, and the log of
      `sandbox-reset` with `result=ok sandbox=oc-1xq4os1q6gv2p7xa`.
    - The new sandbox pod `default--oc-1xq4os1q6gv2p7xa` mounts the claim
      `workspace-share` at /sandbox.
    - The marker `.tnwks-workspace-moved` is in the root of the share. A
      later start of the pod logs `result=skipped reason=marker` for both.
-4. A failed step leaves the pod in Init, and infra is down. The log names
+6. A failed step leaves the pod in Init, and infra is down. The log names
    the reason (`no-mount`, `unreadable`, `share-not-empty`, `clash`,
    `sandbox-reset`). Fix the cause and delete the pod, or merge the revert
    pull request and run its hand steps. Never delete the marker: with it
