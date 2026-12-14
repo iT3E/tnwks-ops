@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.596.1 - 2026-12-14
+
+### Security
+
+* Agents: new browser devices of the infra and household Control UI no longer get operator.approvals from deviceAutoApprove, so they can not see approvals that have no reviewer binding (OpenClaw 2026.12.6 and later).
+
 ## v2.596.0 - 2026-12-14
 
 ### Changed

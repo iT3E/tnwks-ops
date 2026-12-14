@@ -1,4 +1,0 @@
-kind: Security
-body: 'Agents: new browser devices of the infra and household Control UI no longer get operator.approvals from deviceAutoApprove, so they can not see approvals that have no reviewer binding (OpenClaw 2026.12.6 and later).'
-time: 2026-12-14T06:40:00.000000+00:00
-
