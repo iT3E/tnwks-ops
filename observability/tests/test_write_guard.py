@@ -84,6 +84,7 @@ class FakeGitHub:
             "github-workflows": (3, "main"),
             "renamed-canonical": (4, "trunk"),
             "public-docs": (5, "main"),
+            "tnwks-coe": (6, "main"),
         }
         # Old names: the alias of the ask list.
         self.aliases = {"old-alias": "renamed-canonical"}
@@ -95,6 +96,8 @@ class FakeGitHub:
         self.files: dict[tuple[str, int], list[dict]] = {}
         self.runs: dict[str, list[dict]] = {SHA: [check_run(1, "lint")]}
         self.statuses: dict[str, list[dict]] = {SHA: []}
+        # The sub-issue IDs of an issue, by (repository, issue number).
+        self.sub_issues: dict[tuple[str, int], list[int]] = {("tnwks-ops", 1): [42, 43, 44], ("tnwks-coe", 1): [42]}
         # The workflow runs, by ID: (event, head branch).
         self.workflow_runs: dict[int, tuple[str, str]] = {
             11: ("pull_request", "feat/x"), 12: ("push", "main"), 13: ("schedule", "main"),
@@ -149,6 +152,13 @@ class FakeGitHub:
                 raise self.refused("github")
             event, branch = self.workflow_runs[int(m[1])]
             return {"id": int(m[1]), "event": event, "head_branch": branch}
+        m = re.fullmatch(r"/repos/[^/]+/([^/]+)/issues/(\d+)/sub_issues\?per_page=100&page=(\d+)", path)
+        if m:
+            if (m[1].lower(), int(m[2])) not in self.sub_issues:
+                raise self.refused("github")
+            ids = self.sub_issues[(m[1].lower(), int(m[2]))]
+            page = int(m[3])
+            return [{"id": i, "number": i + 1000} for i in ids[(page - 1) * 100:page * 100]]
         raise AssertionError(path)
 
 
@@ -239,7 +249,7 @@ def test_an_unknown_route_is_refused(world):
 
 
 @pytest.mark.parametrize("tool", ["delete_file", "create_repository", "fork_repository", "actions_get",
-                                  "get_file_contents", "sub_issue_write", "Create_Branch", "Actions_Run_Trigger"])
+                                  "get_file_contents", "Sub_Issue_Write", "Create_Branch", "Actions_Run_Trigger"])
 def test_a_tool_that_is_not_a_write_of_the_route_is_refused(world, tool):
     assert verdict(world, "write", call(tool, owner=OWNER, repo="tnwks-ops")) == "tool"
 
@@ -571,6 +581,104 @@ def test_an_ask_list_repository_keeps_rule_2_on_infra_github(world):
 def test_an_ask_list_repository_passes_on_infra_github_ask(world):
     assert verdict(world, "ask", branch_write(repo="tnwks-agent-image")) == "admitted"
     assert verdict(world, "ask", merge(repo="tnwks-agent-image", expectedHeadSha=SHA)) == "admitted"
+
+
+# --- sub_issue_write: the checks of issue_write, and three methods.
+
+def sub_issue(repo: str = "tnwks-ops", **extra) -> bytes:
+    args = {"method": "add", "issue_number": 1, "sub_issue_id": 42}
+    args.update(extra)
+    return call("sub_issue_write", owner=OWNER, repo=repo, **args)
+
+
+@pytest.mark.parametrize("method", ["add", "remove", "reprioritize"])
+@pytest.mark.parametrize("repo", ["tnwks-ops", "tnwks-coe"])
+def test_a_sub_issue_write_passes_on_infra_github(world, repo, method):
+    assert verdict(world, "write", sub_issue(repo=repo, method=method)) == "admitted"
+
+
+@pytest.mark.parametrize("route,repo,rule", [
+    ("ask", "tnwks-ops", "not-ask-list"),
+    ("ask", "tnwks-coe", "not-ask-list"),
+    ("write", "TNWKS-ops", "name"),
+    ("write", "TNWKS-Agent-Image", "name"),
+])
+def test_a_sub_issue_write_is_refused_where_issue_write_is(world, route, repo, rule):
+    issue = call("issue_write", owner=OWNER, repo=repo, method="update", issue_number=1, title="t")
+    assert verdict(world, route, issue) == rule
+    assert verdict(world, route, sub_issue(repo=repo)) == rule
+
+
+def test_a_sub_issue_write_on_the_ask_list_passes_on_infra_github_ask(world):
+    assert verdict(world, "ask", sub_issue(repo="tnwks-agent-image")) == "admitted"
+
+
+@pytest.mark.parametrize("method", [None, "delete", "ADD", ["add"]])
+def test_a_sub_issue_write_with_another_method_is_refused(world, method):
+    assert verdict(world, "write", sub_issue(method=method)) == "sub-issue-method"
+
+
+@pytest.mark.parametrize("method", ["add", "remove", "reprioritize"])
+@pytest.mark.parametrize("value", [True, "true", 1, 0, "false", []])
+def test_a_sub_issue_write_with_replace_parent_is_refused(world, method, value):
+    assert verdict(world, "write", sub_issue(method=method, replace_parent=value)) == "sub-issue-replace-parent"
+
+
+@pytest.mark.parametrize("extra", [{}, {"replace_parent": False}, {"replace_parent": None}])
+def test_an_add_without_replace_parent_passes_with_no_read(world, extra):
+    # Any issue ID: GitHub refuses an add of an issue that has a parent.
+    _, _, gh = world
+    assert verdict(world, "write", sub_issue(sub_issue_id=99, **extra)) == "admitted"
+    assert not [c for c in gh.calls if "/sub_issues" in c]
+
+
+@pytest.mark.parametrize("method", ["remove", "reprioritize"])
+def test_a_remove_or_reprioritize_of_a_child_passes(world, method):
+    _, _, gh = world
+    assert verdict(world, "write", sub_issue(method=method, sub_issue_id=43)) == "admitted"
+    assert "/repos/iT3E/tnwks-ops/issues/1/sub_issues?per_page=100&page=1" in gh.calls
+
+
+@pytest.mark.parametrize("key", ["after_id", "before_id"])
+def test_a_reprioritize_next_to_a_child_passes(world, key):
+    assert verdict(world, "write", sub_issue(method="reprioritize", sub_issue_id=43, **{key: 44})) == "admitted"
+
+
+@pytest.mark.parametrize("method", ["remove", "reprioritize"])
+@pytest.mark.parametrize("child", [99, 1, "42", None, 42.5, True])
+def test_a_remove_or_reprioritize_of_a_non_child_is_refused(world, method, child):
+    assert verdict(world, "write", sub_issue(method=method, sub_issue_id=child)) == "sub-issue-not-child"
+
+
+@pytest.mark.parametrize("key", ["after_id", "before_id"])
+@pytest.mark.parametrize("other", [99, "44", 0])
+def test_a_reprioritize_next_to_a_non_child_is_refused(world, key, other):
+    body = sub_issue(method="reprioritize", sub_issue_id=43, **{key: other})
+    assert verdict(world, "write", body) == "sub-issue-not-child"
+
+
+def test_a_child_of_another_parent_is_refused(world):
+    _, _, gh = world
+    gh.sub_issues[("tnwks-ops", 2)] = [77]
+    assert verdict(world, "write", sub_issue(method="remove", issue_number=1, sub_issue_id=77)) == "sub-issue-not-child"
+    assert verdict(world, "write", sub_issue(method="remove", issue_number=2, sub_issue_id=77)) == "admitted"
+
+
+@pytest.mark.parametrize("number", [0, -1, "1", None])
+def test_a_remove_with_no_parent_number_is_refused(world, number):
+    assert verdict(world, "write", sub_issue(method="remove", issue_number=number)) == "sub-issue-not-child"
+
+
+@pytest.mark.parametrize("method", ["remove", "reprioritize"])
+def test_a_failed_read_of_the_sub_issues_refuses(world, method):
+    # No such parent in the stand-in: the read fails, so the write is refused.
+    assert verdict(world, "write", sub_issue(method=method, issue_number=9)) == "github"
+
+
+def test_a_parent_with_more_pages_than_the_guard_reads_is_refused(world):
+    _, _, gh = world
+    gh.sub_issues[("tnwks-ops", 1)] = list(range(1000, 1000 + 100 * 3)) + [42]
+    assert verdict(world, "write", sub_issue(method="remove")) == "github"
 
 
 # --- Rule 3 on the ask list: the review of the owner.

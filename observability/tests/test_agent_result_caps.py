@@ -50,7 +50,7 @@ NEVER = {
     "dispatch_action",
     "tool_call",
 }
-WRITE = re.compile(r"(^|__)(create|update|delete|patch|push|merge|add|label_write|issue_write|reconcile|resume|suspend)")
+WRITE = re.compile(r"(^|__)(create|update|delete|patch|push|merge|add|label_write|issue_write|sub_issue_write|reconcile|resume|suspend)")
 # The servers of each prefix, for the pinned tool dumps.
 SERVER_OF = {
     "cluster": "cluster",

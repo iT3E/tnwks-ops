@@ -2145,8 +2145,8 @@ routes:
             requestTimeout: 40s
       # The writes of the design, by exact name, from the source of the
       # pinned image (section 4.2.8, "GitHub write"): branch, file and push,
-      # pull request create, update and merge, review and comment, issue and
-      # label writes, and actions_run_trigger, which the guard holds to the
+      # pull request create, update and merge, review and comment, issue,
+      # sub-issue and label writes, and actions_run_trigger, which the guard holds to the
       # rerun of a pull request run (rule 7). Not listed, so refused: each
       # read (they are on infra-github-read), and each repository create,
       # fork or delete, file delete, setting, gist and alert tool.
@@ -2166,6 +2166,7 @@ routes:
                 "merge_pull_request",
                 "pull_request_review_write",
                 "push_files",
+                "sub_issue_write",
                 "update_pull_request",
                 "update_pull_request_branch"
               ] && apiKey.client == "infra"
@@ -2233,8 +2234,8 @@ routes:
             requestTimeout: 40s
       # The writes of the design, by exact name, from the source of the
       # pinned image (section 4.2.8, "GitHub write"): branch, file and push,
-      # pull request create, update and merge, review and comment, issue and
-      # label writes, and actions_run_trigger, which the guard holds to the
+      # pull request create, update and merge, review and comment, issue,
+      # sub-issue and label writes, and actions_run_trigger, which the guard holds to the
       # rerun of a pull request run (rule 7). Not listed, so refused: each
       # read (they are on infra-github-read), and each repository create,
       # fork or delete, file delete, setting, gist and alert tool.
@@ -2254,6 +2255,7 @@ routes:
                 "merge_pull_request",
                 "pull_request_review_write",
                 "push_files",
+                "sub_issue_write",
                 "update_pull_request",
                 "update_pull_request_branch"
               ] && apiKey.client == "infra"
