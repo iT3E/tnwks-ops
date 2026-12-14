@@ -1,3 +1,0 @@
-kind: Changed
-body: 'agents: phase 3 of effort 0017 for infra; the namespace agents-infra gets the workspace share label, and the gateway runs the init steps copy-in and sandbox-reset once (shared/scripts/share-move.sh, sandbox-reset.sh) to move the workspace and the vault notes onto the share; OpenShell mode remote, prune 0/0, no vault tools'
-time: 2026-12-14T02:00:00.000000+00:00
