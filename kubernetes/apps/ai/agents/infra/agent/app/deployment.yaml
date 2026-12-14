@@ -224,6 +224,75 @@ spec:
               readOnly: true
             - name: guidance
               mountPath: /guidance
+        # The way back of infra from its share (effort 0017, task 5.2;
+        # scripts/share-back.sh). copy-back copies the share into the old
+        # host workspace on agent-state, then removes the marks of the move
+        # from the share, then writes its marker on agent-state last. A share
+        # with no marker of the move is skipped, and nothing is written. A
+        # share that is not mounted or can not be read fails the step, and
+        # the start stops. sandbox-back then runs sandbox-reset.sh reset of
+        # the sandbox of infra once, and only after copy-back copied, with the
+        # client certificate that prepare copies: no Kubernetes access.
+        - name: copy-back
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/scripts/share-back.sh", "copy-back"]
+          env:
+            - name: SHARE
+              value: /share
+            - name: EXPORT
+              value: 10.5.0.3:/agents-infra
+            - name: WORKSPACE
+              value: /home/node/data/state/workspace-infra
+            - name: DONE
+              value: /home/node/data/.tnwks-copy-back
+          securityContext: *containerSecurity
+          resources: *small
+          volumeMounts:
+            - name: state
+              mountPath: /home/node/data
+            - name: workspace-share
+              mountPath: /share
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+        - name: sandbox-back
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/scripts/share-back.sh", "reset"]
+          env:
+            - name: DONE
+              value: /home/node/data/.tnwks-copy-back
+            - name: RESET_DONE
+              value: /home/node/data/.tnwks-sandbox-back
+            - name: SANDBOX
+              value: oc-1xq4os1q6gv2p7xa
+            # The openshell entry of openclaw.json (a test pins each one).
+            - name: OPENSHELL_GATEWAY_ENDPOINT
+              value: https://openshell.agents-infra.svc.cluster.local:8080
+            - name: OPENSHELL_FROM
+              value: ghcr.io/it3e/tnwks-sandbox-image:0.1.0@sha256:260f72bb4d05ff72dfbf5e4187ed9d584555482f446f56ea184389ddc2a3017f
+            - name: OPENSHELL_POLICY
+              value: /home/node/config/sandbox-policy.yaml
+            - name: OPENSHELL_PROVIDERS
+              value: ""
+          securityContext: *containerSecurity
+          resources: *small
+          volumeMounts:
+            - name: state
+              mountPath: /home/node/data
+            - name: config
+              mountPath: /home/node/config
+              readOnly: true
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+              subPath: tmp
+            - name: user-config
+              mountPath: /home/node/.config
+              readOnly: true
         # The archive of the state at each start (scripts/archive-state.sh of
         # the pilot).
         - name: archive
@@ -725,6 +794,10 @@ spec:
           persistentVolumeClaim:
             claimName: vault-ro
             readOnly: true
+        # The share of infra, for copy-back only (effort 0017, task 5.2).
+        - name: workspace-share
+          persistentVolumeClaim:
+            claimName: workspace-share
         # openclaw.json and policy.jsonc (app/kustomization.yaml).
         # Beside it, the admin grant of the Control UI from the Secret of the
         # owner (openclaw.json includes it: an email is a key there, and the

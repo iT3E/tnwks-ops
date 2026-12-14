@@ -84,8 +84,8 @@ def test_the_agent_mounts_the_share_read_only_at_vault_and_indexes_it():
     assert volume == {"name": "vault", "persistentVolumeClaim": {"claimName": "vault-ro", "readOnly": True}}
     for c in pod["initContainers"] + pod["containers"]:
         mounts = [m for m in c.get("volumeMounts", []) if m["name"] == "vault"]
-        if any(m["name"] == "state" for m in c.get("volumeMounts", [])) and c["name"] not in ("values-check",
-                                                                                                "prepare", "archive"):
+        if any(m["name"] == "state" for m in c.get("volumeMounts", [])) and c["name"] not in (
+                "values-check", "prepare", "archive", "copy-back", "sandbox-back"):
             assert mounts == [{"name": "vault", "mountPath": "/vault", "readOnly": True}], c["name"]
         else:
             assert not mounts, c["name"]

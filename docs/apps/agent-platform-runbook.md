@@ -2091,6 +2091,75 @@ with the go of the owner, and nothing is changed on the cluster by hand.
    to zero replicas (task 5.8). The routes `main-*` stay until the removal
    of `agents-main`.
 
+### The way back from the share (effort 0017)
+
+The revert pull request of phase 3 (task 5.2) puts infra back on mode
+mirror. Two init steps of `shared/scripts/share-back.sh` run before
+`archive`. `copy-back` copies the share into the old host workspace,
+then removes the marks `.tnwks-copy-in` and `.tnwks-workspace-moved`
+from the share, then writes its marker `/home/node/data/.tnwks-copy-back`
+on agent-state last. A file of the share replaces the old one, and a file
+only in the old workspace stays, so a file deleted during phase 3 comes
+back. A share with no marker of the move is skipped, and nothing is
+written. A share that is not mounted or can not be read fails the step.
+`sandbox-back` then runs `sandbox-reset.sh reset oc-1xq4os1q6gv2p7xa`
+once, and only after `copy-back` copied, behind
+`/home/node/data/.tnwks-sandbox-back`. The share and its export stay (R4).
+
+The hand steps of the way back, in this order:
+
+1. Before the merge, the owner runs
+   `flux suspend kustomization agents-infra-agent -n flux-system`. The
+   namespace label goes with the Kustomization `cluster-apps`, and
+   `agents-infra-agent` (the Deployment) does not depend on it. If the
+   gateway started before the label is gone, `sandbox-back` would make
+   the new sandbox pod on the share again, and mode mirror would empty the
+   share before each upload. Only the owner suspends and resumes a
+   Kustomization; an agent never does.
+2. Merge the pull request. Then run
+   `flux reconcile source git flux-system -n flux-system` and
+   `flux reconcile kustomization cluster-apps -n flux-system --with-source`.
+   Check: `kubectl get ns agents-infra --show-labels` does not show
+   `agents.home.arpa/workspace-share`. If it does, stop here, with
+   `agents-infra-agent` still suspended.
+3. Right after step 2, run
+   `flux resume kustomization agents-infra-agent -n flux-system`. In the
+   suspend, a sandbox pod that is made again after the label is gone comes
+   back on its own local claim, which is empty, and the gateway in mode
+   remote writes there. So keep that window short.
+4. Run `kubectl -n agents-infra rollout status deployment/agent --timeout=30m`.
+   Check: `flux get kustomization agents-infra-agent -n flux-system` is
+   Ready at the merge commit, the log of `copy-back` ends with
+   `result=ok files=N removed=.tnwks-workspace-moved`, and the log of
+   `sandbox-back` ends with `result=ok sandbox=oc-1xq4os1q6gv2p7xa`.
+5. Check: `kubectl -n agents-infra get pod default--oc-1xq4os1q6gv2p7xa -o jsonpath={.spec.volumes}`
+   shows a workspace claim that is not `workspace-share`. A chat message
+   to infra gets an answer, and infra reads a note that it wrote after the
+   move.
+
+If step 3 or 4 fails, run
+`flux suspend kustomization agents-infra-agent -n flux-system` and stop
+there. The share keeps all data (R4). Never delete the Sandbox object or run
+`openclaw sandbox recreate` by hand.
+
+Before phase 3 runs again for infra:
+
+1. The share still holds the files of the first move, and `copy-in`
+   stops on them. Emptying it deletes data, so do it only when both hold:
+   the log of `copy-back` ended with `result=ok`, and
+   `kubectl -n agents-infra get snapshots.kopiur.home-operations.com --sort-by=.metadata.creationTimestamp`
+   lists a snapshot of the share (SnapshotPolicy `workspace`) with phase
+   `Succeeded`, made after that log line. Then run
+   `kubectl -n storage exec deploy/nfs-server -c nfs-server -- find /agents-infra -mindepth 1 -delete`,
+   and check that
+   `kubectl -n storage exec deploy/nfs-server -c nfs-server -- ls -A /agents-infra`
+   prints nothing.
+2. Remove the markers of the way back on agent-state, or a later way back
+   skips:
+   `kubectl -n agents-infra exec deploy/agent -c agent -- rm -f /home/node/data/.tnwks-copy-back /home/node/data/.tnwks-sandbox-back /home/node/data/.tnwks-copy-back.copied`.
+   Check: `kubectl -n agents-infra exec deploy/agent -c agent -- ls -A /home/node/data`
+   lists none of the three.
+
 ### The way back
 
 Set the Deployment back to zero replicas in git. The volume and its
