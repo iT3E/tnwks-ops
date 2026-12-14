@@ -44,7 +44,7 @@ spec:
     # moves both in one PR (observability/validate_grafana.py checks they match).
     image:
       repository: grafana/grafana
-      tag: 13.3.1@sha256:0615ec4fbd4072004b7d86b46ded63013a74b7d6eb1119273dd89e8fa25c13cf
+      tag: 13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
     # Which site runs it (docs/wsl/multi-site.md, "Switching an app"). A warm
     # app: homelab-wsl at 1, homelab-wsl-02 at 0 with a replica of grafana-pg.
     replicas: ${GRAFANA_REPLICAS:=1}
