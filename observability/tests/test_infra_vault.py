@@ -92,21 +92,20 @@ def test_the_agent_mounts_the_share_read_only_at_vault_and_indexes_it():
     (agent,) = [c for c in pod["containers"] if c["name"] == "agent"]
     assert {"name": "CHOKIDAR_USEPOLLING", "value": "1"} in agent["env"]
     config = json.loads((AGENTS / "infra/agent/config/openclaw.json").read_text())
-    assert config["memory"]["search"]["extraPaths"] == [{"path": "/vault", "pattern": "**/*.md"}]
+    # Since phase 3 of effort 0017 the notes are in the workspace (the share),
+    # and the index reads the whole workspace (C7 of the Execution Plan).
+    assert config["memory"]["search"]["extraPaths"] == [{"path": ".", "pattern": "**/*.md"}]
 
 
-def test_the_agent_calls_the_nine_tools_of_the_vault_on_its_route_with_its_key():
-    """The six read tools, and the three write tools since the seed of the
-    share: the nine of the gateway rule, no delete."""
+def test_the_agent_has_no_vault_tools_since_phase_3():
+    """Phase 3 of effort 0017 merged the notes of the vault into the
+    workspace (the share), so the agent reads and writes them with its own
+    tools. The route infra-vault and its key stay as long as the export."""
     config = json.loads((AGENTS / "infra/agent/config/openclaw.json").read_text())
-    vault = config["mcp"]["servers"]["vault"]
-    assert vault["url"] == "http://mcp-gateway.ai.svc.cluster.local:3000/infra-vault/mcp"
-    assert vault["headers"] == {"Authorization": "Bearer ${MCP_KEY_INFRA}"}
-    assert vault["toolFilter"] == {"include": READ_TOOLS + WRITE_TOOLS}
-    names = [f"vault__{t}" for t in READ_TOOLS + WRITE_TOOLS]
+    assert "vault" not in config["mcp"]["servers"]
     (entry,) = config["agents"]["entries"].values()
     for tools in (entry["tools"]["alsoAllow"], config["tools"]["sandbox"]["tools"]["alsoAllow"]):
-        assert [t for t in tools if t.startswith("vault__")] == names
+        assert [t for t in tools if t.startswith("vault__")] == []
 
 
 def test_the_seed_of_infra_is_the_seed_of_finance_in_its_trust_domain():
