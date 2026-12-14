@@ -104,19 +104,23 @@ ROUTES = {"/write": "write", "/ask": "ask", "/edit": "edit"}
 
 # The write tools of the routes (section 4.2.8, "GitHub write"): branch,
 # file and push, pull request create, update and merge, review and comment,
-# issue and label writes, and the rerun of a pull request run (rule 7). No
+# issue, sub-issue and label writes, and the rerun of a pull request run (rule 7). No
 # repository create, fork or delete, no file delete, no settings, and no
 # workflow dispatch, cancel or log delete.
 WRITE_TOOLS = frozenset({
     "actions_run_trigger", "create_branch", "create_or_update_file", "push_files", "create_pull_request", "update_pull_request",
     "update_pull_request_branch", "merge_pull_request", "pull_request_review_write",
     "add_comment_to_pending_review", "add_reply_to_pull_request_comment", "add_issue_comment", "issue_write",
-    "label_write"})
+    "label_write", "sub_issue_write"})
 FILE_WRITES = frozenset({"create_or_update_file", "push_files"})
 # Rule 7: the one write of Actions, a rerun, and its exact arguments.
 RERUN_TOOL = "actions_run_trigger"
 RERUN_METHODS = frozenset({"rerun_failed_jobs", "rerun_workflow_run"})
 RERUN_ARGS = frozenset({"method", "owner", "repo", "run_id"})
+# A sub-issue write takes the checks of issue_write, and links, unlinks or
+# orders the sub-issues of an issue: these methods only.
+SUB_ISSUE_TOOL = "sub_issue_write"
+SUB_ISSUE_METHODS = frozenset({"add", "remove", "reprioritize"})
 # The arguments that hold prose, where an @ mention reaches a person.
 PROSE = frozenset({"title", "body", "message", "commit_message", "commit_title"})
 # A mention: @ after no letter, digit, dot or other part of an address,
@@ -530,6 +534,10 @@ class Guard:
                 self.rerun(owner, repo, args, found)
             except Refused as e:
                 raise Refused(e.rule, rid) from None
+        if tool == SUB_ISSUE_TOOL:
+            method = args.get("method")
+            if not isinstance(method, str) or method not in SUB_ISSUE_METHODS:
+                raise Refused("sub-issue-method", rid)
 
     def rerun(self, owner: str, repo: str, args: dict, found: dict) -> None:
         """Rule 7: a rerun of a pull request run, and nothing else."""

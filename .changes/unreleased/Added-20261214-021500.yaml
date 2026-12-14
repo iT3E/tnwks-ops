@@ -1,0 +1,3 @@
+kind: Added
+body: 'agents: infra links existing GitHub issues as sub-issues. sub_issue_write of github-mcp-server v2.2.0 joins the writes of infra-github and infra-github-ask, the --tools list of github-mcp and the tool lists of the infra agent; the write guard gives it the checks of issue_write and admits the methods add, remove and reprioritize only. The merge restarts github-mcp, the write guard, the MCP gateway (rolling) and the infra and household agent pods.'
+time: 2026-12-14T02:15:00.000000000+00:00

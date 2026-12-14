@@ -84,6 +84,7 @@ class FakeGitHub:
             "github-workflows": (3, "main"),
             "renamed-canonical": (4, "trunk"),
             "public-docs": (5, "main"),
+            "tnwks-coe": (6, "main"),
         }
         # Old names: the alias of the ask list.
         self.aliases = {"old-alias": "renamed-canonical"}
@@ -239,7 +240,7 @@ def test_an_unknown_route_is_refused(world):
 
 
 @pytest.mark.parametrize("tool", ["delete_file", "create_repository", "fork_repository", "actions_get",
-                                  "get_file_contents", "sub_issue_write", "Create_Branch", "Actions_Run_Trigger"])
+                                  "get_file_contents", "Sub_Issue_Write", "Create_Branch", "Actions_Run_Trigger"])
 def test_a_tool_that_is_not_a_write_of_the_route_is_refused(world, tool):
     assert verdict(world, "write", call(tool, owner=OWNER, repo="tnwks-ops")) == "tool"
 
@@ -571,6 +572,41 @@ def test_an_ask_list_repository_keeps_rule_2_on_infra_github(world):
 def test_an_ask_list_repository_passes_on_infra_github_ask(world):
     assert verdict(world, "ask", branch_write(repo="tnwks-agent-image")) == "admitted"
     assert verdict(world, "ask", merge(repo="tnwks-agent-image", expectedHeadSha=SHA)) == "admitted"
+
+
+# --- sub_issue_write: the checks of issue_write, and three methods.
+
+def sub_issue(repo: str = "tnwks-ops", **extra) -> bytes:
+    args = {"method": "add", "issue_number": 1, "sub_issue_id": 42}
+    args.update(extra)
+    return call("sub_issue_write", owner=OWNER, repo=repo, **args)
+
+
+@pytest.mark.parametrize("method", ["add", "remove", "reprioritize"])
+@pytest.mark.parametrize("repo", ["tnwks-ops", "tnwks-coe"])
+def test_a_sub_issue_write_passes_on_infra_github(world, repo, method):
+    assert verdict(world, "write", sub_issue(repo=repo, method=method)) == "admitted"
+
+
+@pytest.mark.parametrize("route,repo,rule", [
+    ("ask", "tnwks-ops", "not-ask-list"),
+    ("ask", "tnwks-coe", "not-ask-list"),
+    ("write", "TNWKS-ops", "name"),
+    ("write", "TNWKS-Agent-Image", "name"),
+])
+def test_a_sub_issue_write_is_refused_where_issue_write_is(world, route, repo, rule):
+    issue = call("issue_write", owner=OWNER, repo=repo, method="update", issue_number=1, title="t")
+    assert verdict(world, route, issue) == rule
+    assert verdict(world, route, sub_issue(repo=repo)) == rule
+
+
+def test_a_sub_issue_write_on_the_ask_list_passes_on_infra_github_ask(world):
+    assert verdict(world, "ask", sub_issue(repo="tnwks-agent-image")) == "admitted"
+
+
+@pytest.mark.parametrize("method", [None, "delete", "ADD", ["add"]])
+def test_a_sub_issue_write_with_another_method_is_refused(world, method):
+    assert verdict(world, "write", sub_issue(method=method)) == "sub-issue-method"
 
 
 # --- Rule 3 on the ask list: the review of the owner.
