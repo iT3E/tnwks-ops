@@ -2094,13 +2094,18 @@ with the go of the owner, and nothing is changed on the cluster by hand.
 ### The way back from the share (effort 0017)
 
 The revert pull request of phase 3 (task 5.2) puts infra back on mode
-mirror. Its init step `copy-back` (`shared/scripts/share-back.sh`) runs
-before `archive` and copies the share into the old host workspace once,
-behind the marker `/home/node/data/.tnwks-copy-back` on agent-state. A
-file of the share replaces the old one, and a file only in the old
-workspace stays. A share that is not mounted or can not be read fails the
-step. The hand steps are in the body of that pull request. The share and
-its export stay (R4).
+mirror. Two init steps of `shared/scripts/share-back.sh` run before
+`archive`. `copy-back` copies the share into the old host workspace,
+then removes the marks `.tnwks-copy-in` and `.tnwks-workspace-moved`
+from the share, then writes its marker `/home/node/data/.tnwks-copy-back`
+on agent-state last. A file of the share replaces the old one, and a file
+only in the old workspace stays, so a file deleted during phase 3 comes
+back. A share with no marker of the move is skipped, and nothing is
+written. A share that is not mounted or can not be read fails the step.
+`sandbox-back` then runs `sandbox-reset.sh reset oc-1xq4os1q6gv2p7xa`
+once, and only after `copy-back` copied, behind
+`/home/node/data/.tnwks-sandbox-back`. The hand steps are in the body of
+that pull request. The share and its export stay (R4).
 
 ### The way back
 
