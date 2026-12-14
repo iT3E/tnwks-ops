@@ -76,7 +76,8 @@ resource "aws_s3_bucket_lifecycle_configuration" "homelab_backups" {
 
 ## ---------------------------------------------------------------------------------------------------------------------
 ## An exclusive prefix (rolesanywhere_backups_prefixed, exclusive = true): the bucket policy denies its objects, and a
-## list under it, to every principal but its own role and the break-glass roles. So the shared backup role and the site
+## list under it, to every principal but its own role and the break-glass roles, for each of its extra_prefixes too, in
+## the same two statements. So the shared backup role and the site
 ## roles, which read the whole bucket, no longer read it. The deny does not cover the bucket policy itself: the
 ## Terraform role, and the root user, can still change or remove it, which is the way back from a lock-out.
 ## ---------------------------------------------------------------------------------------------------------------------
@@ -96,7 +97,7 @@ data "aws_iam_policy_document" "homelab_backups_bucket" {
       sid       = "DenyObjectsOutside${replace(title(replace(statement.key, "-", " ")), " ", "")}"
       effect    = "Deny"
       actions   = ["s3:*"]
-      resources = ["${aws_s3_bucket.homelab_backups.arn}/${statement.value.prefix}*"]
+      resources = [for p in local.rolesanywhere_backups_prefixed_prefixes[statement.key] : "${aws_s3_bucket.homelab_backups.arn}/${p}*"]
       principals {
         type        = "*"
         identifiers = ["*"]
@@ -131,7 +132,7 @@ data "aws_iam_policy_document" "homelab_backups_bucket" {
       condition {
         test     = "StringLike"
         variable = "s3:prefix"
-        values   = ["${trimsuffix(statement.value.prefix, "/")}*"]
+        values   = [for p in local.rolesanywhere_backups_prefixed_prefixes[statement.key] : "${trimsuffix(p, "/")}*"]
       }
       condition {
         test     = "ArnNotLike"

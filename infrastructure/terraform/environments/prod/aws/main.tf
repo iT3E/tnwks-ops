@@ -73,10 +73,15 @@ module "aws" {
       prefix       = "kopiur-household/"
       exclusive    = true
     }
+    # The infra entry also holds cnpg-infra/: the CloudNativePG cluster of the
+    # infra gateway archives its base backups and WAL there (effort 0017 WS4),
+    # with this role and its session. The bucket policy keeps it to this role
+    # as well; the shared role, which writes cnpg/, does not reach it.
     "agents-infra" = {
-      common_names = ["homelab-wsl-agents-infra-backups"]
-      prefix       = "kopiur-infra/"
-      exclusive    = true
+      common_names   = ["homelab-wsl-agents-infra-backups"]
+      prefix         = "kopiur-infra/"
+      extra_prefixes = ["cnpg-infra/"]
+      exclusive      = true
     }
   }
   # The owner's way into an exclusive prefix: the AdministratorAccess

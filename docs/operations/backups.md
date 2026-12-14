@@ -361,6 +361,7 @@ the same way, with the names of the last two columns:
 | --- | --- | --- | --- | --- |
 | Entry of `rolesanywhere_backups_prefixed` | `agents-finance` | `agents-main` | `agents-household` | `agents-infra` |
 | Prefix | `kopiur-finance/` | `kopiur-main/` (not `kopiur-agents-main/`, for the reason above) | `kopiur-household/` | `kopiur-infra/` |
+| Extra prefixes (`extra_prefixes`) | none | none | none | `cnpg-infra/`, the CloudNativePG archive of the infra gateway |
 | Certificate CN | `homelab-wsl-agents-finance-backups` | `homelab-wsl-agents-main-backups` | `homelab-wsl-agents-household-backups` | `homelab-wsl-agents-infra-backups` |
 | Role | `tnwks-rolesanywhere-backups-agents-finance` | `tnwks-rolesanywhere-backups-agents-main` | `tnwks-rolesanywhere-backups-agents-household` | `tnwks-rolesanywhere-backups-agents-infra` |
 | Directory | `kopiur-system/agents-finance-repository/` | `kopiur-system/agents-main-repository/` | `kopiur-system/agents-household-repository/` | `kopiur-system/agents-infra-repository/` |
@@ -370,6 +371,13 @@ the same way, with the names of the last two columns:
 
 Step 1, the role, is in `environments/prod/aws/main.tf`. The other steps
 follow it, in the order of the finance repository.
+
+An entry can give its role more prefixes of the same trust domain in
+`extra_prefixes`: the same role, certificate and session, and on an exclusive
+entry the same bucket policy for each prefix. The infra entry holds
+`cnpg-infra/`, where the CloudNativePG cluster of the infra gateway archives
+its base backups and WAL (effort 0017 WS4). The shared backup role, which
+writes `cnpg/`, and the site roles do not reach it.
 
 ## Checking backups
 
