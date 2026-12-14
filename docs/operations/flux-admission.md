@@ -47,6 +47,7 @@ children do not apply to it.
 | `classNamespaces` | each namespace of a Namespace manifest of the class, less the namespaces where a child outside the class puts an object |
 | `classPaths` | `CLASS_PATHS` |
 | `parentObjects` | for the two parents of the apps, which read the aggregators of `kubernetes/apps`, each object of their build in git |
+| `classSecrets` | for each namespace outside the class, the Secrets that the builds of the class make there: of a manifest, or of a SOPS file by the kind, name and namespace that SOPS leaves in the clear (no value is read) |
 
 After a change of the class, of a cluster tree or of a namespace, run
 `python3 kubernetes/apps/flux-system/admission/classlist.py write` and
@@ -106,6 +107,9 @@ A child outside the class may not:
 | `operator-pods` | an object from which an operator makes a pod of its own template: a runner set (`actions.github.com`), a sandbox (`agents.x-k8s.io`, `extensions.agents.x-k8s.io`), and each object of the database operator and of its backup plugin (`postgresql.cnpg.io`, `barmancloud.cnpg.io`): a cluster, a pooler, a backup, a scheduled backup, an object store. The database folders are in the class (above), so no child outside it needs one |
 | `takeover` | a change of an object whose owner labels name a child of the class |
 | `secret-types` | a Secret of a type that Helm or a service account uses: `helm.sh/release.v1` (the storage of a Helm release) and `kubernetes.io/service-account-token` (the token of an account). Helm writes its own storage as the controller, with no owner label of a child, so that work passes. The account of a HelmRelease may write the storage of its own release: in its namespace, with its name |
+| `class-secret` | a pod spec that names a Secret of `classSecrets` of its namespace, or the storage of a Helm release (`sh.helm.release.v1.*`): in an `env` `secretKeyRef`, an `envFrom` `secretRef`, a `secret` volume, a `secret` source of a `projected` volume or an image pull Secret, of a container or an init container, in a Pod, a pod template, a Deployment, a ReplicaSet, a StatefulSet, a DaemonSet, a Job, a CronJob or a ReplicationController. A pod that a chart renders is a request of the account of its HelmRelease (or of the helm controller with the owner labels of the HelmRelease), so the rule holds for it too |
+| `class-secret-values` | a HelmRelease whose `valuesFrom` names such a Secret (kind `Secret`). The helm controller reads `valuesFrom` as itself |
+| `class-secret-monitor` | a ServiceMonitor, a PodMonitor or a Probe whose endpoint names such a Secret (`basicAuth`, `authorization`, `bearerTokenSecret`, `oauth2`, `tlsConfig`, or a `proxyConnectHeader` of the endpoint or of its `oauth2`), or has a `bearerTokenFile`. Another Secret of its namespace passes |
 | `ingress-snippet` | an Ingress with a snippet annotation of ingress-nginx, any key `nginx.ingress.kubernetes.io/<name>-snippet` (in v1.15.1: `configuration-snippet`, `server-snippet`, `stream-snippet`, `auth-snippet` and `modsecurity-snippet`). Both controllers of ingress-nginx refuse them too, and no manifest of git has one (`observability/tests/test_ingress_snippets.py`) |
 
 For each request that the policy matches:

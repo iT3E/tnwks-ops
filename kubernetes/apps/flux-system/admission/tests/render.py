@@ -60,10 +60,13 @@ OPERATOR_KINDS = (
 
 
 # The kinds of the Prometheus operator in the builds of the children
-# outside the class (owned.json).
+# outside the class (owned.json), and the other kinds of a scrape target
+# (the rule class-secret-monitor).
 OWNED_KINDS = (
     ("monitoring.coreos.com", "v1", "PrometheusRule", "prometheusrules"),
     ("monitoring.coreos.com", "v1", "ServiceMonitor", "servicemonitors"),
+    ("monitoring.coreos.com", "v1", "PodMonitor", "podmonitors"),
+    ("monitoring.coreos.com", "v1", "Probe", "probes"),
 )
 KUSTOMIZE = "system:serviceaccount:flux-system:kustomize-controller"
 
@@ -162,6 +165,10 @@ def main(out: Path) -> None:
         "sharedClassHR": next(h for h in data["classHelmReleases"]
                               if h.split("/")[0] not in data["classNamespaces"]),
         "classNamespaces": data["classNamespaces"],
+        # A Secret of the class in a namespace outside the class
+        # (classSecrets), in the namespace of outsideHR if it has one.
+        "classSecret": next(f"{ns}/{name}" for ns, names in sorted(
+            data["classSecrets"].items(), key=lambda item: item[0] != "production") for name in names),
     }
     assert names["outsideK"] not in class_k and names["classK"] in class_k
     assert names["outsideHR"] not in data["classHelmReleases"] and names["classHR"] in data["classHelmReleases"]
