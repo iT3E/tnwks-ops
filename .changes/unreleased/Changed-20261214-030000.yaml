@@ -1,0 +1,3 @@
+kind: Changed
+body: 'agents: the way back of infra from its workspace share (effort 0017, task 5.2); revert phase 3, and the init step copy-back copies the share into the old host workspace once (shared/scripts/share-back.sh)'
+time: 2026-12-14T03:00:00.000000+00:00
