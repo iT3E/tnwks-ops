@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.597.0 - 2026-12-14
+
+### Added
+
+* Agents: the CloudNativePG cluster of the infra gateway, openclaw-infra-pg in agents-infra: two instances on two nodes, a synchronous standby (dataDurability preferred), PostgreSQL 17 pinned by digest, the extensions vector, pg_trgm and unaccent, and a runtime role with no superuser and a limit of 40 connections. The backups follow once the infra backup role reaches cnpg-infra/ (effort 0017 WS4)
+
 ## v2.596.1 - 2026-12-14
 
 ### Security
