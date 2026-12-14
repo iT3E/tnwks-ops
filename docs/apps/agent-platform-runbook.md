@@ -2093,8 +2093,12 @@ with the go of the owner, and nothing is changed on the cluster by hand.
 
 ### The move onto the share (effort 0017, phase 3)
 
-1. Before the merge: the revert pull request of phase 3 (task 5.2) is open
-   and green, and the share `10.5.0.3:/agents-infra` is empty.
+1. Before the merge (task 5.4): the revert pull request of phase 3 (task
+   5.2) is open and green, and the share is empty. Run
+   `kubectl -n storage exec deploy/nfs-server -c nfs-server -- ls -A /agents-infra`.
+   It prints nothing, or only `.tnwks-copy-in` with no files. This is
+   narrower than what `copy-in` accepts, on purpose. Any other line
+   stops the merge.
 2. The merge labels `agents-infra` and changes the Deployment `agent`
    (strategy Recreate). The new pod runs `copy-in` and `sandbox-reset`
    after `archive`, then the other init steps. Infra is down for about 5 to
@@ -2111,6 +2115,12 @@ with the go of the owner, and nothing is changed on the cluster by hand.
    `sandbox-reset`). Fix the cause and delete the pod, or merge the revert
    pull request and run its hand steps. Never delete the marker: with it
    gone, `copy-in` stops on a share that is not empty.
+
+The sandbox of infra is re-created only with `sandbox-reset.sh reset`
+(a delete and a create in one run, OQ-032). Never run
+`openclaw sandbox recreate`, and never delete the sandbox or its Sandbox
+object alone: OpenClaw would then create a sandbox and seed it over the
+share (R14 of the owner).
 
 ### The way back
 

@@ -20,6 +20,9 @@
 # copy-in writes its own mark .tnwks-copy-in first. It copies only into an
 # empty share, or into one with that mark (a run that stopped before the
 # reset, which it copies again); any other content stops it (share-not-empty).
+# reset writes the marker, syncs it to the server, and only then removes the
+# mark. A start that finds the marker removes a stray mark (a stop between the
+# two writes). The way back (task 5.2, share-back.sh) removes both.
 # A name in the root of both the vault and the workspace is a clash: it lists
 # each one and stops before it writes, and the owner picks.
 set -eu
@@ -50,6 +53,10 @@ awk -v m="$SHARE" -v e="$EXPORT" '$1 == e && $2 == m && $3 ~ /^nfs/ { f = 1 } EN
 list=$(ls -A "$SHARE") || fail unreadable
 has() { printf '%s\n' "$list" | grep -Fqx "$1"; }
 if has "$MARKER"; then
+  if has "$MARK"; then
+    rm -f "$SHARE/$MARK"
+    say "removed=$MARK"
+  fi
   say "result=skipped reason=marker"
   exit 0
 fi
@@ -82,6 +89,10 @@ has "$MARK" && has "$SENTINEL" || fail no-copy-in
 SANDBOX=${SANDBOX:?not set}
 sh "${RESET_SCRIPT:-/scripts/sandbox-reset.sh}" reset "$SANDBOX" || fail sandbox-reset
 date -u "+%Y-%m-%dT%H:%M:%SZ $SANDBOX" > "$SHARE/$MARKER.partial"
+sync "$SHARE/$MARKER.partial" 2> /dev/null || sync
 mv "$SHARE/$MARKER.partial" "$SHARE/$MARKER"
+sync "$SHARE" 2> /dev/null || sync
+# The mark goes only after the marker is on the server; a stop before this
+# line leaves a stray mark, which the next start removes.
 rm -f "$SHARE/$MARK"
 say "result=ok sandbox=$SANDBOX"

@@ -50,6 +50,7 @@ if [ "$mode" = reset ]; then
   from=${OPENSHELL_FROM:?not set}
   policy=${OPENSHELL_POLICY:?not set}
   providers=${OPENSHELL_PROVIDERS:-}
+  [ -f "$policy" ] && [ -r "$policy" ] || die "refused: the policy file $policy can not be read"
   # The last arguments, chosen as OpenClaw does
   # (supportsDetachedSandboxCreation): a CLI whose sandbox create --help has
   # a --detach line takes --detach -- sleep infinity, any other -- true.

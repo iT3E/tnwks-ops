@@ -89,6 +89,9 @@ class Rig:
                         MOUNTS=str(self.mounts), VAULT=str(self.vault), WORKSPACE=str(self.workspace),
                         RESET_SCRIPT=str(SCRIPTS / "sandbox-reset.sh"))
         self.env.update({k: v for k, v in env_of(init("sandbox-reset")).items() if k not in ("SHARE", "EXPORT")})
+        self.policy = tmp / "sandbox-policy.yaml"
+        self.policy.write_text("version: 1\n")
+        self.env["OPENSHELL_POLICY"] = str(self.policy)
 
     def run(self, script, *args):
         return subprocess.run(["sh", str(SCRIPTS / script), *args], env=self.env, capture_output=True,
@@ -98,13 +101,13 @@ class Rig:
         return [line.split()[2:] for line in self.log.read_text().splitlines()]
 
 
-def expected_create(name, detach):
+def expected_create(name, detach, policy=None):
     """createArgs of extensions/openshell/src/backend.ts lines 733 to 749
     (OpenClaw v2026.12.1) for the openshell entry of the infra config."""
     entry = config()["plugins"]["entries"]["openshell"]["config"]
     assert entry.get("autoProviders") is False
     assert not entry.get("gpu") and not entry.get("providers")
-    args = ["sandbox", "create", "--name", name, "--from", entry["from"], "--policy", entry["policy"],
+    args = ["sandbox", "create", "--name", name, "--from", entry["from"], "--policy", str(policy) if policy else entry["policy"],
             "--no-auto-providers"]
     return args + (["--detach", "--", "sleep", "infinity"] if detach else ["--", "true"])
 
@@ -117,7 +120,7 @@ def test_reset_deletes_then_creates_with_the_arguments_of_openclaw(tmp_path, det
     calls = rig.calls()
     delete = calls.index(["sandbox", "delete", INFRA])
     (create,) = [c for c in calls if c[:2] == ["sandbox", "create"] and c[2] != "--help"]
-    assert create == expected_create(INFRA, detach)
+    assert create == expected_create(INFRA, detach, rig.policy)
     assert calls.index(create) > delete
     assert calls[-1] == ["sandbox", "get", INFRA, "--output", "json"]
 
@@ -127,7 +130,7 @@ def test_reset_of_a_missing_sandbox_creates_it(tmp_path):
     result = rig.run("sandbox-reset.sh", "reset", INFRA)
     assert result.returncode == 0, result.stderr
     assert ["sandbox", "delete", INFRA] not in rig.calls()
-    assert expected_create(INFRA, True) in rig.calls()
+    assert expected_create(INFRA, True, rig.policy) in rig.calls()
 
 
 def test_a_bare_delete_of_the_sandbox_of_infra_is_refused(tmp_path):
@@ -162,6 +165,15 @@ def test_reset_with_no_create_input_deletes_nothing(tmp_path):
     assert rig.calls() == []
 
 
+def test_reset_with_no_policy_file_deletes_nothing(tmp_path):
+    rig = Rig(tmp_path)
+    rig.policy.unlink()
+    result = rig.run("sandbox-reset.sh", "reset", INFRA)
+    assert result.returncode == 2
+    assert "policy file" in result.stderr
+    assert rig.calls() == []
+
+
 def fill(rig):
     (rig.vault / "notes").mkdir()
     (rig.vault / "notes/a.md").write_text("note a\n")
@@ -182,7 +194,7 @@ def test_the_move_runs_once(tmp_path):
     assert (rig.share / MARK).exists() and not (rig.share / MARKER).exists()
     result = rig.run("share-move.sh", "reset")
     assert result.returncode == 0, result.stderr
-    assert expected_create(INFRA, True) in rig.calls()
+    assert expected_create(INFRA, True, rig.policy) in rig.calls()
     assert (rig.share / MARKER).read_text().split()[1] == INFRA
     assert not (rig.share / MARK).exists()
     # A later start: the agent changed a file, and both steps skip.
@@ -194,6 +206,35 @@ def test_the_move_runs_once(tmp_path):
         assert "result=skipped reason=marker" in result.stdout
     assert rig.calls() == []
     assert (rig.share / "AGENTS.md").read_text() == "changed\n"
+
+
+def test_copy_in_writes_its_mark_first_and_a_stopped_run_copies_again(tmp_path):
+    rig = Rig(tmp_path)
+    fill(rig)
+    fake = rig.bin / "cp"
+    fake.write_text('#!/bin/sh\n[ -e "$SHARE/.tnwks-copy-in" ] && echo mark-first > "$SHARE/../cp.log"\nexit 1\n')
+    fake.chmod(0o755)
+    result = rig.run("share-move.sh", "copy-in")
+    assert result.returncode != 0
+    assert (tmp_path / "cp.log").read_text() == "mark-first\n"
+    assert sorted(p.name for p in rig.share.iterdir()) == [MARK]
+    fake.unlink()
+    result = rig.run("share-move.sh", "copy-in")
+    assert result.returncode == 0, result.stderr
+    assert (rig.share / "memory/2026-12-14.md").read_text() == "day\n"
+
+
+@pytest.mark.parametrize("step", ["copy-in", "reset"])
+def test_a_stray_mark_beside_the_marker_is_removed_and_nothing_runs(tmp_path, step):
+    rig = Rig(tmp_path)
+    fill(rig)
+    (rig.share / MARKER).write_text("2026-12-14T00:00:00Z oc-1xq4os1q6gv2p7xa\n")
+    (rig.share / MARK).write_text("")
+    result = rig.run("share-move.sh", step)
+    assert result.returncode == 0, result.stderr
+    assert "result=skipped reason=marker" in result.stdout
+    assert sorted(p.name for p in rig.share.iterdir()) == [MARKER]
+    assert rig.calls() == []
 
 
 def test_a_failed_reset_writes_no_marker_and_the_next_start_runs_both_again(tmp_path):
