@@ -13,7 +13,7 @@
         "allowUsers": ["${OPENCLAW_UI_ALLOW_USER}"],
         "deviceAutoApprove": {
           "enabled": true,
-          "scopes": ["operator.read", "operator.write", "operator.approvals", "operator.questions"]
+          "scopes": ["operator.read", "operator.write", "operator.questions"]
         }
       }
     },

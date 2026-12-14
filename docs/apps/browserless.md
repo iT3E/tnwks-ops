@@ -43,8 +43,13 @@ The product sets the scope of `browser.request` to `operator.admin`
 panel and Take control both use that method. A connection without admin
 shows "You need admin access to use Browser". No config lowers that scope.
 
-The device grant of the UI (`deviceAutoApprove`) stays at read, write,
-approvals and questions. Admin comes from `gateway.auth.identityScopes`:
+The device grant of the UI (`deviceAutoApprove`) stays at read, write
+and questions. It leaves out approvals: since OpenClaw 2026.12.6 a device
+with operator.approvals sees, and may resolve, each pending approval that
+has no reviewer-device binding. A device paired before keeps its grant
+until it is removed (`openclaw devices remove <deviceId>`); keep the
+approver devices of the host-approval plugin (webApproverDeviceIds).
+Admin comes from `gateway.auth.identityScopes`:
 the scopes of a signed-in identity, given to each connection of that
 identity only, never saved as a grant of the device, and each use written to
 the security audit log. Its key is the email of the owner, and the product
@@ -53,7 +58,7 @@ of its own: `openclaw.json` includes `./identity-scopes.json`, which comes
 from the Secret `agent-identity-scopes` (set by the owner with sops) in the
 projected config volume.
 
-Admin is wider than the panel: config, sessions of others, the update and
+Admin is wider than the panel: config, approvals, sessions of others, the update and
 restart methods of the Gateway. The Ingress and its sign-in hold it to the
 one user of the UI, as before; the grant only lifts that user's own
 connection.
