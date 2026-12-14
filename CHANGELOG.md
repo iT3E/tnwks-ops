@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.594.0 - 2026-12-14
+
+### Added
+
+* agents: the workspace share policies of a sandbox (task 5.1 of effort 0017). MutatingAdmissionPolicy agents-sandbox-workspace-share points the volume workspace of an OpenShell workload pod at the claim workspace-share, and ValidatingAdmissionPolicy agents-sandbox-workspace-guard refuses the pod otherwise. Both bind to namespaces with the label agents.home.arpa/workspace-share, which no namespace has yet, so nothing changes before a phase labels one.
+
 ## v2.593.0 - 2026-12-13
 
 ### Removed
