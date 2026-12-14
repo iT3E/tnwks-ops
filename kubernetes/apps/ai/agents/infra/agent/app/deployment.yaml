@@ -229,9 +229,7 @@ spec:
         - name: archive
           image: *image
           imagePullPolicy: IfNotPresent
-          # ARCHIVE_SKIP: the workspace of infra is its share since phase 3
-          # (effort 0017), with a backup of its own.
-          command: ["env", "ARCHIVE_SKIP=workspace-infra", "sh", "/scripts/archive-state.sh"]
+          command: ["sh", "/scripts/archive-state.sh"]
           env: &env
             - name: CHOKIDAR_USEPOLLING
               value: "1"
@@ -267,81 +265,6 @@ spec:
               subPath: tmp
             - name: user-config
               mountPath: /home/node/.config
-        # The move of infra onto its share (effort 0017, phase 3, R16 of the
-        # owner; scripts/share-move.sh). copy-in merges the notes of the vault
-        # and the workspace of the state into the share and writes the
-        # OpenShell sentinel; sandbox-reset deletes the sandbox of infra and
-        # creates it again (scripts/sandbox-reset.sh reset), so the new
-        # sandbox pod gets the share (agents/admission) and OpenClaw does not
-        # seed it. Both skip when the marker of the move is on the share, so
-        # they run at the first start of phase 3 only. A share that is not
-        # mounted or can not be read fails the step, and the start stops.
-        # sandbox-reset uses the client certificate of the sandbox gateway
-        # that prepare copies, as sandbox-start does: no Kubernetes access.
-        - name: copy-in
-          image: *image
-          imagePullPolicy: IfNotPresent
-          command: ["sh", "/scripts/share-move.sh", "copy-in"]
-          env:
-            - name: SHARE
-              value: /share
-            - name: EXPORT
-              value: 10.5.0.3:/agents-infra
-            - name: VAULT
-              value: /vault
-            - name: WORKSPACE
-              value: /home/node/data/state/workspace-infra
-          securityContext: *containerSecurity
-          resources: *small
-          volumeMounts:
-            - name: state
-              mountPath: /home/node/data
-              readOnly: true
-            - name: vault
-              mountPath: /vault
-              readOnly: true
-            - name: workspace-share
-              mountPath: /share
-            - name: scripts
-              mountPath: /scripts
-              readOnly: true
-        - name: sandbox-reset
-          image: *image
-          imagePullPolicy: IfNotPresent
-          command: ["sh", "/scripts/share-move.sh", "reset"]
-          env:
-            - name: SHARE
-              value: /share
-            - name: EXPORT
-              value: 10.5.0.3:/agents-infra
-            - name: SANDBOX
-              value: oc-1xq4os1q6gv2p7xa
-            # The openshell entry of openclaw.json (a test pins each one).
-            - name: OPENSHELL_GATEWAY_ENDPOINT
-              value: https://openshell.agents-infra.svc.cluster.local:8080
-            - name: OPENSHELL_FROM
-              value: ghcr.io/it3e/tnwks-sandbox-image:0.1.0@sha256:260f72bb4d05ff72dfbf5e4187ed9d584555482f446f56ea184389ddc2a3017f
-            - name: OPENSHELL_POLICY
-              value: /home/node/config/sandbox-policy.yaml
-            - name: OPENSHELL_PROVIDERS
-              value: ""
-          securityContext: *containerSecurity
-          resources: *small
-          volumeMounts:
-            - name: workspace-share
-              mountPath: /share
-            - name: config
-              mountPath: /home/node/config
-              readOnly: true
-            - name: scripts
-              mountPath: /scripts
-              readOnly: true
-            - name: tmp
-              mountPath: /tmp
-              subPath: tmp
-            - name: user-config
-              mountPath: /home/node/.config
-              readOnly: true
         # The lock step (scripts/recover-lock.sh of the pilot): a state lock
         # that a killed gateway left is recovered with the fingerprint of its
         # own inspection, before doctor, which would wait on it. No secret.
@@ -360,11 +283,6 @@ spec:
           volumeMounts: &configMounts
             - name: state
               mountPath: /home/node/data
-            # The workspace share of infra (../../workspace-share) at the
-            # workspace directory since phase 3 (effort 0017): the agent and
-            # the gateway write the same tree. NFS, hard.
-            - name: workspace-share
-              mountPath: /home/node/data/state/workspace-infra
             # The share of infra, read only (../../vault-share), at its root
             # (no subPath): the index reads it, and memory_get. The path is
             # the one of the vault server, so a path from a search works in
@@ -451,11 +369,6 @@ spec:
           volumeMounts: &stateMounts
             - name: state
               mountPath: /home/node/data
-            # The workspace share of infra (../../workspace-share) at the
-            # workspace directory since phase 3 (effort 0017): the agent and
-            # the gateway write the same tree. NFS, hard.
-            - name: workspace-share
-              mountPath: /home/node/data/state/workspace-infra
             # The share of infra, read only (../../vault-share), at its root
             # (no subPath): the index reads it, and memory_get. The path is
             # the one of the vault server, so a path from a search works in
@@ -812,9 +725,6 @@ spec:
           persistentVolumeClaim:
             claimName: vault-ro
             readOnly: true
-        - name: workspace-share
-          persistentVolumeClaim:
-            claimName: workspace-share
         # openclaw.json and policy.jsonc (app/kustomization.yaml).
         # Beside it, the admin grant of the Control UI from the Secret of the
         # owner (openclaw.json includes it: an email is a key there, and the

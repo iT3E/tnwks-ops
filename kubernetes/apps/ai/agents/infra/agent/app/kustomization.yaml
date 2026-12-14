@@ -103,8 +103,6 @@ configMapGenerator:
       - daily-backup.sh=../../../shared/scripts/daily-backup.sh
       - recover-lock.sh=../../../shared/scripts/recover-lock.sh
       - sandbox-start.sh=../../../shared/scripts/sandbox-start.sh
-      - sandbox-reset.sh=../../../shared/scripts/sandbox-reset.sh
-      - share-move.sh=../../../shared/scripts/share-move.sh
     # The sandbox gateway of this trust domain, for sandbox-start.sh (the
     # same address as the openshell entry of openclaw.json).
     literals:
