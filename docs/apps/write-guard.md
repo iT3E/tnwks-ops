@@ -75,7 +75,7 @@ on Telegram, and also shows in the session that asked
 The guard passes each JSON-RPC message that is not `tools/call`
 (`initialize`, `tools/list`, a notification): it writes nothing. It refuses
 a batch (a JSON list), a body that is not one JSON object, a partial body,
-and a tool that is not one of the 14 writes. Then it refuses a write when:
+and a tool that is not one of the 15 writes. Then it refuses a write when:
 
 | # | The guard refuses |
 | --- | --- |
@@ -86,6 +86,7 @@ and a tool that is not one of the 14 writes. Then it refuses a write when:
 | 5 | `reviewers` or `assignees` that name anyone other than the owner. An `@` mention of another login or of a team in a title, body or message |
 | 6 | An owner or repository that is not, letter for letter, the name that GitHub gives the repository |
 | 7 | `actions_run_trigger` with a `method` other than `rerun_failed_jobs` or `rerun_workflow_run` (`rerun-method`); with any argument but `method`, `owner`, `repo` and `run_id` (`rerun-args`: the guard reads only these four, so an argument it does not read never reaches the server; the pinned server ignores a key in another case, but the guard does not lean on that); or with a `run_id` that is not a whole number above zero, or a run that is not of a `pull_request` event off the default branch of the repository (`rerun-run`). The guard reads the run with its own token |
+| 8 | `sub_issue_write` with a `method` other than add, remove or reprioritize (`sub-issue-method`); with `replace_parent` other than absent or false (`sub-issue-replace-parent`); or a remove or reprioritize whose `sub_issue_id`, or `after_id` or `before_id` when given, is not a sub-issue of the parent issue (`sub-issue-not-child`). The guard reads the sub-issues of the parent with its own read token, and refuses when that read fails. An add may link an issue of any repository the token reaches, but only one with no parent, since GitHub refuses an add of an issue that has a parent: the accepted residual is that an issue with no parent can be put under a parent in an allowed repository. |
 
 And by route: on `infra-github-ask`, a repository that is not on the ask
 list. Each repository takes the writes of `infra-github`, so infra pushes a
@@ -117,7 +118,7 @@ The guard reads GitHub with the read token of the token job (the Secret
 `github-guard-token`, as a file, so a new token takes effect at once):
 the repository, the pull request, its check runs, its commit status and,
 on the ask list, its reviews,
-the workflow run of a rerun, and the file of an edit.
+the workflow run of a rerun, the sub-issues of a parent issue (rule 8), and the file of an edit.
 A read that fails refuses the write.
 
 ## The scanner
@@ -203,7 +204,7 @@ missing), `default-branch`,
 `mention`, `name`, `merge-owner-review`, `not-ask-list`, `ask-list-unresolved`,
 `github` (a read failed), `token`, `tool`, `batch`, `json`, `partial`,
 `size`, `repository`, `route`, `fault`, `rerun-method`, `rerun-args`,
-`rerun-run`, and on `/edit` `edit-path`,
+`rerun-run`, `sub-issue-method`, `sub-issue-replace-parent`, `sub-issue-not-child`, and on `/edit` `edit-path`,
 `edit-sha`, `edit-file`, `edit`.
 
 ## Tests

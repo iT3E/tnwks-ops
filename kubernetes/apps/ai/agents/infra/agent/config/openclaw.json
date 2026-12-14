@@ -223,6 +223,7 @@
           "github_write__merge_pull_request",
           "github_write__pull_request_review_write",
           "github_write__push_files",
+          "github_write__sub_issue_write",
           "github_write__update_pull_request",
           "github_write__update_pull_request_branch",
           "github_ask__actions_run_trigger",
@@ -237,6 +238,7 @@
           "github_ask__merge_pull_request",
           "github_ask__pull_request_review_write",
           "github_ask__push_files",
+          "github_ask__sub_issue_write",
           "github_ask__update_pull_request",
           "github_ask__update_pull_request_branch",
           "github_edit__edit_file",
@@ -477,6 +479,7 @@
             "merge_pull_request",
             "pull_request_review_write",
             "push_files",
+            "sub_issue_write",
             "update_pull_request",
             "update_pull_request_branch"
           ]
@@ -502,6 +505,7 @@
             "merge_pull_request",
             "pull_request_review_write",
             "push_files",
+            "sub_issue_write",
             "update_pull_request",
             "update_pull_request_branch"
           ]
@@ -762,6 +766,7 @@
             "github_write__merge_pull_request",
             "github_write__pull_request_review_write",
             "github_write__push_files",
+            "github_write__sub_issue_write",
             "github_write__update_pull_request",
             "github_write__update_pull_request_branch",
             "github_ask__actions_run_trigger",
@@ -776,6 +781,7 @@
             "github_ask__merge_pull_request",
             "github_ask__pull_request_review_write",
             "github_ask__push_files",
+            "github_ask__sub_issue_write",
             "github_ask__update_pull_request",
             "github_ask__update_pull_request_branch",
             "github_edit__edit_file",
@@ -1111,6 +1117,7 @@
             "github_ask__merge_pull_request",
             "github_ask__pull_request_review_write",
             "github_ask__push_files",
+            "github_ask__sub_issue_write",
             "github_ask__update_pull_request",
             "github_ask__update_pull_request_branch"
           ],
@@ -1201,7 +1208,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:1e8b52c6f97ffd58323656ace6e1c66b71b77fa604a33cedd1c23aca161f7d1e"
+          "expectedHash": "sha256:12283c499949899acbe346f73720fa16c09a6af003fbf9e07a3885db84dec439"
         }
       }
     }

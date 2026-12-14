@@ -104,19 +104,27 @@ ROUTES = {"/write": "write", "/ask": "ask", "/edit": "edit"}
 
 # The write tools of the routes (section 4.2.8, "GitHub write"): branch,
 # file and push, pull request create, update and merge, review and comment,
-# issue and label writes, and the rerun of a pull request run (rule 7). No
+# issue, sub-issue and label writes, and the rerun of a pull request run (rule 7). No
 # repository create, fork or delete, no file delete, no settings, and no
 # workflow dispatch, cancel or log delete.
 WRITE_TOOLS = frozenset({
     "actions_run_trigger", "create_branch", "create_or_update_file", "push_files", "create_pull_request", "update_pull_request",
     "update_pull_request_branch", "merge_pull_request", "pull_request_review_write",
     "add_comment_to_pending_review", "add_reply_to_pull_request_comment", "add_issue_comment", "issue_write",
-    "label_write"})
+    "label_write", "sub_issue_write"})
 FILE_WRITES = frozenset({"create_or_update_file", "push_files"})
 # Rule 7: the one write of Actions, a rerun, and its exact arguments.
 RERUN_TOOL = "actions_run_trigger"
 RERUN_METHODS = frozenset({"rerun_failed_jobs", "rerun_workflow_run"})
 RERUN_ARGS = frozenset({"method", "owner", "repo", "run_id"})
+# Rule 8: a sub-issue write takes the checks of issue_write, and links,
+# unlinks or orders the sub-issues of an issue: these methods only, never
+# replace_parent, and a remove or reprioritize only of a sub-issue of that
+# issue. GitHub gives a parent at most 100 sub-issues; the guard reads up to
+# SUB_ISSUE_PAGES pages of 100 and refuses past them.
+SUB_ISSUE_TOOL = "sub_issue_write"
+SUB_ISSUE_METHODS = frozenset({"add", "remove", "reprioritize"})
+SUB_ISSUE_PAGES = 3
 # The arguments that hold prose, where an @ mention reaches a person.
 PROSE = frozenset({"title", "body", "message", "commit_message", "commit_title"})
 # A mention: @ after no letter, digit, dot or other part of an address,
@@ -530,6 +538,11 @@ class Guard:
                 self.rerun(owner, repo, args, found)
             except Refused as e:
                 raise Refused(e.rule, rid) from None
+        if tool == SUB_ISSUE_TOOL:
+            try:
+                self.sub_issue(owner, repo, args)
+            except Refused as e:
+                raise Refused(e.rule, rid) from None
 
     def rerun(self, owner: str, repo: str, args: dict, found: dict) -> None:
         """Rule 7: a rerun of a pull request run, and nothing else."""
@@ -547,6 +560,44 @@ class Guard:
         if run.get("event") != "pull_request" or not isinstance(branch, str) or \
                 branch.lower() == str(found.get("default_branch", "")).lower():
             raise Refused("rerun-run")
+
+    def sub_issue(self, owner: str, repo: str, args: dict) -> None:
+        """Rule 8: a sub-issue write under a parent issue of the checked
+        repository. Never replace_parent, which would take an issue away from
+        its parent in any repository the token reaches. An add without it
+        links any issue the token reaches: GitHub refuses an add when the
+        issue has a parent already, so the accepted residual is that an issue
+        with no parent, in any repository the token reaches, can be put under
+        an allowed parent. A remove or a reprioritize acts only on the
+        sub-issues of the parent, as the guard reads them with its own token;
+        a read that fails refuses."""
+        method = args.get("method")
+        if not isinstance(method, str) or method not in SUB_ISSUE_METHODS:
+            raise Refused("sub-issue-method")
+        if args.get("replace_parent") is not None and args.get("replace_parent") is not False:
+            raise Refused("sub-issue-replace-parent")
+        if method == "add":
+            return
+        number = args.get("issue_number")
+        if not is_int(number) or number < 1:
+            raise Refused("sub-issue-not-child")
+        q = urllib.parse.quote
+        children: set[int] = set()
+        for page in range(1, SUB_ISSUE_PAGES + 1):
+            found = get(f"/repos/{q(owner, safe='')}/{q(repo, safe='')}/issues/{number}/sub_issues"
+                        f"?per_page=100&page={page}")
+            if not isinstance(found, list) or any(not isinstance(c, dict) or not is_int(c.get("id")) for c in found):
+                raise Refused("github")
+            children |= {c["id"] for c in found}
+            if len(found) < 100:
+                break
+        else:
+            raise Refused("github")
+        for key in ("sub_issue_id", "after_id", "before_id"):
+            if key != "sub_issue_id" and args.get(key) is None:
+                continue
+            if not is_int(args.get(key)) or args[key] not in children:
+                raise Refused("sub-issue-not-child")
 
     def edit(self, message: dict, args: dict) -> None:
         """edit_file on the route infra-github-edit. Rule 1 reads each text
