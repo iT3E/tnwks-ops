@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.598.0 - 2026-12-14
+
+### Changed
+
+* The infra and household agents run tnwks-agent-image 0.21.0 (OpenClaw 2026.12.10), with the household restore-test check and the scratch runbook on the same tag and digest.
+
 ## v2.597.0 - 2026-12-14
 
 ### Added
