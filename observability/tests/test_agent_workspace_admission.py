@@ -73,15 +73,15 @@ def test_both_bindings_select_the_label_and_the_guard_denies():
     assert guard["validationActions"] == ["Deny"]
 
 
-def test_no_namespace_has_the_label_yet():
-    # Task 5.1 adds the policies with no namespace labeled. The PR of phase 3
-    # labels agents-infra and changes this test.
+def test_only_agents_infra_has_the_label():
+    # Task 5.1 added the policies with no namespace labeled; the PR of phase 3
+    # (task 5.3) labels agents-infra. Each other agent gets it in its phase.
     hits = [
         str(path.relative_to(ROOT))
         for path in (ROOT / "kubernetes").rglob("*.yaml")
         if path.parent != APP and LABEL in path.read_text(errors="replace")
     ]
-    assert hits == []
+    assert hits == ["kubernetes/apps/ai/agents/infra/namespace.yaml"]
 
 
 CASES = [

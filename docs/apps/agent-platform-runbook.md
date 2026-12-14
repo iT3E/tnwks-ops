@@ -2091,6 +2091,27 @@ with the go of the owner, and nothing is changed on the cluster by hand.
    to zero replicas (task 5.8). The routes `main-*` stay until the removal
    of `agents-main`.
 
+### The move onto the share (effort 0017, phase 3)
+
+1. Before the merge: the revert pull request of phase 3 (task 5.2) is open
+   and green, and the share `10.5.0.3:/agents-infra` is empty.
+2. The merge labels `agents-infra` and changes the Deployment `agent`
+   (strategy Recreate). The new pod runs `copy-in` and `sandbox-reset`
+   after `archive`, then the other init steps. Infra is down for about 5 to
+   10 minutes.
+3. Check:
+   - The log of `copy-in` ends with `result=ok`, and the log of
+     `sandbox-reset` with `result=ok sandbox=oc-1xq4os1q6gv2p7xa`.
+   - The new sandbox pod `default--oc-1xq4os1q6gv2p7xa` mounts the claim
+     `workspace-share` at /sandbox.
+   - The marker `.tnwks-workspace-moved` is in the root of the share. A
+     later start of the pod logs `result=skipped reason=marker` for both.
+4. A failed step leaves the pod in Init, and infra is down. The log names
+   the reason (`no-mount`, `unreadable`, `share-not-empty`, `clash`,
+   `sandbox-reset`). Fix the cause and delete the pod, or merge the revert
+   pull request and run its hand steps. Never delete the marker: with it
+   gone, `copy-in` stops on a share that is not empty.
+
 ### The way back
 
 Set the Deployment back to zero replicas in git. The volume and its
