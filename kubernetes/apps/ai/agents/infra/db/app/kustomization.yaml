@@ -1,0 +1,78 @@
+---
+# The rows of section 4.1.5 on the cnpg-cluster component (../ks.yaml).
+# The backups come in a later change, once the infra backup role reaches
+# the prefix cnpg-infra/ of the bucket (tnwks-ops 3062): until then these
+# patches remove the ObjectStore, the ScheduledBackup and the barman-cloud
+# plugin of the component, whose credentials do not reach this namespace.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./imagecatalog.yaml
+  - ./database.yaml
+  - ./networkpolicy.yaml
+patches:
+  - target:
+      kind: ObjectStore
+    patch: |-
+      $patch: delete
+      apiVersion: barmancloud.cnpg.io/v1
+      kind: ObjectStore
+      metadata:
+        name: unused
+  - target:
+      kind: ScheduledBackup
+    patch: |-
+      $patch: delete
+      apiVersion: postgresql.cnpg.io/v1
+      kind: ScheduledBackup
+      metadata:
+        name: unused
+  - target:
+      kind: Cluster
+    patch: |-
+      # No WAL archive until the backups come (above).
+      - op: remove
+        path: /spec/plugins
+      # PostgreSQL 17 from the catalog of this directory, pinned by digest.
+      - op: add
+        path: /spec/imageCatalogRef
+        value:
+          apiGroup: postgresql.cnpg.io
+          kind: ImageCatalog
+          name: openclaw-infra-pg
+          major: 17
+      # The two instances on two nodes. Neither is on a fixed node.
+      - op: add
+        path: /spec/affinity
+        value:
+          enablePodAntiAffinity: true
+          podAntiAffinityType: required
+          topologyKey: kubernetes.io/hostname
+      # A write waits for the standby while it is up; when it is down, the
+      # primary goes on alone.
+      - op: add
+        path: /spec/postgresql/synchronous
+        value:
+          method: any
+          number: 1
+          dataDurability: preferred
+      # CloudNativePG generates the password and the Secret
+      # openclaw-infra-pg-app (section 4.1.5: the app Secret of the cluster).
+      - op: remove
+        path: /spec/bootstrap/initdb/secret
+      # The runtime role of OpenClaw, owner of the database: no superuser,
+      # no role and no database rights, at most 40 connections. With no
+      # passwordSecret the operator leaves the generated password alone.
+      - op: replace
+        path: /spec/managed/roles/0
+        value:
+          name: openclaw_infra
+          ensure: present
+          login: true
+          inherit: true
+          superuser: false
+          createdb: false
+          createrole: false
+          replication: false
+          bypassrls: false
+          connectionLimit: 40

@@ -33,7 +33,9 @@ def databases(sites):
                 app = "shared-postgres"
             else:
                 continue
-            result.append({"name": name, "app": app, "namespace": "databases",
+            # The component puts a cluster in databases, unless the Kustomization
+            # sets targetNamespace (agents-infra-db: the cluster of the gateway).
+            result.append({"name": name, "app": app, "namespace": spec.get("targetNamespace", "databases"),
                            "cluster": site["cluster"], "source": obj["metadata"]["name"]})
     return sorted(result, key=lambda db: (db["cluster"], db["name"]))
 
