@@ -393,6 +393,13 @@
       "source": "mealie-db"
     },
     {
+      "name": "openclaw-infra-pg",
+      "app": "openclaw-infra",
+      "namespace": "agents-infra",
+      "cluster": "homelab-wsl",
+      "source": "agents-infra-db"
+    },
+    {
       "name": "packing-api-pg",
       "app": "packing-api",
       "namespace": "databases",
