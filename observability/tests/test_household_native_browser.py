@@ -143,7 +143,7 @@ def test_admin_comes_from_the_include_of_the_owner_only():
     assert auth["identityScopes"] == {"$include": "./identity-scopes.json"}
     assert auth["trustedProxy"]["allowUsers"] == ["${OPENCLAW_UI_ADULT1}", "${OPENCLAW_UI_ADULT2}"]
     scopes = auth["trustedProxy"]["deviceAutoApprove"]["scopes"]
-    assert scopes == ["operator.read", "operator.write", "operator.approvals", "operator.questions"]
+    assert scopes == ["operator.read", "operator.write", "operator.questions"]
     resources = yaml.safe_load((AGENT / "app/kustomization.yaml").read_text())["resources"]
     assert "./secret-identity-scopes.sops.yaml" in resources
     (volume,) = [v for v in pod()["volumes"] if v["name"] == "config"]
