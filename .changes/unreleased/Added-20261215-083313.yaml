@@ -1,3 +1,0 @@
-kind: Added
-body: 'agents-infra: the restore test of the infra workspace share (effort 0017, task 5.10, PR 1 of 3). A Restore of the snapshot workspace-20261214102500 into a scratch claim, and a check Job that compares it with the live share, file by file, with its folders and links, for the entries older than the snapshot; a folder of the share that the check can not read or search fails it. workspace-restore-check joins the restore checks of the observability rules.'
-time: 2026-12-15T08:33:13.000000000+00:00

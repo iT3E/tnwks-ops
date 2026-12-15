@@ -3,6 +3,16 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.601.0 - 2026-12-15
+
+### Added
+
+* agents-infra: the restore test of the infra workspace share (effort 0017, task 5.10, PR 1 of 3). A Restore of the snapshot workspace-20261214102500 into a scratch claim, and a check Job that compares it with the live share, file by file, with its folders and links, for the entries older than the snapshot; a folder of the share that the check can not read or search fails it. workspace-restore-check joins the restore checks of the observability rules.
+
+### Removed
+
+* agents-infra: the restore test of the infra workspace share is no longer listed (effort 0017, task 5.10, PR 2 of 3). Flux prunes the Restore, the check Job and the scratch claim workspace-restore-test with its copy of the share; the files of the test stay in git.
+
 ## v2.600.0 - 2026-12-15
 
 ### Added
