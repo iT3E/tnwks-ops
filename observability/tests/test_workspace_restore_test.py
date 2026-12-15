@@ -249,14 +249,14 @@ def base():
 
 
 TAG = "Signature: 8a477f597d28d172789f06886806bc55"
-# The three cache folders of the run of 2026-12-15, by their shape, not by
-# their names: a .pytest_cache with 5 files in 3 folders and two .ruff_cache
-# with 4 files in 2 folders each, the cache folder itself counted. kopia
-# restored the three folders empty: 13 files and 4 folders missing.
+# Three tool cache folders in the shape of the run of 2026-12-15, with no
+# name of the share: one with 5 files in 3 folders and two with 4 files in
+# 2 folders each, the cache folder itself counted. kopia restored the three
+# folders empty: 13 files and 4 folders missing.
 CACHES = {
-    "trees/alpha/.pytest_cache": ["CACHEDIR.TAG", "README.md", ".gitignore", "v/cache/nodeids", "v/cache/lastfailed"],
-    "trees/beta/.ruff_cache": ["CACHEDIR.TAG", ".gitignore", "0.8.4/1111", "0.8.4/2222"],
-    "notes/gamma/.ruff_cache": ["CACHEDIR.TAG", ".gitignore", "0.8.4/3333", "0.8.4/4444"],
+    "trees/alpha/.cache": ["CACHEDIR.TAG", "README.md", ".gitignore", "v/cache/one", "v/cache/two"],
+    "trees/beta/.cache": ["CACHEDIR.TAG", ".gitignore", "v1/1111", "v1/2222"],
+    "notes/gamma/.cache": ["CACHEDIR.TAG", ".gitignore", "v1/3333", "v1/4444"],
 }
 
 
@@ -465,11 +465,65 @@ def test_a_cache_tag_without_the_signature_is_compared_and_fails_as_the_run_did(
     assert "cache-dirs=0" in out
 
 
+def test_a_cache_tag_written_after_the_snapshot_hides_no_fault_of_the_restore(base):
+    """An old note missing from the restore, and a tag written into its
+    folder on the share after the snapshot: kopia skipped nothing there."""
+    path, snapshot = base
+    (path / "restored/memory/2026-12-14.md").unlink()
+    (path / "live/memory/CACHEDIR.TAG").write_text(f"{TAG}\n")
+    code, out = checked(path, snapshot)
+    assert code == 1
+    assert "content" in reasons(out)
+    assert "missing=1 changed=0" in out
+    assert "cache-dirs=0" in out
+
+
+def test_the_same_tag_older_than_the_snapshot_skips_the_folder(base):
+    """kopia skipped the folder and restored it empty."""
+    path, _snapshot = base
+    (path / "live/memory/CACHEDIR.TAG").write_text(f"{TAG}\n")
+    for note in (path / "restored/memory").iterdir():
+        note.unlink()
+    code, out = checked(path, later())
+    assert code == 0, out
+    assert "cache-dirs=1" in out
+
+
+def test_a_cache_tag_at_the_root_of_the_share_is_no_cache_folder(base):
+    """kopia would keep nothing of the share: the check compares it all, and
+    the empty restore fails."""
+    path, _snapshot = base
+    (path / "live/CACHEDIR.TAG").write_text(f"{TAG}\n")
+    shutil.rmtree(path / "restored")
+    (path / "restored").mkdir()
+    code, out = checked(path, later())
+    assert code == 1
+    assert {"empty", "content"} <= reasons(out)
+    assert "cache-dirs=0" in out
+
+
+def test_a_cache_tag_that_is_a_link_is_no_cache_folder(base):
+    """kopia v0.23.1 takes the tag with Lstat: a link to a good tag is no
+    regular file, so kopia backs the folder up, and the check compares it."""
+    path, _snapshot = base
+    caches(path, TAG)
+    for side in ("live", "restored"):
+        (path / side / "tag.txt").write_text(f"{TAG}\n")
+    tag = path / "live/trees/alpha/.cache/CACHEDIR.TAG"
+    tag.unlink()
+    tag.symlink_to("../../../tag.txt")
+    code, out = checked(path, later())
+    assert code == 1
+    assert reasons(out) == {"content", "dirs", "links"}
+    assert "missing=4 changed=0 only-restored=0 missing-dirs=2 missing-links=1 moved=0" in out
+    assert "cache-dirs=2" in out
+
+
 def test_a_cache_folder_missing_itself_from_the_restore_fails(base):
     """kopia keeps the folder: only its inside is skipped."""
     path, _snapshot = base
     caches(path, TAG)
-    (path / "restored/trees/beta/.ruff_cache").rmdir()
+    (path / "restored/trees/beta/.cache").rmdir()
     code, out = checked(path, later())
     assert code == 1
     assert reasons(out) == {"dirs"}

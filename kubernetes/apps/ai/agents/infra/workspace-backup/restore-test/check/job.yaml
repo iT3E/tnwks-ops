@@ -23,7 +23,8 @@
 # read each path of the restore and each such file of the share, and can
 # read and search each folder of the share, of any age; and the restore has
 # at least one file and one note. Nothing below a cache folder of the share
-# (a CACHEDIR.TAG that starts with the signature of the cachedir spec) is
+# (a CACHEDIR.TAG, older than the snapshot, that starts with the signature
+# of the cachedir spec) is
 # compared, as kopia keeps such a folder empty. The share is live, so a file changed after
 # the snapshot, a new file and a deleted file are counted (newer,
 # only-restored), never failed. share-changed is added to a failure only
@@ -137,13 +138,16 @@ spec:
               cd "$L"
               # Cache folders, as kopia skips them (ignoreCacheDirectories, on by
               # default: fs/ignorefs/ignorefs.go and internal/cachedir/cachedir.go of
-              # kopia): a folder that holds a regular file CACHEDIR.TAG of at least 43
+              # kopia v0.23.1, the version kopiur 0.10.20 pins; Child takes it with Lstat,
+              # so a link is no tag): a folder that holds a regular file CACHEDIR.TAG of at least 43
               # bytes whose first 43 bytes are the signature of the cachedir spec. kopia
               # keeps the folder and leaves it empty, so the check compares the folder and
               # nothing in it (cache-dirs). Not the root: kopia would then keep nothing,
-              # and the check must fail. No ctime cut. By inode number, which holds no
+              # and the check must fail. Only a tag whose ctime is at or before the
+              # snapshot: a tag written later did not make kopia skip anything, and
+              # must not hide a fault of the restore. By inode number, which holds no
               # name: F is find on the share, pruned at each cache folder.
-              find . -mindepth 2 -type f -name CACHEDIR.TAG -size +42c -print0 2>/dev/null \
+              find . -mindepth 2 -type f -name CACHEDIR.TAG -size +42c ! -newerct "@$at" -print0 2>/dev/null \
                 | xargs -0 -r sh -c '
                   s=$1; shift
                   for t; do

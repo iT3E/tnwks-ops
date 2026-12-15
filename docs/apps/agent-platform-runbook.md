@@ -3392,12 +3392,21 @@ from the comparison, and the chmod that closes it moves its ctime past the
 snapshot. sha256sum must read each file it lists, on both sides; on the
 share, each file still older than the snapshot after the hash must have
 its line (`unhashed=0`). Below a cache folder of the share nothing is
-compared: a folder that holds a regular file `CACHEDIR.TAG` of at least 43
-bytes that starts with `Signature: 8a477f597d28d172789f06886806bc55` (the
-cachedir spec). kopia skips the inside of such a folder by default
-(`ignoreCacheDirectories`; `fs/ignorefs/ignorefs.go` and
-`internal/cachedir/cachedir.go` in kopia) and restores the folder empty, so
-the check compares the folder itself and nothing in it.
+compared: a folder that holds a regular file `CACHEDIR.TAG` (not a link) of
+at least 43 bytes that starts with
+`Signature: 8a477f597d28d172789f06886806bc55` (the cachedir spec), and
+whose ctime is at or before the snapshot. kopia skips the inside of such a
+folder by default (`ignoreCacheDirectories`; `fs/ignorefs/ignorefs.go`,
+`fs/localfs/local_fs_os.go` and `internal/cachedir/cachedir.go` in kopia
+v0.23.1, the version kopiur 0.10.20 pins) and restores the folder empty, so
+the check compares the folder itself and nothing in it. A tag written after
+the snapshot does not count: kopia did not skip that folder, and the tag
+must not hide a fault of the restore. The root of the share is never a cache
+folder for the check. `cache-dirs=<n>` should match the tool caches expected
+on the share: anything that can write to the share can hide a folder from
+the backup with a tag, and the check then does not compare it. A
+`.kopiaignore` file is not modelled: one on the share makes the check fail
+on a correct backup (the safe direction).
 
 **Pass.** `kubectl -n agents-infra get job workspace-restore-check` is
 `1/1`, and in Loki, `{namespace="agents-infra", app="workspace-restore-check"}`
@@ -3441,10 +3450,10 @@ Not in the second change, for the reason in the finance section.
 
 **The run of 2026-12-15.** The Restore of the snapshot
 `workspace-20261214102500` was `Completed`, and the Job failed with
-`content,dirs`: `missing=13 changed=0 moved=0 missing-dirs=4`. All 4887
+`content,dirs`: `missing=13 changed=0 moved=0 missing-dirs=4`. All
 restored files were hashed and matched the share. The 13 files and 4
-folders were the inside of three cache folders of the share with a
-`CACHEDIR.TAG` (one `.pytest_cache`, two `.ruff_cache`): kopia skipped them by
+folders were the inside of three tool cache folders of the share with a
+`CACHEDIR.TAG`: kopia skipped them by
 default and restored the three folders empty. The backup was right; the
 check did not know the rule yet. The second change took the test out of the
 list (tnwks-ops 3097); the third set the name back to `workspace-SET-ME` and
