@@ -10,9 +10,9 @@ ephemeral "sops_file" "credentials" {
   source_file = "credentials.sops.yaml"
 }
 
+# The provider token of this root (tokens.tf): zone rights on its 4 zones only (effort 0018, rotation row 7, Q4).
 provider "cloudflare" {
-  email   = ephemeral.sops_file.credentials.data["cloudflare_email"]
-  api_key = ephemeral.sops_file.credentials.data["cloudflare_api_key"]
+  api_token = ephemeral.sops_file.credentials.data["cloudflare_api_token"]
 }
 
 # The token editor (effort 0018, Q5 b): a token that can only edit API tokens, made once by hand from the Cloudflare
