@@ -3,7 +3,7 @@
 
 provider "registry.terraform.io/carlpett/sops" {
   version     = "1.4.1"
-  constraints = "1.4.1"
+  constraints = "~> 1.4.0"
   hashes = [
     "h1:++2JmC1ykEcRLHiB7kRhqq9kfxH3H28zWWCGYJt6xwE=",
     "h1:Bxls7vaSoHFx5oLyCC4BKWkF9A24QyYI+LDR0xwjyBo=",
@@ -24,7 +24,7 @@ provider "registry.terraform.io/carlpett/sops" {
 
 provider "registry.terraform.io/hashicorp/aws" {
   version     = "6.72.0"
-  constraints = "6.72.0"
+  constraints = ">= 4.0.0, >= 4.33.0, ~> 6.0"
   hashes = [
     "h1:0lOjN9Ie1fAKZvebj5PIJET/SrK3ouIAhGaSTUmTe8U=",
     "h1:3AYbyqqXadj43NSHVMZ7HmhzqUDKzUqz/PFKoz2zZF4=",

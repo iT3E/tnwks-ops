@@ -3,6 +3,7 @@
 ## Customer-managed key used to encrypt SOPS secrets in this repo. A plain key and alias in place
 ## of the registry module, so that prevent_destroy guards them (OQ-016 of effort 0018). The key
 ## policy is the one that the module made: its default statement, then the 2 statements below.
+## The moved blocks of the root (moved.tf) move them from the module addresses.
 ## ---------------------------------------------------------------------------------------------------------------------
 
 resource "aws_kms_key" "sops" {
