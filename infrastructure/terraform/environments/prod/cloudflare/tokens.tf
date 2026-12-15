@@ -44,12 +44,11 @@ locals {
     resources         = jsonencode({ "com.cloudflare.api.account.zone.${local.ddns_zone_id}" = "*" })
   }]
 
-  # F2 and F3 of effort 0018, open until the owner gives them (O8): who owns the old DDNS token, user or account, and
-  # its ID from the token list of that owner (not secret). Until both are set, a precondition of
-  # cloudflare_api_token.ddns stops the plan.
+  # F2 and F3 of effort 0018 (O8): the owner of the old DDNS token, user or account, and its ID from the token list of
+  # that owner (not secret). A precondition of cloudflare_api_token.ddns checks both.
   old_ddns_token = {
-    owner = "F2-OPEN" # "user" or "account"
-    id    = "F3-OPEN"
+    owner = "user" # "user" or "account"
+    id    = "9e2d9f23d7b82bd4a3366bd1e0e222eb"
   }
 }
 
@@ -76,7 +75,7 @@ resource "cloudflare_api_token" "ddns" {
 
     precondition {
       condition     = contains(["user", "account"], local.old_ddns_token.owner) && can(regex("^[0-9a-f]{32}$", local.old_ddns_token.id))
-      error_message = "F2 and F3 of effort 0018 are open: set local.old_ddns_token, so that the first apply imports the old DDNS token."
+      error_message = "local.old_ddns_token needs the owner of the old DDNS token, user or account, and its ID (F2 and F3 of effort 0018)."
     }
   }
 }
