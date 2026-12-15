@@ -181,6 +181,20 @@ paths = [
 #                job fails and nothing applies. The residual list is
 #                plan-gate.toml in the root's directory (no file: imports
 #                only). On for each root until its rebuild is done.
+#   prod_role    a role in the prod account that the job chains into from
+#                its root's role, as a second session (contract C8 of effort
+#                0018). The job then keeps 2 named profiles and no AWS keys
+#                in its environment: tnwks-root (the root's role: the S3
+#                backend, through -backend-config, and the provider blocks,
+#                through TF_VAR_aws_root_profile) and tnwks-prod (this role:
+#                AWS_PROFILE, so the SOPS reads of the mask step and of
+#                Terraform use it). The account ID is the repository secret
+#                AWS_PROD_ACCOUNT_ID. Profiles live in the runner's home, so a
+#                GitHub-hosted runner only.
+#   plan_session_policy  the inline session policy of the prod_role session in
+#                the plan and drift jobs, with the AWS ReadOnlyAccess policy
+#                beside it (Q1 a of effort 0018): read only, plus what the
+#                SOPS read needs. The apply job has none.
 #   replace      addresses that the plan job and the apply job pass as
 #                -replace, so the gate checks the same plan (contract C4).
 #                The change after the root's first apply removes it, so no
@@ -213,6 +227,9 @@ runner = "ubuntu-26.04"
 backend = "local"
 plan_role = "tnwks-tf-prod-aws-plan"
 apply_role = "tnwks-tf-prod-aws-apply"
+# Contract C8: the SOPS role trusts this role, not the roles of the root.
+prod_role = "tnwks-org-init-role"
+plan_session_policy = '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sts:AssumeRole","Resource":"arn:aws:iam::*:role/iam-role-sops"}]}'
 plan_gate = true
 # Row 1 of the rotation table of effort 0018 (contract C4).
 replace = ["module.aws.aws_iam_access_key.smtp_user"]
@@ -263,8 +280,10 @@ enabled_var = "TERRAFORM_GITHUB_ENABLED"
 # Flux webhook URL and openclaw-hooks variables. unmasked.sops.yaml is left
 # out on purpose: its values are too short to mask (docs/operations/github.md).
 mask_sops = ["repositories.sops.yaml", "secrets.sops.yaml", "tnwks-ops.sops.yaml"]
-# Settings change in the web UI; the nightly plan notices.
-drift = true
+# Settings change in the web UI; the nightly plan notices. Off until task
+# 7.1 of effort 0018: until the root's import pull request is applied, its
+# key is empty, and the nightly plan would only show creates.
+drift = false
 paths = [
   "infrastructure/terraform/environments/prod/github/**",
   "infrastructure/terraform/modules/github/**",

@@ -18,7 +18,7 @@ loader.exec_module(ci_changes)
 
 CONFIG = tomllib.loads((ROOT / ".github/ci/domains.toml").read_text())
 # The fields documented above [groups.terraform.*] in domains.toml.
-TERRAFORM_FIELDS = {"title", "root", "runner", "backend", "plan_role", "apply_role", "plan_gate", "replace", "lock", "tf_vars", "enabled_var", "mask_sops", "drift", "paths"}
+TERRAFORM_FIELDS = {"title", "root", "runner", "backend", "plan_role", "apply_role", "plan_gate", "replace", "prod_role", "plan_session_policy", "lock", "tf_vars", "enabled_var", "mask_sops", "drift", "paths"}
 # Labels homelab-wsl's ops runner carries: terraform.yaml's drift job runs
 # there, beside the Pushgateway it reports to.
 DRIFT_RUNNERS = {"tnwks-ops-runner", "tnwks-ops-homelab-wsl"}
@@ -192,6 +192,24 @@ class Domains(unittest.TestCase):
             for role in (spec["plan_role"], spec["apply_role"]):
                 self.assertRegex(role, r"^[A-Za-z0-9+=,.@_-]{1,64}$", name)
 
+    def test_prod_role(self):
+        """Contract C8: the second session, by role name, only on a
+        GitHub-hosted runner (the profiles are written to the runner's home),
+        and a plan session policy that allows only sts:AssumeRole."""
+        import json
+        for name, spec in CONFIG["groups"]["terraform"].items():
+            if "prod_role" not in spec:
+                self.assertNotIn("plan_session_policy", spec, name)
+                continue
+            self.assertRegex(spec["prod_role"], r"^[A-Za-z0-9+=,.@_-]{1,64}$", name)
+            self.assertTrue(spec["runner"].startswith("ubuntu-"), f"{name}: profiles on a self-hosted runner")
+            policy = json.loads(spec["plan_session_policy"])
+            actions = {a for st in policy["Statement"] for a in ([st["Action"]] if isinstance(st["Action"], str) else st["Action"])}
+            self.assertEqual(actions, {"sts:AssumeRole"}, name)
+            self.assertTrue(all(st["Effect"] == "Allow" for st in policy["Statement"]), name)
+            self.assertNotRegex(spec["plan_session_policy"], r"[0-9]{12}", f"{name}: an account number")
+        self.assertEqual(CONFIG["groups"]["terraform"]["aws"]["prod_role"], "tnwks-org-init-role")
+
     def test_mask_sops(self):
         """terraform.yaml masks these before Terraform (.github/scripts/sops-mask.py)."""
         for name, spec in CONFIG["groups"]["terraform"].items():
@@ -217,18 +235,28 @@ class Domains(unittest.TestCase):
         for name, spec in CONFIG["groups"]["terraform"].items():
             if "drift" not in spec:
                 continue
-            self.assertIs(spec["drift"], True, f"{name}: drift is true or left out")
+            self.assertIsInstance(spec["drift"], bool, name)
+            if not spec["drift"]:
+                continue
             self.assertEqual(spec["backend"], "local", f"{name}: drift runs only for local roots")
             self.assertTrue(spec.get("lock"), f"{name}: drift needs a lock")
             self.assertIn(spec["runner"], DRIFT_RUNNERS, f"{name}: homelab-wsl's ops runner can't stand in for {spec['runner']}")
 
-    def test_github_has_drift_on(self):
-        self.assertIs(CONFIG["groups"]["terraform"]["github"].get("drift"), True)
+    def test_no_drift_until_the_rebuild(self):
+        """Effort 0018, task 2.7: no root has drift on until task 7.1 puts
+        it back, root by root, after its second plan shows no changes. The
+        change that puts a root back adds it to back."""
+        back = set()
+        for name, spec in CONFIG["groups"]["terraform"].items():
+            if name not in back:
+                self.assertIsNot(spec.get("drift"), True, f"{name}: drift is on")
+        self.assertIs(CONFIG["groups"]["terraform"]["github"].get("drift"), False)
 
     def test_drift_field_reaches_the_matrix(self):
         out = ci_changes.evaluate(CONFIG, None)
         drift = sorted(m["name"] for m in out["terraform"] if m.get("drift") is True)
-        self.assertIn("github", drift)
+        github = next(m for m in out["terraform"] if m["name"] == "github")
+        self.assertIs(github["drift"], False)
         self.assertEqual(drift, sorted(n for n, s in CONFIG["groups"]["terraform"].items() if s.get("drift")))
 
     def test_github_masks_its_sops_files(self):

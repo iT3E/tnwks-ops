@@ -214,13 +214,14 @@ job per root:
 | `runner` | `ubuntu-26.04` or a self-hosted label from `.github/actionlint.yaml` |
 | `backend` | `local`: github-workflows' `actions/terraform` on the runner, the state in the state bucket (effort 0018) |
 | `plan_role`, `apply_role` | The role in the management account that the plan and drift jobs, or the apply job, assume with GitHub OIDC. The account ID is the repository secret `AWS_MANAGEMENT_ACCOUNT_ID` |
+| `prod_role`, `plan_session_policy` | prod/aws only (contract C8 of effort 0018): the role in the prod account that the job chains into, as a second session. The job keeps 2 named profiles and no AWS keys in its environment: `tnwks-root` (the root's role, for the S3 backend through `-backend-config` and for the provider blocks through `TF_VAR_aws_root_profile`) and `tnwks-prod` (`AWS_PROFILE`, for the SOPS reads). The plan and drift jobs add `plan_session_policy` and the AWS `ReadOnlyAccess` policy to the second session (Q1 a). The account ID is the repository secret `AWS_PROD_ACCOUNT_ID`. GitHub-hosted runners only |
 | `plan_gate` | `true`: the plan and the apply run [the plan gate](#the-plan-gate) on the saved plan |
 | `replace` | Addresses the plan and the apply pass as `-replace`, so the gate checks the same plan. The change after the root's first apply removes them |
 | `lock` | Concurrency group a root's plans and applies share, for roots that must never overlap (one device, one state lock) |
 | `tf_vars` | `TF_VAR_<name>=<value>` lines, endpoint overrides that only hold on the runner. Never secrets |
 | `enabled_var` | A repository variable that must be `true` for the root to run |
 | `mask_sops` | SOPS files, relative to the root, whose every value is masked in the job's public log from the mask step on, before Terraform runs (`.github/scripts/sops-mask.py`; fails closed). Every line of every value must be at least 6 characters: a shorter one would be masked inside other words and could be read off, so the step fails on it, and such a value goes in a SOPS file that isn't listed. `local` only. See [`github.md`](github.md#the-mask) |
-| `drift` | `true`: a nightly plan of `main` reports drift to Prometheus ([Terraform drift](#terraform-drift)). `local` with a `lock` only, on `tnwks-ops-runner` or `tnwks-ops-homelab-wsl` |
+| `drift` | Off (`false`) for each root while effort 0018 rebuilds its state, until task 7.1. `true`: a nightly plan of `main` reports drift to Prometheus ([Terraform drift](#terraform-drift)). `local` with a `lock` only, on `tnwks-ops-runner` or `tnwks-ops-homelab-wsl` |
 
 - **Plan.** `ci.yaml`'s `terraform` job, on a PR. A root's plan posts a
   sticky comment and gates Build Success: a plan that can't run (the
