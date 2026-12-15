@@ -1,3 +1,3 @@
 kind: Changed
-body: 'Terraform UniFi: prod/unifi keeps its state in the S3 state bucket (key `prod/unifi/terraform.tfstate`, native lock file) and imports its 6 live objects with import blocks, with its plan gate residual list (effort 0018, issue 3071).'
+body: 'Terraform UniFi: prod/unifi keeps its state in the S3 state bucket (key `prod/unifi/terraform.tfstate`, native lock file), moved from HCP Terraform, with the move mode of its plan gate (effort 0018, issue 3071).'
 time: 2026-12-15T05:00:00.000000+00:00
