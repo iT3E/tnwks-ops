@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.602.0 - 2026-12-15
+
+### Added
+
+* agents-infra: CloudNativePG backups for openclaw-infra-pg (effort 0017 WS4). The WAL archive and the daily base backup go under the prefix cnpg-infra/ of the backup bucket with barman serverName openclaw-infra-pg, using the session of the infra backup role that tnwks-ops 3096 delivers into agents-infra; the Kustomization now also waits for the barman-cloud plugin and that refresher. S3 egress for the cluster pods. Needs tnwks-ops 3062 applied first.
+
 ## v2.601.0 - 2026-12-15
 
 ### Added
