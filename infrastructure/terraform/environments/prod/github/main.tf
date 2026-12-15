@@ -613,9 +613,10 @@ locals {
   )
 }
 
-module "github" {
-  source = "../../../modules/github"
-
+locals {
+  # The module's input: the repositories above, and the private ones with
+  # their names and descriptions from SOPS. imports.tf reads it too.
+  #
   # nonsensitive(): GitHub returns name and description unmarked, so marked
   # values here plan as an in-place update of each repository (sensitivity
   # only, same values) and the apply would rewrite it. The mark would hide
@@ -624,10 +625,16 @@ module "github" {
   # action printing no plan body (docs/operations/github.md, Public logs).
   # sops leaves an empty string unencrypted, so an empty description is left
   # out of the file and defaults to "" here.
-  repositories = merge(local.repositories, {
+  github_repositories = merge(local.repositories, {
     for key, repo in local.sops_repositories : key => merge(repo, {
       name        = nonsensitive(data.sops_file.repositories.data["${key}.name"])
       description = nonsensitive(lookup(data.sops_file.repositories.data, "${key}.description", ""))
     })
   })
+}
+
+module "github" {
+  source = "../../../modules/github"
+
+  repositories = local.github_repositories
 }
