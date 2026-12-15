@@ -1,7 +1,14 @@
-# The plan gate of prod/unifi for the move of its state (effort 0018, issue
-# https://github.com/iT3E/tnwks-ops/issues/3071, Design Doc v0.4, 4.1.6).
-# Move mode: the plan must show no change and no import, so the gate fails
-# each create, update, replace, delete and import. The first rotation change
-# of the root replaces this file with its residual list.
+# The residual list of the first rotation change of prod/unifi (contract C3
+# of effort 0018, issue https://github.com/iT3E/tnwks-ops/issues/3071):
+# rotation table rows 9 and 10, Design Doc 4.1.11. The plan gate refuses every
+# other change. Remove this file after the second plan shows no changes.
 
-mode = "move"
+[[residual]]
+address = "module.unifi.unifi_setting.site"
+action = "update"
+reason = "Rotation table row 9 (OQ-011)"
+
+[[residual]]
+address = "module.unifi.unifi_wlan.main"
+action = "update"
+reason = "Rotation table row 10"
