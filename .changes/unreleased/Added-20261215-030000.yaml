@@ -1,0 +1,3 @@
+kind: Added
+body: 'Terraform: the bootstrap/state root makes the S3 bucket for the state of each root, its policy, a plan role and an apply role with GitHub OIDC for each CI root, and a trail of the object reads and writes of the bucket. The owner applies it by hand.'
+time: 2026-12-15T03:00:00.000000000Z

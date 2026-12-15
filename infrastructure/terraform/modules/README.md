@@ -12,6 +12,7 @@ modules/
 │   ├── identity/        # organizations, identity center, kms for sops
 │   ├── security/        # organization trail, its bucket, read-only audit roles
 │   └── photo-archive/   # write-once photo archive: locked bucket, inventory, four roles
+├── aws-state/           # state bucket of each root, its policy, CI roles, trail
 ├── tfc/                 # Terraform Cloud project, workspaces, variable set
 ├── cloudflare/          # one zone + its settings, WAF ruleset and DNS records
 ├── github/              # the GitHub account's repositories, rulesets, environments
@@ -26,6 +27,7 @@ modules/
 | `aws/oidc/` | `environments/bootstrap/aws-init` | IAM OIDC provider trusting Terraform Cloud and the role its workspaces assume |
 | `tfc/` | `environments/bootstrap/aws-init` | Terraform Cloud project, the workspaces the other environments run in, and the project variable set carrying AWS credentials |
 | `aws/identity/` | `environments/bootstrap/aws-identity` | AWS Organizations prod account, Identity Center users/groups/permission sets, KMS key backing SOPS |
+| `aws-state/` | `environments/bootstrap/state` | The S3 bucket for the state of each root, its policy, a plan and an apply role with GitHub OIDC for each CI root, and a trail of the object reads and writes of the bucket. Outside `aws/`, so a change of it does not plan prod/aws |
 | `cloudflare/` | `environments/prod/cloudflare` | One Cloudflare zone plus zone settings, custom WAF ruleset and DNS records. Instantiated once per domain |
 | `github/` | `environments/prod/github` | GitHub repositories from one map, each with optional rulesets, deployment environments and branch policies, Actions permissions and variables, and Dependabot alerts |
 | `healthchecks/` | `environments/prod/healthchecks` | healthchecks.io heartbeat checks, all notifying one existing integration (looked up by kind) |
