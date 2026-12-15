@@ -149,8 +149,10 @@ paths = [
   ".github/scripts/**",
   ".github/actionlint.yaml",
   ".github/zizmor.yml",
-  # Tested in actionlint.yaml (.github/scripts/test_privacy_terms.py).
+  # Tested in actionlint.yaml (.github/scripts/test_privacy_terms.py and
+  # test_terraform_state_compare.py).
   "bin/privacy-terms",
+  "bin/terraform-state-compare",
 ]
 
 # Groups list which of their members changed, as a JSON array of objects for
@@ -175,12 +177,15 @@ paths = [
 #                shows it. Without them the login fails, and so does the job.
 #   plan_gate    true: the plan job and the apply job run the plan gate on
 #                the saved plan, between plan and apply
-#                (.github/scripts/terraform-plan-gate.py, contract C3). Each
-#                change must be an import with no action, or match an entry
-#                of the root's residual list by address and action; else the
-#                job fails and nothing applies. The residual list is
-#                plan-gate.toml in the root's directory (no file: imports
-#                only). On for each root until its rebuild is done.
+#                (.github/scripts/terraform-plan-gate.py, contract C3). The
+#                rule is plan-gate.toml in the root's directory: no file, or
+#                mode = "move" (a move pull request), fails each change and
+#                each import; a residual list (a rotation change) allows the
+#                changes it lists by address and action. A rotation change's
+#                -replace addresses go in the replace key of that file
+#                (contract C4), never here: on main a list here would make
+#                each plan of the root replace, the move plan included. On
+#                for each root until its move and rotations are done.
 #   prod_role    a role in the prod account that the job chains into from
 #                its root's role, as a second session (contract C8 of effort
 #                0018). The job then keeps 2 named profiles and no AWS keys
@@ -196,10 +201,6 @@ paths = [
 #                the plan and drift jobs, with the AWS ReadOnlyAccess policy
 #                beside it (Q1 a of effort 0018): read only, plus what the
 #                SOPS read needs. The apply job has none.
-#   replace      addresses that the plan job and the apply job pass as
-#                -replace, so the gate checks the same plan (contract C4).
-#                The change after the root's first apply removes it, so no
-#                later apply replaces again. plan_gate roots only.
 #   lock         concurrency group shared by plans and applies, for roots
 #                where they must never overlap (one device, local state lock).
 #                Without one, plans key on the PR and applies on the root.
@@ -232,8 +233,6 @@ apply_role = "tnwks-tf-prod-aws-apply"
 prod_role = "tnwks-org-init-role"
 plan_session_policy = '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sts:AssumeRole","Resource":"arn:aws:iam::*:role/iam-role-sops"}]}'
 plan_gate = true
-# Row 1 of the rotation table of effort 0018 (contract C4).
-replace = ["module.aws.aws_iam_access_key.smtp_user"]
 # The values of the root's SOPS file.
 mask_sops = ["secrets.sops.yaml"]
 paths = [
@@ -308,14 +307,6 @@ lock = "healthchecks-terraform"
 plan_role = "tnwks-tf-prod-healthchecks-plan"
 apply_role = "tnwks-tf-prod-healthchecks-apply"
 plan_gate = true
-# Row 4 of the rotation table of effort 0018 (contract C4).
-replace = [
-  'module.healthchecks.healthchecksio_check.this["homelab-wsl"]',
-  'module.healthchecks.healthchecksio_check.this["alert-delivery"]',
-  'module.healthchecks.healthchecksio_check.this["homelab-wsl-02"]',
-  'module.healthchecks.healthchecksio_check.this["alert-delivery-wsl-02"]',
-  'module.healthchecks.healthchecksio_check.this["sce-rtr01"]',
-]
 # The provider API key.
 mask_sops = ["secrets.sops.yaml"]
 paths = [

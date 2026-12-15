@@ -76,12 +76,21 @@ GUARDED_REPLACE = plan(
     change(GUARDED, ["delete", "create"], importing=True, reason="replace_because_cannot_update"),
 )
 ROW_1 = plan(
-    change("module.aws.aws_iam_access_key.smtp_user", ["delete", "create"], importing=True,
-           reason="replace_by_request"),
+    change("module.aws.aws_iam_access_key.smtp_user", ["delete", "create"], reason="replace_by_request"),
     change("module.aws.terraform_data.cognito_mfa", ["create"]),
     change("module.aws.terraform_data.admin_managed_login", ["create"]),
     change("module.aws.terraform_data.viewer_managed_login", ["create"]),
 )
+IMPORT_RESIDUALS = """
+[[residual]]
+address = "module.aws.aws_s3_bucket.this[*]"
+action = "import"
+reason = "Row 8"
+
+[[residual]]
+address = "module.aws.aws_iam_role.example"
+action = "import"
+"""
 ROW_1_RESIDUALS = """
 [[residual]]
 address = "module.aws.aws_iam_access_key.smtp_user"
@@ -124,12 +133,41 @@ def run(plan_doc, residual_text=None):
     return code, out.getvalue(), err.getvalue(), summary
 
 
+MOVE = 'mode = "move"\n'
+
+
 class Rule(unittest.TestCase):
-    def test_imports_with_no_action_pass(self):
-        code, out, _, summary = run(IMPORT_ONLY)
+    def test_listed_imports_pass(self):
+        code, out, _, summary = run(IMPORT_ONLY, IMPORT_RESIDUALS)
         self.assertEqual(code, 0, out)
-        self.assertIn("Plan gate: pass. 2 to import", out)
+        self.assertIn("Plan gate: pass. 2 to import, 2 allowed by the residual list, 0 not allowed", out)
+        self.assertIn('  import: module.aws.aws_s3_bucket.this["example"]', out)
         self.assertIn("2 to import", summary)
+
+    def test_an_unlisted_import_fails_with_a_residual_list(self):
+        code, out, _, _ = run(IMPORT_ONLY, "")
+        self.assertEqual(code, 1, out)
+        self.assertIn("2 not allowed", out)
+        text = '[[residual]]\naddress = "module.aws.aws_iam_role.example"\naction = "import"\n'
+        code, out, _, _ = run(IMPORT_ONLY, text)
+        self.assertEqual(code, 1, out)
+        self.assertIn('  import: module.aws.aws_s3_bucket.this["example"]', out.split("Allowed")[0])
+
+    def test_an_import_entry_allows_no_other_action(self):
+        text = '[[residual]]\naddress = "module.aws.aws_s3_bucket.copy"\naction = "import"\n'
+        self.assertEqual(run(plan(change("module.aws.aws_s3_bucket.copy", ["create"])), text)[0], 1)
+        text = '[[residual]]\naddress = "module.aws.aws_iam_role.example"\naction = "create"\n'
+        self.assertEqual(run(plan(change("module.aws.aws_iam_role.example", ["no-op"], importing=True)), text)[0], 1)
+
+    def test_an_import_that_changes_needs_both_entries(self):
+        doc = plan(change("module.unifi.unifi_wlan.main", ["update"], importing=True))
+        imp = '[[residual]]\naddress = "module.unifi.unifi_wlan.main"\naction = "import"\n'
+        upd = '[[residual]]\naddress = "module.unifi.unifi_wlan.*"\naction = "update"\n'
+        self.assertEqual(run(doc, imp)[0], 1)
+        self.assertEqual(run(doc, upd)[0], 1)
+        code, out, _, _ = run(doc, imp + upd)
+        self.assertEqual(code, 0, out)
+        self.assertIn("  import, then update: module.unifi.unifi_wlan.main", out)
 
     def test_unlisted_create_fails(self):
         code, out, _, _ = run(UNLISTED_CREATE)
@@ -165,8 +203,8 @@ class Rule(unittest.TestCase):
     def test_listed_residuals_pass(self):
         code, out, _, summary = run(ROW_1, ROW_1_RESIDUALS)
         self.assertEqual(code, 0, out)
-        self.assertIn("1 to import, 4 allowed by the residual list, 0 not allowed", out)
-        self.assertIn("import, then replace: module.aws.aws_iam_access_key.smtp_user", out)
+        self.assertIn("0 to import, 4 allowed by the residual list, 0 not allowed", out)
+        self.assertIn("  replace: module.aws.aws_iam_access_key.smtp_user", out)
         self.assertIn("**Plan gate: pass.**", summary)
 
     def test_one_unlisted_change_fails_the_whole_plan(self):
@@ -204,10 +242,100 @@ class Rule(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("0 to import", out)
 
-    def test_missing_list_means_imports_only(self):
-        code, out, _, _ = run(UNLISTED_CREATE)
+    def test_missing_list_means_no_change_and_no_import(self):
+        code, out, _, summary = run(UNLISTED_CREATE)
         self.assertEqual(code, 1)
-        self.assertIn("no residual list, so imports only", out)
+        self.assertIn("no plan-gate.toml, so no change and no import", out)
+        self.assertIn("no plan-gate.toml", summary)
+        self.assertIn("  import: module.aws.aws_iam_role.example", out)
+        self.assertIn("  create: module.aws.aws_s3_bucket.copy", out)
+
+    def test_missing_list_fails_an_import_with_no_action(self):
+        code, out, _, summary = run(IMPORT_ONLY)
+        self.assertEqual(code, 1, out)
+        self.assertIn("Plan gate: fail. 2 to import, 0 allowed by the residual list, 2 not allowed", out)
+        self.assertIn('  import: module.aws.aws_s3_bucket.this["example"]', out)
+        self.assertIn("- `import` module.aws.aws_iam_role.example", summary)
+
+    def test_missing_list_fails_an_import_that_changes(self):
+        code, out, _, _ = run(UNLISTED_UPDATE)
+        self.assertEqual(code, 1)
+        self.assertIn("  import, then update: module.unifi.unifi_wlan.main", out)
+
+
+class MoveMode(unittest.TestCase):
+    """Task 2.12: plan-gate.toml with mode = "move" fails each change and
+    each import; moves, no-ops and reads pass."""
+
+    def assert_refused(self, doc, shown):
+        code, out, _, summary = run(doc, MOVE)
+        self.assertEqual(code, 1, out)
+        self.assertIn("Plan gate: move mode, so no change and no import", out)
+        self.assertIn(shown, out)
+        self.assertIn("**Plan gate: fail.**", summary)
+
+    def test_create_fails(self):
+        self.assert_refused(plan(change("module.aws.aws_s3_bucket.copy", ["create"])),
+                            "  create: module.aws.aws_s3_bucket.copy")
+
+    def test_update_fails(self):
+        self.assert_refused(plan(change("module.unifi.unifi_wlan.main", ["update"])),
+                            "  update: module.unifi.unifi_wlan.main")
+
+    def test_replace_fails(self):
+        self.assert_refused(plan(change(GUARDED, ["delete", "create"], reason="replace_because_cannot_update")),
+                            "  replace: " + GUARDED)
+        self.assert_refused(plan(change(GUARDED, ["create", "delete"])), "  replace: " + GUARDED)
+
+    def test_delete_fails(self):
+        self.assert_refused(plan(change("module.aws.aws_s3_bucket.old", ["delete"])),
+                            "  delete: module.aws.aws_s3_bucket.old")
+
+    def test_import_with_no_action_fails(self):
+        self.assert_refused(plan(change("module.aws.aws_iam_role.example", ["no-op"], importing=True)),
+                            "  import: module.aws.aws_iam_role.example")
+
+    def test_import_that_changes_fails(self):
+        self.assert_refused(UNLISTED_UPDATE, "  import, then update: module.unifi.unifi_wlan.main")
+
+    def test_no_op_move_and_read_pass(self):
+        p = plan(
+            change("module.a.aws_s3_bucket.kept", ["no-op"]),
+            change("module.aws.aws_iam_policy.ses_sender", ["no-op"], previous="aws_iam_policy.ses_sender"),
+            change("data.sops_file.secrets", ["read"], mode="data"),
+        )
+        code, out, _, summary = run(p, MOVE)
+        self.assertEqual(code, 0, out)
+        self.assertIn("Plan gate: pass. 0 to import, 0 allowed by the residual list, 0 not allowed, 1 to move.", out)
+        self.assertIn("move mode", summary)
+
+    def test_empty_plan_passes(self):
+        self.assertEqual(run(plan(), MOVE)[0], 0)
+
+    def test_one_change_fails_the_whole_plan(self):
+        p = plan(change("module.a.aws_s3_bucket.kept", ["no-op"]), change("module.a.aws_s3_bucket.x", ["update"]))
+        self.assertEqual(run(p, MOVE)[0], 1)
+
+    def test_move_mode_with_an_entry_is_an_error(self):
+        code, _, err, summary = run(plan(), MOVE + ROW_1_RESIDUALS)
+        self.assertEqual(code, 2)
+        self.assertIn("move mode holds no residual entry", err)
+        self.assertIn("**Plan gate: fail.**", summary)
+
+    def test_other_modes_are_errors(self):
+        for text in ('mode = "rotation"\n', 'mode = "MOVE"\n', "mode = 1\n", 'mode = ["move"]\n'):
+            self.assertEqual(run(plan(), text)[0], 2, text)
+
+    def test_load_list(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "plan-gate.toml"
+            self.assertEqual(gate.load_list(p), ("none", []))
+            p.write_text(MOVE)
+            self.assertEqual(gate.load_list(p), ("move", []))
+            p.write_text(ROW_1_RESIDUALS)
+            mode, got = gate.load_list(p)
+            self.assertEqual((mode, len(got)), ("residual", 3))
+        self.assertEqual(gate.load_list(None), ("none", []))
 
 
 class Patterns(unittest.TestCase):
@@ -280,9 +408,89 @@ class Inputs(unittest.TestCase):
                 self.assertEqual(gate.main(["--plan", str(Path(d) / "missing.json"), "--summary", str(Path(d) / "s.md")]), 2)
 
 
+class Replace(unittest.TestCase):
+    """Contract C4: the replace key of plan-gate.toml, which the workflow
+    reads with --replace-output before the plan."""
+
+    REPLACE = 'replace = ["module.aws.aws_iam_access_key.smtp_user"]\n'
+
+    def write(self, text, missing=False):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        toml, output = Path(d.name) / "plan-gate.toml", Path(d.name) / "github_output"
+        if not missing:
+            toml.write_text(text)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = gate.main(["--residuals", str(toml), "--replace-output", str(output)])
+        return code, out.getvalue(), err.getvalue(), output.read_text() if output.exists() else ""
+
+    def outputs(self, text):
+        """The step outputs of a GITHUB_OUTPUT file, as GitHub reads them."""
+        got, lines = {}, text.splitlines()
+        while lines:
+            line = lines.pop(0)
+            if "<<" in line:
+                name, delim = line.split("<<", 1)
+                value = []
+                while lines[0] != delim:
+                    value.append(lines.pop(0))
+                lines.pop(0)
+                got[name] = "\n".join(value)
+            else:
+                name, value = line.split("=", 1)
+                got[name] = value
+        return got
+
+    def test_rotation_list_writes_the_addresses(self):
+        text = self.REPLACE + ROW_1_RESIDUALS
+        code, out, _, output = self.write(text)
+        self.assertEqual(code, 0)
+        self.assertEqual(self.outputs(output), {"replace": "module.aws.aws_iam_access_key.smtp_user"})
+        self.assertIn("1 address(es) to replace", out)
+
+    def test_several_addresses_and_a_pattern_entry(self):
+        text = ('replace = [\'module.hc.check.this["a"]\', \'module.hc.check.this["b"]\']\n'
+                '[[residual]]\naddress = "module.hc.check.this[*]"\naction = "replace"\n')
+        code, _, err, output = self.write(text)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.outputs(output)["replace"], 'module.hc.check.this["a"]\nmodule.hc.check.this["b"]')
+
+    def test_no_file_no_list_and_move_mode_write_none(self):
+        for text, missing in (("", True), ("", False), (MOVE, False), (ROW_1_RESIDUALS, False)):
+            code, _, _, output = self.write(text, missing)
+            self.assertEqual(code, 0)
+            self.assertEqual(self.outputs(output), {"replace": ""})
+
+    def test_bad_lists_are_errors(self):
+        for text in (
+            MOVE + self.REPLACE,  # a move replaces nothing
+            self.REPLACE,  # no residual entry with action replace
+            self.REPLACE + '[[residual]]\naddress = "module.aws.aws_iam_access_key.smtp_user"\naction = "update"\n',
+            'replace = "module.a.b.c"\n',
+            'replace = [""]\n',
+            'replace = [1]\n',
+            'replace = ["module.a.b.*"]\n[[residual]]\naddress = "module.a.b.*"\naction = "replace"\n',
+            'replace = ["module.a.b.c", "module.a.b.c"]\n[[residual]]\naddress = "module.a.b.c"\naction = "replace"\n',
+        ):
+            code, _, err, output = self.write(text)
+            self.assertEqual(code, 2, text)
+            self.assertIn("Plan gate: fail.", err)
+            self.assertEqual(output, "")
+
+    def test_the_gate_reads_a_file_with_a_replace_list(self):
+        code, out, _, _ = run(ROW_1, self.REPLACE + ROW_1_RESIDUALS)
+        self.assertEqual(code, 0, out)
+
+    def test_plan_is_needed_without_replace_output(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            gate.main(["--residuals", "plan-gate.toml"])
+
+
 class NoValues(unittest.TestCase):
     def test_log_and_summary_hold_no_value(self):
-        for doc, text in ((ROW_1, ROW_1_RESIDUALS), (UNLISTED_CREATE, None), (GUARDED_REPLACE, ""), (IMPORT_ONLY, None)):
+        for doc, text in ((ROW_1, ROW_1_RESIDUALS), (UNLISTED_CREATE, None), (GUARDED_REPLACE, ""),
+                          (IMPORT_ONLY, None), (IMPORT_ONLY, MOVE), (UNLISTED_UPDATE, MOVE), (IMPORT_ONLY, "")):
             code, out, err, summary = run(doc, text)
             for blob in (out, err, summary):
                 self.assertNotIn(HIDDEN, blob)

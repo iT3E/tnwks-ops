@@ -18,7 +18,7 @@ loader.exec_module(ci_changes)
 
 CONFIG = tomllib.loads((ROOT / ".github/ci/domains.toml").read_text())
 # The fields documented above [groups.terraform.*] in domains.toml.
-TERRAFORM_FIELDS = {"title", "root", "runner", "backend", "plan_role", "apply_role", "plan_gate", "replace", "prod_role", "plan_session_policy", "lock", "tf_vars", "enabled_var", "mask_sops", "drift", "paths"}
+TERRAFORM_FIELDS = {"title", "root", "runner", "backend", "plan_role", "apply_role", "plan_gate", "prod_role", "plan_session_policy", "lock", "tf_vars", "enabled_var", "mask_sops", "drift", "paths"}
 # Labels homelab-wsl's ops runner carries: terraform.yaml's drift job runs
 # there, beside the Pushgateway it reports to.
 DRIFT_RUNNERS = {"tnwks-ops-runner", "tnwks-ops-homelab-wsl"}
@@ -166,20 +166,17 @@ class Domains(unittest.TestCase):
                 # A change of the gate plans the root.
                 self.assertTrue(ci_changes.matches([".github/scripts/terraform-plan-gate.py"], spec["paths"]), name)
 
-    def test_replace(self):
-        """Contract C4: addresses for -replace, only with the gate on, so the
-        gate checks the plan that replaces."""
+    def test_state_compare_runs_its_tests(self):
+        """bin/terraform-state-compare is tested in actionlint.yaml, which
+        runs when the workflows domain is on."""
+        self.assertIn("workflows", on(["bin/terraform-state-compare"])[0])
+
+    def test_no_replace_list_here(self):
+        """Contract C4: a rotation change carries its -replace addresses in the
+        replace key of its root's plan-gate.toml. A list here would make each
+        plan of the root replace on main, the move plan included."""
         for name, spec in CONFIG["groups"]["terraform"].items():
-            if "replace" not in spec:
-                continue
-            addresses = spec["replace"]
-            self.assertIsInstance(addresses, list, name)
-            self.assertTrue(addresses, f"{name}: empty replace")
-            self.assertIs(spec.get("plan_gate"), True, f"{name}: replace without plan_gate")
-            self.assertEqual(len(addresses), len(set(addresses)), f"{name}: a duplicate")
-            for a in addresses:
-                self.assertIsInstance(a, str, name)
-                self.assertRegex(a, r"^[A-Za-z_][^\s]*$", f"{name}: {a}")
+            self.assertNotIn("replace", spec, name)
 
     def test_roles(self):
         """Contract C2 of effort 0018: each root has the plan role and the

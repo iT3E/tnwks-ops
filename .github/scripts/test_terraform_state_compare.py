@@ -1,0 +1,319 @@
+"""Tests for bin/terraform-state-compare, the state compare of effort 0018
+(task 2.11): sample states in format version 4, with example values only.
+
+    python3 -m unittest discover -s .github/scripts -p test_terraform_state_compare.py -v
+"""
+from __future__ import annotations
+
+import base64
+import contextlib
+import copy
+import hashlib
+import importlib.machinery
+import importlib.util
+import io
+import json
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+loader = importlib.machinery.SourceFileLoader("state_compare", str(ROOT / "bin/terraform-state-compare"))
+spec = importlib.util.spec_from_loader("state_compare", loader)
+sc = importlib.util.module_from_spec(spec)
+sys.modules["state_compare"] = sc
+loader.exec_module(sc)
+
+# Example values that must never reach the output.
+SECRET = "example-secret-value-1"
+SECRET_2 = "example-secret-value-2"
+PRIVATE = base64.b64encode(b'{"example-private-field":"example-private-data"}').decode()
+RESULT = "example-random-result"
+OUTPUT = "example-output-value"
+VALUES = (SECRET, SECRET_2, PRIVATE, RESULT, OUTPUT, "example-key-id", "example-check-id")
+
+
+def base_state():
+    return {
+        "version": 4,
+        "terraform_version": "1.11.4",
+        "serial": 41,
+        "lineage": "example-lineage",
+        "outputs": {
+            "smtp_password": {"value": OUTPUT, "type": "string", "sensitive": True},
+            "region": {"value": "example-region", "type": "string"},
+        },
+        "resources": [
+            {
+                "module": "module.aws",
+                "mode": "managed",
+                "type": "aws_iam_access_key",
+                "name": "smtp_user",
+                "provider": 'provider["registry.terraform.io/hashicorp/aws"]',
+                "instances": [{
+                    "schema_version": 0,
+                    "attributes": {"id": "example-key-id", "secret": SECRET, "status": "Active"},
+                    "sensitive_attributes": [[{"type": "get_attr", "value": "secret"}]],
+                    "private": PRIVATE,
+                    "dependencies": ["module.aws.aws_iam_user.smtp_user"],
+                }],
+            },
+            {
+                "module": "module.aws",
+                "mode": "managed",
+                "type": "random_password",
+                "name": "app",
+                "provider": 'provider["registry.terraform.io/hashicorp/random"]',
+                "instances": [{"schema_version": 3, "attributes": {"result": RESULT, "length": 32}}],
+            },
+            {
+                "module": "module.healthchecks",
+                "mode": "managed",
+                "type": "healthchecksio_check",
+                "name": "this",
+                "each": "map",
+                "provider": 'provider["registry.terraform.io/kristofferahl/healthchecksio"]',
+                "instances": [
+                    {"index_key": "homelab", "schema_version": 0, "attributes": {"id": "example-check-id"}},
+                    {"index_key": "other", "schema_version": 0, "attributes": {"id": "example-check-id-2"}},
+                ],
+            },
+            {
+                "mode": "managed",
+                "type": "terraform_data",
+                "name": "marker",
+                "each": "list",
+                "provider": 'provider["terraform.io/builtin/terraform"]',
+                "instances": [{"index_key": 0, "schema_version": 0, "attributes": {"input": SECRET_2}}],
+            },
+            {
+                "mode": "data",
+                "type": "aws_caller_identity",
+                "name": "current",
+                "provider": 'provider["registry.terraform.io/hashicorp/aws"]',
+                "instances": [{"schema_version": 0, "attributes": {"id": "example-caller"}}],
+            },
+        ],
+        "check_results": None,
+    }
+
+
+KEY = "module.aws.aws_iam_access_key.smtp_user"
+
+
+def instance(state, address):
+    for r in state["resources"]:
+        for i in r["instances"]:
+            if sc.instance_address(r, i) == address:
+                return i
+    raise KeyError(address)
+
+
+def run(old, new, *extra):
+    """Runs main() as the CLI does; returns (exit code, stdout, stderr)."""
+    with tempfile.TemporaryDirectory() as d:
+        paths = []
+        for n, doc in enumerate((old, new)):
+            p = Path(d) / f"v{n}.tfstate"
+            p.write_text(doc if isinstance(doc, str) else json.dumps(doc))
+            paths.append(str(p))
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = sc.main([*extra, *paths])
+    return code, out.getvalue(), err.getvalue()
+
+
+def changed(edit):
+    new = base_state()
+    edit(new)
+    return new
+
+
+class Equal(unittest.TestCase):
+    def test_same_state_is_equal(self):
+        code, out, err = run(base_state(), base_state())
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("are equal.", out)
+        self.assertIn("Instances: 6 in old, 6 in new; 0 added, 0 removed, 0 differ, 6 equal.", out)
+        self.assertIn("Outputs: 2 in old, 2 in new; 0 added, 0 removed, 0 differ, 2 equal.", out)
+        self.assertNotIn("Differ:", out)
+
+    def test_serial_is_not_counted(self):
+        code, out, _ = run(base_state(), changed(lambda s: s.update(serial=42)))
+        self.assertEqual(code, 0, out)
+        self.assertIn("serial differ (not counted)", out)
+
+    def test_order_of_resources_and_keys_does_not_matter(self):
+        new = base_state()
+        new["resources"].reverse()
+        new["resources"][0] = dict(reversed(list(new["resources"][0].items())))
+        self.assertEqual(run(base_state(), new)[0], 0)
+
+
+class Differ(unittest.TestCase):
+    def assert_only(self, new, address, field):
+        code, out, _ = run(base_state(), new)
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"Differ: {address}\n  {field}: differ\n", out)
+        self.assertIn("1 differ, 5 equal.", out)
+        block = out.split(f"Differ: {address}\n", 1)[1].split("\n")
+        self.assertEqual([line for line in block if line.startswith("  ")], [f"  {field}: differ"])
+
+    def test_sensitive_attribute(self):
+        self.assert_only(changed(lambda s: instance(s, KEY)["attributes"].update(secret=SECRET_2)),
+                         KEY, "attribute secret")
+
+    def test_value_only_in_the_state(self):
+        self.assert_only(changed(lambda s: instance(s, "module.aws.random_password.app")["attributes"].update(result="example-other")),
+                         "module.aws.random_password.app", "attribute result")
+
+    def test_sensitive_attributes(self):
+        self.assert_only(changed(lambda s: instance(s, KEY).update(sensitive_attributes=[])), KEY, "sensitive_attributes")
+
+    def test_private(self):
+        self.assert_only(changed(lambda s: instance(s, KEY).update(private=base64.b64encode(b"example-other").decode())),
+                         KEY, "private")
+
+    def test_schema_version(self):
+        self.assert_only(changed(lambda s: instance(s, KEY).update(schema_version=1)), KEY, "schema_version")
+
+    def test_dependencies(self):
+        self.assert_only(changed(lambda s: instance(s, KEY).update(dependencies=[])), KEY, "dependencies")
+
+    def test_other_instance_fields(self):
+        self.assert_only(changed(lambda s: s["resources"][1]["instances"][0].update(schema_version=4)),
+                         "module.aws.random_password.app", "schema_version")
+        code, out, _ = run(base_state(), changed(lambda s: instance(s, KEY).update(create_before_destroy=True)))
+        self.assertEqual(code, 1)
+        self.assertIn(f"Differ: {KEY}\n  create_before_destroy: differ (only in new)\n", out)
+
+    def test_provider_of_the_resource(self):
+        def edit(s):
+            s["resources"][1]["provider"] = 'provider["registry.terraform.io/hashicorp/random"].other'
+        self.assert_only(changed(edit), "module.aws.random_password.app", "resource provider")
+
+    def test_index_keys_and_data_sources(self):
+        self.assert_only(changed(lambda s: instance(s, 'module.healthchecks.healthchecksio_check.this["other"]')["attributes"].update(id="example-x")),
+                         'module.healthchecks.healthchecksio_check.this["other"]', "attribute id")
+        self.assert_only(changed(lambda s: instance(s, "terraform_data.marker[0]")["attributes"].update(input="example-x")),
+                         "terraform_data.marker[0]", "attribute input")
+        self.assert_only(changed(lambda s: instance(s, "data.aws_caller_identity.current")["attributes"].update(id="example-x")),
+                         "data.aws_caller_identity.current", "attribute id")
+
+    def test_attribute_only_in_one(self):
+        code, out, _ = run(base_state(), changed(lambda s: instance(s, KEY)["attributes"].pop("status")))
+        self.assertEqual(code, 1)
+        self.assertIn("  attribute status: differ (only in old)", out)
+        code, out, _ = run(base_state(), changed(lambda s: instance(s, KEY)["attributes"].update(extra=SECRET)))
+        self.assertIn("  attribute extra: differ (only in new)", out)
+
+    def test_added_and_removed_instances(self):
+        def edit(s):
+            s["resources"][2]["instances"].pop(1)
+            s["resources"][2]["instances"].append({"index_key": "added", "schema_version": 0, "attributes": {"id": "example-y"}})
+        code, out, _ = run(base_state(), changed(edit))
+        self.assertEqual(code, 1)
+        self.assertIn('Added: module.healthchecks.healthchecksio_check.this["added"]', out)
+        self.assertIn('Removed: module.healthchecks.healthchecksio_check.this["other"]', out)
+        self.assertIn("1 added, 1 removed, 0 differ, 5 equal.", out)
+
+    def test_deposed_instance_is_its_own_address(self):
+        def edit(s):
+            dep = copy.deepcopy(instance(s, KEY))
+            dep["deposed"] = "example0"
+            s["resources"][0]["instances"].append(dep)
+        code, out, _ = run(base_state(), changed(edit))
+        self.assertEqual(code, 1)
+        self.assertIn(f"Added: {KEY} (deposed example0)", out)
+
+    def test_outputs(self):
+        code, out, _ = run(base_state(), changed(lambda s: s["outputs"]["smtp_password"].update(value=SECRET)))
+        self.assertEqual(code, 1)
+        self.assertIn("Differ: output smtp_password\n  value: differ\n", out)
+        code, out, _ = run(base_state(), changed(lambda s: s["outputs"]["region"].update(sensitive=True)))
+        self.assertIn("Differ: output region\n  sensitive: differ (only in new)\n", out)
+        code, out, _ = run(base_state(), changed(lambda s: s["outputs"].pop("region")))
+        self.assertIn("Removed: output region", out)
+
+    def test_lineage_and_terraform_version_count(self):
+        code, out, _ = run(base_state(), changed(lambda s: s.update(lineage="example-other-lineage")))
+        self.assertEqual(code, 1)
+        self.assertIn("lineage differ,", out)
+        code, out, _ = run(base_state(), changed(lambda s: s.update(terraform_version="1.17.1")))
+        self.assertEqual(code, 1)
+        self.assertIn("terraform_version differ", out)
+
+    def test_all_prints_equal_fields(self):
+        code, out, _ = run(base_state(), changed(lambda s: instance(s, KEY)["attributes"].update(secret=SECRET_2)), "--all")
+        self.assertEqual(code, 1)
+        self.assertIn("  attribute id: equal", out)
+        self.assertIn("Equal: module.aws.random_password.app\n", out)
+        self.assertIn("  attribute result: equal", out)
+        self.assertIn("Equal: output smtp_password\n  sensitive: equal\n  type: equal\n  value: equal", out)
+
+
+class Errors(unittest.TestCase):
+    def test_not_json(self):
+        code, out, err = run('{"secret": "' + SECRET + '"', base_state())
+        self.assertEqual(code, 2)
+        self.assertIn("not readable JSON", err)
+
+    def test_not_format_4(self):
+        self.assertEqual(run({"version": 3, "modules": []}, base_state())[0], 2)
+        self.assertEqual(run([], base_state())[0], 2)
+
+    def test_bad_shapes(self):
+        for edit in (lambda s: s.update(resources={}), lambda s: s.update(outputs=[]),
+                     lambda s: s["resources"][0].update(instances={}),
+                     lambda s: s["resources"][0].pop("type"),
+                     lambda s: instance(s, KEY).update(attributes=[SECRET]),
+                     lambda s: s["outputs"].update(bad=SECRET)):
+            code, out, err = run(base_state(), changed(edit))
+            self.assertEqual(code, 2, err)
+            self.assertNotIn(SECRET, err)
+
+    def test_duplicate_address(self):
+        def edit(s):
+            s["resources"].append(copy.deepcopy(s["resources"][1]))
+        code, _, err = run(base_state(), changed(edit))
+        self.assertEqual(code, 2)
+        self.assertIn("in the state twice", err)
+
+    def test_missing_file(self):
+        out, err = io.StringIO(), io.StringIO()
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = sc.main([str(Path(d) / "a.tfstate"), str(Path(d) / "b.tfstate")])
+        self.assertEqual(code, 2)
+
+
+class NoValues(unittest.TestCase):
+    def forbidden(self):
+        """Each example value, and each hash the script could make of one."""
+        out = set(VALUES)
+        for state in (base_state(),):
+            for r in state["resources"]:
+                for i in r["instances"]:
+                    for v in list(i.get("attributes", {}).values()) + [i.get("private"), i.get("sensitive_attributes")]:
+                        out.add(sc.digest(v).hex())
+                        out.add(hashlib.sha256(json.dumps(v).encode()).hexdigest())
+        return out
+
+    def test_no_value_and_no_hash_in_any_output(self):
+        new = changed(lambda s: (instance(s, KEY)["attributes"].update(secret=SECRET_2),
+                                 instance(s, KEY).update(private=PRIVATE[::-1]),
+                                 s["outputs"]["smtp_password"].update(value=SECRET)))
+        forbidden = self.forbidden()
+        for a, b in ((base_state(), new), (base_state(), base_state()), (new, base_state())):
+            for extra in ((), ("--all",)):
+                code, out, err = run(a, b, *extra)
+                for blob in (out, err):
+                    for value in forbidden:
+                        self.assertNotIn(value, blob)
+                    self.assertIsNone(re.search(r"[0-9a-fA-F]{32,}", blob))
+                    self.assertIsNone(re.search(r"[A-Za-z0-9+/]{40,}={0,2}", blob))
+
+
+if __name__ == "__main__":
+    unittest.main()
