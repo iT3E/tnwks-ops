@@ -3368,7 +3368,7 @@ The same change adds the two Kustomizations to the class lists of the Flux
 admission policy (`classlist.py write`). Then Flux:
 
 1. Makes the scratch claim `workspace-restore-test` (the default class,
-   `local-path`, 1 GiB, on the node of the restore mover), and the
+   `local-path`, 2 GiB, on the node of the restore mover), and the
    Restore `workspace-restore-test` fills it from the snapshot, as uid
    10001. It reads the repository `agents-infra` only. The share, its
    claims `workspace-share` and `workspace-share-ro`, the sandbox and the
@@ -3384,12 +3384,17 @@ whose change time (ctime) is at or before the time in the name of the
 snapshot: each one must be in the restore with the same relative path and
 the same SHA-256. A file changed, added or deleted after the snapshot is
 counted, not failed. The ctime, not the mtime: a copy keeps the mtime of
-its source, and only the ctime tells a change on the share.
+its source, and only the ctime tells a change on the share. The same holds
+for the folders, and for the links with their targets: each one older than
+the snapshot must be in the restore. A folder of the share that uid 10001
+can not read or search fails the test whatever its age: it hides its files
+from the comparison, and the chmod that closes it moves its ctime past the
+snapshot. sha256sum must read each file it lists, on both sides.
 
 **Pass.** `kubectl -n agents-infra get job workspace-restore-check` is
 `1/1`, and in Loki, `{namespace="agents-infra", app="workspace-restore-check"}`
 has `workspace-restore-check result=ok files=<n> notes=<m> bytes=<b>`, and
-the line `compare` has `missing=0`. The line `side=live` gives
+the line `compare` has `missing=0 missing-dirs=0 missing-links=0`. The line `side=live` gives
 `older=` (the files compared) and `newer=` (the files changed after the
 snapshot). A failure has its reasons in the line `result=failed`:
 
@@ -3400,8 +3405,11 @@ snapshot). A failure has its reasons in the line `result=failed`:
 | `empty`, `no-notes` | The restore holds no file, or no note |
 | `nothing-to-compare` | No file of the share is older than the snapshot, so the test proves nothing |
 | `content` | A file of the share older than the snapshot is not in the restore with the same path and the same SHA-256 (`missing=<n>`) |
-| `unreadable`, `live-unreadable` | uid 10001 can not read a path of the restore, or a file of the share older than the snapshot |
-| `share-changed` | Added to the others when a folder of the share changed after the snapshot. A folder renamed after the snapshot moves its old files to new paths, and they show as missing. Run the test again after the next nightly snapshot |
+| `dirs`, `links` | A folder, or a link with its target, of the share older than the snapshot is not in the restore (`missing-dirs=<n>`, `missing-links=<n>`) |
+| `hash` | sha256sum could not read a file of the restore, or a file of the share older than the snapshot (`hashed=` below the count of the side) |
+| `unreadable`, `live-unreadable` | uid 10001 can not read a path of the restore, or a file of the share older than the snapshot, or can not read or search a folder of the share of any age (`closed-dirs=<n>`): such a folder hides its files from the comparison |
+| `work-full` | A list of the check could not be written to its memory volume (`sizeLimit` of the Job). The comparison did not finish |
+| `share-changed` | Added to the others only when a missing file, folder or link sits under a folder of the share (not its root) that changed after the snapshot (`moved=<n>`): a folder renamed after the snapshot moves its old files to new paths, and they show as missing. Run the test again after the next nightly snapshot. Without it, `content`, `dirs` or `links` is a fault of the restore, and a second run does not help |
 
 A failed Job fires `KubeJobFailed` (`agents-infra`,
 `workspace-restore-check`); a failed or stuck Restore fires
