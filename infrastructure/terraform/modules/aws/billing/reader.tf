@@ -2,6 +2,12 @@
 resource "aws_iam_openid_connect_provider" "github" {
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
+
+  # The CI login of the 12 roles of bootstrap/state trusts this provider: no replace and no
+  # destroy (Design Doc 4.1.7 of effort 0018).
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "aws_iam_role" "budget_reader" {

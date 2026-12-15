@@ -239,7 +239,8 @@ resource "aws_cognito_user" "admin" {
   # fresh user + invitation email — which is what we want when flipping the
   # pool's auth posture (e.g. password+TOTP -> WebAuthn-only).
   lifecycle {
-    ignore_changes = [temporary_password]
+    # desired_delivery_mediums acts only at the create, and AWS does not return it (effort 0018).
+    ignore_changes = [temporary_password, desired_delivery_mediums]
     replace_triggered_by = [
       random_password.admin_temp,
     ]
@@ -289,7 +290,8 @@ resource "aws_cognito_user" "viewer" {
   desired_delivery_mediums = ["EMAIL"]
 
   lifecycle {
-    ignore_changes = [temporary_password]
+    # desired_delivery_mediums acts only at the create, and AWS does not return it (effort 0018).
+    ignore_changes = [temporary_password, desired_delivery_mediums]
     replace_triggered_by = [
       random_password.viewer_temp,
     ]
@@ -337,7 +339,8 @@ resource "aws_cognito_user" "kiosk" {
   }
 
   lifecycle {
-    ignore_changes = [temporary_password]
+    # message_action acts only at the create, and AWS does not return it (effort 0018).
+    ignore_changes = [temporary_password, message_action]
     replace_triggered_by = [
       random_password.kiosk_temp,
     ]
@@ -422,6 +425,12 @@ resource "aws_cognito_user_pool_client" "oauth2_proxy" {
 
   prevent_user_existence_errors = "ENABLED"
   enable_token_revocation       = true
+
+  # AWS does not return generate_secret, and a change of it replaces the client. After an
+  # import the first plan would thus make a new client ID and secret (effort 0018).
+  lifecycle {
+    ignore_changes = [generate_secret]
+  }
 }
 
 resource "terraform_data" "oauth2_proxy_managed_login" {
@@ -530,6 +539,12 @@ resource "aws_cognito_user_pool_client" "onboard" {
 
   prevent_user_existence_errors = "ENABLED"
   enable_token_revocation       = true
+
+  # AWS does not return generate_secret, and a change of it replaces the client. After an
+  # import the first plan would thus make a new client ID and secret (effort 0018).
+  lifecycle {
+    ignore_changes = [generate_secret]
+  }
 }
 
 resource "terraform_data" "onboard_managed_login" {
@@ -641,6 +656,12 @@ resource "aws_cognito_user_pool_client" "home_assistant" {
 
   prevent_user_existence_errors = "ENABLED"
   enable_token_revocation       = true
+
+  # AWS does not return generate_secret, and a change of it replaces the client. After an
+  # import the first plan would thus make a new client ID and secret (effort 0018).
+  lifecycle {
+    ignore_changes = [generate_secret]
+  }
 }
 
 resource "terraform_data" "home_assistant_managed_login" {
@@ -748,6 +769,12 @@ resource "aws_cognito_user_pool_client" "mealie" {
 
   prevent_user_existence_errors = "ENABLED"
   enable_token_revocation       = true
+
+  # AWS does not return generate_secret, and a change of it replaces the client. After an
+  # import the first plan would thus make a new client ID and secret (effort 0018).
+  lifecycle {
+    ignore_changes = [generate_secret]
+  }
 }
 
 resource "terraform_data" "mealie_managed_login" {
@@ -866,6 +893,12 @@ resource "aws_cognito_user_pool_client" "immich" {
 
   prevent_user_existence_errors = "ENABLED"
   enable_token_revocation       = true
+
+  # AWS does not return generate_secret, and a change of it replaces the client. After an
+  # import the first plan would thus make a new client ID and secret (effort 0018).
+  lifecycle {
+    ignore_changes = [generate_secret]
+  }
 }
 
 resource "terraform_data" "immich_managed_login" {
@@ -960,6 +993,12 @@ resource "aws_cognito_user_pool_client" "agent_ori" {
 
   prevent_user_existence_errors = "ENABLED"
   enable_token_revocation       = true
+
+  # AWS does not return generate_secret, and a change of it replaces the client. After an
+  # import the first plan would thus make a new client ID and secret (effort 0018).
+  lifecycle {
+    ignore_changes = [generate_secret]
+  }
 }
 
 resource "aws_cognito_user_pool_domain" "tnwks_auth" {
