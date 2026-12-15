@@ -10,7 +10,7 @@ and its configuration (site settings, the WLAN, each AP) is Terraform in
 | Controller UI | `https://unifi.internal.tnwks.us`: Cognito login (oauth2-proxy), then the controller's local login (`admin_username` in SOPS) |
 | Controller API | `https://10.5.0.206:8443` (VIP, desktop only) for local Terraform; `unifi.networking.svc.cluster.local:8443` for CI and unpoller |
 | Inform URL the APs use | `http://unifi:8080/inform` (router record `unifi` -> `10.10.95.203`, advertised by the active controller's site) |
-| Configuration | `environments/prod/unifi` + `modules/unifi`: planned on the PR and applied on merge by `terraform.yaml` (root `unifi`) on the self-hosted runner ([`ci.md`](ci.md)). State in TFC workspace `tnwks-unifi-prod`. `task unifi:*` for bootstrap and break-glass |
+| Configuration | `environments/prod/unifi` + `modules/unifi`: planned on the PR and applied on merge by `terraform.yaml` (root `unifi`) on the self-hosted runner ([`ci.md`](ci.md)). State in the key `prod/unifi/terraform.tfstate` of the S3 state bucket (`environments/bootstrap/state`). `task unifi:*` for bootstrap and break-glass |
 | Secrets | `environments/prod/unifi/secrets.sops.yaml`: controller logins, device SSH, SSID, passphrase, AP MACs |
 | Metrics | `monitoring/unpoller` (local controller user `unifipoller`); AP pings in `monitoring/smokeping-prober` (role `ap`); SW03 AP ports via `monitoring/snmp-exporter` |
 | Dashboard and alerts | Grafana "Home Wi-Fi" (`grafana/app/dashboard/home-wifi.json`); `kube-prometheus-stack/addons/alerts/wifi.yaml` |
@@ -169,9 +169,9 @@ and 6-9.
    (the module refuses `CHANGEME`, because a different value disconnects every
    client). It was read from the desktop's saved Windows Wi-Fi profile for the
    SSID (DPAPI, decrypted as SYSTEM).
-5. **Workspace:** `tnwks-unifi-prod` (execution mode local) was created
-   through the TFC API, matching `modules/tfc/workspaces.tf`;
-   `aws-init/imports.tf` adopts it on the next `aws-init` apply.
+5. **State:** the key `prod/unifi/terraform.tfstate` of the S3 state bucket
+   (`environments/bootstrap/state`). Nothing to create: the first init
+   writes the key, and its lock file keeps CI and the desktop apart.
 6. **Bootstrap the controller:** `task unifi:bootstrap`. It does the
    first-run wizard over the API (owner account `admin_username`, country,
    time zone), sets Override Inform Host (`super_mgmt.override_inform_host`

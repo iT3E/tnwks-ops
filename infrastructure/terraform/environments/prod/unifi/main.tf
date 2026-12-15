@@ -17,6 +17,13 @@ locals {
   # Same key the router's admin account trusts (environments/prod/mikrotik).
   desktop_ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF6lX74KwH2/4FQHwIwKUHhsP9CxnvliHLKxcVPTLD2B"
 
+  # The network of the WLAN clients. Its name is also the import ID of
+  # unifi_network (imports.tf).
+  client_network = {
+    name = "unifi-frontend-910"
+    vlan = 910
+  }
+
   # Static addresses on unifi-mgmt-900, outside the router's DHCP pool
   # (10.10.90.100-200) so a freshly reset AP on a lease can't collide with one.
   # The old controller had them on .100-.102, inside the pool.
@@ -100,10 +107,7 @@ module "unifi" {
     ]
   }
 
-  client_network = {
-    name = "unifi-frontend-910"
-    vlan = 910
-  }
+  client_network = local.client_network
 
   wlan = {
     ssid       = local.secrets["wlan_ssid"]
