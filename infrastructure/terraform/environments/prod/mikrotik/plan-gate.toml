@@ -6,6 +6,9 @@
 # (row 17) waits for decision D7: the entry allows its update, and what
 # rotates is what changes in SOPS. Remove this file after the second plan
 # shows no changes.
+#
+# Replace list: none. Each row of this change is an update in place, so
+# the plan job and the apply job pass no -replace address for this root.
 
 [[residual]]
 address = "module.mikrotik.routeros_system_user.admin[0]"
