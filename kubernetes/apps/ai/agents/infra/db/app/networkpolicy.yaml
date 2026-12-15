@@ -70,3 +70,15 @@ spec:
               protocol: TCP
             - port: "8000"
               protocol: TCP
+    # The S3 endpoint of the bucket, for the WAL archive and the base backups
+    # of the barman-cloud sidecar: the rule of the kopiur movers of this
+    # namespace (../../backup-mover.yaml). DNS comes through allow-dns.
+    - toFQDNs:
+        - matchName: s3.us-west-2.amazonaws.com
+        - matchPattern: "*.s3.us-west-2.amazonaws.com"
+        - matchName: s3.dualstack.us-west-2.amazonaws.com
+        - matchPattern: "*.s3.dualstack.us-west-2.amazonaws.com"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

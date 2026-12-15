@@ -1,9 +1,12 @@
 ---
 # The rows of section 4.1.5 on the cnpg-cluster component (../ks.yaml).
-# The backups come in a later change, once the infra backup role reaches
-# the prefix cnpg-infra/ of the bucket (tnwks-ops 3062): until then these
-# patches remove the ObjectStore, the ScheduledBackup and the barman-cloud
-# plugin of the component, whose credentials do not reach this namespace.
+# The backups of the component run, with three changes from its defaults:
+# the archive goes under the prefix cnpg-infra/ of the bucket, the only
+# prefix the infra backup role reaches besides kopiur-infra/ (tnwks-ops 3062);
+# the session is the one of that role, which the refresher of the infra
+# repository writes into this namespace
+# (kopiur-system/agents-infra-repository); and the barman serverName is the
+# name of the cluster (CNPG_SERVER_NAME in ../ks.yaml), not the site.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -14,25 +17,24 @@ patches:
   - target:
       kind: ObjectStore
     patch: |-
-      $patch: delete
-      apiVersion: barmancloud.cnpg.io/v1
-      kind: ObjectStore
-      metadata:
-        name: unused
-  - target:
-      kind: ScheduledBackup
-    patch: |-
-      $patch: delete
-      apiVersion: postgresql.cnpg.io/v1
-      kind: ScheduledBackup
-      metadata:
-        name: unused
+      - op: replace
+        path: /spec/configuration/destinationPath
+        value: s3://${BACKUP_S3_BUCKET}/cnpg-infra
+      - op: replace
+        path: /spec/configuration/s3Credentials/accessKeyId/name
+        value: aws-backup-sts-agents-infra
+      - op: replace
+        path: /spec/configuration/s3Credentials/secretAccessKey/name
+        value: aws-backup-sts-agents-infra
+      - op: replace
+        path: /spec/configuration/s3Credentials/sessionToken/name
+        value: aws-backup-sts-agents-infra
+      - op: replace
+        path: /spec/configuration/s3Credentials/region/name
+        value: aws-backup-sts-agents-infra
   - target:
       kind: Cluster
     patch: |-
-      # No WAL archive until the backups come (above).
-      - op: remove
-        path: /spec/plugins
       # PostgreSQL 17 from the catalog of this directory, pinned by digest.
       - op: add
         path: /spec/imageCatalogRef
