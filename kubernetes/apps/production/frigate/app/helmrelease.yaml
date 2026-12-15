@@ -70,9 +70,14 @@ spec:
                   failureThreshold: 30
             securityContext:
               privileged: true
+            # Requests near real use (7 days to 2026-12-15: memory peak 2.9 GB,
+            # CPU p99 1.2 cores). Without a memory request the 8Gi limit was the
+            # request, and with 5 CPUs it made worker 2 look full to the
+            # scheduler, so every other pod went to worker 1 (KubeletTooManyPods).
             resources:
               requests:
-                cpu: 5000m
+                cpu: 1500m
+                memory: 3Gi
               limits:
                 memory: 8Gi
     service:

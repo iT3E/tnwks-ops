@@ -58,6 +58,37 @@ spec:
                 - RemovePodsViolatingInterPodAntiAffinity
                 - RemovePodsViolatingNodeAffinity
                 - RemovePodsViolatingNodeTaints
+        # Spread the pod count between the workers: the kubelet stops a worker
+        # at 110 pods, and the scheduler scores by requests only. A pod with a
+        # volume claim stays (local-path binds it to its node), and so do the
+        # system namespaces; at most 5 evictions a node a run.
+        - name: Balance
+          pluginConfig:
+            - name: DefaultEvictor
+              args:
+                nodeFit: true
+                minPodAge: 30m
+                podProtections:
+                  extraEnabled:
+                    - PodsWithPVC
+                  defaultDisabled:
+                    - PodsWithLocalStorage
+            - name: LowNodeUtilization
+              args:
+                thresholds:
+                  pods: 50
+                targetThresholds:
+                  pods: 70
+                evictableNamespaces:
+                  exclude:
+                    - kube-system
+                    - flux-system
+                evictionLimits:
+                  node: 5
+          plugins:
+            balance:
+              enabled:
+                - LowNodeUtilization
     service:
       enabled: true
     serviceMonitor:
