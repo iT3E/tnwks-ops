@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.599.0 - 2026-12-15
+
+### Added
+
+* Terraform: the bootstrap/state root makes the S3 bucket for the state of each root, its policy, a plan role and an apply role with GitHub OIDC for each CI root, and a trail of the object reads and writes of the bucket. The owner applies it by hand.
+
 ## v2.598.0 - 2026-12-14
 
 ### Changed
