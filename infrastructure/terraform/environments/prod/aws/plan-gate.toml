@@ -18,14 +18,14 @@ reason = "Row 1: a new SMTP key"
 [[residual]]
 address = "module.aws.random_password.admin_temp"
 action = "replace"
-reason = "Row 3, OQ-009 a: a new temporary password. Waits for the ruling on replace_triggered_by"
+reason = "Row 3, OQ-009 a: a new temporary password. The Cognito user stays: it has no replace_triggered_by"
 
 [[residual]]
 address = "module.aws.random_password.viewer_temp"
 action = "replace"
-reason = "Row 3, OQ-009 a: a new temporary password. Waits for the ruling on replace_triggered_by"
+reason = "Row 3, OQ-009 a: a new temporary password. The Cognito user stays: it has no replace_triggered_by"
 
 [[residual]]
 address = "module.aws.random_password.kiosk_temp"
 action = "replace"
-reason = "Row 3, OQ-009 a: a new temporary password. Waits for the ruling on replace_triggered_by"
+reason = "Row 3, OQ-009 a: a new temporary password. The Cognito user stays: it has no replace_triggered_by"
