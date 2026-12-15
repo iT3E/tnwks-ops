@@ -100,7 +100,7 @@ def test_the_test_out_of_the_list_holds_the_placeholder_snapshot():
 
 def test_no_list_is_made_with_a_special_builtin():
     """A failed redirection of ':' ends the shell before '|| fail' runs."""
-    assert not re.search(r"^\s*: *>", check()["args"][0], re.M)
+    assert not re.search(r"^\s*: *>", check()["args"][0], re.MULTILINE)
 
 
 def test_the_test_is_never_listed_with_the_placeholder_snapshot():
