@@ -59,7 +59,11 @@ wsl_site_routing_interface: wg-site2
 wsl_site_routing_address: 10.10.34.2/30
 wsl_site_routing_router_address: 10.10.34.1
 wsl_site_routing_router_endpoint: 10.10.91.1:51824
-wsl_site_routing_router_public_key: 0qLb7Dr8HHbpQ6c5GBQKIKQ+8/kz0InSp/Gbd3ESCCA=
+# Effort 0018, rotation table row 17 (issue
+# https://github.com/iT3E/tnwks-ops/issues/3071): the new public key of the
+# router side of wg-site2, from wireguard_public_keys after the first apply
+# of prod/mikrotik. Until then the role stops at its length check.
+wsl_site_routing_router_public_key: NEW-KEY-AFTER-THE-FIRST-APPLY
 wsl_site_routing_asn: 64612
 wsl_site_routing_cilium_asn: 64602
 wsl_site_routing_docker_network: homelab-wsl-02
