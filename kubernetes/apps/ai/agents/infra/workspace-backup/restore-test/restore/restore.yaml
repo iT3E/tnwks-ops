@@ -27,7 +27,7 @@ spec:
       # is listed, by name (kopiur_resource_phase{namespace="agents-infra",
       # kind="Snapshot", policy="workspace", phase="Succeeded"} in
       # Prometheus). The same name is SNAPSHOT in ../check/job.yaml.
-      name: workspace-20261214102500
+      name: workspace-SET-ME
   target:
     # The claim of pvc.yaml. No pod holds it, so the mover is not pinned to
     # a node.

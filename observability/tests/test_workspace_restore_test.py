@@ -14,7 +14,8 @@ share whose ctime is at or before the time of the snapshot: a file changed,
 added or deleted after it passes, and an old file that is missing or
 different in the restore fails, and so do an old folder or link that is
 missing, a file sha256sum can not read, and a folder of the share that
-the check can not read or search, whatever its age. The output never names a file. Without
+the check can not read or search, whatever its age. Below a folder of the
+share with a cache directory tag nothing is compared, as kopia skips it. The output never names a file. Without
 Docker they are skipped, except in CI, where they fail.
 """
 
@@ -89,6 +90,17 @@ def test_the_restore_and_the_check_name_the_same_snapshot():
     name = restore()["spec"]["source"]["snapshotRef"]["name"]
     assert env()["SNAPSHOT"] == name
     assert SNAPSHOT.fullmatch(name) or name == PLACEHOLDER, name
+
+
+def test_the_test_out_of_the_list_holds_the_placeholder_snapshot():
+    if not listed():
+        assert restore()["spec"]["source"]["snapshotRef"]["name"] == PLACEHOLDER
+        assert env()["SNAPSHOT"] == PLACEHOLDER
+
+
+def test_no_list_is_made_with_a_special_builtin():
+    """A failed redirection of ':' ends the shell before '|| fail' runs."""
+    assert not re.search(r"^\s*: *>", check()["args"][0], re.M)
 
 
 def test_the_test_is_never_listed_with_the_placeholder_snapshot():
@@ -198,7 +210,8 @@ def run_check(base: Path, snapshot: str, work: str = "/work") -> tuple[int, str]
 def checked(base: Path, snapshot: str, work: str = "/work") -> tuple[int, str]:
     code, out = run_check(base, snapshot, work)
     for name in [*NAMES, "Draft Plan", "SKILL", "blob", "memory/", "skills/", "New Note", "text of", "attic", "latest",
-                 "drafts", "today", "tools", "filler"]:
+                 "drafts", "today", "tools", "filler",
+                 "trees", "alpha", "beta", "gamma", "pytest", "ruff", "nodeids", "lastfailed"]:
         assert name not in out, out
     return code, out
 
@@ -235,6 +248,29 @@ def base():
     shutil.rmtree(path, ignore_errors=True)
 
 
+TAG = "Signature: 8a477f597d28d172789f06886806bc55"
+# The three cache folders of the run of 2026-12-15, by their shape, not by
+# their names: a .pytest_cache with 5 files in 3 folders and two .ruff_cache
+# with 4 files in 2 folders each, the cache folder itself counted. kopia
+# restored the three folders empty: 13 files and 4 folders missing.
+CACHES = {
+    "trees/alpha/.pytest_cache": ["CACHEDIR.TAG", "README.md", ".gitignore", "v/cache/nodeids", "v/cache/lastfailed"],
+    "trees/beta/.ruff_cache": ["CACHEDIR.TAG", ".gitignore", "0.8.4/1111", "0.8.4/2222"],
+    "notes/gamma/.ruff_cache": ["CACHEDIR.TAG", ".gitignore", "0.8.4/3333", "0.8.4/4444"],
+}
+
+
+def caches(base: Path, tag: str) -> None:
+    """The cache folders on the share, and as kopia restores them: each
+    folder itself, empty."""
+    for folder, names in CACHES.items():
+        for name in names:
+            path = base / "live" / folder / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"{tag}\n# a cache directory tag\n" if name == "CACHEDIR.TAG" else f"text of {name}\n")
+        (base / "restored" / folder).mkdir(parents=True)
+
+
 def test_the_same_files_pass_with_counts_only(base):
     path, snapshot = base
     code, out = checked(path, snapshot)
@@ -242,7 +278,7 @@ def test_the_same_files_pass_with_counts_only(base):
     assert result(out) == {"result": "ok", "files": "6", "notes": "5", "bytes": str(sum(
         len(f"text of {n}\n") for n in NAMES))}
     assert "workspace-restore-check compare missing=0 changed=0 only-restored=0 missing-dirs=0 missing-links=0 moved=0" in out
-    assert "side=live files=6 older=6 newer=0 unreadable=0 closed-dirs=0 hashed=6 dirs=5 links=1" in out
+    assert "side=live files=6 older=6 newer=0 unreadable=0 closed-dirs=0 hashed=6 dirs=5 links=1 cache-dirs=0 unhashed=0" in out
     assert "unreadable=0 hashed=6 dirs=5 links=1" in out.split("side=restored")[1].splitlines()[0]
 
 
@@ -315,6 +351,7 @@ def test_an_old_live_file_sha256sum_cannot_read_fails(base):
     assert code == 1
     assert reasons(out) == {"live-unreadable", "hash"}
     assert "older=6 newer=0 unreadable=1 closed-dirs=0 hashed=5" in out
+    assert "cache-dirs=0 unhashed=1" in out
 
 
 @pytest.mark.parametrize("mode", [0o000, 0o111, 0o444])
@@ -404,6 +441,50 @@ def test_a_full_work_volume_fails_with_its_own_reason(base):
     code, out = checked(path, later(), work="/work:size=4k")
     assert code == 1
     assert result(out) == {"result": "failed", "reason": "work-full"}
+
+
+def test_the_cache_folders_of_the_run_of_2026_12_15_pass_with_the_rule_of_kopia(base):
+    path, _snapshot = base
+    caches(path, TAG)
+    code, out = checked(path, later())
+    assert code == 0, out
+    assert "missing=0 changed=0 only-restored=0 missing-dirs=0 missing-links=0 moved=0" in out
+    assert "cache-dirs=3 unhashed=0" in out
+
+
+@pytest.mark.parametrize("tag", [TAG.replace("8a47", "8a48"), TAG[:-1], "# " + TAG, TAG.lower()],
+                         ids=["other-digits", "short", "not-first", "lower-case"])
+def test_a_cache_tag_without_the_signature_is_compared_and_fails_as_the_run_did(base, tag):
+    """Without the rule, the numbers of the run of 2026-12-15."""
+    path, _snapshot = base
+    caches(path, tag)
+    code, out = checked(path, later())
+    assert code == 1
+    assert reasons(out) == {"content", "dirs"}
+    assert "missing=13 changed=0 only-restored=0 missing-dirs=4 missing-links=0 moved=0" in out
+    assert "cache-dirs=0" in out
+
+
+def test_a_cache_folder_missing_itself_from_the_restore_fails(base):
+    """kopia keeps the folder: only its inside is skipped."""
+    path, _snapshot = base
+    caches(path, TAG)
+    (path / "restored/trees/beta/.ruff_cache").rmdir()
+    code, out = checked(path, later())
+    assert code == 1
+    assert reasons(out) == {"dirs"}
+    assert "missing-dirs=1 missing-links=0 moved=0" in out
+    assert "cache-dirs=3" in out
+
+
+def test_a_work_volume_with_no_room_for_the_first_list_fails_with_its_own_reason(base):
+    """The first write to /work is the list of the moved entries. With ':'
+    the shell ended there, with no result line."""
+    path, snapshot = base
+    code, out = checked(path, snapshot, work="/work:nr_inodes=1")
+    assert code == 1
+    assert result(out) == {"result": "failed", "reason": "work-full"}
+    assert " side=" not in out
 
 
 def test_a_snapshot_older_than_each_file_proves_nothing(base):

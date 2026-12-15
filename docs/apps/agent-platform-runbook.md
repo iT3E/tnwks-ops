@@ -3389,14 +3389,22 @@ for the folders, and for the links with their targets: each one older than
 the snapshot must be in the restore. A folder of the share that uid 10001
 can not read or search fails the test whatever its age: it hides its files
 from the comparison, and the chmod that closes it moves its ctime past the
-snapshot. sha256sum must read each file it lists, on both sides.
+snapshot. sha256sum must read each file it lists, on both sides; on the
+share, each file still older than the snapshot after the hash must have
+its line (`unhashed=0`). Below a cache folder of the share nothing is
+compared: a folder that holds a regular file `CACHEDIR.TAG` of at least 43
+bytes that starts with `Signature: 8a477f597d28d172789f06886806bc55` (the
+cachedir spec). kopia skips the inside of such a folder by default
+(`ignoreCacheDirectories`; `fs/ignorefs/ignorefs.go` and
+`internal/cachedir/cachedir.go` in kopia) and restores the folder empty, so
+the check compares the folder itself and nothing in it.
 
 **Pass.** `kubectl -n agents-infra get job workspace-restore-check` is
 `1/1`, and in Loki, `{namespace="agents-infra", app="workspace-restore-check"}`
 has `workspace-restore-check result=ok files=<n> notes=<m> bytes=<b>`, and
 the line `compare` has `missing=0 missing-dirs=0 missing-links=0`. The line `side=live` gives
-`older=` (the files compared) and `newer=` (the files changed after the
-snapshot). A failure has its reasons in the line `result=failed`:
+`older=` (the files compared), `newer=` (the files changed after the
+snapshot) and `cache-dirs=` (the cache folders whose inside it skips). A failure has its reasons in the line `result=failed`:
 
 | Reason | Meaning |
 | --- | --- |
@@ -3406,10 +3414,10 @@ snapshot). A failure has its reasons in the line `result=failed`:
 | `nothing-to-compare` | No file of the share is older than the snapshot, so the test proves nothing |
 | `content` | A file of the share older than the snapshot is not in the restore with the same path and the same SHA-256 (`missing=<n>`) |
 | `dirs`, `links` | A folder, or a link with its target, of the share older than the snapshot is not in the restore (`missing-dirs=<n>`, `missing-links=<n>`) |
-| `hash` | sha256sum could not read a file of the restore, or a file of the share older than the snapshot (`hashed=` below the count of the side) |
+| `hash` | sha256sum could not read a file of the restore (`hashed=` of the restore below its `files=`), or a file of the share still older than the snapshot after the hash (`unhashed=<n>`) |
 | `unreadable`, `live-unreadable` | uid 10001 can not read a path of the restore, or a file of the share older than the snapshot, or can not read or search a folder of the share of any age (`closed-dirs=<n>`): such a folder hides its files from the comparison |
 | `work-full` | A list of the check could not be written to its memory volume (`sizeLimit` of the Job). The comparison did not finish |
-| `share-changed` | Added to the others only when a missing file, folder or link sits under a folder of the share (not its root) that changed after the snapshot (`moved=<n>`): a folder renamed after the snapshot moves its old files to new paths, and they show as missing. Run the test again after the next nightly snapshot. Without it, `content`, `dirs` or `links` is a fault of the restore, and a second run does not help |
+| `share-changed` | Added to the others only when a missing file, folder or link sits under a folder of the share (not its root) that changed after the snapshot (`moved=<n>`): a folder renamed after the snapshot moves its old files to new paths, and they show as missing. Run the test again after the next nightly snapshot. Without it, `content`, `dirs` or `links` is a fault of the restore, and a second run does not help. A second run that fails with the same `missing=` is a fault of the restore too, not a reason for a third |
 
 A failed Job fires `KubeJobFailed` (`agents-infra`,
 `workspace-restore-check`); a failed or stuck Restore fires
@@ -3430,6 +3438,17 @@ is not found.
 **The third change**, only after that check, sets the name back to
 `workspace-SET-ME` in both files, so the directory is a template again.
 Not in the second change, for the reason in the finance section.
+
+**The run of 2026-12-15.** The Restore of the snapshot
+`workspace-20261214102500` was `Completed`, and the Job failed with
+`content,dirs`: `missing=13 changed=0 moved=0 missing-dirs=4`. All 4887
+restored files were hashed and matched the share. The 13 files and 4
+folders were the inside of three cache folders of the share with a
+`CACHEDIR.TAG` (one `.pytest_cache`, two `.ruff_cache`): kopia skipped them by
+default and restored the three folders empty. The backup was right; the
+check did not know the rule yet. The second change took the test out of the
+list (tnwks-ops 3097); the third set the name back to `workspace-SET-ME` and
+taught the check the rule (`cache-dirs=`).
 
 ## The cutover of the main agent
 
