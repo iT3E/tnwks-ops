@@ -1,0 +1,3 @@
+kind: Added
+body: 'agents-infra: CloudNativePG backups for openclaw-infra-pg (effort 0017 WS4). The WAL archive and the daily base backup go under the prefix cnpg-infra/ of the backup bucket with barman serverName openclaw-infra-pg, using the session of the infra backup role, which its refresher now also writes into agents-infra. S3 egress for the cluster pods. Needs tnwks-ops 3062 applied first.'
+time: 2026-12-15T08:55:38.000000000+00:00

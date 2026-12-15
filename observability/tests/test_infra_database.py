@@ -6,7 +6,8 @@ of kubernetes/apps/ai/agents/infra/db/app. These tests hold the rows of 4.1.5
 that git shows: two instances on two nodes, a synchronous standby with
 dataDurability preferred, PostgreSQL 17 pinned by digest, the three
 extensions, the runtime role and its limit, max_connections, and the network
-policy. The backups come once the infra backup role reaches cnpg-infra/.
+policy, and the backups: the WAL archive and the base backups under the
+prefix cnpg-infra/ of the bucket, with the session of the infra backup role.
 """
 
 from __future__ import annotations
@@ -161,11 +162,30 @@ def test_the_app_secret_is_the_one_of_the_cluster():
     assert op("/spec/bootstrap/initdb/secret")["op"] == "remove"
 
 
-def test_no_backups_until_the_role_reaches_its_prefix():
+def test_the_backups_go_under_cnpg_infra_with_the_session_of_the_infra_role():
+    # The plugin, the ObjectStore and the ScheduledBackup of the component stay.
     assert component_cluster()["spec"]["plugins"]
-    assert op("/spec/plugins")["op"] == "remove"
-    deleted = {p["target"]["kind"] for p in patches() if p["patch"].startswith("$patch: delete")}
-    assert deleted == {"ObjectStore", "ScheduledBackup"}
+    assert not [o for o in cluster_ops() if o["path"] == "/spec/plugins"]
+    assert not [p for p in patches() if p["patch"].startswith("$patch: delete")]
+    (patch,) = [p for p in patches() if p.get("target", {}).get("kind") == "ObjectStore"]
+    ops = {o["path"]: o for o in yaml.safe_load(patch["patch"])}
+    assert {o["op"] for o in ops.values()} == {"replace"}
+    assert ops["/spec/configuration/destinationPath"]["value"] == "s3://${BACKUP_S3_BUCKET}/cnpg-infra"
+    store = doc(COMPONENT / "objectstore.yaml")["spec"]["configuration"]
+    for key in store["s3Credentials"]:
+        assert ops[f"/spec/configuration/s3Credentials/{key}/name"]["value"] == "aws-backup-sts-agents-infra"
+    assert len(ops) == 1 + len(store["s3Credentials"])
+    # The barman folder is the cluster, not the site; the retention is the
+    # default of the component.
+    assert substitute()["CNPG_SERVER_NAME"] == CLUSTER
+    assert "CNPG_BACKUP_RETENTION" not in substitute()
+
+
+def test_the_refresher_writes_the_session_into_agents_infra():
+    app = ROOT / "kubernetes/apps/kopiur-system/agents-infra-repository/app"
+    (secret,) = [d for d in docs(app / "secret-sts.yaml") if d["metadata"]["namespace"] == "agents-infra"]
+    assert secret["metadata"]["name"] == "aws-backup-sts-agents-infra"
+    assert secret["metadata"]["annotations"]["kustomize.toolkit.fluxcd.io/ssa"] == "IfNotPresent"
 
 
 def test_the_network_policy():
@@ -187,7 +207,12 @@ def test_the_network_policy():
         prometheus: ["9187"],
     }
     egress = spec["egress"]
-    assert len(egress) == 2
+    assert len(egress) == 3
+    # S3 for the barman-cloud sidecar: the rule of the kopiur movers.
+    (mover,) = [d for d in docs(ROOT / "kubernetes/apps/ai/agents/infra/backup-mover.yaml")
+                if d["metadata"]["name"] == "backup-mover"]
+    (s3,) = [r for r in egress if "toFQDNs" in r]
+    assert s3 in mover["spec"]["egress"]
     assert {"toEntities": ["kube-apiserver"]} in egress
     (peers,) = [r for r in egress if "toEndpoints" in r]
     (peer,) = peers["toEndpoints"]

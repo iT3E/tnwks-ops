@@ -19,6 +19,10 @@ KOPIUR = ROOT / "kubernetes/apps/kopiur-system"
 MAIN_TF = ROOT / "infrastructure/terraform/environments/prod/aws/main.tf"
 SETTINGS = ROOT / "kubernetes/clusters/wsl/cluster-settings.yaml"
 APPS = ROOT / "kubernetes/clusters/wsl/apps/kustomization.yaml"
+# The namespaces each refresher writes its session into, besides kopiur-system:
+# infra also into agents-infra, for the WAL archive of its CloudNativePG
+# cluster (kubernetes/apps/ai/agents/infra/db).
+TARGETS = {"infra": "kopiur-system,agents-infra"}
 DOMAINS = sorted(p.name.removesuffix("-repository").removeprefix("agents-")
                  for p in KOPIUR.glob("agents-*-repository"))
 
@@ -75,7 +79,7 @@ def test_the_refresher_uses_its_own_certificate_role_and_session(domain):
     assert env["PROFILE_ARN"] == "${" + key + "_PROFILE_ARN}"
     assert env["ROLE_ARN"] == "${" + key + "_ROLE_ARN}"
     assert env["SECRET_NAME"] == f"aws-backup-sts-agents-{domain}"
-    assert env["TARGET_NAMESPACES"] == "kopiur-system"
+    assert env["TARGET_NAMESPACES"] == TARGETS.get(domain, "kopiur-system")
     (certificate,) = [v for v in spec["volumes"] if "secret" in v]
     assert certificate["secret"]["secretName"] == f"aws-backup-certificate-agents-{domain}"
     assert spec["serviceAccountName"] == f"aws-backup-credentials-agents-{domain}"
@@ -88,10 +92,22 @@ def test_the_refresher_uses_its_own_certificate_role_and_session(domain):
 @pytest.mark.parametrize("domain", DOMAINS)
 def test_the_refresher_may_patch_its_own_session_only(domain):
     app = KOPIUR / f"agents-{domain}-repository/app"
-    (role,) = [d for d in docs(app / "rbac.yaml") if d["kind"] == "Role"]
-    (rule,) = role["rules"]
-    assert rule["resourceNames"] == [f"aws-backup-sts-agents-{domain}"]
-    assert rule["verbs"] == ["get", "patch"]
+    rbac = docs(app / "rbac.yaml")
+    roles = [d for d in rbac if d["kind"] == "Role"]
+    namespaces = TARGETS.get(domain, "kopiur-system").split(",")
+    assert sorted(r["metadata"]["namespace"] for r in roles) == sorted(namespaces)
+    for role in roles:
+        (rule,) = role["rules"]
+        assert rule["resources"] == ["secrets"]
+        assert rule["resourceNames"] == [f"aws-backup-sts-agents-{domain}"]
+        assert rule["verbs"] == ["get", "patch"]
+    bindings = [d for d in rbac if d["kind"] == "RoleBinding"]
+    assert sorted(b["metadata"]["namespace"] for b in bindings) == sorted(namespaces)
+    for binding in bindings:
+        assert binding["roleRef"]["name"] == f"aws-backup-credentials-agents-{domain}"
+        assert binding["subjects"] == [{"kind": "ServiceAccount", "name": f"aws-backup-credentials-agents-{domain}",
+                                        "namespace": "kopiur-system"}]
+    assert not [d for d in rbac if d["kind"] in {"ClusterRole", "ClusterRoleBinding"}]
 
 
 def test_the_refreshers_and_the_maintenance_run_at_their_own_minutes():
