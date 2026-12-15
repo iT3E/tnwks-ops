@@ -715,3 +715,27 @@ variable "bgp" {
     error_message = "bgp: every accept/export prefix must be an IPv4 network address in CIDR form (e.g. 10.5.0.0/24)."
   }
 }
+
+variable "service_account_username" {
+  description = <<-EOT
+    The RouterOS account that Terraform makes for the provider login (effort
+    0018, rotation table row 15). null leaves it out. It must differ from
+    provider_login_username: the provider keeps the account of the bootstrap
+    script until a later change moves it to this one.
+  EOT
+  type        = string
+  default     = null
+}
+
+variable "service_account_password" {
+  description = "Password for service_account_username (from SOPS)."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "provider_login_username" {
+  description = "The account the provider logs in with today (from SOPS). Only checked against service_account_username."
+  type        = string
+  default     = null
+}

@@ -1,0 +1,3 @@
+kind: Changed
+body: 'Terraform MikroTik: the first rotation change of prod/mikrotik, rotation table rows 8 and 14 to 18, with a new RouterOS account for the provider login (row 15) and its plan gate residual list (effort 0018, issue 3071).'
+time: 2026-12-15T08:30:00.000000+00:00
