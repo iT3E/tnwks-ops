@@ -18,7 +18,7 @@ loader.exec_module(ci_changes)
 
 CONFIG = tomllib.loads((ROOT / ".github/ci/domains.toml").read_text())
 # The fields documented above [groups.terraform.*] in domains.toml.
-TERRAFORM_FIELDS = {"title", "root", "runner", "backend", "workspace", "lock", "tf_vars", "enabled_var", "mask_sops", "drift", "paths"}
+TERRAFORM_FIELDS = {"title", "root", "runner", "backend", "plan_role", "apply_role", "plan_gate", "replace", "lock", "tf_vars", "enabled_var", "mask_sops", "drift", "paths"}
 # Labels homelab-wsl's ops runner carries: terraform.yaml's drift job runs
 # there, beside the Pushgateway it reports to.
 DRIFT_RUNNERS = {"tnwks-ops-runner", "tnwks-ops-homelab-wsl"}
@@ -119,9 +119,10 @@ class Domains(unittest.TestCase):
         ])
         self.assertEqual(groups["terraform"], ["aws", "unifi"])
 
-    def test_tfc_action_plans_only_aws(self):
-        _, groups = on([".github/actions/tfc-speculative-plan/action.yml"])
-        self.assertEqual(groups["terraform"], ["aws"])
+    def test_tfc_actions_plan_no_root(self):
+        """No root runs in Terraform Cloud (effort 0018)."""
+        _, groups = on([".github/actions/tfc-speculative-plan/action.yml", ".github/actions/tfc-apply/action.yml"])
+        self.assertEqual(groups["terraform"], [])
 
     def test_terraform_workflow_plans_every_root(self):
         _, groups = on([".github/workflows/terraform.yaml"])
@@ -137,7 +138,7 @@ class Domains(unittest.TestCase):
         for name, spec in CONFIG["groups"]["terraform"].items():
             for field in ("title", "root", "runner", "backend"):
                 self.assertIn(field, spec, f"{name} has no {field}")
-            self.assertIn(spec["backend"], ("local", "tfc-remote"), name)
+            self.assertEqual(spec["backend"], "local", name)
             self.assertLessEqual(set(spec), TERRAFORM_FIELDS, f"{name}: unknown field")
 
     def test_enabled_var_is_a_settable_name(self):
@@ -149,6 +150,47 @@ class Domains(unittest.TestCase):
                 continue
             self.assertRegex(var, r"^[A-Z_][A-Z0-9_]*$", name)
             self.assertFalse(var.startswith("GITHUB_"), f"{name}: {var} is a reserved name")
+
+    def test_plan_gate_on_each_root(self):
+        """Effort 0018: each root runs the plan gate until its rebuild is
+        done, so a plan of an empty state key fails instead of applying
+        copies (a change of terraform.yaml applies every root). The change
+        that ends the gate of a root adds the root to done."""
+        done = set()
+        for name, spec in CONFIG["groups"]["terraform"].items():
+            if name not in done:
+                self.assertIs(spec.get("plan_gate"), True, f"{name}: no plan_gate")
+            if "plan_gate" in spec:
+                self.assertIsInstance(spec["plan_gate"], bool, name)
+            if spec.get("plan_gate"):
+                # A change of the gate plans the root.
+                self.assertTrue(ci_changes.matches([".github/scripts/terraform-plan-gate.py"], spec["paths"]), name)
+
+    def test_replace(self):
+        """Contract C4: addresses for -replace, only with the gate on, so the
+        gate checks the plan that replaces."""
+        for name, spec in CONFIG["groups"]["terraform"].items():
+            if "replace" not in spec:
+                continue
+            addresses = spec["replace"]
+            self.assertIsInstance(addresses, list, name)
+            self.assertTrue(addresses, f"{name}: empty replace")
+            self.assertIs(spec.get("plan_gate"), True, f"{name}: replace without plan_gate")
+            self.assertEqual(len(addresses), len(set(addresses)), f"{name}: a duplicate")
+            for a in addresses:
+                self.assertIsInstance(a, str, name)
+                self.assertRegex(a, r"^[A-Za-z_][^\s]*$", f"{name}: {a}")
+
+    def test_roles(self):
+        """Contract C2 of effort 0018: each root has the plan role and the
+        apply role that bootstrap/state makes for it, by name (never an
+        ARN): tnwks-tf-<root, / as ->-plan and -apply."""
+        for name, spec in CONFIG["groups"]["terraform"].items():
+            base = "tnwks-tf-" + spec["root"].replace("/", "-")
+            self.assertEqual(spec.get("plan_role"), f"{base}-plan", name)
+            self.assertEqual(spec.get("apply_role"), f"{base}-apply", name)
+            for role in (spec["plan_role"], spec["apply_role"]):
+                self.assertRegex(role, r"^[A-Za-z0-9+=,.@_-]{1,64}$", name)
 
     def test_mask_sops(self):
         """terraform.yaml masks these before Terraform (.github/scripts/sops-mask.py)."""

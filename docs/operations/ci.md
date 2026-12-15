@@ -212,8 +212,10 @@ job per root:
 | `title` | Check name, e.g. `terraform / Plan MikroTik` |
 | `root` | Path under `environments/` |
 | `runner` | `ubuntu-26.04` or a self-hosted label from `.github/actionlint.yaml` |
-| `backend` | `local` (TFC state, plan on the runner, github-workflows' `actions/terraform`) or `tfc-remote` (plan and apply in Terraform Cloud) |
-| `workspace` | The TFC workspace, `tfc-remote` only |
+| `backend` | `local`: github-workflows' `actions/terraform` on the runner, the state in the state bucket (effort 0018) |
+| `plan_role`, `apply_role` | The role in the management account that the plan and drift jobs, or the apply job, assume with GitHub OIDC. The account ID is the repository secret `AWS_MANAGEMENT_ACCOUNT_ID` |
+| `plan_gate` | `true`: the plan and the apply run [the plan gate](#the-plan-gate) on the saved plan |
+| `replace` | Addresses the plan and the apply pass as `-replace`, so the gate checks the same plan. The change after the root's first apply removes them |
 | `lock` | Concurrency group a root's plans and applies share, for roots that must never overlap (one device, one state lock) |
 | `tf_vars` | `TF_VAR_<name>=<value>` lines, endpoint overrides that only hold on the runner. Never secrets |
 | `enabled_var` | A repository variable that must be `true` for the root to run |
@@ -225,8 +227,8 @@ job per root:
   runner, the device or TFC is down) blocks the merge, because merging
   would apply it. Only the owner's and Renovate's same-repo PRs plan on
   their own. Anyone else's waits in the `external-contributions`
-  environment, and then only `tfc-remote` roots plan: other code never runs
-  on the self-hosted runners.
+  environment, and then no root plans: other code never runs on the
+  self-hosted runners or with the AWS roles.
 - **Apply.** [`deploy.yaml`](../../.github/workflows/deploy.yaml), on push
   to `main`: the roots the push changed, in the `prod` environment (main
   only), one run at a time per root in merge order, never cancelled. CI's
@@ -235,6 +237,36 @@ job per root:
 
 Adding a root is one `domains.toml` entry. The conformance job checks that
 `ci.yaml` has a `terraform` job for the group.
+
+### The plan gate
+
+While effort 0018 rebuilds the state of each root, its `plan_gate` is on.
+The plan job and the apply job run
+[`terraform-plan-gate.py`](../../.github/scripts/terraform-plan-gate.py) on
+the saved plan, between plan and apply (the `gate-command` of
+`actions/terraform`). Each change must be an import with no action, or match
+an entry of the root's residual list by address and action. An unlisted
+create, update, delete or replace fails the job, and nothing applies. The
+residual list is `plan-gate.toml` in the root's directory (no file: imports
+only), and the owner approves it in the root's import pull request:
+
+```toml
+[[residual]]
+address = "module.aws.terraform_data.cognito_mfa"
+action = "create" # create, update, delete or replace
+reason = "OQ-007"
+```
+
+An address may hold `*`: inside `[...]` it matches any instance key, elsewhere
+part of one name, never a dot. The job summary and the plan comment count the
+imports. The gate prints addresses and actions only, never a value. To run it
+by hand on a saved plan (aws-identity plans on the owner's machine), then
+delete the JSON, which holds the plan's values:
+
+```sh
+terraform show -json tfplan > tfplan.json
+python3 -I .github/scripts/terraform-plan-gate.py --plan tfplan.json --residuals plan-gate.toml
+```
 
 ## Terraform drift
 

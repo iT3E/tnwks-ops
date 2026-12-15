@@ -1,0 +1,3 @@
+kind: Added
+body: 'Terraform CI: the plan gate of effort 0018 (`.github/scripts/terraform-plan-gate.py`, with tests); the `plan_gate`, `replace` and role fields of the Terraform roots in `domains.toml`, with prod/aws as a `local` root; and a Renovate hold on prod/aws until its plan has a read-only role.'
+time: 2026-12-15T03:00:00.000000+00:00
