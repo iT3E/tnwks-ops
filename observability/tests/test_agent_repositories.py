@@ -39,9 +39,12 @@ def terraform_entries() -> dict[str, dict]:
     for name, body in re.findall(r'"([a-z-]+)" = \{(.*?)\n    \}', block, re.DOTALL):
         prefix = re.search(r'prefix\s*=\s*"([^"]+)"', body)
         names = re.search(r'common_names\s*=\s*\["([^"]+)"\]', body)
+        extra = re.search(r'extra_prefixes\s*=\s*\[([^\]]*)\]', body)
         if prefix and names:
             entries[name] = {"prefix": prefix.group(1), "cn": names.group(1),
-                             "exclusive": "exclusive    = true" in body or "exclusive = true" in body}
+                             "extra_prefixes": re.findall(r'"([^"]+)"', extra.group(1)) if extra else [],
+                             "exclusive": re.search(r'exclusive\s*=\s*true', body) is not None,
+                             "allow_head_bucket": re.search(r'allow_head_bucket\s*=\s*true', body) is not None}
     return entries
 
 
@@ -103,11 +106,66 @@ def test_the_refreshers_and_the_maintenance_run_at_their_own_minutes():
     assert len(set(quick)) == len(quick)
 
 
+def all_prefixes(entry: dict) -> list[str]:
+    return [entry["prefix"], *entry["extra_prefixes"]]
+
+
+# The prefixes that the shared backup role and the site roles write, which the
+# validation of modules/aws/variables.tf does not see.
+SHARED_PREFIXES = ["cnpg/", "kopiur/", "kopiur-homelab-wsl-02/"]
+
+
 def test_no_prefix_starts_with_another_one():
-    prefixes = [e["prefix"] for e in terraform_entries().values()]
+    prefixes = [p for e in terraform_entries().values() for p in all_prefixes(e)]
+    assert len(prefixes) == len(set(prefixes))
     for a in prefixes:
         for b in prefixes:
             assert a == b or not b.startswith(a.removesuffix("/"))
+
+
+def test_no_shared_prefix_meets_an_exclusive_one():
+    for entry in terraform_entries().values():
+        if not entry["exclusive"]:
+            continue
+        for prefix in all_prefixes(entry):
+            assert prefix.endswith("/")
+            for shared in SHARED_PREFIXES:
+                assert not shared.startswith(prefix.removesuffix("/")), (prefix, shared)
+                assert not prefix.startswith(shared), (prefix, shared)
+
+
+def test_the_database_prefix_of_infra_is_on_its_role_only():
+    entries = terraform_entries()
+    assert entries["agents-infra"]["extra_prefixes"] == ["cnpg-infra/"]
+    assert entries["agents-infra"]["exclusive"]
+    for name, entry in entries.items():
+        if name != "agents-infra":
+            assert entry["extra_prefixes"] == []
+
+
+RA_TF = ROOT / "infrastructure/terraform/modules/aws/rolesanywhere.tf"
+
+
+def test_only_infra_may_list_the_bucket_with_no_prefix():
+    entries = terraform_entries()
+    assert entries["agents-infra"]["allow_head_bucket"]
+    for name, entry in entries.items():
+        if name != "agents-infra":
+            assert not entry["allow_head_bucket"]
+
+
+def test_the_list_with_no_prefix_renders_only_when_asked():
+    # HeadBucket is s3:ListBucket with no s3:prefix key: the statement needs
+    # that key absent, and renders nothing without allow_head_bucket.
+    text = RA_TF.read_text()
+    assert text.count('"HeadBucket"') == 1
+    before, _, after = text.partition('sid       = "HeadBucket"')
+    assert "for_each = each.value.allow_head_bucket ? [1] : []" in before[-200:]
+    statement = after[:400]
+    assert 'actions   = ["s3:ListBucket"]' in statement
+    assert 'test     = "Null"' in statement
+    assert 'variable = "s3:prefix"' in statement
+    assert 'values   = ["true"]' in statement
 
 
 @pytest.mark.parametrize("domain", DOMAINS)
