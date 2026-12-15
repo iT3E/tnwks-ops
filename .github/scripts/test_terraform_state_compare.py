@@ -27,12 +27,12 @@ sys.modules["state_compare"] = sc
 loader.exec_module(sc)
 
 # Example values that must never reach the output.
-SECRET = "example-secret-value-1"
-SECRET_2 = "example-secret-value-2"
+HIDDEN_A = "example-hidden-value-1"
+HIDDEN_B = "example-hidden-value-2"
 PRIVATE = base64.b64encode(b'{"example-private-field":"example-private-data"}').decode()
 RESULT = "example-random-result"
 OUTPUT = "example-output-value"
-VALUES = (SECRET, SECRET_2, PRIVATE, RESULT, OUTPUT, "example-key-id", "example-check-id")
+VALUES = (HIDDEN_A, HIDDEN_B, PRIVATE, RESULT, OUTPUT, "example-key-id", "example-check-id")
 
 
 def base_state():
@@ -42,7 +42,7 @@ def base_state():
         "serial": 41,
         "lineage": "example-lineage",
         "outputs": {
-            "smtp_password": {"value": OUTPUT, "type": "string", "sensitive": True},
+            "smtp_login": {"value": OUTPUT, "type": "string", "sensitive": True},
             "region": {"value": "example-region", "type": "string"},
         },
         "resources": [
@@ -54,8 +54,8 @@ def base_state():
                 "provider": 'provider["registry.terraform.io/hashicorp/aws"]',
                 "instances": [{
                     "schema_version": 0,
-                    "attributes": {"id": "example-key-id", "secret": SECRET, "status": "Active"},
-                    "sensitive_attributes": [[{"type": "get_attr", "value": "secret"}]],
+                    "attributes": {"id": "example-key-id", "hidden": HIDDEN_A, "status": "Active"},
+                    "sensitive_attributes": [[{"type": "get_attr", "value": "hidden"}]],
                     "private": PRIVATE,
                     "dependencies": ["module.aws.aws_iam_user.smtp_user"],
                 }],
@@ -86,7 +86,7 @@ def base_state():
                 "name": "marker",
                 "each": "list",
                 "provider": 'provider["terraform.io/builtin/terraform"]',
-                "instances": [{"index_key": 0, "schema_version": 0, "attributes": {"input": SECRET_2}}],
+                "instances": [{"index_key": 0, "schema_version": 0, "attributes": {"input": HIDDEN_B}}],
             },
             {
                 "mode": "data",
@@ -162,8 +162,8 @@ class Differ(unittest.TestCase):
         self.assertEqual([line for line in block if line.startswith("  ")], [f"  {field}: differ"])
 
     def test_sensitive_attribute(self):
-        self.assert_only(changed(lambda s: instance(s, KEY)["attributes"].update(secret=SECRET_2)),
-                         KEY, "attribute secret")
+        self.assert_only(changed(lambda s: instance(s, KEY)["attributes"].update(hidden=HIDDEN_B)),
+                         KEY, "attribute hidden")
 
     def test_value_only_in_the_state(self):
         self.assert_only(changed(lambda s: instance(s, "module.aws.random_password.app")["attributes"].update(result="example-other")),
@@ -206,7 +206,7 @@ class Differ(unittest.TestCase):
         code, out, _ = run(base_state(), changed(lambda s: instance(s, KEY)["attributes"].pop("status")))
         self.assertEqual(code, 1)
         self.assertIn("  attribute status: differ (only in old)", out)
-        code, out, _ = run(base_state(), changed(lambda s: instance(s, KEY)["attributes"].update(extra=SECRET)))
+        code, out, _ = run(base_state(), changed(lambda s: instance(s, KEY)["attributes"].update(extra=HIDDEN_A)))
         self.assertIn("  attribute extra: differ (only in new)", out)
 
     def test_added_and_removed_instances(self):
@@ -229,9 +229,9 @@ class Differ(unittest.TestCase):
         self.assertIn(f"Added: {KEY} (deposed example0)", out)
 
     def test_outputs(self):
-        code, out, _ = run(base_state(), changed(lambda s: s["outputs"]["smtp_password"].update(value=SECRET)))
+        code, out, _ = run(base_state(), changed(lambda s: s["outputs"]["smtp_login"].update(value=HIDDEN_A)))
         self.assertEqual(code, 1)
-        self.assertIn("Differ: output smtp_password\n  value: differ\n", out)
+        self.assertIn("Differ: output smtp_login\n  value: differ\n", out)
         code, out, _ = run(base_state(), changed(lambda s: s["outputs"]["region"].update(sensitive=True)))
         self.assertIn("Differ: output region\n  sensitive: differ (only in new)\n", out)
         code, out, _ = run(base_state(), changed(lambda s: s["outputs"].pop("region")))
@@ -246,17 +246,17 @@ class Differ(unittest.TestCase):
         self.assertIn("terraform_version differ", out)
 
     def test_all_prints_equal_fields(self):
-        code, out, _ = run(base_state(), changed(lambda s: instance(s, KEY)["attributes"].update(secret=SECRET_2)), "--all")
+        code, out, _ = run(base_state(), changed(lambda s: instance(s, KEY)["attributes"].update(hidden=HIDDEN_B)), "--all")
         self.assertEqual(code, 1)
         self.assertIn("  attribute id: equal", out)
         self.assertIn("Equal: module.aws.random_password.app\n", out)
         self.assertIn("  attribute result: equal", out)
-        self.assertIn("Equal: output smtp_password\n  sensitive: equal\n  type: equal\n  value: equal", out)
+        self.assertIn("Equal: output smtp_login\n  sensitive: equal\n  type: equal\n  value: equal", out)
 
 
 class Errors(unittest.TestCase):
     def test_not_json(self):
-        code, out, err = run('{"secret": "' + SECRET + '"', base_state())
+        code, out, err = run('{"hidden": "' + HIDDEN_A + '"', base_state())
         self.assertEqual(code, 2)
         self.assertIn("not readable JSON", err)
 
@@ -268,11 +268,11 @@ class Errors(unittest.TestCase):
         for edit in (lambda s: s.update(resources={}), lambda s: s.update(outputs=[]),
                      lambda s: s["resources"][0].update(instances={}),
                      lambda s: s["resources"][0].pop("type"),
-                     lambda s: instance(s, KEY).update(attributes=[SECRET]),
-                     lambda s: s["outputs"].update(bad=SECRET)):
+                     lambda s: instance(s, KEY).update(attributes=[HIDDEN_A]),
+                     lambda s: s["outputs"].update(bad=HIDDEN_A)):
             code, out, err = run(base_state(), changed(edit))
             self.assertEqual(code, 2, err)
-            self.assertNotIn(SECRET, err)
+            self.assertNotIn(HIDDEN_A, err)
 
     def test_duplicate_address(self):
         def edit(s):
@@ -301,9 +301,9 @@ class NoValues(unittest.TestCase):
         return out
 
     def test_no_value_and_no_hash_in_any_output(self):
-        new = changed(lambda s: (instance(s, KEY)["attributes"].update(secret=SECRET_2),
+        new = changed(lambda s: (instance(s, KEY)["attributes"].update(hidden=HIDDEN_B),
                                  instance(s, KEY).update(private=PRIVATE[::-1]),
-                                 s["outputs"]["smtp_password"].update(value=SECRET)))
+                                 s["outputs"]["smtp_login"].update(value=HIDDEN_A)))
         forbidden = self.forbidden()
         for a, b in ((base_state(), new), (base_state(), base_state()), (new, base_state())):
             for extra in ((), ("--all",)):
