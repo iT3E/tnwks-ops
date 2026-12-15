@@ -831,6 +831,21 @@ def test_the_cronjobs_list_each_domain_and_the_not_built_ones_until_they_are_in_
             assert not (ROOT / f"kubernetes/apps/ai/agents/{name}/sandbox-gateway").exists(), namespace
 
 
+def test_the_cronjobs_list_only_the_domains_with_a_sandbox_gateway_in_git():
+    """Each built domain of TRUST_DOMAIN_NAMESPACES has a sandbox gateway in
+    git. A removed agent leaves a gateway name that does not resolve, and the
+    isolation check then fails every night (finance and main, removed on
+    2026-12-09, until this list dropped them)."""
+    crons = [d for d in yaml.safe_load_all((SCRIPT.parents[1] / "cronjobs.yaml").read_text()) if d]
+    assert crons
+    for cron in crons:
+        (container,) = cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"]
+        env = {e["name"]: e.get("value") for e in container["env"]}
+        built = set(env["TRUST_DOMAIN_NAMESPACES"].split()) - set(env.get("NEW_TRUST_DOMAIN_NAMESPACES", "").split())
+        for namespace in sorted(built):
+            name = namespace.removeprefix("agents-")
+            assert (ROOT / f"kubernetes/apps/ai/agents/{name}/sandbox-gateway").is_dir(), (cron["metadata"]["name"], namespace)
+
 # The session check of the household (automations-sync.sh) writes the line
 # form of the platform results: the Vector aggregator takes its check and
 # result into homelab_agent_platform_result_timestamp_seconds, which the
