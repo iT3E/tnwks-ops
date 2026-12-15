@@ -1,0 +1,3 @@
+kind: Removed
+body: 'agents-infra: the restore test of the infra workspace share is no longer listed (effort 0017, task 5.10, PR 2 of 3). Flux prunes the Restore, the check Job and the scratch claim workspace-restore-test with its copy of the share; the files of the test stay in git.'
+time: 2026-12-15T16:51:16.000000000+00:00
