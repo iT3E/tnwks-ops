@@ -232,7 +232,7 @@ AI_BACKUPS = [
 ]
 # The checks of the restore tests. A result line lives 5 minutes in
 # Prometheus, so a recording rule keeps the time of the newest one.
-AI_RESTORE_CHECKS = ("restore-check", "vault-restore-check")
+AI_RESTORE_CHECKS = ("restore-check", "vault-restore-check", "workspace-restore-check")
 
 
 def ai_inventory(sites):

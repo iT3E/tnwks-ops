@@ -1,0 +1,194 @@
+---
+# LISTED for one run: kubernetes/apps/ai/agents/infra/kustomization.yaml
+# lists ./workspace-backup/restore-test/ks.yaml, for the restore test of the
+# workspace share of infra. The cleanup is two changes. First the line out
+# of that list, with no other edit: Flux deletes the Restore, the scratch
+# volume and the check Job. Then, when they are gone, the name of the
+# snapshot back to its placeholder (workspace-SET-ME, in restore/restore.yaml
+# and check/job.yaml), and this directory is a template. Not both in one
+# change: Flux applies the placeholder to the Restore while it prunes, and
+# the deletion then waits for the health check (45 minutes).
+# Compares the restored scratch volume with the live share, both read only,
+# and logs only flags and counts: never a file name, a folder name or a word
+# of a file. The live share is the claim workspace-share-ro, as the link
+# check (../../../workspace-share/app/link-check.yaml) reads it. The count of
+# the share is not in git (a public repository): the Job reads it from the
+# share at run time.
+# Loki: {namespace="agents-infra", app="workspace-restore-check"}.
+#
+# Pass: each file of the share whose ctime is at or before the time in the
+# name of the snapshot is in the restore, with the same relative path and
+# the same SHA-256; nothing of the restore, and no such file of the share,
+# that uid 10001 cannot read; and at least one file and one note in the
+# restore. The share is live, so a file changed after the snapshot, a new
+# file and a deleted file are counted (newer, only-restored), never failed.
+# share-changed is added to a failure when a folder of the share changed
+# after the snapshot: a folder renamed after it moves its old files to new
+# paths, and they show as missing. The test then runs again after the next
+# nightly snapshot.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  # One name for each run: a Job cannot run again.
+  name: workspace-restore-check
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: workspace-restore-check
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # No nodeSelector: the PV of the scratch volume has the node affinity
+      # of the node the restore mover bound it on, and the scheduler follows
+      # it; the share mounts on each node. No network: default-deny
+      # (../../../namespace.yaml) applies, and the kubelet mounts the share.
+      # uid 10001 is the owner of each file of the share and of the
+      # restored copy.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: check
+          # The image of the agent, the same release and digest as
+          # ../../../agent/app/deployment.yaml: GNU find, date, sort, comm,
+          # xargs and sha256sum. Renovate reads every YAML file under
+          # kubernetes/, listed or not, so one update PR moves both lines
+          # together.
+          image: ghcr.io/it3e/tnwks-agent-image:0.21.0@sha256:71ac0441f4a8f7202fac3bdd552890616b6b6b174eac1556ca0aa0d3291e7a49
+          command: ["sh", "-c"]
+          env:
+            # The snapshot of ../restore/restore.yaml (the same name). Its
+            # name holds its time (workspace-YYYYMMDDHHMMSS, UTC).
+            - name: SNAPSHOT
+              value: workspace-20261214102500
+            # The root file system is read only: sort writes its temporary
+            # files to the memory volume.
+            - name: TMPDIR
+              value: /work
+          args:
+            - |
+              set -eu
+              R=/restored
+              L=/live
+              W=/work
+              fail() { echo "workspace-restore-check result=failed reason=$1"; exit 1; }
+              d=${SNAPSHOT#workspace-}
+              [ "$d" != "$SNAPSHOT" ] || fail snapshot-name
+              case "$d" in
+                [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;;
+                *) fail snapshot-name ;;
+              esac
+              at=$(date -u -d "$(echo "$d" | sed -E 's/^(....)(..)(..)(..)(..)(..)$/\1-\2-\3 \4:\5:\6/')" +%s 2>/dev/null) \
+                || fail snapshot-name
+              echo "workspace-restore-check snapshot=$SNAPSHOT at=$(date -u -d "@$at" +%Y-%m-%dT%H:%M:%SZ)"
+              test -d "$R" || fail no-restore
+              test -d "$L" || fail no-share
+
+              # The restore: each file, by relative path. In $W (memory only, gone with
+              # the pod) the sorted list of "SHA-256 path". Errors go to /dev/null: a
+              # message of find or sha256sum would name a file.
+              cd "$R"
+              rf=$(find . -type f 2>/dev/null | wc -l)
+              rn=$(find . -type f -name '*.md' 2>/dev/null | wc -l)
+              rb=$(find . -type f -printf '%s\n' 2>/dev/null | awk '{ s += $1 } END { printf "%d\n", s }')
+              ru=$(find . -mindepth 1 ! -readable 2>/dev/null | wc -l)
+              { find . -type f -print0 2>/dev/null | xargs -0 -r sha256sum -- 2>/dev/null || true; } \
+                | LC_ALL=C sort > "$W/restored.sums"
+              echo "workspace-restore-check side=restored files=$rf notes=$rn bytes=$rb unreadable=$ru"
+
+              # The live share: only the files whose ctime is at or before the time of
+              # the snapshot. The agent and its sandbox write to the share all day, so a
+              # file changed after the snapshot, a new file and a deleted file are
+              # counted, not compared. The ctime, not the mtime: a copy keeps the mtime
+              # of its source, and only the ctime tells a change on the share.
+              cd "$L"
+              lf=$(find . -type f 2>/dev/null | wc -l)
+              lo=$(find . -type f ! -newerct "@$at" 2>/dev/null | wc -l)
+              newer=$(find . -type f -newerct "@$at" 2>/dev/null | wc -l)
+              dnewer=$(find . -mindepth 1 -type d -newerct "@$at" 2>/dev/null | wc -l)
+              lu=$(find . -type f ! -newerct "@$at" ! -readable 2>/dev/null | wc -l)
+              { find . -type f ! -newerct "@$at" -print0 2>/dev/null | xargs -0 -r sha256sum -- 2>/dev/null || true; } \
+                | LC_ALL=C sort > "$W/live.sums"
+              echo "workspace-restore-check side=live files=$lf older=$lo newer=$newer unreadable=$lu"
+
+              # Each old file of the share that is not in the restore with the same path
+              # and SHA-256. A file the share changed between the list and now is not a
+              # fault of the restore: it is counted as changed. A name that sha256sum
+              # escapes (a line that starts with a backslash) is counted as missing.
+              LC_ALL=C comm -23 "$W/live.sums" "$W/restored.sums" > "$W/miss"
+              only_restored=$(LC_ALL=C comm -13 "$W/live.sums" "$W/restored.sums" | wc -l)
+              missing=0
+              changed=0
+              while IFS= read -r line; do
+                case "$line" in
+                  \\*) missing=$((missing + 1)); continue ;;
+                esac
+                f="$L/${line#*  }"
+                if [ -f "$f" ] && [ -z "$(find "$f" -prune -newerct "@$at" 2>/dev/null)" ]; then
+                  missing=$((missing + 1))
+                else
+                  changed=$((changed + 1))
+                fi
+              done < "$W/miss"
+              echo "workspace-restore-check compare missing=$missing changed=$changed only-restored=$only_restored"
+
+              bad=""
+              [ "$rf" -gt 0 ] || bad="$bad empty"
+              [ "$rn" -gt 0 ] || bad="$bad no-notes"
+              [ "$lo" -gt 0 ] || bad="$bad nothing-to-compare"
+              [ "$ru" -eq 0 ] || bad="$bad unreadable"
+              [ "$lu" -eq 0 ] || bad="$bad live-unreadable"
+              [ "$missing" -eq 0 ] || bad="$bad content"
+              if [ -n "$bad" ]; then
+                [ "$dnewer" -eq 0 ] || bad="$bad share-changed"
+                echo "workspace-restore-check result=failed reason=$(echo $bad | tr ' ' ',') files=$rf notes=$rn bytes=$rb"
+                exit 1
+              fi
+              echo "workspace-restore-check result=ok files=$rf notes=$rn bytes=$rb"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            # Each claim at its root, with no subPath (a subPath of a
+            # local-path volume is an empty directory on this cluster:
+            # talos/wsl/README.md).
+            - name: restored
+              mountPath: /restored
+              readOnly: true
+            - name: live
+              mountPath: /live
+              readOnly: true
+            - name: work
+              mountPath: /work
+      volumes:
+        - name: restored
+          persistentVolumeClaim:
+            claimName: workspace-restore-test
+            readOnly: true
+        # The live share, read only.
+        - name: live
+          persistentVolumeClaim:
+            claimName: workspace-share-ro
+            readOnly: true
+        # The lists of the comparison and the temporary files of sort, in
+        # memory only.
+        - name: work
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
