@@ -1,3 +1,3 @@
 kind: Changed
-body: 'Terraform MikroTik: prod/mikrotik keeps its state in the S3 state bucket (key `prod/mikrotik/terraform.tfstate`, native lock file), with import blocks for its live objects and its plan gate residual list (effort 0018, issue 3071).'
+body: 'Terraform MikroTik: prod/mikrotik keeps its state in the S3 state bucket (key `prod/mikrotik/terraform.tfstate`, native lock file), moved from HCP Terraform, with the move mode of its plan gate (effort 0018, issue 3071).'
 time: 2026-12-15T05:30:00.000000+00:00
