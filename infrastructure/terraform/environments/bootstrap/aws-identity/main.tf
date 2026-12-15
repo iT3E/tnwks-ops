@@ -6,5 +6,5 @@
 module "identity" {
   source = "../../../modules/aws/identity"
 
-  aws_account_prod_email = var.aws_account_prod_email
+  aws_account_prod_email = data.sops_file.secrets.data["aws_account_prod_email"]
 }
