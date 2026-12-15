@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'scheduling: frigate requests 1500m CPU and 3Gi memory instead of 5 CPUs and its 8Gi limit, and a descheduler Balance profile moves pods from a worker above 70% of its pod limit (KubeletTooManyPods on worker 1)'
+time: 2026-12-15T08:30:00.000000Z
