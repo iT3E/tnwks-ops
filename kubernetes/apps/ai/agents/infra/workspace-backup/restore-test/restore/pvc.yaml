@@ -1,0 +1,31 @@
+---
+# LISTED for one run: kubernetes/apps/ai/agents/infra/kustomization.yaml
+# lists ./workspace-backup/restore-test/ks.yaml, for the restore test of the
+# workspace share of infra. The cleanup is two changes. First the line out
+# of that list, with no other edit: Flux deletes the Restore, the scratch
+# volume and the check Job. Then, when they are gone, the name of the
+# snapshot back to its placeholder (workspace-SET-ME, in restore/restore.yaml
+# and check/job.yaml), and this directory is a template. Not both in one
+# change: Flux applies the placeholder to the Restore while it prunes, and
+# the deletion then waits for the health check (45 minutes).
+# The scratch volume of the restore test of the share. An empty claim of the
+# default class (local-path: it binds on the node of its first pod, here the
+# restore mover, on any worker). Flux owns it, so the second change deletes
+# it, and the reclaim policy Delete of the class wipes its directory on the
+# node. The restored workspace is private: it must not stay behind.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: workspace-restore-test
+  labels:
+    app.kubernetes.io/name: workspace-restore-test
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: ${STORAGE_CLASS_DEFAULT}
+  resources:
+    requests:
+      # 2 GiB, as the scratch claim of the restore test of finance. The
+      # newest snapshot of the share is far below it
+      # (kopiur_snapshot_size_bytes); the claim of the share asks for 10 GiB
+      # only as the bound of its NFS volume.
+      storage: 2Gi

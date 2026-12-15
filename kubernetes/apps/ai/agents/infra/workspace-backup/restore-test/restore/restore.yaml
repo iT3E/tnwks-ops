@@ -1,0 +1,70 @@
+---
+# LISTED for one run: kubernetes/apps/ai/agents/infra/kustomization.yaml
+# lists ./workspace-backup/restore-test/ks.yaml, for the restore test of the
+# workspace share of infra. The cleanup is two changes. First the line out
+# of that list, with no other edit: Flux deletes the Restore, the scratch
+# volume and the check Job. Then, when they are gone, the name of the
+# snapshot back to its placeholder (workspace-SET-ME, in restore/restore.yaml
+# and check/job.yaml), and this directory is a template. Not both in one
+# change: Flux applies the placeholder to the Restore while it prunes, and
+# the deletion then waits for the health check (45 minutes).
+# Restore one snapshot of the policy workspace (the workspace share of
+# infra) into the scratch volume, in the form of
+# ../../../../finance/vault-backup/restore-test/restore/restore.yaml: the
+# snapshot by name, credentialProjection, and the mover identity of
+# ../../app/backup.yaml. Reads the repository only; writes only the scratch
+# volume, never the share. The mover gets the label
+# app.kubernetes.io/managed-by: kopiur, so ../../../backup-mover.yaml gives
+# it the S3 endpoint of the repository.
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: Restore
+metadata:
+  name: workspace-restore-test
+spec:
+  source:
+    snapshotRef:
+      # The newest Succeeded snapshot of the policy workspace when the test
+      # is listed, by name (kopiur_resource_phase{namespace="agents-infra",
+      # kind="Snapshot", policy="workspace", phase="Succeeded"} in
+      # Prometheus). The same name is SNAPSHOT in ../check/job.yaml.
+      name: workspace-20261214102500
+  target:
+    # The claim of pvc.yaml. No pod holds it, so the mover is not pinned to
+    # a node.
+    pvcRef:
+      name: workspace-restore-test
+  # The mover gets the credentials of the repository for the run; the copy
+  # is owned by the Restore and goes with it.
+  credentialProjection:
+    enabled: true
+  mover:
+    # A limit on the node of the claim (the memory of the workers of site 1).
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        memory: 512Mi
+    # uid 10001, the owner of each file of the share (the NFS export
+    # squashes to it), and the restricted level of the namespace. fsGroup
+    # makes a new volume writable for it.
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      runAsGroup: 10001
+      fsGroup: 10001
+      seccompProfile:
+        type: RuntimeDefault
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      runAsGroup: 10001
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["ALL"]
+      seccompProfile:
+        type: RuntimeDefault
+  failurePolicy:
+    # The snapshot of the share takes seconds. A stuck restore fails here,
+    # and KopiurRestoreFailed fires 10 minutes after.
+    activeDeadlineSeconds: 1800

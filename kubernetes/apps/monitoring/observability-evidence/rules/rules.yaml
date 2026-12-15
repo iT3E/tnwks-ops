@@ -204,7 +204,7 @@ spec:
         (homelab_ai_backup_objective_seconds))) or (max by (k8s_cluster, trust_domain, namespace, policy) (homelab_ai_backup_objective_seconds)
         * 0)
     - record: homelab:ai_restore_result_timestamp_seconds
-      expr: max by (k8s_cluster, trust_domain, check, result) (label_replace(max_over_time(homelab_agent_platform_result_timestamp_seconds{pod_namespace=~"agents-.+",check=~"restore-check|vault-restore-check"}[15d]),
+      expr: max by (k8s_cluster, trust_domain, check, result) (label_replace(max_over_time(homelab_agent_platform_result_timestamp_seconds{pod_namespace=~"agents-.+",check=~"restore-check|vault-restore-check|workspace-restore-check"}[15d]),
         "trust_domain", "$1", "pod_namespace", "agents-(.+)"))
     - record: homelab:ai_plan_observed_timestamp_seconds
       expr: max by (k8s_cluster, window) (last_over_time(homelab_model_bridge_plan_observed_timestamp_seconds[8d]))
