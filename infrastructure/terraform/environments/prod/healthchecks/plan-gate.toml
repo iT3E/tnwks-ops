@@ -1,9 +1,0 @@
-# The residual list of prod/healthchecks for the plan gate (effort 0018 of
-# the CoE, contract C3). The gate allows each import with no action, and
-# only the changes below. Remove this file in the change after the first
-# apply.
-
-[[residual]]
-address = 'module.healthchecks.healthchecksio_check.this[*]'
-action  = "replace"
-reason  = "Row 4 of the rotation table: the first apply replaces the 5 checks (the replace list of this root in .github/ci/domains.toml)"

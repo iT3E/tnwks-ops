@@ -1,3 +1,3 @@
 kind: Changed
-body: 'prod/healthchecks: state in the S3 bucket of bootstrap/state under its own key, Terraform 1.11 or later, import blocks for its checks with IDs from a read-only API lookup at plan time, and its plan-gate list (effort 0018, issue 3069).'
+body: 'prod/healthchecks: state in the S3 bucket of bootstrap/state under its own key, and Terraform 1.11 or later, for the state move of effort 0018 (issue 3069).'
 time: 2026-12-15T03:40:00.000000+00:00
