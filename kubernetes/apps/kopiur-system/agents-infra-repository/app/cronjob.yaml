@@ -3,7 +3,8 @@
 # refresher (aws-backup-credentials/app), with the certificate CN
 # homelab-wsl-agents-infra-backups and the role kept to kopiur-infra/.
 # Every 30 minutes: certificate -> 4-hour STS session -> Secret
-# aws-backup-sts-agents-infra in kopiur-system only. A failed run raises KubeJobFailed; the session it already
+# aws-backup-sts-agents-infra in kopiur-system and agents-infra (the
+# CloudNativePG cluster of the infra gateway). A failed run raises KubeJobFailed; the session it already
 # wrote stays valid for up to 4 hours.
 apiVersion: batch/v1
 kind: CronJob
@@ -74,7 +75,9 @@ spec:
                 - name: SECRET_NAME
                   value: aws-backup-sts-agents-infra
                 - name: TARGET_NAMESPACES
-                  value: "kopiur-system"
+                  # kopiur-system for the repository; agents-infra for the
+                  # WAL archive and base backups of openclaw-infra-pg.
+                  value: "kopiur-system,agents-infra"
               resources:
                 requests:
                   cpu: 10m
