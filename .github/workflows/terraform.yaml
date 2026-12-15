@@ -9,9 +9,13 @@ name: "Terraform"
 # terraform-drift.yaml) it plans main for the roots with `drift = true`,
 # never applies, and reports the result to Prometheus.
 #
-# Logs are public: local roots print only counts and addresses
+# Logs are public: the roots print only counts and addresses
 # (github-workflows' actions/terraform), and a root's mask_sops values are
-# masked first; AWS plans and applies run in Terraform Cloud.
+# masked first. Each job logs in to AWS with GitHub OIDC to its root's role
+# (plan_role or apply_role) before the mask step, prod/aws with a second
+# session in the prod account (prod_role), and a root with plan_gate runs
+# the plan gate on the saved plan before any apply (effort 0018 in
+# tnwks-coe).
 on:
   workflow_call:
     inputs:
@@ -28,13 +32,17 @@ on:
         type: string
         default: "false"
     secrets:
-      TF_API_TOKEN:
+      # The management account, which holds the state bucket and the roles
+      # of the roots, and the prod account, of prod_role. Secrets, so that
+      # no log shows them.
+      AWS_MANAGEMENT_ACCOUNT_ID:
+        required: true
+      AWS_PROD_ACCOUNT_ID:
         required: true
 
 permissions: {}
 
 env:
-  TF_CLOUD_ORGANIZATION: "tnwks-ops"
   # For mask_sops (the step "Mask SOPS values"). Renovate moves the version;
   # the checksum is from the release's checksums.txt and must move with it,
   # or the download fails the check (closed, before Terraform runs).
@@ -69,12 +77,70 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+      id-token: write
+    env:
+      # prod/aws: the read-only session policy in its provider blocks (Q1 a
+      # of effort 0018). The other roots do not declare it.
+      TF_VAR_read_only_session: "true"
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
+
+      # GitHub OIDC to the root's plan_role (contract C2 of effort 0018), before
+      # the mask step, which reads SOPS with these sessions. A root with
+      # prod_role (prod/aws, contract C8) keeps 2 sessions as named profiles,
+      # with no AWS keys in the environment: tnwks-root, the root's role, for
+      # the S3 backend (-backend-config) and the provider blocks
+      # (TF_VAR_aws_root_profile), and tnwks-prod, the prod role chained from
+      # it, for the SOPS reads (AWS_PROFILE). The role ARNs come from the
+      # repository secrets, so no log shows an account; so does
+      # TF_VAR_prod_account_id, which is written to the job's environment and
+      # never printed.
+      - name: Log in to AWS
+        id: aws
+        if: matrix.backend == 'local' && (!matrix.enabled_var || vars[matrix.enabled_var] == 'true')
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          aws-region: us-west-2
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_MANAGEMENT_ACCOUNT_ID }}:role/${{ matrix.plan_role }}
+          role-session-name: terraform-${{ matrix.name }}
+          mask-aws-account-id: true
+          aws-profile: ${{ matrix.prod_role && 'tnwks-root' || '' }}
+          overwrite-aws-profile: ${{ matrix.prod_role && 'true' || 'false' }}
+          output-credentials: ${{ matrix.prod_role && 'true' || 'false' }}
+
+      - name: Log in to the prod account
+        if: matrix.backend == 'local' && (!matrix.enabled_var || vars[matrix.enabled_var] == 'true') && matrix.prod_role
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          aws-region: us-west-2
+          aws-access-key-id: ${{ steps.aws.outputs.aws-access-key-id }}
+          aws-secret-access-key: ${{ steps.aws.outputs.aws-secret-access-key }}
+          aws-session-token: ${{ steps.aws.outputs.aws-session-token }}
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_PROD_ACCOUNT_ID }}:role/${{ matrix.prod_role }}
+          role-session-name: terraform-${{ matrix.name }}-prod
+          role-duration-seconds: 3600
+          role-skip-session-tagging: true
+          mask-aws-account-id: true
+          aws-profile: tnwks-prod
+          overwrite-aws-profile: true
+          # Q1 a: read only, plus the assume of the SOPS role.
+          managed-session-policies: arn:aws:iam::aws:policy/ReadOnlyAccess
+          inline-session-policy: ${{ matrix.plan_session_policy }}
+      - name: Use the AWS profiles
+        if: matrix.backend == 'local' && (!matrix.enabled_var || vars[matrix.enabled_var] == 'true') && matrix.prod_role
+        env:
+          PROD_ACCOUNT_ID: ${{ secrets.AWS_PROD_ACCOUNT_ID }}
+        run: |
+          {
+            echo "AWS_PROFILE=tnwks-prod"
+            echo "TF_VAR_aws_root_profile=tnwks-root"
+            echo "TF_CLI_ARGS_init=-backend-config=profile=tnwks-root"
+            printf 'TF_VAR_prod_account_id=%s\n' "$PROD_ACCOUNT_ID"
+          } >> "$GITHUB_ENV"
 
       # Before Terraform, so an error that quotes a value from one of the
       # root's SOPS files (mask_sops in domains.toml) shows *** in this
@@ -94,16 +160,31 @@ jobs:
           chmod +x "$RUNNER_TEMP/sops-mask/sops"
           python3 -I "$GITHUB_WORKSPACE/.github/scripts/sops-mask.py" --sops "$RUNNER_TEMP/sops-mask/sops" --json "$MASK_SOPS"
 
+      # Contract C4: a rotation change carries its -replace addresses in the
+      # replace key of its root's plan-gate.toml. No file, the move mode or
+      # no key gives none, and a bad file fails the job before the plan.
+      - name: Read the replace list
+        id: replace
+        if: matrix.backend == 'local' && (!matrix.enabled_var || vars[matrix.enabled_var] == 'true') && matrix.plan_gate
+        working-directory: infrastructure/terraform/environments/${{ matrix.root }}
+        run: python3 -I "$GITHUB_WORKSPACE/.github/scripts/terraform-plan-gate.py" --residuals plan-gate.toml --replace-output "$GITHUB_OUTPUT"
+
       - name: Plan
         id: tf
         if: matrix.backend == 'local' && (!matrix.enabled_var || vars[matrix.enabled_var] == 'true')
-        uses: iT3E/github-workflows/actions/terraform@1060ac8fcc8d8d2462ca5096698304e64b904663 # v1.9.5
+        uses: iT3E/github-workflows/actions/terraform@c2af275d0d2100696ec2f2f78c220595cba6a46b # v1.14.0
         with:
           working-directory: infrastructure/terraform/environments/${{ matrix.root }}
           mode: plan
           terraform-version: "1.17.1"
           tf-vars: ${{ matrix.tf_vars }}
-          tf-api-token: ${{ secrets.TF_API_TOKEN }}
+          replace: ${{ steps.replace.outputs.replace }}
+          gate-command: ${{ matrix.plan_gate && 'python3 -I "$GITHUB_WORKSPACE/.github/scripts/terraform-plan-gate.py" --plan "$TF_PLAN_JSON" --residuals plan-gate.toml' || '' }}
+
+      # The profiles hold the sessions; nothing after this step needs them.
+      - name: Remove the AWS profiles
+        if: always() && matrix.prod_role
+        run: rm -f "$HOME/.aws/credentials" "$HOME/.aws/config"
 
       - name: Comment body
         if: steps.tf.outcome == 'success'
@@ -120,22 +201,10 @@ jobs:
           marker: "<!-- ${{ matrix.name }}-plan -->"
           body-file: ${{ runner.temp }}/plan-comment.md
 
-      # Posts its own comment.
-      - name: Plan in Terraform Cloud
-        if: matrix.backend == 'tfc-remote'
-        uses: ./.github/actions/tfc-speculative-plan
-        env:
-          TF_API_TOKEN: ${{ secrets.TF_API_TOKEN }}
-        with:
-          workspace: ${{ matrix.workspace }}
-          github-token: ${{ github.token }}
-
-  # Everyone else waits for a reviewer in the external-contributions
-  # environment, and only Terraform Cloud roots plan then: fork or third-party
-  # code never runs on the self-hosted runners. Fork PRs receive no secrets,
-  # so for them even an approved plan can't reach Terraform Cloud; this gates
-  # same-repo branches from other collaborators. `deployment: false`: the
-  # environment is only an approval gate.
+  # Everyone else's PR plans no root: fork or third-party code never runs
+  # on the self-hosted runners or with the AWS roles. After a reviewer in
+  # the external-contributions environment approves, the job says so for
+  # each root. `deployment: false`: the environment is only an approval gate.
   plan-approval:
     if: >-
       inputs.mode == 'plan' && (
@@ -154,29 +223,11 @@ jobs:
         include: ${{ fromJSON(inputs.roots) }}
     permissions:
       contents: read
-      pull-requests: write
     steps:
-      - name: Self-hosted root
-        if: matrix.backend != 'tfc-remote'
+      - name: Not planned
         env:
           TITLE: ${{ matrix.title }}
-        run: echo "::notice::${TITLE} plans only on the owner's and Renovate's PRs (self-hosted runner)"
-
-      - name: Checkout
-        if: matrix.backend == 'tfc-remote'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-
-      - name: Plan in Terraform Cloud
-        if: matrix.backend == 'tfc-remote'
-        uses: ./.github/actions/tfc-speculative-plan
-        env:
-          TF_API_TOKEN: ${{ secrets.TF_API_TOKEN }}
-        with:
-          workspace: ${{ matrix.workspace }}
-          github-token: ${{ github.token }}
+        run: echo "::notice::${TITLE} plans only on the owner's and Renovate's PRs"
 
   # No reviewer gate: merging to main is the approval. The prod environment
   # only accepts deployments from protected branches (main), so an apply
@@ -198,11 +249,62 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # GitHub OIDC to the root's apply_role (contract C2 of effort 0018), before
+      # the mask step, which reads SOPS with these sessions. A root with
+      # prod_role (prod/aws, contract C8) keeps 2 sessions as named profiles,
+      # with no AWS keys in the environment: tnwks-root, the root's role, for
+      # the S3 backend (-backend-config) and the provider blocks
+      # (TF_VAR_aws_root_profile), and tnwks-prod, the prod role chained from
+      # it, for the SOPS reads (AWS_PROFILE). The role ARNs come from the
+      # repository secrets, so no log shows an account; so does
+      # TF_VAR_prod_account_id, which is written to the job's environment and
+      # never printed.
+      - name: Log in to AWS
+        id: aws
+        if: matrix.backend == 'local' && (!matrix.enabled_var || vars[matrix.enabled_var] == 'true')
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          aws-region: us-west-2
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_MANAGEMENT_ACCOUNT_ID }}:role/${{ matrix.apply_role }}
+          role-session-name: terraform-${{ matrix.name }}
+          mask-aws-account-id: true
+          aws-profile: ${{ matrix.prod_role && 'tnwks-root' || '' }}
+          overwrite-aws-profile: ${{ matrix.prod_role && 'true' || 'false' }}
+          output-credentials: ${{ matrix.prod_role && 'true' || 'false' }}
+
+      - name: Log in to the prod account
+        if: matrix.backend == 'local' && (!matrix.enabled_var || vars[matrix.enabled_var] == 'true') && matrix.prod_role
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          aws-region: us-west-2
+          aws-access-key-id: ${{ steps.aws.outputs.aws-access-key-id }}
+          aws-secret-access-key: ${{ steps.aws.outputs.aws-secret-access-key }}
+          aws-session-token: ${{ steps.aws.outputs.aws-session-token }}
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_PROD_ACCOUNT_ID }}:role/${{ matrix.prod_role }}
+          role-session-name: terraform-${{ matrix.name }}-prod
+          role-duration-seconds: 3600
+          role-skip-session-tagging: true
+          mask-aws-account-id: true
+          aws-profile: tnwks-prod
+          overwrite-aws-profile: true
+      - name: Use the AWS profiles
+        if: matrix.backend == 'local' && (!matrix.enabled_var || vars[matrix.enabled_var] == 'true') && matrix.prod_role
+        env:
+          PROD_ACCOUNT_ID: ${{ secrets.AWS_PROD_ACCOUNT_ID }}
+        run: |
+          {
+            echo "AWS_PROFILE=tnwks-prod"
+            echo "TF_VAR_aws_root_profile=tnwks-root"
+            echo "TF_CLI_ARGS_init=-backend-config=profile=tnwks-root"
+            printf 'TF_VAR_prod_account_id=%s\n' "$PROD_ACCOUNT_ID"
+          } >> "$GITHUB_ENV"
 
       # Before Terraform, so an error that quotes a value from one of the
       # root's SOPS files (mask_sops in domains.toml) shows *** in this
@@ -222,26 +324,32 @@ jobs:
           chmod +x "$RUNNER_TEMP/sops-mask/sops"
           python3 -I "$GITHUB_WORKSPACE/.github/scripts/sops-mask.py" --sops "$RUNNER_TEMP/sops-mask/sops" --json "$MASK_SOPS"
 
+      # Contract C4: a rotation change carries its -replace addresses in the
+      # replace key of its root's plan-gate.toml. No file, the move mode or
+      # no key gives none, and a bad file fails the job before the plan.
+      - name: Read the replace list
+        id: replace
+        if: matrix.backend == 'local' && (!matrix.enabled_var || vars[matrix.enabled_var] == 'true') && matrix.plan_gate
+        working-directory: infrastructure/terraform/environments/${{ matrix.root }}
+        run: python3 -I "$GITHUB_WORKSPACE/.github/scripts/terraform-plan-gate.py" --residuals plan-gate.toml --replace-output "$GITHUB_OUTPUT"
+
+      # With plan_gate, the gate checks the saved plan before the apply, and a
+      # plan that fails it applies nothing.
       - name: Plan and apply
         if: matrix.backend == 'local' && (!matrix.enabled_var || vars[matrix.enabled_var] == 'true')
-        uses: iT3E/github-workflows/actions/terraform@1060ac8fcc8d8d2462ca5096698304e64b904663 # v1.9.5
+        uses: iT3E/github-workflows/actions/terraform@c2af275d0d2100696ec2f2f78c220595cba6a46b # v1.14.0
         with:
           working-directory: infrastructure/terraform/environments/${{ matrix.root }}
           mode: apply
           terraform-version: "1.17.1"
           tf-vars: ${{ matrix.tf_vars }}
-          tf-api-token: ${{ secrets.TF_API_TOKEN }}
+          replace: ${{ steps.replace.outputs.replace }}
+          gate-command: ${{ matrix.plan_gate && 'python3 -I "$GITHUB_WORKSPACE/.github/scripts/terraform-plan-gate.py" --plan "$TF_PLAN_JSON" --residuals plan-gate.toml' || '' }}
 
-      # A local action, like the plan's: Docker actions listed in a job are
-      # pulled at job setup even when skipped, and the self-hosted runners
-      # that apply the local roots have no Docker daemon.
-      - name: Apply in Terraform Cloud
-        if: matrix.backend == 'tfc-remote'
-        uses: ./.github/actions/tfc-apply
-        env:
-          TF_API_TOKEN: ${{ secrets.TF_API_TOKEN }}
-        with:
-          workspace: ${{ matrix.workspace }}
+      # The profiles hold the sessions; nothing after this step needs them.
+      - name: Remove the AWS profiles
+        if: always() && matrix.prod_role
+        run: rm -f "$HOME/.aws/credentials" "$HOME/.aws/config"
 
   # Nightly, from terraform-drift.yaml: plans main for each root with
   # `drift = true` and never applies (the action in plan mode). Drift is a
@@ -270,7 +378,10 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
+      id-token: write
     env:
+      # prod/aws: the read-only session policy in its provider blocks (Q1 a).
+      TF_VAR_read_only_session: "true"
       PUSHGATEWAY_URL: http://pushgateway.monitoring.svc.cluster.local:9091
     steps:
       - name: Checkout
@@ -286,6 +397,59 @@ jobs:
           TITLE: ${{ matrix.title }}
           ENABLED_VAR: ${{ matrix.enabled_var }}
         run: echo "::notice::${TITLE} is off (${ENABLED_VAR} is not true); not checked"
+
+      # GitHub OIDC to the root's plan_role (contract C2 of effort 0018), before
+      # the mask step, which reads SOPS with these sessions. A root with
+      # prod_role (prod/aws, contract C8) keeps 2 sessions as named profiles,
+      # with no AWS keys in the environment: tnwks-root, the root's role, for
+      # the S3 backend (-backend-config) and the provider blocks
+      # (TF_VAR_aws_root_profile), and tnwks-prod, the prod role chained from
+      # it, for the SOPS reads (AWS_PROFILE). The role ARNs come from the
+      # repository secrets, so no log shows an account; so does
+      # TF_VAR_prod_account_id, which is written to the job's environment and
+      # never printed.
+      - name: Log in to AWS
+        id: aws
+        if: matrix.backend == 'local' && (!matrix.enabled_var || vars[matrix.enabled_var] == 'true')
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          aws-region: us-west-2
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_MANAGEMENT_ACCOUNT_ID }}:role/${{ matrix.plan_role }}
+          role-session-name: terraform-${{ matrix.name }}
+          mask-aws-account-id: true
+          aws-profile: ${{ matrix.prod_role && 'tnwks-root' || '' }}
+          overwrite-aws-profile: ${{ matrix.prod_role && 'true' || 'false' }}
+          output-credentials: ${{ matrix.prod_role && 'true' || 'false' }}
+
+      - name: Log in to the prod account
+        if: matrix.backend == 'local' && (!matrix.enabled_var || vars[matrix.enabled_var] == 'true') && matrix.prod_role
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          aws-region: us-west-2
+          aws-access-key-id: ${{ steps.aws.outputs.aws-access-key-id }}
+          aws-secret-access-key: ${{ steps.aws.outputs.aws-secret-access-key }}
+          aws-session-token: ${{ steps.aws.outputs.aws-session-token }}
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_PROD_ACCOUNT_ID }}:role/${{ matrix.prod_role }}
+          role-session-name: terraform-${{ matrix.name }}-prod
+          role-duration-seconds: 3600
+          role-skip-session-tagging: true
+          mask-aws-account-id: true
+          aws-profile: tnwks-prod
+          overwrite-aws-profile: true
+          # Q1 a: read only, plus the assume of the SOPS role.
+          managed-session-policies: arn:aws:iam::aws:policy/ReadOnlyAccess
+          inline-session-policy: ${{ matrix.plan_session_policy }}
+      - name: Use the AWS profiles
+        if: matrix.backend == 'local' && (!matrix.enabled_var || vars[matrix.enabled_var] == 'true') && matrix.prod_role
+        env:
+          PROD_ACCOUNT_ID: ${{ secrets.AWS_PROD_ACCOUNT_ID }}
+        run: |
+          {
+            echo "AWS_PROFILE=tnwks-prod"
+            echo "TF_VAR_aws_root_profile=tnwks-root"
+            echo "TF_CLI_ARGS_init=-backend-config=profile=tnwks-root"
+            printf 'TF_VAR_prod_account_id=%s\n' "$PROD_ACCOUNT_ID"
+          } >> "$GITHUB_ENV"
 
       # Before Terraform, so an error that quotes a value from one of the
       # root's SOPS files (mask_sops in domains.toml) shows *** in this
@@ -305,16 +469,21 @@ jobs:
           chmod +x "$RUNNER_TEMP/sops-mask/sops"
           python3 -I "$GITHUB_WORKSPACE/.github/scripts/sops-mask.py" --sops "$RUNNER_TEMP/sops-mask/sops" --json "$MASK_SOPS"
 
+      # No gate and no replace: drift is any change, and the job reports it.
       - name: Plan
         id: tf
         if: matrix.backend == 'local' && (!matrix.enabled_var || vars[matrix.enabled_var] == 'true')
-        uses: iT3E/github-workflows/actions/terraform@1060ac8fcc8d8d2462ca5096698304e64b904663 # v1.9.5
+        uses: iT3E/github-workflows/actions/terraform@c2af275d0d2100696ec2f2f78c220595cba6a46b # v1.14.0
         with:
           working-directory: infrastructure/terraform/environments/${{ matrix.root }}
           mode: plan
           terraform-version: "1.17.1"
           tf-vars: ${{ matrix.tf_vars }}
-          tf-api-token: ${{ secrets.TF_API_TOKEN }}
+
+      # The profiles hold the sessions; nothing after this step needs them.
+      - name: Remove the AWS profiles
+        if: always() && matrix.prod_role
+        run: rm -f "$HOME/.aws/credentials" "$HOME/.aws/config"
 
       # Also after a failed mask or plan (the plan's outcome is then failure
       # or skipped): a check that can't run is reported as failed. Prints

@@ -187,13 +187,15 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+      id-token: write
     uses: ./.github/workflows/terraform.yaml
     with:
       roots: ${{ needs.changes.outputs.terraform }}
       mode: plan
       trusted: ${{ needs.trust.outputs.trusted }}
     secrets:
-      TF_API_TOKEN: ${{ secrets.TF_API_TOKEN }}
+      AWS_MANAGEMENT_ACCOUNT_ID: ${{ secrets.AWS_MANAGEMENT_ACCOUNT_ID }}
+      AWS_PROD_ACCOUNT_ID: ${{ secrets.AWS_PROD_ACCOUNT_ID }}
 
   status:
     name: "Build Success"
