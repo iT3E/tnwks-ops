@@ -1,3 +1,0 @@
-kind: Added
-body: 'Backups: the infra backup role also reaches the exclusive prefix cnpg-infra/, through the new optional extra_prefixes of a prefixed backup role, and may list the bucket with no prefix (new optional allow_head_bucket) so that the HeadBucket check of barman-cloud passes, for the CloudNativePG archive of the infra gateway (effort 0017 WS4)'
-time: 2026-12-14T06:40:00.000000+00:00

@@ -3,6 +3,13 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.600.0 - 2026-12-15
+
+### Added
+
+* Backups: the infra backup role also reaches the exclusive prefix cnpg-infra/, through the new optional extra_prefixes of a prefixed backup role, and may list the bucket with no prefix (new optional allow_head_bucket) so that the HeadBucket check of barman-cloud passes, for the CloudNativePG archive of the infra gateway (effort 0017 WS4)
+* kopiur-system: the refresher of the infra backup role also writes its session into agents-infra (Secret aws-backup-sts-agents-infra, a placeholder until its first run), with a Role there for get and patch on that Secret only (effort 0017 WS4). The CloudNativePG backups of openclaw-infra-pg come in a later change.
+
 ## v2.599.2 - 2026-12-15
 
 ### Fixed
