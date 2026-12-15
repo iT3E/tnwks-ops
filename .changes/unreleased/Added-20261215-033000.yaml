@@ -1,0 +1,3 @@
+kind: Added
+body: 'Terraform aws-identity (effort 0018): the 14 import blocks of the rebuild of the state, with IDs from data sources of the management account, and the residual list of its plan gate.'
+time: 2026-12-15T03:30:00.000000+00:00

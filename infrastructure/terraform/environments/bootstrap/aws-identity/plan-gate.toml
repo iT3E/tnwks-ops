@@ -1,0 +1,21 @@
+# The residual list of bootstrap/aws-identity (contract C3 of effort 0018). Each entry is a
+# change that the first plan may hold beside the imports. The Design Doc listed none for this
+# root (4.1.11). These 3 come from the provider: each is an argument that AWS does not return,
+# so the import leaves it at its default and the code differs. Each update changes only the
+# state and makes no call to AWS. Any other attribute in the update of one of these addresses
+# is a stop: read the plan before the apply. The owner approves this list at the gate (F6).
+
+[[residual]]
+address = "module.identity.aws_organizations_account.prod_aws_account"
+action = "update"
+reason = "close_on_deletion only: the import sets false, the code true"
+
+[[residual]]
+address = "module.identity.aws_kms_key.sops"
+action = "update"
+reason = "deletion_window_in_days only: the import leaves it empty, the code sets 7"
+
+[[residual]]
+address = "module.identity.module.iam_assumable_role_sops.aws_iam_role.this[0]"
+action = "update"
+reason = "force_detach_policies only: the import sets false, the registry module true"
