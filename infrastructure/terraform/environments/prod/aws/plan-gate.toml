@@ -1,4 +1,23 @@
-# The plan gate of prod/aws (contract C3, effort 0018). Move mode: the gate fails each change
-# and each import, so the plan of the move may hold only no-ops, reads and moves with no action
-# (Design Doc 4.1.6). The first rotation change of the root puts its residual list here.
-mode = "move"
+# The residual list of prod/aws for its first rotation change (contract C3, effort 0018, Design
+# Doc 4.1.8 rows 1 and 3, and 4.1.11). Each replace comes from the replace list of the root in
+# .github/ci/domains.toml (contract C4), set for this apply only. Any other change fails the gate.
+
+[[residual]]
+address = "module.aws.aws_iam_access_key.smtp_user"
+action = "replace"
+reason = "Row 1: a new SMTP key"
+
+[[residual]]
+address = "module.aws.random_password.admin_temp"
+action = "replace"
+reason = "Row 3, OQ-009 a: a new temporary password"
+
+[[residual]]
+address = "module.aws.random_password.viewer_temp"
+action = "replace"
+reason = "Row 3, OQ-009 a: a new temporary password"
+
+[[residual]]
+address = "module.aws.random_password.kiosk_temp"
+action = "replace"
+reason = "Row 3, OQ-009 a: a new temporary password"
