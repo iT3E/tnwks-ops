@@ -1,3 +1,3 @@
 kind: Changed
-body: 'Terraform prod/cloudflare: the S3 backend of effort 0018, with import blocks for each object of its 4 zones; a token_editor provider alias read from SOPS that makes a provider token and a DDNS token, both sensitive outputs; and a WAF rule variable in modules/cloudflare that declares each rule attribute.'
+body: 'Terraform prod/cloudflare: the S3 backend of effort 0018, for the move of its state from HCP Terraform, with a plan gate file in move mode.'
 time: 2026-12-15T03:30:00.000000+00:00

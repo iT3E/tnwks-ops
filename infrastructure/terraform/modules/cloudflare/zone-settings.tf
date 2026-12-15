@@ -1,7 +1,7 @@
 # Zone settings, one cloudflare_zone_setting per setting (v5 removed
 # cloudflare_zone_settings_override). Values are what the zones already have;
 # the root module imports the existing settings (see ../../environments/prod/
-# cloudflare/imports.tf), so nothing on Cloudflare changes.
+# cloudflare/zone-settings-import.tf), so nothing on Cloudflare changes.
 locals {
   zone_settings = {
     # /ssl-tls
