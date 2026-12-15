@@ -186,7 +186,8 @@ paths = [
 #                0018). The job then keeps 2 named profiles and no AWS keys
 #                in its environment: tnwks-root (the root's role: the S3
 #                backend, through -backend-config, and the provider blocks,
-#                through TF_VAR_aws_root_profile) and tnwks-prod (this role:
+#                through TF_VAR_aws_root_profile, with TF_VAR_prod_account_id
+#                from AWS_PROD_ACCOUNT_ID) and tnwks-prod (this role:
 #                AWS_PROFILE, so the SOPS reads of the mask step and of
 #                Terraform use it). The account ID is the repository secret
 #                AWS_PROD_ACCOUNT_ID. Profiles live in the runner's home, so a
@@ -237,7 +238,13 @@ replace = ["module.aws.aws_iam_access_key.smtp_user"]
 mask_sops = ["secrets.sops.yaml"]
 paths = [
   "infrastructure/terraform/environments/prod/aws/**",
-  "infrastructure/terraform/modules/aws/**",
+  # The modules that prod/aws calls. modules/aws/identity is the module of
+  # bootstrap/aws-identity, which the owner applies by hand, and
+  # modules/aws/oidc the module of aws-init: neither plans this root.
+  "infrastructure/terraform/modules/aws/*",
+  "infrastructure/terraform/modules/aws/billing/**",
+  "infrastructure/terraform/modules/aws/photo-archive/**",
+  "infrastructure/terraform/modules/aws/security/**",
   ".github/scripts/sops-mask.py",
   ".github/scripts/terraform-plan-gate.py",
   ".github/workflows/terraform.yaml",

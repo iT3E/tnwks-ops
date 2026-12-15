@@ -265,6 +265,18 @@ class Domains(unittest.TestCase):
         SSID."""
         self.assertEqual(CONFIG["groups"]["terraform"]["unifi"].get("mask_sops"), ["secrets.sops.yaml"])
 
+    def test_aws_plans_for_its_own_modules(self):
+        """prod/aws plans for modules/aws and the 3 modules it calls, and not
+        for modules/aws/identity (bootstrap/aws-identity, applied by hand)."""
+        self.assertEqual(on(["infrastructure/terraform/modules/aws/identity/main.tf"])[1]["terraform"], [])
+        for f in (
+            "infrastructure/terraform/modules/aws/cognito.tf",
+            "infrastructure/terraform/modules/aws/billing/reader.tf",
+            "infrastructure/terraform/modules/aws/photo-archive/main.tf",
+            "infrastructure/terraform/modules/aws/security/main.tf",
+        ):
+            self.assertEqual(on([f])[1]["terraform"], ["aws"], f)
+
     def test_github_masks_its_sops_files(self):
         self.assertEqual(
             set(CONFIG["groups"]["terraform"]["github"]["mask_sops"]),
