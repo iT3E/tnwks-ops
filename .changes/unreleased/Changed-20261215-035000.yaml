@@ -1,3 +1,3 @@
 kind: Changed
-body: 'Terraform prod/aws (effort 0018): the import pull request of the root. The S3 backend of bootstrap/state, Terraform 1.11 or later, exact provider pins, provider blocks that chain from the profile of the root into the prod organization role with a read-only session policy in plan and drift (Q1 a), 124 import blocks, the residual list of its plan gate, the SMTP outputs marked sensitive, prevent_destroy on the GitHub OIDC provider, and lifecycle guards for the Cognito arguments that AWS does not return.'
+body: 'Terraform prod/aws (effort 0018): the move of its state to the S3 backend of bootstrap/state, with Terraform 1.11 or later, provider blocks that chain from the profile of the root into the prod organization role with a read-only session policy in plan and drift (Q1 a), prevent_destroy on the GitHub OIDC provider, and the plan gate in move mode.'
 time: 2026-12-15T03:50:00.000000+00:00

@@ -93,8 +93,7 @@ output "cognito_user_pool_id" {
 }
 
 output "smtp_username" {
-  value     = module.aws.smtp_username
-  sensitive = true
+  value = module.aws.smtp_username
 }
 
 output "smtp_password" {

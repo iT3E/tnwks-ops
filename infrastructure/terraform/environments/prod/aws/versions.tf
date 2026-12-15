@@ -1,23 +1,22 @@
 ## ---------------------------------------------------------------------------------------------------------------------
 ## VERSIONS
-## The provider versions of the lock file, pinned exactly. Kept separate from backend.tf so provider
-## bumps never touch backend configuration. A newer version is a change of its own, after the
-## rebuild of the state.
+## Provider version constraints. Kept separate from backend.tf so provider
+## bumps never touch backend configuration.
 ## ---------------------------------------------------------------------------------------------------------------------
 
 terraform {
   required_providers {
     aws = {
       source  = "hashicorp/aws"
-      version = "6.72.0"
+      version = "~> 6.0"
     }
     sops = {
       source  = "carlpett/sops"
-      version = "1.4.1"
+      version = "~> 1.4.0"
     }
     random = {
       source  = "hashicorp/random"
-      version = "3.9.1"
+      version = "~> 3.6"
     }
   }
 }

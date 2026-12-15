@@ -1,38 +1,4 @@
-# The residual list of prod/aws (contract C3 of effort 0018): the changes that the first plan
-# may hold beside the imports. The first 6 entries are the list of Design Doc 4.1.11. The last
-# one is new (F6): the owner approves the list at the gate.
-
-[[residual]]
-address = "module.aws.terraform_data.cognito_mfa"
-action = "create"
-reason = "OQ-007: not imported, the first apply creates it and runs its command again"
-
-[[residual]]
-address = "module.aws.terraform_data.*_managed_login"
-action = "create"
-reason = "OQ-007: the 5 managed login objects, as above"
-
-[[residual]]
-address = "module.aws.aws_iam_access_key.smtp_user"
-action = "replace"
-reason = "Row 1: import, then replace through the replace list of the root in domains.toml (C4)"
-
-[[residual]]
-address = "module.aws.random_password.admin_temp"
-action = "create"
-reason = "Row 3, OQ-009: a new temporary password"
-
-[[residual]]
-address = "module.aws.random_password.viewer_temp"
-action = "create"
-reason = "Row 3, OQ-009: a new temporary password"
-
-[[residual]]
-address = "module.aws.random_password.kiosk_temp"
-action = "create"
-reason = "Row 3, OQ-009: a new temporary password"
-
-[[residual]]
-address = "module.aws.aws_acm_certificate_validation.auth_tnwks_us"
-action = "create"
-reason = "New: the resource has no import. Its create only waits for the issued certificate and writes the state"
+# The plan gate of prod/aws (contract C3, effort 0018). Move mode: the gate fails each change
+# and each import, so the plan of the move may hold only no-ops, reads and moves with no action
+# (Design Doc 4.1.6). The first rotation change of the root puts its residual list here.
+mode = "move"
