@@ -16,11 +16,6 @@ moved {
 }
 
 moved {
-  from = module.kms_sops
-  to   = module.identity.module.kms_sops
-}
-
-moved {
   from = aws_iam_user_policy.tnwks_init_user_policy
   to   = module.identity.aws_iam_user_policy.tnwks_init_user_policy
 }
