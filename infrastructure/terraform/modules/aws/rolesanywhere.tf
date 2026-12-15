@@ -241,14 +241,20 @@ resource "aws_rolesanywhere_profile" "backups_site" {
 }
 
 ## ---------------------------------------------------------------------------------------------------------------------
-## Backups kept to one prefix (rolesanywhere_backups_prefixed): same trust anchor, one role and profile each. The role
-## lists, reads, writes and deletes only under its prefix, and nothing else in the bucket. For the backups of the agent
+## Backups kept to their own prefixes (rolesanywhere_backups_prefixed): same trust anchor, one role and profile each.
+## The role lists, reads, writes and deletes only under its prefix and its extra_prefixes, and nothing else in the
+## bucket. A role with one prefix renders the same policy as before extra_prefixes existed. For the backups of the agent
 ## trust domains (docs/apps/agent-platform.md): their backup operator copies the session into the namespace of a
 ## trust domain before each run, so the session there reaches only that repository.
 ## ---------------------------------------------------------------------------------------------------------------------
 
 locals {
   rolesanywhere_backups_prefixed = local.rolesanywhere_enabled ? var.rolesanywhere_backups_prefixed : {}
+
+  # Each prefix of each prefixed role: its prefix first, then its extra_prefixes.
+  rolesanywhere_backups_prefixed_prefixes = {
+    for k, v in local.rolesanywhere_backups_prefixed : k => concat([v.prefix], v.extra_prefixes)
+  }
 }
 
 data "aws_iam_policy_document" "rolesanywhere_backups_prefixed_trust" {
@@ -282,7 +288,7 @@ data "aws_iam_policy_document" "rolesanywhere_backups_prefixed" {
     actions   = ["s3:GetBucketLocation"]
     resources = [aws_s3_bucket.homelab_backups.arn]
   }
-  # A list names only keys under the prefix.
+  # A list names only keys under its prefixes.
   statement {
     sid       = "ListOwnPrefix"
     actions   = ["s3:ListBucket"]
@@ -290,7 +296,24 @@ data "aws_iam_policy_document" "rolesanywhere_backups_prefixed" {
     condition {
       test     = "StringLike"
       variable = "s3:prefix"
-      values   = [each.value.prefix, "${each.value.prefix}*"]
+      values   = flatten([for p in local.rolesanywhere_backups_prefixed_prefixes[each.key] : [p, "${p}*"]])
+    }
+  }
+  # HeadBucket, which barman-cloud calls before each archive and backup, is authorized as s3:ListBucket with no
+  # s3:prefix key, so ListOwnPrefix does not match it. With allow_head_bucket the role may list with no prefix: it
+  # then sees the key names, not the data, across the bucket (s3_backups.tf). Without it nothing renders, and the
+  # policy stays as it was.
+  dynamic "statement" {
+    for_each = each.value.allow_head_bucket ? [1] : []
+    content {
+      sid       = "HeadBucket"
+      actions   = ["s3:ListBucket"]
+      resources = [aws_s3_bucket.homelab_backups.arn]
+      condition {
+        test     = "Null"
+        variable = "s3:prefix"
+        values   = ["true"]
+      }
     }
   }
   statement {
@@ -302,7 +325,7 @@ data "aws_iam_policy_document" "rolesanywhere_backups_prefixed" {
       "s3:AbortMultipartUpload",
       "s3:ListMultipartUploadParts",
     ]
-    resources = ["${aws_s3_bucket.homelab_backups.arn}/${each.value.prefix}*"]
+    resources = [for p in local.rolesanywhere_backups_prefixed_prefixes[each.key] : "${aws_s3_bucket.homelab_backups.arn}/${p}*"]
   }
 }
 
@@ -310,7 +333,7 @@ resource "aws_iam_role" "rolesanywhere_backups_prefixed" {
   for_each = local.rolesanywhere_backups_prefixed
 
   name                 = "tnwks-rolesanywhere-backups-${each.key}"
-  description          = "Roles Anywhere role for the ${each.key} backups: list, read and write under ${each.value.prefix} only"
+  description          = "Roles Anywhere role for the ${each.key} backups: list, read and write under ${join(", ", local.rolesanywhere_backups_prefixed_prefixes[each.key])} only"
   assume_role_policy   = data.aws_iam_policy_document.rolesanywhere_backups_prefixed_trust[each.key].json
   max_session_duration = 14400
 }

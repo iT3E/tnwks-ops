@@ -60,34 +60,54 @@ variable "rolesanywhere_backups_sites" {
 
 variable "rolesanywhere_backups_prefixed" {
   description = <<-EOT
-    Backup roles kept to one prefix of the bucket (rolesanywhere.tf), keyed by name (agents): the certificate CNs
-    allowed a session, and the prefix (ending in /) that the role may list, read, write and delete. It reaches
-    nothing else in the bucket. With exclusive = true, a bucket policy (s3_backups.tf) also denies that prefix to
-    every other principal but backups_break_glass_role_arn_patterns.
+    Backup roles kept to their own prefixes of the bucket (rolesanywhere.tf), keyed by name (agents): the certificate
+    CNs allowed a session, and the prefix (ending in /) that the role may list, read, write and delete.
+    extra_prefixes gives the same role more prefixes of the same kind, for a second store of the same trust domain
+    (agents-infra: cnpg-infra/, the CloudNativePG archive of its gateway). The role reaches nothing else in the
+    bucket. With exclusive = true, a bucket policy (s3_backups.tf) also denies each of its prefixes to every other
+    principal but backups_break_glass_role_arn_patterns. With allow_head_bucket = true, the role may also list the
+    bucket with no prefix (HeadBucket, which barman-cloud calls before each archive and backup): it then sees the key
+    names, not the data, across the bucket.
   EOT
   type = map(object({
-    common_names = list(string)
-    prefix       = string
-    exclusive    = optional(bool, false)
+    common_names      = list(string)
+    prefix            = string
+    extra_prefixes    = optional(list(string), [])
+    exclusive         = optional(bool, false)
+    allow_head_bucket = optional(bool, false)
   }))
   default = {}
   validation {
-    condition     = alltrue([for v in values(var.rolesanywhere_backups_prefixed) : endswith(v.prefix, "/") && length(v.prefix) > 1])
-    error_message = "Each prefix must end in / and not be the bucket root."
+    condition = alltrue(flatten([
+      for v in values(var.rolesanywhere_backups_prefixed) : [
+        for p in concat([v.prefix], v.extra_prefixes) : endswith(p, "/") && length(p) > 1
+      ]
+    ]))
+    error_message = "Each prefix and extra prefix must end in / and not be the bucket root."
   }
   # The list deny of an exclusive prefix (s3_backups.tf) matches the prefix
   # without its final / and anything after it, so it would also refuse a list
-  # of another role whose prefix starts with that name. This check sees only
-  # the entries of this variable: not the prefixes that the shared backup
-  # role or the site roles write (rolesanywhere_backups_sites, kopiur/,
-  # cnpg/). Compare a new exclusive prefix with those by hand.
+  # of another role whose prefix starts with that name. The check takes each
+  # prefix and extra prefix of each entry, and no prefix may be on two
+  # entries. It sees only the entries of this variable: not the prefixes that
+  # the shared backup role or the site roles write (rolesanywhere_backups_sites,
+  # kopiur/, cnpg/). Compare a new exclusive prefix with those by hand
+  # (observability/tests/test_agent_repositories.py checks kopiur/ and cnpg/).
   validation {
     condition = alltrue(flatten([
-      for ka, a in var.rolesanywhere_backups_prefixed : [
-        for kb, b in var.rolesanywhere_backups_prefixed : ka == kb || !startswith(b.prefix, trimsuffix(a.prefix, "/"))
+      for a in flatten([for v in values(var.rolesanywhere_backups_prefixed) : concat([v.prefix], v.extra_prefixes)]) : [
+        for b in flatten([for v in values(var.rolesanywhere_backups_prefixed) : concat([v.prefix], v.extra_prefixes)]) :
+        a == b || !startswith(b, trimsuffix(a, "/"))
       ]
     ]))
     error_message = "No prefix may start with another prefix without its final /."
+  }
+  validation {
+    condition = (
+      length(flatten([for v in values(var.rolesanywhere_backups_prefixed) : concat([v.prefix], v.extra_prefixes)])) ==
+      length(distinct(flatten([for v in values(var.rolesanywhere_backups_prefixed) : concat([v.prefix], v.extra_prefixes)])))
+    )
+    error_message = "A prefix may be on one entry only, once."
   }
 }
 

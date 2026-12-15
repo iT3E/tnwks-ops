@@ -31,3 +31,31 @@ subjects:
   - kind: ServiceAccount
     name: aws-backup-credentials-agents-infra
     namespace: kopiur-system
+---
+# In agents-infra, the same right on the same Secret only, so the refresher
+# can write the session that the CloudNativePG cluster of the infra gateway
+# reads (the pattern of aws-backup-credentials/app/rbac.yaml for databases).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: aws-backup-credentials-agents-infra
+  namespace: agents-infra
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["aws-backup-sts-agents-infra"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: aws-backup-credentials-agents-infra
+  namespace: agents-infra
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: aws-backup-credentials-agents-infra
+subjects:
+  - kind: ServiceAccount
+    name: aws-backup-credentials-agents-infra
+    namespace: kopiur-system

@@ -3344,6 +3344,93 @@ at 04:52: the same files, notes, bytes, folders and links on both sides,
 nothing unreadable, and no file of the share newer than the snapshot. The
 next change took the test out of the list.
 
+## The restore test of the infra workspace share
+
+The proof that a nightly snapshot of the workspace share of infra (the
+policy `workspace`, effort 0017) comes back whole: the template
+`kubernetes/apps/ai/agents/infra/workspace-backup/restore-test/`, in the
+form of [The restore test of the finance share](#the-restore-test-of-the-finance-share).
+Three pull requests, in the same order as there: the run, the cleanup, then
+the placeholder.
+
+**The first change** lists `./workspace-backup/restore-test/ks.yaml` in
+`infra/kustomization.yaml`, with the name of the newest `Succeeded`
+snapshot of the policy `workspace` in `restore/restore.yaml` and as
+`SNAPSHOT` in `check/job.yaml` (the same name; a test holds the two
+equal). The infra agent can not list snapshots, so it reads them from
+Prometheus:
+
+```promql
+kopiur_resource_phase{namespace="agents-infra", kind="Snapshot", policy="workspace", phase="Succeeded"} == 1
+```
+
+The same change adds the two Kustomizations to the class lists of the Flux
+admission policy (`classlist.py write`). Then Flux:
+
+1. Makes the scratch claim `workspace-restore-test` (the default class,
+   `local-path`, 2 GiB, on the node of the restore mover), and the
+   Restore `workspace-restore-test` fills it from the snapshot, as uid
+   10001. It reads the repository `agents-infra` only. The share, its
+   claims `workspace-share` and `workspace-share-ro`, the sandbox and the
+   agent keep running and do not change.
+2. When the Restore is `Completed`, runs the Job `workspace-restore-check`.
+   It mounts the scratch claim and the live share (`workspace-share-ro`),
+   both read only. It has no network, no token and no Secret, and keeps
+   its lists in memory.
+
+**What the check compares.** The share is live: the agent and its sandbox
+write to it all day. So the check compares only the files of the share
+whose change time (ctime) is at or before the time in the name of the
+snapshot: each one must be in the restore with the same relative path and
+the same SHA-256. A file changed, added or deleted after the snapshot is
+counted, not failed. The ctime, not the mtime: a copy keeps the mtime of
+its source, and only the ctime tells a change on the share. The same holds
+for the folders, and for the links with their targets: each one older than
+the snapshot must be in the restore. A folder of the share that uid 10001
+can not read or search fails the test whatever its age: it hides its files
+from the comparison, and the chmod that closes it moves its ctime past the
+snapshot. sha256sum must read each file it lists, on both sides.
+
+**Pass.** `kubectl -n agents-infra get job workspace-restore-check` is
+`1/1`, and in Loki, `{namespace="agents-infra", app="workspace-restore-check"}`
+has `workspace-restore-check result=ok files=<n> notes=<m> bytes=<b>`, and
+the line `compare` has `missing=0 missing-dirs=0 missing-links=0`. The line `side=live` gives
+`older=` (the files compared) and `newer=` (the files changed after the
+snapshot). A failure has its reasons in the line `result=failed`:
+
+| Reason | Meaning |
+| --- | --- |
+| `snapshot-name` | `SNAPSHOT` is not `workspace-` and 14 digits of a real time. Nothing was read |
+| `no-restore`, `no-share` | A mount is not there |
+| `empty`, `no-notes` | The restore holds no file, or no note |
+| `nothing-to-compare` | No file of the share is older than the snapshot, so the test proves nothing |
+| `content` | A file of the share older than the snapshot is not in the restore with the same path and the same SHA-256 (`missing=<n>`) |
+| `dirs`, `links` | A folder, or a link with its target, of the share older than the snapshot is not in the restore (`missing-dirs=<n>`, `missing-links=<n>`) |
+| `hash` | sha256sum could not read a file of the restore, or a file of the share older than the snapshot (`hashed=` below the count of the side) |
+| `unreadable`, `live-unreadable` | uid 10001 can not read a path of the restore, or a file of the share older than the snapshot, or can not read or search a folder of the share of any age (`closed-dirs=<n>`): such a folder hides its files from the comparison |
+| `work-full` | A list of the check could not be written to its memory volume (`sizeLimit` of the Job). The comparison did not finish |
+| `share-changed` | Added to the others only when a missing file, folder or link sits under a folder of the share (not its root) that changed after the snapshot (`moved=<n>`): a folder renamed after the snapshot moves its old files to new paths, and they show as missing. Run the test again after the next nightly snapshot. Without it, `content`, `dirs` or `links` is a fault of the restore, and a second run does not help |
+
+A failed Job fires `KubeJobFailed` (`agents-infra`,
+`workspace-restore-check`); a failed or stuck Restore fires
+`KopiurRestoreFailed`.
+
+**The second change**, after the result is read and recorded, takes the
+line `./workspace-backup/restore-test/ks.yaml` out of
+`infra/kustomization.yaml`, and reverses the class lists of the
+admission policy, with no other edit. Flux prunes the two Kustomizations,
+and with them the Restore (and its copy of the credentials), the Job and
+the scratch claim; the reclaim policy `Delete` of the class wipes its
+folder on the node. The restored workspace must not stay behind. Check:
+`kubectl -n agents-infra get restore,job,pvc` shows no
+`workspace-restore-test` and no `workspace-restore-check`, and
+`kubectl -n flux-system get kustomization agents-infra-workspace-restore-test`
+is not found.
+
+**The third change**, only after that check, sets the name back to
+`workspace-SET-ME` in both files, so the directory is a template again.
+Not in the second change, for the reason in the finance section.
+
 ## The cutover of the main agent
 
 **Draft.** The main agent moves from the host to `agents-main` (phase 6 of
