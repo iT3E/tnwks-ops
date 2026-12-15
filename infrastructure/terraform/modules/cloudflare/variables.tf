@@ -24,14 +24,34 @@ variable "dns_entries" {
   default = []
 }
 
+# The type declares each attribute that a rule can carry. A variable of object type drops each attribute that it does
+# not declare, and the plan then removes that field from the live rule, also right after an import (effort 0018,
+# OBS-022, and the cloudflare_ruleset docs).
 variable "waf_custom_rules" {
   type = list(object({
-    enabled           = bool
-    description       = string
-    expression        = string
-    action            = string
-    action_parameters = optional(any, {})
-    logging           = optional(any, {})
+    enabled     = bool
+    description = string
+    expression  = string
+    action      = string
+    ref         = optional(string)
+    action_parameters = optional(object({
+      id       = optional(string)
+      phases   = optional(list(string))
+      products = optional(list(string))
+      ruleset  = optional(string)
+      rulesets = optional(list(string))
+      rules    = optional(map(list(string)))
+    }))
+    logging = optional(object({
+      enabled = optional(bool)
+    }))
+    ratelimit = optional(object({
+      characteristics     = list(string)
+      period              = number
+      requests_per_period = optional(number)
+      mitigation_timeout  = optional(number)
+      counting_expression = optional(string)
+    }))
   }))
   default = []
 }

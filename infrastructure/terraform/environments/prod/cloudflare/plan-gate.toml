@@ -1,5 +1,14 @@
-# The move of prod/cloudflare (effort 0018 in tnwks-coe, Design Doc v0.4 4.1.6): the state moves from HCP Terraform
-# to the key of this root, and its plan must show no change and no import. Move mode fails each create, update,
-# replace, delete and import, so the list has no entry.
+# The residual list of the first rotation change of prod/cloudflare, its first apply after the state move (effort
+# 0018 in tnwks-coe, Design Doc 4.1.8 and 4.1.11, rows 7 and 8). The old DDNS token imports with no action, so it is
+# not a residual. The 4 WAF rulesets have no entry: the rule variable of modules/cloudflare passes the same values as
+# before, so they plan no update, and an update on one fails the gate.
 
-mode = "move"
+[[residual]]
+address = "cloudflare_api_token.provider"
+action  = "create"
+reason  = "Rotation row 7: the provider token of this root, made by the token_editor alias (Q5 b)"
+
+[[residual]]
+address = "cloudflare_api_token.ddns"
+action  = "create"
+reason  = "Rotation row 8: the DDNS token of the router, made by the token_editor alias (Q5 b)"
