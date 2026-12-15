@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.599.1 - 2026-12-15
+
+### Fixed
+
+* checks: the isolation CronJobs no longer probe the sandbox gateways of agents-main and agents-finance, removed on 2026-12-09; a test holds the domain list to the gateways in git
+
 ## v2.599.0 - 2026-12-15
 
 ### Added

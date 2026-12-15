@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'checks: the isolation CronJobs no longer probe the sandbox gateways of agents-main and agents-finance, removed on 2026-12-09; a test holds the domain list to the gateways in git'
-time: 2026-12-15T08:10:00.000000Z
