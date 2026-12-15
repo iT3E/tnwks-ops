@@ -259,6 +259,12 @@ class Domains(unittest.TestCase):
         self.assertIs(github["drift"], False)
         self.assertEqual(drift, sorted(n for n, s in CONFIG["groups"]["terraform"].items() if s.get("drift")))
 
+    def test_roots_with_import_ids_from_sops_mask_them(self):
+        """Effort 0018: an import error quotes its ID, so a root whose import
+        IDs come from SOPS masks that file. prod/unifi: the AP MACs and the
+        SSID."""
+        self.assertEqual(CONFIG["groups"]["terraform"]["unifi"].get("mask_sops"), ["secrets.sops.yaml"])
+
     def test_github_masks_its_sops_files(self):
         self.assertEqual(
             set(CONFIG["groups"]["terraform"]["github"]["mask_sops"]),

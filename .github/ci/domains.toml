@@ -352,9 +352,15 @@ apply_role = "tnwks-tf-prod-unifi-apply"
 plan_gate = true
 tf_vars = "TF_VAR_unifi_url=https://unifi.networking.svc.cluster.local:8443"
 enabled_var = "UNIFI_TERRAFORM_ENABLED"
+# The provider login and the values that the import IDs of effort 0018 take
+# (the AP MACs, the SSID in the WLAN's name= ID), which an import error
+# quotes. Each line of each value must be 6 characters or more, or the mask
+# step fails the job.
+mask_sops = ["secrets.sops.yaml"]
 paths = [
   "infrastructure/terraform/environments/prod/unifi/**",
   "infrastructure/terraform/modules/unifi/**",
+  ".github/scripts/sops-mask.py",
   ".github/scripts/terraform-plan-gate.py",
   ".github/workflows/terraform.yaml",
 ]
