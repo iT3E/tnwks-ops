@@ -43,14 +43,6 @@ locals {
     permission_groups = [{ id = one(local.permission_groups["DNS Write"]) }]
     resources         = jsonencode({ "com.cloudflare.api.account.zone.${local.ddns_zone_id}" = "*" })
   }]
-
-  # F2 and F3 of effort 0018, open until the owner gives them (O8): who owns the old DDNS token, user or account, and
-  # its ID from the token list of that owner (not secret). Until both are set, a precondition of
-  # cloudflare_api_token.ddns stops the plan.
-  old_ddns_token = {
-    owner = "F2-OPEN" # "user" or "account"
-    id    = "F3-OPEN"
-  }
 }
 
 resource "cloudflare_api_token" "provider" {
@@ -73,49 +65,5 @@ resource "cloudflare_api_token" "ddns" {
       condition     = contains(local.provider_token_zone_ids, local.ddns_zone_id)
       error_message = "The DDNS zone must be one of the 4 zones of this root."
     }
-
-    precondition {
-      condition     = contains(["user", "account"], local.old_ddns_token.owner) && can(regex("^[0-9a-f]{32}$", local.old_ddns_token.id))
-      error_message = "F2 and F3 of effort 0018 are open: set local.old_ddns_token, so that the first apply imports the old DDNS token."
-    }
   }
-}
-
-## The old DDNS token, imported only so that a later change of this root destroys it (task 5.6, Q4), on the day of the
-## first apply of prod/mikrotik. ignore_changes = all: the import takes the live token as it is, and this config never
-## updates it. Only the block of the owner that F2 names has an instance.
-
-resource "cloudflare_api_token" "ddns_old" {
-  count    = local.old_ddns_token.owner == "user" ? 1 : 0
-  provider = cloudflare.token_editor
-  name     = "old DDNS token"
-  policies = local.ddns_token_policies
-
-  lifecycle {
-    ignore_changes = all
-  }
-}
-
-resource "cloudflare_account_token" "ddns_old" {
-  count      = local.old_ddns_token.owner == "account" ? 1 : 0
-  provider   = cloudflare.token_editor
-  account_id = data.sops_file.secrets.data["cf_account_id"]
-  name       = "old DDNS token"
-  policies   = local.ddns_token_policies
-
-  lifecycle {
-    ignore_changes = all
-  }
-}
-
-import {
-  for_each = local.old_ddns_token.owner == "user" ? toset([local.old_ddns_token.id]) : toset([])
-  to       = cloudflare_api_token.ddns_old[0]
-  id       = each.key
-}
-
-import {
-  for_each = local.old_ddns_token.owner == "account" ? toset([local.old_ddns_token.id]) : toset([])
-  to       = cloudflare_account_token.ddns_old[0]
-  id       = "${data.sops_file.secrets.data["cf_account_id"]}/${each.key}"
 }
