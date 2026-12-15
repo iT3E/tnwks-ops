@@ -1,7 +1,33 @@
-# The plan gate of prod/mikrotik for the move of its state (effort 0018,
-# issue https://github.com/iT3E/tnwks-ops/issues/3071, Design Doc v0.4,
-# 4.1.6). Move mode: the plan must show no change and no import, so the gate
-# fails each create, update, replace, delete and import. The first rotation
-# change of the root replaces this file with its residual list.
+# The residual list of the first rotation change of prod/mikrotik (contract
+# C3 of effort 0018, issue https://github.com/iT3E/tnwks-ops/issues/3071):
+# rotation table rows 8, 14, 16, 17 and 18, Design Doc 4.1.11. The plan gate
+# refuses every other change. Row 15 (a new routeros_system_user for the
+# provider login, create) waits for fact F4 and is not here. The key of wg03
+# (row 17) waits for decision D7: the entry allows its update, and what
+# rotates is what changes in SOPS. Remove this file after the second plan
+# shows no changes.
 
-mode = "move"
+[[residual]]
+address = "module.mikrotik.routeros_system_user.admin[0]"
+action = "update"
+reason = "Rotation table row 14 (OQ-010)"
+
+[[residual]]
+address = "module.mikrotik.routeros_system_user.monitoring[0]"
+action = "update"
+reason = "Rotation table row 16 (OQ-010)"
+
+[[residual]]
+address = "module.mikrotik.routeros_interface_wireguard.this[*]"
+action = "update"
+reason = "Rotation table row 17 (wg03 by D7)"
+
+[[residual]]
+address = "module.mikrotik.routeros_system_script.ddns[0]"
+action = "update"
+reason = "Rotation table row 8"
+
+[[residual]]
+address = "module.mikrotik.routeros_system_scheduler.heartbeat[0]"
+action = "update"
+reason = "Rotation table row 18"
