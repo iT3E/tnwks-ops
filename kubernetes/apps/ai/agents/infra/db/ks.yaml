@@ -22,6 +22,12 @@ spec:
     - ../../../../../../components/cnpg-cluster
   dependsOn:
     - name: cloudnative-pg-app
+    # The barman-cloud plugin, and the refresher of the infra backup role,
+    # whose session in agents-infra the ObjectStore reads; the other users of
+    # the component have theirs the same way (production/*/ks.yaml,
+    # aws-backup-credentials).
+    - name: cloudnative-pg-plugin-barman-cloud
+    - name: kopiur-agents-infra-repository
   prune: true
   # The Cluster's Ready condition gates the Kustomization; kstatus alone
   # calls a Cluster with no status yet Current (cnpg-cluster/README.md).

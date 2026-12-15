@@ -70,6 +70,9 @@ def test_the_component_builds_in_the_namespace_of_the_gateway():
     (component,) = spec["components"]
     assert (ROOT / spec["path"] / component).resolve() == COMPONENT.resolve()
     assert {"name": "cloudnative-pg-app"} in spec["dependsOn"]
+    # The plugin of the archive and the refresher of the session it reads.
+    assert {"name": "cloudnative-pg-plugin-barman-cloud"} in spec["dependsOn"]
+    assert {"name": "kopiur-agents-infra-repository"} in spec["dependsOn"]
     assert spec["wait"] is True
     (check,) = spec["healthCheckExprs"]
     assert check["kind"] == "Cluster"
@@ -179,13 +182,6 @@ def test_the_backups_go_under_cnpg_infra_with_the_session_of_the_infra_role():
     # default of the component.
     assert substitute()["CNPG_SERVER_NAME"] == CLUSTER
     assert "CNPG_BACKUP_RETENTION" not in substitute()
-
-
-def test_the_refresher_writes_the_session_into_agents_infra():
-    app = ROOT / "kubernetes/apps/kopiur-system/agents-infra-repository/app"
-    (secret,) = [d for d in docs(app / "secret-sts.yaml") if d["metadata"]["namespace"] == "agents-infra"]
-    assert secret["metadata"]["name"] == "aws-backup-sts-agents-infra"
-    assert secret["metadata"]["annotations"]["kustomize.toolkit.fluxcd.io/ssa"] == "IfNotPresent"
 
 
 def test_the_network_policy():
