@@ -10,13 +10,18 @@ that pod, as with shareProcessNamespace. It needs Docker: without it the
 test is skipped, except in CI, where it fails.
 """
 
+import json
+import shlex
 import shutil
 import subprocess
 import time
 import uuid
+import warnings
 from pathlib import Path
 
 import pytest
+import test_household_native_browser as household_lab
+import test_infra_native_browser as infra_lab
 import yaml
 from test_hand_written_rules import docker, scratch
 
@@ -229,3 +234,121 @@ def test_the_lock_step_recovers_the_lock_of_a_dead_pod_only(lab):
     out = lab.step(third)
     assert out[-2:] == ["recover-lock result=recovered holders=3", "exit=0"], out
     lab.gateway(third)
+
+
+
+# The replies of the product (gateway recover-lock --json): a reply that
+# succeeds has present, holders and confirmation, and no ok field; a reply
+# that fails has ok false and an error. A fake product answers each call of
+# the script with LAB_REPLY.
+ANCHOR = "PostgreSQL Gateway recovery requires its original anchor"
+
+
+def fake_step(reply: str) -> list[str]:
+    base = scratch()
+    (base / "openclaw.mjs").write_text("process.stdout.write(process.env.LAB_REPLY ?? '');\n")
+    (base / "recover-lock.sh").write_text(SCRIPT.read_text())
+    for path in base.iterdir():
+        path.chmod(0o644)
+    base.chmod(0o755)
+    image = init(pod("household"), "recover-lock")["image"]
+    result = subprocess.run([docker(), "run", "--rm", "--network", "none", "--user", "1000:1000",
+                             "-e", f"LAB_REPLY={reply}",
+                             "-v", f"{base / 'openclaw.mjs'}:/app/openclaw.mjs:ro",
+                             "-v", f"{base / 'recover-lock.sh'}:/scripts/recover-lock.sh:ro",
+                             "--entrypoint", "sh", image, "/scripts/recover-lock.sh"],
+                            capture_output=True, text=True, timeout=300, check=False)
+    return [*(result.stdout + result.stderr).splitlines(), f"exit={result.returncode}"]
+
+
+def test_the_script_reads_a_reply_with_no_lock_as_none():
+    out = fake_step(json.dumps({"present": False, "holders": [], "confirmation": "0" * 64}))
+    assert out[-2:] == ["recover-lock result=none holders=0", "exit=0"], out
+
+
+@pytest.mark.parametrize("reply", [
+    {"ok": False, "error": {"type": "cli_error", "message": ANCHOR}},
+    {"error": {"type": "cli_error", "message": ANCHOR}},
+])
+def test_the_script_fails_on_a_reply_with_an_error_and_logs_its_message(reply):
+    out = fake_step(json.dumps(reply))
+    assert out[-1] == "exit=1", out
+    assert "recover-lock result=failed reason=unreadable" in out, out
+    assert f"recover-lock error={json.dumps(ANCHOR)}" in out, out
+
+
+def test_the_script_fails_on_ok_false_with_no_error():
+    out = fake_step(json.dumps({"ok": False}))
+    assert out[-1] == "exit=1", out
+    assert "recover-lock result=failed reason=unreadable" in out, out
+
+
+def test_the_script_logs_the_message_on_one_line_of_300_characters():
+    message = "a\nb " + "x" * 1000
+    out = fake_step(json.dumps({"ok": False, "error": {"type": "cli_error", "message": message}}))
+    (line,) = [x for x in out if x.startswith("recover-lock error=")]
+    assert json.loads(line.removeprefix("recover-lock error=")) == ("a b " + "x" * 1000)[:300]
+    assert out[-1] == "exit=1", out
+
+
+@pytest.mark.parametrize("reply", ["", "not json", '{"present": tr'])
+def test_the_script_fails_on_a_reply_it_can_not_read(reply):
+    out = fake_step(reply)
+    assert out[-2:] == ["recover-lock result=failed reason=unreadable", "exit=1"], out
+
+
+# The real product on the config of each gateway that runs the script, as it
+# is in git, on a state seeded by its doctor: the reply must succeed, so the
+# script that fails on an error can not stop a gateway that gets an error
+# today. The data volume is private as in the pod (tmpfs of uid 1000, mode
+# 0700); the lab has no network, so a doctor can not reach npm. Its output
+# goes to the warnings summary (LAB lock), through xdist.
+GATEWAYS = {"infra": infra_lab, "household": household_lab}
+LOCK = "node /app/openclaw.mjs gateway recover-lock --json"
+
+
+def parsed(text: str) -> dict:
+    try:
+        return json.loads(text)
+    except ValueError:
+        return {"unreadable": text}
+
+
+@pytest.mark.parametrize("name", list(GATEWAYS))
+def test_the_product_answers_the_lock_step_on_the_config_of_the_gateway(name):
+    gateway = GATEWAYS[name]
+    step = gateway.container("recover-lock")
+    command = (
+        "mkdir -p -m 0700 /home/node/data/state /tmp/seed; cp /home/node/config/* /tmp/seed/; "
+        "(unset OPENCLAW_CONFIG_READONLY; export OPENCLAW_CONFIG_PATH=/tmp/seed/openclaw.json; "
+        "node /app/openclaw.mjs doctor --fix --non-interactive; echo seed-doctor-exit=$?); "
+        "echo SEED-STORES; find /home/node/data -name '*.sqlite' | sort; echo SEED-END; "
+        f"{LOCK} > /tmp/reply.json; echo raw-exit=$?; "
+        f"echo STEP-BEGIN; {shlex.join(step['command'])}; echo step-exit=$?; echo STEP-END; "
+        "echo REPLY-BEGIN; cat /tmp/reply.json; echo; echo REPLY-END")
+    args = [docker(), "run", "--rm", "--quiet", "--network", "none", "--user", "1000:1000",
+            "--tmpfs", "/home/node/data:uid=1000,gid=1000,mode=0700",
+            "--tmpfs", "/tmp:mode=1777", "-v", f"{gateway.config_dir()}:/home/node/config:ro",
+            "-v", f"{SCRIPT.parent}:/scripts:ro"]
+    for e in step.get("env", []):
+        if "value" in e:
+            args += ["-e", f"{e['name']}={e['value']}"]
+    for k, v in gateway.lab_env().items():
+        args += ["-e", f"{k}={v}"]
+    result = subprocess.run([*args, "--entrypoint", "sh", step["image"], "-c", command],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                            timeout=900, check=False)
+    out = result.stdout
+    seed = out.split("SEED-STORES", 1)[0]
+    listed = out.split("SEED-STORES\n", 1)[-1].split("SEED-END", 1)[0]
+    stores = [x for x in listed.splitlines() if x]
+    step_out = out.split("STEP-BEGIN\n", 1)[-1].split("STEP-END", 1)[0]
+    reply = out.split("REPLY-BEGIN\n", 1)[-1].split("REPLY-END", 1)[0].strip()
+    marks = [x for x in out.splitlines() if x.startswith(("seed-doctor-exit=", "raw-exit="))]
+    warnings.warn(f"LAB lock {name} stores={stores} {marks}", stacklevel=1)
+    warnings.warn(f"LAB lock {name} step\n{step_out}", stacklevel=1)
+    warnings.warn(f"LAB lock {name} reply\n{reply}", stacklevel=1)
+    assert stores, seed[-4000:]
+    got = parsed(reply)
+    assert "present" in got and "error" not in got, reply
+    assert "step-exit=0" in step_out and "recover-lock result=none" in step_out, step_out

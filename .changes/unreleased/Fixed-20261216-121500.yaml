@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'agents: the lock step (shared/scripts/recover-lock.sh) fails when the product answers gateway recover-lock --json with an error or ok false, and logs the message of the product on one line; before, such a reply read as no lock and the step passed. Labs run the real product on the config of infra and household as it is in git.'
+time: 2026-12-16T12:15:00.000000+00:00
