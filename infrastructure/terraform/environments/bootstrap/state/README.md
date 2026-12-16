@@ -14,9 +14,11 @@ its own apply role in the environment state-admin (Design Doc 4.1.13).
   expires 90 days after a newer one, Block Public Access on all 4 settings,
   bucket owner enforced, SSE-S3, and prevent_destroy.
 - The bucket policy. It denies plain HTTP. It denies each principal but the
-  16 CI roles and the SSO admin role. Only the SSO admin role and the apply
-  role of bootstrap/state may delete the bucket or an old version, or change
-  the policy, versions, public access, encryption or lifecycle (Q14 a). The
+  16 CI roles and the SSO admin role. Only the SSO admin role may delete the
+  bucket, its policy or an old version. The apply role of bootstrap/state
+  may change only the policy, versions, encryption, lifecycle, public access
+  block, ownership controls and tags (Q14 a); each other change of the
+  bucket stays with the SSO admin role. The
   keys of each root are open only to the roles of that root and the SSO admin
   role.
 - 16 CI roles, 2 for each of the 8 roots. Each trusts the GitHub OIDC
@@ -58,7 +60,8 @@ The subjects in each trust, for the repository iT3E/tnwks-ops:
 
 | Role | Subjects | Job |
 | --- | --- | --- |
-| Plan | repo:iT3E/tnwks-ops:pull_request and repo:iT3E/tnwks-ops:ref:refs/heads/main | The plan job of a pull request, the drift run on main, and the check job of state-move.yaml. None of them may set a GitHub environment |
+| Plan of a root but the 2 bootstrap roots | repo:iT3E/tnwks-ops:pull_request and repo:iT3E/tnwks-ops:ref:refs/heads/main | The plan job of a pull request, the drift run on main, and the check job of state-move.yaml. None of them may set a GitHub environment |
+| Plan of bootstrap/aws-identity and bootstrap/state | repo:iT3E/tnwks-ops:ref:refs/heads/main | The check job of state-move.yaml on main, never a pull request. It may not set a GitHub environment |
 | Apply of a prod root | repo:iT3E/tnwks-ops:environment:prod | The apply job, which runs in the prod environment. That environment admits only protected branches |
 | Apply of bootstrap/aws-identity | repo:iT3E/tnwks-ops:environment:state-admin | The write job of state-move.yaml in state-admin |
 | Apply of bootstrap/state | repo:iT3E/tnwks-ops:environment:prod and environment:state-admin | prod only for step 0. The change of step 4 of the first evening removes it |
@@ -67,11 +70,14 @@ Rights:
 
 | Role | In the bucket | Outside the bucket |
 | --- | --- | --- |
-| Plan | List the prefix of the root. Read its key. Write and delete its lock file | prod/aws: assume tnwks-org-init-role in an account of the organization, and read the objects of the management account that prod/aws manages. aws-identity: read the organization, Identity Center, KMS and IAM. bootstrap/state: read the 2 buckets, the CI roles, the boundary and the trail. Other roots: none |
-| Apply | As the plan role, and write its key | prod/aws: as the plan role, and change those objects. aws-identity: change Identity Center, the SOPS key, the SOPS role and policies, and the prod account. bootstrap/state: change the 2 buckets, the CI roles, the boundary and the trail. Other roots: none |
+| Plan | List the prefix of the root. Read its key. Write and delete its lock file | prod/aws: assume tnwks-org-init-role in an account of the organization, and read the objects of the management account that prod/aws manages. aws-identity: read the organization, Identity Center, KMS and IAM. bootstrap/state: read the 2 buckets, the CI roles, the boundary and the trail, and simulate the CI roles. Other roots: none |
+| Apply | As the plan role, and write its key | prod/aws: as the plan role, and change those objects. aws-identity: change Identity Center, the SOPS key, the SOPS role and policies, and the prod account. bootstrap/state: change the settings of the 2 buckets (no delete), the CI roles, the boundary (no delete) and the trail. Other roots: none |
 
 The 2 apply roles of the bootstrap roots also hold the denies of the boundary
-in their own policy, and may not change their own policies or boundary. A
+in their own policy, and may not change their own policies or boundary. The
+apply role of aws-identity may not change its own trust either. The apply
+role of bootstrap/state may, because the change of step 4 removes prod from
+it. A
 change of the policy of the apply role of bootstrap/state is a break-glass
 step with the SSO admin login.
 
@@ -85,7 +91,8 @@ carries it, and each role or user that a CI role makes must carry it.
 | Allow each action | The policy of each role still sets its rights |
 | Deny iam:CreateRole, iam:CreateUser, iam:PutRolePermissionsBoundary and iam:PutUserPermissionsBoundary, unless the request sets this boundary | No role or user is made outside the boundary |
 | Deny iam:DeleteRolePermissionsBoundary and iam:DeleteUserPermissionsBoundary | No role or user leaves the boundary |
-| Deny each change of the boundary, and s3:PutBucketPolicy and s3:DeleteBucketPolicy on the state bucket, to each principal but the apply role of bootstrap/state | Only that role changes them |
+| Deny iam:DeletePolicy on the boundary | No CI role deletes it, the apply role of bootstrap/state too |
+| Deny each other change of the boundary, and s3:PutBucketPolicy and s3:DeleteBucketPolicy on the state bucket, to each principal but the apply role of bootstrap/state | Only that role changes them. The bucket policy leaves the delete of itself to the SSO admin role |
 | Deny kms:ScheduleKeyDeletion and kms:DisableKey | No CI role deletes or turns off a KMS key |
 | Deny organizations:CloseAccount, organizations:RemoveAccountFromOrganization and organizations:LeaveOrganization | No CI role closes the prod account or takes it out of the organization |
 | Deny each change of the policies and of the boundary of a CI role, to each principal but the apply role of bootstrap/state | No CI role widens its own rights |
@@ -122,6 +129,12 @@ later. Each command stops the job on a fault:
     terraform plan -out="$RUNNER_TEMP/step0-policy.tfplan"
     terraform apply "$RUNNER_TEMP/step0-policy.tfplan"
 
+    # 4. Same role. Simulate each CI role against its policies and the
+    #    boundary. An allow of a create without the boundary, or of a delete
+    #    of the boundary or of a KMS key, exits non-zero. The Identity Center
+    #    result goes in the job summary.
+    ../../../../../bin/terraform-boundary-check .
+
     # Always: delete the state files, the binary plans and the plan JSON.
     rm -f terraform.tfstate terraform.tfstate.backup "$RUNNER_TEMP"/step0*.tfplan
 
@@ -137,7 +150,9 @@ Checks after step 0:
   Access on all 4 settings, and the policy of this root.
 - The key bootstrap/state/terraform.tfstate exists, and the local state file
   is gone.
-- A create of a role without the boundary fails with each CI role.
+- A create of a role without the boundary fails with each CI role: step 4,
+  bin/terraform-boundary-check, with tests in
+  .github/scripts/test_terraform_state_compare.py.
 - A read of a key with a role that the policy does not name fails (threat 1
   in section 7 of the Design Doc). A test read appears in the trail.
 
@@ -163,4 +178,5 @@ The state is in its key before the policy goes on:
   login, with import blocks for the boundary, the 16 roles and the trail,
   which still exist (section 6 of the Design Doc). Break glass.
 - Revert the code: this root can apply a removal of each object but the
-  bucket; prevent_destroy keeps the bucket.
+  bucket, the bucket policy and the boundary, whose deletes stay with the SSO
+  admin role; prevent_destroy keeps the bucket.

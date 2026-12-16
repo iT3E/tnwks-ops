@@ -222,14 +222,35 @@ data "aws_iam_policy_document" "ci" {
     }
   }
 
+  # bin/terraform-boundary-check simulates each CI role against its policies
+  # and the boundary after step 0 (task 1.5). Read only.
+  dynamic "statement" {
+    for_each = each.value.state_root ? [each.value.root] : []
+    content {
+      sid       = "SimulateTheCiRoles"
+      actions   = ["iam:SimulatePrincipalPolicy"]
+      resources = [local.ci_role_arn_pattern]
+    }
+  }
+
   # Its apply role changes them, and is the one CI role that changes the
-  # bucket settings and the boundary (Q14 a). Its access to the objects of
-  # the bucket stays the key of its own root.
+  # bucket settings and the boundary (Q14 a). The settings only: no delete
+  # of a bucket, a bucket policy or an old version, which stay with the SSO
+  # admin role. Its access to the objects of the bucket stays the key of its
+  # own root.
   dynamic "statement" {
     for_each = each.value.state_root && each.value.kind == "apply" ? [each.value.root] : []
     content {
-      sid       = "ChangeTheBucketSettings"
-      actions   = ["s3:*"]
+      sid = "ChangeTheBucketSettings"
+      actions = [
+        "s3:PutBucketOwnershipControls",
+        "s3:PutBucketPolicy",
+        "s3:PutBucketPublicAccessBlock",
+        "s3:PutBucketTagging",
+        "s3:PutBucketVersioning",
+        "s3:PutEncryptionConfiguration",
+        "s3:PutLifecycleConfiguration",
+      ]
       resources = [aws_s3_bucket.state.arn, aws_s3_bucket.trail.arn]
     }
   }
@@ -275,8 +296,9 @@ data "aws_iam_policy_document" "ci" {
 
   # An apply role with the reach of an admin also holds the denies of the
   # boundary in its own policy, and may not change its own policies or
-  # boundary (task 1.5). Its trust stays open to it: the change of step 4
-  # removes prod from the trust of the apply role of the state root.
+  # boundary (task 1.5). Only the apply role of the state root may change its
+  # own trust: the change of step 4 removes prod from it. The apply role of
+  # aws-identity never changes its own trust, so that is denied to it too.
   dynamic "statement" {
     for_each = each.value.admin && each.value.kind == "apply" ? [local.boundary_arn] : []
     content {
@@ -316,14 +338,14 @@ data "aws_iam_policy_document" "ci" {
     content {
       sid    = "DenyChangesOfTheOwnRole"
       effect = "Deny"
-      actions = [
+      actions = concat([
         "iam:AttachRolePolicy",
         "iam:DeleteRolePermissionsBoundary",
         "iam:DeleteRolePolicy",
         "iam:DetachRolePolicy",
         "iam:PutRolePermissionsBoundary",
         "iam:PutRolePolicy",
-      ]
+      ], each.value.state_root ? [] : ["iam:UpdateAssumeRolePolicy"])
       resources = [statement.value]
     }
   }

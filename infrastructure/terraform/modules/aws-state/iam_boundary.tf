@@ -52,13 +52,21 @@ data "aws_iam_policy_document" "boundary" {
     resources = ["*"]
   }
 
-  # Only the apply role of the state root changes the boundary.
+  # No CI role deletes the boundary, the apply role of the state root too
+  # (task 1.5, checked by bin/terraform-boundary-check).
+  statement {
+    sid       = "DenyDeletingTheBoundary"
+    effect    = "Deny"
+    actions   = ["iam:DeletePolicy"]
+    resources = [local.boundary_arn]
+  }
+
+  # Only the apply role of the state root changes the boundary otherwise.
   statement {
     sid    = "DenyChangesOfTheBoundary"
     effect = "Deny"
     actions = [
       "iam:CreatePolicyVersion",
-      "iam:DeletePolicy",
       "iam:DeletePolicyVersion",
       "iam:SetDefaultPolicyVersion",
       "iam:TagPolicy",

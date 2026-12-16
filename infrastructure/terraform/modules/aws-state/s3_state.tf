@@ -3,8 +3,10 @@
 ## One key for each root (C1). Versions on, and an old version expires a set number of days
 ## after a newer one. Private, encrypted by S3 (SSE-S3), and prevent_destroy, so a plan cannot
 ## destroy it. The policy denies plain HTTP and each principal but the CI roles and the SSO
-## admin role, leaves the bucket settings to the SSO admin role and the apply role of the state
-## root (Q14 a of effort 0018), and keeps the keys of each root to the roles of that root.
+## admin role, leaves a delete of the bucket, its policy or an old version to the SSO admin
+## role, leaves the settings that bootstrap/state manages to the SSO admin role and the apply
+## role of the state root (Q14 a of effort 0018), and keeps the keys of each root to the roles
+## of that root.
 ## ---------------------------------------------------------------------------------------------------------------------
 
 resource "aws_s3_bucket" "state" {
@@ -115,33 +117,94 @@ data "aws_iam_policy_document" "state_bucket" {
     }
   }
 
-  # A delete of the bucket or of an old version, and each change of the
-  # policy, versions, public access, encryption or lifecycle: only the SSO
-  # admin role and the apply role of the state root (Q14 a of effort 0018).
+  # A delete of the bucket, of its policy or of an old version: only the SSO
+  # admin role.
   statement {
-    sid    = "DenyBucketChangesToAllButTheAdminAndTheStateRoot"
+    sid    = "DenyBucketDeletesToAllButTheAdmin"
     effect = "Deny"
     actions = [
       "s3:DeleteBucket*",
       "s3:DeleteObjectVersion",
+    ]
+    resources = [
+      aws_s3_bucket.state.arn,
+      "${aws_s3_bucket.state.arn}/*",
+    ]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "ArnNotLike"
+      variable = "aws:PrincipalArn"
+      values   = [local.admin_role_pattern]
+    }
+  }
+
+  # Each change of the bucket settings: only the SSO admin role and the
+  # apply role of the state root (Q14 a of effort 0018).
+  statement {
+    sid    = "DenyBucketChangesToAllButTheAdminAndTheStateRoot"
+    effect = "Deny"
+    actions = [
+      "s3:PutAccelerateConfiguration",
+      "s3:PutAnalyticsConfiguration",
       "s3:PutBucket*",
       "s3:PutEncryptionConfiguration",
+      "s3:PutIntelligentTieringConfiguration",
       "s3:PutInventoryConfiguration",
       "s3:PutLifecycleConfiguration",
+      "s3:PutMetricsConfiguration",
       "s3:PutReplicationConfiguration",
     ]
     resources = [
       aws_s3_bucket.state.arn,
       "${aws_s3_bucket.state.arn}/*",
     ]
+
     principals {
       type        = "*"
       identifiers = ["*"]
     }
+
     condition {
       test     = "ArnNotLike"
       variable = "aws:PrincipalArn"
       values   = [local.admin_role_pattern, local.state_root_apply_role_arn]
+    }
+  }
+
+  # The apply role of the state root: on the bucket itself only reads and
+  # the settings that bootstrap/state manages (policy, versions, encryption,
+  # lifecycle, public access block, ownership controls and tags). Its key
+  # is an object, so this statement does not reach it.
+  statement {
+    sid    = "DenyTheStateRootEachBucketChangeButItsSettings"
+    effect = "Deny"
+    not_actions = [
+      "s3:Get*",
+      "s3:List*",
+      "s3:PutBucketOwnershipControls",
+      "s3:PutBucketPolicy",
+      "s3:PutBucketPublicAccessBlock",
+      "s3:PutBucketTagging",
+      "s3:PutBucketVersioning",
+      "s3:PutEncryptionConfiguration",
+      "s3:PutLifecycleConfiguration",
+    ]
+    resources = [aws_s3_bucket.state.arn]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "ArnEquals"
+      variable = "aws:PrincipalArn"
+      values   = [local.state_root_apply_role_arn]
     }
   }
 
@@ -168,9 +231,9 @@ data "aws_iam_policy_document" "state_bucket" {
   }
 }
 
-# Last: once the policy is on, only the SSO admin role and the apply role of
-# the state root change the bucket. Step 0 holds it back until the state of
-# the state root is in its key (bucket_policy_enabled).
+# Last: once the policy is on, only the SSO admin role changes the bucket,
+# and the apply role of the state root only its settings. Step 0 holds it
+# back until the state of the state root is in its key (bucket_policy_enabled).
 resource "aws_s3_bucket_policy" "state" {
   count = var.bucket_policy_enabled ? 1 : 0
 

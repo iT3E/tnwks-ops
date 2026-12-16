@@ -47,15 +47,19 @@ locals {
   }
 
   # The subjects of each role. A plan runs for a pull request, and the drift
-  # run plans main. An apply runs only in the environments of its root: the
-  # apply environment, or state-admin for a root with the reach of an admin
-  # (Design Doc 4.1.13 of effort 0018).
+  # run plans main. A root with the reach of an admin plans only on main, in
+  # the state-move workflow, never for a pull request. An apply runs only in
+  # the environments of its root: the apply environment, or state-admin for a
+  # root with the reach of an admin (Design Doc 4.1.13 of effort 0018).
   plan_subjects = [
     "repo:${var.github_repository}:pull_request",
     "repo:${var.github_repository}:ref:refs/heads/main",
   ]
+  admin_plan_subjects = [
+    "repo:${var.github_repository}:ref:refs/heads/main",
+  ]
   role_subjects = {
-    for key, role in local.roles : key => role.kind == "plan" ? tolist(local.plan_subjects) : [for env in role.apply_environments : "repo:${var.github_repository}:environment:${env}"]
+    for key, role in local.roles : key => role.kind == "plan" ? tolist(role.admin ? local.admin_plan_subjects : local.plan_subjects) : [for env in role.apply_environments : "repo:${var.github_repository}:environment:${env}"]
   }
 
   # The permissions boundary (iam_boundary.tf), the CI roles, and the apply

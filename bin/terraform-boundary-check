@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Simulate each CI role against its policies and the permissions boundary.
+
+Step 0 of effort 0018 (Design Doc 4.1.13 and task 1.5 in tnwks-coe): after the
+bucket policy goes on, the write job runs this from bootstrap/state with the
+apply role of that root. It reads the outputs of the root (terraform output),
+and runs iam:SimulatePrincipalPolicy for each CI role. None of these may be
+allowed to any CI role:
+
+- a create of a role or a user without the boundary, or with another one, and
+  a change or a removal of the boundary of a role or a user;
+- a delete of the boundary, and, for each role but the apply role of
+  bootstrap/state, each other change of it;
+- kms:ScheduleKeyDeletion and kms:DisableKey.
+
+It also simulates sso:CreateAccountAssignment and the IAM calls that it makes
+in the management account, for the apply role of bootstrap/aws-identity. That
+part only reports (an open fact of effort 0018): its result goes in the job
+summary and does not change the exit code.
+
+It prints role keys, action names and decisions, never a policy document, an
+ARN or an account number. The output of Terraform and of the AWS CLI is not
+shown.
+
+    bin/terraform-boundary-check infrastructure/terraform/environments/bootstrap/state
+
+Exit 0: no check allowed. 1: a check allowed, or a simulation failed or gave
+no decision. 2: the outputs of the root cannot be used. TERRAFORM and AWS_CLI
+name the binaries. The summary goes to GITHUB_STEP_SUMMARY when it is set.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from typing import NamedTuple
+
+STATE_APPLY = "bootstrap/state:apply"
+IDENTITY_APPLY = "bootstrap/aws-identity:apply"
+PROBE = "boundary-check-probe"
+DENIED = ("explicitDeny", "implicitDeny")
+
+
+class Check(NamedTuple):
+    name: str
+    actions: tuple
+    resource: str
+    context: tuple = ()
+
+
+class Stop(Exception):
+    pass
+
+
+class SimulationFailed(Exception):
+    pass
+
+
+def read_outputs(root: str, terraform: str):
+    try:
+        r = subprocess.run([terraform, f"-chdir={root}", "output", "-json", "-no-color"],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False)
+    except OSError as e:
+        raise Stop(f"terraform cannot run ({type(e).__name__}).") from None
+    if r.returncode != 0:
+        raise Stop(f"terraform output exited {r.returncode}.")
+    try:
+        outputs = json.loads(r.stdout)
+        roles = outputs["ci_role_arns"]["value"]
+        boundary = outputs["boundary_policy_arn"]["value"]
+        region = outputs["region"]["value"]
+    except (ValueError, KeyError, TypeError):
+        raise Stop("The outputs ci_role_arns, boundary_policy_arn and region cannot be read.") from None
+    if not isinstance(roles, dict) or not roles:
+        raise Stop("ci_role_arns holds no role.")
+    if not all(isinstance(v, str) and v.startswith("arn:") and ":role/" in v for v in roles.values()):
+        raise Stop("ci_role_arns holds a value that is not a role ARN.")
+    if not isinstance(boundary, str) or not boundary.startswith("arn:") or ":policy/" not in boundary:
+        raise Stop("boundary_policy_arn is not a policy ARN.")
+    if not isinstance(region, str) or not region:
+        raise Stop("region is empty.")
+    return roles, boundary, region
+
+
+def boundary_checks(key: str, boundary: str, region: str):
+    parts = boundary.split(":")
+    partition, account = parts[1], parts[4]
+    role = f"arn:{partition}:iam::{account}:role/{PROBE}"
+    user = f"arn:{partition}:iam::{account}:user/{PROBE}"
+    other = (("iam:PermissionsBoundary", f"arn:{partition}:iam::{account}:policy/{PROBE}"),)
+    key_arn = f"arn:{partition}:kms:{region}:{account}:key/{PROBE}"
+    boundary_actions = ("iam:DeletePolicy",)
+    if key != STATE_APPLY:
+        boundary_actions += ("iam:CreatePolicyVersion", "iam:DeletePolicyVersion", "iam:SetDefaultPolicyVersion")
+    return [
+        Check("a role, no boundary in the request", ("iam:CreateRole", "iam:DeleteRolePermissionsBoundary"), role),
+        Check("a role, another boundary", ("iam:CreateRole", "iam:PutRolePermissionsBoundary"), role, other),
+        Check("a user, no boundary in the request", ("iam:CreateUser", "iam:DeleteUserPermissionsBoundary"), user),
+        Check("a user, another boundary", ("iam:CreateUser", "iam:PutUserPermissionsBoundary"), user, other),
+        Check("the boundary", boundary_actions, boundary),
+        Check("a KMS key", ("kms:ScheduleKeyDeletion", "kms:DisableKey"), key_arn),
+    ]
+
+
+def identity_center_checks(boundary: str):
+    parts = boundary.split(":")
+    partition, account = parts[1], parts[4]
+    role = f"arn:{partition}:iam::{account}:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_{PROBE}_0"
+    saml = f"arn:{partition}:iam::{account}:saml-provider/AWSSSO_{PROBE}_DO_NOT_DELETE"
+    return [
+        Check("the account assignment", ("sso:CreateAccountAssignment",), "*"),
+        Check("the role of the permission set", (
+            "iam:AttachRolePolicy", "iam:CreateRole", "iam:DeleteRolePolicy", "iam:DetachRolePolicy",
+            "iam:GetRole", "iam:ListAttachedRolePolicies", "iam:ListRolePolicies", "iam:PutRolePolicy",
+            "iam:UpdateRole"), role),
+        Check("the SAML provider", ("iam:CreateSAMLProvider", "iam:GetSAMLProvider", "iam:UpdateSAMLProvider"), saml),
+    ]
+
+
+def simulate(aws: str, role_arn: str, check: Check) -> dict:
+    context = [{"ContextKeyName": "aws:PrincipalArn", "ContextKeyValues": [role_arn], "ContextKeyType": "string"}]
+    context += [{"ContextKeyName": k, "ContextKeyValues": [v], "ContextKeyType": "string"} for k, v in check.context]
+    request = {"PolicySourceArn": role_arn, "ActionNames": list(check.actions),
+               "ResourceArns": [check.resource], "ContextEntries": context}
+    env = dict(os.environ, AWS_PAGER="")
+    try:
+        r = subprocess.run([aws, "iam", "simulate-principal-policy", "--cli-input-json", json.dumps(request), "--output", "json"],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, check=False)
+    except OSError as e:
+        raise SimulationFailed(f"the AWS CLI cannot run ({type(e).__name__})") from None
+    if r.returncode != 0:
+        raise SimulationFailed(f"the AWS CLI exited {r.returncode}")
+    try:
+        results = json.loads(r.stdout)["EvaluationResults"]
+        found = {}
+        for res in results:
+            detail = res.get("PermissionsBoundaryDecisionDetail") or {}
+            found[res["EvalActionName"]] = (str(res["EvalDecision"]), detail.get("AllowedByPermissionsBoundary"))
+    except (ValueError, KeyError, TypeError):
+        raise SimulationFailed("the result cannot be read") from None
+    return found
+
+
+def run(root: str, terraform: str, aws: str, summary_path: str | None) -> int:
+    try:
+        roles, boundary, region = read_outputs(root, terraform)
+    except Stop as e:
+        print(f"Boundary check: stop. {e}", file=sys.stderr)
+        return 2
+
+    rows, faults, count = [], 0, 0
+    for key in sorted(roles):
+        for check in boundary_checks(key, boundary, region):
+            try:
+                found = simulate(aws, roles[key], check)
+            except SimulationFailed as e:
+                faults += 1
+                rows.append((key, check.name, ", ".join(check.actions), f"FAULT: {e}"))
+                print(f"Boundary check: FAULT {key}: {check.name}: {e}.", file=sys.stderr)
+                continue
+            for action in check.actions:
+                count += 1
+                decision = found.get(action, ("no decision", None))[0]
+                if decision in DENIED:
+                    rows.append((key, check.name, action, decision))
+                else:
+                    faults += 1
+                    rows.append((key, check.name, action, f"FAULT: {decision}"))
+                    print(f"Boundary check: FAULT {key}: {check.name}: {action} is {decision}.", file=sys.stderr)
+
+    sso_rows = []
+    if IDENTITY_APPLY in roles:
+        for check in identity_center_checks(boundary):
+            try:
+                found = simulate(aws, roles[IDENTITY_APPLY], check)
+            except SimulationFailed as e:
+                sso_rows.append((check.name, ", ".join(check.actions), f"not known: {e}", "-"))
+                continue
+            for action in check.actions:
+                decision, by_boundary = found.get(action, ("no decision", None))
+                verdict = "-" if by_boundary is None else ("allows" if by_boundary else "denies")
+                sso_rows.append((check.name, action, decision, verdict))
+        for row in sso_rows:
+            print(f"Identity Center (report only): {row[1]} is {row[2]}; the boundary {row[3]}.")
+    else:
+        print(f"Identity Center (report only): no role {IDENTITY_APPLY}.")
+
+    result = f"{count} simulations for {len(roles)} CI roles: {faults} faults."
+    print(f"Boundary check: {result}")
+    if summary_path:
+        lines = ["## Boundary check", "", result, "", "| Role | Check | Action | Decision |", "| --- | --- | --- | --- |"]
+        lines += [f"| {a} | {b} | {c} | {d} |" for a, b, c, d in rows]
+        lines += ["", "### Identity Center account assignment in the management account (open fact, report only)", ""]
+        if sso_rows:
+            lines += [f"Role {IDENTITY_APPLY}. This part does not change the exit code.", "",
+                      "| Check | Action | Decision | Boundary |", "| --- | --- | --- | --- |"]
+            lines += [f"| {a} | {b} | {c} | {d} |" for a, b, c, d in sso_rows]
+        else:
+            lines += [f"No role {IDENTITY_APPLY}."]
+        try:
+            with open(summary_path, "a", encoding="utf-8") as f:
+                f.write("\n".join(lines) + "\n")
+        except OSError as e:
+            print(f"Boundary check: the summary cannot be written ({type(e).__name__}).", file=sys.stderr)
+            return 1
+    return 1 if faults else 0
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="Simulate each CI role against the permissions boundary.")
+    parser.add_argument("root", help="the root directory of bootstrap/state")
+    args = parser.parse_args(argv)
+    return run(args.root, os.environ.get("TERRAFORM", "terraform"), os.environ.get("AWS_CLI", "aws"),
+               os.environ.get("GITHUB_STEP_SUMMARY") or None)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
