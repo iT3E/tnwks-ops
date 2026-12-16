@@ -12,6 +12,7 @@ test is skipped, except in CI, where it fails.
 
 import json
 import shlex
+import functools
 import shutil
 import subprocess
 import time
@@ -20,9 +21,9 @@ import warnings
 from pathlib import Path
 
 import pytest
-import test_household_native_browser as household_lab
 import test_infra_native_browser as infra_lab
 import yaml
+from test_agent_rollout import kustomize
 from test_hand_written_rules import docker, scratch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -244,19 +245,23 @@ def test_the_lock_step_recovers_the_lock_of_a_dead_pod_only(lab):
 ANCHOR = "PostgreSQL Gateway recovery requires its original anchor"
 
 
-def fake_step(reply: str) -> list[str]:
+def fake_step(reply: str, step: dict | None = None) -> list[str]:
+    """The step (by default the script alone) on a fake product."""
     base = scratch()
     (base / "openclaw.mjs").write_text("process.stdout.write(process.env.LAB_REPLY ?? '');\n")
     (base / "recover-lock.sh").write_text(SCRIPT.read_text())
     for path in base.iterdir():
         path.chmod(0o644)
     base.chmod(0o755)
-    image = init(pod("household"), "recover-lock")["image"]
+    if step is None:
+        step = {"image": init(pod("household"), "recover-lock")["image"],
+                "command": ["sh", "/scripts/recover-lock.sh"]}
+    command = step["command"]
     result = subprocess.run([docker(), "run", "--rm", "--network", "none", "--user", "1000:1000",
                              "-e", f"LAB_REPLY={reply}",
                              "-v", f"{base / 'openclaw.mjs'}:/app/openclaw.mjs:ro",
                              "-v", f"{base / 'recover-lock.sh'}:/scripts/recover-lock.sh:ro",
-                             "--entrypoint", "sh", image, "/scripts/recover-lock.sh"],
+                             "--entrypoint", command[0], step["image"], *command[1:]],
                             capture_output=True, text=True, timeout=300, check=False)
     return [*(result.stdout + result.stderr).splitlines(), f"exit={result.returncode}"]
 
@@ -297,17 +302,59 @@ def test_the_script_fails_on_a_reply_it_can_not_read(reply):
     assert out[-2:] == ["recover-lock result=failed reason=unreadable", "exit=1"], out
 
 
-# The real product of each gateway that runs the script, with the step as git
-# has it (its command and env: on infra after phase 4, the wrapper that reads
-# the port key until the marker exists), on a state seeded by the doctor from
-# the config without its database key, as before phase 4. The step must end
-# with none and log no error, so the script that fails on an error can not stop
-# a gateway. A probe in place of the script, run by the same command, prints
-# the config that the step reads and the raw reply of the product on it. The
-# data volume is private as in the pod (tmpfs of uid 1000, mode 0700); the lab
-# has no network, so a doctor can not reach npm. The output goes to the
-# warnings summary (LAB lock), through xdist.
-GATEWAYS = {"infra": infra_lab, "household": household_lab}
+def test_the_script_reads_an_error_of_null_as_no_error():
+    reply = {"present": False, "holders": [], "confirmation": "0" * 64, "error": None}
+    out = fake_step(json.dumps(reply))
+    assert out[-2:] == ["recover-lock result=none holders=0", "exit=0"], out
+
+
+def test_the_script_masks_the_user_and_password_of_a_url_in_the_message():
+    # Built in parts, so that no scanner reads a credential in the source.
+    url = "postgresql://" + "lab-user" + ":" + "lab-pass" + "@db.example.invalid:5432/app"
+    out = fake_step(json.dumps({"ok": False, "error": {"message": f"cannot open {url}"}}))
+    (line,) = [x for x in out if x.startswith("recover-lock error=")]
+    assert "postgresql://***@db.example.invalid:5432/app" in line, line
+    assert "lab-user" not in line and "lab-pass" not in line, line
+    assert out[-1] == "exit=1", out
+
+
+@functools.cache
+def rendered(agent: str) -> dict:
+    """The recover-lock container of the agent pod as kustomize renders it."""
+    out = subprocess.run([*kustomize(), "--load-restrictor=LoadRestrictionsNone",
+                          str(AGENTS / agent / "agent/app")],
+                         capture_output=True, text=True, timeout=120, check=False)
+    assert out.returncode == 0, out.stderr[-2000:]
+    (deployment,) = [d for d in yaml.safe_load_all(out.stdout)
+                     if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "agent"]
+    return init(deployment["spec"]["template"]["spec"], "recover-lock")
+
+
+@pytest.mark.parametrize("agent", NAMES)
+def test_the_rendered_step_of_each_gateway_reads_a_reply_with_no_lock_as_none(agent):
+    reply = {"present": False, "holders": [], "confirmation": "0" * 64}
+    out = fake_step(json.dumps(reply), rendered(agent))
+    assert "recover-lock result=none holders=0" in out and out[-1] == "exit=0", out
+
+
+@pytest.mark.parametrize("agent", NAMES)
+def test_the_rendered_step_of_each_gateway_fails_on_a_reply_with_an_error(agent):
+    reply = {"ok": False, "error": {"type": "cli_error", "message": ANCHOR}}
+    out = fake_step(json.dumps(reply), rendered(agent))
+    assert out[-1] == "exit=1", out
+    assert "recover-lock result=failed reason=unreadable" in out, out
+    assert f"recover-lock error={json.dumps(ANCHOR)}" in out, out
+
+
+# The real product of infra with its recover-lock step as kustomize renders it
+# (after phase 4, the wrapper that reads the port key until the marker exists),
+# in one run as the lock lab of phase 4 (test_infra_native_browser.py): a state
+# seeded by the doctor from the config without its database key, as before
+# phase 4, then the step, which must end with none and log no error. A probe
+# in place of the script, run by the same command, prints the config that the
+# step reads and the raw reply of the product on it. The data volume is private
+# as in the pod (tmpfs of uid 1000, mode 0700); the lab has no network, so the
+# doctor can not reach npm. The output goes to the warnings summary (LAB lock).
 PROBE = ('echo "config-path=$OPENCLAW_CONFIG_PATH"; echo RAW-BEGIN; '
          "node /app/openclaw.mjs gateway recover-lock --json 2> /dev/null; echo; echo RAW-END\n")
 
@@ -338,11 +385,9 @@ def seed_dir(config: Path) -> Path:
     return seed
 
 
-@pytest.mark.parametrize("name", list(GATEWAYS))
-def test_the_lock_step_of_the_gateway_ends_with_none_and_no_error(name):
-    gateway = GATEWAYS[name]
-    step = gateway.container("recover-lock")
-    config = gateway.config_dir()
+def test_the_rendered_lock_step_of_infra_ends_with_none_and_no_error():
+    step = rendered("infra")
+    config = infra_lab.config_dir()
     probe = scratch()
     (probe / "recover-lock.sh").write_text(PROBE)
     (probe / "recover-lock.sh").chmod(0o644)
@@ -363,7 +408,7 @@ def test_the_lock_step_of_the_gateway_ends_with_none_and_no_error(name):
     for e in step.get("env", []):
         if "value" in e:
             args += ["-e", f"{e['name']}={e['value']}"]
-    for k, v in gateway.lab_env().items():
+    for k, v in infra_lab.lab_env().items():
         args += ["-e", f"{k}={v}"]
     result = subprocess.run([*args, "--entrypoint", "sh", step["image"], "-c", command],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -376,9 +421,9 @@ def test_the_lock_step_of_the_gateway_ends_with_none_and_no_error(name):
     path = [x for x in probe_out.splitlines() if x.startswith("config-path=")]
     raw = between(probe_out, "RAW-BEGIN\n", "RAW-END").strip()
     marks = [x for x in out.splitlines() if x.startswith("seed-doctor-exit=")]
-    warnings.warn(f"LAB lock {name} stores={stores} {marks}", stacklevel=1)
-    warnings.warn(f"LAB lock {name} step\n{step_out}", stacklevel=1)
-    warnings.warn(f"LAB lock {name} raw {path}\n{raw}", stacklevel=1)
+    warnings.warn(f"LAB lock infra stores={stores} {marks}", stacklevel=1)
+    warnings.warn(f"LAB lock infra step\n{step_out}", stacklevel=1)
+    warnings.warn(f"LAB lock infra raw {path}\n{raw}", stacklevel=1)
     assert stores, seed[-4000:]
     assert "step-exit=0" in step_out and "recover-lock result=none" in step_out, step_out
     assert "recover-lock error=" not in step_out, step_out
