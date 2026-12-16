@@ -28,7 +28,7 @@ spec = importlib.util.spec_from_file_location("state_move", HERE / "state-move.p
 sm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sm)
 
-SECRET = "example-value-never-printed"
+EXAMPLE_VALUE = "example-value-never-printed"
 RUN_URL = "https://github.com/example-org/example-repo/actions/runs/123"
 
 CFG = textwrap.dedent('''
@@ -345,7 +345,7 @@ class Git(unittest.TestCase):
 def rc(address, actions, importing=False, previous=None, mode="managed"):
     change = {"actions": actions}
     if importing:
-        change["importing"] = {"id": SECRET}
+        change["importing"] = {"id": EXAMPLE_VALUE}
     out = {"address": address, "mode": mode, "change": change}
     if previous:
         out["previous_address"] = previous
@@ -379,7 +379,7 @@ class PlanCheck(unittest.TestCase):
             code, text = quiet(sm.main, ["plan-check", "--plan", str(p), "--allow", "create"])
             self.assertEqual(code, 1)
             self.assertIn("import+update a.i", text)
-            self.assertNotIn(SECRET, text)
+            self.assertNotIn(EXAMPLE_VALUE, text)
             code, _ = quiet(sm.main, ["plan-check", "--plan", str(p), "--allow", "create,everything"])
             self.assertEqual(code, 2)
 
@@ -421,14 +421,14 @@ class HandoffCheck(unittest.TestCase):
         return sm.handoff_entries(cfg(HANDOFF), ["handoff-aws-smtp"])
 
     def check(self, job_, modified="2026-12-16T06:05:00+00:00", outputs=None, current=None):
-        outputs = {"smtp_password": {"value": SECRET + "-new", "sensitive": True}} if outputs is None else outputs
+        outputs = {"smtp_password": {"value": EXAMPLE_VALUE + "-new", "sensitive": True}} if outputs is None else outputs
         return quiet(sm.handoff_check, self.entries(), job_, lambda: sm.parse_time(modified), outputs,
                      lambda f, k: current)
 
     def test_pass(self):
-        result, text = self.check(job(), current=SECRET)
+        result, text = self.check(job(), current=EXAMPLE_VALUE)
         self.assertEqual(result, "pass")
-        self.assertNotIn(SECRET, text)
+        self.assertNotIn(EXAMPLE_VALUE, text)
 
     def test_a_new_key_passes(self):
         self.assertEqual(self.check(job(), current=None)[0], "pass")
@@ -444,9 +444,9 @@ class HandoffCheck(unittest.TestCase):
         with self.assertRaisesRegex(sm.Stop, "no output smtp_password"):
             self.check(job(), outputs={})
         with self.assertRaises(sm.Stop) as e:
-            self.check(job(), current=SECRET + "-new")
+            self.check(job(), current=EXAMPLE_VALUE + "-new")
         self.assertIn("equals the value", str(e.exception))
-        self.assertNotIn(SECRET, str(e.exception))
+        self.assertNotIn(EXAMPLE_VALUE, str(e.exception))
 
     def test_a_done_entry_stops(self):
         done = HANDOFF.replace('root = "prod/aws"\n', f'root = "prod/aws"\ndone = "{RUN_URL}"\n', 1)
@@ -502,16 +502,16 @@ class HandoffWrite(unittest.TestCase):
             log = Path(tmp) / "log"
             os.environ["FAKE_SOPS_LOG"] = str(log)
             try:
-                outputs = {"smtp_password": {"value": SECRET}}
+                outputs = {"smtp_password": {"value": EXAMPLE_VALUE}}
                 files, text = quiet(sm.handoff_write, sm.handoff_entries(cfg(HANDOFF), ["handoff-aws-smtp"]), outputs,
                                     str(sops), Path(tmp))
                 calls = [json.loads(line) for line in log.read_text().splitlines()]
                 self.assertEqual(calls[0]["argv"], ["set", "--value-stdin", "kubernetes/apps/example/secret.sops.yaml",
                                                     '["stringData"]["password"]'])
-                self.assertEqual(json.loads(calls[0]["stdin"]), SECRET)
+                self.assertEqual(json.loads(calls[0]["stdin"]), EXAMPLE_VALUE)
                 self.assertEqual(calls[1]["argv"][0], "unset")
                 self.assertEqual(len(files), 2)
-                self.assertNotIn(SECRET, text)
+                self.assertNotIn(EXAMPLE_VALUE, text)
                 os.environ["FAKE_SOPS_EXIT"] = "1"
                 with self.assertRaises(sm.Bad):
                     quiet(sm.handoff_write, sm.handoff_entries(cfg(HANDOFF), ["handoff-aws-smtp"]), outputs,
