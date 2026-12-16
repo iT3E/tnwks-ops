@@ -303,65 +303,81 @@ def test_the_values_check_takes_only_the_one_user_with_admin(grant, ok):
 
 # The first rollout of phase 4 (effort 0017): recover-lock runs before port and
 # reads the gateway key, which puts state and agent on postgres, while
-# agent-state still holds the SQLite stores. The lab seeds those stores with the
-# image and runs the exact command of the step on them. Its output goes to the
-# warnings summary (LAB4), which reaches the log of the job through xdist.
+# agent-state still holds the SQLite stores. One run of the image seeds those
+# stores with the config of git without its database key, then runs the exact
+# command of the step and the direct recover-lock on them. The data volume is
+# private as in the pod: a tmpfs owned by the container user, mode 0700. The
+# lab has no network, so the doctor of the seed can not reach npm. The output
+# goes to the warnings summary (LAB4), which reaches the log of the job through
+# xdist.
 DEBUG = {"OPENCLAW_DEBUG": "1"}
 SCRIPTS = ROOT / "kubernetes/apps/ai/agents/shared/scripts"
+SEED = (
+    "mkdir -p -m 0700 /home/node/data/state /tmp/seed; "
+    "cp /seed/openclaw.json /seed/identity-scopes.json /tmp/seed/; "
+    "(unset OPENCLAW_CONFIG_READONLY; "
+    "export OPENCLAW_CONFIG_PATH=/tmp/seed/openclaw.json; "
+    "node /app/openclaw.mjs doctor --fix --non-interactive; echo seed-doctor-exit=$?; "
+    "node /app/openclaw.mjs memory status --agent infra; echo seed-memory-exit=$?); "
+    "stat -c 'seed-mode %a %u %n' /home/node/data /home/node/data/state; "
+    "echo SEED-STORES; find /home/node/data -name '*.sqlite*' | sort; echo SEED-END; "
+)
 
 
-def on_state(step: dict, data: Path, config: Path | None, command: str,
-             extra: dict[str, str], drop: tuple[str, ...] = ()) -> tuple[int, str]:
-    image = os.environ.get("RESTORE_TEST_IMAGE", step["image"])
-    args = [docker(), "run", "--rm", "--quiet", "--network", "none", "--user", "1000:1000",
-            "-v", f"{data}:/home/node/data", "-v", f"{SCRIPTS}:/scripts:ro",
-            "--tmpfs", "/tmp:mode=1777"]
-    if config is not None:
-        args += ["-v", f"{config}:/home/node/config"]
-    for e in step.get("env", []):
-        if "value" in e and e["name"] not in drop:
-            args += ["-e", f"{e['name']}={e['value']}"]
-    for k, v in extra.items():
-        args += ["-e", f"{k}={v}"]
-    result = subprocess.run([*args, "--entrypoint", "sh", image, "-c", command],
-                            capture_output=True, text=True, timeout=600, check=False)
-    return result.returncode, result.stdout + result.stderr
-
-
-def seeded_state(step: dict) -> tuple[Path, str, list[str]]:
-    """A state directory with the SQLite stores of infra from before phase 4: the
-    image runs doctor --fix on the config of git without its database key."""
-    tmp = scratch()
-    data = tmp / "data"
-    (data / "state").mkdir(parents=True)
-    seed = tmp / "seed"
-    seed.mkdir()
+def seed_dir() -> Path:
+    """The config of git without its database key: infra before phase 4."""
+    seed = scratch()
     config = json.loads(CONFIG.read_text())
     config.pop("database", None)
     (seed / "openclaw.json").write_text(json.dumps(config))
-    (seed / "policy.jsonc").write_text(POLICY.read_text())
     (seed / "identity-scopes.json").write_text(GRANT)
-    for path in (data, data / "state", seed, *seed.iterdir()):
-        path.chmod(0o777)
-    command = ("node /app/openclaw.mjs doctor --fix --non-interactive; "
-               "echo seed-doctor-exit=$?; "
-               "node /app/openclaw.mjs memory status --agent infra; "
-               "echo seed-memory-exit=$?; "
-               "find /home/node/data -name '*.sqlite*' | sort | head -20")
-    code, out = on_state(step, data, seed, command, {**lab_env(), **DEBUG},
-                         drop=("OPENCLAW_CONFIG_READONLY",))
-    stores = [line for line in out.splitlines()
-              if line.startswith("/home/node/data/") and ".sqlite" in line]
-    return data, f"seed exit={code}\n{out[-2500:]}", stores
+    for path in seed.iterdir():
+        path.chmod(0o644)
+    seed.chmod(0o755)
+    return seed
+
+
+def on_seeded_state(step: dict, command: str) -> str:
+    image = os.environ.get("RESTORE_TEST_IMAGE", step["image"])
+    args = [docker(), "run", "--rm", "--quiet", "--network", "none", "--user", "1000:1000",
+            "--tmpfs", "/home/node/data:uid=1000,gid=1000,mode=0700",
+            "--tmpfs", "/tmp:mode=1777", "-v", f"{seed_dir()}:/seed:ro",
+            "-v", f"{config_dir()}:/home/node/config", "-v", f"{SCRIPTS}:/scripts:ro"]
+    for e in step.get("env", []):
+        if "value" in e:
+            args += ["-e", f"{e['name']}={e['value']}"]
+    for k, v in {**lab_env(), **DEBUG}.items():
+        args += ["-e", f"{k}={v}"]
+    result = subprocess.run([*args, "--entrypoint", "sh", image, "-c", SEED + command],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                            timeout=900, check=False)
+    return result.stdout
+
+
+def section(out: str, start: str, end: str) -> str:
+    return out.split(start, 1)[-1].split(end, 1)[0]
 
 
 def test_recover_lock_runs_on_the_sqlite_state_with_the_phase_4_config():
     step = container("recover-lock")
-    data, seed, stores = seeded_state(step)
     raw = "node /app/openclaw.mjs gateway recover-lock --json"
-    command = f"{shlex.join(step['command'])}; echo step-exit=$?; {raw}; echo raw-exit=$?"
-    _code, out = on_state(step, data, config_dir(), command, {**lab_env(), **DEBUG})
-    warnings.warn(f"LAB4 recover-lock stores={stores}\n{seed}\n--- step\n{out[-3000:]}",
-                  stacklevel=1)
-    assert stores, seed
-    assert "step-exit=0" in out, out[-3000:]
+    out = on_seeded_state(step, (
+        f"echo STEP-BEGIN; {shlex.join(step['command'])}; echo step-exit=$?; "
+        f"{raw} > /tmp/raw.json; echo raw-exit=$?; echo STEP-END; "
+        "echo RAW-BEGIN; cat /tmp/raw.json; echo; echo RAW-END"))
+    seed = out.split("SEED-STORES", 1)[0]
+    stores = [line for line in section(out, "SEED-STORES\n", "SEED-END").splitlines() if line]
+    doctor = [line for line in seed.splitlines()
+              if re.search(r"Doctor|Failing check|seed-|refus|EAI_AGAIN|Reason", line)]
+    step_out = section(out, "STEP-BEGIN\n", "STEP-END")
+    raw_out = section(out, "RAW-BEGIN\n", "RAW-END").strip()
+    for store in stores:
+        warnings.warn(f"LAB4 recover-lock seed store {store}", stacklevel=1)
+    warnings.warn(f"LAB4 recover-lock seed doctor stores={len(stores)}\n"
+                  + "\n".join(doctor[:80]), stacklevel=1)
+    warnings.warn(f"LAB4 recover-lock step\n{step_out}", stacklevel=1)
+    warnings.warn(f"LAB4 recover-lock raw\n{raw_out}", stacklevel=1)
+    assert stores, seed[-4000:]
+    assert "step-exit=0" in step_out, step_out
+    assert "raw-exit=0" in step_out, raw_out
+    assert json.loads(raw_out).get("ok") is True, raw_out
