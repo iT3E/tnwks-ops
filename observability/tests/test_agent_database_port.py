@@ -354,3 +354,22 @@ def test_the_netpol_has_one_egress_rule_to_the_database_cluster_on_5432():
         }}],
         "toPorts": [{"ports": [{"port": "5432", "protocol": "TCP"}]}],
     }]
+
+
+def test_recover_lock_reads_the_port_key_until_the_marker():
+    # The product refuses the gateway key on the SQLite stores of before the
+    # port ("PostgreSQL Gateway recovery requires its original anchor", the lab
+    # in test_infra_native_browser.py), so infra's step reads the port key
+    # until port wrote the marker. The other gateways run the script as it is
+    # (test_agent_state_lock.py).
+    step = container("recover-lock")
+    assert step["command"][:2] == ["sh", "-c"] and len(step["command"]) == 3
+    script = step["command"][2]
+    assert f"if [ -e {PORTED} ]; then" in script
+    assert 'echo "recover-lock config=gateway"' in script
+    assert 'echo "recover-lock config=port"' in script
+    assert "export OPENCLAW_CONFIG_PATH=/home/node/config/openclaw-port.json" in script
+    assert script.rstrip().endswith("exec sh /scripts/recover-lock.sh")
+    env = {e["name"]: e.get("value") for e in step["env"]}
+    assert env["OPENCLAW_CONFIG_PATH"] == "/home/node/config/openclaw.json"
+    assert "/home/node/config" in {m["mountPath"] for m in step["volumeMounts"]}

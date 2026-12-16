@@ -42,6 +42,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from test_agent_rollout import kustomize
 from test_hand_written_rules import docker, scratch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -215,6 +216,7 @@ def test_the_release_needs_the_token_and_sets_no_timer():
 def config_dir(grant: str = GRANT, source: Path = CONFIG) -> Path:
     tmp = scratch()
     (tmp / "openclaw.json").write_text(source.read_text())
+    (tmp / "openclaw-port.json").write_text(PORT_CONFIG.read_text())
     (tmp / "policy.jsonc").write_text(POLICY.read_text())
     (tmp / "identity-scopes.json").write_text(grant)
     for path in tmp.iterdir():
@@ -301,17 +303,22 @@ def test_the_values_check_takes_only_the_one_user_with_admin(grant, ok):
     assert "example.invalid" not in out
 
 
-# The first rollout of phase 4 (effort 0017): recover-lock runs before port and
-# reads the gateway key, which puts state and agent on postgres, while
-# agent-state still holds the SQLite stores. One run of the image seeds those
-# stores with the config of git without its database key, then runs the exact
-# command of the step and the direct recover-lock on them. The data volume is
-# private as in the pod: a tmpfs owned by the container user, mode 0700. The
-# lab has no network, so the doctor of the seed can not reach npm. The output
-# goes to the warnings summary (LAB4), which reaches the log of the job through
-# xdist.
+# The first rollout of phase 4 (effort 0017): recover-lock runs before port.
+# On the SQLite stores of before the port the product refuses the gateway key
+# (PostgreSQL Gateway recovery requires its original anchor), and
+# recover-lock.sh reads that refusal as no lock, so the step of infra reads the
+# port key until the marker exists. One run of the image seeds the stores with
+# the config of git without its database key, then runs the step as rendered
+# and the direct recover-lock on each key. The data volume is private as in the
+# pod: a tmpfs owned by the container user, mode 0700. The lab has no network,
+# so the doctor of the seed can not reach npm. The output goes to the warnings
+# summary (LAB4), which reaches the log of the job through xdist.
 DEBUG = {"OPENCLAW_DEBUG": "1"}
 SCRIPTS = ROOT / "kubernetes/apps/ai/agents/shared/scripts"
+COMPONENT = ROOT / "kubernetes/components/agent-policy-check"
+LOCK = "node /app/openclaw.mjs gateway recover-lock --json"
+KEYS = {"port": "/home/node/config/openclaw-port.json",
+        "gateway": "/home/node/config/openclaw.json"}
 SEED = (
     "mkdir -p -m 0700 /home/node/data/state /tmp/seed; "
     "cp /seed/openclaw.json /seed/identity-scopes.json /tmp/seed/; "
@@ -358,26 +365,104 @@ def section(out: str, start: str, end: str) -> str:
     return out.split(start, 1)[-1].split(end, 1)[0]
 
 
-def test_recover_lock_runs_on_the_sqlite_state_with_the_phase_4_config():
+def reply(text: str) -> dict:
+    try:
+        return json.loads(text)
+    except ValueError:
+        return {"unreadable": text}
+
+
+@pytest.fixture(scope="module")
+def lock_lab() -> dict:
     step = container("recover-lock")
-    raw = "node /app/openclaw.mjs gateway recover-lock --json"
-    out = on_seeded_state(step, (
-        f"echo STEP-BEGIN; {shlex.join(step['command'])}; echo step-exit=$?; "
-        f"{raw} > /tmp/raw.json; echo raw-exit=$?; echo STEP-END; "
-        "echo RAW-BEGIN; cat /tmp/raw.json; echo; echo RAW-END"))
+    command = (f"echo STEP-BEGIN; {shlex.join(step['command'])}; echo step-exit=$?; "
+               "echo STEP-END; ")
+    for key, path in KEYS.items():
+        command += (f"OPENCLAW_CONFIG_PATH={path} {LOCK} > /tmp/{key}.json; "
+                    f"echo {key}-exit=$?; echo {key.upper()}-BEGIN; cat /tmp/{key}.json; "
+                    f"echo; echo {key.upper()}-END; ")
+    out = on_seeded_state(step, command)
     seed = out.split("SEED-STORES", 1)[0]
-    stores = [line for line in section(out, "SEED-STORES\n", "SEED-END").splitlines() if line]
-    doctor = [line for line in seed.splitlines()
-              if re.search(r"Doctor|Failing check|seed-|refus|EAI_AGAIN|Reason", line)]
-    step_out = section(out, "STEP-BEGIN\n", "STEP-END")
-    raw_out = section(out, "RAW-BEGIN\n", "RAW-END").strip()
-    for store in stores:
+    lab = {"seed": seed, "step": section(out, "STEP-BEGIN\n", "STEP-END"),
+           "stores": [line for line in section(out, "SEED-STORES\n", "SEED-END").splitlines()
+                      if line]}
+    for key in KEYS:
+        lab[key] = section(out, f"{key.upper()}-BEGIN\n", f"{key.upper()}-END").strip()
+    for store in lab["stores"]:
         warnings.warn(f"LAB4 recover-lock seed store {store}", stacklevel=1)
-    warnings.warn(f"LAB4 recover-lock seed doctor stores={len(stores)}\n"
-                  + "\n".join(doctor[:80]), stacklevel=1)
-    warnings.warn(f"LAB4 recover-lock step\n{step_out}", stacklevel=1)
-    warnings.warn(f"LAB4 recover-lock raw\n{raw_out}", stacklevel=1)
-    assert stores, seed[-4000:]
-    assert "step-exit=0" in step_out, step_out
-    assert "raw-exit=0" in step_out, raw_out
-    assert json.loads(raw_out).get("ok") is True, raw_out
+    marks = [line for line in out.splitlines()
+             if re.match(r"seed-|port-exit=|gateway-exit=", line)]
+    warnings.warn("LAB4 recover-lock marks\n" + "\n".join(marks), stacklevel=1)
+    doctor = [line for line in seed.splitlines()
+              if re.search(r"Doctor|Failing check|refus|EAI_AGAIN|Reason", line)]
+    warnings.warn(f"LAB4 recover-lock seed doctor stores={len(lab['stores'])}\n"
+                  + "\n".join(doctor[:200]), stacklevel=1)
+    warnings.warn(f"LAB4 recover-lock step\n{lab['step']}", stacklevel=1)
+    for key in KEYS:
+        warnings.warn(f"LAB4 recover-lock raw {key} key\n{lab[key]}", stacklevel=1)
+    return lab
+
+
+def test_the_seed_leaves_sqlite_stores_and_its_doctor_passes(lock_lab):
+    assert lock_lab["stores"], lock_lab["seed"][-4000:]
+    assert "seed-doctor-exit=0" in lock_lab["seed"], lock_lab["seed"][-4000:]
+
+
+def test_the_recover_lock_step_of_infra_reads_the_port_key_on_sqlite_state(lock_lab):
+    assert "recover-lock config=port" in lock_lab["step"], lock_lab["step"]
+    assert "step-exit=0" in lock_lab["step"], lock_lab["step"]
+    assert reply(lock_lab["port"]).get("ok") is True, lock_lab["port"]
+
+
+def test_the_product_refuses_the_gateway_key_on_sqlite_state(lock_lab):
+    # A pin: if an upgrade of the product lifts the refusal, this test says so.
+    got = reply(lock_lab["gateway"])
+    assert got.get("ok") is False, lock_lab["gateway"]
+    assert "requires its original anchor" in str(got.get("error")), lock_lab["gateway"]
+
+
+# policy-check (the Component, owner ruling R17 point 10) is the second init
+# step of infra: before port, on the gateway key, with the DSN and an empty
+# state in /tmp/state. A diagnostic: the lab runs the step as rendered, then the
+# commands of its script directly, and reports what the product says (LAB4
+# policy-check). The DSN is the placeholder, and the lab has no network.
+def policy_check_step() -> dict:
+    out = subprocess.run([*kustomize(), "--load-restrictor", "LoadRestrictionsNone",
+                          str(AGENT / "app")],
+                         capture_output=True, text=True, timeout=120, check=False)
+    assert out.returncode == 0, out.stderr[-2000:]
+    (deployment,) = [d for d in yaml.safe_load_all(out.stdout)
+                     if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "agent"]
+    pod = deployment["spec"]["template"]["spec"]
+    (step,) = [c for c in pod["initContainers"] if c["name"] == "policy-check"]
+    return step
+
+
+def test_policy_check_on_the_phase_4_key_with_an_empty_state():
+    step = policy_check_step()
+    agents = list(json.loads(CONFIG.read_text())["agents"]["entries"])
+    command = "sh /policy-check/policy-check.sh; echo step-exit=$?; "
+    for agent in agents:
+        command += (f"echo RAW-BEGIN {agent}; "
+                    f"node /app/openclaw.mjs policy check --agent {agent} --json; "
+                    "echo policy-exit=$?; "
+                    f"node /app/openclaw.mjs sandbox explain --agent {agent} --json; "
+                    "echo explain-exit=$?; ")
+    command += "echo RAW-BEGIN state; stat -c 'state-mode %a %u %n' /tmp/state; ls -a /tmp/state"
+    args = [docker(), "run", "--rm", "--quiet", "--network", "none", "--read-only",
+            "--user", "1000:1000", "-v", f"{config_dir()}:/home/node/config:ro",
+            "-v", f"{COMPONENT}:/policy-check:ro", "--tmpfs", "/tmp:mode=1777"]
+    for e in step["env"]:
+        if "value" in e:
+            args += ["-e", f"{e['name']}={e['value']}"]
+    for k, v in {**lab_env(), **DEBUG}.items():
+        args += ["-e", f"{k}={v}"]
+    result = subprocess.run([*args, "--entrypoint", "sh", step["image"], "-c", command],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                            timeout=900, check=False)
+    parts = result.stdout.split("RAW-BEGIN ")
+    names = sorted(e["name"] for e in step["env"])
+    warnings.warn(f"LAB4 policy-check step env={names}\n{parts[0]}", stacklevel=1)
+    for part in parts[1:]:
+        warnings.warn(f"LAB4 policy-check raw {part[:6000]}", stacklevel=1)
+    assert "step-exit=" in parts[0], result.stdout[-3000:]

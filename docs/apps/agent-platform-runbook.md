@@ -2202,6 +2202,16 @@ the gateway pod.
    `port: result=ok families=state,agent back=ok`. Then run the owner
    checks of task 5.7 (the body of the PR of phase 4).
 
+`recover-lock` runs before `port`. Until the marker `.tnwks-database-ported`
+exists it reads the port key `openclaw-port.json` (the connection, no family
+override), and the gateway key after it. On the SQLite stores of before the
+port, the product refuses the gateway key with `PostgreSQL Gateway recovery
+requires its original anchor`, and `shared/scripts/recover-lock.sh` reads
+that refusal as no lock. The first line of its log says which key it read:
+`recover-lock config=port` or `recover-lock config=gateway`. The wrapper is on
+infra only; a separate pull request makes the shared script fail on such a
+refusal, for every gateway.
+
 `port: result=warn families=state,agent back=failed` means a dry run of the
 way back failed: the gateway runs on the database, but check the way back
 before anything else. This warn and start is the decision of the owner of

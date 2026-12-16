@@ -48,7 +48,12 @@ def test_the_lock_step_runs_before_doctor_with_no_secret_but_the_dsn(agent):
     names = [c["name"] for c in spec["initContainers"]]
     assert names.index("archive") < names.index("recover-lock") < names.index("doctor")
     step = init(spec, "recover-lock")
-    assert step["command"] == ["sh", "/scripts/recover-lock.sh"]
+    if agent == "infra":
+        # The wrapper of phase 4 (test_agent_database_port.py) ends in the script.
+        assert step["command"][:2] == ["sh", "-c"]
+        assert step["command"][2].rstrip().endswith("exec sh /scripts/recover-lock.sh")
+    else:
+        assert step["command"] == ["sh", "/scripts/recover-lock.sh"]
     assert step["image"] == init(spec, "doctor")["image"]
     assert "envFrom" not in step
     # The one secret: on infra, the DSN of its database cluster, which the

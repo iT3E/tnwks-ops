@@ -357,7 +357,24 @@ spec:
         - name: recover-lock
           image: *image
           imagePullPolicy: IfNotPresent
-          command: ["sh", "/scripts/recover-lock.sh"]
+          # Phase 4 of infra (effort 0017): until port wrote the marker
+          # .tnwks-database-ported, recover-lock reads the port key
+          # (openclaw-port.json: the connection, no family override). On the
+          # SQLite stores of before the port, the product refuses the gateway
+          # key ("PostgreSQL Gateway recovery requires its original anchor"),
+          # and the shared script reads that refusal as no lock. Infra only:
+          # every gateway runs the same script.
+          command:
+            - sh
+            - -c
+            - |
+              if [ -e /home/node/data/.tnwks-database-ported ]; then
+                echo "recover-lock config=gateway"
+              else
+                echo "recover-lock config=port"
+                export OPENCLAW_CONFIG_PATH=/home/node/config/openclaw-port.json
+              fi
+              exec sh /scripts/recover-lock.sh
           env: *env
           securityContext: *containerSecurity
           resources:
