@@ -89,6 +89,9 @@ class FakeGitHub:
         # Old names: the alias of the ask list.
         self.aliases = {"old-alias": "renamed-canonical"}
         self.pulls = {("tnwks-ops", 7): SHA, ("tnwks-agent-image", 7): SHA, ("renamed-canonical", 7): SHA}
+        # The base branch of a pull request; the default branch of its
+        # repository when not set here.
+        self.bases: dict[tuple[str, int], str | None] = {}
         # The reviews of a pull request, oldest first, as GitHub gives them.
         self.reviews: dict[tuple[str, int], list[dict]] = {}
         # The files of a pull request, as GET /pulls/{n}/files gives them;
@@ -127,6 +130,7 @@ class FakeGitHub:
         if m:
             key = (m[2].lower(), int(m[3]))
             return {"head": {"sha": self.pulls.get((m[2], int(m[3])), OTHER_SHA)},
+                    "base": {"ref": self.bases.get(key, self.repos.get(key[0], (0, "main"))[1])},
                     "changed_files": len(self.files.get(key, [{"filename": "a.txt"}]))}
         m = re.fullmatch(r"/repos/[^/]+/([^/]+)/pulls/(\d+)/files\?per_page=100&page=(\d+)", path)
         if m:
@@ -452,6 +456,64 @@ def test_a_commit_status_alone_counts_as_a_check(world):
     gh.runs[SHA] = []
     gh.statuses[SHA] = [{"state": "success"}]
     assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "admitted"
+
+
+# --- Rule 3: a pull request goes into the default branch only.
+
+def create_pull(repo: str = "tnwks-ops", **extra) -> bytes:
+    args = {"owner": OWNER, "repo": repo, "title": "docs: a change", "head": "agent/x", "base": "main"}
+    return call("create_pull_request", **{**args, **extra})
+
+
+def update_pull(repo: str = "tnwks-ops", **extra) -> bytes:
+    return call("update_pull_request", owner=OWNER, repo=repo, pullNumber=7, title="docs: a change", **extra)
+
+
+@pytest.mark.parametrize("base", ["main", "refs/heads/main"])
+def test_a_pull_request_into_the_default_branch_passes(world, base):
+    assert verdict(world, "write", create_pull(base=base)) == "admitted"
+    assert verdict(world, "write", update_pull(base=base)) == "admitted"
+
+
+def test_an_update_that_leaves_the_base_out_passes(world):
+    assert verdict(world, "write", update_pull()) == "admitted"
+
+
+@pytest.mark.parametrize("base", ["feat/x", "agent/y", "MAIN", "refs/heads/feat/x", " main", "", None, 7])
+def test_a_pull_request_into_another_branch_is_refused(world, base):
+    assert verdict(world, "write", create_pull(base=base)) == "pr-base"
+    assert verdict(world, "write", update_pull(base=base)) == "pr-base"
+
+
+def test_a_create_with_no_base_is_refused(world):
+    body = call("create_pull_request", owner=OWNER, repo="tnwks-ops", title="docs: a change", head="agent/x")
+    assert verdict(world, "write", body) == "pr-base"
+
+
+def test_the_base_is_the_default_branch_of_that_repository(world):
+    assert verdict(world, "write", create_pull("renamed-canonical", base="trunk")) == "admitted"
+    assert verdict(world, "write", create_pull("renamed-canonical", base="main")) == "pr-base"
+
+
+def test_a_merge_into_the_default_branch_passes(world):
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "admitted"
+
+
+@pytest.mark.parametrize("base", ["feat/x", "MAIN", None])
+def test_a_merge_of_a_pull_request_into_another_branch_is_refused(world, base):
+    _, _, gh = world
+    gh.bases[("tnwks-ops", 7)] = base
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "pr-base"
+
+
+@pytest.mark.parametrize("default", [None, "", 7])
+def test_a_default_branch_that_github_does_not_give_refuses(world, default):
+    _, _, gh = world
+    gh.repos["tnwks-ops"] = (1, default)
+    gh.bases[("tnwks-ops", 7)] = "main"
+    assert verdict(world, "write", create_pull()) == "pr-base"
+    assert verdict(world, "write", update_pull(base="main")) == "pr-base"
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "pr-base"
 
 
 # --- Rule 7: a rerun of a pull request run.

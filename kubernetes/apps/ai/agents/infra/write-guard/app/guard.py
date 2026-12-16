@@ -113,6 +113,9 @@ WRITE_TOOLS = frozenset({
     "add_comment_to_pending_review", "add_reply_to_pull_request_comment", "add_issue_comment", "issue_write",
     "label_write", "sub_issue_write"})
 FILE_WRITES = frozenset({"create_or_update_file", "push_files"})
+# Rule 3: the pull request writes whose base the guard holds to the default
+# branch of the repository.
+PR_BASE_TOOLS = frozenset({"create_pull_request", "update_pull_request"})
 # Rule 7: the one write of Actions, a rerun, and its exact arguments.
 RERUN_TOOL = "actions_run_trigger"
 RERUN_METHODS = frozenset({"rerun_failed_jobs", "rerun_workflow_run"})
@@ -149,6 +152,17 @@ SCANNER_FLAGS = ("stdin", "--no-banner", "--no-color", "--redact", "--validation
 def is_int(value) -> bool:
     """An integer of JSON: not a bool, which Python counts as one."""
     return isinstance(value, int) and not isinstance(value, bool)
+
+
+def on_default_branch(branch, found: dict) -> bool:
+    """Rule 3: whether a branch is the default branch of the repository,
+    letter for letter, with or without refs/heads/. A branch that is not a
+    name, or a default branch that GitHub does not give, is not: the guard
+    fails closed."""
+    default = found.get("default_branch") if isinstance(found, dict) else None
+    if not isinstance(default, str) or not default.strip() or not isinstance(branch, str):
+        return False
+    return branch.removeprefix("refs/heads/") == default
 
 
 class Refused(Exception):
@@ -349,7 +363,7 @@ class Guard:
                 if m[2] or m[1].lower() != OWNER.lower():
                     raise Refused("mention")
 
-    def merge(self, owner: str, repo: str, args: dict, owner_review: bool = False,
+    def merge(self, owner: str, repo: str, args: dict, found: dict, owner_review: bool = False,
               workflow_review: bool = False) -> None:
         expected = args.get("expectedHeadSha")
         number = args.get("pullNumber")
@@ -360,6 +374,11 @@ class Guard:
         pull = get(f"/repos/{owner}/{repo}/pulls/{int(number)}")
         if not isinstance(pull, dict) or (pull.get("head") or {}).get("sha") != expected:
             raise Refused("merge-head")
+        # Rule 3: only a pull request into the default branch merges. A base
+        # that GitHub does not give refuses.
+        base = pull.get("base")
+        if not on_default_branch(base.get("ref") if isinstance(base, dict) else None, found):
+            raise Refused("pr-base")
         runs, page = [], 1
         while True:
             answer = get(f"/repos/{owner}/{repo}/commits/{expected}/check-runs?per_page=100&page={page}")
@@ -517,6 +536,12 @@ class Guard:
                 branch = branch[len("refs/heads/"):]
             if not isinstance(branch, str) or not branch.strip() or branch.lower() == str(found.get("default_branch", "")).lower():
                 raise Refused("default-branch", rid)
+        # Rule 3: a pull request goes into the default branch only. A create
+        # names its base; an update may leave the base out, but a base that it
+        # gives (even null) is held to the same rule.
+        if tool in PR_BASE_TOOLS and (tool == "create_pull_request" or "base" in args) \
+                and not on_default_branch(args.get("base"), found):
+            raise Refused("pr-base", rid)
         if tool == "create_or_update_file" and args.get("allow_symlink_write") not in (None, False):
             raise Refused("symlink", rid)
         try:
@@ -529,7 +554,7 @@ class Guard:
                 # on infra-github, a repository of the ask list, or a pull
                 # request that changes a workflow file in any repository,
                 # needs his review (rule 3).
-                self.merge(owner, repo, args, owner_review=mode == "write" and listed,
+                self.merge(owner, repo, args, found, owner_review=mode == "write" and listed,
                            workflow_review=mode == "write")
             except Refused as e:
                 raise Refused(e.rule, rid) from None
