@@ -1,0 +1,5 @@
+# The move of prod/cloudflare (effort 0018 in tnwks-coe, Design Doc v0.4 4.1.6): the state moves from HCP Terraform
+# to the key of this root, and its plan must show no change and no import. Move mode fails each create, update,
+# replace, delete and import, so the list has no entry.
+
+mode = "move"
