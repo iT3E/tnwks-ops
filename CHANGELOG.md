@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.603.0 - 2026-12-16
+
+### Changed
+
+* agents-infra: the workspace restore test is a template again (snapshot workspace-SET-ME; effort 0017, task 5.10, PR 3 of 3). Its check skips the inside of the cache folders of the share as kopia does (a CACHEDIR.TAG with the cachedir signature, not a link, older than the snapshot; cache-dirs=), checks the live hash by path (unhashed=), and fails with work-full at its first write when the work volume has no room.
+
 ## v2.602.0 - 2026-12-15
 
 ### Added
