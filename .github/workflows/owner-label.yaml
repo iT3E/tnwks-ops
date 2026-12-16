@@ -49,6 +49,8 @@ jobs:
           sparse-checkout: |
             .github/scripts/owner-label-check.py
             .github/scripts/owner-label-requirements.txt
+            .github/ci/domains.toml
+            bin/ci-changes
           sparse-checkout-cone-mode: false
 
       # The YAML parser of the content rule, pinned by hash (from main, like
