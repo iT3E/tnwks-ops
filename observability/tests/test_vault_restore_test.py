@@ -86,6 +86,12 @@ def test_the_restore_and_the_check_name_the_same_snapshot():
     assert SNAPSHOT.fullmatch(name) or name == PLACEHOLDER, name
 
 
+def test_the_test_out_of_the_list_holds_the_placeholder_snapshot():
+    if not listed():
+        assert restore()["spec"]["source"]["snapshotRef"]["name"] == PLACEHOLDER
+        assert env()["SNAPSHOT"] == PLACEHOLDER
+
+
 def test_the_test_is_never_listed_with_the_placeholder_snapshot():
     if listed():
         assert SNAPSHOT.fullmatch(restore()["spec"]["source"]["snapshotRef"]["name"])
