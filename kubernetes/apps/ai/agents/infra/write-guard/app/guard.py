@@ -162,9 +162,7 @@ def on_default_branch(branch, found: dict) -> bool:
     default = found.get("default_branch") if isinstance(found, dict) else None
     if not isinstance(default, str) or not default.strip() or not isinstance(branch, str):
         return False
-    if branch.startswith("refs/heads/"):
-        branch = branch[len("refs/heads/"):]
-    return branch == default
+    return branch.removeprefix("refs/heads/") == default
 
 
 class Refused(Exception):
