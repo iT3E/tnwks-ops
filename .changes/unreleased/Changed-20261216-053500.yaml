@@ -1,3 +1,0 @@
-kind: Changed
-body: 'host-mcp: approval-gated sudo for the host server user on site 1 (role wsl_host_mcp_user, host_mcp_agent_sudo) and the infra server policy that lets a carded run-command use it'
-time: 2026-12-16T05:35:00.000000000+00:00

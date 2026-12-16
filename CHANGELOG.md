@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.609.0 - 2026-12-16
+
+### Changed
+
+* host-mcp: approval-gated sudo for the host server user on site 1 (role wsl_host_mcp_user, host_mcp_agent_sudo) and the infra server policy that lets a carded run-command use it
+
 ## v2.608.0 - 2026-12-16
 
 ### Added
