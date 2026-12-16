@@ -71,7 +71,7 @@ data "aws_iam_policy_document" "custom_role_trust_policy" {
 
 module "iam_policy_kms_sops" {
   source  = "terraform-aws-modules/iam/aws//modules/iam-policy"
-  version = "~> 6.0"
+  version = "6.12.0"
 
   name        = "iam-policy-kms-sops"
   description = "Allows access to use SOPS KMS key"
@@ -88,7 +88,7 @@ module "iam_policy_kms_sops" {
             "kms:GenerateDataKey*",
             "kms:DescribeKey"
             ],
-          "Resource": "${module.kms_sops.key_arn}"
+          "Resource": "${aws_kms_key.sops.arn}"
         }
       ]
     }

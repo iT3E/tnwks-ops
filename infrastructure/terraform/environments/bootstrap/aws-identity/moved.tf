@@ -64,3 +64,16 @@ moved {
   from = aws_ssoadmin_permission_set_inline_policy.this
   to   = module.identity.aws_ssoadmin_permission_set_inline_policy.this
 }
+
+# Effort 0018, the refactor of aws-identity (Design Doc 4.1.7): the SOPS key and its alias leave
+# the registry module for a plain key and alias, so that prevent_destroy guards them. These 2
+# blocks follow the move of module.kms_sops above.
+moved {
+  from = module.identity.module.kms_sops.aws_kms_key.this[0]
+  to   = module.identity.aws_kms_key.sops
+}
+
+moved {
+  from = module.identity.module.kms_sops.aws_kms_alias.this["kms-sops"]
+  to   = module.identity.aws_kms_alias.sops
+}

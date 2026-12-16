@@ -1,17 +1,16 @@
 ## ---------------------------------------------------------------------------------------------------------------------
 ## BACKEND
-## Terraform Cloud remote backend. VCS-driven workspace, triggered after
-## tnwks-ops-aws-init.
+## The state bucket of bootstrap/state, under the key of this root (contract C1 of effort 0018).
+## The owner plans this root by hand with the SSO admin login of the management account. It is
+## not a CI root (README.md).
 ## ---------------------------------------------------------------------------------------------------------------------
 
 terraform {
-  cloud {
-    hostname     = "app.terraform.io"
-    organization = "tnwks-ops"
-    #look for PII leak here
-    workspaces {
-      name = "tnwks-ops-aws-identity"
-    }
+  backend "s3" {
+    bucket       = "tnwks-ops-terraform-state"
+    key          = "bootstrap/aws-identity/terraform.tfstate"
+    region       = "us-west-2"
+    use_lockfile = true
   }
-  required_version = ">= 1.2.2"
+  required_version = ">= 1.11"
 }

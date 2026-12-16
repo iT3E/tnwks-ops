@@ -5,7 +5,7 @@
 
 module "iam_assumable_role_sops" {
   source  = "terraform-aws-modules/iam/aws//modules/iam-role"
-  version = "~> 6.0"
+  version = "6.12.0"
 
   name            = "iam-role-sops"
   use_name_prefix = false

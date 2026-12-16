@@ -1,0 +1,3 @@
+kind: Changed
+body: 'Terraform aws-identity (effort 0018): the refactor after the move of its state: a plain SOPS KMS key and alias with prevent_destroy and moved blocks from the registry module, ignore_changes on role_name of the prod account, and the iam registry modules pinned exactly.'
+time: 2026-12-15T03:20:00.000000+00:00
