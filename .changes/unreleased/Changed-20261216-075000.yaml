@@ -1,3 +1,0 @@
-kind: Changed
-body: 'ci: the infra agent''s Terraform PRs no longer wait in the external-contributions environment; on a PR of the agent that plans a Terraform root, only the owner''s own owner/approved counts'
-time: 2026-12-16T07:50:00.000000000+00:00

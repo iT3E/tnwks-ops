@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.612.0 - 2026-12-16
+
+### Changed
+
+* ci: the infra agent's Terraform PRs no longer wait in the external-contributions environment; on a PR of the agent that plans a Terraform root, only the owner's own owner/approved counts
+
 ## v2.611.1 - 2026-12-16
 
 ### Security
