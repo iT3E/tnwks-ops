@@ -10,9 +10,9 @@ that pod, as with shareProcessNamespace. It needs Docker: without it the
 test is skipped, except in CI, where it fails.
 """
 
+import functools
 import json
 import shlex
-import functools
 import shutil
 import subprocess
 import time
