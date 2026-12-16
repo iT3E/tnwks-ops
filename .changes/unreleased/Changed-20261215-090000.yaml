@@ -1,0 +1,3 @@
+kind: Changed
+body: 'Terraform aws-identity (effort 0018): the move of its state to the S3 backend of bootstrap/state, with Terraform 1.11 or later, prevent_destroy on the prod account and the Identity Center objects, the prod account email from a SOPS file of the root, and the plan gate in move mode.'
+time: 2026-12-15T09:00:00.000000+00:00
