@@ -34,6 +34,7 @@ import base64
 import json
 import os
 import re
+import shlex
 import subprocess
 import urllib.parse
 from pathlib import Path
@@ -256,7 +257,8 @@ def lab_env() -> dict[str, str]:
 
 def test_the_official_plugins_step_reads_the_config_with_the_grant():
     step = container("official-plugins")
-    code, out = lab(step, config_dir(), step["command"][2], PLACEHOLDER_DSN)
+    # The CLI debug flag prints the reason of a failed command.
+    code, out = lab(step, config_dir(), step["command"][2], {**PLACEHOLDER_DSN, **DEBUG})
     assert code == 0, out[-4000:]
     assert "Failed to read include file" not in out
 
@@ -289,3 +291,73 @@ def test_the_values_check_takes_only_the_one_user_with_admin(grant, ok):
     assert code == 0, out[-2000:]
     assert out.strip().splitlines()[-1] == ("ok" if ok else "refused"), out[-2000:]
     assert "example.invalid" not in out
+
+
+# Diagnostics of the first rollout of phase 4 (effort 0017). The steps before
+# port read the gateway key, which puts state and agent on postgres, while
+# agent-state still holds the SQLite stores. These labs only record what the
+# real image says (each line starts with LAB4 in the log of the job); a step
+# that fails is an expected failure until the fix.
+DEBUG = {"OPENCLAW_DEBUG": "1"}
+SCRIPTS = ROOT / "kubernetes/apps/ai/agents/shared/scripts"
+RAW = {
+    "archive": "node /app/openclaw.mjs --version",
+    "recover-lock": "node /app/openclaw.mjs gateway recover-lock --json",
+}
+
+
+def on_state(step: dict, data: Path, config: Path | None, command: str,
+             extra: dict[str, str], drop: tuple[str, ...] = ()) -> tuple[int, str]:
+    image = os.environ.get("RESTORE_TEST_IMAGE", step["image"])
+    args = [docker(), "run", "--rm", "--quiet", "--network", "none", "--user", "1000:1000",
+            "-v", f"{data}:/home/node/data", "-v", f"{SCRIPTS}:/scripts:ro",
+            "--tmpfs", "/tmp:mode=1777"]
+    if config is not None:
+        args += ["-v", f"{config}:/home/node/config"]
+    for e in step.get("env", []):
+        if "value" in e and e["name"] not in drop:
+            args += ["-e", f"{e['name']}={e['value']}"]
+    for k, v in extra.items():
+        args += ["-e", f"{k}={v}"]
+    result = subprocess.run([*args, "--entrypoint", "sh", image, "-c", command],
+                            capture_output=True, text=True, timeout=600, check=False)
+    return result.returncode, result.stdout + result.stderr
+
+
+def seeded_state(step: dict) -> tuple[Path, str]:
+    """A state directory with the SQLite stores of infra from before phase 4: the
+    image runs doctor --fix on the config of git without its database key."""
+    tmp = scratch()
+    data = tmp / "data"
+    (data / "state").mkdir(parents=True)
+    seed = tmp / "seed"
+    seed.mkdir()
+    config = json.loads(CONFIG.read_text())
+    config.pop("database", None)
+    (seed / "openclaw.json").write_text(json.dumps(config))
+    (seed / "policy.jsonc").write_text(POLICY.read_text())
+    (seed / "identity-scopes.json").write_text(GRANT)
+    for path in (data, data / "state", seed, *seed.iterdir()):
+        path.chmod(0o777)
+    command = ("node /app/openclaw.mjs doctor --fix --non-interactive; echo seed-doctor-exit=$?; "
+               "node /app/openclaw.mjs memory status --agent infra; echo seed-memory-exit=$?; "
+               "find /home/node/data -name '*.sqlite*' | sort | head -20")
+    code, out = on_state(step, data, seed, command, {**lab_env(), **DEBUG},
+                         drop=("OPENCLAW_CONFIG_READONLY",))
+    return data, f"seed exit={code}\n{out[-2500:]}"
+
+
+@pytest.mark.parametrize("name", ["archive", "recover-lock"])
+def test_phase_4_first_rollout_step_on_the_sqlite_state(name, capsys):
+    step = container(name)
+    data, seed = seeded_state(step)
+    mounts = {m["mountPath"] for m in step["volumeMounts"]}
+    config = config_dir() if "/home/node/config" in mounts else None
+    command = f"{shlex.join(step['command'])}; echo step-exit=$?; {RAW[name]}; echo raw-exit=$?"
+    code, out = on_state(step, data, config, command, {**lab_env(), **DEBUG})
+    with capsys.disabled():
+        print(f"\nLAB4 {name} config-mounted={config is not None}")
+        for line in (seed + "\n--- step\n" + out[-3000:]).splitlines():
+            print(f"LAB4 {name} | {line}")
+    if "step-exit=0" not in out:
+        pytest.xfail(f"{name} fails on the SQLite state with the phase 4 config (LAB4 lines)")
