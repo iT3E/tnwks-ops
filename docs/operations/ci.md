@@ -215,7 +215,8 @@ Every root under `infrastructure/terraform/environments/prod/` is a
 the modules it calls), the runner, the backend and any endpoint override.
 `bin/ci-changes` prints the roots a change touched as a JSON list, and
 [`terraform.yaml`](../../.github/workflows/terraform.yaml) runs one matrix
-job per root:
+job per root with `backend = "local"`. Its job Roots drops the others, so a root
+whose state moves, or that state-move.yaml applies, starts no job in prod:
 
 | Field | Meaning |
 | --- | --- |
@@ -522,7 +523,9 @@ runs on each pull request that changes `infrastructure/terraform`:
 `terraform fmt -check -recursive`, then `init -backend=false` and `validate` for
 each root that the pull request changes, or for each root when it changes a
 file outside `environments/`. It has `contents: read` and nothing else: no
-secret, no cloud login and no backend, since it reads only the code.
+secret, no cloud login and no backend, since it reads only the code. A
+dispatch with a branch in `ref` validates that branch against main the same
+way, for a pull request whose head must not change.
 
 ## CI stats
 
