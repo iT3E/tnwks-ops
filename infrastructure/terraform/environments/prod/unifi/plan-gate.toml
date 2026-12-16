@@ -1,0 +1,7 @@
+# The plan gate of prod/unifi for the move of its state (effort 0018, issue
+# https://github.com/iT3E/tnwks-ops/issues/3071, Design Doc v0.4, 4.1.6).
+# Move mode: the plan must show no change and no import, so the gate fails
+# each create, update, replace, delete and import. The first rotation change
+# of the root replaces this file with its residual list.
+
+mode = "move"
