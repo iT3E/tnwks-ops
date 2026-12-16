@@ -495,12 +495,15 @@ def test_policy_check_on_the_phase_4_key_with_an_empty_state():
 # asserted for now; the rest reports (LAB4 pg) and is an expected failure until
 # the ruling on the config of policy-check.
 PG_BIN = "export PATH=/usr/lib/postgresql/17/bin:$PATH; "
-PG_START = (PG_BIN + "initdb -D /tmp/pg -U postgres --auth=trust > /tmp/initdb.log 2>&1 "
-            "|| { cat /tmp/initdb.log; exit 1; }; "
+# UTF8 and the C locale, as CNPG makes its databases: the product refuses a
+# database that is not UTF8.
+PG_START = (PG_BIN + "initdb -D /tmp/pg -U postgres --auth=trust --encoding=UTF8 --locale=C "
+            "> /tmp/initdb.log 2>&1 || { cat /tmp/initdb.log; exit 1; }; "
             "echo 'host all all samenet trust' >> /tmp/pg/pg_hba.conf; "
             "exec postgres -D /tmp/pg -c 'listen_addresses=*' -c unix_socket_directories=/tmp")
 ROLE = "openclaw_infra"
-DATABASES = {"ported": "openclaw_infra", "first": "openclaw_infra_fresh"}
+DATABASES = {"ported": "openclaw_infra", "first": "openclaw_infra_fresh",
+             "crash": "openclaw_infra_crash"}
 PORT_OK = "port: result=ok families=state,agent back=ok"
 PENDING = "phase 4 on a real database: reported until the ruling on policy-check (R17 point 10)"
 MARKS = ("echo MARKS-BEGIN; ls -a /home/node/data; echo progress:; "
@@ -544,8 +547,8 @@ def lab_db():
                                       timeout=60, check=False)
                 pytest.fail((logs.stdout + logs.stderr)[-3000:])
             time.sleep(2)
-        statements = [f"CREATE ROLE {ROLE} LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB "
-                      "NOREPLICATION NOBYPASSRLS"]
+        statements = [(f"CREATE ROLE {ROLE} LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB "
+                       "NOREPLICATION NOBYPASSRLS")]
         statements += [f"CREATE DATABASE {db} OWNER {ROLE}" for db in DATABASES.values()]
         for statement in statements:
             done = pg_sql(name, statement)
@@ -697,4 +700,44 @@ def test_policy_check_on_the_port_key_after_the_port(ported):
 def test_port_after_policy_check_on_the_gateway_key_on_a_fresh_database(first_rollout):
     check_out, out = first_rollout.get("CHECKGATEWAY", ""), first_rollout.get("PORT", "")
     assert "script-exit=0" in check_out, cut(check_out)
+    assert PORT_OK in out, cut(out)
+
+
+
+# A stop between the families (the review of 3118): port ported state and
+# wrote it in the progress mark, then the pod stopped before agent and before
+# the marker. At the next start, recover-lock runs with the port key (the
+# connection, no family override) while state is on PostgreSQL already. The lab
+# makes that state with the real port step on state alone (it then stops on the
+# compare of the database key, before the marker) and removes any marker; then
+# the rendered recover-lock step and its raw reply on the port key, and a normal
+# port that resumes. Reported (LAB4 pg crash), expected to fail until decided.
+@pytest.fixture(scope="module")
+def crash(lab_db) -> dict:
+    port, lock = container("port"), container("recover-lock")
+    run = shlex.join(port["command"])
+    command = (stage("PORT", in_step(port, run, FAMILIES="state"))
+               + "rm -f /home/node/data/.tnwks-database-ported; " + MARKS
+               + stage("LOCK", in_step(lock, shlex.join(lock["command"])))
+               + stage("RAW", in_step(lock, LOCK, OPENCLAW_CONFIG_PATH=KEYS["port"]))
+               + stage("RESUME", in_step(port, run))
+               + stage("AFTER", "cat /home/node/data/.tnwks-database-port; "
+                       "cat /home/node/data/.tnwks-database-ported"))
+    parts = on_lab_db(lab_db, DATABASES["crash"], command)
+    report("crash", parts)
+    return parts
+
+
+@pytest.mark.xfail(strict=False, reason=PENDING)
+def test_recover_lock_on_the_port_key_after_a_stop_between_the_families(crash):
+    marks, lock, raw = crash.get("MARKS", ""), crash.get("LOCK", ""), crash.get("RAW", "")
+    assert section(marks, "progress:\n", "ported:").split() == ["state"], marks
+    assert "recover-lock config=port" in lock and "lock-exit=0" in lock, lock
+    assert "recover-lock result=none" in lock, lock
+    assert "raw-exit=0" in raw and '"present"' in raw and '"error"' not in raw, cut(raw)
+
+
+@pytest.mark.xfail(strict=False, reason=PENDING)
+def test_port_resumes_after_a_stop_between_the_families(crash):
+    out = crash.get("RESUME", "")
     assert PORT_OK in out, cut(out)
