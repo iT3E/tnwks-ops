@@ -140,8 +140,28 @@ class Domains(unittest.TestCase):
         self.assertEqual(groups["terraform"], [])
 
     def test_terraform_workflow_plans_every_root(self):
+        """Each root that terraform.yaml runs (backend local). A root with
+        backend move or state-admin runs only in state-move.yaml."""
         _, groups = on([".github/workflows/terraform.yaml"])
-        self.assertEqual(groups["terraform"], sorted(CONFIG["groups"]["terraform"]))
+        local = sorted(n for n, s in CONFIG["groups"]["terraform"].items() if s["backend"] == "local")
+        self.assertEqual(groups["terraform"], local)
+
+    def test_bootstrap_roots_run_only_in_the_state_move(self):
+        """Effort 0018 (Design Doc 4.1.13): bootstrap/state and
+        bootstrap/aws-identity are members with backend move, so
+        terraform.yaml runs no Terraform step of theirs, and the state-move
+        workflow finds them. Their roles follow contract C2."""
+        members = {s["root"]: (n, s) for n, s in CONFIG["groups"]["terraform"].items()}
+        for root in ("bootstrap/state", "bootstrap/aws-identity"):
+            name, spec = members[root]
+            self.assertIn(spec["backend"], ("move", "state-admin"), root)
+            role = "tnwks-tf-" + root.replace("/", "-")
+            self.assertEqual((spec["plan_role"], spec["apply_role"]), (role + "-plan", role + "-apply"), root)
+            self.assertNotIn(".github/workflows/terraform.yaml", spec["paths"], root)
+            for key in ("mask_sops", "drift", "lock", "tf_vars", "enabled_var", "prod_role"):
+                self.assertNotIn(key, spec, f"{root}: {key} is for terraform.yaml")
+        self.assertEqual(on(["infrastructure/terraform/modules/aws-state/s3_state.tf"])[1]["terraform"],
+                         [members["bootstrap/state"][0]])
 
     def test_group_members_carry_their_fields(self):
         out = ci_changes.evaluate(CONFIG, ["infrastructure/terraform/modules/mikrotik/main.tf"])
@@ -181,6 +201,10 @@ class Domains(unittest.TestCase):
         that ends the gate of a root adds the root to done."""
         done = set()
         for name, spec in CONFIG["groups"]["terraform"].items():
+            if spec["backend"] != "local":
+                # terraform.yaml runs no Terraform step of the root: the
+                # state-move workflow checks its plans (state-move.py).
+                continue
             if name not in done:
                 self.assertIs(spec.get("plan_gate"), True, f"{name}: no plan_gate")
             if "plan_gate" in spec:
@@ -289,8 +313,9 @@ class Domains(unittest.TestCase):
 
     def test_aws_plans_for_its_own_modules(self):
         """prod/aws plans for modules/aws and the 3 modules it calls, and not
-        for modules/aws/identity (bootstrap/aws-identity, applied by hand)."""
-        self.assertEqual(on(["infrastructure/terraform/modules/aws/identity/main.tf"])[1]["terraform"], [])
+        for modules/aws/identity, which is the module of bootstrap/aws-identity
+        alone (effort 0018: a member with backend move)."""
+        self.assertEqual(on(["infrastructure/terraform/modules/aws/identity/main.tf"])[1]["terraform"], ["identity"])
         for f in (
             "infrastructure/terraform/modules/aws/cognito.tf",
             "infrastructure/terraform/modules/aws/billing/reader.tf",
