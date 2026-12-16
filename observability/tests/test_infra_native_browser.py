@@ -596,9 +596,52 @@ def check(key: str, state: str) -> str:
                    OPENCLAW_CONFIG_PATH=KEYS[key], OPENCLAW_STATE_DIR=state)
 
 
+# Lab only (effort 0017), never in the pod: in the docker lab the doctor of
+# port ends its work (Doctor complete.) but stays alive on its stdio and a
+# timer, and the product ends it after 10 s with 143, which port reads as a
+# failed doctor. The doctor of the pod exits 0 (its live log ends at Doctor
+# complete.). So in the lab port runs the product through this shim (port takes
+# its command from OPENCLAW_CLI): it runs the real product, reads that one case
+# of the doctor as 0, and passes every other exit through unchanged. It also
+# lists the processes still alive after the doctor, for the record. The pod
+# never sets OPENCLAW_CLI (test_the_rendered_port_step_runs_the_product_itself).
+LAB_SHIM = """\
+out=$(mktemp /tmp/oc-shim.XXXXXX)
+node /app/openclaw.mjs "$@" > "$out" 2>&1
+rc=$?
+cat "$out"
+if [ "$1" = doctor ]; then
+  echo "lab-shim: doctor exit=$rc; alive after the doctor:"
+  for p in /proc/[0-9]*; do
+    echo "lab-shim:  ${p#/proc/} $(tr '\\0' ' ' < "$p/cmdline" 2> /dev/null)"
+  done
+fi
+if [ "$1" = doctor ] && [ "$rc" -eq 143 ] && grep -qF 'Doctor complete.' "$out" \\
+    && grep -qF 'command settled but the process is still alive' "$out" \\
+    && ! grep -qF 'Doctor stopped' "$out"; then
+  echo "lab-shim: doctor exit 143 after Doctor complete read as 0"
+  rc=0
+fi
+rm -f "$out"
+exit "$rc"
+"""
+LAB_CLI = {"OPENCLAW_CLI": "sh /lab/oc-shim.sh"}
+# memory status resolves the key of its remote search before it reads the state;
+# a placeholder lets it get that far in the lab.
+MEMORY_KEY = {"LITELLM_KEY_INFRA": "lab"}
+
+
+def lab_shim() -> Path:
+    shim = scratch()
+    (shim / "oc-shim.sh").write_text(LAB_SHIM)
+    (shim / "oc-shim.sh").chmod(0o644)
+    shim.chmod(0o755)
+    return shim
+
+
 def port_step() -> str:
     step = container("port")
-    return stage("PORT", in_step(step, shlex.join(step["command"])))
+    return stage("PORT", in_step(step, shlex.join(step["command"]), **LAB_CLI))
 
 
 def in_lab(name: str, command: str) -> str:
@@ -662,11 +705,11 @@ def on_lab_db(lab: dict, database: str, steps: list[tuple[str, str]]) -> dict:
             "--tmpfs", "/home/node/data:uid=1000,gid=1000,mode=0700",
             "--tmpfs", "/tmp:mode=1777", "-v", f"{seed_dir()}:/seed:ro",
             "-v", f"{config_dir()}:/home/node/config:ro", "-v", f"{SCRIPTS}:/scripts:ro",
-            "-v", f"{COMPONENT}:/policy-check:ro"]
+            "-v", f"{COMPONENT}:/policy-check:ro", "-v", f"{lab_shim()}:/lab:ro"]
     for e in lock.get("env", []):
         if "value" in e:
             args += ["-e", f"{e['name']}={e['value']}"]
-    for k, v in {**lab_env(), **DEBUG, "OPENCLAW_DATABASE_DSN": dsn}.items():
+    for k, v in {**lab_env(), **DEBUG, **MEMORY_KEY, "OPENCLAW_DATABASE_DSN": dsn}.items():
         args += ["-e", f"{k}={v}"]
     try:
         # The container idles until each step runs in it with docker exec.
@@ -792,11 +835,11 @@ def test_port_after_policy_check_on_the_gateway_key_on_a_fresh_database(first_ro
 def crash(lab_db) -> dict:
     port, lock = container("port"), container("recover-lock")
     run = shlex.join(port["command"])
-    steps = [("port of state", stage("PORT", in_step(port, run, FAMILIES="state"))
+    steps = [("port of state", stage("PORT", in_step(port, run, FAMILIES="state", **LAB_CLI))
               + "rm -f /home/node/data/.tnwks-database-ported; " + MARKS),
              ("recover-lock", stage("LOCK", in_step(lock, shlex.join(lock["command"])))
               + stage("RAW", in_step(lock, LOCK, OPENCLAW_CONFIG_PATH=KEYS["port"]))),
-             ("port again", stage("RESUME", in_step(port, run))
+             ("port again", stage("RESUME", in_step(port, run, **LAB_CLI))
               + stage("AFTER", "cat /home/node/data/.tnwks-database-port; "
                       "cat /home/node/data/.tnwks-database-ported"))]
     parts = on_lab_db(lab_db, DATABASES["crash"], steps)
@@ -817,3 +860,19 @@ def test_recover_lock_on_the_port_key_after_a_stop_between_the_families(crash):
 def test_port_resumes_after_a_stop_between_the_families(crash):
     out = crash.get("RESUME", "")
     assert PORT_OK in out, cut(out)
+
+
+
+def test_the_rendered_port_step_runs_the_product_itself():
+    # The shim of the lab (OPENCLAW_CLI) is a lab artifact: nothing the pod
+    # renders sets it, so port in the pod fails on any exit of its doctor.
+    out = subprocess.run([*kustomize(), "--load-restrictor=LoadRestrictionsNone",
+                          str(AGENT / "app")],
+                         capture_output=True, text=True, timeout=120, check=False)
+    assert out.returncode == 0, out.stderr[-2000:]
+    assert "OPENCLAW_CLI" not in out.stdout
+    (deployment,) = [d for d in yaml.safe_load_all(out.stdout)
+                     if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "agent"]
+    (port,) = [c for c in deployment["spec"]["template"]["spec"]["initContainers"]
+               if c["name"] == "port"]
+    assert "OPENCLAW_CLI" not in {e["name"] for e in port.get("env", [])}, port.get("env")
