@@ -1649,6 +1649,15 @@ and `archives/` (`start/` from the archive step at each start, kept 14 days;
 each night. An archive holds credentials: it never leaves the volume or the
 snapshot.
 
+The daily archive of infra holds no workspace (`BACKUP_NO_WORKSPACE=1`
+in its backup container, since task 5.11 of effort 0017): the workspace of
+infra is its share, and its only backup is the snapshots of the
+SnapshotPolicy `workspace` (`infra/workspace-backup/`). A restore of the
+state of infra does not bring the workspace back; that is a Restore of a
+snapshot of the share, as in
+[The restore test of the infra workspace share](#the-restore-test-of-the-infra-workspace-share).
+The daily archives of the other agents still hold their workspaces.
+
 Two cases, each step marked with its test. The owner runs a restore; each
 step that changes the cluster is a pull request with owner approval.
 

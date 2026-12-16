@@ -350,11 +350,63 @@ def test_the_daily_backup_refuses_another_value(tmp_path):
     assert recorded is None
 
 
-@pytest.mark.parametrize("agent", GATEWAYS)
-def test_no_gateway_drops_the_workspaces_of_its_backup_yet(agent):
-    # Phase 1: no workspace is a share yet. The phase that moves the last
-    # workspace of a gateway to a share sets it, and changes this test.
+# The gateways whose backup of the day drops the workspaces, and the value:
+# infra since task 5.11 of effort 0017, after its restore test (task 5.10).
+# The phase that moves the last workspace of another gateway to a share adds
+# it here (household at phase 7).
+NO_WORKSPACE = {"infra": "1"}
+
+
+def backup_no_workspace(agent) -> dict[str, str]:
+    """Each setting of BACKUP_NO_WORKSPACE in the pod, by container: in its env,
+    or as an assignment in its command (as ARCHIVE_SKIP of archive)."""
     pod = deployment(agent)["spec"]["template"]["spec"]
+    found = {}
     for container in pod.get("initContainers", []) + pod["containers"]:
-        names = {e["name"] for e in container.get("env", [])}
-        assert "BACKUP_NO_WORKSPACE" not in names, (agent, container["name"])
+        for e in container.get("env", []):
+            if e["name"] == "BACKUP_NO_WORKSPACE":
+                found[container["name"]] = e.get("value")
+        words = " ".join(container.get("command", []) + container.get("args", [])).split()
+        for word in words:
+            if word.startswith("BACKUP_NO_WORKSPACE="):
+                found[container["name"]] = word.split("=", 1)[1]
+    return found
+
+
+@pytest.mark.parametrize("agent", GATEWAYS)
+def test_only_infra_drops_the_workspaces_of_its_backup(agent):
+    expected = {"backup": NO_WORKSPACE[agent]} if agent in NO_WORKSPACE else {}
+    assert backup_no_workspace(agent) == expected
+    if agent in NO_WORKSPACE:
+        pod = deployment(agent)["spec"]["template"]["spec"]
+        (backup,) = [c for c in pod["containers"] if c["name"] == "backup"]
+        script = backup["command"][2]
+        line = (
+            'BACKUP_NO_WORKSPACE=1 OPENCLAW_CONFIG_PATH="$d/openclaw.json"'
+            " exec sh /scripts/daily-backup.sh"
+        )
+        assert line in script.splitlines()[-1]
+
+
+@pytest.mark.parametrize("agent", sorted(NO_WORKSPACE))
+def test_each_workspace_of_a_gateway_that_drops_them_is_a_share_with_its_snapshot(agent):
+    # The flag drops the workspace of every agent of the gateway
+    # (daily-backup.sh), so each one must be on the share, which has a backup
+    # of its own.
+    config = json.loads((AGENTS / agent / "agent/config/openclaw.json").read_text())
+    agents = config["agents"]
+    assert "workspace" not in agents.get("defaults", {})
+    workspaces = {entry["workspace"] for entry in agents["entries"].values()}
+    assert workspaces
+    pod = deployment(agent)["spec"]["template"]["spec"]
+    (backup,) = [c for c in pod["containers"] if c["name"] == "backup"]
+    share = {m["mountPath"] for m in backup["volumeMounts"] if m["name"] == "workspace-share"}
+    assert workspaces <= share, (workspaces, share)
+    (volume,) = [v for v in pod["volumes"] if v["name"] == "workspace-share"]
+    assert volume["persistentVolumeClaim"]["claimName"] == "workspace-share"
+    policies = documents(AGENTS / agent / "workspace-backup/app/backup.yaml")
+    (policy,) = [d for d in policies if d["kind"] == "SnapshotPolicy"]
+    assert policy["metadata"]["name"] == "workspace"
+    assert {"pvc": {"name": "workspace-share"}} in policy["spec"]["sources"]
+    listed = yaml.safe_load((AGENTS / agent / "kustomization.yaml").read_text())["resources"]
+    assert "./workspace-backup/ks.yaml" in listed

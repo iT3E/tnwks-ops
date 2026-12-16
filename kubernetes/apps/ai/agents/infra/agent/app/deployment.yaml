@@ -760,6 +760,14 @@ spec:
         # container. A change of the config gives the pod a new template, and
         # a change of the Secret starts the pod again (Reloader), so the copy
         # is never older than the files of the gateway.
+        #
+        # BACKUP_NO_WORKSPACE=1 (effort 0017, task 5.11): the backup of the day
+        # leaves out the workspace of each agent of this gateway. Its one
+        # agent, infra, has its workspace on the share (claim workspace-share,
+        # mounted at workspace-infra), whose backup is the SnapshotPolicy
+        # workspace (../../workspace-backup). It is set in the command, as
+        # ARCHIVE_SKIP of archive: env is the list of the gateway
+        # (*gatewayEnv), which the agent container has too.
         - name: backup
           image: *image
           imagePullPolicy: IfNotPresent
@@ -772,7 +780,7 @@ spec:
               if [ -e "$d" ]; then find "$d" -mindepth 1 -delete; else mkdir "$d"; fi
               chmod 0700 "$d"
               cp /home/node/config/openclaw.json /home/node/config/identity-scopes.json "$d/"
-              OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh
+              BACKUP_NO_WORKSPACE=1 OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh
           env: *gatewayEnv
           envFrom: *secrets
           resources:
