@@ -1,6 +1,7 @@
 ## ---------------------------------------------------------------------------------------------------------------------
 ## RULESETS
-## Repository rulesets, one per entry in a repository's rulesets map.
+## Repository rulesets, one per entry in a repository's rulesets map, and
+## release-tags of a repository with privacy_release_tags.
 ##
 ## The provider has no argument for the pull_request rule's
 ## require_extra_approval_for_unattributed_changes (true on tnwks-ops' main
@@ -11,9 +12,38 @@
 ## ---------------------------------------------------------------------------------------------------------------------
 
 locals {
+  # The tag ruleset of an entry with privacy_release_tags (variables.tf):
+  # only the release GitHub App creates, moves or deletes a v* tag, admins
+  # included, since a v* tag deploys to the environment privacy. Under the
+  # key release-tags, as an entry's own ruleset, so the address stays when
+  # an entry moves to the flag.
+  release_tags_ruleset = {
+    target      = "tag"
+    enforcement = "active"
+    include     = ["refs/tags/v*"]
+    exclude     = []
+    bypass_actors = [
+      { actor_type = "Integration", actor_id = var.release_app_id, bypass_mode = "always" },
+    ]
+    creation                = true
+    update                  = true
+    deletion                = true
+    non_fast_forward        = false
+    required_linear_history = false
+    required_signatures     = false
+    pull_request            = null
+    required_status_checks  = null
+  }
+
+  release_tags_rulesets = {
+    for repo, cfg in var.repositories : repo => {
+      for name, ruleset in { "release-tags" = local.release_tags_ruleset } : name => ruleset if cfg.privacy_release_tags
+    }
+  }
+
   rulesets = merge([
     for repo, cfg in var.repositories : {
-      for name, ruleset in cfg.rulesets : "${repo}/${name}" => merge(ruleset, { repository = repo, name = name })
+      for name, ruleset in merge(cfg.rulesets, local.release_tags_rulesets[repo]) : "${repo}/${name}" => merge(ruleset, { repository = repo, name = name })
     }
   ]...)
 }

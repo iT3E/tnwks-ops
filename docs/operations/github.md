@@ -19,9 +19,9 @@ PR at a time, each with its own plan.
 | `github_repository_ruleset` | `tnwks-ops`: `main`; `tnwks-agent-image`: `main` (the same rules, with its checks `betterleaks / betterleaks`, `privacy / privacy`, `python / check` and `image / image`, and no `Owner label`) | Deletion and force-push blocked, PRs with squash merges only and no approvals, the required checks `Build Success`, `betterleaks / betterleaks`, `privacy / privacy` and `Owner label` from GitHub Actions. Admins and one GitHub App bypass it |
 | `github_repository_ruleset` | `main` of `vyos-config`, `nixos-dotfiles`, `mac-dotfiles`, `dotfiles` and `.github` (`local.pr_required_ruleset`) | A pull request for each change of the default branch, any merge method, no approvals and no required checks. Admins (the owner) bypass it |
 | `github_repository_ruleset` | `main` of `tnwks-host-mcp`, `tnwks-vault-mcp`, `tnwks-diagram-mcp`, `tnwks-calendar-mcp`, `tnwks-sandbox-image` and `tnwks-git-gate` (`local.release_app_ruleset`; on `tnwks-sandbox-image` with a required status) | The same pull request ruleset, and the release GitHub App bypasses it too: their release job pushes the release commit to `main` with the App. `tnwks-sandbox-image` also requires the commit status `privacy / pr` from GitHub Actions: `privacy-pr.yaml` of `github-workflows` posts it on a PR head after it checks the PR with the list, from `main` with the environment `privacy`, since on a PR `privacy / privacy` passes without the list |
-| `github_repository_ruleset` | `tnwks-sandbox-image` and `tnwks-calendar-mcp`: `release-tags` (target `tag`, `refs/tags/v*`) | Creating, moving or deleting a `v*` tag is blocked for everyone but the release GitHub App, admins included: a `v*` tag deploys to the `privacy` environment |
-| `github_repository_environment` | `tnwks-ops`: `external-contributions`, `openclaw-hooks`, `patch-site1`, `patch-site2`, `prod`, `run-receiver`; `tnwks-sandbox-image`, `tnwks-calendar-mcp` and `github-workflows`: `privacy` | The owner as required reviewer of `external-contributions`; `openclaw-hooks` and `run-receiver` deploy from `main` only; `prod` from protected branches only; `patch-site1` and `patch-site2` (the approval of each Windows patch window, [windows-patching.md](windows-patching.md)) have the owner as the one reviewer, no admin bypass, and protected branches only; `privacy` deploys from `main` and `v*` tags only (on `github-workflows` from `main` only), and holds the environment's `PRIVACY_TERMS` (What stays by hand, below) |
-| `github_repository_environment_deployment_policy` | `tnwks-ops`: `openclaw-hooks`, `run-receiver`; `tnwks-sandbox-image`, `tnwks-calendar-mcp` and `github-workflows`: `privacy` | The `main` branch pattern; on `privacy` of `tnwks-sandbox-image` and `tnwks-calendar-mcp` also the `v*` tag pattern (an entry's `tag_patterns`) |
+| `github_repository_ruleset` | `release-tags` (target `tag`, `refs/tags/v*`) of each entry with `privacy_release_tags`: `tnwks-host-mcp`, `tnwks-vault-mcp`, `tnwks-diagram-mcp`, `tnwks-calendar-mcp`, `tnwks-sandbox-image` and `tnwks-git-gate` | Creating, moving or deleting a `v*` tag is blocked for everyone but the release GitHub App, admins included: a `v*` tag deploys to the `privacy` environment. It needs the App installed on the repository (else 422), so `tnwks-model-bridge`, `tnwks-workflow-agents` and `tnwks-agent-image` don't have it yet |
+| `github_repository_environment` | `tnwks-ops`: `external-contributions`, `openclaw-hooks`, `patch-site1`, `patch-site2`, `prod`, `run-receiver`; `github-workflows` and each entry with `privacy_environment` (The privacy standard, below): `privacy` | The owner as required reviewer of `external-contributions`; `openclaw-hooks` and `run-receiver` deploy from `main` only; `prod` from protected branches only; `patch-site1` and `patch-site2` (the approval of each Windows patch window, [windows-patching.md](windows-patching.md)) have the owner as the one reviewer, no admin bypass, and protected branches only; `privacy` deploys from `main` and `v*` tags only (on `github-workflows` from `main` only), and holds the environment's `PRIVACY_TERMS` (What stays by hand, below) |
+| `github_repository_environment_deployment_policy` | `tnwks-ops`: `openclaw-hooks`, `run-receiver`; `github-workflows` and each entry with `privacy_environment`: `privacy` | The `main` branch pattern; on `privacy` of an entry with `privacy_environment` also the `v*` tag pattern |
 | `github_actions_variable` | `tnwks-ops`: `RELEASE_APP_CLIENT_ID`, `RENOVATE_REVIEW_ROUTE`, `UNIFI_TERRAFORM_ENABLED`; `tnwks-agent-image`, `github-workflows`, `app-repo-template`, `tnwks-model-bridge`, `tnwks-workflow-agents`, `tnwks-host-mcp`, `tnwks-vault-mcp`, `tnwks-diagram-mcp`, `tnwks-calendar-mcp`, `tnwks-sandbox-image` and `tnwks-git-gate`: `RELEASE_APP_CLIENT_ID` (`local.release_app_variables`; their release job pushes with the release App, with the secret `RELEASE_APP_PRIVATE_KEY` set by hand) | Values are public. `TERRAFORM_GITHUB_ENABLED` stays by hand (below) |
 | `github_actions_environment_variable` | `tnwks-ops`, `openclaw-hooks`: `OPENCLAW_NOTIFY_ACCOUNT`, `OPENCLAW_NOTIFY_CHANNEL`, `OPENCLAW_NOTIFY_TO` | Values from `tnwks-ops.sops.yaml` (below) |
 | `github_repository_file` | `.github`: `pull_request_template.md` (an entry's `files`) | The account's default PR template (What, Why, Notes, a bullet under each), committed to `main` as the owner past the ruleset. An edit made on GitHub is reverted by the next apply (The default pull request template, below) |
@@ -38,6 +38,24 @@ a new repository's defaults (`modules/github/variables.tf`). Those are
 GitHub's own defaults except one account standard: every repository
 deletes the head branch of a merged pull request (`delete_branch_on_merge`
 defaults to `true`), so no entry sets it.
+
+### The privacy standard
+
+Each public repository that runs the privacy checks follows one standard
+(design 0010 in tnwks-coe, OQ-003). Its `PRIVACY_TERMS` lives only in the
+environment `privacy`, which deploys from `main` and `v*` tags only, so
+no job of another branch or of a pull request can read it. A pull request
+gets the status `privacy / pr` from `privacy-pr.yaml`, which runs from
+`main` (`workflow_run`) with that environment; the `main` ruleset requires
+that status once the repository has the file on `main`. In `main.tf` the
+standard is one flag per entry: `privacy_environment = true` adds the
+environment with its branch and tag policies, and
+`privacy_release_tags = true` adds the tag ruleset `release-tags`, so only
+the release GitHub App creates, moves or deletes a `v*` tag. That ruleset
+needs the App installed on the repository first (else 422). The
+environment's value comes from `task privacy:sync`, never from Terraform
+(What stays by hand, below). `github-workflows` keeps its own entry: its
+environment deploys from `main` only.
 
 ### The default pull request template
 
