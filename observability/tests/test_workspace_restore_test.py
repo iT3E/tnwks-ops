@@ -478,6 +478,24 @@ def test_a_cache_tag_written_after_the_snapshot_hides_no_fault_of_the_restore(ba
     assert "cache-dirs=0" in out
 
 
+def test_a_cache_tag_rewritten_after_the_snapshot_no_longer_counts(base):
+    """A tag older than the snapshot, written again in place after it: its
+    ctime is newer, so the check compares that folder, whose old files kopia
+    skipped. It fails with content and dirs, without share-changed (the
+    folder itself did not change), and cache-dirs is one below the expected
+    count."""
+    path, _snapshot = base
+    caches(path, TAG)
+    snapshot = later()
+    tag = path / "live/trees/beta/.cache/CACHEDIR.TAG"
+    tag.write_text(tag.read_text())
+    code, out = checked(path, snapshot)
+    assert code == 1
+    assert reasons(out) == {"content", "dirs"}
+    assert "missing=3 changed=0 only-restored=0 missing-dirs=1 missing-links=0 moved=0" in out
+    assert "cache-dirs=2 unhashed=0" in out
+
+
 def test_the_same_tag_older_than_the_snapshot_skips_the_folder(base):
     """kopia skipped the folder and restored it empty."""
     path, _snapshot = base

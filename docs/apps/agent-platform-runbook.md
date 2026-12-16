@@ -3410,7 +3410,14 @@ folder by default (`ignoreCacheDirectories`; `fs/ignorefs/ignorefs.go`,
 v0.23.1, the version kopiur 0.10.20 pins) and restores the folder empty, so
 the check compares the folder itself and nothing in it. A tag written after
 the snapshot does not count: kopia did not skip that folder, and the tag
-must not hide a fault of the restore. The root of the share is never a cache
+must not hide a fault of the restore. The same holds for a tag older than
+the snapshot that a tool rewrote or changed after it (its ctime is newer):
+the check then compares that folder, whose files kopia skipped, and fails
+with `content` and `dirs`, without `share-changed`, because the folder itself did not
+change. `cache-dirs=` is then below the count of the tool caches expected
+on the share. If it is, run the test again after the next nightly
+snapshot, which is newer than the tag: this is the one case where a second
+run helps without `share-changed`. The root of the share is never a cache
 folder for the check. `cache-dirs=<n>` should match the tool caches expected
 on the share: anything that can write to the share can hide a folder from
 the backup with a tag, and the check then does not compare it. A
@@ -3435,7 +3442,7 @@ snapshot) and `cache-dirs=` (the cache folders whose inside it skips). A failure
 | `hash` | sha256sum could not read a file of the restore (`hashed=` of the restore below its `files=`), or a file of the share still older than the snapshot after the hash (`unhashed=<n>`) |
 | `unreadable`, `live-unreadable` | uid 10001 can not read a path of the restore, or a file of the share older than the snapshot, or can not read or search a folder of the share of any age (`closed-dirs=<n>`): such a folder hides its files from the comparison |
 | `work-full` | A list of the check could not be written to its memory volume (`sizeLimit` of the Job). The comparison did not finish |
-| `share-changed` | Added to the others only when a missing file, folder or link sits under a folder of the share (not its root) that changed after the snapshot (`moved=<n>`): a folder renamed after the snapshot moves its old files to new paths, and they show as missing. Run the test again after the next nightly snapshot. Without it, `content`, `dirs` or `links` is a fault of the restore, and a second run does not help. A second run that fails with the same `missing=` is a fault of the restore too, not a reason for a third |
+| `share-changed` | Added to the others only when a missing file, folder or link sits under a folder of the share (not its root) that changed after the snapshot (`moved=<n>`): a folder renamed after the snapshot moves its old files to new paths, and they show as missing. Run the test again after the next nightly snapshot. Without it, `content`, `dirs` or `links` is a fault of the restore, and a second run does not help, unless `cache-dirs=` is below the expected count (a cache tag rewritten after the snapshot, see above). A second run that fails with the same `missing=` is a fault of the restore too, not a reason for a third |
 
 A failed Job fires `KubeJobFailed` (`agents-infra`,
 `workspace-restore-check`); a failed or stuck Restore fires
