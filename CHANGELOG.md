@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.609.1 - 2026-12-16
+
+### Fixed
+
+* model-bridge: 16 live conversations instead of 8, with the memory request (1536Mi), limit (4Gi) and /tmp size (2Gi) to match, so a fan-out of agent sessions no longer gets an instant 529 when every slot has a call in work; BRIDGE_IDLE_SECONDS 900 -> 3600, so a session that waits long on a tool keeps its conversation
+
 ## v2.609.0 - 2026-12-16
 
 ### Changed
