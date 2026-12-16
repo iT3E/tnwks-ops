@@ -62,6 +62,16 @@ def load_guard():
 
 
 ACTIONS = 15368  # the app id of GitHub Actions
+ACTIONS_BOT = "github-actions[bot]"
+# The expected list of the test world (the real one is expected-checks.txt).
+TEST_EXPECTED = (
+    "# repository | kind | name | workflow | events | after\n"
+    "iT3E/checked-repo | check | lint | .github/workflows/ci.yaml | pull_request\n"
+    "iT3E/checked-repo | status | privacy / pr | .github/workflows/privacy-pr.yaml | workflow_run"
+    " | .github/workflows/privacy.yaml pull_request\n"
+)
+EXPECTED = APP / "expected-checks.txt"
+MAIN_TF = ROOT / "infrastructure/terraform/environments/prod/github/main.tf"
 
 
 def check_run(run_id: int, name: str, conclusion: str | None = "success", status: str = "completed",
@@ -70,6 +80,31 @@ def check_run(run_id: int, name: str, conclusion: str | None = "success", status
     the guard reads."""
     return {"id": run_id, "name": name, "app": None if app is None else {"id": app},
             "status": status, "conclusion": conclusion}
+
+
+
+def actions_run(run_id: int, workflow: str, event: str, head: str = SHA, branch: str = "feat/x",
+                created: str = "2026-01-01T00:00:00Z", conclusion: str | None = "success") -> dict:
+    """A run of GitHub Actions as GET /actions/runs gives it, with the keys
+    the guard reads."""
+    return {"id": run_id, "path": f".github/workflows/{workflow}", "event": event, "head_sha": head,
+            "head_branch": branch, "status": "completed" if conclusion else "in_progress",
+            "conclusion": conclusion, "created_at": created}
+
+
+def commit_status(status_id: int, context: str, state: str = "success", run: int | None = None,
+                  creator: str = "other-app[bot]") -> dict:
+    """A commit status as GET /commits/{sha}/statuses gives it; run is the
+    Actions run of its target_url."""
+    url = None if run is None else f"https://github.com/{OWNER}/checked-repo/actions/runs/{run}"
+    return {"id": status_id, "context": context, "state": state, "creator": {"login": creator},
+            "target_url": url}
+
+
+def required_checks(*checks: tuple[str, int | None]) -> dict:
+    """A rule of required checks as GET /rules/branches/{branch} gives it."""
+    return {"type": "required_status_checks", "parameters": {"required_status_checks": [
+        {"context": c} if app is None else {"context": c, "integration_id": app} for c, app in checks]}}
 
 
 class FakeGitHub:
@@ -85,10 +120,12 @@ class FakeGitHub:
             "renamed-canonical": (4, "trunk"),
             "public-docs": (5, "main"),
             "tnwks-coe": (6, "main"),
+            "checked-repo": (7, "main"),
         }
         # Old names: the alias of the ask list.
         self.aliases = {"old-alias": "renamed-canonical"}
-        self.pulls = {("tnwks-ops", 7): SHA, ("tnwks-agent-image", 7): SHA, ("renamed-canonical", 7): SHA}
+        self.pulls = {("tnwks-ops", 7): SHA, ("tnwks-agent-image", 7): SHA, ("renamed-canonical", 7): SHA,
+                      ("checked-repo", 7): SHA}
         # The base branch of a pull request; the default branch of its
         # repository when not set here.
         self.bases: dict[tuple[str, int], str | None] = {}
@@ -106,8 +143,38 @@ class FakeGitHub:
             11: ("pull_request", "feat/x"), 12: ("push", "main"), 13: ("schedule", "main"),
             14: ("pull_request_target", "feat/x"), 15: ("workflow_dispatch", "feat/x"),
             16: ("pull_request", "main"), 17: ("pull_request", "MAIN")}
+        # GitHub Actions on a head: its runs by head SHA, and the job IDs of
+        # a run. By default each check run of SHA but a forged one is a job
+        # of run 501; a check run that the checks API posts is no job.
+        self.actions: dict[str, list[dict]] = {SHA: [actions_run(501, "ci.yaml", "pull_request"),
+                                                     actions_run(502, "privacy.yaml", "pull_request")]}
+        self.jobs: dict[int, list[int]] = {}
+        self.forged: set[int] = set()
+        # The runs that GET /actions/runs/{id} gives whole: privacy-pr.yaml
+        # of the default branch, after run 502 of the head.
+        self.run_details: dict[int, dict] = {
+            601: actions_run(601, "privacy-pr.yaml", "workflow_run", head="c" * 40, branch="main",
+                             created="2026-01-01T00:05:00Z")}
+        # The rules of the default branch, by repository.
+        self.rules: dict[str, list[dict]] = {"checked-repo": [
+            {"type": "pull_request", "parameters": {}},
+            required_checks(("lint", ACTIONS), ("privacy / pr", ACTIONS), ("deploy", 99))]}
+        # The reads that fail, by kind.
+        self.failing: set[str] = set()
         self.calls: list[str] = []
         self.down = False
+
+    def fails(self, kind: str) -> None:
+        if kind in self.failing:
+            raise self.refused("github")
+
+    def job_ids(self, run_id: int) -> list[int]:
+        if run_id in self.jobs:
+            return self.jobs[run_id]
+        if run_id != 501:
+            return []
+        return [r["id"] for r in self.runs.get(SHA, [])
+                if isinstance(r, dict) and isinstance(r.get("id"), int) and r["id"] not in self.forged]
 
     def repo(self, owner: str, name: str):
         if owner.lower() != OWNER.lower():
@@ -129,7 +196,7 @@ class FakeGitHub:
         m = re.fullmatch(r"/repos/([^/]+)/([^/]+)/pulls/(\d+)", path)
         if m:
             key = (m[2].lower(), int(m[3]))
-            return {"head": {"sha": self.pulls.get((m[2], int(m[3])), OTHER_SHA)},
+            return {"head": {"sha": self.pulls.get((m[2], int(m[3])), OTHER_SHA), "ref": "feat/x"},
                     "base": {"ref": self.bases.get(key, self.repos.get(key[0], (0, "main"))[1])},
                     "changed_files": len(self.files.get(key, [{"filename": "a.txt"}]))}
         m = re.fullmatch(r"/repos/[^/]+/([^/]+)/pulls/(\d+)/files\?per_page=100&page=(\d+)", path)
@@ -147,11 +214,35 @@ class FakeGitHub:
             reviews = self.reviews.get((m[1].lower(), int(m[2])), [])
             page = int(m[3])
             return reviews[(page - 1) * 100:page * 100]
-        m = re.fullmatch(r"/repos/[^/]+/[^/]+/commits/([0-9a-f]{40})/status", path)
+        m = re.fullmatch(r"/repos/[^/]+/[^/]+/commits/([0-9a-f]{40})/statuses\?per_page=100&page=(\d+)", path)
         if m:
-            return {"statuses": self.statuses.get(m[1], [])}
+            self.fails("statuses")
+            items = self.statuses.get(m[1], [])
+            page = int(m[2])
+            return items[(page - 1) * 100:page * 100]
+        m = re.fullmatch(r"/repos/[^/]+/([^/]+)/rules/branches/([^/?]+)\?per_page=100&page=(\d+)", path)
+        if m:
+            self.fails("rules")
+            rules = self.rules.get(m[1].lower(), [])
+            page = int(m[3])
+            return rules[(page - 1) * 100:page * 100]
+        m = re.fullmatch(r"/repos/[^/]+/[^/]+/actions/runs\?head_sha=([0-9a-f]{40})&per_page=100&page=(\d+)", path)
+        if m:
+            self.fails("runs")
+            runs = self.actions.get(m[1], [])
+            page = int(m[2])
+            return {"total_count": len(runs), "workflow_runs": runs[(page - 1) * 100:page * 100]}
+        m = re.fullmatch(r"/repos/[^/]+/[^/]+/actions/runs/(\d+)/jobs\?filter=all&per_page=100&page=(\d+)", path)
+        if m:
+            self.fails("jobs")
+            ids = self.job_ids(int(m[1]))
+            page = int(m[2])
+            return {"total_count": len(ids), "jobs": [{"id": i} for i in ids[(page - 1) * 100:page * 100]]}
         m = re.fullmatch(r"/repos/[^/]+/[^/]+/actions/runs/(\d+)", path)
         if m:
+            if int(m[1]) in self.run_details:
+                self.fails("run")
+                return self.run_details[int(m[1])]
             if int(m[1]) not in self.workflow_runs:
                 raise self.refused("github")
             event, branch = self.workflow_runs[int(m[1])]
@@ -183,6 +274,9 @@ def world(tmp_path, monkeypatch):
     scanner.chmod(0o755)
     monkeypatch.setattr(g, "TERMS_FILE", str(terms))
     monkeypatch.setattr(g, "ASK_FILE", str(ask))
+    expected = tmp_path / "expected"
+    expected.write_text(TEST_EXPECTED)
+    monkeypatch.setattr(g, "EXPECTED_FILE", str(expected))
     monkeypatch.setattr(g, "BETTERLEAKS", str(scanner))
     monkeypatch.setattr(g, "get", gh.get)
     guard = g.Guard()
@@ -447,15 +541,220 @@ def test_a_run_with_no_app_name_or_id_is_refused(world, broken):
 @pytest.mark.parametrize("state", ["failure", "error", "pending"])
 def test_a_commit_status_that_is_not_success_refuses(world, state):
     _, _, gh = world
-    gh.statuses[SHA] = [{"state": "success"}, {"state": state}]
+    gh.statuses[SHA] = [commit_status(1, "deploy"), commit_status(2, "deploy/other", state)]
     assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-checks"
 
 
 def test_a_commit_status_alone_counts_as_a_check(world):
     _, _, gh = world
     gh.runs[SHA] = []
-    gh.statuses[SHA] = [{"state": "success"}]
+    gh.statuses[SHA] = [commit_status(1, "deploy")]
     assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "admitted"
+
+
+# --- Rule 3: a check or status of GitHub Actions counts only from a run of its workflow.
+
+def actions_status(status_id: int = 301, state: str = "success", run: int | None = 601,
+                   context: str = "privacy / pr") -> dict:
+    return commit_status(status_id, context, state, run, creator=ACTIONS_BOT)
+
+
+@pytest.fixture
+def checked(world):
+    """checked-repo: lint from ci.yaml, and privacy / pr from privacy-pr.yaml
+    after privacy.yaml, both tied and green."""
+    _, _, gh = world
+    gh.statuses[SHA] = [actions_status()]
+    return world
+
+
+def merge_checked() -> bytes:
+    return merge("checked-repo", expectedHeadSha=SHA)
+
+
+def test_a_merge_with_each_expected_check_from_its_workflow_passes(checked):
+    assert verdict(checked, "write", merge_checked()) == "admitted"
+
+
+def test_a_real_green_re_run_over_its_red_passes(checked):
+    _, _, gh = checked
+    gh.runs[SHA] = [check_run(1, "lint", "failure"), check_run(2, "lint")]
+    assert verdict(checked, "write", merge_checked()) == "admitted"
+
+
+@pytest.mark.parametrize("repo", ["checked-repo", "tnwks-ops"])
+def test_a_forged_newer_green_over_a_real_red_is_refused(checked, repo):
+    _, _, gh = checked
+    gh.runs[SHA] = [check_run(1, "lint", "failure"), check_run(2, "lint")]
+    gh.forged = {2}
+    assert verdict(checked, "write", merge(repo, expectedHeadSha=SHA)) == "merge-checks"
+
+
+def test_a_forged_green_with_no_real_run_is_refused(checked):
+    _, _, gh = checked
+    gh.forged = {1}
+    assert verdict(checked, "write", merge_checked()) == "merge-check-origin"
+
+
+def test_a_head_with_only_forged_greens_has_no_checks(world):
+    _, _, gh = world
+    gh.forged = {1}
+    gh.statuses[SHA] = [actions_status(context="anything")]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-no-checks"
+
+
+@pytest.mark.parametrize("forged", [{"status": "in_progress", "conclusion": None}, {"conclusion": "failure"}])
+def test_a_forged_check_that_is_not_green_refuses(world, forged):
+    _, _, gh = world
+    gh.runs[SHA] = [check_run(1, "lint"), {**check_run(2, "anything"), **forged}]
+    gh.forged = {2}
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-checks"
+
+
+@pytest.mark.parametrize("run", [
+    actions_run(503, "other.yaml", "pull_request"),
+    actions_run(503, "ci.yaml", "push"),
+    actions_run(503, "ci.yaml", "pull_request", branch="agent/other"),
+    actions_run(503, "ci.yaml", "pull_request", head=OTHER_SHA),
+])
+def test_an_expected_check_from_another_run_is_not_tied(checked, run):
+    _, _, gh = checked
+    gh.actions[SHA] = [run, actions_run(502, "privacy.yaml", "pull_request")]
+    gh.jobs[503] = [1]
+    assert verdict(checked, "write", merge_checked()) == "merge-check-origin"
+
+
+def test_a_pending_then_green_privacy_status_of_its_run_passes(checked):
+    _, _, gh = checked
+    gh.statuses[SHA] = [actions_status(300, "pending"), actions_status(301)]
+    assert verdict(checked, "write", merge_checked()) == "admitted"
+
+
+@pytest.mark.parametrize("run", [None, 601])
+def test_a_forged_green_privacy_status_over_a_real_red_is_refused(checked, run):
+    _, _, gh = checked
+    gh.run_details[601]["conclusion"] = "failure"
+    gh.statuses[SHA] = [actions_status(301, "failure"), actions_status(302, run=run)]
+    assert verdict(checked, "write", merge_checked()) == "merge-checks"
+
+
+def test_a_forged_green_privacy_status_with_no_real_run_is_refused(checked):
+    _, _, gh = checked
+    gh.statuses[SHA] = [actions_status(run=None)]
+    assert verdict(checked, "write", merge_checked()) == "merge-check-origin"
+
+
+@pytest.mark.parametrize("change", [
+    {"path": ".github/workflows/other.yaml"},
+    {"event": "push"},
+    {"head_branch": "feat/x"},
+    {"created_at": "2025-12-31T23:59:59Z"},
+    {"status": "in_progress", "conclusion": None},
+    {"conclusion": "failure"},
+])
+def test_a_green_privacy_status_of_another_run_is_not_tied(checked, change):
+    _, _, gh = checked
+    gh.run_details[601].update(change)
+    assert verdict(checked, "write", merge_checked()) == "merge-check-origin"
+
+
+def test_a_privacy_status_with_no_run_of_privacy_on_the_head_is_not_tied(checked):
+    _, _, gh = checked
+    gh.actions[SHA] = [actions_run(501, "ci.yaml", "pull_request")]
+    assert verdict(checked, "write", merge_checked()) == "merge-check-origin"
+
+
+@pytest.mark.parametrize("url", [
+    "https://github.com/iT3E/tnwks-ops/actions/runs/601",
+    "https://github.com/iT3E/checked-repo/actions/runs/601/attempts/1",
+    "https://example.invalid/iT3E/checked-repo/actions/runs/601",
+])
+def test_a_privacy_status_whose_target_is_not_a_run_of_the_repository_is_not_tied(checked, url):
+    _, _, gh = checked
+    gh.statuses[SHA] = [{**actions_status(), "target_url": url}]
+    assert verdict(checked, "write", merge_checked()) == "merge-check-origin"
+
+
+def test_a_privacy_status_of_another_creator_is_not_tied(checked):
+    _, _, gh = checked
+    gh.statuses[SHA] = [commit_status(301, "privacy / pr", run=601)]
+    assert verdict(checked, "write", merge_checked()) == "merge-check-origin"
+
+
+def test_an_actions_status_that_is_not_tied_and_not_green_refuses(checked):
+    _, _, gh = checked
+    gh.statuses[SHA] = [actions_status(), actions_status(310, "failure", run=None, context="anything")]
+    assert verdict(checked, "write", merge_checked()) == "merge-checks"
+
+
+@pytest.mark.parametrize("kind", ["rules", "runs", "jobs", "run", "statuses"])
+def test_a_read_of_actions_or_rules_that_fails_refuses(checked, kind):
+    _, _, gh = checked
+    gh.failing = {kind}
+    assert verdict(checked, "write", merge_checked()) == "github"
+
+
+@pytest.mark.parametrize("app", [ACTIONS, None])
+def test_a_required_check_with_no_entry_refuses(world, app):
+    _, _, gh = world
+    gh.rules["tnwks-ops"] = [required_checks(("lint", app))]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "merge-expected"
+
+
+def test_a_required_check_of_another_app_needs_no_entry(world):
+    _, _, gh = world
+    gh.rules["tnwks-ops"] = [required_checks(("lint", 99))]
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "admitted"
+
+
+@pytest.mark.parametrize("line", [
+    "iT3E/r | check | x | .github/workflows/a.yaml",
+    "iT3E/r | job | x | .github/workflows/a.yaml | push",
+    "iT3E/r | check | x | a.yaml | push",
+    "iT3E/r | check | x | .github/workflows/a.yaml | schedule",
+    "iT3E/r | check | x | .github/workflows/a.yaml | workflow_run | .github/workflows/b.yaml pull_request",
+    "iT3E/r | status | x | .github/workflows/a.yaml | workflow_run",
+    "iT3E/r | status | x | .github/workflows/a.yaml | workflow_run | .github/workflows/b.yaml schedule",
+    "iT3E/r | status | x | .github/workflows/a.yaml | push | .github/workflows/b.yaml pull_request",
+    "r | check | x | .github/workflows/a.yaml | push",
+])
+def test_a_line_of_the_expected_list_that_does_not_parse_stops_the_guard(world, line):
+    g, _, _ = world
+    with pytest.raises(ValueError):
+        g.read_expected(line + "\n")
+
+
+def test_a_name_twice_in_the_expected_list_stops_the_guard(world):
+    g, _, _ = world
+    with pytest.raises(ValueError):
+        g.read_expected("iT3E/r | check | x | .github/workflows/a.yaml | push\n" * 2)
+
+
+def required_actions_checks() -> set[tuple[str, str]]:
+    """The checks of GitHub Actions that the rulesets of main.tf require,
+    by repository."""
+    required, repo = set(), None
+    for line in MAIN_TF.read_text().splitlines():
+        m = re.fullmatch(r"    ([a-z0-9-]+) = \{", line)
+        if m:
+            repo = m[1]
+        for name in re.findall(r'"([^"]+)"\s*=\s*local\.github_actions_app_id', line):
+            required.add((f"it3e/{repo}", name))
+    return required
+
+
+def test_the_expected_list_holds_each_required_check_of_github_actions_in_main_tf(world):
+    g, _, _ = world
+    real = g.read_expected(EXPECTED.read_text())
+    required = required_actions_checks()
+    assert required
+    assert {(repo, name) for repo, entries in real.items() for name in entries} == required
+
+
+def test_each_workflow_of_tnwks_ops_in_the_expected_list_is_in_the_repository(world):
+    g, _, _ = world
+    for entry in g.read_expected(EXPECTED.read_text())["it3e/tnwks-ops"].values():
+        assert (ROOT / entry.workflow).is_file(), entry.workflow
 
 
 # --- Rule 3: a pull request goes into the default branch only.
@@ -1175,7 +1474,7 @@ def test_the_ask_list_is_in_the_config_map_of_the_guard():
     k = yaml.safe_load((APP / "kustomization.yaml").read_text())
     (gen,) = k["configMapGenerator"]
     assert gen["files"] == ["guard.py=./guard.py", "ask-repositories.txt=./ask-repositories.txt",
-                            "betterleaks.toml=./betterleaks.toml"]
+                            "betterleaks.toml=./betterleaks.toml", "expected-checks.txt=./expected-checks.txt"]
 
 
 # --- The scanner of the image, in a container (CI only).
@@ -1359,6 +1658,7 @@ def guard_lab(tmp_path_factory):
     app.mkdir()
     (app / "guard.py").write_text((APP / "guard.py").read_text())
     (app / "ask-repositories.txt").write_text("iT3E/tnwks-agent-image\niT3E/github-workflows\niT3E/old-alias\n")
+    (app / "expected-checks.txt").write_text(EXPECTED.read_text())
     # The guard refuses each write without its scanner config beside it.
     (app / "betterleaks.toml").write_text((APP / "betterleaks.toml").read_text())
     (work / "token").write_text("lab-token\n")

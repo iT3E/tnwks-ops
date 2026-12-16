@@ -81,12 +81,14 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+from typing import NamedTuple
 
 OWNER = os.environ.get("GUARD_OWNER", "iT3E")
 API = os.environ.get("GITHUB_API", "https://api.github.com").rstrip("/")
 TOKEN_FILE = os.environ.get("GUARD_TOKEN_FILE", "/var/run/github-guard-token/GITHUB_GUARD_TOKEN")
 TERMS_FILE = os.environ.get("GUARD_TERMS_FILE", "/var/run/privacy-terms/PRIVACY_TERMS")
 ASK_FILE = os.environ.get("GUARD_ASK_FILE", "/app/ask-repositories.txt")
+EXPECTED_FILE = os.environ.get("GUARD_EXPECTED_FILE", "/app/expected-checks.txt")
 BETTERLEAKS = os.environ.get("GUARD_BETTERLEAKS", "/tools/betterleaks")
 # The config of the scanner: the copy of .betterleaks.toml beside this file
 # (the config map puts both in /app), so the guard has the rules and the
@@ -134,6 +136,16 @@ PROSE = frozenset({"title", "body", "message", "commit_message", "commit_title"}
 # then a login, or an org/team.
 MENTION = re.compile(r"(?<![A-Za-z0-9_.@/-])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(/[A-Za-z0-9_.-]+)?")
 GREEN = frozenset({"success", "skipped", "neutral"})
+# Rule 3: GitHub Actions is the app of the job token of each workflow of a
+# repository, so a workflow pushed on any branch can post a check run or a
+# commit status of any name on any head. The guard ties each to a run.
+ACTIONS_APP = 15368
+ACTIONS_LOGIN = "github-actions[bot]"
+# The events of a run on the head of a pull request: GitHub gives it the
+# head SHA and the head branch of the pull request (pull_request_target
+# too). Any other event runs on the default branch.
+HEAD_EVENTS = frozenset({"pull_request", "pull_request_target", "push"})
+WORKFLOWS = ".github/workflows/"
 # Rule 3: a merge whose pull request changes a file here needs the review
 # of the owner on infra-github, in any repository.
 WORKFLOW_DIR = ".github/workflows/"
@@ -163,6 +175,50 @@ def on_default_branch(branch, found: dict) -> bool:
     if not isinstance(default, str) or not default.strip() or not isinstance(branch, str):
         return False
     return branch.removeprefix("refs/heads/") == default
+
+
+
+class Expected(NamedTuple):
+    """An entry of the expected list (rule 3): a check run or a commit
+    status of GitHub Actions, the path of the workflow file whose run makes
+    it, the events of that run, and for a run off the head (workflow_run)
+    the workflow file and event of the run on the head that starts it."""
+    kind: str
+    workflow: str
+    events: frozenset[str]
+    after: tuple[str, ...] | None
+
+
+def read_expected(text: str) -> dict[str, dict[str, Expected]]:
+    """The expected list (expected-checks.txt), by the full name of each
+    repository in lower case, then by the name of the check or status. A
+    line is: owner/repository | check or status | name | workflow file |
+    events. An entry of workflow_run, a status only, has a sixth cell: the
+    workflow file and event of the run on the head before it. A line that
+    does not parse, or a name twice in a repository, stops the guard."""
+    expected: dict[str, dict[str, Expected]] = {}
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        cells = [cell.strip() for cell in line.split("|")]
+        if len(cells) not in (5, 6) or not all(cells):
+            raise ValueError(f"expected list, line {number}")
+        repo, kind, name, workflow = cells[:4]
+        events = frozenset(cells[4].split())
+        after = tuple(cells[5].split()) if len(cells) == 6 else None
+        owner, _, short = repo.partition("/")
+        valid = bool(owner) and bool(short) and "/" not in short and kind in ("check", "status") \
+            and workflow.startswith(WORKFLOWS) and bool(events)
+        if events <= HEAD_EVENTS:
+            valid = valid and after is None
+        else:
+            valid = valid and events == {"workflow_run"} and kind == "status" and after is not None \
+                and len(after) == 2 and after[0].startswith(WORKFLOWS) and after[1] in HEAD_EVENTS
+        entries = expected.setdefault(repo.lower(), {})
+        if not valid or name in entries:
+            raise ValueError(f"expected list, line {number}")
+        entries[name] = Expected(kind, workflow, events, after)
+    return expected
 
 
 class Refused(Exception):
@@ -287,6 +343,8 @@ class Guard:
         with open(ASK_FILE) as f:
             self.ask_names = [x.strip() for x in f if x.strip() and not x.lstrip().startswith("#")]
         self.ask_ids: frozenset[int] | None = None
+        with open(EXPECTED_FILE) as f:
+            self.expected = read_expected(f.read())
 
     def resolve(self) -> None:
         """Each entry by the name that tnwks-ops knows, which GitHub also
@@ -389,12 +447,27 @@ class Guard:
             if len(batch) < 100:
                 break
             page += 1
-        status = get(f"/repos/{owner}/{repo}/commits/{expected}/status")
-        statuses = status.get("statuses") if isinstance(status, dict) else None
-        if not isinstance(statuses, list):
-            raise Refused("github")
+        statuses, page = [], 1
+        while True:
+            batch = get(f"/repos/{owner}/{repo}/commits/{expected}/statuses?per_page=100&page={page}")
+            if not isinstance(batch, list):
+                raise Refused("github")
+            statuses += batch
+            if len(batch) < 100:
+                break
+            page += 1
         if not runs and not statuses:
             raise Refused("merge-no-checks")
+        # Rule 3: a check run or a status of GitHub Actions counts only when
+        # it is tied to a run (tied_check, tied_status). One that is not
+        # tied and not green refuses; a green one that is not tied is left
+        # out, so it never hides or replaces another of the same name.
+        listed = self.listed(owner, repo, found)
+        head_ref = (pull.get("head") or {}).get("ref")
+        head_runs = self.head_runs(owner, repo, expected)
+        actions_runs = any(isinstance(run, dict) and isinstance(run.get("app"), dict)
+                           and run["app"].get("id") == ACTIONS_APP for run in runs)
+        jobs = self.jobs(owner, repo, head_runs, expected) if actions_runs else {}
         # Only the newest run of each check (app and name) counts, as branch
         # protection reads them: a re-run, or a run of a later event on the
         # same head, gets a higher id. A run with no app id, name or id
@@ -406,19 +479,184 @@ class Guard:
             name, run_id = (run.get("name"), run.get("id")) if isinstance(run, dict) else (None, None)
             if not (is_int(app_id) and is_int(run_id) and isinstance(name, str) and name):
                 raise Refused("merge-checks")
+            if app_id == ACTIONS_APP and not self.tied_check(name, jobs.get(run_id), listed, expected, head_ref):
+                if run.get("status") != "completed" or run.get("conclusion") not in GREEN:
+                    raise Refused("merge-checks")
+                continue
             kept = newest.get((app_id, name))
             if kept is None or run_id > kept["id"]:
                 newest[(app_id, name)] = run
         for run in newest.values():
             if run.get("status") != "completed" or run.get("conclusion") not in GREEN:
                 raise Refused("merge-checks")
+        # The newest status of each context counts, as the combined status
+        # reads them, apart for GitHub Actions and for the other creators. A
+        # status with no context or id refuses.
+        latest: dict[tuple[bool, str], dict] = {}
+        read: dict[int, dict] = {}
         for s in statuses:
+            context, status_id = (s.get("context"), s.get("id")) if isinstance(s, dict) else (None, None)
+            if not (is_int(status_id) and isinstance(context, str) and context):
+                raise Refused("merge-checks")
+            creator = s.get("creator")
+            actions = isinstance(creator, dict) and creator.get("login") == ACTIONS_LOGIN
+            if actions and not self.tied_status(owner, repo, found, s, listed, head_runs, expected, head_ref, read):
+                if s.get("state") != "success":
+                    raise Refused("merge-checks")
+                continue
+            kept = latest.get((actions, context))
+            if kept is None or status_id > kept["id"]:
+                latest[(actions, context)] = s
+        for s in latest.values():
             if s.get("state") != "success":
                 raise Refused("merge-checks")
+        if not newest and not latest:
+            raise Refused("merge-no-checks")
+        # Each check and status of the expected list needs a tied one, and
+        # the newest of those is green (above).
+        for name, entry in listed.items():
+            if (entry.kind == "check" and (ACTIONS_APP, name) not in newest) or \
+                    (entry.kind == "status" and (True, name) not in latest):
+                raise Refused("merge-check-origin")
         if owner_review:
             self.owner_approved(owner, repo, int(number), expected)
         elif workflow_review and self.changes_workflow(owner, repo, int(number), pull):
             self.owner_approved(owner, repo, int(number), expected, rule="merge-workflow-review")
+
+    def listed(self, owner: str, repo: str, found: dict) -> dict[str, Expected]:
+        """Rule 3: the entries of the expected list for the repository. Each
+        check that a ruleset of the default branch requires from GitHub
+        Actions, or from any app, needs one (merge-expected). The guard reads
+        the rules with its own token, each page; a read that fails refuses."""
+        listed = self.expected.get(str(found.get("full_name", "")).lower(), {})
+        branch = found.get("default_branch")
+        if not isinstance(branch, str) or not branch.strip():
+            raise Refused("github")
+        q = urllib.parse.quote
+        rules, page = [], 1
+        while True:
+            batch = get(f"/repos/{owner}/{repo}/rules/branches/{q(branch, safe='')}?per_page=100&page={page}")
+            if not isinstance(batch, list):
+                raise Refused("github")
+            rules += batch
+            if len(batch) < 100:
+                break
+            page += 1
+        for rule in rules:
+            if not isinstance(rule, dict):
+                raise Refused("github")
+            if rule.get("type") != "required_status_checks":
+                continue
+            parameters = rule.get("parameters")
+            checks = parameters.get("required_status_checks") if isinstance(parameters, dict) else None
+            if not isinstance(checks, list):
+                raise Refused("github")
+            for check in checks:
+                context = check.get("context") if isinstance(check, dict) else None
+                if not isinstance(context, str) or not context:
+                    raise Refused("github")
+                app = check.get("integration_id")
+                if app is not None and app != ACTIONS_APP:
+                    continue
+                if context not in listed:
+                    raise Refused("merge-expected")
+        return listed
+
+    @staticmethod
+    def head_runs(owner: str, repo: str, head: str) -> list[dict]:
+        """The runs of GitHub Actions on the head, each page; a read that
+        fails refuses."""
+        runs, page = [], 1
+        while True:
+            answer = get(f"/repos/{owner}/{repo}/actions/runs?head_sha={head}&per_page=100&page={page}")
+            batch = answer.get("workflow_runs") if isinstance(answer, dict) else None
+            if not isinstance(batch, list) or not all(isinstance(run, dict) for run in batch):
+                raise Refused("github")
+            runs += batch
+            if len(batch) < 100:
+                break
+            page += 1
+        return runs
+
+    @staticmethod
+    def jobs(owner: str, repo: str, runs: list[dict], head: str) -> dict[int, dict]:
+        """The run of each job of the runs on the head, by the job id, which
+        is the id of its check run. Each attempt (filter=all): the first
+        attempt of a re-run job stays tied, and the newest counts."""
+        tied: dict[int, dict] = {}
+        for run in runs:
+            if run.get("head_sha") != head:
+                continue
+            run_id = run.get("id")
+            if not is_int(run_id):
+                raise Refused("github")
+            page = 1
+            while True:
+                answer = get(f"/repos/{owner}/{repo}/actions/runs/{run_id}/jobs?filter=all&per_page=100&page={page}")
+                batch = answer.get("jobs") if isinstance(answer, dict) else None
+                if not isinstance(batch, list):
+                    raise Refused("github")
+                for job in batch:
+                    job_id = job.get("id") if isinstance(job, dict) else None
+                    if not is_int(job_id):
+                        raise Refused("github")
+                    tied[job_id] = run
+                if len(batch) < 100:
+                    break
+                page += 1
+        return tied
+
+    @staticmethod
+    def tied_check(name: str, run, listed: dict[str, Expected], head: str, head_ref) -> bool:
+        """Rule 3: whether a check run of GitHub Actions is a job of run, a
+        run on the head. A check run that the checks API posts is no job of
+        any run. For a name of the expected list, run is a run of its
+        workflow file, of one of its events, on the head branch."""
+        if not isinstance(run, dict) or run.get("head_sha") != head:
+            return False
+        entry = listed.get(name)
+        if entry is None:
+            return True
+        return entry.kind == "check" and run.get("path") == entry.workflow and run.get("event") in entry.events \
+            and isinstance(head_ref, str) and run.get("head_branch") == head_ref
+
+    def tied_status(self, owner: str, repo: str, found: dict, status: dict, listed: dict[str, Expected],
+                    head_runs: list[dict], head: str, head_ref, read: dict[int, dict]) -> bool:
+        """Rule 3: whether a commit status of GitHub Actions is one of the
+        expected list, posted by the run that its target_url names: a run of
+        its workflow file and of one of its events, on the head and its
+        branch, or for a workflow_run on the default branch, made after a
+        completed run of the starting workflow on the head. A success needs
+        that run completed with success. The guard reads the run with its
+        own token; a read that fails refuses."""
+        entry = listed.get(status.get("context"))
+        if entry is None or entry.kind != "status":
+            return False
+        m = re.fullmatch(r"https://github\.com/([^/]+)/([^/]+)/actions/runs/(\d+)", str(status.get("target_url") or ""))
+        if not m or f"{m[1]}/{m[2]}".lower() != str(found.get("full_name", "")).lower():
+            return False
+        run_id = int(m[3])
+        if run_id not in read:
+            answer = get(f"/repos/{owner}/{repo}/actions/runs/{run_id}")
+            if not isinstance(answer, dict) or answer.get("id") != run_id:
+                raise Refused("github")
+            read[run_id] = answer
+        run = read[run_id]
+        if run.get("path") != entry.workflow or run.get("event") not in entry.events:
+            return False
+        if entry.after is None:
+            if run.get("head_sha") != head or not isinstance(head_ref, str) or run.get("head_branch") != head_ref:
+                return False
+        else:
+            created = run.get("created_at")
+            if not on_default_branch(run.get("head_branch"), found) or not isinstance(created, str):
+                return False
+            path, event = entry.after
+            if not any(r.get("path") == path and r.get("event") == event and r.get("status") == "completed"
+                       and isinstance(r.get("created_at"), str) and r["created_at"] <= created for r in head_runs):
+                return False
+        return status.get("state") != "success" or \
+            (run.get("status") == "completed" and run.get("conclusion") == "success")
 
     def changes_workflow(self, owner: str, repo: str, number: int, pull: dict) -> bool:
         """Rule 3: whether the pull request changes a file under

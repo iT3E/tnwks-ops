@@ -172,6 +172,9 @@ def world(tmp_path, monkeypatch):
     scanner.chmod(0o755)
     monkeypatch.setattr(g, "TERMS_FILE", str(terms))
     monkeypatch.setattr(g, "ASK_FILE", str(ask))
+    expected = tmp_path / "expected"
+    expected.write_text("")
+    monkeypatch.setattr(g, "EXPECTED_FILE", str(expected))
     monkeypatch.setattr(g, "BETTERLEAKS", str(scanner))
     monkeypatch.setattr(g, "get", get)
     guard = g.Guard()

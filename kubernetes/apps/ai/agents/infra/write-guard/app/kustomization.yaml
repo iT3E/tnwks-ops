@@ -12,6 +12,8 @@
 # - betterleaks.toml: a copy of .betterleaks.toml at the root, the config of
 #   the scanner (the same rules and allowlist as the secret scan of CI).
 #   observability/tests/test_write_guard_config.py fails when they differ.
+# - expected-checks.txt: the workflow of each check of GitHub Actions that
+#   a ruleset requires (rule 3).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -24,3 +26,4 @@ configMapGenerator:
       - guard.py=./guard.py
       - ask-repositories.txt=./ask-repositories.txt
       - betterleaks.toml=./betterleaks.toml
+      - expected-checks.txt=./expected-checks.txt

@@ -1,0 +1,23 @@
+# The expected list of the write guard (rule 3, docs/apps/write-guard.md).
+# For each repository whose ruleset requires a check or a commit status
+# from GitHub Actions (app 15368): the workflow whose run makes it. A merge
+# counts a check run or status of GitHub Actions only when such a run made
+# it for the head of the pull request. A required check of GitHub Actions,
+# or of any app, with no line here refuses each merge in that repository.
+# The names are the required checks of GitHub Actions in main.tf
+# (infrastructure/terraform/environments/prod/github); the guard tests fail
+# when they differ.
+#
+# repository | check or status | name | workflow file | events
+# Events on the head: pull_request, pull_request_target, push. workflow_run
+# runs on the default branch: a status only, with a sixth cell, the
+# workflow file and event of the run on the head that starts it.
+iT3E/tnwks-ops | check | Build Success | .github/workflows/ci.yaml | pull_request
+iT3E/tnwks-ops | check | betterleaks / betterleaks | .github/workflows/secret-scan.yaml | pull_request push
+iT3E/tnwks-ops | check | privacy / privacy | .github/workflows/privacy.yaml | pull_request push
+iT3E/tnwks-ops | check | Owner label | .github/workflows/owner-label.yaml | pull_request_target
+iT3E/tnwks-agent-image | check | betterleaks / betterleaks | .github/workflows/secret-scan.yaml | pull_request
+iT3E/tnwks-agent-image | check | privacy / privacy | .github/workflows/privacy.yaml | pull_request
+iT3E/tnwks-agent-image | check | python / check | .github/workflows/build.yaml | pull_request
+iT3E/tnwks-agent-image | check | image / image | .github/workflows/build.yaml | pull_request
+iT3E/tnwks-sandbox-image | status | privacy / pr | .github/workflows/privacy-pr.yaml | workflow_run | .github/workflows/privacy.yaml pull_request
