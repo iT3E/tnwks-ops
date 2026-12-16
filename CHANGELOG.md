@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.607.0 - 2026-12-16
+
+### Changed
+
+* GitHub Terraform: the privacy standard is one flag per repository, privacy_environment (environment privacy from main and v* tags) with privacy_release_tags (tag ruleset release-tags), on for the nine public template repositories; the tag ruleset only where the release App is installed
+
 ## v2.606.0 - 2026-12-16
 
 ### Changed

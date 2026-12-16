@@ -1,3 +1,0 @@
-kind: Changed
-body: 'GitHub Terraform: the privacy standard is one flag per repository, privacy_environment (environment privacy from main and v* tags) with privacy_release_tags (tag ruleset release-tags), on for the nine public template repositories; the tag ruleset only where the release App is installed'
-time: 2026-12-16T06:00:00.000000+00:00
