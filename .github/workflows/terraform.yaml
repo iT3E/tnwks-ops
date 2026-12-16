@@ -205,12 +205,15 @@ jobs:
   # on the self-hosted runners or with the AWS roles. After a reviewer in
   # the external-contributions environment approves, the job says so for
   # each root. `deployment: false`: the environment is only an approval gate.
+  # The infra agent's own PRs skip this wait (plan-agent below).
   plan-approval:
     if: >-
       inputs.mode == 'plan' && (
         inputs.trusted != 'true' ||
         github.event.pull_request.head.repo.full_name != github.repository ||
-        !contains(fromJSON('["iT3E", "renovate[bot]"]'), github.event.pull_request.user.login))
+        !contains(fromJSON('["iT3E", "renovate[bot]"]'), github.event.pull_request.user.login)) &&
+      !(github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.login == 'tnwks-infra-agent[bot]')
     name: Plan ${{ matrix.title }} (approval)
     runs-on: ubuntu-26.04
     timeout-minutes: 20
@@ -228,6 +231,30 @@ jobs:
         env:
           TITLE: ${{ matrix.title }}
         run: echo "::notice::${TITLE} plans only on the owner's and Renovate's PRs"
+
+  # A same-repo PR of the infra agent's App plans no root either, and waits
+  # in no environment: nothing of the branch runs here (no runner of the
+  # house, no AWS role, no secret). Its human gate is the merge: on a PR of
+  # the App that would plan a Terraform root, owner-label-check.py of main
+  # counts only the owner's own owner/approved, never the App's.
+  plan-agent:
+    if: >-
+      inputs.mode == 'plan' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == 'tnwks-infra-agent[bot]'
+    name: Plan ${{ matrix.title }} (agent)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.roots) }}
+    permissions: {}
+    steps:
+      - name: Not planned
+        env:
+          TITLE: ${{ matrix.title }}
+        run: echo "::notice::${TITLE} is not planned on the agent's PRs; the owner's own owner/approved gates the merge"
 
   # No reviewer gate: merging to main is the approval. The prod environment
   # only accepts deployments from protected branches (main), so an apply

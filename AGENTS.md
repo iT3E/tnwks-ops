@@ -132,8 +132,10 @@ system actually owns the change:
   the `prod` GitHub environment only allows deployments from protected
   branches, so merging to `main` is the gate. Validate via the run link or
   the TFC UI. Plans run automatically only for the owner's and Renovate's
-  same-repo PRs; anything else waits in the `external-contributions`
-  environment (AWS only: other roots never plan on a third party's PR).
+  same-repo PRs. The infra agent's own PRs plan nothing and don't wait;
+  the owner's own `owner/approved` gates their merge. Anything else waits
+  in the `external-contributions` environment, and no root plans after the
+  approval.
 
 - **Terraform MikroTik, UniFi, healthchecks.io, Cloudflare, GitHub
   (`infrastructure/terraform/environments/prod/{mikrotik,unifi,healthchecks,cloudflare,github}/**`
@@ -299,8 +301,9 @@ and `task aws:ra-profile`; see
   supporting IAM, driven by **Terraform Cloud** workspace
   `tnwks-ops-aws-prod` via `.github/workflows/terraform.yaml` (planned from
   `ci.yaml`, applied from `deploy.yaml`).
-  PRs from anyone but the owner and Renovate require approval in the `external-contributions`
-  environment before plan runs. Provider assumes
+  PRs from anyone but the owner, Renovate and the infra agent wait for
+  approval in the `external-contributions` environment and never plan; the
+  agent's own PRs never plan either. Provider assumes
   `arn:aws:iam::654654262098:role/tnwks-org-init-role`; ACM for Cognito
   custom domains uses an aliased `us_east_1` provider (Cognito custom
   domains require us-east-1 ACM regardless of pool region).

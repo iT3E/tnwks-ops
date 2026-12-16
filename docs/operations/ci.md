@@ -155,6 +155,11 @@ owner his. Each comes from `main`, so a branch can not change it.
     `tnwks-infra-agent`), and only when nobody but that App and the owner
     pushed to the branch since it was last created. The owner decided this
     on 2026-12-02: the agent reviews and approves its own pull requests.
+    Except on a pull request that would plan a Terraform root (`bin/ci-changes`
+    and `.github/ci/domains.toml` of `main`, the `always` paths included):
+    there only the owner's own label counts, because the plan of such a
+    pull request of the agent waits in no environment. When the script
+    can't tell, it holds the pull request.
 
   Any other bot or App, a workflow token, and the agent's label on the pull
   request of anyone else (a third party, an `impact/high` or
@@ -179,8 +184,11 @@ owner his. Each comes from `main`, so a branch can not change it.
     could change the PATH or the env of the steps after it;
   - the rendered diff runs `.github/flate/` and its comment script of
     `main`;
-  - the Terraform plan waits for the owner (environment
-    `external-contributions`), and only Terraform Cloud roots plan;
+  - no Terraform root plans. A PR of the App of the agent (same
+    repository) waits in no environment: when it would plan a root, only
+    the owner's own `owner/approved` passes it (below). Any other PR waits
+    for the owner (environment `external-contributions`), and no root
+    plans after he approves;
   - the EdgeOS plan does not run;
   - the host check (`ansible-hosts.yaml`) waits in the job "approve" for the
     owner (environment `external-contributions`), for every PR but his own
@@ -226,9 +234,11 @@ job per root:
   sticky comment and gates Build Success: a plan that can't run (the
   runner, the device or TFC is down) blocks the merge, because merging
   would apply it. Only the owner's and Renovate's same-repo PRs plan on
-  their own. Anyone else's waits in the `external-contributions`
-  environment, and then no root plans: other code never runs on the
-  self-hosted runners or with the AWS roles.
+  their own. The agent's own PRs plan nothing and wait for nobody: the
+  owner's own `owner/approved` gates their merge (see "Who adds the gate
+  label"). Anyone else's waits in the `external-contributions` environment,
+  and then no root plans: other code never runs on the self-hosted runners
+  or with the AWS roles.
 - **Apply.** [`deploy.yaml`](../../.github/workflows/deploy.yaml), on push
   to `main`: the roots the push changed, in the `prod` environment (main
   only), one run at a time per root in merge order, never cancelled. CI's
@@ -445,8 +455,7 @@ runner, and makes none (so does the drift check, `local` roots only):
   root (`terraform / Plan AWS`) is a plan-only run, so each push to such
   a PR and each re-run of the check is one more, Renovate's PRs included;
   each apply in Deploy is one. Its paths include `terraform.yaml` and the
-  `tfc-*` actions, so a change to those plans AWS too. An outside PR the
-  owner approves in `external-contributions` plans it as well.
+  `tfc-*` actions, so a change to those plans AWS too.
 - `tnwks-ops-aws-identity`: runs started by hand.
 
 HashiCorp's notice doesn't say whether plan-only runs count or on which day

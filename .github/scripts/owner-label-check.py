@@ -56,7 +56,10 @@ reports on HEAD_SHA, the head commit of the event, and passes or fails:
   with no GitHub App in between; or, on a PR whose author is the App of the
   main agent, that App's (owner decision 2026-12-02: the agent reviews and
   approves its own PRs), its bot user through that App, when nobody but
-  that App and the owner pushed to the branch since it was last created.
+  that App and the owner pushed to the branch since it was last created,
+  and when the PR would plan no Terraform root (bin/ci-changes and
+  .github/ci/domains.toml of main; the plan of such a PR of the App waits
+  in no environment, so the owner's own label is its one human step).
   Any other bot, any other GitHub App (its installation token, or a user
   token it holds for the owner) and a workflow token fail.
 - That event must be newer than the push that made HEAD_SHA the head of the
@@ -85,17 +88,21 @@ Stdlib only. Exit 0 passes, 1 fails, with one ::error:: annotation.
 from __future__ import annotations
 
 import base64
+import importlib.machinery
+import importlib.util
 import json
 import os
 import posixpath
 import re
 import sys
 import time
+import tomllib
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Callable
 
 API = "https://api.github.com"
@@ -110,6 +117,11 @@ RENOVATE = "renovate[bot]"
 # empty value makes the App another author, so that each of its PRs waits
 # for owner/approved.
 MAIN_AGENT_APP = "tnwks-infra-agent[bot]"
+# What decides whether a PR plans a Terraform root (ci.yaml's job Changes):
+# both come from main with this script (owner-label.yaml).
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+CI_CHANGES = REPO_ROOT / "bin" / "ci-changes"
+DOMAINS = REPO_ROOT / ".github" / "ci" / "domains.toml"
 # The "ask first" class: a PR of the App of the main agent that touches one
 # of these paths waits for owner/approved. A path ending in "/" is a
 # directory. The list is the class of the design of the agent platform: the
@@ -567,6 +579,25 @@ def forced(pr: dict, pushes: list[dict], files: list[dict] | None, owner_id: int
     return content(files)
 
 
+def plans_terraform(pr: dict, files: list[dict] | None) -> bool:
+    """True when the PR would plan a Terraform root (the group terraform of
+    bin/ci-changes, its always paths included), or when that can't be told:
+    no files, fewer files than the PR has, or no bin/ci-changes or
+    domains.toml to read."""
+    if files is None or pr.get("changed_files", 0) > len(files):
+        return True
+    names = sorted({n for f in files for n in (f.get("filename"), f.get("previous_filename")) if n})
+    try:
+        loader = importlib.machinery.SourceFileLoader("ci_changes", str(CI_CHANGES))
+        spec = importlib.util.spec_from_loader("ci_changes", loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+        config = tomllib.loads(DOMAINS.read_text(encoding="utf-8"))
+        return bool(module.evaluate(config, names).get("terraform", True))
+    except Exception:  # noqa: BLE001 - any failure holds the PR for the owner
+        return True
+
+
 def decide(
     pr: dict,
     events: list[dict],
@@ -632,6 +663,9 @@ def decide(
     if not (is_owner(last, owner_id) or (own_pr and is_agent_label(last))):
         allowed = "the owner or, on its own PR, the App of the main agent" if own_pr else "the owner"
         return Verdict(False, f"{tier}: {gate} was last added by {who(last)}, not by {allowed}")
+    if not is_owner(last, owner_id) and plans_terraform(pr, files):
+        return Verdict(False, f"{tier}: the PR plans a Terraform root, so {gate} of the App of the main agent "
+                              "does not count; the owner adds it")
     if not is_owner(last, owner_id):
         pushed = not_agent(pushes, owner_id)
         if pushed:

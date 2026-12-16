@@ -1056,6 +1056,38 @@ class AgentSelfApproval(unittest.TestCase):
         self.assertIn("ask-first class", v.message)
         self.assertIn("agent-app[bot] (Bot) through the GitHub App agent-app added owner/approved", v.message)
 
+    def test_the_agents_label_does_not_pass_a_pr_that_plans_terraform(self):
+        for path in ("infrastructure/terraform/environments/prod/github/main.tf", ".github/ci/domains.toml",
+                     "bin/ci-changes"):
+            v = self.go(pr(["owner/approved"], user=AGENT_APP), [self.agent_label()], files=[{"filename": path}])
+            self.assertFalse(v.ok, path)
+            self.assertIn("plans a Terraform root", v.message)
+
+    def test_a_rename_out_of_a_terraform_root_still_plans_it(self):
+        files = [{"filename": "docs/old.tf", "previous_filename": "infrastructure/terraform/environments/prod/github/main.tf"}]
+        v = self.go(pr(["owner/approved"], user=AGENT_APP), [self.agent_label()], files=files)
+        self.assertFalse(v.ok, v.message)
+
+    def test_the_owners_label_passes_a_pr_of_the_agent_that_plans_terraform(self):
+        files = [{"filename": "infrastructure/terraform/environments/prod/github/main.tf"}]
+        v = self.go(pr(["owner/approved"], user=AGENT_APP), APPROVED_NOW, files=files)
+        self.assertTrue(v.ok, v.message)
+
+    def test_no_domains_file_holds_the_agents_label(self):
+        old = check.DOMAINS
+        check.DOMAINS = old.parent / "missing.toml"
+        try:
+            v = self.go(pr(["owner/approved"], user=AGENT_APP), [self.agent_label()])
+        finally:
+            check.DOMAINS = old
+        self.assertFalse(v.ok, v.message)
+        self.assertIn("plans a Terraform root", v.message)
+
+    def test_more_files_than_listed_holds_the_agents_label(self):
+        self.assertTrue(check.plans_terraform({"changed_files": 2}, [{"filename": "docs/a.md"}]))
+        self.assertTrue(check.plans_terraform({}, None))
+        self.assertFalse(check.plans_terraform({"changed_files": 1}, [{"filename": "docs/a.md"}]))
+
     def test_the_owners_label_still_passes_it(self):
         v = self.go(pr(["owner/approved"], user=AGENT_APP), APPROVED_NOW)
         self.assertTrue(v.ok, v.message)
