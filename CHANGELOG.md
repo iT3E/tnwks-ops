@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.612.1 - 2026-12-16
+
+### Security
+
+* write-guard: an agent pull request goes into the default branch only (rule 3, pr-base): the guard refuses a create_pull_request whose base is not the default branch of the repository, an update_pull_request that gives another base, and a merge of a pull request whose base is not the default branch; a default branch or base that GitHub does not give refuses
+
 ## v2.612.0 - 2026-12-16
 
 ### Changed
