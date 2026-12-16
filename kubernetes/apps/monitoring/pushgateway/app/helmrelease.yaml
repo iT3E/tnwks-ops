@@ -6,10 +6,7 @@
 # group per Terraform root with `drift = true` (job terraform_drift, label
 # root), from terraform.yaml's drift job; alerts in
 # kube-prometheus-stack/addons/alerts/terraform-drift.yaml. The AWS budget
-# snapshot is one group written by aws-budget-metrics.yaml on the same runner,
-# and so is the Terraform Cloud run count (job terraform_cloud_runs) from
-# terraform-cloud-runs.yaml; alerts in
-# kube-prometheus-stack/addons/alerts/terraform-cloud-runs.yaml.
+# snapshot is one group written by aws-budget-metrics.yaml on the same runner.
 #
 # Nothing on disk: Prometheus keeps what it scraped, and the alerts read the
 # last value within a window, so a restart loses nothing they need.

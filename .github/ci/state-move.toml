@@ -1,0 +1,46 @@
+# The state move of effort 0018 in tnwks-coe (Design Doc 4.1.13): the roots
+# whose state moves out of HCP Terraform into their key of the state bucket,
+# and the steps that .github/workflows/state-move.yaml runs. An agent adds one
+# [[step]] per pull request; the push to main that adds it runs it, and a
+# handoff runs on the Deploy run of that push. The handoff branch of a step
+# records done, and for a move the version and its SHA-256. No value goes in
+# this file. docs/operations/ci.md, "The state move", has the fields;
+# .github/scripts/state-move.py validate checks them.
+organization = "tnwks-ops"
+# The baseline of each root is its last state version before this time.
+baseline_before = "2026-11-26T00:00:00Z"
+# Contract C1: the bucket of the keys <root>/terraform.tfstate.
+bucket = "tnwks-ops-terraform-state"
+# Locked by step 0, never moved or deleted here (OQ-005).
+other_workspaces = ["tnwks-ops-aws-init"]
+
+# evidence: what each state version after the baseline needs (Design Doc
+# 4.1.6). after: the backend of the root in domains.toml once it moved.
+[roots."bootstrap/aws-identity"]
+workspace = "tnwks-ops-aws-identity"
+evidence = "remote-hand"
+after = "state-admin"
+
+[roots."prod/aws"]
+workspace = "tnwks-ops-aws-prod"
+evidence = "remote-ci"
+
+[roots."prod/cloudflare"]
+workspace = "tnwks-cloudflare-prod"
+evidence = "local-ci"
+
+[roots."prod/github"]
+workspace = "tnwks-github-prod"
+evidence = "local-ci"
+
+[roots."prod/healthchecks"]
+workspace = "tnwks-healthchecks-prod"
+evidence = "local-ci"
+
+[roots."prod/mikrotik"]
+workspace = "tnwks-mikrotik-prod"
+evidence = "local-ci"
+
+[roots."prod/unifi"]
+workspace = "tnwks-unifi-prod"
+evidence = "local-ci"
