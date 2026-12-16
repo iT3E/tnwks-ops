@@ -26,3 +26,8 @@ output "trail_arn" {
   description = "The trail of the object reads and writes of the state bucket."
   value       = aws_cloudtrail.state.arn
 }
+
+output "boundary_policy_arn" {
+  description = "The permissions boundary of each CI role."
+  value       = aws_iam_policy.boundary.arn
+}

@@ -3,8 +3,8 @@
 ## One key for each root (C1). Versions on, and an old version expires a set number of days
 ## after a newer one. Private, encrypted by S3 (SSE-S3), and prevent_destroy, so a plan cannot
 ## destroy it. The policy denies plain HTTP and each principal but the CI roles and the SSO
-## admin role, leaves the bucket settings to the SSO admin role, and keeps the keys of each
-## root to the roles of that root.
+## admin role, leaves the bucket settings to the SSO admin role and the apply role of the state
+## root (Q14 a of effort 0018), and keeps the keys of each root to the roles of that root.
 ## ---------------------------------------------------------------------------------------------------------------------
 
 resource "aws_s3_bucket" "state" {
@@ -117,9 +117,9 @@ data "aws_iam_policy_document" "state_bucket" {
 
   # A delete of the bucket or of an old version, and each change of the
   # policy, versions, public access, encryption or lifecycle: only the SSO
-  # admin role.
+  # admin role and the apply role of the state root (Q14 a of effort 0018).
   statement {
-    sid    = "DenyBucketChangesToAllButTheAdmin"
+    sid    = "DenyBucketChangesToAllButTheAdminAndTheStateRoot"
     effect = "Deny"
     actions = [
       "s3:DeleteBucket*",
@@ -141,7 +141,7 @@ data "aws_iam_policy_document" "state_bucket" {
     condition {
       test     = "ArnNotLike"
       variable = "aws:PrincipalArn"
-      values   = [local.admin_role_pattern]
+      values   = [local.admin_role_pattern, local.state_root_apply_role_arn]
     }
   }
 
@@ -168,8 +168,12 @@ data "aws_iam_policy_document" "state_bucket" {
   }
 }
 
-# Last: once the policy is on, only the SSO admin role changes the bucket.
+# Last: once the policy is on, only the SSO admin role and the apply role of
+# the state root change the bucket. Step 0 holds it back until the state of
+# the state root is in its key (bucket_policy_enabled).
 resource "aws_s3_bucket_policy" "state" {
+  count = var.bucket_policy_enabled ? 1 : 0
+
   bucket = aws_s3_bucket.state.id
   policy = data.aws_iam_policy_document.state_bucket.json
 

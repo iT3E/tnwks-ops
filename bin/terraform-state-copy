@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Copy the local state of a root into its S3 key, and read it back.
+
+Step 0 of effort 0018 (Design Doc 4.1.13 and task 1.6 in tnwks-coe): the
+write job applies bootstrap/state on local state with the bucket policy held
+back, removes backend_override.tf, then runs this from the root. It takes a
+snapshot of the local state, runs init with the migrate option, which copies
+the state into the key of the backend block, pulls the key, and compares it
+with the snapshot (bin/terraform-state-compare). Exit 0 only when the two are
+equal (the serial aside). On any fault it exits non-zero, so the job stops
+before it puts the bucket policy on.
+
+It prints names, exit codes and equal or differ, never a value. The output of
+Terraform is not shown, and the pulled state stays in a private temporary
+directory that it deletes.
+
+    bin/terraform-state-copy infrastructure/terraform/environments/bootstrap/state
+
+Exit 0: equal. 1: the copy or the read back failed, or the 2 differ.
+2: the root or the local state cannot be used. TERRAFORM names the binary.
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.machinery
+import importlib.util
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+_PATH = Path(__file__).resolve().parent / "terraform-state-compare"
+_loader = importlib.machinery.SourceFileLoader("terraform_state_compare", str(_PATH))
+_spec = importlib.util.spec_from_loader("terraform_state_compare", _loader)
+state_compare = importlib.util.module_from_spec(_spec)
+sys.modules.setdefault("terraform_state_compare", state_compare)
+_loader.exec_module(state_compare)
+
+
+def stop(code: int, message: str) -> int:
+    print(f"State copy: stop. {message} The bucket policy stays off.", file=sys.stderr)
+    return code
+
+
+def copy_and_read_back(root: Path, local: Path, terraform: str) -> int:
+    if not root.is_dir():
+        return stop(2, f"{root} is not a directory.")
+    if (root / "backend_override.tf").exists():
+        return stop(2, "backend_override.tf is still in the root, so init would not copy into the key.")
+    work = Path(tempfile.mkdtemp(prefix="state-copy-"))
+    try:
+        snapshot = work / "local.tfstate"
+        try:
+            shutil.copyfile(local, snapshot)
+            before = state_compare.load_state(snapshot)
+        except (OSError, state_compare.StateError) as e:
+            return stop(2, f"The local state cannot be read ({type(e).__name__}).")
+        if not before["instances"]:
+            return stop(2, "The local state holds no resource.")
+
+        init = subprocess.run(
+            [terraform, f"-chdir={root}", "init", "-migrate-state", "-force-copy", "-input=false", "-lockfile=readonly", "-no-color"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        if init.returncode != 0:
+            return stop(1, f"terraform init with the migrate option exited {init.returncode}.")
+
+        pulled = work / "key.tfstate"
+        with pulled.open("wb") as out:
+            pull = subprocess.run(
+                [terraform, f"-chdir={root}", "state", "pull"],
+                stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL, check=False)
+        if pull.returncode != 0:
+            return stop(1, f"terraform state pull exited {pull.returncode}.")
+        try:
+            after = state_compare.load_state(pulled)
+        except (OSError, state_compare.StateError) as e:
+            return stop(1, f"The state in the key cannot be read ({type(e).__name__}).")
+
+        differs, lines = state_compare.compare(before, after)
+        if differs:
+            print("\n".join(lines))
+            return stop(1, "The state in the key differs from the local state.")
+        print("State copy: the state in the key equals the local state.")
+        return 0
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        description="Copy the local state of a root into its S3 key and read it back; print no value.")
+    ap.add_argument("root", type=Path, help="the directory of the root")
+    ap.add_argument("--local-state", type=Path, help="the local state file (default: terraform.tfstate in the root)")
+    args = ap.parse_args(argv)
+    local = args.local_state or args.root / "terraform.tfstate"
+    return copy_and_read_back(args.root, local, os.environ.get("TERRAFORM", "terraform"))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

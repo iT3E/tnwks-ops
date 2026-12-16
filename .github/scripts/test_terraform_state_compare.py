@@ -13,7 +13,10 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -313,6 +316,105 @@ class NoValues(unittest.TestCase):
                         self.assertNotIn(value, blob)
                     self.assertIsNone(re.search(r"[0-9a-fA-F]{32,}", blob))
                     self.assertIsNone(re.search(r"[A-Za-z0-9+/]{40,}={0,2}", blob))
+
+
+COPY = ROOT / "bin/terraform-state-copy"
+FAKE_TERRAFORM = """import os
+import sys
+
+args = sys.argv[1:]
+with open(os.environ["FAKE_TF_LOG"], "a", encoding="utf-8") as log:
+    log.write(" ".join(args[1:]) + "\\n")
+if "init" in args:
+    sys.exit(int(os.environ.get("FAKE_TF_INIT_RC", "0")))
+if args[-2:] == ["state", "pull"]:
+    with open(os.environ["FAKE_TF_PULL"], encoding="utf-8") as f:
+        sys.stdout.write(f.read())
+    sys.exit(int(os.environ.get("FAKE_TF_PULL_RC", "0")))
+sys.exit(3)
+"""
+
+
+class StateCopyTest(unittest.TestCase):
+    """bin/terraform-state-copy: the copy of the local state of bootstrap/state
+    into its key, and its read back before the bucket policy goes on (task 1.6).
+    A fake terraform stands in for init and state pull."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.root = self.tmp / "root"
+        self.root.mkdir()
+        (self.root / "terraform.tfstate").write_text(json.dumps(base_state()))
+        self.pull = self.tmp / "pull.json"
+        self.pull.write_text(json.dumps(base_state()))
+        fake = self.tmp / "terraform"
+        fake.write_text("#!" + sys.executable + "\n" + FAKE_TERRAFORM)
+        fake.chmod(0o755)
+        self.log = self.tmp / "calls"
+        self.env = dict(os.environ, TERRAFORM=str(fake), FAKE_TF_LOG=str(self.log), FAKE_TF_PULL=str(self.pull))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def copy(self, **env):
+        r = subprocess.run([sys.executable, "-I", str(COPY), str(self.root)],
+                           env={**self.env, **env}, capture_output=True, text=True, check=False)
+        out = r.stdout + r.stderr
+        for value in VALUES:
+            self.assertNotIn(value, out)
+        return r.returncode, out
+
+    def calls(self):
+        return self.log.read_text().splitlines() if self.log.exists() else []
+
+    def test_equal(self):
+        code, out = self.copy()
+        self.assertEqual(code, 0, out)
+        self.assertIn("equals the local state", out)
+        self.assertEqual(self.calls(), [
+            "init -migrate-state -force-copy -input=false -lockfile=readonly -no-color",
+            "state pull",
+        ])
+
+    def test_the_key_differs(self):
+        changed = base_state()
+        changed["resources"][0]["instances"][0]["attributes"]["hidden"] = HIDDEN_B
+        self.pull.write_text(json.dumps(changed))
+        code, out = self.copy()
+        self.assertEqual(code, 1, out)
+        self.assertIn("module.aws.aws_iam_access_key.smtp_user", out)
+        self.assertIn("stays off", out)
+
+    def test_a_failed_init_stops_before_the_pull(self):
+        code, out = self.copy(FAKE_TF_INIT_RC="1")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(len(self.calls()), 1)
+
+    def test_a_failed_pull_stops(self):
+        code, out = self.copy(FAKE_TF_PULL_RC="1")
+        self.assertEqual(code, 1, out)
+
+    def test_an_empty_key_stops(self):
+        self.pull.write_text("")
+        code, out = self.copy()
+        self.assertEqual(code, 1, out)
+
+    def test_the_override_still_in_the_root_stops(self):
+        (self.root / "backend_override.tf").write_text("terraform {}\n")
+        code, out = self.copy()
+        self.assertEqual(code, 2, out)
+        self.assertEqual(self.calls(), [])
+
+    def test_no_local_state_stops(self):
+        (self.root / "terraform.tfstate").unlink()
+        code, out = self.copy()
+        self.assertEqual(code, 2, out)
+        self.assertEqual(self.calls(), [])
+
+    def test_the_pulled_state_is_deleted(self):
+        before = set(Path(tempfile.gettempdir()).glob("state-copy-*"))
+        self.copy()
+        self.assertEqual(set(Path(tempfile.gettempdir()).glob("state-copy-*")), before)
 
 
 if __name__ == "__main__":
