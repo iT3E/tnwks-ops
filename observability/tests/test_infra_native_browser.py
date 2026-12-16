@@ -37,6 +37,7 @@ import re
 import shlex
 import subprocess
 import urllib.parse
+import warnings
 from pathlib import Path
 
 import pytest
@@ -47,6 +48,7 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/ai/playwright-mcp/app"
 AGENT = ROOT / "kubernetes/apps/ai/agents/infra/agent"
 CONFIG = AGENT / "config/openclaw.json"
+PORT_CONFIG = AGENT / "config/openclaw-port.json"
 POLICY = AGENT / "config/policy.jsonc"
 DEPLOYMENT = AGENT / "app/deployment.yaml"
 AGENT_POLICY = AGENT / "app/networkpolicy.yaml"
@@ -210,9 +212,9 @@ def test_the_release_needs_the_token_and_sets_no_timer():
 
 # The labs: the image of the pod on the config of git.
 
-def config_dir(grant: str = GRANT) -> Path:
+def config_dir(grant: str = GRANT, source: Path = CONFIG) -> Path:
     tmp = scratch()
-    (tmp / "openclaw.json").write_text(CONFIG.read_text())
+    (tmp / "openclaw.json").write_text(source.read_text())
     (tmp / "policy.jsonc").write_text(POLICY.read_text())
     (tmp / "identity-scopes.json").write_text(grant)
     for path in tmp.iterdir():
@@ -257,8 +259,14 @@ def lab_env() -> dict[str, str]:
 
 def test_the_official_plugins_step_reads_the_config_with_the_grant():
     step = container("official-plugins")
-    # The CLI debug flag prints the reason of a failed command.
-    code, out = lab(step, config_dir(), step["command"][2], {**PLACEHOLDER_DSN, **DEBUG})
+    # The port key of infra: the connection and no family override. Once state
+    # is on postgres, the product opens the PostgreSQL connection in
+    # install-official-plugins (CI log at c83fce88: ECONNREFUSED 127.0.0.1:1),
+    # and the lab has no network. The owner checks 2 and 3 of the rollout cover
+    # the real connection; test_agent_database_port.py pins the step after port
+    # and with the DSN. The CLI debug flag prints the reason of a failed command.
+    code, out = lab(step, config_dir(source=PORT_CONFIG), step["command"][2],
+                    {**PLACEHOLDER_DSN, **DEBUG})
     assert code == 0, out[-4000:]
     assert "Failed to read include file" not in out
 
@@ -293,17 +301,13 @@ def test_the_values_check_takes_only_the_one_user_with_admin(grant, ok):
     assert "example.invalid" not in out
 
 
-# Diagnostics of the first rollout of phase 4 (effort 0017). The steps before
-# port read the gateway key, which puts state and agent on postgres, while
-# agent-state still holds the SQLite stores. These labs only record what the
-# real image says (each line starts with LAB4 in the log of the job); a step
-# that fails is an expected failure until the fix.
+# The first rollout of phase 4 (effort 0017): recover-lock runs before port and
+# reads the gateway key, which puts state and agent on postgres, while
+# agent-state still holds the SQLite stores. The lab seeds those stores with the
+# image and runs the exact command of the step on them. Its output goes to the
+# warnings summary (LAB4), which reaches the log of the job through xdist.
 DEBUG = {"OPENCLAW_DEBUG": "1"}
 SCRIPTS = ROOT / "kubernetes/apps/ai/agents/shared/scripts"
-RAW = {
-    "archive": "node /app/openclaw.mjs --version",
-    "recover-lock": "node /app/openclaw.mjs gateway recover-lock --json",
-}
 
 
 def on_state(step: dict, data: Path, config: Path | None, command: str,
@@ -324,7 +328,7 @@ def on_state(step: dict, data: Path, config: Path | None, command: str,
     return result.returncode, result.stdout + result.stderr
 
 
-def seeded_state(step: dict) -> tuple[Path, str]:
+def seeded_state(step: dict) -> tuple[Path, str, list[str]]:
     """A state directory with the SQLite stores of infra from before phase 4: the
     image runs doctor --fix on the config of git without its database key."""
     tmp = scratch()
@@ -339,25 +343,25 @@ def seeded_state(step: dict) -> tuple[Path, str]:
     (seed / "identity-scopes.json").write_text(GRANT)
     for path in (data, data / "state", seed, *seed.iterdir()):
         path.chmod(0o777)
-    command = ("node /app/openclaw.mjs doctor --fix --non-interactive; echo seed-doctor-exit=$?; "
-               "node /app/openclaw.mjs memory status --agent infra; echo seed-memory-exit=$?; "
+    command = ("node /app/openclaw.mjs doctor --fix --non-interactive; "
+               "echo seed-doctor-exit=$?; "
+               "node /app/openclaw.mjs memory status --agent infra; "
+               "echo seed-memory-exit=$?; "
                "find /home/node/data -name '*.sqlite*' | sort | head -20")
     code, out = on_state(step, data, seed, command, {**lab_env(), **DEBUG},
                          drop=("OPENCLAW_CONFIG_READONLY",))
-    return data, f"seed exit={code}\n{out[-2500:]}"
+    stores = [line for line in out.splitlines()
+              if line.startswith("/home/node/data/") and ".sqlite" in line]
+    return data, f"seed exit={code}\n{out[-2500:]}", stores
 
 
-@pytest.mark.parametrize("name", ["archive", "recover-lock"])
-def test_phase_4_first_rollout_step_on_the_sqlite_state(name, capsys):
-    step = container(name)
-    data, seed = seeded_state(step)
-    mounts = {m["mountPath"] for m in step["volumeMounts"]}
-    config = config_dir() if "/home/node/config" in mounts else None
-    command = f"{shlex.join(step['command'])}; echo step-exit=$?; {RAW[name]}; echo raw-exit=$?"
-    code, out = on_state(step, data, config, command, {**lab_env(), **DEBUG})
-    with capsys.disabled():
-        print(f"\nLAB4 {name} config-mounted={config is not None}")
-        for line in (seed + "\n--- step\n" + out[-3000:]).splitlines():
-            print(f"LAB4 {name} | {line}")
-    if "step-exit=0" not in out:
-        pytest.xfail(f"{name} fails on the SQLite state with the phase 4 config (LAB4 lines)")
+def test_recover_lock_runs_on_the_sqlite_state_with_the_phase_4_config():
+    step = container("recover-lock")
+    data, seed, stores = seeded_state(step)
+    raw = "node /app/openclaw.mjs gateway recover-lock --json"
+    command = f"{shlex.join(step['command'])}; echo step-exit=$?; {raw}; echo raw-exit=$?"
+    _code, out = on_state(step, data, config_dir(), command, {**lab_env(), **DEBUG})
+    warnings.warn(f"LAB4 recover-lock stores={stores}\n{seed}\n--- step\n{out[-3000:]}",
+                  stacklevel=1)
+    assert stores, seed
+    assert "step-exit=0" in out, out[-3000:]

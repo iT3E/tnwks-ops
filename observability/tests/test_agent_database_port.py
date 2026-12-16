@@ -317,3 +317,40 @@ def test_the_script_and_the_port_key_are_in_the_config_maps_of_the_pod():
     files = {g["name"]: g.get("files", []) for g in app["configMapGenerator"]}
     assert "openclaw-port.json=../config/openclaw-port.json" in files["agent-config"]
     assert "database-port.sh=../../../shared/scripts/database-port.sh" in files["agent-scripts"]
+
+
+def test_archive_reads_no_config_before_port():
+    # archive runs before port and has no config volume: its one OpenClaw call
+    # is the version (scripts/archive-state.sh), which selects no engine.
+    step = container("archive")
+    assert "/home/node/config" not in {m["mountPath"] for m in step["volumeMounts"]}
+    script = (AGENTS / "shared/scripts/archive-state.sh").read_text()
+    calls = [line for line in script.splitlines() if "openclaw.mjs" in line]
+    assert calls
+    assert all("openclaw.mjs --version" in line for line in calls)
+
+
+def test_official_plugins_runs_after_port_and_doctor_with_the_dsn():
+    # The product opens the PostgreSQL connection in install-official-plugins
+    # once state is on postgres (CI log at c83fce88), so the step needs the
+    # data that port moved and the DSN.
+    spec = pod()
+    names = [c["name"] for c in spec["initContainers"]]
+    assert names.index("port") < names.index("doctor") < names.index("official-plugins")
+    assert dsn(spec)["official-plugins"] == SECRET
+
+
+def test_the_netpol_has_one_egress_rule_to_the_database_cluster_on_5432():
+    docs = [d for d in yaml.safe_load_all((AGENT / "app/networkpolicy.yaml").read_text()) if d]
+    specs = [s for d in docs for s in [d.get("spec") or {}, *(d.get("specs") or [])]]
+    rules = [r for s in specs for r in s.get("egress", [])
+             if any("cnpg.io/cluster" in e.get("matchLabels", {})
+                    for e in r.get("toEndpoints", []))]
+    assert rules == [{
+        "toEndpoints": [{"matchLabels": {
+            "io.kubernetes.pod.namespace": "agents-infra",
+            "cnpg.io/cluster": "openclaw-infra-pg",
+            "io.cilium.k8s.policy.cluster": "${CLUSTER_NAME}",
+        }}],
+        "toPorts": [{"ports": [{"port": "5432", "protocol": "TCP"}]}],
+    }]

@@ -2204,12 +2204,36 @@ the gateway pod.
 
 `port: result=warn families=state,agent back=failed` means a dry run of the
 way back failed: the gateway runs on the database, but check the way back
-before anything else. `port: result=failed reason=<reason>` keeps the pod in
+before anything else. This warn and start is the decision of the owner of
+2026-12-16, 09:35 UTC: the data is on the database already, so a failed step
+would only keep the gateway down. `port: result=failed reason=<reason>` keeps the pod in
 Init and writes no marker. The reasons: `doctor`, `dry-run-<family>`,
 `port-<family>`, `config-differs`, `bad-progress`, `unreadable`, `config` and
 `mark`. A failure before the first port changes no store. The way back is
 the revert pull request of task 5.2: its `port-back` ports the families in
 the progress mark back to SQLite.
+
+A stop of the pod after the port of a family published but before its line
+went into the progress mark makes the next start port that family again. The
+product then refuses, and `port` stops with `reason=port-<family>` or
+`reason=dry-run-<family>`. Then:
+
+1. Read why: `kubectl -n agents-infra logs <pod> -c port`, and the run before
+   it with `--previous`. Look for `family=<family> dry-run=ok` with no
+   `family=<family> to=postgres result=ok` after it, and for the message of
+   the product.
+2. If the message says that the database already holds the family, its data
+   moved and only its line is missing. Add the line from a debug container
+   of the pod that mounts the volume `state` at `/home/node/data`
+   (`kubectl debug` with `--custom`):
+   `printf '<family>\n' >> /home/node/data/.tnwks-database-port`. The next
+   start applies its override again and skips it.
+3. In any other case, do not change the marks. Keep the pod in Init and take
+   the way back (the revert pull request of task 5.2), which ports back only
+   the families in the progress mark.
+
+The message of the product for a family that is already on the database is
+not verified yet.
 
 ### The way back
 
