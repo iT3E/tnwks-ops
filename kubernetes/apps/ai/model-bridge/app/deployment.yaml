@@ -75,8 +75,11 @@ spec:
             # conversation got an instant 529 (overloaded_error).
             - name: BRIDGE_MAX_CONVERSATIONS
               value: "16"
+            # An hour, so a session that waits long on a tool (a subagent, an
+            # approval) keeps its conversation; an idle one still ends at once
+            # when a new conversation needs its slot.
             - name: BRIDGE_IDLE_SECONDS
-              value: "900"
+              value: "3600"
             # On SIGTERM the calls in work run to their end for up to this
             # long; then the bridge cuts what is left with an error that the
             # caller retries.
