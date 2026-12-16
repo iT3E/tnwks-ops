@@ -1,0 +1,31 @@
+# The residual list of prod/aws for its first rotation change (contract C3, effort 0018, Design
+# Doc 4.1.8 rows 1 and 3, and 4.1.11). replace is the replace input of the plan and apply jobs:
+# exact addresses, read from this file. Each replace also needs its [[residual]] entry with
+# action = "replace". Any other change fails the gate. The change after the first apply removes
+# replace and puts this file back in move mode, or every later plan replaces again.
+replace = [
+  "module.aws.aws_iam_access_key.smtp_user",
+  "module.aws.random_password.admin_temp",
+  "module.aws.random_password.viewer_temp",
+  "module.aws.random_password.kiosk_temp",
+]
+
+[[residual]]
+address = "module.aws.aws_iam_access_key.smtp_user"
+action = "replace"
+reason = "Row 1: a new SMTP key"
+
+[[residual]]
+address = "module.aws.random_password.admin_temp"
+action = "replace"
+reason = "Row 3, OQ-009 a: a new temporary password. The Cognito user stays: it has no replace_triggered_by"
+
+[[residual]]
+address = "module.aws.random_password.viewer_temp"
+action = "replace"
+reason = "Row 3, OQ-009 a: a new temporary password. The Cognito user stays: it has no replace_triggered_by"
+
+[[residual]]
+address = "module.aws.random_password.kiosk_temp"
+action = "replace"
+reason = "Row 3, OQ-009 a: a new temporary password. The Cognito user stays: it has no replace_triggered_by"
