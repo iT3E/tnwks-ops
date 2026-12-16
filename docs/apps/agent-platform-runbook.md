@@ -2164,6 +2164,53 @@ The sandbox of infra is re-created only with `sandbox-reset.sh reset`
 object alone: OpenClaw would then create a sandbox and seed it over the
 share (R14 of the owner).
 
+### Phase 4: the database of infra (effort 0017)
+
+The PR of phase 4 (task 5.6 of the Execution Plan, owner ruling R17) moves
+the stores of the families `state` and `agent` of infra from SQLite
+to its database cluster `openclaw-infra-pg` (`../../db`). The merge rolls
+the gateway pod.
+
+1. Before the merge: the way back, the revert pull request with
+   `port-back` (task 5.2), is open and green, and the backups of the
+   cluster run (WS4).
+2. The DSN is the env variable `OPENCLAW_DATABASE_DSN` from the key `uri` of
+   the Secret `openclaw-infra-pg-app`, a required key, in each container of
+   the pod that runs OpenClaw with the gateway key: `policy-check` (a patch
+   in `infra/agent/app/kustomization.yaml`; the Component does not change),
+   `archive`, `recover-lock`, `port`, `doctor`, `official-plugins`, `auth-keys`,
+   `memory-index`, the gateway container and `backup`. Without the Secret
+   the pod does not start. No other gateway and never the sandbox gets it.
+   `policy-check` runs with the empty state directory `/tmp/state`, so it
+   can make stores in the database: an accepted risk (R17 point 10).
+3. The init step `port` (`shared/scripts/database-port.sh`) runs after
+   `recover-lock` and before `doctor`. It skips when the marker
+   `/home/node/data/.tnwks-database-ported` is there. Else it copies
+   `openclaw-port.json` (the gateway config with the connection and no
+   override) to `/tmp/port`, runs `openclaw doctor --fix` on the copy, and for
+   each family runs `openclaw database port --family <family> --to postgres --dry-run`
+   and then the port. After each family it adds the family to the progress
+   mark `/home/node/data/.tnwks-database-port`, so a new start ports only the
+   families that are not there. Then the `database` key of the copy must equal
+   the one of `openclaw.json`, with the keys sorted. Last, it logs a
+   `--to sqlite --dry-run` of each family and writes the marker. It keeps
+   the progress mark, because `port-back` reads it.
+4. Check at the first rollout:
+   `kubectl -n agents-infra logs deployment/agent -c policy-check` ends with
+   `policy-check result=ok`, and
+   `kubectl -n agents-infra logs deployment/agent -c port` ends with
+   `port: result=ok families=state,agent back=ok`. Then run the owner
+   checks of task 5.7 (the body of the PR of phase 4).
+
+`port: result=warn families=state,agent back=failed` means a dry run of the
+way back failed: the gateway runs on the database, but check the way back
+before anything else. `port: result=failed reason=<reason>` keeps the pod in
+Init and writes no marker. The reasons: `doctor`, `dry-run-<family>`,
+`port-<family>`, `config-differs`, `bad-progress`, `unreadable`, `config` and
+`mark`. A failure before the first port changes no store. The way back is
+the revert pull request of task 5.2: its `port-back` ports the families in
+the progress mark back to SQLite.
+
 ### The way back
 
 Set the Deployment back to zero replicas in git. The volume and its

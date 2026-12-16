@@ -88,6 +88,7 @@ configMapGenerator:
   - name: agent-config
     files:
       - openclaw.json=../config/openclaw.json
+      - openclaw-port.json=../config/openclaw-port.json
       - policy.jsonc=../config/policy.jsonc
       # The sandbox policy (the policy of the openshell entry of
       # openclaw.json): one network rule, to the git gate.
@@ -99,6 +100,7 @@ configMapGenerator:
   # each trust domain. No automations-sync.sh: no scheduled job.
   - name: agent-scripts
     files:
+      - database-port.sh=../../../shared/scripts/database-port.sh
       - archive-state.sh=../../../shared/scripts/archive-state.sh
       - daily-backup.sh=../../../shared/scripts/daily-backup.sh
       - recover-lock.sh=../../../shared/scripts/recover-lock.sh
@@ -112,3 +114,26 @@ configMapGenerator:
     options:
       annotations:
         kustomize.toolkit.fluxcd.io/substitute: disabled
+patches:
+  # The DSN of the database cluster of infra (effort 0017, phase 4, owner
+  # ruling R17 point 10) for the init container policy-check, which the
+  # Component above injects at index 1 and which runs OpenClaw with the
+  # gateway key. Infra only: the Component does not change, and no other
+  # gateway gets the DSN. The test op stops the build when index 1 is not
+  # policy-check. policy-check runs with the empty state directory /tmp/state,
+  # so it can make stores in the database: an accepted risk (R17).
+  - target:
+      kind: Deployment
+      name: agent
+    patch: |-
+      - op: test
+        path: /spec/template/spec/initContainers/1/name
+        value: policy-check
+      - op: add
+        path: /spec/template/spec/initContainers/1/env/-
+        value:
+          name: OPENCLAW_DATABASE_DSN
+          valueFrom:
+            secretKeyRef:
+              name: openclaw-infra-pg-app
+              key: uri
