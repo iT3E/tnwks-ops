@@ -66,6 +66,12 @@ resources:
   - ./vault-backup/ks.yaml
   - ./workspace-share/ks.yaml
   - ./workspace-backup/ks.yaml
+  # The restore test of the share ran once on 2026-12-15
+  # (workspace-backup/restore-test/): all restored files matched, and
+  # it failed only on the cache-folder rule of kopia (a folder with a
+  # CACHEDIR.TAG is kept empty), which the check now has. It is not listed:
+  # its files stay in git for the next run, with the name of the snapshot
+  # as a placeholder.
   # The diagram server of infra (diagram-server/ks.yaml), read only, behind
   # the central MCP gateway (route infra-diagram): renders an Excalidraw
   # scene to SVG and PNG (docs/apps/diagram-server.md).

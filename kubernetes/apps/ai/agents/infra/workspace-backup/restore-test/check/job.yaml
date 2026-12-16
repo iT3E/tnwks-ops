@@ -22,7 +22,10 @@
 # target; sha256sum reads each file it lists, on both sides; uid 10001 can
 # read each path of the restore and each such file of the share, and can
 # read and search each folder of the share, of any age; and the restore has
-# at least one file and one note. The share is live, so a file changed after
+# at least one file and one note. Nothing below a cache folder of the share
+# (a CACHEDIR.TAG, older than the snapshot, that starts with the signature
+# of the cachedir spec) is
+# compared, as kopia keeps such a folder empty. The share is live, so a file changed after
 # the snapshot, a new file and a deleted file are counted (newer,
 # only-restored), never failed. share-changed is added to a failure only
 # when a missing file, folder or link sits under a folder of the share (not
@@ -71,7 +74,7 @@ spec:
             # The snapshot of ../restore/restore.yaml (the same name). Its
             # name holds its time (workspace-YYYYMMDDHHMMSS, UTC).
             - name: SNAPSHOT
-              value: workspace-20261214102500
+              value: workspace-SET-ME
             # The root file system is read only: sort writes its temporary
             # files to the memory volume.
             - name: TMPDIR
@@ -94,6 +97,10 @@ spec:
               echo "workspace-restore-check snapshot=$SNAPSHOT at=$(date -u -d "@$at" +%Y-%m-%dT%H:%M:%SZ)"
               test -d "$R" || fail no-restore
               test -d "$L" || fail no-share
+              # The first write to $W, the empty list of the moved entries: printf, not
+              # ":", a special builtin, whose failed redirection ends the shell before
+              # "|| fail" runs.
+              printf '' > "$W/moved.in" || fail work-full
 
               # Counts with -printf, one byte for each entry, not one line: a name may
               # hold a newline. Each list written to $W ends in "|| fail work-full": a
@@ -129,23 +136,59 @@ spec:
               # those folders count with no ctime cut (closed-dirs): the chmod that
               # closes one moves its ctime past the snapshot.
               cd "$L"
-              lf=$(n . -type f)
-              lo=$(n . -type f ! -newerct "@$at")
-              newer=$(n . -type f -newerct "@$at")
-              lu=$(n . -type f ! -newerct "@$at" ! -readable)
-              lc=$(n . -type d \( ! -readable -o ! -executable \))
-              { find . -type f ! -newerct "@$at" -print0 2>/dev/null | xargs -0 -r sha256sum -- 2>/dev/null; } \
+              # Cache folders, as kopia skips them (ignoreCacheDirectories, on by
+              # default: fs/ignorefs/ignorefs.go and internal/cachedir/cachedir.go of
+              # kopia v0.23.1, the version kopiur 0.10.20 pins; Child takes it with Lstat,
+              # so a link is no tag): a folder that holds a regular file CACHEDIR.TAG of at least 43
+              # bytes whose first 43 bytes are the signature of the cachedir spec. kopia
+              # keeps the folder and leaves it empty, so the check compares the folder and
+              # nothing in it (cache-dirs). Not the root: kopia would then keep nothing,
+              # and the check must fail. Only a tag whose ctime is at or before the
+              # snapshot: a tag written later did not make kopia skip anything, and
+              # must not hide a fault of the restore. By inode number, which holds no
+              # name: F is find on the share, pruned at each cache folder.
+              find . -mindepth 2 -type f -name CACHEDIR.TAG -size +42c ! -newerct "@$at" -print0 2>/dev/null \
+                | xargs -0 -r sh -c '
+                  s=$1; shift
+                  for t; do
+                    if [ "$(head -c 43 "$t" 2>/dev/null)" = "$s" ]; then stat -c %i "${t%/*}" 2>/dev/null; fi
+                  done
+                  true' sh 'Signature: 8a477f597d28d172789f06886806bc55' > "$W/cache.inums" || fail work-full
+              X=""
+              for i in $(LC_ALL=C sort -u "$W/cache.inums"); do X="$X -o -inum $i"; done
+              ld=$(LC_ALL=C sort -u "$W/cache.inums" | wc -l)
+              F() { find . \( -type d \( -false $X \) -prune -false \) -o "$@"; }
+              N() { F "$@" -printf x 2>/dev/null | wc -c; }
+              lf=$(N -type f)
+              lo=$(N -type f ! -newerct "@$at")
+              newer=$(N -type f -newerct "@$at")
+              lu=$(N -type f ! -newerct "@$at" ! -readable)
+              lc=$(N -type d \( ! -readable -o ! -executable \))
+              { F -type f ! -newerct "@$at" -print0 2>/dev/null | xargs -0 -r sha256sum -- 2>/dev/null; } \
                 | LC_ALL=C sort 2>/dev/null > "$W/live.sums" || fail work-full
-              find . -mindepth 1 -type d ! -newerct "@$at" -print0 2>/dev/null \
+              F -type d ! -path . ! -newerct "@$at" -print0 2>/dev/null \
                 | LC_ALL=C sort -z 2>/dev/null > "$W/live.dirs" || fail work-full
-              find . -type l ! -newerct "@$at" -printf '%p//%l\0' 2>/dev/null \
+              F -type l ! -newerct "@$at" -printf '%p//%l\0' 2>/dev/null \
                 | LC_ALL=C sort -z 2>/dev/null > "$W/live.links" || fail work-full
-              # A file only leaves the old set (a change moves its ctime), so each file
-              # still old after the hash was there and old during it: fewer lines than
-              # that count is a file sha256sum could not read.
+              # The hash, by path. A file only leaves the old set (a change moves its
+              # ctime), so each file still old after the hash was there and old during
+              # it, and must have its line in live.sums: the recount lists them after
+              # the hash, and each one with no line is a file sha256sum could not read
+              # (unhashed). sha256sum escapes a name with a backslash, a newline or (in
+              # newer coreutils) a carriage return: those few are compared by count.
               lh=$(wc -l < "$W/live.sums")
-              la=$(n . -type f ! -newerct "@$at")
-              echo "workspace-restore-check side=live files=$lf older=$lo newer=$newer unreadable=$lu closed-dirs=$lc hashed=$lh dirs=$(z "$W/live.dirs") links=$(z "$W/live.links")"
+              nl='
+              '
+              cr=$(printf '\r')
+              { grep -v '^\\' "$W/live.sums"; true; } | cut -c67- \
+                | LC_ALL=C sort 2>/dev/null > "$W/live.hashed" || fail work-full
+              F -type f ! -newerct "@$at" ! -path '*\\*' ! -path "*$nl*" ! -path "*$cr*" -printf '%p\n' 2>/dev/null \
+                | LC_ALL=C sort 2>/dev/null > "$W/live.after" || fail work-full
+              uh=$(LC_ALL=C comm -23 "$W/live.after" "$W/live.hashed" | wc -l)
+              odd=$(N -type f ! -newerct "@$at" \( -path '*\\*' -o -path "*$nl*" -o -path "*$cr*" \))
+              oddh=$(grep -c -e '^\\' -e "$cr" "$W/live.sums" || true)
+              [ "$oddh" -ge "$odd" ] || uh=$((uh + odd - oddh))
+              echo "workspace-restore-check side=live files=$lf older=$lo newer=$newer unreadable=$lu closed-dirs=$lc hashed=$lh dirs=$(z "$W/live.dirs") links=$(z "$W/live.links") cache-dirs=$ld unhashed=$uh"
 
               # Each old file of the share that is not in the restore with the same path
               # and SHA-256. A file the share changed between the list and now is not a
@@ -157,7 +200,6 @@ spec:
               only_restored=$(LC_ALL=C comm -13 "$W/live.sums" "$W/restored.sums" | wc -l)
               LC_ALL=C comm -z -23 "$W/live.dirs" "$W/restored.dirs" > "$W/miss.dirs" || fail work-full
               LC_ALL=C comm -z -23 "$W/live.links" "$W/restored.links" > "$W/miss.links" || fail work-full
-              : > "$W/moved.in" || fail work-full
               missing=0
               changed=0
               while IFS= read -r line; do
@@ -197,7 +239,7 @@ spec:
               [ "$lo" -gt 0 ] || bad="$bad nothing-to-compare"
               [ "$ru" -eq 0 ] || bad="$bad unreadable"
               [ "$lu" -eq 0 ] && [ "$lc" -eq 0 ] || bad="$bad live-unreadable"
-              [ "$rh" -eq "$rf" ] && [ "$lh" -ge "$la" ] || bad="$bad hash"
+              [ "$rh" -eq "$rf" ] && [ "$uh" -eq 0 ] || bad="$bad hash"
               [ "$missing" -eq 0 ] || bad="$bad content"
               [ "$md" -eq 0 ] || bad="$bad dirs"
               [ "$ml" -eq 0 ] || bad="$bad links"
