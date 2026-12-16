@@ -297,14 +297,19 @@ def test_the_script_fails_on_a_reply_it_can_not_read(reply):
     assert out[-2:] == ["recover-lock result=failed reason=unreadable", "exit=1"], out
 
 
-# The real product on the config of each gateway that runs the script, as it
-# is in git, on a state seeded by its doctor: the reply must succeed, so the
-# script that fails on an error can not stop a gateway that gets an error
-# today. The data volume is private as in the pod (tmpfs of uid 1000, mode
-# 0700); the lab has no network, so a doctor can not reach npm. Its output
-# goes to the warnings summary (LAB lock), through xdist.
+# The real product of each gateway that runs the script, with the step as git
+# has it (its command and env: on infra after phase 4, the wrapper that reads
+# the port key until the marker exists), on a state seeded by the doctor from
+# the config without its database key, as before phase 4. The step must end
+# with none and log no error, so the script that fails on an error can not stop
+# a gateway. A probe in place of the script, run by the same command, prints
+# the config that the step reads and the raw reply of the product on it. The
+# data volume is private as in the pod (tmpfs of uid 1000, mode 0700); the lab
+# has no network, so a doctor can not reach npm. The output goes to the
+# warnings summary (LAB lock), through xdist.
 GATEWAYS = {"infra": infra_lab, "household": household_lab}
-LOCK = "node /app/openclaw.mjs gateway recover-lock --json"
+PROBE = ('echo "config-path=$OPENCLAW_CONFIG_PATH"; echo RAW-BEGIN; '
+         "node /app/openclaw.mjs gateway recover-lock --json 2> /dev/null; echo; echo RAW-END\n")
 
 
 def parsed(text: str) -> dict:
@@ -314,22 +319,47 @@ def parsed(text: str) -> dict:
         return {"unreadable": text}
 
 
+def between(out: str, start: str, end: str) -> str:
+    return out.split(start, 1)[-1].split(end, 1)[0]
+
+
+def seed_dir(config: Path) -> Path:
+    """The config of the gateway without its database key."""
+    seed = scratch()
+    for path in config.iterdir():
+        if path.is_file():
+            (seed / path.name).write_text(path.read_text())
+    data = json.loads((config / "openclaw.json").read_text())
+    data.pop("database", None)
+    (seed / "openclaw.json").write_text(json.dumps(data))
+    for path in seed.iterdir():
+        path.chmod(0o644)
+    seed.chmod(0o755)
+    return seed
+
+
 @pytest.mark.parametrize("name", list(GATEWAYS))
-def test_the_product_answers_the_lock_step_on_the_config_of_the_gateway(name):
+def test_the_lock_step_of_the_gateway_ends_with_none_and_no_error(name):
     gateway = GATEWAYS[name]
     step = gateway.container("recover-lock")
+    config = gateway.config_dir()
+    probe = scratch()
+    (probe / "recover-lock.sh").write_text(PROBE)
+    (probe / "recover-lock.sh").chmod(0o644)
+    probe.chmod(0o755)
+    run = shlex.join(step["command"])
     command = (
-        "mkdir -p -m 0700 /home/node/data/state /tmp/seed; cp /home/node/config/* /tmp/seed/; "
+        "mkdir -p -m 0700 /home/node/data/state /tmp/seed; cp /seed/* /tmp/seed/; "
         "(unset OPENCLAW_CONFIG_READONLY; export OPENCLAW_CONFIG_PATH=/tmp/seed/openclaw.json; "
         "node /app/openclaw.mjs doctor --fix --non-interactive; echo seed-doctor-exit=$?); "
         "echo SEED-STORES; find /home/node/data -name '*.sqlite' | sort; echo SEED-END; "
-        f"{LOCK} > /tmp/reply.json; echo raw-exit=$?; "
-        f"echo STEP-BEGIN; {shlex.join(step['command'])}; echo step-exit=$?; echo STEP-END; "
-        "echo REPLY-BEGIN; cat /tmp/reply.json; echo; echo REPLY-END")
+        f"echo STEP-BEGIN; {run}; echo step-exit=$?; echo STEP-END; "
+        f"echo PROBE-BEGIN; {run.replace('/scripts/', '/probe/')}; echo PROBE-END")
     args = [docker(), "run", "--rm", "--quiet", "--network", "none", "--user", "1000:1000",
             "--tmpfs", "/home/node/data:uid=1000,gid=1000,mode=0700",
-            "--tmpfs", "/tmp:mode=1777", "-v", f"{gateway.config_dir()}:/home/node/config:ro",
-            "-v", f"{SCRIPT.parent}:/scripts:ro"]
+            "--tmpfs", "/tmp:mode=1777", "-v", f"{seed_dir(config)}:/seed:ro",
+            "-v", f"{config}:/home/node/config:ro", "-v", f"{SCRIPT.parent}:/scripts:ro",
+            "-v", f"{probe}:/probe:ro"]
     for e in step.get("env", []):
         if "value" in e:
             args += ["-e", f"{e['name']}={e['value']}"]
@@ -340,15 +370,17 @@ def test_the_product_answers_the_lock_step_on_the_config_of_the_gateway(name):
                             timeout=900, check=False)
     out = result.stdout
     seed = out.split("SEED-STORES", 1)[0]
-    listed = out.split("SEED-STORES\n", 1)[-1].split("SEED-END", 1)[0]
-    stores = [x for x in listed.splitlines() if x]
-    step_out = out.split("STEP-BEGIN\n", 1)[-1].split("STEP-END", 1)[0]
-    reply = out.split("REPLY-BEGIN\n", 1)[-1].split("REPLY-END", 1)[0].strip()
-    marks = [x for x in out.splitlines() if x.startswith(("seed-doctor-exit=", "raw-exit="))]
+    stores = [x for x in between(out, "SEED-STORES\n", "SEED-END").splitlines() if x]
+    step_out = between(out, "STEP-BEGIN\n", "STEP-END")
+    probe_out = between(out, "PROBE-BEGIN\n", "PROBE-END")
+    path = [x for x in probe_out.splitlines() if x.startswith("config-path=")]
+    raw = between(probe_out, "RAW-BEGIN\n", "RAW-END").strip()
+    marks = [x for x in out.splitlines() if x.startswith("seed-doctor-exit=")]
     warnings.warn(f"LAB lock {name} stores={stores} {marks}", stacklevel=1)
     warnings.warn(f"LAB lock {name} step\n{step_out}", stacklevel=1)
-    warnings.warn(f"LAB lock {name} reply\n{reply}", stacklevel=1)
+    warnings.warn(f"LAB lock {name} raw {path}\n{raw}", stacklevel=1)
     assert stores, seed[-4000:]
-    got = parsed(reply)
-    assert "present" in got and "error" not in got, reply
     assert "step-exit=0" in step_out and "recover-lock result=none" in step_out, step_out
+    assert "recover-lock error=" not in step_out, step_out
+    got = parsed(raw)
+    assert "present" in got and "error" not in got, raw
