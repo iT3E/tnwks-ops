@@ -645,9 +645,16 @@ def manifest(name: str) -> str:
     return stage(name, f"cat {MANIFEST_PATH}")
 
 
+def as_port(command: str) -> str:
+    """As in the pod: the port container sets no OPENCLAW_CONFIG_READONLY, and
+    the product refuses to publish a port while it is set. The lab container
+    has the env of recover-lock, which sets it, so a run of port unsets it."""
+    return f"unset OPENCLAW_CONFIG_READONLY; {command}"
+
+
 def port_step() -> str:
     step = container("port")
-    return stage("PORT", in_step(step, shlex.join(step["command"]), **LAB_CLI))
+    return stage("PORT", in_step(step, as_port(shlex.join(step["command"])), **LAB_CLI))
 
 
 def in_lab(name: str, command: str) -> str:
@@ -743,7 +750,10 @@ def on_lab_db(lab: dict, database: str, steps: list[tuple[str, str]]) -> dict:
         subprocess.run([tool, "rm", "-f", name], capture_output=True, timeout=120, check=False)
     parts = {"seed": seed, "tables": "\n".join(counts)}
     for stage_name in re.findall(r"^([A-Z]+)-BEGIN$", out, flags=re.MULTILINE):
-        parts[stage_name] = section(out, f"{stage_name}-BEGIN\n", f"{stage_name}-END")
+        # Whole lines only, so that no stage name inside another one matches.
+        found = re.search(rf"^{stage_name}-BEGIN\n(.*?)^{stage_name}-END$", out,
+                          flags=re.MULTILINE | re.DOTALL)
+        parts[stage_name] = found[1] if found else ""
     return parts
 
 
@@ -771,7 +781,7 @@ def fields(text: str) -> str:
 # The runs of port (and the doctors around a resume) also report, uncut, the
 # lines of port after its doctor and the lines of the product that carry a
 # message or reason, so the reason of a failed port is never cut away.
-PORT_RUNS = ("PORT", "RESUME", "PORTRESUME", "RESUMEDOCTOR", "DOCTOR")
+PORT_RUNS = ("PORT", "AGAIN", "PORTRESUME", "RESUMEDOCTOR", "DOCTOR")
 KEY_LINE = re.compile(r'port: |"message"|error|refus|requires|cannot|recovery|manifest|reason',
                       re.IGNORECASE)
 
@@ -880,9 +890,9 @@ def test_port_after_policy_check_on_the_gateway_key_on_a_fresh_database(first_ro
 @pytest.fixture(scope="module")
 def crash(lab_db) -> dict:
     port, lock = container("port"), container("recover-lock")
-    run = shlex.join(port["command"])
+    run = as_port(shlex.join(port["command"]))
     doctor = container("doctor")
-    resume = f"sh /lab/oc-shim.sh database port --resume {MANIFEST_PATH}"
+    resume = as_port(f"sh /lab/oc-shim.sh database port --resume {MANIFEST_PATH}")
     steps = [("port of state", stage("PORT", in_step(port, run, FAMILIES="state", **LAB_CLI))
               + "rm -f /home/node/data/.tnwks-database-ported; " + MARKS + manifest("MANIFEST")),
              ("recover-lock", stage("LOCK", in_step(lock, shlex.join(lock["command"])))
@@ -890,7 +900,7 @@ def crash(lab_db) -> dict:
              ("port --resume", stage("PORTRESUME", in_step(port, resume))
               + manifest("MANIFESTRESUMED")
               + stage("RESUMEDOCTOR", in_step(doctor, shlex.join(doctor["command"])))),
-             ("port again", stage("RESUME", in_step(port, run, **LAB_CLI))
+             ("port again", stage("AGAIN", in_step(port, run, **LAB_CLI))
               + manifest("MANIFESTAGAIN")
               + stage("AFTER", "cat /home/node/data/.tnwks-database-port; "
                       "cat /home/node/data/.tnwks-database-ported"))]
@@ -910,7 +920,7 @@ def test_recover_lock_on_the_port_key_after_a_stop_between_the_families(crash):
 
 @pytest.mark.xfail(strict=False, reason=PENDING)
 def test_port_resumes_after_a_stop_between_the_families(crash):
-    out = crash.get("RESUME", "")
+    out = crash.get("AGAIN", "")
     assert PORT_OK in out, cut(out)
 
 
@@ -928,9 +938,8 @@ def test_port_resume_finishes_an_interrupted_port(crash):
 
 
 
-def test_the_rendered_port_step_runs_the_product_itself():
-    # The shim of the lab (OPENCLAW_CLI) is a lab artifact: nothing the pod
-    # renders sets it, so port in the pod fails on any exit of its doctor.
+def rendered_agent() -> tuple[dict, dict]:
+    """The pod spec of the rendered Deployment and the data of its ConfigMaps."""
     out = subprocess.run([*kustomize(), "--load-restrictor=LoadRestrictionsNone",
                           str(AGENT / "app")],
                          capture_output=True, text=True, timeout=120, check=False)
@@ -939,9 +948,29 @@ def test_the_rendered_port_step_runs_the_product_itself():
     (deployment,) = [d for d in docs
                      if d["kind"] == "Deployment" and d["metadata"]["name"] == "agent"]
     maps = {d["metadata"]["name"]: d.get("data") or {} for d in docs if d["kind"] == "ConfigMap"}
-    spec = deployment["spec"]["template"]["spec"]
+    return deployment["spec"]["template"]["spec"], maps
+
+
+def env_names(container: dict, maps: dict) -> set[str]:
+    """The env names of a container, from env and from envFrom ConfigMaps."""
+    names = {e["name"] for e in container.get("env", [])}
+    for source in container.get("envFrom", []):
+        names |= set(maps.get((source.get("configMapRef") or {}).get("name"), {}))
+    return names
+
+
+def test_the_rendered_port_step_runs_the_product_itself():
+    # The shim of the lab (OPENCLAW_CLI) is a lab artifact: nothing the pod
+    # renders sets it, so port in the pod fails on any exit of its doctor.
+    spec, maps = rendered_agent()
     for c in [*spec.get("initContainers", []), *spec["containers"]]:
-        assert "OPENCLAW_CLI" not in {e["name"] for e in c.get("env", [])}, c["name"]
-        for source in c.get("envFrom", []):
-            ref = (source.get("configMapRef") or {}).get("name")
-            assert "OPENCLAW_CLI" not in maps.get(ref, {}), (c["name"], ref)
+        assert "OPENCLAW_CLI" not in env_names(c, maps), c["name"]
+
+
+def test_the_rendered_port_step_has_no_read_only_config():
+    # The product refuses to publish a port while OPENCLAW_CONFIG_READONLY is
+    # set ("observed OPENCLAW_CONFIG_READONLY", the lab of phase 4). The Secret
+    # agent-secret of envFrom has no such key either (its key names in git).
+    spec, maps = rendered_agent()
+    (port,) = [c for c in spec["initContainers"] if c["name"] == "port"]
+    assert "OPENCLAW_CONFIG_READONLY" not in env_names(port, maps), port.get("env")
