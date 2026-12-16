@@ -54,7 +54,7 @@ spec:
       containers:
         - name: model-bridge
           # A release, by digest: what runs only changes through git.
-          image: ghcr.io/it3e/tnwks-model-bridge:0.4.4@sha256:abdd2a7605ab6bfb0d5622ec3a236a0068d2c96fdc840609147dca15494014c3
+          image: ghcr.io/it3e/tnwks-model-bridge:0.5.0@sha256:a3d3586dfc34969ae8afea137477ec3e8fd05e5bcb1fc552bb891e6b3f751f5a
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
