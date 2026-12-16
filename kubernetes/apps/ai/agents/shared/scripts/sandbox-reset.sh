@@ -13,8 +13,9 @@
 # the sandbox with sandbox get, its managed roots are not empty, and it does
 # not seed it. The sandbox of infra is re-created only with reset: a bare
 # delete would leave no sandbox, and OpenClaw would then create one and seed
-# it over the share. The init container sandbox-reset of the infra gateway
-# runs reset once (share-move.sh reset). NAME has the form oc-<16 base36>.
+# it over the share. The init steps sandbox-reset of phase 3 (share-move.sh)
+# and sandbox-back of the way back (share-back.sh) of the infra gateway each
+# run reset once. NAME has the form oc-<16 base36>.
 # Environment: OPENSHELL_GATEWAY_ENDPOINT; for reset also OPENSHELL_FROM,
 #   OPENSHELL_POLICY and OPENSHELL_PROVIDERS (names split by spaces, may be
 #   empty).

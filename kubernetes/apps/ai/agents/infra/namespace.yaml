@@ -14,9 +14,6 @@ metadata:
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: latest
     agents.home.arpa/trust-domain: infra
-    # The workspace share policies (agents/admission, effort 0017) act here
-    # since phase 3: a sandbox workload pod gets the claim workspace-share.
-    agents.home.arpa/workspace-share: "true"
 ---
 # Deny by default. A sandbox has two pods, and its sandbox gateway gives each
 # one its own policies when it makes it: the workload pod gets no egress at

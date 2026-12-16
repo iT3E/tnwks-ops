@@ -1,0 +1,3 @@
+kind: Changed
+body: 'agents: the way back of infra from its workspace share (effort 0017, task 5.2), re-cut on main after phase 3; revert phase 3, the init step copy-back copies the share into the old host workspace and then removes the marks of the move, and sandbox-back re-creates the sandbox of infra once with sandbox-reset.sh reset (shared/scripts/share-back.sh); with phase 4, port-back (shared/scripts/database-back.sh) ports the families listed in the progress mark of port back to SQLite on its own config file openclaw-port-back.json, the one step with the DSN, and the backup of the day of infra holds its workspace again (no BACKUP_NO_WORKSPACE)'
+time: 2026-12-14T05:06:17.000000+00:00

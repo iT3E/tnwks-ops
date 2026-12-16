@@ -88,6 +88,7 @@ configMapGenerator:
   - name: agent-config
     files:
       - openclaw.json=../config/openclaw.json
+      - openclaw-port-back.json=../config/openclaw-port-back.json
       - policy.jsonc=../config/policy.jsonc
       # The sandbox policy (the policy of the openshell entry of
       # openclaw.json): one network rule, to the git gate.
@@ -104,7 +105,8 @@ configMapGenerator:
       - recover-lock.sh=../../../shared/scripts/recover-lock.sh
       - sandbox-start.sh=../../../shared/scripts/sandbox-start.sh
       - sandbox-reset.sh=../../../shared/scripts/sandbox-reset.sh
-      - share-move.sh=../../../shared/scripts/share-move.sh
+      - share-back.sh=../../../shared/scripts/share-back.sh
+      - database-back.sh=../../../shared/scripts/database-back.sh
     # The sandbox gateway of this trust domain, for sandbox-start.sh (the
     # same address as the openshell entry of openclaw.json).
     literals:

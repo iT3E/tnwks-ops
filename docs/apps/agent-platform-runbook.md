@@ -1649,15 +1649,6 @@ and `archives/` (`start/` from the archive step at each start, kept 14 days;
 each night. An archive holds credentials: it never leaves the volume or the
 snapshot.
 
-The daily archive of infra holds no workspace (`BACKUP_NO_WORKSPACE=1`
-in its backup container, since task 5.11 of effort 0017): the workspace of
-infra is its share, and its only backup is the snapshots of the
-SnapshotPolicy `workspace` (`infra/workspace-backup/`). A restore of the
-state of infra does not bring the workspace back; that is a Restore of a
-snapshot of the share, as in
-[The restore test of the infra workspace share](#the-restore-test-of-the-infra-workspace-share).
-The daily archives of the other agents still hold their workspaces.
-
 Two cases, each step marked with its test. The owner runs a restore; each
 step that changes the cluster is a pull request with owner approval.
 
@@ -2100,69 +2091,123 @@ with the go of the owner, and nothing is changed on the cluster by hand.
    to zero replicas (task 5.8). The routes `main-*` stay until the removal
    of `agents-main`.
 
-### The move onto the share (effort 0017, phase 3)
+### The way back from the share (effort 0017)
 
-1. Before the merge (task 5.4): the revert pull request of phase 3 (task
-   5.2) is open and green, and the share is empty. Run
-   `kubectl -n storage exec deploy/nfs-server -c nfs-server -- ls -A /agents-infra`.
-   It prints nothing, or only `.tnwks-copy-in` with no files. This is
-   narrower than what `copy-in` accepts, on purpose. Any other line
-   stops the merge.
-2. Before the merge, the owner runs
+The revert pull request of phase 3 (task 5.2) puts infra back on mode
+mirror. Two init steps of `shared/scripts/share-back.sh` run before
+`archive`. `copy-back` copies the share into the old host workspace,
+then removes the marks `.tnwks-copy-in` and `.tnwks-workspace-moved`
+from the share, then writes its marker `/home/node/data/.tnwks-copy-back`
+on agent-state last. A file of the share replaces the old one, and a file
+only in the old workspace stays, so a file deleted during phase 3 comes
+back. A share with no marker of the move is skipped, and nothing is
+written. A share that is not mounted or can not be read fails the step.
+`sandbox-back` then runs `sandbox-reset.sh reset oc-1xq4os1q6gv2p7xa`
+once, and only after `copy-back` copied, behind
+`/home/node/data/.tnwks-sandbox-back`. The share and its export stay (R4).
+
+The init step `port-back` (`shared/scripts/database-back.sh`, phase 4 of
+effort 0017, owner ruling R17) runs after `recover-lock` and before
+`doctor`. It runs only when a mark of the init step `port` is on
+agent-state: the progress mark `/home/node/data/.tnwks-database-port`, with
+one family on each line once its port to PostgreSQL published, or the marker
+`/home/node/data/.tnwks-database-ported`. Before phase 4 it logs
+`result=skipped reason=not-ported`. It copies `openclaw-port-back.json` (the
+config of the way back with the connection and the overrides of phase 4) to
+`/tmp/port-back`, keeps the overrides of the listed families only, and for
+each one runs `openclaw database port --family <family> --to sqlite --dry-run`
+and then the port. After each family it writes the progress mark again
+without it, so a stop ports back only the rest at the next start. It removes
+both marks only after it passed. It is the one step of the pod with the DSN
+(key `uri` of the Secret `openclaw-infra-pg-app`); the database cluster keeps
+its data (R4). The way back also takes `BACKUP_NO_WORKSPACE=1` off the backup
+container, so the daily archive of infra holds its workspace again.
+
+Notes on the way back:
+
+- If `port-back` fails, the pod does not start and both marks stay. The
+  SQLite files of the stores from before phase 4 stay on agent-state, and
+  the cluster keeps the data. The next start ports back only the families
+  still in the progress mark.
+- Mode mirror is slow on a large tree: at about 19,900 files a read of a
+  24 KB note took 90 s (OBS-005, OBS-006). Before the merge, count the files
+  of the share with
+  `kubectl -n storage exec deploy/nfs-server -c nfs-server -- find /agents-infra -type f | wc -l`,
+  and plan the way back as a short stay.
+- The notes that infra wrote in its vault during phase 3 (in `_meta/`,
+  `docs/`, `ideas/` and `projects/`) come back into the host
+  workspace, not into `/vault-infra`. So the vault tools that the revert
+  brings back do not show them. They go to the vault server only if the
+  owner asks.
+- A name clash, where a root entry is a file on one side and a folder on
+  the other, makes `cp` fail (`reason=copy`). The pod then stays in
+  Init, and the entry must be fixed by hand.
+- A late write of the old sandbox pod after `copy-back` stays only on the
+  share: it is kept there, and not copied back. So read the share before
+  you empty it.
+
+The hand steps of the way back, in this order:
+
+1. Before the merge, the owner runs
    `flux suspend kustomization agents-infra-agent -n flux-system`. The
-   namespace label comes from the Kustomization `cluster-apps`, and
-   `agents-infra-agent` (the Deployment) does not depend on it. If
-   `sandbox-reset` made the new sandbox before the label is on, the new
-   sandbox pod would miss the share, but the marker would still be written:
-   the move would not run again, and the sandbox and the gateway would
-   write two trees. In the suspend, a sandbox pod that is made again before
-   the label is on comes back on its old local claim. One that is made
-   after the label is on gets the empty share (the policy of
-   `agents-admission`), and the old gateway, still in mode mirror,
-   uploads the host workspace into it. After the resume, `copy-in` then
-   stops with `share-not-empty`, and infra stays in Init: no data is
-   lost, but the share must be emptied by hand. So keep that window short,
-   and resume right after the checks of step 3. Only the owner suspends and
-   resumes a Kustomization; an agent never does. A later pull request that
-   adds `cluster-apps` to `dependsOn` of `infra/agent/ks.yaml` could
-   replace this hand step, at the choice of the owner.
-3. Merge the pull request. Then run
+   namespace label goes with the Kustomization `cluster-apps`, and
+   `agents-infra-agent` (the Deployment) does not depend on it. If the
+   gateway started before the label is gone, `sandbox-back` would make
+   the new sandbox pod on the share again, and mode mirror would empty the
+   share before each upload. Only the owner suspends and resumes a
+   Kustomization; an agent never does.
+2. Merge the pull request. Then run
    `flux reconcile source git flux-system -n flux-system` and
    `flux reconcile kustomization cluster-apps -n flux-system --with-source`.
-   Check: `kubectl get ns agents-infra --show-labels` shows
-   `agents.home.arpa/workspace-share=true`, and
-   `flux get kustomization agents-admission -n flux-system` is Ready (the
-   label acts only through its policies). If not, stop here, with
+   Check: `kubectl get ns agents-infra --show-labels` does not show
+   `agents.home.arpa/workspace-share`. If it does, stop here, with
    `agents-infra-agent` still suspended.
-4. Right after step 3, run again
-   `kubectl -n storage exec deploy/nfs-server -c nfs-server -- ls -A /agents-infra`.
-   If it prints anything, stop, with `agents-infra-agent` still suspended:
-   a sandbox pod got the share in the window of step 2, and the share is
-   emptied by hand before the resume. If it prints nothing, run
-   `flux resume kustomization agents-infra-agent -n flux-system` at once.
-   This changes the Deployment `agent` (strategy Recreate). The new pod runs `copy-in` and `sandbox-reset`
-   after `archive`, then the other init steps. Infra is down for about 5 to
-   10 minutes.
-5. Check:
-   - `flux get kustomization agents-infra-agent -n flux-system` is Ready
-     at the merge commit.
-   - The log of `copy-in` ends with `result=ok`, and the log of
-     `sandbox-reset` with `result=ok sandbox=oc-1xq4os1q6gv2p7xa`.
-   - The new sandbox pod `default--oc-1xq4os1q6gv2p7xa` mounts the claim
-     `workspace-share` at /sandbox.
-   - The marker `.tnwks-workspace-moved` is in the root of the share. A
-     later start of the pod logs `result=skipped reason=marker` for both.
-6. A failed step leaves the pod in Init, and infra is down. The log names
-   the reason (`no-mount`, `unreadable`, `share-not-empty`, `clash`,
-   `sandbox-reset`). Fix the cause and delete the pod, or merge the revert
-   pull request and run its hand steps. Never delete the marker: with it
-   gone, `copy-in` stops on a share that is not empty.
+3. Right after step 2, run
+   `flux resume kustomization agents-infra-agent -n flux-system`. In the
+   suspend, a sandbox pod that is made again after the label is gone comes
+   back on its own local claim, which is empty, and the gateway in mode
+   remote writes there. So keep that window short.
+4. Run `kubectl -n agents-infra rollout status deployment/agent --timeout=30m`.
+   Check: `flux get kustomization agents-infra-agent -n flux-system` is
+   Ready at the merge commit, the log of `copy-back` ends with
+   `result=ok files=N removed=.tnwks-workspace-moved`, and the log of
+   `sandbox-back` ends with `result=ok sandbox=oc-1xq4os1q6gv2p7xa`, and the
+   log of `port-back` ends with `result=skipped reason=not-ported` before
+   phase 4, or `result=ok families=state,agent` after it.
+5. Check: `kubectl -n agents-infra get pod default--oc-1xq4os1q6gv2p7xa -o jsonpath={.spec.volumes}`
+   shows a workspace claim that is not `workspace-share`. A chat message
+   to infra gets an answer, and infra reads a note that it wrote after the
+   move.
 
-The sandbox of infra is re-created only with `sandbox-reset.sh reset`
-(a delete and a create in one run, OQ-032). Never run
-`openclaw sandbox recreate`, and never delete the sandbox or its Sandbox
-object alone: OpenClaw would then create a sandbox and seed it over the
-share (R14 of the owner).
+If step 3 or 4 fails, run
+`flux suspend kustomization agents-infra-agent -n flux-system` and stop
+there. The share keeps all data (R4). Never delete the Sandbox object or run
+`openclaw sandbox recreate` by hand.
+
+Before phase 3 runs again for infra:
+
+1. The share still holds the files of the first move, and `copy-in`
+   stops on them. Emptying it deletes data, so do it only when both hold:
+   `kubectl -n agents-infra exec deploy/agent -c agent -- cat /home/node/data/.tnwks-copy-back`
+   prints `<timestamp> copied` (read the file, not the log: after a later
+   restart the log of `copy-back` shows `result=skipped reason=marker`),
+   and
+   `kubectl -n agents-infra get snapshots.kopiur.home-operations.com --sort-by=.metadata.creationTimestamp`
+   lists a snapshot of the share (SnapshotPolicy `workspace`) with phase
+   `Succeeded`, made after that timestamp. Read the share first with
+   `kubectl -n storage exec deploy/nfs-server -c nfs-server -- find /agents-infra -type f -newermt '<timestamp>'`,
+   where `<timestamp>` is the one in `.tnwks-copy-back`: each file it lists is a late
+   write, kept only on the share. Copy any that infra needs into its
+   workspace before the next step. Then run
+   `kubectl -n storage exec deploy/nfs-server -c nfs-server -- find /agents-infra -mindepth 1 -delete`,
+   and check that
+   `kubectl -n storage exec deploy/nfs-server -c nfs-server -- ls -A /agents-infra`
+   prints nothing.
+2. Remove the markers of the way back on agent-state, or a later way back
+   skips:
+   `kubectl -n agents-infra exec deploy/agent -c agent -- rm -f /home/node/data/.tnwks-copy-back /home/node/data/.tnwks-sandbox-back /home/node/data/.tnwks-copy-back.copied`.
+   Check: `kubectl -n agents-infra exec deploy/agent -c agent -- ls -A /home/node/data`
+   lists none of the three.
 
 ### The way back
 

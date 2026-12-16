@@ -95,6 +95,9 @@ def test_each_file_of_git_that_names_the_receiver_is_a_known_sender():
     """A new sender in git fails here until the rule names it."""
     known = {
         **{f"kubernetes/apps/ai/agents/{d}/agent/config/openclaw.json": AGENT[d] for d in AGENT},
+        # The config of port-back, a step of the infra gateway pod: a copy of
+        # its openclaw.json with the database key (effort 0017, phase 4).
+        "kubernetes/apps/ai/agents/infra/agent/config/openclaw-port-back.json": AGENT["infra"],
         "kubernetes/apps/ai/agents/workflows/run-receiver/app/agents.yaml": SUPERVISOR,
         "kubernetes/apps/monitoring/alloy/app/scripts/trace_filter_check.py": TEST_SPAN,
     }
