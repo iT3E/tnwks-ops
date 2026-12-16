@@ -175,15 +175,27 @@ the server pod stay refused at the gateway, and `main-host` keeps the six
 reads. The writes go on the route only with the audit line shipped
 ([The audit log](#the-audit-log)).
 
-The server decides too. The profiles of infra (`config.toml` in the Secret,
-a change of the owner) take `role = "operator"` on `group = "prod"` with
-`approvalPolicy = "deny"`: a command of the class read-only or safe runs,
-and a destructive or privileged one is refused with no prompt. The prompt
-of the server goes through MCP elicitation, which no client of the route
-answers, so the card of the plugin is the human approval. So `sftp-upload`
-and an interactive `open-session`, which the server classes as destructive,
-stay refused until the owner changes the profiles. The host user has no
-sudo and no admin group, so a write reaches only what that user may write.
+The server decides too. Its prompt goes through MCP elicitation, which no
+client of the route answers, so the card of the plugin is the human
+approval and the server must not ask again. By the owner's decision of
+2026-12-16, `config.toml` of infra (in the Secret, a change of the owner)
+grants each class to `operator` on `prod`:
+
+```toml
+[policy.roleBindings.operator]
+prod = ["read-only", "safe", "destructive", "privileged"]
+```
+
+and the profile `agent` (the distro of site 1) takes `role = "operator"`,
+`group = "prod"` and `approvalPolicy = "auto"`, replaced in place (TOML
+refuses a second key). So a destructive or privileged `run-command`,
+`sftp-upload` and an interactive `open-session` run after their card, and
+`read-command` still takes the classes read-only and safe only, with no
+card. The profile `agent-windows` keeps `approvalPolicy = "deny"`.
+`privileged-command` stays refused at the gateway: the agent runs
+`sudo -n <command>` through `run-command`, and the host user has a sudo rule
+on site 1 only ([host-mcp-user.md](../wsl/host-mcp-user.md#in-the-distro)).
+The route `main-host` keeps its six reads, so main gets no sudo.
 The tests: `test_infra_host_writes.py`.
 
 ## Network policy

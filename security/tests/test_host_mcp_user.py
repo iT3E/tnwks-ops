@@ -183,8 +183,10 @@ def test_the_distro_user_has_its_own_group_only_and_root_owns_its_home():
     assert load(DISTRO / "defaults/main.yml")["host_mcp_agent_startup_files"] == [".bashrc", ".profile", ".bash_logout"]
     ssh = task(DISTRO, "The .ssh folder of the account, owned by root")["ansible.builtin.file"]
     assert (ssh["owner"], ssh["mode"]) == ("root", "0755")
-    sudo = task(DISTRO, "The account has no sudo rule")
-    assert "'is not allowed to run sudo' not in host_mcp_agent_sudo.stdout" == sudo["failed_when"]
+    rules = task(DISTRO, "The sudo rules of the account")
+    assert "'is not allowed to run sudo' not in host_mcp_agent_sudo_rules.stdout" in rules["failed_when"]
+    assert "'(root) NOPASSWD: ALL' not in host_mcp_agent_sudo_rules.stdout" in rules["failed_when"]
+    assert rules["no_log"] is True and rules["check_mode"] is False
     # The role adds it to no group (not docker, which is root, and not sudo).
     text = (DISTRO / "tasks/main.yml").read_text()
     assert re.findall(r"^\s*groups:.*$", text, re.MULTILINE) == ["    groups: []"]
@@ -245,3 +247,29 @@ def test_the_user_is_one_account_and_never_one_of_allow_users():
         assert not user and "not an account name for the user of the host server" in error, name
     user, error = agent("'Admin1'")
     assert not user and "is an account of AllowUsers" in error
+
+
+def test_sudo_is_off_by_default_on_at_site_1_only_and_one_checked_rule():
+    """Sudo for the user only where the site turns it on (site 1), one rule in a file of its own."""
+    assert load(DISTRO / "defaults/main.yml")["host_mcp_agent_sudo"] is False
+    assert load(INVENTORY / "group_vars/site_wsl.yml")["host_mcp_agent_sudo"] is True
+    assert "host_mcp_agent_sudo" not in (load(INVENTORY / "group_vars/site_wsl02.yml") or {})
+    setters = sorted(
+        str(path.relative_to(INVENTORY))
+        for path in INVENTORY.rglob("*.yml")
+        if ".sops." not in path.name and "host_mcp_agent_sudo:" in path.read_text()
+    )
+    assert setters == ["group_vars/site_wsl.yml"]
+    rule = task(DISTRO, "The sudo rule of the account")
+    copy = rule["ansible.builtin.copy"]
+    assert (copy["owner"], copy["group"], copy["mode"]) == ("root", "root", "0440")
+    assert copy["validate"] == "/usr/sbin/visudo -cf %s"
+    assert copy["dest"] == "{{ host_mcp_agent_sudoers_file }}"
+    assert "{{ host_mcp_agent_user }} ALL=(root) NOPASSWD: ALL" in copy["content"]
+    assert rule["no_log"] is True and rule["diff"] is False
+    assert "host_mcp_agent_sudo | bool" in rule["when"]
+    absent = task(DISTRO, "No sudo rule file of the account")
+    assert absent["ansible.builtin.file"]["state"] == "absent"
+    assert absent["when"] == "not (host_mcp_agent_sudo | bool)"
+    text = (DISTRO / "tasks/main.yml").read_text()
+    assert "('its sudo rule', (host_mcp_agent_change_sudo is changed) or (host_mcp_agent_change_nosudo is changed))" in text
