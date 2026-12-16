@@ -34,6 +34,8 @@ module "cf_domain_1" {
     "request",
     "requests",
     "sites",
+    # Tesla Fleet public key (home-assistant, tesla-key controller).
+    "tesla",
     "unlisted",
   ]
   tunnel_host_names = { unlisted = data.sops_file.secrets.data["cf_domain_1_secret_host"] }
@@ -151,6 +153,17 @@ module "cf_domain_1" {
   ]
 
   waf_custom_rules = [
+    {
+      # Tesla Fleet: Tesla's servers fetch the public key of the Home
+      # Assistant integration (home-assistant, tesla-key controller) from
+      # this one path, so the bot and country blocks below skip it.
+      enabled           = true
+      description       = "Skip the custom rules for the Tesla Fleet public key"
+      expression        = "(starts_with(http.host, \"tesla.\") and http.request.uri.path eq \"/.well-known/appspecific/com.tesla.3p.public-key.pem\" and http.request.method in {\"GET\" \"HEAD\"})"
+      action            = "skip"
+      action_parameters = { ruleset = "current" }
+      logging           = { enabled = true }
+    },
     {
       enabled     = true
       description = "Firewall rule to block bots and threats determined by CF"
