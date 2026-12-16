@@ -448,10 +448,12 @@ def policy_check_step() -> dict:
     return step
 
 
-@pytest.mark.xfail(strict=False, reason="diagnostic: the config of policy-check on the phase 4 "
-                   "key awaits a ruling (R17 point 10); the lab has no network")
 def test_policy_check_on_the_phase_4_key_with_an_empty_state():
+    # R17 point 10 as amended at 17:30 UTC: the rendered step reads the port
+    # key (the connection, no family override), so with no network it passes.
     step = policy_check_step()
+    paths = [e["value"] for e in step["env"] if e["name"] == "OPENCLAW_CONFIG_PATH"]
+    assert paths == [KEYS["port"]]
     agents = list(json.loads(CONFIG.read_text())["agents"]["entries"])
     command = "sh /policy-check/policy-check.sh; echo step-exit=$?; "
     for agent in agents:
@@ -490,10 +492,10 @@ def test_policy_check_on_the_phase_4_key_with_an_empty_state():
 # state seeded with SQLite stores, the real port step runs with the DSN to the
 # lab database; then the steps that read the gateway key after the marker
 # (recover-lock, doctor, memory status, policy-check on an empty state) and
-# policy-check on the port key. A second database answers the question of the
-# first rollout: policy-check on the gateway key before port. Only the port is
-# asserted for now; the rest reports (LAB4 pg) and is an expected failure until
-# the ruling on the config of policy-check.
+# policy-check on the port key. A second, fresh database is the first rollout:
+# the rendered policy-check (the port key, R17 point 10 as amended) makes no
+# table there, then port ports. Port and policy-check on the port key are
+# asserted; the rest reports (LAB4 pg) and is an expected failure until decided.
 PG_BIN = "export PATH=/usr/lib/postgresql/17/bin:$PATH; "
 # UTF8 and the C locale, as CNPG makes its databases: the product refuses a
 # database that is not UTF8.
@@ -505,7 +507,9 @@ ROLE = "openclaw_infra"
 DATABASES = {"ported": "openclaw_infra", "first": "openclaw_infra_fresh",
              "crash": "openclaw_infra_crash"}
 PORT_OK = "port: result=ok families=state,agent back=ok"
-PENDING = "phase 4 on a real database: reported until the ruling on policy-check (R17 point 10)"
+PENDING = "phase 4 on a real database: reported, not decided yet (effort 0017)"
+GATEWAY_KEY_ONLY = ("diagnostic: the policy-check of the pod reads the port key (R17 point 10 "
+                    "as amended); the gateway key is reported only")
 MARKS = ("echo MARKS-BEGIN; ls -a /home/node/data; echo progress:; "
          "cat /home/node/data/.tnwks-database-port; echo; echo ported:; "
          "cat /home/node/data/.tnwks-database-ported; echo; echo MARKS-END; ")
@@ -594,6 +598,13 @@ def check(key: str, state: str) -> str:
     command = f"sh /policy-check/policy-check.sh; echo script-exit=$?; {raw_check()}"
     return in_step(policy_check_step(), command,
                    OPENCLAW_CONFIG_PATH=KEYS[key], OPENCLAW_STATE_DIR=state)
+
+
+def rendered_check() -> str:
+    """policy-check as the pod runs it: the env of the rendered step, so the
+    config path of the patch of the infra app (the port key)."""
+    command = f"sh /policy-check/policy-check.sh; echo script-exit=$?; {raw_check()}"
+    return in_step(policy_check_step(), command)
 
 
 # Lab only (effort 0017), never in the pod: in the docker lab the doctor of
@@ -878,8 +889,9 @@ def ported(lab_db) -> dict:
 
 @pytest.fixture(scope="module")
 def first_rollout(lab_db) -> dict:
-    check_first = stage("CHECKGATEWAY", check("gateway", "/tmp/state"))
-    steps = [("policy-check on the gateway key", check_first),
+    # The first rollout: the rendered policy-check (the port key), then port.
+    check_first = stage("CHECKPOLICY", rendered_check())
+    steps = [("policy-check", check_first),
              ("port", port_step() + MARKS + manifest("MANIFEST"))]
     parts = on_lab_db(lab_db, DATABASES["first"], steps)
     report("first", parts)
@@ -912,23 +924,26 @@ def test_doctor_and_memory_status_read_the_gateway_key_after_the_port(ported):
     assert "memory-exit=0" in ported.get("MEMORY", ""), cut(ported.get("MEMORY", ""))
 
 
-@pytest.mark.xfail(strict=False, reason=PENDING)
+@pytest.mark.xfail(strict=False, reason=GATEWAY_KEY_ONLY)
 def test_policy_check_on_the_gateway_key_with_an_empty_state_after_the_port(ported):
     out = ported.get("CHECKGATEWAY", "")
     assert "script-exit=0" in out, cut(out)
 
 
-@pytest.mark.xfail(strict=False, reason=PENDING)
 def test_policy_check_on_the_port_key_after_the_port(ported):
     out = ported.get("CHECKPORT", "")
     assert "script-exit=0" in out, cut(out)
 
 
-@pytest.mark.xfail(strict=False, reason=PENDING)
-def test_port_after_policy_check_on_the_gateway_key_on_a_fresh_database(first_rollout):
-    check_out, out = first_rollout.get("CHECKGATEWAY", ""), first_rollout.get("PORT", "")
+def test_the_first_rollout_policy_check_makes_no_table_and_port_ports(first_rollout):
+    # R17 point 10 as amended: on a fresh database the rendered policy-check
+    # (the port key) makes no table, and port then ports both families.
+    check_out, out = first_rollout.get("CHECKPOLICY", ""), first_rollout.get("PORT", "")
+    counts = first_rollout.get("tables", "").splitlines()
     assert "script-exit=0" in check_out, cut(check_out)
+    assert "after policy-check: 0" in counts, counts
     assert PORT_OK in out, cut(out)
+    assert "after port: 151" in counts, counts
 
 
 

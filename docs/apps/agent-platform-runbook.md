@@ -2181,8 +2181,11 @@ the gateway pod.
    `archive`, `recover-lock`, `port`, `doctor`, `official-plugins`, `auth-keys`,
    `memory-index`, the gateway container and `backup`. Without the Secret
    the pod does not start. No other gateway and never the sandbox gets it.
-   `policy-check` runs with the empty state directory `/tmp/state`, so it
-   can make stores in the database: an accepted risk (R17 point 10).
+   `policy-check` reads the port key `openclaw-port.json` (a second patch in
+   the same file; R17 point 10 as amended at 17:30 UTC): with no family
+   override its empty state directory `/tmp/state` stays on SQLite, so it
+   makes no store in the database (the lab asserts no table). It keeps the
+   DSN, which the SecretRef of the port key names.
 3. The init step `port` (`shared/scripts/database-port.sh`) runs after
    `recover-lock` and before `doctor`. It skips when the marker
    `/home/node/data/.tnwks-database-ported` is there. Else it copies
