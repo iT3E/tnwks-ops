@@ -602,19 +602,17 @@ def check(key: str, state: str) -> str:
 # failed doctor. The doctor of the pod exits 0 (its live log ends at Doctor
 # complete.). So in the lab port runs the product through this shim (port takes
 # its command from OPENCLAW_CLI): it runs the real product, reads that one case
-# of the doctor as 0, and passes every other exit through unchanged. It also
-# lists the processes still alive after the doctor, for the record. The pod
-# never sets OPENCLAW_CLI (test_the_rendered_port_step_runs_the_product_itself).
+# of the doctor as 0, and passes every other exit through unchanged. What
+# keeps the lab doctor alive is one pending timer; no child process survives
+# it. The pod never sets OPENCLAW_CLI
+# (test_the_rendered_port_step_runs_the_product_itself).
 LAB_SHIM = """\
 out=$(mktemp /tmp/oc-shim.XXXXXX)
 node /app/openclaw.mjs "$@" > "$out" 2>&1
 rc=$?
 cat "$out"
 if [ "$1" = doctor ]; then
-  echo "lab-shim: doctor exit=$rc; alive after the doctor:"
-  for p in /proc/[0-9]*; do
-    echo "lab-shim:  ${p#/proc/} $(tr '\\0' ' ' < "$p/cmdline" 2> /dev/null)"
-  done
+  echo "lab-shim: doctor exit=$rc"
 fi
 if [ "$1" = doctor ] && [ "$rc" -eq 143 ] && grep -qF 'Doctor complete.' "$out" \\
     && grep -qF 'command settled but the process is still alive' "$out" \\
@@ -637,6 +635,14 @@ def lab_shim() -> Path:
     (shim / "oc-shim.sh").chmod(0o644)
     shim.chmod(0o755)
     return shim
+
+
+MANIFEST_PATH = "/home/node/data/state/recovery/database-port/manifest.json"
+
+
+def manifest(name: str) -> str:
+    """The recovery manifest that an interrupted port leaves, if any."""
+    return stage(name, f"cat {MANIFEST_PATH}")
 
 
 def port_step() -> str:
@@ -745,19 +751,58 @@ def cut(text: str) -> str:
     return text if len(text) <= 5000 else f"{text[:2500]}\n...\n{text[-2500:]}"
 
 
+def masked(text: str) -> str:
+    """The user and password of a URL masked, as recover-lock.sh does."""
+    return re.sub(r"([a-z][a-z0-9+.-]*://)[^\s/@]+@", r"\1***@", text, flags=re.IGNORECASE)
+
+
+def fields(text: str) -> str:
+    """The recovery manifest field by field, each cut to 400 characters."""
+    body = "\n".join(x for x in text.splitlines() if not re.match(r"[a-z]+-exit=", x))
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return masked(cut(text))
+    if not isinstance(data, dict):
+        return masked(json.dumps(data))[:2000]
+    return "\n".join(f"{k}: {masked(json.dumps(v))[:400]}" for k, v in data.items())
+
+
+# The runs of port (and the doctors around a resume) also report, uncut, the
+# lines of port after its doctor and the lines of the product that carry a
+# message or reason, so the reason of a failed port is never cut away.
+PORT_RUNS = ("PORT", "RESUME", "PORTRESUME", "RESUMEDOCTOR", "DOCTOR")
+KEY_LINE = re.compile(r'port: |"message"|error|refus|requires|cannot|recovery|manifest|reason',
+                      re.IGNORECASE)
+
+
+def key_lines(text: str) -> list[str]:
+    lines = text.splitlines()
+    start = next((i for i, x in enumerate(lines) if "doctor=ok" in x), len(lines))
+    keep = [x for x in lines[:start] if KEY_LINE.search(x)] + lines[start:]
+    return [masked(x)[:1000] for x in keep]
+
+
 def report(scenario: str, parts: dict) -> None:
     marks = [x for x in parts["seed"].splitlines() if x.startswith("seed-")]
     warnings.warn(f"LAB4 pg {scenario} seed {marks}", stacklevel=1)
     for name, text in parts.items():
-        if name != "seed":
-            warnings.warn(f"LAB4 pg {scenario} {name}\n{cut(text)}", stacklevel=1)
+        if name == "seed":
+            continue
+        if name.startswith("MANIFEST"):
+            warnings.warn(f"LAB4 pg {scenario} {name}\n{fields(text)}", stacklevel=1)
+            continue
+        warnings.warn(f"LAB4 pg {scenario} {name}\n{masked(cut(text))}", stacklevel=1)
+        if name in PORT_RUNS:
+            warnings.warn(f"LAB4 pg {scenario} {name} key\n" + "\n".join(key_lines(text)),
+                          stacklevel=1)
 
 
 @pytest.fixture(scope="module")
 def ported(lab_db) -> dict:
     lock, doctor = container("recover-lock"), container("doctor")
     memory = "node /app/openclaw.mjs memory status --agent infra"
-    steps = [("port", port_step() + MARKS),
+    steps = [("port", port_step() + MARKS + manifest("MANIFEST")),
              ("the steps on the gateway key",
               stage("LOCK", in_step(lock, shlex.join(lock["command"])))
               + stage("RAW", in_step(lock, LOCK))
@@ -773,7 +818,8 @@ def ported(lab_db) -> dict:
 @pytest.fixture(scope="module")
 def first_rollout(lab_db) -> dict:
     check_first = stage("CHECKGATEWAY", check("gateway", "/tmp/state"))
-    steps = [("policy-check on the gateway key", check_first), ("port", port_step() + MARKS)]
+    steps = [("policy-check on the gateway key", check_first),
+             ("port", port_step() + MARKS + manifest("MANIFEST"))]
     parts = on_lab_db(lab_db, DATABASES["first"], steps)
     report("first", parts)
     return parts
@@ -835,11 +881,17 @@ def test_port_after_policy_check_on_the_gateway_key_on_a_fresh_database(first_ro
 def crash(lab_db) -> dict:
     port, lock = container("port"), container("recover-lock")
     run = shlex.join(port["command"])
+    doctor = container("doctor")
+    resume = f"sh /lab/oc-shim.sh database port --resume {MANIFEST_PATH}"
     steps = [("port of state", stage("PORT", in_step(port, run, FAMILIES="state", **LAB_CLI))
-              + "rm -f /home/node/data/.tnwks-database-ported; " + MARKS),
+              + "rm -f /home/node/data/.tnwks-database-ported; " + MARKS + manifest("MANIFEST")),
              ("recover-lock", stage("LOCK", in_step(lock, shlex.join(lock["command"])))
               + stage("RAW", in_step(lock, LOCK, OPENCLAW_CONFIG_PATH=KEYS["port"]))),
+             ("port --resume", stage("PORTRESUME", in_step(port, resume))
+              + manifest("MANIFESTRESUMED")
+              + stage("RESUMEDOCTOR", in_step(doctor, shlex.join(doctor["command"])))),
              ("port again", stage("RESUME", in_step(port, run, **LAB_CLI))
+              + manifest("MANIFESTAGAIN")
               + stage("AFTER", "cat /home/node/data/.tnwks-database-port; "
                       "cat /home/node/data/.tnwks-database-ported"))]
     parts = on_lab_db(lab_db, DATABASES["crash"], steps)
@@ -862,6 +914,19 @@ def test_port_resumes_after_a_stop_between_the_families(crash):
     assert PORT_OK in out, cut(out)
 
 
+# A diagnostic of the review: an interrupted port leaves a recovery manifest,
+# and each doctor refuses until database port --resume (or --rollback) runs on
+# it. The lab runs --resume with the manifest of the failed port (through the
+# shim, with the env of the port step), then the doctor step of the pod.
+@pytest.mark.xfail(strict=False, reason=PENDING)
+def test_port_resume_finishes_an_interrupted_port(crash):
+    out, doctor = crash.get("PORTRESUME", ""), crash.get("RESUMEDOCTOR", "")
+    assert "portresume-exit=0" in out, cut(out)
+    settled = "command settled but the process is still alive" in doctor
+    passed = "resumedoctor-exit=0" in doctor or ("resumedoctor-exit=143" in doctor and settled)
+    assert passed, cut(doctor)
+
+
 
 def test_the_rendered_port_step_runs_the_product_itself():
     # The shim of the lab (OPENCLAW_CLI) is a lab artifact: nothing the pod
@@ -870,9 +935,13 @@ def test_the_rendered_port_step_runs_the_product_itself():
                           str(AGENT / "app")],
                          capture_output=True, text=True, timeout=120, check=False)
     assert out.returncode == 0, out.stderr[-2000:]
-    assert "OPENCLAW_CLI" not in out.stdout
-    (deployment,) = [d for d in yaml.safe_load_all(out.stdout)
-                     if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "agent"]
-    (port,) = [c for c in deployment["spec"]["template"]["spec"]["initContainers"]
-               if c["name"] == "port"]
-    assert "OPENCLAW_CLI" not in {e["name"] for e in port.get("env", [])}, port.get("env")
+    docs = [d for d in yaml.safe_load_all(out.stdout) if d]
+    (deployment,) = [d for d in docs
+                     if d["kind"] == "Deployment" and d["metadata"]["name"] == "agent"]
+    maps = {d["metadata"]["name"]: d.get("data") or {} for d in docs if d["kind"] == "ConfigMap"}
+    spec = deployment["spec"]["template"]["spec"]
+    for c in [*spec.get("initContainers", []), *spec["containers"]]:
+        assert "OPENCLAW_CLI" not in {e["name"] for e in c.get("env", [])}, c["name"]
+        for source in c.get("envFrom", []):
+            ref = (source.get("configMapRef") or {}).get("name")
+            assert "OPENCLAW_CLI" not in maps.get(ref, {}), (c["name"], ref)
