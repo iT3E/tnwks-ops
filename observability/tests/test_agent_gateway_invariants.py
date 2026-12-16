@@ -388,25 +388,9 @@ def test_only_the_listed_gateways_drop_the_workspaces_of_their_backup(agent):
         assert line in script.splitlines()[-1]
 
 
-@pytest.mark.parametrize("agent", sorted(NO_WORKSPACE))
-def test_each_workspace_of_a_gateway_that_drops_them_is_a_share_with_its_snapshot(agent):
-    # The flag drops the workspace of every agent of the gateway
-    # (daily-backup.sh), so each one must be on the share, which has a backup
-    # of its own.
-    config = json.loads((AGENTS / agent / "agent/config/openclaw.json").read_text())
-    agents = config["agents"]
-    assert "workspace" not in agents.get("defaults", {})
-    workspaces = {entry["workspace"] for entry in agents["entries"].values()}
-    assert workspaces
-    pod = deployment(agent)["spec"]["template"]["spec"]
-    (backup,) = [c for c in pod["containers"] if c["name"] == "backup"]
-    share = {m["mountPath"] for m in backup["volumeMounts"] if m["name"] == "workspace-share"}
-    assert workspaces <= share, (workspaces, share)
-    (volume,) = [v for v in pod["volumes"] if v["name"] == "workspace-share"]
-    assert volume["persistentVolumeClaim"]["claimName"] == "workspace-share"
-    policies = documents(AGENTS / agent / "workspace-backup/app/backup.yaml")
-    (policy,) = [d for d in policies if d["kind"] == "SnapshotPolicy"]
-    assert policy["metadata"]["name"] == "workspace"
-    assert {"pvc": {"name": "workspace-share"}} in policy["spec"]["sources"]
-    listed = yaml.safe_load((AGENTS / agent / "kustomization.yaml").read_text())["resources"]
-    assert "./workspace-backup/ks.yaml" in listed
+def test_no_gateway_drops_the_workspaces_of_its_backup_on_the_way_back():
+    # The way back (task 5.2) puts the workspace of infra back on agent-state,
+    # so no gateway sets the flag. The phase that adds a gateway here again
+    # also brings back the check of task 5.11 that each workspace of that
+    # gateway is a share with its own snapshot.
+    assert NO_WORKSPACE == {}

@@ -47,6 +47,9 @@ if [ ! -e "$PROGRESS" ] && [ ! -e "$PORTED" ]; then
   say "result=skipped reason=not-ported"
   exit 0
 fi
+# The DSN comes from an optional key of the Secret of the cluster, so the pod
+# starts when that Secret is gone. With a mark, port-back needs it.
+[ -n "${OPENCLAW_DATABASE_DSN:-}" ] || fail no-dsn
 [ -e "$PROGRESS" ] || fail no-progress
 [ -r "$PROGRESS" ] || fail unreadable
 families=

@@ -405,11 +405,15 @@ spec:
                 secretKeyRef:
                   name: agent-secret
                   key: OPENCLAW_GATEWAY_TOKEN
+            # An optional key: infra starts when the Secret of the cluster
+            # is gone. port-back with no mark skips; with a mark it fails
+            # (reason=no-dsn) and keeps both marks.
             - name: OPENCLAW_DATABASE_DSN
               valueFrom:
                 secretKeyRef:
                   name: openclaw-infra-pg-app
                   key: uri
+                  optional: true
             - name: CONFIG_SRC
               value: /home/node/config/openclaw-port-back.json
             - name: IDENTITY

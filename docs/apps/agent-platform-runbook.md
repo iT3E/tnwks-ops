@@ -2119,8 +2119,10 @@ each one runs `openclaw database port --family <family> --to sqlite --dry-run`
 and then the port. After each family it writes the progress mark again
 without it, so a stop ports back only the rest at the next start. It removes
 both marks only after it passed. It is the one step of the pod with the DSN
-(key `uri` of the Secret `openclaw-infra-pg-app`); the database cluster keeps
-its data (R4). The way back also takes `BACKUP_NO_WORKSPACE=1` off the backup
+(key `uri` of the Secret `openclaw-infra-pg-app`, an optional key); the
+database cluster keeps its data (R4). When that Secret is gone, infra still
+starts: `port-back` with no mark skips, and with a mark it fails with
+`reason=no-dsn` and keeps both marks. The way back also takes `BACKUP_NO_WORKSPACE=1` off the backup
 container, so the daily archive of infra holds its workspace again.
 
 Notes on the way back:
@@ -2177,7 +2179,11 @@ The hand steps of the way back, in this order:
 5. Check: `kubectl -n agents-infra get pod default--oc-1xq4os1q6gv2p7xa -o jsonpath={.spec.volumes}`
    shows a workspace claim that is not `workspace-share`. A chat message
    to infra gets an answer, and infra reads a note that it wrote after the
-   move.
+   move. After a way back from phase 4 (the log of `port-back` ends with
+   `result=ok families=state,agent`), also run
+   `kubectl -n agents-infra exec deploy/agent -c agent -- node /app/openclaw.mjs memory status --agent infra`
+   (design section 9): it shows the index of infra, which the init step
+   `memory-index` rebuilt on SQLite, with no error.
 
 If step 3 or 4 fails, run
 `flux suspend kustomization agents-infra-agent -n flux-system` and stop

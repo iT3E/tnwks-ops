@@ -90,7 +90,8 @@ class Rig:
         self.env.update({k: v for k, v in values(container("port-back")).items() if v})
         self.env.update(PROGRESS=str(self.progress), PORTED=str(self.ported),
                         IDENTITY=str(identity), OPENCLAW_CONFIG_PATH=str(self.copy),
-                        CONFIG_SRC=str(AGENT / "config/openclaw-port-back.json"))
+                        CONFIG_SRC=str(AGENT / "config/openclaw-port-back.json"),
+                        OPENCLAW_DATABASE_DSN="set-by-the-test")
 
     def run(self, **extra):
         return subprocess.run(["sh", str(SCRIPT)], env={**self.env, **extra}, capture_output=True,
@@ -111,6 +112,38 @@ def test_with_no_mark_port_back_runs_nothing(tmp_path):
     assert done.stdout.strip() == "port-back: result=skipped reason=not-ported"
     assert rig.calls() == []
     assert not rig.copy.exists()
+
+
+def marks(rig):
+    text = rig.progress.read_text() if rig.progress.exists() else None
+    return text, rig.ported.exists()
+
+
+def test_with_no_mark_and_no_dsn_port_back_still_skips(tmp_path):
+    # The key of the DSN is optional: infra starts when the Secret is gone.
+    rig = Rig(tmp_path)
+    del rig.env["OPENCLAW_DATABASE_DSN"]
+    done = rig.run()
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == "port-back: result=skipped reason=not-ported"
+    assert rig.calls() == []
+    assert not rig.copy.exists()
+
+
+@pytest.mark.parametrize(
+    ("progress", "ported"),
+    [(["state", "agent"], True), (["state"], False), ([], True), (None, True)],
+)
+def test_a_mark_with_no_dsn_fails_and_keeps_the_marks(tmp_path, progress, ported):
+    rig = Rig(tmp_path, progress, ported)
+    del rig.env["OPENCLAW_DATABASE_DSN"]
+    before = marks(rig)
+    done = rig.run()
+    assert done.returncode == 1
+    assert "port-back: result=failed reason=no-dsn" in done.stderr
+    assert rig.calls() == []
+    assert not rig.copy.exists()
+    assert marks(rig) == before
 
 
 @needs_node
@@ -206,7 +239,9 @@ def dsn(spec):
 
 
 def test_only_port_back_gets_the_dsn_and_no_other_gateway_has_it():
-    assert dsn(pod()) == {"port-back": {"name": "openclaw-infra-pg-app", "key": "uri"}}
+    assert dsn(pod()) == {
+        "port-back": {"name": "openclaw-infra-pg-app", "key": "uri", "optional": True},
+    }
     others = [p for p in AGENTS.glob("*/agent/app/deployment.yaml") if p.parts[-4] != "infra"]
     assert others
     for path in others:
