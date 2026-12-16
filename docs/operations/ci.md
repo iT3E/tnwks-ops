@@ -212,21 +212,23 @@ job per root:
 | `title` | Check name, e.g. `terraform / Plan MikroTik` |
 | `root` | Path under `environments/` |
 | `runner` | `ubuntu-26.04` or a self-hosted label from `.github/actionlint.yaml` |
-| `backend` | `local` (TFC state, plan on the runner, github-workflows' `actions/terraform`) or `tfc-remote` (plan and apply in Terraform Cloud) |
-| `workspace` | The TFC workspace, `tfc-remote` only |
+| `backend` | `local`: github-workflows' `actions/terraform` on the runner, the state in the state bucket (effort 0018) |
+| `plan_role`, `apply_role` | The role in the management account that the plan and drift jobs, or the apply job, assume with GitHub OIDC. The account ID is the repository secret `AWS_MANAGEMENT_ACCOUNT_ID` |
+| `prod_role`, `plan_session_policy` | prod/aws only (contract C8 of effort 0018): the role in the prod account that the job chains into, as a second session. The job keeps 2 named profiles and no AWS keys in its environment: `tnwks-root` (the root's role, for the S3 backend through `-backend-config` and for the provider blocks through `TF_VAR_aws_root_profile`, with `TF_VAR_prod_account_id` from the secret) and `tnwks-prod` (`AWS_PROFILE`, for the SOPS reads). The plan and drift jobs add `plan_session_policy` and the AWS `ReadOnlyAccess` policy to the second session (Q1 a). The account ID is the repository secret `AWS_PROD_ACCOUNT_ID`. GitHub-hosted runners only |
+| `plan_gate` | `true`: the plan and the apply run [the plan gate](#the-plan-gate) on the saved plan |
 | `lock` | Concurrency group a root's plans and applies share, for roots that must never overlap (one device, one state lock) |
 | `tf_vars` | `TF_VAR_<name>=<value>` lines, endpoint overrides that only hold on the runner. Never secrets |
 | `enabled_var` | A repository variable that must be `true` for the root to run |
 | `mask_sops` | SOPS files, relative to the root, whose every value is masked in the job's public log from the mask step on, before Terraform runs (`.github/scripts/sops-mask.py`; fails closed). Every line of every value must be at least 6 characters: a shorter one would be masked inside other words and could be read off, so the step fails on it, and such a value goes in a SOPS file that isn't listed. `local` only. See [`github.md`](github.md#the-mask) |
-| `drift` | `true`: a nightly plan of `main` reports drift to Prometheus ([Terraform drift](#terraform-drift)). `local` with a `lock` only, on `tnwks-ops-runner` or `tnwks-ops-homelab-wsl` |
+| `drift` | Off (`false`) for each root while effort 0018 rebuilds its state, until task 7.1. `true`: a nightly plan of `main` reports drift to Prometheus ([Terraform drift](#terraform-drift)). `local` with a `lock` only, on `tnwks-ops-runner` or `tnwks-ops-homelab-wsl` |
 
 - **Plan.** `ci.yaml`'s `terraform` job, on a PR. A root's plan posts a
   sticky comment and gates Build Success: a plan that can't run (the
   runner, the device or TFC is down) blocks the merge, because merging
   would apply it. Only the owner's and Renovate's same-repo PRs plan on
   their own. Anyone else's waits in the `external-contributions`
-  environment, and then only `tfc-remote` roots plan: other code never runs
-  on the self-hosted runners.
+  environment, and then no root plans: other code never runs on the
+  self-hosted runners or with the AWS roles.
 - **Apply.** [`deploy.yaml`](../../.github/workflows/deploy.yaml), on push
   to `main`: the roots the push changed, in the `prod` environment (main
   only), one run at a time per root in merge order, never cancelled. CI's
@@ -235,6 +237,79 @@ job per root:
 
 Adding a root is one `domains.toml` entry. The conformance job checks that
 `ci.yaml` has a `terraform` job for the group.
+
+### The plan gate
+
+While effort 0018 moves the state of each root and rotates its values, its
+`plan_gate` is on. The plan job and the apply job run
+[`terraform-plan-gate.py`](../../.github/scripts/terraform-plan-gate.py) on
+the saved plan, between plan and apply (the `gate-command` of
+`actions/terraform`). A change that the gate refuses fails the job, and
+nothing applies. `plan-gate.toml` in the root's directory sets the rule:
+
+| `plan-gate.toml` | Rule |
+| --- | --- |
+| No file | No change and no import: each create, update, delete, replace and import fails |
+| `mode = "move"`, no entry | The same, set on purpose by the move pull request of a root, whose plan with refresh must show no change and no import |
+| `[[residual]]` entries, no mode | A rotation change: each change must match an entry by address and action, an import included. An import that is then changed needs an `import` entry and one for its action |
+
+In each mode a no-op, a move (a `moved` block) with no action and a data
+source read pass. The list of a rotation change:
+
+```toml
+replace = ["module.aws.aws_iam_access_key.smtp_user"]
+
+[[residual]]
+address = "module.aws.aws_iam_access_key.smtp_user"
+action = "replace" # create, update, delete, replace or import
+reason = "Row 1"
+
+[[residual]]
+address = "module.example.cloudflare_api_token.old"
+action = "import"
+```
+
+An address may hold `*`: inside `[...]` it matches any instance key, elsewhere
+part of one name, never a dot. `replace` (contract C4) lists exact addresses
+that the plan job and the apply job pass as `-replace`, so the gate checks
+the plan that replaces; each needs a `replace` entry that matches it. A step
+before the plan reads it (`--replace-output`), so a rotation change carries
+it in its own root's directory, and `domains.toml` holds none. The change
+after the apply removes it, or each later plan of the root replaces again. The
+move mode holds no entry and no `replace`.
+
+The job summary and the plan comment count the imports. The gate prints
+addresses and actions only, never a value. To run it by hand on a saved plan
+(aws-identity plans on the owner's machine), then delete the JSON, which holds
+the plan's values:
+
+```sh
+terraform show -json tfplan > tfplan.json
+python3 -I .github/scripts/terraform-plan-gate.py --plan tfplan.json --residuals plan-gate.toml
+```
+
+### Compare two state versions
+
+[`bin/terraform-state-compare`](../../bin/terraform-state-compare) compares 2
+state files of one root, and the owner runs it on his machine: the baseline
+and the latest version of a workspace in HCP Terraform (step 4 of the version
+check of effort 0018), or a version and the object pushed to the root's key.
+
+```sh
+bin/terraform-state-compare baseline.tfstate latest.tfstate
+bin/terraform-state-compare --all latest.tfstate pushed.tfstate
+```
+
+For each resource instance (address, and deposed key) it hashes each
+attribute, the sensitive ones too, and `sensitive_attributes`, `private`,
+`schema_version`, `dependencies` and each other field; for each output its
+value, type and sensitive flag; and the lineage and Terraform version of the
+state. It prints the addresses added or removed, and for each instance or
+output that differs the names of the attributes and fields that differ, with
+`differ`. `--all` prints the equal ones too. It prints no value and no hash.
+The serial is shown but not counted. Exit 0: equal, 1: something differs, 2:
+a file can't be read. Delete both state files after the compare: they hold
+the values. Tests: `python3 -m unittest discover -s .github/scripts -p test_terraform_state_compare.py`.
 
 ## Terraform drift
 

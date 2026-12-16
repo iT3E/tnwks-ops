@@ -18,7 +18,7 @@ loader.exec_module(ci_changes)
 
 CONFIG = tomllib.loads((ROOT / ".github/ci/domains.toml").read_text())
 # The fields documented above [groups.terraform.*] in domains.toml.
-TERRAFORM_FIELDS = {"title", "root", "runner", "backend", "workspace", "lock", "tf_vars", "enabled_var", "mask_sops", "drift", "paths"}
+TERRAFORM_FIELDS = {"title", "root", "runner", "backend", "plan_role", "apply_role", "plan_gate", "prod_role", "plan_session_policy", "lock", "tf_vars", "enabled_var", "mask_sops", "drift", "paths"}
 # Labels homelab-wsl's ops runner carries: terraform.yaml's drift job runs
 # there, beside the Pushgateway it reports to.
 DRIFT_RUNNERS = {"tnwks-ops-runner", "tnwks-ops-homelab-wsl"}
@@ -119,9 +119,10 @@ class Domains(unittest.TestCase):
         ])
         self.assertEqual(groups["terraform"], ["aws", "unifi"])
 
-    def test_tfc_action_plans_only_aws(self):
-        _, groups = on([".github/actions/tfc-speculative-plan/action.yml"])
-        self.assertEqual(groups["terraform"], ["aws"])
+    def test_tfc_actions_plan_no_root(self):
+        """No root runs in Terraform Cloud (effort 0018)."""
+        _, groups = on([".github/actions/tfc-speculative-plan/action.yml", ".github/actions/tfc-apply/action.yml"])
+        self.assertEqual(groups["terraform"], [])
 
     def test_terraform_workflow_plans_every_root(self):
         _, groups = on([".github/workflows/terraform.yaml"])
@@ -137,7 +138,7 @@ class Domains(unittest.TestCase):
         for name, spec in CONFIG["groups"]["terraform"].items():
             for field in ("title", "root", "runner", "backend"):
                 self.assertIn(field, spec, f"{name} has no {field}")
-            self.assertIn(spec["backend"], ("local", "tfc-remote"), name)
+            self.assertEqual(spec["backend"], "local", name)
             self.assertLessEqual(set(spec), TERRAFORM_FIELDS, f"{name}: unknown field")
 
     def test_enabled_var_is_a_settable_name(self):
@@ -149,6 +150,62 @@ class Domains(unittest.TestCase):
                 continue
             self.assertRegex(var, r"^[A-Z_][A-Z0-9_]*$", name)
             self.assertFalse(var.startswith("GITHUB_"), f"{name}: {var} is a reserved name")
+
+    def test_plan_gate_on_each_root(self):
+        """Effort 0018: each root runs the plan gate until its rebuild is
+        done, so a plan of an empty state key fails instead of applying
+        copies (a change of terraform.yaml applies every root). The change
+        that ends the gate of a root adds the root to done."""
+        done = set()
+        for name, spec in CONFIG["groups"]["terraform"].items():
+            if name not in done:
+                self.assertIs(spec.get("plan_gate"), True, f"{name}: no plan_gate")
+            if "plan_gate" in spec:
+                self.assertIsInstance(spec["plan_gate"], bool, name)
+            if spec.get("plan_gate"):
+                # A change of the gate plans the root.
+                self.assertTrue(ci_changes.matches([".github/scripts/terraform-plan-gate.py"], spec["paths"]), name)
+
+    def test_state_compare_runs_its_tests(self):
+        """bin/terraform-state-compare is tested in actionlint.yaml, which
+        runs when the workflows domain is on."""
+        self.assertIn("workflows", on(["bin/terraform-state-compare"])[0])
+
+    def test_no_replace_list_here(self):
+        """Contract C4: a rotation change carries its -replace addresses in the
+        replace key of its root's plan-gate.toml. A list here would make each
+        plan of the root replace on main, the move plan included."""
+        for name, spec in CONFIG["groups"]["terraform"].items():
+            self.assertNotIn("replace", spec, name)
+
+    def test_roles(self):
+        """Contract C2 of effort 0018: each root has the plan role and the
+        apply role that bootstrap/state makes for it, by name (never an
+        ARN): tnwks-tf-<root, / as ->-plan and -apply."""
+        for name, spec in CONFIG["groups"]["terraform"].items():
+            base = "tnwks-tf-" + spec["root"].replace("/", "-")
+            self.assertEqual(spec.get("plan_role"), f"{base}-plan", name)
+            self.assertEqual(spec.get("apply_role"), f"{base}-apply", name)
+            for role in (spec["plan_role"], spec["apply_role"]):
+                self.assertRegex(role, r"^[A-Za-z0-9+=,.@_-]{1,64}$", name)
+
+    def test_prod_role(self):
+        """Contract C8: the second session, by role name, only on a
+        GitHub-hosted runner (the profiles are written to the runner's home),
+        and a plan session policy that allows only sts:AssumeRole."""
+        import json
+        for name, spec in CONFIG["groups"]["terraform"].items():
+            if "prod_role" not in spec:
+                self.assertNotIn("plan_session_policy", spec, name)
+                continue
+            self.assertRegex(spec["prod_role"], r"^[A-Za-z0-9+=,.@_-]{1,64}$", name)
+            self.assertTrue(spec["runner"].startswith("ubuntu-"), f"{name}: profiles on a self-hosted runner")
+            policy = json.loads(spec["plan_session_policy"])
+            actions = {a for st in policy["Statement"] for a in ([st["Action"]] if isinstance(st["Action"], str) else st["Action"])}
+            self.assertEqual(actions, {"sts:AssumeRole"}, name)
+            self.assertTrue(all(st["Effect"] == "Allow" for st in policy["Statement"]), name)
+            self.assertNotRegex(spec["plan_session_policy"], r"[0-9]{12}", f"{name}: an account number")
+        self.assertEqual(CONFIG["groups"]["terraform"]["aws"]["prod_role"], "tnwks-org-init-role")
 
     def test_mask_sops(self):
         """terraform.yaml masks these before Terraform (.github/scripts/sops-mask.py)."""
@@ -175,19 +232,47 @@ class Domains(unittest.TestCase):
         for name, spec in CONFIG["groups"]["terraform"].items():
             if "drift" not in spec:
                 continue
-            self.assertIs(spec["drift"], True, f"{name}: drift is true or left out")
+            self.assertIsInstance(spec["drift"], bool, name)
+            if not spec["drift"]:
+                continue
             self.assertEqual(spec["backend"], "local", f"{name}: drift runs only for local roots")
             self.assertTrue(spec.get("lock"), f"{name}: drift needs a lock")
             self.assertIn(spec["runner"], DRIFT_RUNNERS, f"{name}: homelab-wsl's ops runner can't stand in for {spec['runner']}")
 
-    def test_github_has_drift_on(self):
-        self.assertIs(CONFIG["groups"]["terraform"]["github"].get("drift"), True)
+    def test_no_drift_until_the_rebuild(self):
+        """Effort 0018, task 2.7: no root has drift on until task 7.1 puts
+        it back, root by root, after its second plan shows no changes. The
+        change that puts a root back adds it to back."""
+        back = set()
+        for name, spec in CONFIG["groups"]["terraform"].items():
+            if name not in back:
+                self.assertIsNot(spec.get("drift"), True, f"{name}: drift is on")
+        self.assertIs(CONFIG["groups"]["terraform"]["github"].get("drift"), False)
 
     def test_drift_field_reaches_the_matrix(self):
         out = ci_changes.evaluate(CONFIG, None)
         drift = sorted(m["name"] for m in out["terraform"] if m.get("drift") is True)
-        self.assertIn("github", drift)
+        github = next(m for m in out["terraform"] if m["name"] == "github")
+        self.assertIs(github["drift"], False)
         self.assertEqual(drift, sorted(n for n, s in CONFIG["groups"]["terraform"].items() if s.get("drift")))
+
+    def test_roots_with_import_ids_from_sops_mask_them(self):
+        """Effort 0018: an import error quotes its ID, so a root whose import
+        IDs come from SOPS masks that file. prod/unifi: the AP MACs and the
+        SSID."""
+        self.assertEqual(CONFIG["groups"]["terraform"]["unifi"].get("mask_sops"), ["secrets.sops.yaml"])
+
+    def test_aws_plans_for_its_own_modules(self):
+        """prod/aws plans for modules/aws and the 3 modules it calls, and not
+        for modules/aws/identity (bootstrap/aws-identity, applied by hand)."""
+        self.assertEqual(on(["infrastructure/terraform/modules/aws/identity/main.tf"])[1]["terraform"], [])
+        for f in (
+            "infrastructure/terraform/modules/aws/cognito.tf",
+            "infrastructure/terraform/modules/aws/billing/reader.tf",
+            "infrastructure/terraform/modules/aws/photo-archive/main.tf",
+            "infrastructure/terraform/modules/aws/security/main.tf",
+        ):
+            self.assertEqual(on([f])[1]["terraform"], ["aws"], f)
 
     def test_github_masks_its_sops_files(self):
         self.assertEqual(

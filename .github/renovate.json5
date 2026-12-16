@@ -61,6 +61,23 @@
       "internalChecksFilter": "strict"
     },
     {
+      // Effort 0018, Q1 c: until the plan of prod/aws has its read-only role
+      // (Q1 b), a plan of that root chains into a prod role that can also
+      // write. Each Renovate PR that touches the root waits for approval on
+      // the dashboard until then. The change that grants that role removes
+      // this rule. A security fix still opens (vulnerabilityAlerts above).
+      "description": "prod/aws: hold for approval until its plan has a read-only role (effort 0018, Q1 c)",
+      "matchFileNames": [
+        "infrastructure/terraform/environments/prod/aws/**",
+        "infrastructure/terraform/modules/aws/**"
+      ],
+      "dependencyDashboardApproval": true,
+      "dependencyDashboardCategory": "Held: prod/aws read-only plan",
+      "prBodyNotes": [
+        "Held until the plan of prod/aws has its read-only role (effort 0018, Q1 c). Approve it on the dashboard only once that role is in place."
+      ]
+    },
+    {
       // The MCP server of the finance app (kubernetes/apps/ai/agents/finance/
       // firefly-mcp) can create and update data in the app, through its
       // proxy. A release has to be 7 days old before its PR opens, so a

@@ -149,8 +149,10 @@ paths = [
   ".github/scripts/**",
   ".github/actionlint.yaml",
   ".github/zizmor.yml",
-  # Tested in actionlint.yaml (.github/scripts/test_privacy_terms.py).
+  # Tested in actionlint.yaml (.github/scripts/test_privacy_terms.py and
+  # test_terraform_state_compare.py).
   "bin/privacy-terms",
+  "bin/terraform-state-compare",
 ]
 
 # Groups list which of their members changed, as a JSON array of objects for
@@ -161,8 +163,44 @@ paths = [
 #   root         path under infrastructure/terraform/environments
 #   title        for job names and the PR comment
 #   runner       runs-on label
-#   backend      local (github-workflows' actions/terraform; state in TFC, run on the
-#                runner) or tfc-remote (runs in TFC: workspace)
+#   backend      local: github-workflows' actions/terraform plans and applies on
+#                the runner, and the root's backend block keeps the state in
+#                the state bucket (effort 0018 in tnwks-coe). The job logs in
+#                to AWS with GitHub OIDC before Terraform runs.
+#   plan_role    the role in the management account that the plan and drift
+#   apply_role   jobs (plan_role) and the apply job (apply_role) assume with
+#                GitHub OIDC (contract C2 of effort 0018), made by the
+#                bootstrap/state root: tnwks-tf-<root, / as ->-plan or
+#                -apply. Only a PR and main get the plan role, and only the
+#                prod environment the apply role. The account ID is
+#                the repository secret AWS_MANAGEMENT_ACCOUNT_ID, so no log
+#                shows it. Without them the login fails, and so does the job.
+#   plan_gate    true: the plan job and the apply job run the plan gate on
+#                the saved plan, between plan and apply
+#                (.github/scripts/terraform-plan-gate.py, contract C3). The
+#                rule is plan-gate.toml in the root's directory: no file, or
+#                mode = "move" (a move pull request), fails each change and
+#                each import; a residual list (a rotation change) allows the
+#                changes it lists by address and action. A rotation change's
+#                -replace addresses go in the replace key of that file
+#                (contract C4), never here: on main a list here would make
+#                each plan of the root replace, the move plan included. On
+#                for each root until its move and rotations are done.
+#   prod_role    a role in the prod account that the job chains into from
+#                its root's role, as a second session (contract C8 of effort
+#                0018). The job then keeps 2 named profiles and no AWS keys
+#                in its environment: tnwks-root (the root's role: the S3
+#                backend, through -backend-config, and the provider blocks,
+#                through TF_VAR_aws_root_profile, with TF_VAR_prod_account_id
+#                from AWS_PROD_ACCOUNT_ID) and tnwks-prod (this role:
+#                AWS_PROFILE, so the SOPS reads of the mask step and of
+#                Terraform use it). The account ID is the repository secret
+#                AWS_PROD_ACCOUNT_ID. Profiles live in the runner's home, so a
+#                GitHub-hosted runner only.
+#   plan_session_policy  the inline session policy of the prod_role session in
+#                the plan and drift jobs, with the AWS ReadOnlyAccess policy
+#                beside it (Q1 a of effort 0018): read only, plus what the
+#                SOPS read needs. The apply job has none.
 #   lock         concurrency group shared by plans and applies, for roots
 #                where they must never overlap (one device, local state lock).
 #                Without one, plans key on the PR and applies on the root.
@@ -188,13 +226,26 @@ paths = [
 title = "AWS"
 root = "prod/aws"
 runner = "ubuntu-26.04"
-backend = "tfc-remote"
-workspace = "tnwks-ops-aws-prod"
+backend = "local"
+plan_role = "tnwks-tf-prod-aws-plan"
+apply_role = "tnwks-tf-prod-aws-apply"
+# Contract C8: the SOPS role trusts this role, not the roles of the root.
+prod_role = "tnwks-org-init-role"
+plan_session_policy = '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sts:AssumeRole","Resource":"arn:aws:iam::*:role/iam-role-sops"}]}'
+plan_gate = true
+# The values of the root's SOPS file.
+mask_sops = ["secrets.sops.yaml"]
 paths = [
   "infrastructure/terraform/environments/prod/aws/**",
-  "infrastructure/terraform/modules/aws/**",
-  ".github/actions/tfc-speculative-plan/**",
-  ".github/actions/tfc-apply/**",
+  # The modules that prod/aws calls. modules/aws/identity is the module of
+  # bootstrap/aws-identity, which the owner applies by hand, and
+  # modules/aws/oidc the module of aws-init: neither plans this root.
+  "infrastructure/terraform/modules/aws/*",
+  "infrastructure/terraform/modules/aws/billing/**",
+  "infrastructure/terraform/modules/aws/photo-archive/**",
+  "infrastructure/terraform/modules/aws/security/**",
+  ".github/scripts/sops-mask.py",
+  ".github/scripts/terraform-plan-gate.py",
   ".github/workflows/terraform.yaml",
 ]
 
@@ -204,6 +255,9 @@ root = "prod/cloudflare"
 runner = "tnwks-ops-runner"
 backend = "local"
 lock = "cloudflare-terraform"
+plan_role = "tnwks-tf-prod-cloudflare-plan"
+apply_role = "tnwks-tf-prod-cloudflare-apply"
+plan_gate = true
 # The provider credentials (the zone values in secrets.sops.yaml are not all
 # long enough to mask).
 mask_sops = ["credentials.sops.yaml"]
@@ -211,6 +265,7 @@ paths = [
   "infrastructure/terraform/environments/prod/cloudflare/**",
   "infrastructure/terraform/modules/cloudflare/**",
   ".github/scripts/sops-mask.py",
+  ".github/scripts/terraform-plan-gate.py",
   ".github/workflows/terraform.yaml",
 ]
 
@@ -223,17 +278,23 @@ root = "prod/github"
 runner = "tnwks-ops-runner"
 backend = "local"
 lock = "github-terraform"
+plan_role = "tnwks-tf-prod-github-plan"
+apply_role = "tnwks-tf-prod-github-apply"
+plan_gate = true
 enabled_var = "TERRAFORM_GITHUB_ENABLED"
 # Private repositories' names and descriptions, the token, and tnwks-ops'
 # Flux webhook URL and openclaw-hooks variables. unmasked.sops.yaml is left
 # out on purpose: its values are too short to mask (docs/operations/github.md).
 mask_sops = ["repositories.sops.yaml", "secrets.sops.yaml", "tnwks-ops.sops.yaml"]
-# Settings change in the web UI; the nightly plan notices.
-drift = true
+# Settings change in the web UI; the nightly plan notices. Off until task
+# 7.1 of effort 0018: until the root's import pull request is applied, its
+# key is empty, and the nightly plan would only show creates.
+drift = false
 paths = [
   "infrastructure/terraform/environments/prod/github/**",
   "infrastructure/terraform/modules/github/**",
   ".github/scripts/sops-mask.py",
+  ".github/scripts/terraform-plan-gate.py",
   ".github/workflows/terraform.yaml",
 ]
 
@@ -243,12 +304,16 @@ root = "prod/healthchecks"
 runner = "tnwks-ops-runner"
 backend = "local"
 lock = "healthchecks-terraform"
+plan_role = "tnwks-tf-prod-healthchecks-plan"
+apply_role = "tnwks-tf-prod-healthchecks-apply"
+plan_gate = true
 # The provider API key.
 mask_sops = ["secrets.sops.yaml"]
 paths = [
   "infrastructure/terraform/environments/prod/healthchecks/**",
   "infrastructure/terraform/modules/healthchecks/**",
   ".github/scripts/sops-mask.py",
+  ".github/scripts/terraform-plan-gate.py",
   ".github/workflows/terraform.yaml",
 ]
 
@@ -260,11 +325,15 @@ root = "prod/mikrotik"
 runner = "tnwks-ops-runner"
 backend = "local"
 lock = "mikrotik-terraform"
+plan_role = "tnwks-tf-prod-mikrotik-plan"
+apply_role = "tnwks-tf-prod-mikrotik-apply"
+plan_gate = true
 tf_vars = "TF_VAR_routeros_url=https://127.0.0.1:8443"
 paths = [
   "infrastructure/terraform/environments/prod/mikrotik/**",
   "infrastructure/terraform/modules/mikrotik/**",
   "infrastructure/mikrotik/**",
+  ".github/scripts/terraform-plan-gate.py",
   ".github/workflows/terraform.yaml",
 ]
 
@@ -276,10 +345,20 @@ root = "prod/unifi"
 runner = "tnwks-ops-homelab-wsl"
 backend = "local"
 lock = "unifi-terraform"
+plan_role = "tnwks-tf-prod-unifi-plan"
+apply_role = "tnwks-tf-prod-unifi-apply"
+plan_gate = true
 tf_vars = "TF_VAR_unifi_url=https://unifi.networking.svc.cluster.local:8443"
 enabled_var = "UNIFI_TERRAFORM_ENABLED"
+# The provider login and the values that the import IDs of effort 0018 take
+# (the AP MACs, the SSID in the WLAN's name= ID), which an import error
+# quotes. Each line of each value must be 6 characters or more, or the mask
+# step fails the job.
+mask_sops = ["secrets.sops.yaml"]
 paths = [
   "infrastructure/terraform/environments/prod/unifi/**",
   "infrastructure/terraform/modules/unifi/**",
+  ".github/scripts/sops-mask.py",
+  ".github/scripts/terraform-plan-gate.py",
   ".github/workflows/terraform.yaml",
 ]

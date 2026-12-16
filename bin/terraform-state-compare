@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Compare 2 Terraform state files and print no value (effort 0018).
+
+The owner runs it on his machine, on 2 state versions of one root: the
+baseline and the latest version of its HCP Terraform workspace (step 4 of
+the version check, Design Doc 4.1.6 of effort 0018 in tnwks-coe, task 2.11),
+or a version and the object pushed to the root's key in the state bucket.
+
+It reads state format version 4. For each resource instance (its address,
+and its deposed key if it has one) it hashes each attribute, the sensitive
+ones too, and each other field of the instance: sensitive_attributes,
+private, schema_version, dependencies, and any other field (for example
+identity or create_before_destroy), with the provider and the "each" of its
+resource. For each output it hashes the value, the type and the sensitive
+flag. It compares the lineage, the Terraform version and each other field
+of the state too. The serial is compared but never counted: 2 versions
+always differ in it.
+
+It prints the addresses added or removed, and for each instance or output
+that differs only the names of the attributes and fields that differ, with
+"differ". With --all it prints each equal one too, with "equal". It never
+prints a value or a hash; the hashes stay in memory. Each error names the
+file and what is wrong, never a value.
+
+    bin/terraform-state-compare baseline.tfstate latest.tfstate
+    bin/terraform-state-compare --all baseline.tfstate latest.tfstate
+
+Exit 0: equal (the serial aside). Exit 1: something differs. Exit 2: a file
+can't be read. Delete both files after the compare: they hold the values.
+
+Tests: python3 -m unittest discover -s .github/scripts -p test_terraform_state_compare.py
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+NOT_COUNTED = {"serial"}
+# Fields of a resource that make its address, not data of the instance.
+ADDRESS_FIELDS = {"module", "mode", "type", "name", "instances"}
+
+
+class StateError(Exception):
+    """A state file can't be read."""
+
+
+def digest(value) -> bytes:
+    """The SHA-256 of the canonical JSON of a value. Kept in memory only."""
+    text = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).digest()
+
+
+def instance_address(resource: dict, instance: dict) -> str:
+    parts = []
+    if resource.get("module"):
+        parts.append(resource["module"])
+    if resource.get("mode") == "data":
+        parts.append("data")
+    parts.append(f"{resource['type']}.{resource['name']}")
+    address = ".".join(parts)
+    if "index_key" in instance:
+        key = instance["index_key"]
+        address += f"[{json.dumps(key, ensure_ascii=False)}]" if isinstance(key, str) else f"[{key}]"
+    if instance.get("deposed"):
+        address += f" (deposed {instance['deposed']})"
+    return address
+
+
+def instance_fields(resource: dict, instance: dict, where: str) -> dict[str, bytes]:
+    """The hash of each attribute and field of one instance, by name."""
+    fields = {}
+    for key, value in resource.items():
+        if key not in ADDRESS_FIELDS:
+            fields[f"resource {key}"] = digest(value)
+    for key, value in instance.items():
+        if key in ("index_key", "deposed"):
+            continue
+        if key == "attributes":
+            if not isinstance(value, dict):
+                raise StateError(f"{where}: attributes is not an object")
+            for name, attr in value.items():
+                fields[f"attribute {name}"] = digest(attr)
+        else:
+            fields[key] = digest(value)
+    return fields
+
+
+def load_state(path: Path) -> dict:
+    """The hashes of one state: header fields, instances and outputs."""
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise StateError(f"{path}: not readable JSON ({type(e).__name__})") from None
+    if not isinstance(doc, dict):
+        raise StateError(f"{path}: not a Terraform state")
+    if doc.get("version") != 4:
+        raise StateError(f"{path}: not state format version 4")
+    resources = doc.get("resources", [])
+    outputs = doc.get("outputs", {})
+    if not isinstance(resources, list) or not isinstance(outputs, dict):
+        raise StateError(f"{path}: resources is not a list or outputs is not an object")
+    header = {k: digest(v) for k, v in doc.items() if k not in ("resources", "outputs")}
+    instances: dict[str, dict[str, bytes]] = {}
+    for n, resource in enumerate(resources, 1):
+        if not isinstance(resource, dict) or not isinstance(resource.get("instances", []), list):
+            raise StateError(f"{path}: resource {n} is not a resource")
+        if not isinstance(resource.get("type"), str) or not isinstance(resource.get("name"), str):
+            raise StateError(f"{path}: resource {n} has no type or name")
+        for m, instance in enumerate(resource.get("instances", []), 1):
+            if not isinstance(instance, dict):
+                raise StateError(f"{path}: resource {n}, instance {m} is not an object")
+            address = instance_address(resource, instance)
+            if address in instances:
+                raise StateError(f"{path}: {address} is in the state twice")
+            instances[address] = instance_fields(resource, instance, f"{path}: {address}")
+    out = {}
+    for name, output in outputs.items():
+        if not isinstance(output, dict):
+            raise StateError(f"{path}: output {name} is not an object")
+        out[name] = {key: digest(value) for key, value in output.items()}
+    return {"header": header, "instances": instances, "outputs": out}
+
+
+def compare_fields(old: dict[str, bytes], new: dict[str, bytes]) -> list[tuple[str, str]]:
+    """(name, "equal" | "differ" | "differ (only in old)" | ...) for each name."""
+    rows = []
+    for name in sorted(set(old) | set(new)):
+        if name not in new:
+            rows.append((name, "differ (only in old)"))
+        elif name not in old:
+            rows.append((name, "differ (only in new)"))
+        else:
+            rows.append((name, "equal" if old[name] == new[name] else "differ"))
+    return rows
+
+
+def compare(old: dict, new: dict, show_all: bool = False) -> tuple[bool, list[str]]:
+    """Whether the 2 states differ (the serial aside), and the lines to print."""
+    lines, differs = [], False
+
+    header = compare_fields(old["header"], new["header"])
+    parts = []
+    for name, verdict in header:
+        if name in NOT_COUNTED:
+            parts.append(f"{name} {verdict} (not counted)")
+            continue
+        differs |= verdict != "equal"
+        parts.append(f"{name} {verdict}")
+    lines.append("State: " + ", ".join(parts) + ".")
+
+    for kind, title in (("instances", "Instances"), ("outputs", "Outputs")):
+        a, b = old[kind], new[kind]
+        added = sorted(set(b) - set(a))
+        removed = sorted(set(a) - set(b))
+        changed, equal = [], []
+        for key in sorted(set(a) & set(b)):
+            rows = compare_fields(a[key], b[key])
+            (changed if any(v != "equal" for _, v in rows) else equal).append((key, rows))
+        differs |= bool(added or removed or changed)
+        lines.append(f"{title}: {len(a)} in old, {len(b)} in new; {len(added)} added, "
+                     f"{len(removed)} removed, {len(changed)} differ, {len(equal)} equal.")
+        label = "" if kind == "instances" else "output "
+        for key in added:
+            lines.append(f"Added: {label}{key}")
+        for key in removed:
+            lines.append(f"Removed: {label}{key}")
+        for key, rows in changed:
+            lines.append(f"Differ: {label}{key}")
+            for name, verdict in rows:
+                if show_all or verdict != "equal":
+                    lines.append(f"  {name}: {verdict}")
+        if show_all:
+            for key, rows in equal:
+                lines.append(f"Equal: {label}{key}")
+                for name, verdict in rows:
+                    lines.append(f"  {name}: {verdict}")
+    return differs, lines
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        description="Compare 2 Terraform state files by hash; print names and equal or differ, never a value.")
+    ap.add_argument("old", type=Path, help="the first state (the baseline version)")
+    ap.add_argument("new", type=Path, help="the second state (the latest version, or the pushed object)")
+    ap.add_argument("--all", action="store_true", help="print the equal instances, outputs and fields too")
+    args = ap.parse_args(argv)
+    try:
+        old, new = load_state(args.old), load_state(args.new)
+        differs, lines = compare(old, new, args.all)
+    except StateError as e:
+        print(f"State compare: error. {e}", file=sys.stderr)
+        return 2
+    except Exception as e:  # never a traceback, which could quote a value
+        print(f"State compare: error. {type(e).__name__}", file=sys.stderr)
+        return 2
+    print(f"State compare: {args.old.name} and {args.new.name} {'differ' if differs else 'are equal'}.")
+    print("\n".join(lines))
+    return 1 if differs else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
