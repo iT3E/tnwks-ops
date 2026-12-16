@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.610.1 - 2026-12-16
+
+### Fixed
+
+* model-bridge 0.5.0: a new conversation waits for a free slot (BRIDGE_QUEUE_SECONDS, default 120) instead of an instant 529; the idle time counts from the caller, so a tool call that waits ends as idle instead of an orphan model call; an error in the end of a conversation no longer ends the bridge or its drain
+
 ## v2.610.0 - 2026-12-16
 
 ### Removed
