@@ -1,0 +1,86 @@
+---
+# terraform fmt -check over infrastructure/terraform, then init
+# -backend=false and validate for each root under
+# infrastructure/terraform/environments that the pull request changes (each
+# root when it changes a file outside environments/, such as a module).
+# A dispatch with a branch in ref does the same for that branch, against
+# main: a pull request whose head must stay as it is.
+# docs/operations/ci.md, "Terraform validate".
+#
+# No secret, no cloud login, no id-token and no backend: fmt and validate read
+# only the code of the pull request, and init -backend=false fetches only the
+# providers and modules. So the job holds nothing that the code of a pull
+# request could reach, and runs the same for any pull request.
+name: "Terraform validate"
+
+on:
+  pull_request:
+    paths:
+      - infrastructure/terraform/**
+      - .github/workflows/terraform-validate.yaml
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The branch to check out and validate against main
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  validate:
+    name: Terraform validate
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || '' }}
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.17.1"
+          terraform_wrapper: false
+
+      - name: Format
+        run: terraform fmt -check -recursive -diff infrastructure/terraform
+
+      - name: Validate the changed roots
+        env:
+          # A dispatch has no pull request: its branch against main.
+          BASE: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+          HEAD: ${{ github.event.pull_request.head.sha || 'HEAD' }}
+        run: |
+          envs=infrastructure/terraform/environments
+          # A root is a directory under environments/ with a .tf file.
+          mapfile -t all < <(find "$envs" -name '*.tf' -not -path '*/.terraform/*' -printf '%h\n' | sort -u)
+          mapfile -t changed < <(git diff --name-only "$BASE...$HEAD" -- infrastructure/terraform)
+          roots=()
+          if printf '%s\n' "${changed[@]}" | grep -qv "^$envs/"; then
+            roots=("${all[@]}")
+          else
+            for root in "${all[@]}"; do
+              if printf '%s\n' "${changed[@]}" | grep -q "^$root/[^/]*$"; then
+                roots+=("$root")
+              fi
+            done
+          fi
+          failed=0
+          for root in "${roots[@]}"; do
+            echo "::group::$root"
+            if (cd "$root" && terraform init -backend=false -input=false -no-color > /dev/null && terraform validate -no-color); then
+              echo "$root: valid" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::$root: terraform validate failed"
+              failed=1
+            fi
+            echo "::endgroup::"
+          done
+          [ "${#roots[@]}" -gt 0 ] || echo "No root changed." >> "$GITHUB_STEP_SUMMARY"
+          exit "$failed"

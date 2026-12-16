@@ -56,19 +56,42 @@ jobs:
   # owner or Renovate as the actor of the event and nobody else's push on
   # the branch (inputs.trusted, from pr-trust.yaml). Nothing else runs on
   # the self-hosted runners or with the token.
+  # Only the roots with backend = "local". A root whose state moves
+  # (backend = "move") or that state-move.yaml applies (backend =
+  # "state-admin") gets no job here, so none of them starts a job in prod
+  # (effort 0018). matrix is not allowed in a job-level if, hence this list.
+  roots:
+    name: Roots
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      local: ${{ steps.local.outputs.roots }}
+    steps:
+      - name: Roots with backend local
+        id: local
+        env:
+          ROOTS: ${{ inputs.roots }}
+        run: |
+          roots="$(jq -c 'map(select(.backend == "local"))' <<<"$ROOTS")"
+          echo "roots=$roots" >> "$GITHUB_OUTPUT"
+          jq -r 'map(select(.backend != "local")) | .[] | "Skipped: \(.root), backend \(.backend)"' <<<"$ROOTS"
+
   plan:
+    needs: roots
     if: >-
       inputs.mode == 'plan' &&
       inputs.trusted == 'true' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      contains(fromJSON('["iT3E", "renovate[bot]"]'), github.event.pull_request.user.login)
+      contains(fromJSON('["iT3E", "renovate[bot]"]'), github.event.pull_request.user.login) &&
+      needs.roots.outputs.local != '[]'
     name: Plan ${{ matrix.title }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.roots) }}
+        include: ${{ fromJSON(needs.roots.outputs.local) }}
     # Roots with a lock never plan while they apply (one device, local state
     # lock); the rest key on the PR.
     concurrency:
@@ -207,13 +230,15 @@ jobs:
   # each root. `deployment: false`: the environment is only an approval gate.
   # The infra agent's own PRs skip this wait (plan-agent below).
   plan-approval:
+    needs: roots
     if: >-
       inputs.mode == 'plan' && (
         inputs.trusted != 'true' ||
         github.event.pull_request.head.repo.full_name != github.repository ||
         !contains(fromJSON('["iT3E", "renovate[bot]"]'), github.event.pull_request.user.login)) &&
       !(github.event.pull_request.head.repo.full_name == github.repository &&
-        github.event.pull_request.user.login == 'tnwks-infra-agent[bot]')
+        github.event.pull_request.user.login == 'tnwks-infra-agent[bot]') &&
+      needs.roots.outputs.local != '[]'
     name: Plan ${{ matrix.title }} (approval)
     runs-on: ubuntu-26.04
     timeout-minutes: 20
@@ -223,7 +248,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.roots) }}
+        include: ${{ fromJSON(needs.roots.outputs.local) }}
     permissions:
       contents: read
     steps:
@@ -238,17 +263,19 @@ jobs:
   # the App that would plan a Terraform root, owner-label-check.py of main
   # counts only the owner's own owner/approved, never the App's.
   plan-agent:
+    needs: roots
     if: >-
       inputs.mode == 'plan' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.login == 'tnwks-infra-agent[bot]'
+      github.event.pull_request.user.login == 'tnwks-infra-agent[bot]' &&
+      needs.roots.outputs.local != '[]'
     name: Plan ${{ matrix.title }} (agent)
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.roots) }}
+        include: ${{ fromJSON(needs.roots.outputs.local) }}
     permissions: {}
     steps:
       - name: Not planned
@@ -260,7 +287,8 @@ jobs:
   # only accepts deployments from protected branches (main), so an apply
   # can't run from any other ref.
   apply:
-    if: inputs.mode == 'apply'
+    needs: roots
+    if: inputs.mode == 'apply' && needs.roots.outputs.local != '[]'
     name: Apply ${{ matrix.title }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -269,7 +297,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.roots) }}
+        include: ${{ fromJSON(needs.roots.outputs.local) }}
     # Strictly one at a time per root, in merge order, never cancelled.
     concurrency:
       group: ${{ matrix.lock || format('terraform-apply-{0}', matrix.name) }}
@@ -390,14 +418,15 @@ jobs:
   # that finds drift passes, like the Ansible host check; one that can't
   # plan fails.
   drift:
-    if: inputs.mode == 'drift' && github.ref == 'refs/heads/main'
+    needs: roots
+    if: inputs.mode == 'drift' && github.ref == 'refs/heads/main' && needs.roots.outputs.local != '[]'
     name: Drift ${{ matrix.title }}
     runs-on: tnwks-ops-homelab-wsl
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.roots) }}
+        include: ${{ fromJSON(needs.roots.outputs.local) }}
     # The root's lock (a root with drift must have one): never beside its PR
     # plans or its applies.
     concurrency:

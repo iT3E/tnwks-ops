@@ -68,6 +68,9 @@ jobs:
       - name: Test the Terraform state compare
         run: python3 -m unittest discover -s .github/scripts -p test_terraform_state_compare.py
 
+      - name: Test the state move script
+        run: python3 -m unittest discover -s .github/scripts -p test_state_move.py
+
       - name: Test the Terraform Cloud run count
         run: python3 -m unittest discover -s .github/scripts -p test_terraform_cloud_runs.py
 

@@ -1,0 +1,1039 @@
+---
+# The state move of effort 0018 in tnwks-coe (Design Doc 4.1.13). Each step in
+# .github/ci/state-move.toml runs once: on the push to main that adds it, or
+# for a handoff, on the Deploy run of that push. A push that changes a root
+# with backend = "state-admin" in domains.toml runs its admin-apply.
+# .github/scripts/state-move.py selects the step; the shared Terraform action
+# holds the HCP calls and the checks. docs/operations/ci.md, "The state move".
+#
+# Each job plans on main only, never for a pull request: the plan roles of
+# the bootstrap roots trust main only. The owner approves each write in the
+# approve job (external-contributions), and a write of aws-identity or an
+# admin-apply again in state-admin. The check job reads both environments
+# first and stops unless they hold the owner as a required reviewer.
+# TF_API_TOKEN reaches only the steps of the action that call the HCP API.
+name: "State move"
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/ci/state-move.toml
+      - infrastructure/terraform/**
+  workflow_run: # zizmor: ignore[dangerous-triggers] handoff only: runs main's code on a passed Deploy run of main
+    workflows: ["Deploy"]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+env:
+  SOPS_VERSION: "v3.13.3"
+  SOPS_SHA256: "e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b"
+
+jobs:
+  # The step of this run: step0, step0-cleanup, move, admin-apply, handoff,
+  # cleanup or none, its root and runner, which write job (prod or admin),
+  # and a one-root matrix. No environment name, no secret.
+  select:
+    name: Select
+    if: github.event_name == 'push' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      step: ${{ steps.select.outputs.step }}
+      entry: ${{ steps.select.outputs.entry }}
+      root: ${{ steps.select.outputs.root }}
+      write: ${{ steps.select.outputs.write }}
+      slug: ${{ steps.select.outputs.slug }}
+      handoffs: ${{ steps.select.outputs.handoffs }}
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Select the step
+        id: select
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [ "$EVENT" = push ]; then
+            python3 -I .github/scripts/state-move.py select --event push --before "$BEFORE" --after "$AFTER" \
+              --github-output "$GITHUB_OUTPUT"
+          else
+            python3 -I .github/scripts/state-move.py select --event workflow_run --head-sha "$HEAD_SHA" \
+              --github-output "$GITHUB_OUTPUT"
+          fi
+
+  # Plans the step on main and shows what the owner approves: the evidence,
+  # the compare result, the counts of the plan and the gate result, no value.
+  check:
+    name: Check
+    needs: select
+    if: needs.select.outputs.step != 'none' && needs.select.outputs.step != 'handoff'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.select.outputs.matrix) }}
+    # The root's lock, shared with its plans and applies in terraform.yaml.
+    concurrency:
+      group: ${{ matrix.lock || format('state-move-{0}', matrix.name) }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    outputs:
+      version-id: ${{ steps.move.outputs.version-id }}
+      sha256: ${{ steps.move.outputs.sha256 }}
+      plan-hash: ${{ steps.admin.outputs.plan-hash }}
+      run-id: ${{ steps.remote.outputs.run-id }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # First, before any HCP or AWS call. GitHub makes an unprotected
+      # environment when a job names one that does not exist, so a missing
+      # environment, a missing reviewer or a failed read stops the run here.
+      # prod has no reviewer by design (Design Doc 4.1.13), so it is not here.
+      - name: Check the environments
+        id: environments
+        continue-on-error: true
+        uses: iT3E/github-workflows/actions/environment-check@815395f0134e8420cfba7e023ff02d7f22c1bb93 # v1.15.0
+        with:
+          environments: external-contributions
+          admin-environments: ${{ matrix.admin_env && 'state-admin' || '' }}
+          reviewer: ${{ github.repository_owner }}
+
+      # If the job token cannot read the protection rules, the check runs again
+      # with a token of the release App before it fails (Design Doc 4.1.13).
+      - name: Token of the release App
+        id: app
+        if: steps.environments.outcome == 'failure'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      - name: Check the environments with the App token
+        if: steps.environments.outcome == 'failure'
+        uses: iT3E/github-workflows/actions/environment-check@815395f0134e8420cfba7e023ff02d7f22c1bb93 # v1.15.0
+        with:
+          environments: external-contributions
+          admin-environments: ${{ matrix.admin_env && 'state-admin' || '' }}
+          reviewer: ${{ github.repository_owner }}
+          github-token: ${{ steps.app.outputs.token }}
+
+      # GitHub OIDC to the root's plan_role (contract C2). A root with prod_role
+      # (prod/aws, contract C8) keeps 2 sessions as named profiles, as in
+      # terraform.yaml. The role ARNs come from the repository secrets.
+      - name: Log in to AWS
+        id: aws
+        if: matrix.step == 'move' || matrix.step == 'admin-apply'
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          aws-region: us-west-2
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_MANAGEMENT_ACCOUNT_ID }}:role/${{ matrix.plan_role }}
+          role-session-name: state-move-${{ matrix.name }}
+          mask-aws-account-id: true
+          aws-profile: ${{ matrix.prod_role && 'tnwks-root' || '' }}
+          overwrite-aws-profile: ${{ matrix.prod_role && 'true' || 'false' }}
+          output-credentials: ${{ matrix.prod_role && 'true' || 'false' }}
+
+      - name: Log in to the prod account
+        if: (matrix.step == 'move' || matrix.step == 'admin-apply') && matrix.prod_role
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          aws-region: us-west-2
+          aws-access-key-id: ${{ steps.aws.outputs.aws-access-key-id }}
+          aws-secret-access-key: ${{ steps.aws.outputs.aws-secret-access-key }}
+          aws-session-token: ${{ steps.aws.outputs.aws-session-token }}
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_PROD_ACCOUNT_ID }}:role/${{ matrix.prod_role }}
+          role-session-name: state-move-${{ matrix.name }}-prod
+          role-duration-seconds: 3600
+          role-skip-session-tagging: true
+          mask-aws-account-id: true
+          aws-profile: tnwks-prod
+          overwrite-aws-profile: true
+          managed-session-policies: arn:aws:iam::aws:policy/ReadOnlyAccess
+          inline-session-policy: ${{ matrix.plan_session_policy }}
+      - name: Use the AWS profiles
+        if: (matrix.step == 'move' || matrix.step == 'admin-apply') && matrix.prod_role
+        env:
+          PROD_ACCOUNT_ID: ${{ secrets.AWS_PROD_ACCOUNT_ID }}
+        run: |
+          {
+            echo "AWS_PROFILE=tnwks-prod"
+            echo "TF_VAR_aws_root_profile=tnwks-root"
+            echo "TF_CLI_ARGS_init=-backend-config=profile=tnwks-root"
+            printf 'TF_VAR_prod_account_id=%s\n' "$PROD_ACCOUNT_ID"
+          } >> "$GITHUB_ENV"
+
+      # Before Terraform, so an error that quotes a value from one of the
+      # root's SOPS files shows *** in this public log (terraform.yaml).
+      - name: Mask SOPS values
+        if: matrix.mask_sops && (matrix.step == 'move' || matrix.step == 'admin-apply')
+        working-directory: infrastructure/terraform/environments/${{ matrix.root }}
+        env:
+          MASK_SOPS: ${{ toJSON(matrix.mask_sops) }}
+        run: |
+          install -d "$RUNNER_TEMP/sops-mask"
+          curl -fsSL -o "$RUNNER_TEMP/sops-mask/sops" "https://github.com/getsops/sops/releases/download/${SOPS_VERSION}/sops-${SOPS_VERSION}.linux.amd64"
+          echo "${SOPS_SHA256}  $RUNNER_TEMP/sops-mask/sops" | sha256sum -c --quiet -
+          chmod +x "$RUNNER_TEMP/sops-mask/sops"
+          python3 -I "$GITHUB_WORKSPACE/.github/scripts/sops-mask.py" --sops "$RUNNER_TEMP/sops-mask/sops" --json "$MASK_SOPS"
+
+      # Contract C4: an admin-apply carries its -replace addresses in the
+      # replace key of its root's plan-gate.toml.
+      - name: Read the replace list
+        id: replace
+        if: matrix.step == 'admin-apply'
+        working-directory: infrastructure/terraform/environments/${{ matrix.root }}
+        run: python3 -I "$GITHUB_WORKSPACE/.github/scripts/terraform-plan-gate.py" --residuals plan-gate.toml --replace-output "$GITHUB_OUTPUT"
+
+      # The lock, the versions, the compare, the evidence, the download, the
+      # SHA-256, and a plan against the file with the move check and the
+      # gate (plan-gate.toml of the move pull request: mode = "move").
+      - name: Check the move
+        id: move
+        if: matrix.step == 'move'
+        uses: iT3E/github-workflows/actions/terraform@815395f0134e8420cfba7e023ff02d7f22c1bb93 # v1.15.0
+        with:
+          working-directory: infrastructure/terraform/environments/${{ matrix.root }}
+          mode: move-check
+          terraform-version: "1.17.1"
+          tf-vars: ${{ matrix.tf_vars }}
+          hcp-token: ${{ secrets.TF_API_TOKEN }}
+          hcp-organization: ${{ matrix.org }}
+          hcp-workspace: ${{ matrix.workspace }}
+          baseline-before: ${{ matrix.baseline_before }}
+          evidence: ${{ matrix.evidence }}
+          evidence-job: ${{ matrix.evidence_job }}
+          gate-command: python3 -I "$GITHUB_WORKSPACE/.github/scripts/terraform-plan-gate.py" --plan "$TF_PLAN_JSON" --residuals plan-gate.toml
+
+      # A plan from the key with the residual list of the root; its plan-hash
+      # binds the write job to this plan.
+      - name: Check the admin-apply
+        id: admin
+        if: matrix.step == 'admin-apply'
+        uses: iT3E/github-workflows/actions/terraform@815395f0134e8420cfba7e023ff02d7f22c1bb93 # v1.15.0
+        with:
+          working-directory: infrastructure/terraform/environments/${{ matrix.root }}
+          mode: admin-check
+          terraform-version: "1.17.1"
+          tf-vars: ${{ matrix.tf_vars }}
+          replace: ${{ steps.replace.outputs.replace }}
+          gate-command: python3 -I "$GITHUB_WORKSPACE/.github/scripts/terraform-plan-gate.py" --plan "$TF_PLAN_JSON" --residuals plan-gate.toml
+
+      # Step 0 and its cleanup: auto-apply off and Terraform 1.5 or later in
+      # the workspace of aws-identity, the other workspaces locked (step 0),
+      # its version check, one remote run from main, and the gate on the plan
+      # JSON of the run: the creates (step 0) or the deletes (cleanup) of the
+      # temporary role only. A fault discards the run.
+      - name: Start the remote run
+        id: remote
+        if: startsWith(matrix.step, 'step0')
+        uses: iT3E/github-workflows/actions/terraform@815395f0134e8420cfba7e023ff02d7f22c1bb93 # v1.15.0
+        env:
+          STATE_MOVE_STEP: ${{ matrix.entry }}
+        with:
+          working-directory: infrastructure/terraform/environments/${{ matrix.remote_root }}
+          mode: remote-run
+          hcp-token: ${{ secrets.TF_API_TOKEN }}
+          hcp-organization: ${{ matrix.org }}
+          hcp-workspace: ${{ matrix.remote_workspace }}
+          hcp-workspaces: ${{ matrix.step == 'step0' && matrix.lock_workspaces || '' }}
+          min-terraform-version: "1.5.0"
+          baseline-before: ${{ matrix.baseline_before }}
+          evidence: ${{ matrix.remote_evidence }}
+          evidence-job: ${{ matrix.remote_evidence_job }}
+          upload-directory: infrastructure/terraform
+          gate-command: python3 -I "$GITHUB_WORKSPACE/.github/scripts/state-move.py" plan-check --plan "$TF_PLAN_JSON" --step "$STATE_MOVE_STEP" --part remote
+
+      - name: The workspaces to delete
+        if: matrix.step == 'cleanup'
+        env:
+          WORKSPACES: ${{ matrix.delete_workspaces }}
+        run: |
+          {
+            echo "**Cleanup:** the write job deletes these HCP Terraform workspaces, then the handoff job deletes the repository secret TF_API_TOKEN:"
+            echo
+            printf -- '- %s\n' $WORKSPACES
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the AWS profiles
+        if: always() && matrix.prod_role
+        run: rm -f "$HOME/.aws/credentials" "$HOME/.aws/config"
+
+  # The owner's approval. No step but a summary, no secret.
+  approve:
+    name: Approve
+    needs: [select, check]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    environment:
+      name: external-contributions
+    permissions: {}
+    steps:
+      - name: Approved
+        env:
+          STEP: ${{ needs.select.outputs.step }}
+          ROOT: ${{ needs.select.outputs.root }}
+        run: |
+          echo "Approved: $STEP $ROOT" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # step0, step0-cleanup, cleanup, and each move but that of aws-identity.
+  write-prod:
+    name: Write
+    needs: [select, check, approve]
+    if: needs.approve.result == 'success' && needs.select.outputs.write == 'prod'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    environment:
+      name: prod
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.select.outputs.matrix) }}
+    # The root's lock, shared with its plans and applies in terraform.yaml.
+    concurrency:
+      group: ${{ matrix.lock || format('state-move-{0}', matrix.name) }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # The steps of step 0 call the aws CLI. The GitHub-hosted images carry
+      # it; the image of tnwks-ops-runner (actions-runner) does not, so step 0
+      # roots take a GitHub-hosted runner, and without the CLI the job stops
+      # here, before any login.
+      - name: aws CLI
+        if: startsWith(matrix.step, 'step0')
+        run: |
+          if ! command -v aws > /dev/null; then
+            echo "::error::no aws CLI on this runner; the steps of step 0 need a GitHub-hosted runner"
+            exit 1
+          fi
+          aws --version
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # GitHub OIDC to the root's apply_role (contract C2). A root with prod_role
+      # (prod/aws, contract C8) keeps 2 sessions as named profiles, as in
+      # terraform.yaml. The role ARNs come from the repository secrets.
+      - name: Log in to AWS
+        id: aws
+        if: matrix.step == 'move'
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          aws-region: us-west-2
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_MANAGEMENT_ACCOUNT_ID }}:role/${{ matrix.apply_role }}
+          role-session-name: state-move-${{ matrix.name }}
+          mask-aws-account-id: true
+          aws-profile: ${{ matrix.prod_role && 'tnwks-root' || '' }}
+          overwrite-aws-profile: ${{ matrix.prod_role && 'true' || 'false' }}
+          output-credentials: ${{ matrix.prod_role && 'true' || 'false' }}
+
+      - name: Log in to the prod account
+        if: (matrix.step == 'move') && matrix.prod_role
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          aws-region: us-west-2
+          aws-access-key-id: ${{ steps.aws.outputs.aws-access-key-id }}
+          aws-secret-access-key: ${{ steps.aws.outputs.aws-secret-access-key }}
+          aws-session-token: ${{ steps.aws.outputs.aws-session-token }}
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_PROD_ACCOUNT_ID }}:role/${{ matrix.prod_role }}
+          role-session-name: state-move-${{ matrix.name }}-prod
+          role-duration-seconds: 3600
+          role-skip-session-tagging: true
+          mask-aws-account-id: true
+          aws-profile: tnwks-prod
+          overwrite-aws-profile: true
+
+      - name: Use the AWS profiles
+        if: (matrix.step == 'move') && matrix.prod_role
+        env:
+          PROD_ACCOUNT_ID: ${{ secrets.AWS_PROD_ACCOUNT_ID }}
+        run: |
+          {
+            echo "AWS_PROFILE=tnwks-prod"
+            echo "TF_VAR_aws_root_profile=tnwks-root"
+            echo "TF_CLI_ARGS_init=-backend-config=profile=tnwks-root"
+            printf 'TF_VAR_prod_account_id=%s\n' "$PROD_ACCOUNT_ID"
+          } >> "$GITHUB_ENV"
+
+      # Before Terraform, so an error that quotes a value from one of the
+      # root's SOPS files shows *** in this public log (terraform.yaml).
+      - name: Mask SOPS values
+        if: matrix.mask_sops && matrix.step == 'move'
+        working-directory: infrastructure/terraform/environments/${{ matrix.root }}
+        env:
+          MASK_SOPS: ${{ toJSON(matrix.mask_sops) }}
+        run: |
+          install -d "$RUNNER_TEMP/sops-mask"
+          curl -fsSL -o "$RUNNER_TEMP/sops-mask/sops" "https://github.com/getsops/sops/releases/download/${SOPS_VERSION}/sops-${SOPS_VERSION}.linux.amd64"
+          echo "${SOPS_SHA256}  $RUNNER_TEMP/sops-mask/sops" | sha256sum -c --quiet -
+          chmod +x "$RUNNER_TEMP/sops-mask/sops"
+          python3 -I "$GITHUB_WORKSPACE/.github/scripts/sops-mask.py" --sops "$RUNNER_TEMP/sops-mask/sops" --json "$MASK_SOPS"
+
+      # Downloads the checked version by its ID, stops on another SHA-256 or
+      # a key that is not empty, pushes it, reads it back, plans from the key
+      # and applies only the moves.
+      - name: Move the state
+        if: matrix.step == 'move'
+        uses: iT3E/github-workflows/actions/terraform@815395f0134e8420cfba7e023ff02d7f22c1bb93 # v1.15.0
+        with:
+          working-directory: infrastructure/terraform/environments/${{ matrix.root }}
+          mode: move-write
+          terraform-version: "1.17.1"
+          tf-vars: ${{ matrix.tf_vars }}
+          hcp-token: ${{ secrets.TF_API_TOKEN }}
+          hcp-organization: ${{ matrix.org }}
+          hcp-workspace: ${{ matrix.workspace }}
+          version-id: ${{ needs.check.outputs.version-id }}
+          expected-sha256: ${{ needs.check.outputs.sha256 }}
+          gate-command: python3 -I "$GITHUB_WORKSPACE/.github/scripts/terraform-plan-gate.py" --plan "$TF_PLAN_JSON" --residuals plan-gate.toml
+
+      # Applies the remote run by its ID, checks that the new state version
+      # comes from it, then locks (step 0: the other workspaces again; its
+      # cleanup: aws-identity).
+      - name: Confirm the remote run
+        if: startsWith(matrix.step, 'step0')
+        uses: iT3E/github-workflows/actions/terraform@815395f0134e8420cfba7e023ff02d7f22c1bb93 # v1.15.0
+        with:
+          working-directory: infrastructure/terraform/environments/${{ matrix.remote_root }}
+          mode: remote-confirm
+          hcp-token: ${{ secrets.TF_API_TOKEN }}
+          hcp-organization: ${{ matrix.org }}
+          hcp-workspace: ${{ matrix.remote_workspace }}
+          hcp-workspaces: ${{ matrix.lock_workspaces }}
+          run-id: ${{ needs.check.outputs.run-id }}
+
+      # Step 0 (task 1.6): bootstrap/state on local state with the temporary
+      # role and the bucket policy held back, the copy into its key, then the
+      # policy with the new apply role of bootstrap/state.
+      - name: Log in with the temporary role
+        if: matrix.step == 'step0'
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          aws-region: us-west-2
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_MANAGEMENT_ACCOUNT_ID }}:role/${{ matrix.temporary_role }}
+          role-session-name: state-move-step0
+          mask-aws-account-id: true
+
+      # The way back: a rerun after the copy finds the state in its key and
+      # goes on to the policy.
+      - name: Is a state in the key
+        id: key
+        if: matrix.step == 'step0'
+        env:
+          BUCKET: ${{ matrix.bucket }}
+          KEY: ${{ matrix.key }}
+        run: |
+          # Only a clear not-found (exit code 254, a service error, with the 404
+          # of HeadObject) means no state; any other failure stops the job.
+          rc=0
+          aws s3api head-object --bucket "$BUCKET" --key "$KEY" > /dev/null 2> "$RUNNER_TEMP/head.log" || rc=$?
+          if [ "$rc" -eq 0 ]; then
+            echo "in-key=true" >> "$GITHUB_OUTPUT"
+            echo "A state is in the key: no local apply, no copy." | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [ "$rc" -eq 254 ] && grep -qF 'An error occurred (404) when calling the HeadObject operation: Not Found' "$RUNNER_TEMP/head.log"; then
+            echo "in-key=false" >> "$GITHUB_OUTPUT"
+            echo "No state in the key."
+          else
+            echo "::error::the read of the key failed (exit code $rc)"
+            exit 1
+          fi
+
+      - name: Local backend
+        if: matrix.step == 'step0' && steps.key.outputs.in-key == 'false'
+        working-directory: infrastructure/terraform/environments/${{ matrix.root }}
+        run: printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf
+
+      - name: Apply on local state, the bucket policy held back
+        if: matrix.step == 'step0' && steps.key.outputs.in-key == 'false'
+        uses: iT3E/github-workflows/actions/terraform@815395f0134e8420cfba7e023ff02d7f22c1bb93 # v1.15.0
+        env:
+          STATE_MOVE_STEP: ${{ matrix.entry }}
+        with:
+          working-directory: infrastructure/terraform/environments/${{ matrix.root }}
+          mode: apply
+          terraform-version: "1.17.1"
+          tf-vars: |
+            TF_VAR_bucket_policy_enabled=false
+          gate-command: python3 -I "$GITHUB_WORKSPACE/.github/scripts/state-move.py" plan-check --plan "$TF_PLAN_JSON" --step "$STATE_MOVE_STEP" --part local
+
+      # bin/terraform-state-copy stops on any fault, so no policy goes on.
+      - name: Copy the state into its key
+        if: matrix.step == 'step0' && steps.key.outputs.in-key == 'false'
+        env:
+          ROOT_DIR: infrastructure/terraform/environments/${{ matrix.root }}
+        run: |
+          rm -f "$ROOT_DIR/backend_override.tf"
+          bin/terraform-state-copy "$ROOT_DIR"
+
+      # IAM makes a new role usable after a while: up to 2 minutes, with the
+      # job's own OIDC token. Prints no credential.
+      - name: Wait for the apply role of bootstrap/state
+        if: matrix.step == 'step0'
+        env:
+          ACCOUNT_ID: ${{ secrets.AWS_MANAGEMENT_ACCOUNT_ID }}
+          ROLE: ${{ matrix.apply_role }}
+        run: |
+          deadline=$((SECONDS + 120))
+          while :; do
+            token="$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
+            if aws sts assume-role-with-web-identity --role-arn "arn:aws:iam::$ACCOUNT_ID:role/$ROLE" \
+                --role-session-name state-move-step0-wait --web-identity-token "$token" --duration-seconds 900 \
+                > /dev/null 2>&1; then
+              echo "The apply role of bootstrap/state is usable."
+              break
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::the apply role of bootstrap/state is not usable after 2 minutes"
+              exit 1
+            fi
+            sleep 10
+          done
+
+      - name: Log in with the apply role of bootstrap/state
+        if: startsWith(matrix.step, 'step0')
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          aws-region: us-west-2
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_MANAGEMENT_ACCOUNT_ID }}:role/${{ matrix.apply_role }}
+          role-session-name: state-move-${{ matrix.name }}
+          mask-aws-account-id: true
+
+      - name: Put the bucket policy on
+        if: matrix.step == 'step0'
+        uses: iT3E/github-workflows/actions/terraform@815395f0134e8420cfba7e023ff02d7f22c1bb93 # v1.15.0
+        env:
+          STATE_MOVE_STEP: ${{ matrix.entry }}
+        with:
+          working-directory: infrastructure/terraform/environments/${{ matrix.root }}
+          mode: apply
+          terraform-version: "1.17.1"
+          gate-command: python3 -I "$GITHUB_WORKSPACE/.github/scripts/state-move.py" plan-check --plan "$TF_PLAN_JSON" --step "$STATE_MOVE_STEP" --part policy
+
+      # WS3's check of the boundary policy and the roles (task 1.6); a
+      # non-zero exit fails the job.
+      - name: Check the boundary
+        if: matrix.step == 'step0'
+        run: bin/terraform-boundary-check
+
+      - name: The temporary role is gone
+        if: matrix.step == 'step0-cleanup'
+        env:
+          ROLE: ${{ matrix.temporary_role }}
+        run: |
+          rc=0
+          aws iam get-role --role-name "$ROLE" > /dev/null 2> "$RUNNER_TEMP/role.log" || rc=$?
+          if [ "$rc" -eq 0 ]; then
+            echo "::error::the temporary role still exists"
+            exit 1
+          elif [ "$rc" -eq 254 ] && grep -qF 'An error occurred (NoSuchEntity) when calling the GetRole operation' "$RUNNER_TEMP/role.log"; then
+            echo "The temporary role is gone." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::the read of the temporary role failed (exit code $rc)"
+            exit 1
+          fi
+
+      # Deletes the workspaces of the 7 moved roots (aws-init stays, OQ-005).
+      - name: Delete the workspaces
+        if: matrix.step == 'cleanup'
+        uses: iT3E/github-workflows/actions/terraform@815395f0134e8420cfba7e023ff02d7f22c1bb93 # v1.15.0
+        with:
+          working-directory: .
+          mode: workspace-delete
+          hcp-token: ${{ secrets.TF_API_TOKEN }}
+          hcp-organization: ${{ matrix.org }}
+          hcp-workspaces: ${{ matrix.delete_workspaces }}
+
+      - name: Remove the local state
+        if: always() && matrix.step == 'step0'
+        env:
+          ROOT_DIR: infrastructure/terraform/environments/${{ matrix.root }}
+        run: rm -f "$ROOT_DIR/backend_override.tf" "$ROOT_DIR"/terraform.tfstate "$ROOT_DIR"/terraform.tfstate.*
+
+      - name: Remove the AWS profiles
+        if: always() && matrix.prod_role
+        run: rm -f "$HOME/.aws/credentials" "$HOME/.aws/config"
+
+  # The move of aws-identity, and each admin-apply: the owner approves again.
+  write-admin:
+    name: Write admin
+    needs: [select, check, approve]
+    if: needs.approve.result == 'success' && needs.select.outputs.write == 'admin'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    environment:
+      name: state-admin
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.select.outputs.matrix) }}
+    # The root's lock, shared with its plans and applies in terraform.yaml.
+    concurrency:
+      group: ${{ matrix.lock || format('state-move-{0}', matrix.name) }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # GitHub OIDC to the root's apply_role (contract C2). A root with prod_role
+      # (prod/aws, contract C8) keeps 2 sessions as named profiles, as in
+      # terraform.yaml. The role ARNs come from the repository secrets.
+      - name: Log in to AWS
+        id: aws
+        if: true
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          aws-region: us-west-2
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_MANAGEMENT_ACCOUNT_ID }}:role/${{ matrix.apply_role }}
+          role-session-name: state-move-${{ matrix.name }}
+          mask-aws-account-id: true
+          aws-profile: ${{ matrix.prod_role && 'tnwks-root' || '' }}
+          overwrite-aws-profile: ${{ matrix.prod_role && 'true' || 'false' }}
+          output-credentials: ${{ matrix.prod_role && 'true' || 'false' }}
+
+      - name: Log in to the prod account
+        if: (true) && matrix.prod_role
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          aws-region: us-west-2
+          aws-access-key-id: ${{ steps.aws.outputs.aws-access-key-id }}
+          aws-secret-access-key: ${{ steps.aws.outputs.aws-secret-access-key }}
+          aws-session-token: ${{ steps.aws.outputs.aws-session-token }}
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_PROD_ACCOUNT_ID }}:role/${{ matrix.prod_role }}
+          role-session-name: state-move-${{ matrix.name }}-prod
+          role-duration-seconds: 3600
+          role-skip-session-tagging: true
+          mask-aws-account-id: true
+          aws-profile: tnwks-prod
+          overwrite-aws-profile: true
+
+      - name: Use the AWS profiles
+        if: (true) && matrix.prod_role
+        env:
+          PROD_ACCOUNT_ID: ${{ secrets.AWS_PROD_ACCOUNT_ID }}
+        run: |
+          {
+            echo "AWS_PROFILE=tnwks-prod"
+            echo "TF_VAR_aws_root_profile=tnwks-root"
+            echo "TF_CLI_ARGS_init=-backend-config=profile=tnwks-root"
+            printf 'TF_VAR_prod_account_id=%s\n' "$PROD_ACCOUNT_ID"
+          } >> "$GITHUB_ENV"
+
+      # Before Terraform, so an error that quotes a value from one of the
+      # root's SOPS files shows *** in this public log (terraform.yaml).
+      - name: Mask SOPS values
+        if: matrix.mask_sops
+        working-directory: infrastructure/terraform/environments/${{ matrix.root }}
+        env:
+          MASK_SOPS: ${{ toJSON(matrix.mask_sops) }}
+        run: |
+          install -d "$RUNNER_TEMP/sops-mask"
+          curl -fsSL -o "$RUNNER_TEMP/sops-mask/sops" "https://github.com/getsops/sops/releases/download/${SOPS_VERSION}/sops-${SOPS_VERSION}.linux.amd64"
+          echo "${SOPS_SHA256}  $RUNNER_TEMP/sops-mask/sops" | sha256sum -c --quiet -
+          chmod +x "$RUNNER_TEMP/sops-mask/sops"
+          python3 -I "$GITHUB_WORKSPACE/.github/scripts/sops-mask.py" --sops "$RUNNER_TEMP/sops-mask/sops" --json "$MASK_SOPS"
+
+      - name: Read the replace list
+        id: replace
+        if: matrix.step == 'admin-apply'
+        working-directory: infrastructure/terraform/environments/${{ matrix.root }}
+        run: python3 -I "$GITHUB_WORKSPACE/.github/scripts/terraform-plan-gate.py" --residuals plan-gate.toml --replace-output "$GITHUB_OUTPUT"
+
+      - name: Move the state
+        if: matrix.step == 'move'
+        uses: iT3E/github-workflows/actions/terraform@815395f0134e8420cfba7e023ff02d7f22c1bb93 # v1.15.0
+        with:
+          working-directory: infrastructure/terraform/environments/${{ matrix.root }}
+          mode: move-write
+          terraform-version: "1.17.1"
+          tf-vars: ${{ matrix.tf_vars }}
+          hcp-token: ${{ secrets.TF_API_TOKEN }}
+          hcp-organization: ${{ matrix.org }}
+          hcp-workspace: ${{ matrix.workspace }}
+          version-id: ${{ needs.check.outputs.version-id }}
+          expected-sha256: ${{ needs.check.outputs.sha256 }}
+          gate-command: python3 -I "$GITHUB_WORKSPACE/.github/scripts/terraform-plan-gate.py" --plan "$TF_PLAN_JSON" --residuals plan-gate.toml
+
+      # Plans again from the key, stops unless the hash of its addresses and
+      # actions equals that of the check job, runs the gate, applies.
+      - name: Apply
+        if: matrix.step == 'admin-apply'
+        uses: iT3E/github-workflows/actions/terraform@815395f0134e8420cfba7e023ff02d7f22c1bb93 # v1.15.0
+        with:
+          working-directory: infrastructure/terraform/environments/${{ matrix.root }}
+          mode: admin-apply
+          terraform-version: "1.17.1"
+          tf-vars: ${{ matrix.tf_vars }}
+          replace: ${{ steps.replace.outputs.replace }}
+          expected-plan-hash: ${{ needs.check.outputs.plan-hash }}
+          gate-command: python3 -I "$GITHUB_WORKSPACE/.github/scripts/terraform-plan-gate.py" --plan "$TF_PLAN_JSON" --residuals plan-gate.toml
+
+      - name: Remove the AWS profiles
+        if: always() && matrix.prod_role
+        run: rm -f "$HOME/.aws/credentials" "$HOME/.aws/config"
+
+  # Discards the remote run of step 0 by its ID when the approval is
+  # rejected or the write stops before its confirm.
+  discard:
+    name: Discard
+    needs: [select, check, write-prod]
+    if: >-
+      always() && startsWith(needs.select.outputs.step, 'step0') &&
+      needs.check.outputs.run-id != '' && needs.write-prod.result != 'success'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.select.outputs.matrix) }}
+    # The root's lock, shared with its plans and applies in terraform.yaml.
+    concurrency:
+      group: ${{ matrix.lock || format('state-move-{0}', matrix.name) }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Before Terraform, so an error that quotes a value from one of the
+      # root's SOPS files shows *** in this public log (terraform.yaml).
+      - name: Mask SOPS values
+        if: matrix.mask_sops
+        working-directory: infrastructure/terraform/environments/${{ matrix.root }}
+        env:
+          MASK_SOPS: ${{ toJSON(matrix.mask_sops) }}
+        run: |
+          install -d "$RUNNER_TEMP/sops-mask"
+          curl -fsSL -o "$RUNNER_TEMP/sops-mask/sops" "https://github.com/getsops/sops/releases/download/${SOPS_VERSION}/sops-${SOPS_VERSION}.linux.amd64"
+          echo "${SOPS_SHA256}  $RUNNER_TEMP/sops-mask/sops" | sha256sum -c --quiet -
+          chmod +x "$RUNNER_TEMP/sops-mask/sops"
+          python3 -I "$GITHUB_WORKSPACE/.github/scripts/sops-mask.py" --sops "$RUNNER_TEMP/sops-mask/sops" --json "$MASK_SOPS"
+
+      - name: Discard the remote run
+        uses: iT3E/github-workflows/actions/terraform@815395f0134e8420cfba7e023ff02d7f22c1bb93 # v1.15.0
+        with:
+          working-directory: .
+          mode: remote-discard
+          hcp-token: ${{ secrets.TF_API_TOKEN }}
+          run-id: ${{ needs.check.outputs.run-id }}
+
+  # A skipped or rejected approval, a failed write or a failed record fails
+  # the run, and so does a cleanup that leaves a setting behind.
+  result:
+    name: Result
+    needs: [select, check, approve, write-prod, write-admin, handoff]
+    if: always() && needs.check.result == 'success'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Approved, written and recorded
+        env:
+          APPROVE: ${{ needs.approve.result }}
+          PROD: ${{ needs.write-prod.result }}
+          ADMIN: ${{ needs.write-admin.result }}
+          HANDOFF: ${{ needs.handoff.result }}
+          LEFT: ${{ needs.handoff.outputs.left }}
+        run: |
+          if [ "$APPROVE" != success ] || { [ "$PROD" != success ] && [ "$ADMIN" != success ]; }; then
+            echo "::error::approve $APPROVE, write $PROD, write admin $ADMIN"
+            exit 1
+          fi
+          if [ -n "$LEFT" ]; then
+            echo "::error::the cleanup is done but for one setting: $LEFT"
+            exit 1
+          fi
+          if [ "$HANDOFF" = failure ] || [ "$HANDOFF" = cancelled ]; then
+            echo "::error::handoff $HANDOFF: the record of the step is not on a branch"
+            exit 1
+          fi
+          echo "The step is written and recorded."
+
+  # The time of the latest object version of the root's key, for the handoff
+  # check. A GitHub-hosted runner, whose image has the aws CLI; the runner of
+  # the handoff job has none. A time, no value.
+  key-time:
+    name: Key time
+    needs: [select, write-prod, write-admin]
+    if: >-
+      always() && needs.select.result == 'success' && needs.select.outputs.handoffs != '[]' &&
+      (needs.select.outputs.step == 'handoff' || needs.write-prod.result == 'success' ||
+       needs.write-admin.result == 'success')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.select.outputs.matrix) }}
+    permissions:
+      id-token: write
+    outputs:
+      modified: ${{ steps.head.outputs.modified }}
+    steps:
+      # The read below needs the aws CLI; without it the job stops here.
+      - name: aws CLI
+        run: |
+          if ! command -v aws > /dev/null; then
+            echo "::error::no aws CLI on this runner"
+            exit 1
+          fi
+          aws --version
+
+      - name: Log in to AWS
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          aws-region: us-west-2
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_MANAGEMENT_ACCOUNT_ID }}:role/${{ matrix.plan_role }}
+          role-session-name: state-move-key-time-${{ matrix.name }}
+          mask-aws-account-id: true
+
+      - name: Read the time of the key
+        id: head
+        env:
+          BUCKET: ${{ matrix.bucket }}
+          KEY: ${{ matrix.key }}
+        run: |
+          # A handoff needs the state in the key: a clear not-found (exit code
+          # 254 with the 404 of HeadObject) and any other failure stop the job.
+          rc=0
+          modified="$(aws s3api head-object --bucket "$BUCKET" --key "$KEY" --query LastModified --output text 2> "$RUNNER_TEMP/head.log")" || rc=$?
+          if [ "$rc" -eq 254 ] && grep -qF 'An error occurred (404) when calling the HeadObject operation: Not Found' "$RUNNER_TEMP/head.log"; then
+            echo "::error::no state in the key, so nothing to hand off"
+            exit 1
+          elif [ "$rc" -ne 0 ]; then
+            echo "::error::the read of the key failed (exit code $rc)"
+            exit 1
+          elif [ -z "$modified" ] || [ "$modified" = "None" ]; then
+            echo "::error::the key has no time"
+            exit 1
+          fi
+          echo "modified=$modified" >> "$GITHUB_OUTPUT"
+          echo "The key was last written at $modified."
+
+  # Records the step on a branch agent/handoff-<root>-<run> (done; a move
+  # also its version and SHA-256 in state-move.toml, and its backend in
+  # domains.toml), and for each due handoff writes the new output into the
+  # SOPS file of its consumer. A handoff of a root with backend local starts
+  # on its Deploy run; one of a state-admin root after write-admin. Before it
+  # reads an output: the apply job passed, the state in the key is newer than
+  # its start, and each output differs from the value in SOPS. The release
+  # App pushes the branch, so its checks run; an agent opens the pull
+  # request. The branch is pushed first, so a token that cannot push stops
+  # the job before any write. The cleanup deletes the repository secret
+  # TF_API_TOKEN last.
+  handoff:
+    name: Handoff
+    needs: [select, check, write-prod, write-admin, key-time]
+    if: >-
+      always() && needs.select.result == 'success' &&
+      (needs.select.outputs.step == 'handoff' || needs.write-prod.result == 'success' ||
+       (needs.write-admin.result == 'success' &&
+        (needs.select.outputs.step == 'move' || needs.select.outputs.handoffs != '[]')))
+    runs-on: tnwks-ops-runner
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.select.outputs.matrix) }}
+    concurrency:
+      group: ${{ matrix.lock || format('state-move-{0}', matrix.name) }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    outputs:
+      left: ${{ steps.token.outputs.left }}
+    env:
+      HANDOFFS: ${{ join(fromJSON(needs.select.outputs.handoffs), ',') }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      BRANCH: agent/handoff-${{ needs.select.outputs.slug }}-${{ github.run_id }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Token of the release App
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      # Before any read or write: a token that cannot push the branch stops
+      # the job here, so no SOPS file is written that cannot reach a branch.
+      - name: Reserve the handoff branch
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          if ! git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push -q origin "HEAD:refs/heads/$BRANCH"; then
+            echo "::error::the release App cannot push $BRANCH, so nothing is written"
+            exit 1
+          fi
+          echo "Reserved $BRANCH."
+
+      - name: Log in to AWS
+        if: env.HANDOFFS != ''
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          aws-region: us-west-2
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_MANAGEMENT_ACCOUNT_ID }}:role/${{ matrix.plan_role }}
+          role-session-name: state-move-handoff-${{ matrix.name }}
+          mask-aws-account-id: true
+
+      # Before Terraform, so an error that quotes a value from one of the
+      # root's SOPS files shows *** in this public log (terraform.yaml).
+      - name: Mask SOPS values
+        if: matrix.mask_sops && env.HANDOFFS != ''
+        working-directory: infrastructure/terraform/environments/${{ matrix.root }}
+        env:
+          MASK_SOPS: ${{ toJSON(matrix.mask_sops) }}
+        run: |
+          install -d "$RUNNER_TEMP/sops-mask"
+          curl -fsSL -o "$RUNNER_TEMP/sops-mask/sops" "https://github.com/getsops/sops/releases/download/${SOPS_VERSION}/sops-${SOPS_VERSION}.linux.amd64"
+          echo "${SOPS_SHA256}  $RUNNER_TEMP/sops-mask/sops" | sha256sum -c --quiet -
+          chmod +x "$RUNNER_TEMP/sops-mask/sops"
+          python3 -I "$GITHUB_WORKSPACE/.github/scripts/sops-mask.py" --sops "$RUNNER_TEMP/sops-mask/sops" --json "$MASK_SOPS"
+      - name: Set up Terraform
+        if: env.HANDOFFS != ''
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.17.1"
+          terraform_wrapper: false
+
+      # Into runner temp, never into the log; the last step removes it.
+      - name: Read the outputs of the root
+        if: env.HANDOFFS != ''
+        working-directory: infrastructure/terraform/environments/${{ matrix.root }}
+        run: |
+          terraform init -input=false -no-color > "$RUNNER_TEMP/init.log" 2>&1 || {
+            grep -E '^(│|Error)' "$RUNNER_TEMP/init.log" || tail -5 "$RUNNER_TEMP/init.log"; exit 1; }
+          (umask 077 && terraform output -json > "$RUNNER_TEMP/outputs.json" 2> "$RUNNER_TEMP/output.log") || {
+            grep -E '^(│|Error)' "$RUNNER_TEMP/output.log" || tail -5 "$RUNNER_TEMP/output.log"; exit 1; }
+
+      - name: Check the handoff
+        id: check
+        if: env.HANDOFFS != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ matrix.step == 'handoff' && github.event.workflow_run.id || github.run_id }}
+          JOB: ${{ matrix.apply_job }}
+          KEY_MODIFIED: ${{ needs.key-time.outputs.modified }}
+        run: |
+          python3 -I .github/scripts/state-move.py handoff-check --entries "$HANDOFFS" --repo "$REPO" \
+            --run-id "$RUN_ID" --job "$JOB" --key-modified "$KEY_MODIFIED" --outputs "$RUNNER_TEMP/outputs.json" \
+            --github-output "$GITHUB_OUTPUT"
+
+      # sops set with the CI age key of the runner (no KMS right). The value
+      # goes on stdin, JSON-encoded, never in argv.
+      - name: Write the new values
+        if: steps.check.outputs.handoff == 'pass'
+        run: |
+          install -d "$RUNNER_TEMP/sops"
+          curl -fsSL -o "$RUNNER_TEMP/sops/sops" "https://github.com/getsops/sops/releases/download/${SOPS_VERSION}/sops-${SOPS_VERSION}.linux.amd64"
+          echo "${SOPS_SHA256}  $RUNNER_TEMP/sops/sops" | sha256sum -c --quiet -
+          chmod +x "$RUNNER_TEMP/sops/sops"
+          PATH="$RUNNER_TEMP/sops:$PATH" python3 -I .github/scripts/state-move.py handoff-write --entries "$HANDOFFS" \
+            --outputs "$RUNNER_TEMP/outputs.json"
+          python3 -I .github/scripts/state-move.py record-handoffs --entries "$HANDOFFS" --run-url "$RUN_URL"
+
+      - name: Record the step
+        if: matrix.step != 'handoff' && matrix.step != 'admin-apply'
+        env:
+          ENTRY: ${{ matrix.entry }}
+          VERSION_ID: ${{ matrix.step == 'move' && needs.check.outputs.version-id || '' }}
+          SHA256: ${{ matrix.step == 'move' && needs.check.outputs.sha256 || '' }}
+        run: |
+          python3 -I .github/scripts/state-move.py record --entry "$ENTRY" --run-url "$RUN_URL" \
+            --version-id "$VERSION_ID" --sha256 "$SHA256"
+
+      - name: Changes
+        id: changes
+        run: |
+          if [ -n "$(git status --porcelain -- .github/ci .changes '*.sops.yaml')" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing to record."
+          fi
+
+      - name: Push the handoff branch
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          STEP: ${{ matrix.step }}
+          ROOT: ${{ matrix.root }}
+        run: |
+          git switch -c "$BRANCH"
+          git add -u -- .github/ci '*.sops.yaml'
+          git add -- .changes/unreleased
+          # The noreply address of the App's bot user, as in release.yaml.
+          bot_id="$(curl -fsS --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" "$GITHUB_API_URL/users/$APP_SLUG%5Bbot%5D" |
+            python3 -I -c 'import json, sys; print(json.load(sys.stdin)["id"])')"
+          printf -v email '%s+%s[bot]@%s' "$bot_id" "$APP_SLUG" users.noreply.github.com
+          git -c user.name="$APP_SLUG[bot]" -c user.email="$email" \
+            commit -q -m "chore(state-move): record $STEP $ROOT" -m "From $RUN_URL."
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push -q origin "HEAD:refs/heads/$BRANCH"
+          echo "Pushed $BRANCH." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Drop the reserved branch
+        if: steps.changes.outputs.changed == 'false'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push -q origin --delete "$BRANCH"
+
+      # Last, after the record is on its branch. A token that cannot delete
+      # the secret fails the job and names the one setting left, and the
+      # result job says so.
+      - name: Delete the repository secret TF_API_TOKEN
+        id: token
+        if: matrix.step == 'cleanup'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          code="$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPO/actions/secrets/TF_API_TOKEN")"
+          case "$code" in
+            204|404) echo "TF_API_TOKEN is gone (HTTP $code)." | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            *)
+              echo "left=the repository secret TF_API_TOKEN (its delete gave HTTP $code)" >> "$GITHUB_OUTPUT"
+              echo "::error::the release App could not delete the repository secret TF_API_TOKEN (HTTP $code). The one setting left is that secret (Settings, Secrets and variables, Actions)."
+              exit 1 ;;
+          esac
+
+      - name: Remove the outputs
+        if: always()
+        run: rm -f "$RUNNER_TEMP/outputs.json" "$RUNNER_TEMP/output.log" "$RUNNER_TEMP/init.log"
