@@ -1,3 +1,0 @@
-kind: Security
-body: 'write-guard: a merge counts a check run or commit status of GitHub Actions only when a run of its expected workflow made it for the head of the pull request (rule 3, expected-checks.txt): a check run must be a job of an Actions run on the head, and the privacy / pr status must name a successful privacy-pr.yaml run of the default branch after the Privacy run of the head; an untied green never hides a red, and a required check of GitHub Actions with no entry refuses (merge-check-origin, merge-expected)'
-time: 2026-12-16T10:00:00.000000+00:00

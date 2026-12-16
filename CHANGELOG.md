@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.612.2 - 2026-12-16
+
+### Security
+
+* write-guard: a merge counts a check run or commit status of GitHub Actions only when a run of its expected workflow made it for the head of the pull request (rule 3, expected-checks.txt): a check run must be a job of an Actions run on the head, and the privacy / pr status must name a successful privacy-pr.yaml run of the default branch after the Privacy run of the head; an untied green never hides a red, and a required check of GitHub Actions with no entry refuses (merge-check-origin, merge-expected)
+
 ## v2.612.1 - 2026-12-16
 
 ### Security
