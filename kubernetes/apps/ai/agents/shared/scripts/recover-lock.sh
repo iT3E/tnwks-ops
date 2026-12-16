@@ -38,7 +38,9 @@ inspect() {
 # A reply of the product with an error (ok false, or an error that is not
 # null), such as a refusal of its config, is unreadable: the step fails, and
 # first logs the message of the product on one line, cut to 300 characters,
-# with the user and password of a URL masked (recover-lock error="..."). Such
+# with the user and password of a URL, and the value of any password
+# parameter (a query string, a libpq keyword DSN), masked
+# (recover-lock error="..."). Such
 # a reply has no "present", and read as no lock before (the lab of phase 4 of
 # infra, effort 0017).
 # "<decision> <holders> <youngest age> <fingerprint>" of an inspection.
@@ -52,7 +54,8 @@ decide() {
       if (j.error != null || j.ok === false) {
         const e = j.error ?? {};
         const m = typeof e === "string" ? e : String(e.message ?? e.type ?? JSON.stringify(e));
-        const safe = m.replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s\/@]+@/gi, "$1***@");
+        const safe = m.replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s\/@]+@/gi, "$1***@")
+          .replace(/(\bpasswor[d]=)[^\s&;]+/gi, "$1***");
         console.error(`recover-lock error=${JSON.stringify(safe.replace(/\s+/g, " ").slice(0, 300))}`);
         console.log("unreadable 0 0 -"); return;
       }

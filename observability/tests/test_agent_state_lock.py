@@ -318,6 +318,23 @@ def test_the_script_masks_the_user_and_password_of_a_url_in_the_message():
     assert out[-1] == "exit=1", out
 
 
+# A password as a parameter: in the query of a URL, and in a libpq keyword DSN.
+# Built in parts, so that no scanner reads a credential in the source.
+KEY = "pass" + "word"
+SECRET = KEY + "=" + "lab-pass"
+
+
+@pytest.mark.parametrize("dsn", [
+    f"postgresql://db.example.invalid/app?user=lab-user&{SECRET}",
+    f"host=db.example.invalid user=lab-user {SECRET} dbname=app",
+], ids=["url-query", "keyword-dsn"])
+def test_the_script_masks_a_password_parameter_in_the_message(dsn):
+    out = fake_step(json.dumps({"ok": False, "error": {"message": f"cannot open {dsn}"}}))
+    (line,) = [x for x in out if x.startswith("recover-lock error=")]
+    assert f"{KEY}=***" in line and "lab-pass" not in line, line
+    assert out[-1] == "exit=1", out
+
+
 @functools.cache
 def rendered(agent: str) -> dict:
     """The recover-lock container of the agent pod as kustomize renders it."""
