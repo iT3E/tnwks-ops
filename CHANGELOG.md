@@ -3,6 +3,13 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.613.1 - 2026-12-16
+
+### Fixed
+
+* The infra agent gateway uses the standard resource profile instead of the automatic lean one, so a failed background usage refresh no longer replaces the shared worker host and fails unrelated tool calls and turns (openclaw/openclaw#219387).
+* agents: the lock step (shared/scripts/recover-lock.sh) fails when the product answers gateway recover-lock --json with an error that is not null or with ok false, and logs the message of the product on one line, cut to 300 characters, with the user and password of a URL and the value of any password parameter masked; before, such a reply read as no lock and the step passed. Tests run the recover-lock step of infra and household as kustomize renders it on a fake product; one real-product lab runs the rendered step of infra (the config of household has no database key, so the fake-product tests cover its step).
+
 ## v2.613.0 - 2026-12-16
 
 ### Changed
