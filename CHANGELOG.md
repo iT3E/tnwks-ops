@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.611.1 - 2026-12-16
+
+### Security
+
+* home-assistant: update Home Assistant from 2026.12.0 to 2026.12.2 (ghcr.io/home-operations/home-assistant, digest pinned) for the security fix of the 2026.12 patch releases.
+
 ## v2.611.0 - 2026-12-16
 
 ### Changed
