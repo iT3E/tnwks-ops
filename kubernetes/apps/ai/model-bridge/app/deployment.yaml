@@ -69,10 +69,12 @@ spec:
             - name: BRIDGE_PORT
               value: "8080"
             # The limits of the bridge (D14 of the Execution Plan): about
-            # 110 MiB and 200 MiB more for each live conversation, so 8 fit
+            # 110 MiB and 200 MiB more for each live conversation, so 16 fit
             # in the memory limit below. The pilot measures them.
+            # At 8, a fan-out of agent sessions held every slot and a new
+            # conversation got an instant 529 (overloaded_error).
             - name: BRIDGE_MAX_CONVERSATIONS
-              value: "8"
+              value: "16"
             - name: BRIDGE_IDLE_SECONDS
               value: "900"
             # On SIGTERM the calls in work run to their end for up to this
@@ -107,14 +109,14 @@ spec:
             periodSeconds: 30
             timeoutSeconds: 5
             failureThreshold: 3
-          # The request covers the use that the pilot measured over 24
-          # hours: 514 MiB at the 95th percentile, 838 MiB at the most.
+          # The request covers the use measured over 7 days at 8 live
+          # conversations: 1215 MiB at the 95th percentile, 1457 MiB at the most.
           resources:
             requests:
               cpu: 50m
-              memory: 512Mi
+              memory: 1536Mi
             limits:
-              memory: 2Gi
+              memory: 4Gi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -127,4 +129,4 @@ spec:
       volumes:
         - name: tmp
           emptyDir:
-            sizeLimit: 1Gi
+            sizeLimit: 2Gi

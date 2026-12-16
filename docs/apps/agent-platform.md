@@ -647,8 +647,8 @@ homelab-wsl lists it next to `agents/`.
   the kubelet), out to `api.anthropic.com` only, with DNS through Cilium's
   DNS proxy.
 - **Pod:** one replica, the `restricted` settings, a read-only root file
-  system with an `emptyDir` on `/tmp`, a memory request of 512 MiB, and a
-  memory limit of 2 GiB for at most 8 live conversations
+  system with an `emptyDir` on `/tmp`, a memory request of 1.5 GiB, and a
+  memory limit of 4 GiB for at most 16 live conversations
   (`BRIDGE_MAX_CONVERSATIONS`).
 - **Secret** `model-bridge-secret` (`secret.sops.yaml`):
   `CLAUDE_CODE_OAUTH_TOKEN` (the token of `claude setup-token`; it lives one

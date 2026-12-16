@@ -234,7 +234,7 @@ is the backup.
   the agent, and both `modelPolicy.allow` lists of the agent. The allow lists
   also put all four in the model picker of the Control UI.
 - **The bridge.** Each recall has its own system prompt and history, so it is a
-  conversation of its own on the bridge. At `BRIDGE_MAX_CONVERSATIONS` (8) a new
+  conversation of its own on the bridge. At `BRIDGE_MAX_CONVERSATIONS` (16) a new
   one ends the one idle longest; an ended conversation is rebuilt from its
   history at its next call. Recall uses the windows of the plan
   (`five_hour`, `seven_day`, `seven_day_sonnet`). The plan usage metrics count
