@@ -1,0 +1,3 @@
+kind: Changed
+body: 'Terraform prod/cloudflare: the provider logs in with the provider token of this root, cloudflare_api_token in SOPS (effort 0018).'
+time: 2026-12-15T03:31:00.000000+00:00
