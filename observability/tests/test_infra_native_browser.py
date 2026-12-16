@@ -235,6 +235,13 @@ def lab(step: dict, tmp: Path, command: str, extra: dict[str, str] | None = None
     return result.returncode, result.stdout + result.stderr
 
 
+# After phase 4 (effort 0017, owner ruling R17) the infra config names its
+# database by a SecretRef to OPENCLAW_DATABASE_DSN, and the product refuses a
+# config whose SecretRef is unresolved. The lab runs with no network, so a
+# fake value is enough: the product resolves it and opens no connection.
+PLACEHOLDER_DSN = {"OPENCLAW_DATABASE_DSN": "postgresql://placeholder@127.0.0.1:1/placeholder"}
+
+
 def lab_env() -> dict[str, str]:
     """A value for each env var that the config names, the user of the UI
     as the grant names it."""
@@ -243,12 +250,13 @@ def lab_env() -> dict[str, str]:
     env.update({"OPENCLAW_UI_ALLOW_USER": USER, "TELEGRAM_ALLOW_FROM": "123456",
                 "OPENCLAW_INGRESS_CIDR": "192.0.2.0/24", "OPENCLAW_UI_ORIGIN": "https://ui.example.invalid",
                 "OPENCLAW_UI_SANDBOX_ORIGIN": "https://sandbox.example.invalid"})
+    env.update(PLACEHOLDER_DSN)
     return env
 
 
 def test_the_official_plugins_step_reads_the_config_with_the_grant():
     step = container("official-plugins")
-    code, out = lab(step, config_dir(), step["command"][2])
+    code, out = lab(step, config_dir(), step["command"][2], PLACEHOLDER_DSN)
     assert code == 0, out[-4000:]
     assert "Failed to read include file" not in out
 
