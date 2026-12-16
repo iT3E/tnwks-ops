@@ -1,0 +1,3 @@
+kind: Fixed
+body: The infra agent gateway uses the standard resource profile instead of the automatic lean one, so a failed background usage refresh no longer replaces the shared worker host and fails unrelated tool calls and turns (openclaw/openclaw#219387).
+time: 2026-12-16T09:31:00.000000+00:00
