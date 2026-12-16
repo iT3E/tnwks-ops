@@ -560,6 +560,42 @@ class TerraformPlan(unittest.TestCase):
                                  (pr_event(OWNER), ""), (pr_event(OWNER, fork=True), "true")):
             self.assertEqual(self.plan(context, trusted), (False, True), (context, trusted))
 
+    AGENT = "tnwks-infra-agent[bot]"
+
+    def three(self, context: dict, trusted: str) -> tuple[bool, bool, bool]:
+        ctx = dict(context, inputs={"mode": "plan", "trusted": trusted})
+        return runs(self.W, "plan", ctx), runs(self.W, "plan-approval", ctx), runs(self.W, "plan-agent", ctx)
+
+    def test_the_agents_own_pr_plans_nothing_and_waits_for_nobody(self):
+        for trusted in ("true", "false", ""):
+            self.assertEqual(self.three(pr_event(self.AGENT), trusted), (False, False, True), trusted)
+
+    def test_the_agents_login_on_a_fork_still_waits(self):
+        self.assertEqual(self.three(pr_event(self.AGENT, fork=True), "false"), (False, True, False))
+
+    def test_no_other_author_skips_the_wait(self):
+        for author in (OWNER, "renovate[bot]", APP):
+            self.assertFalse(self.three(pr_event(author), "false")[2], author)
+        self.assertFalse(runs(self.W, "plan-agent", dict(pr_event(self.AGENT), inputs={"mode": "apply"})))
+
+    def test_the_agent_job_runs_nothing_of_the_branch(self):
+        body = job(self.W, "plan-agent")
+        for word in ("environment:", "checkout", "secrets.", "uses:", "self-hosted", "matrix.runner"):
+            self.assertNotIn(word, body)
+        self.assertIn("permissions: {}", body)
+
+    def test_the_agent_login_is_the_one_the_label_check_knows(self):
+        script = (Path(__file__).resolve().parent / "owner-label-check.py").read_text(encoding="utf-8")
+        login = re.search(r'^MAIN_AGENT_APP = "([^"]+)"', script, re.M).group(1)
+        self.assertEqual(login, self.AGENT)
+        self.assertIn(f"== '{login}'", job(self.W, "plan-agent"))
+        self.assertIn(f"== '{login}'", job(self.W, "plan-approval"))
+
+    def test_the_label_check_reads_the_changes_config_of_main(self):
+        t = text("owner-label.yaml")
+        self.assertIn(".github/ci/domains.toml", t)
+        self.assertIn("bin/ci-changes", t)
+
     def test_the_caller_skips_the_plan_when_the_trust_job_fails(self):
         needs = {"trust": done("failure"), "changes": done("success", terraform='["x"]')}
         self.assertFalse(runs("ci.yaml", "terraform", pr_event(OWNER), needs))
