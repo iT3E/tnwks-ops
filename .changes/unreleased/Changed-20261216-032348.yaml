@@ -1,3 +1,0 @@
-kind: Changed
-body: 'agents-infra: the backup of the day of the infra gateway leaves out its workspace (BACKUP_NO_WORKSPACE=1, effort 0017 task 5.11). The workspace is the share, whose backup is the kopiur SnapshotPolicy workspace, proven by the restore test of task 5.10. The other gateways are unchanged.'
-time: 2026-12-16T03:23:48.000000000+00:00

@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.605.0 - 2026-12-16
+
+### Changed
+
+* agents-infra: the backup of the day of the infra gateway leaves out its workspace (BACKUP_NO_WORKSPACE=1, effort 0017 task 5.11). The workspace is the share, whose backup is the kopiur SnapshotPolicy workspace, proven by the restore test of task 5.10. The other gateways are unchanged.
+
 ## v2.604.0 - 2026-12-16
 
 ### Added
