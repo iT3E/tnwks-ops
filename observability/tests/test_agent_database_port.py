@@ -203,6 +203,34 @@ def test_a_database_key_that_differs_from_the_gateway_stops_the_start(tmp_path):
 
 
 @needs_node
+def test_port_logs_the_family_it_ported(tmp_path):
+    # put_list writes the mark with a variable of its own, so the loop keeps
+    # its family for the log line.
+    rig = Rig(tmp_path)
+    done = rig.run()
+    assert done.returncode == 0, done.stderr
+    for family in FAMILIES:
+        assert f"port: family={family} to=postgres result=ok" in done.stdout, done.stdout
+
+
+@needs_node
+def test_a_difference_logs_both_database_keys_masked(tmp_path):
+    rig = Rig(tmp_path)
+    # Built in parts, so that no scanner reads a credential in the source.
+    url = "postgresql://" + "lab-user" + ":" + "lab-pass" + "@db.example.invalid/app"
+    done = rig.run(FAKE_EXTRA=json.dumps({"note": url}))
+    assert done.returncode == 1
+    assert "port: result=failed reason=config-differs" in done.stderr
+    lines = done.stderr.splitlines()
+    (copy,) = [x for x in lines if x.startswith("port: compare copy=")]
+    (gateway,) = [x for x in lines if x.startswith("port: compare gateway=")]
+    assert "postgresql://***@db.example.invalid/app" in copy, copy
+    assert "lab-pass" not in done.stderr, done.stderr
+    assert json.loads(gateway.split("=", 1)[1]) == config("openclaw.json")["database"]
+    assert json.loads(copy.split("=", 1)[1])["families"] == DATABASE["families"]
+
+
+@needs_node
 def test_the_compare_normalises_the_order_of_the_keys(tmp_path):
     gateway = config("openclaw.json")
     d = gateway["database"]

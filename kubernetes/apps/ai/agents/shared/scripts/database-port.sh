@@ -15,8 +15,9 @@
 # port refuses pending legacy migrations). For each family not in PROGRESS:
 # the dry run, then the port, which publishes the override of the family into
 # the copy, then PROGRESS. Then the "database" key of the copy must equal the
-# one of GATEWAY (openclaw.json), with the keys sorted: a difference stops the
-# start. Last, a dry run of the port back to sqlite of each family, logged,
+# one of GATEWAY (openclaw.json), with the keys sorted: a difference logs both
+# sides (a URL user and password masked) and stops the start. Last, a dry run
+# of the port back to sqlite of each family, logged,
 # and then PORTED. A failure before the first port changes no store. Each
 # failure stops the start of the pod and writes no marker.
 set -eu
@@ -38,12 +39,13 @@ fail() {
   exit 1
 }
 # put_list FILE FAMILY...: write FILE whole, one family on each line, synced.
+# (A name of its own: sh has no local, and the loops of this script use f.)
 put_list() {
-  f=$1
+  _pl_f=$1
   shift
-  if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; fi > "$f.partial" || fail mark
-  sync "$f.partial" 2> /dev/null || sync
-  mv "$f.partial" "$f" || fail mark
+  if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; fi > "$_pl_f.partial" || fail mark
+  sync "$_pl_f.partial" 2> /dev/null || sync
+  mv "$_pl_f.partial" "$_pl_f" || fail mark
 }
 
 if [ -e "$PORTED" ]; then
@@ -108,13 +110,20 @@ for f in $FAMILIES; do
 done
 
 node -e '
-  // port:compare
+  // port:compare. On a difference both sides go to the log, with the user and
+  // password of a URL and the value of any password parameter masked.
   const fs = require("fs");
   const canon = (v) => Array.isArray(v) ? v.map(canon)
     : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])]))
     : v;
   const db = (p) => JSON.stringify(canon(JSON.parse(fs.readFileSync(p, "utf8")).database ?? null));
-  process.exit(db(process.argv[1]) === db(process.argv[2]) ? 0 : 3);
+  const copy = db(process.argv[1]), gateway = db(process.argv[2]);
+  if (copy === gateway) process.exit(0);
+  const mask = (x) => x.replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s\/@"]+@/gi, "$1***@")
+    .replace(/(passwor[d]=)[^\s&;"]+/gi, "$1***");
+  console.error("port: compare copy=" + mask(copy));
+  console.error("port: compare gateway=" + mask(gateway));
+  process.exit(3);
 ' "$OPENCLAW_CONFIG_PATH" "$GATEWAY" || fail config-differs
 say "compare=ok"
 

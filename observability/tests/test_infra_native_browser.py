@@ -691,6 +691,10 @@ def pg_seed() -> str:
             f"{in_step(plugins, shlex.join(command))}; echo seed-plugins-exit=$?; "
             "(export OPENCLAW_CONFIG_PATH=/tmp/seed/openclaw.json; "
             "node /app/openclaw.mjs memory status --agent infra; echo seed-memory-exit=$?); "
+            # As the step memory-index of the pod, so that the agent family has
+            # stores to port (with no network the index may fail; reported).
+            "(export OPENCLAW_CONFIG_PATH=/tmp/seed/openclaw.json; timeout -k 10 180 "
+            "node /app/openclaw.mjs memory index --agent infra; echo seed-index-exit=$?); "
             "stat -c 'seed-mode %a %u %n' /home/node/data /home/node/data/state; "
             "echo SEED-STORES; find /home/node/data -name '*.sqlite*' | sort; echo SEED-END; ")
 
@@ -793,6 +797,47 @@ def key_lines(text: str) -> list[str]:
     return [masked(x)[:1000] for x in keep]
 
 
+def flat(value, path: str = "") -> dict:
+    if isinstance(value, dict):
+        out = {}
+        for k, v in value.items():
+            out.update(flat(v, f"{path}.{k}" if path else k))
+        return out
+    return {path: value}
+
+
+def compare_diff(text: str) -> str:
+    """The two sides of the compare of port (database-port.sh logs them on a
+    difference), the agent family of the copy, and the paths that differ."""
+    sides = {}
+    for line in text.splitlines():
+        for side in ("copy", "gateway"):
+            head = f"port: compare {side}="
+            if line.startswith(head):
+                try:
+                    sides[side] = json.loads(line[len(head):])
+                except ValueError:
+                    sides[side] = {"unreadable": line[len(head):]}
+    if len(sides) < 2:
+        return "no compare lines"
+    a, b = flat(sides["copy"] or {}), flat(sides["gateway"] or {})
+    paths = sorted(set(a) | set(b))
+    diff = [f"{p}: copy={json.dumps(a.get(p))} gateway={json.dumps(b.get(p))}"
+            for p in paths if a.get(p) != b.get(p)]
+    agent = ((sides["copy"] or {}).get("families") or {}).get("agent")
+    return masked("\n".join([f"copy families.agent={json.dumps(agent)}", *diff]))
+
+
+# The doctor without its progress lines and box borders: what it found, and
+# why it stops (a blocked repair).
+DOCTOR_NOISE = re.compile(
+    r"^\s*(Doctor: [\w ./()-]*|[\u2502\u251c\u25c7\u250c\u2514\u256e\u256f\u2500\s]*)$")
+
+
+def doctor_lines(text: str) -> list[str]:
+    return [masked(x)[:1000] for x in text.splitlines() if not DOCTOR_NOISE.match(x)]
+
+
 def report(scenario: str, parts: dict) -> None:
     marks = [x for x in parts["seed"].splitlines() if x.startswith("seed-")]
     warnings.warn(f"LAB4 pg {scenario} seed {marks}", stacklevel=1)
@@ -805,6 +850,12 @@ def report(scenario: str, parts: dict) -> None:
         warnings.warn(f"LAB4 pg {scenario} {name}\n{masked(cut(text))}", stacklevel=1)
         if name in PORT_RUNS:
             warnings.warn(f"LAB4 pg {scenario} {name} key\n" + "\n".join(key_lines(text)),
+                          stacklevel=1)
+        if name in ("PORT", "AGAIN"):
+            warnings.warn(f"LAB4 pg {scenario} {name} compare\n{compare_diff(text)}",
+                          stacklevel=1)
+        if name in ("DOCTOR", "RESUMEDOCTOR"):
+            warnings.warn(f"LAB4 pg {scenario} {name} doctor\n" + "\n".join(doctor_lines(text)),
                           stacklevel=1)
 
 
@@ -854,7 +905,9 @@ def test_recover_lock_reads_the_gateway_key_after_the_port(ported):
 @pytest.mark.xfail(strict=False, reason=PENDING)
 def test_doctor_and_memory_status_read_the_gateway_key_after_the_port(ported):
     doctor = ported.get("DOCTOR", "")
-    settled = "command settled but the process is still alive" in doctor
+    # 143 counts only when the doctor finished: settled, and not blocked.
+    settled = ("command settled but the process is still alive" in doctor
+               and "Doctor blocked" not in doctor)
     assert "doctor-exit=0" in doctor or ("doctor-exit=143" in doctor and settled), cut(doctor)
     assert "memory-exit=0" in ported.get("MEMORY", ""), cut(ported.get("MEMORY", ""))
 
@@ -932,7 +985,8 @@ def test_port_resumes_after_a_stop_between_the_families(crash):
 def test_port_resume_finishes_an_interrupted_port(crash):
     out, doctor = crash.get("PORTRESUME", ""), crash.get("RESUMEDOCTOR", "")
     assert "portresume-exit=0" in out, cut(out)
-    settled = "command settled but the process is still alive" in doctor
+    settled = ("command settled but the process is still alive" in doctor
+               and "Doctor blocked" not in doctor)
     passed = "resumedoctor-exit=0" in doctor or ("resumedoctor-exit=143" in doctor and settled)
     assert passed, cut(doctor)
 
