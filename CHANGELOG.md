@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.606.0 - 2026-12-16
+
+### Changed
+
+* agents restore tests: the finance template holds the placeholder snapshot vault-SET-ME again, and a test pins it while the test is out of the list; the infra workspace restore check has a test and a runbook note for a cache tag rewritten after the snapshot (content,dirs, cache-dirs below the expected count, run again after the next snapshot).
+
 ## v2.605.0 - 2026-12-16
 
 ### Changed
