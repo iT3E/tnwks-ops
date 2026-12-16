@@ -89,3 +89,6 @@ resources:
   # WS4): openclaw-infra-pg, in this namespace. No gateway uses it before
   # its port; the way back is to remove this line.
   - ./db/ks.yaml
+  # The psql checks of effort 0017, task 4.3 (db-check/ks.yaml), as a
+  # one-shot Job, LISTED for one run: the change is reverted after it.
+  - ./db-check/ks.yaml

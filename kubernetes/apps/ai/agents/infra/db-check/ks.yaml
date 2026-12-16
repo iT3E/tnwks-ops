@@ -1,0 +1,28 @@
+---
+# The psql checks of effort 0017, task 4.3 (issue 3030), as a one-shot Job
+# (app/job.yaml): the agent has no kubectl exec, so the checks it can not run
+# from a read-only tool run here, as the runtime role of openclaw-infra-pg,
+# read only. Listed for one run: after the run the change that added this
+# folder is reverted, and Flux deletes the Job and its network rules.
+# The folder is not under db/: the database Kustomization stays as it is.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-infra-db-check
+  namespace: flux-system
+spec:
+  targetNamespace: agents-infra
+  path: ./kubernetes/apps/ai/agents/infra/db-check/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    # The cluster and its app Secret, and its Ready condition (db/ks.yaml).
+    - name: agents-infra-db
+  # A Job that fails must not hold the Kustomization: the result is in the
+  # log of the pod.
+  wait: false
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m
