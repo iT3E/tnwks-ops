@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.611.0 - 2026-12-16
+
+### Changed
+
+* host-mcp: the infra server policy lets a carded run-command use sudo on site 1 (operator gets privileged on prod, profile agent approvalPolicy auto)
+
 ## v2.610.1 - 2026-12-16
 
 ### Fixed

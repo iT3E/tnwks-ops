@@ -1,3 +1,0 @@
-kind: Changed
-body: 'host-mcp: the infra server policy lets a carded run-command use sudo on site 1 (operator gets privileged on prod, profile agent approvalPolicy auto)'
-time: 2026-12-16T07:19:35.000000000+00:00
