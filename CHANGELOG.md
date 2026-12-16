@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.610.0 - 2026-12-16
+
+### Removed
+
+* agents: the one-shot psql check Job of effort 0017, task 4.3 (issue 3030), after its run on 2026-12-16 at 05:34Z (13 steps ok, DBCHECK result=PASS); Flux prunes the Job and its two network rules
+
 ## v2.609.1 - 2026-12-16
 
 ### Fixed
