@@ -465,7 +465,8 @@ runs it, once: Select; Check, on main with the plan role, which first reads
 the environments external-contributions and (for aws-identity,
 bootstrap/state and admin-apply) state-admin through the API and stops
 unless each has the owner as a required reviewer (state-admin also no admin
-bypass and main only), then plans the step and runs its gate; Approve, in
+bypass and main only; a read that fails with the job token is tried again with
+a token of the release App before it stops), then plans the step and runs its gate; Approve, in
 external-contributions; Write, in prod, or Write admin, in state-admin, for
 the move of aws-identity and each admin-apply; and Handoff, which pushes a
 branch `agent/handoff-<root>-<run>` with the record. A rejected approval
@@ -478,7 +479,7 @@ workflow: the plan roles of the bootstrap roots trust main only.
 | `step0` | `root` (bootstrap/state), `remote_root` (aws-identity), `temporary_role`, `remote_addresses`, `policy_address` | Check: a remote run of aws-identity (auto-apply off, Terraform 1.5 or later, the other workspaces locked) whose plan only creates `remote_addresses`. Write: its confirm; with the temporary role, bootstrap/state on local state with `bucket_policy_enabled = false` (only creates and imports), then `bin/terraform-state-copy`; up to 2 minutes for the new apply role of bootstrap/state, then with it the bucket policy (only the create of `policy_address`) and `bin/terraform-boundary-check`. The handoff sets `backend = "state-admin"` |
 | `step0-cleanup` | as `step0`, without `policy_address` | a remote run whose plan only deletes `remote_addresses`, its confirm, the lock of aws-identity, and a check with the apply role of bootstrap/state that the temporary role is gone |
 | `handoff` | `root`, `[[step.set]]` (`output`, `file`, `key`), `[[step.unset]]` (`file`, `key`) | below |
-| `cleanup` | none | once each root has a `version_id`: deletes the 7 HCP workspaces (aws-init stays), then the handoff deletes the repository secret TF_API_TOKEN |
+| `cleanup` | none | once each root has a `version_id`: deletes the 7 HCP workspaces (aws-init stays), then the handoff deletes the repository secret TF_API_TOKEN, last; if it cannot, the run fails and names that secret as the one setting left |
 
 Each `[roots."<root>"]` has `workspace`, `evidence` (`local-ci`, `remote-ci` or
 `remote-hand`: what each state version after the baseline needs, Design
@@ -504,7 +505,11 @@ passed, the state in the key is newer than the start of that job, and each
 output differs from the value in SOPS. It then writes each value with
 `sops set` (the value on stdin, the runner's age key) and `sops unset`, and the
 release App pushes the branch. A Deploy run with no apply job of the root
-skips; handoffs of 2 roots due at once stop the run.
+skips; handoffs of 2 roots due at once stop the run. The time of the key comes
+from a GitHub-hosted job (Key time), whose image has the aws CLI; the runner of
+the handoff has none. The release App pushes the branch first, before any read
+or write, so a token that cannot push stops the job before any SOPS file
+changes. A failed handoff fails the run.
 
 Each job prints names, IDs, addresses and pass or stop, never a value. The
 state file, the plan and its JSON stay in runner temp and go at the end of

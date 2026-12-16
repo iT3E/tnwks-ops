@@ -6,7 +6,7 @@
     state-move.py select --event workflow_run --head-sha SHA --github-output FILE
     state-move.py plan-check --plan PLAN_JSON --allow create[,import] [--only ADDRESS ...]
     state-move.py plan-check --plan PLAN_JSON --step ID --part remote|local|policy
-    state-move.py handoff-check --entries ID[,ID] --repo OWNER/REPO --run-id N --job NAME --outputs FILE
+    state-move.py handoff-check --entries ID[,ID] --repo OWNER/REPO --run-id N --job NAME --key-modified TIME --outputs FILE
     state-move.py handoff-write --entries ID[,ID] --outputs FILE
     state-move.py record --entry ID --run-url URL [--version-id ID --sha256 HEX]
     state-move.py record-handoffs --entries ID[,ID] --run-url URL
@@ -485,17 +485,6 @@ def github_job(repo: str, run_id: str, name: str, token: str, opener=urllib.requ
     return found[0] if found else None
 
 
-def s3_modified(bucket: str, key: str, aws: str = "aws") -> dt.datetime:
-    r = subprocess.run([aws, "s3api", "head-object", "--bucket", bucket, "--key", key, "--query", "LastModified",
-                        "--output", "text"], capture_output=True, text=True)
-    if r.returncode != 0:
-        raise Bad(f"head-object of the key of the root failed (exit {r.returncode})")
-    try:
-        return parse_time(r.stdout.strip())
-    except ValueError:
-        raise Bad("head-object gave no time") from None
-
-
 def sops_get(file: str, key: str, sops: str = "sops", cwd: Path = REPO) -> str | None:
     """The value at key, or None if the file has no such key."""
     r = subprocess.run([sops, "decrypt", "--extract", key, file], cwd=cwd, capture_output=True)
@@ -673,6 +662,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--repo", required=True)
     p.add_argument("--run-id", required=True)
     p.add_argument("--job", required=True)
+    p.add_argument("--key-modified", required=True,
+                   help="LastModified of the latest object version of the key of the root")
     p.add_argument("--outputs", type=Path, required=True)
     p.add_argument("--github-output")
     p = sub.add_parser("handoff-write")
@@ -724,13 +715,16 @@ def main(argv: list[str] | None = None) -> int:
         cfg = load(REPO / CONFIG)
         if args.cmd == "handoff-check":
             entries = handoff_entries(cfg, ids(args.entries))
-            root = entries[0]["root"]
+            try:
+                modified = parse_time(args.key_modified)
+            except ValueError:
+                raise Bad("--key-modified is not a time with a zone") from None
             token = os.environ.get("GITHUB_TOKEN", "")
             if not token:
                 raise Bad("GITHUB_TOKEN is not set")
             job = github_job(args.repo, args.run_id, args.job, token)
             outputs = json.loads(args.outputs.read_text()) if args.outputs.exists() else {}
-            result = handoff_check(entries, job, lambda: s3_modified(cfg["bucket"], f"{root}/terraform.tfstate"),
+            result = handoff_check(entries, job, lambda: modified,
                                    outputs, lambda f, k: sops_get(f, k))
             write_outputs(args.github_output, {"handoff": result})
             return 0
