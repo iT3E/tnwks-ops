@@ -134,6 +134,32 @@
   diff: false
   when: host_mcp_agent_ready | bool
 
+# Sudo, only where the site turns on host_mcp_agent_sudo: one rule in its own
+# file, checked by visudo before it goes in. Off, the file goes.
+- name: The sudo rule of the account
+  check_mode: "{{ host_mcp_agent_check_only | bool }}"
+  register: host_mcp_agent_change_sudo
+  ansible.builtin.copy:
+    content: |
+      # tnwks-ops role wsl_host_mcp_user (docs/wsl/host-mcp-user.md, "Sudo")
+      {{ host_mcp_agent_user }} ALL=(root) NOPASSWD: ALL
+    dest: "{{ host_mcp_agent_sudoers_file }}"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+  no_log: true
+  diff: false
+  when: (host_mcp_agent_ready | bool) and (host_mcp_agent_sudo | bool)
+
+- name: No sudo rule file of the account
+  check_mode: "{{ host_mcp_agent_check_only | bool }}"
+  register: host_mcp_agent_change_nosudo
+  ansible.builtin.file:
+    path: "{{ host_mcp_agent_sudoers_file }}"
+    state: absent
+  when: not (host_mcp_agent_sudo | bool)
+
 - name: No drift of the user of the host server
   ansible.builtin.assert:
     that: host_mcp_agent_drift | length == 0 or (host_mcp_agent_apply | bool)
@@ -150,7 +176,8 @@
         ('its home', host_mcp_agent_change_home is changed),
         ('its startup files', host_mcp_agent_change_startup is changed),
         ('its .ssh folder', host_mcp_agent_change_ssh is changed),
-        ('its key file', host_mcp_agent_change_keyfile is changed)
+        ('its key file', host_mcp_agent_change_keyfile is changed),
+        ('its sudo rule', (host_mcp_agent_change_sudo is changed) or (host_mcp_agent_change_nosudo is changed))
       ] | selectattr('1') | map('first') | list }}
 
 # The checks below are reads, also in a check run; a finding stops the run.
@@ -189,12 +216,16 @@
         host_mcp_agent_sshd_lines: "{{ host_mcp_agent_sshd.stdout_lines | map('trim') | list }}"
       no_log: true
 
-    - name: The account has no sudo rule
+    # Off: no sudo rule at all. On: the rule of the role is there.
+    - name: The sudo rules of the account
       ansible.builtin.command:
         argv: [sudo, -n, -l, -U, "{{ host_mcp_agent_user }}"]
-      register: host_mcp_agent_sudo
+      register: host_mcp_agent_sudo_rules
       changed_when: false
-      failed_when: "'is not allowed to run sudo' not in host_mcp_agent_sudo.stdout"
+      failed_when: >-
+        ('(root) NOPASSWD: ALL' not in host_mcp_agent_sudo_rules.stdout)
+        if (host_mcp_agent_sudo | bool)
+        else ('is not allowed to run sudo' not in host_mcp_agent_sudo_rules.stdout)
       check_mode: false
       no_log: true
 

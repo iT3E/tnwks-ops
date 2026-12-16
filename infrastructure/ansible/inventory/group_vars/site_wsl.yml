@@ -12,6 +12,9 @@ ci_runner: tnwks-ansible-homelab-wsl
 # the encrypted variables of the two hosts. The owner applies it from the
 # branch before the merge ("A first apply" of that page).
 host_mcp_agent_enabled: true
+# Sudo for that user in the distro, behind the card of the host approval
+# plugin for each command (docs/wsl/host-mcp-user.md, "Sudo").
+host_mcp_agent_sudo: true
 
 # The neutral key of this site's Windows host in the patch windows: its rule
 # file inventory/patch-rules/site1.yml, its environment patch-site1, the input

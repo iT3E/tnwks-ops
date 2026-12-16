@@ -67,8 +67,9 @@ them.
 
 ## In the distro
 
-- **The user.** Its own group only (`groups: []`), no sudo rule, never in
-  the `docker` group (that group is root). Its password field is `*`, so
+- **The user.** Its own group only (`groups: []`), never in the `docker`
+  group (that group is root). No sudo rule, unless the site turns on
+  `host_mcp_agent_sudo` ([Sudo](#sudo)). Its password field is `*`, so
   only its key signs it in.
 - **Its home.** root owns the home (mode 0750, group of the user) and each
   item in it: `.bashrc`, `.profile` and `.bash_logout` (a header only),
@@ -76,11 +77,24 @@ them.
   line. A login runs the commands of the host server with these files and
   the files of the system under `/etc` only.
 - **The checks of each run:** `sshd -T` for the user and the source
-  address lets it in by key; `sudo -l` finds no rule; as the user, a read of
+  address lets it in by key; `sudo -l` finds no rule (with sudo on: the rule of the role); as the user, a read of
   the home of the account of the distro, its `.ssh` and `.kube` folders,
   its age key, `/root`, `/etc/shadow` and the ed25519 host key fails
   (`host_mcp_agent_private_paths_distro_extra` adds paths); the home holds
   only the items above, all owned by root.
+- **Sudo.** Off by default (`host_mcp_agent_sudo: false` in the
+  defaults of the role); site 1 turns it on in `group_vars/site_wsl.yml`,
+  by the owner's decision of 2026-12-16. On, the role writes
+  `/etc/sudoers.d/tnwks-host-mcp-agent` (root, 0440, checked by
+  `visudo -cf` before it goes in) with one rule: the user may run any
+  command as root with no password. The human gate is the card of the host
+  approval plugin: the route of the host server takes `run-command` only
+  from the plugin, after the owner allows its card, and `read-command`
+  refuses a privileged command. So a `sudo -n <command>` of the agent runs
+  only after its card ([host-mcp.md](../apps/host-mcp.md)). Root in the
+  distro reads what the user can not (the private paths above, the age key
+  of sops among them), so read the command on each card. Off, the role
+  removes the file.
 - **How it reads as the user.** Ansible connects as an admin that is not
   root and becomes root. A task that became the user would need Ansible to
   share its module files with it, which needs an ACL tool, and the role

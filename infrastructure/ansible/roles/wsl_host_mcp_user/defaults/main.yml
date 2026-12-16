@@ -5,14 +5,15 @@
 # key and the source address are encrypted variables of each host
 # (host_vars/<host>/secrets.sops.yml).
 #
-# A normal user with its own group only: no sudo rule, never in the docker
-# group (that group is root) and in no other group. Its password field
+# A normal user with its own group only: never in the docker group (that
+# group is root) and in no other group. No sudo rule, unless the site turns
+# on host_mcp_agent_sudo (below). Its password field
 # holds no password, so only its key signs it in. root owns its home
 # (mode 0750, group of the user) and each file in it, so the user can not
 # write a startup file of its shell or a key file. Its key holds for the
 # node network of the cluster only, with no forwarding and no terminal.
 # Each run checks that the SSH server lets it in by key, that it has no
-# sudo rule, that it can not read the private paths below, and that its
+# sudo rule but the one of host_mcp_agent_sudo, that it can not read the private paths below, and that its
 # home holds only what this role puts there.
 
 # The comment field of the account (GECOS): useradd refuses a ":" or a
@@ -45,3 +46,14 @@ host_mcp_agent_private_paths_distro:
   - {label: "the shadow file", path: /etc/shadow}
   - {label: "the ed25519 host key", path: /etc/ssh/ssh_host_ed25519_key}
 host_mcp_agent_private_paths_distro_extra: []
+
+# Sudo for the account (docs/wsl/host-mcp-user.md, "Sudo"). Off here; a site
+# turns it on in group_vars/site_<name>.yml. On, the role writes one rule in
+# its own file (root, 0440, checked by visudo before it goes in): the account
+# may run any command as root with no password. The human gate is the card
+# of the host approval plugin: the route of the host server takes a write
+# (run-command) only from the plugin, after the owner allows its card, and
+# read-command refuses a privileged command (docs/apps/host-mcp.md). Off, the
+# role removes the file, and the check of each run finds no sudo rule.
+host_mcp_agent_sudo: false
+host_mcp_agent_sudoers_file: /etc/sudoers.d/tnwks-host-mcp-agent
