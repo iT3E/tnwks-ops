@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.608.0 - 2026-12-16
+
+### Added
+
+* agents: the psql checks of effort 0017, task 4.3 (issue 3030), as a one-shot Job in agents-infra (kubernetes/apps/ai/agents/infra/db-check/): read-only SELECTs as the runtime role of openclaw-infra-pg, with the app Secret only, and two network rules for TCP 5432 between the check pod and the instances only; listed for one run, then reverted
+
 ## v2.607.0 - 2026-12-16
 
 ### Changed
