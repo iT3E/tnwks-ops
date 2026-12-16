@@ -559,7 +559,10 @@ def lab_db():
                 assert done.returncode == 0, done.stderr
         role = pg_sql(name, "SELECT rolsuper, rolcreaterole, rolcreatedb, rolreplication, "
                             f"rolbypassrls FROM pg_roles WHERE rolname = '{ROLE}'").stdout.strip()
-        warnings.warn(f"LAB4 pg image={pg_image()} role={role}", stacklevel=1)
+        version = pg_sql(name, "SELECT current_setting('server_version'), "
+                         "pg_encoding_to_char(encoding) FROM pg_database "
+                         f"WHERE datname = '{DATABASES['ported']}'").stdout.strip()
+        warnings.warn(f"LAB4 pg image={pg_image()} role={role} version={version}", stacklevel=1)
         assert role == "f|f|f|f|f", role
         yield {"name": name, "net": net}
     finally:
@@ -598,11 +601,64 @@ def port_step() -> str:
     return stage("PORT", in_step(step, shlex.join(step["command"])))
 
 
-def on_lab_db(lab: dict, database: str, command: str) -> dict:
-    lock = container("recover-lock")
+def in_lab(name: str, command: str) -> str:
+    result = subprocess.run([docker(), "exec", name, "sh", "-c", command],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                            timeout=1800, check=False)
+    return result.stdout
+
+
+def tables(lab: dict, database: str) -> str:
+    return pg_sql(lab["name"], "SELECT count(*) FROM pg_tables WHERE schemaname "
+                  "NOT IN ('pg_catalog', 'information_schema')", database).stdout.strip()
+
+
+# The seed mirrors the history of a real pod before phase 4, on a network that
+# reaches npm: on each start the pod runs doctor --fix, then the step
+# official-plugins (its own command, on the config without its database key in
+# place of /home/node/config), then memory status. A seed that has not
+# converged after a second start fails the scenarios loudly: without npm, the
+# upgrade of the plugin brave stayed unfinished and port stopped in its doctor.
+# Only then does the container leave the default network for the internal lab
+# network, where the steps run (each in docker exec, then the count of tables).
+SEED_FAULTS = ("upgrade is unfinished", "has not converged", "Doctor stopped")
+
+
+def pg_seed() -> str:
+    plugins = container("official-plugins")
+    command = [x.replace("/home/node/config/", "/tmp/seed/") for x in plugins["command"]]
+    return ("mkdir -p -m 0700 /home/node/data/state /tmp/seed; "
+            "cp /seed/openclaw.json /seed/identity-scopes.json /tmp/seed/; "
+            "(unset OPENCLAW_CONFIG_READONLY; "
+            "export OPENCLAW_CONFIG_PATH=/tmp/seed/openclaw.json; "
+            "node /app/openclaw.mjs doctor --fix --non-interactive; echo seed-doctor-exit=$?); "
+            f"{in_step(plugins, shlex.join(command))}; echo seed-plugins-exit=$?; "
+            "(export OPENCLAW_CONFIG_PATH=/tmp/seed/openclaw.json; "
+            "node /app/openclaw.mjs memory status --agent infra; echo seed-memory-exit=$?); "
+            "stat -c 'seed-mode %a %u %n' /home/node/data /home/node/data/state; "
+            "echo SEED-STORES; find /home/node/data -name '*.sqlite*' | sort; echo SEED-END; ")
+
+
+def seed_problems(seed: str) -> list[str]:
+    """What keeps the seed from being the state of a pod that has started."""
+    problems = [x for x in seed.splitlines() if any(f in x for f in SEED_FAULTS)]
+    settled = "command settled but the process is still alive" in seed
+    if not ("seed-doctor-exit=0" in seed or ("seed-doctor-exit=143" in seed and settled)):
+        problems.append("the seed doctor did not pass")
+    problems += [f"no {m}" for m in ("seed-plugins-exit=0", "seed-memory-exit=0") if m not in seed]
+    if not section(seed, "SEED-STORES\n", "SEED-END").strip():
+        problems.append("no store")
+    return problems
+
+
+def on_lab_db(lab: dict, database: str, steps: list[tuple[str, str]]) -> dict:
+    """The seed on the default network, then the steps on the internal lab
+    network only, each followed by the count of tables in the database."""
+    tool, lock = docker(), container("recover-lock")
     image = os.environ.get("RESTORE_TEST_IMAGE", lock["image"])
+    name = f"{lab['name']}-{database}"
     dsn = f"postgresql://{ROLE}@pg:5432/{database}?sslmode=disable"
-    args = [docker(), "run", "--rm", "--quiet", "--network", lab["net"], "--user", "1000:1000",
+    args = [tool, "run", "-d", "--quiet", "--name", name, "--user", "1000:1000",
             "--tmpfs", "/home/node/data:uid=1000,gid=1000,mode=0700",
             "--tmpfs", "/tmp:mode=1777", "-v", f"{seed_dir()}:/seed:ro",
             "-v", f"{config_dir()}:/home/node/config:ro", "-v", f"{SCRIPTS}:/scripts:ro",
@@ -612,15 +668,33 @@ def on_lab_db(lab: dict, database: str, command: str) -> dict:
             args += ["-e", f"{e['name']}={e['value']}"]
     for k, v in {**lab_env(), **DEBUG, "OPENCLAW_DATABASE_DSN": dsn}.items():
         args += ["-e", f"{k}={v}"]
-    result = subprocess.run([*args, "--entrypoint", "sh", image, "-c", SEED + command],
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                            timeout=1800, check=False)
-    out = result.stdout
-    parts = {"seed": out.split("SEED-STORES", 1)[0]}
-    for name in re.findall(r"^([A-Z]+)-BEGIN$", out, flags=re.MULTILINE):
-        parts[name] = section(out, f"{name}-BEGIN\n", f"{name}-END")
-    parts["tables"] = pg_sql(lab["name"], "SELECT count(*) FROM pg_tables WHERE schemaname "
-                             "NOT IN ('pg_catalog', 'information_schema')", database).stdout
+    try:
+        # The container idles until each step runs in it with docker exec.
+        started = subprocess.run([*args, "--entrypoint", "tail", image, "-f", "/dev/null"],
+                                 capture_output=True, text=True, timeout=600, check=False)
+        assert started.returncode == 0, started.stderr
+        seed = in_lab(name, pg_seed())
+        if seed_problems(seed):
+            # A pod starts again: the next start finishes what the first left.
+            seed += "seed-round=2\n" + in_lab(name, pg_seed())
+        problems = seed_problems(seed.split("seed-round=2\n")[-1])
+        warnings.warn(f"LAB4 pg {database} seed problems={problems}", stacklevel=1)
+        if problems:
+            pytest.fail(f"the seed is not the state of a pod that has started: {problems}\n"
+                        + cut(seed))
+        for move in (["disconnect", "bridge", name], ["connect", lab["net"], name]):
+            moved = subprocess.run([tool, "network", *move], capture_output=True, text=True,
+                                   timeout=120, check=False)
+            assert moved.returncode == 0, moved.stderr
+        out, counts = "", [f"after seed: {tables(lab, database)}"]
+        for label, command in steps:
+            out += in_lab(name, command)
+            counts.append(f"after {label}: {tables(lab, database)}")
+    finally:
+        subprocess.run([tool, "rm", "-f", name], capture_output=True, timeout=120, check=False)
+    parts = {"seed": seed, "tables": "\n".join(counts)}
+    for stage_name in re.findall(r"^([A-Z]+)-BEGIN$", out, flags=re.MULTILINE):
+        parts[stage_name] = section(out, f"{stage_name}-BEGIN\n", f"{stage_name}-END")
     return parts
 
 
@@ -640,22 +714,24 @@ def report(scenario: str, parts: dict) -> None:
 def ported(lab_db) -> dict:
     lock, doctor = container("recover-lock"), container("doctor")
     memory = "node /app/openclaw.mjs memory status --agent infra"
-    command = (port_step() + MARKS
-               + stage("LOCK", in_step(lock, shlex.join(lock["command"])))
-               + stage("RAW", in_step(lock, LOCK))
-               + stage("DOCTOR", in_step(doctor, shlex.join(doctor["command"])))
-               + stage("MEMORY", in_step(lock, memory))
-               + stage("CHECKGATEWAY", check("gateway", "/tmp/state"))
-               + stage("CHECKPORT", check("port", "/tmp/state-port")))
-    parts = on_lab_db(lab_db, DATABASES["ported"], command)
+    steps = [("port", port_step() + MARKS),
+             ("the steps on the gateway key",
+              stage("LOCK", in_step(lock, shlex.join(lock["command"])))
+              + stage("RAW", in_step(lock, LOCK))
+              + stage("DOCTOR", in_step(doctor, shlex.join(doctor["command"])))
+              + stage("MEMORY", in_step(lock, memory))
+              + stage("CHECKGATEWAY", check("gateway", "/tmp/state"))
+              + stage("CHECKPORT", check("port", "/tmp/state-port")))]
+    parts = on_lab_db(lab_db, DATABASES["ported"], steps)
     report("ported", parts)
     return parts
 
 
 @pytest.fixture(scope="module")
 def first_rollout(lab_db) -> dict:
-    command = stage("CHECKGATEWAY", check("gateway", "/tmp/state")) + port_step() + MARKS
-    parts = on_lab_db(lab_db, DATABASES["first"], command)
+    check_first = stage("CHECKGATEWAY", check("gateway", "/tmp/state"))
+    steps = [("policy-check on the gateway key", check_first), ("port", port_step() + MARKS)]
+    parts = on_lab_db(lab_db, DATABASES["first"], steps)
     report("first", parts)
     return parts
 
@@ -716,14 +792,14 @@ def test_port_after_policy_check_on_the_gateway_key_on_a_fresh_database(first_ro
 def crash(lab_db) -> dict:
     port, lock = container("port"), container("recover-lock")
     run = shlex.join(port["command"])
-    command = (stage("PORT", in_step(port, run, FAMILIES="state"))
-               + "rm -f /home/node/data/.tnwks-database-ported; " + MARKS
-               + stage("LOCK", in_step(lock, shlex.join(lock["command"])))
-               + stage("RAW", in_step(lock, LOCK, OPENCLAW_CONFIG_PATH=KEYS["port"]))
-               + stage("RESUME", in_step(port, run))
-               + stage("AFTER", "cat /home/node/data/.tnwks-database-port; "
-                       "cat /home/node/data/.tnwks-database-ported"))
-    parts = on_lab_db(lab_db, DATABASES["crash"], command)
+    steps = [("port of state", stage("PORT", in_step(port, run, FAMILIES="state"))
+              + "rm -f /home/node/data/.tnwks-database-ported; " + MARKS),
+             ("recover-lock", stage("LOCK", in_step(lock, shlex.join(lock["command"])))
+              + stage("RAW", in_step(lock, LOCK, OPENCLAW_CONFIG_PATH=KEYS["port"]))),
+             ("port again", stage("RESUME", in_step(port, run))
+              + stage("AFTER", "cat /home/node/data/.tnwks-database-port; "
+                      "cat /home/node/data/.tnwks-database-ported"))]
+    parts = on_lab_db(lab_db, DATABASES["crash"], steps)
     report("crash", parts)
     return parts
 
