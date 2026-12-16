@@ -5,6 +5,7 @@ namespace: home-automation
 resources:
   - ./secrets.sops.yaml
   - ./prometheus.sops.yaml
+  - ./tesla-fleet.sops.yaml
   - ./helmrelease.yaml
 # Home Assistant's own configuration, one ConfigMap per directory it mounts
 # into (ConfigMaps are flat). New files under config/packages/ or
@@ -57,6 +58,10 @@ configMapGenerator:
       - config/custom_components/pacific_power_credits/sensor.py
       - config/custom_components/pacific_power_credits/strings.json
       - config/custom_components/pacific_power_credits/translations/en.json
+  - name: home-assistant-tesla-key
+    files:
+      - config/tesla_fleet/com.tesla.3p.public-key.pem
+      - config/tesla_fleet/nginx.conf
 generatorOptions:
   disableNameSuffixHash: true
   # Jinja and shell, not Flux variables: never envsubst these. Per-cluster
