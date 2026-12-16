@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'model-bridge: 16 live conversations instead of 8, with the memory request (1536Mi), limit (4Gi) and /tmp size (2Gi) to match, so a fan-out of agent sessions no longer gets an instant 529 when every slot has a call in work; BRIDGE_IDLE_SECONDS 900 -> 3600, so a session that waits long on a tool keeps its conversation'
+time: 2026-12-16T06:30:00.000000000+00:00
