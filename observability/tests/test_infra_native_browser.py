@@ -36,7 +36,9 @@ import os
 import re
 import shlex
 import subprocess
+import time
 import urllib.parse
+import uuid
 import warnings
 from pathlib import Path
 
@@ -476,3 +478,223 @@ def test_policy_check_on_the_phase_4_key_with_an_empty_state():
     for part in parts[1:]:
         warnings.warn(f"LAB4 policy-check raw {part[:6000]}", stacklevel=1)
     assert "step-exit=0" in parts[0], result.stdout[-3000:]
+
+
+
+# Phase 4 on a real PostgreSQL (effort 0017): a throwaway server of the image
+# of the cluster (infra/db/app/imagecatalog.yaml, by digest) on an internal
+# docker network, with trust auth for that network only, so the DSN holds no
+# password. As with the Database CR, the database is owned by a runtime role
+# with no superuser, createrole, createdb, replication or bypassrls, and the
+# superuser makes the extensions vector, pg_trgm and unaccent. On a private
+# state seeded with SQLite stores, the real port step runs with the DSN to the
+# lab database; then the steps that read the gateway key after the marker
+# (recover-lock, doctor, memory status, policy-check on an empty state) and
+# policy-check on the port key. A second database answers the question of the
+# first rollout: policy-check on the gateway key before port. Only the port is
+# asserted for now; the rest reports (LAB4 pg) and is an expected failure until
+# the ruling on the config of policy-check.
+PG_BIN = "export PATH=/usr/lib/postgresql/17/bin:$PATH; "
+PG_START = (PG_BIN + "initdb -D /tmp/pg -U postgres --auth=trust > /tmp/initdb.log 2>&1 "
+            "|| { cat /tmp/initdb.log; exit 1; }; "
+            "echo 'host all all samenet trust' >> /tmp/pg/pg_hba.conf; "
+            "exec postgres -D /tmp/pg -c 'listen_addresses=*' -c unix_socket_directories=/tmp")
+ROLE = "openclaw_infra"
+DATABASES = {"ported": "openclaw_infra", "first": "openclaw_infra_fresh"}
+PORT_OK = "port: result=ok families=state,agent back=ok"
+PENDING = "phase 4 on a real database: reported until the ruling on policy-check (R17 point 10)"
+MARKS = ("echo MARKS-BEGIN; ls -a /home/node/data; echo progress:; "
+         "cat /home/node/data/.tnwks-database-port; echo; echo ported:; "
+         "cat /home/node/data/.tnwks-database-ported; echo; echo MARKS-END; ")
+
+
+def pg_image() -> str:
+    text = (ROOT / "kubernetes/apps/ai/agents/infra/db/app/imagecatalog.yaml").read_text()
+    found = re.search(r"image: (\S+@sha256:[0-9a-f]{64})", text)
+    assert found, text
+    return found[1]
+
+
+def pg_sql(name: str, sql: str, database: str = "postgres") -> subprocess.CompletedProcess:
+    script = (PG_BIN + f"psql -h /tmp -U postgres -d {database} -v ON_ERROR_STOP=1 -Atc "
+              + shlex.quote(sql))
+    return subprocess.run([docker(), "exec", "--user", "postgres", name, "sh", "-c", script],
+                          capture_output=True, text=True, timeout=120, check=False)
+
+
+@pytest.fixture(scope="module")
+def lab_db():
+    tool = docker()
+    name = f"lab4-pg-{uuid.uuid4().hex[:10]}"
+    net = f"{name}-net"
+    try:
+        made = subprocess.run([tool, "network", "create", "--internal", net],
+                              capture_output=True, text=True, timeout=120, check=False)
+        assert made.returncode == 0, made.stderr
+        started = subprocess.run([tool, "run", "-d", "--quiet", "--name", name, "--network", net,
+                                  "--network-alias", "pg", "--user", "postgres",
+                                  "--tmpfs", "/tmp:mode=1777", "--entrypoint", "sh",
+                                  pg_image(), "-c", PG_START],
+                                 capture_output=True, text=True, timeout=600, check=False)
+        assert started.returncode == 0, started.stderr
+        deadline = time.monotonic() + 120
+        while pg_sql(name, "SELECT 1").returncode != 0:
+            if time.monotonic() > deadline:
+                logs = subprocess.run([tool, "logs", name], capture_output=True, text=True,
+                                      timeout=60, check=False)
+                pytest.fail((logs.stdout + logs.stderr)[-3000:])
+            time.sleep(2)
+        statements = [f"CREATE ROLE {ROLE} LOGIN NOSUPERUSER NOCREATEROLE NOCREATEDB "
+                      "NOREPLICATION NOBYPASSRLS"]
+        statements += [f"CREATE DATABASE {db} OWNER {ROLE}" for db in DATABASES.values()]
+        for statement in statements:
+            done = pg_sql(name, statement)
+            assert done.returncode == 0, done.stderr
+        for db in DATABASES.values():
+            for extension in ("vector", "pg_trgm", "unaccent"):
+                done = pg_sql(name, f"CREATE EXTENSION {extension}", db)
+                assert done.returncode == 0, done.stderr
+        role = pg_sql(name, "SELECT rolsuper, rolcreaterole, rolcreatedb, rolreplication, "
+                            f"rolbypassrls FROM pg_roles WHERE rolname = '{ROLE}'").stdout.strip()
+        warnings.warn(f"LAB4 pg image={pg_image()} role={role}", stacklevel=1)
+        assert role == "f|f|f|f|f", role
+        yield {"name": name, "net": net}
+    finally:
+        subprocess.run([tool, "rm", "-f", name], capture_output=True, timeout=120, check=False)
+        subprocess.run([tool, "network", "remove", net], capture_output=True, timeout=120,
+                       check=False)
+
+
+def in_step(step: dict, command: str, **extra: str) -> str:
+    """The command in a subshell with the plain env values of the step."""
+    env = {e["name"]: e["value"] for e in step.get("env", []) if "value" in e}
+    env.update(extra)
+    exports = " ".join(f"{k}={shlex.quote(v)}" for k, v in env.items())
+    return f"(export {exports}; {command})"
+
+
+def stage(name: str, command: str) -> str:
+    return f"echo {name}-BEGIN; {command}; echo {name.lower()}-exit=$?; echo {name}-END; "
+
+
+def raw_check() -> str:
+    agents = json.loads(CONFIG.read_text())["agents"]["entries"]
+    return "; ".join(f"node /app/openclaw.mjs policy check --agent {a} --json; "
+                     f"node /app/openclaw.mjs sandbox explain --agent {a} --json"
+                     for a in agents)
+
+
+def check(key: str, state: str) -> str:
+    command = f"sh /policy-check/policy-check.sh; echo script-exit=$?; {raw_check()}"
+    return in_step(policy_check_step(), command,
+                   OPENCLAW_CONFIG_PATH=KEYS[key], OPENCLAW_STATE_DIR=state)
+
+
+def port_step() -> str:
+    step = container("port")
+    return stage("PORT", in_step(step, shlex.join(step["command"])))
+
+
+def on_lab_db(lab: dict, database: str, command: str) -> dict:
+    lock = container("recover-lock")
+    image = os.environ.get("RESTORE_TEST_IMAGE", lock["image"])
+    dsn = f"postgresql://{ROLE}@pg:5432/{database}?sslmode=disable"
+    args = [docker(), "run", "--rm", "--quiet", "--network", lab["net"], "--user", "1000:1000",
+            "--tmpfs", "/home/node/data:uid=1000,gid=1000,mode=0700",
+            "--tmpfs", "/tmp:mode=1777", "-v", f"{seed_dir()}:/seed:ro",
+            "-v", f"{config_dir()}:/home/node/config:ro", "-v", f"{SCRIPTS}:/scripts:ro",
+            "-v", f"{COMPONENT}:/policy-check:ro"]
+    for e in lock.get("env", []):
+        if "value" in e:
+            args += ["-e", f"{e['name']}={e['value']}"]
+    for k, v in {**lab_env(), **DEBUG, "OPENCLAW_DATABASE_DSN": dsn}.items():
+        args += ["-e", f"{k}={v}"]
+    result = subprocess.run([*args, "--entrypoint", "sh", image, "-c", SEED + command],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                            timeout=1800, check=False)
+    out = result.stdout
+    parts = {"seed": out.split("SEED-STORES", 1)[0]}
+    for name in re.findall(r"^([A-Z]+)-BEGIN$", out, flags=re.MULTILINE):
+        parts[name] = section(out, f"{name}-BEGIN\n", f"{name}-END")
+    parts["tables"] = pg_sql(lab["name"], "SELECT count(*) FROM pg_tables WHERE schemaname "
+                             "NOT IN ('pg_catalog', 'information_schema')", database).stdout
+    return parts
+
+
+def cut(text: str) -> str:
+    return text if len(text) <= 5000 else f"{text[:2500]}\n...\n{text[-2500:]}"
+
+
+def report(scenario: str, parts: dict) -> None:
+    marks = [x for x in parts["seed"].splitlines() if x.startswith("seed-")]
+    warnings.warn(f"LAB4 pg {scenario} seed {marks}", stacklevel=1)
+    for name, text in parts.items():
+        if name != "seed":
+            warnings.warn(f"LAB4 pg {scenario} {name}\n{cut(text)}", stacklevel=1)
+
+
+@pytest.fixture(scope="module")
+def ported(lab_db) -> dict:
+    lock, doctor = container("recover-lock"), container("doctor")
+    memory = "node /app/openclaw.mjs memory status --agent infra"
+    command = (port_step() + MARKS
+               + stage("LOCK", in_step(lock, shlex.join(lock["command"])))
+               + stage("RAW", in_step(lock, LOCK))
+               + stage("DOCTOR", in_step(doctor, shlex.join(doctor["command"])))
+               + stage("MEMORY", in_step(lock, memory))
+               + stage("CHECKGATEWAY", check("gateway", "/tmp/state"))
+               + stage("CHECKPORT", check("port", "/tmp/state-port")))
+    parts = on_lab_db(lab_db, DATABASES["ported"], command)
+    report("ported", parts)
+    return parts
+
+
+@pytest.fixture(scope="module")
+def first_rollout(lab_db) -> dict:
+    command = stage("CHECKGATEWAY", check("gateway", "/tmp/state")) + port_step() + MARKS
+    parts = on_lab_db(lab_db, DATABASES["first"], command)
+    report("first", parts)
+    return parts
+
+
+def test_port_moves_state_and_agent_to_the_lab_database_and_writes_the_marks(ported):
+    out = ported.get("PORT", "")
+    assert PORT_OK in out, cut(out)
+    marks = ported.get("MARKS", "")
+    assert {"state", "agent"} <= set(section(marks, "progress:\n", "ported:").split()), marks
+    assert "ported state agent back=ok" in section(marks, "ported:\n", "\n\n"), marks
+
+
+@pytest.mark.xfail(strict=False, reason=PENDING)
+def test_recover_lock_reads_the_gateway_key_after_the_port(ported):
+    lock, raw = ported.get("LOCK", ""), ported.get("RAW", "")
+    assert "recover-lock config=gateway" in lock and "lock-exit=0" in lock, lock
+    assert "recover-lock result=none" in lock, lock
+    assert "raw-exit=0" in raw and '"present"' in raw and '"error"' not in raw, cut(raw)
+
+
+@pytest.mark.xfail(strict=False, reason=PENDING)
+def test_doctor_and_memory_status_read_the_gateway_key_after_the_port(ported):
+    doctor = ported.get("DOCTOR", "")
+    settled = "command settled but the process is still alive" in doctor
+    assert "doctor-exit=0" in doctor or ("doctor-exit=143" in doctor and settled), cut(doctor)
+    assert "memory-exit=0" in ported.get("MEMORY", ""), cut(ported.get("MEMORY", ""))
+
+
+@pytest.mark.xfail(strict=False, reason=PENDING)
+def test_policy_check_on_the_gateway_key_with_an_empty_state_after_the_port(ported):
+    out = ported.get("CHECKGATEWAY", "")
+    assert "script-exit=0" in out, cut(out)
+
+
+@pytest.mark.xfail(strict=False, reason=PENDING)
+def test_policy_check_on_the_port_key_after_the_port(ported):
+    out = ported.get("CHECKPORT", "")
+    assert "script-exit=0" in out, cut(out)
+
+
+@pytest.mark.xfail(strict=False, reason=PENDING)
+def test_port_after_policy_check_on_the_gateway_key_on_a_fresh_database(first_rollout):
+    check_out, out = first_rollout.get("CHECKGATEWAY", ""), first_rollout.get("PORT", "")
+    assert "script-exit=0" in check_out, cut(check_out)
+    assert PORT_OK in out, cut(out)
