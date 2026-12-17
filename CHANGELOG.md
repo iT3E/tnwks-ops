@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.614.0 - 2026-12-17
+
+### Added
+
+* State move of effort 0018: .github/scripts/state-move.py (select the step, the gate of step 0, the handoff checks and writes, the records), with tests, and .github/ci/state-move.toml with the roots; the alerts of the HCP Terraform run count go with its workflow; docs on the state move, on terraform validate, and on the roots that terraform.yaml runs (backend local only).
+
 ## v2.613.2 - 2026-12-17
 
 ### Fixed
