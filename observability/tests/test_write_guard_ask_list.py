@@ -14,7 +14,7 @@ source of tnwks-ops:
   IMAGE_REPOSITORIES below;
 - the iT3E actions and reusable workflows that the workflows pin, each to
   its repository, when a rule automerges them;
-- app-repo-template, by the design.
+- app-repo-template and tnwks-agent-image, by the design.
 
 The test fails when an automerged image has no entry in
 IMAGE_REPOSITORIES, and when the list in git differs from the derived one.
@@ -56,7 +56,11 @@ IMAGE_REPOSITORIES = {
 }
 # The design names it: each write in the template of the app repositories
 # asks.
-BY_THE_DESIGN = {"app-repo-template"}
+# tnwks-agent-image is the image infra itself runs. Since 2026-12-17
+# Renovate opens its updates and never merges them (autoMerge.json5), so
+# the derivation alone would drop it. It stays asked: a write of infra in
+# the image it runs goes to the owner.
+BY_THE_DESIGN = {"app-repo-template", "tnwks-agent-image"}
 # The conditions of a Renovate rule other than the package and the
 # datasource: a rule with one of them holds for some updates only.
 CONDITIONS = ("matchUpdateTypes", "matchFileNames", "matchCurrentVersion", "matchManagers", "matchDepTypes",
