@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.619.0 - 2026-12-17
+
+### Added
+
+* The GitHub environment state-admin for the admin apply of the state move. The owner approves, admins cannot bypass it, and it takes deployments from main only.
+
 ## v2.618.1 - 2026-12-17
 
 ### Fixed
