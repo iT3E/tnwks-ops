@@ -58,10 +58,11 @@ spec:
                   # The pilot agent is stopped (replicas 0): not in the list.
                   # The main agent neither, since phase 3 of effort 0007, and
                   # the old finance agent neither, since step 13 of the move
-                  # of the finance agent into the household. Empty until the
-                  # first heartbeat of the household and of infra is in Tempo:
-                  # the check then logs result=ok services=0.
-                  value: ""
+                  # of the finance agent into the household. Infra since its
+                  # automation "Sandbox heartbeat" (05:00 UTC) put its first
+                  # heartbeat in Tempo on 2026-12-17. The household not yet:
+                  # its scheduled jobs run no sandbox command.
+                  value: "openclaw-agents-infra"
                 - name: WINDOW_HOURS
                   value: "26"
                 - name: ATTEMPTS

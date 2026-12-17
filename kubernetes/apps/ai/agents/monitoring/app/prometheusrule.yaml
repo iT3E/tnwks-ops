@@ -602,51 +602,67 @@ spec:
           # no reply ends as skipped. A normal turn ends in minutes. Both
           # counters start again at a restart of the pod. A turn that ends in
           # an error is on the board.
+          # On webchat (the Control UI) a turn of the infra agent often runs
+          # for an hour: it waits on CI and on rollouts within the turn. There
+          # the gap must hold 90 minutes before the 30 of for, so 2 hours in
+          # all; on the chat channels 30 minutes, as before.
           expr: |
-            sum by (job, openclaw_channel) (openclaw_message_received_total{job=~"openclaw-agents-.+"})
+            (
+              sum by (job, openclaw_channel) (openclaw_message_received_total{job=~"openclaw-agents-.+", openclaw_channel!="webchat"})
               - (
-                sum by (job, openclaw_channel) (openclaw_message_processed_total{job=~"openclaw-agents-.+"})
-                or sum by (job, openclaw_channel) (openclaw_message_received_total{job=~"openclaw-agents-.+"}) * 0
+                sum by (job, openclaw_channel) (openclaw_message_processed_total{job=~"openclaw-agents-.+", openclaw_channel!="webchat"})
+                or sum by (job, openclaw_channel) (openclaw_message_received_total{job=~"openclaw-agents-.+", openclaw_channel!="webchat"}) * 0
               )
-              >= 1
+            ) >= 1
+            or
+            min_over_time((
+              sum by (job, openclaw_channel) (openclaw_message_received_total{job=~"openclaw-agents-.+", openclaw_channel="webchat"})
+              - (
+                sum by (job, openclaw_channel) (openclaw_message_processed_total{job=~"openclaw-agents-.+", openclaw_channel="webchat"})
+                or sum by (job, openclaw_channel) (openclaw_message_received_total{job=~"openclaw-agents-.+", openclaw_channel="webchat"}) * 0
+              )
+            )[90m:1m]) >= 1
           for: 30m
           labels:
             severity: warning
           annotations:
             dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentturnnotended"
-            summary: "{{ $labels.job }} took a message on {{ $labels.openclaw_channel }} and has not ended its turn for 30 minutes."
+            summary: "{{ $labels.job }} took a message on {{ $labels.openclaw_channel }} and has not ended its turn for 30 minutes (2 hours on webchat)."
             description: "{{ $value }} messages of this agent have no end of their turn. The AI board, tab Messages, row Messages with no end, shows the gap. The chat may get no reply until the channel or the pod starts again."
 
         - alert: AgentSandboxToolsFailing
-          # Each call of a tool that runs in the sandbox of an agent (exec,
-          # skills_read) failed for 15 minutes, and at least 3 did: the
-          # sandbox refuses each command, for example an OpenShell sandbox
-          # with no verified creation-source provenance. The turn still ends
-          # as completed, because the model gets the error as a tool result,
-          # and the pod stays ready, so AgentTurnNotEnded, the part state of
-          # the board and the turns that ended in an error all stay green.
-          # The product counts each tool call in
-          # openclaw.tool.execution.duration_ms, with the class of the error
-          # only on a call that failed (the keep list of Alloy,
-          # kubernetes/apps/monitoring/alloy/app/helmrelease.yaml). One command that fails among others that pass does
-          # not fire, and an agent that calls no tool does not either. The
-          # calls that a restart of the gateway aborts fail too, but the calls
-          # after the restart pass, so a restart does not fire. An agent that
-          # only runs commands that fail for 25 minutes does fire: the
-          # runbook tells the two apart.
+          # An agent tried to run commands or read skills in its sandbox
+          # (exec, skills_read), at least 3 of those calls failed in 15
+          # minutes, and no sandbox command completed in those 15 minutes,
+          # for 10 minutes: the sandbox refuses each command, for example an
+          # OpenShell sandbox with no verified creation-source provenance
+          # (2026-12-17). The turn still ends as completed, because the model
+          # gets the error as a tool result, and the pod stays ready, so
+          # AgentTurnNotEnded, the part state of the board and the turns that
+          # ended in an error all stay green. The passed tool calls can not
+          # tell that the sandbox works: a Code Mode cell is an exec call of
+          # its own and passes when the command in it fails. So the sign that
+          # the sandbox works is a completed command (openclaw.exec.duration_ms,
+          # target sandbox), which the product records only for a command
+          # that ran. Failed calls are common while commands run (a cell that
+          # throws, a test that fails), so failures next to a completed
+          # command never fire. An agent whose failed calls are all Code Mode
+          # cells with no command in them, for 25 minutes, does fire: the
+          # runbook tells the two apart. Both counters come from the keep list
+          # of Alloy (kubernetes/apps/monitoring/alloy/app/helmrelease.yaml).
           expr: |
             sum by (job) (increase(openclaw_tool_execution_duration_ms_milliseconds_count{job=~"openclaw-agents-.+", openclaw_toolName=~"exec|skills_read", openclaw_errorCategory!=""}[15m])) >= 3
               unless on (job)
-            sum by (job) (increase(openclaw_tool_execution_duration_ms_milliseconds_count{job=~"openclaw-agents-.+", openclaw_toolName=~"exec|skills_read", openclaw_errorCategory=""}[15m])) > 0
+            sum by (job) (increase(openclaw_exec_duration_ms_milliseconds_count{job=~"openclaw-agents-.+", openclaw_exec_target="sandbox", openclaw_outcome="completed"}[15m])) > 0
           for: 10m
           labels:
             severity: warning
           annotations:
             dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentsandboxtoolsfailing"
-            summary: "Each sandbox tool call of {{ $labels.job }} failed for the last 25 minutes."
-            description: "About {{ $value | humanize }} calls of exec or skills_read failed in 15 minutes and none passed. The agent still answers, but it can not run a command or read a skill. The error of each call is on its openclaw.tool.execution span in Tempo."
+            summary: "{{ $labels.job }} has sandbox tool calls that fail and no sandbox command that completes."
+            description: "About {{ $value | humanize }} calls of exec or skills_read failed in 15 minutes, and no command completed in the sandbox. The agent still answers, but it can not run a command or read a skill. The error of each call is on its openclaw.tool.execution span in Tempo."
 
         - alert: AgentMetricsUndeclared
           # An agent sends the metrics of the product under a service name

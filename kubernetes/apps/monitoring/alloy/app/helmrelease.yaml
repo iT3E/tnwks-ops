@@ -92,7 +92,7 @@ spec:
 
             metrics {
               metric = [
-                `not IsMatch(name, "^openclaw\\.(message\\.received|message\\.processed|message\\.delivery\\.started|message\\.delivery\\.duration_ms|tokens|session\\.turn\\.created|session\\.stuck|model\\.failover|tool\\.execution\\.duration_ms)$")`,
+                `not IsMatch(name, "^openclaw\\.(message\\.received|message\\.processed|message\\.delivery\\.started|message\\.delivery\\.duration_ms|tokens|session\\.turn\\.created|session\\.stuck|model\\.failover|tool\\.execution\\.duration_ms|exec\\.duration_ms)$")`,
               ]
             }
 
@@ -145,6 +145,9 @@ spec:
                 `keep_keys(attributes, ["openclaw.state"]) where metric.name == "openclaw.session.stuck"`,
                 `keep_keys(attributes, ["openclaw.provider", "openclaw.model", "openclaw.failover.to_provider", "openclaw.failover.to_model"]) where metric.name == "openclaw.model.failover"`,
                 `keep_keys(attributes, ["openclaw.toolName", "openclaw.errorCategory"]) where metric.name == "openclaw.tool.execution.duration_ms"`,
+                `keep_keys(attributes, ["openclaw.exec.target", "openclaw.outcome"]) where metric.name == "openclaw.exec.duration_ms"`,
+                // A failed tool call keeps only that it failed: its class reads other.
+                `set(attributes["openclaw.errorCategory"], "other") where metric.name == "openclaw.tool.execution.duration_ms" and attributes["openclaw.errorCategory"] != nil`,
                 `set(attributes["openclaw.channel"], "other") where attributes["openclaw.channel"] != nil and not IsMatch(attributes["openclaw.channel"], "^(telegram|signal|webchat|unknown)$")`,
                 `set(attributes["openclaw.source"], "other") where attributes["openclaw.source"] != nil and not IsMatch(attributes["openclaw.source"], "^(dispatchInboundMessage|message|missing|unknown)$")`,
                 `set(attributes["openclaw.outcome"], "other") where attributes["openclaw.outcome"] != nil and not IsMatch(attributes["openclaw.outcome"], "^(completed|skipped|error|unknown)$")`,
@@ -159,6 +162,7 @@ spec:
                 `set(attributes["openclaw.trigger"], "other") where attributes["openclaw.trigger"] != nil and not IsMatch(attributes["openclaw.trigger"], "^(user|heartbeat|event|cron|unknown)$")`,
                 `set(attributes["openclaw.state"], "other") where attributes["openclaw.state"] != nil and not IsMatch(attributes["openclaw.state"], "^(idle|processing|waiting|unknown)$")`,
                 `set(attributes["openclaw.toolName"], "other") where attributes["openclaw.toolName"] != nil and not IsMatch(attributes["openclaw.toolName"], "^(exec|skills_read|unknown)$")`,
+                `set(attributes["openclaw.exec.target"], "other") where attributes["openclaw.exec.target"] != nil and not IsMatch(attributes["openclaw.exec.target"], "^(sandbox|unknown)$")`,
                 `set(attributes["k8s_cluster"], "${CLUSTER_NAME}")`,
               ]
             }
