@@ -895,5 +895,23 @@ class GuardSecret(PrivacyTerms):
         self.assertFalse(self.secret.exists())
 
 
+class OpaqueTermsNameTheirFile(unittest.TestCase):
+    """A Secret that does not hold the opaque form is named in the error, so a
+    bad merge-check Secret does not blame the file of the write guard."""
+
+    def test_the_error_names_the_file_that_was_read(self):
+        rel = "kubernetes/apps/ai/agents/workflows/run-receiver/app/secret-merge-check.sops.yaml"
+        for value in ("not opaque", privacy_terms.OPAQUE + "!!!"):
+            with self.assertRaises(privacy_terms.Stop) as cm:
+                privacy_terms.opaque_terms(value, rel)
+            self.assertIn(rel, str(cm.exception))
+            self.assertNotIn(privacy_terms.GUARD_FILE, str(cm.exception))
+
+    def test_with_no_file_the_error_names_the_write_guard(self):
+        with self.assertRaises(privacy_terms.Stop) as cm:
+            privacy_terms.opaque_terms("not opaque")
+        self.assertIn(privacy_terms.GUARD_FILE, str(cm.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

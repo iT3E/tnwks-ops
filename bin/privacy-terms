@@ -190,20 +190,22 @@ def plain_terms(raw: str) -> list[str]:
             if line.strip() and not line.strip().startswith("#")]
 
 
-def opaque_terms(value: str) -> list[str]:
-    """The terms of the opaque form. Never printed."""
+def opaque_terms(value: str, rel: str = "") -> list[str]:
+    """The terms of the opaque form, read from the SOPS file \`rel\` (the
+    Secret of the write guard when empty). Never printed."""
+    rel = rel or GUARD_FILE
     value = value.strip()
     if not value.startswith(OPAQUE) or "\n" in value:
-        raise Stop(f"{GUARD_FILE} doesn't hold the opaque form")
+        raise Stop(f"{rel} doesn't hold the opaque form")
     try:
         payload = gzip.decompress(base64.b64decode(value[len(OPAQUE):], validate=True)).decode()
     except (ValueError, OSError):
-        raise Stop(f"{GUARD_FILE} doesn't hold the opaque form") from None
+        raise Stop(f"{rel} doesn't hold the opaque form") from None
     out = []
     for line in payload.splitlines():
         m = re.fullmatch(r"[0-9a-f]{16} (.+)", line)
         if not m:
-            raise Stop(f"{GUARD_FILE} doesn't hold the opaque form")
+            raise Stop(f"{rel} doesn't hold the opaque form")
         out.append(m.group(1))
     return out
 
@@ -218,7 +220,7 @@ def guard_terms(rel: str = "") -> list[str] | None:
                        capture_output=True, text=True, cwd=REPO, check=False)
     if r.returncode != 0:
         raise Stop(f"{rel} doesn't decrypt (sops exit {r.returncode})")
-    return opaque_terms(r.stdout)
+    return opaque_terms(r.stdout, rel)
 
 
 def creation_rules(text: str) -> list[dict[str, str]]:
