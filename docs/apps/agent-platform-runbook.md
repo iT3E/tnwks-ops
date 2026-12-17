@@ -935,6 +935,10 @@ only for a reply that is not streamed. A quiet evening has no
 message, so it does not fire. A turn that ends in an error does not fire
 it: the Messages tab of the AI board shows those ("Turns by outcome").
 
+On webchat (the Control UI) the gap must hold for 2 hours, not 30 minutes:
+a turn of the infra agent there often waits on CI or a rollout for an hour.
+On 2026-12-17 it went pending on such turns with no lost count.
+
 **First checks.** Read only.
 
 1. The AI board, tab Messages: "Messages with no end" (the gap by trust
@@ -970,24 +974,29 @@ the log heads of the minutes before it for the cause.
 
 ### AgentSandboxToolsFailing
 
-**What it means.** For 25 minutes each call of a tool that runs in the
-sandbox of an agent (`exec`, `skills_read`) failed, at least 3 in 15
-minutes, and none passed. The agent still takes messages and its turns end
-as completed, because the model gets each error as a tool result, and its
-pod stays ready. So AgentTurnNotEnded, the part state on the AI board and
-"Turns that ended in an error" all stay green while the agent can not run a
-command, read a skill or push a change.
+**What it means.** An agent tried to run commands or read skills in its
+sandbox (`exec`, `skills_read`), at least 3 of those calls failed in 15
+minutes, no command completed in the sandbox in those 15 minutes, and this
+went on for 10 minutes. The agent still takes messages and its turns end as
+completed, because the model gets each error as a tool result, and its pod
+stays ready. So AgentTurnNotEnded, the part state on the AI board and "Turns
+that ended in an error" all stay green while the agent can not run a
+command, read a skill or push a change. The passed tool calls do not count:
+a Code Mode cell is an `exec` call of its own and passes when the command
+in it fails. A completed command
+(`openclaw_exec_duration_ms_milliseconds_count`, target sandbox) is the sign
+that the sandbox works.
 
 **First checks.** Read only.
 
 1. Tempo, the failed calls with their class:
    `{resource.service.name="openclaw-agents-<name>" && name="openclaw.tool.execution" && status=error} | select(span.openclaw.toolName, span.openclaw.errorCategory, statusMessage)`.
-   A sandbox fault shows on every call of `exec` and `skills_read`, with
-   no `openclaw.exec` span after it: the command never started.
-2. The same query with `status!=error` for `exec`: a call that passed
-   in the same minutes means the sandbox works, and the agent only ran
-   commands that fail (a test loop, a wrong path). Then the alert is noise
-   and ends 15 minutes after a call passes.
+   A sandbox fault shows on every command, with no `openclaw.exec` span
+   after it: the command never started.
+2. `{resource.service.name="openclaw-agents-<name>" && name="openclaw.exec"}`
+   in the same minutes. A completed one means the sandbox works; then the
+   failed calls are Code Mode cells with no command in them (a script that
+   throws), and the alert ends 15 minutes after the next command completes.
 3. The error text of a refused call is in the turn of the agent (its
    transcript), not in Loki: ask the owner or the agent for it.
 
@@ -1253,8 +1262,18 @@ has `openclaw.trigger=cron`. Git does not name the job, and
 the job can make a day pass with no turn. `skipIfScratchEmpty` ends the run
 as ok, with no turn, when the scratch of the job is there and empty (only
 headings, empty lines or empty list items). `idleOnly` defers the run while
-its agent is busy (the run keeps its slot and comes later). The job, with
-its scratch and its last runs:
+its agent is busy (the run keeps its slot and comes later).
+
+On 2026-12-17 infra had no such job (Tempo had no cron run of infra in 48
+hours). Its daily check is now the job "Sandbox heartbeat" (05:00 UTC, an
+isolated turn that runs `echo sandbox-heartbeat-ok`, no delivery), and
+SERVICES names infra. The product writes each `openclaw.exec` as a trace of
+its own, not under its run, so the check matches a completed run with a
+completed sandbox command that starts within 10 minutes after it
+(RUN_SECONDS). Before that change no agent could pass the check. The
+household is not in SERVICES: its scheduled jobs run no sandbox command.
+
+The job, with its scratch and its last runs:
 
 ```sh
 kubectl -n agents-infra exec deploy/agent -c agent -- node /app/openclaw.mjs automations list --json

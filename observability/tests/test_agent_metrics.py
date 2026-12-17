@@ -1,6 +1,6 @@
 """The metrics of the product (step 3 of the AI board; docs/apps/agent-platform.md, "Metrics").
 
-The static tests read the files. The filter of Alloy keeps the 9 instruments of
+The static tests read the files. The filter of Alloy keeps the 10 instruments of
 the design, the transform keeps the labels of each one and its declared
 values, the declared models and providers are the ones of the agent configs,
 each personal agent sends metrics to Alloy and Alloy to the OTLP path of
@@ -63,6 +63,11 @@ KEEP = {
     # other, and the class of the error only on a call that failed. So a
     # sandbox that refuses each command shows (AgentSandboxToolsFailing).
     "openclaw.tool.execution.duration_ms": ["openclaw.toolName", "openclaw.errorCategory"],
+    # The commands that ran: AgentSandboxToolsFailing fires on failed sandbox
+    # tool calls only while no sandbox command completes. A Code Mode cell is
+    # an exec call of its own and passes when the command in it fails, so the
+    # passed calls of the tool metric can not tell that the sandbox works.
+    "openclaw.exec.duration_ms": ["openclaw.exec.target", "openclaw.outcome"],
 }
 
 
@@ -94,14 +99,14 @@ def agent_config(domain: str) -> dict:
     return json.loads((AGENTS / domain / "agent/config/openclaw.json").read_text())
 
 
-def test_the_filter_keeps_the_9_instruments_of_the_design():
+def test_the_filter_keeps_the_10_instruments_of_the_design():
     (condition,) = re.findall(r"`([^`]+)`", block('otelcol.processor.filter "agent_metrics"'))
     pattern = re.fullmatch(r'not IsMatch\(name, "(.+)"\)', condition).group(1).replace("\\\\", "\\")
     for name in KEEP:
         assert re.fullmatch(pattern, name), name
     for name in ("openclaw.message.queued", "openclaw.cost.usd", "openclaw.skill.used", "gen_ai.client.token.usage",
                  "openclaw.tokensx", "xopenclaw.tokens", "openclaw.session.state",
-                 "openclaw.tool.execution.blocked", "openclaw.exec.duration_ms"):
+                 "openclaw.tool.execution.blocked", "openclaw.exec.duration_msx"):
         assert not re.fullmatch(pattern, name), name
     assert 'error_mode = "propagate"' in block('otelcol.processor.filter "agent_metrics"')
 
@@ -193,7 +198,9 @@ def estimate() -> int:
                   + channels * real("openclaw.delivery.kind") * outcomes * HISTOGRAM_SERIES
                   + channels * real("openclaw.token") + channels * real("openclaw.trigger")
                   + real("openclaw.state") + real("openclaw.model")
-                  + (real("openclaw.toolName") + 1) * (real("openclaw.errorCategory") + 2) * HISTOGRAM_SERIES)
+                  # A failed tool call reads other: absent or other.
+                  + (real("openclaw.toolName") + 1) * 2 * HISTOGRAM_SERIES
+                  + (real("openclaw.exec.target") + 1) * real("openclaw.outcome") * HISTOGRAM_SERIES)
     return total
 
 
@@ -306,6 +313,7 @@ ALL = {"openclaw.channel": "telegram", "openclaw.source": "dispatchInboundMessag
        "openclaw.provider": "litellm", "openclaw.model": "agents-pilot", "openclaw.token": "input",
        "openclaw.trigger": "user", "openclaw.state": "processing", "openclaw.failover.to_provider": "litellm",
        "openclaw.failover.to_model": "agents-main", "openclaw.toolName": "exec",
+       "openclaw.exec.target": "sandbox",
        # Never kept (the design): each one carries the marker.
        "openclaw.sessionKey": MARKER, "openclaw.session_key": MARKER, "openclaw.chatId": MARKER,
        "openclaw.messageId": MARKER, "openclaw.skill.name": MARKER, "openclaw.security.actor.id_hash": MARKER,
@@ -348,6 +356,7 @@ def lab():
         good = [sum_metric(name, [ALL]) for name in KEEP if not name.endswith(".duration_ms")]
         good.append(histogram("openclaw.message.delivery.duration_ms", [{**ALL, "openclaw.outcome": "error"}]))
         good.append(histogram("openclaw.tool.execution.duration_ms", [ALL]))
+        good.append(histogram("openclaw.exec.duration_ms", [ALL]))
         # Off the list: an instrument of the product, and one of no product.
         good.append(sum_metric("openclaw.message.queued", [ALL]))
         good.append(sum_metric(f"{MARKER.replace('-', '_')}_total", [ALL]))
@@ -408,7 +417,10 @@ def test_each_kept_instrument_has_its_labels_and_no_other(lab):
                      "openclaw_message_delivery_duration_ms_milliseconds_sum",
                      "openclaw_tool_execution_duration_ms_milliseconds_bucket",
                      "openclaw_tool_execution_duration_ms_milliseconds_count",
-                     "openclaw_tool_execution_duration_ms_milliseconds_sum"}, names
+                     "openclaw_tool_execution_duration_ms_milliseconds_sum",
+                     "openclaw_exec_duration_ms_milliseconds_bucket",
+                     "openclaw_exec_duration_ms_milliseconds_count",
+                     "openclaw_exec_duration_ms_milliseconds_sum"}, names
     for s in pilot:
         base = re.sub(r"(_milliseconds)?_(total|bucket|count|sum)$", "", s["__name__"])
         instrument = next(n for n in KEEP if n.replace(".", "_") == base)
