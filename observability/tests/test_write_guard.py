@@ -39,6 +39,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import uuid
 from pathlib import Path
 
@@ -167,6 +168,18 @@ class FakeGitHub:
         self.rules_error: tuple[int | None, str] | None = None
         self.calls: list[str] = []
         self.down = False
+        # The default branch now, for the record of a Merge gate: its commit,
+        # and the listing of each folder at that commit, as GET
+        # /contents/{folder}?ref= gives it. A folder that is not here is 404.
+        self.main_commit = "d" * 40
+        self.folders: dict[str, list[dict]] = {
+            "": [{"name": ".betterleaks.toml", "type": "file", "sha": "1" * 40},
+                 {"name": ".github", "type": "dir", "sha": "9" * 40}],
+            ".github": [{"name": "merge-tiers.toml", "type": "file", "sha": "2" * 40},
+                        {"name": "workflows", "type": "dir", "sha": "8" * 40}],
+            ".github/workflows": [{"name": "ci.yaml", "type": "file", "sha": "3" * 40}],
+            "kubernetes/apps/flux-system/admission": [{"name": "classlist.py", "type": "file", "sha": "4" * 40}],
+        }
 
     def fails(self, kind: str) -> None:
         if kind in self.failing:
@@ -260,6 +273,18 @@ class FakeGitHub:
             ids = self.sub_issues[(m[1].lower(), int(m[2]))]
             page = int(m[3])
             return [{"id": i, "number": i + 1000} for i in ids[(page - 1) * 100:page * 100]]
+        m = re.fullmatch(r"/repos/[^/]+/[^/]+/git/ref/heads/([^/?]+)", path)
+        if m:
+            self.fails("ref")
+            return {"ref": f"refs/heads/{m[1]}", "object": {"type": "commit", "sha": self.main_commit}}
+        m = re.fullmatch(r"/repos/[^/]+/[^/]+/contents(?:/([^?]*))?\?ref=([0-9a-f]{40})", path)
+        if m:
+            self.fails("contents")
+            assert m[2] == self.main_commit, "each folder is read at the one commit of the branch"
+            folder = urllib.parse.unquote(m[1] or "")
+            if folder not in self.folders:
+                raise self.error(404, "Not Found")
+            return self.folders[folder]
         raise AssertionError(path)
 
 
@@ -2018,3 +2043,153 @@ def test_each_ask_tool_asks_the_owner_and_fails_closed_in_any_other_turn():
     # write guard holds them.
     for t in tools[len(prompt):]:
         assert {v for k, v in got.items() if k.startswith(f"{t} |")} == {"pass"}, t
+
+
+# --- The record of a green Merge gate of the reviewer App (merge-check/main-inputs/v1).
+
+MERGE_CHECK_APP = 5740538
+GATE_FILES = {".betterleaks.toml": "1" * 40, ".github/merge-tiers.toml": "2" * 40,
+              ".github/workflows/ci.yaml": "3" * 40,
+              "kubernetes/apps/flux-system/admission/classlist.py": "4" * 40}
+
+
+def gate_record(**change) -> str:
+    record = {"branch": "main", "code_version": "0123456789abcdef", "decided_at": "2026-12-16T05:01:00Z",
+              "files": dict(GATE_FILES), "format": "merge-check/main-inputs/v1", "main_sha": "c" * 40,
+              "prompt_sha256": "e" * 64, "read_at": "2026-12-16T05:00:00Z"}
+    for key, value in change.items():
+        if value is None:
+            record.pop(key, None)
+        else:
+            record[key] = value
+    return json.dumps(record, sort_keys=True)
+
+
+def gate_run(run_id: int = 900, conclusion: str = "success", text: str | None = None, app: int = MERGE_CHECK_APP,
+             output: bool = True) -> dict:
+    run = check_run(run_id, "Merge gate", conclusion, app=app)
+    if output:
+        run["output"] = {"title": "Merge gate", "summary": "s", "text": gate_record() if text is None else text}
+    return run
+
+
+def gate_merge(world, *runs) -> str:
+    _, _, gh = world
+    gh.runs[SHA] = [check_run(1, "lint"), *runs]
+    return verdict(world, "write", merge(expectedHeadSha=SHA))
+
+
+def test_a_green_gate_with_the_record_of_main_now_passes(world):
+    assert gate_merge(world, gate_run()) == "admitted"
+    _, _, gh = world
+    reads = [c for c in gh.calls if "/git/ref/" in c or "/contents" in c]
+    # The branch once, then each folder of the record once.
+    assert len([c for c in reads if "/git/ref/" in c]) == 1
+    assert len(reads) == 1 + 4
+
+
+def test_a_newer_commit_of_main_with_the_same_blobs_passes(world):
+    _, _, gh = world
+    gh.main_commit = "f" * 40
+    assert gate_merge(world, gate_run(text=gate_record(main_sha="c" * 40))) == "admitted"
+
+
+@pytest.mark.parametrize("text", ["", "   ", "not json", "[]", '"text"', "{} {}", gate_record()[:-1]])
+def test_a_gate_whose_text_is_not_one_json_object_is_refused(world, text):
+    assert gate_merge(world, gate_run(text=text)) == "merge-gate-record"
+
+
+def test_a_gate_with_no_output_is_refused(world):
+    assert gate_merge(world, gate_run(output=False)) == "merge-gate-record"
+    run = gate_run()
+    run["output"] = {"title": "Merge gate", "summary": "s", "text": None}
+    assert gate_merge(world, run) == "merge-gate-record"
+
+
+@pytest.mark.parametrize("change", [
+    {"format": None},  # a gate made before the record
+    {"format": "merge-check/main-inputs/v2"},
+    {"format": "merge-check/main-inputs/v1 "},
+    {"branch": "trunk"},
+    {"branch": "refs/heads/main"},
+    {"branch": None},
+    {"files": None},
+    {"files": []},
+    {"files": {}},
+    {"files": {k: v for k, v in GATE_FILES.items() if k != ".github/merge-tiers.toml"}},
+    {"files": {**GATE_FILES, ".github/merge-tiers.toml": "2" * 39}},
+    {"files": {**GATE_FILES, ".betterleaks.toml": 1}},
+    {"files": {**GATE_FILES, "../x": None}},
+    {"files": {**GATE_FILES, "/x": None}},
+    {"files": {**GATE_FILES, "a//b": None}},
+    {"files": {**GATE_FILES, "a\nb": None}},
+    {"files": {**GATE_FILES, **{f"f{i}": None for i in range(50)}}},
+])
+def test_a_gate_with_a_record_that_is_not_v1_of_main_is_refused(world, change):
+    assert gate_merge(world, gate_run(text=gate_record(**change))) == "merge-gate-record"
+
+
+def test_a_file_that_changed_on_main_makes_the_gate_stale(world):
+    _, _, gh = world
+    gh.folders[".github"][0]["sha"] = "7" * 40
+    assert gate_merge(world, gate_run()) == "merge-gate-stale"
+
+
+def test_a_file_that_main_added_or_removed_makes_the_gate_stale(world):
+    # The record says no file (null), and main has one now.
+    assert gate_merge(world, gate_run(text=gate_record(files={**GATE_FILES, ".github/workflows/ci.yaml": None}))) \
+        == "merge-gate-stale"
+    # The record has a blob, and main has no such file (or no such folder) now.
+    _, _, gh = world
+    gh.folders[".github/workflows"] = []
+    assert gate_merge(world, gate_run()) == "merge-gate-stale"
+    del gh.folders["kubernetes/apps/flux-system/admission"]
+    gh.folders[".github/workflows"] = [{"name": "ci.yaml", "type": "file", "sha": "3" * 40}]
+    assert gate_merge(world, gate_run()) == "merge-gate-stale"
+
+
+def test_a_null_file_that_main_still_does_not_have_passes(world):
+    files = {**GATE_FILES, "kubernetes/apps/x/classlist.py": None}
+    assert gate_merge(world, gate_run(text=gate_record(files=files))) == "admitted"
+
+
+def test_a_folder_where_the_record_has_a_file_is_stale(world):
+    files = {**GATE_FILES, ".github/workflows": "8" * 40}
+    assert gate_merge(world, gate_run(text=gate_record(files=files))) == "merge-gate-stale"
+
+
+@pytest.mark.parametrize("kind", ["ref", "contents"])
+def test_a_read_of_main_that_fails_refuses(world, kind):
+    _, _, gh = world
+    gh.failing.add(kind)
+    assert gate_merge(world, gate_run()) == "github"
+
+
+def test_only_the_newest_gate_counts(world):
+    old_bad = gate_run(900, text="not json")
+    assert gate_merge(world, old_bad, gate_run(901)) == "admitted"
+    assert gate_merge(world, gate_run(900), gate_run(901, text="not json")) == "merge-gate-record"
+
+
+def test_a_gate_that_is_not_green_is_refused_as_before(world):
+    assert gate_merge(world, gate_run(conclusion="action_required")) == "merge-checks"
+
+
+@pytest.mark.parametrize("app", [ACTIONS, 99])
+def test_a_merge_gate_of_another_app_is_not_read_for_a_record(world, app):
+    _, _, gh = world
+    if app == ACTIONS:
+        gh.forged.add(900)
+    verdict_ = gate_merge(world, gate_run(text="not json", app=app))
+    assert verdict_ != "merge-gate-record"
+    assert not [c for c in gh.calls if "/git/ref/" in c]
+
+
+def test_a_head_with_no_gate_is_not_refused_by_this_rule(world):
+    assert gate_merge(world) == "admitted"
+
+
+def test_the_log_path_of_the_branch_read_holds_no_branch_name(world):
+    g, _, _ = world
+    assert g.log_path("/repos/iT3E/tnwks-ops/git/ref/heads/main") == "/repos/{owner}/{repo}/git/ref/heads/{branch}"
+    assert g.log_path("/repos/iT3E/tnwks-ops/contents/.github?ref=" + "d" * 40) == "/repos/{owner}/{repo}/contents/{path}"
