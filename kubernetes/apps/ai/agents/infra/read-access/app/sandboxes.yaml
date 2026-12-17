@@ -1,0 +1,48 @@
+---
+# The read of the sandboxes (agents.x-k8s.io, the agent-sandbox controller)
+# for the cluster server of infra (cluster-mcp): get, list and watch, in
+# agents-infra and agents-workflows, each by a RoleBinding. The role view of
+# Kubernetes does not hold the kind, so a sandbox that does not start or
+# that the OpenShell gateway refuses (2026-12-17) could not be read. Both
+# namespaces already bind view (rbac.yaml), which reads the pods of each
+# sandbox, so the pod template of a Sandbox shows nothing more. No
+# cluster-wide binding: a list across all namespaces gets a 403.
+#
+# Not granted: sandboxclaims, sandboxtemplates and sandboxwarmpools, and
+# any write.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: agents-infra-read-sandboxes
+rules:
+  - apiGroups: ["agents.x-k8s.io"]
+    resources: ["sandboxes"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-sandboxes
+  namespace: agents-infra
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-read-sandboxes
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-sandboxes
+  namespace: agents-workflows
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-read-sandboxes
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp
+    namespace: agents-infra

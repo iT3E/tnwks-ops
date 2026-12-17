@@ -266,7 +266,7 @@ def test_no_other_binding_names_a_read_account_of_infra():
     accounts = {a for _, _, names, _ in READ_ACCESS.values() for a in names}
     own = {INFRA / f / "app" / name for f in READ_ACCESS
            for name in ("rbac.yaml", "flux-operate.yaml", "cilium-policies.yaml", "ai-read.yaml",
-                        "household-read.yaml")}
+                        "household-read.yaml", "sandboxes.yaml")}
     for path in (ROOT / "kubernetes").rglob("*.yaml"):
         if path in own or path.name.endswith(".sops.yaml") or "Binding" not in path.read_text():
             continue
@@ -275,6 +275,27 @@ def test_no_other_binding_names_a_read_account_of_infra():
                 for s in d.get("subjects") or []:
                     assert not (s.get("namespace") == "agents-infra" and s.get("name") in accounts), path
 
+
+
+def test_the_sandbox_read_is_get_list_watch_for_cluster_mcp_in_two_namespaces():
+    """sandboxes.yaml: the role view holds no agents.x-k8s.io kind, so the
+    cluster server reads the sandboxes by a role of its own, in agents-infra
+    and agents-workflows only, with no write and no other kind."""
+    app = INFRA / "read-access/app"
+    docs = [d for d in yaml.safe_load_all((app / "sandboxes.yaml").read_text()) if d]
+    assert {d["kind"] for d in docs} == {"ClusterRole", "RoleBinding"}
+    (role,) = [d for d in docs if d["kind"] == "ClusterRole"]
+    assert role["metadata"]["name"] == "agents-infra-read-sandboxes"
+    assert role["rules"] == [{"apiGroups": ["agents.x-k8s.io"], "resources": ["sandboxes"],
+                              "verbs": ["get", "list", "watch"]}]
+    bindings = [d for d in docs if d["kind"] == "RoleBinding"]
+    assert sorted(b["metadata"]["namespace"] for b in bindings) == ["agents-infra", "agents-workflows"]
+    for b in bindings:
+        assert b["roleRef"] == {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole",
+                                "name": "agents-infra-read-sandboxes"}
+        assert b["subjects"] == [{"kind": "ServiceAccount", "name": "cluster-mcp", "namespace": "agents-infra"}]
+    assert "./sandboxes.yaml" in yaml.safe_load((app / "kustomization.yaml").read_text())["resources"]
+    assert not (INFRA / "site2/read-access/app/sandboxes.yaml").exists()
 
 def test_each_site_lists_its_own_parts():
     """The walk of each app list, with each Flux entry followed."""
