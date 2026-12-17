@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.623.4 - 2026-12-17
+
+### Fixed
+
+* Step 0 of the state move resumes as step0-7: the description of the temporary role changes, so the remote run of aws-identity has the one in-place update that step 0 needs.
+
 ## v2.623.3 - 2026-12-17
 
 ### Fixed
