@@ -369,6 +369,21 @@ def reply(text: str) -> dict:
         return {"unreadable": text}
 
 
+def answer(text: str) -> dict:
+    """The JSON answer of recover-lock --json in the output of a lab step."""
+    decoder = json.JSONDecoder()
+    for at, char in enumerate(text):
+        if char != "{":
+            continue
+        try:
+            got, _ = decoder.raw_decode(text, at)
+        except ValueError:
+            continue
+        if isinstance(got, dict) and "present" in got:
+            return got
+    return {"unreadable": text}
+
+
 @pytest.fixture(scope="module")
 def lock_lab() -> dict:
     step = container("recover-lock")
@@ -451,7 +466,6 @@ PG_START = (PG_BIN + "initdb -D /tmp/pg -U postgres --auth=trust --encoding=UTF8
 ROLE = "openclaw_infra"
 DATABASES = {"back": "openclaw_infra", "partial": "openclaw_infra_partial"}
 BACK_OK = "port-back: result=ok families=state,agent"
-PENDING = "the way back on a real database: reported, not decided yet (effort 0017)"
 # The end of a lock step that passed.
 LOCK_OK = re.compile(r"^recover-lock result=(none|same-pod|recovered) ", re.MULTILINE)
 
@@ -842,6 +856,19 @@ def test_recover_lock_reads_the_config_of_port_back_while_the_marks_are_there(wa
     assert LOCK_OK.search(lock) and "lock-exit=0" in lock, cut(lock)
 
 
+def test_the_gateway_key_silently_reports_no_lock_while_the_marks_are_there(way_back):
+    # Why the recover-lock wrapper must stay (deployment.yaml): on the gateway
+    # key, with the marks there, the product reads the old SQLite stores that
+    # the forward port left behind and answers that there is no lock, with no
+    # error and exit 0. A lock that a killed pod left on the database would go
+    # unreported, so while a mark is there recover-lock reads port-back's config.
+    raw = way_back.get("RAWGATEWAY", "")
+    got = answer(raw)
+    assert got.get("present") is False and got.get("holders") == [], cut(raw)
+    assert "error" not in got, cut(raw)
+    assert "rawgateway-exit=0" in raw, cut(raw)
+
+
 def test_port_back_ports_both_families_back_and_removes_the_marks(way_back):
     out = way_back.get("BACK", "")
     assert "back-exit=0" in out and BACK_OK in out.splitlines(), cut(out)
@@ -861,7 +888,6 @@ def test_doctor_completes_on_sqlite_with_the_gateway_key_after_the_way_back(way_
     assert_doctor_completes(way_back.get("DOCTOR", ""))
 
 
-@pytest.mark.xfail(strict=False, reason=PENDING)
 def test_memory_status_reads_the_gateway_key_after_the_way_back(way_back):
     memory = way_back.get("MEMORY", "")
     assert "memory-exit=0" in memory, cut(memory)

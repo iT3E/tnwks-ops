@@ -342,13 +342,17 @@ spec:
           imagePullPolicy: IfNotPresent
           # The way back from phase 4 (effort 0017): while a mark of port is on
           # agent-state, the stores of the listed families are on the database
-          # and the gateway key has no database key. recover-lock.sh fails
-          # closed on a config error, so on the gateway key it would stop the
-          # pod before port-back. So while a mark is there it reads the config
-          # of port-back with the overrides of the listed families only, the
-          # copy that database-back.sh config writes to /tmp/recover-lock. With
-          # no mark it reads the gateway key. Infra only: every gateway runs
-          # the same script.
+          # and the gateway key has no database key. On the gateway key the
+          # product reads the old SQLite stores that the forward port left
+          # behind and answers that there is no lock (present false, no
+          # holders, no error, exit 0), while the lock of a killed pod is on
+          # the database: recover-lock would silently report no lock and pass.
+          # The way-back lab pins that answer (test_infra_native_browser.py),
+          # and it is why this wrapper must stay. So while a mark is there it
+          # reads the config of port-back with the overrides of the listed
+          # families only, the copy that database-back.sh config writes to
+          # /tmp/recover-lock. With no mark it reads the gateway key. Infra
+          # only: every gateway runs the same script.
           command:
             - sh
             - -c

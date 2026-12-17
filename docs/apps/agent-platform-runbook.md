@@ -2216,9 +2216,17 @@ both marks only after it passed. While a mark is there, `recover-lock` reads
 the same config, with the overrides of the listed families only
 (`database-back.sh config` writes that copy to `/tmp/recover-lock`), and logs
 `recover-lock config=port-back`: the stores of those families are on the
-database, the gateway key has no database key, and the lock step fails
-closed on a config error, so on the gateway key it would stop the pod before
-`port-back`. With no mark it logs `recover-lock config=gateway`.
+database and the gateway key has no database key. On the gateway key the
+product reads the old SQLite stores that the forward port left behind and
+answers `present: false` with no holders, no error and exit 0, while the lock
+that a killed pod left is on the database: without this wrapper
+`recover-lock` would silently report no lock and pass. The way-back lab pins
+that answer, and it is why the wrapper must stay. When `port-back` ported
+every family back but stopped before it removed the marks
+(`.tnwks-database-ported` and an empty progress mark), the copy has the
+connection and no override, so `recover-lock` reads the SQLite stores, where
+every store is by then, and the next `port-back` removes both marks with
+`result=ok families=`. With no mark it logs `recover-lock config=gateway`.
 `port-back` and `recover-lock` are the steps of the pod with the DSN (key
 `uri` of the Secret `openclaw-infra-pg-app`, an optional key); the database
 cluster keeps its data (R4). When that Secret is gone, infra still starts
@@ -2277,6 +2285,13 @@ The hand steps of the way back, in this order:
    `sandbox-back` ends with `result=ok sandbox=oc-1xq4os1q6gv2p7xa`, and the
    log of `port-back` ends with `result=skipped reason=not-ported` before
    phase 4, or `result=ok families=state,agent` after it.
+   After phase 4,
+   `kubectl -n agents-infra logs deployment/agent -c recover-lock` shows
+   `recover-lock config=port-back` and
+   `port-back: config families=state,agent`, and ends with
+   `recover-lock result=none`, `result=same-pod` or `result=recovered` (this
+   step has no `result=ok`). Before phase 4 it shows
+   `recover-lock config=gateway`.
 5. Check: `kubectl -n agents-infra get pod default--oc-1xq4os1q6gv2p7xa -o jsonpath={.spec.volumes}`
    shows a workspace claim that is not `workspace-share`. A chat message
    to infra gets an answer, and infra reads a note that it wrote after the

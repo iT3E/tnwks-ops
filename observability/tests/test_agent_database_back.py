@@ -383,6 +383,33 @@ def test_recover_lock_reads_the_config_of_port_back_while_a_mark_is_there(
     assert rig.ported.exists() == ported
 
 
+@needs_node
+def test_recover_lock_in_the_done_state_reads_the_connection_with_no_override(tmp_path):
+    # Port-back ported every family back and wrote the progress mark empty, but
+    # stopped before it removed the marks. config then writes the gateway key
+    # plus the connection, with no families: on it the product reads the SQLite
+    # stores, where every store is by then, as on the gateway key.
+    rig = Rig(tmp_path, [], ported=True)
+    done = run_lock(tmp_path)
+    assert done.returncode == 0, done.stderr
+    copy = tmp_path / "recover-lock/openclaw.json"
+    assert done.stdout.splitlines() == [
+        "recover-lock config=port-back",
+        "port-back: config families=",
+        f"lock {copy}",
+    ]
+    written = json.loads(copy.read_text())
+    assert written.pop("database") == {"postgres": DATABASE["postgres"]}
+    assert written == json.loads((AGENT / "config/openclaw.json").read_text())
+    assert marks(rig) == ("", True)
+    # The next port-back ports nothing and removes both marks.
+    back = rig.run()
+    assert back.returncode == 0, back.stderr
+    assert back.stdout.splitlines()[-1] == "port-back: result=ok families="
+    assert rig.calls() == []
+    assert marks(rig) == (None, False)
+
+
 @pytest.mark.parametrize(("progress", "extra", "reason"), [
     (None, {}, "no-progress"),
     (["state"], {"OPENCLAW_DATABASE_DSN": ""}, "no-dsn"),
