@@ -1,0 +1,3 @@
+kind: Added
+body: 'agents-infra: the restore test of the database cluster of infra (effort 0017, task 5.8), listed for one run: the last backup of openclaw-infra-pg into a new cluster openclaw-infra-pg-restore that reads the archive and writes none, and a check Job that copies only the two anchors of the gateway read only, reports the tables and rows of the restored cluster, runs memory index and memory status on it, and prints result=ok or result=failed (each copied anchor must hold its identity only, and the files of memory status must equal the rows of the index in the schema of the anchor); it never touches the live cluster'
+time: 2026-12-17T22:00:00.000000+00:00

@@ -2342,6 +2342,86 @@ product then refuses, and `port` stops with `reason=port-<family>` or
 The message of the product for a family that is already on the database is
 not verified yet.
 
+### The restore test of the database (effort 0017, task 5.8)
+
+The restore test (`kubernetes/apps/ai/agents/infra/db/restore-test`) restores
+the last base backup of `openclaw-infra-pg` and its WAL archive, to the end of
+the archive, into a new cluster in `agents-infra`, `openclaw-infra-pg-restore`,
+and the Job `openclaw-infra-pg-restore-check` checks it. The restore cluster
+reads the archive (ObjectStore `openclaw-infra-pg`, serverName
+`openclaw-infra-pg`) and writes nothing to the bucket: it has no plugins
+section, no backup section and no ScheduledBackup. The test never touches the
+live cluster, its Secret, its network policy, the gateway pod or its config,
+and has no network path to the live cluster; the row counts are reported, not
+compared.
+
+The Job runs four steps of `check/restore-check.sh`:
+
+1. `anchors` copies the two anchors of the gateway, read only, from its claim
+   `agent-state` (on the node of the gateway, where its local volume is): the
+   SQLite files `state/openclaw.sqlite` and
+   `agents/infra/agent/openclaw-agent.sqlite` under its state directory (the
+   paths of OpenClaw 2026.12.13), nothing else. An anchor holds the identity
+   of its store and the name of its schema on the database. The design says
+   never to restore with the live anchors; the owner accepted this copy for
+   the test: the identities have not changed since the port, so they match
+   a restore to the end of the archive. A copy taken while the gateway
+   writes its anchor can be torn, or behind its `-wal` (the step logs
+   `live-wal-bytes`): the step then reads no identity, logs
+   `result=no-identity`, and the verdict fails closed (`anchor-<family>`).
+   The fix is to run the Job again: delete it, and Flux makes it again at
+   the next reconcile of `agents-infra-db-restore-check`.
+2. `report` lists each table of the stores on the restored cluster and its
+   rows (`restore-check table ...` and `restore-check schema ...`), and the
+   rows of `memory_index_sources` of the agent store before memory index
+   (`restore-check memory index-sources-before=...`).
+3. `product` runs `openclaw memory index --agent infra`, then `memory status
+   --json`, with the env of the step `memory-index` of the gateway, on the
+   copied anchors and the restored cluster, then lists the tables of each
+   copied anchor (`restore-check anchor-tables ...`).
+4. `verdict` ends with `restore-check result=ok` or
+   `restore-check result=failed reason=<reasons>`.
+
+On the database, `memory status` names the anchor of the agent store as its
+store (`Store: .../openclaw-agent.sqlite`), the same path as a store kept in
+SQLite: the path tells neither. The verdict tells them apart in two ways.
+First, each copied anchor must hold no table but its identity,
+`openclaw_engine_anchor`, after memory index and memory status: a store kept
+in SQLite has its tables in that file. Second, the files of memory status
+must equal the rows of `memory_index_sources` of the sources that memory
+status counts, in the schema of the copied anchor, read after memory index
+(memory status counts that table: `manager-status-state.ts` of OpenClaw
+2026.12.13).
+
+| Reason | Meaning |
+| --- | --- |
+| `anchor-<family>` | the anchor is missing, a link, or has no PostgreSQL identity |
+| `no-schema-<family>`, `no-tables-<family>` | the schema of the anchor, or its tables, is not on the restored cluster |
+| `memory-index`, `memory-status` | the command failed or timed out |
+| `anchor-refused` | the product refused an anchor |
+| `new-namespace` | a schema appeared: the product made a new store |
+| `indexed-none`, `index-error` | memory status shows no indexed file, or an error |
+| `store-path` | memory status names another store than the copied anchor |
+| `anchor-not-bare-<family>` | the copied anchor holds another table than its identity, or cannot be read |
+| `index-not-on-database` | no row of the index in the schema of the anchor |
+| `status-db-mismatch` | the files of memory status are not the rows of the index in the schema of the anchor |
+| `sql` | a query on the restored cluster failed |
+
+1. Merge the pull request. `agents-infra-db-restore-test` is Ready when the
+   restored cluster runs as a primary; then `agents-infra-db-restore-check`
+   makes the Job.
+2. Read `kubectl -n agents-infra logs job/openclaw-infra-pg-restore-check -c verdict`;
+   `-c report`, `-c product` and `-c anchors` hold the rest.
+3. A second pull request removes the line `./db/restore-test/ks.yaml` of
+   `kubernetes/apps/ai/agents/infra/kustomization.yaml`, the directory, the
+   two entries `agents-infra-db-restore-test` and
+   `agents-infra-db-restore-check` of
+   `kubernetes/apps/flux-system/admission/app/policy.yaml`, and the two names
+   in the generated lists of `kubernetes/clusters/wsl/apps.yaml`
+   (`kubernetes/apps/flux-system/admission/classlist.py write`).
+   Flux deletes the restore cluster with its volume and its Secret, the Job
+   and the two policies.
+
 ### The way back
 
 Set the Deployment back to zero replicas in git. The volume and its
