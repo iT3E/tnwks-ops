@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.613.2 - 2026-12-17
+
+### Fixed
+
+* agents: the doctor steps of infra and household no longer add the config key agents.defaults.heartbeat, which OpenClaw 2026.12.12 retired, so their doctor reads its config again. The daily check of the platform stays the automation job that the doctor made of the key, in the state of each gateway; the heartbeat check test names those two gateways. A lab runs the doctor of the pinned image on the config of each gateway, with a control run that keeps the retired key.
+
 ## v2.613.1 - 2026-12-16
 
 ### Fixed
