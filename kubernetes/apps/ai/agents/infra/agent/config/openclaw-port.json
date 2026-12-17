@@ -1113,6 +1113,18 @@
             "host__"
           ],
           "readProfile": "agent",
+          "readTools": [
+            "read-command",
+            "sftp-list",
+            "sftp-download",
+            "list-connections",
+            "list-sessions",
+            "read-session-output"
+          ],
+          "watcherTools": [
+            "github__actions_get",
+            "github__pull_request_read"
+          ],
           "readList": [
             "uptime",
             "free -m",
