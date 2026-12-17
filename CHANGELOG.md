@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.619.1 - 2026-12-17
+
+### Security
+
+* The environment required-checks (main only, with the client ID of the GitHub App tnwks-required-checks) on tnwks-ops, tnwks-agent-image and tnwks-sandbox-image, for the App's key, and the App's ID as a local. No ruleset changes yet.
+
 ## v2.619.0 - 2026-12-17
 
 ### Added
