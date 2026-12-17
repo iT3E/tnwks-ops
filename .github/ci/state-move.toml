@@ -44,3 +44,20 @@ evidence = "local-ci"
 [roots."prod/unifi"]
 workspace = "tnwks-unifi-prod"
 evidence = "local-ci"
+
+# Step 0 (Design Doc 4.1.13 of effort 0018): the temporary role from a remote
+# run of aws-identity, then bootstrap/state on local state with the bucket
+# policy held back, the copy into its key, the bucket policy and the boundary
+# check. remote_addresses: the 2 resources of
+# infrastructure/terraform/modules/aws/identity/step0_role.tf.
+[[step]]
+id = "step0"
+kind = "step0"
+root = "bootstrap/state"
+remote_root = "bootstrap/aws-identity"
+temporary_role = "tnwks-step0-bootstrap-state"
+remote_addresses = [
+  "module.identity.aws_iam_role.step0[0]",
+  "module.identity.aws_iam_role_policy.step0[0]",
+]
+policy_address = "module.state.aws_s3_bucket_policy.state[0]"
