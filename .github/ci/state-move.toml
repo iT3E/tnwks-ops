@@ -20,6 +20,10 @@ other_workspaces = ["tnwks-ops-aws-init"]
 workspace = "tnwks-ops-aws-identity"
 evidence = "remote-hand"
 after = "state-admin"
+# Later than the top-level baseline: the only version of the workspace
+# after it came from the gated remote run of step0-4 (2 creates, approved),
+# not from a person, so that version is the baseline of this root.
+baseline_before = "2026-12-17T11:45:00Z"
 
 [roots."prod/aws"]
 workspace = "tnwks-ops-aws-prod"
@@ -53,14 +57,14 @@ evidence = "local-ci"
 # Step 0 resumes under a new id. step0-4 applied the temporary role and
 # bootstrap/state, and copied the state into its key; the copy check then
 # stopped on the lineage alone (all instances and outputs equal), before the
-# bucket policy. A rerun would confirm the applied remote run again, so a new
-# id plans the remote root afresh: its only change is the update of the
-# temporary role's trust (expires_at comes from the plan time), allowed in
-# remote_updates. The key holds a state, so the write skips the local apply
-# and the copy and goes on to the bucket policy, the boundary check and the
-# handoff.
+# bucket policy. step0-5 stopped before its plan: the version that step0-4
+# wrote in aws-identity had no evidence, which the root's baseline_before now
+# covers. The remote run's only change is the update of the temporary role's
+# trust (expires_at comes from the plan time), allowed in remote_updates. The
+# key holds a state, so the write skips the local apply and the copy and goes
+# on to the bucket policy, the boundary check and the handoff.
 [[step]]
-id = "step0-5"
+id = "step0-6"
 kind = "step0"
 root = "bootstrap/state"
 remote_root = "bootstrap/aws-identity"

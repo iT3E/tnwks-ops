@@ -140,7 +140,13 @@ def validate(cfg: dict) -> list[str]:
             errors.append(f"roots.{root}: version_id")
         if "sha256" in r and not SHA256_RE.fullmatch(str(r["sha256"])):
             errors.append(f"roots.{root}: sha256")
-        extra = set(r) - {"workspace", "evidence", "after", "evidence_job", "version_id", "sha256"}
+        if "baseline_before" in r:
+            try:
+                if parse_time(r["baseline_before"]) < parse_time(cfg.get("baseline_before", "")):
+                    errors.append(f"roots.{root}: baseline_before is before the top-level one")
+            except (ValueError, TypeError):
+                errors.append(f"roots.{root}: baseline_before is not an ISO 8601 time with a zone")
+        extra = set(r) - {"workspace", "evidence", "after", "evidence_job", "version_id", "sha256", "baseline_before"}
         if extra:
             errors.append(f"roots.{root}: unknown keys {', '.join(sorted(extra))}")
     ids: set[str] = set()
@@ -242,6 +248,13 @@ def all_workspaces(cfg: dict, but: str = "") -> list[str]:
     return [r["workspace"] for root, r in sorted((cfg.get("roots") or {}).items()) if root != but]
 
 
+def root_baseline(cfg: dict, root: str) -> str:
+    """The baseline time of a root: its own baseline_before, set later than
+    the top-level one when a gated run of the state move itself wrote a
+    version of its workspace (step 0), or the top-level one."""
+    return ((cfg.get("roots") or {}).get(root) or {}).get("baseline_before") or cfg["baseline_before"]
+
+
 def plan_for(s: dict, cfg: dict, mem: dict) -> dict:
     """The outputs of select for one new step (not a handoff)."""
     kind, roots = s["kind"], cfg.get("roots") or {}
@@ -268,7 +281,7 @@ def plan_for(s: dict, cfg: dict, mem: dict) -> dict:
         if "version_id" in r:
             raise Stop(f"move: {root} has moved already")
         after = r.get("after", "local")
-        m.update(workspace=r["workspace"], evidence=r["evidence"],
+        m.update(workspace=r["workspace"], evidence=r["evidence"], baseline_before=root_baseline(cfg, root),
                  evidence_job=r.get("evidence_job") or apply_job(member), after=after,
                  admin_env=after == "state-admin")
         return outputs("move", m, "admin" if after == "state-admin" else "prod")
@@ -277,6 +290,7 @@ def plan_for(s: dict, cfg: dict, mem: dict) -> dict:
     if "version_id" in rr:
         raise Stop(f"{kind}: {remote} has moved already, so its workspace no longer holds the temporary role")
     m.update(remote_root=remote, remote_workspace=rr["workspace"], remote_evidence=rr["evidence"],
+             baseline_before=root_baseline(cfg, remote),
              remote_evidence_job=rr.get("evidence_job") or (apply_job(mem[remote]) if remote in mem else ""),
              remote_addresses="\n".join(s["remote_addresses"]), temporary_role=s["temporary_role"],
              admin_env=True)

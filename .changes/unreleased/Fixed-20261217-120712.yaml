@@ -1,0 +1,3 @@
+kind: Fixed
+body: "A root of the state move may set a later baseline_before; aws-identity does, for the version that step0-4 wrote, and step 0 resumes as step0-6."
+time: 2026-12-17T12:07:12.000000+00:00
