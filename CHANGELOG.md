@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.616.2 - 2026-12-17
+
+### Fixed
+
+* write-guard: a merge in a private repository on a plan with no rulesets passes the rules read again: GitHub answers it 403 "Upgrade to GitHub Pro or make this repository public to enable this feature", which the guard now reads as no rules (any other failed read still refuses); a failed read of GitHub logs its path, without names, and its HTTP status
+
 ## v2.616.1 - 2026-12-17
 
 ### Fixed

@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'write-guard: a merge in a private repository on a plan with no rulesets passes the rules read again: GitHub answers it 403 "Upgrade to GitHub Pro or make this repository public to enable this feature", which the guard now reads as no rules (any other failed read still refuses); a failed read of GitHub logs its path, without names, and its HTTP status'
-time: 2026-12-17T09:00:00.000000+00:00
