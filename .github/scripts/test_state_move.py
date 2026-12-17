@@ -228,6 +228,17 @@ class SelectPush(unittest.TestCase):
         self.assertEqual(m["apply_role"], "tnwks-tf-bootstrap-state-apply")
         self.assertTrue(m["admin_env"])
 
+    def test_plan_check_names_changed_attributes_not_values(self):
+        plan = {"resource_changes": [{
+            "address": "m.r", "mode": "managed",
+            "change": {"actions": ["update"],
+                       "before": {"a": "old-secret", "b": "same", "d": {"x": 1}},
+                       "after": {"a": "new-secret", "b": "same", "d": {"x": 1}},
+                       "after_unknown": {"c": True, "d": {"x": False}}}}]}
+        (line,) = sm.plan_check(plan, {"create"}, [])
+        self.assertEqual(line, "update m.r (attributes: a, c)")
+        self.assertNotIn("secret", line)
+
     def test_step0_cleanup(self):
         extra = STEP0.replace('id = "step0"\nkind = "step0"', 'id = "step0-cleanup"\nkind = "step0-cleanup"')
         extra = extra.replace('policy_address = "module.state.aws_s3_bucket_policy.state[0]"\n', "")
@@ -398,6 +409,56 @@ class PlanCheck(unittest.TestCase):
             self.assertNotIn(EXAMPLE_VALUE, text)
             code, _ = quiet(sm.main, ["plan-check", "--plan", str(p), "--allow", "create,everything"])
             self.assertEqual(code, 2)
+
+
+class ChangeDetail(unittest.TestCase):
+    def test_names_paths_sensitivity_and_policy_shape_never_values(self):
+        pb = json.dumps({"Statement": [{"Effect": "Allow", "Action": "sts:AssumeRole",
+                                        "Principal": {"AWS": "arn:aws:iam::123456789012:root"},
+                                        "Condition": {"ArnLike": {"aws:PrincipalArn": ["arn:aws:iam::123456789012:role/a"]}}}]})
+        pa = json.dumps({"Statement": [{"Effect": "Allow", "Action": ["sts:AssumeRole", "sts:TagSession"],
+                                        "Principal": {"AWS": "arn:aws:iam::123456789012:root"},
+                                        "Condition": {"ArnLike": {"aws:PrincipalArn": ["arn:aws:iam::123456789012:role/a",
+                                                                                       "arn:aws:iam::123456789012:role/b"]}}}]})
+        change = {"actions": ["update"],
+                  "before": {"emails": [{"value": "old@example.com"}], "trust": pb, "same": "x"},
+                  "after": {"emails": [{"value": "new@example.com"}], "trust": pa, "same": "x"},
+                  "after_unknown": {"tags_all": True},
+                  "before_sensitive": {}, "after_sensitive": {"emails": [{"value": True}]}}
+        line = sm.change_detail(change)
+        self.assertIn("values: emails[0].value, trust", line)
+        self.assertIn("known after apply: tags_all", line)
+        self.assertIn("now sensitive: emails[0].value", line)
+        self.assertIn("actions added: Allow sts:TagSession", line)
+        self.assertIn("condition ArnLike aws:PrincipalArn: 1 -> 2 values", line)
+        for value in ("example.com", "123456789012", "role/"):
+            self.assertNotIn(value, line)
+
+    def test_sensitivity_only(self):
+        change = {"actions": ["update"], "before": {"a": "v"}, "after": {"a": "v"},
+                  "before_sensitive": {"a": True}, "after_sensitive": {}}
+        self.assertEqual(sm.change_detail(change), "no longer sensitive: a")
+
+    def test_update_details_lists_updates_and_replaces_only(self):
+        plan = {"resource_changes": [rc("a.c", ["create"]), rc("a.u", ["update"]),
+                                     rc("a.r", ["delete", "create"]), rc("d.u", ["update"], mode="data")]}
+        lines = sm.update_details(plan)
+        self.assertEqual([x.split(": ")[1] for x in lines], ["a.u", "a.r"])
+
+
+class RemoteUpdates(unittest.TestCase):
+    def test_listed_updates_pass_and_nothing_else(self):
+        s0 = sm.find(cfg(STEP0.replace("policy_address", 'remote_updates = ["m.u", "m.w[*]"]\npolicy_address')), "step0")
+        self.assertEqual(sm.step_updates(s0, "remote"), ["m.u", "m.w[*]"])
+        self.assertEqual(sm.step_updates(s0, "local"), [])
+        allow, only = sm.step_rule(s0, "remote")
+        ups = sm.step_updates(s0, "remote")
+        ok = {"resource_changes": [rc("module.identity.aws_iam_role.step0[0]", ["create"]),
+                                   rc("m.u", ["update"]), rc('m.w["k"]', ["update"])]}
+        self.assertEqual(sm.plan_check(ok, allow, only, ups), [])
+        bad = {"resource_changes": [rc("m.u", ["delete", "create"]), rc("m.x", ["update"]), rc("m.u2", ["update"])]}
+        self.assertEqual(sorted(sm.plan_check(bad, allow, only, ups)), ["replace m.u", "update m.u2", "update m.x"])
+        self.assertEqual(sm.plan_check(ok, allow, only), ["update m.u", 'update m.w["k"]'])
 
 
 class StepRule(unittest.TestCase):

@@ -7,11 +7,15 @@ it had `openclaw.trigger=heartbeat`. From OpenClaw 2026.12.12 the config key
 of the heartbeat is retired: the doctor kept the heartbeat as an ordinary
 automation job in the state of the gateway, and its run still has
 `openclaw.trigger=cron`. The run span names no job, and other
-automations run with the same trigger, so the trace must also hold the one
-command of the heartbeat: a completed `openclaw.exec` in the sandbox. For
-each service in SERVICES, this asks Tempo for such a trace (a completed
-`openclaw.run` of either trigger and a completed sandbox `openclaw.exec`) in
-the last WINDOW_HOURS. It prints one line for each service:
+automations run with the same trigger, so the run must also be followed by the
+one command of the heartbeat: a completed `openclaw.exec` in the sandbox. The
+product writes each `openclaw.exec` as a trace of its own, not under its run,
+so a run and a command are matched by time: the command starts within
+RUN_SECONDS after the run. For each service in SERVICES, this asks Tempo for
+the completed runs of either trigger in the last WINDOW_HOURS, newest first,
+and for each one whether such a command follows it. On infra the heartbeat is
+the automation "Sandbox heartbeat" of its gateway (05:00 UTC), which runs
+`echo sandbox-heartbeat-ok` in the sandbox. It prints one line for each service:
 
     heartbeat-check result=ok service=<name> last=<time of the newest run>
     heartbeat-check result=missing service=<name>
@@ -40,30 +44,43 @@ WINDOW_HOURS = int(os.environ.get("WINDOW_HOURS", "26"))
 ATTEMPTS = int(os.environ.get("ATTEMPTS", "3"))
 WAIT_SECONDS = int(os.environ.get("WAIT_SECONDS", "60"))
 TIMEOUT_SECONDS = 30
+RUN_SECONDS = int(os.environ.get("RUN_SECONDS", "600"))
 ERRORS = (urllib.error.URLError, TimeoutError, ValueError, KeyError)
 
 
-def query(service: str) -> str:
+def run_query(service: str) -> str:
     return (
         f'{{resource.service.name="{service}" && name="openclaw.run"'
         ' && span.openclaw.trigger=~"heartbeat|cron" && span.openclaw.outcome="completed"}'
-        f' && {{resource.service.name="{service}" && name="openclaw.exec"'
+    )
+
+
+def exec_query(service: str) -> str:
+    return (
+        f'{{resource.service.name="{service}" && name="openclaw.exec"'
         ' && span.openclaw.exec.target="sandbox" && span.openclaw.outcome="completed"}'
     )
 
 
-def newest_run(service: str, now: int) -> int | None:
-    """The start (Unix seconds) of the newest completed heartbeat, or None."""
-    params = urllib.parse.urlencode({
-        "q": query(service),
-        "start": now - WINDOW_HOURS * 3600,
-        "end": now,
-        "limit": 50,
-    })
+def search(q: str, start: int, end: int, limit: int) -> list[int]:
+    """The starts (Unix seconds) of the traces that match, newest first."""
+    params = urllib.parse.urlencode({"q": q, "start": start, "end": end, "limit": limit})
     with urllib.request.urlopen(f"{TEMPO}/api/search?{params}", timeout=TIMEOUT_SECONDS) as answer:
         body = json.load(answer)
     starts = [int(t["startTimeUnixNano"]) // 1_000_000_000 for t in body.get("traces") or []]
-    return max(starts) if starts else None
+    return sorted(starts, reverse=True)
+
+
+def newest_run(service: str, now: int, find=None) -> int | None:
+    """The start (Unix seconds) of the newest completed heartbeat, or None: a
+    completed run of either trigger that a completed sandbox command follows
+    within RUN_SECONDS. The product writes each openclaw.exec as a trace of
+    its own, not under its run, so the two are matched by time."""
+    find = find or search
+    for start in find(run_query(service), now - WINDOW_HOURS * 3600, now, 50):
+        if find(exec_query(service), start, start + RUN_SECONDS, 1):
+            return start
+    return None
 
 
 def check(service: str, now: int, ask=None, wait=None) -> str:

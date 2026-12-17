@@ -380,5 +380,22 @@
       addLabels: ["impact/high"],
       schedule: ["before 7am"],
     },
+    // ------------------------------------------------------- the agent image
+    {
+      // tnwks-agent-image runs the gateways of both agents: a merge restarts
+      // them, and an OpenClaw release can need a step by hand (2026.12.12
+      // refused the existing sandboxes). Renovate opens the PR at any time, as
+      // soon as a release is cut, so Build Success has run by the time the
+      // owner merges it; it never merges itself. No impact/* label, so the
+      // Owner label check passes at once. prPriority puts it ahead of every
+      // queued update but cloudflared when prConcurrentLimit frees a slot
+      // (renovate.json5). It comes after the rule of our own images, so it
+      // wins over it.
+      description: "The agent image: opened at any time, the owner merges",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/it3e/tnwks-agent-image"],
+      automerge: false,
+      prPriority: 5,
+    },
   ],
 }

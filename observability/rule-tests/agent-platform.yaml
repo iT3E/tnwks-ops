@@ -752,39 +752,72 @@ tests:
         eval_time: 80m
         exp_alerts: []
 
-  - name: a sandbox that refuses each command fires, one that also passes calls does not
+  - name: a webchat turn of an hour does not fire, one that hangs fires after 2 hours
     interval: 1m
     input_series:
-      # infra: from 5m each exec call fails (one a minute), and the counter
-      # of passed calls stays where it was.
+      # infra: a webchat turn from 5m to 65m (CI waits within the turn).
+      - series: openclaw_message_received_total{job="openclaw-agents-infra", openclaw_channel="webchat", openclaw_source="dispatchInboundMessage"}
+        values: 0x4 1x200
+      - series: openclaw_message_processed_total{job="openclaw-agents-infra", openclaw_channel="webchat", openclaw_outcome="completed"}
+        values: 0x64 1x140
+      # household: a webchat turn from 5m that never ends (no end counted yet).
+      - series: openclaw_message_received_total{job="openclaw-agents-household", openclaw_channel="webchat", openclaw_source="dispatchInboundMessage"}
+        values: 0x4 1x200
+    alert_rule_test:
+      - alertname: AgentTurnNotEnded
+        eval_time: 60m
+        exp_alerts: []
+      - alertname: AgentTurnNotEnded
+        eval_time: 115m
+        exp_alerts: []
+      - alertname: AgentTurnNotEnded
+        eval_time: 130m
+        exp_alerts:
+          - exp_labels: {severity: warning, job: openclaw-agents-household, openclaw_channel: webchat}
+
+  - name: a sandbox that refuses each command fires, though its Code Mode cells pass
+    interval: 1m
+    input_series:
+      # infra: from 5m each command fails and none completes; the Code Mode
+      # cells around them pass (exec with no class of error).
       - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-infra", openclaw_toolName="exec"}
-        values: 0+1x5 5x40
+        values: 0+1x45
       - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-infra", openclaw_toolName="exec", openclaw_errorCategory="other"}
         values: 0x5 0+1x40
-      # household: some commands fail, others pass.
-      - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-household", openclaw_toolName="exec"}
+      - series: openclaw_exec_duration_ms_milliseconds_count{job="openclaw-agents-infra", openclaw_exec_target="sandbox", openclaw_outcome="completed"}
+        values: 0+1x5 6x40
+      # household: commands fail and others complete (a test that fails).
+      - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-household", openclaw_toolName="exec", openclaw_errorCategory="other"}
         values: 0+1x45
-      - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-household", openclaw_toolName="exec", openclaw_errorCategory="Error"}
+      - series: openclaw_exec_duration_ms_milliseconds_count{job="openclaw-agents-household", openclaw_exec_target="sandbox", openclaw_outcome="completed"}
         values: 0+1x45
-      # Another tool (MCP) that fails does not count.
-      - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-household", openclaw_toolName="other", openclaw_errorCategory="other"}
-        values: 0+2x45
       # A sender that Alloy does not declare is out of scope here.
       - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="undeclared", openclaw_toolName="exec", openclaw_errorCategory="other"}
         values: 0+1x45
     alert_rule_test:
       - alertname: AgentSandboxToolsFailing
-        eval_time: 12m
+        eval_time: 24m
         exp_alerts: []
       - alertname: AgentSandboxToolsFailing
         eval_time: 35m
         exp_alerts:
           - exp_labels: {severity: warning, job: openclaw-agents-infra}
 
-  - name: a restart of the gateway aborts a few calls, and the calls after it pass
+  - name: a sandbox broken from the start of the pod fires with no command counter at all
     interval: 1m
     input_series:
-      - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-infra", openclaw_toolName="exec"}
+      - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-infra", openclaw_toolName="skills_read", openclaw_errorCategory="other"}
+        values: 0+1x40
+    alert_rule_test:
+      - alertname: AgentSandboxToolsFailing
+        eval_time: 30m
+        exp_alerts:
+          - exp_labels: {severity: warning, job: openclaw-agents-infra}
+
+  - name: a restart of the gateway aborts a few calls, and commands complete after it
+    interval: 1m
+    input_series:
+      - series: openclaw_exec_duration_ms_milliseconds_count{job="openclaw-agents-infra", openclaw_exec_target="sandbox", openclaw_outcome="completed"}
         values: 0+1x10 _x2 0+1x30
       - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-infra", openclaw_toolName="exec", openclaw_errorCategory="other"}
         values: 0x8 1 2 3 _x2 0x30

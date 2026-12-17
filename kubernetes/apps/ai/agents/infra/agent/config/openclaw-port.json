@@ -62,13 +62,7 @@
   "approvals": {
     "plugin": {
       "enabled": true,
-      "mode": "both",
-      "targets": [
-        {
-          "channel": "telegram",
-          "to": "${TELEGRAM_ALLOW_FROM}"
-        }
-      ]
+      "mode": "session"
     }
   },
   "session": {

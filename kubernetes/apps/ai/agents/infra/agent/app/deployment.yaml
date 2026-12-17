@@ -155,7 +155,7 @@ spec:
                 if (web.errors.length) process.exit(1);
                 const parsed = lib.parseConfig(web.rest);
                 if (!parsed.ok) process.exit(1);
-                // As the plugin: approvals.plugin.mode "both" only with webApproverDeviceIds.
+                // As the plugin: approvals.plugin.mode "both" or "session" only with webApproverDeviceIds.
                 if (lib.checkProductConfig(c, parsed.config, process.env,
                   { allowBoth: web.devices.length > 0 }).length) process.exit(1);
                 const byName = async (host) => [{ address: host }];

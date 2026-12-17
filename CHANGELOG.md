@@ -3,6 +3,61 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.622.3 - 2026-12-17
+
+### Fixed
+
+* Step 0 of the state move runs again as step0-3: its remote run may also plan the updates named in remote_updates, and the plan check prints what each update or replace changes, by name and policy shape, never a value.
+
+## v2.622.2 - 2026-12-17
+
+### Fixed
+
+* The ask list test of the write guard keeps tnwks-agent-image as an asked repository by the design, now that Renovate no longer merges its updates by itself. The list in git does not change, and the observability tests pass on main again.
+
+## v2.622.1 - 2026-12-17
+
+### Fixed
+
+* The plan check of the state move names the attributes of each change it refuses, without values, and step 0 runs again under the id step0-2.
+
+## v2.622.0 - 2026-12-17
+
+### Changed
+
+* The infra and household agents run tnwks-agent-image 0.25.0 (OpenClaw 2026.12.13, and the host-approval readTools and watcherTools keys), with both restore-test checks and the scratch runbook on the same tag and digest.
+* Renovate no longer automerges tnwks-agent-image. It still opens the PR at any time when a release is cut, first in the queue after cloudflared, and the owner merges it.
+
+## v2.621.0 - 2026-12-17
+
+### Added
+
+* agents (infra): the cluster server of infra reads the sandboxes (agents.x-k8s.io) in agents-infra and agents-workflows: get, list and watch, by a role of its own (read-access/app/sandboxes.yaml), so the status of a sandbox that the OpenShell gateway refuses can be read; a test pins the role and its two bindings.
+
+## v2.620.0 - 2026-12-17
+
+### Changed
+
+* agents: the infra agent shows each approval card only in the session that asked (approvals.plugin.mode "session", no targets), so a web UI turn no longer also sends the card to the Telegram direct chat of the owner (agent image 0.22.1 or later)
+
+## v2.619.1 - 2026-12-17
+
+### Security
+
+* The environment required-checks (main only, with the client ID of the GitHub App tnwks-required-checks) on tnwks-ops, tnwks-agent-image and tnwks-sandbox-image, for the App's key, and the App's ID as a local. No ruleset changes yet.
+
+## v2.619.0 - 2026-12-17
+
+### Added
+
+* The GitHub environment state-admin for the admin apply of the state move. The owner approves, admins cannot bypass it, and it takes deployments from main only.
+
+## v2.618.1 - 2026-12-17
+
+### Fixed
+
+* observability: the sandbox alert and the heartbeat check hold. AgentSandboxToolsFailing fires on failed sandbox tool calls while no sandbox command completes (Alloy keeps openclaw.exec.duration_ms by target and outcome; a failed tool call reads other), because a Code Mode cell passes when the command in it fails. agent-heartbeat-check matches a completed run with a sandbox command that follows it in time, as the product writes each openclaw.exec as a trace of its own, and SERVICES names infra (its automation Sandbox heartbeat). AgentTurnNotEnded waits 2 hours on webchat, where infra turns wait on CI.
+
 ## v2.618.0 - 2026-12-17
 
 ### Changed
