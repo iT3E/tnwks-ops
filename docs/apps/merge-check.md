@@ -75,9 +75,32 @@ them from the key `PRIVACY_TERMS` of the Secret `merge-check-terms` in
 no argument of the Job. The admission policy allows that one key of that one
 Secret, for this agent only. The Secret of the write guard is in
 `agents-infra`, and a pod can not read a Secret of another namespace, so the
-terms need a Secret here. The SOPS file is for the owner to write; until it
-is there, a run pod waits in `CreateContainerConfigError` until its time
-limit, and `MergeCheckStale` fires.
+terms need a Secret here.
+
+`bin/privacy-terms` writes its SOPS file,
+`kubernetes/apps/ai/agents/workflows/run-receiver/app/secret-merge-check.sops.yaml`,
+from `.github/privacy-terms.sops.yaml`, the same way as the Secret
+`write-guard-terms` of the write guard: the plain document goes to
+`bin/sops --encrypt` on stdin with the keys of the creation rule of
+`.sops.yaml` for that path (the rule of each other `secret*.sops.yaml` of
+the run receiver, so the Flux key of the site decrypts it), and the output
+must decrypt back to the same terms. Only the owner's machine decrypts the
+terms, so the owner makes the file once, on the branch of this change:
+
+```sh
+bin/privacy-terms guard
+git add kubernetes/apps/ai/agents/workflows/run-receiver/app/secret-merge-check.sops.yaml
+git commit -m "chore(merge-check): the Secret merge-check-terms"
+git push
+```
+
+`bin/privacy-terms guard --dry-run` first says what it would write. After
+that, each change of the terms (`task privacy:edit`, or `task privacy:sync`)
+writes both Secrets when their terms differ, so the write guard and the
+merge check keep the same list. The app kustomization lists the file, so
+a render of the folder fails until it is there; without the Secret a run
+pod waits in `CreateContainerConfigError` until its time limit, and
+`MergeCheckStale` fires.
 
 The variable is `PRIVACY_TERMS` of the run job itself, not a variable of the
 sandbox (`AGENT_ENV_PRIVACY_TERMS`, which the image and the admission policy

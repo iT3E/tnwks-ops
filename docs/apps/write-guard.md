@@ -188,8 +188,10 @@ A line that does not parse, or a name twice in a repository, stops the guard. Th
 The Secret `write-guard-terms` (`app/secret.sops.yaml`) holds the same terms
 as `.github/privacy-terms.sops.yaml`, in the opaque form of
 `bin/privacy-check --encode`. `task privacy:sync` (or
-`bin/privacy-terms guard`, for this file only) writes it when the terms
-differ. The plain document goes to `bin/sops --encrypt` on stdin, with the
+`bin/privacy-terms guard`, for the SOPS Secrets of the terms only) writes it
+when it is missing or the terms differ, and the Secret `merge-check-terms`
+of the merge check ([merge-check.md](merge-check.md#the-privacy-terms)) the
+same way in the same run, so the two hold the same list. The plain document goes to `bin/sops --encrypt` on stdin, with the
 keys of the creation rule of `.sops.yaml` for its path, so it never touches
 the disk, and the output must be encrypted and decrypt back to the same
 terms before it replaces the file. A changed file goes into a

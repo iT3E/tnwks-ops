@@ -521,7 +521,8 @@ The result line of each schedule run is in Loki:
 answer is the annotation `workflow-agents/result` of its `run-*` Job, and
 [AgentWorkflowRunFailed](#agentworkflowrunfailed) fires with it. A run
 whose pod waits in `CreateContainerConfigError` misses the Secret
-`merge-check-terms` ([the merge check](merge-check.md#the-privacy-terms)).
+`merge-check-terms` ([the merge check](merge-check.md#the-privacy-terms)):
+`bin/privacy-terms guard` on the owner's machine writes its SOPS file.
 `step=config` is a schedule pod with no token of the run receiver.
 
 **Seen so far.** Never: the merge check is new (effort 0011, phase 1).

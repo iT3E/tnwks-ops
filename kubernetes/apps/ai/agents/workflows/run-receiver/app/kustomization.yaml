@@ -15,10 +15,11 @@ resources:
   # gateway, and GITHUB_APP_PRIVATE_KEY, the private key of the GitHub App of
   # the reviewer (providers.yaml).
   - ./secret-providers.sops.yaml
-  # The Secret merge-check-terms (PRIVACY_TERMS, the privacy terms of the
-  # merge check in their opaque one-line form; agents.yaml) comes with its
-  # SOPS file, which the owner writes (docs/apps/merge-check.md). Until then
-  # a run of the merge check does not start, and its alerts fire.
+  # Secret merge-check-terms: PRIVACY_TERMS, the privacy terms of the merge
+  # check in their opaque one-line form (agents.yaml). bin/privacy-terms
+  # writes it from .github/privacy-terms.sops.yaml on the owner's machine,
+  # beside write-guard-terms (docs/apps/merge-check.md).
+  - ./secret-merge-check.sops.yaml
 # The names stay fixed (no hash): the Job template names the policy, and
 # Reloader starts the receiver again when its list changes.
 generatorOptions:
