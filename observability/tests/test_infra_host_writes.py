@@ -67,3 +67,19 @@ def test_only_the_plugin_reaches_the_host_route():
     for name, server in c.get("mcp", {}).get("servers", {}).items():
         assert "infra-host" not in json.dumps(server), name
         assert not name.startswith("host"), name
+
+
+def test_the_reads_of_infra_with_no_card_are_the_six_reads_and_no_write():
+    config = json.loads(INFRA.read_text())["plugins"]["entries"]["host-approval"]["config"]
+    assert sorted(config["readTools"]) == sorted(READS)
+    assert not set(config["readTools"]) & (set(WRITES) | set(NEVER))
+    assert config["readProfile"] == "agent"
+
+
+def test_a_watcher_reaches_github_reads_only():
+    config = json.loads(INFRA.read_text())["plugins"]["entries"]["host-approval"]["config"]
+    tools = config["watcherTools"]
+    assert tools and all(t.startswith("github__") for t in tools)
+    assert not [t for t in tools if t.startswith(tuple(config["serverPrefixes"]))]
+    assert not set(tools) & set(config["promptTools"])
+    assert not [t for t in tools if re.search(r"(create|update|merge|write|delete|trigger|add)", t)]

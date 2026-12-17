@@ -198,6 +198,27 @@ on site 1 only ([host-mcp-user.md](../wsl/host-mcp-user.md#in-the-distro)).
 The route `main-host` keeps its six reads, so main gets no sudo.
 The tests: `test_infra_host_writes.py`.
 
+### The reads and the watchers of infra
+
+By the owner's decision of 2026-12-17 the host reads of infra need no card.
+The plugin key `readTools` names the six read tools of the route. A call of
+one of them runs with no card when it carries only the arguments of its tool
+and, for `read-command`, `sftp-list` and `sftp-download`, names the
+profile `agent`. Another profile, no profile or another argument takes the
+card. `read-command` still runs only the readers of the server, minus its
+denylist, and the rights of the host user bound what a read reaches. Each
+write keeps its card, and a host call is still for a turn of the owner on
+his channel only.
+
+The plugin key `watcherTools` names the read tools that a condition watcher
+of the scheduler may name in its tool list, beside `"*"`. With it, a call of
+`automations` that only reads the scheduler, or that adds or updates a
+watcher (an agent turn in its own session or an isolated one, on an every,
+cron or at schedule, with no delivery), runs with no card. Remove, a manual
+run, a command or script payload, a stream or exit schedule, another
+session and a delivery keep the card. Both keys need tnwks-agent-image
+0.25.0 or later: an older plugin refuses an unknown key and then each call.
+
 ## Network policy
 
 - **In:** port 8080 from the central MCP gateway, and ports 8080 and 3000
@@ -367,7 +388,8 @@ card, and a read of the list still runs.
 
 - **A read of the list runs with no card,** in a turn of the owner on his
   direct chat only. The nine lines are exact: no other argument, no other
-  profile.
+  profile. On infra each read tool of `readTools` runs with no card too
+  ([The reads and the watchers of infra](#the-reads-and-the-watchers-of-infra)).
 - **The audit log of the server is lost at each new pod** until the design
   names how it ships.
 - **No probe calls the route itself:** the gateway probe proves only that
