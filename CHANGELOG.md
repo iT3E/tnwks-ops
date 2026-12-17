@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.616.1 - 2026-12-17
+
+### Fixed
+
+* observability: a broken agent sandbox now shows. Alloy declares the service names of the agents that run now (household and infra; pilot, finance and main were gone, so every agent metric read job=undeclared and the agent alerts on job saw nothing), keeps the tool calls of the product (openclaw.tool.execution.duration_ms: exec and skills_read by name, the rest as other, and the class of the error on a failed call) and the model names of household and infra. New alerts AgentSandboxToolsFailing (each sandbox tool call of an agent failed for 25 minutes) and AgentMetricsUndeclared (an agent sends under a name that Alloy does not declare), with runbook sections and promtool cases; the agent-metrics test checks household and infra again.
+
 ## v2.616.0 - 2026-12-17
 
 ### Added
