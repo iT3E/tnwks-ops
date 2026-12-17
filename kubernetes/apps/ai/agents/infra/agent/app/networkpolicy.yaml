@@ -118,3 +118,15 @@ spec:
         - ports:
             - port: "3000"
               protocol: TCP
+    # The database cluster of the gateway (effort 0017, phase 4 of infra,
+    # owner ruling R17): the steps of the gateway pod that run OpenClaw with
+    # the connection reach its pods on 5432.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            cnpg.io/cluster: openclaw-infra-pg
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
