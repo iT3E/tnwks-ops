@@ -1,0 +1,1276 @@
+{
+  "gateway": {
+    "mode": "local",
+    "bind": "lan",
+    "port": 18789,
+    "resources": {"profile": "standard"},
+    "trustedProxies": [
+      "${OPENCLAW_INGRESS_CIDR}"
+    ],
+    "auth": {
+      "mode": "trusted-proxy",
+      "identityScopes": {
+        "$include": "./identity-scopes.json"
+      },
+      "trustedProxy": {
+        "userHeader": "x-auth-request-email",
+        "requiredHeaders": [
+          "x-forwarded-proto",
+          "x-forwarded-host"
+        ],
+        "allowUsers": [
+          "${OPENCLAW_UI_ALLOW_USER}"
+        ],
+        "deviceAutoApprove": {
+          "enabled": true,
+          "scopes": [
+            "operator.read",
+            "operator.write",
+            "operator.questions"
+          ]
+        }
+      }
+    },
+    "controlUi": {
+      "enabled": true,
+      "allowedOrigins": [
+        "${OPENCLAW_UI_ORIGIN}"
+      ]
+    }
+  },
+  "update": {
+    "checkOnStart": false
+  },
+  "telemetry": {
+    "enabled": false
+  },
+  "acp": {
+    "enabled": false
+  },
+  "commands": {
+    "config": false,
+    "ownerAllowFrom": [
+      "telegram:${TELEGRAM_ALLOW_FROM}"
+    ],
+    "allowFrom": {
+      "telegram": [
+        "${TELEGRAM_ALLOW_FROM}"
+      ],
+      "*": []
+    }
+  },
+  "approvals": {
+    "plugin": {
+      "enabled": true,
+      "mode": "both",
+      "targets": [
+        {
+          "channel": "telegram",
+          "to": "${TELEGRAM_ALLOW_FROM}"
+        }
+      ]
+    }
+  },
+  "session": {
+    "dmScope": "per-channel-peer"
+  },
+  "tools": {
+    "elevated": {
+      "enabled": false
+    },
+    "exec": {
+      "host": "sandbox"
+    },
+    "codeMode": {
+      "enabled": true,
+      "executor": "quickjs",
+      "timeoutMs": 30000,
+      "memoryLimitBytes": 67108864,
+      "maxOutputBytes": 65536,
+      "maxPendingToolCalls": 16
+    },
+    "deny": [
+      "code_execution",
+      "file_fetch",
+      "file_write",
+      "dir_list",
+      "dir_fetch",
+      "gateway",
+      "github_publish",
+      "openclaw",
+      "plugins",
+      "terminal",
+      "portal",
+      "message",
+      "browser__*",
+      "*_browser__*"
+    ],
+    "sandbox": {
+      "tools": {
+        "alsoAllow": [
+          "memory_search",
+          "memory_get",
+          "exec",
+          "web_fetch",
+          "automations",
+          "pause",
+          "ask_user",
+          "progress_card",
+          "sessions_create",
+          "suggest_task",
+          "dismiss_task",
+          "agents_list",
+          "agents_wait",
+          "skills_search",
+          "skill_library",
+          "skill_workshop",
+          "pdf",
+          "show_widget",
+          "canvas",
+          "web_search",
+          "host_call",
+          "browser",
+          "cluster__api_resources_list",
+          "cluster__events_list",
+          "cluster__namespaces_list",
+          "cluster__pods_get",
+          "cluster__pods_list_in_namespace",
+          "cluster__pods_log",
+          "cluster__resources_get",
+          "cluster__resources_list",
+          "flux__get_kubernetes_api_versions",
+          "flux__get_kubernetes_events",
+          "flux__get_kubernetes_logs",
+          "flux__get_kubernetes_metrics",
+          "flux__get_kubernetes_resources",
+          "flux__patch_kubernetes_resource",
+          "flux__read_flux_doc",
+          "flux__reconcile_flux_resource",
+          "flux__resume_flux_reconciliation",
+          "flux__search_flux_docs",
+          "flux__suspend_flux_reconciliation",
+          "flux__trace_kubernetes_resource",
+          "cluster2__api_resources_list",
+          "cluster2__events_list",
+          "cluster2__namespaces_list",
+          "cluster2__pods_get",
+          "cluster2__pods_list_in_namespace",
+          "cluster2__pods_log",
+          "cluster2__resources_get",
+          "cluster2__resources_list",
+          "flux2__get_kubernetes_api_versions",
+          "flux2__get_kubernetes_events",
+          "flux2__get_kubernetes_logs",
+          "flux2__get_kubernetes_metrics",
+          "flux2__get_kubernetes_resources",
+          "flux2__patch_kubernetes_resource",
+          "flux2__read_flux_doc",
+          "flux2__reconcile_flux_resource",
+          "flux2__resume_flux_reconciliation",
+          "flux2__search_flux_docs",
+          "flux2__suspend_flux_reconciliation",
+          "flux2__trace_kubernetes_resource",
+          "terraform__get_latest_module_version",
+          "terraform__get_latest_provider_version",
+          "terraform__get_module_details",
+          "terraform__get_policy_details",
+          "terraform__get_provider_capabilities",
+          "terraform__get_provider_details",
+          "terraform__search_modules",
+          "terraform__search_policies",
+          "terraform__search_provider_docs",
+          "grafana__alerting_manage_routing",
+          "grafana__alerting_rules_read",
+          "grafana__alerting_silences_read",
+          "grafana__check_datasources_health",
+          "grafana__diff_tempo_traces",
+          "grafana__generate_deeplink",
+          "grafana__get_annotation_tags",
+          "grafana__get_annotations",
+          "grafana__get_dashboard_by_uid",
+          "grafana__get_dashboard_panel_queries",
+          "grafana__get_dashboard_property",
+          "grafana__get_dashboard_summary",
+          "grafana__get_datasource",
+          "grafana__get_tempo_trace",
+          "grafana__get_tempo_traceql_docs",
+          "grafana__list_dashboard_versions",
+          "grafana__list_datasources",
+          "grafana__list_loki_label_names",
+          "grafana__list_loki_label_values",
+          "grafana__list_prometheus_label_names",
+          "grafana__list_prometheus_label_values",
+          "grafana__list_prometheus_metric_names",
+          "grafana__list_tempo_attribute_names",
+          "grafana__list_tempo_attribute_values",
+          "grafana__query_loki_logs",
+          "grafana__query_loki_patterns",
+          "grafana__query_loki_stats",
+          "grafana__query_prometheus",
+          "grafana__query_prometheus_histogram",
+          "grafana__query_tempo_metrics",
+          "grafana__search_dashboards",
+          "grafana__search_folders",
+          "grafana__search_tempo_traces",
+          "github__actions_get",
+          "github__actions_list",
+          "github__get_commit",
+          "github__get_file_contents",
+          "github__get_job_logs",
+          "github__get_label",
+          "github__get_latest_release",
+          "github__get_release_by_tag",
+          "github__get_tag",
+          "github__issue_read",
+          "github__list_branches",
+          "github__list_commits",
+          "github__list_issues",
+          "github__list_pull_requests",
+          "github__list_releases",
+          "github__list_tags",
+          "github__pull_request_read",
+          "github__search_code",
+          "github_write__actions_run_trigger",
+          "github_write__add_comment_to_pending_review",
+          "github_write__add_issue_comment",
+          "github_write__add_reply_to_pull_request_comment",
+          "github_write__create_branch",
+          "github_write__create_or_update_file",
+          "github_write__create_pull_request",
+          "github_write__issue_write",
+          "github_write__label_write",
+          "github_write__merge_pull_request",
+          "github_write__pull_request_review_write",
+          "github_write__push_files",
+          "github_write__sub_issue_write",
+          "github_write__update_pull_request",
+          "github_write__update_pull_request_branch",
+          "github_ask__actions_run_trigger",
+          "github_ask__add_comment_to_pending_review",
+          "github_ask__add_issue_comment",
+          "github_ask__add_reply_to_pull_request_comment",
+          "github_ask__create_branch",
+          "github_ask__create_or_update_file",
+          "github_ask__create_pull_request",
+          "github_ask__issue_write",
+          "github_ask__label_write",
+          "github_ask__merge_pull_request",
+          "github_ask__pull_request_review_write",
+          "github_ask__push_files",
+          "github_ask__sub_issue_write",
+          "github_ask__update_pull_request",
+          "github_ask__update_pull_request_branch",
+          "github_edit__edit_file",
+          "host__list-connections",
+          "host__list-sessions",
+          "host__read-command",
+          "host__read-session-output",
+          "host__sftp-download",
+          "host__sftp-list",
+          "host__run-command",
+          "host__open-session",
+          "host__close-session",
+          "host__signal-process",
+          "host__sftp-upload",
+          "diagram__render",
+          "diagram__kit",
+          "hass__config__get_config_entries",
+          "hass__config__search_integrations",
+          "hass__repairs__get_issues",
+          "hass__system_health__get_system_info",
+          "hass__system_log__get_entries",
+          "hass__system_log__get_logs"
+        ]
+      }
+    },
+    "web": {
+      "search": {
+        "enabled": true,
+        "provider": "brave"
+      },
+      "fetch": {
+        "enabled": true,
+        "useTrustedEnvProxy": true,
+        "maxCharsCap": 36000
+      }
+    }
+  },
+  "mcp": {
+    "apps": {
+      "sandboxOrigin": "${OPENCLAW_UI_SANDBOX_ORIGIN:-https://widget-sandbox.invalid}",
+      "sandboxPort": 18790
+    },
+    "servers": {
+      "cluster": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-cluster/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "api_resources_list",
+            "events_list",
+            "namespaces_list",
+            "pods_get",
+            "pods_list_in_namespace",
+            "pods_log",
+            "resources_get",
+            "resources_list"
+          ]
+        }
+      },
+      "flux": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-flux/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "get_kubernetes_api_versions",
+            "get_kubernetes_events",
+            "get_kubernetes_logs",
+            "get_kubernetes_metrics",
+            "get_kubernetes_resources",
+            "patch_kubernetes_resource",
+            "read_flux_doc",
+            "reconcile_flux_resource",
+            "resume_flux_reconciliation",
+            "search_flux_docs",
+            "suspend_flux_reconciliation",
+            "trace_kubernetes_resource"
+          ]
+        }
+      },
+      "cluster2": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-cluster-site2/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "api_resources_list",
+            "events_list",
+            "namespaces_list",
+            "pods_get",
+            "pods_list_in_namespace",
+            "pods_log",
+            "resources_get",
+            "resources_list"
+          ]
+        }
+      },
+      "flux2": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-flux-site2/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "get_kubernetes_api_versions",
+            "get_kubernetes_events",
+            "get_kubernetes_logs",
+            "get_kubernetes_metrics",
+            "get_kubernetes_resources",
+            "patch_kubernetes_resource",
+            "read_flux_doc",
+            "reconcile_flux_resource",
+            "resume_flux_reconciliation",
+            "search_flux_docs",
+            "suspend_flux_reconciliation",
+            "trace_kubernetes_resource"
+          ]
+        }
+      },
+      "terraform": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-terraform/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "get_latest_module_version",
+            "get_latest_provider_version",
+            "get_module_details",
+            "get_policy_details",
+            "get_provider_capabilities",
+            "get_provider_details",
+            "search_modules",
+            "search_policies",
+            "search_provider_docs"
+          ]
+        }
+      },
+      "grafana": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-grafana/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "alerting_manage_routing",
+            "alerting_rules_read",
+            "alerting_silences_read",
+            "check_datasources_health",
+            "diff_tempo_traces",
+            "generate_deeplink",
+            "get_annotation_tags",
+            "get_annotations",
+            "get_dashboard_by_uid",
+            "get_dashboard_panel_queries",
+            "get_dashboard_property",
+            "get_dashboard_summary",
+            "get_datasource",
+            "get_tempo_trace",
+            "get_tempo_traceql_docs",
+            "list_dashboard_versions",
+            "list_datasources",
+            "list_loki_label_names",
+            "list_loki_label_values",
+            "list_prometheus_label_names",
+            "list_prometheus_label_values",
+            "list_prometheus_metric_names",
+            "list_tempo_attribute_names",
+            "list_tempo_attribute_values",
+            "query_loki_logs",
+            "query_loki_patterns",
+            "query_loki_stats",
+            "query_prometheus",
+            "query_prometheus_histogram",
+            "query_tempo_metrics",
+            "search_dashboards",
+            "search_folders",
+            "search_tempo_traces"
+          ]
+        }
+      },
+      "github": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-github-read/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "actions_get",
+            "actions_list",
+            "get_commit",
+            "get_file_contents",
+            "get_job_logs",
+            "get_label",
+            "get_latest_release",
+            "get_release_by_tag",
+            "get_tag",
+            "issue_read",
+            "list_branches",
+            "list_commits",
+            "list_issues",
+            "list_pull_requests",
+            "list_releases",
+            "list_tags",
+            "pull_request_read",
+            "search_code"
+          ]
+        }
+      },
+      "github_write": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-github/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "actions_run_trigger",
+            "add_comment_to_pending_review",
+            "add_issue_comment",
+            "add_reply_to_pull_request_comment",
+            "create_branch",
+            "create_or_update_file",
+            "create_pull_request",
+            "issue_write",
+            "label_write",
+            "merge_pull_request",
+            "pull_request_review_write",
+            "push_files",
+            "sub_issue_write",
+            "update_pull_request",
+            "update_pull_request_branch"
+          ]
+        }
+      },
+      "github_ask": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-github-ask/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "actions_run_trigger",
+            "add_comment_to_pending_review",
+            "add_issue_comment",
+            "add_reply_to_pull_request_comment",
+            "create_branch",
+            "create_or_update_file",
+            "create_pull_request",
+            "issue_write",
+            "label_write",
+            "merge_pull_request",
+            "pull_request_review_write",
+            "push_files",
+            "sub_issue_write",
+            "update_pull_request",
+            "update_pull_request_branch"
+          ]
+        }
+      },
+      "github_edit": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-github-edit/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "edit_file"
+          ]
+        }
+      },
+      "diagram": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-diagram/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "render",
+            "kit"
+          ]
+        }
+      },
+      "hass": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-hass/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_INFRA}"
+        },
+        "toolFilter": {
+          "include": [
+            "config__get_config_entries",
+            "config__search_integrations",
+            "repairs__get_issues",
+            "system_health__get_system_info",
+            "system_log__get_entries",
+            "system_log__get_logs"
+          ]
+        }
+      }
+    }
+  },
+  "memory": {
+    "search": {
+      "provider": "openai-compatible",
+      "model": "agents-infra-embeddings",
+      "remote": {
+        "baseUrl": "http://litellm-app.ai.svc.cluster.local:4000/v1",
+        "apiKey": {
+          "source": "env",
+          "provider": "default",
+          "id": "LITELLM_KEY_INFRA"
+        }
+      },
+      "sources": [
+        "memory"
+      ],
+      "extraPaths": [
+        {
+          "path": ".",
+          "pattern": "**/*.md"
+        }
+      ],
+      "rememberAcrossConversations": false
+    }
+  },
+  "agents": {
+    "ownership": "explicit",
+    "defaults": {
+      "systemAgent": {
+        "agentId": "infra"
+      },
+      "sandbox": {
+        "mode": "all",
+        "backend": "openshell",
+        "scope": "agent",
+        "workspaceAccess": "rw",
+        "prune": {
+          "idleHours": 0,
+          "maxAgeDays": 0
+        },
+        "sessionToolsVisibility": "all",
+        "browser": {
+          "enabled": false,
+          "allowHostControl": true
+        }
+      },
+      "model": {
+        "primary": "litellm/agents-infra"
+      },
+      "thinkingDefault": "high",
+      "modelPolicy": {
+        "allow": [
+          "litellm/agents-infra",
+          "litellm/agents-infra-bedrock",
+          "litellm/claude-haiku-bridge-infra",
+          "litellm/claude-sonnet-bridge-infra",
+          "litellm/agents-infra-haiku-bedrock",
+          "litellm/agents-infra-sonnet-bedrock"
+        ]
+      },
+      "contextPruning": {
+        "mode": "cache-ttl",
+        "ttl": "1h"
+      }
+    },
+    "entries": {
+      "infra": {
+        "name": "infra",
+        "workspace": "/home/node/data/state/workspace-infra",
+        "model": {
+          "primary": "litellm/agents-infra"
+        },
+        "modelPolicy": {
+          "allow": [
+            "litellm/agents-infra",
+            "litellm/agents-infra-bedrock",
+            "litellm/claude-haiku-bridge-infra",
+            "litellm/claude-sonnet-bridge-infra",
+            "litellm/agents-infra-haiku-bedrock",
+            "litellm/agents-infra-sonnet-bedrock"
+          ]
+        },
+        "tools": {
+          "alsoAllow": [
+            "memory_search",
+            "memory_get",
+            "exec",
+            "web_fetch",
+            "automations",
+            "pause",
+            "ask_user",
+            "progress_card",
+            "sessions_create",
+            "suggest_task",
+            "dismiss_task",
+            "agents_list",
+            "agents_wait",
+            "skills_search",
+            "skill_library",
+            "skill_workshop",
+            "pdf",
+            "show_widget",
+            "canvas",
+            "web_search",
+            "host_call",
+            "browser",
+            "cluster__api_resources_list",
+            "cluster__events_list",
+            "cluster__namespaces_list",
+            "cluster__pods_get",
+            "cluster__pods_list_in_namespace",
+            "cluster__pods_log",
+            "cluster__resources_get",
+            "cluster__resources_list",
+            "flux__get_kubernetes_api_versions",
+            "flux__get_kubernetes_events",
+            "flux__get_kubernetes_logs",
+            "flux__get_kubernetes_metrics",
+            "flux__get_kubernetes_resources",
+            "flux__patch_kubernetes_resource",
+            "flux__read_flux_doc",
+            "flux__reconcile_flux_resource",
+            "flux__resume_flux_reconciliation",
+            "flux__search_flux_docs",
+            "flux__suspend_flux_reconciliation",
+            "flux__trace_kubernetes_resource",
+            "cluster2__api_resources_list",
+            "cluster2__events_list",
+            "cluster2__namespaces_list",
+            "cluster2__pods_get",
+            "cluster2__pods_list_in_namespace",
+            "cluster2__pods_log",
+            "cluster2__resources_get",
+            "cluster2__resources_list",
+            "flux2__get_kubernetes_api_versions",
+            "flux2__get_kubernetes_events",
+            "flux2__get_kubernetes_logs",
+            "flux2__get_kubernetes_metrics",
+            "flux2__get_kubernetes_resources",
+            "flux2__patch_kubernetes_resource",
+            "flux2__read_flux_doc",
+            "flux2__reconcile_flux_resource",
+            "flux2__resume_flux_reconciliation",
+            "flux2__search_flux_docs",
+            "flux2__suspend_flux_reconciliation",
+            "flux2__trace_kubernetes_resource",
+            "terraform__get_latest_module_version",
+            "terraform__get_latest_provider_version",
+            "terraform__get_module_details",
+            "terraform__get_policy_details",
+            "terraform__get_provider_capabilities",
+            "terraform__get_provider_details",
+            "terraform__search_modules",
+            "terraform__search_policies",
+            "terraform__search_provider_docs",
+            "grafana__alerting_manage_routing",
+            "grafana__alerting_rules_read",
+            "grafana__alerting_silences_read",
+            "grafana__check_datasources_health",
+            "grafana__diff_tempo_traces",
+            "grafana__generate_deeplink",
+            "grafana__get_annotation_tags",
+            "grafana__get_annotations",
+            "grafana__get_dashboard_by_uid",
+            "grafana__get_dashboard_panel_queries",
+            "grafana__get_dashboard_property",
+            "grafana__get_dashboard_summary",
+            "grafana__get_datasource",
+            "grafana__get_tempo_trace",
+            "grafana__get_tempo_traceql_docs",
+            "grafana__list_dashboard_versions",
+            "grafana__list_datasources",
+            "grafana__list_loki_label_names",
+            "grafana__list_loki_label_values",
+            "grafana__list_prometheus_label_names",
+            "grafana__list_prometheus_label_values",
+            "grafana__list_prometheus_metric_names",
+            "grafana__list_tempo_attribute_names",
+            "grafana__list_tempo_attribute_values",
+            "grafana__query_loki_logs",
+            "grafana__query_loki_patterns",
+            "grafana__query_loki_stats",
+            "grafana__query_prometheus",
+            "grafana__query_prometheus_histogram",
+            "grafana__query_tempo_metrics",
+            "grafana__search_dashboards",
+            "grafana__search_folders",
+            "grafana__search_tempo_traces",
+            "github__actions_get",
+            "github__actions_list",
+            "github__get_commit",
+            "github__get_file_contents",
+            "github__get_job_logs",
+            "github__get_label",
+            "github__get_latest_release",
+            "github__get_release_by_tag",
+            "github__get_tag",
+            "github__issue_read",
+            "github__list_branches",
+            "github__list_commits",
+            "github__list_issues",
+            "github__list_pull_requests",
+            "github__list_releases",
+            "github__list_tags",
+            "github__pull_request_read",
+            "github__search_code",
+            "github_write__actions_run_trigger",
+            "github_write__add_comment_to_pending_review",
+            "github_write__add_issue_comment",
+            "github_write__add_reply_to_pull_request_comment",
+            "github_write__create_branch",
+            "github_write__create_or_update_file",
+            "github_write__create_pull_request",
+            "github_write__issue_write",
+            "github_write__label_write",
+            "github_write__merge_pull_request",
+            "github_write__pull_request_review_write",
+            "github_write__push_files",
+            "github_write__sub_issue_write",
+            "github_write__update_pull_request",
+            "github_write__update_pull_request_branch",
+            "github_ask__actions_run_trigger",
+            "github_ask__add_comment_to_pending_review",
+            "github_ask__add_issue_comment",
+            "github_ask__add_reply_to_pull_request_comment",
+            "github_ask__create_branch",
+            "github_ask__create_or_update_file",
+            "github_ask__create_pull_request",
+            "github_ask__issue_write",
+            "github_ask__label_write",
+            "github_ask__merge_pull_request",
+            "github_ask__pull_request_review_write",
+            "github_ask__push_files",
+            "github_ask__sub_issue_write",
+            "github_ask__update_pull_request",
+            "github_ask__update_pull_request_branch",
+            "github_edit__edit_file",
+            "host__list-connections",
+            "host__list-sessions",
+            "host__read-command",
+            "host__read-session-output",
+            "host__sftp-download",
+            "host__sftp-list",
+            "host__run-command",
+            "host__open-session",
+            "host__close-session",
+            "host__signal-process",
+            "host__sftp-upload",
+            "diagram__render",
+            "diagram__kit",
+            "hass__config__get_config_entries",
+            "hass__config__search_integrations",
+            "hass__repairs__get_issues",
+            "hass__system_health__get_system_info",
+            "hass__system_log__get_entries",
+            "hass__system_log__get_logs"
+          ],
+          "exec": {
+            "host": "sandbox"
+          },
+          "deny": [
+            "message",
+            "browser__*",
+            "*_browser__*",
+            "code_execution",
+            "gateway",
+            "openclaw",
+            "plugins",
+            "terminal",
+            "portal",
+            "file_fetch",
+            "file_write",
+            "dir_list",
+            "dir_fetch"
+          ]
+        }
+      }
+    }
+  },
+  "models": {
+    "mode": "replace",
+    "catalogRefresh": {
+      "enabled": false
+    },
+    "providers": {
+      "litellm": {
+        "baseUrl": "http://litellm-app.ai.svc.cluster.local:4000",
+        "api": "anthropic-messages",
+        "models": [
+          {
+            "id": "agents-infra",
+            "name": "Claude Opus 5.5 (agents-infra at the model gateway)",
+            "params": {
+              "canonicalModelId": "claude-opus-5-5"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 400000,
+            "maxTokens": 32000
+          },
+          {
+            "id": "agents-infra-bedrock",
+            "name": "Claude Opus 5.5 on Bedrock (agents-infra-bedrock at the model gateway)",
+            "params": {
+              "canonicalModelId": "claude-opus-5-5"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 4,
+              "output": 20,
+              "cacheRead": 0.2,
+              "cacheWrite": 5
+            },
+            "contextWindow": 400000,
+            "maxTokens": 32000
+          },
+          {
+            "id": "claude-haiku-bridge-infra",
+            "name": "Claude Haiku 5.5 on the plan (claude-haiku-bridge-infra at the model gateway)",
+            "params": {
+              "canonicalModelId": "claude-haiku-5-5"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 200000,
+            "maxTokens": 32000
+          },
+          {
+            "id": "claude-sonnet-bridge-infra",
+            "name": "Claude Sonnet 5.5 on the plan (claude-sonnet-bridge-infra at the model gateway)",
+            "params": {
+              "canonicalModelId": "claude-sonnet-5-5"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 200000,
+            "maxTokens": 32000
+          },
+          {
+            "id": "agents-infra-haiku-bedrock",
+            "name": "Claude Haiku 5.5 on Bedrock (agents-infra-haiku-bedrock at the model gateway)",
+            "params": {
+              "canonicalModelId": "claude-haiku-5-5"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.1,
+              "output": 0.5,
+              "cacheRead": 0.01,
+              "cacheWrite": 0.125
+            },
+            "contextWindow": 200000,
+            "maxTokens": 32000
+          },
+          {
+            "id": "agents-infra-sonnet-bedrock",
+            "name": "Claude Sonnet 5.5 on Bedrock (agents-infra-sonnet-bedrock at the model gateway)",
+            "params": {
+              "canonicalModelId": "claude-sonnet-5-5"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 2,
+              "output": 10,
+              "cacheRead": 0.1,
+              "cacheWrite": 2.5
+            },
+            "contextWindow": 200000,
+            "maxTokens": 32000
+          }
+        ]
+      }
+    }
+  },
+  "auth": {
+    "profiles": {
+      "litellm:infra": {
+        "provider": "litellm",
+        "mode": "api_key"
+      }
+    },
+    "order": {
+      "litellm": [
+        "litellm:infra"
+      ]
+    }
+  },
+  "channels": {
+    "telegram": {
+      "enabled": true,
+      "botToken": "${TELEGRAM_BOT_TOKEN}",
+      "dmPolicy": "allowlist",
+      "allowFrom": [
+        "${TELEGRAM_ALLOW_FROM}"
+      ],
+      "groupPolicy": "disabled",
+      "historyLimit": 15,
+      "streaming": {
+        "mode": "partial"
+      },
+      "configWrites": false,
+      "execApprovals": {
+        "enabled": true,
+        "approvers": [
+          "${TELEGRAM_ALLOW_FROM}"
+        ]
+      }
+    }
+  },
+  "browser": {
+    "enabled": true,
+    "evaluateEnabled": false,
+    "attachOnly": true,
+    "ssrfPolicy": {
+      "allowedHostnames": [
+        "browserless.ai.svc.cluster.local"
+      ]
+    },
+    "defaultProfile": "cluster",
+    "profiles": {
+      "cluster": {
+        "cdpUrl": "ws://browserless.ai.svc.cluster.local:3000?token=${BROWSERLESS_TOKEN}&launch=eyJoZWFkbGVzcyI6ZmFsc2UsInN0ZWFsdGgiOmZhbHNlLCJpZ25vcmVEZWZhdWx0QXJncyI6WyItLWVuYWJsZS1hdXRvbWF0aW9uIl0sImFyZ3MiOlsiLS1wcm94eS1zZXJ2ZXI9aHR0cDovL2ZldGNoLXByb3h5LmFnZW50cy1pbmZyYS5zdmMuY2x1c3Rlci5sb2NhbDo4MDgwIiwiLS1kaXNhYmxlLWJsaW5rLWZlYXR1cmVzPUF1dG9tYXRpb25Db250cm9sbGVkIiwiLS13aW5kb3ctc2l6ZT0xOTIwLDEwODAiLCItLWxhbmc9ZW4tVVMiLCItLXVzZS1nbD1hbmdsZSIsIi0tdXNlLWFuZ2xlPXN3aWZ0c2hhZGVyIiwiLS1lbmFibGUtdW5zYWZlLXN3aWZ0c2hhZGVyIl19",
+        "attachOnly": true
+      }
+    }
+  },
+  "plugins": {
+    "allow": [
+      "active-memory",
+      "agent-guidance",
+      "better-prompt",
+      "brave",
+      "browser",
+      "diagnostics-otel",
+      "document-extract",
+      "host-approval",
+      "litellm",
+      "memory-core",
+      "openshell",
+      "pause",
+      "policy",
+      "skill-workshop",
+      "telegram"
+    ],
+    "load": {
+      "paths": [
+        "/opt/openclaw/plugins/node_modules/@openclaw/openshell-sandbox",
+        "/opt/openclaw/local-plugins/host-approval",
+        "/opt/openclaw/local-plugins/pause",
+        "/opt/openclaw/plugins/node_modules/@obviyus/better-prompt"
+      ]
+    },
+    "entries": {
+      "better-prompt": {
+        "enabled": true,
+        "hooks": {
+          "allowConversationAccess": true
+        }
+      },
+      "skill-workshop": {
+        "enabled": true,
+        "config": {
+          "autonomous": {
+            "mode": "auto",
+            "channelNotices": true
+          }
+        }
+      },
+      "pause": {
+        "enabled": true
+      },
+      "memory-core": {
+        "config": {
+          "dreaming": {
+            "enabled": true,
+            "timezone": "America/Los_Angeles",
+            "frequency": "0 3 * * *"
+          }
+        }
+      },
+      "openshell": {
+        "enabled": true,
+        "config": {
+          "mode": "remote",
+          "from": "ghcr.io/it3e/tnwks-sandbox-image:0.1.0@sha256:260f72bb4d05ff72dfbf5e4187ed9d584555482f446f56ea184389ddc2a3017f",
+          "gatewayEndpoint": "https://openshell.agents-infra.svc.cluster.local:8080",
+          "policy": "/home/node/config/sandbox-policy.yaml",
+          "autoProviders": false,
+          "timeoutSeconds": 300
+        }
+      },
+      "brave": {
+        "enabled": true
+      },
+      "host-approval": {
+        "enabled": true,
+        "config": {
+          "serverPrefixes": [
+            "host__"
+          ],
+          "readProfile": "agent",
+          "readList": [
+            "uptime",
+            "free -m",
+            "ps -eo comm,pcpu,pmem --sort=-pcpu",
+            "df -h",
+            "ip addr show",
+            "ip route show",
+            "ss -t -l -n",
+            "uname -r",
+            "systemctl status --no-pager --lines=0 tnwks-host-check.timer tnwks-gdrive-sync.timer tnwks-aruba-backup.timer tnwks-frr.service tnwks-site-routing.service"
+          ],
+          "promptTools": [
+            "automations",
+            "flux2__patch_kubernetes_resource",
+            "flux2__reconcile_flux_resource",
+            "flux2__resume_flux_reconciliation",
+            "flux2__suspend_flux_reconciliation",
+            "flux__patch_kubernetes_resource",
+            "flux__reconcile_flux_resource",
+            "flux__resume_flux_reconciliation",
+            "flux__suspend_flux_reconciliation",
+            "github_ask__actions_run_trigger",
+            "github_ask__add_comment_to_pending_review",
+            "github_ask__add_issue_comment",
+            "github_ask__add_reply_to_pull_request_comment",
+            "github_ask__create_branch",
+            "github_ask__create_or_update_file",
+            "github_ask__create_pull_request",
+            "github_ask__issue_write",
+            "github_ask__label_write",
+            "github_ask__merge_pull_request",
+            "github_ask__pull_request_review_write",
+            "github_ask__push_files",
+            "github_ask__sub_issue_write",
+            "github_ask__update_pull_request",
+            "github_ask__update_pull_request_branch"
+          ],
+          "approverId": "${TELEGRAM_ALLOW_FROM}",
+          "approvalChannel": "telegram",
+          "webApproverId": "c1fdf292-2ec5-43ba-b478-c732ac70ee25",
+          "webApproverDeviceIds": [
+            "fb10fc322415fb491ec818a5bd1c4f342db1c9d75099c487d591ccbec8543b23",
+            "962edce8f43fb9298d7b0d800f6b5a93a3ec4e04b22298e1ff4e13f5191b075b"
+          ],
+          "webAgentTurnSessions": [
+            "agent:infra:dashboard:7ce9a782-c5fd-406c-a041-00f581590c9d"
+          ],
+          "timeoutMs": 600000,
+          "mcpUrl": "http://mcp-gateway.ai.svc.cluster.local:3000/infra-host/mcp",
+          "mcpKeyEnv": "MCP_HOST_KEY",
+          "resultCaps": {
+            "infra": {
+              "maxChars": 4000,
+              "tools": [
+                "exec",
+                "cluster__pods_log",
+                "cluster__pods_list_in_namespace",
+                "cluster__resources_list",
+                "cluster__events_list",
+                "cluster2__pods_log",
+                "cluster2__pods_list_in_namespace",
+                "cluster2__resources_list",
+                "cluster2__events_list",
+                "flux__get_kubernetes_logs",
+                "flux__get_kubernetes_events",
+                "flux2__get_kubernetes_logs",
+                "flux2__get_kubernetes_events",
+                "grafana__query_loki_logs",
+                "github__list_pull_requests",
+                "github__list_issues",
+                "github__list_commits",
+                "github__list_branches",
+                "github__list_releases",
+                "github__list_tags",
+                "github__actions_list",
+                "github__get_job_logs"
+              ],
+              "allToolsMaxChars": 40000
+            }
+          }
+        }
+      },
+      "diagnostics-otel": {
+        "enabled": true
+      },
+      "agent-guidance": {
+        "enabled": true,
+        "hooks": {
+          "allowConversationAccess": true,
+          "allowPromptModification": true
+        },
+        "config": {
+          "directory": "/home/node/guidance",
+          "agents": [
+            "infra"
+          ],
+          "append": [
+            "read-guidance.md"
+          ]
+        }
+      },
+      "litellm": {
+        "enabled": true
+      },
+      "active-memory": {
+        "enabled": true,
+        "config": {
+          "enabled": true,
+          "agents": [
+            "infra"
+          ],
+          "allowedChatTypes": [
+            "direct"
+          ],
+          "mode": "always",
+          "model": "litellm/claude-haiku-bridge-infra",
+          "queryMode": "recent",
+          "promptStyle": "recall-heavy",
+          "timeoutMs": 25000,
+          "maxSummaryChars": 220,
+          "logging": true
+        }
+      },
+      "policy": {
+        "enabled": true,
+        "config": {
+          "enabled": true,
+          "path": "/home/node/config/policy.jsonc",
+          "expectedHash": "sha256:12283c499949899acbe346f73720fa16c09a6af003fbf9e07a3885db84dec439"
+        }
+      }
+    }
+  },
+  "diagnostics": {
+    "otel": {
+      "enabled": true,
+      "endpoint": "http://alloy.monitoring.svc.cluster.local:4318",
+      "protocol": "http/protobuf",
+      "serviceName": "openclaw-agents-infra",
+      "traces": true,
+      "metrics": true,
+      "logs": false,
+      "sampleRate": 1.0
+    }
+  },
+  "meta": {
+    "migrations": {
+      "skillWorkshopPlugin": true
+    }
+  },
+  "database": {
+    "postgres": {
+      "connection": {
+        "source": "env",
+        "provider": "default",
+        "id": "OPENCLAW_DATABASE_DSN"
+      },
+      "schemaPrefix": "openclaw"
+    }
+  }
+}

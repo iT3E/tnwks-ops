@@ -249,6 +249,15 @@ spec:
               value: "1"
             - name: OPENCLAW_OFFLINE
               value: "1"
+            # The DSN of the database cluster of the gateway (effort 0017,
+            # phase 4, owner ruling R17): each step of this pod that runs
+            # OpenClaw with the gateway key. Never the sandbox.
+            - &databaseDsn
+              name: OPENCLAW_DATABASE_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: openclaw-infra-pg-app
+                  key: uri
           securityContext: *containerSecurity
           resources:
             requests:
@@ -348,7 +357,24 @@ spec:
         - name: recover-lock
           image: *image
           imagePullPolicy: IfNotPresent
-          command: ["sh", "/scripts/recover-lock.sh"]
+          # Phase 4 of infra (effort 0017): until port wrote the marker
+          # .tnwks-database-ported, recover-lock reads the port key
+          # (openclaw-port.json: the connection, no family override). On the
+          # SQLite stores of before the port, the product refuses the gateway
+          # key ("PostgreSQL Gateway recovery requires its original anchor"),
+          # and the shared script reads that refusal as no lock. Infra only:
+          # every gateway runs the same script.
+          command:
+            - sh
+            - -c
+            - |
+              if [ -e /home/node/data/.tnwks-database-ported ]; then
+                echo "recover-lock config=gateway"
+              else
+                echo "recover-lock config=port"
+                export OPENCLAW_CONFIG_PATH=/home/node/config/openclaw-port.json
+              fi
+              exec sh /scripts/recover-lock.sh
           env: *env
           securityContext: *containerSecurity
           resources:
@@ -386,6 +412,69 @@ spec:
             - name: guidance
               mountPath: /home/node/guidance
               readOnly: true
+        # port (effort 0017, phase 4 of infra; Design Doc section 9, owner
+        # ruling R17; scripts/database-port.sh). It moves the stores of the
+        # families state and agent from SQLite to the database cluster of the
+        # gateway (../../db, openclaw-infra-pg), once: the marker
+        # .tnwks-database-ported on agent-state makes it skip. It works on a
+        # writable copy of openclaw-port.json (the connection, no override)
+        # in /tmp: doctor --fix, then for each family the dry run, the port,
+        # and the family in the progress mark .tnwks-database-port. It stops
+        # when the database key of the copy differs from the one of
+        # openclaw.json, and logs a dry run of the way back to sqlite. It runs
+        # after recover-lock, which frees the state lock, and before doctor,
+        # which reads openclaw.json with the overrides; archive keeps a copy of
+        # the SQLite stores from before the port.
+        - name: port
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/scripts/database-port.sh"]
+          env:
+            - name: OPENCLAW_STATE_DIR
+              value: /home/node/data/state
+            - name: OPENCLAW_CONFIG_PATH
+              value: /tmp/port/openclaw.json
+            - name: XDG_CACHE_HOME
+              value: /home/node/data/state/.cache
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+            - name: OPENCLAW_GATEWAY_TOKEN
+              value: ""
+            - name: OPENCLAW_GATEWAY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: OPENCLAW_GATEWAY_TOKEN
+            - *databaseDsn
+            - name: CONFIG_SRC
+              value: /home/node/config/openclaw-port.json
+            - name: GATEWAY
+              value: /home/node/config/openclaw.json
+            - name: IDENTITY
+              value: /home/node/config/identity-scopes.json
+            - name: FAMILIES
+              value: state agent
+            - name: PROGRESS
+              value: /home/node/data/.tnwks-database-port
+            - name: PORTED
+              value: /home/node/data/.tnwks-database-ported
+          envFrom:
+            - secretRef:
+                name: agent-secret
+            - configMapRef:
+                name: agent-ui-settings
+          securityContext: *containerSecurity
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 2Gi
+          volumeMounts: *configMounts
         # Doctor migrates the state of an older release, with the npm cache
         # of the image, offline. The daily check of the platform is an
         # automation job in the state of the gateway: OpenClaw 2026.12.12
@@ -429,6 +518,7 @@ spec:
                 secretKeyRef:
                   name: agent-secret
                   key: OPENCLAW_GATEWAY_TOKEN
+            - *databaseDsn
           envFrom: &secrets
             - secretRef:
                 name: agent-secret
@@ -590,6 +680,7 @@ spec:
                 secretKeyRef:
                   name: agent-secret
                   key: LITELLM_KEY_INFRA
+            - *databaseDsn
           securityContext: *containerSecurity
           resources:
             requests:
@@ -636,6 +727,7 @@ spec:
                 secretKeyRef:
                   name: agent-secret
                   key: LITELLM_KEY_INFRA
+            - *databaseDsn
           envFrom:
             - *uiSettings
           securityContext: *containerSecurity
@@ -683,6 +775,7 @@ spec:
               value: "1"
             - *clearGatewayToken
             - *localGatewayPassword
+            - *databaseDsn
           envFrom:
             - secretRef:
                 name: agent-secret

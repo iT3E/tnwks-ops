@@ -182,6 +182,17 @@ Phase 3 of effort 0017 (task 5.3 of the Execution Plan, R16 of the owner) makes 
 
 The way back is the revert pull request of task 5.2, with its hand steps ([runbook](agent-platform-runbook.md#the-infra-agent)).
 
+## The database of the infra gateway
+
+Phase 4 of effort 0017 (task 5.6 of the Execution Plan, R17 of the owner) puts the stores of the families `state` and `agent` of infra on its database cluster `openclaw-infra-pg` in `agents-infra`.
+
+- The gateway key `openclaw.json` holds the `database` key: the connection from the env variable `OPENCLAW_DATABASE_DSN`, `schemaPrefix` `openclaw`, and `state` and `agent` on the engine `postgres`. The port key `openclaw-port.json` is the same config with the connection and no override.
+- The init step `port` (`shared/scripts/database-port.sh`) runs once, after `recover-lock` and before `doctor`. It writes the progress mark `.tnwks-database-port` after each family and the marker `.tnwks-database-ported` at the end, both on agent-state, and keeps the progress mark for `port-back` of the way back.
+- `OPENCLAW_DATABASE_DSN` comes from the key `uri` of the Secret `openclaw-infra-pg-app`, a required key, in each container of the pod that runs OpenClaw with the gateway key, `policy-check` included (a patch of the infra app). No other gateway and never the sandbox gets it.
+- The network policy of the gateway pod allows egress to the pods of the cluster (`cnpg.io/cluster: openclaw-infra-pg`) on TCP 5432.
+
+The steps and the checks are in the [runbook](agent-platform-runbook.md#phase-4-the-database-of-infra-effort-0017).
+
 ## NFS volumes and admission
 
 The NFS server of the cluster (`kubernetes/apps/storage/nfs-server/`) checks

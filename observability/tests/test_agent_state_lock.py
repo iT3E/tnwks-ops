@@ -49,16 +49,26 @@ def init(spec: dict, name: str) -> dict:
 
 
 @pytest.mark.parametrize("agent", NAMES)
-def test_the_lock_step_runs_before_doctor_with_no_secret(agent):
+def test_the_lock_step_runs_before_doctor_with_no_secret_but_the_dsn(agent):
     spec = pod(agent)
     names = [c["name"] for c in spec["initContainers"]]
     assert names.index("archive") < names.index("recover-lock") < names.index("doctor")
     step = init(spec, "recover-lock")
-    assert step["command"] == ["sh", "/scripts/recover-lock.sh"]
+    if agent == "infra":
+        # The wrapper of phase 4 (test_agent_database_port.py) ends in the script.
+        assert step["command"][:2] == ["sh", "-c"]
+        assert step["command"][2].rstrip().endswith("exec sh /scripts/recover-lock.sh")
+    else:
+        assert step["command"] == ["sh", "/scripts/recover-lock.sh"]
     assert step["image"] == init(spec, "doctor")["image"]
     assert "envFrom" not in step
-    assert all("valueFrom" not in e for e in step["env"])
-    env = {e["name"]: e["value"] for e in step["env"]}
+    # The one secret: on infra, the DSN of its database cluster, which the
+    # gateway key names after phase 4 (effort 0017, owner ruling R17).
+    secrets = [e for e in step["env"] if "valueFrom" in e]
+    dsn = {"name": "OPENCLAW_DATABASE_DSN",
+           "valueFrom": {"secretKeyRef": {"name": "openclaw-infra-pg-app", "key": "uri"}}}
+    assert secrets == ([dsn] if agent == "infra" else [])
+    env = {e["name"]: e["value"] for e in step["env"] if "valueFrom" not in e}
     assert env["OPENCLAW_STATE_DIR"] == "/home/node/data/state"
     mounts = {m["name"]: m for m in step["volumeMounts"]}
     # The volume at its root, as the gateway has it (no subPath on local-path).

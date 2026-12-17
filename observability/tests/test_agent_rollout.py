@@ -140,7 +140,8 @@ def test_the_debug_flag_makes_the_cli_print_the_reason():
     pod = deployment("infra")["spec"]["template"]["spec"]
     step = init(pod, "official-plugins")
     image = step["image"]
-    env = {e["name"]: e["value"] for e in step["env"]}
+    # The DSN of infra (a secret, effort 0017 phase 4) is not needed here.
+    env = {e["name"]: e["value"] for e in step["env"] if "value" in e}
     env |= {"OPENCLAW_STATE_DIR": "/tmp/state", "OPENCLAW_CONFIG_PATH": "/tmp/openclaw.json",
             "XDG_CACHE_HOME": "/tmp/cache"}
     env.pop("OPENCLAW_CONFIG_READONLY", None)
