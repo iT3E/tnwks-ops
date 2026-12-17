@@ -91,9 +91,8 @@ spec:
                 - name: GITHUB_REPOSITORY
                   value: iT3E/tnwks-ops
                 # The reviewer App now also has Checks write and Actions read,
-                # for the merge check below, so this list logs an app-drift
-                # line each run (WorkflowAppDrift); the token of the reviewer
-                # stays scoped to this list.
+                # for the merge check below; the token of the reviewer stays
+                # scoped to this list.
                 - name: GITHUB_APP_PERMISSIONS
                   value: contents:read,pull_requests:write,checks:read
                 # The merge check (docs/apps/merge-check.md): the same App and

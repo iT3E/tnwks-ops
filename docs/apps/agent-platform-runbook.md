@@ -266,14 +266,6 @@ The `detail=` names each extra permission, for example
 **Seen so far.** Never. At 10:35 UTC on 2026-11-14 the gauge held
 `app-drift result=ok`.
 
-**Expected since the merge check (effort 0011).** The merge check uses the
-same App, which now also has Checks write and Actions read. The list of the
-reviewer stays as it was (contents read, pull requests write, checks read),
-so each run logs `detail=` with `checks` and `actions`, and this alert fires
-for as long as the two lists differ. Its token stays scoped to its list.
-The merge check logs its own line, which ends with
-`provider=github-merge-check`.
-
 **Fix.** Either the owner sets the App back in its settings (and accepts the
 change on the installation), or a pull request changes the list in git
 (owner approval). A permission less than the list (`missing:...`) fails the
@@ -504,9 +496,10 @@ hand; the caller retries with a new key.
 in `agents-workflows`) has had no good run in 15 minutes, never passed, or
 is gone. Each good run posts or keeps the `Merge gate` run of each open head
 of the infra agent App ([the merge check](merge-check.md)), so a head pushed
-in that time can have no gate. The write guard refuses a head with no gate:
-nothing merges by itself meanwhile, and the owner can merge by hand. It
-fires 5 minutes after the 15 (the `for`), so one long run does not page.
+in that time can have no gate. In phase 1 a head with no gate
+passes the write guard (it refuses only a green gate whose record is
+missing or stale), and the owner label still gates each merge, so nothing
+merges by itself meanwhile. It fires 5 minutes after the 15 (the `for`), so one long run does not page.
 
 **First checks.**
 

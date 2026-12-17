@@ -57,9 +57,7 @@ that App with its own list:
 
 The image refuses a longer list. The App now has Checks write and Actions
 read, more than the list of the Renovate reviewer (contents read, pull
-requests write, checks read), which stays as it was: its run logs an
-`app-drift result=drift` line each 15 minutes and `WorkflowAppDrift` fires
-(the runbook says why). The profile allows the calls of the merge check on
+requests write, checks read), which stays as it was. The profile allows the calls of the merge check on
 this repository only, and one write, `POST /repos/iT3E/tnwks-ops/check-runs`.
 
 ## The privacy terms

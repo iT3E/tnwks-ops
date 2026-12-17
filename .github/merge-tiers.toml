@@ -29,6 +29,10 @@ paths = [
   "kubernetes/apps/ai/agents/*/write-guard/",
   "kubernetes/apps/ai/agents/*/github-mcp/",
   "kubernetes/apps/ai/mcp-gateway/",
+  # The admission policies of the agent namespaces, and the alerts and rules
+  # of the agents (MergeCheckStale among them).
+  "kubernetes/apps/ai/agents/admission/",
+  "kubernetes/apps/ai/agents/monitoring/",
   # The workflow agents: the run receiver, the agent list with the Job
   # template of the merge check, its schedule, the providers job, the
   # provider profiles and the sandbox policies.

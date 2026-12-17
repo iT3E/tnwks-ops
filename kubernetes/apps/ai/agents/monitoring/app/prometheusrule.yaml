@@ -306,8 +306,8 @@ spec:
           # a head pushed in that time can have no gate. It fires 5 minutes
           # later (the for), so a long run that asks the model for several
           # heads does not page. Also when the CronJob never passed (created
-          # more than 15 minutes ago) or is gone. The write guard refuses a
-          # head with no gate, so nothing merges by itself meanwhile.
+          # more than 15 minutes ago) or is gone. In phase 1 a head with no
+          # gate passes the write guard; the owner label still gates each merge.
           expr: |
             (time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{namespace="agents-workflows", cronjob="merge-check-schedule"})) > 15 * 60
             or (
