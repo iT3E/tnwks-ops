@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.616.0 - 2026-12-17
+
+### Added
+
+* agents: phase 4 of infra (effort 0017, task 5.6): the stores of the families state and agent move to the database cluster openclaw-infra-pg; the init step port (shared/scripts/database-port.sh) after recover-lock and before doctor, the port key openclaw-port.json and the database key in openclaw.json, the progress mark and the marker on agent-state, the DSN from openclaw-infra-pg-app in each OpenClaw container of the infra pod (policy-check by a patch of the infra app), and the egress rule to the cluster on TCP 5432
+
 ## v2.615.0 - 2026-12-17
 
 ### Added
