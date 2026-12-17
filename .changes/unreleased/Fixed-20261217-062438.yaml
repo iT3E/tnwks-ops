@@ -1,0 +1,3 @@
+kind: Fixed
+body: The step 0 cleanup of the state move expects bootstrap/state on state-admin, as step 0 leaves it, and both step 0 steps stop once bootstrap/aws-identity has moved.
+time: 2026-12-17T06:24:38.000000+00:00
