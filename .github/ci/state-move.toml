@@ -50,8 +50,10 @@ evidence = "local-ci"
 # policy held back, the copy into its key, the bucket policy and the boundary
 # check. remote_addresses: the 2 resources of
 # infrastructure/terraform/modules/aws/identity/step0_role.tf.
+# Step 0 runs again under a new id: its first run stopped at the plan
+# check of the remote run, before any write (a rerun keeps the old commit).
 [[step]]
-id = "step0"
+id = "step0-2"
 kind = "step0"
 root = "bootstrap/state"
 remote_root = "bootstrap/aws-identity"

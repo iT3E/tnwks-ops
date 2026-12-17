@@ -416,8 +416,30 @@ def plan_check(plan: dict, allow: set[str], only: list[str]) -> list[str]:
             continue
         addr = rc.get("address", "")
         if not kinds <= allow or (only and not any(address_match(addr, g) for g in only)):
-            bad.append(f"{'+'.join(sorted(kinds))} {addr}")
+            names = changed_attributes(change) if kinds & {"update", "replace"} else []
+            note = f" (attributes: {', '.join(names)})" if names else ""
+            bad.append(f"{'+'.join(sorted(kinds))} {addr}{note}")
     return bad
+
+
+def _any_true(v) -> bool:
+    if isinstance(v, dict):
+        return any(_any_true(x) for x in v.values())
+    if isinstance(v, list):
+        return any(_any_true(x) for x in v)
+    return v is True
+
+
+def changed_attributes(change: dict) -> list[str]:
+    """The names of the top-level attributes that a change sets to another
+    value or to one known only after the apply. Names only, never a value."""
+    before, after = change.get("before"), change.get("after")
+    unknown = change.get("after_unknown")
+    before = before if isinstance(before, dict) else {}
+    after = after if isinstance(after, dict) else {}
+    unknown = unknown if isinstance(unknown, dict) else {}
+    keys = set(before) | set(after) | set(unknown)
+    return sorted(k for k in keys if before.get(k) != after.get(k) or _any_true(unknown.get(k)))
 
 
 def step_rule(s: dict, part: str) -> tuple[set[str], list[str]]:

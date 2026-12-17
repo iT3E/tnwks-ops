@@ -228,6 +228,17 @@ class SelectPush(unittest.TestCase):
         self.assertEqual(m["apply_role"], "tnwks-tf-bootstrap-state-apply")
         self.assertTrue(m["admin_env"])
 
+    def test_plan_check_names_changed_attributes_not_values(self):
+        plan = {"resource_changes": [{
+            "address": "m.r", "mode": "managed",
+            "change": {"actions": ["update"],
+                       "before": {"a": "old-secret", "b": "same", "d": {"x": 1}},
+                       "after": {"a": "new-secret", "b": "same", "d": {"x": 1}},
+                       "after_unknown": {"c": True, "d": {"x": False}}}}]}
+        (line,) = sm.plan_check(plan, {"create"}, [])
+        self.assertEqual(line, "update m.r (attributes: a, c)")
+        self.assertNotIn("secret", line)
+
     def test_step0_cleanup(self):
         extra = STEP0.replace('id = "step0"\nkind = "step0"', 'id = "step0-cleanup"\nkind = "step0-cleanup"')
         extra = extra.replace('policy_address = "module.state.aws_s3_bucket_policy.state[0]"\n', "")
