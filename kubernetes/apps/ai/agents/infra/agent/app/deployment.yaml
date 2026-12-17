@@ -224,14 +224,81 @@ spec:
               readOnly: true
             - name: guidance
               mountPath: /guidance
+        # The way back of infra from its share (effort 0017, task 5.2;
+        # scripts/share-back.sh). copy-back copies the share into the old
+        # host workspace on agent-state, then removes the marks of the move
+        # from the share, then writes its marker on agent-state last. A share
+        # with no marker of the move is skipped, and nothing is written. A
+        # share that is not mounted or can not be read fails the step, and
+        # the start stops. sandbox-back then runs sandbox-reset.sh reset of
+        # the sandbox of infra once, and only after copy-back copied, with the
+        # client certificate that prepare copies: no Kubernetes access.
+        - name: copy-back
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/scripts/share-back.sh", "copy-back"]
+          env:
+            - name: SHARE
+              value: /share
+            - name: EXPORT
+              value: 10.5.0.3:/agents-infra
+            - name: WORKSPACE
+              value: /home/node/data/state/workspace-infra
+            - name: DONE
+              value: /home/node/data/.tnwks-copy-back
+          securityContext: *containerSecurity
+          resources: *small
+          volumeMounts:
+            - name: state
+              mountPath: /home/node/data
+            - name: workspace-share
+              mountPath: /share
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+        - name: sandbox-back
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/scripts/share-back.sh", "reset"]
+          env:
+            - name: DONE
+              value: /home/node/data/.tnwks-copy-back
+            - name: RESET_DONE
+              value: /home/node/data/.tnwks-sandbox-back
+            - name: SANDBOX
+              value: oc-1xq4os1q6gv2p7xa
+            # The openshell entry of openclaw.json (a test pins each one).
+            - name: OPENSHELL_GATEWAY_ENDPOINT
+              value: https://openshell.agents-infra.svc.cluster.local:8080
+            - name: OPENSHELL_FROM
+              value: ghcr.io/it3e/tnwks-sandbox-image:0.1.0@sha256:260f72bb4d05ff72dfbf5e4187ed9d584555482f446f56ea184389ddc2a3017f
+            - name: OPENSHELL_POLICY
+              value: /home/node/config/sandbox-policy.yaml
+            - name: OPENSHELL_PROVIDERS
+              value: ""
+          securityContext: *containerSecurity
+          resources: *small
+          volumeMounts:
+            - name: state
+              mountPath: /home/node/data
+            - name: config
+              mountPath: /home/node/config
+              readOnly: true
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+              subPath: tmp
+            - name: user-config
+              mountPath: /home/node/.config
+              readOnly: true
         # The archive of the state at each start (scripts/archive-state.sh of
         # the pilot).
         - name: archive
           image: *image
           imagePullPolicy: IfNotPresent
-          # ARCHIVE_SKIP: the workspace of infra is its share since phase 3
-          # (effort 0017), with a backup of its own.
-          command: ["env", "ARCHIVE_SKIP=workspace-infra", "sh", "/scripts/archive-state.sh"]
+          command: ["sh", "/scripts/archive-state.sh"]
           env: &env
             - name: CHOKIDAR_USEPOLLING
               value: "1"
@@ -249,15 +316,6 @@ spec:
               value: "1"
             - name: OPENCLAW_OFFLINE
               value: "1"
-            # The DSN of the database cluster of the gateway (effort 0017,
-            # phase 4, owner ruling R17): each step of this pod that runs
-            # OpenClaw with the gateway key. Never the sandbox.
-            - &databaseDsn
-              name: OPENCLAW_DATABASE_DSN
-              valueFrom:
-                secretKeyRef:
-                  name: openclaw-infra-pg-app
-                  key: uri
           securityContext: *containerSecurity
           resources:
             requests:
@@ -276,106 +334,66 @@ spec:
               subPath: tmp
             - name: user-config
               mountPath: /home/node/.config
-        # The move of infra onto its share (effort 0017, phase 3, R16 of the
-        # owner; scripts/share-move.sh). copy-in merges the notes of the vault
-        # and the workspace of the state into the share and writes the
-        # OpenShell sentinel; sandbox-reset deletes the sandbox of infra and
-        # creates it again (scripts/sandbox-reset.sh reset), so the new
-        # sandbox pod gets the share (agents/admission) and OpenClaw does not
-        # seed it. Both skip when the marker of the move is on the share, so
-        # they run at the first start of phase 3 only. A share that is not
-        # mounted or can not be read fails the step, and the start stops.
-        # sandbox-reset uses the client certificate of the sandbox gateway
-        # that prepare copies, as sandbox-start does: no Kubernetes access.
-        - name: copy-in
-          image: *image
-          imagePullPolicy: IfNotPresent
-          command: ["sh", "/scripts/share-move.sh", "copy-in"]
-          env:
-            - name: SHARE
-              value: /share
-            - name: EXPORT
-              value: 10.5.0.3:/agents-infra
-            - name: VAULT
-              value: /vault
-            - name: WORKSPACE
-              value: /home/node/data/state/workspace-infra
-          securityContext: *containerSecurity
-          resources: *small
-          volumeMounts:
-            - name: state
-              mountPath: /home/node/data
-              readOnly: true
-            - name: vault
-              mountPath: /vault
-              readOnly: true
-            - name: workspace-share
-              mountPath: /share
-            - name: scripts
-              mountPath: /scripts
-              readOnly: true
-        - name: sandbox-reset
-          image: *image
-          imagePullPolicy: IfNotPresent
-          command: ["sh", "/scripts/share-move.sh", "reset"]
-          env:
-            - name: SHARE
-              value: /share
-            - name: EXPORT
-              value: 10.5.0.3:/agents-infra
-            - name: SANDBOX
-              value: oc-1xq4os1q6gv2p7xa
-            # The openshell entry of openclaw.json (a test pins each one).
-            - name: OPENSHELL_GATEWAY_ENDPOINT
-              value: https://openshell.agents-infra.svc.cluster.local:8080
-            - name: OPENSHELL_FROM
-              value: ghcr.io/it3e/tnwks-sandbox-image:0.1.0@sha256:260f72bb4d05ff72dfbf5e4187ed9d584555482f446f56ea184389ddc2a3017f
-            - name: OPENSHELL_POLICY
-              value: /home/node/config/sandbox-policy.yaml
-            - name: OPENSHELL_PROVIDERS
-              value: ""
-          securityContext: *containerSecurity
-          resources: *small
-          volumeMounts:
-            - name: workspace-share
-              mountPath: /share
-            - name: config
-              mountPath: /home/node/config
-              readOnly: true
-            - name: scripts
-              mountPath: /scripts
-              readOnly: true
-            - name: tmp
-              mountPath: /tmp
-              subPath: tmp
-            - name: user-config
-              mountPath: /home/node/.config
-              readOnly: true
         # The lock step (scripts/recover-lock.sh of the pilot): a state lock
         # that a killed gateway left is recovered with the fingerprint of its
-        # own inspection, before doctor, which would wait on it. No secret.
+        # own inspection, before doctor, which would wait on it.
         - name: recover-lock
           image: *image
           imagePullPolicy: IfNotPresent
-          # Phase 4 of infra (effort 0017): until port wrote the marker
-          # .tnwks-database-ported, recover-lock reads the port key
-          # (openclaw-port.json: the connection, no family override). On the
-          # SQLite stores of before the port, the product refuses the gateway
-          # key ("PostgreSQL Gateway recovery requires its original anchor"),
-          # and the shared script reads that refusal as no lock. Infra only:
-          # every gateway runs the same script.
+          # The way back from phase 4 (effort 0017): while a mark of port is on
+          # agent-state, the stores of the listed families are on the database
+          # and the gateway key has no database key. On the gateway key the
+          # product reads the old SQLite stores that the forward port left
+          # behind and answers that there is no lock (present false, no
+          # holders, no error, exit 0), while the lock of a killed pod is on
+          # the database: recover-lock would silently report no lock and pass.
+          # The way-back lab pins that answer (test_infra_native_browser.py),
+          # and it is why this wrapper must stay. So while a mark is there it
+          # reads the config of port-back with the overrides of the listed
+          # families only, the copy that database-back.sh config writes to
+          # /tmp/recover-lock. With no mark it reads the gateway key. Infra
+          # only: every gateway runs the same script.
           command:
             - sh
             - -c
             - |
-              if [ -e /home/node/data/.tnwks-database-ported ]; then
-                echo "recover-lock config=gateway"
+              p=/home/node/data/.tnwks-database-port
+              m=/home/node/data/.tnwks-database-ported
+              if [ -e "$p" ] || [ -e "$m" ]; then
+                echo "recover-lock config=port-back"
+                export OPENCLAW_CONFIG_PATH=/tmp/recover-lock/openclaw.json
+                PROGRESS=$p PORTED=$m IDENTITY=/home/node/config/identity-scopes.json \
+                  CONFIG_SRC=/home/node/config/openclaw-port-back.json \
+                  sh /scripts/database-back.sh config || exit 1
               else
-                echo "recover-lock config=port"
-                export OPENCLAW_CONFIG_PATH=/home/node/config/openclaw-port.json
+                echo "recover-lock config=gateway"
               fi
               exec sh /scripts/recover-lock.sh
-          env: *env
+          env:
+            - name: CHOKIDAR_USEPOLLING
+              value: "1"
+            - name: OPENCLAW_STATE_DIR
+              value: /home/node/data/state
+            - name: OPENCLAW_CONFIG_PATH
+              value: /home/node/config/openclaw.json
+            - name: OPENCLAW_CONFIG_READONLY
+              value: "1"
+            - name: XDG_CACHE_HOME
+              value: /home/node/data/state/.cache
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+            # The DSN that the config of port-back names, from the optional key
+            # as port-back has it. With a mark and no DSN the step fails.
+            - name: OPENCLAW_DATABASE_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: openclaw-infra-pg-app
+                  key: uri
+                  optional: true
           securityContext: *containerSecurity
           resources:
             requests:
@@ -386,11 +404,6 @@ spec:
           volumeMounts: &configMounts
             - name: state
               mountPath: /home/node/data
-            # The workspace share of infra (../../workspace-share) at the
-            # workspace directory since phase 3 (effort 0017): the agent and
-            # the gateway write the same tree. NFS, hard.
-            - name: workspace-share
-              mountPath: /home/node/data/state/workspace-infra
             # The share of infra, read only (../../vault-share), at its root
             # (no subPath): the index reads it, and memory_get. The path is
             # the one of the vault server, so a path from a search works in
@@ -412,28 +425,24 @@ spec:
             - name: guidance
               mountPath: /home/node/guidance
               readOnly: true
-        # port (effort 0017, phase 4 of infra; Design Doc section 9, owner
-        # ruling R17; scripts/database-port.sh). It moves the stores of the
-        # families state and agent from SQLite to the database cluster of the
-        # gateway (../../db, openclaw-infra-pg), once: the marker
-        # .tnwks-database-ported on agent-state makes it skip. It works on a
-        # writable copy of openclaw-port.json (the connection, no override)
-        # in /tmp: doctor --fix, then for each family the dry run, the port,
-        # and the family in the progress mark .tnwks-database-port. It stops
-        # when the database key of the copy differs from the one of
-        # openclaw.json, and logs a dry run of the way back to sqlite. It runs
-        # after recover-lock, which frees the state lock, and before doctor,
-        # which reads openclaw.json with the overrides; archive keeps a copy of
-        # the SQLite stores from before the port.
-        - name: port
+        # port-back (effort 0017, phase 4 of infra; Design Doc section 9, owner
+        # ruling R17; scripts/database-back.sh). It runs only when a mark of
+        # the init step port is on agent-state, and ports each listed family
+        # back to SQLite on a writable copy of openclaw-port-back.json (the
+        # connection and the overrides of phase 4) in /tmp. It removes the
+        # marks only after it passed. It runs after recover-lock, which frees
+        # the state lock, and before doctor, which reads openclaw.json with no
+        # database key. It and recover-lock (while a mark is there) are the
+        # steps of the pod with the DSN.
+        - name: port-back
           image: *image
           imagePullPolicy: IfNotPresent
-          command: ["sh", "/scripts/database-port.sh"]
+          command: ["sh", "/scripts/database-back.sh"]
           env:
             - name: OPENCLAW_STATE_DIR
               value: /home/node/data/state
             - name: OPENCLAW_CONFIG_PATH
-              value: /tmp/port/openclaw.json
+              value: /tmp/port-back/openclaw.json
             - name: XDG_CACHE_HOME
               value: /home/node/data/state/.cache
             - name: OPENCLAW_NO_AUTO_UPDATE
@@ -449,15 +458,19 @@ spec:
                 secretKeyRef:
                   name: agent-secret
                   key: OPENCLAW_GATEWAY_TOKEN
-            - *databaseDsn
+            # An optional key: infra starts when the Secret of the cluster
+            # is gone. port-back with no mark skips; with a mark it fails
+            # (reason=no-dsn) and keeps both marks.
+            - name: OPENCLAW_DATABASE_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: openclaw-infra-pg-app
+                  key: uri
+                  optional: true
             - name: CONFIG_SRC
-              value: /home/node/config/openclaw-port.json
-            - name: GATEWAY
-              value: /home/node/config/openclaw.json
+              value: /home/node/config/openclaw-port-back.json
             - name: IDENTITY
               value: /home/node/config/identity-scopes.json
-            - name: FAMILIES
-              value: state agent
             - name: PROGRESS
               value: /home/node/data/.tnwks-database-port
             - name: PORTED
@@ -474,7 +487,21 @@ spec:
               memory: 256Mi
             limits:
               memory: 2Gi
-          volumeMounts: *configMounts
+          volumeMounts:
+            - name: state
+              mountPath: /home/node/data
+            - name: vault
+              mountPath: /vault
+              readOnly: true
+            - name: config
+              mountPath: /home/node/config
+              readOnly: true
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+              subPath: tmp
         # Doctor migrates the state of an older release, with the npm cache
         # of the image, offline. The daily check of the platform is an
         # automation job in the state of the gateway: OpenClaw 2026.12.12
@@ -518,7 +545,6 @@ spec:
                 secretKeyRef:
                   name: agent-secret
                   key: OPENCLAW_GATEWAY_TOKEN
-            - *databaseDsn
           envFrom: &secrets
             - secretRef:
                 name: agent-secret
@@ -535,11 +561,6 @@ spec:
           volumeMounts: &stateMounts
             - name: state
               mountPath: /home/node/data
-            # The workspace share of infra (../../workspace-share) at the
-            # workspace directory since phase 3 (effort 0017): the agent and
-            # the gateway write the same tree. NFS, hard.
-            - name: workspace-share
-              mountPath: /home/node/data/state/workspace-infra
             # The share of infra, read only (../../vault-share), at its root
             # (no subPath): the index reads it, and memory_get. The path is
             # the one of the vault server, so a path from a search works in
@@ -680,7 +701,6 @@ spec:
                 secretKeyRef:
                   name: agent-secret
                   key: LITELLM_KEY_INFRA
-            - *databaseDsn
           securityContext: *containerSecurity
           resources:
             requests:
@@ -727,7 +747,6 @@ spec:
                 secretKeyRef:
                   name: agent-secret
                   key: LITELLM_KEY_INFRA
-            - *databaseDsn
           envFrom:
             - *uiSettings
           securityContext: *containerSecurity
@@ -775,7 +794,6 @@ spec:
               value: "1"
             - *clearGatewayToken
             - *localGatewayPassword
-            - *databaseDsn
           envFrom:
             - secretRef:
                 name: agent-secret
@@ -847,14 +865,6 @@ spec:
         # container. A change of the config gives the pod a new template, and
         # a change of the Secret starts the pod again (Reloader), so the copy
         # is never older than the files of the gateway.
-        #
-        # BACKUP_NO_WORKSPACE=1 (effort 0017, task 5.11): the backup of the day
-        # leaves out the workspace of each agent of this gateway. Its one
-        # agent, infra, has its workspace on the share (claim workspace-share,
-        # mounted at workspace-infra), whose backup is the SnapshotPolicy
-        # workspace (../../workspace-backup). It is set in the command, as
-        # ARCHIVE_SKIP of archive: env is the list of the gateway
-        # (*gatewayEnv), which the agent container has too.
         - name: backup
           image: *image
           imagePullPolicy: IfNotPresent
@@ -867,7 +877,7 @@ spec:
               if [ -e "$d" ]; then find "$d" -mindepth 1 -delete; else mkdir "$d"; fi
               chmod 0700 "$d"
               cp /home/node/config/openclaw.json /home/node/config/identity-scopes.json "$d/"
-              BACKUP_NO_WORKSPACE=1 OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh
+              OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh
           env: *gatewayEnv
           envFrom: *secrets
           resources:
@@ -907,6 +917,7 @@ spec:
           persistentVolumeClaim:
             claimName: vault-ro
             readOnly: true
+        # The share of infra, for copy-back only (effort 0017, task 5.2).
         - name: workspace-share
           persistentVolumeClaim:
             claimName: workspace-share
