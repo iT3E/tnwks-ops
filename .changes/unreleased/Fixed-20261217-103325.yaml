@@ -1,3 +1,0 @@
-kind: Fixed
-body: "The prod account email of aws-identity is sensitive again, so plans never print it, and step 0 of the state move runs again as step0-4 without the 2 sensitivity-only updates."
-time: 2026-12-17T10:33:25.000000+00:00
