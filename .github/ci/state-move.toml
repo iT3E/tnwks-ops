@@ -20,10 +20,10 @@ other_workspaces = ["tnwks-ops-aws-init"]
 workspace = "tnwks-ops-aws-identity"
 evidence = "remote-hand"
 after = "state-admin"
-# Later than the top-level baseline: the only version of the workspace
-# after it came from the gated remote run of step0-4 (2 creates, approved),
-# not from a person, so that version is the baseline of this root.
-baseline_before = "2026-12-17T11:45:00Z"
+# Later than the top-level baseline: the versions of the workspace after it
+# came from the gated remote runs of step0-4 (2 creates) and step0-7 (the
+# description), each approved, not from a person.
+baseline_before = "2026-12-17T21:45:00Z"
 
 [roots."prod/aws"]
 workspace = "tnwks-ops-aws-prod"
@@ -54,18 +54,16 @@ evidence = "local-ci"
 # policy held back, the copy into its key, the bucket policy and the boundary
 # check. remote_addresses: the 2 resources of
 # infrastructure/terraform/modules/aws/identity/step0_role.tf.
-# Step 0 resumes under a new id. step0-4 applied the temporary role and
-# bootstrap/state, and copied the state into its key; the copy check then
-# stopped on the lineage alone (all instances and outputs equal), before the
-# bucket policy. step0-5 stopped at the version check (the root's
-# baseline_before now covers the step0-4 version), and step0-6 planned no
-# change: the role ignores changes of its trust, so its expiry stays that of
-# step0-4. The remote run needs a change, so the role's description changes,
-# an in-place update allowed in remote_updates. The key holds a state, so the
-# write skips the local apply and the copy and goes on to the bucket policy,
-# the boundary check and the handoff.
+# Step 0 resumes under a new id. step0-7 stopped at the gate of the bucket
+# policy: the CI roles of bootstrap/state list only the state bucket, so the
+# refresh found no trail bucket and the plan made it again. A role of
+# bootstrap/state cannot change its own policy, so the remote run of
+# aws-identity grants both roles the list of the trail bucket
+# (ci_trail_read.tf, two creates), and renews the trust of the temporary
+# role (the update in remote_updates). The key holds a state, so the write
+# goes on to the bucket policy, the boundary check and the handoff.
 [[step]]
-id = "step0-7"
+id = "step0-8"
 kind = "step0"
 root = "bootstrap/state"
 remote_root = "bootstrap/aws-identity"
@@ -73,6 +71,8 @@ temporary_role = "tnwks-step0-bootstrap-state"
 remote_addresses = [
   "module.identity.aws_iam_role.step0[0]",
   "module.identity.aws_iam_role_policy.step0[0]",
+  'module.identity.aws_iam_role_policy.ci_trail_read["tnwks-tf-bootstrap-state-apply"]',
+  'module.identity.aws_iam_role_policy.ci_trail_read["tnwks-tf-bootstrap-state-plan"]',
 ]
 remote_updates = [
   "module.identity.aws_iam_role.step0[0]",
