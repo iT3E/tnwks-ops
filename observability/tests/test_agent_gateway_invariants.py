@@ -21,7 +21,8 @@ change of a gateway passes them:
   before the dreaming cron of its gateway, in the same time zone, with the
   share mounted read only.
 
-The script tests run the scripts: archive-state.sh skips the share, and
+The script tests run the scripts: archive-state.sh skips the share and the
+copies of Doctor and keeps its count of archives, and
 daily-backup.sh and the link check do not follow a link or block on a FIFO.
 """
 
@@ -239,6 +240,86 @@ def test_the_archive_refuses_a_skip_out_of_the_state(tmp_path):
 def test_the_archive_stays_on_the_file_system_of_the_state():
     # The share is an NFS mount under the state directory.
     assert "--one-file-system" in (SCRIPTS / "archive-state.sh").read_text()
+
+
+def test_the_archive_leaves_out_the_copies_of_doctor(tmp_path):
+    # Doctor keeps a copy of a database before it migrates it: a file, and on
+    # PostgreSQL a directory.
+    state = tmp_path / "state"
+    agent = state / "agents/x/agent"
+    (agent / "db.sqlite.pre-startup-migration-b.postgres.bak").mkdir(parents=True)
+    (agent / "db.sqlite").write_text("d")
+    (agent / "db.sqlite.pre-startup-migration-a.bak").write_text("a")
+    (agent / "db.sqlite.pre-startup-migration-b.postgres.bak/database.sqlite").write_text("b")
+    dest = tmp_path / "dest"
+    env = {"ARCHIVE_STATE_DIR": str(state), "ARCHIVE_DEST": str(dest), "ARCHIVE_SKIP": ""}
+    result = run("archive-state.sh", env=env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    (archive,) = dest.glob("openclaw-state-*.tar.gz")
+    listing = subprocess.run(
+        ["tar", "-tzf", str(archive)], capture_output=True, text=True, check=True
+    )
+    names = listing.stdout.split()
+    assert "./agents/x/agent/db.sqlite" in names, names
+    assert not [n for n in names if "pre-startup-migration" in n], names
+
+
+OLD_ARCHIVES = [
+    "openclaw-state-2025.1.1-20250101T000000Z.tar.gz",
+    "openclaw-state-2025.1.1-20250102T000000Z.tar.gz",
+    "openclaw-state-2025.2.1-20250201T000000Z.tar.gz",
+    "openclaw-state-2025.2.1-20250202T000000Z.tar.gz",
+    "openclaw-state-2025.3.1-20250301T000000Z.tar.gz",
+    "openclaw-state-2025.3.1-20250302T000000Z.tar.gz",
+    "openclaw-state-2025.3.1-20250303T000000Z.tar.gz",
+]
+
+
+def test_the_archive_keeps_the_newest_the_first_of_each_release_and_the_pins(tmp_path):
+    state = tmp_path / "state"
+    state.mkdir()
+    (state / "a.json").write_text("{}")
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    for old in OLD_ARCHIVES:
+        (dest / old).write_text("x")
+        (dest / f"{old}.sha256").write_text("x")
+    a, b, c, d, e, f, g = OLD_ARCHIVES
+    (dest / f"{b}.keep").write_text("")
+    env = {
+        "ARCHIVE_STATE_DIR": str(state),
+        "ARCHIVE_DEST": str(dest),
+        "ARCHIVE_SKIP": "",
+        "ARCHIVE_KEEP_LAST": "2",
+        "ARCHIVE_KEEP_RELEASES": "2",
+    }
+    result = run("archive-state.sh", env=env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    archives = {p.name for p in dest.glob("openclaw-state-*.tar.gz")}
+    (new,) = archives - set(OLD_ARCHIVES)
+    # The newest two (g and the new one), the first archive of each of the two
+    # newest releases (e, and the new one, of a release of its own), and the
+    # pin (b).
+    assert archives == {b, e, g, new}, archives
+    checksums = {p.name for p in dest.glob("*.sha256")}
+    assert checksums == {f"{n}.sha256" for n in archives}, checksums
+    assert (dest / f"{b}.keep").exists()
+    for gone in (a, c, d, f):
+        assert f"archive-state removed={gone}" in result.stdout, result.stdout
+
+
+@pytest.mark.parametrize(
+    "variable, value",
+    [("ARCHIVE_KEEP_LAST", "0"), ("ARCHIVE_KEEP_LAST", "x"), ("ARCHIVE_KEEP_RELEASES", "-1")],
+)
+def test_the_archive_refuses_a_count_that_is_not_a_number(tmp_path, variable, value):
+    state = tmp_path / "state"
+    state.mkdir()
+    dest = tmp_path / "dest"
+    env = {"ARCHIVE_STATE_DIR": str(state), "ARCHIVE_DEST": str(dest), variable: value}
+    result = run("archive-state.sh", env=env)
+    assert result.returncode != 0
+    assert not list(dest.glob("openclaw-state-*.tar.gz"))
 
 
 def test_the_instruction_list_hashes_only_regular_files_that_are_not_links(tmp_path):
