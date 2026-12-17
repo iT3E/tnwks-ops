@@ -1,3 +1,0 @@
-kind: Security
-body: The release GitHub App's key and TF_API_TOKEN move from repository secrets to environments that deploy from main only (release on each repository that releases with the App, state-move on tnwks-ops), so a workflow pushed to another branch can not read them.
-time: 2026-12-17T05:45:00.000000000Z
