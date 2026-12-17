@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.617.0 - 2026-12-17
+
+### Added
+
+* The state move of effort 0018: the step 0 entry in .github/ci/state-move.toml (bootstrap/state, with the temporary role from aws-identity). The push to main that adds it runs step 0.
+
 ## v2.616.4 - 2026-12-17
 
 ### Fixed
