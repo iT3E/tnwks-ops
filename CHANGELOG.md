@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.624.0 - 2026-12-17
+
+### Changed
+
+* observability: the phase 4 lab cases of infra that pass on a real database (recover-lock on the gateway key after the port, memory status after the port, recover-lock on the port key after a stop between the families, and the port that resumes) are real tests now; the resume of an interrupted port and the gateway-key policy-check diagnostic stay expected failures (effort 0017)
+
 ## v2.623.4 - 2026-12-17
 
 ### Fixed

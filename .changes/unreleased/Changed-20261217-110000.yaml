@@ -1,3 +1,0 @@
-kind: Changed
-body: 'observability: the phase 4 lab cases of infra that pass on a real database (recover-lock on the gateway key after the port, memory status after the port, recover-lock on the port key after a stop between the families, and the port that resumes) are real tests now; the resume of an interrupted port and the gateway-key policy-check diagnostic stay expected failures (effort 0017)'
-time: 2026-12-17T11:00:00.000000+00:00
