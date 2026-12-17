@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.618.1 - 2026-12-17
+
+### Fixed
+
+* observability: the sandbox alert and the heartbeat check hold. AgentSandboxToolsFailing fires on failed sandbox tool calls while no sandbox command completes (Alloy keeps openclaw.exec.duration_ms by target and outcome; a failed tool call reads other), because a Code Mode cell passes when the command in it fails. agent-heartbeat-check matches a completed run with a sandbox command that follows it in time, as the product writes each openclaw.exec as a trace of its own, and SERVICES names infra (its automation Sandbox heartbeat). AgentTurnNotEnded waits 2 hours on webchat, where infra turns wait on CI.
+
 ## v2.618.0 - 2026-12-17
 
 ### Changed
