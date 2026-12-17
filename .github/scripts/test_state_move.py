@@ -172,6 +172,21 @@ class Validate(unittest.TestCase):
         self.assertTrue(any("baseline_before" in e for e in errors))
 
 
+class RootBaseline(unittest.TestCase):
+    def with_root_baseline(self, value):
+        return tomllib.loads(CFG.replace('after = "state-admin"\n', f'after = "state-admin"\nbaseline_before = "{value}"\n', 1))
+
+    def test_a_root_may_move_its_baseline_later(self):
+        c = self.with_root_baseline("2026-12-17T11:45:00Z")
+        self.assertEqual(sm.validate(c), [])
+        self.assertEqual(sm.root_baseline(c, "bootstrap/aws-identity"), "2026-12-17T11:45:00Z")
+        self.assertEqual(sm.root_baseline(c, "prod/healthchecks"), "2026-11-26T00:00:00Z")
+
+    def test_never_earlier_and_always_a_time(self):
+        self.assertTrue(any("before the top-level" in e for e in sm.validate(self.with_root_baseline("2026-11-01T00:00:00Z"))))
+        self.assertTrue(any("not an ISO 8601" in e for e in sm.validate(self.with_root_baseline("soon"))))
+
+
 class SelectPush(unittest.TestCase):
     def test_nothing(self):
         out = sm.select_push(cfg(), cfg(), domains(), [])
