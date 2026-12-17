@@ -83,3 +83,10 @@ def test_a_watcher_reaches_github_reads_only():
     assert not [t for t in tools if t.startswith(tuple(config["serverPrefixes"]))]
     assert not set(tools) & set(config["promptTools"])
     assert not [t for t in tools if re.search(r"(create|update|merge|write|delete|trigger|add)", t)]
+
+
+def test_the_watcher_tools_of_the_port_key_are_the_same():
+    port = json.loads((INFRA.parent / "openclaw-port.json").read_text())["plugins"]["entries"]["host-approval"]["config"]
+    config = json.loads(INFRA.read_text())["plugins"]["entries"]["host-approval"]["config"]
+    assert port["watcherTools"] == config["watcherTools"]
+    assert not [t for t in config["watcherTools"] if t.startswith(("github_write__", "github_edit__", "github_ask__"))]
