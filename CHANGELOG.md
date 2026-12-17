@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.618.0 - 2026-12-17
+
+### Changed
+
+* agents: the archive of the state at each start of an agent pod (archive-state.sh) leaves out the copies of a database that Doctor keeps before a migration (*.pre-startup-migration-*, the .postgres.bak directories too), and the SQLite copies that the port of the databases keeps (recovery/database-port), and keeps a count of archives in place of 14 days: the newest 5, the first of each of the newest 3 releases, and each archive with a pin (<archive>.keep).
+
 ## v2.617.0 - 2026-12-17
 
 ### Added
