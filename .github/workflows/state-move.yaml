@@ -125,6 +125,7 @@ jobs:
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-actions: read
 
       - name: Check the environments with the App token
         if: steps.environments.outcome == 'failure'
@@ -269,7 +270,8 @@ jobs:
           {
             echo "**Cleanup:** the write job deletes these HCP Terraform workspaces, then the handoff job deletes the repository secret TF_API_TOKEN:"
             echo
-            printf -- '- %s\n' $WORKSPACES
+            read -ra workspaces <<< "$WORKSPACES"
+            printf -- '- %s\n' "${workspaces[@]}"
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Remove the AWS profiles
@@ -604,7 +606,6 @@ jobs:
       # terraform.yaml. The role ARNs come from the repository secrets.
       - name: Log in to AWS
         id: aws
-        if: true
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
           aws-region: us-west-2
@@ -884,6 +885,8 @@ jobs:
         with:
           client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-secrets: write
 
       # Before any read or write: a token that cannot push the branch stops
       # the job here, so no SOPS file is written that cannot reach a branch.
@@ -1000,7 +1003,7 @@ jobs:
             -H "X-GitHub-Api-Version: 2022-11-28" "$GITHUB_API_URL/users/$APP_SLUG%5Bbot%5D" |
             python3 -I -c 'import json, sys; print(json.load(sys.stdin)["id"])')"
           printf -v email '%s+%s[bot]@%s' "$bot_id" "$APP_SLUG" users.noreply.github.com
-          git -c user.name="$APP_SLUG[bot]" -c user.email="$email" \
+          git -c user.name="${APP_SLUG}[bot]" -c user.email="$email" \
             commit -q -m "chore(state-move): record $STEP $ROOT" -m "From $RUN_URL."
           auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push -q origin "HEAD:refs/heads/$BRANCH"
