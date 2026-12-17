@@ -3,7 +3,10 @@
 The heartbeat runs once a day in its own session and writes a trace to Tempo
 through the collector. From OpenClaw 2026.11.10 it is an automation job
 ("Proactive check (main)"), and its run has `openclaw.trigger=cron`; before,
-it had `openclaw.trigger=heartbeat`. The run span names no job, and other
+it had `openclaw.trigger=heartbeat`. From OpenClaw 2026.12.12 the config key
+of the heartbeat is retired: the doctor kept the heartbeat as an ordinary
+automation job in the state of the gateway, and its run still has
+`openclaw.trigger=cron`. The run span names no job, and other
 automations run with the same trigger, so the trace must also hold the one
 command of the heartbeat: a completed `openclaw.exec` in the sandbox. For
 each service in SERVICES, this asks Tempo for such a trace (a completed

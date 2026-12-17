@@ -369,8 +369,7 @@ def lab():
              "--network-alias", "mcp-gateway.ai.svc.cluster.local",
              "--read-only", "--cap-drop", "ALL", "--user", "65534", "-e", f"MARKERS={json.dumps(MARKERS)}",
              "-v", f"{work}/fake/fake.py:/fake.py:ro", python_image(), "python3", "-I", "-u", "/fake.py"])
-        # The doctor step of the pod, with its command and env: it makes the
-        # job of the heartbeat ("Proactive check (main)").
+        # The doctor step of the pod, with its command and env.
         doctor = init_container("doctor")
         run([tool, "run", "--rm", "--network", net, *base,
              *[a for e in doctor["env"] for a in ("-e", f"{e['name']}={e['value']}")],
@@ -451,7 +450,8 @@ def test_the_sync_removes_a_dropped_job_and_keeps_each_job_it_does_not_own(lab):
     jobs = lab.jobs()
     assert "flux:dropped" not in jobs
     assert "made-in-a-chat" in jobs
-    assert "Proactive check (main)" in jobs  # the heartbeat, made by doctor
+    # The job that the doctor of OpenClaw 2026.12.12 makes of the retired
+    # heartbeat key has no flux: key either, as made-in-a-chat.
     assert "automations-sync key=dropped result=removed" in lab.first
 
 

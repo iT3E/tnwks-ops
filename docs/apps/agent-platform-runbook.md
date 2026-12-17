@@ -1185,6 +1185,23 @@ the pilot on 2026-11-13 and on 2026-11-14.
 that stopped. Start the agent pod again (a delete of the pod, owner
 approval), then revert the last update if it does not come back.
 
+**The daily check is an automation job.** OpenClaw 2026.12.12 retired the
+config key `agents.defaults.heartbeat`. The doctor of infra and of the
+household kept the daily check of the platform as an automation job in the
+state of the gateway (2026-12-16): an agent turn every 24 hours, in an
+isolated session, with no delivery, and the same prompt (`date -u`). Its run
+has `openclaw.trigger=cron`. Git does not name the job, and
+`automations-sync` does not own it (it has no `flux:` key). Two settings of
+the job can make a day pass with no turn. `skipIfScratchEmpty` ends the run
+as ok, with no turn, when the scratch of the job is there and empty (only
+headings, empty lines or empty list items). `idleOnly` defers the run while
+its agent is busy (the run keeps its slot and comes later). The job, with
+its scratch and its last runs:
+
+```sh
+kubectl -n agents-infra exec deploy/agent -c agent -- node /app/openclaw.mjs automations list --json
+```
+
 ### AgentHeartbeatCheckStale
 
 **What it means.** The heartbeat check itself was not scheduled in 26 hours,

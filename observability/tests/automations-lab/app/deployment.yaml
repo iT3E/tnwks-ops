@@ -15,9 +15,7 @@ spec:
         command:
         - sh
         - -c
-        - 'mkdir -p /tmp/doctor && cp /home/node/config/openclaw.json /tmp/doctor/openclaw.json && node -e ''const fs = require("fs"); const p = "/tmp/doctor/openclaw.json"; const c = JSON.parse(fs.readFileSync(p,
-          "utf8")); c.agents.defaults.heartbeat = {every: "24h", target: "none", isolatedSession: true, lightContext: true, prompt: "This is the daily scheduled check of the platform. Run the shell command
-          `date -u` one time, then reply with its output and nothing else."}; fs.writeFileSync(p, JSON.stringify(c, null, 2));'' && cp -R /opt/openclaw/npm-cache /tmp/doctor/npm-cache && printf ''cache=/tmp/doctor/npm-cache\noffline=true\n''
+        - 'mkdir -p /tmp/doctor && cp /home/node/config/openclaw.json /tmp/doctor/openclaw.json && cp -R /opt/openclaw/npm-cache /tmp/doctor/npm-cache && printf ''cache=/tmp/doctor/npm-cache\noffline=true\n''
           > /tmp/doctor/npmrc && NPM_CONFIG_USERCONFIG=/tmp/doctor/npmrc npm_config_offline=true exec node /app/openclaw.mjs doctor --fix --non-interactive'
         env:
         - name: OPENCLAW_STATE_DIR
