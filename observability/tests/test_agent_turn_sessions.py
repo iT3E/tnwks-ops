@@ -62,8 +62,8 @@ def test_each_session_list_has_the_form_of_the_plugin_and_a_device_list(path):
 def test_infra_lists_the_control_ui_session_of_the_owner_only():
     c = load(INFRA / "config/openclaw.json")
     assert plugin_config(c)["webAgentTurnSessions"] == INFRA_SESSIONS
-    # The cards of such a turn go to the approver and show in the session.
-    assert c["approvals"]["plugin"]["mode"] == "both"
+    # The cards of such a turn show in the session only (no targets).
+    assert c["approvals"]["plugin"]["mode"] == "session"
 
 
 def test_the_pods_of_infra_run_an_image_that_reads_the_session_list():

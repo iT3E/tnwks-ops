@@ -1924,8 +1924,8 @@ const fill = (v) => typeof v === "string" ? v.replace(ref, (m, n) => env[n] ?? m
 const c = fill(JSON.parse(fs.readFileSync("/cfg/openclaw.json", "utf8")));
 // As index.js does in the product: the web approver (webApproverId and
 // webApproverDeviceIds) comes out of the config before lib.js reads it, the
-// product config passes the check of the plugin (the mode "both" only with
-// a device of the approver), and each turn is mapped before lib.js decides.
+// product config passes the check of the plugin (the modes "both" and "session"
+// only with a device of the approver), and each turn is mapped before lib.js decides.
 const web = splitWebApprover(c.plugins.entries["host-approval"].config);
 if (web.errors.length) { console.log(JSON.stringify({error: "config"})); process.exit(0); }
 const parsed = lib.parseConfig(web.rest);
@@ -1968,8 +1968,8 @@ for (const tool of JSON.parse(process.argv[1])) {
     out[`${tool} | ${name}`] = kind(d);
   }
 }
-// The same config with no device: the plugin refuses the mode "both".
-out["mode both with no device"] = lib.checkProductConfig(c, parsed.config, env).length ? "refused" : "pass";
+// The same config with no device: the plugin refuses its mode.
+out["mode with no device"] = lib.checkProductConfig(c, parsed.config, env).length ? "refused" : "pass";
 console.log(JSON.stringify(out));
 '''
 # The turns of PLUGIN_DECIDE where an ask tool asks the owner (Telegram, the
@@ -2007,8 +2007,8 @@ def test_each_ask_tool_asks_the_owner_and_fails_closed_in_any_other_turn():
     assert result.returncode == 0, result.stderr[-3000:]
     got = json.loads(result.stdout.strip().splitlines()[-1])
     assert "error" not in got, got
-    # The mode "both" of git passes the plugin only with its device list.
-    assert got["mode both with no device"] == "refused"
+    # The mode of git passes the plugin only with its device list.
+    assert got["mode with no device"] == "refused"
     for t in prompt:
         for turn in ASK_TURNS:
             assert got[f"{t} | {turn}"] == "asks", (t, turn)
