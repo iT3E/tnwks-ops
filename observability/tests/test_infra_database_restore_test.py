@@ -319,6 +319,15 @@ def read(name, default=""):
     path = os.path.join(fake, name)
     return open(path).read() if os.path.exists(path) else default
 if a[:2] == ["memory", "index"]:
+    if os.path.exists(os.path.join(fake, "keep-in-sqlite")):
+        # A product that keeps the store in the SQLite file of the anchor.
+        import sqlite3
+        anchor = os.path.join(os.environ["OPENCLAW_STATE_DIR"], "agents", "infra", "agent",
+                              "openclaw-agent.sqlite")
+        db = sqlite3.connect(anchor)
+        db.execute("CREATE TABLE memory_index_sources (path TEXT, source TEXT)")
+        db.commit()
+        db.close()
     extra = read("new-schema")
     if extra:
         with open(os.path.join(fake, "schemas"), "a") as f:
@@ -381,7 +390,8 @@ class Rig:
     def status(self, files=4, db_path=None, **extra) -> None:
         entry = {"agentId": "infra",
                  "status": {"files": files, "chunks": 9,
-                            "dbPath": str(db_path or self.state / ANCHORS["agent"])},
+                            "dbPath": str(db_path or self.state / ANCHORS["agent"]),
+                            "sourceCounts": [{"source": "memory", "files": files, "chunks": 9}]},
                  **extra}
         self.write("status.json", json.dumps([entry]))
 
@@ -400,7 +410,9 @@ class Rig:
                  "index.exit": "0\n", "status.exit": "0\n", "index.out": "indexed\n",
                  "status.json": "[]", "status.err": "",
                  "status.flat": (f"files=4\nchunks=9\ndbPath={self.state / ANCHORS['agent']}\n"
-                                 "indexError=\n")}
+                                 "indexError=\nsources=memory\n"),
+                 "anchor-tables": "state openclaw_engine_anchor\nagent openclaw_engine_anchor\n",
+                 "sources-before": "4\n"}
         for name, text in files.items():
             (self.work / name).write_text(text)
 
@@ -434,13 +446,20 @@ def test_a_restore_that_matches_its_anchors_passes(tmp_path):
     report = out["report"].stdout.splitlines()
     assert f"restore-check table schema={STATE_SCHEMA} name=kv rows=3" in report
     assert f"restore-check schema name={STATE_SCHEMA} tables=2 rows=5" in report
+    assert "restore-check memory index-sources-before=4" in report
+    for family in ANCHORS:
+        assert (f"restore-check anchor-tables family={family} tables=openclaw_engine_anchor"
+                in out["product"].stdout)
     assert (f"restore-check memory files=4 chunks=9 store={rig.state / ANCHORS['agent']} "
-            f"schema={AGENT_SCHEMA} index-sources=4") in out["verdict"].stdout
+            f"schema={AGENT_SCHEMA} sources=memory index-sources-before=4 index-sources=4"
+            ) in out["verdict"].stdout
     assert (rig.fake / "product.log").read_text().splitlines() == [
         "memory index --agent infra", "memory status --agent infra --json"]
     # Each query read only; the DSN in no output.
     log = (rig.fake / "psql.log").read_text().splitlines()
     assert log and all(x.startswith("-c default_transaction_read_only=on | ") for x in log)
+    # The verdict counts the rows as memory status counts its files.
+    assert [x for x in log if x.endswith(".memory_index_sources WHERE source IN ('memory')")]
     assert not [m for m, d in out.items() if MARK in d.stdout + d.stderr]
 
 
@@ -503,13 +522,28 @@ def test_memory_status_of_another_store_or_of_nothing_fails(tmp_path):
     rig = Rig(tmp_path)
     rig.status(files=0, db_path=tmp_path / "elsewhere/openclaw-agent.sqlite")
     out = rig.all()
-    assert reasons(out["verdict"]) == {"indexed-none", "store-path"}
+    assert reasons(out["verdict"]) == {"indexed-none", "store-path", "status-db-mismatch"}
+
+
+@needs_node
+def test_a_store_kept_in_the_copied_anchor_fails(tmp_path):
+    # The silent fallback to SQLite: memory status names the same path, the
+    # rows of the backup are on the cluster, but the anchor holds the store.
+    rig = Rig(tmp_path)
+    rig.write("keep-in-sqlite", "")
+    out = rig.all()
+    product = out["product"].stdout
+    assert ("restore-check anchor-tables family=agent "
+            "tables=memory_index_sources,openclaw_engine_anchor") in product, product
+    assert "restore-check anchor-tables family=state tables=openclaw_engine_anchor" in product
+    assert reasons(out["verdict"]) == {"anchor-not-bare-agent"}
 
 
 # The verdict alone, on the files of the steps before it (no node).
 @pytest.mark.parametrize(("change", "expected"), [
     ({}, set()),
-    ({"status.flat": "files=0\nchunks=0\ndbPath=STATE\nindexError=\n"}, {"indexed-none"}),
+    ({"status.flat": "files=0\nchunks=0\ndbPath=STATE\nindexError=\n"},
+     {"indexed-none", "status-db-mismatch"}),
     ({"status.flat": "files=4\nchunks=9\ndbPath=/elsewhere.sqlite\nindexError=\n"},
      {"store-path"}),
     ({"status.flat": "files=4\nchunks=9\ndbPath=STATE\nindexError=no provider\n"},
@@ -523,6 +557,13 @@ def test_memory_status_of_another_store_or_of_nothing_fails(tmp_path):
     ({"report-failed": ""}, {"no-schema-state", "no-schema-agent"}),
     ({"status.err": "Invalid engine anchor: expected exactly one identity.\n"},
      {"anchor-refused"}),
+    # A copied anchor that holds more than its identity: a store in SQLite.
+    ({"anchor-tables": "state openclaw_engine_anchor\n"
+                       "agent memory_index_sources,openclaw_engine_anchor\n"},
+     {"anchor-not-bare-agent"}),
+    ({"anchor-tables": "state unreadable\nagent openclaw_engine_anchor\n"},
+     {"anchor-not-bare-state"}),
+    ({"anchor-tables": ""}, {"anchor-not-bare-state", "anchor-not-bare-agent"}),
 ])
 def test_the_verdict(tmp_path, change, expected):
     rig = Rig(tmp_path)
@@ -539,49 +580,180 @@ def test_the_verdict(tmp_path, change, expected):
         assert last(done) == "restore-check result=ok"
 
 
-@pytest.mark.parametrize(("fake", "expected"), [
-    ("psql-fails", {"sql", "index-not-on-database"}),
-    ("sources", {"index-not-on-database"}),
+@pytest.mark.parametrize(("fake", "text", "expected"), [
+    ("psql-fails", "", {"sql", "index-not-on-database"}),
+    ("sources", "0\n", {"index-not-on-database"}),
+    # Memory status counts 4 files, the schema of the anchor holds 3 rows.
+    ("sources", "3\n", {"status-db-mismatch"}),
 ])
-def test_the_verdict_needs_the_index_on_the_restored_cluster(tmp_path, fake, expected):
+def test_the_verdict_needs_the_index_on_the_restored_cluster(tmp_path, fake, text, expected):
     rig = Rig(tmp_path)
     rig.for_verdict()
-    rig.write(fake, "0\n")
+    rig.write(fake, text)
     done = rig.run("verdict")
     assert done.returncode == 1 and reasons(done) == expected
     assert MARK not in done.stdout + done.stderr
 
 
-# The lab (the harness of the phase 4 lab): the real port step fills a lab
-# database from a seeded state; then the anchors and product steps of
-# restore-check.sh run with the real product, on a new state directory that
-# holds only the anchors copied from the ported state. It shows the paths of
-# the anchors, that the product opens the stores of the anchors and makes no
-# new store, and what memory status reports on the database. The lab network
-# has no model gateway, so the exit of memory index is reported only.
-LAB_STATE = "/tmp/check/state"
-LAB_ENV = {"WORK": "/tmp/work", "LIVE_STATE": "/home/node/data/state",
-           "OPENCLAW_STATE_DIR": LAB_STATE, "XDG_CACHE_HOME": f"{LAB_STATE}/.cache"}
+# The lab (the harness of the phase 4 lab). The real port step fills a lab
+# database from a seeded state, and one memory note goes in the workspace of
+# infra. Then the four steps of restore-check.sh run as in the Job: anchors
+# and product in the container of the gateway image, with the real product,
+# on a new state directory that holds only the anchors copied from the
+# ported state; report and verdict in the container of the database image,
+# with its psql. The files of $WORK go from one container to the other
+# between the steps. The lab network has no model gateway: memory index gets
+# its embeddings from a stub on the address of the container, which a copy
+# of the config names. A second round puts a memory table in the copied
+# agent anchor, a SQLite store that holds memory: its verdict must fail.
+LAB_LIVE = "/home/node/data/state"
+LAB_CONFIG = "/tmp/lab-config/openclaw.json"
+LAB_NOTE = f"{LAB_LIVE}/workspace-infra/memory/restore-lab.md"
+# Each round: the prefix of its stages, its $WORK and its state directory.
+LAB_ROUNDS = [("", "/tmp/work", "/tmp/check/state"),
+              ("SQLITE", "/tmp/work-sqlite", "/tmp/check-sqlite/state")]
+LAB_STATE = LAB_ROUNDS[0][2]
+EMBED_STUB = """const fs = require("node:fs");
+const http = require("node:http");
+const DIM = 64;
+function vector(text) {
+  const v = new Float32Array(DIM);
+  for (let i = 0; i < text.length; i += 1) v[i % DIM] += (text.charCodeAt(i) % 97) / 97;
+  v[0] += 1;
+  const norm = Math.hypot(...v) || 1;
+  return v.map((x) => x / norm);
+}
+http.createServer((req, res) => {
+  let body = "";
+  req.on("data", (chunk) => { body += chunk; });
+  req.on("end", () => {
+    fs.appendFileSync("/tmp/embed-stub.hits", req.method + " " + req.url + "\\n");
+    let ask = {};
+    try { ask = JSON.parse(body || "{}"); } catch { ask = {}; }
+    if (req.method !== "POST" || !req.url.endsWith("/embeddings")) {
+      res.writeHead(404, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "lab stub: embeddings only" } }));
+      return;
+    }
+    const input = Array.isArray(ask.input) ? ask.input : [ask.input];
+    const data = input.map((text, index) => {
+      const v = vector(typeof text === "string" ? text : JSON.stringify(text));
+      const embedding = ask.encoding_format === "base64"
+        ? Buffer.from(v.buffer).toString("base64") : Array.from(v);
+      return { object: "embedding", index, embedding };
+    });
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ object: "list", data, model: ask.model || "lab",
+                             usage: { prompt_tokens: 1, total_tokens: 1 } }));
+  });
+}).listen(18080, "0.0.0.0", () => fs.writeFileSync("/tmp/embed-stub.ready", "ready\\n"));
+"""
+LAB_ADDRESS = ("node -e 'const all = Object.values(require(\"node:os\").networkInterfaces())"
+               ".flat(); const one = all.find((i) => i.family === \"IPv4\" && !i.internal); "
+               "process.stdout.write(one ? one.address : \"127.0.0.1\")'")
+LAB_EDIT = ("node -e 'const fs = require(\"node:fs\"); const [path, url] = process.argv.slice(1); "
+            "const c = JSON.parse(fs.readFileSync(path, \"utf8\")); "
+            "c.memory.search.remote.baseUrl = url; "
+            "fs.writeFileSync(path, JSON.stringify(c, null, 2))'")
+STUB_START = ("rm -f /tmp/embed-stub.ready /tmp/embed-stub.hits; "
+              "node /tmp/embed-stub.js < /dev/null >> /tmp/embed-stub.log 2>&1 & stub=$!; i=0; "
+              "while [ ! -f /tmp/embed-stub.ready ] && [ $i -lt 100 ]; do sleep 0.1; "
+              "i=$((i + 1)); done; ")
+STUB_STOP = ("kill $stub; echo lab-stub-requests:; sort /tmp/embed-stub.hits 2> /dev/null "
+             "| uniq -c; tail -5 /tmp/embed-stub.log")
+POISON = ("node -e 'const { DatabaseSync } = require(\"node:sqlite\"); "
+          "const db = new DatabaseSync(process.argv[1]); "
+          "db.exec(\"CREATE TABLE memory_index_sources (path TEXT PRIMARY KEY, source TEXT)\"); "
+          "db.prepare(\"INSERT INTO memory_index_sources VALUES (?, ?)\")"
+          ".run(\"memory/restore-lab.md\", \"memory\"); db.close()' ")
 
 
-def lab_mode(mode: str) -> str:
-    exports = " ".join(f"{k}={v}" for k, v in LAB_ENV.items())
-    return f"(export {exports}; mkdir -p /tmp/work {LAB_STATE}; sh /tmp/restore-check.sh {mode})"
+def lab_mode(mode: str, work: str, state: str, **extra: str) -> str:
+    env = {"WORK": work, "LIVE_STATE": LAB_LIVE, "OPENCLAW_STATE_DIR": state,
+           "XDG_CACHE_HOME": f"{state}/.cache", **extra}
+    exports = " ".join(f"{k}={v}" for k, v in env.items())
+    return f"(export {exports}; mkdir -p {work} {state}; sh /tmp/restore-check.sh {mode})"
+
+
+def lab_setup() -> str:
+    """The script and the stub in the container, the note, the config copy."""
+    put = (f"cat > /tmp/restore-check.sh <<'RESTORE_CHECK_EOF'\n{SCRIPT.read_text()}"
+           "RESTORE_CHECK_EOF\n"
+           f"cat > /tmp/embed-stub.js <<'EMBED_STUB_EOF'\n{EMBED_STUB}EMBED_STUB_EOF\n")
+    config = LAB_CONFIG.rsplit("/", 1)[0]
+    return put + lab4.stage("SETUP", (
+        f"mkdir -p {LAB_LIVE}/workspace-infra/memory; "
+        f"printf '# The restore lab\\n\\nThe restore test of the database indexes this "
+        f"note.\\n' > {LAB_NOTE}; "
+        f"ip=$({LAB_ADDRESS}); echo lab-stub-address=$ip; "
+        f"mkdir -p {config}; cp -R /home/node/config/. {config}/; "
+        f"{LAB_EDIT} {LAB_CONFIG} \"http://$ip:18080/v1\"; echo lab-config-exit=$?"))
+
+
+def carry(source: str, target: str, work: str) -> str:
+    """The files of $WORK from one container of the lab to the other."""
+    tool = lab4.docker()
+    listed = subprocess.run([tool, "exec", source, "ls", "-A", work], capture_output=True,
+                            text=True, timeout=120, check=False)
+    subprocess.run([tool, "exec", target, "mkdir", "-p", work], capture_output=True,
+                   timeout=120, check=False)
+    moved = []
+    for name in listed.stdout.split():
+        data = subprocess.run([tool, "exec", source, "cat", f"{work}/{name}"],
+                              capture_output=True, timeout=120, check=False).stdout
+        done = subprocess.run([tool, "exec", "-i", target, "sh", "-c", f"cat > {work}/{name}"],
+                              input=data, capture_output=True, timeout=120, check=False)
+        moved.append(f"{name}={done.returncode}")
+    return f"{source} to {target}: {' '.join(moved)}\n"
+
+
+def in_pg(lab: dict, mode: str, work: str, state: str, database: str) -> str:
+    """A step of restore-check.sh in the container of the database image, as
+    the steps report and verdict of the Job: its psql, the default path."""
+    env = {"WORK": work, "OPENCLAW_STATE_DIR": state, "AGENT": "infra", "HOME": "/tmp",
+           "OPENCLAW_DATABASE_DSN": f"postgresql://{lab4.ROLE}@/{database}?host=/tmp"}
+    args = [lab4.docker(), "exec", "-i"]
+    for k, v in env.items():
+        args += ["-e", f"{k}={v}"]
+    done = subprocess.run([*args, lab["name"], "sh", "-s", mode], input=SCRIPT.read_text(),
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                          timeout=600, check=False)
+    return done.stdout + f"{mode}-exit={done.returncode}\n"
+
+
+def lab_rounds(lab: dict, database: str, side: dict):
+    """The steps for on_lab_db; the steps of the database image run between
+    them, while the container of the gateway image idles."""
+    agent = f"{lab['name']}-{database}"  # the name on_lab_db gives its container
+    memory = lab4.container("memory-index")
+    yield ("port", lab4.port_step())
+    yield ("the lab setup", lab_setup())
+    for prefix, work, state in LAB_ROUNDS:
+        label = prefix.lower() or "postgres"
+        poison = (lab4.stage(prefix + "POISON", POISON + f"{state}/{ANCHORS['agent']}")
+                  if prefix else "")
+        yield (f"the anchors ({label})",
+               lab4.stage(prefix + "ANCHORS", lab_mode("anchors", work, state)) + poison
+               + lab4.stage(prefix + "COPIED", f"find {state} -type f | sort"))
+        side[prefix + "CARRY"] = carry(agent, lab["name"], work)
+        side[prefix + "REPORT"] = in_pg(lab, "report", work, state, database)
+        side[prefix + "CARRY"] += carry(lab["name"], agent, work)
+        product = lab_mode("product", work, state, OPENCLAW_CONFIG_PATH=LAB_CONFIG)
+        yield (f"the product ({label})",
+               STUB_START + lab4.stage(prefix + "PRODUCT", lab4.in_step(memory, product))
+               + lab4.stage(prefix + "STUB", STUB_STOP)
+               + lab4.stage(prefix + "FLAT", f"cat {work}/anchors {work}/status.flat"))
+        side[prefix + "CARRY"] += carry(agent, lab["name"], work)
+        side[prefix + "VERDICT"] = in_pg(lab, "verdict", work, state, database)
 
 
 @pytest.fixture(scope="module")
 def restore_lab(request) -> dict:
     lab = request.getfixturevalue("lab_db")
     database = lab4.DATABASES["ported"]
-    memory = lab4.container("memory-index")
-    put = f"cat > /tmp/restore-check.sh <<'RESTORE_CHECK_EOF'\n{SCRIPT.read_text()}RESTORE_CHECK_EOF\n"
-    steps = [("port", lab4.port_step()),
-             ("the restore check",
-              put + lab4.stage("ANCHORS", lab_mode("anchors"))
-              + lab4.stage("COPIED", f"find {LAB_STATE} -type f | sort")
-              + lab4.stage("PRODUCT", lab4.in_step(memory, lab_mode("product")))
-              + lab4.stage("FLAT", "cat /tmp/work/anchors /tmp/work/status.flat"))]
-    parts = lab4.on_lab_db(lab, database, steps)
+    side: dict[str, str] = {}
+    parts = lab4.on_lab_db(lab, database, lab_rounds(lab, database, side))
+    parts.update(side)
     parts["SCHEMAS"] = lab4.pg_sql(lab["name"], "SELECT nspname FROM pg_namespace WHERE "
                                    "nspname LIKE 'openclaw%' ORDER BY 1", database).stdout
     for name, text in parts.items():
@@ -592,6 +764,11 @@ def restore_lab(request) -> dict:
 
 def lab_anchors(parts: dict) -> dict[str, str]:
     return dict(re.findall(r"^(state|agent) (\S+)$", parts.get("FLAT", ""), re.MULTILINE))
+
+
+def lab_reasons(text: str) -> set[str]:
+    found = re.search(r"^restore-check result=failed reason=(\S+)$", text, re.MULTILINE)
+    return set(found[1].split(",")) if found else set()
 
 
 def test_the_lab_copies_the_two_anchors_of_the_ported_state(restore_lab):
@@ -617,3 +794,22 @@ def test_the_lab_product_opens_the_stores_of_the_copied_anchors(restore_lab):
     assert "memory-status-exit=0" in out, lab4.cut(out)
     flat = dict(re.findall(r"^(\w+)=(.*)$", restore_lab.get("FLAT", ""), re.MULTILINE))
     assert flat.get("dbPath") == f"{LAB_STATE}/{ANCHORS['agent']}", flat
+
+
+def test_the_lab_restore_check_passes_on_the_database(restore_lab):
+    verdict, product = restore_lab.get("VERDICT", ""), restore_lab.get("PRODUCT", "")
+    context = "\n".join([lab4.cut(verdict), lab4.cut(product), restore_lab.get("STUB", "")])
+    assert "restore-check result=ok" in verdict.splitlines(), context
+    memory = re.search(r"^restore-check memory files=(\d+) .* index-sources=(\d+)$", verdict,
+                       re.MULTILINE)
+    assert memory and int(memory[1]) >= 1 and memory[1] == memory[2], context
+    for family in ANCHORS:
+        assert (f"restore-check anchor-tables family={family} tables=openclaw_engine_anchor"
+                in product), context
+    assert "restore-check memory index-sources-before=" in restore_lab.get("REPORT", "")
+
+
+def test_the_lab_fails_a_copied_anchor_that_holds_a_memory_store(restore_lab):
+    verdict = restore_lab.get("SQLITEVERDICT", "")
+    assert "anchor-not-bare-agent" in lab_reasons(verdict), lab4.cut(verdict)
+    assert "verdict-exit=1" in verdict, lab4.cut(verdict)

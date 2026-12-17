@@ -2365,19 +2365,33 @@ The Job runs four steps of `check/restore-check.sh`:
    of its store and the name of its schema on the database. The design says
    never to restore with the live anchors; the owner accepted this copy for
    the test: the identities have not changed since the port, so they match
-   a restore to the end of the archive.
+   a restore to the end of the archive. A copy taken while the gateway
+   writes its anchor can be torn, or behind its `-wal` (the step logs
+   `live-wal-bytes`): the step then reads no identity, logs
+   `result=no-identity`, and the verdict fails closed (`anchor-<family>`).
+   The fix is to run the Job again: delete it, and Flux makes it again at
+   the next reconcile of `agents-infra-db-restore-check`.
 2. `report` lists each table of the stores on the restored cluster and its
-   rows (`restore-check table ...` and `restore-check schema ...`).
+   rows (`restore-check table ...` and `restore-check schema ...`), and the
+   rows of `memory_index_sources` of the agent store before memory index
+   (`restore-check memory index-sources-before=...`).
 3. `product` runs `openclaw memory index --agent infra`, then `memory status
    --json`, with the env of the step `memory-index` of the gateway, on the
-   copied anchors and the restored cluster.
+   copied anchors and the restored cluster, then lists the tables of each
+   copied anchor (`restore-check anchor-tables ...`).
 4. `verdict` ends with `restore-check result=ok` or
    `restore-check result=failed reason=<reasons>`.
 
 On the database, `memory status` names the anchor of the agent store as its
-store (`Store: .../openclaw-agent.sqlite`): that path alone does not mean
-SQLite. The verdict checks the store by its schema instead: the rows of
-`memory_index_sources` in the schema of the copied anchor.
+store (`Store: .../openclaw-agent.sqlite`), the same path as a store kept in
+SQLite: the path tells neither. The verdict tells them apart in two ways.
+First, each copied anchor must hold no table but its identity,
+`openclaw_engine_anchor`, after memory index and memory status: a store kept
+in SQLite has its tables in that file. Second, the files of memory status
+must equal the rows of `memory_index_sources` of the sources that memory
+status counts, in the schema of the copied anchor, read after memory index
+(memory status counts that table: `manager-status-state.ts` of OpenClaw
+2026.12.13).
 
 | Reason | Meaning |
 | --- | --- |
@@ -2388,7 +2402,9 @@ SQLite. The verdict checks the store by its schema instead: the rows of
 | `new-namespace` | a schema appeared: the product made a new store |
 | `indexed-none`, `index-error` | memory status shows no indexed file, or an error |
 | `store-path` | memory status names another store than the copied anchor |
+| `anchor-not-bare-<family>` | the copied anchor holds another table than its identity, or cannot be read |
 | `index-not-on-database` | no row of the index in the schema of the anchor |
+| `status-db-mismatch` | the files of memory status are not the rows of the index in the schema of the anchor |
 | `sql` | a query on the restored cluster failed |
 
 1. Merge the pull request. `agents-infra-db-restore-test` is Ready when the
@@ -2397,7 +2413,12 @@ SQLite. The verdict checks the store by its schema instead: the rows of
 2. Read `kubectl -n agents-infra logs job/openclaw-infra-pg-restore-check -c verdict`;
    `-c report`, `-c product` and `-c anchors` hold the rest.
 3. A second pull request removes the line `./db/restore-test/ks.yaml` of
-   `kubernetes/apps/ai/agents/infra/kustomization.yaml` and the directory.
+   `kubernetes/apps/ai/agents/infra/kustomization.yaml`, the directory, the
+   two entries `agents-infra-db-restore-test` and
+   `agents-infra-db-restore-check` of
+   `kubernetes/apps/flux-system/admission/app/policy.yaml`, and the two names
+   in the generated lists of `kubernetes/clusters/wsl/apps.yaml`
+   (`kubernetes/apps/flux-system/admission/classlist.py write`).
    Flux deletes the restore cluster with its volume and its Secret, the Job
    and the two policies.
 

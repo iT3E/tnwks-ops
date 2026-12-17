@@ -8,7 +8,8 @@
 #   report   the tables of the restored cluster and the rows of each (psql),
 #            reported only;
 #   product  openclaw memory index, then memory status, on the restored
-#            cluster with the copied anchors;
+#            cluster with the copied anchors, then the tables of the two
+#            copied anchors (node:sqlite, read only);
 #   verdict  the checks, and the last line:
 #            restore-check result=ok, or result=failed reason=<r>[,<r>...].
 # Each step but verdict writes what it found under $WORK and ends with 0, so
@@ -116,6 +117,19 @@ report() {
     rows=$(awk -v s="$schema" '$1 == s { r += $3 } END { print r + 0 }' "$WORK/tables")
     say "schema name=$schema tables=$n rows=$rows"
   done < "$WORK/schemas-before"
+  # The rows of the index of the agent store before memory index, from the
+  # backup: reported only (the verdict reads them again after memory index).
+  agent_schema=$(awk '$1 == "agent" { print $2 }' "$WORK/anchors" 2> /dev/null)
+  before=none
+  case $agent_schema in
+    "" | - | *[!a-z0-9_]*) ;;
+    *)
+      before=$(sql "SELECT count(*) FROM \"$agent_schema\".memory_index_sources" \
+        2> /dev/null) || before=none
+      ;;
+  esac
+  say "memory index-sources-before=$before"
+  echo "$before" > "$WORK/sources-before"
 }
 
 product() {
@@ -124,8 +138,13 @@ product() {
     say "product result=skipped reason=anchors"
     echo skipped > "$WORK/index.exit"
     echo skipped > "$WORK/status.exit"
-    return
+  else
+    run_memory
   fi
+  anchor_tables
+}
+
+run_memory() {
   timeout -k 10 900 $OC memory index --agent "$AGENT" > "$WORK/index.out" 2>&1
   echo $? > "$WORK/index.exit"
   timeout -k 10 300 $OC memory status --agent "$AGENT" --json \
@@ -137,14 +156,19 @@ product() {
   # the agent store (memory-public.postgres.test.ts), not a store of rows.
   node -e '
     const fs = require("fs");
-    let out = { files: "", chunks: "", dbPath: "", indexError: "" };
+    let out = { files: "", chunks: "", dbPath: "", indexError: "", sources: "" };
     try {
       const all = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
       const one = (Array.isArray(all) ? all : []).find((e) => e.agentId === process.argv[2]);
       if (one) {
         const s = one.status || {};
+        // The sources whose rows memory status counts as files
+        // (manager-status-state.ts: sourceCounts, the filter of its count).
+        const counted = Array.isArray(s.sourceCounts) ? s.sourceCounts.map((c) => c && c.source)
+          : Array.isArray(s.sources) ? s.sources : [];
         out = { files: s.files ?? "", chunks: s.chunks ?? "", dbPath: s.dbPath ?? "",
-                indexError: one.indexError ? String(one.indexError) : "" };
+                indexError: one.indexError ? String(one.indexError) : "",
+                sources: counted.filter(Boolean).join(",") };
       }
     } catch {}
     for (const [k, v] of Object.entries(out)) {
@@ -154,6 +178,33 @@ product() {
   say "product memory-index-exit=$(cat "$WORK/index.exit") memory-status-exit=$(cat "$WORK/status.exit")"
   tail -20 "$WORK/index.out" | masked
   masked < "$WORK/status.flat"
+}
+
+# The tables of each copied anchor, after the product used it. The anchor of
+# a store on the database holds its identity only (openclaw_engine_anchor,
+# open.ts); a store that the product kept in SQLite has its tables there.
+anchor_tables() {
+  : > "$WORK/anchor-tables"
+  for family in state agent; do
+    case $family in
+      state) rel=$STATE_ANCHOR ;;
+      agent) rel=$AGENT_ANCHOR ;;
+    esac
+    if [ -L "$STATE/$rel" ] || [ ! -f "$STATE/$rel" ]; then
+      echo "$family -" >> "$WORK/anchor-tables"
+      continue
+    fi
+    list=$(node -e '
+      const { DatabaseSync } = require("node:sqlite");
+      const db = new DatabaseSync(process.argv[1], { readOnly: true });
+      const rows = db.prepare("SELECT name FROM sqlite_master WHERE type = ? ORDER BY name")
+        .all("table");
+      db.close();
+      process.stdout.write(rows.map((r) => r.name).join(","));
+    ' "$STATE/$rel" 2> /dev/null) || list=unreadable
+    say "anchor-tables family=$family tables=${list:-none}"
+    echo "$family ${list:-none}" >> "$WORK/anchor-tables"
+  done
 }
 
 field() { sed -n "s/^$1=//p" "$WORK/status.flat" 2> /dev/null | head -1; }
@@ -174,6 +225,9 @@ verdict() {
         elif [ "$(awk -v s="$schema" '$1 == s' "$WORK/tables" | wc -l)" -eq 0 ]; then
           fail "no-tables-$family"
         fi
+        # The copied anchor holds no table but its identity (anchor_tables).
+        bare=$(awk -v f="$family" '$1 == f { print $2 }' "$WORK/anchor-tables" 2> /dev/null)
+        [ "$bare" = openclaw_engine_anchor ] || fail "anchor-not-bare-$family"
         ;;
     esac
   done
@@ -201,25 +255,44 @@ verdict() {
   chunks=$(field chunks)
   dbpath=$(field dbPath)
   error=$(field indexError)
+  counted=$(field sources)
   [ -n "$error" ] && fail index-error
   case $files in
     "" | *[!0-9]* | 0) fail indexed-none ;;
   esac
-  # The store of memory status must be the anchor that was copied, and the
-  # index must be rows of its schema on the restored cluster.
+  # The store of memory status must be the anchor that was copied. On the
+  # database that path is the anchor itself (memory-public.postgres.test.ts),
+  # the same path as a store kept in SQLite, so the path tells neither: the
+  # anchor must hold its identity only (anchor-not-bare, above), and the
+  # files of memory status must be the rows of the index in the schema of
+  # the anchor after memory index, counted as memory status counts them
+  # (manager-status-state.ts: memory_index_sources of the sources it counts).
   [ "$dbpath" = "$STATE/$AGENT_ANCHOR" ] || fail store-path
-  sources=0
+  filter=
+  for source in $(printf '%s' "$counted" | tr ',' ' '); do
+    case $source in
+      *[!a-z0-9_-]*) filter=; break ;;
+    esac
+    filter="$filter${filter:+, }'$source'"
+  done
+  where=
+  [ -n "$filter" ] && where=" WHERE source IN ($filter)"
+  sources=none
   case $agent_schema in
     "" | - | *[!a-z0-9_]*) ;;
     *)
-      sources=$(sql "SELECT count(*) FROM \"$agent_schema\".memory_index_sources" 2> /dev/null) \
-        || sources=0
+      sources=$(sql "SELECT count(*) FROM \"$agent_schema\".memory_index_sources$where" \
+        2> /dev/null) || sources=none
       ;;
   esac
   case $sources in
     "" | *[!0-9]* | 0) fail index-not-on-database ;;
+    "$files") ;;
+    *) fail status-db-mismatch ;;
   esac
-  say "memory files=$files chunks=$chunks store=$dbpath schema=$agent_schema index-sources=$sources"
+  before=$(cat "$WORK/sources-before" 2> /dev/null) || before=none
+  say "memory files=$files chunks=$chunks store=$dbpath schema=$agent_schema" \
+    "sources=${counted:-all} index-sources-before=${before:-none} index-sources=$sources"
   if [ -z "$reasons" ]; then
     say "result=ok"
     exit 0
