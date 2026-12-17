@@ -5,14 +5,14 @@ each open pull request of the infra agent App in this repository it posts two
 check runs with the reviewer App, `Merge check` (the answer of the model) and
 `Merge gate` (the result: `success`, `failure` or `action_required`). The code,
 its rules and its environment are in the README of iT3E/tnwks-workflow-agents
-(release 0.4.0, "The merge check"). In phase 1 the merge rules stay as they
+(release 0.5.1, "The merge check"). In phase 1 the merge rules stay as they
 are: the write guard and the owner label check decide as before.
 
 ## The parts
 
 | Part | Where | What it does |
 | --- | --- | --- |
-| Agent entry and Job template | `kubernetes/apps/ai/agents/workflows/run-receiver/app/agents.yaml`, `merge-check` | The run job of one run, from the image of the workflow agents (0.4.0, pinned by digest) |
+| Agent entry and Job template | `kubernetes/apps/ai/agents/workflows/run-receiver/app/agents.yaml`, `merge-check` | The run job of one run, from the image of the workflow agents (0.5.1, pinned by digest) |
 | Schedule | `merge-check-schedule.yaml` and `scripts/merge_check_schedule.py` there | Each 5 minutes one `POST /runs` to the run receiver, with the input `{"repos": ["iT3E/tnwks-ops"]}` |
 | Providers | `providers.yaml` there, and the profile `providers/workflow-merge-check.yaml` | The provider `github-merge-check`: a token of the reviewer App with the list of the merge check |
 | Sandbox policy | `policies/merge-check.yaml` there (ConfigMap `merge-check-policy`) | The trace collector, and `codeload.github.com` with no credential |
@@ -35,8 +35,10 @@ it in the sandbox as `<NAME>`.
 | `MERGE_CHECK_AGENT_APPS` | `tnwks-infra-agent[bot]` |
 | `MERGE_CHECK_OWNER_ID` | `26583558`, the user account whose `/approve-merge <full head SHA>` comment is an owner command |
 | `MERGE_CHECK_APP_ID` | `5740538`, the reviewer App |
-| `PRIVACY_TERMS` | From the Secret `merge-check-terms` (below) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://alloy.monitoring.svc.cluster.local:4318` |
+
+The privacy terms are no variable of the sandbox: the run job sends them in
+the body of the request ([below](#the-privacy-terms)).
 
 The model gateway key and the GitHub App credential reach the sandbox only
 through its providers, as placeholders that the proxy of the sandbox fills.
@@ -57,7 +59,11 @@ that App with its own list:
 
 The image refuses a longer list. The App now has Checks write and Actions
 read, more than the list of the Renovate reviewer (contents read, pull
-requests write, checks read), which stays as it was. The profile allows the calls of the merge check on
+requests write, checks read), which stays as it was. Both providers name the
+same App, written the same way (`5740538`), so the drift check of each
+compares the App with the union of the two lists, and its line names the
+other provider (`shared=`): the list of the other is no drift, and a
+permission outside both lists still is. The profile allows the calls of the merge check on
 this repository only, and one write, `POST /repos/iT3E/tnwks-ops/check-runs`.
 
 ## The privacy terms
@@ -73,15 +79,18 @@ terms need a Secret here. The SOPS file is for the owner to write; until it
 is there, a run pod waits in `CreateContainerConfigError` until its time
 limit, and `MergeCheckStale` fires.
 
-Two limits of the image (release 0.4.0), which hold for each variable of a
-sandbox:
-
-- The run job passes each variable to the CLI of the sandbox gateway as an
-  argument (`--env NAME=value`), so the opaque terms are in the command line
-  of the run job pod for the time of the run (design 0011, the risk of the
-  command line).
-- The Sandbox record of a run holds the variables of the sandbox, and the
-  run receiver may list the Sandbox records of the namespace.
+The variable is `PRIVACY_TERMS` of the run job itself, not a variable of the
+sandbox (`AGENT_ENV_PRIVACY_TERMS`, which the image and the admission policy
+refuse). Since release 0.5.0 the run job reads it once, takes it out of its
+environment before it starts any child process, and sends it in the JSON
+body of `POST /invocations` as `privacy_terms`, beside `input`, through the
+port forward of the sandbox gateway that already carries the input. So the
+terms are on no command line, in no Sandbox record and in no log; the agent
+keeps them only as compiled patterns. A run with no terms, or terms that do
+not read, fails. The first environment of the run job process (its
+`/proc/<pid>/environ`) still holds them while it runs, as for any variable
+from a Secret: only the same user in that container, or an exec into the
+pod, can read it.
 
 The opaque form is base64 of a gzip, not a cipher.
 

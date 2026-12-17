@@ -1,6 +1,6 @@
 ---
 # The provider profile of GitHub for the merge check (OpenShell 0.1.7), from
-# examples/providers/ of iT3E/tnwks-workflow-agents at v0.4.0: the calls of
+# examples/providers/ of iT3E/tnwks-workflow-agents at v0.5.1: the calls of
 # src/agents/merge_check/github.py and no other, on iT3E/tnwks-ops only. The
 # providers job imports it, and makes the provider github-merge-check with a
 # token of the reviewer App (providers.yaml). The token can write check runs

@@ -56,7 +56,7 @@ spec:
             - name: providers
               # The image of the workflow agents holds the OpenShell CLI and the
               # providers command (release 0.3.0 and later).
-              image: ghcr.io/it3e/tnwks-workflow-agents:0.4.0@sha256:19ff362cc330dd95d457fe8044c77ee44db6bb09d9eb5d238a14fa6dc41dc452
+              image: ghcr.io/it3e/tnwks-workflow-agents:0.5.1@sha256:1813529521714a1652314cef6c3e963b9a94654985235729bbb43d19ff968194
               imagePullPolicy: IfNotPresent
               args: ["providers"]
               env:
@@ -92,7 +92,10 @@ spec:
                   value: iT3E/tnwks-ops
                 # The reviewer App now also has Checks write and Actions read,
                 # for the merge check below; the token of the reviewer stays
-                # scoped to this list.
+                # scoped to this list. GITHUB_APP_ID and
+                # MERGE_CHECK_GITHUB_APP_ID are the same App, written the same
+                # way, so the drift check of each compares the App with the
+                # union of the two lists (its line names the other: shared=).
                 - name: GITHUB_APP_PERMISSIONS
                   value: contents:read,pull_requests:write,checks:read
                 # The merge check (docs/apps/merge-check.md): the same App and

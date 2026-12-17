@@ -51,7 +51,7 @@ agents:
                 type: RuntimeDefault
             containers:
               - name: run-job
-                image: &image ghcr.io/it3e/tnwks-workflow-agents:0.4.0@sha256:19ff362cc330dd95d457fe8044c77ee44db6bb09d9eb5d238a14fa6dc41dc452
+                image: &image ghcr.io/it3e/tnwks-workflow-agents:0.5.1@sha256:1813529521714a1652314cef6c3e963b9a94654985235729bbb43d19ff968194
                 imagePullPolicy: IfNotPresent
                 args: ["run-job"]
                 env:
@@ -217,11 +217,14 @@ agents:
                   - name: AGENT_ENV_MERGE_CHECK_APP_ID
                     value: "5740538"
                   # The privacy terms, in the opaque one-line form of
-                  # bin/privacy-check. The only variable of a run job from a
-                  # Secret: the admission policy allows this one key of this
-                  # one Secret, for this agent only. The run job hands it to
-                  # the sandbox gateway as a variable of the sandbox.
-                  - name: AGENT_ENV_PRIVACY_TERMS
+                  # bin/privacy-check, for the run job itself. The only
+                  # variable of a run job from a Secret: the admission policy
+                  # allows this one key of this one Secret, for this agent
+                  # only. The run job sends them in the body of
+                  # POST /invocations (privacy_terms), never as a variable of
+                  # the sandbox or an argument, and gives them to no child
+                  # process. AGENT_ENV_PRIVACY_TERMS is refused.
+                  - name: PRIVACY_TERMS
                     valueFrom:
                       secretKeyRef:
                         name: merge-check-terms

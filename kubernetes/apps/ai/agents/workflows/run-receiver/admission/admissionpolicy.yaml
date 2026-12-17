@@ -19,8 +19,10 @@
 #   - the service account workflow-run, with no token;
 #   - no secret but the client certificate of the sandbox gateway, and no
 #     variable from a secret, but one: the merge check takes
-#     AGENT_ENV_PRIVACY_TERMS from the key PRIVACY_TERMS of the Secret
-#     merge-check-terms, and nothing else from a Secret;
+#     PRIVACY_TERMS from the key PRIVACY_TERMS of the Secret
+#     merge-check-terms, and nothing else from a Secret; no run job sets
+#     AGENT_ENV_PRIVACY_TERMS (a variable of the sandbox is on the command
+#     line of the CLI and in the Sandbox record);
 #   - one try, and a time limit of one hour at most (the sweep deletes a run
 #     sandbox after one hour).
 # A new workflow agent adds its line to `providers` below, in the same pull
@@ -132,7 +134,7 @@ spec:
         variables.container.envFrom.size() == 0) &&
         variables.env.all(e, !has(e.valueFrom) ||
         (variables.agent == 'merge-check' &&
-        e.name == 'AGENT_ENV_PRIVACY_TERMS' && !has(e.value) &&
+        e.name == 'PRIVACY_TERMS' && !has(e.value) &&
         has(e.valueFrom.secretKeyRef) &&
         !has(e.valueFrom.configMapKeyRef) &&
         !has(e.valueFrom.fieldRef) &&
@@ -141,8 +143,14 @@ spec:
         e.valueFrom.secretKeyRef.key == 'PRIVACY_TERMS'))
       message: >-
         A run job takes no variable from a secret or another object, but the
-        privacy terms of the merge check (AGENT_ENV_PRIVACY_TERMS, the key
+        privacy terms of the merge check (PRIVACY_TERMS, the key
         PRIVACY_TERMS of the Secret merge-check-terms).
+    - expression: >-
+        !variables.env.exists(e, e.name == 'AGENT_ENV_PRIVACY_TERMS')
+      message: >-
+        A run job never sets AGENT_ENV_PRIVACY_TERMS: a variable of the
+        sandbox is on the command line of the CLI and in the Sandbox record.
+        The merge check takes PRIVACY_TERMS.
     - expression: >-
         !has(variables.pod.volumes) || variables.pod.volumes.all(v,
         has(v.emptyDir) ||

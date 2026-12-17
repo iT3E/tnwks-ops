@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/ai/agents/workflows/run-receiver/app"
 ADMISSION = ROOT / "kubernetes/apps/ai/agents/workflows/run-receiver/admission/admissionpolicy.yaml"
 SCRIPT = APP / "scripts/merge_check_schedule.py"
-IMAGE = re.compile(r"ghcr\.io/it3e/tnwks-workflow-agents:0\.4\.0@sha256:[0-9a-f]{64}")
+IMAGE = re.compile(r"ghcr\.io/it3e/tnwks-workflow-agents:0\.5\.1@sha256:[0-9a-f]{64}")
 TOKEN = "t" * 40
 
 
@@ -241,13 +241,20 @@ def test_the_job_template_sets_the_owner_decisions():
 
 def test_the_privacy_terms_are_the_one_variable_from_a_secret():
     _, container, env = env_of("merge-check")
-    assert [n for n, e in env.items() if "valueFrom" in e] == ["AGENT_ENV_PRIVACY_TERMS"]
-    assert env["AGENT_ENV_PRIVACY_TERMS"]["valueFrom"] == {
+    # A variable of the run job, which sends the terms in the request body:
+    # never a variable of the sandbox (AGENT_ENV_), which is on the command line.
+    assert [n for n, e in env.items() if "valueFrom" in e] == ["PRIVACY_TERMS"]
+    assert env["PRIVACY_TERMS"]["valueFrom"] == {
         "secretKeyRef": {"name": "merge-check-terms", "key": "PRIVACY_TERMS"}}
+    assert "value" not in env["PRIVACY_TERMS"]
+    assert not [n for n in env if "PRIVACY" in n and n != "PRIVACY_TERMS"]
     assert "envFrom" not in container
     text = ADMISSION.read_text()
     assert "e.valueFrom.secretKeyRef.name == 'merge-check-terms'" in text
     assert "e.valueFrom.secretKeyRef.key == 'PRIVACY_TERMS'" in text
+    assert "e.name == 'PRIVACY_TERMS' && !has(e.value)" in text
+    assert "!variables.env.exists(e, e.name == 'AGENT_ENV_PRIVACY_TERMS')" in text
+    assert "e.name == 'AGENT_ENV_PRIVACY_TERMS' &&" not in text
     assert "variables.agent == 'merge-check'" in text
     _, _, reviewer = env_of("renovate-reviewer")
     assert not [n for n, e in reviewer.items() if "valueFrom" in e]

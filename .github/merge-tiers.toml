@@ -3,10 +3,8 @@
 # only, never from the head of a pull request. A changed path that matches
 # [hard] goes to the owner; the rest goes to the model. A pattern, a block, an
 # exception or a script that matches no file of main is an error, and an
-# error sends each head to the owner. So a prompt file name of Appendix A that
-# this repository does not have yet (CLAUDE.md, SOUL.md, USER.md, MEMORY.md,
-# TOOLS.md, HEARTBEAT.md, BOOTSTRAP.md, a skills/ folder) joins by a change of
-# this file when the first such file lands.
+# error sends each head to the owner; a pattern of optional_paths may match
+# no file.
 #
 # The workflow of the CI run whose job Build Success proves the class lists
 # (proof 3): a pull_request run of this file on the head.
@@ -44,6 +42,17 @@ paths = [
   # variables.
   "infrastructure/terraform/*/github/",
   "infrastructure/terraform/environments/*/github/",
+]
+# The prompt files of Appendix A, in any folder: hard from the day one lands.
+optional_paths = [
+  "**/CLAUDE.md",
+  "**/SOUL.md",
+  "**/USER.md",
+  "**/MEMORY.md",
+  "**/TOOLS.md",
+  "**/HEARTBEAT.md",
+  "**/BOOTSTRAP.md",
+  "**/skills/",
 ]
 
 # The model route of the merge check in the model gateway: the entry and the

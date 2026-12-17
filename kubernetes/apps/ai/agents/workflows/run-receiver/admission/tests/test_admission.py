@@ -273,7 +273,7 @@ class Updates(unittest.TestCase):
         self.assertNotIn("workflow-agents/result", get_job("run-update-1")["metadata"]["annotations"])
 
 
-TERMS = {"name": "AGENT_ENV_PRIVACY_TERMS", "valueFrom": {"secretKeyRef": {"name": "merge-check-terms", "key": "PRIVACY_TERMS"}}}
+TERMS = {"name": "PRIVACY_TERMS", "valueFrom": {"secretKeyRef": {"name": "merge-check-terms", "key": "PRIVACY_TERMS"}}}
 
 
 def env_of(body):
@@ -314,6 +314,25 @@ class MergeCheck(unittest.TestCase):
             env[env.index(TERMS)] = {"name": TERMS["name"], "valueFrom": {"configMapKeyRef": {"name": "x", "key": "y"}}}
             code, text = create(body, dry_run=True)
             self.assertEqual(code, 422, text)
+
+    def test_the_old_sandbox_variable_of_the_terms_is_refused(self):
+        # AGENT_ENV_PRIVACY_TERMS would put the terms on the command line of
+        # the CLI and in the Sandbox record: refused from the Secret and as a
+        # value, beside the good variable or instead of it.
+        cases = {
+            "from the Secret, beside": (False, {"name": "AGENT_ENV_PRIVACY_TERMS", "valueFrom": TERMS["valueFrom"]}),
+            "from the Secret, instead": (True, {"name": "AGENT_ENV_PRIVACY_TERMS", "valueFrom": TERMS["valueFrom"]}),
+            "as a value": (False, {"name": "AGENT_ENV_PRIVACY_TERMS", "value": "x"}),
+        }
+        for i, (what, (instead, old)) in enumerate(cases.items()):
+            with self.subTest(what):
+                body = receiver_job(f"merge-deny-old-{i}", agent="merge-check")
+                env = env_of(body)
+                if instead:
+                    env.remove(TERMS)
+                env.append(old)
+                code, text = create(body, dry_run=True)
+                self.assertEqual(code, 422, text)
 
     def test_the_renovate_reviewer_may_not_take_the_terms(self):
         body = receiver_job("merge-deny-r")

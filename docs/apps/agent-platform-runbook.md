@@ -258,6 +258,12 @@ more permissions than the list in git (`GITHUB_APP_PERMISSIONS` in
 token to the list, so this is not an outage. It resolves 20 minutes after
 the last such line.
 
+The reviewer and the merge check share this App (`GITHUB_APP_ID` and
+`MERGE_CHECK_GITHUB_APP_ID` the same): the drift check of each compares the
+App with the union of the two lists, and its line names the other provider
+(`shared=`). A line with no `shared=` means the two IDs are not written the
+same way, or a list does not parse or asks for more than the image allows.
+
 **First checks.** In Loki:
 `{namespace="agents-workflows", app="workflow-providers"} |= "app-drift"`.
 The `detail=` names each extra permission, for example

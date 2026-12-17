@@ -42,7 +42,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: run-receiver
-          image: ghcr.io/it3e/tnwks-workflow-agents:0.4.0@sha256:19ff362cc330dd95d457fe8044c77ee44db6bb09d9eb5d238a14fa6dc41dc452
+          image: ghcr.io/it3e/tnwks-workflow-agents:0.5.1@sha256:1813529521714a1652314cef6c3e963b9a94654985235729bbb43d19ff968194
           imagePullPolicy: IfNotPresent
           args: ["run-receiver"]
           ports:
