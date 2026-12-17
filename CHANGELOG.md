@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.622.4 - 2026-12-17
+
+### Security
+
+* The write guard refuses a merge whose green Merge gate check run of the reviewer App (app 5740538) has no record of the inputs of the default branch, a record with no blob for the tier file, a record that is not one JSON object, a format other than merge-check/main-inputs/v1, another branch, or files whose blobs differ from the default branch now (rules merge-gate-record and merge-gate-stale)
+
 ## v2.622.3 - 2026-12-17
 
 ### Fixed
