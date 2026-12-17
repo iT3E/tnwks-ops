@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.622.1 - 2026-12-17
+
+### Fixed
+
+* The plan check of the state move names the attributes of each change it refuses, without values, and step 0 runs again under the id step0-2.
+
 ## v2.622.0 - 2026-12-17
 
 ### Changed
