@@ -1,0 +1,3 @@
+kind: Added
+body: The GitHub environment state-admin, for the admin apply of the state move: the owner approves, admins cannot bypass it, and it takes deployments from main only.
+time: 2026-12-17T06:33:02.000000+00:00

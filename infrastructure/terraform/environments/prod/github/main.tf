@@ -112,6 +112,18 @@ locals {
         external-contributions = {
           reviewer_users = [local.owner_user_id]
         }
+        # The admin apply of the state move (state-move.yaml, steps with
+        # state-admin): the owner approves, admins cannot bypass, main only.
+        # The environment check of the workflow stops a run without these.
+        state-admin = {
+          deployment_branch_policy = {
+            protected_branches     = false
+            custom_branch_policies = true
+          }
+          branch_patterns   = ["main"]
+          reviewer_users    = [local.owner_user_id]
+          can_admins_bypass = false
+        }
         # Deployments from main only. Its variables' values come from SOPS
         # (local.openclaw_hooks_variables).
         openclaw-hooks = {
