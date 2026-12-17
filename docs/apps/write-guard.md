@@ -49,16 +49,17 @@ a file. It has no ask form: a repository of the ask list takes no partial
 edit.
 
 Each tool of `github_ask` is in `promptTools` of the approval plugin of the
-infra agent. The plugin asks the owner on Telegram before each call, and
+infra agent. The plugin asks the owner before each call, and
 refuses a call from any turn that is not a turn of the owner before a card.
 A turn of the owner is his own Telegram turn, or a web UI turn from one of
 his paired devices (`webApproverDeviceIds`). The web UI case needs a
 product that gives the hook of an MCP tool the device of the turn, which
 is not proven at OpenClaw 2026.12.1
 ([agent-platform.md](agent-platform.md#the-infra-agent)). A scheduled job
-and a sub-agent are refused. The card goes to the direct chat of the owner
-on Telegram, and also shows in the session that asked
-(`approvals.plugin.mode` `both`). The card title of the plugin is fixed
+and a sub-agent are refused. The card shows only in the session that asked
+(`approvals.plugin.mode` `session`, no targets): his Telegram direct
+chat for a Telegram turn, the Control UI session for a web turn. The card
+title of the plugin is fixed
 ("Browser action"); the card shows the tool and each argument.
 
 ## What the gateway sends

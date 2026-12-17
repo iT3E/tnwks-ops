@@ -3,6 +3,24 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.620.0 - 2026-12-17
+
+### Changed
+
+* agents: the infra agent shows each approval card only in the session that asked (approvals.plugin.mode "session", no targets), so a web UI turn no longer also sends the card to the Telegram direct chat of the owner (agent image 0.22.1 or later)
+
+## v2.619.1 - 2026-12-17
+
+### Security
+
+* The environment required-checks (main only, with the client ID of the GitHub App tnwks-required-checks) on tnwks-ops, tnwks-agent-image and tnwks-sandbox-image, for the App's key, and the App's ID as a local. No ruleset changes yet.
+
+## v2.619.0 - 2026-12-17
+
+### Added
+
+* The GitHub environment state-admin for the admin apply of the state move. The owner approves, admins cannot bypass it, and it takes deployments from main only.
+
 ## v2.618.1 - 2026-12-17
 
 ### Fixed
