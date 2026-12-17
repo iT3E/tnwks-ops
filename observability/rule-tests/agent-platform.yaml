@@ -752,6 +752,66 @@ tests:
         eval_time: 80m
         exp_alerts: []
 
+  - name: a sandbox that refuses each command fires, one that also passes calls does not
+    interval: 1m
+    input_series:
+      # infra: from 5m each exec call fails (one a minute), and the counter
+      # of passed calls stays where it was.
+      - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-infra", openclaw_toolName="exec"}
+        values: 0+1x5 5x40
+      - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-infra", openclaw_toolName="exec", openclaw_errorCategory="other"}
+        values: 0x5 0+1x40
+      # household: some commands fail, others pass.
+      - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-household", openclaw_toolName="exec"}
+        values: 0+1x45
+      - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-household", openclaw_toolName="exec", openclaw_errorCategory="Error"}
+        values: 0+1x45
+      # Another tool (MCP) that fails does not count.
+      - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-household", openclaw_toolName="other", openclaw_errorCategory="other"}
+        values: 0+2x45
+      # A sender that Alloy does not declare is out of scope here.
+      - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="undeclared", openclaw_toolName="exec", openclaw_errorCategory="other"}
+        values: 0+1x45
+    alert_rule_test:
+      - alertname: AgentSandboxToolsFailing
+        eval_time: 12m
+        exp_alerts: []
+      - alertname: AgentSandboxToolsFailing
+        eval_time: 35m
+        exp_alerts:
+          - exp_labels: {severity: warning, job: openclaw-agents-infra}
+
+  - name: a restart of the gateway aborts a few calls, and the calls after it pass
+    interval: 1m
+    input_series:
+      - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-infra", openclaw_toolName="exec"}
+        values: 0+1x10 _x2 0+1x30
+      - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-infra", openclaw_toolName="exec", openclaw_errorCategory="other"}
+        values: 0x8 1 2 3 _x2 0x30
+    alert_rule_test:
+      - alertname: AgentSandboxToolsFailing
+        eval_time: 24m
+        exp_alerts: []
+      - alertname: AgentSandboxToolsFailing
+        eval_time: 40m
+        exp_alerts: []
+
+  - name: metrics under a service name that is not declared fire after 30 minutes
+    interval: 1m
+    input_series:
+      - series: openclaw_message_received_total{job="undeclared", openclaw_channel="webchat", openclaw_source="dispatchInboundMessage"}
+        values: 1x45
+      - series: openclaw_message_received_total{job="openclaw-agents-infra", openclaw_channel="webchat", openclaw_source="dispatchInboundMessage"}
+        values: 1x45
+    alert_rule_test:
+      - alertname: AgentMetricsUndeclared
+        eval_time: 25m
+        exp_alerts: []
+      - alertname: AgentMetricsUndeclared
+        eval_time: 40m
+        exp_alerts:
+          - exp_labels: {severity: warning, job: undeclared}
+
   - name: one failed send of a reply fires, and the alert ends 30 minutes after the last line
     interval: 1m
     input_series:

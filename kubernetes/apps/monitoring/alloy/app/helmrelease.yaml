@@ -92,7 +92,7 @@ spec:
 
             metrics {
               metric = [
-                `not IsMatch(name, "^openclaw\\.(message\\.received|message\\.processed|message\\.delivery\\.started|message\\.delivery\\.duration_ms|tokens|session\\.turn\\.created|session\\.stuck|model\\.failover)$")`,
+                `not IsMatch(name, "^openclaw\\.(message\\.received|message\\.processed|message\\.delivery\\.started|message\\.delivery\\.duration_ms|tokens|session\\.turn\\.created|session\\.stuck|model\\.failover|tool\\.execution\\.duration_ms)$")`,
               ]
             }
 
@@ -108,13 +108,16 @@ spec:
 
             // The resource: service.name only (openclaw-agents-<domain>, set
             // in the config of each agent), or "undeclared". So target_info
-            // gets no label, and job names the trust domain.
+            // gets no label, and job names the trust domain. The list names
+            // the agents that run now (household and infra): a name that is
+            // not on it reads undeclared, and AgentMetricsUndeclared fires,
+            // so a moved or new agent can not fall off the board unseen.
             metric_statements {
               context    = "resource"
               statements = [
                 `keep_keys(attributes, ["service.name"])`,
                 `set(attributes["service.name"], "undeclared") where attributes["service.name"] == nil`,
-                `set(attributes["service.name"], "undeclared") where not IsMatch(attributes["service.name"], "^openclaw-agents-(pilot|finance|main)$")`,
+                `set(attributes["service.name"], "undeclared") where not IsMatch(attributes["service.name"], "^openclaw-agents-(household|infra)$")`,
               ]
             }
 
@@ -141,6 +144,7 @@ spec:
                 `keep_keys(attributes, ["openclaw.agent", "openclaw.channel", "openclaw.trigger"]) where metric.name == "openclaw.session.turn.created"`,
                 `keep_keys(attributes, ["openclaw.state"]) where metric.name == "openclaw.session.stuck"`,
                 `keep_keys(attributes, ["openclaw.provider", "openclaw.model", "openclaw.failover.to_provider", "openclaw.failover.to_model"]) where metric.name == "openclaw.model.failover"`,
+                `keep_keys(attributes, ["openclaw.toolName", "openclaw.errorCategory"]) where metric.name == "openclaw.tool.execution.duration_ms"`,
                 `set(attributes["openclaw.channel"], "other") where attributes["openclaw.channel"] != nil and not IsMatch(attributes["openclaw.channel"], "^(telegram|signal|webchat|unknown)$")`,
                 `set(attributes["openclaw.source"], "other") where attributes["openclaw.source"] != nil and not IsMatch(attributes["openclaw.source"], "^(dispatchInboundMessage|message|missing|unknown)$")`,
                 `set(attributes["openclaw.outcome"], "other") where attributes["openclaw.outcome"] != nil and not IsMatch(attributes["openclaw.outcome"], "^(completed|skipped|error|unknown)$")`,
@@ -149,11 +153,12 @@ spec:
                 `set(attributes["openclaw.agent"], "other") where attributes["openclaw.agent"] != nil and not IsMatch(attributes["openclaw.agent"], "^(main|unknown)$")`,
                 `set(attributes["openclaw.provider"], "other") where attributes["openclaw.provider"] != nil and not IsMatch(attributes["openclaw.provider"], "^(litellm|unknown)$")`,
                 `set(attributes["openclaw.failover.to_provider"], "other") where attributes["openclaw.failover.to_provider"] != nil and not IsMatch(attributes["openclaw.failover.to_provider"], "^(litellm|unknown)$")`,
-                `set(attributes["openclaw.model"], "other") where attributes["openclaw.model"] != nil and not IsMatch(attributes["openclaw.model"], "^(agents-main|claude-haiku-bridge-main|claude-sonnet-bridge-main|agents-main-haiku-bedrock|agents-main-sonnet-bedrock|unknown)$")`,
-                `set(attributes["openclaw.failover.to_model"], "other") where attributes["openclaw.failover.to_model"] != nil and not IsMatch(attributes["openclaw.failover.to_model"], "^(agents-main|claude-haiku-bridge-main|claude-sonnet-bridge-main|agents-main-haiku-bedrock|agents-main-sonnet-bedrock|unknown)$")`,
+                `set(attributes["openclaw.model"], "other") where attributes["openclaw.model"] != nil and not IsMatch(attributes["openclaw.model"], "^(agents-infra|agents-infra-bedrock|claude-haiku-bridge-infra|claude-sonnet-bridge-infra|agents-infra-haiku-bedrock|agents-infra-sonnet-bedrock|agents-coordinator|agents-finance|agents-health|claude-haiku-bridge-main|claude-sonnet-bridge-main|agents-household-haiku-bedrock|agents-household-sonnet-bedrock|unknown)$")`,
+                `set(attributes["openclaw.failover.to_model"], "other") where attributes["openclaw.failover.to_model"] != nil and not IsMatch(attributes["openclaw.failover.to_model"], "^(agents-infra|agents-infra-bedrock|claude-haiku-bridge-infra|claude-sonnet-bridge-infra|agents-infra-haiku-bedrock|agents-infra-sonnet-bedrock|agents-coordinator|agents-finance|agents-health|claude-haiku-bridge-main|claude-sonnet-bridge-main|agents-household-haiku-bedrock|agents-household-sonnet-bedrock|unknown)$")`,
                 `set(attributes["openclaw.token"], "other") where attributes["openclaw.token"] != nil and not IsMatch(attributes["openclaw.token"], "^(input|output|cache_read|cache_write|prompt|total)$")`,
                 `set(attributes["openclaw.trigger"], "other") where attributes["openclaw.trigger"] != nil and not IsMatch(attributes["openclaw.trigger"], "^(user|heartbeat|event|cron|unknown)$")`,
                 `set(attributes["openclaw.state"], "other") where attributes["openclaw.state"] != nil and not IsMatch(attributes["openclaw.state"], "^(idle|processing|waiting|unknown)$")`,
+                `set(attributes["openclaw.toolName"], "other") where attributes["openclaw.toolName"] != nil and not IsMatch(attributes["openclaw.toolName"], "^(exec|skills_read|unknown)$")`,
                 `set(attributes["k8s_cluster"], "${CLUSTER_NAME}")`,
               ]
             }

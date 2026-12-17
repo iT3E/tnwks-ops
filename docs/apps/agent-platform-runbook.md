@@ -968,6 +968,64 @@ again, and the channel starts in about two seconds. The messages of the
 hung turn get no reply; tell the person who wrote. If it comes again, keep
 the log heads of the minutes before it for the cause.
 
+### AgentSandboxToolsFailing
+
+**What it means.** For 25 minutes each call of a tool that runs in the
+sandbox of an agent (`exec`, `skills_read`) failed, at least 3 in 15
+minutes, and none passed. The agent still takes messages and its turns end
+as completed, because the model gets each error as a tool result, and its
+pod stays ready. So AgentTurnNotEnded, the part state on the AI board and
+"Turns that ended in an error" all stay green while the agent can not run a
+command, read a skill or push a change.
+
+**First checks.** Read only.
+
+1. Tempo, the failed calls with their class:
+   `{resource.service.name="openclaw-agents-<name>" && name="openclaw.tool.execution" && status=error} | select(span.openclaw.toolName, span.openclaw.errorCategory, statusMessage)`.
+   A sandbox fault shows on every call of `exec` and `skills_read`, with
+   no `openclaw.exec` span after it: the command never started.
+2. The same query with `status!=error` for `exec`: a call that passed
+   in the same minutes means the sandbox works, and the agent only ran
+   commands that fail (a test loop, a wrong path). Then the alert is noise
+   and ends 15 minutes after a call passes.
+3. The error text of a refused call is in the turn of the agent (its
+   transcript), not in Loki: ask the owner or the agent for it.
+
+**Seen so far.** On 2026-12-17 from about 04:00 UTC the OpenShell sandbox
+of infra refused each command with "has no verified creation-source
+provenance". Grafana stayed green: the turns ended as completed and the
+metrics of infra read `job="undeclared"` (see AgentMetricsUndeclared). The
+owner saw it in a chat; this alert came after it.
+
+**Fix.** Follow the remedy that the refusal names (for a provenance fault:
+back up the sandbox files, stop the gateway through its service owner, and
+recreate the sandbox of the session), with the go of the owner. Then check
+that a call of `exec` passes.
+
+### AgentMetricsUndeclared
+
+**What it means.** An agent sends the metrics of the product under a
+service name that the transform `agent_metrics` of Alloy does not declare
+(`kubernetes/apps/monitoring/alloy/app/helmrelease.yaml`), so its series
+read `job="undeclared"`. The AI board can not split them by trust domain,
+and AgentTurnNotEnded and AgentSandboxToolsFailing, which match
+`job=~"openclaw-agents-.+"`, do not see that agent.
+
+**First checks.** Read only.
+
+1. Tempo has the real name: the values of `resource.service.name` that
+   start with `openclaw-agents-` in the last hour.
+2. Compare them with the list of Alloy and with `DOMAINS` in
+   `observability/tests/test_agent_metrics.py`.
+
+**Seen so far.** Until 2026-12-17 the list named pilot, finance and main
+after those agents had stopped or moved, so household and infra both read
+undeclared and the alerts above did not see them.
+
+**Fix.** Add the name of the agent to the list of Alloy and to `DOMAINS`
+(and the series estimate of that test must stay under its gate), in one
+PR. An agent that is gone needs no fix: its series go stale.
+
 ### AgentChannelFailing
 
 **What it means.** The Telegram channel of main or finance (the label
