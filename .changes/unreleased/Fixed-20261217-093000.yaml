@@ -1,3 +1,0 @@
-kind: Fixed
-body: The ask list test of the write guard keeps tnwks-agent-image as an asked repository by the design, now that Renovate no longer merges its updates by itself. The list in git does not change, and the observability tests pass on main again.
-time: 2026-12-17T09:30:00.000000+00:00

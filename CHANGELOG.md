@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.622.2 - 2026-12-17
+
+### Fixed
+
+* The ask list test of the write guard keeps tnwks-agent-image as an asked repository by the design, now that Renovate no longer merges its updates by itself. The list in git does not change, and the observability tests pass on main again.
+
 ## v2.622.1 - 2026-12-17
 
 ### Fixed
