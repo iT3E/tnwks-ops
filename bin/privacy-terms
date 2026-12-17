@@ -191,7 +191,7 @@ def plain_terms(raw: str) -> list[str]:
 
 
 def opaque_terms(value: str, rel: str = "") -> list[str]:
-    """The terms of the opaque form, read from the SOPS file \`rel\` (the
+    """The terms of the opaque form, read from the SOPS file `rel` (the
     Secret of the write guard when empty). Never printed."""
     rel = rel or GUARD_FILE
     value = value.strip()
