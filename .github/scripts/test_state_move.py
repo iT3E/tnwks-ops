@@ -231,10 +231,26 @@ class SelectPush(unittest.TestCase):
     def test_step0_cleanup(self):
         extra = STEP0.replace('id = "step0"\nkind = "step0"', 'id = "step0-cleanup"\nkind = "step0-cleanup"')
         extra = extra.replace('policy_address = "module.state.aws_s3_bucket_policy.state[0]"\n', "")
-        out = sm.select_push(cfg(), cfg(extra), domains(), [])
+        out = sm.select_push(cfg(), cfg(extra), domains(state="state-admin"), [])
         (m,) = json.loads(out["matrix"])
         self.assertEqual((m["remote_action"], m["lock_workspaces"]), ("delete", "ws-identity"))
 
+
+    def test_step0_cleanup_waits_for_step0(self):
+        extra = STEP0.replace('id = "step0"\nkind = "step0"', 'id = "step0-cleanup"\nkind = "step0-cleanup"')
+        extra = extra.replace('policy_address = "module.state.aws_s3_bucket_policy.state[0]"\n', "")
+        with self.assertRaisesRegex(sm.Stop, 'bootstrap/state has backend = "move", not "state-admin"'):
+            sm.select_push(cfg(), cfg(extra), domains(), [])
+
+    def test_step0_steps_stop_once_the_remote_root_moved(self):
+        moved = CFG.replace('workspace = "ws-identity"\n', 'workspace = "ws-identity"\nversion_id = "sv-example1"\n')
+        assert moved != CFG
+        extra = STEP0.replace('id = "step0"\nkind = "step0"', 'id = "step0-cleanup"\nkind = "step0-cleanup"')
+        extra = extra.replace('policy_address = "module.state.aws_s3_bucket_policy.state[0]"\n', "")
+        with self.assertRaisesRegex(sm.Stop, "bootstrap/aws-identity has moved already"):
+            sm.select_push(tomllib.loads(moved), tomllib.loads(moved + extra), domains(state="state-admin"), [])
+        with self.assertRaisesRegex(sm.Stop, "bootstrap/aws-identity has moved already"):
+            sm.select_push(tomllib.loads(moved), tomllib.loads(moved + STEP0), domains(), [])
     def test_handoff_on_push_waits_for_deploy(self):
         out = sm.select_push(cfg(), cfg(HANDOFF), domains(), ["prod/aws"])
         self.assertEqual(out["step"], "none")

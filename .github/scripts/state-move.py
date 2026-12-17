@@ -255,8 +255,10 @@ def plan_for(s: dict, cfg: dict, mem: dict) -> dict:
     member = mem.get(root)
     if member is None:
         raise Stop(f"{kind}: {root} has no member in [groups.terraform] of {DOMAINS}")
-    if member.get("backend") != "move":
-        raise Stop(f'{kind}: {root} has backend = "{member.get("backend")}", not "move"')
+    # step0-cleanup runs after step 0, whose handoff sets its root to state-admin.
+    want = "state-admin" if kind == "step0-cleanup" else "move"
+    if member.get("backend") != want:
+        raise Stop(f'{kind}: {root} has backend = "{member.get("backend")}", not "{want}"')
     m = {**member, **base, "key": f"{root}/terraform.tfstate"}
     if kind == "move":
         r = roots[root]
@@ -269,6 +271,8 @@ def plan_for(s: dict, cfg: dict, mem: dict) -> dict:
         return outputs("move", m, "admin" if after == "state-admin" else "prod")
     remote = s["remote_root"]
     rr = roots[remote]
+    if "version_id" in rr:
+        raise Stop(f"{kind}: {remote} has moved already, so its workspace no longer holds the temporary role")
     m.update(remote_root=remote, remote_workspace=rr["workspace"], remote_evidence=rr["evidence"],
              remote_evidence_job=rr.get("evidence_job") or (apply_job(mem[remote]) if remote in mem else ""),
              remote_addresses="\n".join(s["remote_addresses"]), temporary_role=s["temporary_role"],
