@@ -141,6 +141,11 @@ GREEN = frozenset({"success", "skipped", "neutral"})
 # commit status of any name on any head. The guard ties each to a run.
 ACTIONS_APP = 15368
 ACTIONS_LOGIN = "github-actions[bot]"
+# The answer of GitHub (403, as documented by users of the API) to a read of
+# the rules of a private repository on a plan with no rulesets (GitHub
+# Free). Such a repository has no classic branch protection either, so it
+# requires no check. Matched whole, in any case, with or without the period.
+NO_RULESETS_MESSAGE = "upgrade to github pro or make this repository public to enable this feature"
 # The events of a run on the head of a pull request: GitHub gives it the
 # head SHA and the head branch of the pull request (pull_request_target
 # too). Any other event runs on the default branch.
@@ -227,6 +232,16 @@ class Refused(Exception):
         self.rule = rule
         self.repo = repo
         self.tool = tool
+
+
+class GitHubError(Refused):
+    """A read of GitHub that failed (rule github): the HTTP status of the
+    answer, or None with no answer, and the message of the answer."""
+
+    def __init__(self, status: int | None, message: str = "") -> None:
+        super().__init__("github")
+        self.status = status
+        self.message = message
 
 
 # --- The edits of edit_file. The edit server has the same class and
@@ -322,8 +337,31 @@ def get(path: str) -> dict | list:
     try:
         with urllib.request.urlopen(request, timeout=5) as answer:
             return json.loads(answer.read() or b"{}")
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
-        raise Refused("github") from None
+    except urllib.error.HTTPError as e:
+        message = ""
+        try:
+            body = json.loads(e.read() or b"{}")
+            if isinstance(body, dict) and isinstance(body.get("message"), str):
+                message = body["message"]
+        except (OSError, ValueError):
+            pass
+        log(f"result=refused step=github path={log_path(path)} status={e.code}")
+        raise GitHubError(e.code, message) from None
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+        if isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError):
+            status = "timeout"
+        else:
+            status = "invalid" if isinstance(e, ValueError) else "none"
+        log(f"result=refused step=github path={log_path(path)} status={status}")
+        raise GitHubError(None) from None
+
+
+def log_path(path: str) -> str:
+    """The path of a read for the log: no query, and no owner, repository,
+    branch or file name, since the log never holds a name."""
+    path = re.sub(r"^/repos/[^/]+/[^/]+", "/repos/{owner}/{repo}", path.partition("?")[0])
+    path = re.sub(r"/rules/branches/.*$", "/rules/branches/{branch}", path)
+    return re.sub(r"/contents/.*$", "/contents/{path}", path)
 
 
 def repository(owner: str, repo: str) -> dict:
@@ -527,7 +565,9 @@ class Guard:
         """Rule 3: the entries of the expected list for the repository. Each
         check that a ruleset of the default branch requires from GitHub
         Actions, or from any app, needs one (merge-expected). The guard reads
-        the rules with its own token, each page; a read that fails refuses."""
+        the rules with its own token, each page; a read that fails refuses,
+        but for the answer of a private repository on a plan with no
+        rulesets (NO_RULESETS_MESSAGE), which has no rules."""
         listed = self.expected.get(str(found.get("full_name", "")).lower(), {})
         branch = found.get("default_branch")
         if not isinstance(branch, str) or not branch.strip():
@@ -535,7 +575,14 @@ class Guard:
         q = urllib.parse.quote
         rules, page = [], 1
         while True:
-            batch = get(f"/repos/{owner}/{repo}/rules/branches/{q(branch, safe='')}?per_page=100&page={page}")
+            try:
+                batch = get(f"/repos/{owner}/{repo}/rules/branches/{q(branch, safe='')}?per_page=100&page={page}")
+            except GitHubError as e:
+                if page == 1 and e.status in (403, 404) and \
+                        e.message.strip().rstrip(".").lower() == NO_RULESETS_MESSAGE:
+                    log(f"result=ok step=rules repository={found.get('id')} rulesets=not-on-plan")
+                    return listed
+                raise
             if not isinstance(batch, list):
                 raise Refused("github")
             rules += batch

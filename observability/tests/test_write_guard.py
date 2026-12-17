@@ -28,6 +28,7 @@ import gzip
 import hashlib
 import http.client
 import importlib.util
+import io
 import json
 import os
 import re
@@ -37,6 +38,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import uuid
 from pathlib import Path
 
@@ -161,6 +163,8 @@ class FakeGitHub:
             required_checks(("lint", ACTIONS), ("privacy / pr", ACTIONS), ("deploy", 99))]}
         # The reads that fail, by kind.
         self.failing: set[str] = set()
+        # The answer of a read of the rules that fails: (status, message).
+        self.rules_error: tuple[int | None, str] | None = None
         self.calls: list[str] = []
         self.down = False
 
@@ -223,6 +227,8 @@ class FakeGitHub:
         m = re.fullmatch(r"/repos/[^/]+/([^/]+)/rules/branches/([^/?]+)\?per_page=100&page=(\d+)", path)
         if m:
             self.fails("rules")
+            if self.rules_error is not None:
+                raise self.error(*self.rules_error)
             rules = self.rules.get(m[1].lower(), [])
             page = int(m[3])
             return rules[(page - 1) * 100:page * 100]
@@ -262,6 +268,7 @@ def world(tmp_path, monkeypatch):
     g = load_guard()
     gh = FakeGitHub()
     gh.refused = g.Refused
+    gh.error = g.GitHubError
     terms = tmp_path / "terms"
     terms.write_text("# a comment\n" + "\n".join(TERMS) + "\n")
     ask = tmp_path / "ask"
@@ -705,6 +712,104 @@ def test_a_required_check_of_another_app_needs_no_entry(world):
     _, _, gh = world
     gh.rules["tnwks-ops"] = [required_checks(("lint", 99))]
     assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "admitted"
+
+
+NO_RULESETS = "Upgrade to GitHub Pro or make this repository public to enable this feature."
+
+
+@pytest.mark.parametrize("status, message", [
+    (403, NO_RULESETS), (404, NO_RULESETS), (403, NO_RULESETS.upper()), (403, NO_RULESETS.rstrip(".")),
+])
+def test_a_private_repository_on_a_plan_with_no_rulesets_has_no_rules(world, capsys, status, message):
+    _, _, gh = world
+    gh.rules_error = (status, message)
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "admitted"
+    assert "write-guard result=ok step=rules repository=1 rulesets=not-on-plan" in capsys.readouterr().out
+
+
+def test_the_expected_list_still_holds_on_a_plan_with_no_rulesets(checked):
+    _, _, gh = checked
+    gh.rules_error = (403, NO_RULESETS)
+    gh.forged = {1}
+    assert verdict(checked, "write", merge_checked()) == "merge-check-origin"
+
+
+@pytest.mark.parametrize("status, message", [
+    (403, "Resource not accessible by integration"),
+    (404, "Not Found"),
+    (403, ""),
+    (403, NO_RULESETS + " Or not."),
+    (500, NO_RULESETS),
+    (None, ""),
+])
+def test_any_other_failed_read_of_the_rules_refuses(world, status, message):
+    _, _, gh = world
+    gh.rules_error = (status, message)
+    assert verdict(world, "write", merge(expectedHeadSha=SHA)) == "github"
+
+
+RULES = "/repos/iT3E/some-private/rules/branches/main?per_page=100&page=1"
+
+
+def real_get(monkeypatch, answer):
+    """The get() of the guard, with urlopen giving answer: an exception to
+    raise, or the body of a 200."""
+    g = load_guard()
+    monkeypatch.setattr(g, "token", lambda: "the-token")
+
+    def urlopen(request, timeout):
+        if isinstance(answer, BaseException):
+            raise answer
+        return io.BytesIO(answer)
+    monkeypatch.setattr(g.urllib.request, "urlopen", urlopen)
+    return g
+
+
+def http_error(status: int, body: bytes) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError("https://api.github.com" + RULES, status, "error", None, io.BytesIO(body))
+
+
+@pytest.mark.parametrize("status", [403, 404, 500])
+def test_a_read_that_github_refuses_logs_the_path_and_the_status(monkeypatch, capsys, status):
+    body = json.dumps({"message": NO_RULESETS, "documentation_url": "https://docs.github.com"}).encode()
+    g = real_get(monkeypatch, http_error(status, body))
+    with pytest.raises(g.GitHubError) as e:
+        g.get(RULES)
+    assert (e.value.rule, e.value.status, e.value.message) == ("github", status, NO_RULESETS)
+    # The path and the status only: no query, name, token or body.
+    assert capsys.readouterr().out == (
+        f"write-guard result=refused step=github path=/repos/{{owner}}/{{repo}}/rules/branches/{{branch}} "
+        f"status={status}\n")
+
+
+@pytest.mark.parametrize("answer, status", [
+    (TimeoutError("timed out"), "timeout"),
+    (urllib.error.URLError(TimeoutError("timed out")), "timeout"),
+    (urllib.error.URLError("refused"), "none"),
+    (b"not json", "invalid"),
+])
+def test_a_read_with_no_answer_logs_why(monkeypatch, capsys, answer, status):
+    g = real_get(monkeypatch, answer)
+    with pytest.raises(g.GitHubError) as e:
+        g.get("/repos/iT3E/some-private/actions/runs/7/jobs?filter=all&per_page=100&page=1")
+    assert e.value.status is None
+    assert capsys.readouterr().out == (
+        f"write-guard result=refused step=github path=/repos/{{owner}}/{{repo}}/actions/runs/7/jobs status={status}\n")
+
+
+def test_an_answer_that_is_not_json_has_no_message(monkeypatch):
+    g = real_get(monkeypatch, http_error(403, b"<html>"))
+    with pytest.raises(g.GitHubError) as e:
+        g.get(RULES)
+    assert (e.value.status, e.value.message) == (403, "")
+
+
+def test_a_file_path_is_left_out_of_the_log(monkeypatch, capsys):
+    g = real_get(monkeypatch, http_error(404, b"{}"))
+    with pytest.raises(g.GitHubError):
+        g.get("/repos/iT3E/some-private/contents/docs/a%20b.md?ref=agent%2Fx")
+    assert capsys.readouterr().out == \
+        "write-guard result=refused step=github path=/repos/{owner}/{repo}/contents/{path} status=404\n"
 
 
 @pytest.mark.parametrize("line", [
