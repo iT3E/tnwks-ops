@@ -1,3 +1,0 @@
-kind: Changed
-body: The infra agent runs its six host read tools with no card on the profile agent (host-approval readTools), and adds or updates a condition watcher of the scheduler with no card when the watcher reads GitHub only (watcherTools). Each host write and each other automations call keeps the card.
-time: 2026-12-17T07:55:00.000000+00:00
