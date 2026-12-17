@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.621.0 - 2026-12-17
+
+### Added
+
+* agents (infra): the cluster server of infra reads the sandboxes (agents.x-k8s.io) in agents-infra and agents-workflows: get, list and watch, by a role of its own (read-access/app/sandboxes.yaml), so the status of a sandbox that the OpenShell gateway refuses can be read; a test pins the role and its two bindings.
+
 ## v2.620.0 - 2026-12-17
 
 ### Changed
