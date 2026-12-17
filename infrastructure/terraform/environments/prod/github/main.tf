@@ -144,6 +144,11 @@ locals {
         # docs/operations/windows-patching.md).
         patch-site1 = local.patch_environment
         patch-site2 = local.patch_environment
+        # The key of the release job (local.release_environment).
+        release = local.release_environment
+        # The jobs check, discard and handoff of state-move.yaml: TF_API_TOKEN
+        # and RELEASE_APP_PRIVATE_KEY, set by hand, from main only.
+        state-move = local.release_environment
       }
 
       # Flux's notification receiver: a push reconciles the clusters without
@@ -211,6 +216,8 @@ locals {
           }
           branch_patterns = ["main"]
         }
+        # The key of the release job (local.release_environment).
+        release = local.release_environment
       }
     }
 
@@ -224,6 +231,9 @@ locals {
       allow_rebase_merge    = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
+      # The environment release holds the key of the release job
+      # (local.release_environment).
+      environments = { release = local.release_environment }
     }
 
     tnwks-model-bridge = {
@@ -232,6 +242,9 @@ locals {
       has_wiki              = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
+      # The environment release holds the key of the release job
+      # (local.release_environment).
+      environments = { release = local.release_environment }
       # The privacy standard (modules/github/variables.tf): the environment
       # privacy. Its tag ruleset (privacy_release_tags) waits for the release
       # App on this repository: without it the apply fails (422).
@@ -244,6 +257,9 @@ locals {
       has_wiki              = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
+      # The environment release holds the key of the release job
+      # (local.release_environment).
+      environments = { release = local.release_environment }
       # The privacy standard (modules/github/variables.tf): the environment
       # privacy. Its tag ruleset (privacy_release_tags) waits for the release
       # App on this repository: without it the apply fails (422).
@@ -289,6 +305,9 @@ locals {
           }
         }
       }
+      # The environment release holds the key of the release job
+      # (local.release_environment).
+      environments = { release = local.release_environment }
       # The privacy standard (modules/github/variables.tf): the environment
       # privacy. Its tag ruleset (privacy_release_tags) waits for the release
       # App on this repository: without it the apply fails (422).
@@ -302,6 +321,9 @@ locals {
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
       rulesets              = { main = local.release_app_ruleset }
+      # The environment release holds the key of the release job
+      # (local.release_environment).
+      environments = { release = local.release_environment }
       # The privacy standard (modules/github/variables.tf): the environment
       # privacy and the tag ruleset release-tags.
       privacy_environment  = true
@@ -315,6 +337,9 @@ locals {
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
       rulesets              = { main = local.release_app_ruleset }
+      # The environment release holds the key of the release job
+      # (local.release_environment).
+      environments = { release = local.release_environment }
       # The privacy standard (modules/github/variables.tf): the environment
       # privacy and the tag ruleset release-tags.
       privacy_environment  = true
@@ -331,6 +356,9 @@ locals {
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
       rulesets              = { main = local.release_app_ruleset }
+      # The environment release holds the key of the release job
+      # (local.release_environment).
+      environments = { release = local.release_environment }
       # The privacy standard (modules/github/variables.tf): the environment
       # privacy and the tag ruleset release-tags.
       privacy_environment  = true
@@ -356,6 +384,9 @@ locals {
         # main, so no PR could get it before (as on tnwks-sandbox-image).
         main = local.release_app_ruleset
       }
+      # The environment release holds the key of the release job
+      # (local.release_environment).
+      environments = { release = local.release_environment }
       # The privacy standard (modules/github/variables.tf): the environment
       # privacy and the tag ruleset release-tags.
       privacy_environment  = true
@@ -389,6 +420,9 @@ locals {
           }
         })
       }
+      # The environment release holds the key of the release job
+      # (local.release_environment).
+      environments = { release = local.release_environment }
       # The privacy standard (modules/github/variables.tf): the environment
       # privacy and the tag ruleset release-tags.
       privacy_environment  = true
@@ -411,6 +445,9 @@ locals {
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
       rulesets              = { main = local.release_app_ruleset }
+      # The environment release holds the key of the release job
+      # (local.release_environment).
+      environments = { release = local.release_environment }
       # The privacy standard (modules/github/variables.tf): the environment
       # privacy and the tag ruleset release-tags.
       privacy_environment  = true
@@ -557,6 +594,24 @@ locals {
       visibility = "private"
       has_wiki   = false
     }
+  }
+
+  # The environment release of each repository whose release job pushes with
+  # the release GitHub App (local.release_app_variables, and tnwks-ops and
+  # tnwks-agent-image with their own variables): it holds the secret
+  # RELEASE_APP_PRIVATE_KEY, set by hand. A repository secret reaches a
+  # workflow that an agent pushes to any branch; an environment that deploys
+  # from main only does not (tnwks-ops issue 3116). The release job runs on
+  # main (push and workflow_dispatch) and never on a tag, so no v* pattern.
+  # tnwks-ops gives the same policy to state-move, which holds TF_API_TOKEN
+  # and the release key for the jobs of state-move.yaml with no environment
+  # of their own.
+  release_environment = {
+    deployment_branch_policy = {
+      protected_branches     = false
+      custom_branch_policies = true
+    }
+    branch_patterns = ["main"]
   }
 
   # The environment of the patch windows of each Windows host (Design Doc
