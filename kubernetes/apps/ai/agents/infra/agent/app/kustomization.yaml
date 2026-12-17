@@ -88,7 +88,7 @@ configMapGenerator:
   - name: agent-config
     files:
       - openclaw.json=../config/openclaw.json
-      - openclaw-port.json=../config/openclaw-port.json
+      - openclaw-port-back.json=../config/openclaw-port-back.json
       - policy.jsonc=../config/policy.jsonc
       # The sandbox policy (the policy of the openshell entry of
       # openclaw.json): one network rule, to the git gate.
@@ -100,13 +100,13 @@ configMapGenerator:
   # each trust domain. No automations-sync.sh: no scheduled job.
   - name: agent-scripts
     files:
-      - database-port.sh=../../../shared/scripts/database-port.sh
       - archive-state.sh=../../../shared/scripts/archive-state.sh
       - daily-backup.sh=../../../shared/scripts/daily-backup.sh
       - recover-lock.sh=../../../shared/scripts/recover-lock.sh
       - sandbox-start.sh=../../../shared/scripts/sandbox-start.sh
       - sandbox-reset.sh=../../../shared/scripts/sandbox-reset.sh
-      - share-move.sh=../../../shared/scripts/share-move.sh
+      - share-back.sh=../../../shared/scripts/share-back.sh
+      - database-back.sh=../../../shared/scripts/database-back.sh
     # The sandbox gateway of this trust domain, for sandbox-start.sh (the
     # same address as the openshell entry of openclaw.json).
     literals:
@@ -114,35 +114,3 @@ configMapGenerator:
     options:
       annotations:
         kustomize.toolkit.fluxcd.io/substitute: disabled
-patches:
-  # The init container policy-check, which the Component above injects at
-  # index 1 (effort 0017, phase 4, owner ruling R17 point 10 as amended at
-  # 17:30 UTC): it reads the port key openclaw-port.json (the connection and
-  # no family override) in place of openclaw.json, so its throwaway state
-  # directory /tmp/state stays on SQLite and it makes no store in the
-  # database. It keeps the DSN of the database cluster of infra, which the
-  # SecretRef of the port key names. Infra only: the Component does not
-  # change, and no other gateway gets either. The test ops stop the build when
-  # index 1 is not policy-check or its first env var is not
-  # OPENCLAW_CONFIG_PATH.
-  - target:
-      kind: Deployment
-      name: agent
-    patch: |-
-      - op: test
-        path: /spec/template/spec/initContainers/1/name
-        value: policy-check
-      - op: add
-        path: /spec/template/spec/initContainers/1/env/-
-        value:
-          name: OPENCLAW_DATABASE_DSN
-          valueFrom:
-            secretKeyRef:
-              name: openclaw-infra-pg-app
-              key: uri
-      - op: test
-        path: /spec/template/spec/initContainers/1/env/0/name
-        value: OPENCLAW_CONFIG_PATH
-      - op: replace
-        path: /spec/template/spec/initContainers/1/env/0/value
-        value: /home/node/config/openclaw-port.json

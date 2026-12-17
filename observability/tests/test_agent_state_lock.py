@@ -55,7 +55,7 @@ def test_the_lock_step_runs_before_doctor_with_no_secret_but_the_dsn(agent):
     assert names.index("archive") < names.index("recover-lock") < names.index("doctor")
     step = init(spec, "recover-lock")
     if agent == "infra":
-        # The wrapper of phase 4 (test_agent_database_port.py) ends in the script.
+        # The wrapper of the way back (test_agent_database_back.py) ends in it.
         assert step["command"][:2] == ["sh", "-c"]
         assert step["command"][2].rstrip().endswith("exec sh /scripts/recover-lock.sh")
     else:
@@ -63,10 +63,11 @@ def test_the_lock_step_runs_before_doctor_with_no_secret_but_the_dsn(agent):
     assert step["image"] == init(spec, "doctor")["image"]
     assert "envFrom" not in step
     # The one secret: on infra, the DSN of its database cluster, which the
-    # gateway key names after phase 4 (effort 0017, owner ruling R17).
+    # config of port-back names while a mark of port is there (effort 0017).
     secrets = [e for e in step["env"] if "valueFrom" in e]
     dsn = {"name": "OPENCLAW_DATABASE_DSN",
-           "valueFrom": {"secretKeyRef": {"name": "openclaw-infra-pg-app", "key": "uri"}}}
+           "valueFrom": {"secretKeyRef": {"name": "openclaw-infra-pg-app", "key": "uri",
+                                          "optional": True}}}
     assert secrets == ([dsn] if agent == "infra" else [])
     env = {e["name"]: e["value"] for e in step["env"] if "valueFrom" not in e}
     assert env["OPENCLAW_STATE_DIR"] == "/home/node/data/state"
