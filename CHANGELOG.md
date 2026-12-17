@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.616.4 - 2026-12-17
+
+### Fixed
+
+* The step 0 cleanup of the state move expects bootstrap/state on state-admin, as step 0 leaves it, and both step 0 steps stop once bootstrap/aws-identity has moved.
+
 ## v2.616.3 - 2026-12-17
 
 ### Security
