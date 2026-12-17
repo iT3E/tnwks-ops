@@ -1,0 +1,238 @@
+#!/bin/sh
+# The restore test of the database cluster of infra (tnwks-coe effort 0017,
+# task 5.8). One script for the four steps of the Job of job.yaml, each in
+# its own container, in this order:
+#   anchors  copies the two anchors of the gateway (the SQLite files of the
+#            state and agent stores) from its claim, read only, into the
+#            state directory of the Job;
+#   report   the tables of the restored cluster and the rows of each (psql),
+#            reported only;
+#   product  openclaw memory index, then memory status, on the restored
+#            cluster with the copied anchors;
+#   verdict  the checks, and the last line:
+#            restore-check result=ok, or result=failed reason=<r>[,<r>...].
+# Each step but verdict writes what it found under $WORK and ends with 0, so
+# the Job always gets to the verdict. SQL is read only (PGOPTIONS).
+set -u
+
+WORK=${WORK:-/work}
+# The state directory of the gateway on its claim, mounted read only.
+LIVE_STATE=${LIVE_STATE:-/live/state}
+STATE=${OPENCLAW_STATE_DIR:-/home/node/data/state}
+AGENT=${AGENT:-infra}
+OC=${OC:-node /app/openclaw.mjs}
+PSQL=${PSQL:-/usr/lib/postgresql/17/bin/psql}
+# The paths of the two anchors under a state directory, from the product
+# (OpenClaw v2026.12.13): src/state/openclaw-state-db.paths.ts
+# (state/openclaw.sqlite) and src/state/openclaw-agent-db.paths.ts
+# (agents/<id>/agent/openclaw-agent.sqlite).
+STATE_ANCHOR=state/openclaw.sqlite
+AGENT_ANCHOR=agents/$AGENT/agent/openclaw-agent.sqlite
+# The refusals of the product for a store whose anchor does not match its
+# database (src/infra/database-engine/open.ts and postgres-schema.ts).
+REFUSALS='Missing PostgreSQL anchor|Invalid PostgreSQL anchor|Invalid engine anchor|database identity mismatch|Missing PostgreSQL metadata|Missing PostgreSQL catalog|requires its original anchor'
+
+say() { printf 'restore-check %s\n' "$*"; }
+# The user and password of a URL masked.
+masked() { sed -E 's#([a-zA-Z][a-zA-Z0-9+.-]*://)[^[:space:]/@]+@#\1***@#g'; }
+
+sql() {
+  PGOPTIONS='-c default_transaction_read_only=on' "$PSQL" -X -q -A -t \
+    -v ON_ERROR_STOP=1 -d "$OPENCLAW_DATABASE_DSN" -c "$1"
+}
+
+schemas() {
+  sql "SELECT nspname FROM pg_namespace WHERE nspname LIKE 'openclaw%' ORDER BY 1"
+}
+
+anchors() {
+  : > "$WORK/anchors"
+  for family in state agent; do
+    case $family in
+      state) rel=$STATE_ANCHOR ;;
+      agent) rel=$AGENT_ANCHOR ;;
+    esac
+    src=$LIVE_STATE/$rel
+    dst=$STATE/$rel
+    if [ -L "$src" ] || [ ! -f "$src" ]; then
+      say "anchor family=$family result=missing path=$rel"
+      echo "$family -" >> "$WORK/anchors"
+      continue
+    fi
+    # Only the anchor itself: never its -wal or -shm, never anything else.
+    if ! mkdir -p "$(dirname "$dst")" || ! cp "$src" "$dst"; then
+      say "anchor family=$family result=copy-failed path=$rel"
+      echo "$family -" >> "$WORK/anchors"
+      continue
+    fi
+    wal=0
+    if [ -f "$src-wal" ]; then wal=$(wc -c < "$src-wal"); fi
+    # The one identity row of the copy: engine postgres and the schema of
+    # the store on the database (openclaw_engine_anchor, open.ts).
+    schema=$(node -e '
+      const { DatabaseSync } = require("node:sqlite");
+      const db = new DatabaseSync(process.argv[1], { readOnly: true });
+      const rows = db.prepare("SELECT engine, schema FROM openclaw_engine_anchor").all();
+      db.close();
+      if (rows.length !== 1 || rows[0].engine !== "postgres") process.exit(3);
+      process.stdout.write(String(rows[0].schema));
+    ' "$dst" 2> /dev/null) || schema=
+    case $schema in
+      "" | *[!a-z0-9_]*)
+        say "anchor family=$family result=no-identity path=$rel live-wal-bytes=$wal"
+        echo "$family -" >> "$WORK/anchors"
+        continue
+        ;;
+    esac
+    say "anchor family=$family result=copied path=$rel bytes=$(wc -c < "$dst") live-wal-bytes=$wal schema=$schema"
+    echo "$family $schema" >> "$WORK/anchors"
+  done
+}
+
+report() {
+  if ! schemas > "$WORK/schemas-before" 2> "$WORK/report.err"; then
+    say "report result=failed reason=sql"
+    masked < "$WORK/report.err" | tail -5
+    : > "$WORK/report-failed"
+    return
+  fi
+  # Each table of the stores of OpenClaw and its rows, in one read only query.
+  if ! sql "SELECT n.nspname || ' ' || c.relname || ' ' || (xpath('/row/c/text()',
+      query_to_xml(format('SELECT count(*) AS c FROM %I.%I', n.nspname, c.relname),
+      false, true, '')))[1]::text
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE c.relkind = 'r' AND n.nspname LIKE 'openclaw%' ORDER BY 1" \
+      > "$WORK/tables" 2> "$WORK/report.err"; then
+    say "report result=failed reason=sql"
+    masked < "$WORK/report.err" | tail -5
+    : > "$WORK/report-failed"
+    return
+  fi
+  while read -r schema table rows; do
+    say "table schema=$schema name=$table rows=$rows"
+  done < "$WORK/tables"
+  while read -r schema; do
+    n=$(awk -v s="$schema" '$1 == s' "$WORK/tables" | wc -l)
+    rows=$(awk -v s="$schema" '$1 == s { r += $3 } END { print r + 0 }' "$WORK/tables")
+    say "schema name=$schema tables=$n rows=$rows"
+  done < "$WORK/schemas-before"
+}
+
+product() {
+  if [ ! -s "$WORK/anchors" ] || grep -q ' -$' "$WORK/anchors"; then
+    # With no anchor the product would make a new store: nothing to test.
+    say "product result=skipped reason=anchors"
+    echo skipped > "$WORK/index.exit"
+    echo skipped > "$WORK/status.exit"
+    return
+  fi
+  timeout -k 10 900 $OC memory index --agent "$AGENT" > "$WORK/index.out" 2>&1
+  echo $? > "$WORK/index.exit"
+  timeout -k 10 300 $OC memory status --agent "$AGENT" --json \
+    > "$WORK/status.json" 2> "$WORK/status.err"
+  echo $? > "$WORK/status.exit"
+  # The fields of memory status --json (extensions/memory-core,
+  # cli-status.runtime.ts): one entry for the agent, with status.files,
+  # status.chunks and status.dbPath. On PostgreSQL, dbPath is the anchor of
+  # the agent store (memory-public.postgres.test.ts), not a store of rows.
+  node -e '
+    const fs = require("fs");
+    let out = { files: "", chunks: "", dbPath: "", indexError: "" };
+    try {
+      const all = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+      const one = (Array.isArray(all) ? all : []).find((e) => e.agentId === process.argv[2]);
+      if (one) {
+        const s = one.status || {};
+        out = { files: s.files ?? "", chunks: s.chunks ?? "", dbPath: s.dbPath ?? "",
+                indexError: one.indexError ? String(one.indexError) : "" };
+      }
+    } catch {}
+    for (const [k, v] of Object.entries(out)) {
+      console.log(k + "=" + String(v).replace(/\s+/g, " ").slice(0, 300));
+    }
+  ' "$WORK/status.json" "$AGENT" > "$WORK/status.flat" 2> /dev/null || : > "$WORK/status.flat"
+  say "product memory-index-exit=$(cat "$WORK/index.exit") memory-status-exit=$(cat "$WORK/status.exit")"
+  tail -20 "$WORK/index.out" | masked
+  masked < "$WORK/status.flat"
+}
+
+field() { sed -n "s/^$1=//p" "$WORK/status.flat" 2> /dev/null | head -1; }
+
+verdict() {
+  reasons=
+  fail() { reasons="$reasons,$1"; }
+  [ -s "$WORK/anchors" ] || fail anchors
+  state_schema=$(awk '$1 == "state" { print $2 }' "$WORK/anchors" 2> /dev/null)
+  agent_schema=$(awk '$1 == "agent" { print $2 }' "$WORK/anchors" 2> /dev/null)
+  for family in state agent; do
+    if [ "$family" = state ]; then schema=$state_schema; else schema=$agent_schema; fi
+    case $schema in
+      "" | -) fail "anchor-$family" ;;
+      *)
+        if [ -e "$WORK/report-failed" ] || ! grep -qx "$schema" "$WORK/schemas-before"; then
+          fail "no-schema-$family"
+        elif [ "$(awk -v s="$schema" '$1 == s' "$WORK/tables" | wc -l)" -eq 0 ]; then
+          fail "no-tables-$family"
+        fi
+        ;;
+    esac
+  done
+  index=$(cat "$WORK/index.exit" 2> /dev/null || echo none)
+  status=$(cat "$WORK/status.exit" 2> /dev/null || echo none)
+  [ "$index" = 0 ] || fail memory-index
+  [ "$status" = 0 ] || fail memory-status
+  if cat "$WORK/index.out" "$WORK/status.json" "$WORK/status.err" 2> /dev/null \
+      | grep -E -q "$REFUSALS"; then
+    fail anchor-refused
+  fi
+  # A store the product opened without its anchor gets a new schema: no
+  # schema may appear that was not in the restored cluster before.
+  if schemas > "$WORK/schemas-after" 2> "$WORK/verdict.err"; then
+    new=$(grep -v -x -F -f "$WORK/schemas-before" "$WORK/schemas-after" | tr '\n' ' ')
+    if [ -n "$new" ]; then
+      say "new-schema $new"
+      fail new-namespace
+    fi
+  else
+    masked < "$WORK/verdict.err" | tail -5
+    fail sql
+  fi
+  files=$(field files)
+  chunks=$(field chunks)
+  dbpath=$(field dbPath)
+  error=$(field indexError)
+  [ -n "$error" ] && fail index-error
+  case $files in
+    "" | *[!0-9]* | 0) fail indexed-none ;;
+  esac
+  # The store of memory status must be the anchor that was copied, and the
+  # index must be rows of its schema on the restored cluster.
+  [ "$dbpath" = "$STATE/$AGENT_ANCHOR" ] || fail store-path
+  sources=0
+  case $agent_schema in
+    "" | - | *[!a-z0-9_]*) ;;
+    *)
+      sources=$(sql "SELECT count(*) FROM \"$agent_schema\".memory_index_sources" 2> /dev/null) \
+        || sources=0
+      ;;
+  esac
+  case $sources in
+    "" | *[!0-9]* | 0) fail index-not-on-database ;;
+  esac
+  say "memory files=$files chunks=$chunks store=$dbpath schema=$agent_schema index-sources=$sources"
+  if [ -z "$reasons" ]; then
+    say "result=ok"
+    exit 0
+  fi
+  say "result=failed reason=${reasons#,}"
+  exit 1
+}
+
+case ${1:-} in
+  anchors) anchors ;;
+  report) report ;;
+  product) product ;;
+  verdict) verdict ;;
+  *) say "result=failed reason=mode"; exit 2 ;;
+esac
+exit 0
