@@ -470,7 +470,10 @@ bypass and main only; a read that fails with the job token is tried again with
 a token of the release App before it stops), then plans the step and runs its gate; Approve, in
 external-contributions; Write, in prod, or Write admin, in state-admin, for
 the move of aws-identity and each admin-apply; and Handoff, which pushes a
-branch `agent/handoff-<root>-<run>` with the record. A rejected approval
+branch `agent/handoff-<root>-<run>` with the record. Check, Discard and
+Handoff run in the environment state-move (`deployment: false`), which
+deploys from main only and holds TF_API_TOKEN and the release App's key,
+so a workflow of another branch can read neither. A rejected approval
 writes nothing and fails the run. A pull request runs no job of this
 workflow: the plan roles of the bootstrap roots trust main only.
 
