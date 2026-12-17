@@ -1,0 +1,3 @@
+kind: Fixed
+body: "Step 0 of the state move runs again as step0-3: its remote run may also plan the updates named in remote_updates, and the plan check prints what each update or replace changes, by name and policy shape, never a value."
+time: 2026-12-17T08:51:25.000000+00:00
