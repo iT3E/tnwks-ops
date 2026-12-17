@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.623.3 - 2026-12-17
+
+### Fixed
+
+* A root of the state move may set a later baseline_before; aws-identity does, for the version that step0-4 wrote, and step 0 resumes as step0-6.
+
 ## v2.623.2 - 2026-12-17
 
 ### Fixed
