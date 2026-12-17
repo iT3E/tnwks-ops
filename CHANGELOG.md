@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.624.1 - 2026-12-17
+
+### Fixed
+
+* Step 0 of the state move resumes as step0-8: aws-identity grants the CI roles of bootstrap/state the list of the trail bucket, so the refresh finds it, and renews the trust of the temporary role.
+
 ## v2.624.0 - 2026-12-17
 
 ### Changed
