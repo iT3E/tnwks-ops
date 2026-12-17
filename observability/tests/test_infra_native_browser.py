@@ -742,10 +742,10 @@ def forward_port(families: tuple[str, ...], marker: bool) -> str:
                f"for f in {' '.join(families)}; do "
                "sh /lab/oc-shim.sh database port --family $f --to postgres; rc=$?; "
                "echo forward-$f-exit=$rc; "
-               "[ $rc -ne 0 ] || echo $f >> /home/node/data/.tnwks-database-port; done); ")
+               "[ $rc -ne 0 ] || echo $f >> /home/node/data/.tnwks-database-port; done)")
     if marker:
-        command += ("echo 'lab: ported state agent' "
-                    "> /home/node/data/.tnwks-database-ported; ")
+        command += "; echo 'lab: ported state agent' > /home/node/data/.tnwks-database-ported"
+    # No trailing semicolon: stage() adds one, and \"; ;\" is a syntax error of sh.
     return command
 
 
@@ -773,23 +773,41 @@ def raw_lock(name: str, key: str) -> str:
     return stage(name, in_step(container("recover-lock"), LOCK, OPENCLAW_CONFIG_PATH=KEYS[key]))
 
 
+def back_plan() -> list[tuple[str, str]]:
+    """The lab steps of the way back of both families."""
+    return [("forward port", stage("FORWARD", forward_port(("state", "agent"), True))
+             + marks("MARKS")),
+            ("the way back", raw_lock("RAWGATEWAY", "gateway") + raw_lock("RAWBACK", "back")
+             + way_back_steps())]
+
+
+def partial_plan() -> list[tuple[str, str]]:
+    """The lab steps of the way back of a port that stopped after state."""
+    return [("forward port of state", stage("FORWARD", forward_port(("state",), False))
+             + marks("MARKS")),
+            ("the way back", raw_lock("RAWBACK", "back") + way_back_steps())]
+
+
+def test_each_step_of_the_lab_is_valid_sh():
+    # A syntax error makes sh run nothing of a step, and the lab then sees no
+    # output of it at all (the first CI run of this lab: \"; ;\").
+    commands = [pg_seed(), *(c for _, c in back_plan()), *(c for _, c in partial_plan())]
+    for command in commands:
+        done = subprocess.run(["sh", "-n", "-c", command], capture_output=True, text=True,
+                              timeout=60, check=False)
+        assert done.returncode == 0, (done.stderr, command[:400])
+
+
 @pytest.fixture(scope="module")
 def way_back(lab_db) -> dict:
-    steps = [("forward port", stage("FORWARD", forward_port(("state", "agent"), True))
-              + marks("MARKS")),
-             ("the way back", raw_lock("RAWGATEWAY", "gateway") + raw_lock("RAWBACK", "back")
-              + way_back_steps())]
-    parts = on_lab_db(lab_db, DATABASES["back"], steps)
+    parts = on_lab_db(lab_db, DATABASES["back"], back_plan())
     report("back", parts)
     return parts
 
 
 @pytest.fixture(scope="module")
 def partial(lab_db) -> dict:
-    steps = [("forward port of state", stage("FORWARD", forward_port(("state",), False))
-              + marks("MARKS")),
-             ("the way back", raw_lock("RAWBACK", "back") + way_back_steps())]
-    parts = on_lab_db(lab_db, DATABASES["partial"], steps)
+    parts = on_lab_db(lab_db, DATABASES["partial"], partial_plan())
     report("partial", parts)
     return parts
 
