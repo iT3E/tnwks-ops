@@ -494,8 +494,10 @@ def test_policy_check_on_the_phase_4_key_with_an_empty_state():
 # (recover-lock, doctor, memory status, policy-check on an empty state) and
 # policy-check on the port key. A second, fresh database is the first rollout:
 # the rendered policy-check (the port key, R17 point 10 as amended) makes no
-# table there, then port ports. Port and policy-check on the port key are
-# asserted; the rest reports (LAB4 pg) and is an expected failure until decided.
+# table there, then port ports. Port, recover-lock, doctor and memory status
+# on the gateway key after the port, and policy-check on the port key are
+# asserted. Policy-check on the gateway key is a diagnostic only (the step of
+# the pod reads the port key) and stays an expected failure.
 PG_BIN = "export PATH=/usr/lib/postgresql/17/bin:$PATH; "
 # UTF8 and the C locale, as CNPG makes its databases: the product refuses a
 # database that is not UTF8.
@@ -918,7 +920,6 @@ def test_port_moves_state_and_agent_to_the_lab_database_and_writes_the_marks(por
     assert "ported state agent back=ok" in section(marks, "ported:\n", "\n\n"), marks
 
 
-@pytest.mark.xfail(strict=False, reason=PENDING)
 def test_recover_lock_reads_the_gateway_key_after_the_port(ported):
     lock, raw = ported.get("LOCK", ""), ported.get("RAW", "")
     assert "recover-lock config=gateway" in lock and "lock-exit=0" in lock, lock
@@ -937,7 +938,6 @@ def test_doctor_reads_the_gateway_key_after_the_port(ported):
     assert "doctor-exit=0" in doctor or ("doctor-exit=143" in doctor and settled), cut(doctor)
 
 
-@pytest.mark.xfail(strict=False, reason=PENDING)
 def test_memory_status_reads_the_gateway_key_after_the_port(ported):
     memory = ported.get("MEMORY", "")
     assert "memory-exit=0" in memory, cut(memory)
@@ -973,7 +973,8 @@ def test_the_first_rollout_policy_check_makes_no_table_and_port_ports(first_roll
 # makes that state with the real port step on state alone (it then stops on the
 # compare of the database key, before the marker) and removes any marker; then
 # the rendered recover-lock step and its raw reply on the port key, and a normal
-# port that resumes. Reported (LAB4 pg crash), expected to fail until decided.
+# port that resumes, both asserted (LAB4 pg crash). The resume of an interrupted
+# port (test_port_resume_finishes_an_interrupted_port) stays an expected failure.
 @pytest.fixture(scope="module")
 def crash(lab_db) -> dict:
     port, lock = container("port"), container("recover-lock")
@@ -996,7 +997,6 @@ def crash(lab_db) -> dict:
     return parts
 
 
-@pytest.mark.xfail(strict=False, reason=PENDING)
 def test_recover_lock_on_the_port_key_after_a_stop_between_the_families(crash):
     marks, lock, raw = crash.get("MARKS", ""), crash.get("LOCK", ""), crash.get("RAW", "")
     assert section(marks, "progress:\n", "ported:").split() == ["state"], marks
@@ -1005,7 +1005,6 @@ def test_recover_lock_on_the_port_key_after_a_stop_between_the_families(crash):
     assert "raw-exit=0" in raw and '"present"' in raw and '"error"' not in raw, cut(raw)
 
 
-@pytest.mark.xfail(strict=False, reason=PENDING)
 def test_port_resumes_after_a_stop_between_the_families(crash):
     out = crash.get("AGAIN", "")
     assert PORT_OK in out, cut(out)
