@@ -1,7 +1,8 @@
 ## ---------------------------------------------------------------------------------------------------------------------
 ## MAIN
-## The state bucket of each Terraform root, its policy, the CI roles of each root and the
-## trail of the bucket. modules/aws-state holds the resources, this file the values.
+## The state bucket of each Terraform root, its policy, the CI roles of each root, their
+## permissions boundary and the trail of the bucket. modules/aws-state holds the resources, this
+## file the values.
 ## ---------------------------------------------------------------------------------------------------------------------
 
 module "state" {
@@ -21,10 +22,96 @@ module "state" {
   role_name_prefix          = "tnwks-tf"
   admin_permission_set_name = "AdministratorAccess"
 
-  # The 6 roots that CI plans and applies. prod/aws chains into the prod
+  # The boundary of each CI role, and the root whose apply role alone may
+  # change it and the bucket settings (Design Doc 4.1.13, Q14 a).
+  boundary_policy_name = "tnwks-tf-boundary"
+  state_root           = "bootstrap/state"
+
+  # The first apply of step 0 holds the policy back (README.md).
+  bucket_policy_enabled = var.bucket_policy_enabled
+
+  # The 8 roots that CI plans and applies. prod/aws chains into the prod
   # account and manages objects of this account; the 5 network and SaaS roots
-  # need AWS only for their state.
+  # need AWS only for their state. The 2 bootstrap roots have the reach of an
+  # admin of this account: their apply roles run only in the environments
+  # named here, and state-move.yaml (not terraform.yaml) runs them.
   ci_roots = {
+    # The SOPS key, the SOPS role, Identity Center and the prod account. Its
+    # apply role trusts only state-admin.
+    "bootstrap/aws-identity" = {
+      admin              = true
+      apply_environments = ["state-admin"]
+      plan_statements = [
+        {
+          sid = "ReadTheIdentityObjects"
+          actions = [
+            "iam:Get*",
+            "iam:List*",
+            "identitystore:Describe*",
+            "identitystore:Get*",
+            "identitystore:List*",
+            "kms:Describe*",
+            "kms:Get*",
+            "kms:List*",
+            "organizations:Describe*",
+            "organizations:List*",
+            "sso:Describe*",
+            "sso:Get*",
+            "sso:List*",
+          ]
+          resources = ["*"]
+        },
+      ]
+      apply_statements = [
+        {
+          sid       = "ChangeIdentityCenter"
+          actions   = ["identitystore:*", "sso:*"]
+          resources = ["*"]
+        },
+        {
+          # The actions of the admin statement of the key policy, but the
+          # delete and the disable, which the boundary denies.
+          sid = "ChangeTheSopsKey"
+          actions = [
+            "kms:CancelKeyDeletion",
+            "kms:Create*",
+            "kms:Enable*",
+            "kms:Put*",
+            "kms:Revoke*",
+            "kms:TagResource",
+            "kms:UntagResource",
+            "kms:Update*",
+          ]
+          resources = ["*"]
+        },
+        {
+          sid = "ChangeTheProdAccount"
+          actions = [
+            "organizations:MoveAccount",
+            "organizations:TagResource",
+            "organizations:UntagResource",
+          ]
+          resources = ["*"]
+        },
+        {
+          sid     = "ChangeTheSopsRoleAndPolicies"
+          actions = ["iam:*"]
+          resources = [
+            "arn:aws:iam::*:policy/iam-policy-kms-sops",
+            "arn:aws:iam::*:role/iam-role-sops",
+            "arn:aws:iam::*:user/tnwks-init-user",
+          ]
+        },
+      ]
+    }
+
+    # This root. Its apply role trusts prod and state-admin until the change
+    # of step 4 of the first evening removes prod (Design Doc 4.1.13).
+    "bootstrap/state" = {
+      admin              = true
+      apply_environments = ["prod", "state-admin"]
+    }
+
     "prod/aws" = {
       chain_role_name = "tnwks-org-init-role"
       management = {
@@ -33,13 +120,11 @@ module "state" {
         cloudtrail_trail_names = ["tnwks-organization-trail"]
       }
     }
+
     "prod/cloudflare"   = {}
     "prod/github"       = {}
     "prod/healthchecks" = {}
     "prod/mikrotik"     = {}
     "prod/unifi"        = {}
   }
-
-  # The roots that only the owner applies, with the SSO admin login.
-  hand_roots = ["bootstrap/aws-identity", "bootstrap/state"]
 }

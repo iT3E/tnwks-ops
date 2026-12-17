@@ -14,7 +14,7 @@ resource "aws_identitystore_user" "sso_user_it_admin" {
   }
 
   emails {
-    value = var.aws_account_prod_email
+    value = local.prod_account_email
   }
 }
 

@@ -155,6 +155,9 @@ paths = [
   # test_terraform_state_compare.py).
   "bin/privacy-terms",
   "bin/terraform-state-compare",
+  # Tested in test_terraform_state_compare.py too (effort 0018, step 0).
+  "bin/terraform-boundary-check",
+  "bin/terraform-state-copy",
 ]
 
 # Groups list which of their members changed, as a JSON array of objects for
@@ -169,6 +172,12 @@ paths = [
 #                the runner, and the root's backend block keeps the state in
 #                the state bucket (effort 0018 in tnwks-coe). The job logs in
 #                to AWS with GitHub OIDC before Terraform runs.
+#                move: terraform.yaml runs no Terraform step of the root (no
+#                plan, no apply); .github/workflows/state-move.yaml runs the
+#                steps of .github/ci/state-move.toml for it (effort 0018).
+#                state-admin: a root with the reach of an admin, after its
+#                move: it applies only in state-move.yaml, in the environment
+#                state-admin (Design Doc 4.1.13 of effort 0018).
 #   plan_role    the role in the management account that the plan and drift
 #   apply_role   jobs (plan_role) and the apply job (apply_role) assume with
 #                GitHub OIDC (contract C2 of effort 0018), made by the
@@ -240,8 +249,8 @@ mask_sops = ["secrets.sops.yaml"]
 paths = [
   "infrastructure/terraform/environments/prod/aws/**",
   # The modules that prod/aws calls. modules/aws/identity is the module of
-  # bootstrap/aws-identity, which the owner applies by hand, and
-  # modules/aws/oidc the module of aws-init: neither plans this root.
+  # bootstrap/aws-identity (its own member below), and modules/aws/oidc the
+  # module of aws-init: neither plans this root.
   "infrastructure/terraform/modules/aws/*",
   "infrastructure/terraform/modules/aws/billing/**",
   "infrastructure/terraform/modules/aws/photo-archive/**",
@@ -363,4 +372,32 @@ paths = [
   ".github/scripts/sops-mask.py",
   ".github/scripts/terraform-plan-gate.py",
   ".github/workflows/terraform.yaml",
+]
+
+# The 2 bootstrap roots (effort 0018, Design Doc 4.1.13). backend = "move":
+# terraform.yaml plans and applies neither; the state-move workflow runs their
+# steps (step 0 and the move of aws-identity), and their plan roles trust
+# main only.
+[groups.terraform.state]
+title = "State"
+root = "bootstrap/state"
+runner = "ubuntu-26.04"
+backend = "move"
+plan_role = "tnwks-tf-bootstrap-state-plan"
+apply_role = "tnwks-tf-bootstrap-state-apply"
+paths = [
+  "infrastructure/terraform/environments/bootstrap/state/**",
+  "infrastructure/terraform/modules/aws-state/**",
+]
+
+[groups.terraform.identity]
+title = "AWS identity"
+root = "bootstrap/aws-identity"
+runner = "ubuntu-26.04"
+backend = "move"
+plan_role = "tnwks-tf-bootstrap-aws-identity-plan"
+apply_role = "tnwks-tf-bootstrap-aws-identity-apply"
+paths = [
+  "infrastructure/terraform/environments/bootstrap/aws-identity/**",
+  "infrastructure/terraform/modules/aws/identity/**",
 ]

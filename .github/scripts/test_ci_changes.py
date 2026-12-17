@@ -19,6 +19,21 @@ loader.exec_module(ci_changes)
 CONFIG = tomllib.loads((ROOT / ".github/ci/domains.toml").read_text())
 # The fields documented above [groups.terraform.*] in domains.toml.
 TERRAFORM_FIELDS = {"title", "root", "runner", "backend", "plan_role", "apply_role", "plan_gate", "prod_role", "plan_session_policy", "lock", "tf_vars", "enabled_var", "mask_sops", "drift", "paths"}
+# The values of backend (effort 0018, task 2.13). local: terraform.yaml plans
+# and applies the root. move: its state moves (state-move.yaml), and
+# terraform.yaml skips it. state-admin: state-move.yaml applies it
+# (bootstrap/aws-identity and bootstrap/state), and terraform.yaml skips it.
+BACKENDS = {"local", "move", "state-admin"}
+
+
+def check_terraform_spec(test, name, spec):
+    """The fields of a root of [groups.terraform] and its backend."""
+    for field in ("title", "root", "runner", "backend"):
+        test.assertIn(field, spec, f"{name} has no {field}")
+    test.assertIn(spec["backend"], BACKENDS, f"{name}: unknown backend")
+    test.assertLessEqual(set(spec), TERRAFORM_FIELDS, f"{name}: unknown field")
+
+
 # Labels homelab-wsl's ops runner carries: terraform.yaml's drift job runs
 # there, beside the Pushgateway it reports to.
 DRIFT_RUNNERS = {"tnwks-ops-runner", "tnwks-ops-homelab-wsl"}
@@ -125,8 +140,28 @@ class Domains(unittest.TestCase):
         self.assertEqual(groups["terraform"], [])
 
     def test_terraform_workflow_plans_every_root(self):
+        """Each root that terraform.yaml runs (backend local). A root with
+        backend move or state-admin runs only in state-move.yaml."""
         _, groups = on([".github/workflows/terraform.yaml"])
-        self.assertEqual(groups["terraform"], sorted(CONFIG["groups"]["terraform"]))
+        local = sorted(n for n, s in CONFIG["groups"]["terraform"].items() if s["backend"] == "local")
+        self.assertEqual(groups["terraform"], local)
+
+    def test_bootstrap_roots_run_only_in_the_state_move(self):
+        """Effort 0018 (Design Doc 4.1.13): bootstrap/state and
+        bootstrap/aws-identity are members with backend move, so
+        terraform.yaml runs no Terraform step of theirs, and the state-move
+        workflow finds them. Their roles follow contract C2."""
+        members = {s["root"]: (n, s) for n, s in CONFIG["groups"]["terraform"].items()}
+        for root in ("bootstrap/state", "bootstrap/aws-identity"):
+            name, spec = members[root]
+            self.assertIn(spec["backend"], ("move", "state-admin"), root)
+            role = "tnwks-tf-" + root.replace("/", "-")
+            self.assertEqual((spec["plan_role"], spec["apply_role"]), (role + "-plan", role + "-apply"), root)
+            self.assertNotIn(".github/workflows/terraform.yaml", spec["paths"], root)
+            for key in ("mask_sops", "drift", "lock", "tf_vars", "enabled_var", "prod_role"):
+                self.assertNotIn(key, spec, f"{root}: {key} is for terraform.yaml")
+        self.assertEqual(on(["infrastructure/terraform/modules/aws-state/s3_state.tf"])[1]["terraform"],
+                         [members["bootstrap/state"][0]])
 
     def test_group_members_carry_their_fields(self):
         out = ci_changes.evaluate(CONFIG, ["infrastructure/terraform/modules/mikrotik/main.tf"])
@@ -136,10 +171,18 @@ class Domains(unittest.TestCase):
         self.assertEqual(member["lock"], "mikrotik-terraform")
         self.assertNotIn("paths", member)
         for name, spec in CONFIG["groups"]["terraform"].items():
-            for field in ("title", "root", "runner", "backend"):
-                self.assertIn(field, spec, f"{name} has no {field}")
-            self.assertEqual(spec["backend"], "local", name)
-            self.assertLessEqual(set(spec), TERRAFORM_FIELDS, f"{name}: unknown field")
+            check_terraform_spec(self, name, spec)
+
+    def test_backend_values(self):
+        """Effort 0018, task 2.13: a root takes backend = "move" for its move
+        and "state-admin" after it (aws-identity, bootstrap/state). Each other
+        value is refused."""
+        name, spec = next(iter(CONFIG["groups"]["terraform"].items()))
+        for value in sorted(BACKENDS):
+            check_terraform_spec(self, name, {**spec, "backend": value})
+        for value in ("remote", "cloud", "s3", "", "Local"):
+            with self.assertRaises(AssertionError, msg=value):
+                check_terraform_spec(self, name, {**spec, "backend": value})
 
     def test_enabled_var_is_a_settable_name(self):
         """GitHub rejects a variable whose name starts with GITHUB_ (HTTP 422),
@@ -158,6 +201,10 @@ class Domains(unittest.TestCase):
         that ends the gate of a root adds the root to done."""
         done = set()
         for name, spec in CONFIG["groups"]["terraform"].items():
+            if spec["backend"] != "local":
+                # terraform.yaml runs no Terraform step of the root: the
+                # state-move workflow checks its plans (state-move.py).
+                continue
             if name not in done:
                 self.assertIs(spec.get("plan_gate"), True, f"{name}: no plan_gate")
             if "plan_gate" in spec:
@@ -213,7 +260,9 @@ class Domains(unittest.TestCase):
             if "mask_sops" not in spec:
                 continue
             files = spec["mask_sops"]
-            self.assertEqual(spec["backend"], "local", f"{name}: mask_sops runs only for local roots")
+            # A root keeps its masks through its move, when terraform.yaml
+            # skips it, and runs them again with backend = "local".
+            self.assertIn(spec["backend"], {"local", "move"}, f"{name}: mask_sops runs only for local roots")
             self.assertIsInstance(files, list, name)
             self.assertTrue(files, f"{name}: empty mask_sops")
             for f in files:
@@ -264,8 +313,9 @@ class Domains(unittest.TestCase):
 
     def test_aws_plans_for_its_own_modules(self):
         """prod/aws plans for modules/aws and the 3 modules it calls, and not
-        for modules/aws/identity (bootstrap/aws-identity, applied by hand)."""
-        self.assertEqual(on(["infrastructure/terraform/modules/aws/identity/main.tf"])[1]["terraform"], [])
+        for modules/aws/identity, which is the module of bootstrap/aws-identity
+        alone (effort 0018: a member with backend move)."""
+        self.assertEqual(on(["infrastructure/terraform/modules/aws/identity/main.tf"])[1]["terraform"], ["identity"])
         for f in (
             "infrastructure/terraform/modules/aws/cognito.tf",
             "infrastructure/terraform/modules/aws/billing/reader.tf",

@@ -23,11 +23,17 @@ locals {
   roles = merge([
     for root, cfg in var.ci_roots : {
       for kind in ["plan", "apply"] : "${root}:${kind}" => {
-        root            = root
-        kind            = kind
-        name            = "${var.role_name_prefix}-${replace(root, "/", "-")}-${kind}"
-        chain_role_name = cfg.chain_role_name
-        management      = cfg.management
+        root               = root
+        kind               = kind
+        name               = "${var.role_name_prefix}-${replace(root, "/", "-")}-${kind}"
+        arn                = "arn:aws:iam::${local.account_id}:role/${var.role_name_prefix}-${replace(root, "/", "-")}-${kind}"
+        chain_role_name    = cfg.chain_role_name
+        management         = cfg.management
+        admin              = cfg.admin
+        state_root         = root == var.state_root
+        apply_environments = cfg.apply_environments != null ? cfg.apply_environments : [var.apply_environment]
+        plan_statements    = cfg.plan_statements
+        apply_statements   = cfg.apply_statements
       }
     }
   ]...)
@@ -40,17 +46,29 @@ locals {
     ]
   }
 
-  # The subjects of each kind. A plan runs for a pull request, and the drift
-  # run plans main. An apply runs only in the apply environment.
-  subjects = {
-    plan = [
-      "repo:${var.github_repository}:pull_request",
-      "repo:${var.github_repository}:ref:refs/heads/main",
-    ]
-    apply = [
-      "repo:${var.github_repository}:environment:${var.apply_environment}",
-    ]
+  # The subjects of each role. A plan runs for a pull request, and the drift
+  # run plans main. A root with the reach of an admin plans only on main, in
+  # the state-move workflow, never for a pull request. An apply runs only in
+  # the environments of its root: the apply environment, or state-admin for a
+  # root with the reach of an admin (Design Doc 4.1.13 of effort 0018).
+  plan_subjects = [
+    "repo:${var.github_repository}:pull_request",
+    "repo:${var.github_repository}:ref:refs/heads/main",
+  ]
+  admin_plan_subjects = [
+    "repo:${var.github_repository}:ref:refs/heads/main",
+  ]
+  role_subjects = {
+    for key, role in local.roles : key => role.kind == "plan" ? tolist(role.admin ? local.admin_plan_subjects : local.plan_subjects) : [for env in role.apply_environments : "repo:${var.github_repository}:environment:${env}"]
   }
+
+  # The permissions boundary (iam_boundary.tf), the CI roles, and the apply
+  # role of the state root: the one role that may change the boundary and the
+  # bucket settings (Q14 a). Built from names, so the boundary waits for no
+  # role, and each role waits for the boundary.
+  boundary_arn              = "arn:aws:iam::${local.account_id}:policy/${var.boundary_policy_name}"
+  ci_role_arn_pattern       = "arn:aws:iam::${local.account_id}:role/${var.role_name_prefix}-*"
+  state_root_apply_role_arn = "arn:aws:iam::${local.account_id}:role/${var.role_name_prefix}-${replace(var.state_root, "/", "-")}-apply"
 
   # Built here and not read from the trail: the bucket policy of the trail
   # names it, and the trail needs that policy before it can be made.

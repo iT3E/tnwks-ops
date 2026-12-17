@@ -13,5 +13,5 @@ terraform {
       name = "tnwks-ops-aws-identity"
     }
   }
-  required_version = ">= 1.2.2"
+  required_version = ">= 1.5"
 }

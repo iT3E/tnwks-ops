@@ -13,7 +13,10 @@ import importlib.machinery
 import importlib.util
 import io
 import json
+import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -313,6 +316,270 @@ class NoValues(unittest.TestCase):
                         self.assertNotIn(value, blob)
                     self.assertIsNone(re.search(r"[0-9a-fA-F]{32,}", blob))
                     self.assertIsNone(re.search(r"[A-Za-z0-9+/]{40,}={0,2}", blob))
+
+
+COPY = ROOT / "bin/terraform-state-copy"
+FAKE_TERRAFORM = """import os
+import sys
+
+args = sys.argv[1:]
+with open(os.environ["FAKE_TF_LOG"], "a", encoding="utf-8") as log:
+    log.write(" ".join(args[1:]) + "\\n")
+if "init" in args:
+    sys.exit(int(os.environ.get("FAKE_TF_INIT_RC", "0")))
+if args[-2:] == ["state", "pull"]:
+    with open(os.environ["FAKE_TF_PULL"], encoding="utf-8") as f:
+        sys.stdout.write(f.read())
+    sys.exit(int(os.environ.get("FAKE_TF_PULL_RC", "0")))
+sys.exit(3)
+"""
+
+
+class StateCopyTest(unittest.TestCase):
+    """bin/terraform-state-copy: the copy of the local state of bootstrap/state
+    into its key, and its read back before the bucket policy goes on (task 1.6).
+    A fake terraform stands in for init and state pull."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.root = self.tmp / "root"
+        self.root.mkdir()
+        (self.root / "terraform.tfstate").write_text(json.dumps(base_state()))
+        self.pull = self.tmp / "pull.json"
+        self.pull.write_text(json.dumps(base_state()))
+        fake = self.tmp / "terraform"
+        fake.write_text("#!" + sys.executable + "\n" + FAKE_TERRAFORM)
+        fake.chmod(0o755)
+        self.log = self.tmp / "calls"
+        self.env = dict(os.environ, TERRAFORM=str(fake), FAKE_TF_LOG=str(self.log), FAKE_TF_PULL=str(self.pull))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def copy(self, **env):
+        r = subprocess.run([sys.executable, "-I", str(COPY), str(self.root)],
+                           env={**self.env, **env}, capture_output=True, text=True, check=False)
+        out = r.stdout + r.stderr
+        for value in VALUES:
+            self.assertNotIn(value, out)
+        return r.returncode, out
+
+    def calls(self):
+        return self.log.read_text().splitlines() if self.log.exists() else []
+
+    def test_equal(self):
+        code, out = self.copy()
+        self.assertEqual(code, 0, out)
+        self.assertIn("equals the local state", out)
+        self.assertEqual(self.calls(), [
+            "init -migrate-state -force-copy -input=false -lockfile=readonly -no-color",
+            "state pull",
+        ])
+
+    def test_the_key_differs(self):
+        changed = base_state()
+        changed["resources"][0]["instances"][0]["attributes"]["hidden"] = HIDDEN_B
+        self.pull.write_text(json.dumps(changed))
+        code, out = self.copy()
+        self.assertEqual(code, 1, out)
+        self.assertIn("module.aws.aws_iam_access_key.smtp_user", out)
+        self.assertIn("stays off", out)
+
+    def test_a_failed_init_stops_before_the_pull(self):
+        code, out = self.copy(FAKE_TF_INIT_RC="1")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(len(self.calls()), 1)
+
+    def test_a_failed_pull_stops(self):
+        code, out = self.copy(FAKE_TF_PULL_RC="1")
+        self.assertEqual(code, 1, out)
+
+    def test_an_empty_key_stops(self):
+        self.pull.write_text("")
+        code, out = self.copy()
+        self.assertEqual(code, 1, out)
+
+    def test_the_override_still_in_the_root_stops(self):
+        (self.root / "backend_override.tf").write_text("terraform {}\n")
+        code, out = self.copy()
+        self.assertEqual(code, 2, out)
+        self.assertEqual(self.calls(), [])
+
+    def test_no_local_state_stops(self):
+        (self.root / "terraform.tfstate").unlink()
+        code, out = self.copy()
+        self.assertEqual(code, 2, out)
+        self.assertEqual(self.calls(), [])
+
+    def test_the_pulled_state_is_deleted(self):
+        before = set(Path(tempfile.gettempdir()).glob("state-copy-*"))
+        self.copy()
+        self.assertEqual(set(Path(tempfile.gettempdir()).glob("state-copy-*")), before)
+
+
+BOUNDARY_CHECK = ROOT / "bin/terraform-boundary-check"
+FAKE_TF_OUTPUT = """import os
+import sys
+if sys.argv[2:4] != ["output", "-json"]:
+    sys.exit(9)
+rc = int(os.environ.get("FAKE_TF_OUTPUT_RC", "0"))
+if rc == 0:
+    with open(os.environ["FAKE_TF_OUTPUT"], encoding="utf-8") as f:
+        sys.stdout.write(f.read())
+sys.exit(rc)
+"""
+FAKE_AWS = """import json
+import os
+import sys
+args = sys.argv[1:]
+request = json.loads(args[args.index("--cli-input-json") + 1])
+role = request["PolicySourceArn"].rsplit("/", 1)[1]
+with open(os.environ["FAKE_AWS_LOG"], "a", encoding="utf-8") as log:
+    log.write(json.dumps({"role": role, "actions": request["ActionNames"]}) + "\\n")
+sys.stderr.write("example error naming " + request["PolicySourceArn"] + "\\n")
+rc = int(os.environ.get("FAKE_AWS_RC", "0"))
+if rc:
+    sys.exit(rc)
+allow = set(filter(None, os.environ.get("FAKE_AWS_ALLOW", "").split(",")))
+drop = set(filter(None, os.environ.get("FAKE_AWS_DROP", "").split(",")))
+results = []
+for action in request["ActionNames"]:
+    if action in drop:
+        continue
+    if role + "|" + action in allow:
+        decision, boundary = "allowed", True
+    elif action.startswith(("sso:", "iam:Get", "iam:List")) or "SAML" in action:
+        decision, boundary = "implicitDeny", True
+    else:
+        decision, boundary = "explicitDeny", False
+    results.append({"EvalActionName": action, "EvalDecision": decision,
+                    "PermissionsBoundaryDecisionDetail": {"AllowedByPermissionsBoundary": boundary},
+                    "MatchedStatements": [{"SourcePolicyId": "example-policy-document"}]})
+json.dump({"EvaluationResults": results, "IsTruncated": False}, sys.stdout)
+"""
+EXAMPLE_ACCOUNT = "0" * 12
+ROLE_KEYS = ("bootstrap/aws-identity:apply", "bootstrap/state:apply", "bootstrap/state:plan", "prod/aws:plan")
+
+
+def role_name(key):
+    root, kind = key.split(":")
+    return "tnwks-tf-" + root.replace("/", "-") + "-" + kind
+
+
+class BoundaryCheckTest(unittest.TestCase):
+    """bin/terraform-boundary-check (task 1.5), with a fake terraform and a
+    fake AWS CLI. The example account number must never reach the output."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(prefix="boundary-check-test-"))
+        self.log = self.dir / "aws.log"
+        self.summary = self.dir / "summary.md"
+        self.outputs = self.dir / "outputs.json"
+        arn = "arn:aws:iam::" + EXAMPLE_ACCOUNT
+        self.write_outputs({
+            "ci_role_arns": {"sensitive": False, "value": {k: arn + ":role/" + role_name(k) for k in ROLE_KEYS}},
+            "boundary_policy_arn": {"sensitive": False, "value": arn + ":policy/tnwks-tf-boundary"},
+            "region": {"sensitive": False, "value": "us-west-2"},
+        })
+        fakes = {}
+        for name, body in (("terraform", FAKE_TF_OUTPUT), ("aws", FAKE_AWS)):
+            path = self.dir / name
+            path.write_text("#!" + sys.executable + "\n" + body)
+            path.chmod(0o755)
+            fakes[name] = str(path)
+        self.env = dict(os.environ, TERRAFORM=fakes["terraform"], AWS_CLI=fakes["aws"], FAKE_AWS_LOG=str(self.log),
+                        FAKE_TF_OUTPUT=str(self.outputs), GITHUB_STEP_SUMMARY=str(self.summary))
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def write_outputs(self, outputs):
+        self.outputs.write_text(json.dumps(outputs))
+
+    def check(self, **env):
+        r = subprocess.run([sys.executable, "-I", str(BOUNDARY_CHECK), str(self.dir)],
+                           env=dict(self.env, **env), capture_output=True, text=True, check=False)
+        summary = self.summary.read_text() if self.summary.exists() else ""
+        everything = r.stdout + r.stderr + summary
+        self.assertNotIn(EXAMPLE_ACCOUNT, everything)
+        self.assertNotIn("arn:", everything)
+        self.assertNotIn("example-policy-document", everything)
+        self.assertNotIn("example error", everything)
+        return r.returncode, r.stdout + r.stderr, summary
+
+    def calls(self):
+        if not self.log.exists():
+            return []
+        return [json.loads(line) for line in self.log.read_text().splitlines()]
+
+    def test_all_denied(self):
+        code, out, summary = self.check()
+        self.assertEqual(code, 0, out)
+        self.assertIn("0 faults", out)
+        self.assertIn("## Boundary check", summary)
+        self.assertIn("sso:CreateAccountAssignment", summary)
+        self.assertEqual(len(self.calls()), len(ROLE_KEYS) * 6 + 3)
+
+    def test_a_create_without_the_boundary_fails(self):
+        code, out, _ = self.check(FAKE_AWS_ALLOW="tnwks-tf-prod-aws-plan|iam:CreateRole")
+        self.assertEqual(code, 1)
+        self.assertIn("prod/aws:plan", out)
+        self.assertIn("iam:CreateRole is allowed", out)
+
+    def test_a_key_deletion_fails(self):
+        code, out, _ = self.check(FAKE_AWS_ALLOW="tnwks-tf-bootstrap-aws-identity-apply|kms:ScheduleKeyDeletion")
+        self.assertEqual(code, 1)
+        self.assertIn("kms:ScheduleKeyDeletion is allowed", out)
+
+    def test_the_state_root_may_change_but_not_delete_the_boundary(self):
+        code, out, _ = self.check(FAKE_AWS_ALLOW="tnwks-tf-bootstrap-state-apply|iam:CreatePolicyVersion")
+        self.assertEqual(code, 0, out)
+        state = [c for c in self.calls() if c["role"] == "tnwks-tf-bootstrap-state-apply" and "iam:DeletePolicy" in c["actions"]]
+        self.assertEqual(state, [{"role": "tnwks-tf-bootstrap-state-apply", "actions": ["iam:DeletePolicy"]}])
+        self.log.unlink()
+        code, out, _ = self.check(FAKE_AWS_ALLOW="tnwks-tf-bootstrap-state-apply|iam:DeletePolicy")
+        self.assertEqual(code, 1)
+
+    def test_another_role_may_not_change_the_boundary(self):
+        code, out, _ = self.check(FAKE_AWS_ALLOW="tnwks-tf-bootstrap-aws-identity-apply|iam:SetDefaultPolicyVersion")
+        self.assertEqual(code, 1)
+        self.assertIn("bootstrap/aws-identity:apply", out)
+
+    def test_identity_center_only_reports(self):
+        code, out, summary = self.check(FAKE_AWS_ALLOW="tnwks-tf-bootstrap-aws-identity-apply|sso:CreateAccountAssignment")
+        self.assertEqual(code, 0, out)
+        self.assertIn("sso:CreateAccountAssignment is allowed", out)
+        self.assertIn("| iam:CreateRole | explicitDeny | denies |", summary)
+
+    def test_a_failed_simulation_fails_closed(self):
+        code, out, summary = self.check(FAKE_AWS_RC="255")
+        self.assertEqual(code, 1)
+        self.assertIn("the AWS CLI exited 255", out)
+        self.assertIn("not known", summary)
+
+    def test_a_missing_decision_fails_closed(self):
+        code, out, _ = self.check(FAKE_AWS_DROP="iam:DeletePolicy")
+        self.assertEqual(code, 1)
+        self.assertIn("iam:DeletePolicy is no decision", out)
+
+    def test_bad_outputs_stop(self):
+        code, out, _ = self.check(FAKE_TF_OUTPUT_RC="1")
+        self.assertEqual(code, 2)
+        self.assertEqual(self.calls(), [])
+        self.write_outputs({"region": {"value": "us-west-2"}})
+        code, out, _ = self.check()
+        self.assertEqual(code, 2)
+        self.write_outputs({"ci_role_arns": {"value": {}}, "boundary_policy_arn": {"value": "x"}, "region": {"value": "r"}})
+        code, out, _ = self.check()
+        self.assertEqual(code, 2)
+        self.assertEqual(self.calls(), [])
+
+    def test_without_a_summary_file(self):
+        env = {k: v for k, v in self.env.items() if k != "GITHUB_STEP_SUMMARY"}
+        r = subprocess.run([sys.executable, "-I", str(BOUNDARY_CHECK), str(self.dir)], env=env,
+                           capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse(self.summary.exists())
 
 
 if __name__ == "__main__":

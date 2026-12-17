@@ -171,4 +171,182 @@ data "aws_iam_policy_document" "ci" {
       }
     }
   }
+
+  # The state root (bootstrap/state) applies this module: both of its roles
+  # read the 2 buckets, the CI roles, the boundary and the trail.
+  dynamic "statement" {
+    for_each = each.value.state_root ? [each.value.root] : []
+    content {
+      sid = "ReadTheBucketSettings"
+      actions = [
+        "s3:GetAccelerateConfiguration",
+        "s3:GetAnalyticsConfiguration",
+        "s3:GetBucket*",
+        "s3:GetEncryptionConfiguration",
+        "s3:GetIntelligentTieringConfiguration",
+        "s3:GetInventoryConfiguration",
+        "s3:GetLifecycleConfiguration",
+        "s3:GetMetricsConfiguration",
+        "s3:GetReplicationConfiguration",
+      ]
+      resources = [aws_s3_bucket.state.arn, aws_s3_bucket.trail.arn]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = each.value.state_root ? [each.value.root] : []
+    content {
+      sid = "ReadTheRolesTheBoundaryAndTheTrail"
+      actions = [
+        "cloudtrail:DescribeTrails",
+        "cloudtrail:GetEventSelectors",
+        "cloudtrail:GetInsightSelectors",
+        "cloudtrail:GetTrail",
+        "cloudtrail:GetTrailStatus",
+        "cloudtrail:ListTags",
+        "cloudtrail:ListTrails",
+        "iam:GetOpenIDConnectProvider",
+        "iam:GetPolicy",
+        "iam:GetPolicyVersion",
+        "iam:GetRole",
+        "iam:GetRolePolicy",
+        "iam:ListAttachedRolePolicies",
+        "iam:ListInstanceProfilesForRole",
+        "iam:ListOpenIDConnectProviders",
+        "iam:ListPolicyTags",
+        "iam:ListPolicyVersions",
+        "iam:ListRolePolicies",
+        "iam:ListRoleTags",
+      ]
+      resources = ["*"]
+    }
+  }
+
+  # bin/terraform-boundary-check simulates each CI role against its policies
+  # and the boundary after step 0 (task 1.5). Read only.
+  dynamic "statement" {
+    for_each = each.value.state_root ? [each.value.root] : []
+    content {
+      sid       = "SimulateTheCiRoles"
+      actions   = ["iam:SimulatePrincipalPolicy"]
+      resources = [local.ci_role_arn_pattern]
+    }
+  }
+
+  # Its apply role changes them, and is the one CI role that changes the
+  # bucket settings and the boundary (Q14 a). The settings only: no delete
+  # of a bucket, a bucket policy or an old version, which stay with the SSO
+  # admin role. Its access to the objects of the bucket stays the key of its
+  # own root.
+  dynamic "statement" {
+    for_each = each.value.state_root && each.value.kind == "apply" ? [each.value.root] : []
+    content {
+      sid = "ChangeTheBucketSettings"
+      actions = [
+        "s3:PutBucketOwnershipControls",
+        "s3:PutBucketPolicy",
+        "s3:PutBucketPublicAccessBlock",
+        "s3:PutBucketTagging",
+        "s3:PutBucketVersioning",
+        "s3:PutEncryptionConfiguration",
+        "s3:PutLifecycleConfiguration",
+      ]
+      resources = [aws_s3_bucket.state.arn, aws_s3_bucket.trail.arn]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = each.value.state_root && each.value.kind == "apply" ? [each.value.root] : []
+    content {
+      sid       = "ChangeTheCiRolesAndTheBoundary"
+      actions   = ["iam:*"]
+      resources = [local.ci_role_arn_pattern, local.boundary_arn]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = each.value.state_root && each.value.kind == "apply" ? [each.value.root] : []
+    content {
+      sid       = "ChangeTheTrail"
+      actions   = ["cloudtrail:*"]
+      resources = [local.trail_arn]
+    }
+  }
+
+  # The statements of the root (bootstrap/aws-identity): the objects that it
+  # manages. plan_statements go into both roles, apply_statements into the
+  # apply role only.
+  dynamic "statement" {
+    for_each = each.value.plan_statements
+    content {
+      sid       = statement.value.sid
+      actions   = statement.value.actions
+      resources = statement.value.resources
+    }
+  }
+
+  dynamic "statement" {
+    for_each = each.value.kind == "apply" ? each.value.apply_statements : []
+    content {
+      sid       = statement.value.sid
+      actions   = statement.value.actions
+      resources = statement.value.resources
+    }
+  }
+
+  # An apply role with the reach of an admin also holds the denies of the
+  # boundary in its own policy, and may not change its own policies or
+  # boundary (task 1.5). Only the apply role of the state root may change its
+  # own trust: the change of step 4 removes prod from it. The apply role of
+  # aws-identity never changes its own trust, so that is denied to it too.
+  dynamic "statement" {
+    for_each = each.value.admin && each.value.kind == "apply" ? [local.boundary_arn] : []
+    content {
+      sid    = "DenyRolesAndUsersOutsideTheBoundary"
+      effect = "Deny"
+      actions = [
+        "iam:CreateRole",
+        "iam:CreateUser",
+        "iam:PutRolePermissionsBoundary",
+        "iam:PutUserPermissionsBoundary",
+      ]
+      resources = ["*"]
+
+      condition {
+        test     = "StringNotEquals"
+        variable = "iam:PermissionsBoundary"
+        values   = [statement.value]
+      }
+    }
+  }
+
+  dynamic "statement" {
+    for_each = each.value.admin && each.value.kind == "apply" ? [each.value.arn] : []
+    content {
+      sid    = "DenyLeavingTheBoundary"
+      effect = "Deny"
+      actions = [
+        "iam:DeleteRolePermissionsBoundary",
+        "iam:DeleteUserPermissionsBoundary",
+      ]
+      resources = ["*"]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = each.value.admin && each.value.kind == "apply" ? [each.value.arn] : []
+    content {
+      sid    = "DenyChangesOfTheOwnRole"
+      effect = "Deny"
+      actions = concat([
+        "iam:AttachRolePolicy",
+        "iam:DeleteRolePermissionsBoundary",
+        "iam:DeleteRolePolicy",
+        "iam:DetachRolePolicy",
+        "iam:PutRolePermissionsBoundary",
+        "iam:PutRolePolicy",
+      ], each.value.state_root ? [] : ["iam:UpdateAssumeRolePolicy"])
+      resources = [statement.value]
+    }
+  }
 }
