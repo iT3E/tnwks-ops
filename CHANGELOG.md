@@ -3,6 +3,13 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.622.0 - 2026-12-17
+
+### Changed
+
+* The infra and household agents run tnwks-agent-image 0.25.0 (OpenClaw 2026.12.13, and the host-approval readTools and watcherTools keys), with both restore-test checks and the scratch runbook on the same tag and digest.
+* Renovate no longer automerges tnwks-agent-image. It still opens the PR at any time when a release is cut, first in the queue after cloudflared, and the owner merges it.
+
 ## v2.621.0 - 2026-12-17
 
 ### Added

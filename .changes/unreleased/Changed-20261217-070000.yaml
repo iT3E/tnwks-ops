@@ -1,3 +1,0 @@
-kind: Changed
-body: The infra and household agents run tnwks-agent-image 0.25.0 (OpenClaw 2026.12.13, and the host-approval readTools and watcherTools keys), with both restore-test checks and the scratch runbook on the same tag and digest.
-time: 2026-12-17T07:00:00.000000+00:00
