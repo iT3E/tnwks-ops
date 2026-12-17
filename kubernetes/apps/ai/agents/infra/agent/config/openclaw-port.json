@@ -62,13 +62,7 @@
   "approvals": {
     "plugin": {
       "enabled": true,
-      "mode": "both",
-      "targets": [
-        {
-          "channel": "telegram",
-          "to": "${TELEGRAM_ALLOW_FROM}"
-        }
-      ]
+      "mode": "session"
     }
   },
   "session": {
@@ -1113,6 +1107,18 @@
             "host__"
           ],
           "readProfile": "agent",
+          "readTools": [
+            "read-command",
+            "sftp-list",
+            "sftp-download",
+            "list-connections",
+            "list-sessions",
+            "read-session-output"
+          ],
+          "watcherTools": [
+            "github__actions_get",
+            "github__pull_request_read"
+          ],
           "readList": [
             "uptime",
             "free -m",

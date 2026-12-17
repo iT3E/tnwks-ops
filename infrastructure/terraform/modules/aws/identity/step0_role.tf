@@ -180,7 +180,7 @@ resource "aws_iam_role" "step0" {
   count = var.step0_role == null ? 0 : 1
 
   name                 = var.step0_role.name
-  description          = "Step 0 of effort 0018: applies bootstrap/state on local state. Deleted on the same evening"
+  description          = "Step 0 of effort 0018: applies bootstrap/state on local state, then its bucket policy. Deleted on the same evening"
   assume_role_policy   = data.aws_iam_policy_document.step0_trust[0].json
   max_session_duration = 3600
 

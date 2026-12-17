@@ -272,8 +272,10 @@ def test_each_left_out_namespace_is_refused_by_the_rights_and_by_the_guard(site)
 def test_the_operate_rights_are_listed_with_the_read_rights():
     for site, spec in SITES.items():
         k = yaml.safe_load((spec["access"] / "kustomization.yaml").read_text())
-        # agents-household is read at site 1 only (site 2 has no such namespace).
-        reads = ["./ai-read.yaml", "./household-read.yaml"] if site == "infra-flux" else ["./ai-read.yaml"]
+        # agents-household is read at site 1 only (site 2 has no such namespace),
+        # and so are the sandboxes (sandboxes.yaml).
+        reads = (["./ai-read.yaml", "./household-read.yaml", "./sandboxes.yaml"] if site == "infra-flux"
+                 else ["./ai-read.yaml"])
         assert k["resources"] == ["./rbac.yaml", "./cilium-policies.yaml", "./flux-operate.yaml", *reads], site
 
 
