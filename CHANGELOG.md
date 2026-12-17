@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.623.2 - 2026-12-17
+
+### Fixed
+
+* Step 0 of the state move resumes as step0-5: the remote run only renews the expiry of the temporary role, and the write goes on from the state already in its key to the bucket policy and the handoff.
+
 ## v2.623.1 - 2026-12-17
 
 ### Fixed
