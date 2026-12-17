@@ -11,6 +11,11 @@ module "identity" {
   # environment and ends 12 hours after the plan of the step 0 run. The
   # change after step 0, on the same evening, sets this to null, which
   # deletes the role. The names are those of bootstrap/state.
+  ci_trail_read = {
+    role_names        = ["tnwks-tf-bootstrap-state-apply", "tnwks-tf-bootstrap-state-plan"]
+    trail_bucket_name = "tnwks-ops-terraform-state-trail"
+  }
+
   step0_role = {
     name                 = "tnwks-step0-bootstrap-state"
     environment          = "prod"

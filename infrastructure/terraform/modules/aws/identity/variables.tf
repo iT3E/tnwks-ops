@@ -3,6 +3,19 @@
 ## Supplied by the calling environment.
 ## ---------------------------------------------------------------------------------------------------------------------
 
+variable "ci_trail_read" {
+  description = <<-EOT
+    The CI roles of bootstrap/state that get s3:ListBucket on its trail bucket
+    (ci_trail_read.tf), or null for none. Their own policy lists only the
+    state bucket, and they cannot change it.
+  EOT
+  type = object({
+    role_names        = set(string)
+    trail_bucket_name = string
+  })
+  default = null
+}
+
 variable "step0_role" {
   description = <<-EOT
     The temporary role of step 0 of effort 0018 (step0_role.tf), or null for
