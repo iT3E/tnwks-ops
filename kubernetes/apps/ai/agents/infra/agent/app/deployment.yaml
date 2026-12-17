@@ -386,10 +386,13 @@ spec:
             - name: guidance
               mountPath: /home/node/guidance
               readOnly: true
-        # Doctor migrates the state of an older release, with the daily
-        # check of the platform in its copy of the config, and the npm cache
-        # of the image, offline. As main: the gateway token is empty and its
-        # value is the password, as trusted-proxy auth needs.
+        # Doctor migrates the state of an older release, with the npm cache
+        # of the image, offline. The daily check of the platform is an
+        # automation job in the state of the gateway: OpenClaw 2026.12.12
+        # retired the config key that this step added to its copy, and its
+        # doctor kept the check as that job (2026-12-16). As main: the
+        # gateway token is empty and its value is the password, as
+        # trusted-proxy auth needs.
         - name: doctor
           image: *image
           imagePullPolicy: IfNotPresent
@@ -400,15 +403,6 @@ spec:
               mkdir -p /tmp/doctor
               && cp /home/node/config/openclaw.json /tmp/doctor/openclaw.json
               && cp /home/node/config/identity-scopes.json /tmp/doctor/identity-scopes.json
-              && node -e 'const fs = require("fs");
-              const p = "/tmp/doctor/openclaw.json";
-              const c = JSON.parse(fs.readFileSync(p, "utf8"));
-              c.agents.defaults.heartbeat = {every: "24h", target: "none",
-              isolatedSession: true, lightContext: true,
-              prompt: "This is the daily scheduled check of the platform.
-              Run the shell command `date -u` one time, then reply with its
-              output and nothing else."};
-              fs.writeFileSync(p, JSON.stringify(c, null, 2));'
               && cp -R /opt/openclaw/npm-cache /tmp/doctor/npm-cache
               && printf 'cache=/tmp/doctor/npm-cache\noffline=true\n' > /tmp/doctor/npmrc
               && NPM_CONFIG_USERCONFIG=/tmp/doctor/npmrc npm_config_offline=true

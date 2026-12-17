@@ -89,12 +89,20 @@ def test_main_is_ok_with_no_service(check, monkeypatch, capsys):
     assert capsys.readouterr().out.splitlines() == ["heartbeat-check result=ok services=0"]
 
 
+# The gateways with the daily check of the platform. It is an automation job
+# in the state of the gateway, not in git: the doctor of OpenClaw 2026.12.12
+# made it from the retired config key agents.defaults.heartbeat, which the
+# doctor steps of these two gateways added (2026-12-16). So this list names
+# them; a new gateway joins after its job exists.
+HEARTBEAT_GATEWAYS = {"infra", "household"}
+
+
 def test_services_are_the_running_agents_with_a_heartbeat():
     """SERVICES names each personal agent whose pod runs (replicas 1) and whose
-    doctor init container gives its config copy the heartbeat (doctor makes
-    the automation job of it, OpenClaw 2026.11.10), by its service name, and
-    nothing else. The list grows after the first heartbeat of a new agent is
-    in Tempo (the comment of heartbeat-check.yaml); this test then holds it."""
+    gateway has the daily check of the platform (HEARTBEAT_GATEWAYS), by its
+    service name, and nothing else. The list grows after the first heartbeat
+    of a new agent is in Tempo (the comment of heartbeat-check.yaml); this test
+    then holds it."""
     agents = ROOT / "kubernetes/apps/ai/agents"
     running = set()
     for config in sorted(agents.glob("*/agent/config/openclaw.json")):
@@ -103,7 +111,8 @@ def test_services_are_the_running_agents_with_a_heartbeat():
         c = json.loads(config.read_text())
         assert "heartbeat" not in c["agents"]["defaults"], f"{config}: the gateway refuses the retired key"
         (doctor,) = [i for i in docs[0]["spec"]["template"]["spec"]["initContainers"] if i["name"] == "doctor"]
-        heartbeat = 'c.agents.defaults.heartbeat = {every: "24h"' in " ".join(doctor["command"])
+        assert "heartbeat" not in " ".join(doctor["command"]), f"{deployment}: the retired key"
+        heartbeat = config.parts[-4] in HEARTBEAT_GATEWAYS
         # During the move of the finance agent into the household (runbook),
         # the household is at zero from step 7 to step 9 while its
         # move/ks.yaml is listed. A last heartbeat less than a day old is
@@ -114,6 +123,8 @@ def test_services_are_the_running_agents_with_a_heartbeat():
             agents / name / "kustomization.yaml").read_text()
         if (docs[0]["spec"]["replicas"] >= 1 or moving) and heartbeat:
             running.add(c["diagnostics"]["otel"]["serviceName"])
+    gateways = {c.parts[-4] for c in agents.glob("*/agent/config/openclaw.json")}
+    assert gateways >= HEARTBEAT_GATEWAYS
     cron = yaml.safe_load((ROOT / "kubernetes/apps/ai/agents/monitoring/app/heartbeat-check.yaml").read_text())
     (job,) = cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"]
     services = [s for s in {e["name"]: e["value"] for e in job["env"]}["SERVICES"].split(",") if s]
