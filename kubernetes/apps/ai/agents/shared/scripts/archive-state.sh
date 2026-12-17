@@ -54,6 +54,12 @@ set -- --exclude=./.cache
 # it (this step runs before doctor), and each is as large as its database.
 # The daily backup (daily-backup.sh) still holds them.
 set -- "$@" --exclude='*.pre-startup-migration-*'
+# The copies of the databases that the port of effort 0017 (phase 4) keeps,
+# recovery/database-port/<id>, one for each family: the SQLite files from
+# before the port. The archive of the start of the port already holds that
+# state (this step runs before port; its pin keeps it), and the copies are
+# as large as the databases were. The daily backup still holds them.
+set -- "$@" --exclude=./recovery/database-port
 # The share of an agent (effort 0017) is not state of this claim: its sandbox
 # writes it, and it has a backup of its own (its SnapshotPolicy). So the
 # archive stays on the file system of the state (the share is an NFS mount

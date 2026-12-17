@@ -264,6 +264,27 @@ def test_the_archive_leaves_out_the_copies_of_doctor(tmp_path):
     assert not [n for n in names if "pre-startup-migration" in n], names
 
 
+def test_the_archive_leaves_out_the_copies_of_the_port(tmp_path):
+    # The port of the databases keeps the SQLite files from before it.
+    state = tmp_path / "state"
+    port = state / "recovery/database-port/p"
+    port.mkdir(parents=True)
+    (port / "openclaw-agent.sqlite").write_text("p")
+    (state / "recovery/other").mkdir()
+    (state / "recovery/other/r.json").write_text("{}")
+    dest = tmp_path / "dest"
+    env = {"ARCHIVE_STATE_DIR": str(state), "ARCHIVE_DEST": str(dest), "ARCHIVE_SKIP": ""}
+    result = run("archive-state.sh", env=env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    (archive,) = dest.glob("openclaw-state-*.tar.gz")
+    listing = subprocess.run(
+        ["tar", "-tzf", str(archive)], capture_output=True, text=True, check=True
+    )
+    names = listing.stdout.split()
+    assert "./recovery/other/r.json" in names, names
+    assert not [n for n in names if n.startswith("./recovery/database-port")], names
+
+
 OLD_ARCHIVES = [
     "openclaw-state-2025.1.1-20250101T000000Z.tar.gz",
     "openclaw-state-2025.1.1-20250102T000000Z.tar.gz",

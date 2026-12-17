@@ -1,3 +1,3 @@
 kind: Changed
-body: 'agents: the archive of the state at each start of an agent pod (archive-state.sh) leaves out the copies of a database that Doctor keeps before a migration (*.pre-startup-migration-*, the .postgres.bak directories too), and keeps a count of archives in place of 14 days: the newest 5, the first of each of the newest 3 releases, and each archive with a pin (<archive>.keep).'
+body: 'agents: the archive of the state at each start of an agent pod (archive-state.sh) leaves out the copies of a database that Doctor keeps before a migration (*.pre-startup-migration-*, the .postgres.bak directories too), and the SQLite copies that the port of the databases keeps (recovery/database-port), and keeps a count of archives in place of 14 days: the newest 5, the first of each of the newest 3 releases, and each archive with a pin (<archive>.keep).'
 time: 2026-12-17T05:15:00.000000+00:00
