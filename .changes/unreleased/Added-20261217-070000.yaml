@@ -1,0 +1,3 @@
+kind: Added
+body: "agents (infra): the cluster server of infra reads the sandboxes (agents.x-k8s.io) in agents-infra and agents-workflows: get, list and watch, by a role of its own (read-access/app/sandboxes.yaml), so the status of a sandbox that the OpenShell gateway refuses can be read; a test pins the role and its two bindings."
+time: 2026-12-17T07:00:00.000000+00:00
