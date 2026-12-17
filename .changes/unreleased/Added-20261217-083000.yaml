@@ -1,0 +1,3 @@
+kind: Added
+body: "The merge check workflow agent (effort 0011, phase 1): its agent entry and Job template in the run receiver, a schedule each 5 minutes, the provider github-merge-check from the reviewer App with checks write and actions, contents, pull requests and metadata read, its admission rules and sandbox policy (codeload.github.com with no credential), the tier file .github/merge-tiers.toml, the marked blocks of the model route agents-workflows in LiteLLM, the alerts MergeCheckStale and WorkflowModelUseHigh, and the image of the workflow agents at 0.4.0"
+time: 2026-12-17T08:30:00.000000+00:00

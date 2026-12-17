@@ -1,0 +1,71 @@
+# The tier file of the merge check (docs/apps/merge-check.md; design 0011 of
+# tnwks-coe, section 4.1.5 and Appendix A). The merge check reads it from main
+# only, never from the head of a pull request. A changed path that matches
+# [hard] goes to the owner; the rest goes to the model. A pattern, a block, an
+# exception or a script that matches no file of main is an error, and an
+# error sends each head to the owner. So a prompt file name of Appendix A that
+# this repository does not have yet (CLAUDE.md, SOUL.md, USER.md, MEMORY.md,
+# TOOLS.md, HEARTBEAT.md, BOOTSTRAP.md, a skills/ folder) joins by a change of
+# this file when the first such file lands.
+#
+# The workflow of the CI run whose job Build Success proves the class lists
+# (proof 3): a pull_request run of this file on the head.
+build_success_workflow = ".github/workflows/ci.yaml"
+
+[hard]
+paths = [
+  # The workflows, the action pins, the owner label check, the CI scripts,
+  # the Renovate config, the privacy terms and this file.
+  ".github/",
+  # The agent instruction files, and the filters of git, in any folder.
+  "**/AGENTS.md",
+  "**/.gitattributes",
+  # The keys that decrypt the secrets, and the rules of the secret scan.
+  ".sops.yaml",
+  ".betterleaks.toml",
+  # The agent config, the write guards, the GitHub MCP servers of the agents
+  # and the MCP gateway.
+  "kubernetes/apps/ai/agents/*/agent/config/",
+  "kubernetes/apps/ai/agents/*/write-guard/",
+  "kubernetes/apps/ai/agents/*/github-mcp/",
+  "kubernetes/apps/ai/mcp-gateway/",
+  # The workflow agents: the run receiver, the agent list with the Job
+  # template of the merge check, its schedule, the providers job, the
+  # provider profiles and the sandbox policies.
+  "kubernetes/apps/ai/agents/workflows/",
+  # The Flux admission policy and its generator (the made class lists leave
+  # it on a proof, below).
+  "kubernetes/apps/flux-system/admission/",
+  # The GitHub Terraform root: App permissions, repository settings,
+  # variables.
+  "infrastructure/terraform/*/github/",
+  "infrastructure/terraform/environments/*/github/",
+]
+
+# The model route of the merge check in the model gateway: the entry and the
+# name agents-workflows.
+[[hard.blocks]]
+path = "kubernetes/apps/ai/litellm/app/configmap.yaml"
+begin = "# BEGIN merge-check model entry"
+end = "# END merge-check model entry"
+
+[[hard.blocks]]
+path = "kubernetes/apps/ai/litellm/app/configmap.yaml"
+begin = "# BEGIN merge-check model name"
+end = "# END merge-check model name"
+
+[hard.content]
+rules = ["sops", "link_or_submodule", "path_out_of_folder", "unparsed_yaml"]
+
+# The made class lists leave the hard tier when the generator of main gives
+# the same lists over the head (proof classlist).
+[[exceptions]]
+path = "kubernetes/apps/flux-system/admission/app/policy.yaml"
+proof = "classlist"
+script = "kubernetes/apps/flux-system/admission/classlist.py"
+
+# The number keys of the agent config leave the hard tier (proof
+# number_keys): the same keys and lists, and only numbers change.
+[[exceptions]]
+path = "kubernetes/apps/ai/agents/*/agent/config/openclaw.json"
+proof = "number_keys"

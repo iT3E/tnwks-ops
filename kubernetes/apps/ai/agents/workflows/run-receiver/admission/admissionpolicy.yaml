@@ -18,7 +18,9 @@
 #     with exec runs a command too);
 #   - the service account workflow-run, with no token;
 #   - no secret but the client certificate of the sandbox gateway, and no
-#     variable from a secret;
+#     variable from a secret, but one: the merge check takes
+#     AGENT_ENV_PRIVACY_TERMS from the key PRIVACY_TERMS of the Secret
+#     merge-check-terms, and nothing else from a Secret;
 #   - one try, and a time limit of one hour at most (the sweep deletes a run
 #     sandbox after one hour).
 # A new workflow agent adds its line to `providers` below, in the same pull
@@ -49,7 +51,8 @@ spec:
     # Each agent of ../app/agents.yaml, with its providers (SANDBOX_PROVIDERS).
     - name: providers
       expression: >-
-        {'renovate-reviewer': 'model-gateway,github-reviewer'}
+        {'renovate-reviewer': 'model-gateway,github-reviewer',
+         'merge-check': 'model-gateway,github-merge-check'}
     - name: agent
       expression: >-
         has(object.metadata.labels) &&
@@ -127,8 +130,19 @@ spec:
     - expression: >-
         (!has(variables.container.envFrom) ||
         variables.container.envFrom.size() == 0) &&
-        variables.env.all(e, !has(e.valueFrom))
-      message: A run job takes no variable from a secret or another object.
+        variables.env.all(e, !has(e.valueFrom) ||
+        (variables.agent == 'merge-check' &&
+        e.name == 'AGENT_ENV_PRIVACY_TERMS' && !has(e.value) &&
+        has(e.valueFrom.secretKeyRef) &&
+        !has(e.valueFrom.configMapKeyRef) &&
+        !has(e.valueFrom.fieldRef) &&
+        !has(e.valueFrom.resourceFieldRef) &&
+        e.valueFrom.secretKeyRef.name == 'merge-check-terms' &&
+        e.valueFrom.secretKeyRef.key == 'PRIVACY_TERMS'))
+      message: >-
+        A run job takes no variable from a secret or another object, but the
+        privacy terms of the merge check (AGENT_ENV_PRIVACY_TERMS, the key
+        PRIVACY_TERMS of the Secret merge-check-terms).
     - expression: >-
         !has(variables.pod.volumes) || variables.pod.volumes.all(v,
         has(v.emptyDir) ||

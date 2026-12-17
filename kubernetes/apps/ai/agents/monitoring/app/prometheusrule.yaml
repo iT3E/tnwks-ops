@@ -1,6 +1,7 @@
 ---
 # The alerts of the agent platform (docs/apps/agent-platform.md, "Alerts").
-# Most read kube-state-metrics. WorkflowAppDrift, MainGithubAppDrift, AgentInstructionFileChanged,
+# Most read kube-state-metrics; WorkflowModelUseHigh reads the token counters
+# of the model gateway. WorkflowAppDrift, MainGithubAppDrift, AgentInstructionFileChanged,
 # AgentInstructionCheckStale, AgentMemoryIndexFailed, AgentAutomationsSyncFailed,
 # AgentSessionCheckFailed, AgentSessionCheckStale and ModelBridgeRateLimited
 # read the time of the newest line of a kind, a gauge that Vector serves: the
@@ -296,6 +297,54 @@ spec:
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentworkflowrunfailed"
             summary: "The run {{ $labels.job_name }} of a workflow agent failed."
             description: "Its answer is the annotation workflow-agents/result of the Job, and its log is in Loki ({namespace=\"agents-workflows\", app=\"workflow-run\"}); a 502 from the model gateway can be the limit of the Claude plan."
+
+        - alert: MergeCheckStale
+          # A head with no Merge gate after 15 minutes (design 0011 of
+          # tnwks-coe, section 6): the schedule of the merge check calls it
+          # each 5 minutes, and each good run posts or keeps the Merge gate of
+          # each open agent head. No good run in 15 minutes (three slots) means
+          # a head pushed in that time can have no gate. It fires 5 minutes
+          # later (the for), so a long run that asks the model for several
+          # heads does not page. Also when the CronJob never passed (created
+          # more than 15 minutes ago) or is gone. The write guard refuses a
+          # head with no gate, so nothing merges by itself meanwhile.
+          expr: |
+            (time() - max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{namespace="agents-workflows", cronjob="merge-check-schedule"})) > 15 * 60
+            or (
+              (time() - max by (namespace, cronjob) (kube_cronjob_created{namespace="agents-workflows", cronjob="merge-check-schedule"})) > 15 * 60
+              unless on (namespace, cronjob) kube_cronjob_status_last_successful_time{namespace="agents-workflows", cronjob="merge-check-schedule"}
+            )
+            or absent(kube_cronjob_created{namespace="agents-workflows", cronjob="merge-check-schedule"})
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#mergecheckstale"
+            summary: "The merge check has had no good run in 15 minutes: an agent head can have no Merge gate."
+            description: "kubectl -n agents-workflows get cronjob merge-check-schedule and its jobs; the last result line is in Loki ({namespace=\"agents-workflows\", app=\"workflow-schedule\"} |= \"merge-check-schedule result=\"), and the run in the annotation workflow-agents/result of its run-* Job."
+
+        - alert: WorkflowModelUseHigh
+          # The spend of the key of the workflow agents (alias
+          # agents-workflows, design 0011 section 6): more than 5 million
+          # input and output tokens in 24 hours. The merge check makes about
+          # 440 model calls a month (design 0011, section 8) and asks the model
+          # once for each head that changed; a loop that asks it on each run
+          # passes this in about 2 hours. The name runs on the Claude plan
+          # through the model bridge, so this is use of the plan, not money,
+          # until a person moves the name to Bedrock.
+          expr: |
+            (
+              sum by (api_key_alias) (increase(litellm_input_tokens_metric_total{api_key_alias="agents-workflows"}[24h]))
+              + sum by (api_key_alias) (increase(litellm_output_tokens_metric_total{api_key_alias="agents-workflows"}[24h]))
+            ) > 5e6
+          labels:
+            severity: warning
+          annotations:
+            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#workflowmodelusehigh"
+            summary: "The workflow agents used {{ $value | humanize }} tokens in 24 hours."
+            description: "The Model calls tab of the AI board shows the calls of agents-workflows. Read the result lines of the merge check ({namespace=\"agents-workflows\", app=\"workflow-schedule\"}) and the runs of the Renovate reviewer; to stop the merge check, suspend merge-check-schedule."
 
         - alert: AgentDailyArchiveFailed
           # The backup container of an agent pod ends when the daily archive of

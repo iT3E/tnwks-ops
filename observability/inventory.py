@@ -177,6 +177,9 @@ AI_SCHEDULES = [
     {"trust_domain": "workflows", "namespace": "agents-workflows", "cronjob": "workflow-providers",
      "within": 35 * 60},
     {"trust_domain": "workflows", "namespace": "agents-workflows", "cronjob": "workflow-sweep", "within": 35 * 60},
+    # The schedule of the merge check, each 5 minutes: three slots (MergeCheckStale, effort 0011).
+    {"trust_domain": "workflows", "namespace": "agents-workflows", "cronjob": "merge-check-schedule",
+     "within": 15 * 60},
     # The token job of the App of infra, the same App and job (effort 0007).
     {"trust_domain": "infra", "namespace": "agents-infra", "cronjob": "github-token", "within": 35 * 60},
     # The egress check of the Home Assistant proxy of infra (effort 0013).
