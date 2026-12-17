@@ -1,0 +1,3 @@
+kind: Added
+body: "State move of effort 0018: .github/scripts/state-move.py (select the step, the gate of step 0, the handoff checks and writes, the records), with tests, and .github/ci/state-move.toml with the roots; the alerts of the HCP Terraform run count go with its workflow; docs on the state move, on terraform validate, and on the roots that terraform.yaml runs (backend local only)."
+time: 2026-12-16T09:00:00.000000+00:00

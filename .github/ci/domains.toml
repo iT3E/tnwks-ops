@@ -149,6 +149,8 @@ paths = [
   ".github/scripts/**",
   ".github/actionlint.yaml",
   ".github/zizmor.yml",
+  # Validated by test_state_move.py in actionlint.yaml.
+  ".github/ci/state-move.toml",
   # Tested in actionlint.yaml (.github/scripts/test_privacy_terms.py and
   # test_terraform_state_compare.py).
   "bin/privacy-terms",

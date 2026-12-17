@@ -77,8 +77,10 @@ caller, for example `kubernetes / Render`.
   than to a PR: the Ansible hosts'
   ([`windows-ansible.md`](../wsl/windows-ansible.md#nightly-drift-check))
   and the Terraform roots' ([below](#terraform-drift)).
-- **Terraform Cloud run count.** Hourly, reported to Prometheus
-  ([below](#terraform-cloud-runs)).
+- **The state move** (`state-move.yaml`, [below](#the-state-move)). It runs on
+  main only, and the owner approves each write in an environment.
+- **Terraform validate** (`terraform-validate.yaml`, [below](#terraform-validate)):
+  fmt and validate of the changed roots, with no secret.
 
 ## Agent pull requests
 
@@ -213,7 +215,8 @@ Every root under `infrastructure/terraform/environments/prod/` is a
 the modules it calls), the runner, the backend and any endpoint override.
 `bin/ci-changes` prints the roots a change touched as a JSON list, and
 [`terraform.yaml`](../../.github/workflows/terraform.yaml) runs one matrix
-job per root:
+job per root with `backend = "local"`. Its job Roots drops the others, so a root
+whose state moves, or that state-move.yaml applies, starts no job in prod:
 
 | Field | Meaning |
 | --- | --- |
@@ -444,78 +447,85 @@ check applies there: a `local` root with a `lock`, whose runner label
 homelab-wsl's ops runner also carries. `test_ci_changes.py` checks all
 three.
 
-## Terraform Cloud runs
+## The state move
 
-Terraform Cloud allows the `tnwks-ops` organization 50 runs a month, since
-it manages more than 5000 resources. Only the `tfc-remote` workspaces make
-runs; a `local` root keeps its state there, but plans and applies on the
-runner, and makes none (so does the drift check, `local` roots only):
+Effort 0018 in tnwks-coe moves the state of each Terraform root out of HCP
+Terraform into its key of the state bucket (Design Doc 4.1.13).
+[`state-move.yaml`](../../.github/workflows/state-move.yaml) runs each step,
+[`.github/ci/state-move.toml`](../../.github/ci/state-move.toml) holds the
+roots and the steps, and
+[`.github/scripts/state-move.py`](../../.github/scripts/state-move.py) selects
+the step, gates step 0 and records what a step did (tested by
+`test_state_move.py` in the Actionlint workflow). The HCP calls and the
+checks are in github-workflows' `actions/terraform` (its README, "The state
+move"), and `actions/environment-check` checks the environments.
 
-- `tnwks-ops-aws-prod` (root `aws`): each plan of a PR that touches the
-  root (`terraform / Plan AWS`) is a plan-only run, so each push to such
-  a PR and each re-run of the check is one more, Renovate's PRs included;
-  each apply in Deploy is one. Its paths include `terraform.yaml` and the
-  `tfc-*` actions, so a change to those plans AWS too.
-- `tnwks-ops-aws-identity`: runs started by hand.
+**A step.** An agent adds one `[[step]]` to state-move.toml in the pull
+request that holds the code of that step. The push to main that adds it
+runs it, once: Select; Check, on main with the plan role, which first reads
+the environments external-contributions and (for aws-identity,
+bootstrap/state and admin-apply) state-admin through the API and stops
+unless each has the owner as a required reviewer (state-admin also no admin
+bypass and main only; a read that fails with the job token is tried again with
+a token of the release App before it stops), then plans the step and runs its gate; Approve, in
+external-contributions; Write, in prod, or Write admin, in state-admin, for
+the move of aws-identity and each admin-apply; and Handoff, which pushes a
+branch `agent/handoff-<root>-<run>` with the record. A rejected approval
+writes nothing and fails the run. A pull request runs no job of this
+workflow: the plan roles of the bootstrap roots trust main only.
 
-HashiCorp's notice doesn't say whether plan-only runs count or on which day
-the period starts, so the count is the strict one: every run created in the
-organization since 00:00 UTC on the 1st, of any kind and status. The
-plan-only share is published beside it.
+| Kind | Fields | What runs |
+| --- | --- | --- |
+| `move` | `root`, in `[roots]`, with `backend = "move"` in domains.toml | move-check, then move-write. The handoff sets the backend to the root's `after` and records `version_id` and `sha256` |
+| `step0` | `root` (bootstrap/state), `remote_root` (aws-identity), `temporary_role`, `remote_addresses`, `policy_address` | Check: a remote run of aws-identity (auto-apply off, Terraform 1.5 or later, the other workspaces locked) whose plan only creates `remote_addresses`. Write: its confirm; with the temporary role, bootstrap/state on local state with `bucket_policy_enabled = false` (only creates and imports), then `bin/terraform-state-copy`; up to 2 minutes for the new apply role of bootstrap/state, then with it the bucket policy (only the create of `policy_address`) and `bin/terraform-boundary-check`. The handoff sets `backend = "state-admin"` |
+| `step0-cleanup` | as `step0`, without `policy_address` | a remote run whose plan only deletes `remote_addresses`, its confirm, the lock of aws-identity, and a check with the apply role of bootstrap/state that the temporary role is gone |
+| `handoff` | `root`, `[[step.set]]` (`output`, `file`, `key`), `[[step.unset]]` (`file`, `key`) | below |
+| `cleanup` | none | once each root has a `version_id`: deletes the 7 HCP workspaces (aws-init stays), then the handoff deletes the repository secret TF_API_TOKEN, last; if it cannot, the run fails and names that secret as the one setting left |
 
-```
-terraform-cloud-runs.yaml (hourly at :41, or dispatch on main), homelab-wsl's ops runner
-  GET app.terraform.io/api/v2/organizations/tnwks-ops/runs (TF_API_TOKEN),
-  100 a page, newest first, until a page has no run of this month
-  -> PUT pushgateway.monitoring:9091/metrics/job/terraform_cloud_runs
-       tnwks_terraform_cloud_runs_month, _month_plan_only, _limit (TFC_RUN_LIMIT),
-       _collected_timestamp_seconds
-  -> alerts in kube-prometheus-stack/addons/alerts/terraform-cloud-runs.yaml
-```
+Each `[roots."<root>"]` has `workspace`, `evidence` (`local-ci`, `remote-ci` or
+`remote-hand`: what each state version after the baseline needs, Design
+Doc 4.1.6), `after` (`local`, or `state-admin` for aws-identity) and, once moved,
+`version_id` and `sha256`. `evidence_job` names the apply job when it is not
+`terraform / Apply <title>`. A step that is done has `done`, the URL of its
+run. No value goes in the file.
 
-Reading the API isn't a run. The log shows the count and nothing else; an
-API error shows its HTTP status, never the response. The token sees the runs
-of the workspaces it can read: one it can't read is missing from the count.
-A page that lists the oldest run first fails the job rather than count too
-few.
+**State-admin roots.** aws-identity and bootstrap/state have
+`backend = "state-admin"` once their state is in its key, so terraform.yaml
+skips them. A push to main that changes one runs its admin-apply: Check
+plans from the key and runs the plan gate with the root's plan-gate.toml,
+and Write admin plans again and stops unless the hash of the addresses and
+actions is the same. One state-admin root per push, and no new step in the
+same push, or the run stops.
 
-- `TerraformCloudRunsNearLimit` (warning): 80% of the limit used, 40 of 50.
-- `TerraformCloudRunsAlmostExhausted` (critical): 90%, 45 of 50, through
-  the cap. A PR to the AWS root costs at least two runs (its plan and the
-  apply), more with each push, so 5 left is about two PRs. The warning
-  stops when this one starts.
-- `TerraformCloudRunsStale` (warning, after 30 minutes): the count is over
-  6 hours old, or none came for 6 hours while the Pushgateway is up. An
-  HTTP 401 in the workflow's log means `TF_API_TOKEN` is invalid or
-  expired; a 403 or 404, that it can't list the organization's runs (a
-  team token needs read access to the workspaces). Otherwise the schedule,
-  homelab-wsl's ops runner or the Pushgateway is broken.
+**The handoff.** A handoff entry moves a new output of a root into the SOPS
+file of its consumer. For a root with `backend = "local"` it runs on the Deploy
+run of main that passed with the entry's commit or a later one; for a
+state-admin root, after Write admin. It reads the outputs into runner temp
+with the plan role, and stops unless the root's apply job in that run
+passed, the state in the key is newer than the start of that job, and each
+output differs from the value in SOPS. It then writes each value with
+`sops set` (the value on stdin, the runner's age key) and `sops unset`, and the
+release App pushes the branch. A Deploy run with no apply job of the root
+skips; handoffs of 2 roots due at once stop the run. The time of the key comes
+from a GitHub-hosted job (Key time), whose image has the aws CLI; the runner of
+the handoff has none. The release App pushes the branch first, before any read
+or write, so a token that cannot push stops the job before any SOPS file
+changes. A failed handoff fails the run.
 
-The limit alerts read the last count within 3 hours, and only one made this
-UTC month, so the count of the last days of a month doesn't alert after
-the 1st.
+Each job prints names, IDs, addresses and pass or stop, never a value. The
+state file, the plan and its JSON stay in runner temp and go at the end of
+the job, pass or fail.
 
-**Near the limit**, until the 1st:
+## Terraform validate
 
-- Batch AWS changes into one PR, and push its commits together: each push
-  plans again.
-- Don't re-run a failed `terraform / Plan AWS` to retry it; find the cause
-  first. Don't dispatch Deploy with `roots=aws` unless an apply is due.
-- Leave Renovate's PRs for the AWS root, and changes to `terraform.yaml`
-  and the `tfc-*` actions, unmerged and unrebased: each update plans.
-- Runs of `tnwks-ops-aws-identity` by hand count too.
-
-At the cap Terraform Cloud can refuse new runs: the AWS plan then fails, and
-a PR that touches the root can't pass Build Success until the period starts
-again.
-
-**Changing it.** The limit is `TFC_RUN_LIMIT` in the workflow. If the cap
-turns out to skip plan-only runs or to reset on another day, change the
-window or the filter in `.github/scripts/terraform-cloud-runs.py` (tested by
-`test_terraform_cloud_runs.py` in the Actionlint workflow) and this
-section. To check by hand, dispatch the workflow on `main` and compare
-`tnwks_terraform_cloud_runs_month` in Prometheus with the organization's
-run list in Terraform Cloud.
+[`terraform-validate.yaml`](../../.github/workflows/terraform-validate.yaml)
+runs on each pull request that changes `infrastructure/terraform`:
+`terraform fmt -check -recursive`, then `init -backend=false` and `validate` for
+each root that the pull request changes, or for each root when it changes a
+file outside `environments/`. It has `contents: read` and nothing else: no
+secret, no cloud login and no backend, since it reads only the code. A
+dispatch with a branch in `ref` validates that branch against main the same
+way, for a pull request whose head must not change.
 
 ## CI stats
 
