@@ -1,6 +1,6 @@
 """The metrics of the product (step 3 of the AI board; docs/apps/agent-platform.md, "Metrics").
 
-The static tests read the files. The filter of Alloy keeps the 8 instruments of
+The static tests read the files. The filter of Alloy keeps the 9 instruments of
 the design, the transform keeps the labels of each one and its declared
 values, the declared models and providers are the ones of the agent configs,
 each personal agent sends metrics to Alloy and Alloy to the OTLP path of
@@ -10,7 +10,7 @@ The container test runs the pinned Alloy with the config of the HelmRelease and
 the pinned Prometheus with its OTLP path on. It sends metrics as the product
 sends them, with a marker on a data point, on the resource and on the scope,
 an instrument off the list, values that are not declared, and a service name
-that is not one of the three. Then it reads each series of Prometheus: the
+that is not declared. Then it reads each series of Prometheus: the
 marker is nowhere, the instrument off the list is not there, the values read
 other and undeclared, and target_info does not exist. It needs Docker:
 without it the test is skipped, except in CI, where it fails.
@@ -42,7 +42,9 @@ ALLOY = ROOT / "kubernetes/apps/monitoring/alloy/app/helmrelease.yaml"
 PROMETHEUS_RELEASE = ROOT / "kubernetes/apps/monitoring/kube-prometheus-stack/app/helmrelease.yaml"
 POLICY = ROOT / "kubernetes/apps/monitoring/kube-prometheus-stack/app/networkpolicy.yaml"
 AGENTS = ROOT / "kubernetes/apps/ai/agents"
-DOMAINS = ()
+# The trust domains whose agent runs now and sends metrics. Alloy declares
+# exactly these service names; any other name reads undeclared.
+DOMAINS = ("household", "infra")
 
 # The table of the design: each instrument and the labels that it keeps.
 KEEP = {
@@ -57,6 +59,10 @@ KEEP = {
     "openclaw.session.stuck": ["openclaw.state"],
     "openclaw.model.failover": ["openclaw.provider", "openclaw.model", "openclaw.failover.to_provider",
                                 "openclaw.failover.to_model"],
+    # The tool calls: the tools that run in the sandbox by name, the rest as
+    # other, and the class of the error only on a call that failed. So a
+    # sandbox that refuses each command shows (AgentSandboxToolsFailing).
+    "openclaw.tool.execution.duration_ms": ["openclaw.toolName", "openclaw.errorCategory"],
 }
 
 
@@ -88,13 +94,14 @@ def agent_config(domain: str) -> dict:
     return json.loads((AGENTS / domain / "agent/config/openclaw.json").read_text())
 
 
-def test_the_filter_keeps_the_8_instruments_of_the_design():
+def test_the_filter_keeps_the_9_instruments_of_the_design():
     (condition,) = re.findall(r"`([^`]+)`", block('otelcol.processor.filter "agent_metrics"'))
     pattern = re.fullmatch(r'not IsMatch\(name, "(.+)"\)', condition).group(1).replace("\\\\", "\\")
     for name in KEEP:
         assert re.fullmatch(pattern, name), name
     for name in ("openclaw.message.queued", "openclaw.cost.usd", "openclaw.skill.used", "gen_ai.client.token.usage",
-                 "openclaw.tokensx", "xopenclaw.tokens", "openclaw.session.state"):
+                 "openclaw.tokensx", "xopenclaw.tokens", "openclaw.session.state",
+                 "openclaw.tool.execution.blocked", "openclaw.exec.duration_ms"):
         assert not re.fullmatch(pattern, name), name
     assert 'error_mode = "propagate"' in block('otelcol.processor.filter "agent_metrics"')
 
@@ -109,17 +116,17 @@ def test_the_transform_keeps_the_labels_of_each_instrument_and_cuts_the_resource
     text = block('otelcol.processor.transform "agent_metrics"')
     assert 'error_mode = "propagate"' in text
     assert '`keep_keys(attributes, ["service.name"])`' in text
-    assert '"^openclaw-agents-(pilot|finance|main)$"' in text
+    assert f'"^openclaw-agents-({"|".join(sorted(DOMAINS))})$"' in text
     assert '`keep_keys(attributes, [])`' in text and '`set(version, "")`' in text
     # Each kept label has a value list, and nothing else gets one.
     assert set(value_lists()) == {label for labels in KEEP.values() for label in labels}
     assert statements()[-1] == 'set(attributes["k8s_cluster"], "${CLUSTER_NAME}")'
 
 
-# The agents that send metrics. They turn on one at a time, each in its own
-# merge, because a change of openclaw.json restarts the pod of that agent:
-# pilot, then finance, then main (docs/apps/agent-platform.md, "Metrics").
-METRICS_ON = ()
+# The agents that send metrics. They turned on one at a time, each in its own
+# merge, because a change of openclaw.json restarts the pod of that agent
+# (docs/apps/agent-platform.md, "Metrics"). Today: household and infra.
+METRICS_ON = ("household", "infra")
 
 
 def test_each_personal_agent_sends_its_metrics_to_alloy_and_no_text():
@@ -169,7 +176,7 @@ GATE = 5000
 def estimate() -> int:
     """The method of the design (section 4.2.8): the count of the label values
     of each metric, times the buckets plus two for each histogram. The values
-    are the ones that the three configs can make: the channels of each config,
+    are the ones that the configs of DOMAINS can make: the channels of each config,
     one agent, one provider and the model of the domain, each value of the
     lists for the rest, and the class of the error only with outcome error."""
     lists = value_lists()
@@ -185,7 +192,8 @@ def estimate() -> int:
                   + channels * real("openclaw.delivery.kind")
                   + channels * real("openclaw.delivery.kind") * outcomes * HISTOGRAM_SERIES
                   + channels * real("openclaw.token") + channels * real("openclaw.trigger")
-                  + real("openclaw.state") + real("openclaw.model"))
+                  + real("openclaw.state") + real("openclaw.model")
+                  + (real("openclaw.toolName") + 1) * (real("openclaw.errorCategory") + 2) * HISTOGRAM_SERIES)
     return total
 
 
@@ -297,7 +305,7 @@ ALL = {"openclaw.channel": "telegram", "openclaw.source": "dispatchInboundMessag
        "openclaw.delivery.kind": "text", "openclaw.errorCategory": "Error", "openclaw.agent": "main",
        "openclaw.provider": "litellm", "openclaw.model": "agents-pilot", "openclaw.token": "input",
        "openclaw.trigger": "user", "openclaw.state": "processing", "openclaw.failover.to_provider": "litellm",
-       "openclaw.failover.to_model": "agents-main",
+       "openclaw.failover.to_model": "agents-main", "openclaw.toolName": "exec",
        # Never kept (the design): each one carries the marker.
        "openclaw.sessionKey": MARKER, "openclaw.session_key": MARKER, "openclaw.chatId": MARKER,
        "openclaw.messageId": MARKER, "openclaw.skill.name": MARKER, "openclaw.security.actor.id_hash": MARKER,
@@ -337,25 +345,26 @@ def lab():
             assert all(s == "healthy" for s in states.values()), states
             return states
         eventually(components)
-        good = [sum_metric(name, [ALL]) for name in KEEP if name != "openclaw.message.delivery.duration_ms"]
+        good = [sum_metric(name, [ALL]) for name in KEEP if not name.endswith(".duration_ms")]
         good.append(histogram("openclaw.message.delivery.duration_ms", [{**ALL, "openclaw.outcome": "error"}]))
+        good.append(histogram("openclaw.tool.execution.duration_ms", [ALL]))
         # Off the list: an instrument of the product, and one of no product.
         good.append(sum_metric("openclaw.message.queued", [ALL]))
         good.append(sum_metric(f"{MARKER.replace('-', '_')}_total", [ALL]))
-        eventually(lambda: send(payload("openclaw-agents-pilot", good)))
-        # Values that are not declared, from a name that is not one of the three.
+        eventually(lambda: send(payload("openclaw-agents-infra", good)))
+        # Values that are not declared, from a name that is not declared.
         bad = {**ALL, "openclaw.channel": MARKER, "openclaw.model": MARKER, "openclaw.token": MARKER,
                "openclaw.agent": MARKER, "openclaw.trigger": MARKER, "openclaw.outcome": MARKER}
         send(payload(MARKER, [sum_metric("openclaw.tokens", [bad]), sum_metric("openclaw.session.turn.created", [bad]),
                               sum_metric("openclaw.message.processed", [bad])]))
         # A value that is not a string.
-        send(payload("openclaw-agents-finance", [sum_metric("openclaw.session.stuck", [{"openclaw.state": 7}])]))
+        send(payload("openclaw-agents-household", [sum_metric("openclaw.session.stuck", [{"openclaw.state": 7}])]))
 
         def series():
             answer = json.loads(get(f"http://127.0.0.1:{PROM}/api/v1/series?" + urllib.parse.urlencode(
                 {"match[]": '{__name__=~".+"}', "start": str(time.time() - 3600)})))
             found = answer["data"]
-            assert {s.get("job") for s in found} >= {"openclaw-agents-pilot", "undeclared"}
+            assert {s.get("job") for s in found} >= {"openclaw-agents-infra", "undeclared"}
             return found
         found = eventually(series, timeout=90)
         time.sleep(5)
@@ -388,7 +397,7 @@ def test_no_marker_and_no_target_info_reach_prometheus(lab):
 
 def test_each_kept_instrument_has_its_labels_and_no_other(lab):
     found, _ = lab
-    pilot = [s for s in found if s.get("job") == "openclaw-agents-pilot"]
+    pilot = [s for s in found if s.get("job") == "openclaw-agents-infra"]
     names = {s["__name__"] for s in pilot}
     assert names == {"openclaw_message_received_total", "openclaw_message_processed_total",
                      "openclaw_message_delivery_started_total", "openclaw_tokens_total",
@@ -396,7 +405,10 @@ def test_each_kept_instrument_has_its_labels_and_no_other(lab):
                      "openclaw_model_failover_total",
                      "openclaw_message_delivery_duration_ms_milliseconds_bucket",
                      "openclaw_message_delivery_duration_ms_milliseconds_count",
-                     "openclaw_message_delivery_duration_ms_milliseconds_sum"}, names
+                     "openclaw_message_delivery_duration_ms_milliseconds_sum",
+                     "openclaw_tool_execution_duration_ms_milliseconds_bucket",
+                     "openclaw_tool_execution_duration_ms_milliseconds_count",
+                     "openclaw_tool_execution_duration_ms_milliseconds_sum"}, names
     for s in pilot:
         base = re.sub(r"(_milliseconds)?_(total|bucket|count|sum)$", "", s["__name__"])
         instrument = next(n for n in KEEP if n.replace(".", "_") == base)
@@ -422,7 +434,7 @@ def test_a_value_that_is_not_declared_reads_other_and_a_name_reads_undeclared(la
 
 def test_a_value_that_is_not_a_string_never_passes_as_it_is(lab):
     found, _ = lab
-    stuck = [s for s in found if s.get("job") == "openclaw-agents-finance"]
+    stuck = [s for s in found if s.get("job") == "openclaw-agents-household"]
     assert all(s.get("openclaw_state") == "other" for s in stuck), stuck
 
 
