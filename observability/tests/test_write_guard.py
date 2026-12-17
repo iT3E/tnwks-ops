@@ -2129,6 +2129,15 @@ def test_a_gate_with_a_record_that_is_not_v1_of_main_is_refused(world, change):
     assert gate_merge(world, gate_run(text=gate_record(**change))) == "merge-gate-record"
 
 
+def test_a_null_tier_file_is_refused_even_when_main_has_none(world):
+    # A record with no blob for the tier file: the merge check never makes a
+    # green gate on a default branch with no tier file.
+    _, _, gh = world
+    gh.folders[".github"] = [e for e in gh.folders[".github"] if e["name"] != "merge-tiers.toml"]
+    files = {**GATE_FILES, ".github/merge-tiers.toml": None}
+    assert gate_merge(world, gate_run(text=gate_record(files=files))) == "merge-gate-record"
+
+
 def test_a_file_that_changed_on_main_makes_the_gate_stale(world):
     _, _, gh = world
     gh.folders[".github"][0]["sha"] = "7" * 40

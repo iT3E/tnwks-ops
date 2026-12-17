@@ -1,3 +1,3 @@
 kind: Security
-body: "The write guard refuses a merge whose green Merge gate check run of the reviewer App (app 5740538) has no record of the inputs of the default branch, a record that is not one JSON object, a format other than merge-check/main-inputs/v1, another branch, or files whose blobs differ from the default branch now (rules merge-gate-record and merge-gate-stale)"
+body: "The write guard refuses a merge whose green Merge gate check run of the reviewer App (app 5740538) has no record of the inputs of the default branch, a record with no blob for the tier file, a record that is not one JSON object, a format other than merge-check/main-inputs/v1, another branch, or files whose blobs differ from the default branch now (rules merge-gate-record and merge-gate-stale)"
 time: 2026-12-17T09:00:00.000000+00:00

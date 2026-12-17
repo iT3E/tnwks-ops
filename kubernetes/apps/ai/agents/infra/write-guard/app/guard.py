@@ -579,7 +579,8 @@ class Guard:
         """Rule 3: the record of a green Merge gate of the reviewer App
         (merge-check/main-inputs/v1). No output.text, or one that is not one
         JSON object, a format that is not v1, a branch that is not the default
-        branch, or files that are not a list of blobs with the tier file:
+        branch, or files that are not a list of blobs with the blob of the tier
+        file (null refuses):
         merge-gate-record. A file whose blob on the default branch now is not
         the blob of the record (null for no file): merge-gate-stale. A newer
         commit of the default branch with the same blobs does not void the
@@ -607,6 +608,10 @@ class Guard:
                 raise Refused("merge-gate-record")
             if blob is not None and not (isinstance(blob, str) and BLOB_SHA.fullmatch(blob)):
                 raise Refused("merge-gate-record")
+        # The merge check never makes a green gate on a default branch with no
+        # tier file, so a null tier file is a broken or forged record.
+        if files[GATE_TIER_FILE] is None:
+            raise Refused("merge-gate-record")
         if self.main_blobs(owner, repo, found, sorted(files)) != files:
             raise Refused("merge-gate-stale")
 
@@ -614,7 +619,9 @@ class Guard:
         """The blob of each path on the default branch now (None for no file,
         "" for a folder or a submodule), at one commit: the branch is read once,
         then the folder of each path. A folder that is not there gives None
-        for its files; any other failed read refuses (github)."""
+        for its files; any other failed read refuses (github). GitHub lists
+        at most 1000 entries of a folder: a file past them reads as no file,
+        so the gate reads as stale (fail closed)."""
         q = urllib.parse.quote
         base = f"/repos/{q(owner, safe='')}/{q(repo, safe='')}"
         ref = get(f"{base}/git/ref/heads/{q(found['default_branch'], safe='')}")
