@@ -50,13 +50,14 @@ evidence = "local-ci"
 # policy held back, the copy into its key, the bucket policy and the boundary
 # check. remote_addresses: the 2 resources of
 # infrastructure/terraform/modules/aws/identity/step0_role.tf.
-# Step 0 runs again under a new id (a rerun keeps the old commit): its
-# earlier runs stopped at the plan check of the remote run, before any write,
-# on 3 updates of aws-identity that are not part of step 0. remote_updates
-# lets exactly those through, and the check prints what each one changes
-# (names and policy shape only) before the approval of the write.
+# Step 0 runs again under a new id (a rerun keeps the old commit). Earlier
+# runs showed 2 updates that only changed the sensitivity of the prod account
+# email; the module marks it sensitive again, so they are gone. The trust
+# policy of the SOPS role was unknown until the apply while the account had a
+# pending update; remote_updates lets that one update through, and the check
+# prints its policy shape (never a value) before the approval of the write.
 [[step]]
-id = "step0-3"
+id = "step0-4"
 kind = "step0"
 root = "bootstrap/state"
 remote_root = "bootstrap/aws-identity"
@@ -66,8 +67,6 @@ remote_addresses = [
   "module.identity.aws_iam_role_policy.step0[0]",
 ]
 remote_updates = [
-  "module.identity.aws_identitystore_user.sso_user_it_admin",
-  "module.identity.aws_organizations_account.prod_aws_account",
   "module.identity.module.iam_assumable_role_sops.aws_iam_role.this[0]",
 ]
 policy_address = "module.state.aws_s3_bucket_policy.state[0]"
