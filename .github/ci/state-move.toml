@@ -57,14 +57,15 @@ evidence = "local-ci"
 # Step 0 resumes under a new id. step0-4 applied the temporary role and
 # bootstrap/state, and copied the state into its key; the copy check then
 # stopped on the lineage alone (all instances and outputs equal), before the
-# bucket policy. step0-5 stopped before its plan: the version that step0-4
-# wrote in aws-identity had no evidence, which the root's baseline_before now
-# covers. The remote run's only change is the update of the temporary role's
-# trust (expires_at comes from the plan time), allowed in remote_updates. The
-# key holds a state, so the write skips the local apply and the copy and goes
-# on to the bucket policy, the boundary check and the handoff.
+# bucket policy. step0-5 stopped at the version check (the root's
+# baseline_before now covers the step0-4 version), and step0-6 planned no
+# change: the role ignores changes of its trust, so its expiry stays that of
+# step0-4. The remote run needs a change, so the role's description changes,
+# an in-place update allowed in remote_updates. The key holds a state, so the
+# write skips the local apply and the copy and goes on to the bucket policy,
+# the boundary check and the handoff.
 [[step]]
-id = "step0-6"
+id = "step0-7"
 kind = "step0"
 root = "bootstrap/state"
 remote_root = "bootstrap/aws-identity"
