@@ -1,0 +1,3 @@
+kind: Fixed
+body: "Step 0 of the state move resumes as step0-10: with the bucket policy on, the read of the key by the temporary role is refused, and the apply role reads it instead; the boundary check gets the root of bootstrap/state."
+time: 2026-12-18T08:00:00.000000+00:00
