@@ -1,8 +1,0 @@
-# Outage fix of 2026-12-17: the DoH upstream of the router moves from
-# cloudflare-dns.com to dns.google. Remove this file in the next change of
-# the root once the apply is done.
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns.this"
-action = "update"
-reason = "DoH upstream to dns.google, plain servers to 8.8.8.8 and 8.8.4.4"
