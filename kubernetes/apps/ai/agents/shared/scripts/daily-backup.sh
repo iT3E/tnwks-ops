@@ -3,7 +3,10 @@
 #
 # 1. runs the backup command of the product with its check, and writes the
 #    archive to the archive directory, which is outside the workspace, so no
-#    sandbox gets it. It keeps the last 7.
+#    sandbox gets it. It keeps the last 2: the nightly Kopia snapshot of
+#    the state volume (app/backup.yaml, S3) holds the older days, and two
+#    days on the volume still give each archive a snapshot when one night
+#    is missed.
 # 2. checks the instruction files of the workspace: it makes a SHA-256 of
 #    AGENTS.md, SOUL.md, USER.md, IDENTITY.md and each file under skills/,
 #    compares the list with the list of the day before (in the archive
@@ -26,8 +29,12 @@ set -eu
 ARCHIVES=/home/node/data/archives
 DAILY="$ARCHIVES/daily"
 LISTS="$ARCHIVES/instruction-files"
-WORKSPACE=${INSTRUCTION_WORKSPACE:-/home/node/data/state/workspace}
-KEEP=7
+# The workspaces whose instruction files the check hashes: the workspace of
+# each agent of the gateway, split by spaces. The deployment sets it, and a
+# test checks it against the agents of the product config. No default: a
+# missing or wrong path fails the check loudly instead of hashing nothing.
+WORKSPACES=${INSTRUCTION_WORKSPACES:-}
+KEEP=2
 HASH_TIMEOUT=${HASH_TIMEOUT:-60}
 # The backup of the day includes the workspace of each agent by default
 # (OpenClaw v2026.12.1, docs/cli/backup.md). A workspace that is a share has a
@@ -47,26 +54,50 @@ esac
 
 
 instruction_list() (
-  # One line for each file: "<sha256>  <path in the workspace>", sorted.
-  [ -d "$WORKSPACE" ] || exit 0
-  cd "$WORKSPACE"
-  {
-    for f in AGENTS.md SOUL.md USER.md IDENTITY.md; do
-      if [ -f "$f" ] && [ ! -L "$f" ]; then printf '%s\n' "$f"; fi
-    done
-    if [ -d skills ] && [ ! -L skills ]; then timeout "$HASH_TIMEOUT" find skills -type f; fi
-  } | LC_ALL=C sort | while IFS= read -r f; do
-    # Again at the hash: the file can change after the list.
-    if [ -f "$f" ] && [ ! -L "$f" ]; then
-      timeout "$HASH_TIMEOUT" sha256sum -- "$f" || echo "instruction-check skipped=$f" >&2
+  # One line for each file: "<sha256>  <workspace>/<path in it>", sorted, the
+  # workspace by the name of its directory. With no workspace, or one that
+  # is not a directory, it logs a line `instruction-check missing=<path>`
+  # and fails: the check then logs no result, so AgentInstructionCheckStale
+  # fires.
+  if [ -z "$WORKSPACES" ]; then
+    echo "instruction-check missing=INSTRUCTION_WORKSPACES" >&2
+    exit 3
+  fi
+  for ws in $WORKSPACES; do
+    if [ ! -d "$ws" ]; then
+      echo "instruction-check missing=$ws" >&2
+      exit 3
     fi
+  done
+  for ws in $WORKSPACES; do
+    name=${ws%/}
+    name=${name##*/}
+    cd "$ws"
+    {
+      for f in AGENTS.md SOUL.md USER.md IDENTITY.md; do
+        if [ -f "$f" ] && [ ! -L "$f" ]; then printf '%s\n' "$f"; fi
+      done
+      if [ -d skills ] && [ ! -L skills ]; then timeout "$HASH_TIMEOUT" find skills -type f; fi
+    } | LC_ALL=C sort | while IFS= read -r f; do
+      # Again at the hash: the file can change after the list.
+      if [ -f "$f" ] && [ ! -L "$f" ]; then
+        if h=$(timeout "$HASH_TIMEOUT" sha256sum -- "$f"); then
+          printf '%s  %s/%s\n' "${h%% *}" "$name" "$f"
+        else
+          echo "instruction-check skipped=$name/$f" >&2
+        fi
+      fi
+    done
   done
 )
 
 instruction_check() {
   today="$1"
   new="$LISTS/$today.sha256"
-  instruction_list > "$new.partial"
+  if ! instruction_list > "$new.partial"; then
+    rm -f "$new.partial"
+    return 0
+  fi
   mv "$new.partial" "$new"
   count=$(wc -l < "$new")
   # The newest list before today's (a glob expands in sorted order).
@@ -143,7 +174,7 @@ while true; do
       exit 1
     fi
     echo "daily-backup result=ok day=$today bytes=$(wc -c < "$out")"
-    # Keep the last 7 (a glob expands in sorted order, oldest first).
+    # Keep the last KEEP (a glob expands in sorted order, oldest first).
     set -- "$DAILY"/openclaw-backup-????-??-??.tar.gz
     while [ "$#" -gt "$KEEP" ]; do
       rm -f "$1"

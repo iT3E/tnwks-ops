@@ -1805,7 +1805,7 @@ again at the next start of the pod: turn them off first if they must not.
 
 The state volume of an agent holds `state/` (the product, with its workspace)
 and `archives/` (`start/` from the archive step at each start, kept 14 days;
-`daily/` from the daily backup, the last 7). Kopiur copies the whole volume
+`daily/` from the daily backup, the last 2). Kopiur copies the whole volume
 each night. An archive holds credentials: it never leaves the volume or the
 snapshot.
 

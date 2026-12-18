@@ -881,7 +881,7 @@ spec:
               if [ -e "$s" ]; then find "$s" -mindepth 1 -delete; else mkdir "$s"; fi
               chmod 0700 "$s"
               export TMPDIR="$s"
-              BACKUP_NO_WORKSPACE=1 OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh
+              INSTRUCTION_WORKSPACES='/home/node/data/state/workspace-infra' BACKUP_NO_WORKSPACE=1 OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh
           env: *gatewayEnv
           envFrom: *secrets
           resources:

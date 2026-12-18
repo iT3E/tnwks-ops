@@ -26,6 +26,7 @@ copies of Doctor and keeps its count of archives, and
 daily-backup.sh and the link check do not follow a link or block on a FIFO.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -357,12 +358,72 @@ def test_the_instruction_list_hashes_only_regular_files_that_are_not_links(tmp_p
     (workspace / "skills/a/link.md").symlink_to(outside / "x.md")
     os.mkfifo(workspace / "skills/a/pipe")
     (workspace / "skills/b").symlink_to(outside / "dir")
-    env = {"INSTRUCTION_WORKSPACE": str(workspace), "HASH_TIMEOUT": "5"}
+    env = {"INSTRUCTION_WORKSPACES": str(workspace), "HASH_TIMEOUT": "5"}
     result = run("daily-backup.sh", "--instruction-list", env=env, timeout=30)
     assert result.returncode == 0, result.stderr
-    # sha256sum prints the hash, two spaces and the name.
+    # The hash, two spaces, then the name of the workspace and the file.
     names = sorted(line[66:] for line in result.stdout.splitlines())
-    assert names == ["AGENTS.md", "skills/a/SKILL.md"], result.stdout
+    assert names == ["workspace/AGENTS.md", "workspace/skills/a/SKILL.md"], result.stdout
+
+
+def test_the_instruction_list_hashes_each_workspace_under_its_name(tmp_path):
+    for name in ("workspace-a", "workspace-b"):
+        (tmp_path / name / "skills/s").mkdir(parents=True)
+        (tmp_path / name / "AGENTS.md").write_text(name)
+        (tmp_path / name / "skills/s/SKILL.md").write_text(name)
+    value = f"{tmp_path / 'workspace-a'} {tmp_path / 'workspace-b'}/"
+    env = {"INSTRUCTION_WORKSPACES": value, "HASH_TIMEOUT": "5"}
+    result = run("daily-backup.sh", "--instruction-list", env=env, timeout=30)
+    assert result.returncode == 0, result.stderr
+    names = sorted(line[66:] for line in result.stdout.splitlines())
+    assert names == ["workspace-a/AGENTS.md", "workspace-a/skills/s/SKILL.md",
+                     "workspace-b/AGENTS.md", "workspace-b/skills/s/SKILL.md"], result.stdout
+    hashes = {line[66:]: line[:64] for line in result.stdout.splitlines()}
+    assert hashes["workspace-a/AGENTS.md"] == hashlib.sha256(b"workspace-a").hexdigest()
+
+
+@pytest.mark.parametrize("workspaces", ["", "MISSING", "GOOD MISSING"])
+def test_the_instruction_list_fails_loudly_with_no_workspace(tmp_path, workspaces):
+    (tmp_path / "good").mkdir()
+    value = workspaces.replace("GOOD", str(tmp_path / "good")).replace("MISSING", str(tmp_path / "missing"))
+    env = {"INSTRUCTION_WORKSPACES": value, "HASH_TIMEOUT": "5"}
+    result = run("daily-backup.sh", "--instruction-list", env=env, timeout=30)
+    assert result.returncode != 0
+    assert "instruction-check missing=" in result.stderr, result.stderr
+    assert result.stdout == ""
+
+
+def _config_workspaces(agent):
+    config = json.loads((AGENTS / agent / "agent/config/openclaw.json").read_text())
+    found = set()
+
+    def walk(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key == "workspace" and isinstance(value, str):
+                    found.add(value)
+                else:
+                    walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(config["agents"])
+    return found
+
+
+@pytest.mark.parametrize("agent", GATEWAYS)
+def test_the_instruction_check_hashes_the_workspace_of_each_agent(agent):
+    # With a path that is not the workspace of an agent, the check hashed
+    # nothing (files=0) and its alert could not fire.
+    pod = deployment(agent)["spec"]["template"]["spec"]
+    (backup,) = [c for c in pod["containers"] if c["name"] == "backup"]
+    last = backup["command"][2].splitlines()[-1]
+    match = re.search(r"INSTRUCTION_WORKSPACES='([^']*)'", last)
+    assert match, last
+    expected = _config_workspaces(agent)
+    assert expected
+    assert set(match.group(1).split()) == expected
 
 
 def test_each_hash_of_the_instruction_check_has_a_time_limit():
