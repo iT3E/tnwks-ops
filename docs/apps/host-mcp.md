@@ -211,7 +211,8 @@ write keeps its card, and a host call is still for a turn of the owner on
 his channel only.
 
 The plugin key `watcherTools` names the read tools that a condition watcher
-of the scheduler may name in its tool list, beside `"*"`. With it, a call of
+of the scheduler may name in its tool list, beside `"*"`. On infra these are the read tools of the
+`github` server, every one of which only reads. With it, a call of
 `automations` that only reads the scheduler, or that adds or updates a
 watcher (an agent turn in its own session or an isolated one, on an every,
 cron or at schedule, with no delivery), runs with no card. Remove, a manual
