@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.626.0 - 2026-12-18
+
+### Changed
+
+* The condition watchers of the infra agent may name each read tool of the github server (watcherTools), so a watcher that reads a file, a commit or a job log no longer takes a card.
+
 ## v2.625.0 - 2026-12-17
 
 ### Added
