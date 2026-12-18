@@ -1,3 +1,0 @@
-kind: Changed
-body: The infra and household agents, their restore-test checks and the scratch-share runbook move to tnwks-agent-image 0.26.1 (OpenClaw v2026.12.14; host-approval lets an agent pause a watcher, or add several in one plan, with no card).
-time: 2026-12-18T02:45:00.000000+00:00
