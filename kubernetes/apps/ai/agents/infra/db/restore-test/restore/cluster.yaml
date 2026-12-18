@@ -43,6 +43,13 @@ spec:
   # openclaw-infra-pg-restore-app (key uri) and sets a new password on the
   # owner of the database in this cluster only. The Secret of the live
   # cluster is never read.
+  # The log of the pod of the restored cluster goes to Loki: the operator
+  # puts these labels on the pods it makes, and the allowlist of the platform
+  # Vector agent (kubernetes/apps/monitoring/vector/agent-platform) ships a
+  # pod with this one. No policy selects on it.
+  inheritedMetadata:
+    labels:
+      logs.home.arpa/ship: "true"
   bootstrap:
     recovery:
       source: openclaw-infra-pg

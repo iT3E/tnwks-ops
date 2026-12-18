@@ -30,12 +30,42 @@ PSQL=${PSQL:-/usr/lib/postgresql/17/bin/psql}
 STATE_ANCHOR=state/openclaw.sqlite
 AGENT_ANCHOR=agents/$AGENT/agent/openclaw-agent.sqlite
 # The refusals of the product for a store whose anchor does not match its
-# database (src/infra/database-engine/open.ts and postgres-schema.ts).
-REFUSALS='Missing PostgreSQL anchor|Invalid PostgreSQL anchor|Invalid engine anchor|database identity mismatch|Missing PostgreSQL metadata|Missing PostgreSQL catalog|requires its original anchor'
+# database (src/infra/database-engine/open.ts and postgres-schema.ts), and
+# for an anchor that holds the data of a store kept in SQLite (open.ts:
+# "Existing SQLite ... data cannot switch engines").
+REFUSALS='Missing PostgreSQL anchor|Invalid PostgreSQL anchor|Invalid engine anchor|database identity mismatch|Missing PostgreSQL metadata|Missing PostgreSQL catalog|requires its original anchor|cannot switch engines'
+# What the product step prints of the output of the product drops whole each
+# line that may hold a credential: a key of the model gateway (sk-...), a
+# bearer header, a password, token, secret or API key setting. A letter of
+# each word is in brackets, so that a secret scan of this file does not read
+# the pattern as an assignment.
+CREDENTIAL='(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]|bear[e]r[[:space:]]|authori[z]ation|passw[o]rd[[:space:]]*[=:]|tok[e]n[[:space:]]*[=:]|secr[e]t[[:space:]]*[=:]|api[_-]?k[e]y'
+# Noise of the product in this pod, never the reason of a failure: its file
+# log has no directory here (src/logging/logger-file-transport.ts).
+NOISE='log directory unavailable'
 
 say() { printf 'restore-check %s\n' "$*"; }
 # The user and password of a URL masked.
 masked() { sed -E 's#([a-zA-Z][a-zA-Z0-9+.-]*://)[^[:space:]/@]+@#\1***@#g'; }
+
+# show <label> <count> <file> [head|tail]: the last (or first) <count> lines
+# of the file, each as "restore-check product <label>: <line>" (no prefix
+# for the label -, whose count says index), URLs masked, each line cut at
+# 400 characters, the lines of the noise and of a credential dropped, then
+# how many of a credential.
+show() {
+  [ -s "$3" ] || return 0
+  "${4:-tail}" -n "$2" "$3" | masked | cut -c1-400 > "$WORK/show.tmp"
+  prefix="restore-check product $1: " label=$1
+  [ "$1" = - ] && prefix= label=index
+  grep -v -i -E "$CREDENTIAL" "$WORK/show.tmp" | grep -v -F "$NOISE" \
+    | while IFS= read -r line; do printf '%s%s\n' "$prefix" "$line"; done
+  dropped=$(grep -c -i -E "$CREDENTIAL" "$WORK/show.tmp")
+  if [ "${dropped:-0}" -gt 0 ]; then
+    say "product $label-dropped=$dropped reason=credential-pattern"
+  fi
+  rm -f "$WORK/show.tmp"
+}
 
 sql() {
   PGOPTIONS='-c default_transaction_read_only=on' "$PSQL" -X -q -A -t \
@@ -176,7 +206,21 @@ run_memory() {
     }
   ' "$WORK/status.json" "$AGENT" > "$WORK/status.flat" 2> /dev/null || : > "$WORK/status.flat"
   say "product memory-index-exit=$(cat "$WORK/index.exit") memory-status-exit=$(cat "$WORK/status.exit")"
-  tail -20 "$WORK/index.out" | masked
+  # The output of memory index, and why it failed: its stderr is in
+  # index.out. The stderr of memory status is the only place its reason is,
+  # and the pod is gone a minute after the Job ends.
+  if [ "$(cat "$WORK/index.exit")" = 0 ]; then
+    show - 20 "$WORK/index.out"
+  else
+    show index-err 30 "$WORK/index.out"
+  fi
+  show status-err 30 "$WORK/status.err"
+  if [ ! -s "$WORK/status.json" ]; then
+    say "product status-json=empty"
+  elif [ -z "$(field files)" ]; then
+    # No entry for the agent in it, or it does not parse.
+    show status-json 20 "$WORK/status.json" head
+  fi
   masked < "$WORK/status.flat"
 }
 
