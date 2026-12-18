@@ -7,6 +7,7 @@ resources:
   - ./service.yaml
   - ./sweep.yaml
   - ./providers.yaml
+  - ./merge-check-schedule.yaml
   - ./networkpolicy.yaml
   # Secret run-receiver-secret: RUN_RECEIVER_TOKEN, the token of the callers.
   - ./secret.sops.yaml
@@ -14,6 +15,12 @@ resources:
   # gateway, and GITHUB_APP_PRIVATE_KEY, the private key of the GitHub App of
   # the reviewer (providers.yaml).
   - ./secret-providers.sops.yaml
+  # Secret write-guard-terms: PRIVACY_TERMS, the privacy terms of the merge
+  # check in their opaque one-line form (agents.yaml). A byte copy of the
+  # SOPS file of the write guard (infra/write-guard/app/secret.sops.yaml), so
+  # it keeps the name write-guard-terms: the sops MAC covers it.
+  # bin/privacy-terms keeps the copy (docs/apps/merge-check.md).
+  - ./secret-merge-check.sops.yaml
 # The names stay fixed (no hash): the Job template names the policy, and
 # Reloader starts the receiver again when its list changes.
 generatorOptions:
@@ -25,7 +32,14 @@ configMapGenerator:
   - name: renovate-reviewer-policy
     files:
       - policy.yaml=./policies/renovate-reviewer.yaml
+  - name: merge-check-policy
+    files:
+      - policy.yaml=./policies/merge-check.yaml
+  - name: merge-check-schedule-script
+    files:
+      - merge_check_schedule.py=./scripts/merge_check_schedule.py
   - name: workflow-provider-profiles
     files:
       - workflow-model-gateway.yaml=./providers/workflow-model-gateway.yaml
       - workflow-github-reviewer.yaml=./providers/workflow-github-reviewer.yaml
+      - workflow-merge-check.yaml=./providers/workflow-merge-check.yaml

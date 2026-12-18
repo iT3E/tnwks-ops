@@ -258,6 +258,12 @@ more permissions than the list in git (`GITHUB_APP_PERMISSIONS` in
 token to the list, so this is not an outage. It resolves 20 minutes after
 the last such line.
 
+The reviewer and the merge check share this App (`GITHUB_APP_ID` and
+`MERGE_CHECK_GITHUB_APP_ID` the same): the drift check of each compares the
+App with the union of the two lists, and its line names the other provider
+(`shared=`). A line with no `shared=` means the two IDs are not written the
+same way, or a list does not parse or asks for more than the image allows.
+
 **First checks.** In Loki:
 `{namespace="agents-workflows", app="workflow-providers"} |= "app-drift"`.
 The `detail=` names each extra permission, for example
@@ -489,6 +495,66 @@ was not deleted (the README of iT3E/tnwks-workflow-agents).
 **Fix.** A failure of the agent or of a provider: fix it in git. A plan
 limit: nothing to fix on the platform. The run itself is not run again by
 hand; the caller retries with a new key.
+
+### MergeCheckStale
+
+**What it means.** The schedule of the merge check (`merge-check-schedule`
+in `agents-workflows`) has had no good run in 15 minutes, never passed, or
+is gone. Each good run posts or keeps the `Merge gate` run of each open head
+of the infra agent App ([the merge check](merge-check.md)), so a head pushed
+in that time can have no gate. In phase 1 a head with no gate
+passes the write guard (it refuses only a green gate whose record is
+missing or stale), and the owner label still gates each merge, so nothing
+merges by itself meanwhile. It fires 5 minutes after the 15 (the `for`), so one long run does not page.
+
+**First checks.**
+
+```sh
+kubectl -n agents-workflows get cronjob merge-check-schedule -o wide
+kubectl -n agents-workflows get jobs -l app.kubernetes.io/name=workflow-schedule
+kubectl -n agents-workflows get jobs -l workflow-agents/agent=merge-check
+```
+
+The result line of each schedule run is in Loki:
+`{namespace="agents-workflows", app="workflow-schedule"} |= "merge-check-schedule result="`.
+`result=failed status=failed` is a run that ended with an error: its
+answer is the annotation `workflow-agents/result` of its `run-*` Job, and
+[AgentWorkflowRunFailed](#agentworkflowrunfailed) fires with it. A run
+whose pod waits in `CreateContainerConfigError` misses the Secret
+`write-guard-terms` of `agents-workflows`, the byte copy of the Secret of the
+write guard in `run-receiver/app/secret-merge-check.sops.yaml`
+([the merge check](merge-check.md#the-privacy-terms)): check that the
+Kustomization `agents-workflows-run-receiver` applied it.
+`step=config` is a schedule pod with no token of the run receiver.
+
+**Seen so far.** Never: the merge check is new (effort 0011, phase 1).
+
+**Fix.** As the line says. A head error (`N head(s) had an error`) sends
+those heads to the owner and the next slot tries again. For a fault of the
+run receiver or the sandbox gateway, see
+[AgentPlatformWorkloadNotReady](#agentplatformworkloadnotready).
+
+### WorkflowModelUseHigh
+
+**What it means.** The key of the workflow agents (alias
+`agents-workflows`) used more than 5 million input and output tokens in 24
+hours. The merge check makes about 440 model calls a month and asks the
+model once for each head that changed; the Renovate reviewer adds its
+reviews. The name runs on the Claude plan through the model bridge, so this
+is use of the plan, not money, until a person moves the name to Bedrock.
+
+**First checks.** The Model calls tab of the AI board, for
+`agents-workflows`. Then the result lines of the merge check in Loki
+(`{namespace="agents-workflows", app="workflow-schedule"}`): the same head
+asked again on each run is a loop. A `Merge check` run that fails to post makes
+each later run keep the answer, not ask again.
+
+**Seen so far.** Never.
+
+**Fix.** To stop the merge check, suspend its schedule in git
+(`suspend: true` in `workflows/run-receiver/app/merge-check-schedule.yaml`);
+heads keep their last gate. To stop the Renovate reviewer, see
+[stop the workflow agent fast](#stop-the-workflow-agent-fast).
 
 ### AgentDailyArchiveFailed
 
@@ -4276,6 +4342,10 @@ once. None is tested yet.
    - `suspend: true` in the CronJob of `workflows/run-receiver/app/providers.yaml`:
      no new token, and no more failed runs.
    - Leave the sweep on: it deletes each run sandbox that is left.
+   - For the merge check, `suspend: true` in
+     `workflows/run-receiver/app/merge-check-schedule.yaml` too: no new run.
+     A head keeps its last `Merge gate` run, and
+     [MergeCheckStale](#mergecheckstale) fires as expected.
 
    The time: the checks of a pull request of this repository took about 15
    minutes on 2026-11-14, and Flux applies a merge within about a minute

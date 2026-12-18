@@ -64,12 +64,16 @@ data:
           api_base: http://model-bridge.ai.svc.cluster.local:8080
           api_key: os.environ/BRIDGE_KEY_FINANCE
           num_retries: 0
+      # The model route of the merge check (.github/merge-tiers.toml): a
+      # change between the two markers goes to the owner.
+      # BEGIN merge-check model entry
       - model_name: claude-opus-bridge-workflows
         litellm_params:
           model: anthropic/claude-opus-5-5
           api_base: http://model-bridge.ai.svc.cluster.local:8080
           api_key: os.environ/BRIDGE_KEY_WORKFLOWS
           num_retries: 0
+      # END merge-check model entry
       # The health agent of the household and the infra agent (effort 0007):
       # a bridge key of their own each. The coordinator of the household uses
       # the main entry, and the finance agent of the household the finance
@@ -227,7 +231,9 @@ data:
       model_group_alias:
         agents-main: claude-opus-bridge-main
         agents-finance: claude-opus-bridge-finance
+        # BEGIN merge-check model name
         agents-workflows: claude-opus-bridge-workflows
+        # END merge-check model name
         agents-coordinator: claude-opus-bridge-main
         agents-health: claude-opus-bridge-health
         agents-infra: claude-opus-bridge-infra

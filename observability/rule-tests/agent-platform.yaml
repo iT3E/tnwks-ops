@@ -987,3 +987,93 @@ tests:
         eval_time: 35m
         exp_alerts:
           - exp_labels: {severity: warning, namespace: agents-infra}
+
+  - name: the last run of the schedule of the merge check failed, then a good run resolves it
+    interval: 1m
+    input_series:
+      - series: kube_job_status_start_time{namespace="agents-workflows", job_name="merge-check-schedule-29900010"}
+        values: 600x40
+      - series: kube_job_owner{namespace="agents-workflows", job_name="merge-check-schedule-29900010", owner_kind="CronJob", owner_name="merge-check-schedule"}
+        values: 1x40
+      - series: kube_job_status_failed{namespace="agents-workflows", job_name="merge-check-schedule-29900010", reason="BackoffLimitExceeded"}
+        values: _x10 1x30
+      - series: kube_cronjob_status_last_successful_time{namespace="agents-workflows", cronjob="merge-check-schedule"}
+        values: 0x24 1500x15
+    alert_rule_test:
+      - alertname: AgentPlatformCronJobFailed
+        eval_time: 5m
+        exp_alerts: []
+      - alertname: AgentPlatformCronJobFailed
+        eval_time: 15m
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-workflows, cronjob: merge-check-schedule}
+      - alertname: AgentPlatformCronJobFailed
+        eval_time: 30m
+        exp_alerts: []
+
+  - name: no good run of the merge check in 15 minutes, then a good run resolves it
+    interval: 1m
+    input_series:
+      - series: kube_cronjob_created{namespace="agents-workflows", cronjob="merge-check-schedule"}
+        values: 0x60
+      # The last good run at 0, the next one at 30m.
+      - series: kube_cronjob_status_last_successful_time{namespace="agents-workflows", cronjob="merge-check-schedule"}
+        values: 0x29 1800x30
+    alert_rule_test:
+      - alertname: MergeCheckStale
+        eval_time: 19m
+        exp_alerts: []
+      - alertname: MergeCheckStale
+        eval_time: 22m
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-workflows, cronjob: merge-check-schedule}
+      - alertname: MergeCheckStale
+        eval_time: 31m
+        exp_alerts: []
+
+  - name: a schedule of the merge check that never passed
+    interval: 1m
+    input_series:
+      - series: kube_cronjob_created{namespace="agents-workflows", cronjob="merge-check-schedule"}
+        values: 0x40
+    alert_rule_test:
+      - alertname: MergeCheckStale
+        eval_time: 14m
+        exp_alerts: []
+      - alertname: MergeCheckStale
+        eval_time: 25m
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-workflows, cronjob: merge-check-schedule}
+
+  - name: the schedule of the merge check is gone
+    interval: 1m
+    input_series:
+      - series: kube_cronjob_created{namespace="agents-workflows", cronjob="workflow-providers"}
+        values: 0x20
+    alert_rule_test:
+      - alertname: MergeCheckStale
+        eval_time: 4m
+        exp_alerts: []
+      - alertname: MergeCheckStale
+        eval_time: 6m
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-workflows, cronjob: merge-check-schedule}
+
+  - name: the workflow agents use more than 5 million tokens in 24 hours; another key never fires
+    interval: 10m
+    input_series:
+      # 600,000 input and 60,000 output tokens each hour.
+      - series: litellm_input_tokens_metric_total{api_key_alias="agents-workflows", requested_model="agents-workflows", api_provider="anthropic"}
+        values: 0+100000x100
+      - series: litellm_output_tokens_metric_total{api_key_alias="agents-workflows", requested_model="agents-workflows", api_provider="anthropic"}
+        values: 0+10000x100
+      - series: litellm_input_tokens_metric_total{api_key_alias="agents-infra", requested_model="agents-infra", api_provider="anthropic"}
+        values: 0+10000000x100
+    alert_rule_test:
+      - alertname: WorkflowModelUseHigh
+        eval_time: 6h
+        exp_alerts: []
+      - alertname: WorkflowModelUseHigh
+        eval_time: 10h
+        exp_alerts:
+          - exp_labels: {severity: warning, api_key_alias: agents-workflows}

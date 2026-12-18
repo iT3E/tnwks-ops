@@ -652,9 +652,9 @@ class GuardSecret(PrivacyTerms):
         return [p for p in self.repo.rglob("*") if p.is_file() and p.parent.name != "bin"
                 and b"#privacy-terms:v1:" in p.read_bytes()]
 
-    def stored(self):
+    def stored(self, path=None):
         r = subprocess.run([str(self.repo / "bin/sops"), "-d", "--extract", '["stringData"]["PRIVACY_TERMS"]',
-                            str(self.secret)], capture_output=True, text=True, check=True)
+                            str(path or self.secret)], capture_output=True, text=True, check=True)
         return privacy_terms.opaque_terms(r.stdout)
 
     def test_guard_writes_the_secret_encrypted_with_the_terms(self):
@@ -768,12 +768,160 @@ class GuardSecret(PrivacyTerms):
         self.assertFalse(self.secret.exists())
         self.assertEqual(self.sets(), [])
 
+    # --- the byte copy of the Secret of the guard, for the merge check.
+
+    def merge_check_folder(self):
+        merge = self.repo / privacy_terms.MERGE_CHECK_FILE
+        merge.parent.mkdir(parents=True, exist_ok=True)
+        return merge
+
+    def no_temp_files(self, *folders):
+        return [p.name for f in folders for p in f.iterdir() if p.name.startswith(".")]
+
+    def test_the_copy_is_the_file_of_the_merge_check(self):
+        self.assertEqual(privacy_terms.GUARD_FILE, "kubernetes/apps/ai/agents/infra/write-guard/app/secret.sops.yaml")
+        self.assertEqual(privacy_terms.COPIES, (
+            "kubernetes/apps/ai/agents/workflows/run-receiver/app/secret-merge-check.sops.yaml",))
+
+    def test_guard_makes_the_copy_when_it_is_missing(self):
+        merge = self.merge_check_folder()
+        rc, out = self.run_main("guard")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(merge.read_bytes(), self.secret.read_bytes())
+        self.assertIn("name: write-guard-terms", merge.read_text())
+        self.assertEqual(self.stored(merge), ["zebrafinch", "quokka@example.invalid"])
+        self.assertEqual(merge.stat().st_mode & 0o777, 0o644)
+        self.assertIn(f"Created {privacy_terms.MERGE_CHECK_FILE}, a byte copy of {privacy_terms.GUARD_FILE}", out)
+        self.assertEqual(len(self.encrypt_args()), 1, "the copy is no second encryption")
+        self.assertEqual(self.plain_on_disk(), [])
+        self.assertEqual(self.no_temp_files(merge.parent, self.secret.parent), [])
+        self.assertNothingLeaks(out)
+
+    def test_a_missing_folder_skips_the_copy_and_an_equal_copy_is_left_alone(self):
+        rc, out = self.run_main("guard")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("its copy is skipped", out)
+        merge = self.merge_check_folder()
+        self.assertFalse(merge.exists())
+        rc, out = self.run_main("guard")
+        self.assertEqual(rc, 0, out)
+        self.assertIn(f"{privacy_terms.GUARD_FILE}: the same terms, unchanged", out)
+        self.assertEqual(merge.read_bytes(), self.secret.read_bytes(), "a missing copy is made")
+        os.utime(merge, ns=(1_000_000_000, 1_000_000_000))
+        rc, out = self.run_main("guard")
+        self.assertEqual(rc, 0, out)
+        self.assertIn(f"{privacy_terms.MERGE_CHECK_FILE}: the same bytes as {privacy_terms.GUARD_FILE}, unchanged", out)
+        self.assertEqual(merge.stat().st_mtime_ns, 1_000_000_000, "an equal copy is not written again")
+        self.assertEqual(len(self.encrypt_args()), 1)
+
+    def test_a_changed_list_refreshes_the_copy(self):
+        merge = self.merge_check_folder()
+        self.run_main("guard")
+        before = merge.read_bytes()
+        self.terms_file.write_text(json.dumps({"terms": NEW_TERMS}))
+        rc, out = self.run_main("guard")
+        self.assertEqual(rc, 0, out)
+        self.assertNotEqual(merge.read_bytes(), before)
+        self.assertEqual(merge.read_bytes(), self.secret.read_bytes())
+        self.assertEqual(self.stored(merge), ["zebrafinch", "quokka@example.invalid", "marmoset"])
+        self.assertNothingLeaks(out)
+
+    def test_a_copy_with_other_bytes_is_replaced(self):
+        merge = self.merge_check_folder()
+        self.run_main("guard")
+        merge.write_text("stale\n")
+        rc, out = self.run_main("guard")
+        self.assertEqual(rc, 0, out)
+        self.assertIn(f"Wrote {privacy_terms.MERGE_CHECK_FILE}, a byte copy of", out)
+        self.assertEqual(merge.read_bytes(), self.secret.read_bytes())
+        self.assertEqual(len(self.encrypt_args()), 1, "the guard file was current: no encryption")
+
+    def test_dry_run_says_what_it_would_write_and_copy_and_writes_nothing(self):
+        merge = self.merge_check_folder()
+        rc, out = self.run_main("guard", "--dry-run")
+        self.assertEqual(rc, 0, out)
+        self.assertFalse(self.secret.exists())
+        self.assertFalse(merge.exists())
+        self.assertIn(f"--dry-run: would write {privacy_terms.GUARD_FILE} (a new file,", out)
+        self.assertIn(f"--dry-run: would copy {privacy_terms.GUARD_FILE} to {privacy_terms.MERGE_CHECK_FILE} "
+                      "(a new file, byte for byte)", out)
+        self.run_main("guard")
+        merge.write_text("stale\n")
+        rc, out = self.run_main("guard", "--dry-run")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("(other bytes, byte for byte)", out)
+        self.assertEqual(merge.read_text(), "stale\n")
+        merge.write_bytes(self.secret.read_bytes())
+        before = (self.secret.read_bytes(), merge.read_bytes())
+        self.terms_file.write_text(json.dumps({"terms": NEW_TERMS}))
+        rc, out = self.run_main("guard", "--dry-run")
+        self.assertEqual(rc, 0, out)
+        self.assertIn(f"--dry-run: would write {privacy_terms.GUARD_FILE} (other terms,", out)
+        self.assertIn("(after the write above, byte for byte)", out)
+        self.assertEqual((self.secret.read_bytes(), merge.read_bytes()), before)
+        self.assertEqual(len(self.encrypt_args()), 1, "the dry runs encrypt nothing")
+        self.assertNothingLeaks(out)
+
+    def test_a_failed_encrypt_leaves_the_copy_as_it_was(self):
+        merge = self.merge_check_folder()
+        self.run_main("guard")
+        before = (self.secret.read_bytes(), merge.read_bytes())
+        self.terms_file.write_text(json.dumps({"terms": NEW_TERMS}))
+        self.addCleanup(os.environ.pop, "STUB_SOPS_ENCRYPT", None)
+        for mode in ("fail", "plain", "wrong"):
+            os.environ["STUB_SOPS_ENCRYPT"] = mode
+            rc, out = self.run_main("guard")
+            self.assertEqual(rc, 1, (mode, out))
+            self.assertEqual((self.secret.read_bytes(), merge.read_bytes()), before, mode)
+            self.assertEqual(self.no_temp_files(merge.parent, self.secret.parent), [], mode)
+            self.assertNothingLeaks(out)
+
+    def test_a_copy_path_whose_rule_has_other_keys_stops(self):
+        sops = self.repo / ".sops.yaml"
+        sops.write_text(sops.read_text().replace(
+            "creation_rules:\n",
+            "creation_rules:\n"
+            "  - path_regex: kubernetes/apps/ai/agents/workflows/.*\\.sops\\.ya?ml\n"
+            "    encrypted_regex: \"^(data|stringData)$\"\n"
+            "    age: age1workflows\n"))
+        merge = self.merge_check_folder()
+        rc, out = self.run_main("guard")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("has other keys than that of", out)
+        self.assertFalse(merge.exists())
+
+    def test_sync_makes_the_copy_too(self):
+        merge = self.merge_check_folder()
+        rc, out = self.run_main("sync")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(merge.read_bytes(), self.secret.read_bytes())
+        self.assertEqual(self.stored(merge), ["zebrafinch", "quokka@example.invalid"])
+        self.assertNothingLeaks(out)
+
     def test_guard_refuses_an_empty_list(self):
         self.terms_file.write_text(json.dumps({"terms": "# nothing\n"}))
         rc, out = self.run_main("guard")
         self.assertEqual(rc, 1)
         self.assertIn("no terms", out)
         self.assertFalse(self.secret.exists())
+
+
+class OpaqueTermsNameTheirFile(unittest.TestCase):
+    """A Secret that does not hold the opaque form is named in the error, so a
+    bad merge-check Secret does not blame the file of the write guard."""
+
+    def test_the_error_names_the_file_that_was_read(self):
+        rel = "kubernetes/apps/ai/agents/workflows/run-receiver/app/secret-merge-check.sops.yaml"
+        for value in ("not opaque", privacy_terms.OPAQUE + "!!!"):
+            with self.assertRaises(privacy_terms.Stop) as cm:
+                privacy_terms.opaque_terms(value, rel)
+            self.assertIn(rel, str(cm.exception))
+            self.assertNotIn(privacy_terms.GUARD_FILE, str(cm.exception))
+
+    def test_with_no_file_the_error_names_the_write_guard(self):
+        with self.assertRaises(privacy_terms.Stop) as cm:
+            privacy_terms.opaque_terms("not opaque")
+        self.assertIn(privacy_terms.GUARD_FILE, str(cm.exception))
 
 
 if __name__ == "__main__":

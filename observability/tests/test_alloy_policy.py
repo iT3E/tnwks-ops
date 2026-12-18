@@ -109,8 +109,9 @@ def test_each_file_of_git_that_names_the_receiver_is_a_known_sender():
         text = path.read_text(errors="replace")
         if OTLP in text or re.search(r"host: alloy\.monitoring\.svc\.cluster\.local\s+port: 4318", text):
             found[rel] = known.get(rel)
-    # The sandbox policy of the reviewer opens the same host and port.
+    # The sandbox policies of the reviewer and the merge check open the same host and port.
     found.pop("kubernetes/apps/ai/agents/workflows/run-receiver/app/policies/renovate-reviewer.yaml", None)
+    found.pop("kubernetes/apps/ai/agents/workflows/run-receiver/app/policies/merge-check.yaml", None)
     assert found == known, "a new sender of OTLP: add its pod to alloy/app/networkpolicy.yaml"
     for s in found.values():
         assert "4318" in grants()[s]
