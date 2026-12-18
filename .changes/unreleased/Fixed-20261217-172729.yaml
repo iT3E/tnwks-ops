@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'agents-infra: the daily backup stages its scratch on the state volume, not in the 2Gi tmp emptyDir, so the pod is no longer evicted at each backup'
+time: 2026-12-17T17:27:29.818981891-08:00
