@@ -26,7 +26,7 @@ jobs:
       actions: read # the runs of the head and their jobs
       contents: read # the pull requests of the head
       pull-requests: read # the pull request and its files
-    uses: iT3E/github-workflows/.github/workflows/required-checks.yaml@58e90924955a8816515b40e8f9da4bf1cf60df41 # agent/required-checks, re-pinned to its release before merge
+    uses: iT3E/github-workflows/.github/workflows/required-checks.yaml@edf53719afce427ef6b6d8793d728ac725856d68 # v1.16.1
     with:
       mode: shadow
       owner-label: Owner label
