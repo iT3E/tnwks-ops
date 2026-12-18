@@ -41,7 +41,7 @@ spec:
         # copy of the live anchors for the test). Never their -wal or -shm,
         # never the lock of the gateway, never a write to the claim.
         - name: anchors
-          image: ghcr.io/it3e/tnwks-agent-image:0.25.0@sha256:aaec19e6a2d4b791a05b338e4562eb761915029fc525603b142368876549fad2
+          image: ghcr.io/it3e/tnwks-agent-image:0.26.1@sha256:48fde01cbcf729babed9bae5cf7018d9ed21291cd39be39415752993660e05da
           imagePullPolicy: IfNotPresent
           command: ["sh", "/check/restore-check.sh", "anchors"]
           env:
@@ -111,7 +111,7 @@ spec:
         # gateway, with its env, on the copied anchors and the restored
         # cluster. The workspace and the vault share read only.
         - name: product
-          image: ghcr.io/it3e/tnwks-agent-image:0.25.0@sha256:aaec19e6a2d4b791a05b338e4562eb761915029fc525603b142368876549fad2
+          image: ghcr.io/it3e/tnwks-agent-image:0.26.1@sha256:48fde01cbcf729babed9bae5cf7018d9ed21291cd39be39415752993660e05da
           imagePullPolicy: IfNotPresent
           command: ["sh", "/check/restore-check.sh", "product"]
           env:
