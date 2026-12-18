@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.628.2 - 2026-12-18
+
+### Fixed
+
+* Step 0 of the state move resumes as step0-10: with the bucket policy on, the read of the key by the temporary role is refused, and the apply role reads it instead; the boundary check gets the root of bootstrap/state.
+
 ## v2.628.1 - 2026-12-18
 
 ### Fixed
