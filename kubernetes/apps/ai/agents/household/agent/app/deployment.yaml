@@ -716,7 +716,7 @@ spec:
               if [ -e "$d" ]; then find "$d" -mindepth 1 -delete; else mkdir "$d"; fi
               chmod 0700 "$d"
               cp /home/node/config/openclaw.json /home/node/config/identity-scopes.json "$d/"
-              OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh
+              INSTRUCTION_WORKSPACES='/home/node/data/state/workspace-coordinator /home/node/data/state/workspace-finance /home/node/data/state/workspace-health' OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh
           env: *gatewayEnv
           envFrom: *secrets
           resources:
