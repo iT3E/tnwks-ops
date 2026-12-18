@@ -70,14 +70,14 @@ def setUpModule():
     wait_for("policy in force", lambda: create(second, dry_run=True)[0] == 422, 60)
 
 
-def receiver_job(key):
+def receiver_job(key, agent=AGENT):
     """The Job that the receiver makes for this key, from agents.yaml."""
     templates = config.load("/work/agents.yaml")
     return config.fill(
-        templates[AGENT],
+        templates[agent],
         name=f"run-{key}",
         namespace=NAMESPACE,
-        agent=AGENT,
+        agent=agent,
         key=key,
         input_json=json.dumps({"repository": "example-org/example", "number": 1}),
         fingerprint="0" * 64,
@@ -271,6 +271,84 @@ class Updates(unittest.TestCase):
         )
         self.assertEqual(code, 422, text)
         self.assertNotIn("workflow-agents/result", get_job("run-update-1")["metadata"]["annotations"])
+
+
+TERMS = {"name": "PRIVACY_TERMS", "valueFrom": {"secretKeyRef": {"name": "write-guard-terms", "key": "PRIVACY_TERMS"}}}
+
+
+def env_of(body):
+    return body["spec"]["template"]["spec"]["containers"][0]["env"]
+
+
+class MergeCheck(unittest.TestCase):
+    """The merge check takes its privacy terms from one key of one Secret, and nothing else does."""
+
+    def test_a_merge_check_job_from_the_template_is_admitted(self):
+        body = receiver_job("merge-allow-1", agent="merge-check")
+        self.assertIn(TERMS, env_of(body))
+        code, text = create(body, dry_run=True)
+        self.assertEqual(code, 201, text)
+
+    def test_another_secret_key_or_variable_from_a_secret_is_refused(self):
+        cases = {
+            "the Secret of the App key": {"name": "workflow-providers-secret", "key": "PRIVACY_TERMS"},
+            "another key of the Secret": {"name": "write-guard-terms", "key": "GITHUB_APP_PRIVATE_KEY"},
+            "the token of the receiver": {"name": "run-receiver-secret", "key": "RUN_RECEIVER_TOKEN"},
+        }
+        for i, (what, ref) in enumerate(cases.items()):
+            with self.subTest(what):
+                body = receiver_job(f"merge-deny-{i}", agent="merge-check")
+                env = env_of(body)
+                env[env.index(TERMS)] = {"name": TERMS["name"], "valueFrom": {"secretKeyRef": ref}}
+                code, text = create(body, dry_run=True)
+                self.assertEqual(code, 422, text)
+                self.assertIn("no variable from a secret", text)
+        with self.subTest("a second variable from the Secret"):
+            body = receiver_job("merge-deny-x", agent="merge-check")
+            env_of(body).append({**TERMS, "name": "AGENT_ENV_MODEL_GATEWAY_KEY"})
+            code, text = create(body, dry_run=True)
+            self.assertEqual(code, 422, text)
+        with self.subTest("a configMap ref"):
+            body = receiver_job("merge-deny-c", agent="merge-check")
+            env = env_of(body)
+            env[env.index(TERMS)] = {"name": TERMS["name"], "valueFrom": {"configMapKeyRef": {"name": "x", "key": "y"}}}
+            code, text = create(body, dry_run=True)
+            self.assertEqual(code, 422, text)
+
+    def test_the_old_sandbox_variable_of_the_terms_is_refused(self):
+        # AGENT_ENV_PRIVACY_TERMS would put the terms on the command line of
+        # the CLI and in the Sandbox record: refused from the Secret and as a
+        # value, beside the good variable or instead of it.
+        cases = {
+            "from the Secret, beside": (False, {"name": "AGENT_ENV_PRIVACY_TERMS", "valueFrom": TERMS["valueFrom"]}),
+            "from the Secret, instead": (True, {"name": "AGENT_ENV_PRIVACY_TERMS", "valueFrom": TERMS["valueFrom"]}),
+            "as a value": (False, {"name": "AGENT_ENV_PRIVACY_TERMS", "value": "x"}),
+        }
+        for i, (what, (instead, old)) in enumerate(cases.items()):
+            with self.subTest(what):
+                body = receiver_job(f"merge-deny-old-{i}", agent="merge-check")
+                env = env_of(body)
+                if instead:
+                    env.remove(TERMS)
+                env.append(old)
+                code, text = create(body, dry_run=True)
+                self.assertEqual(code, 422, text)
+
+    def test_the_renovate_reviewer_may_not_take_the_terms(self):
+        body = receiver_job("merge-deny-r")
+        env_of(body).append(dict(TERMS))
+        code, text = create(body, dry_run=True)
+        self.assertEqual(code, 422, text)
+        self.assertIn("no variable from a secret", text)
+
+    def test_the_merge_check_may_not_take_the_providers_of_the_reviewer(self):
+        body = receiver_job("merge-deny-p", agent="merge-check")
+        for e in env_of(body):
+            if e["name"] == "SANDBOX_PROVIDERS":
+                e["value"] = "model-gateway,github-reviewer"
+        code, text = create(body, dry_run=True)
+        self.assertEqual(code, 422, text)
+        self.assertIn("those of its agent", text)
 
 
 if __name__ == "__main__":

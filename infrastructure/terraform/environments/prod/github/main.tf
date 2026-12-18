@@ -27,6 +27,12 @@ locals {
   # GitHub App ID of GitHub Actions: required checks must come from it.
   github_actions_app_id = 15368
 
+  # GitHub App ID of tnwks-required-checks. Only jobs of main hold its key
+  # (local.required_checks_environment), so no workflow of another branch
+  # can post its checks (tnwks-ops issue 3116, fix 3). The rulesets switch
+  # their required checks to it once its checks were right in shadow mode.
+  checks_app_id = 6261415
+
   # GitHub App that may push to main past the ruleset (a bypass actor of the
   # live ruleset).
   bypass_app_id = 5472969
@@ -112,6 +118,18 @@ locals {
         external-contributions = {
           reviewer_users = [local.owner_user_id]
         }
+        # The admin apply of the state move (state-move.yaml, steps with
+        # state-admin): the owner approves, admins cannot bypass, main only.
+        # The environment check of the workflow stops a run without these.
+        state-admin = {
+          deployment_branch_policy = {
+            protected_branches     = false
+            custom_branch_policies = true
+          }
+          branch_patterns   = ["main"]
+          reviewer_users    = [local.owner_user_id]
+          can_admins_bypass = false
+        }
         # Deployments from main only. Its variables' values come from SOPS
         # (local.openclaw_hooks_variables).
         openclaw-hooks = {
@@ -149,6 +167,8 @@ locals {
         # The jobs check, discard and handoff of state-move.yaml: TF_API_TOKEN
         # and RELEASE_APP_PRIVATE_KEY, set by hand, from main only.
         state-move = local.release_environment
+        # The key of tnwks-required-checks (local.required_checks_environment).
+        required-checks = local.required_checks_environment
       }
 
       # Flux's notification receiver: a push reconciles the clusters without
@@ -306,8 +326,12 @@ locals {
         }
       }
       # The environment release holds the key of the release job
-      # (local.release_environment).
-      environments = { release = local.release_environment }
+      # (local.release_environment), required-checks the key of
+      # tnwks-required-checks (local.required_checks_environment).
+      environments = {
+        release         = local.release_environment
+        required-checks = local.required_checks_environment
+      }
       # The privacy standard (modules/github/variables.tf): the environment
       # privacy. Its tag ruleset (privacy_release_tags) waits for the release
       # App on this repository: without it the apply fails (422).
@@ -421,8 +445,12 @@ locals {
         })
       }
       # The environment release holds the key of the release job
-      # (local.release_environment).
-      environments = { release = local.release_environment }
+      # (local.release_environment), required-checks the key of
+      # tnwks-required-checks (local.required_checks_environment).
+      environments = {
+        release         = local.release_environment
+        required-checks = local.required_checks_environment
+      }
       # The privacy standard (modules/github/variables.tf): the environment
       # privacy and the tag ruleset release-tags.
       privacy_environment  = true
@@ -612,6 +640,23 @@ locals {
       custom_branch_policies = true
     }
     branch_patterns = ["main"]
+  }
+
+  # The environment required-checks of each repository whose required checks
+  # come from tnwks-required-checks (local.checks_app_id): it holds the App's
+  # key, the secret CHECKS_APP_PRIVATE_KEY, set by hand, and deploys from
+  # main only, so only a job of main (github-workflows' required-checks.yaml
+  # and privacy-pr.yaml, on workflow_run) can post as the App. Its variable is
+  # the App's client ID (public).
+  required_checks_environment = {
+    deployment_branch_policy = {
+      protected_branches     = false
+      custom_branch_policies = true
+    }
+    branch_patterns = ["main"]
+    variables = {
+      CHECKS_APP_CLIENT_ID = "Iv23liLFAZ9FyuAZ0sj4"
+    }
   }
 
   # The environment of the patch windows of each Windows host (Design Doc

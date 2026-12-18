@@ -141,6 +141,16 @@ GREEN = frozenset({"success", "skipped", "neutral"})
 # commit status of any name on any head. The guard ties each to a run.
 ACTIONS_APP = 15368
 ACTIONS_LOGIN = "github-actions[bot]"
+# The merge check of design 0011 of tnwks-coe (docs/apps/merge-check.md): the
+# check run Merge gate of the reviewer App. A green one holds the record of
+# the inputs of the default branch it was decided on, one JSON object in its
+# output.text (the README of iT3E/tnwks-workflow-agents, "The merge check").
+MERGE_CHECK_APP = 5740538
+MERGE_GATE = "Merge gate"
+GATE_FORMAT = "merge-check/main-inputs/v1"
+GATE_TIER_FILE = ".github/merge-tiers.toml"
+GATE_MAX_FILES = 50
+BLOB_SHA = re.compile(r"[0-9a-f]{40}")
 # The answer of GitHub (403, as documented by users of the API) to a read of
 # the rules of a private repository on a plan with no rulesets (GitHub
 # Free). Such a repository has no classic branch protection either, so it
@@ -361,6 +371,7 @@ def log_path(path: str) -> str:
     branch or file name, since the log never holds a name."""
     path = re.sub(r"^/repos/[^/]+/[^/]+", "/repos/{owner}/{repo}", path.partition("?")[0])
     path = re.sub(r"/rules/branches/.*$", "/rules/branches/{branch}", path)
+    path = re.sub(r"/git/ref/heads/.*$", "/git/ref/heads/{branch}", path)
     return re.sub(r"/contents/.*$", "/contents/{path}", path)
 
 
@@ -527,6 +538,9 @@ class Guard:
         for run in newest.values():
             if run.get("status") != "completed" or run.get("conclusion") not in GREEN:
                 raise Refused("merge-checks")
+        # A green Merge gate of the reviewer App counts only with a record of
+        # the default branch that is still the default branch now.
+        self.merge_gate(owner, repo, found, newest.get((MERGE_CHECK_APP, MERGE_GATE)))
         # The newest status of each context counts, as the combined status
         # reads them, apart for GitHub Actions and for the other creators. A
         # status with no context or id refuses.
@@ -560,6 +574,84 @@ class Guard:
             self.owner_approved(owner, repo, int(number), expected)
         elif workflow_review and self.changes_workflow(owner, repo, int(number), pull):
             self.owner_approved(owner, repo, int(number), expected, rule="merge-workflow-review")
+
+    def merge_gate(self, owner: str, repo: str, found: dict, gate: dict | None) -> None:
+        """Rule 3: the record of a green Merge gate of the reviewer App
+        (merge-check/main-inputs/v1). No output.text, or one that is not one
+        JSON object, a format that is not v1, a branch that is not the default
+        branch, or files that are not a list of blobs with the blob of the tier
+        file (null refuses):
+        merge-gate-record. A file whose blob on the default branch now is not
+        the blob of the record (null for no file): merge-gate-stale. A newer
+        commit of the default branch with the same blobs does not void the
+        gate. A head with no such gate is not refused here (phase 1)."""
+        if gate is None or gate.get("conclusion") not in GREEN:
+            return
+        output = gate.get("output")
+        text = output.get("text") if isinstance(output, dict) else None
+        if not isinstance(text, str) or not text.strip():
+            raise Refused("merge-gate-record")
+        try:
+            record = json.loads(text)
+        except ValueError:
+            raise Refused("merge-gate-record") from None
+        if not isinstance(record, dict) or record.get("format") != GATE_FORMAT:
+            raise Refused("merge-gate-record")
+        if not on_default_branch(record.get("branch"), found) or record.get("branch") != found.get("default_branch"):
+            raise Refused("merge-gate-record")
+        files = record.get("files")
+        if not isinstance(files, dict) or GATE_TIER_FILE not in files or len(files) > GATE_MAX_FILES:
+            raise Refused("merge-gate-record")
+        for path, blob in files.items():
+            parts = path.split("/") if isinstance(path, str) else [""]
+            if any(p in ("", ".", "..") for p in parts) or any(ord(c) < 32 or ord(c) == 127 for c in path):
+                raise Refused("merge-gate-record")
+            if blob is not None and not (isinstance(blob, str) and BLOB_SHA.fullmatch(blob)):
+                raise Refused("merge-gate-record")
+        # The merge check never makes a green gate on a default branch with no
+        # tier file, so a null tier file is a broken or forged record.
+        if files[GATE_TIER_FILE] is None:
+            raise Refused("merge-gate-record")
+        if self.main_blobs(owner, repo, found, sorted(files)) != files:
+            raise Refused("merge-gate-stale")
+
+    def main_blobs(self, owner: str, repo: str, found: dict, paths: list[str]) -> dict[str, str | None]:
+        """The blob of each path on the default branch now (None for no file,
+        "" for a folder or a submodule), at one commit: the branch is read once,
+        then the folder of each path. A folder that is not there gives None
+        for its files; any other failed read refuses (github). GitHub lists
+        at most 1000 entries of a folder: a file past them reads as no file,
+        so the gate reads as stale (fail closed)."""
+        q = urllib.parse.quote
+        base = f"/repos/{q(owner, safe='')}/{q(repo, safe='')}"
+        ref = get(f"{base}/git/ref/heads/{q(found['default_branch'], safe='')}")
+        commit = (ref.get("object") or {}).get("sha") if isinstance(ref, dict) else None
+        if not isinstance(commit, str) or not BLOB_SHA.fullmatch(commit):
+            raise Refused("github")
+        folders: dict[str, dict[str, tuple[object, object]]] = {}
+        out: dict[str, str | None] = {}
+        for path in paths:
+            folder, _, name = path.rpartition("/")
+            if folder not in folders:
+                where = f"{base}/contents/{q(folder, safe='/')}" if folder else f"{base}/contents"
+                try:
+                    listing = get(f"{where}?ref={commit}")
+                except GitHubError as e:
+                    if e.status != 404:
+                        raise
+                    listing = []
+                if not isinstance(listing, list):
+                    raise Refused("github")
+                folders[folder] = {e.get("name"): (e.get("type"), e.get("sha"))
+                                   for e in listing if isinstance(e, dict)}
+            kind, blob = folders[folder].get(name, (None, None))
+            if kind is None:
+                out[path] = None
+            elif kind in ("file", "symlink") and isinstance(blob, str):
+                out[path] = blob
+            else:
+                out[path] = ""
+        return out
 
     def listed(self, owner: str, repo: str, found: dict) -> dict[str, Expected]:
         """Rule 3: the entries of the expected list for the repository. Each

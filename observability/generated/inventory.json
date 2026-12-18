@@ -1103,6 +1103,15 @@
         ]
       },
       {
+        "trust_domain": "workflows",
+        "namespace": "agents-workflows",
+        "cronjob": "merge-check-schedule",
+        "within": 900,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
         "trust_domain": "infra",
         "namespace": "agents-infra",
         "cronjob": "github-token",

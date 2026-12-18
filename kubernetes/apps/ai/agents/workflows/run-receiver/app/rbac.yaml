@@ -69,6 +69,16 @@ metadata:
     app.kubernetes.io/name: workflow-run
 automountServiceAccountToken: false
 ---
+# The schedule of the merge check (merge-check-schedule.yaml): no role and no
+# token. It calls the run receiver with the token of the callers only.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: workflow-schedule
+  labels:
+    app.kubernetes.io/name: workflow-schedule
+automountServiceAccountToken: false
+---
 # The sweep (sweep.yaml). Through the gateway it deletes each old run
 # sandbox; through the API it lists the run records and removes each old one
 # that the gateway left or does not list: `list` and `delete` on Sandbox

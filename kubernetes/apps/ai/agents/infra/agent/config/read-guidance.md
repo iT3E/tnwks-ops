@@ -33,7 +33,7 @@ tools reach (`host__list-connections` names them). It is never your
 sandbox and never a node of a cluster.
 
 - For a command on a host, call `host__read-command`. A command that is
-  not on the read list asks the owner on Telegram before it runs, so call
-  it anyway and let him decide.
+  not on the read list asks the owner before it runs, so call it anyway
+  and let him decide.
 - Never answer a question about a host with `exec` in your sandbox or
   with the cluster tools.

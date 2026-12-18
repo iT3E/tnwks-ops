@@ -64,6 +64,8 @@ negation as their package matcher. Terraform, ImmichFrame and the Flux CLI
 rules can't match an `it3e` image, so they are left as they are. A third
 party's 0.x minor or major still gets `impact/high`.
 
+**The agent image opens at once but waits for the owner.** `ghcr.io/it3e/tnwks-agent-image` runs the gateways of both agents, so a merge restarts them, and an OpenClaw release can need a step by hand. Its rule (after the one of our own images in `autoMerge.json5`) keeps the any-time schedule but turns automerge off: the PR opens when a release is cut, CI runs, and the owner merges it when he is ready. It carries no `impact/*` label, so the Owner label check passes at once. `prConcurrentLimit` counts it like any other PR, so while every slot is taken it waits on the Dependency Dashboard, first in the queue after cloudflared (`prPriority: 5`). Renovate updates the deployments and the restore-test check jobs of both agents in one PR; the pin in `docs/apps/agent-scratch-share-runbook.md` is not a manifest, so it follows by hand.
+
 One of our own images is pinned in JSON: the OpenShell sandbox image of
 infra (`ghcr.io/it3e/tnwks-sandbox-image`), at
 `plugins.entries.openshell.config.from` of its `openclaw.json`. JSON takes

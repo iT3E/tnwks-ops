@@ -89,3 +89,7 @@ resources:
   # WS4): openclaw-infra-pg, in this namespace. No gateway uses it before
   # its port; the way back is to remove this line.
   - ./db/ks.yaml
+  # The restore test of that cluster (db/restore-test/ks.yaml, effort 0017,
+  # task 5.8), listed for one run: a second pull request removes it after
+  # the result is read. It never touches the live cluster.
+  - ./db/restore-test/ks.yaml

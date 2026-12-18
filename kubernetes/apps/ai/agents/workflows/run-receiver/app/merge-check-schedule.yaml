@@ -1,0 +1,90 @@
+---
+# The schedule of the merge check (docs/apps/merge-check.md): each 5 minutes
+# one call of the run receiver (scripts/merge_check_schedule.py), POST /runs
+# with the agent merge-check and the input {"repos": ["iT3E/tnwks-ops"]}, the
+# call that the runner of the Renovate review makes for its agent. It waits
+# for the answer and fails when the run failed, so AgentPlatformCronJobFailed
+# fires; MergeCheckStale fires when no run passed in 15 minutes.
+#
+# Its one credential is the token of the run receiver. Its service account
+# has no role and no token, and its pod reads no other Secret. Forbid: one
+# run at a time, so a slot whose run still goes on is skipped. To stop the
+# merge check, set suspend: true here (docs/apps/agent-platform-runbook.md,
+# "Stop the workflow agent fast").
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: merge-check-schedule
+  labels: &labels
+    app.kubernetes.io/name: workflow-schedule
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  # A start more than 4 minutes late waits for the next slot.
+  startingDeadlineSeconds: 240
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      # A finished Job goes after 26 hours (the history limits above remove
+      # the older ones first), as for the other CronJobs here.
+      ttlSecondsAfterFinished: 93600
+      # The time limit of a run (2400 s, agents.yaml), the 60 s that the
+      # receiver adds, and room for the call.
+      activeDeadlineSeconds: 2580
+      template:
+        metadata:
+          labels: *labels
+        spec:
+          restartPolicy: Never
+          serviceAccountName: workflow-schedule
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: schedule
+              image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "/scripts/merge_check_schedule.py"]
+              env:
+                - name: RUN_RECEIVER_URL
+                  value: http://run-receiver.agents-workflows.svc.cluster.local:8080
+                - name: MERGE_CHECK_REPOSITORIES
+                  value: iT3E/tnwks-ops
+                - name: WAIT_SECONDS
+                  value: "2520"
+                - name: PYTHONDONTWRITEBYTECODE
+                  value: "1"
+                # The token of the callers of the run receiver, and nothing
+                # else of a Secret.
+                - name: RUN_RECEIVER_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: run-receiver-secret
+                      key: RUN_RECEIVER_TOKEN
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 64Mi
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: scripts
+              configMap:
+                name: merge-check-schedule-script
+                defaultMode: 0444

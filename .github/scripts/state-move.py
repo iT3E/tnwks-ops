@@ -46,7 +46,7 @@ DOMAINS = ".github/ci/domains.toml"
 KINDS = ("step0", "step0-cleanup", "move", "handoff", "cleanup")
 FIELDS = {
     "move": {"root"},
-    "step0": {"root", "remote_root", "temporary_role", "remote_addresses", "policy_address"},
+    "step0": {"root", "remote_root", "temporary_role", "remote_addresses", "policy_address", "remote_updates"},
     "step0-cleanup": {"root", "remote_root", "temporary_role", "remote_addresses"},
     "handoff": {"root", "set", "unset"},
     "cleanup": set(),
@@ -140,7 +140,13 @@ def validate(cfg: dict) -> list[str]:
             errors.append(f"roots.{root}: version_id")
         if "sha256" in r and not SHA256_RE.fullmatch(str(r["sha256"])):
             errors.append(f"roots.{root}: sha256")
-        extra = set(r) - {"workspace", "evidence", "after", "evidence_job", "version_id", "sha256"}
+        if "baseline_before" in r:
+            try:
+                if parse_time(r["baseline_before"]) < parse_time(cfg.get("baseline_before", "")):
+                    errors.append(f"roots.{root}: baseline_before is before the top-level one")
+            except (ValueError, TypeError):
+                errors.append(f"roots.{root}: baseline_before is not an ISO 8601 time with a zone")
+        extra = set(r) - {"workspace", "evidence", "after", "evidence_job", "version_id", "sha256", "baseline_before"}
         if extra:
             errors.append(f"roots.{root}: unknown keys {', '.join(sorted(extra))}")
     ids: set[str] = set()
@@ -174,6 +180,9 @@ def validate(cfg: dict) -> list[str]:
             addrs = s.get("remote_addresses")
             if not isinstance(addrs, list) or not addrs or not all(isinstance(a, str) and ADDRESS_RE.fullmatch(a) for a in addrs):
                 errors.append(f"{where}: remote_addresses")
+            ups = s.get("remote_updates", [])
+            if not isinstance(ups, list) or not all(isinstance(a, str) and ADDRESS_RE.fullmatch(a) for a in ups):
+                errors.append(f"{where}: remote_updates")
         if kind == "step0" and not ADDRESS_RE.fullmatch(str(s.get("policy_address", ""))):
             errors.append(f"{where}: policy_address")
         if kind == "handoff":
@@ -239,6 +248,13 @@ def all_workspaces(cfg: dict, but: str = "") -> list[str]:
     return [r["workspace"] for root, r in sorted((cfg.get("roots") or {}).items()) if root != but]
 
 
+def root_baseline(cfg: dict, root: str) -> str:
+    """The baseline time of a root: its own baseline_before, set later than
+    the top-level one when a gated run of the state move itself wrote a
+    version of its workspace (step 0), or the top-level one."""
+    return ((cfg.get("roots") or {}).get(root) or {}).get("baseline_before") or cfg["baseline_before"]
+
+
 def plan_for(s: dict, cfg: dict, mem: dict) -> dict:
     """The outputs of select for one new step (not a handoff)."""
     kind, roots = s["kind"], cfg.get("roots") or {}
@@ -265,7 +281,7 @@ def plan_for(s: dict, cfg: dict, mem: dict) -> dict:
         if "version_id" in r:
             raise Stop(f"move: {root} has moved already")
         after = r.get("after", "local")
-        m.update(workspace=r["workspace"], evidence=r["evidence"],
+        m.update(workspace=r["workspace"], evidence=r["evidence"], baseline_before=root_baseline(cfg, root),
                  evidence_job=r.get("evidence_job") or apply_job(member), after=after,
                  admin_env=after == "state-admin")
         return outputs("move", m, "admin" if after == "state-admin" else "prod")
@@ -274,6 +290,7 @@ def plan_for(s: dict, cfg: dict, mem: dict) -> dict:
     if "version_id" in rr:
         raise Stop(f"{kind}: {remote} has moved already, so its workspace no longer holds the temporary role")
     m.update(remote_root=remote, remote_workspace=rr["workspace"], remote_evidence=rr["evidence"],
+             baseline_before=root_baseline(cfg, remote),
              remote_evidence_job=rr.get("evidence_job") or (apply_job(mem[remote]) if remote in mem else ""),
              remote_addresses="\n".join(s["remote_addresses"]), temporary_role=s["temporary_role"],
              admin_env=True)
@@ -395,10 +412,11 @@ def address_match(address: str, pattern: str) -> bool:
     return re.fullmatch(".*".join(re.escape(part) for part in pattern.split("*")), address) is not None
 
 
-def plan_check(plan: dict, allow: set[str], only: list[str]) -> list[str]:
+def plan_check(plan: dict, allow: set[str], only: list[str], updates=()) -> list[str]:
     """The changes of the plan that are not one of the allowed kinds (create,
     update, delete, replace, import, move) at an address of --only. Reads and
-    no-ops pass. A kind is never a value."""
+    no-ops pass, and so does a plain update at an address of updates. A kind
+    is never a value."""
     bad = []
     for rc in plan.get("resource_changes") or []:
         if rc.get("mode") == "data":
@@ -415,9 +433,33 @@ def plan_check(plan: dict, allow: set[str], only: list[str]) -> list[str]:
         if not kinds:
             continue
         addr = rc.get("address", "")
+        if kinds == {"update"} and any(address_match(addr, g) for g in updates):
+            continue
         if not kinds <= allow or (only and not any(address_match(addr, g) for g in only)):
-            bad.append(f"{'+'.join(sorted(kinds))} {addr}")
+            names = changed_attributes(change) if kinds & {"update", "replace"} else []
+            note = f" (attributes: {', '.join(names)})" if names else ""
+            bad.append(f"{'+'.join(sorted(kinds))} {addr}{note}")
     return bad
+
+
+def _any_true(v) -> bool:
+    if isinstance(v, dict):
+        return any(_any_true(x) for x in v.values())
+    if isinstance(v, list):
+        return any(_any_true(x) for x in v)
+    return v is True
+
+
+def changed_attributes(change: dict) -> list[str]:
+    """The names of the top-level attributes that a change sets to another
+    value or to one known only after the apply. Names only, never a value."""
+    before, after = change.get("before"), change.get("after")
+    unknown = change.get("after_unknown")
+    before = before if isinstance(before, dict) else {}
+    after = after if isinstance(after, dict) else {}
+    unknown = unknown if isinstance(unknown, dict) else {}
+    keys = set(before) | set(after) | set(unknown)
+    return sorted(k for k in keys if before.get(k) != after.get(k) or _any_true(unknown.get(k)))
 
 
 def step_rule(s: dict, part: str) -> tuple[set[str], list[str]]:
@@ -437,6 +479,155 @@ def step_rule(s: dict, part: str) -> tuple[set[str], list[str]]:
     if part == "policy":
         return {"create"}, [s["policy_address"]]
     raise Bad("--part is remote, local or policy")
+
+
+def step_updates(s: dict, part: str) -> list[str]:
+    """The addresses where the remote run of step0 may also plan an update
+    (remote_updates): changes the remote root has waiting that step 0 does
+    not make, each named in the step. Replaces and deletes still fail."""
+    if part == "remote" and s.get("kind") == "step0":
+        return list(s.get("remote_updates") or [])
+    return []
+
+
+SAFE_NAME_RE = re.compile(r"[A-Za-z0-9_.:/*-]{1,128}")
+
+
+def _name(k) -> str:
+    """A key or an IAM name as it may be printed: never one that holds an
+    account number, an ARN or an address."""
+    k = str(k)
+    if not SAFE_NAME_RE.fullmatch(k) or re.search(r"[0-9]{6,}|arn:|@", k):
+        return "<name>"
+    return k
+
+
+def _join(path: str, k) -> str:
+    return f"{path}.{_name(k)}" if path else _name(k)
+
+
+def _diff_paths(b, a, path: str, out: list, depth: int = 0) -> None:
+    if b == a:
+        return
+    if depth < 8 and isinstance(b, dict) and isinstance(a, dict):
+        for k in sorted(set(b) | set(a), key=str):
+            _diff_paths(b.get(k), a.get(k), _join(path, k), out, depth + 1)
+    elif depth < 8 and isinstance(b, list) and isinstance(a, list) and len(b) == len(a):
+        for i, (x, y) in enumerate(zip(b, a)):
+            _diff_paths(x, y, f"{path}[{i}]", out, depth + 1)
+    else:
+        out.append(path or "(all)")
+
+
+def _marked(m, path: str, out: set, depth: int = 0) -> None:
+    if m is True:
+        out.add(path or "(all)")
+    elif depth < 8 and isinstance(m, dict):
+        for k, v in m.items():
+            _marked(v, _join(path, k), out, depth + 1)
+    elif depth < 8 and isinstance(m, list):
+        for i, v in enumerate(m):
+            _marked(v, f"{path}[{i}]", out, depth + 1)
+
+
+def _policy(text):
+    """The shape of an IAM policy document: statements, actions (with
+    effect), condition operator and key with the count of values, principal
+    type with the count of principals. Never a value of a condition or a
+    principal."""
+    if not isinstance(text, str):
+        return None
+    try:
+        doc = json.loads(text)
+    except ValueError:
+        return None
+    if not isinstance(doc, dict) or "Statement" not in doc:
+        return None
+    st = doc["Statement"] if isinstance(doc["Statement"], list) else [doc["Statement"]]
+    actions, conds, princ = set(), {}, {}
+    for s in st:
+        if not isinstance(s, dict):
+            continue
+        for key in ("Action", "NotAction"):
+            v = s.get(key)
+            for x in v if isinstance(v, list) else [v] if v else []:
+                actions.add(f"{_name(s.get('Effect', '?'))} {'not ' if key == 'NotAction' else ''}{_name(x)}")
+        cond = s.get("Condition") if isinstance(s.get("Condition"), dict) else {}
+        for op, kv in cond.items():
+            for k, vals in (kv.items() if isinstance(kv, dict) else []):
+                n = len(vals) if isinstance(vals, list) else 1
+                ck = f"{_name(op)} {_name(k)}"
+                conds[ck] = conds.get(ck, 0) + n
+        p = s.get("Principal")
+        for typ, vals in (p.items() if isinstance(p, dict) else ([("*", p)] if p else [])):
+            n = len(vals) if isinstance(vals, list) else 1
+            princ[_name(typ)] = princ.get(_name(typ), 0) + n
+    return {"statements": len(st), "actions": actions, "conditions": conds, "principals": princ}
+
+
+def _policy_diff(b, a):
+    pb, pa = _policy(b), _policy(a)
+    if pb is None or pa is None:
+        return None
+    out = []
+    if pb["statements"] != pa["statements"]:
+        out.append(f"statements {pb['statements']} -> {pa['statements']}")
+    added, removed = sorted(pa["actions"] - pb["actions"]), sorted(pb["actions"] - pa["actions"])
+    if added:
+        out.append("actions added: " + ", ".join(added))
+    if removed:
+        out.append("actions removed: " + ", ".join(removed))
+    for what, key in (("condition", "conditions"), ("principal", "principals")):
+        for k in sorted(set(pb[key]) | set(pa[key])):
+            x, y = pb[key].get(k, 0), pa[key].get(k, 0)
+            if x != y:
+                out.append(f"{what} {k}: {x} -> {y} values")
+    return ", ".join(out) or "same statements, actions, condition keys and counts; values differ"
+
+
+def change_detail(change: dict) -> str:
+    """What an update or a replace changes, by name: the paths of changed
+    values, unknown values and changed sensitivity, and the shape of a
+    changed policy document. Never a value."""
+    before = change.get("before") if isinstance(change.get("before"), dict) else {}
+    after = change.get("after") if isinstance(change.get("after"), dict) else {}
+    paths = []
+    _diff_paths(before, after, "", paths)
+    unknown, sens_b, sens_a = set(), set(), set()
+    _marked(change.get("after_unknown"), "", unknown)
+    _marked(change.get("before_sensitive"), "", sens_b)
+    _marked(change.get("after_sensitive"), "", sens_a)
+    parts = []
+    if paths:
+        parts.append("values: " + ", ".join(paths[:20]) + (" and more" if len(paths) > 20 else ""))
+    if unknown:
+        parts.append("known after apply: " + ", ".join(sorted(unknown)[:20]))
+    if sens_a - sens_b:
+        parts.append("now sensitive: " + ", ".join(sorted(sens_a - sens_b)[:20]))
+    if sens_b - sens_a:
+        parts.append("no longer sensitive: " + ", ".join(sorted(sens_b - sens_a)[:20]))
+    for k in sorted(set(before) & set(after), key=str):
+        if before[k] != after[k]:
+            d = _policy_diff(before[k], after[k])
+            if d:
+                parts.append(f"{_name(k)} policy: {d}")
+    rp = change.get("replace_paths") or []
+    if rp:
+        parts.append("forces replacement: " + ", ".join(
+            ".".join(f"[{p}]" if isinstance(p, int) else _name(p) for p in path) for path in rp if isinstance(path, list)))
+    return "; ".join(parts) or "no change of value, sensitivity or known values in the plan"
+
+
+def update_details(plan: dict) -> list[str]:
+    """One line for each update or replace of the plan (change_detail)."""
+    out = []
+    for rc in plan.get("resource_changes") or []:
+        if rc.get("mode") == "data":
+            continue
+        actions = (rc.get("change") or {}).get("actions") or []
+        if "update" in actions or ("create" in actions and "delete" in actions):
+            out.append(f"change detail: {rc.get('address', '')}: {change_detail(rc.get('change') or {})}")
+    return out
 
 
 # --- handoff -----------------------------------------------------------------
@@ -702,19 +893,26 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.cmd == "plan-check":
             allow = {a.strip() for a in args.allow.split(",") if a.strip()}
+            updates = []
             if args.step:
                 if allow or args.only:
                     raise Bad("--step takes no --allow or --only")
-                allow, args.only = step_rule(find(load(REPO / CONFIG), args.step), args.part)
+                step = find(load(REPO / CONFIG), args.step)
+                allow, args.only = step_rule(step, args.part)
+                updates = step_updates(step, args.part)
             elif not allow:
                 raise Bad("plan-check needs --allow or --step")
             if not allow <= {"create", "update", "delete", "replace", "import", "move"}:
                 raise Bad("--allow takes create, update, delete, replace, import and move")
-            bad = plan_check(json.loads(args.plan.read_text()), allow, args.only)
+            plan = json.loads(args.plan.read_text())
+            bad = plan_check(plan, allow, args.only, updates)
+            for line in update_details(plan):
+                log(line)
             for b in bad:
                 log(f"not allowed: {b}")
             log(f"Plan check: {'fail' if bad else 'pass'}. Allowed: {', '.join(sorted(allow))}"
-                + (f" at {', '.join(args.only)}" if args.only else ""))
+                + (f" at {', '.join(args.only)}" if args.only else "")
+                + (f"; update at {', '.join(updates)}" if updates else ""))
             return 1 if bad else 0
         cfg = load(REPO / CONFIG)
         if args.cmd == "handoff-check":

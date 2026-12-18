@@ -44,13 +44,7 @@
   "approvals": {
     "plugin": {
       "enabled": true,
-      "mode": "both",
-      "targets": [
-        {
-          "channel": "telegram",
-          "to": "${TELEGRAM_ALLOW_FROM}"
-        }
-      ]
+      "mode": "session"
     }
   },
   "session": {
@@ -1085,6 +1079,34 @@
             "host__"
           ],
           "readProfile": "agent",
+          "readTools": [
+            "read-command",
+            "sftp-list",
+            "sftp-download",
+            "list-connections",
+            "list-sessions",
+            "read-session-output"
+          ],
+          "watcherTools": [
+            "github__actions_get",
+            "github__actions_list",
+            "github__get_commit",
+            "github__get_file_contents",
+            "github__get_job_logs",
+            "github__get_label",
+            "github__get_latest_release",
+            "github__get_release_by_tag",
+            "github__get_tag",
+            "github__issue_read",
+            "github__list_branches",
+            "github__list_commits",
+            "github__list_issues",
+            "github__list_pull_requests",
+            "github__list_releases",
+            "github__list_tags",
+            "github__pull_request_read",
+            "github__search_code"
+          ],
           "readList": [
             "uptime",
             "free -m",

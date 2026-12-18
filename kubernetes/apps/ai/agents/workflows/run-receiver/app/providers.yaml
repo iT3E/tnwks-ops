@@ -5,7 +5,8 @@
 # gateway and updates each one that changed in git, updates model-gateway
 # with the key from the Secret workflow-providers-secret, then gets a new
 # installation token of the GitHub App of the reviewer and updates
-# github-reviewer with it. A failure logs one line,
+# github-reviewer with it, then a second token of the same App, with the list
+# of the merge check, for github-merge-check. A failure logs one line,
 # "workflow-providers result=failed step=<step> name=<name>".
 #
 # Why every 15 minutes: an installation token lives one hour, and a sandbox
@@ -55,7 +56,7 @@ spec:
             - name: providers
               # The image of the workflow agents holds the OpenShell CLI and the
               # providers command (release 0.3.0 and later).
-              image: ghcr.io/it3e/tnwks-workflow-agents:0.3.3@sha256:4d58fa0d2b68ee220d5c7bc377f90084decef234be77e673d55a39e2cda30f9e
+              image: ghcr.io/it3e/tnwks-workflow-agents:0.5.1@sha256:1813529521714a1652314cef6c3e963b9a94654985235729bbb43d19ff968194
               imagePullPolicy: IfNotPresent
               args: ["providers"]
               env:
@@ -89,8 +90,28 @@ spec:
                 # owner's change in the App settings (docs/apps/agent-platform.md).
                 - name: GITHUB_REPOSITORY
                   value: iT3E/tnwks-ops
+                # The reviewer App now also has Checks write and Actions read,
+                # for the merge check below; the token of the reviewer stays
+                # scoped to this list. GITHUB_APP_ID and
+                # MERGE_CHECK_GITHUB_APP_ID are the same App, written the same
+                # way, so the drift check of each compares the App with the
+                # union of the two lists (its line names the other: shared=).
                 - name: GITHUB_APP_PERMISSIONS
                   value: contents:read,pull_requests:write,checks:read
+                # The merge check (docs/apps/merge-check.md): the same App and
+                # the same key file, a second token with its own list, for
+                # the provider github-merge-check. It writes check runs and
+                # reads pull requests, contents, metadata and the runs and
+                # jobs of GitHub Actions (the proof of the class lists). The
+                # image allows no more than this list.
+                - name: MERGE_CHECK_GITHUB_APP_ID
+                  value: "5740538"
+                - name: MERGE_CHECK_GITHUB_APP_KEY_FILE
+                  value: /github-app/private-key.pem
+                - name: MERGE_CHECK_GITHUB_REPOSITORY
+                  value: iT3E/tnwks-ops
+                - name: MERGE_CHECK_GITHUB_APP_PERMISSIONS
+                  value: checks:write,actions:read,contents:read,pull_requests:read,metadata:read
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true

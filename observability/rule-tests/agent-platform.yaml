@@ -752,39 +752,72 @@ tests:
         eval_time: 80m
         exp_alerts: []
 
-  - name: a sandbox that refuses each command fires, one that also passes calls does not
+  - name: a webchat turn of an hour does not fire, one that hangs fires after 2 hours
     interval: 1m
     input_series:
-      # infra: from 5m each exec call fails (one a minute), and the counter
-      # of passed calls stays where it was.
+      # infra: a webchat turn from 5m to 65m (CI waits within the turn).
+      - series: openclaw_message_received_total{job="openclaw-agents-infra", openclaw_channel="webchat", openclaw_source="dispatchInboundMessage"}
+        values: 0x4 1x200
+      - series: openclaw_message_processed_total{job="openclaw-agents-infra", openclaw_channel="webchat", openclaw_outcome="completed"}
+        values: 0x64 1x140
+      # household: a webchat turn from 5m that never ends (no end counted yet).
+      - series: openclaw_message_received_total{job="openclaw-agents-household", openclaw_channel="webchat", openclaw_source="dispatchInboundMessage"}
+        values: 0x4 1x200
+    alert_rule_test:
+      - alertname: AgentTurnNotEnded
+        eval_time: 60m
+        exp_alerts: []
+      - alertname: AgentTurnNotEnded
+        eval_time: 115m
+        exp_alerts: []
+      - alertname: AgentTurnNotEnded
+        eval_time: 130m
+        exp_alerts:
+          - exp_labels: {severity: warning, job: openclaw-agents-household, openclaw_channel: webchat}
+
+  - name: a sandbox that refuses each command fires, though its Code Mode cells pass
+    interval: 1m
+    input_series:
+      # infra: from 5m each command fails and none completes; the Code Mode
+      # cells around them pass (exec with no class of error).
       - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-infra", openclaw_toolName="exec"}
-        values: 0+1x5 5x40
+        values: 0+1x45
       - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-infra", openclaw_toolName="exec", openclaw_errorCategory="other"}
         values: 0x5 0+1x40
-      # household: some commands fail, others pass.
-      - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-household", openclaw_toolName="exec"}
+      - series: openclaw_exec_duration_ms_milliseconds_count{job="openclaw-agents-infra", openclaw_exec_target="sandbox", openclaw_outcome="completed"}
+        values: 0+1x5 6x40
+      # household: commands fail and others complete (a test that fails).
+      - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-household", openclaw_toolName="exec", openclaw_errorCategory="other"}
         values: 0+1x45
-      - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-household", openclaw_toolName="exec", openclaw_errorCategory="Error"}
+      - series: openclaw_exec_duration_ms_milliseconds_count{job="openclaw-agents-household", openclaw_exec_target="sandbox", openclaw_outcome="completed"}
         values: 0+1x45
-      # Another tool (MCP) that fails does not count.
-      - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-household", openclaw_toolName="other", openclaw_errorCategory="other"}
-        values: 0+2x45
       # A sender that Alloy does not declare is out of scope here.
       - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="undeclared", openclaw_toolName="exec", openclaw_errorCategory="other"}
         values: 0+1x45
     alert_rule_test:
       - alertname: AgentSandboxToolsFailing
-        eval_time: 12m
+        eval_time: 24m
         exp_alerts: []
       - alertname: AgentSandboxToolsFailing
         eval_time: 35m
         exp_alerts:
           - exp_labels: {severity: warning, job: openclaw-agents-infra}
 
-  - name: a restart of the gateway aborts a few calls, and the calls after it pass
+  - name: a sandbox broken from the start of the pod fires with no command counter at all
     interval: 1m
     input_series:
-      - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-infra", openclaw_toolName="exec"}
+      - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-infra", openclaw_toolName="skills_read", openclaw_errorCategory="other"}
+        values: 0+1x40
+    alert_rule_test:
+      - alertname: AgentSandboxToolsFailing
+        eval_time: 30m
+        exp_alerts:
+          - exp_labels: {severity: warning, job: openclaw-agents-infra}
+
+  - name: a restart of the gateway aborts a few calls, and commands complete after it
+    interval: 1m
+    input_series:
+      - series: openclaw_exec_duration_ms_milliseconds_count{job="openclaw-agents-infra", openclaw_exec_target="sandbox", openclaw_outcome="completed"}
         values: 0+1x10 _x2 0+1x30
       - series: openclaw_tool_execution_duration_ms_milliseconds_count{job="openclaw-agents-infra", openclaw_toolName="exec", openclaw_errorCategory="other"}
         values: 0x8 1 2 3 _x2 0x30
@@ -954,3 +987,93 @@ tests:
         eval_time: 35m
         exp_alerts:
           - exp_labels: {severity: warning, namespace: agents-infra}
+
+  - name: the last run of the schedule of the merge check failed, then a good run resolves it
+    interval: 1m
+    input_series:
+      - series: kube_job_status_start_time{namespace="agents-workflows", job_name="merge-check-schedule-29900010"}
+        values: 600x40
+      - series: kube_job_owner{namespace="agents-workflows", job_name="merge-check-schedule-29900010", owner_kind="CronJob", owner_name="merge-check-schedule"}
+        values: 1x40
+      - series: kube_job_status_failed{namespace="agents-workflows", job_name="merge-check-schedule-29900010", reason="BackoffLimitExceeded"}
+        values: _x10 1x30
+      - series: kube_cronjob_status_last_successful_time{namespace="agents-workflows", cronjob="merge-check-schedule"}
+        values: 0x24 1500x15
+    alert_rule_test:
+      - alertname: AgentPlatformCronJobFailed
+        eval_time: 5m
+        exp_alerts: []
+      - alertname: AgentPlatformCronJobFailed
+        eval_time: 15m
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-workflows, cronjob: merge-check-schedule}
+      - alertname: AgentPlatformCronJobFailed
+        eval_time: 30m
+        exp_alerts: []
+
+  - name: no good run of the merge check in 15 minutes, then a good run resolves it
+    interval: 1m
+    input_series:
+      - series: kube_cronjob_created{namespace="agents-workflows", cronjob="merge-check-schedule"}
+        values: 0x60
+      # The last good run at 0, the next one at 30m.
+      - series: kube_cronjob_status_last_successful_time{namespace="agents-workflows", cronjob="merge-check-schedule"}
+        values: 0x29 1800x30
+    alert_rule_test:
+      - alertname: MergeCheckStale
+        eval_time: 19m
+        exp_alerts: []
+      - alertname: MergeCheckStale
+        eval_time: 22m
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-workflows, cronjob: merge-check-schedule}
+      - alertname: MergeCheckStale
+        eval_time: 31m
+        exp_alerts: []
+
+  - name: a schedule of the merge check that never passed
+    interval: 1m
+    input_series:
+      - series: kube_cronjob_created{namespace="agents-workflows", cronjob="merge-check-schedule"}
+        values: 0x40
+    alert_rule_test:
+      - alertname: MergeCheckStale
+        eval_time: 14m
+        exp_alerts: []
+      - alertname: MergeCheckStale
+        eval_time: 25m
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-workflows, cronjob: merge-check-schedule}
+
+  - name: the schedule of the merge check is gone
+    interval: 1m
+    input_series:
+      - series: kube_cronjob_created{namespace="agents-workflows", cronjob="workflow-providers"}
+        values: 0x20
+    alert_rule_test:
+      - alertname: MergeCheckStale
+        eval_time: 4m
+        exp_alerts: []
+      - alertname: MergeCheckStale
+        eval_time: 6m
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-workflows, cronjob: merge-check-schedule}
+
+  - name: the workflow agents use more than 5 million tokens in 24 hours; another key never fires
+    interval: 10m
+    input_series:
+      # 600,000 input and 60,000 output tokens each hour.
+      - series: litellm_input_tokens_metric_total{api_key_alias="agents-workflows", requested_model="agents-workflows", api_provider="anthropic"}
+        values: 0+100000x100
+      - series: litellm_output_tokens_metric_total{api_key_alias="agents-workflows", requested_model="agents-workflows", api_provider="anthropic"}
+        values: 0+10000x100
+      - series: litellm_input_tokens_metric_total{api_key_alias="agents-infra", requested_model="agents-infra", api_provider="anthropic"}
+        values: 0+10000000x100
+    alert_rule_test:
+      - alertname: WorkflowModelUseHigh
+        eval_time: 6h
+        exp_alerts: []
+      - alertname: WorkflowModelUseHigh
+        eval_time: 10h
+        exp_alerts:
+          - exp_labels: {severity: warning, api_key_alias: agents-workflows}

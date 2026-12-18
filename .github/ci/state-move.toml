@@ -20,6 +20,11 @@ other_workspaces = ["tnwks-ops-aws-init"]
 workspace = "tnwks-ops-aws-identity"
 evidence = "remote-hand"
 after = "state-admin"
+# Later than the top-level baseline: the versions of the workspace after it
+# came from the gated remote runs of step0-4 (2 creates), step0-7 (the
+# description) and step0-8 (2 creates, 1 update), each approved, not from a
+# person.
+baseline_before = "2026-12-18T01:30:00Z"
 
 [roots."prod/aws"]
 workspace = "tnwks-ops-aws-prod"
@@ -50,8 +55,17 @@ evidence = "local-ci"
 # policy held back, the copy into its key, the bucket policy and the boundary
 # check. remote_addresses: the 2 resources of
 # infrastructure/terraform/modules/aws/identity/step0_role.tf.
+# Step 0 resumes under a new id. step0-8's remote run of aws-identity
+# applied: the CI roles of bootstrap/state list the trail bucket, and the
+# trust of the temporary role was renewed. The login with that role, seconds
+# after the apply, was refused: the old trust had ended and the new one had
+# not yet spread through IAM. The trust is now valid, so this remote run
+# renews a valid trust (the update in remote_updates; the creates of
+# remote_addresses plan no change) and the login does not wait on IAM. The
+# key holds a state, so the write goes on to the bucket policy, the boundary
+# check and the handoff.
 [[step]]
-id = "step0"
+id = "step0-9"
 kind = "step0"
 root = "bootstrap/state"
 remote_root = "bootstrap/aws-identity"
@@ -59,5 +73,10 @@ temporary_role = "tnwks-step0-bootstrap-state"
 remote_addresses = [
   "module.identity.aws_iam_role.step0[0]",
   "module.identity.aws_iam_role_policy.step0[0]",
+  'module.identity.aws_iam_role_policy.ci_trail_read["tnwks-tf-bootstrap-state-apply"]',
+  'module.identity.aws_iam_role_policy.ci_trail_read["tnwks-tf-bootstrap-state-plan"]',
+]
+remote_updates = [
+  "module.identity.aws_iam_role.step0[0]",
 ]
 policy_address = "module.state.aws_s3_bucket_policy.state[0]"

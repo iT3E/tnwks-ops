@@ -180,16 +180,13 @@ resource "aws_iam_role" "step0" {
   count = var.step0_role == null ? 0 : 1
 
   name                 = var.step0_role.name
-  description          = "Step 0 of effort 0018: applies bootstrap/state on local state. Deleted on the same evening"
+  description          = "Step 0 of effort 0018: applies bootstrap/state on local state, then its bucket policy. Deleted on the same evening"
   assume_role_policy   = data.aws_iam_policy_document.step0_trust[0].json
   max_session_duration = 3600
 
-  # expires_at comes from the time of the plan, so a later plan would show a
-  # new one. The role lives for one evening, and the change after step 0
-  # deletes it.
-  lifecycle {
-    ignore_changes = [assume_role_policy]
-  }
+  # expires_at comes from the time of the plan, so each plan of this root
+  # renews the trust for 12 hours, an in-place update that the step names in
+  # remote_updates. The change after step 0 deletes the role.
 }
 
 resource "aws_iam_role_policy" "step0" {

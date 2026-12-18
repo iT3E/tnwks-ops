@@ -258,6 +258,12 @@ more permissions than the list in git (`GITHUB_APP_PERMISSIONS` in
 token to the list, so this is not an outage. It resolves 20 minutes after
 the last such line.
 
+The reviewer and the merge check share this App (`GITHUB_APP_ID` and
+`MERGE_CHECK_GITHUB_APP_ID` the same): the drift check of each compares the
+App with the union of the two lists, and its line names the other provider
+(`shared=`). A line with no `shared=` means the two IDs are not written the
+same way, or a list does not parse or asks for more than the image allows.
+
 **First checks.** In Loki:
 `{namespace="agents-workflows", app="workflow-providers"} |= "app-drift"`.
 The `detail=` names each extra permission, for example
@@ -489,6 +495,66 @@ was not deleted (the README of iT3E/tnwks-workflow-agents).
 **Fix.** A failure of the agent or of a provider: fix it in git. A plan
 limit: nothing to fix on the platform. The run itself is not run again by
 hand; the caller retries with a new key.
+
+### MergeCheckStale
+
+**What it means.** The schedule of the merge check (`merge-check-schedule`
+in `agents-workflows`) has had no good run in 15 minutes, never passed, or
+is gone. Each good run posts or keeps the `Merge gate` run of each open head
+of the infra agent App ([the merge check](merge-check.md)), so a head pushed
+in that time can have no gate. In phase 1 a head with no gate
+passes the write guard (it refuses only a green gate whose record is
+missing or stale), and the owner label still gates each merge, so nothing
+merges by itself meanwhile. It fires 5 minutes after the 15 (the `for`), so one long run does not page.
+
+**First checks.**
+
+```sh
+kubectl -n agents-workflows get cronjob merge-check-schedule -o wide
+kubectl -n agents-workflows get jobs -l app.kubernetes.io/name=workflow-schedule
+kubectl -n agents-workflows get jobs -l workflow-agents/agent=merge-check
+```
+
+The result line of each schedule run is in Loki:
+`{namespace="agents-workflows", app="workflow-schedule"} |= "merge-check-schedule result="`.
+`result=failed status=failed` is a run that ended with an error: its
+answer is the annotation `workflow-agents/result` of its `run-*` Job, and
+[AgentWorkflowRunFailed](#agentworkflowrunfailed) fires with it. A run
+whose pod waits in `CreateContainerConfigError` misses the Secret
+`write-guard-terms` of `agents-workflows`, the byte copy of the Secret of the
+write guard in `run-receiver/app/secret-merge-check.sops.yaml`
+([the merge check](merge-check.md#the-privacy-terms)): check that the
+Kustomization `agents-workflows-run-receiver` applied it.
+`step=config` is a schedule pod with no token of the run receiver.
+
+**Seen so far.** Never: the merge check is new (effort 0011, phase 1).
+
+**Fix.** As the line says. A head error (`N head(s) had an error`) sends
+those heads to the owner and the next slot tries again. For a fault of the
+run receiver or the sandbox gateway, see
+[AgentPlatformWorkloadNotReady](#agentplatformworkloadnotready).
+
+### WorkflowModelUseHigh
+
+**What it means.** The key of the workflow agents (alias
+`agents-workflows`) used more than 5 million input and output tokens in 24
+hours. The merge check makes about 440 model calls a month and asks the
+model once for each head that changed; the Renovate reviewer adds its
+reviews. The name runs on the Claude plan through the model bridge, so this
+is use of the plan, not money, until a person moves the name to Bedrock.
+
+**First checks.** The Model calls tab of the AI board, for
+`agents-workflows`. Then the result lines of the merge check in Loki
+(`{namespace="agents-workflows", app="workflow-schedule"}`): the same head
+asked again on each run is a loop. A `Merge check` run that fails to post makes
+each later run keep the answer, not ask again.
+
+**Seen so far.** Never.
+
+**Fix.** To stop the merge check, suspend its schedule in git
+(`suspend: true` in `workflows/run-receiver/app/merge-check-schedule.yaml`);
+heads keep their last gate. To stop the Renovate reviewer, see
+[stop the workflow agent fast](#stop-the-workflow-agent-fast).
 
 ### AgentDailyArchiveFailed
 
@@ -935,6 +1001,10 @@ only for a reply that is not streamed. A quiet evening has no
 message, so it does not fire. A turn that ends in an error does not fire
 it: the Messages tab of the AI board shows those ("Turns by outcome").
 
+On webchat (the Control UI) the gap must hold for 2 hours, not 30 minutes:
+a turn of the infra agent there often waits on CI or a rollout for an hour.
+On 2026-12-17 it went pending on such turns with no lost count.
+
 **First checks.** Read only.
 
 1. The AI board, tab Messages: "Messages with no end" (the gap by trust
@@ -970,24 +1040,29 @@ the log heads of the minutes before it for the cause.
 
 ### AgentSandboxToolsFailing
 
-**What it means.** For 25 minutes each call of a tool that runs in the
-sandbox of an agent (`exec`, `skills_read`) failed, at least 3 in 15
-minutes, and none passed. The agent still takes messages and its turns end
-as completed, because the model gets each error as a tool result, and its
-pod stays ready. So AgentTurnNotEnded, the part state on the AI board and
-"Turns that ended in an error" all stay green while the agent can not run a
-command, read a skill or push a change.
+**What it means.** An agent tried to run commands or read skills in its
+sandbox (`exec`, `skills_read`), at least 3 of those calls failed in 15
+minutes, no command completed in the sandbox in those 15 minutes, and this
+went on for 10 minutes. The agent still takes messages and its turns end as
+completed, because the model gets each error as a tool result, and its pod
+stays ready. So AgentTurnNotEnded, the part state on the AI board and "Turns
+that ended in an error" all stay green while the agent can not run a
+command, read a skill or push a change. The passed tool calls do not count:
+a Code Mode cell is an `exec` call of its own and passes when the command
+in it fails. A completed command
+(`openclaw_exec_duration_ms_milliseconds_count`, target sandbox) is the sign
+that the sandbox works.
 
 **First checks.** Read only.
 
 1. Tempo, the failed calls with their class:
    `{resource.service.name="openclaw-agents-<name>" && name="openclaw.tool.execution" && status=error} | select(span.openclaw.toolName, span.openclaw.errorCategory, statusMessage)`.
-   A sandbox fault shows on every call of `exec` and `skills_read`, with
-   no `openclaw.exec` span after it: the command never started.
-2. The same query with `status!=error` for `exec`: a call that passed
-   in the same minutes means the sandbox works, and the agent only ran
-   commands that fail (a test loop, a wrong path). Then the alert is noise
-   and ends 15 minutes after a call passes.
+   A sandbox fault shows on every command, with no `openclaw.exec` span
+   after it: the command never started.
+2. `{resource.service.name="openclaw-agents-<name>" && name="openclaw.exec"}`
+   in the same minutes. A completed one means the sandbox works; then the
+   failed calls are Code Mode cells with no command in them (a script that
+   throws), and the alert ends 15 minutes after the next command completes.
 3. The error text of a refused call is in the turn of the agent (its
    transcript), not in Loki: ask the owner or the agent for it.
 
@@ -1253,8 +1328,18 @@ has `openclaw.trigger=cron`. Git does not name the job, and
 the job can make a day pass with no turn. `skipIfScratchEmpty` ends the run
 as ok, with no turn, when the scratch of the job is there and empty (only
 headings, empty lines or empty list items). `idleOnly` defers the run while
-its agent is busy (the run keeps its slot and comes later). The job, with
-its scratch and its last runs:
+its agent is busy (the run keeps its slot and comes later).
+
+On 2026-12-17 infra had no such job (Tempo had no cron run of infra in 48
+hours). Its daily check is now the job "Sandbox heartbeat" (05:00 UTC, an
+isolated turn that runs `echo sandbox-heartbeat-ok`, no delivery), and
+SERVICES names infra. The product writes each `openclaw.exec` as a trace of
+its own, not under its run, so the check matches a completed run with a
+completed sandbox command that starts within 10 minutes after it
+(RUN_SECONDS). Before that change no agent could pass the check. The
+household is not in SERVICES: its scheduled jobs run no sandbox command.
+
+The job, with its scratch and its last runs:
 
 ```sh
 kubectl -n agents-infra exec deploy/agent -c agent -- node /app/openclaw.mjs automations list --json
@@ -2322,6 +2407,86 @@ product then refuses, and `port` stops with `reason=port-<family>` or
 
 The message of the product for a family that is already on the database is
 not verified yet.
+
+### The restore test of the database (effort 0017, task 5.8)
+
+The restore test (`kubernetes/apps/ai/agents/infra/db/restore-test`) restores
+the last base backup of `openclaw-infra-pg` and its WAL archive, to the end of
+the archive, into a new cluster in `agents-infra`, `openclaw-infra-pg-restore`,
+and the Job `openclaw-infra-pg-restore-check` checks it. The restore cluster
+reads the archive (ObjectStore `openclaw-infra-pg`, serverName
+`openclaw-infra-pg`) and writes nothing to the bucket: it has no plugins
+section, no backup section and no ScheduledBackup. The test never touches the
+live cluster, its Secret, its network policy, the gateway pod or its config,
+and has no network path to the live cluster; the row counts are reported, not
+compared.
+
+The Job runs four steps of `check/restore-check.sh`:
+
+1. `anchors` copies the two anchors of the gateway, read only, from its claim
+   `agent-state` (on the node of the gateway, where its local volume is): the
+   SQLite files `state/openclaw.sqlite` and
+   `agents/infra/agent/openclaw-agent.sqlite` under its state directory (the
+   paths of OpenClaw 2026.12.13), nothing else. An anchor holds the identity
+   of its store and the name of its schema on the database. The design says
+   never to restore with the live anchors; the owner accepted this copy for
+   the test: the identities have not changed since the port, so they match
+   a restore to the end of the archive. A copy taken while the gateway
+   writes its anchor can be torn, or behind its `-wal` (the step logs
+   `live-wal-bytes`): the step then reads no identity, logs
+   `result=no-identity`, and the verdict fails closed (`anchor-<family>`).
+   The fix is to run the Job again: delete it, and Flux makes it again at
+   the next reconcile of `agents-infra-db-restore-check`.
+2. `report` lists each table of the stores on the restored cluster and its
+   rows (`restore-check table ...` and `restore-check schema ...`), and the
+   rows of `memory_index_sources` of the agent store before memory index
+   (`restore-check memory index-sources-before=...`).
+3. `product` runs `openclaw memory index --agent infra`, then `memory status
+   --json`, with the env of the step `memory-index` of the gateway, on the
+   copied anchors and the restored cluster, then lists the tables of each
+   copied anchor (`restore-check anchor-tables ...`).
+4. `verdict` ends with `restore-check result=ok` or
+   `restore-check result=failed reason=<reasons>`.
+
+On the database, `memory status` names the anchor of the agent store as its
+store (`Store: .../openclaw-agent.sqlite`), the same path as a store kept in
+SQLite: the path tells neither. The verdict tells them apart in two ways.
+First, each copied anchor must hold no table but its identity,
+`openclaw_engine_anchor`, after memory index and memory status: a store kept
+in SQLite has its tables in that file. Second, the files of memory status
+must equal the rows of `memory_index_sources` of the sources that memory
+status counts, in the schema of the copied anchor, read after memory index
+(memory status counts that table: `manager-status-state.ts` of OpenClaw
+2026.12.13).
+
+| Reason | Meaning |
+| --- | --- |
+| `anchor-<family>` | the anchor is missing, a link, or has no PostgreSQL identity |
+| `no-schema-<family>`, `no-tables-<family>` | the schema of the anchor, or its tables, is not on the restored cluster |
+| `memory-index`, `memory-status` | the command failed or timed out |
+| `anchor-refused` | the product refused an anchor |
+| `new-namespace` | a schema appeared: the product made a new store |
+| `indexed-none`, `index-error` | memory status shows no indexed file, or an error |
+| `store-path` | memory status names another store than the copied anchor |
+| `anchor-not-bare-<family>` | the copied anchor holds another table than its identity, or cannot be read |
+| `index-not-on-database` | no row of the index in the schema of the anchor |
+| `status-db-mismatch` | the files of memory status are not the rows of the index in the schema of the anchor |
+| `sql` | a query on the restored cluster failed |
+
+1. Merge the pull request. `agents-infra-db-restore-test` is Ready when the
+   restored cluster runs as a primary; then `agents-infra-db-restore-check`
+   makes the Job.
+2. Read `kubectl -n agents-infra logs job/openclaw-infra-pg-restore-check -c verdict`;
+   `-c report`, `-c product` and `-c anchors` hold the rest.
+3. A second pull request removes the line `./db/restore-test/ks.yaml` of
+   `kubernetes/apps/ai/agents/infra/kustomization.yaml`, the directory, the
+   two entries `agents-infra-db-restore-test` and
+   `agents-infra-db-restore-check` of
+   `kubernetes/apps/flux-system/admission/app/policy.yaml`, and the two names
+   in the generated lists of `kubernetes/clusters/wsl/apps.yaml`
+   (`kubernetes/apps/flux-system/admission/classlist.py write`).
+   Flux deletes the restore cluster with its volume and its Secret, the Job
+   and the two policies.
 
 ### The way back
 
@@ -4177,6 +4342,10 @@ once. None is tested yet.
    - `suspend: true` in the CronJob of `workflows/run-receiver/app/providers.yaml`:
      no new token, and no more failed runs.
    - Leave the sweep on: it deletes each run sandbox that is left.
+   - For the merge check, `suspend: true` in
+     `workflows/run-receiver/app/merge-check-schedule.yaml` too: no new run.
+     A head keeps its last `Merge gate` run, and
+     [MergeCheckStale](#mergecheckstale) fires as expected.
 
    The time: the checks of a pull request of this repository took about 15
    minutes on 2026-11-14, and Flux applies a merge within about a minute

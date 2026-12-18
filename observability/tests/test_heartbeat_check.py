@@ -73,6 +73,32 @@ def test_an_error_on_each_try_is_an_error(check):
     assert line == "heartbeat-check result=error service=svc error=URLError attempts=3"
 
 
+def test_a_run_counts_when_a_sandbox_command_follows_it_in_time(check):
+    """The product writes each openclaw.exec as a trace of its own, so a run
+    and its command are matched by time, newest run first."""
+    asked = []
+
+    def find(q, start, end, limit):
+        asked.append((q, start, end, limit))
+        if 'name="openclaw.run"' in q:
+            return [LAST, LAST - 3600]
+        # Only the older run has a command within RUN_SECONDS.
+        return [LAST - 3600 + 3] if start == LAST - 3600 else []
+
+    assert check.newest_run("openclaw-agents-infra", NOW, find) == LAST - 3600
+    assert asked[0][1:] == (NOW - check.WINDOW_HOURS * 3600, NOW, 50)
+    assert asked[1][1:] == (LAST, LAST + check.RUN_SECONDS, 1)
+    assert all('resource.service.name="openclaw-agents-infra"' in q for q, *_ in asked)
+    assert 'span.openclaw.exec.target="sandbox"' in asked[1][0]
+
+
+def test_a_run_with_no_command_after_it_is_missing(check):
+    def find(q, start, end, limit):
+        return [LAST] if 'name="openclaw.run"' in q else []
+
+    assert check.newest_run("openclaw-agents-infra", NOW, find) is None
+
+
 def test_main_fails_when_one_service_is_missing(check, monkeypatch, capsys):
     monkeypatch.setattr(check, "SERVICES", ["a", "b"])
     monkeypatch.setattr(check, "newest_run", answers(LAST, None, None, None))
@@ -137,7 +163,9 @@ def test_services_are_the_running_agents_with_a_heartbeat():
     # SERVICES after its first heartbeat is in Tempo too.
     # The main agent runs no pod since phase 3 of effort 0007, and the old
     # finance agent none since step 13 of the move of the finance agent into
-    # the household: SERVICES is empty until household and infra join it.
-    not_yet = {"openclaw-agents-household", "openclaw-agents-infra"}
-    assert running == not_yet
+    # the household. Infra joined on 2026-12-17 with its automation "Sandbox
+    # heartbeat"; the household has no scheduled job that runs a sandbox
+    # command yet.
+    not_yet = {"openclaw-agents-household"}
+    assert not_yet <= running
     assert set(services) == running - not_yet

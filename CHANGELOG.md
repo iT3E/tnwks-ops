@@ -3,6 +3,146 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.628.0 - 2026-12-18
+
+### Added
+
+* The merge check workflow agent (effort 0011, phase 1): its agent entry and Job template in the run receiver, a schedule each 5 minutes, the provider github-merge-check from the reviewer App with checks write and actions, contents, pull requests and metadata read, its admission rules and sandbox policy (codeload.github.com with no credential), the tier file .github/merge-tiers.toml, the marked blocks of the model route agents-workflows in LiteLLM, the alerts MergeCheckStale and WorkflowModelUseHigh, and the image of the workflow agents at 0.5.1, whose run job sends the privacy terms in the request body; the Secret write-guard-terms in agents-workflows, a byte copy of the SOPS file of the write guard that bin/privacy-terms (task privacy:sync, or guard) keeps the same
+
+## v2.627.0 - 2026-12-18
+
+### Changed
+
+* The infra and household agents, their restore-test checks and the scratch-share runbook move to tnwks-agent-image 0.26.1 (OpenClaw v2026.12.14; host-approval lets an agent pause a watcher, or add several in one plan, with no card).
+
+## v2.626.2 - 2026-12-18
+
+### Fixed
+
+* Step 0 of the state move resumes as step0-9: its remote run renews a trust of the temporary role that is still valid, so the login no longer waits on IAM.
+
+## v2.626.1 - 2026-12-18
+
+### Fixed
+
+* agents-infra: the daily backup stages its scratch on the state volume, not in the 2Gi tmp emptyDir, so the pod is no longer evicted at each backup
+
+## v2.626.0 - 2026-12-18
+
+### Changed
+
+* The condition watchers of the infra agent may name each read tool of the github server (watcherTools), so a watcher that reads a file, a commit or a job log no longer takes a card.
+
+## v2.625.0 - 2026-12-17
+
+### Added
+
+* agents-infra: the restore test of the database cluster of infra (effort 0017, task 5.8), listed for one run: the last backup of openclaw-infra-pg into a new cluster openclaw-infra-pg-restore that reads the archive and writes none, and a check Job that copies only the two anchors of the gateway read only, reports the tables and rows of the restored cluster, runs memory index and memory status on it, and prints result=ok or result=failed (each copied anchor must hold its identity only, and the files of memory status must equal the rows of the index in the schema of the anchor); it never touches the live cluster
+
+## v2.624.1 - 2026-12-17
+
+### Fixed
+
+* Step 0 of the state move resumes as step0-8: aws-identity grants the CI roles of bootstrap/state the list of the trail bucket, so the refresh finds it, and renews the trust of the temporary role.
+
+## v2.624.0 - 2026-12-17
+
+### Changed
+
+* observability: the phase 4 lab cases of infra that pass on a real database (recover-lock on the gateway key after the port, memory status after the port, recover-lock on the port key after a stop between the families, and the port that resumes) are real tests now; the resume of an interrupted port and the gateway-key policy-check diagnostic stay expected failures (effort 0017)
+
+## v2.623.4 - 2026-12-17
+
+### Fixed
+
+* Step 0 of the state move resumes as step0-7: the description of the temporary role changes, so the remote run of aws-identity has the one in-place update that step 0 needs.
+
+## v2.623.3 - 2026-12-17
+
+### Fixed
+
+* A root of the state move may set a later baseline_before; aws-identity does, for the version that step0-4 wrote, and step 0 resumes as step0-6.
+
+## v2.623.2 - 2026-12-17
+
+### Fixed
+
+* Step 0 of the state move resumes as step0-5: the remote run only renews the expiry of the temporary role, and the write goes on from the state already in its key to the bucket policy and the handoff.
+
+## v2.623.1 - 2026-12-17
+
+### Fixed
+
+* The prod account email of aws-identity is sensitive again, so plans never print it, and step 0 of the state move runs again as step0-4 without the 2 sensitivity-only updates.
+
+## v2.623.0 - 2026-12-17
+
+### Changed
+
+* The infra and household agents run tnwks-agent-image 0.25.0 (OpenClaw 2026.12.13, and the host-approval readTools and watcherTools keys), with both restore-test checks and the scratch runbook on the same tag and digest.
+* The infra agent runs its six host read tools with no card on the profile agent (host-approval readTools), and adds or updates a condition watcher of the scheduler with no card when the watcher reads GitHub only (watcherTools). Each host write and each other automations call keeps the card.
+
+## v2.622.4 - 2026-12-17
+
+### Security
+
+* The write guard refuses a merge whose green Merge gate check run of the reviewer App (app 5740538) has no record of the inputs of the default branch, a record with no blob for the tier file, a record that is not one JSON object, a format other than merge-check/main-inputs/v1, another branch, or files whose blobs differ from the default branch now (rules merge-gate-record and merge-gate-stale)
+
+## v2.622.3 - 2026-12-17
+
+### Fixed
+
+* Step 0 of the state move runs again as step0-3: its remote run may also plan the updates named in remote_updates, and the plan check prints what each update or replace changes, by name and policy shape, never a value.
+
+## v2.622.2 - 2026-12-17
+
+### Fixed
+
+* The ask list test of the write guard keeps tnwks-agent-image as an asked repository by the design, now that Renovate no longer merges its updates by itself. The list in git does not change, and the observability tests pass on main again.
+
+## v2.622.1 - 2026-12-17
+
+### Fixed
+
+* The plan check of the state move names the attributes of each change it refuses, without values, and step 0 runs again under the id step0-2.
+
+## v2.622.0 - 2026-12-17
+
+### Changed
+
+* The infra and household agents run tnwks-agent-image 0.25.0 (OpenClaw 2026.12.13, and the host-approval readTools and watcherTools keys), with both restore-test checks and the scratch runbook on the same tag and digest.
+* Renovate no longer automerges tnwks-agent-image. It still opens the PR at any time when a release is cut, first in the queue after cloudflared, and the owner merges it.
+
+## v2.621.0 - 2026-12-17
+
+### Added
+
+* agents (infra): the cluster server of infra reads the sandboxes (agents.x-k8s.io) in agents-infra and agents-workflows: get, list and watch, by a role of its own (read-access/app/sandboxes.yaml), so the status of a sandbox that the OpenShell gateway refuses can be read; a test pins the role and its two bindings.
+
+## v2.620.0 - 2026-12-17
+
+### Changed
+
+* agents: the infra agent shows each approval card only in the session that asked (approvals.plugin.mode "session", no targets), so a web UI turn no longer also sends the card to the Telegram direct chat of the owner (agent image 0.22.1 or later)
+
+## v2.619.1 - 2026-12-17
+
+### Security
+
+* The environment required-checks (main only, with the client ID of the GitHub App tnwks-required-checks) on tnwks-ops, tnwks-agent-image and tnwks-sandbox-image, for the App's key, and the App's ID as a local. No ruleset changes yet.
+
+## v2.619.0 - 2026-12-17
+
+### Added
+
+* The GitHub environment state-admin for the admin apply of the state move. The owner approves, admins cannot bypass it, and it takes deployments from main only.
+
+## v2.618.1 - 2026-12-17
+
+### Fixed
+
+* observability: the sandbox alert and the heartbeat check hold. AgentSandboxToolsFailing fires on failed sandbox tool calls while no sandbox command completes (Alloy keeps openclaw.exec.duration_ms by target and outcome; a failed tool call reads other), because a Code Mode cell passes when the command in it fails. agent-heartbeat-check matches a completed run with a sandbox command that follows it in time, as the product writes each openclaw.exec as a trace of its own, and SERVICES names infra (its automation Sandbox heartbeat). AgentTurnNotEnded waits 2 hours on webchat, where infra turns wait on CI.
+
 ## v2.618.0 - 2026-12-17
 
 ### Changed
