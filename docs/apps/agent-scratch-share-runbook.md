@@ -96,7 +96,7 @@ spec:
       type: RuntimeDefault
   containers:
   - name: test
-    image: ghcr.io/it3e/tnwks-agent-image:0.25.0@sha256:aaec19e6a2d4b791a05b338e4562eb761915029fc525603b142368876549fad2
+    image: ghcr.io/it3e/tnwks-agent-image:0.26.1@sha256:48fde01cbcf729babed9bae5cf7018d9ed21291cd39be39415752993660e05da
     imagePullPolicy: IfNotPresent
     command:
     - sleep
