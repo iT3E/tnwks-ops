@@ -3,7 +3,7 @@
 
     bin/privacy-terms edit [--dry-run]   (task privacy:edit)
     bin/privacy-terms sync [--dry-run]   (task privacy:sync)
-    bin/privacy-terms guard [--dry-run]  (the SOPS Secrets of the terms only)
+    bin/privacy-terms guard [--dry-run]  (the write guard's Secret and its copy only)
 
 The list is `terms` in .github/privacy-terms.sops.yaml. CI can't read that
 file (its rule has no CI key): each repository's CI reads a copy from its
@@ -50,24 +50,25 @@ A repository that isn't ready keeps the plain list, and the output says so.
 This is the only place that writes the opaque form; each repository's own
 `task privacy:sync` writes the plain list.
 
-sync (and guard) also writes the same list, in the opaque form, into each
-SOPS Secret of TARGETS (key PRIVACY_TERMS), when the file is missing or the
-terms in it differ:
-  - kubernetes/apps/ai/agents/infra/write-guard/app/secret.sops.yaml, the
-    Secret write-guard-terms of the write guard of the infra agent
-    (docs/apps/write-guard.md);
-  - kubernetes/apps/ai/agents/workflows/run-receiver/app/
-    secret-merge-check.sops.yaml, the Secret merge-check-terms of the merge
-    check (docs/apps/merge-check.md).
-So one run keeps them the same. For each, the plain document goes to
-bin/sops on stdin, with the keys of the creation rule of .sops.yaml for
-that file's own path, so it never touches the disk. The encrypted output is
-checked (sops metadata, the value encrypted, and it decrypts back to the
-same terms) before it takes the place of the old file; any failure leaves
-the old file as it was, and stops before the next target. A missing file is
-created. A changed or new file goes into a PR, and Flux gives it to its
-reader. A target whose folder this repository doesn't have is skipped.
---dry-run says, for each target, whether it would write it.
+sync (and guard) also writes the same list, in the opaque form, into the
+SOPS Secret of the write guard of the infra agent
+(kubernetes/apps/ai/agents/infra/write-guard/app/secret.sops.yaml, Secret
+write-guard-terms, docs/apps/write-guard.md), when it is missing or the
+terms in it differ. The plain document goes to bin/sops on stdin, with the
+keys of the creation rule of .sops.yaml for that path, so it never touches
+the disk. The encrypted output is checked (sops metadata, the value
+encrypted, and it decrypts back to the same terms) before it takes the
+place of the old file; any failure leaves the old file as it was and stops.
+Then it copies that file, byte for byte, to each path of COPIES whose bytes
+differ (or that is missing): kubernetes/apps/ai/agents/workflows/
+run-receiver/app/secret-merge-check.sops.yaml, the Secret of the merge check
+in agents-workflows (docs/apps/merge-check.md). A copy keeps every byte, so
+its Secret is named write-guard-terms too: the sops MAC covers the plain
+metadata.name, and a renamed copy would not decrypt. A copy path whose
+creation rule has other keys stops: Flux of that site might not decrypt it.
+A changed or new file goes into a PR, and Flux gives it to its reader. A
+file whose folder this repository doesn't have is skipped. --dry-run says
+what it would write and copy, and writes nothing.
 
 The terms never reach argv, the environment or the terminal: they go from
 sops's stdout to `gh secret set`'s stdin (or through `bin/privacy-check
@@ -113,8 +114,8 @@ COPY_NAME = "PRIVACY_TERMS"
 ENV_NAME = "privacy"
 # sops 3.7: codes.FileHasNotBeenModified.
 SOPS_UNCHANGED = 200
-# The SOPS Secrets that hold the same terms, in the opaque form, each under
-# the key GUARD_KEY: the guard step writes each one.
+# The Secret of the write guard of infra: the same terms, in the opaque form,
+# under the key GUARD_KEY.
 GUARD_KEY = "PRIVACY_TERMS"
 
 
@@ -126,15 +127,14 @@ class Target(NamedTuple):
     reader: str   # what Flux gives it to, for the message
 
 
-TARGETS = (
-    Target("kubernetes/apps/ai/agents/infra/write-guard/app/secret.sops.yaml", "write-guard-terms",
-           "The privacy denylist of the write guard", "docs/apps/write-guard.md", "the write guard"),
-    Target("kubernetes/apps/ai/agents/workflows/run-receiver/app/secret-merge-check.sops.yaml",
-           "merge-check-terms", "The privacy terms of the merge check", "docs/apps/merge-check.md",
-           "the run jobs of the merge check"),
-)
-GUARD_FILE, GUARD_NAME = TARGETS[0].path, TARGETS[0].name
-MERGE_CHECK_FILE, MERGE_CHECK_NAME = TARGETS[1].path, TARGETS[1].name
+GUARD = Target("kubernetes/apps/ai/agents/infra/write-guard/app/secret.sops.yaml", "write-guard-terms",
+               "The privacy denylist of the write guard", "docs/apps/write-guard.md", "the write guard")
+GUARD_FILE, GUARD_NAME = GUARD.path, GUARD.name
+# Byte copies of GUARD_FILE, for a reader in another namespace, which can't
+# read the Secret of the guard. A copy keeps each byte, so its Secret is
+# write-guard-terms too (the sops MAC covers metadata.name).
+COPIES = ("kubernetes/apps/ai/agents/workflows/run-receiver/app/secret-merge-check.sops.yaml",)
+MERGE_CHECK_FILE = COPIES[0]
 
 
 class Stop(Exception):
@@ -279,29 +279,30 @@ def encrypt_flags(rel: str) -> list[str]:
 
 
 def write_guard_terms(raw: str, dry_run: bool) -> int:
-    """Write each Secret of TARGETS that is missing or whose terms differ.
-    The plain document goes to sops on stdin, so it never touches the disk;
-    the encrypted file is checked before it takes the place of the old one
-    (or is created)."""
+    """Write the Secret of the write guard when it is missing or its terms
+    differ, then make each file of COPIES the same bytes. The plain document
+    goes to sops on stdin, so it never touches the disk; the encrypted file
+    is checked before it takes the place of the old one (or is created). A
+    failure stops before the copies."""
+    path = REPO / GUARD_FILE
+    if not path.parent.is_dir():
+        say(f"No folder of {GUARD_FILE} in this repository: the Secret {GUARD_NAME} is skipped.")
+        return 0
     want = plain_terms(raw)
-    value = ""
-    for target in TARGETS:
-        path = REPO / target.path
-        if not path.parent.is_dir():
-            say(f"No folder of {target.path} in this repository: the Secret {target.name} is skipped.")
-            continue
-        if guard_terms(target.path) == want:
-            say(f"{target.path}: the same terms, unchanged.")
-            continue
+    pending = False
+    if guard_terms(GUARD_FILE) == want:
+        say(f"{GUARD_FILE}: the same terms, unchanged.")
+    else:
         new = not path.exists()
         if dry_run:
-            say(f"--dry-run: would write {target.path} ({'a new file' if new else 'other terms'}, "
-                f"Secret {target.name}; bin/sops --encrypt from stdin)")
-            continue
-        value = value or encode(raw).strip()
-        write_secret(target, value, want)
-        say(f"{'Created' if new else 'Wrote'} {target.path}: commit it in a PR "
-            f"(Flux gives it to {target.reader}).")
+            pending = True
+            say(f"--dry-run: would write {GUARD_FILE} ({'a new file' if new else 'other terms'}, "
+                f"Secret {GUARD_NAME}; bin/sops --encrypt from stdin)")
+        else:
+            write_secret(GUARD, encode(raw).strip(), want)
+            say(f"{'Created' if new else 'Wrote'} {GUARD_FILE}: commit it in a PR "
+                f"(Flux gives it to {GUARD.reader}).")
+    copy_guard_file(dry_run, pending)
     return 0
 
 
@@ -328,6 +329,40 @@ def write_secret(target: Target, value: str, want: list[str]) -> None:
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def copy_guard_file(dry_run: bool, pending: bool) -> None:
+    """Make each file of COPIES a byte copy of GUARD_FILE when it is missing
+    or its bytes differ. pending: a dry run that would write GUARD_FILE
+    first, so each copy would follow it."""
+    for rel in COPIES:
+        dst = REPO / rel
+        if not dst.parent.is_dir():
+            say(f"No folder of {rel} in this repository: its copy is skipped.")
+            continue
+        if encrypt_flags(rel) != encrypt_flags(GUARD_FILE):
+            raise Stop(f"the creation rule of {rel} has other keys than that of {GUARD_FILE}: "
+                       "a byte copy would not suit it")
+        src = None if pending else (REPO / GUARD_FILE).read_bytes()
+        new = not dst.exists()
+        if not new and dst.read_bytes() == src:
+            say(f"{rel}: the same bytes as {GUARD_FILE}, unchanged.")
+            continue
+        if dry_run:
+            kind = "a new file" if new else "after the write above" if pending else "other bytes"
+            say(f"--dry-run: would copy {GUARD_FILE} to {rel} ({kind}, byte for byte)")
+            continue
+        tmp = dst.with_name(f".{dst.name}.new")
+        try:
+            tmp.write_bytes(src)
+            tmp.chmod(0o644)
+            if tmp.read_bytes() != src:
+                raise Stop(f"the copy of {GUARD_FILE} to {rel} doesn't read back the same")
+            os.replace(tmp, dst)
+        finally:
+            tmp.unlink(missing_ok=True)
+        say(f"{'Created' if new else 'Wrote'} {rel}, a byte copy of {GUARD_FILE} "
+            f"(Secret {GUARD_NAME} in its namespace): commit it in a PR.")
 
 
 def file_digest() -> str:

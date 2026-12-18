@@ -223,11 +223,14 @@ agents:
                   # only. The run job sends them in the body of
                   # POST /invocations (privacy_terms), never as a variable of
                   # the sandbox or an argument, and gives them to no child
-                  # process. AGENT_ENV_PRIVACY_TERMS is refused.
+                  # process. AGENT_ENV_PRIVACY_TERMS is refused. The Secret
+                  # write-guard-terms of this namespace is a byte copy of the
+                  # SOPS file of the write guard (secret-merge-check.sops.yaml):
+                  # it keeps that name, as the sops MAC covers it.
                   - name: PRIVACY_TERMS
                     valueFrom:
                       secretKeyRef:
-                        name: merge-check-terms
+                        name: write-guard-terms
                         key: PRIVACY_TERMS
                   - name: AGENT_ENV_OTEL_EXPORTER_OTLP_ENDPOINT
                     value: http://alloy.monitoring.svc.cluster.local:4318

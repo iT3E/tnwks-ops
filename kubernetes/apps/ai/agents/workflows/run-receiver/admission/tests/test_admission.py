@@ -273,7 +273,7 @@ class Updates(unittest.TestCase):
         self.assertNotIn("workflow-agents/result", get_job("run-update-1")["metadata"]["annotations"])
 
 
-TERMS = {"name": "PRIVACY_TERMS", "valueFrom": {"secretKeyRef": {"name": "merge-check-terms", "key": "PRIVACY_TERMS"}}}
+TERMS = {"name": "PRIVACY_TERMS", "valueFrom": {"secretKeyRef": {"name": "write-guard-terms", "key": "PRIVACY_TERMS"}}}
 
 
 def env_of(body):
@@ -292,7 +292,7 @@ class MergeCheck(unittest.TestCase):
     def test_another_secret_key_or_variable_from_a_secret_is_refused(self):
         cases = {
             "the Secret of the App key": {"name": "workflow-providers-secret", "key": "PRIVACY_TERMS"},
-            "another key of the Secret": {"name": "merge-check-terms", "key": "GITHUB_APP_PRIVATE_KEY"},
+            "another key of the Secret": {"name": "write-guard-terms", "key": "GITHUB_APP_PRIVATE_KEY"},
             "the token of the receiver": {"name": "run-receiver-secret", "key": "RUN_RECEIVER_TOKEN"},
         }
         for i, (what, ref) in enumerate(cases.items()):

@@ -1582,12 +1582,20 @@ def test_the_guard_runs_with_the_read_token_the_denylist_and_the_pinned_images()
     # token.
     own = (APP.parent, ROOT / "kubernetes/apps/ai/agents/infra/github-token")
     gate = ROOT / "kubernetes/apps/ai/agents/infra/git-gate"
+    # The merge check reads the same terms from a byte copy of the Secret of
+    # the guard in agents-workflows, which keeps the name write-guard-terms
+    # as the sops MAC covers it (docs/apps/merge-check.md): the copy, its
+    # kustomization, the Job template and the admission policy name it, and
+    # no other file of the run receiver.
+    receiver = ROOT / "kubernetes/apps/ai/agents/workflows/run-receiver"
+    copy = {receiver / "app/secret-merge-check.sops.yaml", receiver / "app/kustomization.yaml",
+            receiver / "app/agents.yaml", receiver / "admission/admissionpolicy.yaml"}
     for path in (ROOT / "kubernetes").rglob("*.yaml"):
         if any(d in path.parents for d in own):
             continue
         text = path.read_text()
         assert "github-guard-token" not in text, path
-        assert gate in path.parents or "write-guard-terms" not in text, path
+        assert gate in path.parents or path in copy or "write-guard-terms" not in text, path
 
 
 def test_only_the_gateway_reaches_the_guard():

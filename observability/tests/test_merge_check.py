@@ -245,12 +245,12 @@ def test_the_privacy_terms_are_the_one_variable_from_a_secret():
     # never a variable of the sandbox (AGENT_ENV_), which is on the command line.
     assert [n for n, e in env.items() if "valueFrom" in e] == ["PRIVACY_TERMS"]
     assert env["PRIVACY_TERMS"]["valueFrom"] == {
-        "secretKeyRef": {"name": "merge-check-terms", "key": "PRIVACY_TERMS"}}
+        "secretKeyRef": {"name": "write-guard-terms", "key": "PRIVACY_TERMS"}}
     assert "value" not in env["PRIVACY_TERMS"]
     assert not [n for n in env if "PRIVACY" in n and n != "PRIVACY_TERMS"]
     assert "envFrom" not in container
     text = ADMISSION.read_text()
-    assert "e.valueFrom.secretKeyRef.name == 'merge-check-terms'" in text
+    assert "e.valueFrom.secretKeyRef.name == 'write-guard-terms'" in text
     assert "e.valueFrom.secretKeyRef.key == 'PRIVACY_TERMS'" in text
     assert "e.name == 'PRIVACY_TERMS' && !has(e.value)" in text
     assert "!variables.env.exists(e, e.name == 'AGENT_ENV_PRIVACY_TERMS')" in text
@@ -360,3 +360,20 @@ def test_the_model_route_of_the_merge_check_is_in_a_marked_block():
     entry = text.split("# BEGIN merge-check model entry", 1)[1].split("# END merge-check model entry", 1)[0]
     assert "model_name: claude-opus-bridge-workflows" in entry
     assert "bedrock" not in entry.lower()
+
+
+def test_the_secret_of_the_terms_is_a_byte_copy_of_the_write_guard_file():
+    """bin/privacy-terms copies the SOPS file of the write guard to the run
+    receiver byte for byte: a change of the terms that misses one fails here."""
+    guard = ROOT / "kubernetes/apps/ai/agents/infra/write-guard/app/secret.sops.yaml"
+    copy = APP / "secret-merge-check.sops.yaml"
+    assert copy.read_bytes() == guard.read_bytes()
+    doc = yaml.safe_load(copy.read_text())
+    # The sops MAC covers the name, so the copy keeps it; the Kustomization
+    # gives it the namespace agents-workflows.
+    assert doc["kind"] == "Secret"
+    assert doc["metadata"] == {"name": "write-guard-terms"}
+    assert doc["stringData"]["PRIVACY_TERMS"].startswith("ENC[AES256_GCM,")
+    assert "./secret-merge-check.sops.yaml" in yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
+    _, _, env = env_of("merge-check")
+    assert env["PRIVACY_TERMS"]["valueFrom"]["secretKeyRef"] == {"name": "write-guard-terms", "key": "PRIVACY_TERMS"}

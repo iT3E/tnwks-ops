@@ -20,7 +20,8 @@
 #   - no secret but the client certificate of the sandbox gateway, and no
 #     variable from a secret, but one: the merge check takes
 #     PRIVACY_TERMS from the key PRIVACY_TERMS of the Secret
-#     merge-check-terms, and nothing else from a Secret; no run job sets
+#     write-guard-terms (in agents-workflows a byte copy of the Secret of
+#     the write guard, which keeps its name), and nothing else from a Secret; no run job sets
 #     AGENT_ENV_PRIVACY_TERMS (a variable of the sandbox is on the command
 #     line of the CLI and in the Sandbox record);
 #   - one try, and a time limit of one hour at most (the sweep deletes a run
@@ -139,12 +140,12 @@ spec:
         !has(e.valueFrom.configMapKeyRef) &&
         !has(e.valueFrom.fieldRef) &&
         !has(e.valueFrom.resourceFieldRef) &&
-        e.valueFrom.secretKeyRef.name == 'merge-check-terms' &&
+        e.valueFrom.secretKeyRef.name == 'write-guard-terms' &&
         e.valueFrom.secretKeyRef.key == 'PRIVACY_TERMS'))
       message: >-
         A run job takes no variable from a secret or another object, but the
         privacy terms of the merge check (PRIVACY_TERMS, the key
-        PRIVACY_TERMS of the Secret merge-check-terms).
+        PRIVACY_TERMS of the Secret write-guard-terms).
     - expression: >-
         !variables.env.exists(e, e.name == 'AGENT_ENV_PRIVACY_TERMS')
       message: >-
