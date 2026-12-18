@@ -2444,7 +2444,18 @@ The Job runs four steps of `check/restore-check.sh`:
 3. `product` runs `openclaw memory index --agent infra`, then `memory status
    --json`, with the env of the step `memory-index` of the gateway, on the
    copied anchors and the restored cluster, then lists the tables of each
-   copied anchor (`restore-check anchor-tables ...`).
+   copied anchor (`restore-check anchor-tables ...`). It prints the last
+   lines of the error output of memory status
+   (`restore-check product status-err: ...`), the only place where the
+   reason of a failed memory status is; the last lines of memory index when
+   it fails (`index-err`); and the head of the JSON of memory status when it
+   holds no entry for the agent (`status-json`). It drops whole each line
+   that holds the value of `LITELLM_KEY_INFRA` or the password of the DSN
+   (as written and URL-decoded), or that may hold another credential: an
+   `sk-` key, a bearer or authorization header, an API key, or a password,
+   token, secret, credential or key setting, quoted or not. It says how many
+   (`status-err-dropped=N`), and drops the warning of the log directory of
+   the product.
 4. `verdict` ends with `restore-check result=ok` or
    `restore-check result=failed reason=<reasons>`.
 
@@ -2477,7 +2488,25 @@ status counts, in the schema of the copied anchor, read after memory index
    restored cluster runs as a primary; then `agents-infra-db-restore-check`
    makes the Job.
 2. Read `kubectl -n agents-infra logs job/openclaw-infra-pg-restore-check -c verdict`;
-   `-c report`, `-c product` and `-c anchors` hold the rest.
+   `-c report`, `-c product` and `-c anchors` hold the rest. The cluster
+   deletes a finished pod within about a minute
+   (`terminated-pod-gc-threshold=1`), so after that read Loki: the Vector
+   agent of the cluster ships the log of each Job pod,
+   `{app="openclaw-infra-pg-restore-check"} | json | kubernetes_container_name="verdict"`.
+   The pod of the restored cluster ships too (`logs.home.arpa/ship` by
+   `inheritedMetadata`):
+   `{namespace="agents-infra"} | json | kubernetes_pod_name=~"openclaw-infra-pg-restore-[0-9]+"`.
+   Its error lines can quote the text of a statement, with the data in it:
+   the label goes with the restore cluster in the pull request that removes
+   the test. To run the check again, delete the Job
+   (`kubectl -n agents-infra delete job openclaw-infra-pg-restore-check`):
+   Flux makes it again at the next reconcile of
+   `agents-infra-db-restore-check`. When an edit changes the template of the
+   Job, Flux replaces it by itself (`kustomize.toolkit.fluxcd.io/force:
+   enabled`), and the new Job runs: while the test is listed, a Renovate
+   bump of one of its images, an edit of `restore-check.sh`, or an edit of
+   the config files of the gateway that it copies (`openclaw.json`,
+   `policy.jsonc`, `sandbox-policy.yaml`) runs the check again.
 3. A second pull request removes the line `./db/restore-test/ks.yaml` of
    `kubernetes/apps/ai/agents/infra/kustomization.yaml`, the directory, the
    two entries `agents-infra-db-restore-test` and

@@ -5,11 +5,20 @@
 # whose last line is the result:
 #   kubectl -n agents-infra logs job/openclaw-infra-pg-restore-check -c verdict
 # The report of the tables and rows: -c report. memory index and memory
-# status: -c product.
+# status: -c product. The cluster deletes a finished pod within about a
+# minute (terminated-pod-gc-threshold=1); the Vector agent of the cluster
+# ships the log of each Job pod to Loki first (VECTOR_AGENT_POD_SELECTOR):
+#   {app="openclaw-infra-pg-restore-check"}
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: openclaw-infra-pg-restore-check
+  # A Job takes no edit of its template, and each edit of restore-check.sh
+  # or of the config renames the ConfigMap that the template names. Flux
+  # replaces the Job then, and the new one runs. To run it again with no
+  # edit: delete the Job, Flux makes it again at its next reconcile.
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: enabled
 spec:
   backoffLimit: 0
   activeDeadlineSeconds: 3600
