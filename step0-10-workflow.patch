@@ -1,0 +1,55 @@
+diff --git a/.github/workflows/state-move.yaml b/.github/workflows/state-move.yaml
+index ac92b4b..b7aaa65 100644
+--- a/.github/workflows/state-move.yaml
++++ b/.github/workflows/state-move.yaml
+@@ -446,7 +446,9 @@ jobs:
+           KEY: ${{ matrix.key }}
+         run: |
+           # Only a clear not-found (exit code 254, a service error, with the 404
+-          # of HeadObject) means no state; any other failure stops the job.
++          # of HeadObject) means no state. A 403 means the bucket policy is on:
++          # it goes on only after the copy, so the key holds a state, and the
++          # apply role reads the key again below. Any other failure stops the job.
+           rc=0
+           aws s3api head-object --bucket "$BUCKET" --key "$KEY" > /dev/null 2> "$RUNNER_TEMP/head.log" || rc=$?
+           if [ "$rc" -eq 0 ]; then
+@@ -455,6 +457,9 @@ jobs:
+           elif [ "$rc" -eq 254 ] && grep -qF 'An error occurred (404) when calling the HeadObject operation: Not Found' "$RUNNER_TEMP/head.log"; then
+             echo "in-key=false" >> "$GITHUB_OUTPUT"
+             echo "No state in the key."
++          elif [ "$rc" -eq 254 ] && grep -qF 'An error occurred (403) when calling the HeadObject operation: Forbidden' "$RUNNER_TEMP/head.log"; then
++            echo "in-key=policy" >> "$GITHUB_OUTPUT"
++            echo "The bucket policy refuses the temporary role: the apply role reads the key below." | tee -a "$GITHUB_STEP_SUMMARY"
+           else
+             echo "::error::the read of the key failed (exit code $rc)"
+             exit 1
+@@ -521,6 +526,18 @@ jobs:
+           role-session-name: state-move-${{ matrix.name }}
+           mask-aws-account-id: true
+ 
++      - name: The apply role finds the state in the key
++        if: matrix.step == 'step0' && steps.key.outputs.in-key == 'policy'
++        env:
++          BUCKET: ${{ matrix.bucket }}
++          KEY: ${{ matrix.key }}
++        run: |
++          if ! aws s3api head-object --bucket "$BUCKET" --key "$KEY" > /dev/null 2> "$RUNNER_TEMP/head.log"; then
++            echo "::error::the apply role of bootstrap/state finds no state in the key"
++            exit 1
++          fi
++          echo "A state is in the key: no local apply, no copy." | tee -a "$GITHUB_STEP_SUMMARY"
++
+       - name: Put the bucket policy on
+         if: matrix.step == 'step0'
+         uses: iT3E/github-workflows/actions/terraform@815395f0134e8420cfba7e023ff02d7f22c1bb93 # v1.15.0
+@@ -536,7 +553,9 @@ jobs:
+       # non-zero exit fails the job.
+       - name: Check the boundary
+         if: matrix.step == 'step0'
+-        run: bin/terraform-boundary-check
++        env:
++          ROOT_DIR: infrastructure/terraform/environments/${{ matrix.root }}
++        run: bin/terraform-boundary-check "$ROOT_DIR"
+ 
+       - name: The temporary role is gone
+         if: matrix.step == 'step0-cleanup'
