@@ -867,7 +867,13 @@ spec:
               if [ -e "$d" ]; then find "$d" -mindepth 1 -delete; else mkdir "$d"; fi
               chmod 0700 "$d"
               cp /home/node/config/openclaw.json /home/node/config/identity-scopes.json "$d/"
-              BACKUP_NO_WORKSPACE=1 OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh
+              # The backup stages its work in TMPDIR. The tmp volume is capped
+              # at 2Gi and is shared with the gateway, so the staging goes to
+              # the state volume, next to the archives, and starts empty.
+              s=/home/node/data/archives/staging
+              if [ -e "$s" ]; then find "$s" -mindepth 1 -delete; else mkdir -p "$s"; fi
+              chmod 0700 "$s"
+              TMPDIR="$s" BACKUP_NO_WORKSPACE=1 OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh
           env: *gatewayEnv
           envFrom: *secrets
           resources:
