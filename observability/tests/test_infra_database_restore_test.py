@@ -582,7 +582,7 @@ def test_the_product_prints_why_memory_status_failed(tmp_path):
     assert [x for x in product if "status-err" in x] == [
         "restore-check product status-err: [secrets] memory status: degraded",
         "restore-check product status-err: memory status failed (infra): the reason",
-        "restore-check product status-err-dropped=5 reason=credential-pattern"]
+        "restore-check product status-err-dropped=5 reason=credential"]
     assert "restore-check product status-json: []" in product
     assert "log directory unavailable" not in out["product"].stdout
     assert not [m for m, d in out.items() if LEAK in d.stdout + d.stderr]
@@ -601,7 +601,53 @@ def test_the_product_prints_why_memory_index_failed(tmp_path):
     # The last 30 lines, less the 5 of a credential.
     reason = "restore-check product index-err: memory index failed (infra): the reason"
     assert shown == [f"restore-check product index-err: line {i}" for i in range(16, 40)] + [reason]
-    assert "restore-check product index-err-dropped=5 reason=credential-pattern" in product
+    assert "restore-check product index-err-dropped=5 reason=credential" in product
+    assert not [m for m, d in out.items() if LEAK in d.stdout + d.stderr]
+
+
+@needs_node
+def test_the_product_drops_the_values_of_the_secrets_of_its_env(tmp_path):
+    rig = Rig(tmp_path)
+    # Made at run time. The key has no sk- prefix: only its value drops it.
+    key = "lab" + "keyvalue" + "4242xyz"
+    word = "lab/pw" + "0123"
+    written = word.replace("/", "%2F")
+    rig.env.update(LITELLM_KEY_INFRA=key,
+                   OPENCLAW_DATABASE_DSN=f"postgresql://r:{written}@h/d?application_name={MARK}")
+    rig.write("status.json", "[]")
+    rig.write("status.exit", "1")
+    rig.write("status.stderr", "\n".join([
+        f"the key is {key}", f'{{"detail": "{key}"}}', f"connect with {written} failed",
+        f'{{"error": "no login for {word}"}}',
+        "memory status failed (infra): the reason"]) + "\n")
+    rig.write("index.out", f"indexed\nwarn {key}\n")
+    out = rig.all()
+    product = out["product"].stdout.splitlines()
+    assert [x for x in product if "status-err" in x] == [
+        "restore-check product status-err: memory status failed (infra): the reason",
+        "restore-check product status-err-dropped=4 reason=credential"]
+    assert "indexed" in product
+    assert "restore-check product index-dropped=1 reason=credential" in product
+    for value in (key, written, word):
+        assert not [m for m, d in out.items() if value in d.stdout + d.stderr], value
+
+
+@needs_node
+def test_the_product_drops_quoted_and_spaced_credential_keys(tmp_path):
+    rig = Rig(tmp_path)
+    rig.write("status.json", "[]")
+    rig.write("status.exit", "1")
+    quoted = [f'{{"{"pass" + "word"}": "{LEAK}"}}', f'"{"to" + "ken"}":"{LEAK}"',
+              f"'{'sec' + 'ret'}': '{LEAK}'", f"Received {'API' + ' Key'} = {LEAK}",
+              f"{'api' + '-key'}: {LEAK}", f'{{"{"k" + "ey"}": "{LEAK}"}}',
+              f"{'cred' + 'ential'}={LEAK}"]
+    kept = ["the tokens: 3", "monkey: fine", "keyboard ok"]
+    rig.write("status.stderr", "\n".join(quoted + kept) + "\n")
+    out = rig.all()
+    product = out["product"].stdout.splitlines()
+    assert [x for x in product if "status-err" in x] == (
+        [f"restore-check product status-err: {x}" for x in kept]
+        + ["restore-check product status-err-dropped=7 reason=credential"])
     assert not [m for m, d in out.items() if LEAK in d.stdout + d.stderr]
 
 
@@ -721,6 +767,9 @@ LAB_NOTE = f"{LAB_LIVE}/workspace-infra/memory/restore-lab.md"
 LAB_ROUNDS = [("", "/tmp/work", "/tmp/check/state"),
               ("SQLITE", "/tmp/work-sqlite", "/tmp/check-sqlite/state")]
 LAB_STATE = LAB_ROUNDS[0][2]
+# The key of the model gateway in the product step of the lab (the stub takes
+# any): long enough that the drop of its value drops no other line.
+LAB_KEY = "lab-restore-" + "check-0123456789abcdef"
 EMBED_STUB = """const fs = require("node:fs");
 const http = require("node:http");
 const DIM = 64;
@@ -846,7 +895,8 @@ def lab_rounds(lab: dict, database: str, side: dict):
         side[prefix + "CARRY"] = carry(agent, lab["name"], work)
         side[prefix + "REPORT"] = in_pg(lab, "report", work, state, database)
         side[prefix + "CARRY"] += carry(lab["name"], agent, work)
-        product = lab_mode("product", work, state, OPENCLAW_CONFIG_PATH=LAB_CONFIG)
+        product = lab_mode("product", work, state, OPENCLAW_CONFIG_PATH=LAB_CONFIG,
+                           LITELLM_KEY_INFRA=LAB_KEY)
         yield (f"the product ({label})",
                STUB_START + lab4.stage(prefix + "PRODUCT", lab4.in_step(memory, product))
                + lab4.stage(prefix + "STUB", STUB_STOP)
@@ -915,6 +965,7 @@ def test_the_lab_restore_check_passes_on_the_database(restore_lab):
         assert (f"restore-check anchor-tables family={family} tables=openclaw_engine_anchor"
                 in product), context
     assert "restore-check memory index-sources-before=" in restore_lab.get("REPORT", "")
+    assert not [name for name, text in restore_lab.items() if LAB_KEY in text]
 
 
 def test_the_lab_fails_a_copied_anchor_that_holds_a_memory_store(restore_lab):
