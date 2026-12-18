@@ -855,6 +855,16 @@ spec:
         # workspace (../../workspace-backup). It is set in the command, as
         # ARCHIVE_SKIP of archive: env is the list of the gateway
         # (*gatewayEnv), which the agent container has too.
+        #
+        # TMPDIR: the backup command stages its scratch (the export of the
+        # Postgres state to SQLite, then the archive) in os.tmpdir(). That
+        # scratch is as large as the database (2.4 GB on 2026-12-18), so it
+        # can not go in the tmp emptyDir (sizeLimit 2Gi): the kubelet evicted
+        # the pod at each backup of the day, every 15 minutes, and the agent
+        # was never up for long. The scratch is on the state volume, in a
+        # private directory beside the archives (outside the workspace, so no
+        # sandbox gets it), emptied at each start of the container, as the
+        # copy of the config.
         - name: backup
           image: *image
           imagePullPolicy: IfNotPresent
@@ -867,6 +877,10 @@ spec:
               if [ -e "$d" ]; then find "$d" -mindepth 1 -delete; else mkdir "$d"; fi
               chmod 0700 "$d"
               cp /home/node/config/openclaw.json /home/node/config/identity-scopes.json "$d/"
+              s=/home/node/data/archives/scratch
+              if [ -e "$s" ]; then find "$s" -mindepth 1 -delete; else mkdir "$s"; fi
+              chmod 0700 "$s"
+              export TMPDIR="$s"
               BACKUP_NO_WORKSPACE=1 OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh
           env: *gatewayEnv
           envFrom: *secrets
