@@ -1,3 +1,0 @@
-kind: Fixed
-body: "Step 0 of the state move resumes as step0-9: its remote run renews a trust of the temporary role that is still valid, so the login no longer waits on IAM."
-time: 2026-12-18T02:30:00.000000+00:00
