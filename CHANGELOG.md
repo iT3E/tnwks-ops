@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.628.1 - 2026-12-18
+
+### Fixed
+
+* The daily backup of the agents keeps 2 archives on the state volume instead of 7 (the nightly Kopia snapshot to S3 holds the older days), and its instruction check now hashes the workspace of each agent (infra workspace-infra; household workspace-coordinator, workspace-finance and workspace-health) instead of a path that no agent uses, where it found no file. A missing workspace now fails the check, so AgentInstructionCheckStale fires. A test ties the list to the agents of each product config.
+
 ## v2.628.0 - 2026-12-18
 
 ### Added
