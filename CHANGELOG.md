@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.626.1 - 2026-12-18
+
+### Fixed
+
+* agents-infra: the daily backup stages its scratch on the state volume, not in the 2Gi tmp emptyDir, so the pod is no longer evicted at each backup
+
 ## v2.626.0 - 2026-12-18
 
 ### Changed
