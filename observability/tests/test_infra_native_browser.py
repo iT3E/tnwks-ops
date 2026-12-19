@@ -884,6 +884,40 @@ def report(scenario: str, parts: dict) -> None:
                           stacklevel=1)
 
 
+# The backup of the day on the ported lab database (effort 0017, finding a of
+# task 5.8): the command of the backup container as the pod has it, with one
+# day of daily-backup.sh (--backup-day) in place of its loop, which waits on
+# the gateway. Then the restore step of the runbook (--anchor-restore) out of
+# that archive, and the schema of each live anchor and of each one that came
+# out (--anchor-engine).
+LIVE_ANCHORS = ("state/openclaw.sqlite", "agents/infra/agent/openclaw-agent.sqlite")
+PORT_MARKS = (".tnwks-database-ported", ".tnwks-database-port")
+
+
+def backup_day_step() -> str:
+    step = container("backup")
+    script = step["command"][2]
+    loop = "exec sh /scripts/daily-backup.sh"
+    assert script.count(loop) == 1, script
+    script = script.replace(loop, "sh /scripts/daily-backup.sh --backup-day")
+    # The pod has archives/ from its start archive; the lab state has none.
+    return stage("BACKUP", "mkdir -p -m 0700 /home/node/data/archives; "
+                 + in_step(step, "sh -c " + shlex.quote(script)))
+
+
+def anchors_out() -> str:
+    tool = "sh /scripts/daily-backup.sh"
+    run = ("a=$(ls /home/node/data/archives/daily/openclaw-backup-*.tar.gz | tail -n 1); "
+           "ls /home/node/data/archives/daily; "
+           f'{tool} --anchor-restore "$a" /tmp/anchors-lab; echo restore-exit=$?; ')
+    for rel in LIVE_ANCHORS:
+        run += (f"echo live {rel} $({tool} --anchor-engine /home/node/data/state/{rel}); "
+                f"echo out {rel} $({tool} --anchor-engine /tmp/anchors-lab/{rel}); ")
+    for mark in PORT_MARKS:
+        run += f"cmp /home/node/data/{mark} /tmp/anchors-lab/marks/{mark} && echo mark {mark} same; "
+    return stage("ANCHORS", in_step(container("backup"), run))
+
+
 @pytest.fixture(scope="module")
 def ported(lab_db) -> dict:
     lock, doctor = container("recover-lock"), container("doctor")
@@ -895,7 +929,8 @@ def ported(lab_db) -> dict:
               + stage("DOCTOR", in_step(doctor, as_doctor(shlex.join(doctor["command"]))))
               + stage("MEMORY", in_step(lock, memory))
               + stage("CHECKGATEWAY", check("gateway", "/tmp/state"))
-              + stage("CHECKPORT", check("port", "/tmp/state-port")))]
+              + stage("CHECKPORT", check("port", "/tmp/state-port"))),
+             ("the backup of the day", backup_day_step() + anchors_out())]
     parts = on_lab_db(lab_db, DATABASES["ported"], steps)
     report("ported", parts)
     return parts
@@ -1068,3 +1103,34 @@ def test_the_rendered_doctor_step_has_no_read_only_config():
     spec, maps = rendered_agent()
     (doctor,) = [c for c in spec["initContainers"] if c["name"] == "doctor"]
     assert "OPENCLAW_CONFIG_READONLY" not in env_names(doctor, maps), doctor.get("env")
+
+
+def test_the_backup_of_the_day_holds_the_anchors_of_the_port(ported):
+    # Finding a of task 5.8: the restore test passed with the live anchors.
+    # The archive of the day must hold an anchor of PostgreSQL, with its
+    # schema, for each store, and the marks go beside it.
+    out = ported.get("BACKUP", "")
+    assert "backup-exit=0" in out, cut(out)
+    for rel, family in zip(LIVE_ANCHORS, ("state", "agent")):
+        line = (rf"^daily-backup anchor={re.escape(rel)} bytes=\d+ "
+                rf"engine=postgres schema=openclaw_{family}_\w+$")
+        assert re.search(line, out, flags=re.MULTILINE), cut(out)
+    stores = re.search(r"^daily-backup anchors result=ok stores=(\d+) ported=yes$", out,
+                       flags=re.MULTILINE)
+    assert stores and int(stores[1]) >= 2, cut(out)
+    marks = (r"^daily-backup marks=\.tnwks-database-ported,\.tnwks-database-port "
+             r"file=openclaw-backup-\d{4}-\d\d-\d\d\.marks\.tar$")
+    assert re.search(marks, out, flags=re.MULTILINE), cut(out)
+    assert re.search(r"^daily-backup result=ok day=", out, flags=re.MULTILINE), cut(out)
+
+
+def test_the_restore_step_gives_back_the_anchors_of_the_live_schemas(ported):
+    out = ported.get("ANCHORS", "")
+    assert "restore-exit=0" in out and "anchor-restore result=ok" in out, cut(out)
+    for rel in LIVE_ANCHORS:
+        live = re.search(rf"^live {re.escape(rel)} (engine=postgres schema=\S+)$", out,
+                         flags=re.MULTILINE)
+        back = re.search(rf"^out {re.escape(rel)} (.*)$", out, flags=re.MULTILINE)
+        assert live and back and back[1] == live[1], cut(out)
+    for mark in PORT_MARKS:
+        assert f"mark {mark} same" in out, cut(out)

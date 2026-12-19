@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'agents-infra: the daily backup now checks and logs the anchors of the database (state and agent, with their schemas) and keeps the port marks beside the archive; the anchors were never missing from the archive. A failed check fails the day once and keeps its archive as .unchecked.tar.gz, so the next start does not make it again. The runbook has the restore step of the anchors (daily-backup.sh --anchor-restore) and says that the restore Job does not apply to a gateway on PostgreSQL'
+time: 2026-12-19T23:00:00.000000+00:00
