@@ -231,3 +231,12 @@ def test_the_image_is_the_one_of_the_infra_cluster():
     mine = doc(DB / "app/imagecatalog.yaml")["spec"]["images"]
     infra = doc(ROOT / "kubernetes/apps/ai/agents/infra/db/app/imagecatalog.yaml")["spec"]["images"]
     assert mine == infra
+
+
+def test_the_size_for_three_agents():
+    # Larger than infra for three agents; shared_buffers and CPU stay as on infra.
+    values = substitute()
+    assert values["CNPG_SIZE"] == "10Gi"
+    assert values["CNPG_MEMORY_LIMIT"] == "2Gi"
+    assert values["CNPG_SHARED_BUFFERS"] == "128MB"
+    assert "CNPG_CPU_REQUEST" not in values

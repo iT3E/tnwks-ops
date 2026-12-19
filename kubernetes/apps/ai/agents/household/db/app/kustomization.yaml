@@ -78,4 +78,5 @@ patches:
           createrole: false
           replication: false
           bypassrls: false
+          # 40 as on infra; measured again before the port of phase 6.
           connectionLimit: 40

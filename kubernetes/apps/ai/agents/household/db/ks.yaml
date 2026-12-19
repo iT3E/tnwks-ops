@@ -49,10 +49,14 @@ spec:
       CNPG_USER: openclaw_household
       CNPG_DATABASE: openclaw_household
       CNPG_INSTANCES: "2"
-      CNPG_SIZE: 5Gi
+      # Larger than infra (5Gi, 1Gi): the infra database is 2.63 GB and grows
+      # about 80 MB a day for one agent, household has three, CloudNativePG
+      # can not grow a local-path volume in place, and the infra working set
+      # reached 948 MB of its 1Gi limit.
+      CNPG_SIZE: 10Gi
       CNPG_SHARED_BUFFERS: 128MB
       CNPG_MEMORY_REQUEST: 256Mi
-      CNPG_MEMORY_LIMIT: 1Gi
+      CNPG_MEMORY_LIMIT: 2Gi
       # The quotes stay inside (cnpg-cluster/README.md).
       CNPG_MAX_CONNECTIONS: '"100"'
       # The barman folder under cnpg-household/: the name of the cluster, a
