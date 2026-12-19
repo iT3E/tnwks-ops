@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.635.0 - 2026-12-19
+
+### Changed
+
+* agents: the household coordinator runs the automations tool with no approval card (owner decision). The card held each job add and update, and a job whose prompt made the card description longer than 512 characters was refused outright.
+
 ## v2.634.9 - 2026-12-19
 
 ### Fixed
