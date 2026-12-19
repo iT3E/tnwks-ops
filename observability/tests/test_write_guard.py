@@ -306,6 +306,9 @@ def world(tmp_path, monkeypatch):
     scanner.chmod(0o755)
     monkeypatch.setattr(g, "TERMS_FILE", str(terms))
     monkeypatch.setattr(g, "ASK_FILE", str(ask))
+    gate = tmp_path / "gate"
+    gate.write_text("# the gate list, empty here (see gated)\n")
+    monkeypatch.setattr(g, "GATE_FILE", str(gate))
     expected = tmp_path / "expected"
     expected.write_text(TEST_EXPECTED)
     monkeypatch.setattr(g, "EXPECTED_FILE", str(expected))
@@ -1612,7 +1615,7 @@ def test_the_ask_list_is_in_the_config_map_of_the_guard():
     k = yaml.safe_load((APP / "kustomization.yaml").read_text())
     (gen,) = k["configMapGenerator"]
     assert gen["files"] == ["guard.py=./guard.py", "ask-repositories.txt=./ask-repositories.txt",
-                            "betterleaks.toml=./betterleaks.toml", "expected-checks.txt=./expected-checks.txt"]
+                            "gate-repositories.txt=./gate-repositories.txt", "betterleaks.toml=./betterleaks.toml", "expected-checks.txt=./expected-checks.txt"]
 
 
 # --- The scanner of the image, in a container (CI only).
@@ -1796,6 +1799,7 @@ def guard_lab(tmp_path_factory):
     app.mkdir()
     (app / "guard.py").write_text((APP / "guard.py").read_text())
     (app / "ask-repositories.txt").write_text("iT3E/tnwks-agent-image\niT3E/github-workflows\niT3E/old-alias\n")
+    (app / "gate-repositories.txt").write_text("# none in the lab\n")
     (app / "expected-checks.txt").write_text(EXPECTED.read_text())
     # The guard refuses each write without its scanner config beside it.
     (app / "betterleaks.toml").write_text((APP / "betterleaks.toml").read_text())
@@ -2202,8 +2206,46 @@ def test_a_merge_gate_of_another_app_is_not_read_for_a_record(world, app):
     assert not [c for c in gh.calls if "/git/ref/" in c]
 
 
-def test_a_head_with_no_gate_is_not_refused_by_this_rule(world):
+def test_a_head_with_no_gate_is_not_refused_outside_the_gate_list(world):
     assert gate_merge(world) == "admitted"
+
+
+def gated(world, text: str):
+    """The world with the gate list `text`: a new guard, as at a start."""
+    g, _, gh = world
+    Path(g.GATE_FILE).write_text(text)
+    guard = g.Guard()
+    guard.resolve()
+    return g, guard, gh
+
+
+def test_a_head_with_no_gate_is_refused_in_a_repository_of_the_gate_list(world):
+    assert gate_merge(gated(world, "iT3E/tnwks-ops\n")) == "merge-gate-missing"
+
+
+def test_a_green_gate_passes_in_a_repository_of_the_gate_list(world):
+    assert gate_merge(gated(world, "iT3E/tnwks-ops\n"), gate_run()) == "admitted"
+
+
+def test_a_red_gate_is_refused_in_a_repository_of_the_gate_list(world):
+    assert gate_merge(gated(world, "iT3E/tnwks-ops\n"), gate_run(conclusion="failure")) == "merge-checks"
+
+
+def test_the_gate_list_covers_only_its_repositories(world):
+    assert gate_merge(gated(world, "iT3E/github-workflows\n")) == "admitted"
+
+
+def test_a_gate_list_entry_that_does_not_resolve_refuses_each_merge_with_no_gate(world):
+    w = gated(world, "iT3E/tnwks-ops\niT3E/no-such-repository\n")
+    assert w[1].gate_ids is None
+    assert gate_merge(w) == "gate-list-unresolved"
+    assert gate_merge(w, gate_run()) == "admitted"
+
+
+def test_the_gate_list_holds_tnwks_ops_and_ships_in_the_configmap():
+    text = (APP / "gate-repositories.txt").read_text()
+    assert [x.strip() for x in text.splitlines() if x.strip() and not x.startswith("#")] == ["iT3E/tnwks-ops"]
+    assert "gate-repositories.txt=./gate-repositories.txt" in (APP / "kustomization.yaml").read_text()
 
 
 def test_the_log_path_of_the_branch_read_holds_no_branch_name(world):

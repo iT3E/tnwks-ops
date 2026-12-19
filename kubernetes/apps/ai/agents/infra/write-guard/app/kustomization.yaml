@@ -25,5 +25,6 @@ configMapGenerator:
     files:
       - guard.py=./guard.py
       - ask-repositories.txt=./ask-repositories.txt
+      - gate-repositories.txt=./gate-repositories.txt
       - betterleaks.toml=./betterleaks.toml
       - expected-checks.txt=./expected-checks.txt
