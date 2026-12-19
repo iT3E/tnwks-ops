@@ -34,9 +34,14 @@ evidence = "remote-ci"
 workspace = "tnwks-cloudflare-prod"
 evidence = "local-ci"
 
+# Baseline after 2026-12-04 22:04 UTC: the 3 versions written that evening had
+# no green apply job. Serial 16 is the hand state rm of 5 rulesets; serials 17
+# and 18 are attempts 1 and 2 of Deploy run 47416367530, which failed partway on
+# a ruleset 422. Attempt 3 (serial 19) is green, and so is every later version.
 [roots."prod/github"]
 workspace = "tnwks-github-prod"
 evidence = "local-ci"
+baseline_before = "2026-12-04T22:30:00Z"
 
 [roots."prod/healthchecks"]
 version_id = "sv-2AZPEQ1BoBBgkLoZ"
@@ -123,8 +128,9 @@ root = "prod/healthchecks"
 # on the first Deploy after the handoff. The first run (move-github) stopped at
 # the version check: 3 versions after the baseline have no evidence, and only
 # the job summary named them. Since github-workflows v1.17.4 the log shows the
-# evidence table too, so the move resumes as move-github-2.
+# evidence table too, so the move resumed as move-github-2, which named them:
+# they predate the root's own baseline now, so the move resumes as move-github-3.
 [[step]]
-id = "move-github-2"
+id = "move-github-3"
 kind = "move"
 root = "prod/github"
