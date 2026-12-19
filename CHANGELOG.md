@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.635.1 - 2026-12-19
+
+### Fixed
+
+* State move of effort 0018: the move of prod/github resumes as move-github-5, with main.tf and modules/github at the code of their last apply, so its plan holds only no-ops; the changes of 3102, 3130, 3134 and 3135 come back after the handoff.
+
 ## v2.635.0 - 2026-12-19
 
 ### Changed
