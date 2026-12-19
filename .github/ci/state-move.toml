@@ -115,3 +115,13 @@ id = "move-healthchecks-3"
 done = "https://github.com/iT3E/tnwks-ops/actions/runs/50483837850"
 kind = "move"
 root = "prod/healthchecks"
+
+# The second move: prod/github, after prod/healthchecks. Its job on main checks
+# the lock and the versions, matches the evidence, pushes the checked version
+# to its key, keeps its lineage and plans against it in move mode. The imports
+# of state-admin (3140) and the environment changes of effort 0011 apply only
+# on the first Deploy after the handoff.
+[[step]]
+id = "move-github"
+kind = "move"
+root = "prod/github"
