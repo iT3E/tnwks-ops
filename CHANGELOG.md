@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.648.0 - 2026-12-19
+
+### Changed
+
+* prod/aws: the state moves from HCP Terraform to the S3 state bucket (step move-aws, effort 0018).
+
 ## v2.647.0 - 2026-12-19
 
 ### Added
