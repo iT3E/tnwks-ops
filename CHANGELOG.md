@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.642.2 - 2026-12-19
+
+### Security
+
+* The jobs Check, Discard and Handoff of state-move.yaml take TF_API_TOKEN and the release App's key from the environment state-move, which deploys from main only, instead of repository secrets.
+
 ## v2.642.1 - 2026-12-19
 
 ### Security

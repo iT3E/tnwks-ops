@@ -1,3 +1,0 @@
-kind: Security
-body: The jobs Check, Discard and Handoff of state-move.yaml take TF_API_TOKEN and the release App's key from the environment state-move, which deploys from main only, instead of repository secrets.
-time: 2026-12-17T06:00:00.000000000Z
