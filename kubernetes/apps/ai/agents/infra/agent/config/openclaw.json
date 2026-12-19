@@ -1260,7 +1260,8 @@
         "provider": "default",
         "id": "OPENCLAW_DATABASE_DSN"
       },
-      "schemaPrefix": "openclaw"
+      "schemaPrefix": "openclaw",
+      "recoveryCaptures": "server"
     },
     "families": {
       "state": {
