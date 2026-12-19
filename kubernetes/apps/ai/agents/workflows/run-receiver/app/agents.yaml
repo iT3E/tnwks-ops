@@ -201,10 +201,11 @@ agents:
                     value: agents-workflows
                   - name: AGENT_ENV_MERGE_CHECK_EFFORT
                     value: high
-                  # The one repository it checks. The GitHub provider allows
-                  # the calls of the merge check on this one only.
+                  # The repositories it checks (design 0011, phase 3: one at a
+                  # time, each with its tier file on main). The GitHub provider
+                  # allows the calls of the merge check on these only.
                   - name: AGENT_ENV_MERGE_CHECK_REPOSITORIES
-                    value: iT3E/tnwks-ops
+                    value: iT3E/tnwks-ops,iT3E/tnwks-agent-image
                   # The pull requests it checks: those of the infra agent App.
                   - name: AGENT_ENV_MERGE_CHECK_AGENT_APPS
                     value: tnwks-infra-agent[bot]

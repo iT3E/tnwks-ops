@@ -1,7 +1,7 @@
 ---
 # The schedule of the merge check (docs/apps/merge-check.md): each 5 minutes
 # one call of the run receiver (scripts/merge_check_schedule.py), POST /runs
-# with the agent merge-check and the input {"repos": ["iT3E/tnwks-ops"]}, the
+# with the agent merge-check and the input {"repos": [...]} of the list below, the
 # call that the runner of the Renovate review makes for its agent. It waits
 # for the answer and fails when the run failed, so AgentPlatformCronJobFailed
 # fires; MergeCheckStale fires when no run passed in 15 minutes.
@@ -56,7 +56,7 @@ spec:
                 - name: RUN_RECEIVER_URL
                   value: http://run-receiver.agents-workflows.svc.cluster.local:8080
                 - name: MERGE_CHECK_REPOSITORIES
-                  value: iT3E/tnwks-ops
+                  value: iT3E/tnwks-ops,iT3E/tnwks-agent-image
                 - name: WAIT_SECONDS
                   value: "2520"
                 - name: PYTHONDONTWRITEBYTECODE
