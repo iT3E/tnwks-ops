@@ -89,6 +89,9 @@ TOKEN_FILE = os.environ.get("GUARD_TOKEN_FILE", "/var/run/github-guard-token/GIT
 TERMS_FILE = os.environ.get("GUARD_TERMS_FILE", "/var/run/privacy-terms/PRIVACY_TERMS")
 ASK_FILE = os.environ.get("GUARD_ASK_FILE", "/app/ask-repositories.txt")
 EXPECTED_FILE = os.environ.get("GUARD_EXPECTED_FILE", "/app/expected-checks.txt")
+# The gate list (gate-repositories.txt, phase 2 of design 0011): in each of
+# its repositories a merge needs a green Merge gate of the reviewer App.
+GATE_FILE = os.environ.get("GUARD_GATE_FILE", "/app/gate-repositories.txt")
 BETTERLEAKS = os.environ.get("GUARD_BETTERLEAKS", "/tools/betterleaks")
 # The config of the scanner: the copy of .betterleaks.toml beside this file
 # (the config map puts both in /app), so the guard has the rules and the
@@ -392,36 +395,50 @@ class Guard:
         with open(ASK_FILE) as f:
             self.ask_names = [x.strip() for x in f if x.strip() and not x.lstrip().startswith("#")]
         self.ask_ids: frozenset[int] | None = None
+        with open(GATE_FILE) as f:
+            self.gate_names = [x.strip() for x in f if x.strip() and not x.lstrip().startswith("#")]
+        self.gate_ids: frozenset[int] | None = None
         with open(EXPECTED_FILE) as f:
             self.expected = read_expected(f.read())
 
     def resolve(self) -> None:
-        """Each entry by the name that tnwks-ops knows, which GitHub also
-        answers for an old name. One entry that does not resolve leaves the
-        list unresolved, so each write is refused."""
+        """Each entry of the ask list and of the gate list by the name that
+        tnwks-ops knows, which GitHub also answers for an old name. One entry
+        that does not resolve leaves its list unresolved: each write is
+        refused for the ask list, each merge with no gate for the gate list."""
+        self.ask_ids = self.resolve_list("ask-list", self.ask_names)
+        self.gate_ids = self.resolve_list("gate-list", self.gate_names)
+
+    @staticmethod
+    def resolve_list(step: str, names: list[str]) -> frozenset[int] | None:
         ids = set()
-        for position, entry in enumerate(self.ask_names, 1):
+        for position, entry in enumerate(names, 1):
             owner, _, repo = entry.partition("/")
             try:
                 ids.add(repository(owner, repo)["id"])
             except Refused:
-                self.ask_ids = None
-                log(f"result=failed step=ask-list entry={position}")
-                return
-        self.ask_ids = frozenset(ids)
-        log(f"result=ok step=ask-list entries={len(ids)}")
+                log(f"result=failed step={step} entry={position}")
+                return None
+        log(f"result=ok step={step} entries={len(ids)}")
+        return frozenset(ids)
 
     def resolve_each(self, seconds: int) -> None:
         stop = threading.Event()
         while True:
             self.resolve()
             # Sooner while the list is unresolved (a first token not yet in).
-            stop.wait(seconds if self.ask_ids is not None else 60)
+            stop.wait(seconds if self.ask_ids is not None and self.gate_ids is not None else 60)
 
     def ask_list(self) -> frozenset[int]:
         ids = self.ask_ids
         if ids is None:
             raise Refused("ask-list-unresolved")
+        return ids
+
+    def gate_list(self) -> frozenset[int]:
+        ids = self.gate_ids
+        if ids is None:
+            raise Refused("gate-list-unresolved")
         return ids
 
     # --- The rules.
@@ -584,8 +601,14 @@ class Guard:
         merge-gate-record. A file whose blob on the default branch now is not
         the blob of the record (null for no file): merge-gate-stale. A newer
         commit of the default branch with the same blobs does not void the
-        gate. A head with no such gate is not refused here (phase 1)."""
-        if gate is None or gate.get("conclusion") not in GREEN:
+        gate. A head with no gate: merge-gate-missing in a repository of the gate
+        list, else this rule passes."""
+        if gate is None:
+            # Phase 2: in a repository of the gate list each head needs it.
+            if found.get("id") in self.gate_list():
+                raise Refused("merge-gate-missing")
+            return
+        if gate.get("conclusion") not in GREEN:
             return
         output = gate.get("output")
         text = output.get("text") if isinstance(output, dict) else None
@@ -1138,7 +1161,7 @@ def main() -> int:
         return 1
     threading.Thread(target=guard.resolve_each, args=(RESOLVE_SECONDS,), daemon=True).start()
     server = http.server.ThreadingHTTPServer(("0.0.0.0", PORT), handler(guard))
-    log(f"result=ok listening={PORT} ask={len(guard.ask_names)}")
+    log(f"result=ok listening={PORT} ask={len(guard.ask_names)} gate={len(guard.gate_names)}")
     server.serve_forever()
     return 0
 
