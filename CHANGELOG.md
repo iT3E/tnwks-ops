@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.628.3 - 2026-12-19
+
+### Fixed
+
+* Step 0 of the state move resumes as step0-11, while the trust that step0-10 renewed is still valid, so the login of the temporary role does not wait on IAM.
+
 ## v2.628.2 - 2026-12-18
 
 ### Fixed
