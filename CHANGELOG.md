@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.634.8 - 2026-12-19
+
+### Fixed
+
+* agents-infra: the restore check of the database (effort 0017, task 5.8) gives the product private directories for /home/node/data and /tmp (subPath directories made 0700 by the anchors step), so memory status no longer refuses its config because an emptyDir is writable by group or others; the product step always prints how many lines it dropped, and keeps the path of a config issue whose message it drops
+
 ## v2.634.7 - 2026-12-19
 
 ### Fixed
