@@ -129,8 +129,11 @@ root = "prod/healthchecks"
 # the version check: 3 versions after the baseline have no evidence, and only
 # the job summary named them. Since github-workflows v1.17.4 the log shows the
 # evidence table too, so the move resumed as move-github-2, which named them:
-# they predate the root's own baseline now, so the move resumes as move-github-3.
+# they predate the root's own baseline now, so the move resumed as move-github-3.
+# Its version check passed, then the plan stopped: the GitHub provider token in
+# secrets.sops.yaml was refused (401). With a new token the move resumes as
+# move-github-4.
 [[step]]
-id = "move-github-3"
+id = "move-github-4"
 kind = "move"
 root = "prod/github"
