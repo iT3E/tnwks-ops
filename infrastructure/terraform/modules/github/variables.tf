@@ -89,20 +89,6 @@ variable "repositories" {
       variables       = optional(map(string), {})
     })), {})
 
-    # The privacy standard of a public repository (design 0010 in tnwks-coe,
-    # OQ-003), set by one flag rather than entries of environments and
-    # rulesets. privacy_environment adds the environment privacy: it deploys
-    # only from main and v* tags, so only a job of main or of a v* tag can
-    # read the PRIVACY_TERMS it holds (set by task privacy:sync, never here).
-    # privacy_release_tags adds the tag ruleset release-tags: only the
-    # release GitHub App (var.release_app_id) creates, moves or deletes a v*
-    # tag, admins included. It needs the App installed on the repository,
-    # or the apply fails (422). Their keys are privacy and release-tags, the
-    # same as an entry's own maps would give, so an entry that moves to a
-    # flag keeps its state addresses and sets neither key itself.
-    privacy_environment  = optional(bool, false)
-    privacy_release_tags = optional(bool, false)
-
     # Files Terraform owns in the repository, path => content, committed to
     # the default branch (files.tf). On a repository with a ruleset the
     # commit goes past it as the owner (admin bypass).
@@ -164,45 +150,5 @@ variable "repositories" {
       repo.visibility == "public" || (repo.security_and_analysis == null && length(repo.rulesets) == 0)
     ])
     error_message = "security_and_analysis and rulesets need a public repository: on this account's plan the API refuses them for private ones."
-  }
-
-  validation {
-    condition = alltrue([
-      for name, repo in var.repositories :
-      repo.visibility == "public" || !(repo.privacy_environment || repo.privacy_release_tags)
-    ])
-    error_message = "privacy_environment and privacy_release_tags need a public repository."
-  }
-
-  validation {
-    condition = alltrue([
-      for name, repo in var.repositories : repo.privacy_environment || !repo.privacy_release_tags
-    ])
-    error_message = "privacy_release_tags needs privacy_environment: a v* tag deploys to the environment privacy."
-  }
-
-  validation {
-    condition = alltrue([
-      for name, repo in var.repositories : !(repo.privacy_environment && contains(keys(repo.environments), "privacy"))
-    ])
-    error_message = "An entry with privacy_environment has no environment privacy of its own: the flag adds it."
-  }
-
-  validation {
-    condition = alltrue([
-      for name, repo in var.repositories : !(repo.privacy_release_tags && contains(keys(repo.rulesets), "release-tags"))
-    ])
-    error_message = "An entry with privacy_release_tags has no ruleset release-tags of its own: the flag adds it."
-  }
-}
-
-variable "release_app_id" {
-  description = "App ID of the release GitHub App: the one actor that creates, moves or deletes a v* tag of an entry with privacy_release_tags (rulesets.tf)."
-  type        = number
-  default     = null
-
-  validation {
-    condition     = var.release_app_id != null || alltrue([for name, repo in var.repositories : !repo.privacy_release_tags])
-    error_message = "privacy_release_tags needs release_app_id."
   }
 }

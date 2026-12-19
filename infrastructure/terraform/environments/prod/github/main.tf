@@ -27,12 +27,6 @@ locals {
   # GitHub App ID of GitHub Actions: required checks must come from it.
   github_actions_app_id = 15368
 
-  # GitHub App ID of tnwks-required-checks. Only jobs of main hold its key
-  # (local.required_checks_environment), so no workflow of another branch
-  # can post its checks (tnwks-ops issue 3116, fix 3). The rulesets switch
-  # their required checks to it once its checks were right in shadow mode.
-  checks_app_id = 6261415
-
   # GitHub App that may push to main past the ruleset (a bypass actor of the
   # live ruleset).
   bypass_app_id = 5472969
@@ -118,18 +112,6 @@ locals {
         external-contributions = {
           reviewer_users = [local.owner_user_id]
         }
-        # The admin apply of the state move (state-move.yaml, steps with
-        # state-admin): the owner approves, admins cannot bypass, main only.
-        # The environment check of the workflow stops a run without these.
-        state-admin = {
-          deployment_branch_policy = {
-            protected_branches     = false
-            custom_branch_policies = true
-          }
-          branch_patterns   = ["main"]
-          reviewer_users    = [local.owner_user_id]
-          can_admins_bypass = false
-        }
         # Deployments from main only. Its variables' values come from SOPS
         # (local.openclaw_hooks_variables).
         openclaw-hooks = {
@@ -162,13 +144,6 @@ locals {
         # docs/operations/windows-patching.md).
         patch-site1 = local.patch_environment
         patch-site2 = local.patch_environment
-        # The key of the release job (local.release_environment).
-        release = local.release_environment
-        # The jobs check, discard and handoff of state-move.yaml: TF_API_TOKEN
-        # and RELEASE_APP_PRIVATE_KEY, set by hand, from main only.
-        state-move = local.release_environment
-        # The key of tnwks-required-checks (local.required_checks_environment).
-        required-checks = local.required_checks_environment
       }
 
       # Flux's notification receiver: a push reconciles the clusters without
@@ -236,8 +211,6 @@ locals {
           }
           branch_patterns = ["main"]
         }
-        # The key of the release job (local.release_environment).
-        release = local.release_environment
       }
     }
 
@@ -251,9 +224,6 @@ locals {
       allow_rebase_merge    = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      # The environment release holds the key of the release job
-      # (local.release_environment).
-      environments = { release = local.release_environment }
     }
 
     tnwks-model-bridge = {
@@ -262,13 +232,6 @@ locals {
       has_wiki              = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      # The environment release holds the key of the release job
-      # (local.release_environment).
-      environments = { release = local.release_environment }
-      # The privacy standard (modules/github/variables.tf): the environment
-      # privacy. Its tag ruleset (privacy_release_tags) waits for the release
-      # App on this repository: without it the apply fails (422).
-      privacy_environment = true
     }
 
     tnwks-workflow-agents = {
@@ -277,13 +240,6 @@ locals {
       has_wiki              = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      # The environment release holds the key of the release job
-      # (local.release_environment).
-      environments = { release = local.release_environment }
-      # The privacy standard (modules/github/variables.tf): the environment
-      # privacy. Its tag ruleset (privacy_release_tags) waits for the release
-      # App on this repository: without it the apply fails (422).
-      privacy_environment = true
     }
 
     tnwks-agent-image = {
@@ -325,17 +281,6 @@ locals {
           }
         }
       }
-      # The environment release holds the key of the release job
-      # (local.release_environment), required-checks the key of
-      # tnwks-required-checks (local.required_checks_environment).
-      environments = {
-        release         = local.release_environment
-        required-checks = local.required_checks_environment
-      }
-      # The privacy standard (modules/github/variables.tf): the environment
-      # privacy. Its tag ruleset (privacy_release_tags) waits for the release
-      # App on this repository: without it the apply fails (422).
-      privacy_environment = true
     }
 
     # Imported (imports.tf): public, with releases of their own.
@@ -345,13 +290,6 @@ locals {
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
       rulesets              = { main = local.release_app_ruleset }
-      # The environment release holds the key of the release job
-      # (local.release_environment).
-      environments = { release = local.release_environment }
-      # The privacy standard (modules/github/variables.tf): the environment
-      # privacy and the tag ruleset release-tags.
-      privacy_environment  = true
-      privacy_release_tags = true
     }
 
     tnwks-vault-mcp = {
@@ -361,13 +299,6 @@ locals {
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
       rulesets              = { main = local.release_app_ruleset }
-      # The environment release holds the key of the release job
-      # (local.release_environment).
-      environments = { release = local.release_environment }
-      # The privacy standard (modules/github/variables.tf): the environment
-      # privacy and the tag ruleset release-tags.
-      privacy_environment  = true
-      privacy_release_tags = true
     }
 
     # The diagram server of the agents: Excalidraw's own exporter in headless
@@ -380,13 +311,6 @@ locals {
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
       rulesets              = { main = local.release_app_ruleset }
-      # The environment release holds the key of the release job
-      # (local.release_environment).
-      environments = { release = local.release_environment }
-      # The privacy standard (modules/github/variables.tf): the environment
-      # privacy and the tag ruleset release-tags.
-      privacy_environment  = true
-      privacy_release_tags = true
     }
 
     # The calendar server of the household: google-calendar-mcp from its
@@ -407,14 +331,33 @@ locals {
         # with privacy-pr.yaml, are on main: workflow_run runs the file of
         # main, so no PR could get it before (as on tnwks-sandbox-image).
         main = local.release_app_ruleset
+        # Only the release App creates, moves or deletes a v* tag: a tag
+        # deploys to the privacy environment below.
+        release-tags = {
+          target  = "tag"
+          include = ["refs/tags/v*"]
+          bypass_actors = [
+            { actor_type = "Integration", actor_id = local.bypass_app_id },
+          ]
+          creation = true
+          update   = true
+          deletion = true
+        }
       }
-      # The environment release holds the key of the release job
-      # (local.release_environment).
-      environments = { release = local.release_environment }
-      # The privacy standard (modules/github/variables.tf): the environment
-      # privacy and the tag ruleset release-tags.
-      privacy_environment  = true
-      privacy_release_tags = true
+      # The PRIVACY_TERMS secret of the privacy checks, for the jobs of main
+      # and of v* tags only (design 0010 in tnwks-coe, OQ-003): a job of
+      # another branch or of a pull_request run can't read it. Its value is
+      # set by task privacy:sync, never here.
+      environments = {
+        privacy = {
+          deployment_branch_policy = {
+            protected_branches     = false
+            custom_branch_policies = true
+          }
+          branch_patterns = ["main"]
+          tag_patterns    = ["v*"]
+        }
+      }
     }
 
     # The sandbox image of the agents: python slim, the image the sandboxes
@@ -443,18 +386,33 @@ locals {
             checks = { "privacy / pr" = local.github_actions_app_id }
           }
         })
+        # Only the release App creates, moves or deletes a v* tag: a tag
+        # deploys to the privacy environment below.
+        release-tags = {
+          target  = "tag"
+          include = ["refs/tags/v*"]
+          bypass_actors = [
+            { actor_type = "Integration", actor_id = local.bypass_app_id },
+          ]
+          creation = true
+          update   = true
+          deletion = true
+        }
       }
-      # The environment release holds the key of the release job
-      # (local.release_environment), required-checks the key of
-      # tnwks-required-checks (local.required_checks_environment).
+      # The PRIVACY_TERMS secret of the privacy checks, for the jobs of main
+      # and of v* tags only (design 0010 in tnwks-coe, OQ-003): a job of
+      # another branch or of a pull_request run can't read it. Its value is
+      # set by task privacy:sync, never here.
       environments = {
-        release         = local.release_environment
-        required-checks = local.required_checks_environment
+        privacy = {
+          deployment_branch_policy = {
+            protected_branches     = false
+            custom_branch_policies = true
+          }
+          branch_patterns = ["main"]
+          tag_patterns    = ["v*"]
+        }
       }
-      # The privacy standard (modules/github/variables.tf): the environment
-      # privacy and the tag ruleset release-tags.
-      privacy_environment  = true
-      privacy_release_tags = true
     }
 
     # The git gate of the agents: stock git http-backend with a pre-receive
@@ -473,13 +431,6 @@ locals {
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
       rulesets              = { main = local.release_app_ruleset }
-      # The environment release holds the key of the release job
-      # (local.release_environment).
-      environments = { release = local.release_environment }
-      # The privacy standard (modules/github/variables.tf): the environment
-      # privacy and the tag ruleset release-tags.
-      privacy_environment  = true
-      privacy_release_tags = true
     }
 
     vyos-config = {
@@ -624,41 +575,6 @@ locals {
     }
   }
 
-  # The environment release of each repository whose release job pushes with
-  # the release GitHub App (local.release_app_variables, and tnwks-ops and
-  # tnwks-agent-image with their own variables): it holds the secret
-  # RELEASE_APP_PRIVATE_KEY, set by hand. A repository secret reaches a
-  # workflow that an agent pushes to any branch; an environment that deploys
-  # from main only does not (tnwks-ops issue 3116). The release job runs on
-  # main (push and workflow_dispatch) and never on a tag, so no v* pattern.
-  # tnwks-ops gives the same policy to state-move, which holds TF_API_TOKEN
-  # and the release key for the jobs of state-move.yaml with no environment
-  # of their own.
-  release_environment = {
-    deployment_branch_policy = {
-      protected_branches     = false
-      custom_branch_policies = true
-    }
-    branch_patterns = ["main"]
-  }
-
-  # The environment required-checks of each repository whose required checks
-  # come from tnwks-required-checks (local.checks_app_id): it holds the App's
-  # key, the secret CHECKS_APP_PRIVATE_KEY, set by hand, and deploys from
-  # main only, so only a job of main (github-workflows' required-checks.yaml
-  # and privacy-pr.yaml, on workflow_run) can post as the App. Its variable is
-  # the App's client ID (public).
-  required_checks_environment = {
-    deployment_branch_policy = {
-      protected_branches     = false
-      custom_branch_policies = true
-    }
-    branch_patterns = ["main"]
-    variables = {
-      CHECKS_APP_CLIENT_ID = "Iv23liLFAZ9FyuAZ0sj4"
-    }
-  }
-
   # The environment of the patch windows of each Windows host (Design Doc
   # 0008 of the CoE, Appendix F). The owner is the one reviewer: required
   # reviewers work on a public repository on this plan. He starts each run and
@@ -714,8 +630,4 @@ module "github" {
       description = nonsensitive(lookup(data.sops_file.repositories.data, "${key}.description", ""))
     })
   })
-
-  # The release GitHub App: the one actor that creates, moves or deletes a
-  # v* tag of an entry with privacy_release_tags.
-  release_app_id = local.bypass_app_id
 }

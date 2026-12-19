@@ -1,38 +1,14 @@
 ## ---------------------------------------------------------------------------------------------------------------------
 ## ENVIRONMENTS
 ## Deployment environments, their branch and tag policies and their Actions variables,
-## from each repository's environments map and privacy_environment flag. Environment secrets are not
+## from each repository's environments map. Environment secrets are not
 ## managed here.
 ## ---------------------------------------------------------------------------------------------------------------------
 
 locals {
-  # The environment privacy of an entry with privacy_environment
-  # (variables.tf): main and v* tags only. Under the key privacy, as an
-  # entry's own environment, so the address and the PRIVACY_TERMS the
-  # environment holds stay when an entry moves to the flag.
-  privacy_environment = {
-    can_admins_bypass   = true
-    prevent_self_review = false
-    wait_timer          = 0
-    reviewer_users      = []
-    deployment_branch_policy = {
-      protected_branches     = false
-      custom_branch_policies = true
-    }
-    branch_patterns = ["main"]
-    tag_patterns    = ["v*"]
-    variables       = {}
-  }
-
-  privacy_environments = {
-    for repo, cfg in var.repositories : repo => {
-      for name, env in { privacy = local.privacy_environment } : name => env if cfg.privacy_environment
-    }
-  }
-
   environments = merge([
     for repo, cfg in var.repositories : {
-      for name, env in merge(cfg.environments, local.privacy_environments[repo]) : "${repo}/${name}" => merge(env, { repository = repo, environment = name })
+      for name, env in cfg.environments : "${repo}/${name}" => merge(env, { repository = repo, environment = name })
     }
   ]...)
 
