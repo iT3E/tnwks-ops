@@ -172,6 +172,9 @@ def world(tmp_path, monkeypatch):
     scanner.chmod(0o755)
     monkeypatch.setattr(g, "TERMS_FILE", str(terms))
     monkeypatch.setattr(g, "ASK_FILE", str(ask))
+    gate = ask.with_name("gate")
+    gate.write_text("# the gate list, empty here\n")
+    monkeypatch.setattr(g, "GATE_FILE", str(gate))
     expected = tmp_path / "expected"
     expected.write_text("")
     monkeypatch.setattr(g, "EXPECTED_FILE", str(expected))
