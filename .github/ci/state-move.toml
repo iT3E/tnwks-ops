@@ -39,6 +39,8 @@ workspace = "tnwks-github-prod"
 evidence = "local-ci"
 
 [roots."prod/healthchecks"]
+version_id = "sv-2AZPEQ1BoBBgkLoZ"
+sha256 = "08cf0f816a81445bd935e4dec35a190131da64ca1b7476272d0726418ad9a09d"
 workspace = "tnwks-healthchecks-prod"
 evidence = "local-ci"
 
@@ -110,5 +112,6 @@ remote_addresses = [
 # the move resumes under a new id again.
 [[step]]
 id = "move-healthchecks-3"
+done = "https://github.com/iT3E/tnwks-ops/actions/runs/50483837850"
 kind = "move"
 root = "prod/healthchecks"
