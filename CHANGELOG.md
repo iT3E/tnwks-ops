@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.630.0 - 2026-12-19
+
+### Changed
+
+* State move: step0 of bootstrap/state is done (step0-11).
+
 ## v2.629.0 - 2026-12-19
 
 ### Changed
