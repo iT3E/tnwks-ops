@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.632.0 - 2026-12-19
+
+### Changed
+
+* State move of effort 0018: prod/healthchecks moves from HCP Terraform to its key in the state bucket (S3 backend with the lock file, required_version 1.11, plan gate in move mode).
+
 ## v2.631.0 - 2026-12-19
 
 ### Added
