@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.636.0 - 2026-12-19
+
+### Changed
+
+* Merge check: it also checks the agent pull requests of tnwks-agent-image (design 0011, phase 3): the schedule, the job template, the token of the providers job and the GitHub provider profile.
+
 ## v2.635.1 - 2026-12-19
 
 ### Fixed
