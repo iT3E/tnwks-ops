@@ -361,8 +361,8 @@ the same way, with the names of the last two columns:
 | --- | --- | --- | --- | --- |
 | Entry of `rolesanywhere_backups_prefixed` | `agents-finance` | `agents-main` | `agents-household` | `agents-infra` |
 | Prefix | `kopiur-finance/` | `kopiur-main/` (not `kopiur-agents-main/`, for the reason above) | `kopiur-household/` | `kopiur-infra/` |
-| Extra prefixes (`extra_prefixes`) | none | none | none | `cnpg-infra/`, the CloudNativePG archive of the infra gateway |
-| List with no prefix (`allow_head_bucket`) | no | no | no | yes, for the HeadBucket check of barman-cloud |
+| Extra prefixes (`extra_prefixes`) | none | none | `cnpg-household/`, the CloudNativePG archive of the household gateway | `cnpg-infra/`, the CloudNativePG archive of the infra gateway |
+| List with no prefix (`allow_head_bucket`) | no | no | yes, for the HeadBucket check of barman-cloud | yes, for the HeadBucket check of barman-cloud |
 | Certificate CN | `homelab-wsl-agents-finance-backups` | `homelab-wsl-agents-main-backups` | `homelab-wsl-agents-household-backups` | `homelab-wsl-agents-infra-backups` |
 | Role | `tnwks-rolesanywhere-backups-agents-finance` | `tnwks-rolesanywhere-backups-agents-main` | `tnwks-rolesanywhere-backups-agents-household` | `tnwks-rolesanywhere-backups-agents-infra` |
 | Directory | `kopiur-system/agents-finance-repository/` | `kopiur-system/agents-main-repository/` | `kopiur-system/agents-household-repository/` | `kopiur-system/agents-infra-repository/` |
@@ -377,19 +377,20 @@ An entry can give its role more prefixes of the same trust domain in
 `extra_prefixes`: the same role, certificate and session, and on an exclusive
 entry the same bucket policy for each prefix. The infra entry holds
 `cnpg-infra/`, where the CloudNativePG cluster of the infra gateway archives
-its base backups and WAL (effort 0017 WS4). The shared backup role, which
-writes `cnpg/`, and the site roles do not reach it.
+its base backups and WAL (effort 0017 WS4), and the household entry holds
+`cnpg-household/` for the cluster of the household gateway. The shared backup
+role, which writes `cnpg/`, and the site roles do not reach them.
 
 barman-cloud checks the bucket with HeadBucket before each archive and
 backup. S3 authorizes that call as `s3:ListBucket` with no `s3:prefix` key,
 which the list statement of the own prefixes does not match, so the infra
-entry also sets `allow_head_bucket`: its role may list with no prefix (IAM
+and household entries also set `allow_head_bucket`: its role may list with no prefix (IAM
 condition `Null` on `s3:prefix`). The accepted residual: that role can list
 the key names, not the data, across the bucket, those under the exclusive
 prefixes too. It is the residual already accepted for the shared backup role
 and for the Kopia names, which are content addressed. The CloudNativePG names
-show the cluster name and the times of its base backups and WAL. The other
-entries do not set it and render the same policy as before.
+show the cluster name and the times of its base backups and WAL. The finance
+and main entries do not set it and render the same policy as before.
 
 ## Checking backups
 

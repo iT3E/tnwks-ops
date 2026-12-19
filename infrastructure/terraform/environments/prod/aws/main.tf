@@ -68,10 +68,15 @@ module "aws" {
     # each, for the same reason (docs/apps/agent-platform.md, "Backups of
     # the agent trust domains"). Not kopiur-agents-household/ or
     # kopiur-agents-infra/, as above.
+    # The household entry also holds cnpg-household/: the CloudNativePG
+    # cluster of the household gateway archives its base backups and WAL
+    # there (effort 0017 WS4), the same way as the infra entry below.
     "agents-household" = {
-      common_names = ["homelab-wsl-agents-household-backups"]
-      prefix       = "kopiur-household/"
-      exclusive    = true
+      common_names      = ["homelab-wsl-agents-household-backups"]
+      prefix            = "kopiur-household/"
+      extra_prefixes    = ["cnpg-household/"]
+      exclusive         = true
+      allow_head_bucket = true
     }
     # The infra entry also holds cnpg-infra/: the CloudNativePG cluster of the
     # infra gateway archives its base backups and WAL there (effort 0017 WS4),
@@ -79,7 +84,7 @@ module "aws" {
     # as well; the shared role, which writes cnpg/, does not reach it.
     # allow_head_bucket lets the HeadBucket check of barman-cloud pass: a list
     # with no prefix, which shows key names across the bucket but no data
-    # (docs/operations/backups.md).
+    # (docs/operations/backups.md). The household entry sets both the same way.
     "agents-infra" = {
       common_names      = ["homelab-wsl-agents-infra-backups"]
       prefix            = "kopiur-infra/"
