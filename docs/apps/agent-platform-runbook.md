@@ -577,7 +577,9 @@ kubectl -n <namespace> logs <pod> -c backup
 The line `daily-backup result=failed day=<day>` comes after the error of the
 backup command. On infra, `daily-backup result=failed day=<day> reason=anchors`
 (or `reason=marks`) comes after a failed check of the anchors of the archive:
-its `daily-backup anchors result=failed reason=<reasons>` line names them
+its `daily-backup anchors result=failed reason=<reasons>` line names them,
+and the archive of the day stays as `openclaw-backup-<day>.unchecked.tar.gz`,
+which the start that follows does not make again
 ([The anchors of the database in the daily backup](#the-anchors-of-the-database-in-the-daily-backup-effort-0017)).
 
 **Seen so far.** The first daily backup failed with
@@ -1854,6 +1856,20 @@ replicas: it checks the archive, moves the state of now aside to
 `state.before-restore-<time>`, and puts the restored state in place. It has
 no `${...}`, because Flux substitutes those in this directory.
 
+**Not for a gateway on PostgreSQL (infra since phase 4).** The Job as written
+runs `openclaw backup restore` without `--postgres-connection-env`. On an
+archive of a ported gateway the product imports the export of each store
+into NEW schemas of the database that the connection of the captured config
+names (its DSN SecretRef), and writes new anchors for them
+(`src/commands/backup-restore.ts:143-260`, OpenClaw 2026.12.14): the live
+database gets a second copy of each store, and the gateway would open the
+copy. Do not run it for infra. Bring the database back from its own backup
+(the recovery of `openclaw-infra-pg`, as in
+[The restore test of the database](#the-restore-test-of-the-database-effort-0017-task-58)),
+then the anchors from the daily archive with
+[Restore the anchors](#the-anchors-of-the-database-in-the-daily-backup-effort-0017). The import of the whole archive
+is described there too, and is not tested for infra.
+
 Add it as `kubernetes/apps/ai/agents/pilot/agent/app/restore-job.yaml`, with
 the image and the `nodeSelector` of `deployment.yaml`, the archive in
 `ARCHIVE`, and the file in the `kustomization.yaml` of the directory.
@@ -2453,14 +2469,30 @@ daily-backup result=ok day=<day> bytes=<bytes>
 ```
 
 The schemas are the ones of the live anchors (`--anchor-engine` below reads
-one). `daily-backup anchors result=failed reason=<reasons>` fails the day as
-a failed backup does: `daily-backup result=failed day=<day> reason=anchors`,
-the archive of the day removed, exit 1, and
-[AgentDailyArchiveFailed](#agentdailyarchivefailed). The reasons:
-`missing-<path>` (a store of the state is not in the archive),
+one). The check needs the store of the state and the store of each agent of
+`BACKUP_AGENTS` in the command (the agents of `openclaw.json`, whose stores
+the backup command archives; a test pins the list). Another agent store on
+the volume that is not in the archive (an agent that left the config) logs
+`daily-backup anchor=<path> result=leftover`, and a store of another agent
+in the archive logs its line with `extra=yes`; neither fails the check.
+
+`daily-backup anchors result=failed reason=<reasons>` fails the day:
+`daily-backup result=failed day=<day> reason=anchors kept=openclaw-backup-<day>.unchecked.tar.gz`,
+exit 1, so the container starts again once and
+[AgentDailyArchiveFailed](#agentdailyarchivefailed) fires. The archive stays
+under that name: the restore steps below can read it, and the count of the
+last 2 archives does not see it. The start that follows logs
+`daily-backup result=skipped day=<day> reason=unchecked file=<file>` and does
+not make the backup of that day again (its export of the database is as
+large as the database). The next day runs again; the last 2 unchecked
+archives stay. To run the day again after a fix, move its unchecked archive
+out of `daily/` and start the pod again (owner approval). A failed copy of
+the marks is the same with `reason=marks`. The reasons:
+`missing-<path>` (a store that the check needs is not in the archive),
 `not-postgres-<path>` (with the marker there, a store in the archive is not
 an anchor of PostgreSQL with a schema, so a restore would bring back a
-SQLite store), `no-store`, `list`, `extract` and `no-state-dir`. Before the
+SQLite store), `no-agents` and `bad-agent` (`BACKUP_AGENTS` is empty or not a
+list of agent ids), `no-store`, `list`, `extract` and `no-state-dir`. Before the
 marker (or after the way back) the check only finds each store in the list
 of the archive (`in-archive=yes`, `ported=no`).
 

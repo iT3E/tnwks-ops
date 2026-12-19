@@ -66,17 +66,29 @@ esac
 # The two marks of the port, PORTED and PROGRESS (database-port.sh), sit
 # beside the state, outside the archive. A gateway that sets PORTED gets,
 # after each archive and before its line result=ok:
-# - the check (anchor_check): each store of the state is in the archive, and
-#   with the mark PORTED there each store in the archive is an anchor of
-#   PostgreSQL with a schema. One line for each store; a failure fails the
-#   backup of the day.
+# - the check (anchor_check): the store of the state and the store of each
+#   agent of BACKUP_AGENTS (the agents of the config, split by spaces; the
+#   backup command archives the stores of the agents of the config, OpenClaw
+#   2026.12.14 src/commands/backup-shared.ts:574) are in the archive, and with
+#   the mark PORTED there each is an anchor of PostgreSQL with a schema. One
+#   line for each store. Another agent store on the volume that is not in the
+#   archive (an agent that left the config) logs result=leftover, and one of
+#   another agent in the archive logs extra=yes; neither fails the check.
 # - the marks that exist, copied into openclaw-backup-<day>.marks.tar beside
 #   the archive, and removed with it.
+# A failed check or copy fails the day (exit 1: the container starts again
+# once, and AgentDailyArchiveFailed fires), but keeps the archive as
+# openclaw-backup-<day>.unchecked.tar.gz. The start that follows finds it and
+# does not make the backup of that day again: its export of the database is
+# as large as the database, and a check that fails each time would make it
+# at each start. The next day runs again. The last KEEP unchecked archives
+# stay, apart from the last KEEP checked ones.
 # Empty, the default, does neither.
 PORTED=${PORTED:-}
 PROGRESS=${PROGRESS:-}
 STATE_DIR=${OPENCLAW_STATE_DIR:-}
 STATE_DIR=${STATE_DIR%/}
+AGENTS_LIST=${BACKUP_AGENTS:-}
 
 
 instruction_list() (
@@ -232,6 +244,18 @@ anchor_check() (
     echo "daily-backup anchors result=failed reason=no-state-dir"
     exit 1
   fi
+  if [ -z "$AGENTS_LIST" ]; then
+    echo "daily-backup anchors result=failed reason=no-agents"
+    exit 1
+  fi
+  for a in $AGENTS_LIST; do
+    case "$a" in
+      *[!A-Za-z0-9_-]*)
+        echo "daily-backup anchors result=failed reason=bad-agent"
+        exit 1
+        ;;
+    esac
+  done
   x=$(mktemp -d)
   trap 'rm -rf "$x"' EXIT
   ported=no
@@ -240,17 +264,32 @@ anchor_check() (
     echo "daily-backup anchors result=failed reason=list"
     exit 1
   fi
+  # The stores that the check needs: the state, and the store of each agent
+  # of the config.
+  printf '%s\n' state/openclaw.sqlite > "$x/required"
+  for a in $AGENTS_LIST; do
+    printf 'agents/%s/agent/openclaw-agent.sqlite\n' "$a" >> "$x/required"
+  done
   bad=
-  for f in "$STATE_DIR"/state/openclaw.sqlite "$STATE_DIR"/agents/*/agent/openclaw-agent.sqlite; do
-    if [ ! -f "$f" ] || [ -L "$f" ]; then continue; fi
-    rel=${f#"$STATE_DIR"/}
-    if ! awk -v r="$rel" '$1 == r { found = 1 } END { exit !found }' "$x/entries"; then
+  n=0
+  while read -r rel; do
+    if awk -v r="$rel" '$1 == r { found = 1 } END { exit !found }' "$x/entries"; then
+      n=$((n + 1))
+    elif [ "$ported" = yes ] || [ -f "$STATE_DIR/$rel" ]; then
       echo "daily-backup anchor=$rel result=missing"
       bad="${bad:+$bad,}missing-$rel"
     fi
+  done < "$x/required"
+  # An agent store on the volume that the check does not need and that is not
+  # in the archive: the product archives only the agents of the config.
+  for f in "$STATE_DIR"/agents/*/agent/openclaw-agent.sqlite; do
+    if [ ! -f "$f" ] || [ -L "$f" ]; then continue; fi
+    rel=${f#"$STATE_DIR"/}
+    if grep -qxF -- "$rel" "$x/required"; then continue; fi
+    if ! awk -v r="$rel" '$1 == r { found = 1 } END { exit !found }' "$x/entries"; then
+      echo "daily-backup anchor=$rel result=leftover"
+    fi
   done
-  n=$(wc -l < "$x/entries")
-  n=$((n + 0))
   if [ "$ported" = yes ]; then
     if [ "$n" -eq 0 ]; then bad="${bad:+$bad,}no-store"; fi
     mkdir "$x/s"
@@ -260,15 +299,21 @@ anchor_check() (
     fi
     while read -r rel _; do
       engine=$(store_engine "$x/s/$rel" "$x")
-      echo "daily-backup anchor=$rel bytes=$(wc -c < "$x/s/$rel") $engine"
-      case "$engine" in
-        "engine=postgres schema="?*) ;;
-        *) bad="${bad:+$bad,}not-postgres-$rel" ;;
-      esac
+      if grep -qxF -- "$rel" "$x/required"; then
+        echo "daily-backup anchor=$rel bytes=$(wc -c < "$x/s/$rel") $engine"
+        case "$engine" in
+          "engine=postgres schema="?*) ;;
+          *) bad="${bad:+$bad,}not-postgres-$rel" ;;
+        esac
+      else
+        echo "daily-backup anchor=$rel bytes=$(wc -c < "$x/s/$rel") $engine extra=yes"
+      fi
     done < "$x/entries"
   else
     while read -r rel _; do
-      echo "daily-backup anchor=$rel in-archive=yes"
+      extra=
+      if ! grep -qxF -- "$rel" "$x/required"; then extra=" extra=yes"; fi
+      echo "daily-backup anchor=$rel in-archive=yes$extra"
     done < "$x/entries"
   fi
   if [ -n "$bad" ]; then
@@ -340,40 +385,71 @@ anchor_restore() (
   echo "anchor-restore result=ok dir=$2"
 )
 
-# backup_day DAY: the backup of the day, its check and the marks, then the
-# list of the instruction files. It returns 1 when the backup or the check
-# fails, with the archive removed.
-backup_day() {
-  today=$1
-  out="$DAILY/openclaw-backup-$today.tar.gz"
-  marks="${out%.tar.gz}.marks.tar"
-  if ! backup_create "$out"; then
-    echo "daily-backup result=failed day=$today"
-    rm -f "$out"
-    return 1
-  fi
-  if [ -n "$PORTED" ]; then
-    if ! anchor_check "$out"; then
-      echo "daily-backup result=failed day=$today reason=anchors"
-      rm -f "$out"
-      return 1
-    fi
-    if ! marks_copy "$marks"; then
-      echo "daily-backup result=failed day=$today reason=marks"
-      rm -f "$out" "$marks" "$marks.partial"
-      return 1
-    fi
-  fi
-  echo "daily-backup result=ok day=$today bytes=$(wc -c < "$out")"
-  # Keep the last KEEP (a glob expands in sorted order, oldest first), each
-  # with its marks.
-  set -- "$DAILY"/openclaw-backup-????-??-??.tar.gz
+# prune SUFFIX: the last KEEP of DAILY/openclaw-backup-<day>SUFFIX stay (a
+# glob expands in sorted order, oldest first), each with its marks.
+prune() {
+  set -- "$DAILY"/openclaw-backup-????-??-??"$1"
   while [ "$#" -gt "$KEEP" ]; do
     rm -f "$1" "${1%.tar.gz}.marks.tar"
     echo "daily-backup removed=${1##*/}"
     shift
   done
+}
+
+# backup_day DAY: the backup of the day, its check and the marks, then the
+# list of the instruction files. It returns 1 when the backup fails (the
+# archive removed) or when the check or the copy of the marks fails (the
+# archive kept as openclaw-backup-<day>.unchecked.tar.gz).
+backup_day() {
+  today=$1
+  out="$DAILY/openclaw-backup-$today.tar.gz"
+  marks="${out%.tar.gz}.marks.tar"
+  unchecked="${out%.tar.gz}.unchecked.tar.gz"
+  if ! backup_create "$out"; then
+    echo "daily-backup result=failed day=$today"
+    rm -f "$out"
+    return 1
+  fi
+  reason=
+  if [ -n "$PORTED" ]; then
+    if ! anchor_check "$out"; then
+      reason=anchors
+    elif ! marks_copy "$marks"; then
+      reason=marks
+      rm -f "$marks" "$marks.partial"
+    fi
+  fi
+  if [ -n "$reason" ]; then
+    if mv "$out" "$unchecked"; then
+      kept=${unchecked##*/}
+    else
+      rm -f "$out"
+      kept=none
+    fi
+    echo "daily-backup result=failed day=$today reason=$reason kept=$kept"
+    prune .unchecked.tar.gz
+    instruction_check "$today"
+    return 1
+  fi
+  echo "daily-backup result=ok day=$today bytes=$(wc -c < "$out")"
+  prune .tar.gz
   instruction_check "$today"
+}
+
+# day_pending DAY: true when DAY has no archive yet, checked or unchecked, so
+# a failed check does not make the backup of the day again at the next start
+# (a line the first time it skips).
+noted=
+day_pending() {
+  if [ -f "$DAILY/openclaw-backup-$1.tar.gz" ]; then return 1; fi
+  if [ -f "$DAILY/openclaw-backup-$1.unchecked.tar.gz" ]; then
+    if [ "$noted" != "$1" ]; then
+      echo "daily-backup result=skipped day=$1 reason=unchecked file=openclaw-backup-$1.unchecked.tar.gz"
+      noted=$1
+    fi
+    return 1
+  fi
+  return 0
 }
 
 gateway_ready() {
@@ -417,14 +493,16 @@ chmod 0700 "$DAILY" "$LISTS"
 # One day of the loop below, without the wait on the gateway: the tests, and
 # the lab of phase 4 on the ported database (test_infra_native_browser.py).
 if [ "${1:-}" = "--backup-day" ]; then
-  backup_day "$(date -u +%Y-%m-%d)"
+  day=$(date -u +%Y-%m-%d)
+  if day_pending "$day"; then
+    backup_day "$day" || exit 1
+  fi
   exit 0
 fi
 
 while true; do
   today=$(date -u +%Y-%m-%d)
-  out="$DAILY/openclaw-backup-$today.tar.gz"
-  if [ ! -f "$out" ]; then
+  if day_pending "$today"; then
     # The backup command reads the state while the gateway owns it, so it runs
     # once the gateway in the agent container is ready (same pod, same
     # loopback, same PID namespace).

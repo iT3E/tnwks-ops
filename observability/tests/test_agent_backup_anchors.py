@@ -15,6 +15,7 @@ phase 4 (test_infra_native_browser.py) runs the real backup and the real
 node:sqlite on the ported lab database.
 """
 
+import json
 import os
 import re
 import shutil
@@ -33,6 +34,8 @@ RUNBOOK = ROOT / "docs/apps/agent-platform-runbook.md"
 
 STATE = "state/openclaw.sqlite"
 AGENT = "agents/infra/agent/openclaw-agent.sqlite"
+# The store of an agent that is not in the config (BACKUP_AGENTS).
+OLD = "agents/old/agent/openclaw-agent.sqlite"
 SCHEMAS = {STATE: "openclaw_state_0123abcd", AGENT: "openclaw_agent_4567ef01"}
 PORTED_TEXT = "2026-12-17T05:20:00Z ported state agent back=ok\n"
 PROGRESS_TEXT = "state\nagent\n"
@@ -58,6 +61,8 @@ if args[:1] == ["-e"]:
     print(line)
     sys.exit(0)
 if "backup" in args and "--output" in args:
+    with open(os.environ["FAKE_CALLS"], "a") as calls:
+        calls.write("create\\n")
     shutil.copyfile(os.environ["FAKE_ARCHIVE"], args[args.index("--output") + 1])
     sys.exit(0)
 sys.exit(9)
@@ -84,13 +89,15 @@ def own_store(path: Path) -> None:
 
 
 def make(tmp_path: Path, archived=(STATE, AGENT), kind: str = "anchor", marks: bool = True,
-         ported: bool = True) -> tuple[dict, Path]:
+         ported: bool = True, agents: str = "infra", leftover: bool = False) -> tuple[dict, Path]:
     """A state with live anchors, the marks of the port, the archive that the fake
     product writes, and the env of the backup container of infra."""
     data = tmp_path / "data"
     state = data / "state"
     for rel in (STATE, AGENT):
         anchor(state / rel, SCHEMAS[rel])
+    if leftover:
+        own_store(state / OLD)
     if marks:
         (data / ".tnwks-database-ported").write_text(PORTED_TEXT)
         (data / ".tnwks-database-port").write_text(PROGRESS_TEXT)
@@ -106,7 +113,9 @@ def make(tmp_path: Path, archived=(STATE, AGENT), kind: str = "anchor", marks: b
         tar.add(src / "manifest.json", arcname=f"{root}/manifest.json")
         for rel in archived:
             f = src / rel
-            if kind == "anchor" or rel == STATE:
+            if rel == OLD:
+                own_store(f)
+            elif kind == "anchor" or rel == STATE:
                 anchor(f, SCHEMAS[rel])
             elif kind == "sqlite":
                 own_store(f)
@@ -126,10 +135,11 @@ def make(tmp_path: Path, archived=(STATE, AGENT), kind: str = "anchor", marks: b
     scratch.mkdir()
     env = {"PATH": f"{bin_dir}:{os.environ['PATH']}", "OPENCLAW_STATE_DIR": str(state),
            "BACKUP_ARCHIVES": str(tmp_path / "archives"), "TMPDIR": str(scratch),
-           "FAKE_ARCHIVE": str(fixture), "BACKUP_NO_WORKSPACE": "1",
+           "FAKE_ARCHIVE": str(fixture), "FAKE_CALLS": str(tmp_path / "calls"),
+           "BACKUP_NO_WORKSPACE": "1",
            "INSTRUCTION_WORKSPACES": str(workspace)}
     if ported:
-        env |= {"PORTED": str(data / ".tnwks-database-ported"),
+        env |= {"BACKUP_AGENTS": agents, "PORTED": str(data / ".tnwks-database-ported"),
                 "PROGRESS": str(data / ".tnwks-database-port")}
     return env, tmp_path / "archives/daily"
 
@@ -141,6 +151,10 @@ def run(*args, env, timeout=60):
 
 def today_archive(daily: Path) -> list[Path]:
     return sorted(daily.glob("openclaw-backup-????-??-??.tar.gz"))
+
+
+def unchecked(daily: Path) -> list[str]:
+    return sorted(p.name for p in daily.glob("openclaw-backup-????-??-??.unchecked.tar.gz"))
 
 
 def test_the_backup_of_the_day_checks_and_logs_the_anchors_and_keeps_the_marks(tmp_path):
@@ -170,16 +184,20 @@ def test_the_backup_of_the_day_checks_and_logs_the_anchors_and_keeps_the_marks(t
     assert sorted(p.name for p in (tmp_path / "data/state/state").iterdir()) == ["openclaw.sqlite"]
 
 
-def test_a_missing_anchor_fails_the_day_and_removes_the_archive(tmp_path):
+def test_a_missing_anchor_fails_the_day_and_keeps_the_archive_unchecked(tmp_path):
     env, daily = make(tmp_path, archived=(STATE,))
     result = run("--backup-day", env=env)
     assert result.returncode == 1, result.stdout + result.stderr
     out = result.stdout
     assert f"daily-backup anchor={AGENT} result=missing" in out, out
     assert f"daily-backup anchors result=failed reason=missing-{AGENT}" in out, out
-    assert re.search(r"^daily-backup result=failed day=\S+ reason=anchors$", out, re.MULTILINE)
+    (kept,) = unchecked(daily)
+    assert re.search(rf"^daily-backup result=failed day=\S+ reason=anchors kept={re.escape(kept)}$",
+                     out, re.MULTILINE), out
     assert "daily-backup result=ok" not in out, out
-    assert list(daily.iterdir()) == [], list(daily.iterdir())
+    assert sorted(p.name for p in daily.iterdir()) == [kept]
+    # The list of the instruction files still runs on that day.
+    assert "instruction-check result=first files=1" in out, out
 
 
 @pytest.mark.parametrize(("kind", "engine"), [("sqlite", "engine=sqlite"),
@@ -194,7 +212,7 @@ def test_after_the_port_a_store_that_is_not_an_anchor_fails_the_day(tmp_path, ki
     assert re.search(rf"^daily-backup anchor={re.escape(AGENT)} bytes=\d+ {engine}$", out,
                      re.MULTILINE), out
     assert f"daily-backup anchors result=failed reason=not-postgres-{AGENT}" in out, out
-    assert list(daily.iterdir()) == []
+    assert sorted(p.name for p in daily.iterdir()) == unchecked(daily) and len(unchecked(daily)) == 1
 
 
 def test_before_the_port_the_check_only_finds_each_store(tmp_path):
@@ -227,13 +245,16 @@ def test_the_marks_go_with_their_archive(tmp_path):
     for day in ("2026-01-01", "2026-01-02"):
         (daily / f"openclaw-backup-{day}.tar.gz").write_text("old\n")
         (daily / f"openclaw-backup-{day}.marks.tar").write_text("old\n")
+    # An unchecked archive does not count with the checked ones.
+    (daily / "openclaw-backup-2026-01-02.unchecked.tar.gz").write_text("old\n")
     result = run("--backup-day", env=env)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "daily-backup removed=openclaw-backup-2026-01-01.tar.gz" in result.stdout
     names = sorted(p.name for p in daily.iterdir())
     assert "openclaw-backup-2026-01-01.marks.tar" not in names, names
     assert "openclaw-backup-2026-01-02.marks.tar" in names, names
-    assert len(names) == 4, names
+    assert "openclaw-backup-2026-01-02.unchecked.tar.gz" in names, names
+    assert len(names) == 5, names
 
 
 def test_the_restore_step_takes_the_anchors_and_the_marks_out(tmp_path):
@@ -326,7 +347,14 @@ def test_infra_checks_the_anchors_with_the_marks_of_its_port_step():
     assert marks == {"PORTED": "/home/node/data/.tnwks-database-ported",
                      "PROGRESS": "/home/node/data/.tnwks-database-port"}
     last = found["backup"]["command"][2].strip().splitlines()[-1]
-    assert f"PORTED={marks['PORTED']} PROGRESS={marks['PROGRESS']} BACKUP_NO_WORKSPACE=1" in last
+    assert (f"BACKUP_AGENTS=infra PORTED={marks['PORTED']} PROGRESS={marks['PROGRESS']} "
+            "BACKUP_NO_WORKSPACE=1") in last
+    # The stores that the check needs are those of the agents of the config,
+    # the agents whose stores the product archives (listAgentIds,
+    # src/commands/backup-shared.ts:574 at OpenClaw 2026.12.14).
+    config = json.loads((AGENTS / "infra/agent/config/openclaw.json").read_text())
+    agents = re.search(r"BACKUP_AGENTS=('[^']*'|\S+)", last)[1].strip("'").split()
+    assert agents == sorted(config["agents"]["entries"]), agents
     env = {e["name"]: e.get("value") for e in found["backup"]["env"]}
     assert env["OPENCLAW_STATE_DIR"] == "/home/node/data/state"
 
@@ -337,6 +365,7 @@ def test_no_other_gateway_sets_the_marks():
     for agent in others:
         backup = backup_container(agent)["backup"]
         assert "PORTED=" not in " ".join(backup["command"]), agent
+        assert "BACKUP_AGENTS=" not in " ".join(backup["command"]), agent
         assert not {"PORTED", "PROGRESS"} & {e["name"] for e in backup.get("env", [])}, agent
 
 
@@ -345,3 +374,65 @@ def test_the_runbook_has_the_lines_and_the_restore_step():
     assert "daily-backup anchors result=ok stores=2 ported=yes" in text
     assert "--anchor-restore" in text and "--anchor-engine" in text
     assert "### The anchors of the database in the daily backup (effort 0017)" in text
+
+
+def test_the_start_after_a_failed_check_does_not_make_the_day_again(tmp_path):
+    # Review of 3196 (S1): the export of the database is as large as the
+    # database, so a check that fails each time must not make the backup again
+    # at each start of the container.
+    env, daily = make(tmp_path, archived=(STATE,))
+    calls = tmp_path / "calls"
+    first = run("--backup-day", env=env)
+    assert first.returncode == 1, first.stdout + first.stderr
+    assert calls.read_text() == "create\n"
+    (kept,) = unchecked(daily)
+    day = kept.removeprefix("openclaw-backup-").removesuffix(".unchecked.tar.gz")
+    again = run("--backup-day", env=env)
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert calls.read_text() == "create\n"
+    assert again.stdout == f"daily-backup result=skipped day={day} reason=unchecked file={kept}\n"
+    assert unchecked(daily) == [kept]
+
+
+def test_the_last_two_unchecked_archives_stay_and_no_checked_one_goes(tmp_path):
+    env, daily = make(tmp_path, archived=(STATE,))
+    daily.mkdir(parents=True)
+    for day in ("2026-01-01", "2026-01-02"):
+        (daily / f"openclaw-backup-{day}.unchecked.tar.gz").write_text("old\n")
+    (daily / "openclaw-backup-2026-01-03.tar.gz").write_text("good\n")
+    result = run("--backup-day", env=env)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "daily-backup removed=openclaw-backup-2026-01-01.unchecked.tar.gz" in result.stdout
+    names = unchecked(daily)
+    assert len(names) == 2 and names[0] == "openclaw-backup-2026-01-02.unchecked.tar.gz", names
+    assert (daily / "openclaw-backup-2026-01-03.tar.gz").read_text() == "good\n"
+
+
+def test_an_agent_store_that_left_the_config_is_a_line_not_a_failure(tmp_path):
+    # Review of 3196 (S1b): the product archives the stores of the agents of
+    # the config only, so a store of another agent on the volume is not in the
+    # archive.
+    env, _ = make(tmp_path, leftover=True)
+    result = run("--backup-day", env=env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = result.stdout.splitlines()
+    assert f"daily-backup anchor={OLD} result=leftover" in lines, lines
+    assert "daily-backup anchors result=ok stores=2 ported=yes" in lines, lines
+
+
+def test_a_store_of_another_agent_in_the_archive_is_logged_not_checked(tmp_path):
+    env, _ = make(tmp_path, archived=(STATE, AGENT, OLD))
+    result = run("--backup-day", env=env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert re.search(rf"^daily-backup anchor={re.escape(OLD)} bytes=\d+ engine=sqlite extra=yes$",
+                     result.stdout, re.MULTILINE), result.stdout
+    assert "daily-backup anchors result=ok stores=2 ported=yes" in result.stdout
+
+
+@pytest.mark.parametrize(("agents", "reason"), [("", "no-agents"), ("../x", "bad-agent")])
+def test_the_check_needs_a_list_of_agents(tmp_path, agents, reason):
+    env, daily = make(tmp_path, agents=agents)
+    result = run("--backup-day", env=env)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert f"daily-backup anchors result=failed reason={reason}" in result.stdout
+    assert len(unchecked(daily)) == 1
