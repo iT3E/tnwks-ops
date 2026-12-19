@@ -1,17 +1,16 @@
 ## ---------------------------------------------------------------------------------------------------------------------
 ## BACKEND
-## Terraform Cloud holds the state; runs execute locally (workspace execution
-## mode `local`, modules/tfc/workspaces.tf) because the controller is only
-## reachable from inside the LAN. Same model as environments/prod/mikrotik.
+## The S3 state bucket (environments/bootstrap/state) holds the state, at the
+## key prod/unifi/terraform.tfstate, locked by its lock file (effort 0018).
+## terraform.yaml plans and applies it (.github/ci/domains.toml).
 ## ---------------------------------------------------------------------------------------------------------------------
 
 terraform {
-  cloud {
-    hostname     = "app.terraform.io"
-    organization = "tnwks-ops"
-    workspaces {
-      name = "tnwks-unifi-prod"
-    }
+  backend "s3" {
+    bucket       = "tnwks-ops-terraform-state"
+    key          = "prod/unifi/terraform.tfstate"
+    region       = "us-west-2"
+    use_lockfile = true
   }
-  required_version = ">= 1.9"
+  required_version = ">= 1.11"
 }
