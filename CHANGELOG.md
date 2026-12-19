@@ -3,6 +3,17 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.646.0 - 2026-12-19
+
+### Added
+
+* The backup role of the household trust domain also reaches the prefix cnpg-household/ of the backup bucket, with the list for the HeadBucket check of barman-cloud, for the CloudNativePG cluster of the household gateway (effort 0017 WS4, tnwks-ops 3030).
+* Agents: the CloudNativePG cluster of the household gateway, openclaw-household-pg in agents-household (Kustomization agents-household-db), the same as the one of the infra gateway, with its WAL archive and base backups under cnpg-household/ in its own barman folder openclaw-household-pg with 30 days of retention, 10Gi of storage and a 2Gi memory limit for its three agents, and the household backup refresher writing its session into agents-household (effort 0017 WS4 task 4.4, tnwks-ops 3030). No gateway uses it before phase 6.
+
+### Fixed
+
+* agents-infra: the daily backup now checks and logs the anchors of the database (state and agent, with their schemas) and keeps the port marks beside the archive; the anchors were never missing from the archive. A failed check fails the day once and keeps its archive as .unchecked.tar.gz, so the next start does not make it again. The runbook has the restore step of the anchors (daily-backup.sh --anchor-restore) and says that the restore Job does not apply to a gateway on PostgreSQL
+
 ## v2.645.0 - 2026-12-19
 
 ### Changed
