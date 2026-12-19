@@ -3,6 +3,13 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.640.0 - 2026-12-19
+
+### Changed
+
+* prod/github adopts the state-admin environment and its main branch policy, made by hand for step 0 of the state move.
+* prod/github gets back the code of 3102, 3130, 3134 and 3135 (taken out for the state move), next to the state-admin imports; the first Deploy on S3 creates those resources.
+
 ## v2.639.0 - 2026-12-19
 
 ### Changed
