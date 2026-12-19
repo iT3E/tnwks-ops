@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.642.0 - 2026-12-19
+
+### Changed
+
+* prod/github and prod/healthchecks: the plan gate is back to its default (no file), after the state move and the first S3 apply.
+
 ## v2.641.0 - 2026-12-19
 
 ### Changed
