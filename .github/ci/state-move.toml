@@ -107,8 +107,10 @@ remote_addresses = [
 # move-healthchecks-2, which pushed the version, then stopped at the read-back:
 # Terraform wrote the first state of the empty key under a new lineage. Since
 # v1.17.3 the action force-pushes the version over it with its own lineage, so
-# the move resumes under a new id again.
+# the move resumes under a new id again. The push of move-healthchecks-3 started
+# no state-move run (the next merge followed it within seconds), so the move
+# resumes as move-healthchecks-4.
 [[step]]
-id = "move-healthchecks-3"
+id = "move-healthchecks-4"
 kind = "move"
 root = "prod/healthchecks"
