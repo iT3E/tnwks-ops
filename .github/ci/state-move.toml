@@ -95,3 +95,12 @@ remote_addresses = [
   "module.identity.aws_iam_role.step0[0]",
   "module.identity.aws_iam_role_policy.step0[0]",
 ]
+
+# The first move in CI (Design Doc 4.1.6): prod/healthchecks, the root with
+# the lowest blast radius. Its job on main checks the lock and the versions,
+# matches the evidence, pushes the checked version to its key and plans
+# against it in move mode.
+[[step]]
+id = "move-healthchecks"
+kind = "move"
+root = "prod/healthchecks"

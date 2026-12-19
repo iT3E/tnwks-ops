@@ -8,13 +8,11 @@
 ## ---------------------------------------------------------------------------------------------------------------------
 
 terraform {
-  cloud {
-    hostname     = "app.terraform.io"
-    organization = "tnwks-ops"
-    workspaces {
-      name = "tnwks-healthchecks-prod"
-    }
+  backend "s3" {
+    bucket       = "tnwks-ops-terraform-state"
+    key          = "prod/healthchecks/terraform.tfstate"
+    region       = "us-west-2"
+    use_lockfile = true
   }
-  # Ephemeral resources (data.tf) need Terraform 1.10 or later.
-  required_version = ">= 1.10"
+  required_version = ">= 1.11"
 }
