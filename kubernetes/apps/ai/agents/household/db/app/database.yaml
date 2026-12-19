@@ -1,0 +1,22 @@
+---
+# The database of the household gateway, made at initdb, and its three
+# extensions. The operator makes them as the superuser at the start of the
+# cluster; the runtime role can not make extensions.
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: openclaw-household
+spec:
+  cluster:
+    name: openclaw-household-pg
+  name: openclaw_household
+  owner: openclaw_household
+  ensure: present
+  databaseReclaimPolicy: retain
+  extensions:
+    - name: vector
+      ensure: present
+    - name: pg_trgm
+      ensure: present
+    - name: unaccent
+      ensure: present

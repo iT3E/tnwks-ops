@@ -1,0 +1,16 @@
+---
+# PostgreSQL 17 for the cluster of the household gateway: the image of the
+# cluster of the infra gateway (../../infra/db/app/imagecatalog.yaml), the
+# standard image of CloudNativePG, which has pgvector (pg_trgm and unaccent
+# ship with PostgreSQL), pinned by digest. The entry for major 17 of the
+# catalog image-catalogs/catalog-standard-trixie.yaml of
+# cloudnative-pg/artifacts (2026-12-07). The image line lets CI check the
+# digest in the registry (job Image exists, bin/images-added).
+apiVersion: postgresql.cnpg.io/v1
+kind: ImageCatalog
+metadata:
+  name: openclaw-household-pg
+spec:
+  images:
+    - major: 17
+      image: ghcr.io/cloudnative-pg/postgresql:17.12-202612070809-standard-trixie@sha256:034bc0737e924b25221dacf499905f5775f4a5bcfc97e39558180bfad345b758

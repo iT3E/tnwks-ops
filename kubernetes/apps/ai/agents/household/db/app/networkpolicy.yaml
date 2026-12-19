@@ -1,0 +1,86 @@
+---
+# The network of the cluster of the household gateway, as for the cluster of
+# the infra gateway (../../infra/db/app/networkpolicy.yaml). The namespace
+# denies all (../../namespace.yaml, default-deny) and allow-dns gives DNS.
+# This adds:
+#   * the operator (databases/cloudnative-pg) to each instance: the status
+#     port 8000 and PostgreSQL 5432;
+#   * the instances and their jobs (initdb, join) to each other: 5432 for
+#     replication, and 8000;
+#   * each instance and job to the API server;
+#   * the gateway (agent) to 5432. Its own egress to the database comes with
+#     the port (phase 6);
+#   * Prometheus to the metrics port 9187 (the PodMonitor of the component).
+# Both WSL clusters are one Cilium Cluster Mesh: each peer names this cluster.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: openclaw-household-pg
+spec:
+  endpointSelector:
+    matchLabels:
+      cnpg.io/cluster: openclaw-household-pg
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: databases
+            app.kubernetes.io/name: cloudnative-pg
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8000"
+              protocol: TCP
+            - port: "5432"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            cnpg.io/cluster: openclaw-household-pg
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+            - port: "8000"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: agent
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "9187"
+              protocol: TCP
+  egress:
+    - toEntities:
+        - kube-apiserver
+    - toEndpoints:
+        - matchLabels:
+            cnpg.io/cluster: openclaw-household-pg
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+            - port: "8000"
+              protocol: TCP
+    # The S3 endpoint of the bucket, for the WAL archive and the base backups
+    # of the barman-cloud sidecar: the rule of the kopiur movers of this
+    # namespace (../../backup-mover.yaml). DNS comes through allow-dns.
+    - toFQDNs:
+        - matchName: s3.us-west-2.amazonaws.com
+        - matchPattern: "*.s3.us-west-2.amazonaws.com"
+        - matchName: s3.dualstack.us-west-2.amazonaws.com
+        - matchPattern: "*.s3.dualstack.us-west-2.amazonaws.com"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

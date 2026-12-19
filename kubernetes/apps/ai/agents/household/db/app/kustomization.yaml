@@ -1,0 +1,82 @@
+---
+# The rows of section 4.1.5 on the cnpg-cluster component (../ks.yaml), the
+# patches of the cluster of the infra gateway (../../infra/db/app).
+# The backups of the component run, with three changes from its defaults:
+# the archive goes under the prefix cnpg-household/ of the bucket, the only
+# prefix the household backup role reaches besides kopiur-household/
+# (tnwks-ops 3193); the session is the one of that role, which the refresher
+# of the household repository writes into this namespace
+# (kopiur-system/agents-household-repository); and the barman serverName is
+# the name of the cluster (CNPG_SERVER_NAME in ../ks.yaml), not the site.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./imagecatalog.yaml
+  - ./database.yaml
+  - ./networkpolicy.yaml
+patches:
+  - target:
+      kind: ObjectStore
+    patch: |-
+      - op: replace
+        path: /spec/configuration/destinationPath
+        value: s3://${BACKUP_S3_BUCKET}/cnpg-household
+      - op: replace
+        path: /spec/configuration/s3Credentials/accessKeyId/name
+        value: aws-backup-sts-agents-household
+      - op: replace
+        path: /spec/configuration/s3Credentials/secretAccessKey/name
+        value: aws-backup-sts-agents-household
+      - op: replace
+        path: /spec/configuration/s3Credentials/sessionToken/name
+        value: aws-backup-sts-agents-household
+      - op: replace
+        path: /spec/configuration/s3Credentials/region/name
+        value: aws-backup-sts-agents-household
+  - target:
+      kind: Cluster
+    patch: |-
+      # PostgreSQL 17 from the catalog of this directory, pinned by digest.
+      - op: add
+        path: /spec/imageCatalogRef
+        value:
+          apiGroup: postgresql.cnpg.io
+          kind: ImageCatalog
+          name: openclaw-household-pg
+          major: 17
+      # The two instances on two nodes. Neither is on a fixed node.
+      - op: add
+        path: /spec/affinity
+        value:
+          enablePodAntiAffinity: true
+          podAntiAffinityType: required
+          topologyKey: kubernetes.io/hostname
+      # A write waits for the standby while it is up; when it is down, the
+      # primary goes on alone.
+      - op: add
+        path: /spec/postgresql/synchronous
+        value:
+          method: any
+          number: 1
+          dataDurability: preferred
+      # CloudNativePG generates the password and the Secret
+      # openclaw-household-pg-app (section 4.1.5: the app Secret of the cluster).
+      - op: remove
+        path: /spec/bootstrap/initdb/secret
+      # The runtime role of OpenClaw, owner of the database: no superuser,
+      # no role and no database rights, at most 40 connections. With no
+      # passwordSecret the operator leaves the generated password alone.
+      - op: replace
+        path: /spec/managed/roles/0
+        value:
+          name: openclaw_household
+          ensure: present
+          login: true
+          inherit: true
+          superuser: false
+          createdb: false
+          createrole: false
+          replication: false
+          bypassrls: false
+          # 40 as on infra; measured again before the port of phase 6.
+          connectionLimit: 40

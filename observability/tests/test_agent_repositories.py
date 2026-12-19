@@ -20,9 +20,10 @@ MAIN_TF = ROOT / "infrastructure/terraform/environments/prod/aws/main.tf"
 SETTINGS = ROOT / "kubernetes/clusters/wsl/cluster-settings.yaml"
 APPS = ROOT / "kubernetes/clusters/wsl/apps/kustomization.yaml"
 # The namespaces each refresher writes its session into, besides kopiur-system:
-# infra also into agents-infra, for the WAL archive of its CloudNativePG
-# cluster (kubernetes/apps/ai/agents/infra/db).
-TARGETS = {"infra": "kopiur-system,agents-infra"}
+# infra also into agents-infra and household also into agents-household, for
+# the WAL archive of the CloudNativePG cluster of each gateway
+# (kubernetes/apps/ai/agents/<domain>/db).
+TARGETS = {"infra": "kopiur-system,agents-infra", "household": "kopiur-system,agents-household"}
 DOMAINS = sorted(p.name.removesuffix("-repository").removeprefix("agents-")
                  for p in KOPIUR.glob("agents-*-repository"))
 
