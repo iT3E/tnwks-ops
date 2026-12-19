@@ -79,6 +79,11 @@ jobs:
     name: Check
     needs: select
     if: needs.select.outputs.step != 'none' && needs.select.outputs.step != 'handoff'
+    # Its secrets come from the environment state-move, which deploys from
+    # main only, never from a repository secret (docs/operations/ci.md).
+    environment:
+      name: state-move
+      deployment: false
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
@@ -724,6 +729,11 @@ jobs:
     if: >-
       always() && startsWith(needs.select.outputs.step, 'step0') &&
       needs.check.outputs.run-id != '' && needs.write-prod.result != 'success'
+    # Its secrets come from the environment state-move, which deploys from
+    # main only, never from a repository secret (docs/operations/ci.md).
+    environment:
+      name: state-move
+      deployment: false
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     strategy:
@@ -874,6 +884,11 @@ jobs:
       (needs.select.outputs.step == 'handoff' || needs.write-prod.result == 'success' ||
        (needs.write-admin.result == 'success' &&
         (needs.select.outputs.step == 'move' || needs.select.outputs.handoffs != '[]')))
+    # Its secrets come from the environment state-move, which deploys from
+    # main only, never from a repository secret (docs/operations/ci.md).
+    environment:
+      name: state-move
+      deployment: false
     runs-on: tnwks-ops-runner
     timeout-minutes: 20
     strategy:
