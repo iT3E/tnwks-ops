@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.639.0 - 2026-12-19
+
+### Changed
+
+* State move: move of prod/github is done (move-github-5).
+
 ## v2.638.0 - 2026-12-19
 
 ### Removed
