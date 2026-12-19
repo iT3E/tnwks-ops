@@ -1,0 +1,3 @@
+kind: Changed
+body: 'prod/mikrotik: the plan gate lets the next apply make the LAN-only CNAME probe of #3041, whose apply failed during the HCP Terraform outage.'
+time: 2026-12-19T21:05:00.000000+00:00
