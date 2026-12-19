@@ -1,3 +1,0 @@
-kind: Added
-body: The workflow Required checks posts "Required checks (shadow)" through the GitHub App tnwks-required-checks on each pull request, from the jobs of the four required checks (shadow mode, required by no ruleset), with github-workflows v1.16.1.
-time: 2026-12-17T07:20:00.000000000Z

@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.643.0 - 2026-12-19
+
+### Added
+
+* The workflow Required checks posts "Required checks (shadow)" through the GitHub App tnwks-required-checks on each pull request, from the jobs of the four required checks (shadow mode, required by no ruleset), with github-workflows v1.16.1.
+
 ## v2.642.2 - 2026-12-19
 
 ### Security
