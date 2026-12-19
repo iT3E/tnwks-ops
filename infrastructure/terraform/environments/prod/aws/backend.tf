@@ -1,17 +1,16 @@
 ## ---------------------------------------------------------------------------------------------------------------------
 ## BACKEND
-## Terraform Cloud remote backend. Runs are driven by
-## .github/workflows/terraform.yaml on changes under this directory.
+## The S3 state bucket (environments/bootstrap/state) holds the state, at the
+## key prod/aws/terraform.tfstate, locked by its lock file (effort 0018).
+## terraform.yaml plans and applies it (.github/ci/domains.toml).
 ## ---------------------------------------------------------------------------------------------------------------------
 
 terraform {
-  cloud {
-    hostname     = "app.terraform.io"
-    organization = "tnwks-ops"
-    #look for PII leak here
-    workspaces {
-      name = "tnwks-ops-aws-prod"
-    }
+  backend "s3" {
+    bucket       = "tnwks-ops-terraform-state"
+    key          = "prod/aws/terraform.tfstate"
+    region       = "us-west-2"
+    use_lockfile = true
   }
-  required_version = ">= 1.2.2"
+  required_version = ">= 1.11"
 }
