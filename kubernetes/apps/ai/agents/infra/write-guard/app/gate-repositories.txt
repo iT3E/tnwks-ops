@@ -1,7 +1,8 @@
 # The gate list of the write guard (rule 3, docs/apps/write-guard.md),
-# phase 2 of design 0011 in tnwks-coe. In each repository here, a merge
+# phases 2 and 3 of design 0011 in tnwks-coe. In each repository here, a merge
 # needs a green Merge gate check run of the reviewer App (app 5740538) on
 # the head, else merge-gate-missing. The merge check must post on the
 # repository first (MERGE_CHECK_REPOSITORIES of its schedule). Way back:
 # remove the line.
 iT3E/tnwks-ops
+iT3E/tnwks-agent-image
