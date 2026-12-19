@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.634.0 - 2026-12-19
+
+### Changed
+
+* State move of effort 0018: prod/github moves from HCP Terraform to S3 (step move-github).
+
 ## v2.633.0 - 2026-12-19
 
 ### Changed
