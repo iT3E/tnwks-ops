@@ -259,9 +259,10 @@ jobs:
 
   # A same-repo PR of the infra agent's App plans no root either, and waits
   # in no environment: nothing of the branch runs here (no runner of the
-  # house, no AWS role, no secret). Its human gate is the merge: on a PR of
-  # the App that would plan a Terraform root, owner-label-check.py of main
-  # counts only the owner's own owner/approved, never the App's.
+  # house, no AWS role, no secret). Its gate is the merge: the write guard
+  # merges it only on a green Merge gate of the reviewer App (design 0011,
+  # phase 2), and the GitHub roots are in the hard tier of
+  # .github/merge-tiers.toml, so the owner merges those.
   plan-agent:
     needs: roots
     if: >-
