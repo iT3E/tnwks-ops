@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.644.0 - 2026-12-19
+
+### Changed
+
+* prod/mikrotik: the plan gate lets the next apply make the LAN-only CNAME probe of #3041, whose apply failed during the HCP Terraform outage.
+
 ## v2.643.0 - 2026-12-19
 
 ### Added
