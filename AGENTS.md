@@ -133,7 +133,7 @@ system actually owns the change:
   branches, so merging to `main` is the gate. Validate via the run link or
   the TFC UI. Plans run automatically only for the owner's and Renovate's
   same-repo PRs. The infra agent's own PRs plan nothing and don't wait;
-  the owner's own `owner/approved` gates their merge. Anything else waits
+  the Merge gate of the reviewer App gates their merge. Anything else waits
   in the `external-contributions` environment, and no root plans after the
   approval.
 

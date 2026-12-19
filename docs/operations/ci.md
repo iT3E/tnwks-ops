@@ -100,40 +100,17 @@ owner his. Each comes from `main`, so a branch can not change it.
     Renovate pushed to its branch since the branch was last created (the
     activity API of the branch);
   - its author is not that App, and a bot other than Renovate is the
-    author or the committer of one of its commits;
-  - its author is that App, and it touches a path of the "ask first" class
-    (`ASK_FIRST` and `ASK_FIRST_NAMES` in the script): the Ansible, EdgeOS
-    and Terraform source, the CI and `bin/`, the files of the
-    `impact/critical` rules, the config of each required check,
-    `kubernetes/apps/ai/`, what else runs with the owner's credentials on
-    the workstation (`Taskfile.yml`, `.taskfiles/`, `.envrc`, `.vscode/`,
-    `observability/`, `security/`), and the other controls of the cluster
-    (the Flux sources and the bootstrap, the shared components,
-    `kube-system`, identity, the network edge, certificates, the runners
-    of the house, backups, monitoring, the security scanners, the list of
-    namespaces, and the `db/` folder of each app with a database), plus a
-    `.gitattributes` file in any folder. The merge waits for
-    `owner/approved`, which the agent may add to its own pull request
-    (below);
-  - its author is that App, and its content reaches past the class: it
-    adds or changes a link or a submodule (the tree of the head); a file
-    under `kubernetes/` that holds, at its head or its base, a Flux object
-    (any kind of `*.toolkit.fluxcd.io`, a HelmRelease too), an admission
-    object, encrypted content (SOPS metadata or an encrypted value, whatever
-    the name of the file) or a remote source of a kustomization; or a line
-    with a path whose `..` leaves the folder of its file (the folder of the
-    app under `kubernetes/apps/<namespace>/<app>/`). The script parses each
-    such file as YAML with PyYAML (pinned in
-    `.github/scripts/owner-label-requirements.txt`), so anchors, tags and
-    folded scalars read as Flux reads them, and a file that does not parse
-    or repeats a key holds the pull request. Flux applies each manifest
-    outside the class with full rights, and the admission policy of the
-    Flux children ([`flux-admission.md`](flux-admission.md)) can not see a
-    Flux source, an admission object, a remote source, or a file that a
-    path, a link or a copy reaches (an encrypted file of the class). Until
-    the children outside the class decrypt with a key of their own, it
-    also holds a pull request that touches a file with `.sops.` in its
-    name. A file it can not read holds the pull request too.
+    author or the committer of one of its commits.
+
+  Since phase 2 of design 0011 it no longer holds a pull request of that
+  App for the "ask first" class (`ASK_FIRST` and `ASK_FIRST_NAMES` in the
+  script, which the Flux admission still reads) or for its content (a
+  link, a Flux or admission object, encrypted content, a remote source, a
+  path out of its folder). On tnwks-ops the `Merge gate` check of the
+  reviewer App decides such a pull request: the write guard refuses a
+  merge by the agent whose head has no green gate, in each repository of
+  its gate list (`gate-repositories.txt` of the write guard,
+  [`write-guard.md`](../apps/write-guard.md)).
 - **Two rules fail** a pull request of that App, or one that a rule above
   holds, whatever its labels:
   - its base is not `main`. Its checks ran against that base, and a green
@@ -149,28 +126,15 @@ owner his. Each comes from `main`, so a branch can not change it.
 - **Who adds the gate label.** `owner/approved` (or `owner/review`) counts
   only when it is on the pull request now and its newest labeled event is
   newer than the push that made the head and than the last change of the
-  base, so a label goes on after the final push. That event must be:
-  - the owner's: his user account, with no GitHub App in between. This
-    works on every pull request, the agent's too; or
-  - on a pull request whose author is the App of the agent, that App's: its
-    bot user through the App itself (`performed_via_github_app` is
-    `tnwks-infra-agent`), and only when nobody but that App and the owner
-    pushed to the branch since it was last created. The owner decided this
-    on 2026-12-02: the agent reviews and approves its own pull requests.
-    Except on a pull request that would plan a Terraform root (`bin/ci-changes`
-    and `.github/ci/domains.toml` of `main`, the `always` paths included):
-    there only the owner's own label counts, because the plan of such a
-    pull request of the agent waits in no environment. When the script
-    can't tell, it holds the pull request.
+  base, so a label goes on after the final push. That event must be the
+  owner's: his user account, with no GitHub App in between. This works on
+  every pull request, the agent's too.
 
-  Any other bot or App, a workflow token, and the agent's label on the pull
-  request of anyone else (a third party, an `impact/high` or
-  `impact/critical` pull request of Renovate, a branch of another author)
-  fail. `--trust` (below) does not change: the agent is never trusted
-  there. The risk: a prompt injection that reaches the agent can land a
-  change to the agent platform, its egress and its guardrails without a
-  human. The merge notice, which posted each such merge to the owner's
-  chat, was removed on 2026-12-04 at the owner's decision.
+  Any other bot or App, a workflow token, and the label of the App of the
+  agent fail, on any pull request. The label of that App counted on its
+  own pull requests from 2026-12-02; since phase 2 of design 0011 it does
+  not, as the Merge gate decides those pull requests on tnwks-ops (above).
+  `--trust` (below) does not change: the agent is never trusted there.
 - **A draft waits.** A pull request of the owner (or of a session with his
   login) that waits for his gate is a draft (AGENTS.md).
 - **The gates that run branch code** with a secret, a write token or on a
@@ -187,8 +151,8 @@ owner his. Each comes from `main`, so a branch can not change it.
   - the rendered diff runs `.github/flate/` and its comment script of
     `main`;
   - no Terraform root plans. A PR of the App of the agent (same
-    repository) waits in no environment: when it would plan a root, only
-    the owner's own `owner/approved` passes it (below). Any other PR waits
+    repository) waits in no environment: the Merge gate decides its merge
+    (above). Any other PR waits
     for the owner (environment `external-contributions`), and no root
     plans after he approves;
   - the EdgeOS plan does not run;
@@ -238,8 +202,8 @@ whose state moves, or that state-move.yaml applies, starts no job in prod:
   runner, the device or TFC is down) blocks the merge, because merging
   would apply it. Only the owner's and Renovate's same-repo PRs plan on
   their own. The agent's own PRs plan nothing and wait for nobody: the
-  owner's own `owner/approved` gates their merge (see "Who adds the gate
-  label"). Anyone else's waits in the `external-contributions` environment,
+  Merge gate of the reviewer App gates their merge (see "Agent pull
+  requests"). Anyone else's waits in the `external-contributions` environment,
   and then no root plans: other code never runs on the self-hosted runners
   or with the AWS roles.
 - **Apply.** [`deploy.yaml`](../../.github/workflows/deploy.yaml), on push

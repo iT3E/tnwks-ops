@@ -437,9 +437,11 @@ An agent never suspends or resumes a Kustomization.
 - **Admission objects.** The API server runs no admission policy on a
   webhook configuration or an admission policy, so this policy can not
   refuse one (the test `test_5_admission_objects_are_out_of_reach` shows it).
-  Owner label holds a pull request of the App that adds or changes a Flux
-  object or an admission object, a remote source, a path out of its folder,
-  or a link ([`ci.md`](ci.md), "Agent pull requests"). The daily check
+  Owner label no longer holds a pull request of the App that adds or
+  changes a Flux object or an admission object, a remote source, a path out
+  of its folder, or a link: since phase 2 of design 0011 the Merge gate of
+  the reviewer App decides it ([`ci.md`](ci.md), "Agent pull requests").
+  The daily check
   `flux-admission-objects` lists each admission object that a child outside
   the class owns. The Flux lockdown closes it on the cluster.
 - **Pods of other operators.** The rule `operator-pods` holds the operators
