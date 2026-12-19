@@ -1,0 +1,38 @@
+---
+name: "Required checks"
+# The check of the GitHub App tnwks-required-checks on the head of each pull
+# request (issue 3116, fix 3; docs/operations/ci.md, "Required checks").
+# github-workflows' required-checks.yaml reads the jobs of the required
+# checks below, the lines of the write guard's expected-checks.txt, and
+# posts one check run through the App, whose key only a job of main gets
+# (environment required-checks, main only). workflow_run runs main's copy
+# of this file; the job checks out and runs no code of the pull request. A
+# pull request that changes one of these workflow files fails unless Owner
+# label passed.
+#
+# Shadow mode until the switch: it posts "Required checks (shadow)",
+# neutral, with the verdict in its title, which no ruleset requires.
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] runs main's file: it reads the runs of the head through the API, and checks out and runs no code of the pull request
+    workflows: ["CI", "Secret Scan", "Privacy", "Owner label"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  gate:
+    name: gate
+    permissions:
+      actions: read # the runs of the head and their jobs
+      contents: read # the pull requests of the head
+      pull-requests: read # the pull request and its files
+    uses: iT3E/github-workflows/.github/workflows/required-checks.yaml@edf53719afce427ef6b6d8793d728ac725856d68 # v1.16.1
+    with:
+      mode: shadow
+      owner-label: Owner label
+      runs-on: ubuntu-slim
+      checks: |
+        Build Success | .github/workflows/ci.yaml | pull_request
+        betterleaks / betterleaks | .github/workflows/secret-scan.yaml | pull_request push
+        privacy / privacy | .github/workflows/privacy.yaml | pull_request push
+        Owner label | .github/workflows/owner-label.yaml | pull_request_target
