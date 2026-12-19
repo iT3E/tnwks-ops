@@ -1,0 +1,3 @@
+kind: Fixed
+body: prod/github has a new GitHub token (classic, repo scope only, with a new data key); the old one gets 401, which stopped the state move's plan.
+time: 2026-12-19T19:07:00.000000+00:00
