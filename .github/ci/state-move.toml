@@ -108,9 +108,12 @@ remote_addresses = [
 
 # The move of prod/aws (Design Doc 4.1.6): its job on main checks the lock and
 # the versions, matches the evidence, pushes the checked version to its key and
-# plans against it in move mode.
+# plans against it in move mode. Its first run (move-aws) stopped at the AWS
+# login of its check: #3131 put the check job in the environment state-move,
+# whose OIDC subject no plan role trusts, so it wrote nothing. The check job
+# runs without an environment again, and the move resumes as move-aws-2.
 [[step]]
-id = "move-aws"
+id = "move-aws-2"
 kind = "move"
 root = "prod/aws"
 
