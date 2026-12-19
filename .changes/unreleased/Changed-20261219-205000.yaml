@@ -1,3 +1,0 @@
-kind: Changed
-body: 'prod/github: the plan gate lists the 62 changes of the first apply on S3 (2 imports of state-admin, 60 creates), in place of move mode.'
-time: 2026-12-19T20:50:00.000000+00:00

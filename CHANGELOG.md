@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.641.0 - 2026-12-19
+
+### Changed
+
+* prod/github: the plan gate lists the 62 changes of the first apply on S3 (2 imports of state-admin, 60 creates), in place of move mode.
+
 ## v2.640.0 - 2026-12-19
 
 ### Changed
