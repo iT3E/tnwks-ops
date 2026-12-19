@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.634.2 - 2026-12-19
+
+### Fixed
+
+* agents-infra: the restore check of the database (effort 0017, task 5.8) prints why memory status failed (its error output) and why memory index failed, with each line dropped that holds the key of the model gateway or the password of the database, or that may hold another credential; it counts the refusal of an anchor that holds SQLite data (cannot switch engines) as an anchor refusal; the pods of the restored cluster ship their logs to Loki; and Flux replaces the check Job when an edit changes its template
+
 ## v2.634.1 - 2026-12-19
 
 ### Fixed
