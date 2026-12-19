@@ -1,3 +1,0 @@
-kind: Changed
-body: The infra and household agents, their restore-test checks and the scratch-share runbook move to tnwks-agent-image 0.27.1 (host-approval removes a job the scheduler holds as a watcher with no card, and a full watcher update passes only on a stored watcher).
-time: 2026-12-18T19:45:00.000000+00:00

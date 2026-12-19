@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.629.0 - 2026-12-19
+
+### Changed
+
+* The infra and household agents, their restore-test checks and the scratch-share runbook move to tnwks-agent-image 0.27.1 (host-approval removes a job the scheduler holds as a watcher with no card, and a full watcher update passes only on a stored watcher).
+
 ## v2.628.3 - 2026-12-19
 
 ### Fixed
