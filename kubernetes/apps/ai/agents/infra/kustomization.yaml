@@ -89,7 +89,7 @@ resources:
   # WS4): openclaw-infra-pg, in this namespace. No gateway uses it before
   # its port; the way back is to remove this line.
   - ./db/ks.yaml
-  # The restore test of that cluster (db/restore-test/ks.yaml, effort 0017,
-  # task 5.8), listed for one run: a second pull request removes it after
-  # the result is read. It never touches the live cluster.
-  - ./db/restore-test/ks.yaml
+  # The restore test of that cluster (effort 0017, task 5.8) ran on
+  # 2026-12-19: restore-check result=ok. It is removed: its files are in git
+  # at 0acd1d9c, and docs/apps/agent-platform-runbook.md ("The restore test
+  # of the database") says how to list it again.

@@ -1,0 +1,3 @@
+kind: Removed
+body: 'agents-infra: the restore test of the database of infra (effort 0017, task 5.8), after its run of 2026-12-19 passed (restore-check result=ok): the restore cluster openclaw-infra-pg-restore, its check Job, their policies and the Kustomizations agents-infra-db-restore-test and agents-infra-db-restore-check; the runbook keeps the procedure and the last run'
+time: 2026-12-19T21:00:00.000000+00:00

@@ -2410,7 +2410,10 @@ not verified yet.
 
 ### The restore test of the database (effort 0017, task 5.8)
 
-The restore test (`kubernetes/apps/ai/agents/infra/db/restore-test`) restores
+The restore test is not on main: it ran, passed and was removed (the last run
+below; to run it again, the steps at the end of this section). It lived in
+`kubernetes/apps/ai/agents/infra/db/restore-test`, its tests in
+`observability/tests/test_infra_database_restore_test.py`. It restores
 the last base backup of `openclaw-infra-pg` and its WAL archive, to the end of
 the archive, into a new cluster in `agents-infra`, `openclaw-infra-pg-restore`,
 and the Job `openclaw-infra-pg-restore-check` checks it. The restore cluster
@@ -2420,6 +2423,22 @@ section, no backup section and no ScheduledBackup. The test never touches the
 live cluster, its Secret, its network policy, the gateway pod or its config,
 and has no network path to the live cluster; the row counts are reported, not
 compared.
+
+**Last run: 2026-12-19, about 18:59Z, `restore-check result=ok`**, with the
+files of 0acd1d9c (agent image 0.27.1, OpenClaw 2026.12.14):
+
+```
+restore-check private-dir path=... mode=700
+restore-check product dir-modes tmp=700 data=700
+restore-check product memory-index-exit=0 memory-status-exit=0
+restore-check product status-flat-dropped=0
+restore-check memory files=1156 chunks=16398 ... sources=memory index-sources-before=1155 index-sources=1156
+restore-check result=ok
+```
+
+The runs before it failed with `memory-status`; the one of 2026-12-19 at about
+18:05Z showed why: the product refused the open roots of the emptyDirs above
+its state and temp directories (step 3 below), which 0acd1d9c fixed.
 
 The Job runs four steps of `check/restore-check.sh`:
 
@@ -2493,10 +2512,27 @@ status counts, in the schema of the copied anchor, read after memory index
 | `status-db-mismatch` | the files of memory status are not the rows of the index in the schema of the anchor |
 | `sql` | a query on the restored cluster failed |
 
-1. Merge the pull request. `agents-infra-db-restore-test` is Ready when the
-   restored cluster runs as a primary; then `agents-infra-db-restore-check`
-   makes the Job.
-2. Read `kubectl -n agents-infra logs job/openclaw-infra-pg-restore-check -c verdict`;
+To run it again:
+
+1. On a branch from main, put back the files of the last run and list the
+   test again:
+   `git checkout 0acd1d9c301090cccf92daea18d2b1d4963e41ba -- kubernetes/apps/ai/agents/infra/db/restore-test observability/tests/test_infra_database_restore_test.py`,
+   add `- ./db/restore-test/ks.yaml` after `- ./db/ks.yaml` in
+   `kubernetes/apps/ai/agents/infra/kustomization.yaml`, and run
+   `python3 kubernetes/apps/flux-system/admission/classlist.py write`: it puts
+   `agents-infra-db-restore-test` and `agents-infra-db-restore-check` back in
+   `kubernetes/apps/flux-system/admission/app/policy.yaml` and in the
+   generated lists of `kubernetes/clusters/wsl/apps.yaml`. Bring the pins up
+   to the gateway of the day: the render tests compare the image of the
+   steps `anchors` and `product`, the node selector and the env of the step
+   `product` with the gateway, and the image of `report` and `verdict` with
+   the image catalog of `openclaw-infra-pg`. Check the paths of the anchors
+   and the refusals in `restore-check.sh` against the source of the OpenClaw
+   version of the image.
+2. Merge it. `agents-infra-db-restore-test` is Ready when the restored
+   cluster runs as a primary; then `agents-infra-db-restore-check` makes the
+   Job.
+3. Read `kubectl -n agents-infra logs job/openclaw-infra-pg-restore-check -c verdict`;
    `-c report`, `-c product` and `-c anchors` hold the rest. The cluster
    deletes a finished pod within about a minute
    (`terminated-pod-gc-threshold=1`), so after that read Loki: the Vector
@@ -2516,15 +2552,20 @@ status counts, in the schema of the copied anchor, read after memory index
    bump of one of its images, an edit of `restore-check.sh`, or an edit of
    the config files of the gateway that it copies (`openclaw.json`,
    `policy.jsonc`, `sandbox-policy.yaml`) runs the check again.
-3. A second pull request removes the line `./db/restore-test/ks.yaml` of
-   `kubernetes/apps/ai/agents/infra/kustomization.yaml`, the directory, the
-   two entries `agents-infra-db-restore-test` and
-   `agents-infra-db-restore-check` of
-   `kubernetes/apps/flux-system/admission/app/policy.yaml`, and the two names
-   in the generated lists of `kubernetes/clusters/wsl/apps.yaml`
-   (`kubernetes/apps/flux-system/admission/classlist.py write`).
-   Flux deletes the restore cluster with its volume and its Secret, the Job
-   and the two policies.
+4. A good run looks like the last run above: `private-dir ... mode=700` for
+   both directories, `dir-modes tmp=700 data=700`,
+   `memory-index-exit=0 memory-status-exit=0`, every `-dropped=` count 0, the
+   files of memory status equal to `index-sources` (one more than
+   `index-sources-before` or equal, after the notes of the day), and
+   `restore-check result=ok`. A failure names its reasons (the table above).
+5. Remove it again as after the last run: the line
+   `./db/restore-test/ks.yaml`, the directory, the test file, and
+   `classlist.py write`. `cluster-apps` prunes the two Kustomizations, and
+   each prunes what it applied: the Cluster and the two policies, the Job and
+   its two ConfigMaps. The operator owns what it made for the Cluster (its
+   pod, its PVC, its Services, its PodDisruptionBudget, its ServiceAccount
+   and its Secrets), so they go with it; the PVC is on `local-path`
+   (`reclaimPolicy: Delete`), so its volume and its folder on the node go too.
 
 ### The way back
 
