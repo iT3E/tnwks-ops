@@ -1,19 +1,16 @@
 ## ---------------------------------------------------------------------------------------------------------------------
 ## BACKEND
-## Terraform Cloud holds the state; runs execute where Terraform is invoked
-## (workspace execution mode `local`), which is the self-hosted
-## tnwks-ops-runner: terraform.yaml plans on PRs (ci.yaml), applies on
-## merge. `task terraform:plan|apply` is break-glass only.
+## The state bucket of tnwks-ops, under the key of this root (effort 0018 in tnwks-coe, contract C1). CI plans on pull
+## requests and applies on merge, on the self-hosted tnwks-ops-runner, with the role of this root (terraform.yaml).
 ## ---------------------------------------------------------------------------------------------------------------------
 
 terraform {
-  cloud {
-    hostname     = "app.terraform.io"
-    organization = "tnwks-ops"
-    workspaces {
-      name = "tnwks-cloudflare-prod"
-    }
+  backend "s3" {
+    bucket       = "tnwks-ops-terraform-state"
+    key          = "prod/cloudflare/terraform.tfstate"
+    region       = "us-west-2"
+    use_lockfile = true
   }
-  # Ephemeral resources (providers.tf) need Terraform 1.10 or later.
-  required_version = ">= 1.10"
+  # The native lock file of the S3 backend needs Terraform 1.11 or later.
+  required_version = ">= 1.11"
 }

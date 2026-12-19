@@ -1,0 +1,7 @@
+# The residual list of the change of prod/cloudflare that destroys the old DDNS token (effort 0018 in tnwks-coe, task
+# 5.6, Q4 and rotation row 8). The address covers both owners of F2: cloudflare_api_token or cloudflare_account_token.
+
+[[residual]]
+address = "cloudflare_*.ddns_old[*]"
+action  = "delete"
+reason  = "Rotation row 8: the old DDNS token goes, on the day of the first apply of prod/mikrotik (Q4)"
