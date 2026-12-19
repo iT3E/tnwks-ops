@@ -33,6 +33,9 @@ DATABASE = {
     "postgres": {
         "connection": {"source": "env", "provider": "default", "id": "OPENCLAW_DATABASE_DSN"},
         "schemaPrefix": "openclaw",
+        # The copies that update and Doctor take before a migration stay on the
+        # cluster (restore_<uuid> schemas), whose backup is barman-cloud.
+        "recoveryCaptures": "server",
     },
     "families": {"state": {"engine": "postgres"}, "agent": {"engine": "postgres"}},
 }
