@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.634.4 - 2026-12-19
+
+### Security
+
+* Owner label no longer holds a pull request of the App of the main agent for the ask first class or its content, and a gate label of that App no longer counts on any pull request: on tnwks-ops the Merge gate, which the write guard requires, decides agent pull requests (design 0011, phase 2)
+
 ## v2.634.3 - 2026-12-19
 
 ### Security
