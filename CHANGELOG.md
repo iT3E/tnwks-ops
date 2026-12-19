@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.638.0 - 2026-12-19
+
+### Removed
+
+* agents-infra: the restore test of the database of infra (effort 0017, task 5.8), after its run of 2026-12-19 passed (restore-check result=ok): the restore cluster openclaw-infra-pg-restore, its check Job, their policies and the Kustomizations agents-infra-db-restore-test and agents-infra-db-restore-check; the runbook keeps the procedure and the last run
+
 ## v2.637.0 - 2026-12-19
 
 ### Changed
