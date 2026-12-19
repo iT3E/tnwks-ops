@@ -44,6 +44,12 @@ REFUSALS='Missing PostgreSQL anchor|Invalid PostgreSQL anchor|Invalid engine anc
 # (secret_values), whatever its form.
 Q="[\"']?"
 CREDENTIAL="(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]|bear[e]r[[:space:]]|authori[z]ation|api[_[:space:]-]?k[e]y|(passw[o]rd|passw[d]|tok[e]n|secr[e]t|cred[e]ntial|(^|[^A-Za-z0-9])k[e]y)$Q[[:space:]]*[=:]"
+# A line of a config issue of the product, "- <path>: <message>": when its
+# message looks like a credential, show keeps the path and drops the message.
+ISSUE='^([[:space:]]*- (<root>|[A-Za-z0-9_-]+(\.[A-Za-z0-9_*-]+|\[[0-9]+\])+)):[[:space:]].*$'
+# The one message of a config issue that names keys only, kept whole: the
+# names of keys the schema does not know.
+UNKNOWN_KEYS='^[[:space:]]*- [^[:space:]]+: Unrecognized keys?: "[A-Za-z0-9_.-]+"(, "[A-Za-z0-9_.-]+")*$'
 # Noise of the product in this pod, never the reason of a failure: its file
 # log has no directory here (src/logging/logger-file-transport.ts).
 NOISE='log directory unavailable'
@@ -71,11 +77,13 @@ secret_values() {
 # show <label> <count> <file> [head|tail] [name]: the last (or first)
 # <count> lines of the file, each as "restore-check product <label>: <line>"
 # (no prefix for the label -). A line is dropped whole when it holds a
-# literal secret of this step (secret_values) or matches CREDENTIAL, matched
-# on the whole line before anything else; then the noise is dropped, URLs
-# masked, and each line cut at 400 characters. Last, how many lines were
-# dropped for a secret: "restore-check product <name>-dropped=N
-# reason=credential" (name: the label, unless given).
+# literal secret of this step (secret_values); then a line that matches
+# CREDENTIAL is dropped too, but a config issue (ISSUE) keeps its path:
+# "- <path>: (detail dropped)", and one that names unknown keys stays whole
+# (UNKNOWN_KEYS). Then the noise is dropped, URLs masked, and
+# each line cut at 400 characters. Last, always, how many lines were dropped
+# or cut to their path: "restore-check product <name>-dropped=N", with
+# " reason=credential" when N > 0 (name: the label, unless given).
 show() {
   [ -s "$3" ] || return 0
   prefix="restore-check product $1: " name=${5:-$1}
@@ -86,14 +94,42 @@ show() {
     grep -v -F -f "$WORK/.show-secrets" "$WORK/.show-raw"
   else
     cat "$WORK/.show-raw"
-  fi | grep -v -i -E "$CREDENTIAL" > "$WORK/.show-kept"
-  dropped=$(( $(wc -l < "$WORK/.show-raw") - $(wc -l < "$WORK/.show-kept") ))
+  fi > "$WORK/.show-plain"
+  dropped=$(( $(wc -l < "$WORK/.show-raw") - $(wc -l < "$WORK/.show-plain") ))
+  : > "$WORK/.show-kept"
+  while IFS= read -r line; do
+    if printf '%s\n' "$line" | grep -q -i -E "$CREDENTIAL" \
+        && ! { printf '%s\n' "$line" | grep -q -E "$UNKNOWN_KEYS" \
+          && ! printf '%s\n' "$line" | grep -q -E '(^|[^A-Za-z0-9])sk-'; }; then
+      dropped=$((dropped + 1))
+      path=$(printf '%s\n' "$line" | sed -n -E "s/$ISSUE/\1/p")
+      if [ -n "$path" ] && ! printf '%s\n' "$path" | grep -q -E '(^|[^A-Za-z0-9])sk-'; then
+        printf '%s: (detail dropped)\n' "$path" >> "$WORK/.show-kept"
+      fi
+    else
+      printf '%s\n' "$line" >> "$WORK/.show-kept"
+    fi
+  done < "$WORK/.show-plain"
   grep -v -F "$NOISE" "$WORK/.show-kept" | masked | cut -c1-400 \
     | while IFS= read -r line; do printf '%s%s\n' "$prefix" "$line"; done
   if [ "$dropped" -gt 0 ]; then
     say "product $name-dropped=$dropped reason=credential"
+  else
+    say "product $name-dropped=0"
   fi
-  rm -f "$WORK/.show-secrets" "$WORK/.show-raw" "$WORK/.show-kept"
+  rm -f "$WORK/.show-secrets" "$WORK/.show-raw" "$WORK/.show-plain" "$WORK/.show-kept"
+}
+
+# The directories that a later step mounts by subPath (PRIVATE_DIRS of the
+# step anchors in job.yaml), made private: mode 0700, owned by this uid.
+private_dirs() {
+  for dir in ${PRIVATE_DIRS:-}; do
+    if mkdir -p "$dir" && chmod 0700 "$dir"; then
+      say "private-dir path=$dir mode=$(stat -c %a "$dir" 2> /dev/null || echo unknown)"
+    else
+      say "private-dir path=$dir result=failed"
+    fi
+  done
 }
 
 sql() {
@@ -106,6 +142,7 @@ schemas() {
 }
 
 anchors() {
+  private_dirs
   : > "$WORK/anchors"
   for family in state agent; do
     case $family in
@@ -204,6 +241,11 @@ product() {
 }
 
 run_memory() {
+  # The modes of the temp directory and of the parent of the state
+  # directory: an open one (777, no sticky bit) makes memory status refuse
+  # its config (PRIVATE_DIRS in job.yaml).
+  say "product dir-modes tmp=$(stat -c %a "${TMPDIR:-/tmp}" 2> /dev/null || echo none)" \
+    "data=$(stat -c %a "$(dirname "$STATE")" 2> /dev/null || echo none)"
   timeout -k 10 900 $OC memory index --agent "$AGENT" > "$WORK/index.out" 2>&1
   echo $? > "$WORK/index.exit"
   timeout -k 10 300 $OC memory status --agent "$AGENT" --json \

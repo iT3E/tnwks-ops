@@ -58,8 +58,23 @@ spec:
               value: /work
             - name: LIVE_STATE
               value: /live/state
+            # The volume state here is the product's /home/node/data (its
+            # subPath data), so this is the product's /home/node/data/state.
             - name: OPENCLAW_STATE_DIR
-              value: /home/node/data/state
+              value: /volumes/state/data/state
+            # The directories that the product mounts by subPath, made here
+            # by the uid of the product, mode 0700. The root of an emptyDir
+            # is 0777 with no sticky bit, and the product refuses such a
+            # directory as an ancestor of its temp root (/tmp/openclaw) and
+            # of the staging root of its SQLite snapshots
+            # ($XDG_CACHE_HOME/openclaw): memory status then fails, "Directory
+            # /home/node/data is writable by group or others and has no
+            # sticky bit" (OpenClaw 2026.12.14, src/infra/tmp-openclaw-dir.ts
+            # and src/infra/sqlite-private-directory.ts). The gateway does
+            # the same for its /tmp (../../../agent/app/deployment.yaml,
+            # step prepare).
+            - name: PRIVATE_DIRS
+              value: /volumes/state/data /tmp/product
             - name: AGENT
               value: infra
           securityContext: &containerSecurity
@@ -78,7 +93,7 @@ spec:
               mountPath: /live
               readOnly: true
             - name: state
-              mountPath: /home/node/data
+              mountPath: /volumes/state
             - &checkMount
               name: check
               mountPath: /check
@@ -164,8 +179,14 @@ spec:
             limits:
               memory: 2Gi
           volumeMounts:
+            # The directories that the anchors step made private (0700),
+            # not the roots of the two emptyDirs (PRIVATE_DIRS).
             - name: state
               mountPath: /home/node/data
+              subPath: data
+            - name: tmp
+              mountPath: /tmp
+              subPath: product
             - name: workspace
               mountPath: /home/node/data/state/workspace-infra
               readOnly: true
@@ -177,7 +198,6 @@ spec:
               readOnly: true
             - *checkMount
             - *workMount
-            - *tmpMount
       containers:
         # The checks; its last line: restore-check result=ok, or
         # result=failed reason=<reasons>.

@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'agents-infra: the restore check of the database (effort 0017, task 5.8) gives the product private directories for /home/node/data and /tmp (subPath directories made 0700 by the anchors step), so memory status no longer refuses its config because an emptyDir is writable by group or others; the product step always prints how many lines it dropped, and keeps the path of a config issue whose message it drops'
+time: 2026-12-19T20:00:00.000000+00:00

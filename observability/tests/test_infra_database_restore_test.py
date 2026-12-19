@@ -236,6 +236,31 @@ def test_the_check_mounts_the_claim_of_the_gateway_read_only_on_its_node():
     assert spec["securityContext"]["runAsUser"] == gateway()["securityContext"]["runAsUser"]
 
 
+def test_the_product_mounts_private_directories_not_the_roots_of_emptydirs():
+    volumes = {v["name"]: v for v in pod()["volumes"]}
+    product = {m["mountPath"]: m for m in steps()["product"]["volumeMounts"]}
+    anchors = {m["name"]: m["mountPath"] for m in steps()["anchors"]["volumeMounts"]}
+    env = {e["name"]: e.get("value") for e in steps()["anchors"]["env"]}
+    made = env["PRIVATE_DIRS"].split()
+    # /home/node/data and /tmp are each the subPath of an emptyDir, made
+    # 0700 by the anchors step, which mounts the root of that volume.
+    for path, name, sub in (("/home/node/data", "state", "data"), ("/tmp", "tmp", "product")):
+        mount = product[path]
+        assert (mount["name"], mount.get("subPath")) == (name, sub), mount
+        assert "emptyDir" in volumes[name]
+        assert f"{anchors[name]}/{sub}" in made
+    assert len(made) == 2
+    # Each other emptyDir that the product mounts holds no directory of the
+    # product: only /work, the files of the steps.
+    roots = [p for p, m in product.items() if "emptyDir" in volumes.get(m["name"], {})
+             and "subPath" not in m]
+    assert roots == ["/work"]
+    # The state directory of the anchors step is the product's.
+    state = {e["name"]: e.get("value") for e in steps()["product"]["env"]}["OPENCLAW_STATE_DIR"]
+    assert env["OPENCLAW_STATE_DIR"] == anchors["state"] + "/data" + state[len("/home/node/data"):]
+    assert state == "/home/node/data/state"
+
+
 def test_the_pods_of_the_restored_cluster_ship_their_logs_and_no_policy_selects_on_it():
     assert restore_cluster()["spec"]["inheritedMetadata"] == {
         "labels": {"logs.home.arpa/ship": "true"}}
@@ -667,8 +692,53 @@ def test_a_good_product_step_prints_no_error(tmp_path):
     out = rig.all()
     product = out["product"].stdout
     assert "indexed" in product.splitlines()
-    assert not re.search(r"-err|status-json|-dropped", product), product
+    assert not re.search(r"-err|status-json", product), product
+    # The count of each shown file is always printed, here 0.
+    counts = re.findall(r"^restore-check product (\S+)-dropped=(.*)$", product, re.MULTILINE)
+    assert counts == [("index", "0"), ("status-flat", "0")], product
+    assert re.search(r"^restore-check product dir-modes tmp=\S+ data=\S+$", product,
+                     re.MULTILINE), product
     assert last(out["verdict"]) == "restore-check result=ok"
+
+
+@needs_node
+def test_the_product_keeps_the_path_of_a_config_issue(tmp_path):
+    rig = Rig(tmp_path)
+    rig.write("status.json", "[]")
+    rig.write("status.exit", "1")
+    open_dir = ('- <root>: read failed at /home/node/config/openclaw.json: Error: Directory '
+                '"/home/node/data" is writable by group or others and has no sticky bit.')
+    rig.write("status.stderr", "\n".join([
+        "[openclaw] Reason: Invalid config at /home/node/config/openclaw.json:", open_dir,
+        f"- models.providers.litellm.{'api' + 'Key'}: Invalid input: expected string",
+        f"- agents.list[0].{'pass' + 'word'}: {LEAK}",
+        f"- {'s' + 'k-'}{LEAK}: x",
+        "- plugins.entries.memory-core.config: Unrecognized key: \"x\""]) + "\n")
+    out = rig.all()
+    shown = [x for x in out["product"].stdout.splitlines() if "status-err" in x]
+    head = "restore-check product status-err: "
+    assert shown == [head + x for x in (
+        "[openclaw] Reason: Invalid config at /home/node/config/openclaw.json:",
+        open_dir,
+        f"- models.providers.litellm.{'api' + 'Key'}: (detail dropped)",
+        f"- agents.list[0].{'pass' + 'word'}: (detail dropped)",
+        '- plugins.entries.memory-core.config: Unrecognized key: "x"')] + [
+        "restore-check product status-err-dropped=3 reason=credential"]
+    assert not [m for m, d in out.items() if LEAK in d.stdout + d.stderr]
+
+
+@needs_node
+def test_the_anchors_step_makes_the_private_directories(tmp_path):
+    rig = Rig(tmp_path)
+    made = [tmp_path / "volumes/state/data", tmp_path / "volumes/tmp/product"]
+    rig.env["PRIVATE_DIRS"] = " ".join(str(p) for p in made)
+    (tmp_path / "volumes/tmp").mkdir(parents=True)
+    (tmp_path / "volumes/tmp").chmod(0o777)
+    out = rig.run("anchors")
+    assert out.returncode == 0, out.stderr
+    for path in made:
+        assert path.is_dir() and (path.stat().st_mode & 0o7777) == 0o700, path
+        assert f"restore-check private-dir path={path} mode=700" in out.stdout.splitlines()
 
 
 @needs_node
@@ -825,6 +895,25 @@ POISON = ("node -e 'const { DatabaseSync } = require(\"node:sqlite\"); "
           ".run(\"memory/restore-lab.md\", \"memory\"); db.close()' ")
 
 
+# The layout of the check Job before PRIVATE_DIRS: the state directory, and
+# the cache root of the env of memory-index under it, in a directory that is
+# 0777 with no sticky bit, as the root of an emptyDir. The copied state of
+# the round on the database, the same config; memory index, then status.
+OPEN_ROOT = "/tmp/lab-open"
+OPEN_DIR = (f"rm -rf {OPEN_ROOT}; mkdir -p {OPEN_ROOT} && chmod 0777 {OPEN_ROOT} "
+            f"&& cp -R {LAB_ROUNDS[0][2]} {OPEN_ROOT}/state; "
+            f"export OPENCLAW_STATE_DIR={OPEN_ROOT}/state XDG_CACHE_HOME={OPEN_ROOT}/state/.cache "
+            f"OPENCLAW_CONFIG_PATH={LAB_CONFIG} LITELLM_KEY_INFRA={LAB_KEY}; "
+            f"echo open-mode=$(stat -c %a {OPEN_ROOT}); "
+            f"node /app/openclaw.mjs memory index --agent infra > {OPEN_ROOT}/index.out 2>&1; "
+            "echo open-index-exit=$?; "
+            f"node /app/openclaw.mjs memory status --agent infra --json > {OPEN_ROOT}/status.json "
+            f"2> {OPEN_ROOT}/status.err; echo open-status-exit=$?; "
+            f"echo open-index-out:; tail -8 {OPEN_ROOT}/index.out; "
+            f"echo open-status-err:; tail -12 {OPEN_ROOT}/status.err; "
+            f"echo open-status-json:; head -12 {OPEN_ROOT}/status.json")
+
+
 def lab_mode(mode: str, work: str, state: str, **extra: str) -> str:
     env = {"WORK": work, "LIVE_STATE": LAB_LIVE, "OPENCLAW_STATE_DIR": state,
            "XDG_CACHE_HOME": f"{state}/.cache", **extra}
@@ -899,6 +988,7 @@ def lab_rounds(lab: dict, database: str, side: dict):
                            LITELLM_KEY_INFRA=LAB_KEY)
         yield (f"the product ({label})",
                STUB_START + lab4.stage(prefix + "PRODUCT", lab4.in_step(memory, product))
+               + (lab4.stage("OPENDIR", lab4.in_step(memory, OPEN_DIR)) if not prefix else "")
                + lab4.stage(prefix + "STUB", STUB_STOP)
                + lab4.stage(prefix + "FLAT", f"cat {work}/anchors {work}/status.flat"))
         side[prefix + "CARRY"] += carry(agent, lab["name"], work)
@@ -978,3 +1068,14 @@ def test_the_lab_fails_a_copied_anchor_that_holds_a_memory_store(restore_lab):
     product = restore_lab.get("SQLITEPRODUCT", "")
     assert re.search(r"^restore-check product index-err: .*cannot switch engines", product,
                      re.MULTILINE), lab4.cut(product)
+
+
+def test_the_lab_memory_status_refuses_an_open_parent_of_its_state(restore_lab):
+    # The failure of the live run of 2026-12-19, on the image of the gateway:
+    # the same config passes on the private layout (above) and fails here.
+    out = restore_lab.get("OPENDIR", "")
+    assert "open-mode=777" in out.splitlines(), lab4.cut(out)
+    assert "open-status-exit=0" not in out.splitlines(), lab4.cut(out)
+    assert f'Directory "{OPEN_ROOT}" is writable by group or others and has no sticky bit' in out, (
+        lab4.cut(out))
+    assert LAB_KEY not in out
