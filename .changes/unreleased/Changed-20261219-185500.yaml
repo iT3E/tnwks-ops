@@ -1,0 +1,3 @@
+kind: Changed
+body: 'agents: the household coordinator runs the automations tool with no approval card (owner decision). The card held each job add and update, and a job whose prompt made the card description longer than 512 characters was refused outright.'
+time: 2026-12-19T18:55:00.000000+00:00
