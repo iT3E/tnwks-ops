@@ -22,9 +22,9 @@ evidence = "remote-hand"
 after = "state-admin"
 # Later than the top-level baseline: the versions of the workspace after it
 # came from the gated remote runs of step0-4 (2 creates), step0-7 (the
-# description), step0-8 (2 creates, 1 update), step0-9 and step0-10 (1 update
-# each), each approved, not from a person.
-baseline_before = "2026-12-18T19:35:00Z"
+# description), step0-8 (2 creates, 1 update), step0-9, step0-10 and step0-11
+# (1 update each), each approved, not from a person.
+baseline_before = "2026-12-19T04:00:00Z"
 
 [roots."prod/aws"]
 workspace = "tnwks-ops-aws-prod"
@@ -80,3 +80,18 @@ remote_updates = [
   "module.identity.aws_iam_role.step0[0]",
 ]
 policy_address = "module.state.aws_s3_bucket_policy.state[0]"
+
+# The cleanup of step 0 (Design Doc 4.1.13 of effort 0018): a remote run of
+# aws-identity deletes the temporary role and its policy, the 2 resources of
+# infrastructure/terraform/modules/aws/identity/step0_role.tf. The trail-read
+# grants of the CI roles stay. Merges only after step 0 succeeds.
+[[step]]
+id = "step0-cleanup"
+kind = "step0-cleanup"
+root = "bootstrap/state"
+remote_root = "bootstrap/aws-identity"
+temporary_role = "tnwks-step0-bootstrap-state"
+remote_addresses = [
+  "module.identity.aws_iam_role.step0[0]",
+  "module.identity.aws_iam_role_policy.step0[0]",
+]
