@@ -5,14 +5,14 @@ each open pull request of the infra agent App in this repository it posts two
 check runs with the reviewer App, `Merge check` (the answer of the model) and
 `Merge gate` (the result: `success`, `failure` or `action_required`). The code,
 its rules and its environment are in the README of iT3E/tnwks-workflow-agents
-(release 0.5.1, "The merge check"). In phase 1 the merge rules stay as they
+(release 0.6.0, "The merge check"). In phase 1 the merge rules stay as they
 are: the write guard and the owner label check decide as before.
 
 ## The parts
 
 | Part | Where | What it does |
 | --- | --- | --- |
-| Agent entry and Job template | `kubernetes/apps/ai/agents/workflows/run-receiver/app/agents.yaml`, `merge-check` | The run job of one run, from the image of the workflow agents (0.5.1, pinned by digest) |
+| Agent entry and Job template | `kubernetes/apps/ai/agents/workflows/run-receiver/app/agents.yaml`, `merge-check` | The run job of one run, from the image of the workflow agents (0.6.0, pinned by digest) |
 | Schedule | `merge-check-schedule.yaml` and `scripts/merge_check_schedule.py` there | Each 5 minutes one `POST /runs` to the run receiver, with the input `{"repos": ["iT3E/tnwks-ops"]}` |
 | Providers | `providers.yaml` there, and the profile `providers/workflow-merge-check.yaml` | The provider `github-merge-check`: a token of the reviewer App with the list of the merge check |
 | Sandbox policy | `policies/merge-check.yaml` there (ConfigMap `merge-check-policy`) | The trace collector, and `codeload.github.com` with no credential |
@@ -142,6 +142,12 @@ repository does not have yet (`CLAUDE.md`, `SOUL.md`, `USER.md`, `MEMORY.md`,
 each joins by a change of the tier file. `build_success_workflow` is
 `.github/workflows/ci.yaml`, and the exception of the class lists names its
 generator, `kubernetes/apps/flux-system/admission/classlist.py`.
+The step file and the domain file of the state move,
+`.github/ci/state-move.toml` and `.github/ci/domains.toml`, have the exception
+`state_move`: a change that only adds one move step of a root that has not
+moved, adds the handoff record of one root, or moves one Terraform backend
+between `local`, `move` and `state-admin` goes to the model. Any other change of
+them stays in the hard tier.
 
 ## The record of a gate
 

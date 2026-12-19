@@ -82,3 +82,18 @@ script = "kubernetes/apps/flux-system/admission/classlist.py"
 [[exceptions]]
 path = "kubernetes/apps/ai/agents/*/agent/config/openclaw.json"
 proof = "number_keys"
+
+# The step file and the domain file of the Terraform state move (effort 0018)
+# leave the hard tier on the proof state_move (release 0.6.0 of the workflow
+# agents): the only change is one new move step of a root that has not moved,
+# the handoff record of one root, or the backend of one Terraform group from
+# local to move, move to local or move to state-admin. Any other change of
+# these files stays with the owner, and the write of a state still waits on
+# the approval of its environment.
+[[exceptions]]
+path = ".github/ci/state-move.toml"
+proof = "state_move"
+
+[[exceptions]]
+path = ".github/ci/domains.toml"
+proof = "state_move"
