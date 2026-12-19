@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.634.7 - 2026-12-19
+
+### Fixed
+
+* Terraform workflow: the comment of the plan-agent job says that the Merge gate, not the owner label check, gates the merge of an agent pull request.
+
 ## v2.634.6 - 2026-12-19
 
 ### Fixed
