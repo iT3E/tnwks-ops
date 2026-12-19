@@ -1856,14 +1856,17 @@ replicas: it checks the archive, moves the state of now aside to
 `state.before-restore-<time>`, and puts the restored state in place. It has
 no `${...}`, because Flux substitutes those in this directory.
 
-**Not for a gateway on PostgreSQL (infra since phase 4).** The Job as written
-runs `openclaw backup restore` without `--postgres-connection-env`. On an
-archive of a ported gateway the product imports the export of each store
-into NEW schemas of the database that the connection of the captured config
-names (its DSN SecretRef), and writes new anchors for them
-(`src/commands/backup-restore.ts:143-260`, OpenClaw 2026.12.14): the live
-database gets a second copy of each store, and the gateway would open the
-copy. Do not run it for infra. Bring the database back from its own backup
+**Not for a gateway on PostgreSQL (infra since phase 4).**
+`openclaw backup restore` always imports the export of each store into NEW
+schemas and writes new anchors for them
+(`src/commands/backup-restore.ts:143-262`, OpenClaw 2026.12.14).
+`--postgres-connection-env` only replaces the connection that the archive
+holds (`src/snapshot/database-backup.ts:53`). Without it, the restore
+connects through the archive's DSN SecretRef (`OPENCLAW_DATABASE_DSN`), and
+this Job does not set that variable. With a DSN, the live database would get
+a second copy of each store, and the gateway would open the copy. Do not run
+it for infra.
+Bring the database back from its own backup
 (the recovery of `openclaw-infra-pg`, as in
 [The restore test of the database](#the-restore-test-of-the-database-effort-0017-task-58)),
 then the anchors from the daily archive with
@@ -2485,7 +2488,10 @@ last 2 archives does not see it. The start that follows logs
 `daily-backup result=skipped day=<day> reason=unchecked file=<file>` and does
 not make the backup of that day again (its export of the database is as
 large as the database). The next day runs again; the last 2 unchecked
-archives stay. To run the day again after a fix, move its unchecked archive
+archives stay. On disk: the archive of 2026-12-19 is 4.24 GB (0.65 GB
+before the port), so 2 checked, 2 unchecked and 1 in progress are about
+21 GB, against the 10Gi request of the claim `agent-state` (local-path does
+not enforce it). To run the day again after a fix, move its unchecked archive
 out of `daily/` and start the pod again (owner approval). A failed copy of
 the marks is the same with `reason=marks`. The reasons:
 `missing-<path>` (a store that the check needs is not in the archive),
@@ -2546,9 +2552,10 @@ the scripts at `/scripts` while the Deployment is at 0 replicas.
 5. Remove `anchors-<time>` and the `.before-restore-<time>` files once the
    gateway runs.
 
-The whole archive is another path: `openclaw backup restore` imports the
-exports into new schemas through `--postgres-connection-env` and writes new
-anchors for them (`src/commands/backup-restore.ts`). It is not tested here.
+The whole archive is another path: `openclaw backup restore` always imports
+the exports into new schemas and writes new anchors for them, and
+`--postgres-connection-env` only replaces the connection of the archive
+(`src/commands/backup-restore.ts:143-262`). It is not tested here.
 
 **Tested:** the script tests (`observability/tests/test_agent_backup_anchors.py`)
 and, in the lab of phase 4 (`test_infra_native_browser.py`, the ported lab
