@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.645.0 - 2026-12-19
+
+### Changed
+
+* The merge check runs release 0.6.0 of the workflow agents, and the step file and the domain file of the state move leave the hard tier on its proof state_move.
+
 ## v2.644.0 - 2026-12-19
 
 ### Changed
