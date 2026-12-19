@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.634.5 - 2026-12-19
+
+### Fixed
+
+* State move of effort 0018: prod/github takes its baseline after the 3 state writes of 2026-12-04 that had no green apply job (a hand state rm and 2 failed Deploy attempts), and resumes as move-github-3.
+
 ## v2.634.4 - 2026-12-19
 
 ### Security
