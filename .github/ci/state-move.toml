@@ -87,6 +87,7 @@ policy_address = "module.state.aws_s3_bucket_policy.state[0]"
 # grants of the CI roles stay. Merges only after step 0 succeeds.
 [[step]]
 id = "step0-cleanup"
+done = "https://github.com/iT3E/tnwks-ops/actions/runs/50451840128"
 kind = "step0-cleanup"
 root = "bootstrap/state"
 remote_root = "bootstrap/aws-identity"
