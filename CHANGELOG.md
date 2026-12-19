@@ -3,6 +3,13 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.633.0 - 2026-12-19
+
+### Changed
+
+* State move: step0-cleanup of bootstrap/state is done (step0-cleanup).
+* State move: move of prod/healthchecks is done (move-healthchecks-3).
+
 ## v2.632.2 - 2026-12-19
 
 ### Fixed
