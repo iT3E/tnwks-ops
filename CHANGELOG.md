@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.642.1 - 2026-12-19
+
+### Security
+
+* Write guard: an agent merge in tnwks-agent-image also needs a green Merge gate of the reviewer App on the head (design 0011, phase 3), besides the approving review of the owner.
+
 ## v2.642.0 - 2026-12-19
 
 ### Changed
