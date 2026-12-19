@@ -143,8 +143,13 @@ class Domains(unittest.TestCase):
         """Each root that terraform.yaml runs (backend local). A root with
         backend move or state-admin runs only in state-move.yaml."""
         _, groups = on([".github/workflows/terraform.yaml"])
-        local = sorted(n for n, s in CONFIG["groups"]["terraform"].items() if s["backend"] == "local")
-        self.assertEqual(groups["terraform"], local)
+        terraform = CONFIG["groups"]["terraform"]
+        local = [n for n, s in terraform.items() if s["backend"] == "local"]
+        # A root in its move keeps its paths; terraform.yaml skips it by its
+        # backend ("Skipped: <root>, backend move").
+        moving = [n for n, s in terraform.items()
+                  if s["backend"] == "move" and ".github/workflows/terraform.yaml" in s["paths"]]
+        self.assertEqual(groups["terraform"], sorted(local + moving))
 
     def test_bootstrap_roots_run_only_in_the_state_move(self):
         """Effort 0018 (Design Doc 4.1.13): bootstrap/state and
