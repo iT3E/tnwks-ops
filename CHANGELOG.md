@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.632.2 - 2026-12-19
+
+### Fixed
+
+* State move of effort 0018: the move of prod/healthchecks resumes as move-healthchecks-3, on actions/terraform v1.17.3, which keeps the lineage of the checked version.
+
 ## v2.632.1 - 2026-12-19
 
 ### Fixed
