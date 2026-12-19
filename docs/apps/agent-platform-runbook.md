@@ -2453,9 +2453,18 @@ The Job runs four steps of `check/restore-check.sh`:
    that holds the value of `LITELLM_KEY_INFRA` or the password of the DSN
    (as written and URL-decoded), or that may hold another credential: an
    `sk-` key, a bearer or authorization header, an API key, or a password,
-   token, secret, credential or key setting, quoted or not. It says how many
-   (`status-err-dropped=N`), and drops the warning of the log directory of
-   the product.
+   token, secret, credential or key setting, quoted or not; of a config
+   issue (`- <path>: <message>`) it keeps the path, `- <path>: (detail
+   dropped)`. It always says how many (`status-err-dropped=N`, also 0), and
+   drops the warning of the log directory of the product. Its
+   `/home/node/data` and `/tmp` are subPath directories that the step
+   `anchors` made 0700 (`PRIVATE_DIRS`; it logs `restore-check private-dir
+   ...`, the product step `dir-modes`): the root of an emptyDir is 0777 with
+   no sticky bit, and the product refuses such a directory above its temp
+   root or the staging root of its SQLite snapshots
+   (`$XDG_CACHE_HOME/openclaw`). memory status then fails with `Invalid
+   config ... Directory "/home/node/data" is writable by group or others and
+   has no sticky bit`, while memory index passes (the run of 2026-12-19).
 4. `verdict` ends with `restore-check result=ok` or
    `restore-check result=failed reason=<reasons>`.
 
