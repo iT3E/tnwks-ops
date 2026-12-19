@@ -120,8 +120,11 @@ root = "prod/healthchecks"
 # the lock and the versions, matches the evidence, pushes the checked version
 # to its key, keeps its lineage and plans against it in move mode. The imports
 # of state-admin (3140) and the environment changes of effort 0011 apply only
-# on the first Deploy after the handoff.
+# on the first Deploy after the handoff. The first run (move-github) stopped at
+# the version check: 3 versions after the baseline have no evidence, and only
+# the job summary named them. Since github-workflows v1.17.4 the log shows the
+# evidence table too, so the move resumes as move-github-2.
 [[step]]
-id = "move-github"
+id = "move-github-2"
 kind = "move"
 root = "prod/github"
