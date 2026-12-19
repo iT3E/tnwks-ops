@@ -1,0 +1,63 @@
+---
+# The CloudNativePG cluster of the household gateway (effort 0017 WS4,
+# task 4.4, tnwks-ops 3030; section 4.1.5 of the Design Doc of effort 0017
+# in tnwks-coe). The same cluster as the one of the infra gateway
+# (../../infra/db): the cnpg-cluster component
+# (kubernetes/components/cnpg-cluster/README.md) in the namespace of the
+# gateway, with the patches of app/: two instances on two nodes, a
+# synchronous standby with dataDurability preferred, PostgreSQL 17 pinned by
+# digest, the extensions vector, pg_trgm and unaccent, and a runtime role
+# with no superuser and a limit of 40 connections. The three household
+# agents share this cluster, as they share the gateway (R6 of the owner).
+# The app Secret that CloudNativePG generates, openclaw-household-pg-app,
+# holds the connection data. No gateway uses the cluster before its port
+# (phase 6); the way back is to remove this Kustomization.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-household-db
+  namespace: flux-system
+spec:
+  targetNamespace: agents-household
+  path: ./kubernetes/apps/ai/agents/household/db/app
+  components:
+    - ../../../../../../components/cnpg-cluster
+  dependsOn:
+    - name: cloudnative-pg-app
+    # The barman-cloud plugin, and the refresher of the household backup
+    # role, whose session in agents-household the ObjectStore reads, as for
+    # the cluster of the infra gateway.
+    - name: cloudnative-pg-plugin-barman-cloud
+    - name: kopiur-agents-household-repository
+  prune: true
+  # The Cluster's Ready condition gates the Kustomization; kstatus alone
+  # calls a Cluster with no status yet Current (cnpg-cluster/README.md).
+  wait: true
+  healthCheckExprs:
+    - apiVersion: postgresql.cnpg.io/v1
+      kind: Cluster
+      current: status.conditions.exists(e, e.type == 'Ready' && e.status == 'True')
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  interval: 30m
+  retryInterval: 1m
+  timeout: 15m
+  postBuild:
+    substitute:
+      CNPG_APP: openclaw-household
+      CNPG_USER: openclaw_household
+      CNPG_DATABASE: openclaw_household
+      CNPG_INSTANCES: "2"
+      CNPG_SIZE: 5Gi
+      CNPG_SHARED_BUFFERS: 128MB
+      CNPG_MEMORY_REQUEST: 256Mi
+      CNPG_MEMORY_LIMIT: 1Gi
+      # The quotes stay inside (cnpg-cluster/README.md).
+      CNPG_MAX_CONNECTIONS: '"100"'
+      # The barman folder under cnpg-household/: the name of the cluster, a
+      # folder no cluster has archived to, never the site (homelab-wsl).
+      # Change it to a name never used before after a restore or an
+      # unplanned promote (README of the component). The retention is the
+      # 30d default of the component.
+      CNPG_SERVER_NAME: openclaw-household-pg

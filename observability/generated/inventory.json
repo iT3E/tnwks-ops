@@ -393,6 +393,13 @@
       "source": "mealie-db"
     },
     {
+      "name": "openclaw-household-pg",
+      "app": "openclaw-household",
+      "namespace": "agents-household",
+      "cluster": "homelab-wsl",
+      "source": "agents-household-db"
+    },
+    {
       "name": "openclaw-infra-pg",
       "app": "openclaw-infra",
       "namespace": "agents-infra",

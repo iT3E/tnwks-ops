@@ -31,3 +31,31 @@ subjects:
   - kind: ServiceAccount
     name: aws-backup-credentials-agents-household
     namespace: kopiur-system
+---
+# In agents-household, the same right on the same Secret only, so the
+# refresher can write the session that the CloudNativePG cluster of the
+# household gateway reads (as for infra, agents-infra-repository/app/rbac.yaml).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: aws-backup-credentials-agents-household
+  namespace: agents-household
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["aws-backup-sts-agents-household"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: aws-backup-credentials-agents-household
+  namespace: agents-household
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: aws-backup-credentials-agents-household
+subjects:
+  - kind: ServiceAccount
+    name: aws-backup-credentials-agents-household
+    namespace: kopiur-system
