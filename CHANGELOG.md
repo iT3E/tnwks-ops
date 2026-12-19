@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.631.0 - 2026-12-19
+
+### Added
+
+* The state move of effort 0018: the step 0 cleanup entry in .github/ci/state-move.toml, and step0_role = null in bootstrap/aws-identity, so the run of aws-identity that the entry starts deletes the temporary role of step 0 and its policy.
+
 ## v2.630.0 - 2026-12-19
 
 ### Changed
