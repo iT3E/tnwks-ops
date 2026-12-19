@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.647.0 - 2026-12-19
+
+### Added
+
+* The LiteLLM secret holds the OpenAI and ElevenLabs keys for the voice spike of effort 0019.
+
 ## v2.646.0 - 2026-12-19
 
 ### Added
