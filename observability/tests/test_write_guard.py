@@ -2242,9 +2242,14 @@ def test_a_gate_list_entry_that_does_not_resolve_refuses_each_merge_with_no_gate
     assert gate_merge(w, gate_run()) == "admitted"
 
 
-def test_the_gate_list_holds_tnwks_ops_and_ships_in_the_configmap():
+def test_the_gate_list_holds_only_repositories_that_the_merge_check_posts_on():
     text = (APP / "gate-repositories.txt").read_text()
-    assert [x.strip() for x in text.splitlines() if x.strip() and not x.startswith("#")] == ["iT3E/tnwks-ops"]
+    gated = [x.strip() for x in text.splitlines() if x.strip() and not x.startswith("#")]
+    assert gated == ["iT3E/tnwks-ops", "iT3E/tnwks-agent-image"]
+    # A gate the merge check never posts would stop each agent merge there.
+    schedule = (ROOT / "kubernetes/apps/ai/agents/workflows/run-receiver/app/merge-check-schedule.yaml").read_text()
+    [checked] = re.findall(r"name: MERGE_CHECK_REPOSITORIES\n\s+value: (\S+)", schedule)
+    assert set(gated) <= set(checked.split(","))
     assert "gate-repositories.txt=./gate-repositories.txt" in (APP / "kustomization.yaml").read_text()
 
 
