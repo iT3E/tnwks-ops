@@ -236,6 +236,32 @@ def test_the_check_mounts_the_claim_of_the_gateway_read_only_on_its_node():
     assert spec["securityContext"]["runAsUser"] == gateway()["securityContext"]["runAsUser"]
 
 
+def test_the_pods_of_the_restored_cluster_ship_their_logs_and_no_policy_selects_on_it():
+    assert restore_cluster()["spec"]["inheritedMetadata"] == {
+        "labels": {"logs.home.arpa/ship": "true"}}
+    selected = {name: p["spec"]["endpointSelector"] for name, p in policies().items()}
+    assert selected == {RESTORE: {"matchLabels": {"cnpg.io/cluster": RESTORE}},
+                        CHECK: {"matchLabels": {"app.kubernetes.io/name": CHECK}}}
+    # The label only says to Vector what to ship: no network policy of the
+    # repository selects or admits a pod by it.
+    for path in (ROOT / "kubernetes").rglob("*.yaml"):
+        for doc in re.split(r"^---$", path.read_text(errors="replace"), flags=re.MULTILINE):
+            if re.search(r"^kind: (Cilium)?(Clusterwide)?NetworkPolicy$", doc, re.MULTILINE):
+                assert "logs.home.arpa" not in doc, path
+
+
+def test_flux_replaces_the_job_and_its_pod_ships_as_a_job_pod():
+    assert job()["metadata"]["annotations"] == {"kustomize.toolkit.fluxcd.io/force": "enabled"}
+    # Its log goes to Loki through the Vector agent of Job pods; the
+    # allowlist of the platform agent never takes a Job pod, so the label of
+    # the allowlist on this pod would do nothing.
+    platform = ROOT / "kubernetes/apps/monitoring/vector/agent-platform/config/vector.yaml"
+    assert "logs.home.arpa/ship=true,!batch.kubernetes.io/job-name" in platform.read_text()
+    settings = (ROOT / "kubernetes/clusters/wsl/cluster-settings.yaml").read_text()
+    assert 'VECTOR_AGENT_POD_SELECTOR: "batch.kubernetes.io/job-name"' in settings
+    assert "logs.home.arpa/ship" not in job()["spec"]["template"]["metadata"]["labels"]
+
+
 def test_the_steps_run_in_order_on_the_images_of_the_gateway_and_the_cluster():
     spec = pod()
     assert [c["name"] for c in spec["initContainers"]] == STEPS[:3]
@@ -335,6 +361,7 @@ if a[:2] == ["memory", "index"]:
     sys.stdout.write(read("index.out", "indexed\\n"))
     sys.exit(int(read("index.exit", "0")))
 if a[:2] == ["memory", "status"]:
+    sys.stderr.write(read("status.stderr"))
     sys.stdout.write(read("status.json"))
     sys.exit(int(read("status.exit", "0")))
 sys.exit(9)
@@ -518,6 +545,133 @@ def test_a_refused_anchor_fails(tmp_path):
 
 
 @needs_node
+def test_a_store_kept_in_sqlite_that_the_product_refuses_fails(tmp_path):
+    rig = Rig(tmp_path)
+    rig.write("index.out", "memory index failed (infra): SQLite worker stopped before its "
+                           "result was received: Existing SQLite agent data cannot switch "
+                           "engines; stop the Gateway and use openclaw database port.\n")
+    rig.write("index.exit", "1")
+    out = rig.all()
+    assert reasons(out["verdict"]) == {"memory-index", "anchor-refused"}
+
+
+# Lines of a credential, made at run time: no such literal in this file.
+LEAK = "labvalue0123"
+
+
+def credential_lines() -> list[str]:
+    return [f"call failed with the key {'s' + 'k-'}{LEAK}",
+            f"{'Author' + 'ization'}: {'Bea' + 'rer'} {LEAK}",
+            f"{'pass' + 'word'}={LEAK}",
+            f"{'to' + 'ken'}: {LEAK}",
+            f'{{"{"api" + "Key"}": "{LEAK}"}}']
+
+
+@needs_node
+def test_the_product_prints_why_memory_status_failed(tmp_path):
+    rig = Rig(tmp_path)
+    rig.write("status.json", "[]")
+    rig.write("status.exit", "1")
+    noise = ("[openclaw] log directory unavailable; records dropped (file=openclaw.log): "
+             'Directory "/home/node/data" is writable by group or others')
+    rig.write("status.stderr", "\n".join(["[secrets] memory status: degraded", noise,
+                                          *credential_lines(),
+                                          "memory status failed (infra): the reason"]) + "\n")
+    out = rig.all()
+    product = out["product"].stdout.splitlines()
+    assert [x for x in product if "status-err" in x] == [
+        "restore-check product status-err: [secrets] memory status: degraded",
+        "restore-check product status-err: memory status failed (infra): the reason",
+        "restore-check product status-err-dropped=5 reason=credential"]
+    assert "restore-check product status-json: []" in product
+    assert "log directory unavailable" not in out["product"].stdout
+    assert not [m for m, d in out.items() if LEAK in d.stdout + d.stderr]
+    assert "memory-status" in reasons(out["verdict"])
+
+
+@needs_node
+def test_the_product_prints_why_memory_index_failed(tmp_path):
+    rig = Rig(tmp_path)
+    rig.write("index.out", "\n".join([f"line {i}" for i in range(40)] + credential_lines()
+                                     + ["memory index failed (infra): the reason"]) + "\n")
+    rig.write("index.exit", "1")
+    out = rig.all()
+    product = out["product"].stdout.splitlines()
+    shown = [x for x in product if x.startswith("restore-check product index-err: ")]
+    # The last 30 lines, less the 5 of a credential.
+    reason = "restore-check product index-err: memory index failed (infra): the reason"
+    assert shown == [f"restore-check product index-err: line {i}" for i in range(16, 40)] + [reason]
+    assert "restore-check product index-err-dropped=5 reason=credential" in product
+    assert not [m for m, d in out.items() if LEAK in d.stdout + d.stderr]
+
+
+@needs_node
+def test_the_product_drops_the_values_of_the_secrets_of_its_env(tmp_path):
+    rig = Rig(tmp_path)
+    # Made at run time. The key has no sk- prefix: only its value drops it.
+    key = "lab" + "keyvalue" + "4242xyz"
+    word = "lab/pw" + "0123"
+    written = word.replace("/", "%2F")
+    rig.env.update(LITELLM_KEY_INFRA=key,
+                   OPENCLAW_DATABASE_DSN=f"postgresql://r:{written}@h/d?application_name={MARK}")
+    rig.write("status.json", "[]")
+    rig.write("status.exit", "1")
+    rig.write("status.stderr", "\n".join([
+        f"the key is {key}", f'{{"detail": "{key}"}}', f"connect with {written} failed",
+        f'{{"error": "no login for {word}"}}',
+        "memory status failed (infra): the reason"]) + "\n")
+    rig.write("index.out", f"indexed\nwarn {key}\n")
+    out = rig.all()
+    product = out["product"].stdout.splitlines()
+    assert [x for x in product if "status-err" in x] == [
+        "restore-check product status-err: memory status failed (infra): the reason",
+        "restore-check product status-err-dropped=4 reason=credential"]
+    assert "indexed" in product
+    assert "restore-check product index-dropped=1 reason=credential" in product
+    for value in (key, written, word):
+        assert not [m for m, d in out.items() if value in d.stdout + d.stderr], value
+
+
+@needs_node
+def test_the_product_drops_quoted_and_spaced_credential_keys(tmp_path):
+    rig = Rig(tmp_path)
+    rig.write("status.json", "[]")
+    rig.write("status.exit", "1")
+    quoted = [f'{{"{"pass" + "word"}": "{LEAK}"}}', f'"{"to" + "ken"}":"{LEAK}"',
+              f"'{'sec' + 'ret'}': '{LEAK}'", f"Received {'API' + ' Key'} = {LEAK}",
+              f"{'api' + '-key'}: {LEAK}", f'{{"{"k" + "ey"}": "{LEAK}"}}',
+              f"{'cred' + 'ential'}={LEAK}"]
+    kept = ["the tokens: 3", "monkey: fine", "keyboard ok"]
+    rig.write("status.stderr", "\n".join(quoted + kept) + "\n")
+    out = rig.all()
+    product = out["product"].stdout.splitlines()
+    assert [x for x in product if "status-err" in x] == (
+        [f"restore-check product status-err: {x}" for x in kept]
+        + ["restore-check product status-err-dropped=7 reason=credential"])
+    assert not [m for m, d in out.items() if LEAK in d.stdout + d.stderr]
+
+
+@needs_node
+def test_the_product_prints_the_head_of_a_status_that_does_not_parse(tmp_path):
+    rig = Rig(tmp_path)
+    rig.write("status.json", "".join(f"not json {i}\n" for i in range(25)))
+    out = rig.all()
+    shown = [x for x in out["product"].stdout.splitlines()
+             if x.startswith("restore-check product status-json: ")]
+    assert shown == [f"restore-check product status-json: not json {i}" for i in range(20)]
+
+
+@needs_node
+def test_a_good_product_step_prints_no_error(tmp_path):
+    rig = Rig(tmp_path)
+    out = rig.all()
+    product = out["product"].stdout
+    assert "indexed" in product.splitlines()
+    assert not re.search(r"-err|status-json|-dropped", product), product
+    assert last(out["verdict"]) == "restore-check result=ok"
+
+
+@needs_node
 def test_memory_status_of_another_store_or_of_nothing_fails(tmp_path):
     rig = Rig(tmp_path)
     rig.status(files=0, db_path=tmp_path / "elsewhere/openclaw-agent.sqlite")
@@ -613,6 +767,9 @@ LAB_NOTE = f"{LAB_LIVE}/workspace-infra/memory/restore-lab.md"
 LAB_ROUNDS = [("", "/tmp/work", "/tmp/check/state"),
               ("SQLITE", "/tmp/work-sqlite", "/tmp/check-sqlite/state")]
 LAB_STATE = LAB_ROUNDS[0][2]
+# The key of the model gateway in the product step of the lab (the stub takes
+# any): long enough that the drop of its value drops no other line.
+LAB_KEY = "lab-restore-" + "check-0123456789abcdef"
 EMBED_STUB = """const fs = require("node:fs");
 const http = require("node:http");
 const DIM = 64;
@@ -738,7 +895,8 @@ def lab_rounds(lab: dict, database: str, side: dict):
         side[prefix + "CARRY"] = carry(agent, lab["name"], work)
         side[prefix + "REPORT"] = in_pg(lab, "report", work, state, database)
         side[prefix + "CARRY"] += carry(lab["name"], agent, work)
-        product = lab_mode("product", work, state, OPENCLAW_CONFIG_PATH=LAB_CONFIG)
+        product = lab_mode("product", work, state, OPENCLAW_CONFIG_PATH=LAB_CONFIG,
+                           LITELLM_KEY_INFRA=LAB_KEY)
         yield (f"the product ({label})",
                STUB_START + lab4.stage(prefix + "PRODUCT", lab4.in_step(memory, product))
                + lab4.stage(prefix + "STUB", STUB_STOP)
@@ -807,9 +965,16 @@ def test_the_lab_restore_check_passes_on_the_database(restore_lab):
         assert (f"restore-check anchor-tables family={family} tables=openclaw_engine_anchor"
                 in product), context
     assert "restore-check memory index-sources-before=" in restore_lab.get("REPORT", "")
+    assert not [name for name, text in restore_lab.items() if LAB_KEY in text]
 
 
 def test_the_lab_fails_a_copied_anchor_that_holds_a_memory_store(restore_lab):
     verdict = restore_lab.get("SQLITEVERDICT", "")
     assert "anchor-not-bare-agent" in lab_reasons(verdict), lab4.cut(verdict)
     assert "verdict-exit=1" in verdict, lab4.cut(verdict)
+    # The product refuses the anchor (open.ts: cannot switch engines), and
+    # the product step prints why.
+    assert "anchor-refused" in lab_reasons(verdict), lab4.cut(verdict)
+    product = restore_lab.get("SQLITEPRODUCT", "")
+    assert re.search(r"^restore-check product index-err: .*cannot switch engines", product,
+                     re.MULTILINE), lab4.cut(product)

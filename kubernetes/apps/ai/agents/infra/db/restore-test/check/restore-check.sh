@@ -30,12 +30,71 @@ PSQL=${PSQL:-/usr/lib/postgresql/17/bin/psql}
 STATE_ANCHOR=state/openclaw.sqlite
 AGENT_ANCHOR=agents/$AGENT/agent/openclaw-agent.sqlite
 # The refusals of the product for a store whose anchor does not match its
-# database (src/infra/database-engine/open.ts and postgres-schema.ts).
-REFUSALS='Missing PostgreSQL anchor|Invalid PostgreSQL anchor|Invalid engine anchor|database identity mismatch|Missing PostgreSQL metadata|Missing PostgreSQL catalog|requires its original anchor'
+# database (src/infra/database-engine/open.ts and postgres-schema.ts), and
+# for an anchor that holds the data of a store kept in SQLite (open.ts:
+# "Existing SQLite ... data cannot switch engines").
+REFUSALS='Missing PostgreSQL anchor|Invalid PostgreSQL anchor|Invalid engine anchor|database identity mismatch|Missing PostgreSQL metadata|Missing PostgreSQL catalog|requires its original anchor|cannot switch engines'
+# What the product step prints of the output of the product drops whole each
+# line that may hold a credential (show): a key of the model gateway
+# (sk-...), a bearer or authorization header, an API key in any spelling, or
+# a password, token, secret, credential or key setting, its word quoted or
+# not, then = or :. A letter of each word is in brackets, so that a secret
+# scan of this file does not read the pattern as an assignment. Besides, show
+# drops each line that holds the value itself of a secret of the step
+# (secret_values), whatever its form.
+Q="[\"']?"
+CREDENTIAL="(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]|bear[e]r[[:space:]]|authori[z]ation|api[_[:space:]-]?k[e]y|(passw[o]rd|passw[d]|tok[e]n|secr[e]t|cred[e]ntial|(^|[^A-Za-z0-9])k[e]y)$Q[[:space:]]*[=:]"
+# Noise of the product in this pod, never the reason of a failure: its file
+# log has no directory here (src/logging/logger-file-transport.ts).
+NOISE='log directory unavailable'
 
 say() { printf 'restore-check %s\n' "$*"; }
 # The user and password of a URL masked.
 masked() { sed -E 's#([a-zA-Z][a-zA-Z0-9+.-]*://)[^[:space:]/@]+@#\1***@#g'; }
+
+# The literal secrets in the env of this step, one per line, none empty: the
+# key of the model gateway, and the password of the DSN as written and
+# URL-decoded (node: the product step runs in the image of the gateway).
+secret_values() {
+  if [ -n "${LITELLM_KEY_INFRA:-}" ]; then printf '%s\n' "$LITELLM_KEY_INFRA"; fi
+  dsn=${OPENCLAW_DATABASE_DSN:-}
+  for pw in "$(printf '%s' "$dsn" | sed -n -E 's#^[a-zA-Z][a-zA-Z0-9+.-]*://[^:@/]*:(.*)@[^@]*$#\1#p')" \
+      "$(printf '%s' "$dsn" | sed -n -E 's#.*[?&]passw[o]rd=([^&]*).*#\1#p')"; do
+    [ -n "$pw" ] || continue
+    printf '%s\n' "$pw"
+    plain=$(node -e 'process.stdout.write(decodeURIComponent(process.argv[1]))' "$pw" \
+      2> /dev/null) || plain=
+    if [ -n "$plain" ] && [ "$plain" != "$pw" ]; then printf '%s\n' "$plain"; fi
+  done
+}
+
+# show <label> <count> <file> [head|tail] [name]: the last (or first)
+# <count> lines of the file, each as "restore-check product <label>: <line>"
+# (no prefix for the label -). A line is dropped whole when it holds a
+# literal secret of this step (secret_values) or matches CREDENTIAL, matched
+# on the whole line before anything else; then the noise is dropped, URLs
+# masked, and each line cut at 400 characters. Last, how many lines were
+# dropped for a secret: "restore-check product <name>-dropped=N
+# reason=credential" (name: the label, unless given).
+show() {
+  [ -s "$3" ] || return 0
+  prefix="restore-check product $1: " name=${5:-$1}
+  [ "$1" = - ] && prefix=
+  secret_values > "$WORK/.show-secrets"
+  "${4:-tail}" -n "$2" "$3" | awk '{ print }' > "$WORK/.show-raw"
+  if [ -s "$WORK/.show-secrets" ]; then
+    grep -v -F -f "$WORK/.show-secrets" "$WORK/.show-raw"
+  else
+    cat "$WORK/.show-raw"
+  fi | grep -v -i -E "$CREDENTIAL" > "$WORK/.show-kept"
+  dropped=$(( $(wc -l < "$WORK/.show-raw") - $(wc -l < "$WORK/.show-kept") ))
+  grep -v -F "$NOISE" "$WORK/.show-kept" | masked | cut -c1-400 \
+    | while IFS= read -r line; do printf '%s%s\n' "$prefix" "$line"; done
+  if [ "$dropped" -gt 0 ]; then
+    say "product $name-dropped=$dropped reason=credential"
+  fi
+  rm -f "$WORK/.show-secrets" "$WORK/.show-raw" "$WORK/.show-kept"
+}
 
 sql() {
   PGOPTIONS='-c default_transaction_read_only=on' "$PSQL" -X -q -A -t \
@@ -176,8 +235,22 @@ run_memory() {
     }
   ' "$WORK/status.json" "$AGENT" > "$WORK/status.flat" 2> /dev/null || : > "$WORK/status.flat"
   say "product memory-index-exit=$(cat "$WORK/index.exit") memory-status-exit=$(cat "$WORK/status.exit")"
-  tail -20 "$WORK/index.out" | masked
-  masked < "$WORK/status.flat"
+  # The output of memory index, and why it failed: its stderr is in
+  # index.out. The stderr of memory status is the only place its reason is,
+  # and the pod is gone a minute after the Job ends.
+  if [ "$(cat "$WORK/index.exit")" = 0 ]; then
+    show - 20 "$WORK/index.out" tail index
+  else
+    show index-err 30 "$WORK/index.out"
+  fi
+  show status-err 30 "$WORK/status.err"
+  if [ ! -s "$WORK/status.json" ]; then
+    say "product status-json=empty"
+  elif [ -z "$(field files)" ]; then
+    # No entry for the agent in it, or it does not parse.
+    show status-json 20 "$WORK/status.json" head
+  fi
+  show - 10 "$WORK/status.flat" head status-flat
 }
 
 # The tables of each copied anchor, after the product used it. The anchor of
