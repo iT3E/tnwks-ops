@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.634.6 - 2026-12-19
+
+### Fixed
+
+* GitHub operations doc: the Actions event policy is needed only for pull_request_target; workflows on workflow_run, schedule or workflow_dispatch run without it.
+
 ## v2.634.5 - 2026-12-19
 
 ### Fixed

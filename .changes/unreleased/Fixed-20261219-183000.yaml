@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'GitHub operations doc: the Actions event policy is needed only for pull_request_target; workflows on workflow_run, schedule or workflow_dispatch run without it.'
-time: 2026-12-19T18:30:00.000000+00:00
