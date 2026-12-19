@@ -406,9 +406,11 @@ def control_9(h):
     # The seven browser form tools ask an adult at each call, with or without
     # an answer in the session (section 4.2.5), on each browser server.
     assert set(ALWAYS_ASK) <= set(cfg["alwaysAskTools"])
-    # automations: the job tool of the coordinator, for a one-off repair of a
-    # stuck job; it asks an adult at each call.
-    assert "automations" in cfg["alwaysAskTools"]
+    # automations: the job tool of the coordinator runs with no card (owner
+    # decision 2026-12-19): a card held each add and update, and a long job
+    # prompt went over the 512 character limit of the card description.
+    assert "automations" not in cfg["alwaysAskTools"]
+    assert "automations" not in cfg["askTools"]
     # coord_hass_ask: the writes of Home Assistant that need a person
     # (effort 0013, WS4); each call asks an adult, in each session.
     assert "coord_hass_ask__*" in cfg["alwaysAskTools"]

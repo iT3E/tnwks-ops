@@ -1072,7 +1072,6 @@
             "*__browser_press_key",
             "*__browser_select_option",
             "*__browser_type",
-            "automations",
             "coord_hass_ask__*",
             "coord_hamcp_ask__*"
           ],
