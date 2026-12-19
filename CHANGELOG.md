@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.634.9 - 2026-12-19
+
+### Fixed
+
+* prod/github has a new GitHub token (classic, repo scope only, with a new data key); the old one gets 401, which stopped the state move's plan.
+
 ## v2.634.8 - 2026-12-19
 
 ### Fixed
