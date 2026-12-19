@@ -39,6 +39,8 @@ evidence = "local-ci"
 # and 18 are attempts 1 and 2 of Deploy run 47416367530, which failed partway on
 # a ruleset 422. Attempt 3 (serial 19) is green, and so is every later version.
 [roots."prod/github"]
+version_id = "sv-JpBVq2bSK6kwPzLL"
+sha256 = "c8bd5f3779536d01d357c5fdff749c9bdebc9d3cff2420e23a6fbab40429d237"
 workspace = "tnwks-github-prod"
 evidence = "local-ci"
 baseline_before = "2026-12-04T22:30:00Z"
@@ -138,5 +140,6 @@ root = "prod/healthchecks"
 # handoff, and its Deploy creates them. The move resumes as move-github-5.
 [[step]]
 id = "move-github-5"
+done = "https://github.com/iT3E/tnwks-ops/actions/runs/50531023099"
 kind = "move"
 root = "prod/github"
