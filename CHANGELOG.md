@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.634.3 - 2026-12-19
+
+### Security
+
+* The write guard refuses a merge in a repository of its new gate list (gate-repositories.txt, first entry tnwks-ops) whose head has no Merge gate check run of the reviewer App (rule merge-gate-missing), and each such merge while an entry of the list does not resolve (gate-list-unresolved): the gate of design 0011 is now required on tnwks-ops (phase 2)
+
 ## v2.634.2 - 2026-12-19
 
 ### Fixed

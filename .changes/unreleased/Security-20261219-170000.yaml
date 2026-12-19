@@ -1,3 +1,0 @@
-kind: Security
-body: "The write guard refuses a merge in a repository of its new gate list (gate-repositories.txt, first entry tnwks-ops) whose head has no Merge gate check run of the reviewer App (rule merge-gate-missing), and each such merge while an entry of the list does not resolve (gate-list-unresolved): the gate of design 0011 is now required on tnwks-ops (phase 2)"
-time: 2026-12-19T17:00:00.000000+00:00
