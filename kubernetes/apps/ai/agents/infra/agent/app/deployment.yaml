@@ -856,6 +856,14 @@ spec:
         # ARCHIVE_SKIP of archive: env is the list of the gateway
         # (*gatewayEnv), which the agent container has too.
         #
+        # PORTED and PROGRESS (effort 0017, finding a of task 5.8): the two
+        # marks of the step port, the paths of its env. With them the backup
+        # checks after each archive that it holds the anchor of each store on
+        # PostgreSQL (one line `daily-backup anchor=<path> ... schema=<schema>`
+        # each), and keeps a copy of the marks beside it
+        # (openclaw-backup-<day>.marks.tar). A failed check fails the backup
+        # of the day.
+        #
         # TMPDIR: the backup command stages its scratch (the export of the
         # Postgres state to SQLite, then the archive) in os.tmpdir(). That
         # scratch is as large as the database (2.4 GB on 2026-12-18), so it
@@ -881,7 +889,7 @@ spec:
               if [ -e "$s" ]; then find "$s" -mindepth 1 -delete; else mkdir "$s"; fi
               chmod 0700 "$s"
               export TMPDIR="$s"
-              INSTRUCTION_WORKSPACES='/home/node/data/state/workspace-infra' BACKUP_NO_WORKSPACE=1 OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh
+              INSTRUCTION_WORKSPACES='/home/node/data/state/workspace-infra' PORTED=/home/node/data/.tnwks-database-ported PROGRESS=/home/node/data/.tnwks-database-port BACKUP_NO_WORKSPACE=1 OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh
           env: *gatewayEnv
           envFrom: *secrets
           resources:

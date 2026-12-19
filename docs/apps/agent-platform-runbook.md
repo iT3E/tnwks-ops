@@ -575,7 +575,10 @@ kubectl -n <namespace> logs <pod> -c backup
 ```
 
 The line `daily-backup result=failed day=<day>` comes after the error of the
-backup command.
+backup command. On infra, `daily-backup result=failed day=<day> reason=anchors`
+(or `reason=marks`) comes after a failed check of the anchors of the archive:
+its `daily-backup anchors result=failed reason=<reasons>` line names them
+([The anchors of the database in the daily backup](#the-anchors-of-the-database-in-the-daily-backup-effort-0017)).
 
 **Seen so far.** The first daily backup failed with
 `GatewayLockNamespaceError`: the command must see the gateway process, so the
@@ -1818,6 +1821,11 @@ snapshot of the share, as in
 [The restore test of the infra workspace share](#the-restore-test-of-the-infra-workspace-share).
 The daily archives of the other agents still hold their workspaces.
 
+Since phase 4 the stores of infra are in its database, and the state keeps
+only their anchors. The daily archive holds the anchors, the backup container
+checks them each day and keeps the marks of the port beside the archive:
+[The anchors of the database in the daily backup](#the-anchors-of-the-database-in-the-daily-backup-effort-0017).
+
 Two cases, each step marked with its test. The owner runs a restore; each
 step that changes the cluster is a pull request with owner approval.
 
@@ -2407,6 +2415,115 @@ product then refuses, and `port` stops with `reason=port-<family>` or
 
 The message of the product for a family that is already on the database is
 not verified yet.
+
+### The anchors of the database in the daily backup (effort 0017)
+
+On PostgreSQL the state of infra keeps one small SQLite file for each store,
+its anchor: `state/openclaw.sqlite` and
+`agents/infra/agent/openclaw-agent.sqlite` under `/home/node/data/state`
+(8 KB each). Each names the schema of its store, and the product opens a
+store only through its anchor. A database that comes back from its own
+backup (a recovery of `openclaw-infra-pg`, as in the restore test below)
+opens only with the anchors of its schemas. The restore test of task 5.8
+passed with the live anchors (its ruling); a real restore takes them from
+the daily archive, with the step below.
+
+The daily archive holds them. The backup command of the product puts the
+anchor of each store at its own path in the archive, and the export of the
+store next to it (`<store>.postgres/` with `anchor.sqlite`, `database.sqlite`
+and `manifest.json`; OpenClaw 2026.12.14,
+`src/infra/backup-sqlite-snapshot.ts`). The two marks of the port
+(`/home/node/data/.tnwks-database-ported` and `.tnwks-database-port`) sit
+beside the state, outside the archive: the backup container keeps a copy of
+them in `daily/openclaw-backup-<day>.marks.tar`, removed with its archive.
+The nightly snapshot of the volume (SnapshotPolicy `agent-state`) holds
+them all too, with the archives.
+
+After each archive the backup container checks it (`PORTED` and
+`PROGRESS` in its command, `anchor_check` of
+`shared/scripts/daily-backup.sh`). A good day logs, in
+`{namespace="agents-infra", app="agent"} |= "daily-backup"`:
+
+```
+daily-backup anchor=state/openclaw.sqlite bytes=8192 engine=postgres schema=openclaw_state_<id>
+daily-backup anchor=agents/infra/agent/openclaw-agent.sqlite bytes=8192 engine=postgres schema=openclaw_agent_<id>
+daily-backup anchors result=ok stores=2 ported=yes
+daily-backup marks=.tnwks-database-ported,.tnwks-database-port file=openclaw-backup-<day>.marks.tar
+daily-backup result=ok day=<day> bytes=<bytes>
+```
+
+The schemas are the ones of the live anchors (`--anchor-engine` below reads
+one). `daily-backup anchors result=failed reason=<reasons>` fails the day as
+a failed backup does: `daily-backup result=failed day=<day> reason=anchors`,
+the archive of the day removed, exit 1, and
+[AgentDailyArchiveFailed](#agentdailyarchivefailed). The reasons:
+`missing-<path>` (a store of the state is not in the archive),
+`not-postgres-<path>` (with the marker there, a store in the archive is not
+an anchor of PostgreSQL with a schema, so a restore would bring back a
+SQLite store), `no-store`, `list`, `extract` and `no-state-dir`. Before the
+marker (or after the way back) the check only finds each store in the list
+of the archive (`in-archive=yes`, `ported=no`).
+
+**Restore the anchors.** When the database came back from its backup and the
+state has no anchors, or anchors of other schemas. Owner approval; the
+gateway must not run while the files change: work while the pod is in Init,
+or from a Job as [the restore Job](#the-restore-job) with the ConfigMap of
+the scripts at `/scripts` while the Deployment is at 0 replicas.
+
+1. Pick the archive: the newest `daily/openclaw-backup-<day>.tar.gz` from
+   before the fault whose day logged `daily-backup anchors result=ok` with
+   the schemas `openclaw_state_<id>` and `openclaw_agent_<id>` that the
+   restored database has.
+2. Take the anchors out, with the agent image, the volume `state` at
+   `/home/node/data` and the scripts at `/scripts` (a debug container of the
+   pod with `kubectl debug --custom`, as in step 2 of the port above):
+
+   ```sh
+   OPENCLAW_STATE_DIR=/home/node/data/state sh /scripts/daily-backup.sh --anchor-restore \
+     /home/node/data/archives/daily/openclaw-backup-<day>.tar.gz /home/node/data/anchors-<time>
+   ```
+
+   It puts each store of the state in the archive into the new directory
+   (`anchors-<time>/state/openclaw.sqlite`,
+   `anchors-<time>/agents/infra/agent/openclaw-agent.sqlite`) and the marks of
+   its `.marks.tar` into `anchors-<time>/marks/`, and never writes the state.
+   Each `anchor-restore anchor=<path> bytes=<n> engine=postgres schema=<schema>`
+   line must name a schema of the restored database; `anchor-restore
+   result=ok dir=<dir>` ends it.
+   `sh /scripts/daily-backup.sh --anchor-engine <file>` prints the engine
+   and schema of one file, a live anchor too (it reads a copy).
+3. Put them in place, each live file with its `-wal` and `-shm` moved aside
+   first:
+
+   ```sh
+   S=/home/node/data/state; N=/home/node/data/anchors-<time>; T=<time>
+   for f in state/openclaw.sqlite agents/infra/agent/openclaw-agent.sqlite; do
+     for s in "" -wal -shm; do
+       if [ -e "$S/$f$s" ]; then mv "$S/$f$s" "$S/$f$s.before-restore-$T"; fi
+     done
+     mkdir -p "$S/${f%/*}" && cp -p "$N/$f" "$S/$f"
+   done
+   ```
+
+   Then each mark that is missing, from `$N/marks/` to `/home/node/data/`
+   with `cp -p`. Without the marker `port` runs again at the next start.
+4. Delete the pod (or set the replicas back). At the next start
+   `recover-lock` and `doctor` open the restored database through the
+   anchors; then check it as the restore test below does (memory status
+   with the files of `memory_index_sources`).
+5. Remove `anchors-<time>` and the `.before-restore-<time>` files once the
+   gateway runs.
+
+The whole archive is another path: `openclaw backup restore` imports the
+exports into new schemas through `--postgres-connection-env` and writes new
+anchors for them (`src/commands/backup-restore.ts`). It is not tested here.
+
+**Tested:** the script tests (`observability/tests/test_agent_backup_anchors.py`)
+and, in the lab of phase 4 (`test_infra_native_browser.py`, the ported lab
+database), one day of the backup container with the real backup command,
+its check, and step 2 out of that archive: the schemas of the anchors that
+came out equal those of the live ones. **Not tested:** steps 3 and 4 on the
+cluster.
 
 ### The restore test of the database (effort 0017, task 5.8)
 
