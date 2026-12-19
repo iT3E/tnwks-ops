@@ -82,6 +82,21 @@ caller, for example `kubernetes / Render`.
 - **Terraform validate** (`terraform-validate.yaml`, [below](#terraform-validate)):
   fmt and validate of the changed roots, with no secret.
 
+**Required checks.** `required-checks.yaml` runs on `workflow_run` of CI,
+Secret Scan, Privacy and Owner label, from main, and calls github-workflows'
+`required-checks.yaml`. For the head of a pull request it reads the jobs
+of the four required checks (Build Success, betterleaks / betterleaks,
+privacy / privacy, Owner label) in the newest run of each workflow on that
+head, as the write guard ties them (`expected-checks.txt`), and posts one
+check run through the GitHub App tnwks-required-checks, whose key only a
+job of main gets (environment `required-checks`). A pull request that
+changes one of those workflow files fails it unless Owner label passed. In
+shadow mode it posts `Required checks (shadow)`, neutral, with the verdict
+in its title, once every job is done: no ruleset requires it, so it blocks
+nothing. Then the mode becomes enforce and the ruleset requires
+`Required checks` from the App in place of the four checks of GitHub
+Actions (issue 3116, fix 3).
+
 ## Agent pull requests
 
 The App of the agent of the agent platform (the infra agent since effort
