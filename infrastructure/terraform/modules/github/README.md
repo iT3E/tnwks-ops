@@ -56,6 +56,12 @@ The root pins the version and configures the owner and token.
 - **Secrets** of any kind (Actions, environment, Dependabot) are not
   managed. Variables are, and their values may come from SOPS in the root;
   they are never secrets.
+- **Privacy standard.** An entry's `privacy_environment` adds the
+  environment `privacy` (deployable from `main` and `v*` tags only), and
+  `privacy_release_tags` the tag ruleset `release-tags` (only the release
+  GitHub App, `var.release_app_id`, creates, moves or deletes a `v*` tag).
+  They take the keys `privacy` and `release-tags`, as an entry's own maps
+  would, so an entry that moves to a flag keeps its state addresses.
 - **Keys** are `<repo>/<name>` for rulesets, environments, variables and
   webhooks, `<repo>/<environment>/<pattern>` for deployment policies (the
   resource `this` for an environment's `branch_patterns`, `tag` for its
