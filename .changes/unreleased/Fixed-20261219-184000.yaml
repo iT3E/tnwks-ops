@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Terraform workflow: the comment of the plan-agent job says that the Merge gate, not the owner label check, gates the merge of an agent pull request.'
+time: 2026-12-19T18:40:00.000000+00:00
