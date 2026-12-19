@@ -99,8 +99,12 @@ remote_addresses = [
 # The first move in CI (Design Doc 4.1.6): prod/healthchecks, the root with
 # the lowest blast radius. Its job on main checks the lock and the versions,
 # matches the evidence, pushes the checked version to its key and plans
-# against it in move mode.
+# against it in move mode. The first run (move-healthchecks) stopped before
+# the push: the move action took the empty state that terraform state pull
+# prints for a key with no object for a written one (fixed in
+# github-workflows v1.17.2). Nothing was written, so the move resumes under
+# a new id.
 [[step]]
-id = "move-healthchecks"
+id = "move-healthchecks-2"
 kind = "move"
 root = "prod/healthchecks"
