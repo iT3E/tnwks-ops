@@ -259,6 +259,12 @@
         ]
       }
     },
+    "media": {
+      "audio": {"enabled": true},
+      "models": [
+        {"provider": "openai", "model": "voice-stt", "baseUrl": "http://litellm-app.ai.svc.cluster.local:4000/v1", "capabilities": ["audio"]}
+      ]
+    },
     "web": {
       "search": {
         "enabled": true,
@@ -1016,6 +1022,7 @@
       "host-approval",
       "litellm",
       "memory-core",
+      "openai",
       "openshell",
       "pause",
       "policy",
@@ -1234,6 +1241,14 @@
           "expectedHash": "sha256:12283c499949899acbe346f73720fa16c09a6af003fbf9e07a3885db84dec439"
         }
       }
+    }
+  },
+  "talk": {
+    "realtime": {"mode": "stt-tts"}
+  },
+  "tts": {
+    "providers": {
+      "openai": {"baseUrl": "http://litellm-app.ai.svc.cluster.local:4000/v1", "model": "voice-tts", "speakerVoice": "coral"}
     }
   },
   "diagnostics": {

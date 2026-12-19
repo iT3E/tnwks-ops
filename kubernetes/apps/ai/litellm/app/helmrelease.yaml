@@ -118,6 +118,21 @@ spec:
                   secretKeyRef:
                     name: litellm-secret
                     key: BRIDGE_KEY_INFRA
+              # The speech vendors of the voice spike (effort 0019), for the
+              # voice-* entries (configmap.yaml). Optional, so a missing entry
+              # in litellm-secret never stops the pod for the other agents.
+              - name: OPENAI_API_KEY
+                valueFrom:
+                  secretKeyRef:
+                    name: litellm-secret
+                    key: OPENAI_API_KEY
+                    optional: true
+              - name: ELEVENLABS_API_KEY
+                valueFrom:
+                  secretKeyRef:
+                    name: litellm-secret
+                    key: ELEVENLABS_API_KEY
+                    optional: true
               # Bedrock credentials: boto3 reads them from the aws-credentials
               # sidecar, which serves the EC2 metadata API on localhost.
               - name: AWS_EC2_METADATA_SERVICE_ENDPOINT
