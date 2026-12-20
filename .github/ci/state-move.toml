@@ -125,8 +125,14 @@ remote_addresses = [
 # checked version under a minted lineage; actions/terraform v1.18.1 leaves the
 # stamp out of that compare and gives such a key the force push alone. The move
 # resumes as move-aws-4.
+# move-aws-4 passed its check and the approval, then its write stopped before
+# any write: the key held that first push in the form that the v4 writer of
+# Terraform gives a pushed state (identity_schema_version on each instance, no
+# empty field), and the compare took that form for a change in each entry.
+# github-workflows v1.18.2 compares both states in that form. Nothing was
+# written, so the move resumes as move-aws-5.
 [[step]]
-id = "move-aws-4"
+id = "move-aws-5"
 kind = "move"
 root = "prod/aws"
 
