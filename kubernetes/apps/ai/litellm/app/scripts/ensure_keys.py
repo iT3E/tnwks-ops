@@ -23,6 +23,8 @@ SOPS edit (effort 0012). An entry of those aliases that lists models must
 still list the models of PINNED. The other entries keep their form: the scrape
 key must list its fields, and an entry of another alias with no models gets
 each model, as before.
+The daily key check (key_check.py) loads this file and takes the models of
+each agent key from PINNED in the same way.
 
 For each entry the key is created (POST /key/generate with that exact key
 value) or, if it exists, updated (models, alias, and the limit when the entry
@@ -45,7 +47,9 @@ import urllib.parse
 import urllib.request
 
 URL = os.environ.get("LITELLM_URL", "http://127.0.0.1:4000").rstrip("/")
-MASTER = os.environ["LITELLM_MASTER_KEY"]
+# Read with a default: the daily key check (key_check.py) loads this file for
+# PINNED and has no master key. The sidecar still stops at its start with none.
+MASTER = os.environ.get("LITELLM_MASTER_KEY", "")
 KEYS_FILE = os.environ.get("KEYS_FILE", "/keys/keys.json")
 RECHECK_SECONDS = int(os.environ.get("RECHECK_SECONDS", "21600"))
 # Optional fields of an entry that go to LiteLLM as they are.
@@ -200,6 +204,8 @@ def run_once() -> bool:
 
 
 if __name__ == "__main__":
+    if not MASTER:
+        sys.exit("LITELLM_MASTER_KEY is not set")
     while True:
         wait_ready()
         ok = run_once()

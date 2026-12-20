@@ -457,7 +457,10 @@ by key ([the AI board](../operations/observability-implementation.md#the-ai-boar
   Then it calls, with the key of each agent of the household and infra
   (`AGENT_KEYS` in the CronJob, the same list as `ensure_keys.py`), each
   name that is not in the model list of that key, and the name that is no
-  model: each call must get 403 too. It reads those keys from `keys.json`
+  model: each call must get 403 too. The model list of each agent key is
+  the one of `PINNED` in `ensure_keys.py` (the CronJob loads that file), so
+  its entry of `keys.json` needs no model list, and an entry that lists
+  other models fails the Job before any call. It reads those keys from `keys.json`
   of `litellm-keys` (the Secret of the ensure-keys sidecar, mounted in the
   Job only), and never calls a name of the key, so the check makes no
   model call. An agent key with no entry fails the Job before any call.

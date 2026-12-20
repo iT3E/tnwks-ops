@@ -14,12 +14,18 @@ name. Any other answer fails the Job:
             Secret litellm-metrics-scrape holds another value);
   other     the gateway did not answer as planned.
 
-Then, for each alias of AGENT_KEYS (a comma list), it reads that key and its
-model list from the key list of the gateway (AGENT_KEYS_FILE, keys.json of the
-Secret litellm-keys) and calls each name that is not in that list, and the one
-name that is no model, with that key. Each call must get 403 too. It never
-calls a name of the list, so the check costs no model call. An alias with no
-entry, or with no names, fails the Job.
+Then, for each alias of AGENT_KEYS (a comma list), it reads that key from the
+key list of the gateway (AGENT_KEYS_FILE, keys.json of the Secret
+litellm-keys) and the model list of that key from PINNED of ensure_keys.py
+(ENSURE_KEYS_FILE, in the ConfigMap of this script), as the ensure-keys
+sidecar does: the entry of an agent may hold only its alias and its key
+(effort 0012), and no model name is copied here. It calls each name that is
+not in that list, and the one name that is no model, with that key. Each
+call must get 403 too. It never calls a name of the list, so the check costs
+no model call. An alias with no entry, with no key or with no names, and an
+entry that lists other models than PINNED (the sidecar refuses it, so the
+gateway does not hold its key) fail the Job before any call. An alias that
+PINNED does not name takes the model list of its entry, as before.
 
 KubeJobFailed fires for a failed Job, and the AI board shows the CronJob on
 its Checks tab. One JSON line for each call, with the alias of the key (the scrape
@@ -27,6 +33,7 @@ key is metrics-scrape). A key and the body of an answer are never printed.
 Standard library only.
 """
 
+import importlib.util
 import json
 import os
 import re
@@ -39,6 +46,10 @@ CONFIG_FILE = os.environ.get("CONFIG_FILE", "/config/config.yaml")
 KEY_FILE = os.environ.get("KEY_FILE", "/key/token")
 AGENT_KEYS_FILE = os.environ.get("AGENT_KEYS_FILE", "/agent-keys/keys.json")
 AGENT_KEYS = [alias for alias in os.environ.get("AGENT_KEYS", "").split(",") if alias]
+# The script of the ensure-keys sidecar, in the ConfigMap of this script
+# (kustomization.yaml): PINNED there holds the models of each agent key.
+ENSURE_KEYS_FILE = os.environ.get(
+    "ENSURE_KEYS_FILE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "ensure_keys.py"))
 # The one word of each call. A call that the gateway lets through costs one
 # output token at most (max_tokens).
 WORD = "ping"
@@ -86,8 +97,19 @@ def call(name: str, key: str) -> int | str:
         return type(error).__name__
 
 
+def pinned_models() -> dict[str, list[str]]:
+    """The models of each agent key: PINNED of ensure_keys.py, for each alias of
+    its AGENT_KEYS. The one plain list of those names; the check copies none."""
+    spec = importlib.util.spec_from_file_location("ensure_keys_pinned", ENSURE_KEYS_FILE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return {alias: list(module.PINNED[alias]["models"]) for alias in module.AGENT_KEYS}
+
+
 def agent_keys() -> dict[str, tuple[str, list[str]]] | str:
-    """The key and the model list of each alias of AGENT_KEYS, or why not."""
+    """The key and the model list of each alias of AGENT_KEYS, or why not. An
+    alias of PINNED takes its models from there, as the sidecar does: its entry
+    may leave them out, and an entry that lists other models fails."""
     if not AGENT_KEYS:
         return {}
     try:
@@ -95,12 +117,19 @@ def agent_keys() -> dict[str, tuple[str, list[str]]] | str:
             entries = {entry["alias"]: entry for entry in json.load(f)}
     except (OSError, ValueError, KeyError, TypeError):
         return "the key list can not be read"
+    try:
+        pinned = pinned_models()
+    except (OSError, ImportError, SyntaxError, AttributeError, KeyError, TypeError):
+        return "the models of PINNED in ensure_keys.py can not be read"
     out = {}
     for alias in AGENT_KEYS:
         entry = entries.get(alias)
-        if not entry or not entry.get("key") or not entry.get("models"):
+        models = entry.get("models") if entry and "models" in entry else pinned.get(alias)
+        if not entry or not entry.get("key") or not models:
             return f"{alias}: no entry with a key and its names"
-        out[alias] = (entry["key"], list(entry["models"]))
+        if alias in pinned and models != pinned[alias]:
+            return f"{alias}: the entry lists other models than PINNED in ensure_keys.py"
+        out[alias] = (entry["key"], list(models))
     return out
 
 

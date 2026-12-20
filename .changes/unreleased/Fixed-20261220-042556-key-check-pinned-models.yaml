@@ -1,0 +1,3 @@
+kind: Fixed
+body: The daily LiteLLM key check (key_check.py) takes the models of each agent key from PINNED in ensure_keys.py, which it now loads from its ConfigMap, so an agent entry of keys.json with only its alias and its key passes. An agent entry that lists other models than PINNED fails the check before any call, and every other entry keeps its form.
+time: 2026-12-20T04:25:56.000000+00:00

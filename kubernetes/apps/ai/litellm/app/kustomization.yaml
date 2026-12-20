@@ -18,9 +18,11 @@ configMapGenerator:
   - name: litellm-ensure-keys
     files:
       - ensure_keys.py=./scripts/ensure_keys.py
-  # The daily check that the key of the metrics scrape calls no model.
+  # The daily check that the key of the metrics scrape calls no model. It
+  # loads ensure_keys.py for the models of each agent key (PINNED).
   - name: litellm-key-check
     files:
       - key_check.py=./scripts/key_check.py
+      - ensure_keys.py=./scripts/ensure_keys.py
 generatorOptions:
   disableNameSuffixHash: true
