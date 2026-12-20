@@ -79,11 +79,11 @@ jobs:
     name: Check
     needs: select
     if: needs.select.outputs.step != 'none' && needs.select.outputs.step != 'handoff'
-    # Its secrets come from the environment state-move, which deploys from
-    # main only, never from a repository secret (docs/operations/ci.md).
-    environment:
-      name: state-move
-      deployment: false
+    # No environment: a job in an environment logs in to AWS with the OIDC
+    # subject environment:<name>, and the plan roles of modules/aws-state trust
+    # only pull_request and refs/heads/main (#3131 stopped move-aws at its
+    # login). The check job goes back into the environment state-move once the
+    # plan roles trust that subject (effort 0018).
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
