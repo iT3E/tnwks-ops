@@ -31,6 +31,7 @@ import json
 import os
 import re
 import sys
+import uuid
 from pathlib import Path
 
 import pytest
@@ -210,4 +211,7 @@ def pytest_sessionfinish(session, exitstatus):
         out.mkdir(parents=True, exist_ok=True)
         data = {owner: {kind: sorted(paths) for kind, paths in kinds.items()}
                 for owner, kinds in sorted(_reads.items())}
-        (out / f"reads-{worker}-{os.getpid()}.json").write_text(json.dumps(data, indent=1) + "\n")
+        # The parts of the matrix are runners, and their reads meet in one
+        # folder: the name of each file is its own.
+        name = f"reads-{worker}-{os.getpid()}-{uuid.uuid4().hex[:12]}.json"
+        (out / name).write_text(json.dumps(data, indent=1) + "\n")
