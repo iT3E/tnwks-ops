@@ -118,8 +118,15 @@ remote_addresses = [
 # start from var.aws_root_profile and chain to the prod organization role
 # through var.prod_account_id (contract C8), the variables that CI sets, and
 # the move resumes as move-aws-3.
+# move-aws-3 passed its check and the approval, then its write stopped after
+# the first push: "the first push did not write the checked version into the
+# key". Terraform stamps the version of the pushing CLI into the state
+# (terraform_version), and the compare of the push counted it. The key holds the
+# checked version under a minted lineage; actions/terraform v1.18.1 leaves the
+# stamp out of that compare and gives such a key the force push alone. The move
+# resumes as move-aws-4.
 [[step]]
-id = "move-aws-3"
+id = "move-aws-4"
 kind = "move"
 root = "prod/aws"
 
