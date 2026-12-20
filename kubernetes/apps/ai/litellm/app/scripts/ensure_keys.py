@@ -73,6 +73,8 @@ AGENT_KEYS = {
         "agents-coordinator", "agents-coordinator-embeddings",
         "claude-haiku-bridge-main", "claude-sonnet-bridge-main",
         "agents-household-haiku-bedrock", "agents-household-sonnet-bedrock",
+        # Realtime Talk of the household Gateway (effort 0019).
+        "gpt-realtime-2.1",
     ],
     "agents-household-finance": [
         "agents-finance", "agents-finance-embeddings",

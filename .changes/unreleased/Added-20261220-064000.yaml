@@ -1,0 +1,3 @@
+kind: Added
+body: 'The household Gateway gets realtime Talk for the coordinator, gpt-realtime-2.1 through LiteLLM on the agents-coordinator key (gateway-relay, agent consult, low thinking), the same setup as infra (effort 0019).'
+time: 2026-12-20T06:40:00.000000Z

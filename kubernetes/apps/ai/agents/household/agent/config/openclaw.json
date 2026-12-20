@@ -441,6 +441,7 @@
       "enabled": false
     },
     "providers": {
+      "openai": {"baseUrl": "http://litellm-app.ai.svc.cluster.local:4000/v1", "request": {"allowPrivateNetwork": true}},
       "litellm": {
         "baseUrl": "http://litellm-app.ai.svc.cluster.local:4000",
         "api": "anthropic-messages",
@@ -988,6 +989,7 @@
       "host-approval",
       "litellm",
       "memory-core",
+      "openai",
       "openshell",
       "policy",
       "skill-workshop",
@@ -1164,6 +1166,21 @@
           "path": "/home/node/config/policy.jsonc",
           "expectedHash": "sha256:6530930fe62aa0703ab7de6225af63b7a291011ba4b4b5ee625b49262a6a800b"
         }
+      }
+    }
+  },
+  "talk": {
+    "agentId": "coordinator",
+    "consultThinkingLevel": "low",
+    "realtime": {
+      "mode": "realtime",
+      "transport": "gateway-relay",
+      "brain": "agent-consult",
+      "provider": "openai",
+      "model": "gpt-realtime-2.1",
+      "speakerVoice": "marin",
+      "providers": {
+        "openai": {"baseUrl": "ws://litellm-app.ai.svc.cluster.local:4000/v1/realtime", "model": "gpt-realtime-2.1"}
       }
     }
   },
