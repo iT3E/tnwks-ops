@@ -56,7 +56,7 @@ spec:
             - name: providers
               # The image of the workflow agents holds the OpenShell CLI and the
               # providers command (release 0.3.0 and later).
-              image: ghcr.io/it3e/tnwks-workflow-agents:0.6.0@sha256:ce9f18ff6af5f94ca39f094c7370624114b06f77acbaf262112043279b25dc1e
+              image: ghcr.io/it3e/tnwks-workflow-agents:0.7.1@sha256:e9a8900a639f61cc56c6221c7c5b736234ddc38cbbeb293bd2d5baa367c453fe
               imagePullPolicy: IfNotPresent
               args: ["providers"]
               env:
@@ -101,7 +101,7 @@ spec:
                 # The merge check (docs/apps/merge-check.md): the same App and
                 # the same key file, a second token with its own list, for
                 # the provider github-merge-check. It writes check runs and
-                # reads pull requests, contents, metadata and the runs and
+                # reviews, and reads pull requests, contents, metadata and the runs and
                 # jobs of GitHub Actions (the proof of the class lists). The
                 # image allows no more than this list.
                 - name: MERGE_CHECK_GITHUB_APP_ID
@@ -111,7 +111,7 @@ spec:
                 - name: MERGE_CHECK_GITHUB_REPOSITORY
                   value: iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows
                 - name: MERGE_CHECK_GITHUB_APP_PERMISSIONS
-                  value: checks:write,actions:read,contents:read,pull_requests:read,metadata:read
+                  value: checks:write,actions:read,contents:read,pull_requests:write,metadata:read
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true

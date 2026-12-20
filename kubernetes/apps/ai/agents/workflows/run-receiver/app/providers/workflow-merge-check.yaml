@@ -65,6 +65,10 @@ endpoints:
       - allow: { method: GET, path: "/repos/iT3E/tnwks-agent-image/compare/*" }
       - allow: { method: GET, path: "/repos/iT3E/tnwks-agent-image/activity" }
       - allow: { method: POST, path: "/repos/iT3E/tnwks-agent-image/check-runs" }
+      # The reviews of design 0011 v1.3, on the repositories of MERGE_CHECK_REVIEW_REPOSITORIES only.
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-agent-image/pulls/*/reviews" }
+      - allow: { method: POST, path: "/repos/iT3E/tnwks-agent-image/pulls/*/reviews" }
+      - allow: { method: PUT, path: "/repos/iT3E/tnwks-agent-image/pulls/*/reviews/*/dismissals" }
       - allow: { method: GET, path: "/repos/iT3E/github-workflows" }
       - allow: { method: GET, path: "/repos/iT3E/github-workflows/pulls" }
       - allow: { method: GET, path: "/repos/iT3E/github-workflows/pulls/*/files" }
