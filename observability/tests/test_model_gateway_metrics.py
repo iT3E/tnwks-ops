@@ -18,7 +18,9 @@ read the files:
   models is refused;
 - the daily check (scripts/key_check.py, key-check.yaml) calls each model
   name of the config with that key, passes only when each call is refused,
-  and never prints the key.
+  and never prints the key; it takes the names of each agent key from
+  PINNED, so an agent entry with no model list passes and one that lists
+  other models fails before any call.
 
 At the pinned release (v1.109.1) the facts below are in the source:
 `prometheus_metrics_config` and `prometheus_metrics_max_series_per_metric`
@@ -534,6 +536,91 @@ def test_an_agent_key_with_no_entry_fails_the_check_before_any_call(agent_gatewa
     assert json.loads(capsys.readouterr().out)["result"] == "failed"
 
 
+def sent_names():
+    """The names that each key was sent to, by key value."""
+    sent = {}
+    for _, key, body in Gateway.seen:
+        sent.setdefault(key.removeprefix("Bearer "), set()).add(body["model"])
+    return sent
+
+
+def rewrite_keys(tmp_path, change):
+    """Write the key list of the test again, each entry through change()."""
+    entries = json.loads((tmp_path / "keys.json").read_text())
+    (tmp_path / "keys.json").write_text(json.dumps([change(entry) for entry in entries]))
+
+
+@pytest.mark.parametrize("bare", [sorted(AGENT_KEYS), ["agents-infra"]])
+def test_an_agent_key_with_no_models_takes_the_names_of_pinned(agent_gateway, capsys, tmp_path, bare):
+    """keys.json may hold only the alias and the key of an agent (effort
+    0012): the check takes the names of that key from PINNED of
+    ensure_keys.py, as the sidecar does, and sends the same calls."""
+    rewrite_keys(tmp_path, lambda e: {"alias": e["alias"], "key": e["key"]} if e["alias"] in bare else e)
+    assert agent_gateway.main() == 0
+    out = capsys.readouterr().out
+    names = set(agent_gateway.model_names(CONFIGMAP.read_text())) | {"no-default-models"}
+    sent = sent_names()
+    assert sent.pop("sk-test-scrape-0123456789abcdef") == names
+    assert sent == {f"sk-test-{alias}-0000": names - set(own) for alias, own in AGENT_KEYS.items()}
+    assert "sk-test" not in out
+    assert json.loads(out.splitlines()[-1])["result"] == "ok"
+
+
+def test_the_check_takes_the_names_of_pinned_and_copies_none(gateway):
+    pins = load(ENSURE_KEYS, "ensure_keys_pins")
+    assert gateway.pinned_models() == {alias: pins.PINNED[alias]["models"] for alias in pins.AGENT_KEYS}
+    assert gateway.pinned_models() == AGENT_KEYS
+    text = KEY_CHECK_SCRIPT.read_text()
+    assert not [name for own in AGENT_KEYS.values() for name in own if f'"{name}"' in text]
+
+
+@pytest.mark.parametrize("alias", sorted(AGENT_KEYS))
+@pytest.mark.parametrize("other", ["fewer", "more", "reversed", "another", "empty", "null"])
+def test_an_agent_key_that_lists_other_names_than_pinned_fails_before_any_call(agent_gateway, capsys, tmp_path,
+                                                                             alias, other):
+    """An agent entry that lists models must list those of PINNED, in order, as
+    the sidecar asks (it refuses the entry, so the gateway does not hold that
+    key): the check fails before any call, and names the alias."""
+    pinned = AGENT_KEYS[alias]
+    models = {"fewer": pinned[:-1], "more": [*pinned, "agents-main"], "reversed": pinned[::-1],
+              "another": ["agents-main"], "empty": [], "null": None}[other]
+    rewrite_keys(tmp_path, lambda e: {**e, "models": models} if e["alias"] == alias else e)
+    assert agent_gateway.main() == 1
+    assert Gateway.seen == []
+    line = json.loads(capsys.readouterr().out)
+    assert line["result"] == "failed" and line["detail"].startswith(f"{alias}: ")
+    assert "sk-test" not in line["detail"]
+
+
+@pytest.mark.parametrize("models", [["agents-main"], None])
+def test_an_alias_that_pinned_does_not_name_keeps_the_names_of_its_entry(agent_gateway, capsys, monkeypatch,
+                                                                       tmp_path, models):
+    """Only the aliases of PINNED take their names from ensure_keys.py. Another
+    alias given to the check keeps the model list of its entry, and fails with
+    none, as before; the key of the scrape keeps its own calls."""
+    monkeypatch.setattr(agent_gateway, "AGENT_KEYS", [*AGENT_KEYS, "agents-main"])
+    if models is None:
+        rewrite_keys(tmp_path, lambda e: {"alias": e["alias"], "key": e["key"]} if e["alias"] == "agents-main" else e)
+        assert agent_gateway.main() == 1
+        assert Gateway.seen == []
+        assert json.loads(capsys.readouterr().out)["detail"] == "agents-main: no entry with a key and its names"
+        return
+    assert agent_gateway.main() == 0
+    names = set(agent_gateway.model_names(CONFIGMAP.read_text())) | {"no-default-models"}
+    sent = sent_names()
+    assert sent.pop("sk-test-scrape-0123456789abcdef") == names
+    assert sent.pop("sk-test-main-0000") == names - set(models)
+    assert sent == {f"sk-test-{alias}-0000": names - set(own) for alias, own in AGENT_KEYS.items()}
+
+
+def test_the_check_fails_before_any_call_when_pinned_can_not_be_read(agent_gateway, capsys, monkeypatch,
+                                                                   tmp_path):
+    monkeypatch.setattr(agent_gateway, "ENSURE_KEYS_FILE", str(tmp_path / "no-such-file.py"))
+    assert agent_gateway.main() == 1
+    assert Gateway.seen == []
+    assert json.loads(capsys.readouterr().out)["result"] == "failed"
+
+
 def test_the_check_passes_when_each_call_is_refused(gateway, capsys):
     assert gateway.main() == 0
     out = capsys.readouterr().out
@@ -574,7 +661,8 @@ def test_the_cronjob_reads_the_key_the_config_and_the_script(monkeypatch):
     assert volumes["config"]["configMap"]["name"] == "litellm-config"
     generated = {item["name"]: item["files"] for item in yaml.safe_load(KUSTOMIZATION.read_text())["configMapGenerator"]}
     assert volumes["scripts"]["configMap"]["name"] in generated
-    assert generated[volumes["scripts"]["configMap"]["name"]] == ["key_check.py=./scripts/key_check.py"]
+    assert generated[volumes["scripts"]["configMap"]["name"]] == ["key_check.py=./scripts/key_check.py",
+                                                                     "ensure_keys.py=./scripts/ensure_keys.py"]
     [container] = pod["containers"]
     assert container["command"] == ["python3", "/scripts/key_check.py"]
     env = {item["name"]: item.get("value") for item in container["env"]}
