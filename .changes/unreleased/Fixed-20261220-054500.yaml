@@ -1,0 +1,3 @@
+kind: Fixed
+body: The agents-infra key of LiteLLM lists gpt-realtime-2.1, so realtime Talk of the infra voice spike gets past the key check (ensure_keys refused the key while keys.json lacked it).
+time: 2026-12-20T05:45:00.000000Z
