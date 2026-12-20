@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.680.0 - 2026-12-20
+
+### Changed
+
+* github-workflows leaves the ask list of the write guard, now that its review ruleset is live (design 0011 v1.3). The test of the ask list subtracts the repositories with that ruleset and checks it in the root prod/github. The spent plan gate file of that root is removed.
+
 ## v2.679.0 - 2026-12-20
 
 ### Changed
