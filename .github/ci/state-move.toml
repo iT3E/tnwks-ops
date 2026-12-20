@@ -57,6 +57,8 @@ workspace = "tnwks-healthchecks-prod"
 evidence = "local-ci"
 
 [roots."prod/mikrotik"]
+version_id = "sv-nV5HVadsib3UzzjT"
+sha256 = "796e4235229ea6a1ac38adf5fcff7dbc3927c32af4e558e1997c1198137c3efa"
 workspace = "tnwks-mikrotik-prod"
 evidence = "local-ci"
 
@@ -79,6 +81,7 @@ root = "prod/mikrotik"
 # The code takes that change, and the move resumes as move-mikrotik-2.
 [[step]]
 id = "move-mikrotik-2"
+done = "https://github.com/iT3E/tnwks-ops/actions/runs/50602614790"
 kind = "move"
 root = "prod/mikrotik"
 
