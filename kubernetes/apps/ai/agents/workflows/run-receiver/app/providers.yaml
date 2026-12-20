@@ -56,7 +56,7 @@ spec:
             - name: providers
               # The image of the workflow agents holds the OpenShell CLI and the
               # providers command (release 0.3.0 and later).
-              image: ghcr.io/it3e/tnwks-workflow-agents:0.7.1@sha256:e9a8900a639f61cc56c6221c7c5b736234ddc38cbbeb293bd2d5baa367c453fe
+              image: ghcr.io/it3e/tnwks-workflow-agents:0.8.0@sha256:5c8070ba3864efac2efbea83949e606f642b42b114f8aa96ab17fe6004b1ddfc
               imagePullPolicy: IfNotPresent
               args: ["providers"]
               env:
@@ -98,6 +98,13 @@ spec:
                 # union of the two lists (its line names the other: shared=).
                 - name: GITHUB_APP_PERMISSIONS
                   value: contents:read,pull_requests:write,checks:read
+                # The App also holds Contents write (design 0011 v1.3): GitHub
+                # counts an approving review only from an account with write
+                # access. No token asks for it, and the drift check of both
+                # providers takes it as no drift (GITHUB_APP_HELD_PERMISSIONS
+                # of tnwks-workflow-agents 0.8.0).
+                - name: GITHUB_APP_HELD_PERMISSIONS
+                  value: contents:write
                 # The merge check (docs/apps/merge-check.md): the same App and
                 # the same key file, a second token with its own list, for
                 # the provider github-merge-check. It writes check runs and

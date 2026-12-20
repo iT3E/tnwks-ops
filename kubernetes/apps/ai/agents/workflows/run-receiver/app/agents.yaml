@@ -51,7 +51,7 @@ agents:
                 type: RuntimeDefault
             containers:
               - name: run-job
-                image: &image ghcr.io/it3e/tnwks-workflow-agents:0.7.1@sha256:e9a8900a639f61cc56c6221c7c5b736234ddc38cbbeb293bd2d5baa367c453fe
+                image: &image ghcr.io/it3e/tnwks-workflow-agents:0.8.0@sha256:5c8070ba3864efac2efbea83949e606f642b42b114f8aa96ab17fe6004b1ddfc
                 imagePullPolicy: IfNotPresent
                 args: ["run-job"]
                 env:
