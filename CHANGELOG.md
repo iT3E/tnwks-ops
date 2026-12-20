@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.657.2 - 2026-12-20
+
+### Fixed
+
+* state move: the prod/aws move resumes as move-aws-5 on github-workflows v1.18.2, which compares the key with the checked version in the form that the Terraform v4 writer gives a pushed state.
+
 ## v2.657.1 - 2026-12-20
 
 ### Fixed

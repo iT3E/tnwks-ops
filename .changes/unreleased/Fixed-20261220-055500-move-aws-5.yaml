@@ -1,3 +1,0 @@
-kind: Fixed
-body: "state move: the prod/aws move resumes as move-aws-5 on github-workflows v1.18.2, which compares the key with the checked version in the form that the Terraform v4 writer gives a pushed state."
-time: 2026-12-20T05:55:00.000000000Z
