@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.678.0 - 2026-12-20
+
+### Changed
+
+* infra git gate: v0.7.0 (from v0.5.0), and GATE_ALLOW_WORKFLOWS lists iT3E/tnwks-ops, so the agent's agent/* pushes there may change .github/workflows/ (the owner still merges those, hard tier)
+
 ## v2.677.0 - 2026-12-20
 
 ### Added
