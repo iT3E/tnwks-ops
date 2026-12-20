@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.670.0 - 2026-12-20
+
+### Changed
+
+* The write guard no longer asks the owner for a merge of infra in tnwks-agent-image (design 0011 v1.3). Its review ruleset on main asks for the approval of the reviewer App, CODEOWNERS sends its owner-only paths to the owner, and the guard still asks for a green Merge gate there.
+
 ## v2.669.0 - 2026-12-20
 
 ### Changed
