@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.650.1 - 2026-12-20
+
+### Fixed
+
+* CI's prod-account login chains from the tnwks-root profile (role-chaining with AWS_PROFILE), so Terraform and state-move jobs with a prod role no longer fail with Could not load credentials from any providers
+
 ## v2.650.0 - 2026-12-20
 
 ### Added
