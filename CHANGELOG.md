@@ -3,6 +3,36 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.664.0 - 2026-12-20
+
+### Added
+
+* The household Gateway gets realtime Talk for the coordinator, gpt-realtime-2.1 through LiteLLM on the agents-coordinator key (gateway-relay, agent consult, low thinking), the same setup as infra (effort 0019).
+
+## v2.663.0 - 2026-12-20
+
+### Changed
+
+* The agents-coordinator key of LiteLLM lists gpt-realtime-2.1, so realtime Talk of the household coordinator gets past the key check (effort 0019).
+
+## v2.662.0 - 2026-12-20
+
+### Added
+
+* tnwks-agent-image gets a review ruleset on main (design 0011 v1.3, the pilot), one approving review on the last push, the review of the code owners on the owner-only paths and stale approvals dismissed on a push. Admins and the release App bypass it, and Renovate bypasses it so its automerge works as before.
+
+## v2.661.0 - 2026-12-20
+
+### Changed
+
+* CI: the first map of the observability test reads (.github/ci/test-deps/observability.json, from main run 50583519929), so a pull request runs only the observability test files that read what it changed.
+
+## v2.660.0 - 2026-12-20
+
+### Changed
+
+* prod/cloudflare: the state moves from HCP Terraform to the S3 state bucket (step move-cloudflare, effort 0018).
+
 ## v2.659.0 - 2026-12-20
 
 ### Changed

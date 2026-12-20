@@ -1,3 +1,3 @@
 kind: Changed
-body: 'prod/github: reset the plan gate after the apply of the privacy / pr required check (3 added, 6 changed, PR 3216): with no plan-gate.toml it goes back to no change and no import.'
+body: 'prod/github: reset the plan gate (no plan-gate.toml, so no change and no import) after its two applies: the 9 ruleset entries of the privacy / pr required check (PR 3213 and 3216, applied by Deploy 50593438204) and the tnwks-agent-image/review ruleset entry of PR 3240 (applied by Deploy 50594195468).'
 time: 2026-12-20T07:10:00.000000+00:00

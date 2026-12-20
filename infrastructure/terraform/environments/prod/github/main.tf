@@ -37,6 +37,11 @@ locals {
   # live ruleset).
   bypass_app_id = 5472969
 
+  # GitHub App ID of Renovate (the Mend App, slug renovate). It may merge past
+  # the review ruleset of a repository (design 0011 v1.3), so its automerge
+  # works as before. The checks of the main ruleset still bind it.
+  renovate_app_id = 2740
+
   # The ruleset of a public repository with no checks of its own: a pull
   # request for each change of the default branch. The owner, as admin
   # (repository role 5), may still push past it. No check is required: these
@@ -342,6 +347,28 @@ locals {
               # The commit status of privacy-pr.yaml (local.privacy_pr_ruleset).
               "privacy / pr" = local.github_actions_app_id
             }
+          }
+        }
+        # Design 0011 v1.3, the pilot: a pull request to main needs one
+        # approving review on its last push, and a change of an owner-only
+        # path (.github/CODEOWNERS, the hard tier of the merge check) needs
+        # the review of the owner. The reviewer App approves an agent head on
+        # a model yes. A push dismisses the approvals. Admins and the release
+        # App bypass it as they bypass main. Renovate bypasses this ruleset
+        # only, so the checks of main still bind its automerge.
+        review = {
+          include = ["~DEFAULT_BRANCH"]
+          bypass_actors = [
+            { actor_type = "RepositoryRole", actor_id = 5 },
+            { actor_type = "Integration", actor_id = local.bypass_app_id },
+            { actor_type = "Integration", actor_id = local.renovate_app_id, bypass_mode = "pull_request" },
+          ]
+          pull_request = {
+            allowed_merge_methods           = ["squash"]
+            required_approving_review_count = 1
+            dismiss_stale_reviews_on_push   = true
+            require_code_owner_review       = true
+            require_last_push_approval      = true
           }
         }
       }
