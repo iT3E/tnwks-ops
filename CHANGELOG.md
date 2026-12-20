@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.658.0 - 2026-12-20
+
+### Changed
+
+* The merge check reviews each agent head on tnwks-agent-image (design 0011 v1.3), an approval of the reviewer App on a model yes and a comment with the reason when the head goes to the owner. Its token gets pull requests write, and its provider profile allows the review calls on that repository only. The run receiver, its jobs and the providers job move to tnwks-workflow-agents 0.7.1, which allows that token.
+
 ## v2.657.2 - 2026-12-20
 
 ### Fixed
