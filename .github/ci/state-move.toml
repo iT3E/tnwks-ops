@@ -212,3 +212,15 @@ root = "prod/github"
 id = "move-unifi"
 kind = "move"
 root = "prod/unifi"
+
+# move-unifi passed its check and the approval, then its write stopped at the
+# read-back: the force push kept the lineage and every instance and output
+# read back equal, but the key held check_results in the form that the v4
+# writer of Terraform gives a pushed state (another order, no empty list).
+# github-workflows v1.18.3 compares check_results in that form, and gives a
+# key that holds the version under its lineage the force push alone. The move
+# resumes as move-unifi-2.
+[[step]]
+id = "move-unifi-2"
+kind = "move"
+root = "prod/unifi"
