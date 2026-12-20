@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.649.0 - 2026-12-20
+
+### Changed
+
+* Backups: the household backup role does not get the prefix cnpg-household/ and the list for the HeadBucket check yet (tnwks-ops 3193 held back), so that prod/aws on main matches its HCP state for the move to S3; a revert after the handoff of prod/aws brings them back (effort 0017 task 4.4)
+
 ## v2.648.1 - 2026-12-20
 
 ### Fixed
