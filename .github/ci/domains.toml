@@ -256,7 +256,7 @@ always = [
 title = "AWS"
 root = "prod/aws"
 runner = "ubuntu-26.04"
-backend = "move"
+backend = "local"
 plan_role = "tnwks-tf-prod-aws-plan"
 apply_role = "tnwks-tf-prod-aws-apply"
 # Contract C8: the SOPS role trusts this role, not the roles of the root.
