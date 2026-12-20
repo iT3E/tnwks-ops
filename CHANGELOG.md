@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.676.0 - 2026-12-20
+
+### Changed
+
+* The merge check also reviews the agent pull requests of github-workflows, an approval on a model yes and a comment with the reason when the head goes to the owner (design 0011 v1.3). Its provider profile allows the review calls there.
+
 ## v2.675.1 - 2026-12-20
 
 ### Fixed
