@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.665.0 - 2026-12-20
+
+### Changed
+
+* prod/unifi: the state moves from HCP Terraform to the S3 state bucket (step move-unifi, effort 0018).
+
 ## v2.664.0 - 2026-12-20
 
 ### Added
