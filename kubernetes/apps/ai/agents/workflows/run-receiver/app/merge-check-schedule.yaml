@@ -56,7 +56,7 @@ spec:
                 - name: RUN_RECEIVER_URL
                   value: http://run-receiver.agents-workflows.svc.cluster.local:8080
                 - name: MERGE_CHECK_REPOSITORIES
-                  value: iT3E/tnwks-ops,iT3E/tnwks-agent-image
+                  value: iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows
                 - name: WAIT_SECONDS
                   value: "2520"
                 - name: PYTHONDONTWRITEBYTECODE

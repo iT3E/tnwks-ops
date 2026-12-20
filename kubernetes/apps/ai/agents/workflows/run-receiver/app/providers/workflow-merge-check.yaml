@@ -2,7 +2,7 @@
 # The provider profile of GitHub for the merge check (OpenShell 0.1.7), from
 # examples/providers/ of iT3E/tnwks-workflow-agents at v0.5.1: the calls of
 # src/agents/merge_check/github.py and no other, on the repositories of the
-# merge check only (tnwks-ops; tnwks-agent-image with no tarball, which only
+# merge check only (tnwks-ops; tnwks-agent-image and github-workflows with no tarball, which only
 # the class list proof of tnwks-ops reads). The
 # providers job imports it, and makes the provider github-merge-check with a
 # token of the reviewer App (providers.yaml). The token can write check runs
@@ -15,7 +15,7 @@
 # policy of the merge check (../policies/merge-check.yaml) allows that host.
 id: workflow-merge-check
 display_name: GitHub for the merge check
-description: Read the agent pull requests and post the check runs Merge check and Merge gate, on iT3E/tnwks-ops and iT3E/tnwks-agent-image
+description: Read the agent pull requests and post the check runs Merge check and Merge gate, on iT3E/tnwks-ops, iT3E/tnwks-agent-image and iT3E/github-workflows
 category: source_control
 credentials:
   - name: api_token
@@ -65,6 +65,22 @@ endpoints:
       - allow: { method: GET, path: "/repos/iT3E/tnwks-agent-image/compare/*" }
       - allow: { method: GET, path: "/repos/iT3E/tnwks-agent-image/activity" }
       - allow: { method: POST, path: "/repos/iT3E/tnwks-agent-image/check-runs" }
+      - allow: { method: GET, path: "/repos/iT3E/github-workflows" }
+      - allow: { method: GET, path: "/repos/iT3E/github-workflows/pulls" }
+      - allow: { method: GET, path: "/repos/iT3E/github-workflows/pulls/*/files" }
+      - allow: { method: GET, path: "/repos/iT3E/github-workflows/pulls/*/commits" }
+      - allow: { method: GET, path: "/repos/iT3E/github-workflows/issues/*/comments" }
+      - allow: { method: GET, path: "/repos/iT3E/github-workflows/issues/*/events" }
+      - allow: { method: GET, path: "/repos/iT3E/github-workflows/commits/*/check-runs" }
+      - allow: { method: GET, path: "/repos/iT3E/github-workflows/check-suites/*" }
+      - allow: { method: GET, path: "/repos/iT3E/github-workflows/actions/workflows/*/runs" }
+      - allow: { method: GET, path: "/repos/iT3E/github-workflows/actions/runs/*/jobs" }
+      - allow: { method: GET, path: "/repos/iT3E/github-workflows/commits/*" }
+      - allow: { method: GET, path: "/repos/iT3E/github-workflows/contents/**" }
+      - allow: { method: GET, path: "/repos/iT3E/github-workflows/git/trees/*" }
+      - allow: { method: GET, path: "/repos/iT3E/github-workflows/compare/*" }
+      - allow: { method: GET, path: "/repos/iT3E/github-workflows/activity" }
+      - allow: { method: POST, path: "/repos/iT3E/github-workflows/check-runs" }
 binaries:
   - /usr/local/bin/python3.13
   - /usr/local/bin/python3

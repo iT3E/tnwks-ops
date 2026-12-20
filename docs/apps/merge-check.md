@@ -31,7 +31,7 @@ it in the sandbox as `<NAME>`.
 | `MODEL_GATEWAY_URL` | `http://litellm-app.ai.svc.cluster.local:4000` |
 | `MODEL_ID` | `agents-workflows`: the Claude plan through the model bridge. The code refuses any other name; a move to Bedrock is a change of that name in LiteLLM, by a person |
 | `MERGE_CHECK_EFFORT` | `high` |
-| `MERGE_CHECK_REPOSITORIES` | `iT3E/tnwks-ops,iT3E/tnwks-agent-image` |
+| `MERGE_CHECK_REPOSITORIES` | `iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows` |
 | `MERGE_CHECK_AGENT_APPS` | `tnwks-infra-agent[bot]` |
 | `MERGE_CHECK_OWNER_ID` | `26583558`, the user account whose `/approve-merge <full head SHA>` comment is an owner command |
 | `MERGE_CHECK_APP_ID` | `5740538`, the reviewer App |

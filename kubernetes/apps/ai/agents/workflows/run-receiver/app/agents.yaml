@@ -205,7 +205,7 @@ agents:
                   # time, each with its tier file on main). The GitHub provider
                   # allows the calls of the merge check on these only.
                   - name: AGENT_ENV_MERGE_CHECK_REPOSITORIES
-                    value: iT3E/tnwks-ops,iT3E/tnwks-agent-image
+                    value: iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows
                   # The pull requests it checks: those of the infra agent App.
                   - name: AGENT_ENV_MERGE_CHECK_AGENT_APPS
                     value: tnwks-infra-agent[bot]
