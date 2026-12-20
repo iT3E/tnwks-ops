@@ -60,6 +60,8 @@ workspace = "tnwks-mikrotik-prod"
 evidence = "local-ci"
 
 [roots."prod/unifi"]
+version_id = "sv-eFruiXJe4MXjJaAz"
+sha256 = "1464aba139e6547e162b756fab6844d90f3a7b2da32984bc96833e6440c20f42"
 workspace = "tnwks-unifi-prod"
 evidence = "local-ci"
 
@@ -222,5 +224,6 @@ root = "prod/unifi"
 # resumes as move-unifi-2.
 [[step]]
 id = "move-unifi-2"
+done = "https://github.com/iT3E/tnwks-ops/actions/runs/50602203703"
 kind = "move"
 root = "prod/unifi"
