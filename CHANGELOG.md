@@ -3,6 +3,14 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.668.2 - 2026-12-20
+
+### Fixed
+
+* The router resolves through Google's DNS-over-HTTPS (dns.google) instead of Cloudflare's. cloudflare-dns.com now serves an SSL.com certificate chain that RouterOS 7.25 does not trust, so every lookup on the LAN failed.
+* state move: bootstrap/aws-identity takes its baseline after the remote run of step0-cleanup and resumes as move-aws-identity-2.
+* state move: prod/mikrotik resumes as move-mikrotik-2 with the Google DNS-over-HTTPS settings the router already has.
+
 ## v2.668.1 - 2026-12-20
 
 ### Fixed

@@ -1,3 +1,0 @@
-kind: Fixed
-body: "state move: bootstrap/aws-identity takes its baseline after the remote run of step0-cleanup and resumes as move-aws-identity-2."
-time: 2026-12-20T07:50:00.000000000Z
