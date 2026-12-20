@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.674.0 - 2026-12-20
+
+### Changed
+
+* The run receiver, its jobs and the providers job move to tnwks-workflow-agents 0.8.0, and the providers job sets GITHUB_APP_HELD_PERMISSIONS to contents write. The reviewer App holds it so that GitHub counts its approval (design 0011 v1.3), and the drift check no longer reports it.
+
 ## v2.673.0 - 2026-12-20
 
 ### Changed
