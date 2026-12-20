@@ -1,3 +1,0 @@
-kind: Fixed
-body: The expected list of the write guard has the privacy / pr status of each repository whose ruleset requires it since the privacy / pr change (tnwks-agent-image and the repositories on privacy_pr_ruleset), and the guard test reads the checks of a shared ruleset, so agent merges there are no longer refused.
-time: 2026-12-20T02:50:00.000000Z

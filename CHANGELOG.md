@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.652.1 - 2026-12-20
+
+### Fixed
+
+* The expected list of the write guard has the privacy / pr status of each repository whose ruleset requires it since the privacy / pr change (tnwks-agent-image and the repositories on privacy_pr_ruleset), and the guard test reads the checks of a shared ruleset, so agent merges there are no longer refused.
+
 ## v2.652.0 - 2026-12-20
 
 ### Changed
