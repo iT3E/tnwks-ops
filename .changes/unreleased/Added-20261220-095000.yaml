@@ -1,0 +1,3 @@
+kind: Added
+body: 'Cloud Cost board: an OpenAI tab with the organization''s month-to-date and today''s spend, the spend by line item and an allocation of the realtime voice cost to each agent, from a four-hourly read of the OpenAI Costs API (openai-cost-metrics workflow, GitHub environment openai-cost whose read-only admin key is set by hand, docs/operations/openai-cost.md).'
+time: 2026-12-20T09:50:00.000000+00:00

@@ -2272,6 +2272,46 @@
     "kiosk": false
   },
   {
+    "dashboard": "tnwks-cloud-cost",
+    "tab": "OpenAI",
+    "title": "Month-to-date spend",
+    "expr": "sum by (k8s_cluster) ((tnwks_openai_cost_month_usd{k8s_cluster=~\"$cluster\",exported_job=\"openai_cost\"} and on (k8s_cluster) ((time() - tnwks_openai_cost_collected_timestamp_seconds{k8s_cluster=~\"$cluster\",exported_job=\"openai_cost\"} < 50400) and (month(tnwks_openai_cost_collected_timestamp_seconds{k8s_cluster=~\"$cluster\",exported_job=\"openai_cost\"}) == scalar(month()))))) or sum by (k8s_cluster) (0 * ((time() - tnwks_openai_cost_collected_timestamp_seconds{k8s_cluster=~\"$cluster\",exported_job=\"openai_cost\"} < 50400) and (month(tnwks_openai_cost_collected_timestamp_seconds{k8s_cluster=~\"$cluster\",exported_job=\"openai_cost\"}) == scalar(month()))))",
+    "unit": "currencyUSD",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-cloud-cost",
+    "tab": "OpenAI",
+    "title": "Today's spend",
+    "expr": "(tnwks_openai_cost_today_usd{k8s_cluster=~\"$cluster\",exported_job=\"openai_cost\"} and (((time() - tnwks_openai_cost_collected_timestamp_seconds{k8s_cluster=~\"$cluster\",exported_job=\"openai_cost\"} < 50400) and (month(tnwks_openai_cost_collected_timestamp_seconds{k8s_cluster=~\"$cluster\",exported_job=\"openai_cost\"}) == scalar(month()))) and (day_of_month(tnwks_openai_cost_collected_timestamp_seconds{k8s_cluster=~\"$cluster\",exported_job=\"openai_cost\"}) == scalar(day_of_month()))))",
+    "unit": "currencyUSD",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-cloud-cost",
+    "tab": "OpenAI",
+    "title": "Last successful collection",
+    "expr": "tnwks_openai_cost_collected_timestamp_seconds{k8s_cluster=~\"$cluster\",exported_job=\"openai_cost\"} * 1000",
+    "unit": "dateTimeAsIso",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-cloud-cost",
+    "tab": "OpenAI",
+    "title": "Spend by line item",
+    "expr": "sum by (k8s_cluster, line_item) ((tnwks_openai_cost_month_usd{k8s_cluster=~\"$cluster\",exported_job=\"openai_cost\"} and on (k8s_cluster) ((time() - tnwks_openai_cost_collected_timestamp_seconds{k8s_cluster=~\"$cluster\",exported_job=\"openai_cost\"} < 50400) and (month(tnwks_openai_cost_collected_timestamp_seconds{k8s_cluster=~\"$cluster\",exported_job=\"openai_cost\"}) == scalar(month())))))",
+    "unit": "currencyUSD",
+    "kiosk": false
+  },
+  {
+    "dashboard": "tnwks-cloud-cost",
+    "tab": "OpenAI",
+    "title": "Realtime voice cost by agent",
+    "expr": "(32 * sum by (api_key_alias) (increase(litellm_input_tokens_metric_total{k8s_cluster=~\"$cluster\",api_key_alias!=\"metrics-scrape\",requested_model=~\"gpt-realtime.*\"}[$__range])) + 64 * sum by (api_key_alias) (increase(litellm_output_tokens_metric_total{k8s_cluster=~\"$cluster\",api_key_alias!=\"metrics-scrape\",requested_model=~\"gpt-realtime.*\"}[$__range]))) / on () group_left () (sum((32 * sum by (api_key_alias) (increase(litellm_input_tokens_metric_total{k8s_cluster=~\"$cluster\",api_key_alias!=\"metrics-scrape\",requested_model=~\"gpt-realtime.*\"}[$__range])) + 64 * sum by (api_key_alias) (increase(litellm_output_tokens_metric_total{k8s_cluster=~\"$cluster\",api_key_alias!=\"metrics-scrape\",requested_model=~\"gpt-realtime.*\"}[$__range])))) > 0) * on () group_left () sum(tnwks_openai_cost_month_usd{k8s_cluster=~\"$cluster\",exported_job=\"openai_cost\",line_item=~\"(?i).*realtime.*\"} and on (k8s_cluster) ((time() - tnwks_openai_cost_collected_timestamp_seconds{k8s_cluster=~\"$cluster\",exported_job=\"openai_cost\"} < 50400) and (month(tnwks_openai_cost_collected_timestamp_seconds{k8s_cluster=~\"$cluster\",exported_job=\"openai_cost\"}) == scalar(month()))))",
+    "unit": "currencyUSD",
+    "kiosk": false
+  },
+  {
     "dashboard": "tnwks-security",
     "tab": "Safeguards",
     "title": "Safeguards in the registry",

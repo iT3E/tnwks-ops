@@ -13,6 +13,9 @@ serve snapshots and history to Grafana. The job logs the result of the
 collection without printing spend figures. The Global datasource includes
 the WSL observation, and selecting only Site 2 excludes it.
 
+The dashboard's OpenAI tab, its collection and its admin key are in
+[openai-cost.md](openai-cost.md).
+
 ## Budget and action
 
 The [production AWS Terraform root](../../infrastructure/terraform/environments/prod/aws)
