@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Cloudflare: the plan gate of prod/cloudflare allows the Rocket Loader update on the 4 zones (residual list instead of the move mode), so the apply of PR 3251 runs; nothing else may change'
+time: 2026-12-20T10:05:00.000000+00:00
