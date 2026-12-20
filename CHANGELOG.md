@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.669.0 - 2026-12-20
+
+### Changed
+
+* State move: move of prod/unifi is done (move-unifi-2).
+
 ## v2.668.2 - 2026-12-20
 
 ### Fixed
