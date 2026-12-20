@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.663.0 - 2026-12-20
+
+### Changed
+
+* The agents-coordinator key of LiteLLM lists gpt-realtime-2.1, so realtime Talk of the household coordinator gets past the key check (effort 0019).
+
 ## v2.662.0 - 2026-12-20
 
 ### Added

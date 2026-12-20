@@ -1,3 +1,0 @@
-kind: Changed
-body: 'The agents-coordinator key of LiteLLM lists gpt-realtime-2.1, so realtime Talk of the household coordinator gets past the key check (effort 0019).'
-time: 2026-12-20T06:45:00.000000Z
