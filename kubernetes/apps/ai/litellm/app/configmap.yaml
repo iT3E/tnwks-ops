@@ -230,10 +230,13 @@ data:
           api_key: os.environ/OPENAI_API_KEY
         model_info:
           mode: audio_transcription
+      # voice-tts is the voice the infra agent asks for: switch the vendor
+      # here, not in the agent config. ElevenLabs since 2026-12-20 (the
+      # OpenAI voice was openai/gpt-4o-mini-tts with OPENAI_API_KEY).
       - model_name: voice-tts
         litellm_params:
-          model: openai/gpt-4o-mini-tts
-          api_key: os.environ/OPENAI_API_KEY
+          model: elevenlabs/eleven_v4_turbo
+          api_key: os.environ/ELEVENLABS_API_KEY
         model_info:
           mode: audio_speech
       - model_name: voice-tts-elevenlabs
