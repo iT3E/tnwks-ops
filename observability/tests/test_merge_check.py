@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/ai/agents/workflows/run-receiver/app"
 ADMISSION = ROOT / "kubernetes/apps/ai/agents/workflows/run-receiver/admission/admissionpolicy.yaml"
 SCRIPT = APP / "scripts/merge_check_schedule.py"
-IMAGE = re.compile(r"ghcr\.io/it3e/tnwks-workflow-agents:0\.7\.1@sha256:[0-9a-f]{64}")
+IMAGE = re.compile(r"ghcr\.io/it3e/tnwks-workflow-agents:0\.8\.0@sha256:[0-9a-f]{64}")
 TOKEN = "t" * 40
 
 
@@ -288,6 +288,9 @@ def test_the_providers_job_asks_for_the_list_of_the_merge_check():
         "checks:write,actions:read,contents:read,pull_requests:write,metadata:read")
     # The list of the reviewer stays as it was.
     assert env["GITHUB_APP_PERMISSIONS"] == "contents:read,pull_requests:write,checks:read"
+    # The App holds Contents write for its approvals (design 0011 v1.3); no token asks for it.
+    assert env["GITHUB_APP_HELD_PERMISSIONS"] == "contents:write"
+    assert "contents:write" not in env["GITHUB_APP_PERMISSIONS"] + env["MERGE_CHECK_GITHUB_APP_PERMISSIONS"]
     # The same key file, from the one Secret that holds it, mounted here only.
     mounts = {m["mountPath"]: m["name"] for m in container["volumeMounts"]}
     assert env["MERGE_CHECK_GITHUB_APP_KEY_FILE"] == env["GITHUB_APP_KEY_FILE"] == "/github-app/private-key.pem"

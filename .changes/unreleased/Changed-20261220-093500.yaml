@@ -1,0 +1,3 @@
+kind: Changed
+body: The run receiver, its jobs and the providers job move to tnwks-workflow-agents 0.8.0, and the providers job sets GITHUB_APP_HELD_PERMISSIONS to contents write. The reviewer App holds it so that GitHub counts its approval (design 0011 v1.3), and the drift check no longer reports it.
+time: 2026-12-20T09:35:00.000000Z

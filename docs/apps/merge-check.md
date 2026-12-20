@@ -58,6 +58,13 @@ that App with its own list:
 | `MERGE_CHECK_GITHUB_APP_KEY_FILE` | `/github-app/private-key.pem` |
 | `MERGE_CHECK_GITHUB_REPOSITORY` | `iT3E/tnwks-ops` |
 | `MERGE_CHECK_GITHUB_APP_PERMISSIONS` | `checks:write,actions:read,contents:read,pull_requests:write,metadata:read` |
+| `GITHUB_APP_HELD_PERMISSIONS` | `contents:write`, held by the App and asked for by no token |
+
+The App holds Contents write (design 0011 v1.3) because GitHub counts an
+approving review only from an account with write access. Without it, the
+approval of the reviewer App did not unblock the review ruleset of
+tnwks-agent-image. No token asks for it, and the drift check of both
+providers takes it as no drift.
 
 The image refuses a longer list. The App now has Checks write and Actions
 read, more than the list of the Renovate reviewer (contents read, pull
