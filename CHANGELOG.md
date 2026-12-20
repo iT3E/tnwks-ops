@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.668.1 - 2026-12-20
+
+### Fixed
+
+* state move: the prod/unifi move resumes as move-unifi-2 on github-workflows v1.18.3, which compares check_results in the form that the Terraform v4 writer gives a pushed state.
+
 ## v2.668.0 - 2026-12-20
 
 ### Changed
