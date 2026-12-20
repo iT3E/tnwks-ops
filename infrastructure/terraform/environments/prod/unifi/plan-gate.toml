@@ -1,0 +1,3 @@
+# The move pull request of effort 0018: the plan may hold only no-ops and
+# moves, no create, update, replace, delete or import.
+mode = "move"

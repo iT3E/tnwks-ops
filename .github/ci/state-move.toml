@@ -184,3 +184,11 @@ id = "move-github-5"
 done = "https://github.com/iT3E/tnwks-ops/actions/runs/50531023099"
 kind = "move"
 root = "prod/github"
+
+# The move of prod/unifi (Design Doc 4.1.6): its job on main checks the lock and
+# the versions, matches the evidence, pushes the checked version to its key and
+# plans against it in move mode.
+[[step]]
+id = "move-unifi"
+kind = "move"
+root = "prod/unifi"
