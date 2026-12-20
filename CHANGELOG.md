@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.656.2 - 2026-12-20
+
+### Fixed
+
+* prod/aws: the move resumes as move-aws-4 on actions/terraform v1.18.1, whose push-state leaves the terraform_version stamp of the push out of its compare (effort 0018).
+
 ## v2.656.1 - 2026-12-20
 
 ### Fixed
