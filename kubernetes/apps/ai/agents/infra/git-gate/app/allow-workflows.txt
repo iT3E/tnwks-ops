@@ -1,0 +1,5 @@
+# GATE_ALLOW_WORKFLOWS of the git gate: one owner/repo a line. The agent/*
+# pushes of these repositories may change .github/workflows/. In tnwks-ops
+# those files are in the hard tier of .github/merge-tiers.toml, so the owner
+# merges each such pull request; the denylist still covers them.
+iT3E/tnwks-ops
