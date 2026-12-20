@@ -1,0 +1,3 @@
+kind: Changed
+body: 'prod/cloudflare: the state moves from HCP Terraform to the S3 state bucket (step move-cloudflare, effort 0018).'
+time: 2026-12-19T21:01:00.000000+00:00
