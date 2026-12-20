@@ -1,3 +1,0 @@
-kind: Fixed
-body: "prod/aws: the move resumes as move-aws-2; the check job of state-move.yaml runs without an environment again, so its OIDC subject matches the plan roles (effort 0018)."
-time: 2026-12-19T23:40:00.000000+00:00

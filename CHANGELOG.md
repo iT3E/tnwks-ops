@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.650.2 - 2026-12-20
+
+### Fixed
+
+* prod/aws: the move resumes as move-aws-2; the check job of state-move.yaml runs without an environment again, so its OIDC subject matches the plan roles (effort 0018).
+
 ## v2.650.1 - 2026-12-20
 
 ### Fixed
