@@ -35,6 +35,8 @@ it in the sandbox as `<NAME>`.
 | `MERGE_CHECK_AGENT_APPS` | `tnwks-infra-agent[bot]` |
 | `MERGE_CHECK_OWNER_ID` | `26583558`, the user account whose `/approve-merge <full head SHA>` comment is an owner command |
 | `MERGE_CHECK_APP_ID` | `5740538`, the reviewer App |
+| `MERGE_CHECK_REVIEW_REPOSITORIES` | `iT3E/tnwks-agent-image`: there the reviewer App also reviews each agent head (design 0011 v1.3), an approval on a model yes and a comment with the reason when the head goes to the owner |
+| `MERGE_CHECK_REVIEWER_LOGIN` | `tnwks-renovate-reviewer[bot]`, to find its own reviews |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://alloy.monitoring.svc.cluster.local:4318` |
 
 The privacy terms are no variable of the sandbox: the run job sends them in
@@ -55,7 +57,7 @@ that App with its own list:
 | `MERGE_CHECK_GITHUB_APP_ID` | `5740538` |
 | `MERGE_CHECK_GITHUB_APP_KEY_FILE` | `/github-app/private-key.pem` |
 | `MERGE_CHECK_GITHUB_REPOSITORY` | `iT3E/tnwks-ops` |
-| `MERGE_CHECK_GITHUB_APP_PERMISSIONS` | `checks:write,actions:read,contents:read,pull_requests:read,metadata:read` |
+| `MERGE_CHECK_GITHUB_APP_PERMISSIONS` | `checks:write,actions:read,contents:read,pull_requests:write,metadata:read` |
 
 The image refuses a longer list. The App now has Checks write and Actions
 read, more than the list of the Renovate reviewer (contents read, pull
@@ -64,7 +66,10 @@ same App, written the same way (`5740538`), so the drift check of each
 compares the App with the union of the two lists, and its line names the
 other provider (`shared=`): the list of the other is no drift, and a
 permission outside both lists still is. The profile allows the calls of the merge check on
-this repository only, and one write, `POST /repos/iT3E/tnwks-ops/check-runs`.
+its repositories only, and one write on each, `POST /repos/<repository>/check-runs`.
+On tnwks-agent-image, the repository of `MERGE_CHECK_REVIEW_REPOSITORIES`, it also
+allows the reviews: `GET` and `POST` on `pulls/*/reviews` and `PUT` on
+`pulls/*/reviews/*/dismissals`. Pull requests write in the list is for these.
 
 ## The privacy terms
 
