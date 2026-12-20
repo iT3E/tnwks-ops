@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.648.1 - 2026-12-20
+
+### Fixed
+
+* The plan roles of modules/aws-state trust the subject environment:state-move, so the check job of state-move.yaml (in that environment since #3131) can log in again
+
 ## v2.648.0 - 2026-12-19
 
 ### Changed
