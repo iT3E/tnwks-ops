@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.660.0 - 2026-12-20
+
+### Changed
+
+* prod/cloudflare: the state moves from HCP Terraform to the S3 state bucket (step move-cloudflare, effort 0018).
+
 ## v2.659.0 - 2026-12-20
 
 ### Changed
