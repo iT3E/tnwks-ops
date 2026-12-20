@@ -33,6 +33,8 @@ workspace = "tnwks-ops-aws-prod"
 evidence = "remote-ci"
 
 [roots."prod/cloudflare"]
+version_id = "sv-rega82bfkj3GTksC"
+sha256 = "83327ec8ff2a710511570d473ca3c7c4f2cc5a22709e6dfb2a2588f6b5ef2c53"
 workspace = "tnwks-cloudflare-prod"
 evidence = "local-ci"
 
@@ -161,6 +163,7 @@ root = "prod/healthchecks"
 # plans against it in move mode.
 [[step]]
 id = "move-cloudflare"
+done = "https://github.com/iT3E/tnwks-ops/actions/runs/50593604642"
 kind = "move"
 root = "prod/cloudflare"
 
