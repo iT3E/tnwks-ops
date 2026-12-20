@@ -782,6 +782,14 @@ spec:
             # chats on the model gateway.
             - name: TNWKS_SKILL_WORKSHOP_REVIEW_PER_SESSION
               value: "1"
+            # A spoken "think hard" or "back to low" at the start of a Talk
+            # voice turn sets the thinking level of that turn and of the later
+            # voice turns of the chat; typed chat keeps its level (README of
+            # tnwks-agent-image, "The thinking level of Talk by voice"). It
+            # needs talk.consultThinkingLevel; an image without the step
+            # ignores the var. Part of the voice spike.
+            - name: TNWKS_TALK_VOICE_THINKING
+              value: "1"
             - *clearGatewayToken
             - *localGatewayPassword
             - *databaseDsn
