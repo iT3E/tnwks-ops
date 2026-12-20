@@ -1,0 +1,3 @@
+kind: Added
+body: "calendar-mcp: the Google service account key of effort 0014 as a SOPS Secret in agents-household (calendar-mcp-google). Not referenced by a Kustomization yet, so Flux applies nothing until WS2 wires it in."
+time: 2026-12-20T23:45:00.000000+00:00
