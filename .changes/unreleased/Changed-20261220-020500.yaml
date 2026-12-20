@@ -1,0 +1,3 @@
+kind: Changed
+body: The voice of the infra voice spike is ElevenLabs (voice-tts-elevenlabs through LiteLLM) instead of OpenAI, for a comparison.
+time: 2026-12-20T02:05:00.000000Z
