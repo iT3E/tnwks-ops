@@ -61,6 +61,21 @@ locals {
     ]
   })
 
+  # The release App ruleset of a public repository with the privacy standard
+  # (privacy_environment, or the environment privacy of github-workflows),
+  # which also requires the commit status privacy / pr from GitHub Actions on
+  # a PR head. privacy-pr.yaml (self-privacy-pr.yaml on github-workflows)
+  # posts it from main (workflow_run) with GITHUB_TOKEN and the environment
+  # privacy, after it checks the PR with the list. On a PR, privacy / privacy
+  # passes without the list, so only this status checks it (design 0010 in
+  # tnwks-coe, OQ-003). A repository gets it once privacy-pr.yaml is on
+  # main: workflow_run runs the file of main, so no PR could get it before.
+  privacy_pr_ruleset = merge(local.release_app_ruleset, {
+    required_status_checks = {
+      checks = { "privacy / pr" = local.github_actions_app_id }
+    }
+  })
+
   # Secret scanning and push protection, on every public repository: GitHub
   # refuses a push that holds a known secret pattern, from any client, the
   # agents included (design 0010 in tnwks-coe).
@@ -221,6 +236,7 @@ locals {
       allow_rebase_merge    = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
+      rulesets              = { main = local.privacy_pr_ruleset }
       # The PRIVACY_TERMS secret of its own privacy checks (self-privacy.yaml
       # on push to main, self-privacy-pr.yaml on workflow_run, which runs
       # from main): only a job of main can read it (design 0010 in
@@ -262,6 +278,7 @@ locals {
       has_wiki              = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
+      rulesets              = { main = local.privacy_pr_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
@@ -277,6 +294,7 @@ locals {
       has_wiki              = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
+      rulesets              = { main = local.privacy_pr_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
@@ -321,6 +339,8 @@ locals {
               "privacy / privacy"         = local.github_actions_app_id
               "python / check"            = local.github_actions_app_id
               "image / image"             = local.github_actions_app_id
+              # The commit status of privacy-pr.yaml (local.privacy_pr_ruleset).
+              "privacy / pr" = local.github_actions_app_id
             }
           }
         }
@@ -344,7 +364,7 @@ locals {
       description           = "The image of the host MCP server (a pinned ssh-mcp build) with its checks"
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets              = { main = local.release_app_ruleset }
+      rulesets              = { main = local.privacy_pr_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
@@ -360,7 +380,7 @@ locals {
       has_wiki              = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets              = { main = local.release_app_ruleset }
+      rulesets              = { main = local.privacy_pr_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
@@ -379,7 +399,7 @@ locals {
       has_wiki              = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets              = { main = local.release_app_ruleset }
+      rulesets              = { main = local.privacy_pr_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
@@ -402,12 +422,7 @@ locals {
       auto_init             = true
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets = {
-        # The status privacy / pr joins this ruleset once the first files,
-        # with privacy-pr.yaml, are on main: workflow_run runs the file of
-        # main, so no PR could get it before (as on tnwks-sandbox-image).
-        main = local.release_app_ruleset
-      }
+      rulesets              = { main = local.privacy_pr_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
@@ -472,7 +487,7 @@ locals {
       auto_init             = true
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets              = { main = local.release_app_ruleset }
+      rulesets              = { main = local.privacy_pr_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
