@@ -1,0 +1,3 @@
+kind: Changed
+body: 'Merge check: it also checks the agent pull requests of github-workflows (design 0011, phase 3): the schedule, the job template, the token of the providers job and the GitHub provider profile.'
+time: 2026-12-20T00:15:00.000000+00:00
