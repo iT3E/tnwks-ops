@@ -1,3 +1,0 @@
-kind: Changed
-body: 'CI: the four labs of phase 4 of the native browser of infra are a test file each, with their helpers in observability/tests/infra_native_browser_lab.py, so pytest-xdist runs them at once. In one file they ran one after the other, 20 of the 23 minutes of the others part of the observability tests, which set the time of each pull request that turns on observability.'
-time: 2026-12-20T03:40:00.000000Z
