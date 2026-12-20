@@ -294,3 +294,34 @@ print(urllib.request.urlopen(req, timeout=10).status)
     assert third.returncode != 0
     assert "ERROR agents-infra: no key value in the file, nothing deleted" in third.stdout
     assert status(lab, "/key/info", b) == "200"
+
+
+def test_a_run_with_no_model_list_makes_the_agent_key_with_the_pinned_models(monkeypatch, tmp_path, capsys):
+    """keys.json may hold only the alias and the key of an agent (effort
+    0012): the run retires the other keys and makes the key with the models
+    of PINNED."""
+    module = load(monkeypatch)
+    new, old = "sk-test-new-" + "5" * 20, "sk-test-old-" + "6" * 20
+    api = FakeApi({token(old): "agents-infra"})
+    sent = []
+
+    def call(method, path, body=None):
+        if path.startswith("/key/info"):
+            return (200, {}) if token(path.split("key=", 1)[1]) in api.keys else (404, {})
+        if path == "/key/generate":
+            sent.append(body)
+            api.keys[token(body["key"])] = body["key_alias"]
+            return 200, {}
+        return api(method, path, body)
+
+    monkeypatch.setattr(module, "call", call)
+    keys = tmp_path / "keys.json"
+    keys.write_text(json.dumps([{"alias": "agents-infra", "key": new}]))
+    monkeypatch.setattr(module, "KEYS_FILE", str(keys))
+    assert module.run_once() is True
+    out = capsys.readouterr().out.splitlines()
+    assert out == ["agents-infra: deleted 1 other key(s)",
+                   "agents-infra: created (models: " + ", ".join(INFRA) + ")"]
+    assert [body["models"] for body in sent] == [INFRA]
+    assert set(api.keys) == {token(new)}
+    assert all(new not in line and old not in line for line in out)
