@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.654.0 - 2026-12-20
+
+### Changed
+
+* The LiteLLM ensure-keys sidecar takes the models of each agent key (the aliases of AGENT_KEYS) from PINNED in ensure_keys.py when its entry in keys.json has no models field, so keys.json can hold only the alias and the key of an agent and a model change needs no SOPS edit. An agent entry that lists other models is still refused, and every other entry keeps its form.
+
 ## v2.653.0 - 2026-12-20
 
 ### Changed
