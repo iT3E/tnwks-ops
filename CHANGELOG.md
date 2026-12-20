@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.652.2 - 2026-12-20
+
+### Fixed
+
+* prod/aws: the providers start from the profile of the job and chain to the prod organization role (contract C8), with no HCP Terraform variable, and the move resumes as move-aws-3 (effort 0018).
+
 ## v2.652.1 - 2026-12-20
 
 ### Fixed

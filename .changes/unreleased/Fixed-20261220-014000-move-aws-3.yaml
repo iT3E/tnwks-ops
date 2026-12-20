@@ -1,3 +1,0 @@
-kind: Fixed
-body: "prod/aws: the providers start from the profile of the job and chain to the prod organization role (contract C8), with no HCP Terraform variable, and the move resumes as move-aws-3 (effort 0018)."
-time: 2026-12-20T01:40:00.000000+00:00
