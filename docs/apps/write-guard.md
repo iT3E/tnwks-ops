@@ -159,9 +159,14 @@ them; they are Terraform references, not values).
 `app/ask-repositories.txt`: the repositories where a merge of infra needs
 the approving review of the owner at the head (rule 3), or a card on
 `infra-github-ask`. Each repository whose image or action tnwks-ops takes by automerge,
-and, by the design, `app-repo-template` and `tnwks-agent-image`, the image infra runs, whose
-updates Renovate no longer merges by itself since 2026-12-17 (11 on 2026-12-01, 14 on 2026-12-07). One `owner/name` a line, as
-tnwks-ops knows the repository.
+and, by the design, `app-repo-template` (11 on 2026-12-01, 14 on 2026-12-07, 13 on
+2026-12-20). One `owner/name` a line, as tnwks-ops knows the repository.
+`tnwks-agent-image`, the image infra runs, left the list on 2026-12-20
+(design 0011 v1.3 of tnwks-coe): the review ruleset of its `main` asks for
+the approving review of the reviewer App on the last push, `.github/CODEOWNERS`
+sends its owner-only paths to the owner, and the gate list still asks for a
+green `Merge gate`. Its image reaches infra only through a pin in tnwks-ops
+that the owner merges, since Renovate no longer merges it (2026-12-17).
 
 - `observability/tests/test_write_guard_ask_list.py` derives the list from
   `.github/renovate/autoMerge.json5`, the `ghcr.io/it3e/*` images that the

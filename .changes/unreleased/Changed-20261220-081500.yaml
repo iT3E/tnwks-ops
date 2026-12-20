@@ -1,0 +1,3 @@
+kind: Changed
+body: The write guard no longer asks the owner for a merge of infra in tnwks-agent-image (design 0011 v1.3). Its review ruleset on main asks for the approval of the reviewer App, CODEOWNERS sends its owner-only paths to the owner, and the guard still asks for a green Merge gate there.
+time: 2026-12-20T08:15:00.000000Z
