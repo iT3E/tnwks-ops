@@ -3,6 +3,13 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.666.0 - 2026-12-20
+
+### Changed
+
+* bootstrap/aws-identity: the state moves from HCP Terraform to the S3 state bucket (step move-aws-identity, effort 0018).
+* prod/mikrotik: the state moves from HCP Terraform to the S3 state bucket (step move-mikrotik, effort 0018); the code of #3041 waits for the first apply on S3.
+
 ## v2.665.0 - 2026-12-20
 
 ### Changed
