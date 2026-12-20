@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.661.0 - 2026-12-20
+
+### Changed
+
+* CI: the first map of the observability test reads (.github/ci/test-deps/observability.json, from main run 50583519929), so a pull request runs only the observability test files that read what it changed.
+
 ## v2.660.0 - 2026-12-20
 
 ### Changed
