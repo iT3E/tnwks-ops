@@ -349,6 +349,49 @@ tests:
       value: 0
     - labels: homelab:ingress_state{k8s_cluster="two",name="b"}
       value: 0
+- name: an ingress name that fails now and then fires; an outage and its recovery don't
+  interval: 1m
+  input_series:
+  - series: probe_success{k8s_cluster="one",name="flaps",observability_target="ingress",pod="a"}
+    values: 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 stale
+  - series: probe_success{k8s_cluster="one",name="flaps",observability_target="ingress",pod="b"}
+    values: _x29 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0 1 1 0
+  - series: probe_success{k8s_cluster="one",name="outage",observability_target="ingress",pod="a"}
+    values: 1x10 0x20 1x29
+  - series: probe_success{k8s_cluster="one",name="down",observability_target="ingress",pod="a"}
+    values: '0x59'
+  alert_rule_test:
+  - alertname: ObservabilityIngressNameFlapping
+    eval_time: 20m
+    exp_alerts: []
+  - alertname: ObservabilityIngressNameFlapping
+    eval_time: 22m
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        k8s_cluster: one
+        name: flaps
+      exp_annotations:
+        summary: 'A shared-VIP name fails now and then from one: flaps'
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-apps?var-cluster=one
+        description: 'Its probe passed and failed by turns for 15 minutes: some requests get through and some don''t.
+          Mostly one replica of the site''s ingress, or some of its nginx workers, is broken while the others serve.
+          Compare nginx_ingress_controller_requests with a 5xx status per controller pod and read that pod''s log;
+          docs/operations/observability-implementation.md, Ingress and shared-VIP evidence, has the steps.'
+  - alertname: ObservabilityIngressNameFlapping
+    eval_time: 45m
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        k8s_cluster: one
+        name: flaps
+      exp_annotations:
+        summary: 'A shared-VIP name fails now and then from one: flaps'
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-apps?var-cluster=one
+        description: 'Its probe passed and failed by turns for 15 minutes: some requests get through and some don''t.
+          Mostly one replica of the site''s ingress, or some of its nginx workers, is broken while the others serve.
+          Compare nginx_ingress_controller_requests with a 5xx status per controller pod and read that pod''s log;
+          docs/operations/observability-implementation.md, Ingress and shared-VIP evidence, has the steps.'
 - name: an unobserved router leaves the router hops Unknown
   interval: 1m
   input_series:

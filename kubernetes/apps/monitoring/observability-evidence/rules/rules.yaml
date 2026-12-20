@@ -440,6 +440,18 @@ spec:
         description: 'That site''s collector couldn''t use the name as a client would: the router''s DNS answer,
           the certificate, or the site''s ingress routing the host. homelab_ingress_dns_match and homelab_ingress_http_status
           say which.'
+    - alert: ObservabilityIngressNameFlapping
+      expr: max by (k8s_cluster, name) (changes(probe_success{observability_target="ingress"}[30m])) >= 4
+      for: 15m
+      labels:
+        severity: warning
+      annotations:
+        summary: 'A shared-VIP name fails now and then from {{ $labels.k8s_cluster }}: {{ $labels.name }}'
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-apps?var-cluster={{ $labels.k8s_cluster }}
+        description: 'Its probe passed and failed by turns for 15 minutes: some requests get through and some don''t.
+          Mostly one replica of the site''s ingress, or some of its nginx workers, is broken while the others serve.
+          Compare nginx_ingress_controller_requests with a 5xx status per controller pod and read that pod''s log;
+          docs/operations/observability-implementation.md, Ingress and shared-VIP evidence, has the steps.'
     - alert: ObservabilityIngressCertificateExpiring
       expr: homelab:ingress_cert_remaining_seconds < 14 * 86400
       for: 1h
