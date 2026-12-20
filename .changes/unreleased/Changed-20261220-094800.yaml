@@ -1,0 +1,3 @@
+kind: Changed
+body: 'CI: the infra agent''s own PRs plan their Terraform roots like the owner''s (same job, same runner), so its changes show a plan before the Merge gate. The plan-agent job, which planned nothing, is gone'
+time: 2026-12-20T09:48:00.000000+00:00
