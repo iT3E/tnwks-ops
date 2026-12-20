@@ -55,12 +55,28 @@ def test_secrets_are_directory_mounts_that_the_env_names():
 
 
 def test_gate_has_no_allow_list():
-    # Gate v0.3.0 serves any repository when GATE_ALLOW is not set: GitHub
+    # The gate serves any repository when GATE_ALLOW is not set: GitHub
     # decides, as for the GitHub MCP tools (docs/apps/git-gate.md).
     (c,) = gate()["containers"]
     assert "GATE_ALLOW" not in {e["name"] for e in c["env"]}
-    assert "configMapGenerator" not in yaml.safe_load((APP / "kustomization.yaml").read_text())
     assert not (APP / "allow-repositories.txt").exists()
+
+
+def test_workflow_changes_are_allowed_in_tnwks_ops_alone():
+    # GATE_ALLOW_WORKFLOWS (gate v0.6.0 on) names the file of the ConfigMap
+    # git-gate-allow-workflows, the only generated ConfigMap.
+    spec = gate()
+    (c,) = spec["containers"]
+    env = {e["name"]: e["value"] for e in c["env"]}
+    mounts = {m["name"]: m for m in c["volumeMounts"]}
+    maps = {v["name"]: v["configMap"]["name"] for v in spec["volumes"] if "configMap" in v}
+    assert maps == {"allow-workflows": "git-gate-allow-workflows"}
+    assert mounts["allow-workflows"]["readOnly"] is True
+    assert env["GATE_ALLOW_WORKFLOWS"] == mounts["allow-workflows"]["mountPath"] + "/allow-workflows"
+    gen = yaml.safe_load((APP / "kustomization.yaml").read_text())["configMapGenerator"]
+    assert gen == [{"name": "git-gate-allow-workflows", "files": ["allow-workflows=./allow-workflows.txt"]}]
+    lines = (APP / "allow-workflows.txt").read_text().splitlines()
+    assert [x for x in lines if x.strip() and not x.startswith("#")] == ["iT3E/tnwks-ops"]
 
 
 def test_only_supervisors_of_infra_and_the_host_reach_it():
