@@ -20,4 +20,13 @@ iT3E/tnwks-agent-image | check | betterleaks / betterleaks | .github/workflows/s
 iT3E/tnwks-agent-image | check | privacy / privacy | .github/workflows/privacy.yaml | pull_request
 iT3E/tnwks-agent-image | check | python / check | .github/workflows/build.yaml | pull_request
 iT3E/tnwks-agent-image | check | image / image | .github/workflows/build.yaml | pull_request
+iT3E/tnwks-agent-image | status | privacy / pr | .github/workflows/privacy-pr.yaml | workflow_run | .github/workflows/privacy.yaml pull_request
 iT3E/tnwks-sandbox-image | status | privacy / pr | .github/workflows/privacy-pr.yaml | workflow_run | .github/workflows/privacy.yaml pull_request
+iT3E/github-workflows | status | privacy / pr | .github/workflows/self-privacy-pr.yaml | workflow_run | .github/workflows/self-privacy.yaml pull_request
+iT3E/tnwks-calendar-mcp | status | privacy / pr | .github/workflows/privacy-pr.yaml | workflow_run | .github/workflows/privacy.yaml pull_request
+iT3E/tnwks-diagram-mcp | status | privacy / pr | .github/workflows/privacy-pr.yaml | workflow_run | .github/workflows/privacy.yaml pull_request
+iT3E/tnwks-git-gate | status | privacy / pr | .github/workflows/privacy-pr.yaml | workflow_run | .github/workflows/privacy.yaml pull_request
+iT3E/tnwks-host-mcp | status | privacy / pr | .github/workflows/privacy-pr.yaml | workflow_run | .github/workflows/privacy.yaml pull_request
+iT3E/tnwks-model-bridge | status | privacy / pr | .github/workflows/privacy-pr.yaml | workflow_run | .github/workflows/privacy.yaml pull_request
+iT3E/tnwks-vault-mcp | status | privacy / pr | .github/workflows/privacy-pr.yaml | workflow_run | .github/workflows/privacy.yaml pull_request
+iT3E/tnwks-workflow-agents | status | privacy / pr | .github/workflows/privacy-pr.yaml | workflow_run | .github/workflows/privacy.yaml pull_request
