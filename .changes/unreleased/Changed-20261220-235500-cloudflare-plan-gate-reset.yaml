@@ -1,0 +1,3 @@
+kind: Changed
+body: 'prod/cloudflare: reset the plan gate (no plan-gate.toml, so no change and no import) now that the Rocket Loader update of PR 3251 has applied (Deploy run 50641779548, 4 changed).'
+time: 2026-12-20T23:55:00.000000+00:00
