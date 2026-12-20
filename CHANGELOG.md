@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.664.0 - 2026-12-20
+
+### Added
+
+* The household Gateway gets realtime Talk for the coordinator, gpt-realtime-2.1 through LiteLLM on the agents-coordinator key (gateway-relay, agent consult, low thinking), the same setup as infra (effort 0019).
+
 ## v2.663.0 - 2026-12-20
 
 ### Changed
