@@ -20,8 +20,8 @@ import uuid
 import warnings
 from pathlib import Path
 
-import pytest
 import infra_native_browser_lab as infra_lab
+import pytest
 import yaml
 from test_agent_rollout import kustomize
 from test_hand_written_rules import docker, scratch
