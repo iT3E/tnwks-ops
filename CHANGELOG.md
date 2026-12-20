@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.655.0 - 2026-12-20
+
+### Changed
+
+* The voice (Talk) replies of the infra agent think at low, for a faster first answer; typed chat keeps its thinking level.
+
 ## v2.654.0 - 2026-12-20
 
 ### Changed
