@@ -228,7 +228,7 @@ def test_the_job_template_sets_the_owner_decisions():
         "AGENT_ENV_MERGE_CHECK_AGENT_APPS": "tnwks-infra-agent[bot]",
         "AGENT_ENV_MERGE_CHECK_OWNER_ID": "26583558",
         "AGENT_ENV_MERGE_CHECK_APP_ID": "5740538",
-        "AGENT_ENV_MERGE_CHECK_REVIEW_REPOSITORIES": "iT3E/tnwks-agent-image",
+        "AGENT_ENV_MERGE_CHECK_REVIEW_REPOSITORIES": "iT3E/tnwks-agent-image,iT3E/github-workflows",
         "AGENT_ENV_MERGE_CHECK_REVIEWER_LOGIN": "tnwks-renovate-reviewer[bot]",
     }
     assert {k: env[k].get("value") for k in want} == want
@@ -308,13 +308,14 @@ def test_the_profile_allows_the_calls_of_the_merge_check_on_its_repositories_onl
     rules = [r["allow"] for r in endpoint["rules"]]
     repos = ("iT3E/tnwks-ops", "iT3E/tnwks-agent-image", "iT3E/github-workflows")
     assert all(any(r["path"] == f"/repos/{x}" or r["path"].startswith(f"/repos/{x}/") for x in repos) for r in rules)
-    # The reviews of design 0011 v1.3: on tnwks-agent-image only, the repositories of MERGE_CHECK_REVIEW_REPOSITORIES.
+    # The reviews of design 0011 v1.3: on the repositories of MERGE_CHECK_REVIEW_REPOSITORIES only.
     reviews = ("/pulls/*/reviews", "/pulls/*/reviews/*/dismissals")
-    review_rules = [r for r in rules if r["path"].removeprefix("/repos/iT3E/tnwks-agent-image") in reviews]
+    review_repos = ("iT3E/tnwks-agent-image", "iT3E/github-workflows")
+    review_rules = [r for r in rules if any(r["path"].removeprefix(f"/repos/{x}") in reviews for x in review_repos)]
     assert review_rules == [
-        {"method": "GET", "path": "/repos/iT3E/tnwks-agent-image/pulls/*/reviews"},
-        {"method": "POST", "path": "/repos/iT3E/tnwks-agent-image/pulls/*/reviews"},
-        {"method": "PUT", "path": "/repos/iT3E/tnwks-agent-image/pulls/*/reviews/*/dismissals"},
+        {"method": m, "path": f"/repos/{x}{p}"}
+        for x in review_repos
+        for m, p in (("GET", "/pulls/*/reviews"), ("POST", "/pulls/*/reviews"), ("PUT", "/pulls/*/reviews/*/dismissals"))
     ]
     assert not [r for r in rules if r not in review_rules and "/reviews" in r["path"]]
     writes = [r for r in rules if r["method"] != "GET" and r not in review_rules]
@@ -324,7 +325,7 @@ def test_the_profile_allows_the_calls_of_the_merge_check_on_its_repositories_onl
     workflows = {r["path"].removeprefix("/repos/iT3E/github-workflows") for r in rules if r["path"].startswith("/repos/iT3E/github-workflows")}
     # The same calls, but the tarball, which only the class list proof of tnwks-ops reads.
     assert image - set(reviews) == ops - {"/tarball/*"}
-    assert workflows == ops - {"/tarball/*"}
+    assert workflows - set(reviews) == ops - {"/tarball/*"}
     kustomization = (APP / "kustomization.yaml").read_text()
     assert "workflow-merge-check.yaml=./providers/workflow-merge-check.yaml" in kustomization
     assert "policy.yaml=./policies/merge-check.yaml" in kustomization

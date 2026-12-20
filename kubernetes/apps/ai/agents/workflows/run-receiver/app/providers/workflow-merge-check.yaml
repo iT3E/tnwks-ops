@@ -85,6 +85,10 @@ endpoints:
       - allow: { method: GET, path: "/repos/iT3E/github-workflows/compare/*" }
       - allow: { method: GET, path: "/repos/iT3E/github-workflows/activity" }
       - allow: { method: POST, path: "/repos/iT3E/github-workflows/check-runs" }
+      # The reviews of design 0011 v1.3, on the repositories of MERGE_CHECK_REVIEW_REPOSITORIES only.
+      - allow: { method: GET, path: "/repos/iT3E/github-workflows/pulls/*/reviews" }
+      - allow: { method: POST, path: "/repos/iT3E/github-workflows/pulls/*/reviews" }
+      - allow: { method: PUT, path: "/repos/iT3E/github-workflows/pulls/*/reviews/*/dismissals" }
 binaries:
   - /usr/local/bin/python3.13
   - /usr/local/bin/python3
