@@ -4,13 +4,19 @@
     bin/ci-changes --base <sha> --head <sha>   diff two commits
     bin/ci-changes --all                       everything on (schedule, dispatch)
     bin/ci-changes --files <file>              newline-separated paths (tests)
+    --select                                   choose the test files of each
+                                               [selections.*] from its map (a
+                                               pull request); without it each
+                                               selection is "all"
     --ignore-always                            don't let `always` paths turn
                                                everything on (deploy.yaml: a CI
                                                change applies nothing new)
 
 Prints `<domain>=true|false` for each domain and `<group>=<JSON array>` for
 each group (the members whose paths matched, as objects: the member's fields
-except `paths`, plus `name`), ready to append to
+except `paths`, plus `name`), `<selection>=all` or the JSON array of the
+test files each selection chose (docs/operations/ci.md, "Test selection"),
+ready to append to
 $GITHUB_OUTPUT, plus `files=<count>`. A summary goes to stderr. A base that is
 missing, all zeros (a new branch) or not in the clone turns everything on,
 with a warning: running too much is the safe failure.
@@ -58,7 +64,29 @@ def matches(files: list[str], patterns: list[str]) -> bool:
     return any(glob_regex(p).match(f) for f in files for p in patterns)
 
 
-def evaluate(config: dict, files: list[str] | None, ignore_always: bool = False) -> dict[str, object]:
+def select_tests(spec: dict, files: list[str], test_map: dict | None) -> str | list[str]:
+    """The test files of one selection that a change needs, or "all".
+
+    "all" when there is no map or a file of the selection's `always` changed.
+    A test file is chosen when a changed file matches a glob of its map
+    entry, or when the test file itself changed and has no entry (new).
+    """
+    if test_map is None or matches(files, spec.get("always", [])):
+        return "all"
+    entries = test_map["tests"]
+    chosen = {test for test, globs in entries.items() if matches(files, globs)}
+    tests = glob_regex(spec["tests"])
+    chosen |= {f for f in files if tests.match(f) and f not in entries}
+    return sorted(chosen)
+
+
+def load_map(config_dir: Path, spec: dict) -> dict | None:
+    path = config_dir / spec["map"]
+    return json.loads(path.read_text()) if path.is_file() else None
+
+
+def evaluate(config: dict, files: list[str] | None, ignore_always: bool = False,
+             select: bool = False, config_dir: Path = DEFAULT_CONFIG.parent) -> dict[str, object]:
     """files=None means everything changed."""
     everything = files is None or (not ignore_always and matches(files, config.get("always", [])))
     out: dict[str, object] = {}
@@ -70,6 +98,13 @@ def evaluate(config: dict, files: list[str] | None, ignore_always: bool = False)
             for m, spec in sorted(members.items())
             if everything or matches(files, spec["paths"])
         ]
+    for name, spec in sorted(config.get("selections", {}).items()):
+        if not out[spec["domain"]]:
+            out[name] = []
+        elif everything or not select:
+            out[name] = "all"
+        else:
+            out[name] = select_tests(spec, files, load_map(config_dir, spec))
     return out
 
 
@@ -103,6 +138,7 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument("--files", type=Path)
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--ignore-always", action="store_true")
+    parser.add_argument("--select", action="store_true")
     args = parser.parse_args(argv)
 
     config = tomllib.loads(args.config.read_text())
@@ -113,9 +149,14 @@ def main(argv: list[str] | None = None) -> int:
     else:
         files = changed_files(args.base, args.head)
 
-    out = evaluate(config, files, args.ignore_always)
+    out = evaluate(config, files, args.ignore_always, args.select, args.config.resolve().parent)
     print("\n".join(render(out, files)))
-    on = [k if v is True else f"{k} ({', '.join(m['name'] for m in v)})" for k, v in out.items() if v is True or (isinstance(v, list) and v)]
+    selections = set(config.get("selections", {}))
+    on = [k if v is True else f"{k} (all)" if k in selections and v == "all"
+          else f"{k} ({len(v)} files)" if k in selections
+          else f"{k} ({', '.join(m['name'] for m in v)})"
+          for k, v in out.items()
+          if v is True or (isinstance(v, list) and v) or (k in selections and v == "all")]
     print(f"{'every' if files is None else len(files)} changed file(s); on: {', '.join(on) or 'nothing'}", file=sys.stderr)
     return 0
 

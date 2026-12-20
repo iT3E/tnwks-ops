@@ -65,6 +65,50 @@ Each domain workflow is `on: workflow_call` and has no concurrency of its
 own. `ci.yaml` cancels a superseded PR run as a whole. Check names show the
 caller, for example `kubernetes / Render`.
 
+## Test selection
+
+A pull request that turns a domain on runs only the test files of that domain
+that read what it changed. The test files of `observability/tests` read the
+manifests of all of `kubernetes/` (105 of 115 of them), so the domain is on
+for nearly every change, and once its tests ran in full on each one: 26
+minutes for a parameter of LiteLLM. With selection the same change runs the
+tests that read the files of LiteLLM.
+
+- **The map.** `.github/ci/test-deps/observability.json` gives each test file
+  the globs of what it reads: itself, the helper modules it imports (at any
+  depth), the files it opened, the directories it listed (`<dir>/*`, or
+  `<dir>/**` for a walk), and the directories its commands ran in or named
+  (`<dir>/**`, for kustomize, docker and the like). It is generated, never
+  written by hand: `bin/ci-test-deps build` makes it from the reads that a run
+  of main records.
+- **The record.** `observability/tests/conftest.py` records when
+  `TNWKS_TEST_DEPS_OUT` is set, with Python's audit hooks (`open`,
+  `os.scandir`, `os.listdir`, `subprocess.Popen`). A read is the test
+  file's when its test or fixture runs, and a helper module's when it happens
+  at import. The cached functions of the folder are cleared at each new file,
+  so one file's cache does not hide the next file's reads.
+- **The choice.** `bin/ci-changes --select` (pull requests only) writes
+  `observability_tests`: the JSON array of the test files whose entry matches
+  a changed file, plus any new test file. It is `all` with no `--select`
+  (pushes to main, schedules, dispatches), with no map, or when a file of an
+  `always` list changed (`.github/ci/**`, `bin/ci-changes`, the conftest,
+  `observability/pyproject.toml`, `observability/uv.lock`). The conftest
+  deselects the other files, and a part of the matrix with none of them passes
+  with no test run.
+- **The alarm.** Main runs every test of a domain that is on, records, and
+  runs `bin/ci-test-deps check` against the map of main: a read that the map
+  does not cover means a pull request could have skipped a test this commit
+  can fail, and the check fails, naming the test and the read. The reads are
+  the run's artifact; rebuild the map from them. A failure of main that the
+  pull request did not run is the same signal.
+- **Trust.** The map is in `.github/ci`, so a pull request of anyone but the
+  owner or Renovate alone is chosen by the map of main, as the domains are:
+  a branch cannot edit the map to skip a test.
+
+What stays out of it: the `contracts` job, the rule tests, the PowerShell
+tests and the rehearsals keep their domains. The time of a run is now the
+longest of `contracts` and the selected parts.
+
 ## Outside the gate
 
 - **Privacy, secret scanning, changelog, labeler.** These run on every PR, and
