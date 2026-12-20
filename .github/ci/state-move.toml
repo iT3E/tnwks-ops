@@ -112,8 +112,14 @@ remote_addresses = [
 # login of its check: #3131 put the check job in the environment state-move,
 # whose OIDC subject no plan role trusts, so it wrote nothing. The check job
 # runs without an environment again, and the move resumes as move-aws-2.
+# move-aws-2 passed the login, the lock, the versions and the evidence, then
+# its plan stopped: No value for required variable. prod/aws still declared
+# tfc_aws_dynamic_credentials, which only HCP Terraform sets. Its providers now
+# start from var.aws_root_profile and chain to the prod organization role
+# through var.prod_account_id (contract C8), the variables that CI sets, and
+# the move resumes as move-aws-3.
 [[step]]
-id = "move-aws-2"
+id = "move-aws-3"
 kind = "move"
 root = "prod/aws"
 

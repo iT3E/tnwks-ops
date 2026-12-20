@@ -866,12 +866,22 @@ def test_a_name_twice_in_the_expected_list_stops_the_guard(world):
 def required_actions_checks() -> set[tuple[str, str]]:
     """The checks of GitHub Actions that the rulesets of main.tf require,
     by repository."""
-    required, repo = set(), None
+    required, repo, local, shared = set(), None, None, {}
     for line in MAIN_TF.read_text().splitlines():
+        code = line.split("#", 1)[0]
         m = re.fullmatch(r"    ([a-z0-9-]+) = \{", line)
         if m:
             repo = m[1]
-        for name in re.findall(r'"([^"]+)"\s*=\s*local\.github_actions_app_id', line):
+        elif repo is None and (n := re.match(r"  ([a-z0-9_]+) = ", line)):
+            local = n[1]
+        names = re.findall(r'"([^"]+)"\s*=\s*local\.github_actions_app_id', code)
+        if repo is None:
+            # A shared ruleset of the locals (privacy_pr_ruleset): its checks
+            # count for each repository that uses it.
+            shared.setdefault(local, set()).update(names)
+            continue
+        names += [c for u in re.findall(r"local\.([a-z0-9_]+)", code) for c in shared.get(u, ())]
+        for name in names:
             required.add((f"it3e/{repo}", name))
     return required
 
