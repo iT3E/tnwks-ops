@@ -453,8 +453,11 @@ branch `agent/handoff-<root>-<run>` with the record. Check, Discard and
 Handoff run in the environment state-move (`deployment: false`), which
 deploys from main only and holds TF_API_TOKEN and the release App's key,
 so a workflow of another branch can read neither. A rejected approval
-writes nothing and fails the run. A pull request runs no job of this
-workflow: the plan roles of the bootstrap roots trust main only.
+writes nothing and fails the run. Every plan role trusts the subject
+`repo:iT3E/tnwks-ops:environment:state-move` of the check job (as well as
+main, and pull_request for the roots but the 2 bootstrap roots), and that
+environment admits main only. A pull request runs no job of this workflow:
+the plan roles of the bootstrap roots trust no pull request.
 
 | Kind | Fields | What runs |
 | --- | --- | --- |
