@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'The household Gateway container gets OPENAI_API_KEY (the coordinator LiteLLM key) for realtime Talk; it sat on the auth-keys init container (effort 0019).'
+time: 2026-12-20T07:20:00.000000Z
