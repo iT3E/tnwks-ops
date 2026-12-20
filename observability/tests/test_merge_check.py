@@ -49,7 +49,11 @@ def docs(path):
 
 
 def one(path, kind, name=None):
-    found = [d for d in docs(path) if d["kind"] == kind and (name is None or d["metadata"]["name"] == name)]
+    found = [
+        d
+        for d in docs(path)
+        if d["kind"] == kind and (name is None or d["metadata"]["name"] == name)
+    ]
     assert len(found) == 1, (path, kind, name)
     return found[0]
 
@@ -103,7 +107,12 @@ NOW = datetime(2026, 12, 17, 7, 53, 12, tzinfo=UTC)
 
 def run(receiver_url, capsys, **env):
     module = load_script()
-    environ = {"RUN_RECEIVER_TOKEN": TOKEN, "RUN_RECEIVER_URL": receiver_url, "WAIT_SECONDS": "10", **env}
+    environ = {
+        "RUN_RECEIVER_TOKEN": TOKEN,
+        "RUN_RECEIVER_URL": receiver_url,
+        "WAIT_SECONDS": "10",
+        **env,
+    }
     code = module.main(environ, now=NOW, pause=0)
     return code, capsys.readouterr().out
 
@@ -111,36 +120,63 @@ def run(receiver_url, capsys, **env):
 def test_the_key_names_the_slot_of_5_minutes():
     module = load_script()
     assert module.slot_key(NOW) == "merge-check-20261217T0750"
-    assert module.slot_key(datetime(2026, 12, 17, 23, 59, 59, tzinfo=UTC)) == "merge-check-20261217T2355"
+    assert (
+        module.slot_key(datetime(2026, 12, 17, 23, 59, 59, tzinfo=UTC))
+        == "merge-check-20261217T2355"
+    )
 
 
 def test_a_good_run_prints_each_head_with_no_reason_and_no_token(receiver, capsys):
-    output = {"status": "done", "lines": ["iT3E/tnwks-ops#7 abcdef1: success: five false flags",
-                                          "iT3E/tnwks-ops#8 1234567: action_required: rule 4: .github/x"]}
+    output = {
+        "status": "done",
+        "lines": [
+            "iT3E/tnwks-ops#7 abcdef1: success: five false flags",
+            "iT3E/tnwks-ops#8 1234567: action_required: rule 4: .github/x",
+        ],
+    }
     r = receiver([(200, {"status": "succeeded", "output": output})])
     code, out = run(r.url, capsys)
     assert code == 0
     [(path, auth, body)] = r.calls
     assert path == "/runs" and auth == f"Bearer {TOKEN}"
-    assert body == {"agent": "merge-check", "input": {"repos": ["iT3E/tnwks-ops"]},
-                    "key": "merge-check-20261217T0750", "wait": True}
-    assert out.splitlines() == ["merge-check-schedule result=ok key=merge-check-20261217T0750 heads=2",
-                                "iT3E/tnwks-ops#7 abcdef1: success", "iT3E/tnwks-ops#8 1234567: action_required"]
+    assert body == {
+        "agent": "merge-check",
+        "input": {"repos": ["iT3E/tnwks-ops"]},
+        "key": "merge-check-20261217T0750",
+        "wait": True,
+    }
+    assert out.splitlines() == [
+        "merge-check-schedule result=ok key=merge-check-20261217T0750 heads=2",
+        "iT3E/tnwks-ops#7 abcdef1: success",
+        "iT3E/tnwks-ops#8 1234567: action_required",
+    ]
     assert TOKEN not in out
 
 
-@pytest.mark.parametrize(("code", "answer", "status"), [
-    (502, {"status": "failed", "error": "the merge check could not finish: 1 head(s) had an error"}, "failed"),
-    (504, {"status": "timed_out", "error": "deadline"}, "timed_out"),
-    (202, {"status": "running"}, "running"),
-    (401, {"error": "token"}, "401"),
-])
+@pytest.mark.parametrize(
+    ("code", "answer", "status"),
+    [
+        (
+            502,
+            {
+                "status": "failed",
+                "error": "the merge check could not finish: 1 head(s) had an error",
+            },
+            "failed",
+        ),
+        (504, {"status": "timed_out", "error": "deadline"}, "timed_out"),
+        (202, {"status": "running"}, "running"),
+        (401, {"error": "token"}, "401"),
+    ],
+)
 def test_a_run_that_did_not_succeed_fails_the_job(receiver, capsys, code, answer, status):
     r = receiver([(code, answer)])
     exit_code, out = run(r.url, capsys)
     assert exit_code == 1
     assert len(r.calls) == 1, "a failed run is not tried again in the same slot"
-    assert f"merge-check-schedule result=failed key=merge-check-20261217T0750 status={status}" in out
+    assert (
+        f"merge-check-schedule result=failed key=merge-check-20261217T0750 status={status}" in out
+    )
     assert TOKEN not in out
 
 
@@ -159,8 +195,15 @@ def test_three_calls_with_no_answer_fail(receiver, capsys):
     assert "result=failed" in out
 
 
-@pytest.mark.parametrize("env", [{"RUN_RECEIVER_TOKEN": ""}, {"RUN_RECEIVER_TOKEN": "short"},
-                                 {"MERGE_CHECK_REPOSITORIES": " , "}, {"WAIT_SECONDS": "x"}])
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"RUN_RECEIVER_TOKEN": ""},
+        {"RUN_RECEIVER_TOKEN": "short"},
+        {"MERGE_CHECK_REPOSITORIES": " , "},
+        {"WAIT_SECONDS": "x"},
+    ],
+)
 def test_a_config_error_exits_2_with_no_call(receiver, capsys, env):
     r = receiver([])
     code, out = run(r.url, capsys, **env)
@@ -179,35 +222,56 @@ def test_the_schedule_holds_only_the_token_of_the_run_receiver():
     assert spec["automountServiceAccountToken"] is False
     [container] = spec["containers"]
     refs = [e for e in container["env"] if "valueFrom" in e]
-    assert refs == [{"name": "RUN_RECEIVER_TOKEN",
-                     "valueFrom": {"secretKeyRef": {"name": "run-receiver-secret", "key": "RUN_RECEIVER_TOKEN"}}}]
+    assert refs == [
+        {
+            "name": "RUN_RECEIVER_TOKEN",
+            "valueFrom": {
+                "secretKeyRef": {"name": "run-receiver-secret", "key": "RUN_RECEIVER_TOKEN"}
+            },
+        }
+    ]
     assert "envFrom" not in container
     assert [v for v in spec["volumes"] if "configMap" not in v] == []
     assert spec["volumes"][0]["configMap"]["name"] == "merge-check-schedule-script"
     # The deadline of the call covers the time limit of a run and the 60 s of the receiver.
-    agent = yaml.safe_load((APP / "agents.yaml").read_text())["agents"]["merge-check"]["job"]["spec"]
+    agent = yaml.safe_load((APP / "agents.yaml").read_text())["agents"]["merge-check"]["job"][
+        "spec"
+    ]
     wait = int(next(e["value"] for e in container["env"] if e["name"] == "WAIT_SECONDS"))
-    assert agent["activeDeadlineSeconds"] + 60 <= wait < cron["spec"]["jobTemplate"]["spec"]["activeDeadlineSeconds"]
+    assert (
+        agent["activeDeadlineSeconds"] + 60
+        <= wait
+        < cron["spec"]["jobTemplate"]["spec"]["activeDeadlineSeconds"]
+    )
 
 
 def test_the_service_account_of_the_schedule_has_no_token_and_no_role():
     sa = one(APP / "rbac.yaml", "ServiceAccount", "workflow-schedule")
     assert sa["automountServiceAccountToken"] is False
-    for binding in [d for d in docs(APP / "rbac.yaml") if d["kind"] in ("RoleBinding", "ClusterRoleBinding")]:
-        assert all(s.get("name") != "workflow-schedule" for s in binding["subjects"]), binding["metadata"]["name"]
+    for binding in [
+        d for d in docs(APP / "rbac.yaml") if d["kind"] in ("RoleBinding", "ClusterRoleBinding")
+    ]:
+        assert all(s.get("name") != "workflow-schedule" for s in binding["subjects"]), binding[
+            "metadata"
+        ]["name"]
 
 
 def test_the_schedule_reaches_the_run_receiver_only():
     policy = one(APP / "networkpolicy.yaml", "CiliumNetworkPolicy", "workflow-schedule")
-    assert policy["spec"]["endpointSelector"] == {"matchLabels": {"app.kubernetes.io/name": "workflow-schedule"}}
+    assert policy["spec"]["endpointSelector"] == {
+        "matchLabels": {"app.kubernetes.io/name": "workflow-schedule"}
+    }
     assert "ingress" not in policy["spec"]
     [rule] = policy["spec"]["egress"]
     [to] = rule["toEndpoints"]
     assert to["matchLabels"]["app.kubernetes.io/name"] == "run-receiver"
     assert rule["toPorts"] == [{"ports": [{"port": "8080", "protocol": "TCP"}]}]
     receiver = one(APP / "networkpolicy.yaml", "CiliumNetworkPolicy", "run-receiver")
-    sources = [m["matchLabels"].get("app.kubernetes.io/name") for r in receiver["spec"]["ingress"]
-               for m in r.get("fromEndpoints", [])]
+    sources = [
+        m["matchLabels"].get("app.kubernetes.io/name")
+        for r in receiver["spec"]["ingress"]
+        for m in r.get("fromEndpoints", [])
+    ]
     assert "workflow-schedule" in sources
 
 
@@ -234,10 +298,13 @@ def test_the_job_template_sets_the_owner_decisions():
     assert {k: env[k].get("value") for k in want} == want
     assert IMAGE.fullmatch(container["image"])
     assert env["SANDBOX_IMAGE"]["value"] == container["image"]
-    assert [v["configMap"]["name"] for v in job["spec"]["template"]["spec"]["volumes"] if "configMap" in v] == [
-        "merge-check-policy"]
+    assert [
+        v["configMap"]["name"]
+        for v in job["spec"]["template"]["spec"]["volumes"]
+        if "configMap" in v
+    ] == ["merge-check-policy"]
     # No name of a credential in a sandbox variable (the run job refuses one).
-    names = [n[len("AGENT_ENV_"):] for n in env if n.startswith("AGENT_ENV_")]
+    names = [n[len("AGENT_ENV_") :] for n in env if n.startswith("AGENT_ENV_")]
     assert not [n for n in names if re.search("KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|PRIVATE", n)]
 
 
@@ -247,7 +314,8 @@ def test_the_privacy_terms_are_the_one_variable_from_a_secret():
     # never a variable of the sandbox (AGENT_ENV_), which is on the command line.
     assert [n for n, e in env.items() if "valueFrom" in e] == ["PRIVACY_TERMS"]
     assert env["PRIVACY_TERMS"]["valueFrom"] == {
-        "secretKeyRef": {"name": "write-guard-terms", "key": "PRIVACY_TERMS"}}
+        "secretKeyRef": {"name": "write-guard-terms", "key": "PRIVACY_TERMS"}
+    }
     assert "value" not in env["PRIVACY_TERMS"]
     assert not [n for n in env if "PRIVACY" in n and n != "PRIVACY_TERMS"]
     assert "envFrom" not in container
@@ -283,17 +351,28 @@ def test_the_providers_job_asks_for_the_list_of_the_merge_check():
     [container] = spec["containers"]
     env = {e["name"]: e.get("value") for e in container["env"]}
     assert env["MERGE_CHECK_GITHUB_APP_ID"] == env["GITHUB_APP_ID"] == "5740538"
-    assert env["MERGE_CHECK_GITHUB_REPOSITORY"] == "iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows"
+    assert (
+        env["MERGE_CHECK_GITHUB_REPOSITORY"]
+        == "iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows"
+    )
     assert env["MERGE_CHECK_GITHUB_APP_PERMISSIONS"] == (
-        "checks:write,actions:read,contents:read,pull_requests:write,metadata:read")
+        "checks:write,actions:read,contents:read,pull_requests:write,metadata:read"
+    )
     # The list of the reviewer stays as it was.
     assert env["GITHUB_APP_PERMISSIONS"] == "contents:read,pull_requests:write,checks:read"
     # The App holds Contents write for its approvals (design 0011 v1.3); no token asks for it.
     assert env["GITHUB_APP_HELD_PERMISSIONS"] == "contents:write"
-    assert "contents:write" not in env["GITHUB_APP_PERMISSIONS"] + env["MERGE_CHECK_GITHUB_APP_PERMISSIONS"]
+    assert (
+        "contents:write"
+        not in env["GITHUB_APP_PERMISSIONS"] + env["MERGE_CHECK_GITHUB_APP_PERMISSIONS"]
+    )
     # The same key file, from the one Secret that holds it, mounted here only.
     mounts = {m["mountPath"]: m["name"] for m in container["volumeMounts"]}
-    assert env["MERGE_CHECK_GITHUB_APP_KEY_FILE"] == env["GITHUB_APP_KEY_FILE"] == "/github-app/private-key.pem"
+    assert (
+        env["MERGE_CHECK_GITHUB_APP_KEY_FILE"]
+        == env["GITHUB_APP_KEY_FILE"]
+        == "/github-app/private-key.pem"
+    )
     assert mounts["/github-app"] == "github-app"
     for path in APP.glob("*.yaml"):
         if path.name != "providers.yaml" and not path.name.endswith(".sops.yaml"):
@@ -307,22 +386,45 @@ def test_the_profile_allows_the_calls_of_the_merge_check_on_its_repositories_onl
     assert endpoint["host"] == "api.github.com"
     rules = [r["allow"] for r in endpoint["rules"]]
     repos = ("iT3E/tnwks-ops", "iT3E/tnwks-agent-image", "iT3E/github-workflows")
-    assert all(any(r["path"] == f"/repos/{x}" or r["path"].startswith(f"/repos/{x}/") for x in repos) for r in rules)
+    assert all(
+        any(r["path"] == f"/repos/{x}" or r["path"].startswith(f"/repos/{x}/") for x in repos)
+        for r in rules
+    )
     # The reviews of design 0011 v1.3: on the repositories of MERGE_CHECK_REVIEW_REPOSITORIES only.
     reviews = ("/pulls/*/reviews", "/pulls/*/reviews/*/dismissals")
     review_repos = ("iT3E/tnwks-agent-image", "iT3E/github-workflows")
-    review_rules = [r for r in rules if any(r["path"].removeprefix(f"/repos/{x}") in reviews for x in review_repos)]
+    review_rules = [
+        r
+        for r in rules
+        if any(r["path"].removeprefix(f"/repos/{x}") in reviews for x in review_repos)
+    ]
     assert review_rules == [
         {"method": m, "path": f"/repos/{x}{p}"}
         for x in review_repos
-        for m, p in (("GET", "/pulls/*/reviews"), ("POST", "/pulls/*/reviews"), ("PUT", "/pulls/*/reviews/*/dismissals"))
+        for m, p in (
+            ("GET", "/pulls/*/reviews"),
+            ("POST", "/pulls/*/reviews"),
+            ("PUT", "/pulls/*/reviews/*/dismissals"),
+        )
     ]
     assert not [r for r in rules if r not in review_rules and "/reviews" in r["path"]]
     writes = [r for r in rules if r["method"] != "GET" and r not in review_rules]
     assert writes == [{"method": "POST", "path": f"/repos/{x}/check-runs"} for x in repos]
-    ops = {r["path"].removeprefix("/repos/iT3E/tnwks-ops") for r in rules if r["path"].startswith("/repos/iT3E/tnwks-ops")}
-    image = {r["path"].removeprefix("/repos/iT3E/tnwks-agent-image") for r in rules if r["path"].startswith("/repos/iT3E/tnwks-agent-image")}
-    workflows = {r["path"].removeprefix("/repos/iT3E/github-workflows") for r in rules if r["path"].startswith("/repos/iT3E/github-workflows")}
+    ops = {
+        r["path"].removeprefix("/repos/iT3E/tnwks-ops")
+        for r in rules
+        if r["path"].startswith("/repos/iT3E/tnwks-ops")
+    }
+    image = {
+        r["path"].removeprefix("/repos/iT3E/tnwks-agent-image")
+        for r in rules
+        if r["path"].startswith("/repos/iT3E/tnwks-agent-image")
+    }
+    workflows = {
+        r["path"].removeprefix("/repos/iT3E/github-workflows")
+        for r in rules
+        if r["path"].startswith("/repos/iT3E/github-workflows")
+    }
     # The same calls, but the tarball, which only the class list proof of tnwks-ops reads.
     assert image - set(reviews) == ops - {"/tarball/*"}
     assert workflows - set(reviews) == ops - {"/tarball/*"}
@@ -338,12 +440,16 @@ def test_the_sandbox_policy_allows_the_tarball_with_no_credential():
     assert set(rules) == {"otel", "codeload"}
     [endpoint] = rules["codeload"]["endpoints"]
     assert endpoint["host"] == "codeload.github.com" and endpoint["port"] == 443
-    assert [r["allow"] for r in endpoint["rules"]] == [{"method": "GET", "path": "/iT3E/tnwks-ops/legacy.tar.gz/**"}]
+    assert [r["allow"] for r in endpoint["rules"]] == [
+        {"method": "GET", "path": "/iT3E/tnwks-ops/legacy.tar.gz/**"}
+    ]
     assert "/app" in policy["filesystem_policy"]["read_only"]
 
 
 def git_files():
-    out = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(
+        ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout
     return set(out.splitlines())
 
 
@@ -369,7 +475,12 @@ def test_the_tier_file_names_files_of_this_branch():
         lines = [x.strip() for x in (ROOT / block["path"]).read_text().splitlines()]
         assert lines.count(block["begin"]) == 1 and lines.count(block["end"]) == 1, block
         assert lines.index(block["begin"]) < lines.index(block["end"]), block
-    assert set(tiers["hard"]["content"]["rules"]) <= {"sops", "link_or_submodule", "path_out_of_folder", "unparsed_yaml"}
+    assert set(tiers["hard"]["content"]["rules"]) <= {
+        "sops",
+        "link_or_submodule",
+        "path_out_of_folder",
+        "unparsed_yaml",
+    }
     for exception in tiers["exceptions"]:
         assert any(matches(exception["path"], f) for f in files), exception
         if exception["proof"] == "classlist":
@@ -378,9 +489,13 @@ def test_the_tier_file_names_files_of_this_branch():
 
 def test_the_model_route_of_the_merge_check_is_in_a_marked_block():
     text = (ROOT / "kubernetes/apps/ai/litellm/app/configmap.yaml").read_text()
-    name = text.split("# BEGIN merge-check model name", 1)[1].split("# END merge-check model name", 1)[0]
+    name = text.split("# BEGIN merge-check model name", 1)[1].split(
+        "# END merge-check model name", 1
+    )[0]
     assert name.strip() == "agents-workflows: claude-opus-bridge-workflows"
-    entry = text.split("# BEGIN merge-check model entry", 1)[1].split("# END merge-check model entry", 1)[0]
+    entry = text.split("# BEGIN merge-check model entry", 1)[1].split(
+        "# END merge-check model entry", 1
+    )[0]
     assert "model_name: claude-opus-bridge-workflows" in entry
     assert "bedrock" not in entry.lower()
 
@@ -397,6 +512,12 @@ def test_the_secret_of_the_terms_is_a_byte_copy_of_the_write_guard_file():
     assert doc["kind"] == "Secret"
     assert doc["metadata"] == {"name": "write-guard-terms"}
     assert doc["stringData"]["PRIVACY_TERMS"].startswith("ENC[AES256_GCM,")
-    assert "./secret-merge-check.sops.yaml" in yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
+    assert (
+        "./secret-merge-check.sops.yaml"
+        in yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
+    )
     _, _, env = env_of("merge-check")
-    assert env["PRIVACY_TERMS"]["valueFrom"]["secretKeyRef"] == {"name": "write-guard-terms", "key": "PRIVACY_TERMS"}
+    assert env["PRIVACY_TERMS"]["valueFrom"]["secretKeyRef"] == {
+        "name": "write-guard-terms",
+        "key": "PRIVACY_TERMS",
+    }
