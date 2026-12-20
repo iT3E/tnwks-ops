@@ -502,14 +502,6 @@ spec:
                 secretKeyRef:
                   name: agent-secret
                   key: LITELLM_KEY_COORDINATOR
-            # Realtime Talk (talk.realtime, provider openai) of ../config/openclaw.json
-            # reads this env and calls LiteLLM with the coordinator model key, so no
-            # vendor key reaches the agent.
-            - name: OPENAI_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: agent-secret
-                  key: LITELLM_KEY_COORDINATOR
             - name: LITELLM_KEY_FINANCE
               valueFrom:
                 secretKeyRef:
@@ -643,6 +635,14 @@ spec:
                 secretKeyRef:
                   name: agent-secret
                   key: LITELLM_KEY_HEALTH
+            # The Gateway: realtime Talk (talk.realtime, provider openai) of ../config/openclaw.json
+            # reads this env and calls LiteLLM with the coordinator model key, so no
+            # vendor key reaches the agent.
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: LITELLM_KEY_COORDINATOR
           envFrom:
             - secretRef:
                 name: agent-secret
