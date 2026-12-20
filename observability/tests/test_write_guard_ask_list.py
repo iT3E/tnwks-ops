@@ -33,6 +33,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 ASK = ROOT / "kubernetes/apps/ai/agents/infra/write-guard/app/ask-repositories.txt"
 AUTOMERGE = ROOT / ".github/renovate/autoMerge.json5"
+GITHUB_ROOT = ROOT / "infrastructure/terraform/environments/prod/github/main.tf"
 OWNER = "iT3E"
 
 # The source repository of each image of ours, by the name that tnwks-ops
@@ -63,6 +64,13 @@ IMAGE_REPOSITORIES = {
 # reviewer App, CODEOWNERS sends its owner-only paths to the owner, and its
 # image reaches infra only through a pin that the owner merges.
 BY_THE_DESIGN = {"app-repo-template"}
+# Design 0011 v1.3 of tnwks-coe: a public repository with the review ruleset
+# (root prod/github) leaves the list. GitHub then asks for one approval on
+# the last push, the approval of the reviewer App on a model yes, and the
+# code owner review of the owner on each owner-only path of its CODEOWNERS.
+# In github-workflows the actions, the reusable workflows and the Renovate
+# presets that tnwks-ops takes by automerge are all owner-only paths.
+REVIEWED = {"github-workflows", "tnwks-agent-image"}
 # The conditions of a Renovate rule other than the package and the
 # datasource: a rule with one of them holds for some updates only.
 CONDITIONS = ("matchUpdateTypes", "matchFileNames", "matchCurrentVersion", "matchManagers", "matchDepTypes",
@@ -141,7 +149,21 @@ def derived() -> set[str]:
     missing = images - set(IMAGE_REPOSITORIES)
     assert not missing, f"an automerged image with no source repository in IMAGE_REPOSITORIES: {sorted(missing)}"
     actions = {a for a in our_actions() if automerged(rules, f"{OWNER}/{a}", "github-tags")}
-    return {f"{OWNER}/{r}" for r in {IMAGE_REPOSITORIES[i] for i in images} | actions | BY_THE_DESIGN}
+    asked = {IMAGE_REPOSITORIES[i] for i in images} | actions | BY_THE_DESIGN
+    return {f"{OWNER}/{r}" for r in asked - REVIEWED}
+
+
+def repository_blocks() -> dict[str, str]:
+    """The block of each repository in the root prod/github, by its name."""
+    blocks, name = {}, None
+    for line in GITHUB_ROOT.read_text().splitlines():
+        m = re.fullmatch(r"    ([A-Za-z0-9._-]+) = \{", line)
+        if m:
+            name = m.group(1)
+            blocks[name] = ""
+        elif name:
+            blocks[name] += line + "\n"
+    return blocks
 
 
 def in_git() -> list[str]:
@@ -165,9 +187,10 @@ def test_the_derived_list_today():
     (openclaw.json) and the git gate of infra since 2026-12-07: the host
     server of the main agent is reviewed, so not asked."""
     names = {e.split("/")[1] for e in derived()}
-    assert len(names) == 13
-    assert {"github-workflows", "app-repo-template", "tnwks-sandbox-image", "tnwks-git-gate"} <= names
+    assert len(names) == 12
+    assert {"app-repo-template", "tnwks-sandbox-image", "tnwks-git-gate"} <= names
     assert "tnwks-agent-image" not in names
+    assert "github-workflows" not in names
     assert "tnwks-host-mcp" not in names
     assert "tnwks-ops" not in names
 
@@ -208,3 +231,17 @@ def test_a_list_that_misses_a_repository_fails(monkeypatch):
     monkeypatch.setattr(sys.modules[__name__], "in_git", lambda: entries[1:])
     with pytest.raises(AssertionError):
         test_the_ask_list_is_the_derived_list()
+
+
+def test_each_reviewed_repository_has_the_review_ruleset():
+    blocks = repository_blocks()
+    for name in REVIEWED:
+        assert "review = local.review_ruleset" in blocks.get(name, ""), name
+
+
+def test_a_reviewed_repository_with_no_review_ruleset_fails(monkeypatch):
+    blocks = repository_blocks()
+    blocks["github-workflows"] = blocks["github-workflows"].replace("review = local.review_ruleset", "")
+    monkeypatch.setattr(sys.modules[__name__], "repository_blocks", lambda: blocks)
+    with pytest.raises(AssertionError):
+        test_each_reviewed_repository_has_the_review_ruleset()

@@ -9,8 +9,11 @@
 # 2026-12-20 (design 0011 v1.3): its review ruleset on main asks for the
 # approval of the reviewer App, and CODEOWNERS sends its owner-only paths to
 # the owner. Its image reaches infra only through a pin that the owner merges.
+# github-workflows left it on 2026-12-20 too, with the same review ruleset:
+# its actions, reusable workflows and Renovate presets are all owner-only
+# paths in its CODEOWNERS, so each change that tnwks-ops takes by automerge
+# still needs the review of the owner.
 iT3E/app-repo-template
-iT3E/github-workflows
 iT3E/tnwks-diagram-mcp
 iT3E/tnwks-finance-sync
 iT3E/tnwks-git-gate
