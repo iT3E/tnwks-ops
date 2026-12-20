@@ -1,0 +1,3 @@
+kind: Fixed
+body: "prod/aws: the move resumes as move-aws-4 on actions/terraform v1.18.1, whose push-state leaves the terraform_version stamp of the push out of its compare (effort 0018)."
+time: 2026-12-20T04:30:00.000000+00:00
