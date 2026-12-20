@@ -123,6 +123,43 @@ spec:
             securityContext: &securityContext
               allowPrivilegeEscalation: false
               capabilities: { drop: ["ALL"] }
+          # Tesla Fleet (docs/apps/home-assistant.md): logs whether the
+          # command-signing key is in place, its mode, and the SHA-256 of its
+          # public key next to that of the file the tesla-key controller
+          # serves. Never prints the key, and never stops the pod.
+          tesla-key-check:
+            dependsOn: prepare-config
+            image: *image
+            command: ["python3", "-c"]
+            args:
+              - |
+                import hashlib, os, stat
+                from cryptography.hazmat.primitives import serialization as s
+                def fp(pub):
+                    der = pub.public_bytes(s.Encoding.DER, s.PublicFormat.SubjectPublicKeyInfo)
+                    return hashlib.sha256(der).hexdigest()
+                key = "/config/tesla_fleet.key"
+                pem = "/tesla-public/com.tesla.3p.public-key.pem"
+                try:
+                    st = os.stat(key)
+                    with open(key, "rb") as f:
+                        own = fp(s.load_pem_private_key(f.read(), None).public_key())
+                    with open(pem, "rb") as f:
+                        served = fp(s.load_pem_public_key(f.read()))
+                    print("tesla_fleet.key: present", stat.filemode(st.st_mode),
+                          f"uid={st.st_uid} gid={st.st_gid}", f"pub_sha256={own}",
+                          f"served_sha256={served}", "match=" + ("yes" if own == served else "NO"))
+                except FileNotFoundError as e:
+                    print("tesla_fleet: missing", e.filename)
+                except Exception as e:
+                    print("tesla_fleet: unreadable", type(e).__name__)
+            securityContext: *securityContext
+            resources:
+              requests:
+                cpu: 10m
+                memory: 64Mi
+              limits:
+                memory: 256Mi
         containers:
           app:
             image: *image
@@ -198,6 +235,37 @@ spec:
                 memory: 512Mi
               limits:
                 memory: 2Gi
+      # Tesla Fleet public key (docs/apps/home-assistant.md): nginx serving
+      # the one file Tesla fetches, on every site, apart from Home Assistant.
+      tesla-key:
+        annotations:
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            image:
+              repository: docker.io/nginxinc/nginx-unprivileged
+              tag: 1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+            probes:
+              liveness: &teslaProbes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /.well-known/appspecific/com.tesla.3p.public-key.pem
+                    port: &teslaPort 8080
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+              readiness: *teslaProbes
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 5m
+                memory: 16Mi
+              limits:
+                memory: 64Mi
     service:
       app:
         controller: home-assistant
@@ -209,6 +277,11 @@ spec:
         ports:
           http:
             port: *port
+      tesla-key:
+        controller: tesla-key
+        ports:
+          http:
+            port: *teslaPort
     # /api/prometheus (the prometheus: block in configuration.yaml). HA wants
     # a token there, so the scrape authenticates as the read-only HA user
     # `Prometheus` (home-assistant-prometheus, prometheus.sops.yaml).
@@ -311,6 +384,21 @@ spec:
         tls:
           - hosts:
               - *internalHost
+      # Public through the Cloudflare tunnel (host tesla in the cloudflare
+      # root): that one path only, the host has no other route.
+      tesla-key:
+        className: nginx
+        hosts:
+          - host: &teslaHost tesla.${SECRET_DOMAIN}
+            paths:
+              - path: /.well-known/appspecific/com.tesla.3p.public-key.pem
+                pathType: Exact
+                service:
+                  identifier: tesla-key
+                  port: http
+        tls:
+          - hosts:
+              - *teslaHost
     persistence:
       configuration:
         type: configMap
@@ -392,3 +480,44 @@ spec:
             app:
               - path: /config/custom_components/pacific_power_credits
                 readOnly: true
+      # Tesla Fleet command-signing key (tesla-fleet.sops.yaml). Home
+      # Assistant only reads it; group-readable for the pod's fsGroup.
+      tesla-fleet-key:
+        type: secret
+        name: home-assistant-tesla-fleet
+        defaultMode: 288 # 0440
+        advancedMounts:
+          home-assistant:
+            app:
+              - path: /config/tesla_fleet.key
+                subPath: tesla_fleet.key
+                readOnly: true
+            tesla-key-check:
+              - path: /config/tesla_fleet.key
+                subPath: tesla_fleet.key
+                readOnly: true
+      tesla-key-public:
+        type: configMap
+        name: home-assistant-tesla-key
+        advancedMounts:
+          home-assistant:
+            tesla-key-check:
+              - path: /tesla-public
+                readOnly: true
+          tesla-key:
+            app:
+              - path: /srv/tesla
+                readOnly: true
+              - path: /etc/nginx/conf.d/default.conf
+                subPath: nginx.conf
+                readOnly: true
+      tesla-key-tmp:
+        type: emptyDir
+        sizeLimit: 16Mi
+        advancedMounts:
+          tesla-key:
+            app:
+              - path: /tmp
+                subPath: tmp
+              - path: /var/cache/nginx
+                subPath: cache

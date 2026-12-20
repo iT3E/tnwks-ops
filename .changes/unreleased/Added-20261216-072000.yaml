@@ -1,0 +1,3 @@
+kind: Added
+body: "home-assistant: Tesla Fleet prep. The command-signing key (SOPS Secret home-assistant-tesla-fleet) is mounted read-only at /config/tesla_fleet.key, a small nginx controller (tesla-key) serves its public key at tesla.<public domain>/.well-known/appspecific/com.tesla.3p.public-key.pem, and the cloudflare root gets the tunnel host tesla and a WAF skip rule for that path."
+time: 2026-12-16T07:20:00.000000000Z

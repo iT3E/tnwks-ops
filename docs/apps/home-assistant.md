@@ -1025,6 +1025,48 @@ rule, the probe guard and the `toolFilter` of the coordinator (the tests
 name each list that differs). Read the release notes for a new argument of
 `ha_call_service`, `ha_get_logs` or `ha_set_entity`.
 
+## Tesla Fleet
+
+The built-in Tesla Fleet integration signs vehicle commands with an EC
+(prime256v1) key, and Tesla checks it against the public key at
+`https://tesla.<public domain>/.well-known/appspecific/com.tesla.3p.public-key.pem`.
+
+- The private key is `app/tesla-fleet.sops.yaml` (Secret
+  `home-assistant-tesla-fleet`), mounted read-only at `/config/tesla_fleet.key`.
+  It has to be there before the integration is added: without it Home
+  Assistant makes its own key, which doesn't match the hosted one.
+- The public key is `app/config/tesla_fleet/com.tesla.3p.public-key.pem`,
+  served by the `tesla-key` controller (nginx, that one path only) through
+  the public ingress and the Cloudflare tunnel: host `tesla` in the
+  cloudflare root, whose WAF skip rule lets Tesla's servers past the bot
+  and country blocks for that path.
+- The `tesla-key-check` init container logs whether the key is present,
+  its mode, and the SHA-256 of its public key next to that of the served
+  file (`match=yes`). It never prints the key.
+- Tesla developer app: allowed origin `https://tesla.<public domain>/`,
+  redirect URI `https://my.home-assistant.io/redirect/oauth`. Virtual key:
+  `https://tesla.com/_ak/tesla.<public domain>`.
+- Make (or replace) the key from the repository root, with the repo's
+  `sops` (bin/sops). The plaintext stays in a temporary directory. A new
+  key means registering the app's public key and pairing the virtual key
+  again.
+
+  ```sh
+  (
+    set -eu; umask 077
+    a=kubernetes/apps/home-automation/home-assistant/app
+    w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
+    openssl ecparam -name prime256v1 -genkey -noout -out "$w/k"
+    openssl ec -in "$w/k" -pubout -out "$a/config/tesla_fleet/com.tesla.3p.public-key.pem"
+    { printf '%s\n' --- 'apiVersion: v1' 'kind: Secret' 'metadata:' \
+        '  name: home-assistant-tesla-fleet' '  namespace: home-automation' \
+        'type: Opaque' 'stringData:' '  tesla_fleet.key: |'
+      sed 's/^/    /' "$w/k"; } > "$w/s.yaml"
+    sops -e --filename-override "$a/tesla-fleet.sops.yaml" "$w/s.yaml" > "$a/tesla-fleet.sops.yaml"
+    sops -d "$a/tesla-fleet.sops.yaml" > /dev/null && echo "encrypted; decrypts"
+  )
+  ```
+
 ## Break-glass
 
 - **SSO broken:** on the login page's welcome screen, follow the link to the
