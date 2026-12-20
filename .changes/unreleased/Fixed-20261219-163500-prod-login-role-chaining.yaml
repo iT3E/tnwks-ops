@@ -1,0 +1,3 @@
+kind: Fixed
+body: "CI's prod-account login chains from the tnwks-root profile (role-chaining with AWS_PROFILE), so Terraform and state-move jobs with a prod role no longer fail with Could not load credentials from any providers"
+time: 2026-12-19T16:35:00-08:00

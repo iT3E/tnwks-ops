@@ -133,16 +133,15 @@ jobs:
           mask-aws-account-id: true
           aws-profile: ${{ matrix.prod_role && 'tnwks-root' || '' }}
           overwrite-aws-profile: ${{ matrix.prod_role && 'true' || 'false' }}
-          output-credentials: ${{ matrix.prod_role && 'true' || 'false' }}
 
       - name: Log in to the prod account
         if: matrix.backend == 'local' && (!matrix.enabled_var || vars[matrix.enabled_var] == 'true') && matrix.prod_role
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        env:
+          AWS_PROFILE: tnwks-root
         with:
           aws-region: us-west-2
-          aws-access-key-id: ${{ steps.aws.outputs.aws-access-key-id }}
-          aws-secret-access-key: ${{ steps.aws.outputs.aws-secret-access-key }}
-          aws-session-token: ${{ steps.aws.outputs.aws-session-token }}
+          role-chaining: true
           role-to-assume: arn:aws:iam::${{ secrets.AWS_PROD_ACCOUNT_ID }}:role/${{ matrix.prod_role }}
           role-session-name: terraform-${{ matrix.name }}-prod
           role-duration-seconds: 3600
@@ -333,16 +332,15 @@ jobs:
           mask-aws-account-id: true
           aws-profile: ${{ matrix.prod_role && 'tnwks-root' || '' }}
           overwrite-aws-profile: ${{ matrix.prod_role && 'true' || 'false' }}
-          output-credentials: ${{ matrix.prod_role && 'true' || 'false' }}
 
       - name: Log in to the prod account
         if: matrix.backend == 'local' && (!matrix.enabled_var || vars[matrix.enabled_var] == 'true') && matrix.prod_role
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        env:
+          AWS_PROFILE: tnwks-root
         with:
           aws-region: us-west-2
-          aws-access-key-id: ${{ steps.aws.outputs.aws-access-key-id }}
-          aws-secret-access-key: ${{ steps.aws.outputs.aws-secret-access-key }}
-          aws-session-token: ${{ steps.aws.outputs.aws-session-token }}
+          role-chaining: true
           role-to-assume: arn:aws:iam::${{ secrets.AWS_PROD_ACCOUNT_ID }}:role/${{ matrix.prod_role }}
           role-session-name: terraform-${{ matrix.name }}-prod
           role-duration-seconds: 3600
@@ -476,16 +474,15 @@ jobs:
           mask-aws-account-id: true
           aws-profile: ${{ matrix.prod_role && 'tnwks-root' || '' }}
           overwrite-aws-profile: ${{ matrix.prod_role && 'true' || 'false' }}
-          output-credentials: ${{ matrix.prod_role && 'true' || 'false' }}
 
       - name: Log in to the prod account
         if: matrix.backend == 'local' && (!matrix.enabled_var || vars[matrix.enabled_var] == 'true') && matrix.prod_role
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        env:
+          AWS_PROFILE: tnwks-root
         with:
           aws-region: us-west-2
-          aws-access-key-id: ${{ steps.aws.outputs.aws-access-key-id }}
-          aws-secret-access-key: ${{ steps.aws.outputs.aws-secret-access-key }}
-          aws-session-token: ${{ steps.aws.outputs.aws-session-token }}
+          role-chaining: true
           role-to-assume: arn:aws:iam::${{ secrets.AWS_PROD_ACCOUNT_ID }}:role/${{ matrix.prod_role }}
           role-session-name: terraform-${{ matrix.name }}-prod
           role-duration-seconds: 3600
