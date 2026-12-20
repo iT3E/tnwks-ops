@@ -1,0 +1,3 @@
+kind: Changed
+body: The infra voice spike tries realtime Talk, the OpenAI speech-to-speech model gpt-realtime-2.1 through LiteLLM (gateway-relay, agent consult), for a faster first answer than split speech to text and voice.
+time: 2026-12-20T04:50:00.000000Z
