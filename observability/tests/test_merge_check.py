@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/ai/agents/workflows/run-receiver/app"
 ADMISSION = ROOT / "kubernetes/apps/ai/agents/workflows/run-receiver/admission/admissionpolicy.yaml"
 SCRIPT = APP / "scripts/merge_check_schedule.py"
-IMAGE = re.compile(r"ghcr\.io/it3e/tnwks-workflow-agents:0\.6\.0@sha256:[0-9a-f]{64}")
+IMAGE = re.compile(r"ghcr\.io/it3e/tnwks-workflow-agents:0\.7\.1@sha256:[0-9a-f]{64}")
 TOKEN = "t" * 40
 
 
