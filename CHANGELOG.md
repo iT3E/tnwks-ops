@@ -3,6 +3,13 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.659.0 - 2026-12-20
+
+### Changed
+
+* prod/github: the plan gate lists the 9 ruleset changes of the privacy / pr required check (3 creates, 6 updates, PR 3213), which the gate refused with no file.
+* State move: move of prod/aws is done (move-aws-5).
+
 ## v2.658.0 - 2026-12-20
 
 ### Changed
