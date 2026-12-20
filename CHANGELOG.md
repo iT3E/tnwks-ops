@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.671.0 - 2026-12-20
+
+### Added
+
+* observability: ObservabilityIngressNameFlapping alerts on a shared-VIP name whose probe passes and fails by turns (4 changes in 30 minutes, for 15 minutes), such as one ingress replica with stale DNS sockets
+
 ## v2.670.0 - 2026-12-20
 
 ### Changed

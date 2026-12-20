@@ -1,3 +1,0 @@
-kind: Added
-body: 'observability: ObservabilityIngressNameFlapping alerts on a shared-VIP name whose probe passes and fails by turns (4 changes in 30 minutes, for 15 minutes), such as one ingress replica with stale DNS sockets'
-time: 2026-12-19T23:55:00.000000-08:00
