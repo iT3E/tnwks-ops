@@ -1,0 +1,8 @@
+# Design 0011 v1.3 rollout: the review ruleset of github-workflows. The
+# agent-image ruleset only moves to local.review_ruleset, with no change.
+# Remove this file after the apply.
+
+[[residual]]
+address = "module.github.github_repository_ruleset.this[\"github-workflows/review\"]"
+action  = "create"
+reason  = "The review ruleset of github-workflows (design 0011 v1.3)"
