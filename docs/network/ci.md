@@ -14,7 +14,7 @@ PR / merge to main
          wireproxy sidecar  --wg03 udp/51822-->  RB5009 10.10.32.1
            127.0.0.1:8443  ----------------->  REST 443 (nothing else)
          runner: terraform plan|apply
-           state:   TFC workspace tnwks-mikrotik-prod (local execution)
+           state:   S3 key prod/mikrotik/terraform.tfstate (lock file)
            secrets: secrets.sops.yaml, via the CI-only age key
 ```
 
