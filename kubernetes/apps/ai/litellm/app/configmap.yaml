@@ -245,6 +245,16 @@ data:
           api_key: os.environ/ELEVENLABS_API_KEY
         model_info:
           mode: audio_speech
+      # Realtime Talk of the spike: the OpenAI speech-to-speech model, which
+      # the infra Gateway reaches over /v1/realtime (gateway-relay). The
+      # name is the OpenAI model name, because OpenClaw picks the voices and
+      # features of a realtime model by its name.
+      - model_name: gpt-realtime-2.1
+        litellm_params:
+          model: openai/gpt-realtime-2.1
+          api_key: os.environ/OPENAI_API_KEY
+        model_info:
+          mode: realtime
     router_settings:
       # The name of each trust domain of the agent platform, and the one
       # entry behind it. Moving a name between the plan and Bedrock is a

@@ -97,7 +97,7 @@ AGENT_KEYS = {
         "claude-haiku-bridge-infra", "claude-sonnet-bridge-infra",
         "agents-infra-haiku-bedrock", "agents-infra-sonnet-bedrock",
         # Speech of split-mode Talk, the voice spike of effort 0019.
-        "voice-stt", "voice-tts", "voice-tts-elevenlabs",
+        "voice-stt", "voice-tts", "voice-tts-elevenlabs", "gpt-realtime-2.1",
     ],
 }
 INFRA_AGENT = ROOT / "kubernetes/apps/ai/agents/infra/agent/config/openclaw.json"
