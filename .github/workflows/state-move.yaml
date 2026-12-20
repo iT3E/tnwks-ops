@@ -213,7 +213,7 @@ jobs:
       - name: Check the move
         id: move
         if: matrix.step == 'move'
-        uses: iT3E/github-workflows/actions/terraform@28531c83667d6844384a9f50b4d75d948e7c0b67 # v1.17.4
+        uses: iT3E/github-workflows/actions/terraform@181c07ececcefc4647f3eac3d844fc8f8f074ce9 # v1.18.1
         with:
           working-directory: infrastructure/terraform/environments/${{ matrix.root }}
           mode: move-check
@@ -232,7 +232,7 @@ jobs:
       - name: Check the admin-apply
         id: admin
         if: matrix.step == 'admin-apply'
-        uses: iT3E/github-workflows/actions/terraform@28531c83667d6844384a9f50b4d75d948e7c0b67 # v1.17.4
+        uses: iT3E/github-workflows/actions/terraform@181c07ececcefc4647f3eac3d844fc8f8f074ce9 # v1.18.1
         with:
           working-directory: infrastructure/terraform/environments/${{ matrix.root }}
           mode: admin-check
@@ -249,7 +249,7 @@ jobs:
       - name: Start the remote run
         id: remote
         if: startsWith(matrix.step, 'step0')
-        uses: iT3E/github-workflows/actions/terraform@28531c83667d6844384a9f50b4d75d948e7c0b67 # v1.17.4
+        uses: iT3E/github-workflows/actions/terraform@181c07ececcefc4647f3eac3d844fc8f8f074ce9 # v1.18.1
         env:
           STATE_MOVE_STEP: ${{ matrix.entry }}
         with:
@@ -399,7 +399,7 @@ jobs:
       # and applies only the moves.
       - name: Move the state
         if: matrix.step == 'move'
-        uses: iT3E/github-workflows/actions/terraform@28531c83667d6844384a9f50b4d75d948e7c0b67 # v1.17.4
+        uses: iT3E/github-workflows/actions/terraform@181c07ececcefc4647f3eac3d844fc8f8f074ce9 # v1.18.1
         with:
           working-directory: infrastructure/terraform/environments/${{ matrix.root }}
           mode: move-write
@@ -417,7 +417,7 @@ jobs:
       # cleanup: aws-identity).
       - name: Confirm the remote run
         if: startsWith(matrix.step, 'step0')
-        uses: iT3E/github-workflows/actions/terraform@28531c83667d6844384a9f50b4d75d948e7c0b67 # v1.17.4
+        uses: iT3E/github-workflows/actions/terraform@181c07ececcefc4647f3eac3d844fc8f8f074ce9 # v1.18.1
         with:
           working-directory: infrastructure/terraform/environments/${{ matrix.remote_root }}
           mode: remote-confirm
@@ -475,7 +475,7 @@ jobs:
 
       - name: Apply on local state, the bucket policy held back
         if: matrix.step == 'step0' && steps.key.outputs.in-key == 'false'
-        uses: iT3E/github-workflows/actions/terraform@28531c83667d6844384a9f50b4d75d948e7c0b67 # v1.17.4
+        uses: iT3E/github-workflows/actions/terraform@181c07ececcefc4647f3eac3d844fc8f8f074ce9 # v1.18.1
         env:
           STATE_MOVE_STEP: ${{ matrix.entry }}
         with:
@@ -543,7 +543,7 @@ jobs:
 
       - name: Put the bucket policy on
         if: matrix.step == 'step0'
-        uses: iT3E/github-workflows/actions/terraform@28531c83667d6844384a9f50b4d75d948e7c0b67 # v1.17.4
+        uses: iT3E/github-workflows/actions/terraform@181c07ececcefc4647f3eac3d844fc8f8f074ce9 # v1.18.1
         env:
           STATE_MOVE_STEP: ${{ matrix.entry }}
         with:
@@ -580,7 +580,7 @@ jobs:
       # Deletes the workspaces of the 7 moved roots (aws-init stays, OQ-005).
       - name: Delete the workspaces
         if: matrix.step == 'cleanup'
-        uses: iT3E/github-workflows/actions/terraform@28531c83667d6844384a9f50b4d75d948e7c0b67 # v1.17.4
+        uses: iT3E/github-workflows/actions/terraform@181c07ececcefc4647f3eac3d844fc8f8f074ce9 # v1.18.1
         with:
           working-directory: .
           mode: workspace-delete
@@ -687,7 +687,7 @@ jobs:
 
       - name: Move the state
         if: matrix.step == 'move'
-        uses: iT3E/github-workflows/actions/terraform@28531c83667d6844384a9f50b4d75d948e7c0b67 # v1.17.4
+        uses: iT3E/github-workflows/actions/terraform@181c07ececcefc4647f3eac3d844fc8f8f074ce9 # v1.18.1
         with:
           working-directory: infrastructure/terraform/environments/${{ matrix.root }}
           mode: move-write
@@ -704,7 +704,7 @@ jobs:
       # actions equals that of the check job, runs the gate, applies.
       - name: Apply
         if: matrix.step == 'admin-apply'
-        uses: iT3E/github-workflows/actions/terraform@28531c83667d6844384a9f50b4d75d948e7c0b67 # v1.17.4
+        uses: iT3E/github-workflows/actions/terraform@181c07ececcefc4647f3eac3d844fc8f8f074ce9 # v1.18.1
         with:
           working-directory: infrastructure/terraform/environments/${{ matrix.root }}
           mode: admin-apply
@@ -763,7 +763,7 @@ jobs:
           python3 -I "$GITHUB_WORKSPACE/.github/scripts/sops-mask.py" --sops "$RUNNER_TEMP/sops-mask/sops" --json "$MASK_SOPS"
 
       - name: Discard the remote run
-        uses: iT3E/github-workflows/actions/terraform@28531c83667d6844384a9f50b4d75d948e7c0b67 # v1.17.4
+        uses: iT3E/github-workflows/actions/terraform@181c07ececcefc4647f3eac3d844fc8f8f074ce9 # v1.18.1
         with:
           working-directory: .
           mode: remote-discard
