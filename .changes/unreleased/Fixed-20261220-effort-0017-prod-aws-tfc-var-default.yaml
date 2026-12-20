@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Terraform: the variable tfc_aws_dynamic_credentials of prod/aws defaults to null, so a plan outside HCP Terraform (the move check of prod/aws to S3) no longer stops at "No value for required variable"; the providers do not read it (effort 0017 task 4.4)'
+time: 2026-12-20T01:45:00.000000+00:00
