@@ -3,6 +3,13 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.657.0 - 2026-12-20
+
+### Changed
+
+* CI: a pull request runs only the observability tests whose files read what it changed (ci.yaml passes bin/ci-changes --select to observability.yaml as tests). Main runs every test, records what each test file reads, and the job test deps builds the map (artifact test-deps-map) and fails when a read is not in the map of main.
+* The infra voice spike tries realtime Talk, the OpenAI speech-to-speech model gpt-realtime-2.1 through LiteLLM (gateway-relay, agent consult), for a faster first answer than split speech to text and voice.
+
 ## v2.656.2 - 2026-12-20
 
 ### Fixed

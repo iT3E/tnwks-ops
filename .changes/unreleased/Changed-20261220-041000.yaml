@@ -1,3 +1,0 @@
-kind: Changed
-body: 'CI: a pull request runs only the observability tests whose files read what it changed (ci.yaml passes bin/ci-changes --select to observability.yaml as tests). Main runs every test, records what each test file reads, and the job test deps builds the map (artifact test-deps-map) and fails when a read is not in the map of main.'
-time: 2026-12-20T04:10:00.000000Z
