@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.673.0 - 2026-12-20
+
+### Changed
+
+* State move: move of prod/mikrotik is done (move-mikrotik-2).
+
 ## v2.672.0 - 2026-12-20
 
 ### Changed
