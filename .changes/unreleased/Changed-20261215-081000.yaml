@@ -1,0 +1,3 @@
+kind: Changed
+body: 'prod/healthchecks: the plan-gate file of its rotation change, with the replace list of its 5 checks and their residual entry (effort 0018, issue 3069).'
+time: 2026-12-15T08:10:00.000000+00:00
