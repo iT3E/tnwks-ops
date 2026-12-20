@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.657.1 - 2026-12-20
+
+### Fixed
+
+* The agents-infra key of LiteLLM lists gpt-realtime-2.1, so realtime Talk of the infra voice spike gets past the key check (ensure_keys refused the key while keys.json lacked it).
+
 ## v2.657.0 - 2026-12-20
 
 ### Changed
