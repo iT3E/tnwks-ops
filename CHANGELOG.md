@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.650.0 - 2026-12-20
+
+### Added
+
+* The infra agent gets split-mode Talk for the voice spike of effort 0019, with speech to text and text to speech through LiteLLM.
+
 ## v2.649.0 - 2026-12-20
 
 ### Changed
