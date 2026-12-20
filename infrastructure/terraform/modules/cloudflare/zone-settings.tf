@@ -19,7 +19,10 @@ locals {
     security_level = "medium"
     # /speed/optimization
     brotli        = "on"
-    rocket_loader = "on"
+    # Rocket Loader off: it rewrites the script tags of the pages it serves
+    # and adds its own loader, which the CSP of the OpenClaw widget sandbox
+    # blocks, so dashboard widgets ran none of their code.
+    rocket_loader = "off"
     # /caching/configuration
     always_online    = "off"
     development_mode = "off"
