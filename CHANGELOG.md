@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.675.1 - 2026-12-20
+
+### Fixed
+
+* prod/mikrotik: the code of 3041 comes back after the state move (the apex CNAME probe record, in dns-sites.tf), with its 2 plan-gate residuals: the create of the record and the update of routeros_move_items.dns_static.
+
 ## v2.675.0 - 2026-12-20
 
 ### Changed
