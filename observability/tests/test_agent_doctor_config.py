@@ -44,7 +44,7 @@ RETIRED = {
 }
 # The doctor prints these when it can not use its config, or when it stops.
 REFUSALS = ["Config unavailable", "Unrecognized key", "Config repairs pending", "Doctor blocked"]
-# A lab artifact (test_infra_native_browser.py): in docker the doctor ends its
+# A lab artifact (test_infra_native_browser_port.py): in docker the doctor ends its
 # work but stays alive, and the product ends it with exit 143 after 10 s. The
 # doctor of the pod exits 0.
 SETTLED = "command settled but the process is still alive"
@@ -66,7 +66,7 @@ def on_sqlite(agent: str, name: str) -> bool:
 
 # Each config of a gateway whose stores stay on SQLite. A config with a family
 # on PostgreSQL needs its database: the phase 4 lab of infra
-# (test_infra_native_browser.py) runs the doctor on it after the port.
+# (test_infra_native_browser_port.py) runs the doctor on it after the port.
 CASES = [(a, n) for a in GATEWAYS for n in CONFIGS
          if (AGENTS / a / "agent/config" / n).is_file() and on_sqlite(a, n)]
 # The control run of each gateway uses its first case.

@@ -431,7 +431,7 @@ def test_the_netpol_has_one_egress_rule_to_the_database_cluster_on_5432():
 def test_recover_lock_reads_the_port_key_until_the_marker():
     # The product refuses the gateway key on the SQLite stores of before the
     # port ("PostgreSQL Gateway recovery requires its original anchor", the lab
-    # in test_infra_native_browser.py), so infra's step reads the port key
+    # in test_infra_native_browser_port.py), so infra's step reads the port key
     # until port wrote the marker. The other gateways run the script as it is
     # (test_agent_state_lock.py).
     step = container("recover-lock")

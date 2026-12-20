@@ -11,7 +11,7 @@ mark PORTED is there, and copies the marks of the port beside it. A fake node
 stands in for the product: it writes an archive in the layout of the product
 (<root>/payload/posix/<absolute path>, OpenClaw 2026.12.14) and reads the
 engine of a store file as the node:sqlite code of the script does. The lab of
-phase 4 (test_infra_native_browser.py) runs the real backup and the real
+phase 4 (test_infra_native_browser_port.py) runs the real backup and the real
 node:sqlite on the ported lab database.
 """
 

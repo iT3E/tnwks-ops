@@ -2558,7 +2558,7 @@ the exports into new schemas and writes new anchors for them, and
 (`src/commands/backup-restore.ts:143-262`). It is not tested here.
 
 **Tested:** the script tests (`observability/tests/test_agent_backup_anchors.py`)
-and, in the lab of phase 4 (`test_infra_native_browser.py`, the ported lab
+and, in the lab of phase 4 (`test_infra_native_browser_port.py`, the ported lab
 database), one day of the backup container with the real backup command,
 its check, and step 2 out of that archive: the schemas of the anchors that
 came out equal those of the live ones. **Not tested:** steps 3 and 4 on the

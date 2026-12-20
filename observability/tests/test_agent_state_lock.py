@@ -20,8 +20,8 @@ import uuid
 import warnings
 from pathlib import Path
 
+import infra_native_browser_lab as infra_lab
 import pytest
-import test_infra_native_browser as infra_lab
 import yaml
 from test_agent_rollout import kustomize
 from test_hand_written_rules import docker, scratch
@@ -375,7 +375,7 @@ def test_the_rendered_step_of_each_gateway_fails_on_a_reply_with_an_error(agent)
 
 # The real product of infra with its recover-lock step as kustomize renders it
 # (after phase 4, the wrapper that reads the port key until the marker exists),
-# in one run as the lock lab of phase 4 (test_infra_native_browser.py): a state
+# in one run as the lock lab of phase 4 (test_infra_native_browser_lock.py): a state
 # seeded by the doctor from the config without its database key, as before
 # phase 4, then the step, which must end with none and log no error. A probe
 # in place of the script, run by the same command, prints the config that the
