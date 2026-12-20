@@ -1,0 +1,3 @@
+kind: Changed
+body: 'Backups: the household backup role does not get the prefix cnpg-household/ and the list for the HeadBucket check yet (tnwks-ops 3193 held back), so that prod/aws on main matches its HCP state for the move to S3; a revert after the handoff of prod/aws brings them back (effort 0017 task 4.4)'
+time: 2026-12-20T00:30:00.000000+00:00

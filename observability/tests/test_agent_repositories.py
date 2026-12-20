@@ -164,26 +164,24 @@ def test_no_shared_prefix_meets_an_exclusive_one():
                 assert not prefix.startswith(shared), (prefix, shared)
 
 
-# The database prefix of each gateway that has a CloudNativePG cluster
-# (effort 0017 WS4): on the exclusive role of its trust domain only.
-DATABASE_PREFIXES = {"agents-infra": ["cnpg-infra/"], "agents-household": ["cnpg-household/"]}
-
-
-def test_the_database_prefix_of_each_gateway_is_on_its_role_only():
+def test_the_database_prefix_of_infra_is_on_its_role_only():
     entries = terraform_entries()
+    assert entries["agents-infra"]["extra_prefixes"] == ["cnpg-infra/"]
+    assert entries["agents-infra"]["exclusive"]
     for name, entry in entries.items():
-        assert entry["extra_prefixes"] == DATABASE_PREFIXES.get(name, []), name
-    for name in DATABASE_PREFIXES:
-        assert entries[name]["exclusive"], name
+        if name != "agents-infra":
+            assert entry["extra_prefixes"] == []
 
 
 RA_TF = ROOT / "infrastructure/terraform/modules/aws/rolesanywhere.tf"
 
 
-def test_only_the_roles_with_a_database_prefix_may_list_the_bucket_with_no_prefix():
+def test_only_infra_may_list_the_bucket_with_no_prefix():
     entries = terraform_entries()
+    assert entries["agents-infra"]["allow_head_bucket"]
     for name, entry in entries.items():
-        assert entry["allow_head_bucket"] == (name in DATABASE_PREFIXES), name
+        if name != "agents-infra":
+            assert not entry["allow_head_bucket"]
 
 
 def test_the_list_with_no_prefix_renders_only_when_asked():
