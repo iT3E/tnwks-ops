@@ -14,7 +14,7 @@ source of tnwks-ops:
   IMAGE_REPOSITORIES below;
 - the iT3E actions and reusable workflows that the workflows pin, each to
   its repository, when a rule automerges them;
-- app-repo-template and tnwks-agent-image, by the design.
+- app-repo-template, by the design.
 
 The test fails when an automerged image has no entry in
 IMAGE_REPOSITORIES, and when the list in git differs from the derived one.
@@ -58,9 +58,11 @@ IMAGE_REPOSITORIES = {
 # asks.
 # tnwks-agent-image is the image infra itself runs. Since 2026-12-17
 # Renovate opens its updates and never merges them (autoMerge.json5), so
-# the derivation alone would drop it. It stays asked: a write of infra in
-# the image it runs goes to the owner.
-BY_THE_DESIGN = {"app-repo-template", "tnwks-agent-image"}
+# the derivation drops it. Since 2026-12-20 it is not asked (design 0011
+# v1.3): the review ruleset of its main asks for the approval of the
+# reviewer App, CODEOWNERS sends its owner-only paths to the owner, and its
+# image reaches infra only through a pin that the owner merges.
+BY_THE_DESIGN = {"app-repo-template"}
 # The conditions of a Renovate rule other than the package and the
 # datasource: a rule with one of them holds for some updates only.
 CONDITIONS = ("matchUpdateTypes", "matchFileNames", "matchCurrentVersion", "matchManagers", "matchDepTypes",
@@ -163,9 +165,9 @@ def test_the_derived_list_today():
     (openclaw.json) and the git gate of infra since 2026-12-07: the host
     server of the main agent is reviewed, so not asked."""
     names = {e.split("/")[1] for e in derived()}
-    assert len(names) == 14
-    assert {"github-workflows", "app-repo-template", "tnwks-agent-image", "tnwks-sandbox-image",
-            "tnwks-git-gate"} <= names
+    assert len(names) == 13
+    assert {"github-workflows", "app-repo-template", "tnwks-sandbox-image", "tnwks-git-gate"} <= names
+    assert "tnwks-agent-image" not in names
     assert "tnwks-host-mcp" not in names
     assert "tnwks-ops" not in names
 
