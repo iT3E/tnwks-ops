@@ -12,6 +12,12 @@ on:
         description: Run the disposable Garage/Thanos and Grafana rehearsals
         type: boolean
         default: true
+      tests:
+        description: >-
+          The test files of observability/tests to run, a JSON array, or all
+          (bin/ci-changes --select; docs/operations/ci.md, "Test selection")
+        type: string
+        default: all
 
 permissions:
   contents: read
@@ -149,9 +155,54 @@ jobs:
       - name: Tests
         env:
           SELECT: ${{ matrix.select }}
+          # The files a pull request needs; the conftest deselects the rest.
+          TNWKS_TESTS: ${{ inputs.tests }}
+          # Main records what each test file reads, for the job test-deps.
+          TNWKS_TEST_DEPS_OUT: ${{ github.event_name != 'pull_request' && format('{0}/reads', runner.temp) || '' }}
         run: |
           read -ra select <<<"$SELECT"
           uv run --project observability pytest "${select[@]}" -q -n auto --dist loadfile --durations=15
+      - name: Upload the reads
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reads-${{ matrix.part }}
+          path: ${{ runner.temp }}/reads
+          retention-days: 14
+          if-no-files-found: error
+
+  # Main only: every test ran and recorded what it read. bin/ci-test-deps
+  # builds the map from those reads (the artifact test-deps-map: commit it as
+  # .github/ci/test-deps/observability.json when it changed), and fails when
+  # a test read what the map of main does not cover: a pull request could
+  # have skipped a test that this commit can fail (docs/operations/ci.md,
+  # "Test selection").
+  test-deps:
+    name: test deps
+    needs: tests
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: test-reads-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/reads
+      - name: Build the map
+        run: python3 -I bin/ci-test-deps build --reads "$RUNNER_TEMP/reads" --out "$RUNNER_TEMP/map/observability.json"
+      - name: Upload the map
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-deps-map
+          path: ${{ runner.temp }}/map/observability.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Check the map of main
+        run: python3 -I bin/ci-test-deps check --reads "$RUNNER_TEMP/reads"
 
   # promtool on the generated rule tests: the recording rules and failure
   # fixtures of observability/, and the rules of the control registry that

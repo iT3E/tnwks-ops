@@ -64,6 +64,7 @@ jobs:
       observability: ${{ steps.domains.outputs.observability }}
       observability_long_tests: ${{ steps.domains.outputs.observability_long_tests }}
       observability_rehearsals: ${{ steps.domains.outputs.observability_rehearsals }}
+      observability_tests: ${{ steps.domains.outputs.observability_tests }}
       security_regressions: ${{ steps.domains.outputs.security_regressions }}
       workflows: ${{ steps.domains.outputs.workflows }}
       terraform: ${{ steps.domains.outputs.terraform }}
@@ -111,7 +112,9 @@ jobs:
             echo "::notice::not the owner or Renovate alone: bin/ci-changes and .github/ci of main choose the jobs" >&2
           fi
           case "$EVENT" in
-            pull_request) python3 -I "$changes" --base "$base" --head "$PR_HEAD" ;;
+            # --select: a pull request runs the test files its change needs
+            # (docs/operations/ci.md, "Test selection"); main runs them all.
+            pull_request) python3 -I "$changes" --base "$base" --head "$PR_HEAD" --select ;;
             push) python3 -I "$changes" --base "$PUSH_BEFORE" --head "$SHA" ;;
             *) python3 -I "$changes" --all ;;
           esac | tee -a "$GITHUB_OUTPUT"
@@ -138,6 +141,7 @@ jobs:
     with:
       long_tests: ${{ needs.changes.outputs.observability_long_tests == 'true' }}
       rehearse: ${{ needs.changes.outputs.observability_rehearsals == 'true' }}
+      tests: ${{ needs.changes.outputs.observability_tests }}
 
   home_assistant:
     needs: changes

@@ -36,7 +36,14 @@ def test_each_test_file_is_in_exactly_one_part():
 
 def test_the_step_runs_what_its_part_selects_and_nothing_less():
     (step,) = [s for s in JOB["steps"] if "pytest" in s.get("run", "")]
-    assert step["env"] == {"SELECT": "${{ matrix.select }}"}
+    # The only filter is the test selection of a pull request, from the map
+    # (conftest.py; docs/operations/ci.md, "Test selection"), and main records.
+    assert step["env"] == {
+        "SELECT": "${{ matrix.select }}",
+        "TNWKS_TESTS": "${{ inputs.tests }}",
+        "TNWKS_TEST_DEPS_OUT": "${{ github.event_name != 'pull_request' && "
+                               "format('{0}/reads', runner.temp) || '' }}",
+    }
     (line,) = [text for text in step["run"].splitlines() if "pytest" in text]
     args = shlex.split(line)
     args = args[args.index("pytest") + 1:]
