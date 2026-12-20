@@ -16,6 +16,14 @@ and its key is neither made nor changed. So git shows what the key of the
 metrics scrape and the key of each agent of the household and infra trust
 domains can do without a decrypt (tests/test_model_gateway_metrics.py).
 
+An entry of an alias of AGENT_KEYS may leave out "models": it then takes the
+models of PINNED. So keys.json needs only the alias and the key value of an
+agent, and a change of the models of an agent changes this file only, with no
+SOPS edit (effort 0012). An entry of those aliases that lists models must
+still list the models of PINNED. The other entries keep their form: the scrape
+key must list its fields, and an entry of another alias with no models gets
+each model, as before.
+
 For each entry the key is created (POST /key/generate with that exact key
 value) or, if it exists, updated (models, alias, and the limit when the entry
 sets one). Keys LiteLLM has that are not in the file are left alone, but for
@@ -110,6 +118,11 @@ def wait_ready() -> None:
 
 
 def ensure(entry: dict) -> str:
+    # An agent key with no model list takes the models of PINNED, as a copy,
+    # so that neither the entry nor PINNED changes. An agent entry that lists
+    # models is still checked against PINNED below.
+    if entry.get("alias") in AGENT_KEYS and "models" not in entry:
+        entry = {**entry, "models": list(PINNED[entry["alias"]]["models"])}
     key, alias, models = entry["key"], entry["alias"], entry.get("models", [])
     pinned = PINNED.get(alias, {})
     wrong = sorted(field for field, value in pinned.items() if entry.get(field) != value)

@@ -13,7 +13,9 @@ read the files:
   key name that is not in its declared list, which these tests name;
 - the key of the scrape is pinned in plain text (scripts/ensure_keys.py): its
   model list is a name that is no model and its only route is /metrics, and
-  an entry with other values is refused before any call;
+  an entry with other values is refused before any call; an agent entry
+  with no model list takes the models of PINNED, and one that lists other
+  models is refused;
 - the daily check (scripts/key_check.py, key-check.yaml) calls each model
   name of the config with that key, passes only when each call is refused,
   and never prints the key.
@@ -283,19 +285,55 @@ def test_the_other_keys_keep_their_form(ensure_keys):
     assert "allowed_routes" not in calls[-1][2]
 
 
+def test_an_other_key_with_no_models_keeps_its_form(ensure_keys):
+    """Only an agent alias takes its models from PINNED: an entry of another
+    alias with no model list still sends an empty list (each model)."""
+    module, calls = ensure_keys
+    line = module.ensure({"alias": "agents-main", "key": "sk-test-main-000000000000"})
+    assert line == "agents-main: created (models: all)"
+    assert calls[-1][2]["models"] == []
+
+
 @pytest.mark.parametrize("alias", sorted(AGENT_KEYS))
 @pytest.mark.parametrize("models", [[], ["agents-main"], ["agents-coordinator"], ["agents-main", "agents-finance"],
                                     None])
 def test_an_agent_key_with_other_names_is_refused_before_any_call(ensure_keys, alias, models):
+    """An agent entry that lists models (null included) must list those of
+    PINNED; leaving the field out is the other case, below."""
     module, calls = ensure_keys
-    entry = {"alias": alias, "key": "sk-test-agent-000000000000"}
-    if models is not None:
-        entry["models"] = models
+    entry = {"alias": alias, "key": "sk-test-agent-000000000000", "models": models}
     with pytest.raises(RuntimeError, match="refused"):
         module.ensure(entry)
     assert calls == []
     line = module.ensure({**entry, "models": AGENT_KEYS[alias]})
     assert line == f"{alias}: created (models: {', '.join(AGENT_KEYS[alias])})"
+
+
+@pytest.mark.parametrize("alias", sorted(AGENT_KEYS))
+@pytest.mark.parametrize("status", [404, 200])
+def test_an_agent_key_with_no_models_takes_the_models_of_pinned(ensure_keys, monkeypatch, alias, status):
+    """keys.json may hold only the alias and the key of an agent (effort
+    0012): ensure() sends the models of PINNED, on a new key and on an
+    update, and changes neither the entry nor PINNED."""
+    module, _ = ensure_keys
+    calls = []
+
+    def fake(method, path, body=None):
+        calls.append((method, path, body))
+        return (status, {}) if method == "GET" else (200, {})
+
+    monkeypatch.setattr(module, "call", fake)
+    entry = {"alias": alias, "key": "sk-test-agent-000000000000"}
+    line = module.ensure(entry)
+    verb, path_of_verb = ("updated", "/key/update") if status == 200 else ("created", "/key/generate")
+    assert line == f"{alias}: {verb} (models: {', '.join(AGENT_KEYS[alias])})"
+    [(_, _, _), (method, path, spec)] = calls
+    assert (method, path) == ("POST", path_of_verb)
+    assert spec["models"] == AGENT_KEYS[alias]
+    assert spec["models"] is not module.PINNED[alias]["models"]
+    assert entry == {"alias": alias, "key": "sk-test-agent-000000000000"}
+    assert module.PINNED[alias]["models"] == AGENT_KEYS[alias]
+    assert "sk-test-agent" not in line
 
 
 def test_the_names_of_the_agents_of_the_household_and_infra():
