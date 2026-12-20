@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import importlib.machinery
 import importlib.util
+import json
 import tomllib
 import unittest
 from pathlib import Path
@@ -373,3 +374,85 @@ class Output(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# Test selection (docs/operations/ci.md, "Test selection"): bin/ci-changes
+# --select and bin/ci-test-deps, which makes and checks the maps.
+deps_loader = importlib.machinery.SourceFileLoader("ci_test_deps", str(ROOT / "bin/ci-test-deps"))
+deps_spec = importlib.util.spec_from_loader("ci_test_deps", deps_loader)
+ci_test_deps = importlib.util.module_from_spec(deps_spec)
+deps_loader.exec_module(ci_test_deps)
+
+SPEC = {"domain": "observability", "tests": "observability/tests/test_*.py",
+        "map": "test-deps/observability.json", "always": ["observability/uv.lock"]}
+MAP = {"tests": {
+    "observability/tests/test_a.py": ["kubernetes/apps/ai/litellm/app/**", "observability/tests/test_a.py"],
+    "observability/tests/test_b.py": ["kubernetes/apps/ai/agents/*", "observability/tests/test_b.py"],
+}}
+
+
+class TestSelection(unittest.TestCase):
+    def test_a_changed_file_chooses_the_tests_whose_entry_matches_it(self):
+        got = ci_changes.select_tests(SPEC, ["kubernetes/apps/ai/litellm/app/configmap.yaml"], MAP)
+        self.assertEqual(got, ["observability/tests/test_a.py"])
+
+    def test_a_file_no_entry_matches_chooses_no_test(self):
+        self.assertEqual(ci_changes.select_tests(SPEC, ["docs/apps/litellm.md"], MAP), [])
+
+    def test_a_new_test_file_runs(self):
+        got = ci_changes.select_tests(SPEC, ["observability/tests/test_new.py"], MAP)
+        self.assertEqual(got, ["observability/tests/test_new.py"])
+
+    def test_no_map_or_an_always_file_runs_everything(self):
+        self.assertEqual(ci_changes.select_tests(SPEC, ["x"], None), "all")
+        self.assertEqual(ci_changes.select_tests(SPEC, ["observability/uv.lock"], MAP), "all")
+
+    def test_without_select_or_with_the_domain_off_there_is_no_list(self):
+        files = ["kubernetes/apps/ai/litellm/app/configmap.yaml"]
+        self.assertEqual(ci_changes.evaluate(CONFIG, files)["observability_tests"], "all")
+        self.assertEqual(ci_changes.evaluate(CONFIG, ["docs/x.md"], select=True)["observability_tests"], [])
+        self.assertEqual(ci_changes.evaluate(CONFIG, None, select=True)["observability_tests"], "all")
+
+    def test_each_selection_names_a_domain_a_test_glob_and_a_map_in_the_config_folder(self):
+        for name, spec in CONFIG["selections"].items():
+            self.assertIn(spec["domain"], CONFIG["domains"], name)
+            self.assertLessEqual(set(spec), {"domain", "tests", "map", "always"}, name)
+            self.assertFalse(Path(spec["map"]).is_absolute(), name)
+            if (ROOT / ".github/ci" / spec["map"]).exists():
+                tests = json.loads((ROOT / ".github/ci" / spec["map"]).read_text())["tests"]
+                self.assertTrue(all(ci_changes.glob_regex(spec["tests"]).match(t) for t in tests), name)
+
+
+class TestDepsMap(unittest.TestCase):
+    CHILDREN = ci_test_deps.repo_dirs(["k/a/x.yaml", "k/a/b/y.yaml", "k/c/z.yaml", "o/t.py", "r.md"])
+
+    def globs(self, files=(), dirs=(), trees=()):
+        return ci_test_deps.patterns(set(files), set(dirs), set(trees), self.CHILDREN)
+
+    def test_a_walk_is_a_double_star_and_covers_what_it_read(self):
+        self.assertEqual(self.globs(files=["k/a/x.yaml"], dirs=["k/a", "k/a/b"]), ["k/a/**"])
+
+    def test_a_directory_listed_alone_is_one_star(self):
+        self.assertEqual(self.globs(files=["k/a/x.yaml", "o/t.py"], dirs=["k/a"]), ["k/a/*", "o/t.py"])
+
+    def test_a_directory_a_command_used_is_a_double_star(self):
+        self.assertEqual(self.globs(files=["k/a/b/y.yaml"], trees=["k/a"]), ["k/a/**"])
+
+    def test_a_walk_of_the_root_is_everything(self):
+        self.assertEqual(self.globs(files=["r.md"], dirs=["", "k", "k/a", "k/a/b", "k/c", "o"]), ["**"])
+
+    def test_check_finds_what_the_entry_does_not_cover(self):
+        entry = ["k/a/*", "o/t.py"]
+        self.assertEqual(ci_test_deps.uncovered(entry, ["k/a/*", "k/a/x.yaml", "o/t.py"]), [])
+        self.assertEqual(ci_test_deps.uncovered(entry, ["k/a/**", "k/c/z.yaml"]), ["k/a/**", "k/c/z.yaml"])
+        self.assertEqual(ci_test_deps.uncovered(["k/**"], ["k/a/**", "k/c/*"]), [])
+
+    def test_an_entry_has_the_helper_modules_a_test_imports_at_any_depth(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "test_x.py").write_text("import helper_a\nimport os\n")
+            (folder / "helper_a.py").write_text("from helper_b import f\n")
+            (folder / "helper_b.py").write_text("def f():\n    import json\n")
+            got = {p.name for p in ci_test_deps.closure(folder / "test_x.py", folder)}
+            self.assertEqual(got, {"helper_a.py", "helper_b.py"})

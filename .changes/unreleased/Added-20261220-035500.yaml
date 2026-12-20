@@ -1,0 +1,3 @@
+kind: Added
+body: 'CI: test selection for observability/tests. bin/ci-changes --select chooses the test files whose entry in a generated map (.github/ci/test-deps/observability.json) matches a changed file; observability/tests/conftest.py deselects the rest and, with TNWKS_TEST_DEPS_OUT, records what each test file reads; bin/ci-test-deps builds the map from those reads and checks it on main. Inert until ci.yaml passes --select and the map is committed.'
+time: 2026-12-20T03:55:00.000000Z

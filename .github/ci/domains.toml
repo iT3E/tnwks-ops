@@ -233,6 +233,25 @@ paths = [
 #                the check runs there, beside the Pushgateway it reports to.
 # Adding a root is one entry here.
 
+# Test selection (docs/operations/ci.md, "Test selection"). With --select (a
+# pull request) bin/ci-changes writes <name>=all or the JSON array of the test
+# files whose entry in the map matches a changed file, and ci.yaml passes it
+# to the domain's workflow, whose conftest.py deselects the rest. It is "all"
+# with no --select (a push to main, a schedule, a dispatch: main runs every
+# test and checks the map with bin/ci-test-deps check), when the map is
+# missing, or when a file of the top `always` or of the selection's `always`
+# changed. A new test file runs. The map is generated (bin/ci-test-deps build,
+# from the reads a run of main records), never written by hand.
+[selections.observability_tests]
+domain = "observability"
+tests = "observability/tests/test_*.py"
+map = "test-deps/observability.json"
+always = [
+  "observability/tests/conftest.py",
+  "observability/pyproject.toml",
+  "observability/uv.lock",
+]
+
 [groups.terraform.aws]
 title = "AWS"
 root = "prod/aws"
