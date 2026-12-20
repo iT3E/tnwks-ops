@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.662.0 - 2026-12-20
+
+### Added
+
+* tnwks-agent-image gets a review ruleset on main (design 0011 v1.3, the pilot), one approving review on the last push, the review of the code owners on the owner-only paths and stale approvals dismissed on a push. Admins and the release App bypass it, and Renovate bypasses it so its automerge works as before.
+
 ## v2.661.0 - 2026-12-20
 
 ### Changed
