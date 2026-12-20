@@ -1277,6 +1277,7 @@
     }
   },
   "talk": {
+    "consultThinkingLevel": "low",
     "realtime": {"mode": "stt-tts"}
   },
   "tts": {
