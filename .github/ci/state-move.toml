@@ -72,6 +72,15 @@ id = "move-mikrotik"
 kind = "move"
 root = "prod/mikrotik"
 
+# move-mikrotik stopped at the move check before any write: the plan updated
+# routeros_ip_dns.this, because the router already resolves through Google
+# DNS-over-HTTPS (the change of #3157) and the code still named Cloudflare.
+# The code takes that change, and the move resumes as move-mikrotik-2.
+[[step]]
+id = "move-mikrotik-2"
+kind = "move"
+root = "prod/mikrotik"
+
 # Step 0 (Design Doc 4.1.13 of effort 0018): the temporary role from a remote
 # run of aws-identity, then bootstrap/state on local state with the bucket
 # policy held back, the copy into its key, the bucket policy and the boundary

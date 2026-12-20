@@ -801,7 +801,7 @@ locals {
   # Replaces the blocky + dnsdist + bind container stack with native
   # RouterOS DNS. See docs/network/migration/vyos-port.md for what did not survive.
   dns = {
-    upstream_servers = ["1.1.1.1", "1.0.0.1"]
+    upstream_servers = ["8.8.8.8", "8.8.4.4"]
     allow_remote     = true
     # KiB. Adlist names live in the DNS cache at ~62 bytes each. The lists
     # use ~205 MiB (85 MiB before HaGeZi TIF); at the old 10 MiB most lists
@@ -914,7 +914,9 @@ locals {
       # only ship in adblock syntax.
       "https://raw.githubusercontent.com/hagezi/dns-blocklists-legacy/main/domains/tif.txt",
     ]
-    use_doh_server  = "https://cloudflare-dns.com/dns-query"
+    # Google: cloudflare-dns.com moved to an SSL.com chain on 2026-12-17
+    # that the built-in trust store of RouterOS 7.25 does not accept.
+    use_doh_server  = "https://dns.google/dns-query"
     verify_doh_cert = true
   }
 
