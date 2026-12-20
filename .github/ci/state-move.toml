@@ -17,6 +17,8 @@ other_workspaces = ["tnwks-ops-aws-init"]
 # evidence: what each state version after the baseline needs (Design Doc
 # 4.1.6). after: the backend of the root in domains.toml once it moved.
 [roots."bootstrap/aws-identity"]
+version_id = "sv-yWsxogrPT2EvxtKB"
+sha256 = "47c4130c46e9eea08c6fab6f839451376517541cac229b9d6bb72e03017c2678"
 workspace = "tnwks-ops-aws-identity"
 evidence = "remote-hand"
 after = "state-admin"
@@ -118,6 +120,7 @@ root = "bootstrap/aws-identity"
 # resumes as move-aws-identity-2.
 [[step]]
 id = "move-aws-identity-2"
+done = "https://github.com/iT3E/tnwks-ops/actions/runs/50602593063"
 kind = "move"
 root = "bootstrap/aws-identity"
 
