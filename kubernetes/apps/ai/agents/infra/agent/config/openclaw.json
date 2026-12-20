@@ -1246,7 +1246,17 @@
   },
   "talk": {
     "consultThinkingLevel": "low",
-    "realtime": {"mode": "stt-tts"}
+    "realtime": {
+      "mode": "realtime",
+      "transport": "gateway-relay",
+      "brain": "agent-consult",
+      "provider": "openai",
+      "model": "gpt-realtime-2.1",
+      "speakerVoice": "marin",
+      "providers": {
+        "openai": {"baseUrl": "ws://litellm-app.ai.svc.cluster.local:4000/v1/realtime", "model": "gpt-realtime-2.1"}
+      }
+    }
   },
   "tts": {
     "providers": {
