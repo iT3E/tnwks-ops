@@ -92,6 +92,14 @@ remote_updates = [
 ]
 policy_address = "module.state.aws_s3_bucket_policy.state[0]"
 
+# The move of bootstrap/aws-identity (Design Doc 4.1.6): its job on main checks the lock and
+# the versions, matches the evidence, pushes the checked version to its key and
+# plans against it in move mode.
+[[step]]
+id = "move-aws-identity"
+kind = "move"
+root = "bootstrap/aws-identity"
+
 # The cleanup of step 0 (Design Doc 4.1.13 of effort 0018): a remote run of
 # aws-identity deletes the temporary role and its policy, the 2 resources of
 # infrastructure/terraform/modules/aws/identity/step0_role.tf. The trail-read
