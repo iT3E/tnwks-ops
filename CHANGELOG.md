@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.677.0 - 2026-12-20
+
+### Added
+
+* github-workflows gets the review ruleset of design 0011 v1.3, which requires one approval on the last push and a code owner review. The ruleset is now one local, review_ruleset, that tnwks-agent-image also uses.
+
 ## v2.676.0 - 2026-12-20
 
 ### Changed

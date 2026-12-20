@@ -1,3 +1,0 @@
-kind: Added
-body: github-workflows gets the review ruleset of design 0011 v1.3, which requires one approval on the last push and a code owner review. The ruleset is now one local, review_ruleset, that tnwks-agent-image also uses.
-time: 2026-12-20T10:35:00.000000Z
