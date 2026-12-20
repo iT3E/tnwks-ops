@@ -1,0 +1,3 @@
+kind: Changed
+body: 'CI: the first map of the observability test reads (.github/ci/test-deps/observability.json, from main run 50583519929), so a pull request runs only the observability test files that read what it changed.'
+time: 2026-12-20T05:45:00.000000Z
