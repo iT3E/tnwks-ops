@@ -61,6 +61,15 @@ evidence = "local-ci"
 workspace = "tnwks-unifi-prod"
 evidence = "local-ci"
 
+# The move of prod/mikrotik (Design Doc 4.1.6): its job on main checks the lock and
+# the versions, matches the evidence, pushes the checked version to its key and
+# plans against it in move mode. The code of #3041, never applied, is out of
+# this pull request and comes back after the handoff.
+[[step]]
+id = "move-mikrotik"
+kind = "move"
+root = "prod/mikrotik"
+
 # Step 0 (Design Doc 4.1.13 of effort 0018): the temporary role from a remote
 # run of aws-identity, then bootstrap/state on local state with the bucket
 # policy held back, the copy into its key, the bucket policy and the boundary
