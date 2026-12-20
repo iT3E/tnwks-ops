@@ -73,26 +73,9 @@ def path_of(site: str) -> Path:
 
 def encrypted_namespaces(path: Path, outer: str | None = None) -> set[str]:
     """The namespaces of the documents of the SOPS files of a kustomize build
-    of a path, as kustomize sets them: the namespace of the outermost
-    kustomization.yaml that sets one, else the namespace of the metadata of
-    the document. SOPS leaves the metadata in the clear (the encrypted_regex
-    of .sops.yaml covers data and stringData only), so this reads no value."""
-    path = path.resolve()
-    if path.is_file():
-        if ".sops." not in path.name:
-            return set()
-        return {outer or (d.get("metadata") or {}).get("namespace") for d in classlist.load(path)} - {None, ""}
-    k = next((path / n for n in classlist.KUSTOMIZE_FILES if (path / n).exists()), None)
-    if k is None:
-        # Flux makes a kustomization.yaml of each manifest under the folder.
-        return {n for f in sorted(path.rglob("*.sops.*")) if f.suffix in (".yaml", ".yml", ".json")
-                for n in encrypted_namespaces(f, outer)}
-    (kz,) = classlist.load(k)[:1] or [{}]
-    inner = outer or kz.get("namespace")
-    out = set()
-    for name in (kz.get("resources") or []) + (kz.get("components") or []):
-        out |= encrypted_namespaces(path / name, inner)
-    return out
+    of a path, as kustomize sets them (classlist.encrypted_docs, which reads
+    no value)."""
+    return {namespace for namespace, _, _ in classlist.encrypted_docs(path, outer)} - {None, ""}
 
 
 def namespaces_of(child: classlist.Child) -> list[str]:
