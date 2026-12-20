@@ -1,0 +1,3 @@
+kind: Added
+body: tnwks-agent-image gets a review ruleset on main (design 0011 v1.3, the pilot), one approving review on the last push, the review of the code owners on the owner-only paths and stale approvals dismissed on a push. Admins and the release App bypass it, and Renovate bypasses it so its automerge works as before.
+time: 2026-12-20T06:55:00.000000Z
