@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.671.1 - 2026-12-20
+
+### Fixed
+
+* Cloudflare: Rocket Loader off on the zone. It rewrote the script tags of the pages it served and added its own loader, which the CSP of the OpenClaw widget sandbox blocks, so the household dashboard widgets ran none of their code (placeholder text only)
+
 ## v2.671.0 - 2026-12-20
 
 ### Added
