@@ -54,8 +54,10 @@ jobs:
   # Trusted: a same-repo PR opened by the owner or Renovate (whose Terraform
   # bumps wait 3 days after release, .github/renovate.json5), with the
   # owner or Renovate as the actor of the event and nobody else's push on
-  # the branch (inputs.trusted, from pr-trust.yaml). Nothing else runs on
-  # the self-hosted runners or with the token.
+  # the branch (inputs.trusted, from pr-trust.yaml). The infra agent's own
+  # same-repo PRs plan here too, when the agent or the owner is the actor of
+  # the event, so its changes show a plan before the Merge gate. Nothing else
+  # runs on the self-hosted runners or with the token.
   # Only the roots with backend = "local". A root whose state moves
   # (backend = "move") or that state-move.yaml applies (backend =
   # "state-admin") gets no job here, so none of them starts a job in prod
@@ -81,9 +83,11 @@ jobs:
     needs: roots
     if: >-
       inputs.mode == 'plan' &&
-      inputs.trusted == 'true' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      contains(fromJSON('["iT3E", "renovate[bot]"]'), github.event.pull_request.user.login) &&
+      ((inputs.trusted == 'true' &&
+        contains(fromJSON('["iT3E", "renovate[bot]"]'), github.event.pull_request.user.login)) ||
+       (github.event.pull_request.user.login == 'tnwks-infra-agent[bot]' &&
+        contains(fromJSON('["iT3E", "tnwks-infra-agent[bot]"]'), github.actor))) &&
       needs.roots.outputs.local != '[]'
     name: Plan ${{ matrix.title }}
     runs-on: ${{ matrix.runner }}
@@ -227,7 +231,7 @@ jobs:
   # on the self-hosted runners or with the AWS roles. After a reviewer in
   # the external-contributions environment approves, the job says so for
   # each root. `deployment: false`: the environment is only an approval gate.
-  # The infra agent's own PRs skip this wait (plan-agent below).
+  # The infra agent's own PRs skip this wait: they plan in plan above.
   plan-approval:
     needs: roots
     if: >-
@@ -255,33 +259,6 @@ jobs:
         env:
           TITLE: ${{ matrix.title }}
         run: echo "::notice::${TITLE} plans only on the owner's and Renovate's PRs"
-
-  # A same-repo PR of the infra agent's App plans no root either, and waits
-  # in no environment: nothing of the branch runs here (no runner of the
-  # house, no AWS role, no secret). Its gate is the merge: the write guard
-  # merges it only on a green Merge gate of the reviewer App (design 0011,
-  # phase 2), and the GitHub roots are in the hard tier of
-  # .github/merge-tiers.toml, so the owner merges those.
-  plan-agent:
-    needs: roots
-    if: >-
-      inputs.mode == 'plan' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.login == 'tnwks-infra-agent[bot]' &&
-      needs.roots.outputs.local != '[]'
-    name: Plan ${{ matrix.title }} (agent)
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.roots.outputs.local) }}
-    permissions: {}
-    steps:
-      - name: Not planned
-        env:
-          TITLE: ${{ matrix.title }}
-        run: echo "::notice::${TITLE} is not planned on the agent's PRs; the owner's own owner/approved gates the merge"
 
   # No reviewer gate: merging to main is the approval. The prod environment
   # only accepts deployments from protected branches (main), so an apply
