@@ -23,8 +23,9 @@ after = "state-admin"
 # Later than the top-level baseline: the versions of the workspace after it
 # came from the gated remote runs of step0-4 (2 creates), step0-7 (the
 # description), step0-8 (2 creates, 1 update), step0-9, step0-10 and step0-11
-# (1 update each), each approved, not from a person.
-baseline_before = "2026-12-19T04:00:00Z"
+# (1 update each), and step0-cleanup (the 2 deletes of the temporary role,
+# serial 31), each approved, not from a person.
+baseline_before = "2026-12-19T06:30:00Z"
 
 [roots."prod/aws"]
 version_id = "sv-nHVNKrp21BkV5p7w"
@@ -108,6 +109,15 @@ policy_address = "module.state.aws_s3_bucket_policy.state[0]"
 # plans against it in move mode.
 [[step]]
 id = "move-aws-identity"
+kind = "move"
+root = "bootstrap/aws-identity"
+
+# move-aws-identity stopped at the version check before any write: serial 31,
+# the remote run of step0-cleanup (run 50451840128), came after the baseline
+# and has no remote-hand evidence. The baseline moves past it, and the move
+# resumes as move-aws-identity-2.
+[[step]]
+id = "move-aws-identity-2"
 kind = "move"
 root = "bootstrap/aws-identity"
 
