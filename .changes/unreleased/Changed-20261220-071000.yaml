@@ -1,0 +1,3 @@
+kind: Changed
+body: 'prod/github: reset the plan gate after the apply of the privacy / pr required check (3 added, 6 changed, PR 3216): with no plan-gate.toml it goes back to no change and no import.'
+time: 2026-12-20T07:10:00.000000+00:00
