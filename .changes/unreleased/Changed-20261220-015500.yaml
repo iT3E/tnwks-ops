@@ -1,0 +1,3 @@
+kind: Changed
+body: 'prod/github: the plan gate lists the 9 ruleset changes of the privacy / pr required check (3 creates, 6 updates, PR 3213), which the gate refused with no file.'
+time: 2026-12-20T01:55:00.000000+00:00
