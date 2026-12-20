@@ -1,3 +1,0 @@
-kind: Changed
-body: 'prod/aws, prod/unifi and prod/mikrotik: reset the plan gate (no plan-gate.toml, so no change and no import) after their state moves to S3 (handoffs 3238, 3250, 3253) and the #3041 restore (3257). prod/cloudflare keeps the gate of #3259 for the Rocket Loader update.'
-time: 2026-12-20T15:15:00.000000+00:00

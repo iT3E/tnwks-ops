@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.679.0 - 2026-12-20
+
+### Changed
+
+* prod/aws, prod/unifi and prod/mikrotik: reset the plan gate (no plan-gate.toml, so no change and no import) after their state moves to S3 (handoffs 3238, 3250, 3253) and the #3041 restore (3257). prod/cloudflare keeps the gate of #3259 for the Rocket Loader update.
+
 ## v2.678.0 - 2026-12-20
 
 ### Changed
