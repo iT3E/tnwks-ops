@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'prod/mikrotik: the code of 3041 comes back after the state move (the apex CNAME probe record, in dns-sites.tf), with its 2 plan-gate residuals: the create of the record and the update of routeros_move_items.dns_static.'
+time: 2026-12-20T09:46:00.000000+00:00
