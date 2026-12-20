@@ -1,0 +1,3 @@
+kind: Added
+body: The infra agent sets TNWKS_TALK_VOICE_THINKING=1, so a spoken "think hard" or "back to low" at the start of a Talk voice turn sets the thinking level of that and the later voice turns of the chat; typed chat keeps its level. It takes effect with an image that has the step (tnwks-agent-image #84).
+time: 2026-12-20T04:45:00.000000Z
