@@ -27,6 +27,8 @@ after = "state-admin"
 baseline_before = "2026-12-19T04:00:00Z"
 
 [roots."prod/aws"]
+version_id = "sv-nHVNKrp21BkV5p7w"
+sha256 = "59de2268ed6fd68b1f740b3e41bea5b7ca49ee771d9b313b3166bd97d3eab085"
 workspace = "tnwks-ops-aws-prod"
 evidence = "remote-ci"
 
@@ -133,6 +135,7 @@ remote_addresses = [
 # written, so the move resumes as move-aws-5.
 [[step]]
 id = "move-aws-5"
+done = "https://github.com/iT3E/tnwks-ops/actions/runs/50589944578"
 kind = "move"
 root = "prod/aws"
 
