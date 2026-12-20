@@ -108,9 +108,15 @@ remote_addresses = [
 
 # The move of prod/aws (Design Doc 4.1.6): its job on main checks the lock and
 # the versions, matches the evidence, pushes the checked version to its key and
-# plans against it in move mode.
+# plans against it in move mode. Its first run (move-aws) stopped at the AWS
+# login of its check: #3131 put the check job in the environment state-move,
+# whose OIDC subject no plan role trusted, so it wrote nothing. The plan roles
+# trust that subject now (bootstrap/state, applied once with the SSO admin
+# login), the prod-account login chains from the root session, and the
+# household change of 3193 is held back so prod/aws on main equals its HCP
+# state. The move resumes as move-aws-2.
 [[step]]
-id = "move-aws"
+id = "move-aws-2"
 kind = "move"
 root = "prod/aws"
 
