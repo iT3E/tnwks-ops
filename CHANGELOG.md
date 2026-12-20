@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.672.0 - 2026-12-20
+
+### Changed
+
+* State move: move of bootstrap/aws-identity is done (move-aws-identity-2).
+
 ## v2.671.1 - 2026-12-20
 
 ### Fixed
