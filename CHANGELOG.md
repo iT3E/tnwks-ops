@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.667.1 - 2026-12-20
+
+### Fixed
+
+* The household Gateway container gets OPENAI_API_KEY (the coordinator LiteLLM key) for realtime Talk; it sat on the auth-keys init container (effort 0019).
+
 ## v2.667.0 - 2026-12-20
 
 ### Changed
