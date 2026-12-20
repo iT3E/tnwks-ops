@@ -72,6 +72,8 @@ AGENT_KEYS = {
         "agents-infra", "agents-infra-embeddings", "agents-infra-bedrock",
         "claude-haiku-bridge-infra", "claude-sonnet-bridge-infra",
         "agents-infra-haiku-bedrock", "agents-infra-sonnet-bedrock",
+        # Speech of split-mode Talk, the voice spike of effort 0019.
+        "voice-stt", "voice-tts", "voice-tts-elevenlabs",
     ],
 }
 PINNED = {"metrics-scrape": {"models": ["no-default-models"], "allowed_routes": ["/metrics"]},

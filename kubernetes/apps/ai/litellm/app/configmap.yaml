@@ -220,6 +220,28 @@ data:
           model: ollama/embeddinggemma-300m-q8
           api_base: ${OLLAMA_BASE_URL}
 
+      # Speech for split-mode Talk of the infra agent: the spike of effort
+      # 0019 (DB-0010 of tnwks-coe). Only the agents-infra key lists these
+      # names (scripts/ensure_keys.py). The vendor keys are optional env of
+      # this pod (helmrelease.yaml); a later change reverts the spike.
+      - model_name: voice-stt
+        litellm_params:
+          model: openai/gpt-transcribe
+          api_key: os.environ/OPENAI_API_KEY
+        model_info:
+          mode: audio_transcription
+      - model_name: voice-tts
+        litellm_params:
+          model: openai/gpt-4o-mini-tts
+          api_key: os.environ/OPENAI_API_KEY
+        model_info:
+          mode: audio_speech
+      - model_name: voice-tts-elevenlabs
+        litellm_params:
+          model: elevenlabs/eleven_v4_turbo
+          api_key: os.environ/ELEVENLABS_API_KEY
+        model_info:
+          mode: audio_speech
     router_settings:
       # The name of each trust domain of the agent platform, and the one
       # entry behind it. Moving a name between the plan and Bedrock is a
