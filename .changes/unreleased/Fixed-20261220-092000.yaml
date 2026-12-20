@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'Cloudflare: Rocket Loader off on the zone. It rewrote the script tags of the pages it served and added its own loader, which the CSP of the OpenClaw widget sandbox blocks, so the household dashboard widgets ran none of their code (placeholder text only)'
+time: 2026-12-20T09:20:00.000000+00:00
