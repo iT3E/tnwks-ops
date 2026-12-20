@@ -3,6 +3,13 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.651.1 - 2026-12-20
+
+### Fixed
+
+* The speech to text of the infra voice spike reaches LiteLLM, a private cluster address, through an openai provider entry with the private-network opt-in.
+* Terraform: the variable tfc_aws_dynamic_credentials of prod/aws defaults to null, so a plan outside HCP Terraform (the move check of prod/aws to S3) no longer stops at "No value for required variable"; the providers do not read it (effort 0017 task 4.4)
+
 ## v2.651.0 - 2026-12-20
 
 ### Changed
