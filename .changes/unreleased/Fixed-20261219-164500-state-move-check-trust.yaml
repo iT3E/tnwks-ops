@@ -1,0 +1,3 @@
+kind: Fixed
+body: "The plan roles of modules/aws-state trust the subject environment:state-move, so the check job of state-move.yaml (in that environment since #3131) can log in again"
+time: 2026-12-19T16:45:00-08:00

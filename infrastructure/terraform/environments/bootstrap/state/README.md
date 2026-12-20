@@ -60,8 +60,8 @@ The subjects in each trust, for the repository iT3E/tnwks-ops:
 
 | Role | Subjects | Job |
 | --- | --- | --- |
-| Plan of a root but the 2 bootstrap roots | repo:iT3E/tnwks-ops:pull_request and repo:iT3E/tnwks-ops:ref:refs/heads/main | The plan job of a pull request, the drift run on main, and the check job of state-move.yaml. None of them may set a GitHub environment |
-| Plan of bootstrap/aws-identity and bootstrap/state | repo:iT3E/tnwks-ops:ref:refs/heads/main | The check job of state-move.yaml on main, never a pull request. It may not set a GitHub environment |
+| Plan of a root but the 2 bootstrap roots | repo:iT3E/tnwks-ops:pull_request, repo:iT3E/tnwks-ops:ref:refs/heads/main and repo:iT3E/tnwks-ops:environment:state-move | The plan job of a pull request and the drift run on main, which set no GitHub environment, and the check job of state-move.yaml, which runs in the environment state-move (main only) |
+| Plan of bootstrap/aws-identity and bootstrap/state | repo:iT3E/tnwks-ops:ref:refs/heads/main and repo:iT3E/tnwks-ops:environment:state-move | The check job of state-move.yaml, in the environment state-move, which deploys from main only. Never a pull request |
 | Apply of a prod root | repo:iT3E/tnwks-ops:environment:prod | The apply job, which runs in the prod environment. That environment admits only protected branches |
 | Apply of bootstrap/aws-identity | repo:iT3E/tnwks-ops:environment:state-admin | The write job of state-move.yaml in state-admin |
 | Apply of bootstrap/state | repo:iT3E/tnwks-ops:environment:prod and environment:state-admin | prod only for step 0. The change of step 4 of the first evening removes it |
