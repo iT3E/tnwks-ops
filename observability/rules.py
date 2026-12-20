@@ -1510,6 +1510,24 @@ def rule_resource():
          "annotations": {"summary": "A shared-VIP name fails from {{ $labels.k8s_cluster }}: {{ $labels.name }}",
                          "dashboard_url": 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-apps?var-cluster={{ $labels.k8s_cluster }}',
                          "description": "That site's collector couldn't use the name as a client would: the router's DNS answer, the certificate, or the site's ingress routing the host. homelab_ingress_dns_match and homelab_ingress_http_status say which."}},
+        # A name that passes and fails by turns: one replica of the site's
+        # ingress, or some of its nginx workers, broken while the rest serve.
+        # IngressNameFailing never fires then, since one passing probe in 15
+        # minutes resets it. 2026-12-19: one controller's nginx resolver kept
+        # its UDP sockets on a CoreDNS pod that the descheduler had moved, so
+        # its oauth2-proxy subrequests timed out; the grafana name passed 47-80%
+        # of its probes for 4 hours. Across the 21 days before it, no name held
+        # 4 changes in 30 minutes for more than 5 minutes: a clean outage and its
+        # recovery are 2. By name, so a new pod of the collector is no new alert.
+        {"alert": "ObservabilityIngressNameFlapping",
+         "expr": 'max by (k8s_cluster, name) (changes(probe_success{observability_target="ingress"}[30m])) >= 4',
+         "for": "15m", "labels": {"severity": "warning"},
+         "annotations": {"summary": "A shared-VIP name fails now and then from {{ $labels.k8s_cluster }}: {{ $labels.name }}",
+                         "dashboard_url": 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-apps?var-cluster={{ $labels.k8s_cluster }}',
+                         "description": ("Its probe passed and failed by turns for 15 minutes: some requests get through and some don't."
+                                         " Mostly one replica of the site's ingress, or some of its nginx workers, is broken while the others serve."
+                                         " Compare nginx_ingress_controller_requests with a 5xx status per controller pod and read that pod's log;"
+                                         " docs/operations/observability-implementation.md, Ingress and shared-VIP evidence, has the steps.")}},
         {"alert": "ObservabilityIngressCertificateExpiring", "expr": 'homelab:ingress_cert_remaining_seconds < 14 * 86400',
          "for": "1h", "labels": {"severity": "warning"},
          "annotations": {"summary": "The certificate for {{ $labels.name }} on {{ $labels.k8s_cluster }} expires within 14 days",
@@ -1614,6 +1632,19 @@ def flux_fixtures():
 def fixtures():
     from dashboards import coverage
     header = {panel.title: panel.expr for panel in coverage()}
+
+    def ingress_flapping(name, site="one"):
+        """ObservabilityIngressNameFlapping as promtool sees it: its annotations with the labels filled in."""
+        rule = next(rule for rule in rule_resource()["spec"]["groups"][0]["rules"]
+                    if rule.get("alert") == "ObservabilityIngressNameFlapping")
+        labels = {"k8s_cluster": site, "name": name}
+        annotations = {}
+        for key, text in rule["annotations"].items():
+            for label, value in labels.items():
+                text = text.replace("{{ $labels." + label + " }}", value)
+            annotations[key] = text
+        return {"exp_labels": {"severity": "warning", **labels}, "exp_annotations": annotations}
+
     # Real cases: two same-name DBs in distinct sites, missing expected DB,
     # stale upstream despite successful scrape, and absent fence/restore evidence.
     return {"rule_files": ["rules-for-test.yaml"], "evaluation_interval": "1m", "tests": [
@@ -1810,6 +1841,25 @@ def fixtures():
                  {"labels": 'homelab:ingress_state{k8s_cluster="two",name="a"}', "value": 0},
                  {"labels": 'homelab:ingress_state{k8s_cluster="two",name="b"}', "value": 0},
              ]},
+         ]},
+        # One probe in three fails, from 0m: 4 changes by 6m, so it fires at
+        # 21m. A new pod of the collector at 30m carries on the same alert. An
+        # outage and its recovery, and a name that fails all along, are 2
+        # changes and none: IngressNameFailing is theirs.
+        {"name": "an ingress name that fails now and then fires; an outage and its recovery don't", "interval": "1m",
+         "input_series": [
+             {"series": 'probe_success{k8s_cluster="one",name="flaps",observability_target="ingress",pod="a"}',
+              "values": " ".join(["1 1 0"] * 10) + " stale"},
+             {"series": 'probe_success{k8s_cluster="one",name="flaps",observability_target="ingress",pod="b"}',
+              "values": "_x29 " + " ".join(["1 1 0"] * 10)},
+             {"series": 'probe_success{k8s_cluster="one",name="outage",observability_target="ingress",pod="a"}',
+              "values": "1x10 0x20 1x29"},
+             {"series": 'probe_success{k8s_cluster="one",name="down",observability_target="ingress",pod="a"}',
+              "values": "0x59"},
+         ], "alert_rule_test": [
+             {"alertname": "ObservabilityIngressNameFlapping", "eval_time": "20m", "exp_alerts": []},
+             {"alertname": "ObservabilityIngressNameFlapping", "eval_time": "22m", "exp_alerts": [ingress_flapping("flaps")]},
+             {"alertname": "ObservabilityIngressNameFlapping", "eval_time": "45m", "exp_alerts": [ingress_flapping("flaps")]},
          ]},
         {"name": "an unobserved router leaves the router hops Unknown", "interval": "1m",
          "input_series": [

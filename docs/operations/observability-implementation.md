@@ -621,6 +621,20 @@ ingress adds an `X-Homelab-Site` header naming itself, read into
 `homelab_ingress_served_by_info`. The inventory probes Wazuh only on
 `homelab-wsl-02`, where its ingress runs.
 
+`ObservabilityIngressNameFailing` fires for a name that fails each probe for 15
+minutes. `ObservabilityIngressNameFlapping` fires for one that passes and fails
+by turns: 4 changes of `probe_success` in 30 minutes, for 15 minutes. The
+ingress Service spreads the probes over the controller replicas, and each
+replica spreads its connections over its nginx workers, so one broken replica
+or worker fails only some of them. To find it, compare
+`nginx_ingress_controller_requests{status=~"5.."}` per controller pod, and
+read that pod's log. A log line `could not be resolved (110: Operation timed
+out)` for the auth-url host (`oauth2-proxy.auth.svc.cluster.local`) means that
+its nginx resolver still sends to a CoreDNS pod that is gone: its UDP sockets
+stay connected to the address of the old pod (`/proc/net/udp` in the
+controller pod shows it), and they don't recover. Delete that controller pod:
+its Deployment recreates it, with new sockets.
+
 A pod, like the WSL host, reaches its own site's ingress for either VIP (each
 distro prefers its own cluster's announcement), so these probes show each
 site's readiness to serve its assigned names, not the LAN client's route. That route is
