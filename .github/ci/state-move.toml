@@ -252,3 +252,11 @@ id = "move-unifi-2"
 done = "https://github.com/iT3E/tnwks-ops/actions/runs/50602203703"
 kind = "move"
 root = "prod/unifi"
+
+# The cleanup (Design Doc 4.1.13): each root has its version_id, so the write job
+# deletes the 7 HCP workspaces of [roots] after the approval, and the handoff
+# deletes the repository secret TF_API_TOKEN last. tnwks-ops-aws-init stays
+# (OQ-005). Their locks stay on until the delete.
+[[step]]
+id = "cleanup"
+kind = "cleanup"
