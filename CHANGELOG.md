@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.683.0 - 2026-12-21
+
+### Changed
+
+* Terraform prod/aws: the 3 roles of the management account (tnwks-budget-action, tnwks-grafana-budget-reader, tnwks-security-audit) carry the permissions boundary of the CI roles, by name; plan-gate.toml lists the 3 updates (effort 0018).
+
 ## v2.682.0 - 2026-12-21
 
 ### Added

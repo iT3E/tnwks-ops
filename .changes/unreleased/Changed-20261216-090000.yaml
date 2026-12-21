@@ -1,3 +1,0 @@
-kind: Changed
-body: 'Terraform prod/aws: the 3 roles of the management account (tnwks-budget-action, tnwks-grafana-budget-reader, tnwks-security-audit) carry the permissions boundary of the CI roles, by name; plan-gate.toml lists the 3 updates (effort 0018).'
-time: 2026-12-16T09:00:00.000000+00:00
