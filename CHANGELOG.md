@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.703.1 - 2026-12-21
+
+### Fixed
+
+* The lab Control UI signs in again: the gateway of agents-lab accepts its ui-proxy sidecar on 127.0.0.1 (gateway.auth.trustedProxy.allowLoopback), which OpenClaw refused as trusted_proxy_loopback_source.
+
 ## v2.703.0 - 2026-12-21
 
 ### Changed
