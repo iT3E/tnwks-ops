@@ -624,6 +624,11 @@
       "vip": "10.10.95.200"
     },
     {
+      "name": "lab-agents",
+      "host": "lab-agents.internal.tnwks.us",
+      "vip": "10.10.95.200"
+    },
+    {
       "name": "mealie-embed",
       "host": "mealie-embed.internal.tnwks.us",
       "vip": "10.10.95.10"
