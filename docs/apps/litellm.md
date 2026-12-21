@@ -301,8 +301,8 @@ calls tools, and never an opus entry. The name is a line of
 
 Its key `agents-lab` lists that name only and has a spend limit, so a POC
 that loops stops at the limit and nothing else of the lab costs money. The
-entry of `keys.json`, which the owner adds (the value is in the Secret of
-the lab too, key `LITELLM_API_KEY`):
+entry of `keys.json` (the value is in the Secret of the lab too, key
+`LITELLM_API_KEY`):
 
 ```json
 {"alias": "agents-lab", "key": "sk-agents-lab-<random hex>", "models": ["agents-lab"], "max_budget": 10, "budget_duration": "30d"}

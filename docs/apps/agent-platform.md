@@ -798,7 +798,7 @@ keeping.
   `agents-lab-haiku-bedrock`, a small Bedrock model that calls tools, never
   an opus entry. Its key `agents-lab` lists that name only and has a spend
   limit ([litellm.md](litellm.md#the-lab)).
-- **Its Secret.** `agent-secret` in `agents-lab`, which the owner makes
+- **Its Secret.** `agent-secret` in `agents-lab`
   (`lab/agent/app/secret.sops.yaml`, listed in its `kustomization.yaml`):
   `LITELLM_API_KEY` (the value of the key `agents-lab`), the gateway
   password `OPENCLAW_GATEWAY_TOKEN`, the sign-in email
