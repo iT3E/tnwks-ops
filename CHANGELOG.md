@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.711.2 - 2026-12-21
+
+### Fixed
+
+* The database of the infra agent is restored to 2026-12-21 19:15:25 UTC, just before OpenClaw 2026.12.17 moved its agent store to schema 48, so the infra agent can run OpenClaw 2026.12.14 (tnwks-agent-image 0.27.1) again. The new timeline archives to openclaw-infra-pg-g2. The folder openclaw-infra-pg keeps the data written after the target.
+
 ## v2.711.1 - 2026-12-21
 
 ### Fixed
