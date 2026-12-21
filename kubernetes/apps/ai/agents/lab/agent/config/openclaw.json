@@ -16,6 +16,7 @@
       },
       "trustedProxy": {
         "userHeader": "x-auth-request-email",
+        "allowLoopback": true,
         "requiredHeaders": [
           "x-forwarded-proto",
           "x-forwarded-host"

@@ -765,7 +765,12 @@ keeping.
   state volume, the Service and the Ingress
   `lab-agents.internal.tnwks.us` on `nginx-internal`, behind the sign-in
   check of the group `admins`, as for the infra agent. The ui-proxy is a
-  container of the agent pod, so the gateway trusts 127.0.0.1 only. The name
+  container of the agent pod, so the gateway trusts 127.0.0.1 only, with
+  `gateway.auth.trustedProxy.allowLoopback` set (OpenClaw refuses a
+  loopback proxy without it). That holds because the Service and the
+  network policy open only the ui port 8080, never the gateway port 18789,
+  the ui-proxy overwrites the user header and blanks the other identity
+  headers, and the agent's commands run in the sandbox, not in the pod. The name
   has a router record on the shared VIP of site 2, as the other apps there,
   and the default wildcard certificate of the internal controller.
 - **Off by default.** `replicas: 0` in git. A POC sets 1 in a pull request,
