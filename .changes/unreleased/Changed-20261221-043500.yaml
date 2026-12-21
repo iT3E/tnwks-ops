@@ -1,3 +1,0 @@
-kind: Changed
-body: 'agents: the household default receive is always, so the sessions of an agent (the coordinator''s included) may message each other with sessions_send; the session check compares the live default with openclaw.json instead of never'
-time: 2026-12-21T04:35:00.000000+00:00

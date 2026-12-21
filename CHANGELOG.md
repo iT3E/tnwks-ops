@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.695.0 - 2026-12-21
+
+### Changed
+
+* agents: the household default receive is always, so the sessions of an agent (the coordinator's included) may message each other with sessions_send; the session check compares the live default with openclaw.json instead of never
+
 ## v2.694.0 - 2026-12-21
 
 ### Changed
