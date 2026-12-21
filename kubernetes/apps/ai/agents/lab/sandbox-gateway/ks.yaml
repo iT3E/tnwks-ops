@@ -1,0 +1,26 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# The sandbox gateway (OpenShell) of the lab: it makes the sandboxes of the
+# lab agent and holds their policy. Values of its own (app/helmrelease.yaml),
+# no provider and no credential of another trust domain.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-lab-sandbox-gateway
+  namespace: flux-system
+spec:
+  targetNamespace: agents-lab
+  path: ./kubernetes/apps/ai/agents/lab/sandbox-gateway/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    # The Sandbox CRDs (sandbox-controller/, listed at site 2 for the lab).
+    - name: agent-sandbox
+    # The Issuer and Certificate CRDs.
+    - name: cert-manager
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 10m

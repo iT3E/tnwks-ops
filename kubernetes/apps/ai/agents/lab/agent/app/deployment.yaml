@@ -1,0 +1,485 @@
+---
+# The lab agent (docs/apps/agent-platform.md, "The lab"): one OpenClaw
+# gateway for POC tests of a patched build, at site 2.
+#
+# Off by default: replicas is 0 in git. A POC sets 1 in a pull request,
+# with the image of the POC by digest on the image line below, and a pull
+# request sets 0 again when it ends. LabRunningTooLong fires after 72 hours
+# at 1 or more. The baseline image is the one of the infra agent.
+#
+# A slim copy of the infra agent (../../../infra/agent/app/deployment.yaml):
+# no chat channel, no tool server, no share, no database, no backup, no
+# archive; the state volume is disposable. The image contract is in the
+# README of iT3E/tnwks-agent-image: the user, the paths and the commands
+# used here.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent
+  labels:
+    app.kubernetes.io/name: agent
+  annotations:
+    secret.reloader.stakater.com/auto: "true"
+spec:
+  replicas: 0
+  revisionHistoryLimit: 2
+  # One pod on a ReadWriteOnce volume.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: agent
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: agent
+        # A DNS rule of its own (networkpolicy.yaml), out of allow-dns.
+        agents.home.arpa/dns: own-rule
+        logs.home.arpa/ship: "true"
+      annotations:
+        # The log of the gateway can hold chat content.
+        vector.dev/exclude-containers: agent
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # The two names of the DNS rule have dots: ask for them as they are.
+      dnsConfig:
+        options:
+          - name: ndots
+            value: "1"
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # A missing or placeholder value of the Secret stops the pod here,
+        # with one line, instead of a gateway that starts half configured.
+        - name: values-check
+          image: &image ghcr.io/it3e/tnwks-agent-image:0.27.1@sha256:349c12a642d3f11f44a80993989171fc96a3c753a49729791ef44f215a8edcfc
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              for k in OPENCLAW_GATEWAY_TOKEN LITELLM_API_KEY OPENCLAW_UI_ALLOW_USER; do
+                v=$(printenv "$k" || true)
+                if [ -z "$v" ]; then echo "values-check result=failed key=$k reason=empty"; exit 1; fi
+                if [ "$v" = pending ]; then echo "values-check result=failed key=$k reason=placeholder"; exit 1; fi
+              done
+              if [ ! -s /home/node/config/identity-scopes.json ]; then
+                echo "values-check result=failed key=identity-scopes.json reason=empty"; exit 1
+              fi
+              echo "values-check result=ok"
+          envFrom: &secrets
+            - secretRef:
+                name: agent-secret
+          securityContext: &containerSecurity
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources: &small
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: config
+              mountPath: /home/node/config
+              readOnly: true
+        # The state folders, the client certificate of the sandbox gateway,
+        # and the instructions of the lab (../config/AGENTS.md), copied from
+        # git on each start.
+        - name: prepare
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              mkdir -p /home/node/data/state/workspace-lab /scratch/tmp
+              chmod 0700 /home/node/data/state /scratch/tmp
+              g=/home/node/.config/openshell/gateways/https___openshell.agents-lab.svc.cluster.local_8080/mtls
+              mkdir -p "$g"
+              cp /openshell-tls/ca.crt /openshell-tls/tls.crt /openshell-tls/tls.key "$g/"
+              chmod 0600 "$g"/*
+              cp /home/node/config/AGENTS.md /home/node/data/state/workspace-lab/AGENTS.md
+              chmod 0644 /home/node/data/state/workspace-lab/AGENTS.md
+          securityContext: *containerSecurity
+          resources: *small
+          volumeMounts:
+            - name: state
+              mountPath: /home/node/data
+            - name: tmp
+              mountPath: /scratch
+            - name: user-config
+              mountPath: /home/node/.config
+            - name: openshell-tls
+              mountPath: /openshell-tls
+              readOnly: true
+            - name: config
+              mountPath: /home/node/config
+              readOnly: true
+        # The official plugins step of the image, as the infra agent.
+        - name: official-plugins
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              d="$(mktemp -d /tmp/plugins-config.XXXXXX)"
+              trap 'rm -rf "$d"' EXIT
+              node -e '
+                const fs = require("fs");
+                const c = JSON.parse(fs.readFileSync("/home/node/config/openclaw.json", "utf8"));
+                c.gateway.auth.identityScopes = JSON.parse(fs.readFileSync("/home/node/config/identity-scopes.json", "utf8"));
+                fs.writeFileSync(process.argv[1], JSON.stringify(c));
+              ' "$d/openclaw.json"
+              OPENCLAW_CONFIG_PATH="$d/openclaw.json" install-official-plugins
+          env: &env
+            - name: CHOKIDAR_USEPOLLING
+              value: "1"
+            - name: OPENCLAW_STATE_DIR
+              value: /home/node/data/state
+            - name: OPENCLAW_CONFIG_PATH
+              value: /home/node/config/openclaw.json
+            - name: OPENCLAW_CONFIG_READONLY
+              value: "1"
+            - name: XDG_CACHE_HOME
+              value: /home/node/data/state/.cache
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+          envFrom:
+            - &uiSettings
+              configMapRef:
+                name: agent-ui-settings
+          securityContext: *containerSecurity
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 2Gi
+          volumeMounts: &stateMounts
+            - name: state
+              mountPath: /home/node/data
+            - name: config
+              mountPath: /home/node/config
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+              subPath: tmp
+            - name: user-config
+              mountPath: /home/node/.config
+        # The doctor of the product, on a copy of the config, offline.
+        - name: doctor
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - >-
+              mkdir -p /tmp/doctor
+              && cp /home/node/config/openclaw.json /tmp/doctor/openclaw.json
+              && cp /home/node/config/identity-scopes.json /tmp/doctor/identity-scopes.json
+              && cp -R /opt/openclaw/npm-cache /tmp/doctor/npm-cache
+              && printf 'cache=/tmp/doctor/npm-cache\noffline=true\n' > /tmp/doctor/npmrc
+              && NPM_CONFIG_USERCONFIG=/tmp/doctor/npmrc npm_config_offline=true
+              exec node /app/openclaw.mjs doctor --fix --non-interactive
+          env:
+            - name: OPENCLAW_STATE_DIR
+              value: /home/node/data/state
+            - name: OPENCLAW_CONFIG_PATH
+              value: /tmp/doctor/openclaw.json
+            - name: XDG_CACHE_HOME
+              value: /home/node/data/state/.cache
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+            - &clearGatewayToken
+              name: OPENCLAW_GATEWAY_TOKEN
+              value: ""
+            - &localGatewayPassword
+              name: OPENCLAW_GATEWAY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: OPENCLAW_GATEWAY_TOKEN
+          envFrom:
+            - secretRef:
+                name: agent-secret
+            - *uiSettings
+          securityContext: *containerSecurity
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 2Gi
+          volumeMounts: *stateMounts
+        # The key of the model gateway (LITELLM_API_KEY, the key agents-lab)
+        # into the auth profile litellm:lab of the agent lab, as the infra
+        # agent does with its key. A mark file holds the digest of the key, so
+        # a start with the same key pastes nothing.
+        - name: auth-keys
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              recover() {
+                fp=$(node /app/openclaw.mjs gateway recover-lock --json 2> /dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s.slice(s.indexOf("{")));console.log(j.present?j.confirmation||"":"")}catch{console.log("")}})')
+                if [ -n "$fp" ]; then node /app/openclaw.mjs gateway recover-lock --confirm "$fp" --json > /dev/null 2>&1 || true; fi
+              }
+              digest() {
+                node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(require("node:crypto").createHash("sha256").update(s).digest("hex")))'
+              }
+              umask 077
+              mark="$OPENCLAW_STATE_DIR/auth-keys"
+              mkdir -p "$mark"
+              want=$(printf %s "$LITELLM_API_KEY" | digest)
+              pasted=no
+              ok=
+              for t in 1 2 3 4 5 6 7 8 9 10; do
+                recover
+                if [ "$(cat "$mark/litellm-lab" 2> /dev/null || true)" != "$want" ]; then
+                  printf %s "$LITELLM_API_KEY" | node /app/openclaw.mjs models auth paste-api-key --provider litellm \
+                    --agent lab --profile-id litellm:lab > /dev/null 2>&1 || true
+                  pasted=yes
+                fi
+                if node /app/openclaw.mjs models auth order set --provider litellm --agent lab litellm:lab > /dev/null 2>&1; then
+                  ok=1
+                  break
+                fi
+                rm -f "$mark/litellm-lab"
+                sleep 3
+              done
+              if [ -z "$ok" ]; then echo "auth-keys result=failed step=order agent=lab"; exit 1; fi
+              printf '%s\n' "$want" > "$mark/litellm-lab"
+              recover
+              echo "auth-keys agent=lab pasted=$pasted"
+              echo "auth-keys result=done"
+          env:
+            - name: OPENCLAW_STATE_DIR
+              value: /home/node/data/state
+            - name: OPENCLAW_CONFIG_PATH
+              value: /home/node/config/openclaw.json
+            - name: OPENCLAW_CONFIG_READONLY
+              value: "1"
+            - name: XDG_CACHE_HOME
+              value: /home/node/data/state/.cache
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+            - name: LITELLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: LITELLM_API_KEY
+          envFrom:
+            - *uiSettings
+          securityContext: *containerSecurity
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          volumeMounts: *stateMounts
+      containers:
+        - name: agent
+          image: *image
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: CHOKIDAR_USEPOLLING
+              value: "1"
+            - name: OPENCLAW_STATE_DIR
+              value: /home/node/data/state
+            - name: OPENCLAW_CONFIG_PATH
+              value: /home/node/config/openclaw.json
+            - name: OPENCLAW_CONFIG_READONLY
+              value: "1"
+            - name: XDG_CACHE_HOME
+              value: /home/node/data/state/.cache
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+            - *clearGatewayToken
+            - *localGatewayPassword
+          envFrom:
+            - secretRef:
+                name: agent-secret
+            - *uiSettings
+          ports:
+            - name: gateway
+              containerPort: 18789
+              protocol: TCP
+          startupProbe:
+            exec:
+              command: &healthz
+                - node
+                - -e
+                - "require('http').get('http://127.0.0.1:18789/healthz', r => process.exit(r.statusCode < 400 ? 0 : 1)).on('error', () => process.exit(1))"
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            exec:
+              command:
+                - node
+                - -e
+                - "require('http').get('http://127.0.0.1:18789/readyz', r => process.exit(r.statusCode < 400 ? 0 : 1)).on('error', () => process.exit(1))"
+            periodSeconds: 30
+            timeoutSeconds: 10
+          livenessProbe:
+            exec:
+              command: *healthz
+            periodSeconds: 60
+            timeoutSeconds: 10
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 1Gi
+            limits:
+              memory: 4Gi
+          securityContext: *containerSecurity
+          volumeMounts: *stateMounts
+        # The sign-in check of the Control UI, in the pod: it asks the
+        # sign-in server again (ui-proxy-settings) and sets the user header,
+        # so the gateway trusts 127.0.0.1 only (../config/openclaw.json). A
+        # copy of the ui-proxy of the infra agent, without its sandbox host.
+        - name: ui-proxy
+          image: docker.io/nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: ui-proxy-settings
+          env:
+            - name: NGINX_ENVSUBST_FILTER
+              value: ^UI_PROXY_
+          ports:
+            - name: ui
+              containerPort: 8080
+              protocol: TCP
+            - name: health
+              containerPort: 8081
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            periodSeconds: 30
+            timeoutSeconds: 2
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            runAsUser: 101
+            runAsGroup: 101
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: ui-proxy-template
+              mountPath: /etc/nginx/templates
+              readOnly: true
+            - name: ui-proxy-conf
+              mountPath: /etc/nginx/conf.d
+            - name: ui-proxy-tmp
+              mountPath: /tmp
+            - name: ui-proxy-cache
+              mountPath: /var/cache/nginx
+        # Starts the stopped sandboxes of the lab agent
+        # (../../../shared/scripts/sandbox-start.sh).
+        - name: sandbox-start
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/scripts/sandbox-start.sh"]
+          resources: *small
+          securityContext: *containerSecurity
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+              subPath: tmp
+            - name: user-config
+              mountPath: /home/node/.config
+              readOnly: true
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: agent-state
+        - name: config
+          projected:
+            sources:
+              - configMap:
+                  name: agent-config
+              - secret:
+                  name: agent-secret
+                  items:
+                    - key: identity-scopes.json
+                      path: identity-scopes.json
+        - name: scripts
+          configMap:
+            name: agent-scripts
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi
+        - name: user-config
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
+        - name: openshell-tls
+          secret:
+            secretName: openshell-client-tls
+            defaultMode: 0440
+        - name: ui-proxy-template
+          configMap:
+            name: ui-proxy
+        - name: ui-proxy-conf
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: ui-proxy-tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: ui-proxy-cache
+          emptyDir:
+            sizeLimit: 64Mi

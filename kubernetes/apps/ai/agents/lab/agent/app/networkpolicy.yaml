@@ -1,0 +1,77 @@
+---
+# The lab agent pod: the gateway, its sign-in check (ui-proxy) and
+# sandbox-start. In: only the internal ingress controller of this site, to
+# the sign-in check (8080), and the kubelet to its health port (8081). Out:
+# DNS for two names, the model gateway, the sandbox gateway of this
+# namespace, and the sign-in server for the check. Nothing else: no tool
+# server, no web, no other trust domain.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: agent
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: agent
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: networking
+            # Both WSL clusters are one Cilium Cluster Mesh: name this cluster.
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+            app.kubernetes.io/name: ingress-nginx
+            app.kubernetes.io/instance: ingress-nginx-internal
+            app.kubernetes.io/component: controller
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    - fromEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "8081"
+              protocol: TCP
+  egress:
+    # The model gateway: LITELLM_URL of the cluster-settings of site 2, the
+    # LAN bridge of the site 1 host to the peer Service of LiteLLM
+    # (docs/apps/litellm.md). Only the key agents-lab goes there.
+    - toCIDR:
+        - 10.10.91.142/32
+      toPorts:
+        - ports:
+            - port: "4000"
+              protocol: TCP
+    # The sandbox gateway of the lab.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-lab
+            app.kubernetes.io/instance: openshell
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    # The sign-in server, for the check of the container ui-proxy
+    # (OAUTH2_PROXY_URL; site 2 has no oauth2-proxy of its own).
+    - toFQDNs:
+        - matchName: oauth2.${INTERNAL_DOMAIN}
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    # DNS for those two names only (agents.home.arpa/dns keeps the pod out of
+    # allow-dns of the namespace).
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchName: openshell.agents-lab.svc.cluster.local
+              - matchName: oauth2.${INTERNAL_DOMAIN}

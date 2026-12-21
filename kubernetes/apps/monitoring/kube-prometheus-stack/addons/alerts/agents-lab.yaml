@@ -1,0 +1,26 @@
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: agents-lab-alerts
+# The lab trust domain (docs/apps/agent-platform.md, "The lab") runs at site
+# 2 only, so only the overlay of homelab-wsl-02 loads this file
+# (kubernetes/clusters/wsl-02/apps/monitoring-addons). The lab is off by
+# default: its agent Deployment has 0 replicas in git, and a POC sets 1 in a
+# pull request. LabRunningTooLong fires when it has stayed above 0 for 72
+# hours: end the POC with a pull request back to 0. Cases in
+# observability/rule-tests/agents-lab.yaml.
+spec:
+  groups:
+    - name: agents-lab
+      rules:
+        - alert: LabRunningTooLong
+          expr: max by (namespace) (kube_deployment_spec_replicas{namespace="agents-lab", deployment="agent"}) > 0
+          for: 72h
+          labels:
+            severity: warning
+          annotations:
+            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform.md#the-lab"
+            summary: "The lab agent has run for more than 72 hours."
+            description: "The agent Deployment in agents-lab has had {{ $value }} replicas for 72 hours. The lab is off by default: end the POC with a pull request that sets replicas back to 0."

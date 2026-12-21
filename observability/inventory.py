@@ -156,8 +156,15 @@ AI_PARTS = [
      "workload": "model-bridge"},
     {"trust_domain": "shared", "part": "MCP gateway", "namespace": "ai", "kind": "deployment",
      "workload": "mcp-gateway"},
+    # At site 2 too, for the sandbox gateway of the lab.
     {"trust_domain": "shared", "part": "Sandbox controller", "namespace": "agent-sandbox-system",
-     "kind": "deployment", "workload": "agent-sandbox-controller"},
+     "kind": "deployment", "workload": "agent-sandbox-controller", "clusters": ["homelab-wsl", "homelab-wsl-02"]},
+    # The lab (docs/apps/agent-platform.md, "The lab"): site 2 only, its agent
+    # at 0 replicas in git.
+    {"trust_domain": "lab", "part": "Agent pod", "namespace": "agents-lab", "kind": "deployment",
+     "workload": "agent", "clusters": ["homelab-wsl-02"]},
+    {"trust_domain": "lab", "part": "Sandbox gateway", "namespace": "agents-lab", "kind": "statefulset",
+     "workload": "openshell", "clusters": ["homelab-wsl-02"]},
     # Beside the MCP gateway and the fetch proxy (docs/apps/playwright-mcp.md).
     {"trust_domain": "shared", "part": "Browser tool server", "namespace": "ai", "kind": "deployment",
      "workload": "playwright-mcp"},
@@ -276,10 +283,11 @@ SITE_RECORDS = ROOT / "infrastructure/terraform/environments/prod/mikrotik/dns-s
 # 404 (tests/test_internal_dns_records.py holds this map to the Ingresses of
 # each site). The Control UI of the main agent runs on homelab-wsl only (and
 # the widget sandboxes of infra and household with it), and
-# the media apps on homelab-wsl-02 only.
+# the media apps and the Control UI of the lab (agents-lab) on homelab-wsl-02
+# only.
 INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "agents": ["homelab-wsl"], "agents-sandbox": ["homelab-wsl"],
                     "infra-agents": ["homelab-wsl"], "infra-agents-sandbox": ["homelab-wsl"],
-                    "qbittorrent": ["homelab-wsl-02"]}
+                    "qbittorrent": ["homelab-wsl-02"], "lab-agents": ["homelab-wsl-02"]}
 
 
 # The apps whose probe asks the name under the apex (apex_apps in dns-sites.tf,

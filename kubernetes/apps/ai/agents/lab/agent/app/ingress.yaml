@@ -1,0 +1,38 @@
+---
+# The Control UI of the lab, for the owner only, like the infra agent
+# (../../../infra/agent/app/ingress.yaml): the sign-in check of this Ingress
+# lets in the group admins and sends the user to the sign-in page. Site 2
+# has no oauth2-proxy of its own: OAUTH2_PROXY_URL of its cluster-settings
+# names the one of site 1. The backend is the container ui-proxy of the
+# agent pod, which asks the sign-in server again and sets the user header
+# for the gateway. TLS: the default wildcard certificate of the internal
+# controller, as each internal Ingress. The name resolves on the router
+# record of the shared VIP of site 2.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openclaw
+  annotations:
+    nginx.ingress.kubernetes.io/auth-url: "${OAUTH2_PROXY_URL:=http://oauth2-proxy.auth.svc.cluster.local:80}/oauth2/auth?allowed_groups=admins"
+    nginx.ingress.kubernetes.io/auth-signin: "https://oauth2.${INTERNAL_DOMAIN}/oauth2/start?rd=$scheme://$host$escaped_request_uri"
+    nginx.ingress.kubernetes.io/auth-response-headers: "X-Auth-Request-Email"
+    nginx.ingress.kubernetes.io/proxy-buffer-size: "16k"
+    nginx.ingress.kubernetes.io/proxy-buffers-number: "8"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  ingressClassName: nginx-internal
+  tls:
+    - hosts:
+        - &host "lab-agents.${INTERNAL_DOMAIN}"
+  rules:
+    - host: *host
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: agent
+                port:
+                  name: ui

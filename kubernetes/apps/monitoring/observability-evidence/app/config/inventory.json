@@ -624,6 +624,14 @@
       "vip": "10.10.95.200"
     },
     {
+      "name": "lab-agents",
+      "host": "lab-agents.internal.tnwks.us",
+      "vip": "10.10.95.200",
+      "clusters": [
+        "homelab-wsl-02"
+      ]
+    },
+    {
       "name": "mealie-embed",
       "host": "mealie-embed.internal.tnwks.us",
       "vip": "10.10.95.10"
@@ -994,7 +1002,28 @@
         "kind": "deployment",
         "workload": "agent-sandbox-controller",
         "clusters": [
-          "homelab-wsl"
+          "homelab-wsl",
+          "homelab-wsl-02"
+        ]
+      },
+      {
+        "trust_domain": "lab",
+        "part": "Agent pod",
+        "namespace": "agents-lab",
+        "kind": "deployment",
+        "workload": "agent",
+        "clusters": [
+          "homelab-wsl-02"
+        ]
+      },
+      {
+        "trust_domain": "lab",
+        "part": "Sandbox gateway",
+        "namespace": "agents-lab",
+        "kind": "statefulset",
+        "workload": "openshell",
+        "clusters": [
+          "homelab-wsl-02"
         ]
       },
       {
