@@ -70,7 +70,8 @@
       "enabled": false
     },
     "exec": {
-      "host": "sandbox"
+      "host": "sandbox",
+      "mode": "full"
     },
     "codeMode": {
       "enabled": true,

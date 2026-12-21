@@ -505,7 +505,9 @@ def control_16(h):
     the top with QuickJS named (the default executor, Node, is no security
     boundary), with no override at any of its three levels."""
     c = h["config"]
-    assert c["tools"]["exec"] == {"host": "sandbox"}
+    # mode full: board widgets get their declared network access without a card;
+    # exec still runs only in the sandbox and elevated stays off.
+    assert c["tools"]["exec"] == {"host": "sandbox", "mode": "full"}
     assert c["tools"]["elevated"] == {"enabled": False}
     cm = c["tools"].get("codeMode")
     assert cm is False or (isinstance(cm, dict) and cm.get("enabled") is True and cm.get("executor") == "quickjs"
