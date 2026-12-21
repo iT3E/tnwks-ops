@@ -639,7 +639,7 @@ BREAKS = [
      _set((*E, "coordinator", "subagents"), {"allowAgents": ["health"]})),
     ("each agent may spawn any agent", 3,
      _set((*C, "agents", "defaults", "subagents"), {"allowAgents": ["*"]})),
-    ("receive always by default", 4, _set((*C, "session", "communication", "receive"), "always")),
+    ("receive never by default", 4, _set((*C, "session", "communication", "receive"), "never")),
     ("receive ask by default", 4, _set((*C, "session", "communication", "receive"), "ask")),
     ("no default receive", 4, _drop((*C, "session", "communication"))),
     ("a receive override on an agent", 4,
