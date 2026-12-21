@@ -1,3 +1,9 @@
 kind: Fixed
-body: The infra agent and its workspace-backup restore-test check go back to tnwks-agent-image 0.27.1 (OpenClaw 2026.12.14). On the Claude plan, the model bridge got HTTP 400 "Third-party apps now draw from your extra usage" for each new or compacted session with the system prompt of OpenClaw 2026.12.17 (openclaw/openclaw#228360). The agent store keeps schema 48: its reader floor is 43, so 2026.12.14 (schema 47) admits it.
+body: >-
+  The infra agent and its workspace-backup restore-test check go back to
+  tnwks-agent-image 0.27.1 (OpenClaw 2026.12.14). On the Claude plan, the model
+  bridge got HTTP 400 "Third-party apps now draw from your extra usage" for each
+  new or compacted session with the system prompt of OpenClaw 2026.12.17
+  (openclaw/openclaw#228360). The agent store keeps schema 48, whose reader floor
+  of 43 lets 2026.12.14 (schema 47) admit it.
 time: 2026-12-21T22:35:00.000000+00:00
