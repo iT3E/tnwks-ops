@@ -2,7 +2,8 @@
 # yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
 # The calendar proxy of the household (tnwks-coe effort 0014, Design Doc
 # 4.1.2 and 4.3): agentgateway with the token of the dedicated Google
-# account, in front of the hosted Calendar MCP server of Google, behind the
+# account and its backend calendar-api on the Calendar API v3 of Google,
+# behind the
 # central MCP gateway (kubernetes/apps/ai/mcp-gateway, route
 # household-calendar).
 apiVersion: kustomize.toolkit.fluxcd.io/v1

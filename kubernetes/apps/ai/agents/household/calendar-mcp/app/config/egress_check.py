@@ -4,7 +4,7 @@ label of the proxy and no key, so the policy of the proxy
 (networkpolicy.yaml) applies to it, and it shows what a taken proxy pod
 could reach:
 
-- calendarmcp.googleapis.com and oauth2.googleapis.com on 443: a TLS
+- www.googleapis.com and oauth2.googleapis.com on 443: a TLS
   handshake with a checked certificate;
 - another address: a time out;
 - another DNS name, also one of Google: refused by the DNS rule.
@@ -64,11 +64,12 @@ def resolve(name: str) -> str:
         return f"refused: {e.errno}"
 
 
-report("calendarmcp.googleapis.com:443", "TLS", tls("calendarmcp.googleapis.com"))
+report("www.googleapis.com:443", "TLS", tls("www.googleapis.com"))
 report("oauth2.googleapis.com:443", "TLS", tls("oauth2.googleapis.com"))
 # An address outside the cluster, by its number: the policy has no rule for it.
 report("1.1.1.1:443", "blocked: TimeoutError", reach("1.1.1.1", 443))
-# A Google name that the rule does not name, and another name.
-report("DNS name of Google that the rule does not name", "refused", resolve("www.googleapis.com"))
+# A Google name that the rule does not name (the hosted Calendar MCP server,
+# no longer used), and another name.
+report("DNS name of Google that the rule does not name", "refused", resolve("calendarmcp.googleapis.com"))
 report("DNS name that the rule does not name", "refused", resolve("example.com"))
 sys.exit(1 if failures else 0)

@@ -1,10 +1,18 @@
 ---
 # The calendar proxy of the household (tnwks-coe effort 0014, Design Doc 4.1
-# and 4.1.2). agentgateway, the image of the central MCP gateway and of
-# hass-proxy, with one route at /mcp to the hosted Calendar MCP server of
-# Google (config/config.yaml). It adds the token of the dedicated Google
-# account to each call, and repeats the tool rule of the route
-# household-calendar and G-1 to G-3.
+# and 4.1.2; option B of the owner, 2026-12-21). Two containers:
+#
+# - gateway: agentgateway, the image of the central MCP gateway and of
+#   hass-proxy, with one route at /mcp (config/config.yaml). It adds the
+#   token of the dedicated Google account to each call, and repeats the tool
+#   rule of the route household-calendar and G-1 to G-3.
+# - calendar-api: the backend of that route, on 127.0.0.1:8080 only
+#   (config/calendar_api.py, standard library only, the Python image of
+#   render). It serves the 5 tools with the tool and argument names of the
+#   hosted Calendar MCP server of Google, on the Calendar API v3, with the
+#   token that the gateway adds, and mounts no key. The hosted server is no
+#   longer used: a write to a shared calendar there needs a form approval
+#   that OpenClaw can not show.
 #
 # The key file of the account (type authorized_user: the client and the
 # refresh token) is in the Secret calendar-mcp-google (SOPS, made by the
@@ -19,8 +27,9 @@
 # container validate loads the result with the pinned agentgateway, and
 # the gateway reads that file.
 #
-# The central gateway is its one client (networkpolicy.yaml), and it reaches
-# calendarmcp.googleapis.com and oauth2.googleapis.com and nothing else.
+# The central gateway is its one client (networkpolicy.yaml), and the pod
+# reaches www.googleapis.com (calendar-api) and oauth2.googleapis.com (the
+# token of the gateway) and nothing else.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -169,10 +178,45 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
+        # The backend of the route of the gateway (config/calendar_api.py):
+        # 127.0.0.1:8080 only, no key and no Secret. The Python image of
+        # render. The probe asks its health path from inside the pod.
+        - name: calendar-api
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "-I", "/server/calendar_api.py"]
+          livenessProbe:
+            exec:
+              command:
+                - python3
+                - -I
+                - -c
+                - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=5)"
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 10
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: api
+              mountPath: /server
+              readOnly: true
       volumes:
         - name: template
           configMap:
             name: calendar-mcp-config
+        - name: api
+          configMap:
+            name: calendar-mcp-api
         # The family calendar ID, for render only. Optional, so that render
         # always runs and logs the reason when the Secret is not there.
         - name: calendar-id
