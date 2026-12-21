@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.700.0 - 2026-12-21
+
+### Changed
+
+* The agents-lab key of LiteLLM lists gpt-realtime-2.1 beside agents-lab, so the lab can call the realtime model. Its spend limit stays at 10 US dollars per 30 days.
+
 ## v2.699.0 - 2026-12-21
 
 ### Added
