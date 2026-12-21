@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.710.0 - 2026-12-21
+
+### Changed
+
+* The infra agent and its workspace-backup restore-test check move to tnwks-agent-image 0.35.0 (OpenClaw 2026.12.17 with the patch series of the image, which adds a mute button to web Talk calls). The household agent follows in a separate change.
+
 ## v2.709.0 - 2026-12-21
 
 ### Changed
