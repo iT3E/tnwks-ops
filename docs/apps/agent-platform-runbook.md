@@ -622,6 +622,14 @@ Then the Secret: key `FAMILY_CALENDAR_ID`, file `calendar-id.sops.yaml` next
 to the kustomization of the app (made by the owner). The pod annotation
 `calendar.home.arpa/id-secret` is `present` once the kustomization lists it.
 
+A calendar call that fails with `Calendar API: 403 accessNotConfigured` comes
+from the backend `calendar-api` of the proxy: the Google Calendar API is not
+enabled in the Google Cloud project of the OAuth client of the dedicated
+account. The owner enables it in the Google Cloud console (APIs & Services,
+Library, Google Calendar API, Enable). The log of `calendar-api` has one line
+per call, the tool and the outcome only:
+`{namespace="agents-household", container="calendar-api"} |= "calendar-api"`.
+
 **Fix.** Fix the value with `./bin/sops edit` on the file. Reloader starts
 the pod again when the Secret changes; or restart the Deployment. The alert
 clears at the next run of the probe.

@@ -25,6 +25,10 @@ configMapGenerator:
     files:
       - config.yaml=./config/config.yaml
       - render.py=./config/render.py
+  # The backend of the proxy (deployment.yaml, container calendar-api).
+  - name: calendar-mcp-api
+    files:
+      - calendar_api.py=./config/calendar_api.py
   - name: calendar-mcp-egress-check
     files:
       - egress_check.py=./config/egress_check.py

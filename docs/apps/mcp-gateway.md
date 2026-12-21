@@ -311,6 +311,15 @@ The route `household-calendar` gives the coordinator the family calendar
 (`config/calendar.md` of the household agent, through the Agent Guidance
 plugin) says so. G-1 still refuses each call on another calendar.
 
+Behind the proxy, the container `calendar-api` of the same pod serves the
+5 tools with the tool and argument names of the hosted Calendar MCP server
+of Google, on the Calendar API v3 (`www.googleapis.com`), with the token that
+the proxy adds (option B of the owner, 2026-12-21). The hosted server is not
+used: it asks for a form approval before a write to a shared calendar, and
+OpenClaw can not show it. `calendar-api` has no delete tool, refuses each
+argument that a tool does not list (so no guest field reaches Google), and
+sends each write with `sendUpdates=none`.
+
 | Route | Keys | Tools | Guardrails |
 | --- | --- | --- | --- |
 | `household-calendar` | `coordinator`, `household-probe` | `create_event`, `get_event`, `list_calendars`, `list_events`, `update_event` (the probe lists them, and calls the 4 tools but `list_calendars`) | G-1 (the family calendar only), G-2 (no guest field), G-3 (`notificationLevel` `NONE` on an update); `list_calendars` passes all three. G-4 for the probe key |

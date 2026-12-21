@@ -40,7 +40,8 @@ PROBE_TOOLS = [name for name in TOOLS if name != "list_calendars"]
 # The placeholder of the family calendar ID (Design Doc 4.1.2, "Calendar ID").
 FAMILY = "__FAMILY_CALENDAR_ID__"
 KEY_DIR = "/var/run/calendar-mcp-google"
-GOOGLE = "https://calendarmcp.googleapis.com/mcp/v1self"
+# The backend of the proxy in the same pod (calendar_api.py, option B).
+BACKEND = "http://127.0.0.1:8080/mcp"
 # G-2: the guest fields of each write. G-3 and C7: the field that turns off
 # update emails, and its value.
 GUEST_FIELDS = {"create_event": ["attendeeEmails", "attendees", "guestPermissions"],
@@ -122,11 +123,13 @@ def test_the_proxy_reaches_google_with_the_mounted_key_file():
     (backend,) = proxy_route()["backends"]
     (target,) = backend["mcp"]["targets"]
     assert backend["mcp"]["failureMode"] == "failClosed"
-    assert target["mcp"]["host"] == GOOGLE
+    assert target["mcp"]["host"] == BACKEND
     assert target["policies"]["backendAuth"] == {
         "gcp": {"type": "accessToken", "credential": {"file": f"{KEY_DIR}/authorized-user.json"}}}
     spec = kind(APP / "app/deployment.yaml", "Deployment")["spec"]["template"]["spec"]
-    (container,) = spec["containers"]
+    container, api = spec["containers"]
+    assert (container["name"], api["name"]) == ("gateway", "calendar-api")
+    assert "key" not in json.dumps(api["volumeMounts"])
     hass = kind(ROOT / "kubernetes/apps/ai/agents/household/hass-proxy/app/deployment.yaml", "Deployment")
     assert container["image"] == hass["spec"]["template"]["spec"]["containers"][0]["image"]
     (mount,) = [m for m in container["volumeMounts"] if m["name"] == "key"]
@@ -179,7 +182,7 @@ def test_the_network_rule_of_the_proxy():
                                                     "app.kubernetes.io/name": "mcp-gateway"}]
     assert gateway["toPorts"] == [{"ports": [{"port": "3000", "protocol": "TCP"}]}]
     assert host == {"fromEntities": ["host"], "toPorts": [{"ports": [{"port": "15021", "protocol": "TCP"}]}]}
-    names = [{"matchName": "calendarmcp.googleapis.com"}, {"matchName": "oauth2.googleapis.com"}]
+    names = [{"matchName": "www.googleapis.com"}, {"matchName": "oauth2.googleapis.com"}]
     fqdn, dns = spec["egress"]
     assert fqdn == {"toFQDNs": names, "toPorts": [{"ports": [{"port": "443", "protocol": "TCP"}]}]}
     assert dns["toEndpoints"][0]["matchLabels"]["k8s-app"] == "kube-dns"
@@ -196,8 +199,9 @@ def test_the_egress_check_runs_under_the_rule_of_the_proxy_with_no_key():
     service = kind(APP / "app/deployment.yaml", "Service")
     assert service["spec"]["selector"]["app.kubernetes.io/component"] == "proxy"
     script = (APP / "app/config/egress_check.py").read_text()
-    for host in ("calendarmcp.googleapis.com", "oauth2.googleapis.com"):
+    for host in ("www.googleapis.com", "oauth2.googleapis.com"):
         assert f'tls("{host}")' in script, host
+    assert 'resolve("calendarmcp.googleapis.com")' in script
 
 
 def gateway_image() -> str:
@@ -422,8 +426,8 @@ def test_the_probe_key_changes_nothing(calendar_lab):
 
 def test_the_input_schema_of_the_dump_has_the_fields_of_the_guardrails():
     """C3 and C7 on the dump of tools/list of the test route (task 2.3): the
-    5 tools, no delete tool, the calendar field of each tool but list_calendars, the guest fields
-    of G-2, and the field of G-3 with NONE in its values."""
+    5 tools, no delete tool, the calendar field of each tool but list_calendars, none of the
+    guest fields of G-2 (calendar_api.py lists none), and the field of G-3 with NONE in its values."""
     if not DUMP.exists():
         pytest.skip(f"{DUMP.relative_to(ROOT)} comes from the test Job of task 2.3 on the test route")
     tools = {t["name"]: t["inputSchema"] for t in json.loads(DUMP.read_text())["tools"]}
@@ -433,7 +437,7 @@ def test_the_input_schema_of_the_dump_has_the_fields_of_the_guardrails():
     assert set(tools["list_calendars"].get("properties", {})) <= {"pageSize", "pageToken"}
     for name, fields in GUEST_FIELDS.items():
         for field in fields:
-            assert field in tools[name]["properties"], (name, field)
+            assert field not in tools[name]["properties"], (name, field)
     field, value = UPDATE_EMAILS
     assert value in json.dumps(tools["update_event"]["properties"][field]), field
 
@@ -550,7 +554,9 @@ def test_the_init_containers_render_and_validate_the_config_in_memory(which):
     deployment = kind(app / "deployment.yaml", "Deployment")
     spec = deployment["spec"]["template"]["spec"]
     first, validate = spec["initContainers"]
-    (container,) = spec["containers"]
+    # The gateway; the proxy also runs its backend calendar-api.
+    container, *others = spec["containers"]
+    assert [c["name"] for c in others] == (["calendar-api"] if which == "proxy" else [])
 
     def mounts(c: dict) -> dict:
         return {m["name"]: (m["mountPath"], m.get("readOnly", False)) for m in c["volumeMounts"]}

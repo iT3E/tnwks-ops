@@ -1,7 +1,9 @@
 # The agentgateway config of the calendar proxy of the household (tnwks-coe
-# effort 0014, Design Doc 4.1.1 and 4.1.2). One route at /mcp to the hosted
-# Calendar MCP server of Google, at /mcp/v1self: the toolset with no delete
-# tool and no elicitation. backendAuth gcp, type accessToken, reads the key
+# effort 0014, Design Doc 4.1.1 and 4.1.2; option B of the owner,
+# 2026-12-21). One route at /mcp to the backend calendar-api in the same pod
+# (127.0.0.1:8080, calendar_api.py), which serves the 5 tools with the names
+# of the hosted Calendar MCP server of Google on the Calendar API v3, and has
+# no delete tool. backendAuth gcp, type accessToken, reads the key
 # file of the dedicated account (authorized-user.json of the Secret
 # calendar-mcp-google, type authorized_user), gets an access token from its
 # refresh token, and adds the token to each call. The tool rule and G-1 to
@@ -83,7 +85,7 @@ routes:
           targets:
             - name: calendar
               mcp:
-                host: https://calendarmcp.googleapis.com/mcp/v1self
+                host: http://127.0.0.1:8080/mcp
               policies:
                 backendAuth:
                   gcp:
