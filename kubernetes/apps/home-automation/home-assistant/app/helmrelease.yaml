@@ -123,7 +123,7 @@ spec:
               # ha_mcp_tools, the component of the household's ha-mcp server: it must be
               # of the server's release, so Renovate moves both in one PR (group ha-mcp).
               # renovate: datasource=github-releases depName=homeassistant-ai/ha-mcp
-              HA_MCP_TOOLS_VERSION: v9.4.0
+              HA_MCP_TOOLS_VERSION: v9.5.0
             securityContext: &securityContext
               allowPrivilegeEscalation: false
               capabilities: { drop: ["ALL"] }
