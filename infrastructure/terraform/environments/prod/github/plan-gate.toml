@@ -1,0 +1,14 @@
+# The plan gate of this root (.github/scripts/terraform-plan-gate.py): the
+# apply of the new repository tnwks-mealie-mcp (tnwks-coe effort 0021,
+# ADR-093) may create the repository and its RELEASE_APP_CLIENT_ID variable,
+# nothing else. A later PR removes this file after the apply.
+
+[[residual]]
+address = "module.github.github_repository.this[\"tnwks-mealie-mcp\"]"
+action  = "create"
+reason  = "The new app repo of effort 0021"
+
+[[residual]]
+address = "module.github.github_actions_variable.this[\"tnwks-mealie-mcp/RELEASE_APP_CLIENT_ID\"]"
+action  = "create"
+reason  = "The release App variable of the new repo (local.release_app_variables)"
