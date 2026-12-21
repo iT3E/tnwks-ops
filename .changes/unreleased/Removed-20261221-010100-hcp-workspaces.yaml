@@ -1,0 +1,3 @@
+kind: Removed
+body: 'HCP Terraform workspaces of the 7 moved roots (tnwks-ops-aws-identity, tnwks-ops-aws-prod, tnwks-mikrotik-prod, tnwks-unifi-prod, tnwks-healthchecks-prod, tnwks-cloudflare-prod, tnwks-github-prod) and their import blocks: their states are on S3 (effort 0018 cleanup). tnwks-ops-aws-init stays.'
+time: 2026-12-21T01:01:00.000000+00:00
