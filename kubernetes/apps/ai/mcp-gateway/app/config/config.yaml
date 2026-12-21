@@ -1500,11 +1500,9 @@ routes:
                   requestTimeout: 60s
 
   # The family calendar of the household (tnwks-coe effort 0014, Design Doc
-  # 4.1.1): the Calendar API v3 of Google, through the proxy calendar-mcp in
-  # agents-household, which adds the token of the dedicated Google account,
-  # and its backend calendar-api, which serves the tools with the tool and
-  # argument names of the hosted Calendar MCP server of Google (option B of
-  # the owner, 2026-12-21). The 5 tools by name and no delete tool, for the
+  # 4.1.1): the hosted Calendar MCP server of Google, through the proxy
+  # calendar-mcp in agents-household, which adds the token of the dedicated
+  # Google account. The 5 tools by name and no delete tool, for the
   # coordinator: list_calendars (read only, no calendar field) finds the
   # family calendar by its name, and G-1 to G-3 let it through, since each
   # names the tools it checks. G-1 to G-3, the same as in the proxy
