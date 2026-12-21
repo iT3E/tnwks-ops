@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.709.0 - 2026-12-21
+
+### Changed
+
+* The household ha-mcp server and its Home Assistant component ha_mcp_tools move from 9.4.0 to 9.5.0 together. The 92 tools are unchanged; only the image of the tool dump moves.
+
 ## v2.708.0 - 2026-12-21
 
 ### Added
