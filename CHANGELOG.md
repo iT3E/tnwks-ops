@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.705.0 - 2026-12-21
+
+### Changed
+
+* The lab (agents-lab, site 2) is off again after the test of the POC pwa-talk-mute: replicas 0. The image pin and the Talk config stay for the next POC.
+
 ## v2.704.0 - 2026-12-21
 
 ### Added
