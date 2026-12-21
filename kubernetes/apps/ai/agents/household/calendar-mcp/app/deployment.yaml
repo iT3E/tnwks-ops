@@ -50,7 +50,7 @@ spec:
         # present once the kustomization lists calendar-id.sops.yaml (the
         # pull request of the owner): that change starts the pod again, so
         # render reads the new Secret (test_calendar_mcp.py).
-        calendar.home.arpa/id-secret: "absent"
+        calendar.home.arpa/id-secret: "present"
     spec:
       # A name with a dot is looked up as it is: the DNS rule allows the two
       # full names.
