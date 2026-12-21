@@ -41,7 +41,9 @@ servers, so a key of one domain is not a key of another.
   key only in the request that carries it. Its one Secret,
   mcp-gateway-calendar-id, holds the family calendar ID of the route
   household-calendar, which an init container writes into the config at the
-  start: git holds a placeholder (effort 0014).
+  start: git holds a placeholder (effort 0014). With no Secret or a bad
+  value it keeps the placeholder, so only that route refuses; the probe of
+  the household finds it (CalendarRenderFailed).
 - **No service account token** (`automountServiceAccountToken: false`).
   The pod meets the `restricted` level: non-root, a read-only root file
   system, no capability, the runtime's seccomp profile.

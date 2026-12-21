@@ -450,7 +450,10 @@ def test_the_pod_is_restricted_and_holds_no_token():
                                             "capabilities": {"drop": ["ALL"]}}
     assert re.search(r":v[0-9.]+@sha256:[0-9a-f]{64}\Z", container["image"])
     assert "env" not in container and "envFrom" not in container
-    assert not [v for v in spec["volumes"] if "secret" in v]
+    # The one Secret volume: the family calendar ID, for the init container
+    # render only (test_calendar_mcp.py), never for the gateway.
+    assert [v["name"] for v in spec["volumes"] if "secret" in v] == ["calendar-id"]
+    assert "calendar-id" not in {m["name"] for m in container["volumeMounts"]}
 
 
 # The network policies

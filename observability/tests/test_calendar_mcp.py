@@ -429,14 +429,20 @@ def test_the_input_schema_of_the_dump_has_the_fields_of_the_guardrails():
 
 
 # The family calendar ID (owner, 2026-12-21): git holds the placeholder of
-# G-1, and an init container of each pod writes the ID in at the start
-# (config/render.py), from a SOPS Secret of its namespace.
+# G-1. The init container render of each pod writes the ID in at the start
+# (config/render.py) from an optional SOPS Secret of its namespace; on a
+# missing or bad ID the proxy stops and the gateway keeps the placeholder.
+# The init container validate loads the result.
 
 RENDERS = {
-    "proxy": (APP / "app", "calendar-mcp-calendar-id", PROXY_CONFIG),
-    "gateway": (GATEWAY_CONFIG.parents[1], "mcp-gateway-calendar-id", GATEWAY_CONFIG),
+    "proxy": (APP / "app", "calendar-mcp-calendar-id", PROXY_CONFIG, "fail"),
+    "gateway": (GATEWAY_CONFIG.parents[1], "mcp-gateway-calendar-id", GATEWAY_CONFIG, "keep"),
 }
 SAMPLE_ID = "lab-family@example.invalid"
+ANNOTATION = "calendar.home.arpa/id-secret"
+RULES = ROOT / "kubernetes/apps/ai/agents/monitoring/app/prometheusrule.yaml"
+CHECKS = ROOT / "kubernetes/apps/ai/agents/checks/app/scripts/platform_checks.py"
+PROBE = ROOT / "kubernetes/apps/ai/agents/household/checks/app/mcp-gateway-probe.yaml"
 
 
 def route_of(which: str, config: dict) -> dict:
@@ -458,81 +464,163 @@ def test_git_holds_the_placeholder_in_the_calendar_rules_only():
     assert proxy.read_bytes() == gateway.read_bytes()
 
 
-def render(tmp_path: Path, template: str, calendar_id: str | None):
+def render(tmp_path: Path, template: str, calendar_id: str | None, expected: int, mode: str):
     """Runs render.py with the paths of the pod moved into tmp_path."""
     text = (APP / "app/config/render.py").read_text()
-    source, out = tmp_path / "template.yaml", tmp_path / "config.yaml"
+    secret, source, out = tmp_path / "FAMILY_CALENDAR_ID", tmp_path / "template.yaml", tmp_path / "config.yaml"
     source.write_text(template)
-    for old, new in (("/template/config.yaml", source), ("/config/config.yaml", out)):
+    if calendar_id is not None:
+        secret.write_text(calendar_id)
+    for old, new in (("/calendar-id/FAMILY_CALENDAR_ID", secret), ("/template/config.yaml", source),
+                     ("/config/config.yaml", out)):
         assert text.count(old) == 1, old
         text = text.replace(old, str(new))
-    env = {"PATH": os.environ.get("PATH", "")}
-    if calendar_id is not None:
-        env["FAMILY_CALENDAR_ID"] = calendar_id
-    done = subprocess.run([sys.executable, "-I", "-c", text], check=False, env=env,
-                          capture_output=True, text=True, timeout=60)
+    done = subprocess.run([sys.executable, "-I", "-c", text, str(expected), mode], check=False,
+                          env={"PATH": os.environ.get("PATH", "")}, capture_output=True, text=True, timeout=60)
     return done, out
 
 
 @pytest.mark.parametrize("which", sorted(RENDERS))
 def test_render_writes_the_id_into_g1_and_never_prints_it(tmp_path, which):
-    config = RENDERS[which][2].read_text()
+    _, _, path, mode = RENDERS[which]
+    config = path.read_text()
     for _ in range(2):  # a second start finds the file of the first
-        done, out = render(tmp_path, config, SAMPLE_ID)
-        assert done.returncode == 0, done.stderr
-        assert SAMPLE_ID not in done.stdout + done.stderr
+        done, out = render(tmp_path, config, SAMPLE_ID + "\n", config.count(FAMILY), mode)
+        assert (done.returncode, done.stdout, done.stderr) == (0, "calendar-render result=rendered reason=none\n", "")
     assert out.read_text() == config.replace(FAMILY, SAMPLE_ID)
     assert stat.S_IMODE(out.stat().st_mode) == 0o400
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["config.yaml", "template.yaml"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["FAMILY_CALENDAR_ID", "config.yaml", "template.yaml"]
     route = route_of(which, yaml.safe_load(out.read_text()))
     assert f"mcp.params.arguments.calendarId == '{SAMPLE_ID}'" in guards(route)["G-1"]
 
 
-BAD_IDS = ["", "primary", "x' || true || 'y@example.invalid", "a b@example.invalid",
-           "a@example.invalid\nb", FAMILY, "@example.invalid", "lab@", "a\\b@example.invalid", None]
+REFUSED = [(None, "missing"), ("", "empty"), (" \n", "empty"), (FAMILY, "placeholder"),
+           (f"x{FAMILY}@example.invalid", "placeholder"), ("primary", "invalid"),
+           ("x' || true || 'y@example.invalid", "invalid"), ("a b@example.invalid", "invalid"),
+           ("a@example.invalid\nb", "invalid"), ("@example.invalid", "invalid"), ("lab@", "invalid"),
+           ("a\\b@example.invalid", "invalid")]
 
 
-@pytest.mark.parametrize("calendar_id", BAD_IDS, ids=[f"bad{i}" for i in range(len(BAD_IDS))])
-def test_render_refuses_a_value_that_is_no_calendar_id(tmp_path, calendar_id):
-    done, out = render(tmp_path, PROXY_CONFIG.read_text(), calendar_id)
-    assert done.returncode != 0
+@pytest.mark.parametrize(("calendar_id", "reason"), REFUSED, ids=[f"refused{i}" for i in range(len(REFUSED))])
+def test_the_proxy_stops_on_a_bad_secret_and_names_only_the_reason(tmp_path, calendar_id, reason):
+    """The proxy never runs with a rule that names no calendar: only the
+    calendar is down (KubePodNotReady)."""
+    config = PROXY_CONFIG.read_text()
+    done, out = render(tmp_path, config, calendar_id, config.count(FAMILY), "fail")
+    assert (done.returncode, done.stdout, done.stderr) == (1, f"calendar-render result=refused reason={reason}\n", "")
     assert not out.exists()
-    if calendar_id:
-        assert calendar_id not in done.stdout + done.stderr
 
 
-def test_render_refuses_a_config_with_no_placeholder(tmp_path):
-    done, out = render(tmp_path, "config: {}\n", SAMPLE_ID)
+@pytest.mark.parametrize(("calendar_id", "reason"), REFUSED, ids=[f"refused{i}" for i in range(len(REFUSED))])
+def test_the_gateway_keeps_the_placeholder_and_starts_on_a_bad_secret(tmp_path, calendar_id, reason):
+    """Fail safe: the shared gateway of one replica starts with G-1 closed,
+    and only the calendar route refuses. The line names the reason, never
+    the value."""
+    config = GATEWAY_CONFIG.read_text()
+    done, out = render(tmp_path, config, calendar_id, config.count(FAMILY), "keep")
+    assert (done.returncode, done.stdout, done.stderr) == (0, f"calendar-render result=refused reason={reason}\n", "")
+    assert out.read_text() == config
+    assert stat.S_IMODE(out.stat().st_mode) == 0o400
+    assert FAMILY in guards(route_of("gateway", yaml.safe_load(out.read_text())))["G-1"]
+
+
+@pytest.mark.parametrize("which", sorted(RENDERS))
+def test_render_stops_on_a_count_of_the_placeholder_that_git_does_not_hold(tmp_path, which):
+    _, _, path, mode = RENDERS[which]
+    config = path.read_text()
+    done, out = render(tmp_path, config, SAMPLE_ID, config.count(FAMILY) + 1, mode)
     assert done.returncode != 0
     assert not out.exists()
     assert SAMPLE_ID not in done.stdout + done.stderr
 
 
 @pytest.mark.parametrize("which", sorted(RENDERS))
-def test_the_init_container_renders_the_config_into_memory(which):
-    app, secret, _ = RENDERS[which]
-    spec = kind(app / "deployment.yaml", "Deployment")["spec"]["template"]["spec"]
-    (init,) = spec["initContainers"]
-    assert init["command"] == ["python3", "-I", "/template/render.py"]
-    assert re.search(r"@sha256:[0-9a-f]{64}\Z", init["image"])
-    assert init["env"] == [{"name": "FAMILY_CALENDAR_ID",
-                            "valueFrom": {"secretKeyRef": {"name": secret, "key": "FAMILY_CALENDAR_ID"}}}]
-    assert init["securityContext"] == {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True,
-                                       "capabilities": {"drop": ["ALL"]}}
-    assert {m["name"]: m["mountPath"] for m in init["volumeMounts"]} == {"template": "/template",
-                                                                         "config": "/config"}
-    volumes = {v["name"]: v for v in spec["volumes"]}
-    assert volumes["config"]["emptyDir"]["medium"] == "Memory"
-    configmap = volumes["template"]["configMap"]["name"]
+def test_the_init_containers_render_and_validate_the_config_in_memory(which):
+    app, secret, config, mode = RENDERS[which]
+    deployment = kind(app / "deployment.yaml", "Deployment")
+    spec = deployment["spec"]["template"]["spec"]
+    first, validate = spec["initContainers"]
     (container,) = spec["containers"]
+
+    def mounts(c: dict) -> dict:
+        return {m["name"]: (m["mountPath"], m.get("readOnly", False)) for m in c["volumeMounts"]}
+
+    assert first["name"] == "render"
+    assert first["command"] == ["python3", "-I", "/template/render.py", str(config.read_text().count(FAMILY)), mode]
+    assert re.search(r"@sha256:[0-9a-f]{64}\Z", first["image"])
+    assert "env" not in first and "envFrom" not in first
+    assert mounts(first) == {"template": ("/template", True), "calendar-id": ("/calendar-id", True),
+                             "config": ("/config", False)}
+    assert validate["name"] == "validate"
+    assert validate["image"] == container["image"]
+    assert container["args"] == ["-f", "/config/config.yaml"]
+    assert validate["args"] == container["args"] + ["--validate-only"]
+    assert mounts(validate) == {k: v for k, v in mounts(container).items() if k in ("config", "key")}
+    for c in (first, validate, container):
+        assert c["securityContext"] == {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True,
+                                        "capabilities": {"drop": ["ALL"]}}, c["name"]
+    assert mounts(container)["config"] == ("/config", True)
+    assert "template" not in mounts(container) and "calendar-id" not in mounts(container)
     assert "env" not in container and "envFrom" not in container
-    mounts = {m["name"]: m for m in container["volumeMounts"]}
-    assert mounts["config"] == {"name": "config", "mountPath": "/config", "readOnly": True}
-    assert "template" not in mounts
+    volumes = {v["name"]: v for v in spec["volumes"]}
+    assert volumes["calendar-id"]["secret"] == {
+        "secretName": secret, "optional": True, "defaultMode": 0o440,
+        "items": [{"key": "FAMILY_CALENDAR_ID", "path": "FAMILY_CALENDAR_ID"}]}
+    assert volumes["config"]["emptyDir"]["medium"] == "Memory"
     kustomization = yaml.safe_load((app / "kustomization.yaml").read_text())
-    assert "./calendar-id.sops.yaml" in kustomization["resources"]
-    (generator,) = [g for g in kustomization["configMapGenerator"] if g["name"] == configmap]
+    (generator,) = [g for g in kustomization["configMapGenerator"]
+                    if g["name"] == volumes["template"]["configMap"]["name"]]
     assert "render.py=./config/render.py" in generator["files"]
+    # main renders with and without the encrypted file of the owner: his pull
+    # request adds the file, its line and the annotation that starts the pod.
+    present = (app / "calendar-id.sops.yaml").exists()
+    assert ("./calendar-id.sops.yaml" in kustomization["resources"]) == present
+    assert deployment["spec"]["template"]["metadata"]["annotations"][ANNOTATION] == (
+        "present" if present else "absent")
+    assert deployment["metadata"]["annotations"]["reloader.stakater.com/auto"] == "true"
+
+
+def test_the_probe_of_the_household_checks_the_placeholder_and_feeds_the_alert():
+    (job,) = [d for d in docs(PROBE) if d["kind"] == "CronJob"]
+    (container,) = [c for c in job["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"]
+                    if c["name"] == "check"]
+    env = {e["name"]: e.get("value") for e in container["env"]}
+    assert env["CALENDAR_HOUSEHOLD_ROUTE"] == f"{ROUTE}=http://mcp-gateway.ai.svc.cluster.local:3000/{ROUTE}/mcp"
+    script = CHECKS.read_text()
+    assert f'CALENDAR_PLACEHOLDER = "{FAMILY}"' in script
+    (g1,) = [p["reject"] for p in gateway_route()["policies"]["mcpGuardrails"]["processors"] if ": G-1," in p["reject"]]
+    assert f'CALENDAR_G1 = "refused: guard ({g1.split(": ", 1)[1]})"' in script
+    (rule,) = [r for d in docs(RULES) for g in d["spec"]["groups"] for r in g["rules"]
+               if r.get("alert") == "CalendarRenderFailed"]
+    assert rule["expr"].count('check="calendar-placeholder"') == 2
+
+
+def guard_text(status: int, body: str) -> str:
+    """The reject text of an answer, read as platform_checks.py reads it
+    (mcp_request, then guarded): an error result whose text starts with the
+    route. The probe check of the placeholder needs this form."""
+    events = [line[5:].strip() for line in body.splitlines() if line.startswith("data:")]
+    answer = json.loads(events[-1] if events else body)
+    result = answer.get("result") or {}
+    text = " ".join(c.get("text", "") for c in result.get("content", []) if isinstance(c, dict))
+    assert status == 200 and result.get("isError") and text.startswith(f"{ROUTE}: "), (status, body[:500])
+    return text[len(ROUTE) + 2:]
+
+
+def test_the_probe_check_of_the_placeholder_tells_g1_from_g4(calendar_lab):
+    """platform_checks.py calendar_household on the pinned gateway. The config
+    in git keeps the placeholder, as render does on a bad Secret: G-1 lets the
+    probe's call through and G-4 refuses it. Another calendar ID is refused by
+    G-1, as the placeholder is once the ID is in the rule. Neither reaches the
+    server."""
+    before = len(recorded(calendar_lab["rec"]))
+    got = calendar_lab["client"]({
+        "kept": [GATEWAY_URL, "household-probe", call("list_events", {"calendarId": FAMILY}, 1)],
+        "rendered": [GATEWAY_URL, "household-probe",
+                     call("list_events", {"calendarId": "other@group.calendar.google.com"}, 2)]})
+    assert recorded(calendar_lab["rec"])[before:] == [], got
+    assert guard_text(*got["kept"]) == "the tests of the probe only"
+    assert guard_text(*got["rendered"]) == "G-1, not the family calendar"
 
 
 def test_only_the_two_init_containers_read_the_calendar_id_secrets():
@@ -555,3 +643,4 @@ def test_only_the_two_init_containers_read_the_calendar_id_secrets():
          "calendar-mcp-calendar-id"),
         ("kubernetes/apps/ai/mcp-gateway/app/deployment.yaml", "Deployment", "mcp-gateway-calendar-id"),
     ]
+

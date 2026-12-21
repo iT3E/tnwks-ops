@@ -12,9 +12,12 @@
 # (backendAuth gcp, credential). A new key starts the pod again.
 #
 # G-1 names the family calendar ID by a placeholder in git. The init
-# container writes the config with the ID into a volume in memory, mode
-# 0400 (config/render.py), from the Secret calendar-mcp-calendar-id (SOPS,
-# made by the owner); the gateway reads that file.
+# container render writes the config with the ID into a volume in memory,
+# mode 0400 (config/render.py), from the Secret calendar-mcp-calendar-id
+# (SOPS, made by the owner, mounted as optional so that render always runs
+# and logs the reason); with no usable ID it stops the pod. The init
+# container validate loads the result with the pinned agentgateway, and
+# the gateway reads that file.
 #
 # The central gateway is its one client (networkpolicy.yaml), and it reaches
 # calendarmcp.googleapis.com and oauth2.googleapis.com and nothing else.
@@ -43,6 +46,11 @@ spec:
         # Its own DNS rule, for the two Google hosts only
         # (networkpolicy.yaml), and not the namespace's rule for any name.
         agents.home.arpa/dns: own-rule
+      annotations:
+        # present once the kustomization lists calendar-id.sops.yaml (the
+        # pull request of the owner): that change starts the pod again, so
+        # render reads the new Secret (test_calendar_mcp.py).
+        calendar.home.arpa/id-secret: "absent"
     spec:
       # A name with a dot is looked up as it is: the DNS rule allows the two
       # full names.
@@ -62,19 +70,17 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       initContainers:
-        # Writes the family calendar ID into the config of the proxy (config/render.py):
-        # git holds a placeholder. The Python image that the checks of the
-        # platform pin.
+        # Writes the family calendar ID into the config of the proxy
+        # (config/render.py, mode fail). With no Secret
+        # calendar-mcp-calendar-id, or one that holds no calendar ID, it stops
+        # the pod: the proxy never runs with a rule that names no calendar,
+        # and only the calendar is down (KubePodNotReady). The first argument
+        # is the count of the placeholder in git. The Python image that the
+        # checks of the platform pin.
         - name: render
           image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
           imagePullPolicy: IfNotPresent
-          command: ["python3", "-I", "/template/render.py"]
-          env:
-            - name: FAMILY_CALENDAR_ID
-              valueFrom:
-                secretKeyRef:
-                  name: calendar-mcp-calendar-id
-                  key: FAMILY_CALENDAR_ID
+          command: ["python3", "-I", "/template/render.py", "1", "fail"]
           resources:
             requests:
               cpu: 10m
@@ -90,8 +96,35 @@ spec:
             - name: template
               mountPath: /template
               readOnly: true
+            - name: calendar-id
+              mountPath: /calendar-id
+              readOnly: true
             - name: config
               mountPath: /config
+        # The pinned agentgateway loads the written config once and stops: a
+        # config that it can not load stops the pod here; it also reads the key file of the dedicated account at load.
+        - name: validate
+          image: ghcr.io/agentgateway/agentgateway:v1.7.0@sha256:60216aafb03d37f94e952ff3d51d2f630a65b10ecaebdc0a864882f92610c45b
+          imagePullPolicy: IfNotPresent
+          args: ["-f", "/config/config.yaml", "--validate-only"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: key
+              mountPath: /var/run/calendar-mcp-google
+              readOnly: true
       containers:
         - name: gateway
           # The image of the central MCP gateway (mcp-gateway/app/deployment.yaml).
@@ -140,6 +173,16 @@ spec:
         - name: template
           configMap:
             name: calendar-mcp-config
+        # The family calendar ID, for render only. Optional, so that render
+        # always runs and logs the reason when the Secret is not there.
+        - name: calendar-id
+          secret:
+            secretName: calendar-mcp-calendar-id
+            optional: true
+            defaultMode: 0440
+            items:
+              - key: FAMILY_CALENDAR_ID
+                path: FAMILY_CALENDAR_ID
         # The config with the family calendar ID: in memory only.
         - name: config
           emptyDir:

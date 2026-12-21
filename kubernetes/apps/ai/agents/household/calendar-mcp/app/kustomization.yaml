@@ -8,9 +8,11 @@ kind: Kustomization
 resources:
   - ./secret.sops.yaml
   # The family calendar ID of G-1 (Secret calendar-mcp-calendar-id, key
-  # FAMILY_CALENDAR_ID), made by the owner; render.py writes it into the
-  # config at the start.
-  - ./calendar-id.sops.yaml
+  # FAMILY_CALENDAR_ID, file calendar-id.sops.yaml) comes in a pull request
+  # of the owner, which lists the file here and sets the annotation
+  # calendar.home.arpa/id-secret of deployment.yaml to present. Until then
+  # render.py stops the new pod of the proxy, and the old one, if any,
+  # serves with the placeholder: G-1 refuses each call.
   # test-calendar.sops.yaml (Secret calendar-mcp-test, key TEST_CALENDAR_ID)
   # is not listed: it is for the test Job of task 2.3, not built yet.
   - ./deployment.yaml

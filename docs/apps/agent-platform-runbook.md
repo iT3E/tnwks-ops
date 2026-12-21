@@ -600,6 +600,32 @@ no archive failed. The rule now reads the exit code.
 day with no archive leaves the archives of the 6 days before and the
 nightly snapshot.
 
+### CalendarRenderFailed
+
+**What it means.** The daily gateway probe of the household
+(`platform-check-mcp-gateway-probe` in `agents-household`) called
+`list_events` on the route `household-calendar` with the literal placeholder
+of the family calendar ID, and the rule G-1 did not refuse it (tnwks-coe
+effort 0014). So the gateway runs with the placeholder: its init container
+`render` found no usable ID in the Secret `mcp-gateway-calendar-id` (`ai`)
+and kept the placeholder, and the route refuses each call of the calendar.
+No other route changes, and the call of the probe reached nothing (G-4
+refused it). It also fires when the probe got no answer of a guard (a 401,
+the gateway down). The proxy `calendar-mcp` does not keep the placeholder:
+on a bad ID its new pod stops in its init container (KubePodNotReady).
+
+**First checks.** In Loki: `{namespace="ai"} |= "calendar-render"` gives the
+reason of render (`missing`, `empty`, `placeholder` or `invalid`; the line
+never holds the ID), and the row `household-calendar` of the probe in
+`{namespace="agents-household"} |= "household-calendar"` gives its answer.
+Then the Secret: key `FAMILY_CALENDAR_ID`, file `calendar-id.sops.yaml` next
+to the kustomization of the app (made by the owner). The pod annotation
+`calendar.home.arpa/id-secret` is `present` once the kustomization lists it.
+
+**Fix.** Fix the value with `./bin/sops edit` on the file. Reloader starts
+the pod again when the Secret changes; or restart the Deployment. The alert
+clears at the next run of the probe.
+
 ### AgentInstructionFileChanged
 
 **What it means.** An instruction file of the workspace of a personal agent

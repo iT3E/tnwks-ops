@@ -1,14 +1,16 @@
 ---
 # The MCP gateway (docs/apps/mcp-gateway.md). The config holds hashes of the
 # keys of the clients, and the values are in the Secrets of the clients.
-# The one Secret here holds no credential: mcp-gateway-calendar-id, the
-# family calendar ID of the route household-calendar (made by the owner),
-# which render.py writes into the config at the start.
+# The one Secret, mcp-gateway-calendar-id, holds no credential: the family
+# calendar ID of the route household-calendar, which render.py writes into
+# the config at the start (or keeps the placeholder while it is not there).
+# Its file calendar-id.sops.yaml comes in a pull request of the owner, which
+# lists it under resources and sets the annotation
+# calendar.home.arpa/id-secret of deployment.yaml to present.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: ai
 resources:
-  - ./calendar-id.sops.yaml
   - ./deployment.yaml
   - ./service.yaml
   - ./networkpolicy.yaml
