@@ -1,0 +1,47 @@
+# Design 0011 v1.3 rollout: the review rulesets of the nine other public
+# repositories. Remove this file after the apply.
+
+[[residual]]
+address = "module.github.github_repository_ruleset.this[\"app-repo-template/review\"]"
+action  = "create"
+reason  = "The review ruleset of app-repo-template (design 0011 v1.3)"
+
+[[residual]]
+address = "module.github.github_repository_ruleset.this[\"tnwks-model-bridge/review\"]"
+action  = "create"
+reason  = "The review ruleset of tnwks-model-bridge (design 0011 v1.3)"
+
+[[residual]]
+address = "module.github.github_repository_ruleset.this[\"tnwks-workflow-agents/review\"]"
+action  = "create"
+reason  = "The review ruleset of tnwks-workflow-agents (design 0011 v1.3)"
+
+[[residual]]
+address = "module.github.github_repository_ruleset.this[\"tnwks-host-mcp/review\"]"
+action  = "create"
+reason  = "The review ruleset of tnwks-host-mcp (design 0011 v1.3)"
+
+[[residual]]
+address = "module.github.github_repository_ruleset.this[\"tnwks-vault-mcp/review\"]"
+action  = "create"
+reason  = "The review ruleset of tnwks-vault-mcp (design 0011 v1.3)"
+
+[[residual]]
+address = "module.github.github_repository_ruleset.this[\"tnwks-diagram-mcp/review\"]"
+action  = "create"
+reason  = "The review ruleset of tnwks-diagram-mcp (design 0011 v1.3)"
+
+[[residual]]
+address = "module.github.github_repository_ruleset.this[\"tnwks-calendar-mcp/review\"]"
+action  = "create"
+reason  = "The review ruleset of tnwks-calendar-mcp (design 0011 v1.3)"
+
+[[residual]]
+address = "module.github.github_repository_ruleset.this[\"tnwks-sandbox-image/review\"]"
+action  = "create"
+reason  = "The review ruleset of tnwks-sandbox-image (design 0011 v1.3)"
+
+[[residual]]
+address = "module.github.github_repository_ruleset.this[\"tnwks-git-gate/review\"]"
+action  = "create"
+reason  = "The review ruleset of tnwks-git-gate (design 0011 v1.3)"
