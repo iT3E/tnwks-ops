@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.686.0 - 2026-12-21
+
+### Added
+
+* infra agent: allow the sessions tool in the sandbox, so the agent can set the label, icon and color of a session
+
 ## v2.685.0 - 2026-12-21
 
 ### Added
