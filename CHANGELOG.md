@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.690.0 - 2026-12-21
+
+### Changed
+
+* Terraform: prod/aws has no plan-gate.toml again after the household backup role got cnpg-household/ (Deploy applied 0 added, 3 changed, 0 destroyed; effort 0017 task 4.4)
+
 ## v2.689.0 - 2026-12-21
 
 ### Removed
