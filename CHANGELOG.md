@@ -3,6 +3,18 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.699.0 - 2026-12-21
+
+### Added
+
+* agent-platform Vector: count the failed requests of the Code Mode bridge of the agents (patterns mcp_namespace_invalid and code_mode_bridge of homelab_agent_channel_error_lines_total), with zero series; no word of the line leaves the node.
+
+## v2.698.0 - 2026-12-21
+
+### Added
+
+* Talk in the lab (agents-lab, site 2): the openai realtime provider through LiteLLM on the LAN bridge (LITELLM_REALTIME_URL in the cluster-settings of site 2), with the key agents-lab as OPENAI_API_KEY. The key needs gpt-realtime-2.1 in its models in keys.json.
+
 ## v2.697.0 - 2026-12-21
 
 ### Added

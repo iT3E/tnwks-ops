@@ -1217,6 +1217,26 @@ app.kubernetes.io/name=agent`); the channel starts in about two seconds.
 If the flows to the chat service are dropped, the cause is the network,
 not the agent: see the network rule of the namespace.
 
+#### Code Mode bridge failures (no alert)
+
+The same count holds two patterns of the gateway that no alert reads.
+`mcp_namespace_invalid` is an MCP call from Code Mode that failed with
+"MCP namespace tool result is missing its owned guest projection".
+`code_mode_bridge` is any other failed request of the Code Mode bridge.
+
+- **Known cause.** Each MCP call of a turn woken by the end of a
+  background exec fails so: OpenClaw drops the MCP tools from that turn
+  (openclaw#183589; openclaw#222305). The next turn that a message
+  starts works again. From a release with openclaw#228831 that case
+  returns a refusal to the agent and logs no failed request.
+- **How often.** In Grafana Explore on the Prometheus of homelab-wsl:
+  `sum by (pod_namespace, pattern) (increase(homelab_agent_channel_error_lines_total{pattern=~"mcp_namespace_invalid|code_mode_bridge"}[1d]))`.
+- **One failure.** The agent container does not ship to Loki. Its session,
+  tool call and time are in the file log of the gateway under
+  `state/logs/` on the agent-state volume, or in
+  `kubectl -n agents-<name> logs deploy/agent -c agent | grep 'Code Mode bridge request failed'`
+  while the pod runs.
+
 ### AgentPluginRefusingTools
 
 **What it means.** The host approval plugin of an agent (the label

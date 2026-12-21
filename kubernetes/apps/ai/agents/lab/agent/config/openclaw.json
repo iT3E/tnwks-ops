@@ -196,9 +196,24 @@
   "browser": {
     "enabled": false
   },
+  "talk": {
+    "consultThinkingLevel": "low",
+    "realtime": {
+      "mode": "realtime",
+      "transport": "gateway-relay",
+      "brain": "agent-consult",
+      "provider": "openai",
+      "model": "gpt-realtime-2.1",
+      "speakerVoice": "marin",
+      "providers": {
+        "openai": {"baseUrl": "${LITELLM_REALTIME_URL}", "model": "gpt-realtime-2.1"}
+      }
+    }
+  },
   "plugins": {
     "allow": [
       "litellm",
+      "openai",
       "openshell"
     ],
     "load": {

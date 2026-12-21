@@ -328,6 +328,14 @@ spec:
               value: "1"
             - name: OPENCLAW_OFFLINE
               value: "1"
+            # Talk of the lab: the openai realtime provider reads this env and
+            # calls LiteLLM (LITELLM_REALTIME_URL) with the key agents-lab, so no
+            # vendor key reaches the lab. The key needs gpt-realtime-2.1 in its models.
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: LITELLM_API_KEY
             - *clearGatewayToken
             - *localGatewayPassword
           envFrom:
