@@ -299,13 +299,14 @@ calls the name `agents-lab`, which points at the entry
 calls tools, and never an opus entry. The name is a line of
 `model_group_alias` like the others, so a move is a pull request too.
 
-Its key `agents-lab` lists that name only and has a spend limit, so a POC
-that loops stops at the limit and nothing else of the lab costs money. The
+Its key `agents-lab` lists that name and `gpt-realtime-2.1` (realtime Talk)
+and has a spend limit, so a POC that loops stops at the limit and nothing
+else of the lab costs money. The
 entry of `keys.json` (the value is in the Secret of the lab too, key
 `LITELLM_API_KEY`):
 
 ```json
-{"alias": "agents-lab", "key": "sk-agents-lab-<random hex>", "models": ["agents-lab"], "max_budget": 10, "budget_duration": "30d"}
+{"alias": "agents-lab", "key": "sk-agents-lab-<random hex>", "models": ["agents-lab", "gpt-realtime-2.1"], "max_budget": 10, "budget_duration": "30d"}
 ```
 
 The lab reaches the gateway from site 2 as the transcriber does, on
@@ -385,7 +386,7 @@ names the Service `litellm-app`).
 | `agents-household-finance` | `["agents-finance", "agents-finance-embeddings"]`, then the recall names `claude-haiku-bridge-main`, `claude-sonnet-bridge-main`, `agents-household-haiku-bedrock`, `agents-household-sonnet-bedrock` | `agents-household` | The same Secret, key `LITELLM_KEY_FINANCE` |
 | `agents-health` | `["agents-health", "agents-health-embeddings"]` | `agents-household` | The same Secret, key `LITELLM_KEY_HEALTH` |
 | `agents-infra` | `["agents-infra", "agents-infra-embeddings", "agents-infra-bedrock", "claude-haiku-bridge-infra", "claude-sonnet-bridge-infra", "agents-infra-haiku-bedrock", "agents-infra-sonnet-bedrock"]` | `agents-infra` | The Secret of the infra agent, key `LITELLM_KEY_INFRA` |
-| `agents-lab` | `["agents-lab"]`, with `max_budget` and `budget_duration` ([The lab](#the-lab)) | `agents-lab`, at site 2 | Secret `agent-secret`, key `LITELLM_API_KEY` |
+| `agents-lab` | `["agents-lab", "gpt-realtime-2.1"]`, with `max_budget` and `budget_duration` ([The lab](#the-lab)) | `agents-lab`, at site 2 | Secret `agent-secret`, key `LITELLM_API_KEY` |
 
 - **The household and infra trust domains.** The household pod runs three
   agents, and each has a key of its own, so the metrics name the agent of

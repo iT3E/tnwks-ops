@@ -1,0 +1,3 @@
+kind: Changed
+body: 'The agents-lab key of LiteLLM lists gpt-realtime-2.1 beside agents-lab, so the lab can call the realtime model. Its spend limit stays at 10 US dollars per 30 days.'
+time: 2026-12-21T07:35:00.000000Z
