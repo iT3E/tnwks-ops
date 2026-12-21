@@ -194,6 +194,17 @@ locals {
           }
           branch_patterns = ["main"]
         }
+        # The cost snapshot of the OpenAI organization (openai-cost-metrics.yaml).
+        # Its secret OPENAI_ADMIN_KEY stays by hand: an OpenAI Admin key with
+        # read-only permissions (usage and costs), docs/operations/openai-cost.md.
+        # Deployments from main only, so a job of another branch can not read it.
+        openai-cost = {
+          deployment_branch_policy = {
+            protected_branches     = false
+            custom_branch_policies = true
+          }
+          branch_patterns = ["main"]
+        }
         # Terraform applies (terraform.yaml, apply): protected branches only.
         prod = {
           deployment_branch_policy = {

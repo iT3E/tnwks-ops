@@ -60,9 +60,10 @@ spec:
     # A push can't put anything else into Prometheus. The target's labels
     # win: a pushed job, namespace, k8s_cluster and the like arrive as
     # exported_<name> (the grouping key's job as exported_job). Then only the
-    # declared drift, AWS budget and Terraform Cloud run gauges are kept, and
-    # the photo_archive_ gauges of a photo-archive-<job> group (kubernetes/apps/photo-archive/README.md,
-    # "Metrics"). Of their labels only the target's, root, exported_job, and
+    # declared drift, AWS budget, OpenAI cost and Terraform Cloud run gauges
+    # are kept, and the photo_archive_ gauges of a photo-archive-<job> group
+    # (kubernetes/apps/photo-archive/README.md, "Metrics"). Of their labels
+    # only the target's, root, exported_job, line_item of the OpenAI cost, and
     # user_key, prefix, export and reason of the photo archive stay; any other
     # label a pusher sends is dropped.
     # pod and instance go too: they change
@@ -78,6 +79,6 @@ spec:
         - action: keep
           sourceLabels: [__name__, exported_job, root]
           separator: ";"
-          regex: (tnwks_terraform_drift_check_(timestamp_seconds|drifted|changed|failed);terraform_drift;[a-z0-9][a-z0-9_-]*|tnwks_aws_budget_(actual_usd|forecast_usd|limit_usd|collected_timestamp_seconds);aws_budget;|tnwks_terraform_cloud_runs_(month|month_plan_only|limit|collected_timestamp_seconds);terraform_cloud_runs;|photo_archive_[a-z0-9_]+;photo-archive-[a-z]+;)
+          regex: (tnwks_terraform_drift_check_(timestamp_seconds|drifted|changed|failed);terraform_drift;[a-z0-9][a-z0-9_-]*|tnwks_aws_budget_(actual_usd|forecast_usd|limit_usd|collected_timestamp_seconds);aws_budget;|tnwks_openai_cost_(month_usd|today_usd|collected_timestamp_seconds);openai_cost;|tnwks_terraform_cloud_runs_(month|month_plan_only|limit|collected_timestamp_seconds);terraform_cloud_runs;|photo_archive_[a-z0-9_]+;photo-archive-[a-z]+;)
         - action: labelkeep
-          regex: __name__|job|namespace|service|endpoint|container|k8s_cluster|root|exported_job|user_key|prefix|export|reason
+          regex: __name__|job|namespace|service|endpoint|container|k8s_cluster|root|exported_job|line_item|user_key|prefix|export|reason
