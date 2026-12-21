@@ -1,0 +1,3 @@
+kind: Changed
+body: 'Household agent: tools.exec.mode full, so dashboard widgets get their declared network access (for example api.weather.gov) by default instead of a rejection; exec stays in the sandbox and elevated stays off.'
+time: 2026-12-21T00:45:00.000000+00:00
