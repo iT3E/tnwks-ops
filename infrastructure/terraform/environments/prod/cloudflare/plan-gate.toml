@@ -1,0 +1,20 @@
+# The residual list of the first rotation change of prod/cloudflare, its first apply after the state move (effort
+# 0018 in tnwks-coe, Design Doc 4.1.8 and 4.1.11, rows 7 and 8). No mode line and no replace list: rows 7 and 8
+# create 2 new tokens and replace nothing. The old DDNS token is a user token (F2), so it imports at
+# cloudflare_api_token.ddns_old[0]. Its ignore_changes = all keeps that import with no action, so it has no update
+# entry. The 4 WAF rulesets have no entry: an update on one fails the gate.
+
+[[residual]]
+address = "cloudflare_api_token.provider"
+action  = "create"
+reason  = "Rotation row 7: the provider token of this root, made by the token_editor alias (Q5 b)"
+
+[[residual]]
+address = "cloudflare_api_token.ddns"
+action  = "create"
+reason  = "Rotation row 8: the DDNS token of the router, made by the token_editor alias (Q5 b)"
+
+[[residual]]
+address = "cloudflare_api_token.ddns_old[0]"
+action  = "import"
+reason  = "Rotation row 8: the old DDNS token, a user token (F2), imported so that a later change destroys it"
