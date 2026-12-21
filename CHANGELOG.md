@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.687.0 - 2026-12-21
+
+### Changed
+
+* The seven other public repositories leave the ask list of the write guard, now that their review rulesets are live (design 0011 v1.3). Only the five private repositories stay. The spent plan gate file of the root prod/github is removed.
+
 ## v2.686.0 - 2026-12-21
 
 ### Added
