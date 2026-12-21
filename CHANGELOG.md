@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.704.0 - 2026-12-21
+
+### Added
+
+* household agent: the coordinator gets the family calendar, server coord_calendar on the mcp-gateway route household-calendar with 5 tools. list_calendars (read only) is allowed on the route and the proxy for the coordinator, not the probe; G-1 to G-3 let it through. The guidance calendar.md tells the coordinator to find the family calendar by its name and use its ID; no calendar ID in git.
+
 ## v2.703.1 - 2026-12-21
 
 ### Fixed
