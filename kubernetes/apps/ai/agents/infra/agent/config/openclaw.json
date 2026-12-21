@@ -93,6 +93,7 @@
           "ask_user",
           "progress_card",
           "sessions_create",
+          "sessions",
           "suggest_task",
           "dismiss_task",
           "agents_list",
@@ -642,6 +643,7 @@
             "ask_user",
             "progress_card",
             "sessions_create",
+            "sessions",
             "suggest_task",
             "dismiss_task",
             "agents_list",
@@ -1239,7 +1241,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:12283c499949899acbe346f73720fa16c09a6af003fbf9e07a3885db84dec439"
+          "expectedHash": "sha256:16f7d02a776e5485d7aafd4d1637d858d72b73555545097a551c79592a426621"
         }
       }
     }
