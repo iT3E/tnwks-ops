@@ -387,9 +387,11 @@ def test_the_proxy_and_the_route_list_the_5_tools_only(calendar_lab):
         "proxy": [PROXY_URL, None, LIST], "coordinator": [GATEWAY_URL, "coordinator", LIST],
         "probe": [GATEWAY_URL, "household-probe", LIST], "random": [GATEWAY_URL, "random", LIST],
         "no key": [GATEWAY_URL, None, LIST]})
-    for key in ("proxy", "coordinator"):
+    # The probe key lists what the proxy lists (mcp.methodName == "tools/list"),
+    # list_calendars too, but it calls the tools of PROBE_TOOLS only
+    # (test_the_probe_key_changes_nothing).
+    for key in ("proxy", "coordinator", "probe"):
         assert listed(got[key][1]) == TOOLS, (key, got[key])
-    assert listed(got["probe"][1]) == PROBE_TOOLS, got["probe"]
     assert got["random"][0] == 401
     assert got["no key"][0] == 401
 

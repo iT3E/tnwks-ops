@@ -313,7 +313,7 @@ plugin) says so. G-1 still refuses each call on another calendar.
 
 | Route | Keys | Tools | Guardrails |
 | --- | --- | --- | --- |
-| `household-calendar` | `coordinator`, `household-probe` | `create_event`, `get_event`, `list_calendars`, `list_events`, `update_event` (the probe: the 4 tools but `list_calendars`) | G-1 (the family calendar only), G-2 (no guest field), G-3 (`notificationLevel` `NONE` on an update); `list_calendars` passes all three. G-4 for the probe key |
+| `household-calendar` | `coordinator`, `household-probe` | `create_event`, `get_event`, `list_calendars`, `list_events`, `update_event` (the probe lists them, and calls the 4 tools but `list_calendars`) | G-1 (the family calendar only), G-2 (no guest field), G-3 (`notificationLevel` `NONE` on an update); `list_calendars` passes all three. G-4 for the probe key |
 
 The probe key lists the tools of `household-hamcp` and may call only
 `ha_call_service`, and the probe guard refuses each such call, so the probe
