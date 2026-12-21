@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.707.0 - 2026-12-21
+
+### Changed
+
+* calendar-mcp: the proxy no longer calls the hosted Calendar MCP server of Google, which needs a form approval for a write to a shared calendar. Its new backend calendar-api, a standard library MCP server in the same pod, serves the 5 tools with the same tool and argument names on the Calendar API v3, with the token that the proxy adds; no delete tool, no guest field, sendUpdates=none. Egress: www.googleapis.com and oauth2.googleapis.com.
+
 ## v2.706.0 - 2026-12-21
 
 ### Changed
