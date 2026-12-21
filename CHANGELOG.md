@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.711.1 - 2026-12-21
+
+### Fixed
+
+* The infra agent and its workspace-backup restore-test check go back to tnwks-agent-image 0.27.1 (OpenClaw 2026.12.14). On the Claude plan, the model bridge got HTTP 400 "Third-party apps now draw from your extra usage" for each new or compacted session with the system prompt of OpenClaw 2026.12.17 (openclaw/openclaw#228360). The agent store keeps schema 48, whose reader floor of 43 lets 2026.12.14 (schema 47) admit it.
+
 ## v2.711.0 - 2026-12-21
 
 ### Added
