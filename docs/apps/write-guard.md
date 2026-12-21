@@ -160,7 +160,7 @@ them; they are Terraform references, not values).
 the approving review of the owner at the head (rule 3), or a card on
 `infra-github-ask`. Each repository whose image or action tnwks-ops takes by automerge,
 and, by the design, `app-repo-template` (11 on 2026-12-01, 14 on 2026-12-07, 12 on
-2026-12-20). One `owner/name` a line, as tnwks-ops knows the repository.
+2026-12-20, 5 on 2026-12-21). One `owner/name` a line, as tnwks-ops knows the repository.
 `tnwks-agent-image`, the image infra runs, left the list on 2026-12-20
 (design 0011 v1.3 of tnwks-coe): the review ruleset of its `main` asks for
 the approving review of the reviewer App on the last push, `.github/CODEOWNERS`
@@ -173,6 +173,13 @@ tnwks-ops takes by automerge, are all owner-only paths of its CODEOWNERS.
 `REVIEWED` in `test_write_guard_ask_list.py` names each repository that
 leaves the list this way, and the test fails when the root prod/github
 gives one of them no review ruleset.
+On 2026-12-21 the seven other public repositories left the list the same way:
+`app-repo-template`, `tnwks-diagram-mcp`, `tnwks-git-gate`,
+`tnwks-model-bridge`, `tnwks-sandbox-image`, `tnwks-vault-mcp` and
+`tnwks-workflow-agents`. Outside the owner-only paths of their CODEOWNERS,
+the approval of the reviewer App on a model yes is the control, so a change
+there can reach tnwks-ops by the automerge of its image. The owner accepted
+this on 2026-12-21. Only the private repositories stay on the list.
 
 - `observability/tests/test_write_guard_ask_list.py` derives the list from
   `.github/renovate/autoMerge.json5`, the `ghcr.io/it3e/*` images that the
