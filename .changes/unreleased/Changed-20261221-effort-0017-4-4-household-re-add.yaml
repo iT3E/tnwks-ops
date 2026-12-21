@@ -1,3 +1,0 @@
-kind: Changed
-body: 'Backups: the household backup role gets the prefix cnpg-household/ and the list for the HeadBucket check again (revert of tnwks-ops 3207, the change of 3193), now that prod/aws is on S3, so the WAL archive of openclaw-household-pg works (effort 0017 task 4.4)'
-time: 2026-12-21T03:00:00.000000+00:00

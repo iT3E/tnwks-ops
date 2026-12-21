@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.688.0 - 2026-12-21
+
+### Changed
+
+* Backups: the household backup role gets the prefix cnpg-household/ and the list for the HeadBucket check again (revert of tnwks-ops 3207, the change of 3193), now that prod/aws is on S3, so the WAL archive of openclaw-household-pg works (effort 0017 task 4.4)
+
 ## v2.687.0 - 2026-12-21
 
 ### Changed
