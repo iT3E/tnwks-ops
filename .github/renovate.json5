@@ -52,7 +52,7 @@
       "description": "HA-MCP server and component: one PR, stable releases, 7 days after release",
       "matchPackageNames": ["ghcr.io/homeassistant-ai/ha-mcp", "homeassistant-ai/ha-mcp"],
       "groupName": "ha-mcp",
-      "allowedVersions": "/^v?\d+\.\d+\.\d+$/",
+      "allowedVersions": "/^v?\\d+\\.\\d+\\.\\d+$/",
       "minimumReleaseAge": "7 days"
     },
     {
