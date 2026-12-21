@@ -156,8 +156,15 @@ AI_PARTS = [
      "workload": "model-bridge"},
     {"trust_domain": "shared", "part": "MCP gateway", "namespace": "ai", "kind": "deployment",
      "workload": "mcp-gateway"},
+    # At site 2 too, for the sandbox gateway of the lab.
     {"trust_domain": "shared", "part": "Sandbox controller", "namespace": "agent-sandbox-system",
-     "kind": "deployment", "workload": "agent-sandbox-controller"},
+     "kind": "deployment", "workload": "agent-sandbox-controller", "clusters": ["homelab-wsl", "homelab-wsl-02"]},
+    # The lab (docs/apps/agent-platform.md, "The lab"): site 2 only, its agent
+    # at 0 replicas in git.
+    {"trust_domain": "lab", "part": "Agent pod", "namespace": "agents-lab", "kind": "deployment",
+     "workload": "agent", "clusters": ["homelab-wsl-02"]},
+    {"trust_domain": "lab", "part": "Sandbox gateway", "namespace": "agents-lab", "kind": "statefulset",
+     "workload": "openshell", "clusters": ["homelab-wsl-02"]},
     # Beside the MCP gateway and the fetch proxy (docs/apps/playwright-mcp.md).
     {"trust_domain": "shared", "part": "Browser tool server", "namespace": "ai", "kind": "deployment",
      "workload": "playwright-mcp"},

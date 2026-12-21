@@ -994,7 +994,28 @@
         "kind": "deployment",
         "workload": "agent-sandbox-controller",
         "clusters": [
-          "homelab-wsl"
+          "homelab-wsl",
+          "homelab-wsl-02"
+        ]
+      },
+      {
+        "trust_domain": "lab",
+        "part": "Agent pod",
+        "namespace": "agents-lab",
+        "kind": "deployment",
+        "workload": "agent",
+        "clusters": [
+          "homelab-wsl-02"
+        ]
+      },
+      {
+        "trust_domain": "lab",
+        "part": "Sandbox gateway",
+        "namespace": "agents-lab",
+        "kind": "statefulset",
+        "workload": "openshell",
+        "clusters": [
+          "homelab-wsl-02"
         ]
       },
       {

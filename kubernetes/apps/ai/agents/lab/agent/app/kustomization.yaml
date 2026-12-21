@@ -1,0 +1,47 @@
+---
+# The lab agent (docs/apps/agent-platform.md, "The lab").
+#
+# The Secret agent-secret is not in git yet: the owner makes it
+# (secret.sops.yaml here, with LITELLM_API_KEY, OPENCLAW_GATEWAY_TOKEN,
+# OPENCLAW_UI_ALLOW_USER and identity-scopes.json) and lists it below. Until
+# then the Deployment stays at 0, and a pod would wait for the Secret.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./pvc.yaml
+  - ./networkpolicy.yaml
+  - ./deployment.yaml
+  - ./service.yaml
+  - ./ingress.yaml
+configMapGenerator:
+  - name: agent-ui-settings
+    literals:
+      - OPENCLAW_UI_ORIGIN=https://lab-agents.${INTERNAL_DOMAIN}
+      # The model gateway of site 2: the LAN bridge of site 1 (cluster-settings).
+      - LITELLM_BASE_URL=${LITELLM_URL}
+  - name: agent-config
+    files:
+      - openclaw.json=../config/openclaw.json
+      - sandbox-policy.yaml=../config/sandbox-policy.yaml
+      - AGENTS.md=../config/AGENTS.md
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+  - name: agent-scripts
+    files:
+      - sandbox-start.sh=../../../shared/scripts/sandbox-start.sh
+    literals:
+      - sandbox-gateway-endpoint=https://openshell.agents-lab.svc.cluster.local:8080
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+  - name: ui-proxy
+    files:
+      - default.conf.template=../config/ui-proxy.conf.template
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+  - name: ui-proxy-settings
+    literals:
+      - UI_PROXY_AUTH_URL=${OAUTH2_PROXY_URL:=http://oauth2-proxy.auth.svc.cluster.local:80}/oauth2/auth?allowed_groups=admins
+      - UI_PROXY_UPSTREAM=127.0.0.1:18789

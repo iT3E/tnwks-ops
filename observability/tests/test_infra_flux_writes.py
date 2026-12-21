@@ -275,7 +275,7 @@ def test_the_operate_rights_are_listed_with_the_read_rights():
         # agents-household is read at site 1 only (site 2 has no such namespace),
         # and so are the sandboxes (sandboxes.yaml).
         reads = (["./ai-read.yaml", "./household-read.yaml", "./sandboxes.yaml"] if site == "infra-flux"
-                 else ["./ai-read.yaml"])
+                 else ["./ai-read.yaml", "./lab-read.yaml"])
         assert k["resources"] == ["./rbac.yaml", "./cilium-policies.yaml", "./flux-operate.yaml", *reads], site
 
 

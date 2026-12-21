@@ -18,6 +18,7 @@ Manifests: `kubernetes/apps/ai/litellm/`. Its state (keys, spend) is the cnpg
 | `agents-infra-haiku-bedrock`, `agents-infra-sonnet-bedrock` | Bedrock, `us.anthropic.claude-haiku-5-5` and `us.anthropic.claude-sonnet-5-5` (Invoke API, us-east-1): the backup of those two |
 | `claude-haiku-bridge-main`, `claude-sonnet-bridge-main`, `claude-haiku-bridge-finance`, `claude-sonnet-bridge-finance` | The same models on the model bridge with the bridge key of main or finance: the recall models of the main and the finance agent |
 | `agents-main-haiku-bedrock`, `agents-main-sonnet-bedrock`, `agents-finance-haiku-bedrock`, `agents-finance-sonnet-bedrock` | The same two Bedrock models: the backup of those |
+| `agents-lab-haiku-bedrock` | Bedrock, `us.anthropic.claude-haiku-5-5` (Invoke API, us-east-1): the entry behind the name `agents-lab` of the lab ([The lab](#the-lab)) |
 | `agents-household-haiku-bedrock`, `agents-household-sonnet-bedrock` | The same two Bedrock models: the backup of the household's recall, which runs on `claude-haiku-bridge-main` (the bridge of the coordinator; the household is one trust domain) |
 | `agents-pilot-embeddings` | Ollama on the WSL host (`embeddinggemma-300m-q8`, `/api/embed`): the embeddings of the pilot agent's memory search |
 | `agents-finance-embeddings` | The same model, for the finance agent's memory search |
@@ -80,6 +81,7 @@ name from one to the other, by one line in git.
 | `agents-finance-haiku-bedrock` | Bedrock, `bedrock/invoke/us.anthropic.claude-haiku-5-5` (cross-region inference profile, us-east-1) | The Bedrock credentials of the pod |
 | `agents-finance-sonnet-bedrock` | Bedrock, `bedrock/invoke/us.anthropic.claude-sonnet-5-5` (cross-region inference profile, us-east-1) | The Bedrock credentials of the pod |
 | `agents-household-haiku-bedrock` | Bedrock, `bedrock/invoke/us.anthropic.claude-haiku-5-5` (cross-region inference profile, us-east-1) | The Bedrock credentials of the pod |
+| `agents-lab-haiku-bedrock` | Bedrock, `bedrock/invoke/us.anthropic.claude-haiku-5-5` (cross-region inference profile, us-east-1) | The Bedrock credentials of the pod |
 | `agents-household-sonnet-bedrock` | Bedrock, `bedrock/invoke/us.anthropic.claude-sonnet-5-5` (cross-region inference profile, us-east-1) | The Bedrock credentials of the pod |
 | `agents-pilot-embeddings` | Ollama on the WSL host, `ollama/embeddinggemma-300m-q8` with `api_base` `OLLAMA_BASE_URL` | None |
 | `agents-finance-embeddings` | The same | None |
@@ -133,6 +135,7 @@ model_group_alias:
   agents-coordinator: claude-opus-bridge-main
   agents-health: claude-opus-bridge-health
   agents-infra: claude-opus-bridge-infra
+  agents-lab: agents-lab-haiku-bedrock
 ```
 
 - The pilot has no bridge key of its own: the bridge serves the trust
@@ -295,6 +298,27 @@ curl -s localhost:4000/v1/messages \
 The same call with an agent key works for its own name only; with
 `"fallbacks":["claude-sonnet"]` added, it gets 403.
 
+### The lab
+
+The lab (`agents-lab` at site 2, [agent-platform.md](agent-platform.md#the-lab))
+calls the name `agents-lab`, which points at the entry
+`agents-lab-haiku-bedrock`: Claude Haiku on Bedrock, a small model that
+calls tools, and never an opus entry. The name is a line of
+`model_group_alias` like the others, so a move is a pull request too.
+
+Its key `agents-lab` lists that name only and has a spend limit, so a POC
+that loops stops at the limit and nothing else of the lab costs money. The
+entry of `keys.json`, which the owner adds (the value is in the Secret of
+the lab too, key `LITELLM_API_KEY`):
+
+```json
+{"alias": "agents-lab", "key": "sk-agents-lab-<random hex>", "models": ["agents-lab"], "max_budget": 10, "budget_duration": "30d"}
+```
+
+The lab reaches the gateway from site 2 as the transcriber does, on
+`LITELLM_URL` of the cluster-settings of site 2: the LAN bridge of the site 1
+host to the peer Service of `app/helmrelease.yaml`.
+
 ## Bedrock credentials
 
 Bedrock is in its own AWS account, outside Terraform by design. LiteLLM
@@ -369,6 +393,7 @@ names the Service `litellm-app`).
 | `agents-household-finance` | `["agents-finance", "agents-finance-embeddings"]`, then the recall names `claude-haiku-bridge-main`, `claude-sonnet-bridge-main`, `agents-household-haiku-bedrock`, `agents-household-sonnet-bedrock` | `agents-household` | The same Secret, key `LITELLM_KEY_FINANCE` |
 | `agents-health` | `["agents-health", "agents-health-embeddings"]` | `agents-household` | The same Secret, key `LITELLM_KEY_HEALTH` |
 | `agents-infra` | `["agents-infra", "agents-infra-embeddings", "agents-infra-bedrock", "claude-haiku-bridge-infra", "claude-sonnet-bridge-infra", "agents-infra-haiku-bedrock", "agents-infra-sonnet-bedrock"]` | `agents-infra` | The Secret of the infra agent, key `LITELLM_KEY_INFRA` |
+| `agents-lab` | `["agents-lab"]`, with `max_budget` and `budget_duration` ([The lab](#the-lab)) | `agents-lab`, at site 2 | Secret `agent-secret`, key `LITELLM_API_KEY` |
 
 - **The household and infra trust domains.** The household pod runs three
   agents, and each has a key of its own, so the metrics name the agent of
@@ -435,7 +460,7 @@ by key ([the AI board](../operations/observability-implementation.md#the-ai-boar
   The scrape keeps the names of the keys in `keys.json` (`agents-main`,
   `agents-finance`, `agents-workflows`, `agents-pilot`, `agents-coordinator`,
   `agents-household-finance`, `agents-health`, `agents-infra`, `transcriber`,
-  `metrics-scrape`), `None` (a call with no valid key) and `other` (the cap),
+  `metrics-scrape`, `agents-lab`), `None` (a call with no valid key) and `other` (the cap),
   and writes `undeclared` for each other name. Two undeclared keys that call
   the same name with the same status make one series: Prometheus keeps the
   sample of the first one only, so the count of `undeclared` is a sign that
