@@ -83,7 +83,7 @@ KEY_ENV = {"coordinator": "MCP_KEY_COORDINATOR", "finance": "MCP_KEY_FINANCE", "
 # routes each may be on.
 CLIENT_ROUTES = {
     "coordinator": {"coordinator-vault", "household-browser", "household-hass", "household-hass-ask",
-                    "household-hamcp", "household-hamcp-ask"},
+                    "household-hamcp", "household-hamcp-ask", "household-calendar"},
     "household-finance": {"finance", "finance-vault", "household-browser"},
     "health": {"household-browser"},
 }

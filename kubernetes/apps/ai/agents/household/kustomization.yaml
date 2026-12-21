@@ -40,6 +40,10 @@ resources:
   # gateway (route household-hass, docs/apps/home-assistant.md).
   - ./hass-proxy/ks.yaml
   - ./ha-mcp/ks.yaml
+  # The calendar proxy of the household (calendar-mcp/ks.yaml, effort 0014):
+  # the token of the dedicated Google account and the 5 tools of the route
+  # household-calendar, behind the central MCP gateway.
+  - ./calendar-mcp/ks.yaml
   # The CloudNativePG cluster of the household gateway (db/ks.yaml, effort
   # 0017 WS4): openclaw-household-pg, in this namespace. No gateway uses it
   # before its port (phase 6); the way back is to remove this line.

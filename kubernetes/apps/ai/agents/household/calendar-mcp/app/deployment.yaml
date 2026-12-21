@@ -1,0 +1,136 @@
+---
+# The calendar proxy of the household (tnwks-coe effort 0014, Design Doc 4.1
+# and 4.1.2). agentgateway, the image of the central MCP gateway and of
+# hass-proxy, with one route at /mcp to the hosted Calendar MCP server of
+# Google (config/config.yaml). It adds the token of the dedicated Google
+# account to each call, and repeats the tool rule of the route
+# household-calendar and G-1 to G-3.
+#
+# The key file of the account (type authorized_user: the client and the
+# refresh token) is in the Secret calendar-mcp-google (SOPS, made by the
+# owner). Only this pod mounts it, read only, and the config names the file
+# (backendAuth gcp, credential). A new key starts the pod again.
+#
+# The central gateway is its one client (networkpolicy.yaml), and it reaches
+# calendarmcp.googleapis.com and oauth2.googleapis.com and nothing else.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: calendar-mcp
+  labels:
+    app.kubernetes.io/name: calendar-mcp
+    app.kubernetes.io/component: proxy
+  annotations:
+    # A new key or a new config starts the pod again.
+    reloader.stakater.com/auto: "true"
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: calendar-mcp
+      app.kubernetes.io/component: proxy
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: calendar-mcp
+        app.kubernetes.io/component: proxy
+        # Its own DNS rule, for the two Google hosts only
+        # (networkpolicy.yaml), and not the namespace's rule for any name.
+        agents.home.arpa/dns: own-rule
+    spec:
+      # A name with a dot is looked up as it is: the DNS rule allows the two
+      # full names.
+      dnsConfig:
+        options:
+          - name: ndots
+            value: "1"
+      # No account and no token at the API server.
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        # The user of the agentgateway image.
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: gateway
+          # The image of the central MCP gateway (mcp-gateway/app/deployment.yaml).
+          image: ghcr.io/agentgateway/agentgateway:v1.7.0@sha256:60216aafb03d37f94e952ff3d51d2f630a65b10ecaebdc0a864882f92610c45b
+          imagePullPolicy: IfNotPresent
+          args: ["-f", "/config/config.yaml"]
+          ports:
+            - name: mcp
+              containerPort: 3000
+              protocol: TCP
+            - name: health
+              containerPort: 15021
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: health
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: health
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: key
+              mountPath: /var/run/calendar-mcp-google
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: calendar-mcp-config
+        - name: key
+          secret:
+            secretName: calendar-mcp-google
+            items:
+              - key: authorized-user.json
+                path: authorized-user.json
+            # Read by the group of the proxy (fsGroup) only.
+            defaultMode: 0440
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+---
+# The Service of the proxy selects the component too, so the pod of the
+# egress check (egress-check.yaml), which carries the name label for the
+# policy, gets no traffic.
+apiVersion: v1
+kind: Service
+metadata:
+  name: calendar-mcp
+  labels:
+    app.kubernetes.io/name: calendar-mcp
+spec:
+  selector:
+    app.kubernetes.io/name: calendar-mcp
+    app.kubernetes.io/component: proxy
+  ports:
+    - name: mcp
+      port: 3000
+      targetPort: mcp
+      protocol: TCP
