@@ -1,3 +1,0 @@
-kind: Removed
-body: Stale references to the removed pilot agent go from the LiteLLM docs and config comment, the mover admission comment and the agent platform tables. The ClusterRepository agents keeps agents-pilot in allowedNamespaces until the pilot's snapshots are gone; only its comment changes.
-time: 2026-12-21T02:40:00.000000Z
