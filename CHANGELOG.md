@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.684.0 - 2026-12-21
+
+### Changed
+
+* The merge check and its reviews also run on the nine other public repositories (design 0011 v1.3), each with its tier file on main. The provider profile allows the same calls there as on github-workflows. The repositories stay on the ask list of the write guard until their review rulesets are live.
+
 ## v2.683.0 - 2026-12-21
 
 ### Changed
