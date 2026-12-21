@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'agents: the session check reads the default receive of each agent from sessions.list; config.get without the admin scope gives a public view with no session.communication, so the check failed with default-receive on any value. The sends and visibility comparisons go (the gateway runs on the read-only openclaw.json; controls 2 and 3 stay in test_household_agent.py)'
+time: 2026-12-21T05:30:00.000000+00:00
