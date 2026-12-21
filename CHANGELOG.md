@@ -3,6 +3,13 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.692.0 - 2026-12-21
+
+### Added
+
+* The lab trust domain agents-lab at site 2, a disposable OpenClaw gateway for POC tests of patched builds, off by default (replicas 0 in git), with its own OpenShell sandbox gateway, the Agent Sandbox controller at site 2, the model name agents-lab on a small Bedrock model, read-only access for the infra read servers, the alert LabRunningTooLong, and the router record of lab-agents.internal.tnwks.us on the shared VIP of site 2. Its Secret and its LiteLLM key are made by the owner.
+* The Secret of the lab agent (agents-lab, site 2) and its LiteLLM key agents-lab, which lists the model name agents-lab only and has a spend limit of 10 US dollars per 30 days. The lab stays off (replicas 0).
+
 ## v2.691.0 - 2026-12-21
 
 ### Removed
