@@ -32,6 +32,8 @@ def report(target: str, expected: str, got: str) -> None:
 
 def tls(host: str) -> str:
     context = ssl.create_default_context()
+    # No TLS 1.0 or 1.1 (CodeQL py/insecure-protocol); Google serves 1.3.
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     try:
         with socket.create_connection((host, 443), timeout=10) as raw:
             with context.wrap_socket(raw, server_hostname=host) as conn:
