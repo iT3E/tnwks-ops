@@ -32,7 +32,11 @@ GATEWAY_CONFIG = ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml"
 # other dumps of mcp-gateway/tools.
 DUMP = ROOT / "kubernetes/apps/ai/mcp-gateway/tools/calendar.json"
 ROUTE = "household-calendar"
-TOOLS = ["create_event", "get_event", "list_events", "update_event"]
+# The tools of the coordinator. list_calendars finds the family calendar by
+# its name (owner, 2026-12-21): read only, with no calendar field.
+TOOLS = ["create_event", "get_event", "list_calendars", "list_events", "update_event"]
+# The probe key calls nothing that a guard does not refuse: no list_calendars.
+PROBE_TOOLS = [name for name in TOOLS if name != "list_calendars"]
 # The placeholder of the family calendar ID (Design Doc 4.1.2, "Calendar ID").
 FAMILY = "__FAMILY_CALENDAR_ID__"
 KEY_DIR = "/var/run/calendar-mcp-google"
@@ -77,7 +81,7 @@ def guards(route: dict) -> dict[str, str]:
             for p in route["policies"]["mcpGuardrails"]["processors"] if ": G-" in p["reject"]}
 
 
-def test_the_proxy_and_the_route_allow_the_same_4_tools_and_no_delete():
+def test_the_proxy_and_the_route_allow_the_same_5_tools_and_no_delete():
     assert allowed(proxy_route()) == TOOLS == allowed(gateway_route())
     assert "delete_event" not in PROXY_CONFIG.read_text()
     assert "delete_event" not in json.dumps(gateway_route())
@@ -278,11 +282,13 @@ CALLS = [
     ("update_event", {**UPDATE, "notificationLevel": "ALL"}, "G-3"),
     ("update_event", {**UPDATE, "notificationLevel": "EXTERNAL_ONLY"}, "G-3"),
     ("delete_event", {"calendarId": FAMILY, "eventId": "e1"}, "rule"),
-    ("list_calendars", {}, "rule"),
+    # Read only and no calendar field: G-1 to G-3 let it through.
+    ("list_calendars", {}, None),
+    ("list_calendars", {"pageSize": 250}, None),
 ]
 # The toolset of /mcp/v1 of Google (OBS-010): the fake server lists more than
-# the 4 tools, so the rules show what they hide.
-SERVED = TOOLS + ["delete_event", "list_calendars", "respond_to_event", "search_events", "suggest_time"]
+# the 5 tools, so the rules show what they hide.
+SERVED = TOOLS + ["delete_event", "respond_to_event", "search_events", "suggest_time"]
 
 
 def call(name: str, arguments: dict, i: int = 1) -> dict:
@@ -376,11 +382,14 @@ def listed(body: str) -> list[str]:
     return sorted(set(re.findall(r'"name":\s*"([a-z_]+)"', body)))
 
 
-def test_the_proxy_and_the_route_list_the_4_tools_only(calendar_lab):
+def test_the_proxy_and_the_route_list_the_5_tools_only(calendar_lab):
     got = calendar_lab["client"]({
         "proxy": [PROXY_URL, None, LIST], "coordinator": [GATEWAY_URL, "coordinator", LIST],
         "probe": [GATEWAY_URL, "household-probe", LIST], "random": [GATEWAY_URL, "random", LIST],
         "no key": [GATEWAY_URL, None, LIST]})
+    # The probe key lists what the proxy lists (mcp.methodName == "tools/list"),
+    # list_calendars too, but it calls the tools of PROBE_TOOLS only
+    # (test_the_probe_key_changes_nothing).
     for key in ("proxy", "coordinator", "probe"):
         assert listed(got[key][1]) == TOOLS, (key, got[key])
     assert got["random"][0] == 401
@@ -413,14 +422,15 @@ def test_the_probe_key_changes_nothing(calendar_lab):
 
 def test_the_input_schema_of_the_dump_has_the_fields_of_the_guardrails():
     """C3 and C7 on the dump of tools/list of the test route (task 2.3): the
-    4 tools, no delete tool, the calendar field of each tool, the guest fields of G-2, and the field
-    of G-3 with NONE in its values."""
+    5 tools, no delete tool, the calendar field of each tool but list_calendars, the guest fields
+    of G-2, and the field of G-3 with NONE in its values."""
     if not DUMP.exists():
         pytest.skip(f"{DUMP.relative_to(ROOT)} comes from the test Job of task 2.3 on the test route")
     tools = {t["name"]: t["inputSchema"] for t in json.loads(DUMP.read_text())["tools"]}
     assert sorted(tools) == TOOLS
-    for name in TOOLS:
+    for name in PROBE_TOOLS:
         assert "calendarId" in tools[name]["properties"], name
+    assert set(tools["list_calendars"].get("properties", {})) <= {"pageSize", "pageToken"}
     for name, fields in GUEST_FIELDS.items():
         for field in fields:
             assert field in tools[name]["properties"], (name, field)
@@ -643,4 +653,20 @@ def test_only_the_two_init_containers_read_the_calendar_id_secrets():
          "calendar-mcp-calendar-id"),
         ("kubernetes/apps/ai/mcp-gateway/app/deployment.yaml", "Deployment", "mcp-gateway-calendar-id"),
     ]
+
+
+
+def test_list_calendars_passes_g1_to_g3_and_the_probe_may_not_call_it():
+    """list_calendars (Google: input pageSize and pageToken, read only) has
+    no calendar field. Each of G-1 to G-3 first names the tools that it
+    checks, so its condition is false for list_calendars and touches no
+    argument (an error of a condition refuses). The probe key is not allowed
+    it, so G-4 needs no case for it."""
+    for route in (proxy_route(), gateway_route()):
+        for name, condition in guards(route).items():
+            assert "list_calendars" not in condition, name
+            assert condition.startswith(("mcp.params.name in [", "(mcp.params.name == ", "mcp.params.name == ")), name
+    (rule,) = gateway_route()["policies"]["mcpAuthorization"]["rules"]
+    probe = rule["allow"].split('apiKey.client == "household-probe"', 1)[1]
+    assert sorted(set(re.findall(r'"([a-z_]+)"', probe))) == PROBE_TOOLS
 

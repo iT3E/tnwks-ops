@@ -136,6 +136,7 @@
           "coord_hass_ask__*",
           "coord_hamcp__*",
           "coord_hamcp_ask__*",
+          "coord_calendar__*",
           "browser",
           "fin_firefly__*",
           "fin_vault__*",
@@ -357,6 +358,22 @@
             "ha_remove_helpers_integrations",
             "ha_remove_zone",
             "ha_set_integration"
+          ]
+        }
+      },
+      "coord_calendar": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/household-calendar/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_COORDINATOR}"
+        },
+        "toolFilter": {
+          "include": [
+            "create_event",
+            "get_event",
+            "list_calendars",
+            "list_events",
+            "update_event"
           ]
         }
       },
@@ -663,6 +680,7 @@
             "coord_hass_ask__*",
             "coord_hamcp__*",
             "coord_hamcp_ask__*",
+            "coord_calendar__*",
             "browser"
           ],
           "deny": [
@@ -1129,10 +1147,12 @@
         "config": {
           "directory": "/home/node/guidance",
           "agents": [
-            "finance"
+            "finance",
+            "coordinator"
           ],
           "append": [
-            "read-guidance.md"
+            "read-guidance.md",
+            "calendar.md"
           ]
         }
       },
@@ -1165,7 +1185,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:6530930fe62aa0703ab7de6225af63b7a291011ba4b4b5ee625b49262a6a800b"
+          "expectedHash": "sha256:0b8ac17c4ec8175e8915c01644c810bec45d0773d642c1a3922cfbca392d668c"
         }
       }
     }
