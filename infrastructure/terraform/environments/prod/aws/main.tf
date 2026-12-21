@@ -116,6 +116,10 @@ module "security" {
   rolesanywhere_trust_anchor_arn   = module.aws.rolesanywhere_trust_anchor_arn
   rolesanywhere_audit_common_names = ["homelab-wsl-02-security-audit"]
   rolesanywhere_trail_common_names = ["homelab-wsl-02-security-trail"]
+
+  # The permissions boundary of the CI roles (bootstrap/state, effort 0018)
+  # on the audit role of the management account.
+  permissions_boundary_name = "tnwks-tf-boundary"
 }
 
 # The write-once photo archive (modules/aws/photo-archive): the archive bucket
@@ -152,4 +156,8 @@ module "billing" {
   cost_allocation_tags = ["tnwks:app"]
   subscriber_email     = data.sops_file.secrets.data["admin_email"]
   prod_account_id      = data.aws_caller_identity.current.account_id
+
+  # The permissions boundary of the CI roles (bootstrap/state, effort 0018)
+  # on the 2 roles of the management account.
+  permissions_boundary_name = "tnwks-tf-boundary"
 }

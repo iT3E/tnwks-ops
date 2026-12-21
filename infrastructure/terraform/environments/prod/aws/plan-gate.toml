@@ -1,0 +1,23 @@
+# The residual list of this change (contract C3 of effort 0018): the 3 roles
+# of the management account get the permissions boundary of the CI roles.
+# Each is an update in place. Nothing else may change.
+
+[[residual]]
+address = "module.billing.aws_iam_role.budget_action"
+action  = "update"
+reason  = "Sets the permissions boundary of the CI roles"
+
+[[residual]]
+address = "module.billing.aws_iam_role.budget_reader"
+action  = "update"
+reason  = "Sets the permissions boundary of the CI roles"
+
+[[residual]]
+address = "module.security.aws_iam_role.audit_management"
+action  = "update"
+reason  = "Sets the permissions boundary of the CI roles"
+
+[[residual]]
+address = "module.security.aws_iam_role_policy.rolesanywhere_audit_assume[0]"
+action  = "update"
+reason  = "Its policy document reads the ARN of module.security.aws_iam_role.audit_management, which this change updates in place, so the plan reads the document at apply. The role name stays, so the ARN and the policy do not change."

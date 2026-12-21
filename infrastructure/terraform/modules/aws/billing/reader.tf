@@ -5,7 +5,8 @@ resource "aws_iam_openid_connect_provider" "github" {
 }
 
 resource "aws_iam_role" "budget_reader" {
-  name = "tnwks-grafana-budget-reader"
+  name                 = "tnwks-grafana-budget-reader"
+  permissions_boundary = local.permissions_boundary_arn
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
