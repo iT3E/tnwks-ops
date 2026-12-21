@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.682.0 - 2026-12-21
+
+### Added
+
+* calendar-mcp: the Google service account key of effort 0014 as a SOPS Secret in agents-household (calendar-mcp-google). Not referenced by a Kustomization yet, so Flux applies nothing until WS2 wires it in.
+
 ## v2.681.0 - 2026-12-21
 
 ### Changed
