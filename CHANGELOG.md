@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.696.0 - 2026-12-21
+
+### Removed
+
+* The plan gate of the MikroTik root for the router record of lab-agents.internal.tnwks.us, after its apply. The plan of the root is back to no change.
+
 ## v2.695.0 - 2026-12-21
 
 ### Changed
