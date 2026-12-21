@@ -236,6 +236,29 @@ spec:
               readOnly: true
             - name: guidance
               mountPath: /guidance
+        # The calendar guidance of the coordinator (tnwks-coe effort 0014,
+        # task 3.2): config/calendar-render.py writes calendar.md into the
+        # guidance volume with the family calendar ID of the optional Secret
+        # calendar-mcp-calendar-id, or the text of calendar-unset.md (no ID)
+        # when the Secret is not there or holds no calendar ID. It never
+        # stops the pod and never logs the ID. The agent container gets no
+        # env var of the ID. The Python image that the checks of the platform
+        # pin: the agent image has no Python.
+        - name: calendar-guidance
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "-I", "/guidance-src/calendar-render.py"]
+          securityContext: *containerSecurity
+          resources: *small
+          volumeMounts:
+            - name: guidance-src
+              mountPath: /guidance-src
+              readOnly: true
+            - name: calendar-id
+              mountPath: /calendar-id
+              readOnly: true
+            - name: guidance
+              mountPath: /guidance
         # The archive of the state at each start (scripts/archive-state.sh of
         # the pilot).
         - name: archive
@@ -848,6 +871,19 @@ spec:
         - name: guidance-src
           configMap:
             name: agent-guidance
+        # The family calendar ID, for the init container calendar-guidance
+        # only: the SOPS Secret of the calendar proxy in this namespace.
+        # Optional: with no Secret the pod starts, and the coordinator reads
+        # that the calendar is not set up. Reloader starts the pod again when
+        # the Secret changes.
+        - name: calendar-id
+          secret:
+            secretName: calendar-mcp-calendar-id
+            optional: true
+            defaultMode: 0440
+            items:
+              - key: FAMILY_CALENDAR_ID
+                path: FAMILY_CALENDAR_ID
         - name: guidance
           emptyDir:
             medium: Memory

@@ -623,9 +623,11 @@ def test_the_probe_check_of_the_placeholder_tells_g1_from_g4(calendar_lab):
     assert guard_text(*got["rendered"]) == "G-1, not the family calendar"
 
 
-def test_only_the_two_init_containers_read_the_calendar_id_secrets():
-    """The Secret calendar-mcp-test (key TEST_CALENDAR_ID) is for the test Job
-    of task 2.3: nothing reads it yet."""
+def test_only_the_init_containers_read_the_calendar_id_secrets():
+    """The two renders of the rules, and the calendar guidance of the
+    household agent pod (task 3.2, test_household_agent.py). The Secret
+    calendar-mcp-test (key TEST_CALENDAR_ID) is for the test Job of task 2.3:
+    nothing reads it yet."""
     names = ["calendar-mcp-calendar-id", "calendar-mcp-test", "mcp-gateway-calendar-id"]
     users = []
     for path in sorted((ROOT / "kubernetes").rglob("*.yaml")):
@@ -639,6 +641,7 @@ def test_only_the_two_init_containers_read_the_calendar_id_secrets():
             users += [(str(path.relative_to(ROOT)), doc.get("kind"), name) for name in names
                       if f'"{name}"' in dumped]
     assert users == [
+        ("kubernetes/apps/ai/agents/household/agent/app/deployment.yaml", "Deployment", "calendar-mcp-calendar-id"),
         ("kubernetes/apps/ai/agents/household/calendar-mcp/app/deployment.yaml", "Deployment",
          "calendar-mcp-calendar-id"),
         ("kubernetes/apps/ai/mcp-gateway/app/deployment.yaml", "Deployment", "mcp-gateway-calendar-id"),

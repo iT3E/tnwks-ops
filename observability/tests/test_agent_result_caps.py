@@ -92,6 +92,10 @@ def image_versions(d: dict) -> set[tuple[int, int, int]]:
     spec = d["spec"]["template"]["spec"]
     versions = set()
     for c in spec.get("initContainers", []) + spec["containers"]:
+        if c["name"] == "calendar-guidance":
+            # The calendar guidance of the household runs Python, no OpenClaw
+            # (test_household_agent.py, OTHER_IMAGES).
+            continue
         m = AGENT_IMAGE.match(c["image"])
         assert m, c["name"]
         versions.add(tuple(int(x) for x in m.groups()))

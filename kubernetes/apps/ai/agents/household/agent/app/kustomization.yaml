@@ -56,13 +56,19 @@ components:
 # change of the pod template and one rollout. Reloader watches the Secrets
 # only (deployment.yaml).
 configMapGenerator:
-  # The read guidance of finance (../config/read-guidance.md): the Agent
-  # Guidance plugin adds it to each prompt of that agent
-  # (plugins.entries.agent-guidance of openclaw.json). The prepare step
-  # copies it to the guidance volume.
+  # The guidance of the Agent Guidance plugin, which adds each file to each
+  # prompt of finance and the coordinator (plugins.entries.agent-guidance of
+  # openclaw.json). The prepare step copies the read guidance
+  # (../config/read-guidance.md) to the guidance volume. The init container
+  # calendar-guidance runs calendar-render.py, which writes calendar.md there
+  # with the family calendar ID of the Secret calendar-mcp-calendar-id, or
+  # calendar-unset.md when there is no usable ID (effort 0014, task 3.2).
   - name: agent-guidance
     files:
       - read-guidance.md=../config/read-guidance.md
+      - calendar.md=../config/calendar.md
+      - calendar-unset.md=../config/calendar-unset.md
+      - calendar-render.py=../config/calendar-render.py
     options:
       annotations:
         kustomize.toolkit.fluxcd.io/substitute: disabled
