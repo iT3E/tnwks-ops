@@ -1,13 +1,12 @@
 ---
 # The lab agent (docs/apps/agent-platform.md, "The lab").
 #
-# The Secret agent-secret is not in git yet: the owner makes it
-# (secret.sops.yaml here, with LITELLM_API_KEY, OPENCLAW_GATEWAY_TOKEN,
-# OPENCLAW_UI_ALLOW_USER and identity-scopes.json) and lists it below. Until
-# then the Deployment stays at 0, and a pod would wait for the Secret.
+# The Secret agent-secret is secret.sops.yaml: LITELLM_API_KEY,
+# OPENCLAW_GATEWAY_TOKEN, OPENCLAW_UI_ALLOW_USER and identity-scopes.json.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
+  - ./secret.sops.yaml
   - ./pvc.yaml
   - ./networkpolicy.yaml
   - ./deployment.yaml
