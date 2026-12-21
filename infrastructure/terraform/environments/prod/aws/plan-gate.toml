@@ -16,3 +16,8 @@ reason  = "Sets the permissions boundary of the CI roles"
 address = "module.security.aws_iam_role.audit_management"
 action  = "update"
 reason  = "Sets the permissions boundary of the CI roles"
+
+[[residual]]
+address = "module.security.aws_iam_role_policy.rolesanywhere_audit_assume[0]"
+action  = "update"
+reason  = "Its policy document reads the ARN of module.security.aws_iam_role.audit_management, which this change updates in place, so the plan reads the document at apply. The role name stays, so the ARN and the policy do not change."
