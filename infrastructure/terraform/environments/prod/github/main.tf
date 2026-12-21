@@ -470,6 +470,22 @@ locals {
       privacy_release_tags = true
     }
 
+    # The recipe server of the household: daften/mealie-mcp built from its
+    # release commit (v1.1.0, d6c1400) as an image for the gateway route of
+    # Mealie (tnwks-coe effort 0021, ADR-093). auto_init gives it a main
+    # branch for its first files. Its rulesets, the environment release and
+    # the privacy standard come in a later PR, once the owner has installed
+    # the release App on it: GitHub refuses a bypass actor that is not
+    # installed (422, as on tnwks-diagram-mcp and tnwks-calendar-mcp).
+    tnwks-mealie-mcp = {
+      visibility            = "public"
+      description           = "daften/mealie-mcp built from its release commit as an image for the household agent"
+      has_wiki              = false
+      auto_init             = true
+      security_and_analysis = local.scanning_on
+      variables             = local.release_app_variables
+    }
+
     # The sandbox image of the agents: python slim, the image the sandboxes
     # run today, with git and the test tools of the repositories, so an
     # agent runs a repository's own checks before it pushes (tnwks-coe
