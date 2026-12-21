@@ -381,6 +381,12 @@ spec:
         # sign-in server again (ui-proxy-settings) and sets the user header,
         # so the gateway trusts 127.0.0.1 only (../config/openclaw.json). A
         # copy of the ui-proxy of the infra agent, without its sandbox host.
+        # A loopback source needs gateway.auth.trustedProxy.allowLoopback
+        # (else trusted_proxy_loopback_source): sound here because this
+        # container is the only path of user traffic (Service and
+        # networkpolicy open 8080 only, never 18789), it overwrites the user
+        # header and blanks the other identity headers, and the agent's exec
+        # runs in the OpenShell sandbox, not in this pod.
         - name: ui-proxy
           image: docker.io/nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
           imagePullPolicy: IfNotPresent
