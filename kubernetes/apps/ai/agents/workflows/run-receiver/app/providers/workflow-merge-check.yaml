@@ -2,7 +2,7 @@
 # The provider profile of GitHub for the merge check (OpenShell 0.1.7), from
 # examples/providers/ of iT3E/tnwks-workflow-agents at v0.5.1: the calls of
 # src/agents/merge_check/github.py and no other, on the repositories of the
-# merge check only (tnwks-ops; tnwks-agent-image and github-workflows with no tarball, which only
+# merge check only (tnwks-ops; each other repository with no tarball, which only
 # the class list proof of tnwks-ops reads). The
 # providers job imports it, and makes the provider github-merge-check with a
 # token of the reviewer App (providers.yaml). The token can write check runs
@@ -15,7 +15,7 @@
 # policy of the merge check (../policies/merge-check.yaml) allows that host.
 id: workflow-merge-check
 display_name: GitHub for the merge check
-description: Read the agent pull requests and post the check runs Merge check and Merge gate, on iT3E/tnwks-ops, iT3E/tnwks-agent-image and iT3E/github-workflows
+description: Read the agent pull requests and post the check runs Merge check and Merge gate, on the repositories of MERGE_CHECK_REPOSITORIES
 category: source_control
 credentials:
   - name: api_token
@@ -89,6 +89,186 @@ endpoints:
       - allow: { method: GET, path: "/repos/iT3E/github-workflows/pulls/*/reviews" }
       - allow: { method: POST, path: "/repos/iT3E/github-workflows/pulls/*/reviews" }
       - allow: { method: PUT, path: "/repos/iT3E/github-workflows/pulls/*/reviews/*/dismissals" }
+      - allow: { method: GET, path: "/repos/iT3E/app-repo-template" }
+      - allow: { method: GET, path: "/repos/iT3E/app-repo-template/pulls" }
+      - allow: { method: GET, path: "/repos/iT3E/app-repo-template/pulls/*/files" }
+      - allow: { method: GET, path: "/repos/iT3E/app-repo-template/pulls/*/commits" }
+      - allow: { method: GET, path: "/repos/iT3E/app-repo-template/issues/*/comments" }
+      - allow: { method: GET, path: "/repos/iT3E/app-repo-template/issues/*/events" }
+      - allow: { method: GET, path: "/repos/iT3E/app-repo-template/commits/*/check-runs" }
+      - allow: { method: GET, path: "/repos/iT3E/app-repo-template/check-suites/*" }
+      - allow: { method: GET, path: "/repos/iT3E/app-repo-template/actions/workflows/*/runs" }
+      - allow: { method: GET, path: "/repos/iT3E/app-repo-template/actions/runs/*/jobs" }
+      - allow: { method: GET, path: "/repos/iT3E/app-repo-template/commits/*" }
+      - allow: { method: GET, path: "/repos/iT3E/app-repo-template/contents/**" }
+      - allow: { method: GET, path: "/repos/iT3E/app-repo-template/git/trees/*" }
+      - allow: { method: GET, path: "/repos/iT3E/app-repo-template/compare/*" }
+      - allow: { method: GET, path: "/repos/iT3E/app-repo-template/activity" }
+      - allow: { method: POST, path: "/repos/iT3E/app-repo-template/check-runs" }
+      # The reviews of design 0011 v1.3, on the repositories of MERGE_CHECK_REVIEW_REPOSITORIES only.
+      - allow: { method: GET, path: "/repos/iT3E/app-repo-template/pulls/*/reviews" }
+      - allow: { method: POST, path: "/repos/iT3E/app-repo-template/pulls/*/reviews" }
+      - allow: { method: PUT, path: "/repos/iT3E/app-repo-template/pulls/*/reviews/*/dismissals" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-model-bridge" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-model-bridge/pulls" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-model-bridge/pulls/*/files" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-model-bridge/pulls/*/commits" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-model-bridge/issues/*/comments" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-model-bridge/issues/*/events" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-model-bridge/commits/*/check-runs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-model-bridge/check-suites/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-model-bridge/actions/workflows/*/runs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-model-bridge/actions/runs/*/jobs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-model-bridge/commits/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-model-bridge/contents/**" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-model-bridge/git/trees/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-model-bridge/compare/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-model-bridge/activity" }
+      - allow: { method: POST, path: "/repos/iT3E/tnwks-model-bridge/check-runs" }
+      # The reviews of design 0011 v1.3, on the repositories of MERGE_CHECK_REVIEW_REPOSITORIES only.
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-model-bridge/pulls/*/reviews" }
+      - allow: { method: POST, path: "/repos/iT3E/tnwks-model-bridge/pulls/*/reviews" }
+      - allow: { method: PUT, path: "/repos/iT3E/tnwks-model-bridge/pulls/*/reviews/*/dismissals" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-workflow-agents" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-workflow-agents/pulls" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-workflow-agents/pulls/*/files" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-workflow-agents/pulls/*/commits" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-workflow-agents/issues/*/comments" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-workflow-agents/issues/*/events" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-workflow-agents/commits/*/check-runs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-workflow-agents/check-suites/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-workflow-agents/actions/workflows/*/runs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-workflow-agents/actions/runs/*/jobs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-workflow-agents/commits/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-workflow-agents/contents/**" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-workflow-agents/git/trees/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-workflow-agents/compare/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-workflow-agents/activity" }
+      - allow: { method: POST, path: "/repos/iT3E/tnwks-workflow-agents/check-runs" }
+      # The reviews of design 0011 v1.3, on the repositories of MERGE_CHECK_REVIEW_REPOSITORIES only.
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-workflow-agents/pulls/*/reviews" }
+      - allow: { method: POST, path: "/repos/iT3E/tnwks-workflow-agents/pulls/*/reviews" }
+      - allow: { method: PUT, path: "/repos/iT3E/tnwks-workflow-agents/pulls/*/reviews/*/dismissals" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-host-mcp" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-host-mcp/pulls" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-host-mcp/pulls/*/files" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-host-mcp/pulls/*/commits" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-host-mcp/issues/*/comments" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-host-mcp/issues/*/events" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-host-mcp/commits/*/check-runs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-host-mcp/check-suites/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-host-mcp/actions/workflows/*/runs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-host-mcp/actions/runs/*/jobs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-host-mcp/commits/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-host-mcp/contents/**" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-host-mcp/git/trees/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-host-mcp/compare/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-host-mcp/activity" }
+      - allow: { method: POST, path: "/repos/iT3E/tnwks-host-mcp/check-runs" }
+      # The reviews of design 0011 v1.3, on the repositories of MERGE_CHECK_REVIEW_REPOSITORIES only.
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-host-mcp/pulls/*/reviews" }
+      - allow: { method: POST, path: "/repos/iT3E/tnwks-host-mcp/pulls/*/reviews" }
+      - allow: { method: PUT, path: "/repos/iT3E/tnwks-host-mcp/pulls/*/reviews/*/dismissals" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-vault-mcp" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-vault-mcp/pulls" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-vault-mcp/pulls/*/files" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-vault-mcp/pulls/*/commits" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-vault-mcp/issues/*/comments" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-vault-mcp/issues/*/events" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-vault-mcp/commits/*/check-runs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-vault-mcp/check-suites/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-vault-mcp/actions/workflows/*/runs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-vault-mcp/actions/runs/*/jobs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-vault-mcp/commits/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-vault-mcp/contents/**" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-vault-mcp/git/trees/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-vault-mcp/compare/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-vault-mcp/activity" }
+      - allow: { method: POST, path: "/repos/iT3E/tnwks-vault-mcp/check-runs" }
+      # The reviews of design 0011 v1.3, on the repositories of MERGE_CHECK_REVIEW_REPOSITORIES only.
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-vault-mcp/pulls/*/reviews" }
+      - allow: { method: POST, path: "/repos/iT3E/tnwks-vault-mcp/pulls/*/reviews" }
+      - allow: { method: PUT, path: "/repos/iT3E/tnwks-vault-mcp/pulls/*/reviews/*/dismissals" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-diagram-mcp" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-diagram-mcp/pulls" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-diagram-mcp/pulls/*/files" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-diagram-mcp/pulls/*/commits" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-diagram-mcp/issues/*/comments" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-diagram-mcp/issues/*/events" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-diagram-mcp/commits/*/check-runs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-diagram-mcp/check-suites/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-diagram-mcp/actions/workflows/*/runs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-diagram-mcp/actions/runs/*/jobs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-diagram-mcp/commits/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-diagram-mcp/contents/**" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-diagram-mcp/git/trees/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-diagram-mcp/compare/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-diagram-mcp/activity" }
+      - allow: { method: POST, path: "/repos/iT3E/tnwks-diagram-mcp/check-runs" }
+      # The reviews of design 0011 v1.3, on the repositories of MERGE_CHECK_REVIEW_REPOSITORIES only.
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-diagram-mcp/pulls/*/reviews" }
+      - allow: { method: POST, path: "/repos/iT3E/tnwks-diagram-mcp/pulls/*/reviews" }
+      - allow: { method: PUT, path: "/repos/iT3E/tnwks-diagram-mcp/pulls/*/reviews/*/dismissals" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-calendar-mcp" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-calendar-mcp/pulls" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-calendar-mcp/pulls/*/files" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-calendar-mcp/pulls/*/commits" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-calendar-mcp/issues/*/comments" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-calendar-mcp/issues/*/events" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-calendar-mcp/commits/*/check-runs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-calendar-mcp/check-suites/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-calendar-mcp/actions/workflows/*/runs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-calendar-mcp/actions/runs/*/jobs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-calendar-mcp/commits/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-calendar-mcp/contents/**" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-calendar-mcp/git/trees/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-calendar-mcp/compare/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-calendar-mcp/activity" }
+      - allow: { method: POST, path: "/repos/iT3E/tnwks-calendar-mcp/check-runs" }
+      # The reviews of design 0011 v1.3, on the repositories of MERGE_CHECK_REVIEW_REPOSITORIES only.
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-calendar-mcp/pulls/*/reviews" }
+      - allow: { method: POST, path: "/repos/iT3E/tnwks-calendar-mcp/pulls/*/reviews" }
+      - allow: { method: PUT, path: "/repos/iT3E/tnwks-calendar-mcp/pulls/*/reviews/*/dismissals" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-sandbox-image" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-sandbox-image/pulls" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-sandbox-image/pulls/*/files" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-sandbox-image/pulls/*/commits" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-sandbox-image/issues/*/comments" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-sandbox-image/issues/*/events" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-sandbox-image/commits/*/check-runs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-sandbox-image/check-suites/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-sandbox-image/actions/workflows/*/runs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-sandbox-image/actions/runs/*/jobs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-sandbox-image/commits/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-sandbox-image/contents/**" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-sandbox-image/git/trees/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-sandbox-image/compare/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-sandbox-image/activity" }
+      - allow: { method: POST, path: "/repos/iT3E/tnwks-sandbox-image/check-runs" }
+      # The reviews of design 0011 v1.3, on the repositories of MERGE_CHECK_REVIEW_REPOSITORIES only.
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-sandbox-image/pulls/*/reviews" }
+      - allow: { method: POST, path: "/repos/iT3E/tnwks-sandbox-image/pulls/*/reviews" }
+      - allow: { method: PUT, path: "/repos/iT3E/tnwks-sandbox-image/pulls/*/reviews/*/dismissals" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-git-gate" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-git-gate/pulls" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-git-gate/pulls/*/files" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-git-gate/pulls/*/commits" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-git-gate/issues/*/comments" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-git-gate/issues/*/events" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-git-gate/commits/*/check-runs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-git-gate/check-suites/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-git-gate/actions/workflows/*/runs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-git-gate/actions/runs/*/jobs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-git-gate/commits/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-git-gate/contents/**" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-git-gate/git/trees/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-git-gate/compare/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-git-gate/activity" }
+      - allow: { method: POST, path: "/repos/iT3E/tnwks-git-gate/check-runs" }
+      # The reviews of design 0011 v1.3, on the repositories of MERGE_CHECK_REVIEW_REPOSITORIES only.
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-git-gate/pulls/*/reviews" }
+      - allow: { method: POST, path: "/repos/iT3E/tnwks-git-gate/pulls/*/reviews" }
+      - allow: { method: PUT, path: "/repos/iT3E/tnwks-git-gate/pulls/*/reviews/*/dismissals" }
 binaries:
   - /usr/local/bin/python3.13
   - /usr/local/bin/python3

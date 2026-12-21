@@ -116,7 +116,7 @@ spec:
                 - name: MERGE_CHECK_GITHUB_APP_KEY_FILE
                   value: /github-app/private-key.pem
                 - name: MERGE_CHECK_GITHUB_REPOSITORY
-                  value: iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows
+                  value: iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate
                 - name: MERGE_CHECK_GITHUB_APP_PERMISSIONS
                   value: checks:write,actions:read,contents:read,pull_requests:write,metadata:read
               securityContext:
