@@ -798,7 +798,7 @@ line:
 - `override`: a session of that agent that is not a Home has a
   communication override (`overrides=` counts them).
 - `no-home`: a Home of `homes.json` has no override, or another value.
-- `default-receive`: the live default receive is not `never`.
+- `default-receive`: the live default receive differs from `openclaw.json`.
 - `sends` or `visibility`: the live `agentToAgent` or session visibility
   values differ from `openclaw.json`.
 - `profiles`: an agent has a model profile that is not its own, or one from
