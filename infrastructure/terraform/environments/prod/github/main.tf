@@ -296,7 +296,6 @@ locals {
       allow_rebase_merge    = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      # The only ruleset of the template, the review ruleset of design 0011 v1.3.
       rulesets              = { review = local.review_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
