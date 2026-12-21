@@ -283,10 +283,11 @@ SITE_RECORDS = ROOT / "infrastructure/terraform/environments/prod/mikrotik/dns-s
 # 404 (tests/test_internal_dns_records.py holds this map to the Ingresses of
 # each site). The Control UI of the main agent runs on homelab-wsl only (and
 # the widget sandboxes of infra and household with it), and
-# the media apps on homelab-wsl-02 only.
+# the media apps and the Control UI of the lab (agents-lab) on homelab-wsl-02
+# only.
 INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "agents": ["homelab-wsl"], "agents-sandbox": ["homelab-wsl"],
                     "infra-agents": ["homelab-wsl"], "infra-agents-sandbox": ["homelab-wsl"],
-                    "qbittorrent": ["homelab-wsl-02"]}
+                    "qbittorrent": ["homelab-wsl-02"], "lab-agents": ["homelab-wsl-02"]}
 
 
 # The apps whose probe asks the name under the apex (apex_apps in dns-sites.tf,

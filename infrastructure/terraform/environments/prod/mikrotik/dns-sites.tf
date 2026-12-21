@@ -186,6 +186,15 @@ locals {
       match_subdomain = true
       comment         = "shared VIP (homelab-wsl-02 first): qbittorrent"
     }
+    # The Control UI of the lab (agents-lab), which runs at site 2 only (docs/apps/agent-platform.md, "The lab").
+    wsl02_lab_agents = {
+      name            = "lab-agents.internal.tnwks.us"
+      address         = local.vip_wsl_02
+      type            = "A"
+      ttl             = "5m"
+      match_subdomain = true
+      comment         = "shared VIP (homelab-wsl-02 first): lab agents Control UI"
+    }
     # The manager of Wazuh for the agents, on a VIP of its own (TCP 1517, not the ingress), as mqtt: the name and the
     # address are WAZUH_AGENTS_HOST and WAZUH_AGENTS_LB_ADDR of kubernetes/clusters/wsl-02/cluster-settings.yaml
     # (kubernetes/apps/security/wazuh/README.md; security/tests/test_wazuh_manifests.py checks that they match).
