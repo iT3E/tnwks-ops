@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.681.0 - 2026-12-21
+
+### Changed
+
+* prod/cloudflare: reset the plan gate (no plan-gate.toml, so no change and no import) now that the Rocket Loader update of PR 3251 has applied (Deploy run 50641779548, 4 changed).
+
 ## v2.680.0 - 2026-12-20
 
 ### Changed
