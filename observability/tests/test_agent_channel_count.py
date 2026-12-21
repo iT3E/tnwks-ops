@@ -1,6 +1,6 @@
-"""The count of the error lines of the chat channel of the agents, and of the
-refuse line of the approval plugin (docs/apps/agent-platform.md, "Logs" and
-"Metrics").
+"""The count of the error lines of the chat channel of the agents, of the
+refuse line of the approval plugin and of the failed requests of the Code Mode
+bridge (docs/apps/agent-platform.md, "Logs" and "Metrics").
 
 The log of the agent container can hold chat content, so it does not ship.
 The platform agent of Vector
@@ -12,8 +12,9 @@ count leaves the node. Here:
   aggregator, which feeds Loki;
 - the count keeps no word of the line: its only fields are a namespace and a
   pattern, each from a fixed list of literals in the config;
-- the zero series are each namespace and pattern of the channel, and the
-  refuse line of the plugin for each agent whose config loads the plugin;
+- the zero series are each namespace and pattern of the channel and of the
+  Code Mode bridge, and the refuse line of the plugin for each agent whose
+  config loads the plugin;
 - the remap drops an event on an error, and sends it to no output;
 - the platform Vector runs with the reader of the file sources silent;
 - the pods still exclude the agent container from kubernetes_logs;
@@ -50,7 +51,8 @@ METRIC = "homelab_agent_channel_error_lines_total"
 NAMESPACES = ["agents-main", "agents-finance", "agents-infra"]
 CHANNEL_PATTERNS = ["send_failed", "poll_stall", "poll_restart", "channel_restart"]
 PLUGIN_PATTERN = "plugin_refuse"
-PATTERNS = [*CHANNEL_PATTERNS, PLUGIN_PATTERN]
+CODE_MODE_PATTERNS = ["mcp_namespace_invalid", "code_mode_bridge"]
+PATTERNS = [*CHANNEL_PATTERNS, PLUGIN_PATTERN, *CODE_MODE_PATTERNS]
 PORT = 13597
 
 
@@ -151,7 +153,7 @@ def test_each_namespace_and_pattern_has_a_zero_series():
     # Vector still reads agents-main and keeps its zero series of the refuse
     # line until a later change drops the namespace, though no agent of main
     # runs since 2026-12-09.
-    assert found == sorted([*((ns, p) for ns in NAMESPACES for p in CHANNEL_PATTERNS),
+    assert found == sorted([*((ns, p) for ns in NAMESPACES for p in [*CHANNEL_PATTERNS, *CODE_MODE_PATTERNS]),
                             *((ns, PLUGIN_PATTERN) for ns in ["agents-main", *plugin_namespaces()])])
     assert {"agent_channel_metrics", "channel_zero"} <= set(config["sinks"]["prometheus"]["inputs"])
 
@@ -209,6 +211,14 @@ LOGS = {
     "agents-infra_agent-5e4d-pqrst_12121212-3434-5656-7878-909090909090/agent/0.log": [
         f"telegram sendMessage failed: {MARKER}",
         f"[plugins] host-approval: refusing each tool call: {MARKER}",
+        # The Code Mode bridge: an MCP call that failed with invalid_input,
+        # another failed request, and a failed run of the code of the model,
+        # which is not counted.
+        f"2026-12-21T06:51:13.220+00:00 [agents/code-mode] Code Mode bridge request failed sessionKey={MARKER_WORD} "
+        "failurePhase=bridge failureCode=invalid_input bridgeRequestId=bridge:namespace:1 bridgeMethod=namespace",
+        f"[agents/code-mode] Code Mode bridge request failed sessionKey={MARKER_WORD} failurePhase=bridge "
+        "failureCode=tool_error bridgeMethod=callValue",
+        f"[agents/code-mode] Code Mode execution failed sessionKey={MARKER_WORD} failurePhase=guest",
     ],
     # Not read: the pilot has no Telegram, and another container of the pod.
     "agents-pilot_agent-1a2b-klmno_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/agent/0.log": [
@@ -218,7 +228,8 @@ LOGS = {
         f"telegram sendMessage failed: {MARKER}",
     ],
 }
-ZERO = {**{(ns, p): 0 for ns in NAMESPACES for p in CHANNEL_PATTERNS}, ("agents-main", PLUGIN_PATTERN): 0,
+ZERO = {**{(ns, p): 0 for ns in NAMESPACES for p in [*CHANNEL_PATTERNS, *CODE_MODE_PATTERNS]},
+        ("agents-main", PLUGIN_PATTERN): 0,
         ("agents-infra", PLUGIN_PATTERN): 0}
 EXPECTED = {("agents-main", "send_failed"): 4, ("agents-main", "poll_stall"): 1,
             ("agents-main", "poll_restart"): 1, ("agents-main", "channel_restart"): 0,
@@ -228,7 +239,9 @@ EXPECTED = {("agents-main", "send_failed"): 4, ("agents-main", "poll_stall"): 1,
             ("agents-finance", PLUGIN_PATTERN): 1,
             ("agents-infra", "send_failed"): 1, ("agents-infra", "poll_stall"): 0,
             ("agents-infra", "poll_restart"): 0, ("agents-infra", "channel_restart"): 0,
-            ("agents-infra", PLUGIN_PATTERN): 1}
+            ("agents-infra", PLUGIN_PATTERN): 1,
+            **{(ns, p): 0 for ns in NAMESPACES for p in CODE_MODE_PATTERNS},
+            ("agents-infra", "mcp_namespace_invalid"): 1, ("agents-infra", "code_mode_bridge"): 1}
 
 
 def lab_config() -> dict:

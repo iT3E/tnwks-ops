@@ -4,9 +4,10 @@
 # hold content before a line leaves the node, and sends the rest to the
 # aggregator, as the pod-log agent does. It also serves the gauges of the
 # alerts of the platform and the use of the Claude plan, and a count of
-# fixed error patterns of the chat channel of the agents and of the one
-# refuse line of the approval plugin (agent_channel): that log never leaves
-# the node, only the count. The tests are in
+# fixed error patterns of the chat channel of the agents, of the one refuse
+# line of the approval plugin and of the failed requests of the Code Mode
+# bridge of the gateway (agent_channel): that log never leaves the node, only
+# the count. The tests are in
 # observability/vector-tests/agent-platform-logs.yaml.
 data_dir: /vector-data-dir
 # Vector's own metrics (internal_metrics) stay for an hour after their last
@@ -45,8 +46,8 @@ sources:
 
   # The log of the agent container of the agents with a Telegram channel
   # (main, finance, infra), read from the files of the node, only to count the
-  # error lines of the channel and the refuse line of the approval plugin
-  # (agent_channel_count). Its lines go to no sink:
+  # error lines of the channel, the refuse line of the approval plugin and the
+  # failed requests of the Code Mode bridge (agent_channel_count). Its lines go to no sink:
   # the count is the only thing that leaves the node. The pods exclude this
   # container from kubernetes_logs (vector.dev/exclude-containers: agent), so
   # a file source is the one way to read it, and the paths pin the namespace
@@ -164,6 +165,12 @@ sources:
       - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-infra, pattern: poll_restart}}
       - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-infra, pattern: channel_restart}}
       - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-infra, pattern: plugin_refuse}}
+      - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-main, pattern: mcp_namespace_invalid}}
+      - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-main, pattern: code_mode_bridge}}
+      - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-finance, pattern: mcp_namespace_invalid}}
+      - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-finance, pattern: code_mode_bridge}}
+      - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-infra, pattern: mcp_namespace_invalid}}
+      - {name: agent_channel_error_lines_total, kind: incremental, value: {counter: {value: 0}}, tags: {pod_namespace: agents-infra, pattern: code_mode_bridge}}
 
 transforms:
   # The gateway's lines lose, in order: colour codes; a whole OCSF JSON
@@ -422,6 +429,21 @@ transforms:
   #     fault, not for each call. Not its start line (`host-approval:
   #     loaded, <n> read lines`) and not the refusal of one call
   #     (`host-approval: refused <tool> (<reason>)`).
+  # And two lines of the Code Mode bridge of the gateway (logger
+  # `[agents/code-mode]`, src/agents/code-mode-bridge.ts of OpenClaw:
+  # `Code Mode bridge request failed <key>=<value> ...`), for each of the
+  # three agents:
+  #   - mcp_namespace_invalid: a call of an MCP tool from Code Mode
+  #     (`bridgeMethod=namespace`) that failed with
+  #     `failureCode=invalid_input`. This is the line of "MCP namespace tool
+  #     result is missing its owned guest projection": each MCP call of a
+  #     turn woken by the end of a background exec fails so
+  #     (openclaw#183589, openclaw#222305). From a release with
+  #     openclaw#228831 that case returns a refusal to the guest and logs
+  #     no failed request.
+  #   - code_mode_bridge: any other failed request of the bridge (for
+  #     example `failureCode=tool_error`).
+  #   Not `Code Mode execution failed`: an error of the code of the model.
   # The console logger of the product drops the word "telegram" at the
   # start of a message of its telegram subsystem and writes "[telegram] "
   # before it (src/logging/subsystem.ts; the live line `[telegram] outbound
@@ -464,6 +486,10 @@ transforms:
         "channel_restart"
       } else if match(msg, r'\bhost-approval: refusing each tool call: ') {
         "plugin_refuse"
+      } else if match(msg, r'\[agents/code-mode\] Code Mode bridge request failed .*\bfailureCode=invalid_input\b.*\bbridgeMethod=namespace\b') {
+        "mcp_namespace_invalid"
+      } else if match(msg, r'\[agents/code-mode\] Code Mode bridge request failed ') {
+        "code_mode_bridge"
       } else {
         ""
       }
