@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.708.0 - 2026-12-21
+
+### Added
+
+* Home Assistant installs ha_mcp_tools, the component of the household ha-mcp server, from a Renovate pin (v9.4.0, the release of the server), and Renovate moves the ha-mcp image and the component in one PR.
+
 ## v2.707.0 - 2026-12-21
 
 ### Changed
