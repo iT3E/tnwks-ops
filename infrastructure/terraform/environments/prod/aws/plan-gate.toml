@@ -1,23 +1,20 @@
-# The residual list of this change (contract C3 of effort 0018): the 3 roles
-# of the management account get the permissions boundary of the CI roles.
-# Each is an update in place. Nothing else may change.
+# The residual list of this change (effort 0017 task 4.4): the revert of 3207
+# brings back the prefix cnpg-household/ and the HeadBucket list of the
+# household backup role (3193), held back for the move of prod/aws to S3.
+# Each is an update in place. Nothing else may change. A later change
+# resets this list.
 
 [[residual]]
-address = "module.billing.aws_iam_role.budget_action"
+address = "module.aws.aws_iam_role.rolesanywhere_backups_prefixed[\"agents-household\"]"
 action  = "update"
-reason  = "Sets the permissions boundary of the CI roles"
+reason  = "The household backup role gets the prefix cnpg-household/ (3193)"
 
 [[residual]]
-address = "module.billing.aws_iam_role.budget_reader"
+address = "module.aws.aws_iam_role_policy.rolesanywhere_backups_prefixed[\"agents-household\"]"
 action  = "update"
-reason  = "Sets the permissions boundary of the CI roles"
+reason  = "Its policy allows cnpg-household/ and the list for the HeadBucket check (3193)"
 
 [[residual]]
-address = "module.security.aws_iam_role.audit_management"
+address = "module.aws.aws_s3_bucket_policy.homelab_backups"
 action  = "update"
-reason  = "Sets the permissions boundary of the CI roles"
-
-[[residual]]
-address = "module.security.aws_iam_role_policy.rolesanywhere_audit_assume[0]"
-action  = "update"
-reason  = "Its policy document reads the ARN of module.security.aws_iam_role.audit_management, which this change updates in place, so the plan reads the document at apply. The role name stays, so the ARN and the policy do not change."
+reason  = "The bucket policy names the household prefix cnpg-household/ (3193)"
