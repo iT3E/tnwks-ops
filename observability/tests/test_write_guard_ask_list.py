@@ -42,6 +42,7 @@ OWNER = "iT3E"
 # here; the write guard matches each entry by its ID.
 IMAGE_REPOSITORIES = {
     "tnwks-agent-image": "tnwks-agent-image",
+    "tnwks-calendar-mcp": "tnwks-calendar-mcp",
     "tnwks-diagram-mcp": "tnwks-diagram-mcp",
     "tnwks-finance-sync": "tnwks-finance-sync",
     "tnwks-git-gate": "tnwks-git-gate",

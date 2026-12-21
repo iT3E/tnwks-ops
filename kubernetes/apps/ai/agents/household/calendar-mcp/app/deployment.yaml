@@ -1,0 +1,164 @@
+---
+# The calendar server of the household (tnwks-coe effort 0014, Design Doc
+# 4.1, 4.1.1 and 4.1.2): google-calendar-mcp v2.8.1, built by
+# iT3E/tnwks-calendar-mcp and pinned here by digest, over Streamable HTTP on
+# port 3000 (MCP at /mcp, GET /health for the probes). It acts as a Google
+# service account with no project role, which reaches only the calendars an
+# adult shares with it.
+#
+# The key of the service account is in the Secret calendar-mcp-google (SOPS,
+# made by the owner, key service-account.json). Only this pod mounts it,
+# read only, and the server reads the file that GOOGLE_SERVICE_ACCOUNT_KEY
+# names. The server does not start without it.
+#
+# The HTTP mode has no client authentication: the central MCP gateway is
+# its one client (networkpolicy.yaml), and it reaches the two Google API
+# hosts and nothing else.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: calendar-mcp
+  labels:
+    app.kubernetes.io/name: calendar-mcp
+    app.kubernetes.io/component: server
+  annotations:
+    # A new key starts the pod again (rotation, Design Doc 4.1.2).
+    reloader.stakater.com/auto: "true"
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: calendar-mcp
+      app.kubernetes.io/component: server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: calendar-mcp
+        app.kubernetes.io/component: server
+        # Its own DNS rule, for the two Google API hosts only
+        # (networkpolicy.yaml), and not the namespace's rule for any name.
+        agents.home.arpa/dns: own-rule
+    spec:
+      # A name with a dot is looked up as it is: the DNS rule allows the two
+      # full names.
+      dnsConfig:
+        options:
+          - name: ndots
+            value: "1"
+      # No account and no token at the API server.
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        # The user of the image (USER 1000:1000).
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          image: ghcr.io/it3e/tnwks-calendar-mcp:0.1.0@sha256:889a51e6c1bac7180b3771a25b5a947d1a990675efd05298852bef6afc30020c
+          imagePullPolicy: IfNotPresent
+          env:
+            # The upstream default is 127.0.0.1, which the Service can not
+            # reach. The network rule lets in the gateway only.
+            - name: HOST
+              value: 0.0.0.0
+            - name: PORT
+              value: "3000"
+            - name: TRANSPORT
+              value: http
+            - name: GOOGLE_SERVICE_ACCOUNT_KEY
+              value: /var/run/calendar-mcp-google/service-account.json
+            # The 8 tools of the gateway route (Design Doc 4.1.1), as the
+            # image sets them, named here so that a change of the list is a
+            # change in git. Release v2.8.1 lists manage-accounts outside
+            # this filter; the gateway allows the 8 tools only.
+            - name: ENABLED_TOOLS
+              value: list-events,search-events,get-event,get-current-time,list-colors,create-event,update-event,delete-event
+          ports:
+            - name: mcp
+              containerPort: 3000
+              protocol: TCP
+          # GET /health shares the port of /mcp, so the probes ask it from
+          # inside the pod: no rule lets the node reach the MCP port.
+          readinessProbe:
+            exec:
+              command:
+                - node
+                - -e
+                - "fetch('http://127.0.0.1:3000/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - node
+                - -e
+                - "fetch('http://127.0.0.1:3000/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          startupProbe:
+            exec:
+              command:
+                - node
+                - -e
+                - "fetch('http://127.0.0.1:3000/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 24
+          resources:
+            requests:
+              cpu: 10m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            # HOME is /tmp in the image.
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: key
+              mountPath: /var/run/calendar-mcp-google
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: key
+          secret:
+            secretName: calendar-mcp-google
+            items:
+              - key: service-account.json
+                path: service-account.json
+            # Read by the group of the server (fsGroup) only.
+            defaultMode: 0440
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+# The Service of the server selects the component too, so the pod of the
+# egress check (egress-check.yaml), which carries the name label for the
+# policy, gets no traffic.
+apiVersion: v1
+kind: Service
+metadata:
+  name: calendar-mcp
+  labels:
+    app.kubernetes.io/name: calendar-mcp
+spec:
+  selector:
+    app.kubernetes.io/name: calendar-mcp
+    app.kubernetes.io/component: server
+  ports:
+    - name: mcp
+      port: 3000
+      targetPort: mcp
+      protocol: TCP

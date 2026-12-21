@@ -1,0 +1,55 @@
+---
+# The calendar server of the household (tnwks-coe effort 0014, Design Doc
+# 4.1.2). In: the MCP gateway only, on the MCP port; the probes run inside
+# the pod, so the node gets no rule. Out: the Calendar API host
+# www.googleapis.com and the token host oauth2.googleapis.com, on 443, and
+# DNS for those two names only. No other address. The namespace's default
+# deny holds the rest. A pin by host name does not limit the Google API
+# (www.googleapis.com serves many APIs): the share on the family calendar
+# limits the reach of the key, and the key has no project role.
+#
+# The rule selects the name label only, so the pod of the egress check
+# (egress-check.yaml) runs under it too and shows what a taken server pod
+# could reach.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: calendar-mcp
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: calendar-mcp
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: ai
+            app.kubernetes.io/name: mcp-gateway
+            # Both WSL clusters are one Cilium Cluster Mesh: name this cluster.
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
+  egress:
+    - toFQDNs:
+        - matchName: www.googleapis.com
+        - matchName: oauth2.googleapis.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    # DNS for the two names above, and no other name: DNS would be a way out
+    # too. ndots is 1 in the pod, so each full name is asked as it is.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchName: www.googleapis.com
+              - matchName: oauth2.googleapis.com

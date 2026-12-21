@@ -14,6 +14,7 @@
 # paths in its CODEOWNERS, so each change that tnwks-ops takes by automerge
 # still needs the review of the owner.
 iT3E/app-repo-template
+iT3E/tnwks-calendar-mcp
 iT3E/tnwks-diagram-mcp
 iT3E/tnwks-finance-sync
 iT3E/tnwks-git-gate

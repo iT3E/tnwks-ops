@@ -1,0 +1,3 @@
+kind: Added
+body: "agents: calendar-mcp in agents-household (tnwks-coe effort 0014, WS2 task 2.1). The calendar server of the household, google-calendar-mcp from ghcr.io/it3e/tnwks-calendar-mcp 0.1.0 pinned by digest, with the 8 tools of the design in ENABLED_TOOLS and the key of the Google service account mounted read only from the Secret calendar-mcp-google. Its network rule lets in the MCP gateway only and lets out www.googleapis.com and oauth2.googleapis.com on 443 only; a daily egress check proves it (AgentPlatformCronJobFailed). iT3E/tnwks-calendar-mcp joins the ask list of the write guard. No gateway route yet."
+time: 2026-12-21T00:45:00.000000+00:00

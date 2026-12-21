@@ -1,0 +1,16 @@
+---
+# The calendar server of the household: the server, its network rule, its
+# daily egress check and its key. The key of the Google service account is
+# the SOPS Secret calendar-mcp-google (key service-account.json), made and
+# rotated by the owner (Design Doc 4.1.2 of tnwks-coe effort 0014).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./secret.sops.yaml
+  - ./deployment.yaml
+  - ./networkpolicy.yaml
+  - ./egress-check.yaml
+configMapGenerator:
+  - name: calendar-mcp-egress-check
+    files:
+      - egress_check.py=./config/egress_check.py

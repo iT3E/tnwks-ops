@@ -1,0 +1,25 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# The calendar server of the household (tnwks-coe effort 0014, Design Doc
+# 4.1.2 and 4.3): google-calendar-mcp from the image of
+# iT3E/tnwks-calendar-mcp, with the key of a Google service account that has
+# a share on the family calendar only, behind the central MCP gateway
+# (kubernetes/apps/ai/mcp-gateway). The route household-calendar comes in a
+# later change (WS3 of the effort).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-household-calendar-mcp
+  namespace: flux-system
+spec:
+  targetNamespace: agents-household
+  path: ./kubernetes/apps/ai/agents/household/calendar-mcp/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  # Ready only when the server is.
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m
