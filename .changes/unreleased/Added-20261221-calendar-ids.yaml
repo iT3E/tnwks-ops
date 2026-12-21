@@ -1,0 +1,3 @@
+kind: Added
+body: "calendar-mcp and mcp-gateway: the SOPS Secrets with the family calendar ID (and the test calendar ID, not listed yet), so the household-calendar route opens."
+time: 2026-12-21T08:30:00.000000+00:00

@@ -15,6 +15,7 @@ resources:
   # serves with the placeholder: G-1 refuses each call.
   # test-calendar.sops.yaml (Secret calendar-mcp-test, key TEST_CALENDAR_ID)
   # is not listed: it is for the test Job of task 2.3, not built yet.
+  - ./calendar-id.sops.yaml
   - ./deployment.yaml
   - ./networkpolicy.yaml
   - ./egress-check.yaml
