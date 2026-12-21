@@ -32,8 +32,10 @@ spec:
     list:
       # kopiur-system: the repository's own Maintenance runs here.
       - kopiur-system
-      # One line for each agent trust domain with a backup policy. Today the
-      # pilot only (its agent volume, and the Signal daemon when it is on).
+      # One line for each agent trust domain with a backup policy. The pilot
+      # was removed on 2026-12-09: its line stays until its snapshots are
+      # gone, so their deletes can finish (docs/apps/agent-platform.md, "The
+      # pilot agent").
       - agents-pilot
   credentialProjection:
     allowed: true
