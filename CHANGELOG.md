@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.702.0 - 2026-12-21
+
+### Added
+
+* calendar-mcp and mcp-gateway: the SOPS Secrets with the family calendar ID (and the test calendar ID, not listed yet), so the household-calendar route opens.
+
 ## v2.701.0 - 2026-12-21
 
 ### Changed
