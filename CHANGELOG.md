@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.697.0 - 2026-12-21
+
+### Added
+
+* agents: calendar-mcp in agents-household and the gateway route household-calendar (tnwks-coe effort 0014, WS2 tasks 2.1 and 2.2, hosted design). The proxy is agentgateway v1.7.0 in front of the hosted Calendar MCP server of Google (/mcp/v1self), with backendAuth gcp from the mounted key file of the Secret calendar-mcp-google. It and the route allow 5 tools by name and no delete tool, and refuse other calendars, guest fields, and an update that does not turn off update emails. Its network rule lets in the MCP gateway only and lets out calendarmcp.googleapis.com and oauth2.googleapis.com on 443 only, with a daily egress check. The family calendar ID is a placeholder until the owner gives it, so the route refuses each call until then.
+
 ## v2.696.0 - 2026-12-21
 
 ### Removed
