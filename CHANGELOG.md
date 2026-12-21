@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.689.0 - 2026-12-21
+
+### Removed
+
+* HCP Terraform: the step cleanup of the state move deletes the 7 workspaces of the moved roots, then the repository secret TF_API_TOKEN (effort 0018). tnwks-ops-aws-init stays.
+
 ## v2.688.0 - 2026-12-21
 
 ### Changed
