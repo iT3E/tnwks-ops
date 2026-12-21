@@ -15,6 +15,6 @@ action  = "update"
 reason  = "Its policy allows cnpg-household/ and the list for the HeadBucket check (3193)"
 
 [[residual]]
-address = "module.aws.aws_s3_bucket_policy.homelab_backups"
+address = "module.aws.aws_s3_bucket_policy.homelab_backups[0]"
 action  = "update"
 reason  = "The bucket policy names the household prefix cnpg-household/ (3193)"
