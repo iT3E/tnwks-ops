@@ -3,6 +3,16 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.685.0 - 2026-12-21
+
+### Added
+
+* The nine other public repositories get the review ruleset of design 0011 v1.3, which requires one approval on the last push and a code owner review. app-repo-template had no ruleset before.
+
+### Changed
+
+* Household agent: tools.exec.mode full, so dashboard widgets get their declared network access (for example api.weather.gov) by default instead of a rejection; exec stays in the sandbox and elevated stays off.
+
 ## v2.684.0 - 2026-12-21
 
 ### Changed
