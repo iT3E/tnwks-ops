@@ -3,6 +3,46 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.690.0 - 2026-12-21
+
+### Changed
+
+* Terraform: prod/aws has no plan-gate.toml again after the household backup role got cnpg-household/ (Deploy applied 0 added, 3 changed, 0 destroyed; effort 0017 task 4.4)
+
+## v2.689.0 - 2026-12-21
+
+### Removed
+
+* HCP Terraform: the step cleanup of the state move deletes the 7 workspaces of the moved roots, then the repository secret TF_API_TOKEN (effort 0018). tnwks-ops-aws-init stays.
+
+## v2.688.0 - 2026-12-21
+
+### Changed
+
+* Backups: the household backup role gets the prefix cnpg-household/ and the list for the HeadBucket check again (revert of tnwks-ops 3207, the change of 3193), now that prod/aws is on S3, so the WAL archive of openclaw-household-pg works (effort 0017 task 4.4)
+
+## v2.687.0 - 2026-12-21
+
+### Changed
+
+* The seven other public repositories leave the ask list of the write guard, now that their review rulesets are live (design 0011 v1.3). Only the five private repositories stay. The spent plan gate file of the root prod/github is removed.
+
+## v2.686.0 - 2026-12-21
+
+### Added
+
+* infra agent: allow the sessions tool in the sandbox, so the agent can set the label, icon and color of a session
+
+## v2.685.0 - 2026-12-21
+
+### Added
+
+* The nine other public repositories get the review ruleset of design 0011 v1.3, which requires one approval on the last push and a code owner review. app-repo-template had no ruleset before.
+
+### Changed
+
+* Household agent: tools.exec.mode full, so dashboard widgets get their declared network access (for example api.weather.gov) by default instead of a rejection; exec stays in the sandbox and elevated stays off.
+
 ## v2.684.0 - 2026-12-21
 
 ### Changed

@@ -296,6 +296,7 @@ locals {
       allow_rebase_merge    = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
+      rulesets              = { review = local.review_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
@@ -307,7 +308,7 @@ locals {
       has_wiki              = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets              = { main = local.privacy_pr_ruleset }
+      rulesets              = { main = local.privacy_pr_ruleset, review = local.review_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
@@ -323,7 +324,7 @@ locals {
       has_wiki              = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets              = { main = local.privacy_pr_ruleset }
+      rulesets              = { main = local.privacy_pr_ruleset, review = local.review_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
@@ -401,7 +402,7 @@ locals {
       description           = "The image of the host MCP server (a pinned ssh-mcp build) with its checks"
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets              = { main = local.privacy_pr_ruleset }
+      rulesets              = { main = local.privacy_pr_ruleset, review = local.review_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
@@ -417,7 +418,7 @@ locals {
       has_wiki              = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets              = { main = local.privacy_pr_ruleset }
+      rulesets              = { main = local.privacy_pr_ruleset, review = local.review_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
@@ -436,7 +437,7 @@ locals {
       has_wiki              = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets              = { main = local.privacy_pr_ruleset }
+      rulesets              = { main = local.privacy_pr_ruleset, review = local.review_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
@@ -459,7 +460,7 @@ locals {
       auto_init             = true
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets              = { main = local.privacy_pr_ruleset }
+      rulesets              = { main = local.privacy_pr_ruleset, review = local.review_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
@@ -495,6 +496,7 @@ locals {
             checks = { "privacy / pr" = local.github_actions_app_id }
           }
         })
+        review = local.review_ruleset
       }
       # The environment release holds the key of the release job
       # (local.release_environment), required-checks the key of
@@ -524,7 +526,7 @@ locals {
       auto_init             = true
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets              = { main = local.privacy_pr_ruleset }
+      rulesets              = { main = local.privacy_pr_ruleset, review = local.review_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }

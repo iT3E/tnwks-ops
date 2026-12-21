@@ -69,8 +69,10 @@ BY_THE_DESIGN = {"app-repo-template"}
 # the last push, the approval of the reviewer App on a model yes, and the
 # code owner review of the owner on each owner-only path of its CODEOWNERS.
 # In github-workflows the actions, the reusable workflows and the Renovate
-# presets that tnwks-ops takes by automerge are all owner-only paths.
-REVIEWED = {"github-workflows", "tnwks-agent-image"}
+# presets that tnwks-ops takes by automerge are all owner-only paths. The
+# seven other public repositories followed on 2026-12-21: outside their
+# owner-only paths the approval of the reviewer App is the control.
+REVIEWED = {"github-workflows", "tnwks-agent-image", "app-repo-template", "tnwks-diagram-mcp", "tnwks-git-gate", "tnwks-model-bridge", "tnwks-sandbox-image", "tnwks-vault-mcp", "tnwks-workflow-agents"}
 # The conditions of a Renovate rule other than the package and the
 # datasource: a rule with one of them holds for some updates only.
 CONDITIONS = ("matchUpdateTypes", "matchFileNames", "matchCurrentVersion", "matchManagers", "matchDepTypes",
@@ -187,8 +189,9 @@ def test_the_derived_list_today():
     (openclaw.json) and the git gate of infra since 2026-12-07: the host
     server of the main agent is reviewed, so not asked."""
     names = {e.split("/")[1] for e in derived()}
-    assert len(names) == 12
-    assert {"app-repo-template", "tnwks-sandbox-image", "tnwks-git-gate"} <= names
+    assert len(names) == 5
+    assert {"tnwks-finance-sync", "tnwks-packing-api", "tnwks-transcriber", "tnwks-transcriber-web"} <= names
+    assert not names & REVIEWED
     assert "tnwks-agent-image" not in names
     assert "github-workflows" not in names
     assert "tnwks-host-mcp" not in names
