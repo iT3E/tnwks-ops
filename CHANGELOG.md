@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.701.0 - 2026-12-21
+
+### Changed
+
+* calendar-mcp and the mcp-gateway route household-calendar: an init container writes the family calendar ID into the rules at the start (config/render.py), from the optional SOPS Secrets calendar-mcp-calendar-id and mcp-gateway-calendar-id, and a second one loads the result with agentgateway --validate-only. On a missing or bad ID the proxy stops and the gateway keeps the placeholder, so only the calendar route refuses; the probe of the household checks that G-1 refuses the placeholder (alert CalendarRenderFailed). Git holds a placeholder only. search_events is dropped from the proxy, the route and the tests: 4 tools remain.
+
 ## v2.700.0 - 2026-12-21
 
 ### Changed
