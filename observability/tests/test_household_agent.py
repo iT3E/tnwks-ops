@@ -70,6 +70,8 @@ SERVERS = {
     # removes that ask an adult (alwaysAskTools coord_hamcp_ask__*).
     "coord_hamcp": "household-hamcp",
     "coord_hamcp_ask": "household-hamcp-ask",
+    # The family calendar of the coordinator (effort 0014, task 3.2).
+    "coord_calendar": "household-calendar",
     # The real finance routes from step 9 of the move of finance (WS7 of
     # effort 0007), in place of the stub.
     "fin_firefly": "finance",
@@ -94,7 +96,8 @@ ALLOW = {
                     "sessions_send", "sessions_list", "exec", "automations", "ask_user", "sessions_create",
                     "suggest_task", "dismiss_task", "agents_list", "agents_wait", "skills_search", "skill_library",
                     "skill_workshop", "pdf", "show_widget", "canvas", "coord_vault__*", "coord_browser__*", "coord_hass__*",
-                    "coord_hass_ask__*", "coord_hamcp__*", "coord_hamcp_ask__*", "browser"],
+                    "coord_hass_ask__*", "coord_hamcp__*", "coord_hamcp_ask__*", "coord_calendar__*",
+                    "browser"],
     "finance": ["memory_search", "memory_get", "web_search", "web_fetch", "exec", "ask_user", "progress_card",
                 "sessions_create", "suggest_task", "dismiss_task", "agents_list", "agents_wait", "skills_search",
                 "skill_library", "skill_workshop", "pdf", "show_widget", "canvas", "fin_firefly__*", "fin_vault__*",
@@ -137,7 +140,7 @@ CATALOG = {
                     "dismiss_task", "agents_list", "agents_wait", "skills_search", "skill_library",
                     "skill_workshop", "pdf", "show_widget", "canvas", "coord_vault__*", "coord_browser__*",
                     "coord_hass__*", "coord_hass_ask__*", "coord_hamcp__*",
-                    "coord_hamcp_ask__*", "browser"},
+                    "coord_hamcp_ask__*", "coord_calendar__*", "browser"},
     "finance": {"apply_patch", "edit", "exec", "ls", "process", "read", "write", "sessions_yield", "subagents",
                 "tool_describe", "memory_search", "memory_get", "web_search", "web_fetch", "ask_user",
                 "progress_card", "sessions_create", "suggest_task", "dismiss_task", "agents_list", "agents_wait",
@@ -854,3 +857,48 @@ def test_the_finance_share_is_not_mounted_and_only_the_seed_is_in_the_corpus_of_
         paths = [p["path"] for p in entry(c, i).get("memory", {}).get("search", {}).get("extraPaths", [])]
         assert paths == (["/home/node/data/vault-finance"] if i == "finance" else []), i
     assert "extraPaths" not in c["memory"]["search"]
+
+
+# The family calendar of the coordinator (tnwks-coe effort 0014, task 3.2).
+# The coordinator finds the family calendar with list_calendars by its name.
+
+CALENDAR_TOOLS = ["create_event", "get_event", "list_calendars", "list_events", "update_event"]
+
+
+def test_the_coordinator_reaches_the_calendar_route_with_its_key_and_five_tools():
+    c = load()["config"]
+    assert c["mcp"]["servers"]["coord_calendar"] == {
+        "url": f"{GATEWAY_URL}/household-calendar/mcp", "transport": "streamable-http",
+        "headers": {"Authorization": "Bearer ${MCP_KEY_COORDINATOR}"},
+        "toolFilter": {"include": CALENDAR_TOOLS}}
+    assert "coord_calendar__*" in c["tools"]["sandbox"]["tools"]["alsoAllow"]
+    assert "coord_calendar__*" in entry(c, "coordinator")["tools"]["alsoAllow"]
+    for i in ("finance", "health"):
+        assert "coord_calendar__*" not in entry(c, i)["tools"].get("alsoAllow", []), i
+        assert "coord_*" in entry(c, i)["tools"]["deny"], i
+    gateway = yaml.safe_load(GATEWAY_CONFIG.read_text())
+    (route,) = [r for r in gateway["routes"] if r["name"] == "household-calendar"]
+    (rule,) = route["policies"]["mcpAuthorization"]["rules"]
+    coordinator = rule["allow"].split('apiKey.client == "coordinator"')[0]
+    assert sorted(set(re.findall(r'"([a-z_]+)"', coordinator))) == CALENDAR_TOOLS
+
+
+def test_the_calendar_guidance_reaches_the_coordinator():
+    c = load()["config"]
+    assert c["plugins"]["entries"]["agent-guidance"]["config"] == {
+        "directory": "/home/node/guidance", "agents": ["finance", "coordinator"],
+        "append": ["read-guidance.md", "calendar.md"]}
+    text = (CONFIG_DIR / "calendar.md").read_text()
+    assert text.splitlines()[2] == "For the coordinator only; other agents ignore this section."
+    for words in ("list_calendars", "by its", "primary", "get_event", "list_events", "update_event",
+                  "notificationLevel", "NONE", "memory file"):
+        assert words in text, words
+    assert not re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}", text)
+    assert "finance agent" in (CONFIG_DIR / "read-guidance.md").read_text().split("\n\n")[1]
+    kustomization = yaml.safe_load((AGENTS / "household/agent/app/kustomization.yaml").read_text())
+    (generator,) = [g for g in kustomization["configMapGenerator"] if g["name"] == "agent-guidance"]
+    assert generator["files"] == ["read-guidance.md=../config/read-guidance.md", "calendar.md=../config/calendar.md"]
+    (prepare,) = [x for x in household_deployment()["spec"]["template"]["spec"]["initContainers"]
+                  if x["name"] == "prepare"]
+    assert 'for f in read-guidance.md calendar.md; do' in prepare["command"][-1]
+

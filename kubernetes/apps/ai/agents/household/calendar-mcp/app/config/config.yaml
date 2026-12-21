@@ -5,7 +5,8 @@
 # file of the dedicated account (authorized-user.json of the Secret
 # calendar-mcp-google, type authorized_user), gets an access token from its
 # refresh token, and adds the token to each call. The tool rule and G-1 to
-# G-3 repeat those of the gateway route household-calendar
+# G-3 repeat those of the gateway route household-calendar: 5 tools, and
+# list_calendars (read only, no calendar field) passes G-1 to G-3
 # (test_calendar_mcp.py compares them).
 #
 # G-1 names the family calendar ID by a placeholder: git does not hold the
@@ -41,6 +42,7 @@ routes:
               mcp.tool.name in [
                 "create_event",
                 "get_event",
+                "list_calendars",
                 "list_events",
                 "update_event"
               ]
