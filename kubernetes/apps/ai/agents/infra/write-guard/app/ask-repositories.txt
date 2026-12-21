@@ -19,6 +19,7 @@
 # tnwks-vault-mcp and tnwks-workflow-agents. Outside their owner-only paths,
 # the approval of the reviewer App on a model yes is the control (design 0011
 # v1.3). The private repositories stay: GitHub Free gives them no rulesets.
+iT3E/tnwks-diagram-mcp
 iT3E/tnwks-finance-sync
 iT3E/tnwks-packing-api
 iT3E/tnwks-things-api

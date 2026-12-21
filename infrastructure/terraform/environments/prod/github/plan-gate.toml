@@ -1,0 +1,6 @@
+# A trial of the way back of design 0011 v1.3 for one repository (no merge).
+
+[[residual]]
+address = "module.github.github_repository_ruleset.this["tnwks-diagram-mcp/review"]"
+action  = "delete"
+reason  = "The way back: tnwks-diagram-mcp leaves the review ruleset and goes back on the ask list"

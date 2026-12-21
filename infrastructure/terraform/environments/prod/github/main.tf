@@ -437,7 +437,7 @@ locals {
       has_wiki              = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets              = { main = local.privacy_pr_ruleset, review = local.review_ruleset }
+      rulesets              = { main = local.privacy_pr_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
