@@ -11,6 +11,9 @@
 ## ---------------------------------------------------------------------------------------------------------------------
 
 resource "tfe_workspace" "tnwks-ops-aws-identity" {
+  # Effort 0018: the next change deletes this workspace; its state is on S3.
+  force_delete = true
+
   name              = "tnwks-ops-aws-identity"
   organization      = var.tfc_organization
   project_id        = tfe_project.tfe_project_aws.id
@@ -23,6 +26,9 @@ resource "tfe_workspace_settings" "tnwks-ops-aws-identity_workspace_settings" {
 }
 
 resource "tfe_workspace" "tnwks-ops-aws-prod" {
+  # Effort 0018: the next change deletes this workspace; its state is on S3.
+  force_delete = true
+
   name              = "tnwks-ops-aws-prod"
   organization      = var.tfc_organization
   project_id        = tfe_project.tfe_project_aws.id
@@ -38,6 +44,9 @@ resource "tfe_workspace_settings" "tnwks-ops-aws-prod_workspace_settings" {
 # state and the run executes wherever `terraform` is invoked (a workstation, or
 # later a self-hosted runner). Remote execution could never reach the router.
 resource "tfe_workspace" "tnwks-mikrotik-prod" {
+  # Effort 0018: the next change deletes this workspace; its state is on S3.
+  force_delete = true
+
   name              = "tnwks-mikrotik-prod"
   organization      = var.tfc_organization
   project_id        = tfe_project.tfe_project_aws.id
@@ -52,6 +61,9 @@ resource "tfe_workspace_settings" "tnwks-mikrotik-prod_workspace_settings" {
 # The UniFi controller (networking/unifi on homelab-wsl) is reachable only from
 # the LAN, so this runs locally like the MikroTik workspace.
 resource "tfe_workspace" "tnwks-unifi-prod" {
+  # Effort 0018: the next change deletes this workspace; its state is on S3.
+  force_delete = true
+
   name              = "tnwks-unifi-prod"
   organization      = var.tfc_organization
   project_id        = tfe_project.tfe_project_aws.id
@@ -67,6 +79,9 @@ resource "tfe_workspace_settings" "tnwks-unifi-prod_workspace_settings" {
 # age key on the self-hosted runner (terraform.yaml), so
 # execution is local, like the MikroTik and UniFi workspaces.
 resource "tfe_workspace" "tnwks-healthchecks-prod" {
+  # Effort 0018: the next change deletes this workspace; its state is on S3.
+  force_delete = true
+
   name              = "tnwks-healthchecks-prod"
   organization      = var.tfc_organization
   project_id        = tfe_project.tfe_project_aws.id
@@ -83,6 +98,9 @@ resource "tfe_workspace_settings" "tnwks-healthchecks-prod_workspace_settings" {
 # execution is local. Renamed from tnwks-cloudflare-prod_old and moved into
 # this project on 2026-11-04; same workspace, so the state is unchanged.
 resource "tfe_workspace" "tnwks-cloudflare-prod" {
+  # Effort 0018: the next change deletes this workspace; its state is on S3.
+  force_delete = true
+
   name              = "tnwks-cloudflare-prod"
   organization      = var.tfc_organization
   project_id        = tfe_project.tfe_project_aws.id
@@ -99,6 +117,9 @@ resource "tfe_workspace_settings" "tnwks-cloudflare-prod_workspace_settings" {
 # self-hosted runner (terraform.yaml), so execution is local, like the
 # Cloudflare workspace.
 resource "tfe_workspace" "tnwks-github-prod" {
+  # Effort 0018: the next change deletes this workspace; its state is on S3.
+  force_delete = true
+
   name              = "tnwks-github-prod"
   organization      = var.tfc_organization
   project_id        = tfe_project.tfe_project_aws.id
