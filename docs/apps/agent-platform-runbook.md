@@ -2485,6 +2485,25 @@ family that is already on the database in the section of phase 4, with
 `agents-household` for `agents-infra`. The way back is the pull request on
 `agent/effort-0017-ws7-port-back`.
 
+### The way back of phase 6 of household (effort 0017)
+
+This pull request (branch `agent/effort-0017-ws7-port-back`) is the way back
+of phase 6. Merge it only to roll the household gateway back to SQLite. It
+puts `openclaw.json` of household back to the form with no database key,
+removes the step `port` and the port key, and adds the init step
+`port-back` (`shared/scripts/database-back.sh`, the script of the way back of
+infra) after `recover-lock` and before `doctor`. `port-back` reads
+`openclaw-port-back.json` (the config of phase 6), ports back each family
+that the progress mark `.tnwks-database-port` lists, and removes the two
+marks only after it passed; with no mark it skips. While a mark is there,
+`recover-lock` reads the copy that `database-back.sh config` writes. Both
+have the DSN from an optional key of `openclaw-household-pg-app`. The egress
+rule to `openclaw-household-pg` stays.
+
+After the merge, `kubectl -n agents-household logs deployment/agent -c
+port-back` ends with `port-back: result=ok families=state,agent`, and the
+gateway starts on the config with no database key.
+
 ### The anchors of the database in the daily backup (effort 0017)
 
 On PostgreSQL the state of infra keeps one small SQLite file for each store,

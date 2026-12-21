@@ -1211,6 +1211,14 @@
       },
       "schemaPrefix": "openclaw",
       "recoveryCaptures": "server"
+    },
+    "families": {
+      "state": {
+        "engine": "postgres"
+      },
+      "agent": {
+        "engine": "postgres"
+      }
     }
   }
 }

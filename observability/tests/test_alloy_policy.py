@@ -96,7 +96,7 @@ def test_each_file_of_git_that_names_the_receiver_is_a_known_sender():
     known = {
         **{f"kubernetes/apps/ai/agents/{d}/agent/config/openclaw.json": AGENT[d] for d in AGENT},
         "kubernetes/apps/ai/agents/infra/agent/config/openclaw-port.json": AGENT["infra"],
-        "kubernetes/apps/ai/agents/household/agent/config/openclaw-port.json": AGENT["household"],
+        "kubernetes/apps/ai/agents/household/agent/config/openclaw-port-back.json": AGENT["household"],
         "kubernetes/apps/ai/agents/workflows/run-receiver/app/agents.yaml": SUPERVISOR,
         "kubernetes/apps/monitoring/alloy/app/scripts/trace_filter_check.py": TEST_SPAN,
     }

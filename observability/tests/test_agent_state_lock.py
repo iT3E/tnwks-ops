@@ -55,8 +55,8 @@ def test_the_lock_step_runs_before_doctor_with_no_secret_but_the_dsn(agent):
     assert names.index("archive") < names.index("recover-lock") < names.index("doctor")
     step = init(spec, "recover-lock")
     if agent in ("infra", "household"):
-        # The wrapper of phase 4 of infra and phase 6 of household
-        # (test_agent_database_port.py, test_household_database_port.py)
+        # The wrapper of phase 4 of infra and of the way back of household
+        # (test_agent_database_port.py, test_household_database_back.py)
         # ends in the script.
         assert step["command"][:2] == ["sh", "-c"]
         assert step["command"][2].rstrip().endswith("exec sh /scripts/recover-lock.sh")
@@ -70,6 +70,9 @@ def test_the_lock_step_runs_before_doctor_with_no_secret_but_the_dsn(agent):
     secrets = [e for e in step["env"] if "valueFrom" in e]
     dsn = {"name": "OPENCLAW_DATABASE_DSN",
            "valueFrom": {"secretKeyRef": {"name": f"openclaw-{agent}-pg-app", "key": "uri"}}}
+    if agent == "household":
+        # The way back of phase 6: the optional key of port-back.
+        dsn["valueFrom"]["secretKeyRef"]["optional"] = True
     assert secrets == [dsn]
     env = {e["name"]: e["value"] for e in step["env"] if "valueFrom" not in e}
     assert env["OPENCLAW_STATE_DIR"] == "/home/node/data/state"

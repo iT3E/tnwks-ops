@@ -360,8 +360,7 @@ def test_infra_checks_the_anchors_with_the_marks_of_its_port_step():
 
 
 def test_a_gateway_sets_the_marks_only_with_a_port_step():
-    # infra since phase 4, household since phase 6
-    # (test_household_database_port.py pins its line).
+    # infra since phase 4; household not on the way back of phase 6.
     assert {"infra", "household"} <= set(gateways()), gateways()
     for agent in gateways():
         found = backup_container(agent)

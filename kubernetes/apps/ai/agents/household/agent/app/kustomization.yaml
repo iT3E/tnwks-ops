@@ -72,10 +72,9 @@ configMapGenerator:
   - name: agent-config
     files:
       - openclaw.json=../config/openclaw.json
-      # The port key of phase 6 (effort 0017): the gateway config with the
-      # connection and no family override, for port, recover-lock before
-      # the marker, policy-check and automations-sync.
-      - openclaw-port.json=../config/openclaw-port.json
+      # The config of port-back, the way back of phase 6 (effort 0017): the
+      # gateway config with the database key of phase 6.
+      - openclaw-port-back.json=../config/openclaw-port-back.json
       # The one sandbox policy of the three agents (the policy of the
       # openshell entry of openclaw.json): no network rule (control 14).
       - sandbox-policy.yaml=../config/sandbox-policy.yaml
@@ -130,8 +129,8 @@ configMapGenerator:
   # Deployment (memory-index.sh of the pilot indexes main only).
   - name: agent-scripts
     files:
-      - database-port.sh=../../../shared/scripts/database-port.sh
       - archive-state.sh=../../../shared/scripts/archive-state.sh
+      - database-back.sh=../../../shared/scripts/database-back.sh
       - automations-sync.sh=../../../shared/scripts/automations-sync.sh
       - daily-backup.sh=../../../shared/scripts/daily-backup.sh
       - recover-lock.sh=../../../shared/scripts/recover-lock.sh
@@ -143,25 +142,3 @@ configMapGenerator:
     options:
       annotations:
         kustomize.toolkit.fluxcd.io/substitute: disabled
-patches:
-  # The init container policy-check, which the Component above injects at
-  # index 1 (effort 0017, phase 6): it reads the port key openclaw-port.json
-  # (the connection and no family override) in place of openclaw.json, so
-  # its throwaway state directory /tmp/state stays on SQLite and it makes no
-  # store in the database. It gets no DSN (R17 point 10: only the
-  # policy-check of infra has it). The Component does not change. The test
-  # ops stop the build when index 1 is not policy-check or its first env
-  # var is not OPENCLAW_CONFIG_PATH.
-  - target:
-      kind: Deployment
-      name: agent
-    patch: |-
-      - op: test
-        path: /spec/template/spec/initContainers/1/name
-        value: policy-check
-      - op: test
-        path: /spec/template/spec/initContainers/1/env/0/name
-        value: OPENCLAW_CONFIG_PATH
-      - op: replace
-        path: /spec/template/spec/initContainers/1/env/0/value
-        value: /home/node/config/openclaw-port.json
