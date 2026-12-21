@@ -54,7 +54,7 @@
   "session": {
     "dmScope": "per-peer",
     "communication": {
-      "receive": "never"
+      "receive": "always"
     },
     "identityLinks": {
       "adult1": [

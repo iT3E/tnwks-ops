@@ -8,7 +8,7 @@ reads its config from git and holds each control that a file can show:
   and the clients of the MCP gateway on the routes of the household and of
   infra;
 - the send grants, the visibility and the subagent targets (controls 2, 3);
-- `receive: never` as the default, and the two Home overrides of homes.json
+- `receive: always` as the default, and the two Home overrides of homes.json
   (controls 4, 13);
 - the approval plugin in its household mode, with the 15 finance writes, the
   approvals in the session, and the one finance bot with both adults as its
@@ -270,10 +270,11 @@ def control_3(h):
 
 
 def control_4(h):
-    """receive never by default, and no receive or send setting anywhere else
+    """receive always by default (the sessions of an agent may message each
+    other), and no receive or send setting anywhere else
     in the config: the two Home overrides live in homes.json only."""
     c = h["config"]
-    assert c["session"]["communication"] == {"receive": "never"}
+    assert c["session"]["communication"] == {"receive": "always"}
     found = [p for p, _ in walk(c) if p and p[-1] == "communication"]
     assert found == [("session", "communication")], found
 
