@@ -1,0 +1,16 @@
+---
+# The state of the lab agent: sessions, its workspace and the plugins of the
+# image. Disposable: no backup policy, and a new POC may start on an empty
+# volume (delete the claim while the Deployment is at 0).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: agent-state
+  labels:
+    app.kubernetes.io/name: agent
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: ${STORAGE_CLASS_DEFAULT}
+  resources:
+    requests:
+      storage: 2Gi

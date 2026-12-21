@@ -3,6 +3,25 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.691.0 - 2026-12-21
+
+### Removed
+
+* HCP Terraform workspaces of the 7 moved roots (tnwks-ops-aws-identity, tnwks-ops-aws-prod, tnwks-mikrotik-prod, tnwks-unifi-prod, tnwks-healthchecks-prod, tnwks-cloudflare-prod, tnwks-github-prod) and their import blocks: their states are on S3 (effort 0018 cleanup). tnwks-ops-aws-init stays.
+* Stale references to the removed pilot agent go from the LiteLLM docs and config comment, the mover admission comment and the agent platform tables. The ClusterRepository agents keeps agents-pilot in allowedNamespaces until the pilot's snapshots are gone; only its comment changes.
+
+## v2.690.0 - 2026-12-21
+
+### Changed
+
+* Terraform: prod/aws has no plan-gate.toml again after the household backup role got cnpg-household/ (Deploy applied 0 added, 3 changed, 0 destroyed; effort 0017 task 4.4)
+
+## v2.689.0 - 2026-12-21
+
+### Removed
+
+* HCP Terraform: the step cleanup of the state move deletes the 7 workspaces of the moved roots, then the repository secret TF_API_TOKEN (effort 0018). tnwks-ops-aws-init stays.
+
 ## v2.688.0 - 2026-12-21
 
 ### Changed

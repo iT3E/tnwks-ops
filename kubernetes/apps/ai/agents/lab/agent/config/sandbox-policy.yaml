@@ -1,0 +1,12 @@
+---
+# The sandbox policy of the lab (OpenShell): the filesystem rules of the
+# sandboxes of the infra agent (../../../infra/agent/config/sandbox-policy.yaml)
+# and no network at all.
+version: 1
+filesystem_policy:
+  include_workdir: true
+  read_only: [/bin, /usr, /lib, /proc, /dev/urandom, /etc, /var/log]
+  read_write: [/tmp, /dev/null]
+landlock:
+  compatibility: best_effort
+network_policies: {}

@@ -1,7 +1,7 @@
 ---
 # LiteLLM proxy config. Mounted into the pod at /etc/litellm/config.yaml and
-# passed via `--config`. The three local models, and the embedding model of
-# the pilot agent, proxy to Ollama running natively on the WSL host (see
+# passed via `--config`. The three local models, and the embedding entries of
+# the agents, proxy to Ollama running natively on the WSL host (see
 # OLLAMA_BASE_URL in cluster-settings; Flux substitutes it). claude-sonnet is
 # Bedrock, through the Converse API, with credentials from the aws-credentials sidecar (helmrelease.yaml). The
 # claude-opus-* entries and model_group_alias serve the agent platform.
@@ -193,6 +193,13 @@ data:
       # files and of its search queries, on the Ollama of the host, on its own name: only the key
       # agents-finance lists it (docs/apps/litellm.md), so no other trust
       # domain can send text to it, and finance text goes to no vendor.
+      # The lab (docs/apps/agent-platform.md, "The lab"): a small Bedrock
+      # model that calls tools, behind the name agents-lab. Never an opus
+      # entry; only the key agents-lab lists the name, with a spend limit.
+      - model_name: agents-lab-haiku-bedrock
+        litellm_params:
+          model: bedrock/invoke/us.anthropic.claude-haiku-5-5
+          aws_region_name: us-east-1
       - model_name: agents-finance-embeddings
         litellm_params:
           model: ollama/embeddinggemma-300m-q8
@@ -272,6 +279,8 @@ data:
         agents-coordinator: claude-opus-bridge-main
         agents-health: claude-opus-bridge-health
         agents-infra: claude-opus-bridge-infra
+        # The lab: a small Bedrock model, not an opus entry.
+        agents-lab: agents-lab-haiku-bedrock
 
     general_settings:
       master_key: os.environ/LITELLM_MASTER_KEY

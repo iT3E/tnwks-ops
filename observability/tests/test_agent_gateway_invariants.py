@@ -40,6 +40,10 @@ ROOT = Path(__file__).resolve().parents[2]
 AGENTS = ROOT / "kubernetes/apps/ai/agents"
 SCRIPTS = AGENTS / "shared/scripts"
 GATEWAYS = sorted(p.parents[2].name for p in AGENTS.glob("*/agent/app/deployment.yaml"))
+# The gateways with a backup container (the daily backup and the instruction
+# check): all but the lab, which keeps nothing (docs/apps/agent-platform.md,
+# "The lab"; test_agent_backup_includes.py holds that it has none).
+BACKED_UP = [g for g in GATEWAYS if g != "lab"]
 SHARE_APPS = sorted(p.parents[2].name for p in AGENTS.glob("*/workspace-share/app/claims.yaml"))
 # The mounts that the gateway writes, besides the agent-state claim and its share.
 WRITABLE = {"/tmp", "/home/node/.config"}
@@ -412,7 +416,7 @@ def _config_workspaces(agent):
     return found
 
 
-@pytest.mark.parametrize("agent", GATEWAYS)
+@pytest.mark.parametrize("agent", BACKED_UP)
 def test_the_instruction_check_hashes_the_workspace_of_each_agent(agent):
     # With a path that is not the workspace of an agent, the check hashed
     # nothing (files=0) and its alert could not fire.
