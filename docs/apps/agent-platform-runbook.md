@@ -2436,6 +2436,55 @@ product then refuses, and `port` stops with `reason=port-<family>` or
 The message of the product for a family that is already on the database is
 not verified yet.
 
+### Phase 6: the database of household (effort 0017)
+
+The PR of phase 6 (WS7 of the Execution Plan, owner ruling R17) moves the
+stores of the families `state` and `agent` of the three household agents
+(`coordinator`, `finance` and `health`) from SQLite to the database
+cluster of household, `openclaw-household-pg` (`household/db`). It is phase 4
+of infra, with the same shared script `database-port.sh`, the same two
+config files and the same two marks; the merge rolls the gateway pod of
+`agents-household` (never the sandbox gateway).
+
+1. Before the merge: the way back, the pull request on the branch
+   `agent/effort-0017-ws7-port-back` with `port-back`, is open and green,
+   and the cluster archives its WAL and has a recent backup.
+2. The DSN is `OPENCLAW_DATABASE_DSN` from the key `uri` of the Secret
+   `openclaw-household-pg-app`, a required key, in `archive`, `recover-lock`,
+   `port`, `doctor`, `official-plugins`, `auth-keys`, `memory-index`, the
+   gateway container and `backup`.
+3. Not on infra: `policy-check` gets no DSN (R17 point 10 names infra only).
+   A patch in `household/agent/app/kustomization.yaml` points it at the port
+   key `openclaw-port.json`, so its empty state directory `/tmp/state` stays
+   on SQLite. `automations-sync`, which infra does not have, reads the port
+   key with no DSN for the same reason.
+4. The init step `port` runs after `recover-lock` and before `doctor`, as on
+   infra, and `recover-lock` reads the port key until the marker
+   `.tnwks-database-ported` is on agent-state. `archive` keeps the copy of the
+   SQLite stores from before the port in `/home/node/data/archives/start`.
+5. The daily backup checks the anchors with the marks of `port` for the
+   three agents (`BACKUP_AGENTS`) and stages its scratch in
+   `/home/node/data/archives/scratch`. It keeps the workspaces:
+   `BACKUP_NO_WORKSPACE` comes with phase 7.
+
+After the merge:
+
+1. `flux get kustomization agents-household-agent -n flux-system` is Ready at
+   the merge commit.
+2. `kubectl -n agents-household rollout status deployment/agent --timeout=30m`.
+3. `kubectl -n agents-household logs deployment/agent -c port` has
+   `family=state back-dry-run=ok` and `family=agent back-dry-run=ok` and
+   ends with `port: result=ok families=state,agent back=ok`, and
+   `kubectl -n agents-household logs deployment/agent -c policy-check` ends
+   with `policy-check result=ok`.
+4. A chat message to each household agent gets an answer.
+
+`back=failed` is a warning and the pod starts, as on infra. A
+`result=failed` keeps the pod in Init; read the reasons and the steps for a
+family that is already on the database in the section of phase 4, with
+`agents-household` for `agents-infra`. The way back is the pull request on
+`agent/effort-0017-ws7-port-back`.
+
 ### The anchors of the database in the daily backup (effort 0017)
 
 On PostgreSQL the state of infra keeps one small SQLite file for each store,

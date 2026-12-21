@@ -1201,5 +1201,24 @@
     "migrations": {
       "skillWorkshopPlugin": true
     }
+  },
+  "database": {
+    "postgres": {
+      "connection": {
+        "source": "env",
+        "provider": "default",
+        "id": "OPENCLAW_DATABASE_DSN"
+      },
+      "schemaPrefix": "openclaw",
+      "recoveryCaptures": "server"
+    },
+    "families": {
+      "state": {
+        "engine": "postgres"
+      },
+      "agent": {
+        "engine": "postgres"
+      }
+    }
   }
 }
