@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.706.0 - 2026-12-21
+
+### Changed
+
+* Household coordinator: dashboard and screen tools allowed (agent and sandbox lists, policy.jsonc and its hash), so it can arrange dashboard tabs and widgets and open Control UI panes.
+
 ## v2.705.0 - 2026-12-21
 
 ### Changed

@@ -1,3 +1,0 @@
-kind: Changed
-body: 'Household coordinator: dashboard and screen tools allowed (agent and sandbox lists, policy.jsonc and its hash), so it can arrange dashboard tabs and widgets and open Control UI panes.'
-time: 2026-12-21T17:50:00.000000+00:00
