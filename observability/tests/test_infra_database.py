@@ -180,7 +180,9 @@ def test_the_backups_go_under_cnpg_infra_with_the_session_of_the_infra_role():
     assert len(ops) == 1 + len(store["s3Credentials"])
     # The barman folder is the cluster, not the site; the retention is the
     # default of the component.
-    assert substitute()["CNPG_SERVER_NAME"] == CLUSTER
+    # -g2 since the point-in-time restore of 2026-12-21: a new timeline needs
+    # an empty folder (cnpg-cluster/README.md, Restore).
+    assert substitute()["CNPG_SERVER_NAME"] == f"{CLUSTER}-g2"
     assert "CNPG_BACKUP_RETENTION" not in substitute()
 
 
