@@ -8,9 +8,9 @@
 # G-3 repeat those of the gateway route household-calendar
 # (test_calendar_mcp.py compares them).
 #
-# __FAMILY_CALENDAR_ID__ is a placeholder for the family calendar ID (Design Doc
-# 4.1.2, "Calendar ID"), which the owner gives. Until then G-1 refuses each
-# call.
+# G-1 names the family calendar ID by a placeholder: git does not hold the
+# ID. The init container writes it in at the start (render.py), from the
+# SOPS Secret calendar-mcp-calendar-id (deployment.yaml).
 config:
   adminAddr: localhost:15000
   statsAddr: 0.0.0.0:15020
@@ -42,7 +42,6 @@ routes:
                 "create_event",
                 "get_event",
                 "list_events",
-                "search_events",
                 "update_event"
               ]
       mcpGuardrails:
@@ -51,7 +50,7 @@ routes:
             methods: {"tools/call": request}
             condition: >-
               mcp.params.name in ['create_event', 'get_event', 'list_events',
-              'search_events', 'update_event'] &&
+              'update_event'] &&
               !(has(mcp.params.arguments.calendarId) &&
               mcp.params.arguments.calendarId == '__FAMILY_CALENDAR_ID__')
             reject: "calendar-mcp: G-1, not the family calendar"

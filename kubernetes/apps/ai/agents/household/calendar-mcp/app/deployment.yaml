@@ -11,6 +11,11 @@
 # owner). Only this pod mounts it, read only, and the config names the file
 # (backendAuth gcp, credential). A new key starts the pod again.
 #
+# G-1 names the family calendar ID by a placeholder in git. The init
+# container writes the config with the ID into a volume in memory, mode
+# 0400 (config/render.py), from the Secret calendar-mcp-calendar-id (SOPS,
+# made by the owner); the gateway reads that file.
+#
 # The central gateway is its one client (networkpolicy.yaml), and it reaches
 # calendarmcp.googleapis.com and oauth2.googleapis.com and nothing else.
 apiVersion: apps/v1
@@ -56,6 +61,37 @@ spec:
         fsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        # Writes the family calendar ID into the config of the proxy (config/render.py):
+        # git holds a placeholder. The Python image that the checks of the
+        # platform pin.
+        - name: render
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "-I", "/template/render.py"]
+          env:
+            - name: FAMILY_CALENDAR_ID
+              valueFrom:
+                secretKeyRef:
+                  name: calendar-mcp-calendar-id
+                  key: FAMILY_CALENDAR_ID
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: template
+              mountPath: /template
+              readOnly: true
+            - name: config
+              mountPath: /config
       containers:
         - name: gateway
           # The image of the central MCP gateway (mcp-gateway/app/deployment.yaml).
@@ -101,9 +137,14 @@ spec:
             - name: tmp
               mountPath: /tmp
       volumes:
-        - name: config
+        - name: template
           configMap:
             name: calendar-mcp-config
+        # The config with the family calendar ID: in memory only.
+        - name: config
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
         - name: key
           secret:
             secretName: calendar-mcp-google
