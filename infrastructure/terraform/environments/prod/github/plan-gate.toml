@@ -1,14 +1,45 @@
 # The plan gate of this root (.github/scripts/terraform-plan-gate.py): the
-# apply of the new repository tnwks-mealie-mcp (tnwks-coe effort 0021,
-# ADR-093) may create the repository and its RELEASE_APP_CLIENT_ID variable,
-# nothing else. A later PR removes this file after the apply.
+# apply of the rulesets and environments of tnwks-mealie-mcp (tnwks-coe
+# effort 0021, ADR-093), after the release App was installed on it, may
+# create these 8 resources, nothing else. A later PR removes this file
+# after the apply.
 
 [[residual]]
-address = "module.github.github_repository.this[\"tnwks-mealie-mcp\"]"
+address = "module.github.github_repository_ruleset.this[\"tnwks-mealie-mcp/main\"]"
 action  = "create"
-reason  = "The new app repo of effort 0021"
+reason  = "The pull request ruleset (local.privacy_pr_ruleset)"
 
 [[residual]]
-address = "module.github.github_actions_variable.this[\"tnwks-mealie-mcp/RELEASE_APP_CLIENT_ID\"]"
+address = "module.github.github_repository_ruleset.this[\"tnwks-mealie-mcp/review\"]"
 action  = "create"
-reason  = "The release App variable of the new repo (local.release_app_variables)"
+reason  = "The review ruleset (local.review_ruleset)"
+
+[[residual]]
+address = "module.github.github_repository_ruleset.this[\"tnwks-mealie-mcp/release-tags\"]"
+action  = "create"
+reason  = "The tag ruleset of the privacy standard (privacy_release_tags)"
+
+[[residual]]
+address = "module.github.github_repository_environment.this[\"tnwks-mealie-mcp/release\"]"
+action  = "create"
+reason  = "The environment of the release job (local.release_environment)"
+
+[[residual]]
+address = "module.github.github_repository_environment.this[\"tnwks-mealie-mcp/privacy\"]"
+action  = "create"
+reason  = "The environment of the privacy standard (privacy_environment)"
+
+[[residual]]
+address = "module.github.github_repository_environment_deployment_policy.this[\"tnwks-mealie-mcp/release/main\"]"
+action  = "create"
+reason  = "The main branch pattern of release"
+
+[[residual]]
+address = "module.github.github_repository_environment_deployment_policy.this[\"tnwks-mealie-mcp/privacy/main\"]"
+action  = "create"
+reason  = "The main branch pattern of privacy"
+
+[[residual]]
+address = "module.github.github_repository_environment_deployment_policy.tag[\"tnwks-mealie-mcp/privacy/v*\"]"
+action  = "create"
+reason  = "The v* tag pattern of privacy"
