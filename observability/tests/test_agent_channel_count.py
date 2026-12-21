@@ -214,10 +214,10 @@ LOGS = {
         # The Code Mode bridge: an MCP call that failed with invalid_input,
         # another failed request, and a failed run of the code of the model,
         # which is not counted.
-        f"2026-12-21T06:51:13.220+00:00 [agents/code-mode] Code Mode bridge request failed sessionKey={MARKER_WORD} "
-        "failurePhase=bridge failureCode=invalid_input bridgeRequestId=bridge:namespace:1 bridgeMethod=namespace",
-        f"[agents/code-mode] Code Mode bridge request failed sessionKey={MARKER_WORD} failurePhase=bridge "
-        "failureCode=tool_error bridgeMethod=callValue",
+        (f"2026-12-21T06:51:13.220+00:00 [agents/code-mode] Code Mode bridge request failed sessionKey={MARKER_WORD} "
+         "failurePhase=bridge failureCode=invalid_input bridgeRequestId=bridge:namespace:1 bridgeMethod=namespace"),
+        (f"[agents/code-mode] Code Mode bridge request failed sessionKey={MARKER_WORD} failurePhase=bridge "
+         "failureCode=tool_error bridgeMethod=callValue"),
         f"[agents/code-mode] Code Mode execution failed sessionKey={MARKER_WORD} failurePhase=guest",
     ],
     # Not read: the pilot has no Telegram, and another container of the pod.
