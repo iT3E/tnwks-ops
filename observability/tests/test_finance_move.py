@@ -489,6 +489,14 @@ def config_dir(lab: Lab, sub: str, files: dict) -> Path:
     return d
 
 
+def household_sqlite_config() -> str:
+    """openclaw.json of the household without its database key, the household
+    before phase 6 (effort 0017): the lab has no database cluster."""
+    config = json.loads((HOUSEHOLD / "agent/config/openclaw.json").read_text())
+    config.pop("database", None)
+    return json.dumps(config, indent=2)
+
+
 def household_env() -> dict:
     text = (HOUSEHOLD / "agent/config/openclaw.json").read_text()
     # The ${NAME} values, and the env secrets ({"source": "env", "id": NAME}),
@@ -628,6 +636,7 @@ def test_the_move_keeps_the_counts_from_the_old_finance_gateway_to_the_household
     # of the owner in the pod, docs/apps/browserless.md).
     hconf = config_dir(lab, "household-config", {**{p.name: p.read_text()
                                                     for p in (HOUSEHOLD / "agent/config").iterdir()},
+                                                 "openclaw.json": household_sqlite_config(),
                                                  "identity-scopes.json": json.dumps(
                                                      {"adult1@example.invalid": ["operator.admin"]})})
     henv = {"OPENCLAW_STATE_DIR": "/home/node/data/state", "OPENCLAW_CONFIG_PATH": "/home/node/config/openclaw.json",
