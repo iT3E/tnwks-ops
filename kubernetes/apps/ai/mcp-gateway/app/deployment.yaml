@@ -5,7 +5,14 @@
 # call on to the MCP server of the trust domain. It is shared by all trust
 # domains, as the model gateway is, with one route for each domain
 # (config/config.yaml). It holds no credential of an app: the keys of its
-# clients are hashes, and the bearer it sends on is no secret.
+# clients are hashes, and the bearer it sends on is no secret. The init
+# container writes the family calendar ID of the route household-calendar
+# into the config at the start (config/render.py, from the Secret
+# mcp-gateway-calendar-id): an ID, not a credential, that git does not hold.
+# A missing or bad ID never stops the pod: render keeps the placeholder and
+# only that route refuses (CalendarRenderFailed). The init container
+# validate loads the result with the pinned agentgateway before the old pod
+# goes.
 #
 # agentgateway in standalone mode: the config file only, no database, no
 # UI, and no service account token.
@@ -16,6 +23,10 @@ metadata:
   namespace: ai
   labels:
     app.kubernetes.io/name: mcp-gateway
+  annotations:
+    # A new family calendar ID (Secret mcp-gateway-calendar-id) starts the
+    # pod again; a new config has a new name.
+    reloader.stakater.com/auto: "true"
 spec:
   # One replica: an agent with no gateway has no tools for that time, and
   # keeps its model and its sandboxes.
@@ -40,6 +51,11 @@ spec:
         # arguments or the result
         # (kubernetes/apps/monitoring/vector/agent-platform/config/vector.yaml).
         logs.home.arpa/ship: "true"
+      annotations:
+        # present once the kustomization lists calendar-id.sops.yaml (the
+        # pull request of the owner): that change starts the pod again, so
+        # render reads the new Secret (test_calendar_mcp.py).
+        calendar.home.arpa/id-secret: "absent"
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -58,6 +74,59 @@ spec:
         fsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        # Writes the family calendar ID into the route household-calendar
+        # (config/render.py, mode keep), or keeps the placeholder while the
+        # Secret mcp-gateway-calendar-id is not there or holds no calendar ID:
+        # the shared gateway still starts, and only that route refuses each
+        # call (the probe of the household, CalendarRenderFailed). The first
+        # argument is the count of the placeholder in git. The Python image
+        # that the checks of the platform pin.
+        - name: render
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "-I", "/template/render.py", "2", "keep"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: template
+              mountPath: /template
+              readOnly: true
+            - name: calendar-id
+              mountPath: /calendar-id
+              readOnly: true
+            - name: config
+              mountPath: /config
+        # The pinned agentgateway loads the written config once and stops: a
+        # config that it can not load stops the pod here, before the old pod goes (one replica, maxUnavailable 0).
+        - name: validate
+          image: ghcr.io/agentgateway/agentgateway:v1.7.0@sha256:60216aafb03d37f94e952ff3d51d2f630a65b10ecaebdc0a864882f92610c45b
+          imagePullPolicy: IfNotPresent
+          args: ["-f", "/config/config.yaml", "--validate-only"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
       containers:
         - name: gateway
           # A release, by digest. Renovate waits 7 days after a release, and
@@ -108,9 +177,24 @@ spec:
             - name: tmp
               mountPath: /tmp
       volumes:
-        - name: config
+        - name: template
           configMap:
             name: mcp-gateway-config
+        # The family calendar ID, for render only. Optional, so that render
+        # always runs and logs the reason when the Secret is not there.
+        - name: calendar-id
+          secret:
+            secretName: mcp-gateway-calendar-id
+            optional: true
+            defaultMode: 0440
+            items:
+              - key: FAMILY_CALENDAR_ID
+                path: FAMILY_CALENDAR_ID
+        # The config with the family calendar ID: in memory only.
+        - name: config
+          emptyDir:
+            medium: Memory
+            sizeLimit: 4Mi
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi

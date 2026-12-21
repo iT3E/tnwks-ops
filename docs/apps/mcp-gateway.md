@@ -36,9 +36,14 @@ servers, so a key of one domain is not a key of another.
   secret: the MCP server of finance passes it to the proxy of the app, and
   the proxy puts the token of the agent in its place
   ([agent-platform.md](agent-platform.md), "The finance app").
-- **No Secret, no app token, no model key, no database.** The values of the
-  keys are in the Secrets of the clients only, and the gateway sees each key
-  only in the request that carries it.
+- **No credential, no app token, no model key, no database.** The values of
+  the keys are in the Secrets of the clients only, and the gateway sees each
+  key only in the request that carries it. Its one Secret,
+  mcp-gateway-calendar-id, holds the family calendar ID of the route
+  household-calendar, which an init container writes into the config at the
+  start: git holds a placeholder (effort 0014). With no Secret or a bad
+  value it keeps the placeholder, so only that route refuses; the probe of
+  the household finds it (CalendarRenderFailed).
 - **No service account token** (`automountServiceAccountToken: false`).
   The pod meets the `restricted` level: non-root, a read-only root file
   system, no capability, the runtime's seccomp profile.

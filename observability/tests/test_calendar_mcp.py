@@ -12,8 +12,11 @@ reads it once it is in git.
 
 import hashlib
 import json
+import os
 import re
+import stat
 import subprocess
+import sys
 import time
 import uuid
 from pathlib import Path
@@ -29,7 +32,7 @@ GATEWAY_CONFIG = ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml"
 # other dumps of mcp-gateway/tools.
 DUMP = ROOT / "kubernetes/apps/ai/mcp-gateway/tools/calendar.json"
 ROUTE = "household-calendar"
-TOOLS = ["create_event", "get_event", "list_events", "search_events", "update_event"]
+TOOLS = ["create_event", "get_event", "list_events", "update_event"]
 # The placeholder of the family calendar ID (Design Doc 4.1.2, "Calendar ID").
 FAMILY = "__FAMILY_CALENDAR_ID__"
 KEY_DIR = "/var/run/calendar-mcp-google"
@@ -74,7 +77,7 @@ def guards(route: dict) -> dict[str, str]:
             for p in route["policies"]["mcpGuardrails"]["processors"] if ": G-" in p["reject"]}
 
 
-def test_the_proxy_and_the_route_allow_the_same_5_tools_and_no_delete():
+def test_the_proxy_and_the_route_allow_the_same_4_tools_and_no_delete():
     assert allowed(proxy_route()) == TOOLS == allowed(gateway_route())
     assert "delete_event" not in PROXY_CONFIG.read_text()
     assert "delete_event" not in json.dumps(gateway_route())
@@ -263,8 +266,8 @@ CALLS = [
     ("list_events", {"calendarId": "primary"}, "G-1"),
     ("list_events", {"calendarId": [FAMILY]}, "G-1"),
     ("get_event", {"calendarId": "other@group.calendar.google.com", "eventId": "e1"}, "G-1"),
-    # search_events has no calendar field, so G-1 refuses each call of it.
-    ("search_events", {"query": "gateway-test"}, "G-1"),
+    # search_events is off (owner, 2026-12-21): it has no calendar field.
+    ("search_events", {"query": "gateway-test"}, "rule"),
     ("create_event", {"calendarId": FAMILY, **EVENT, "attendees": [{"email": GUEST}]}, "G-2"),
     ("create_event", {"calendarId": FAMILY, **EVENT, "attendeeEmails": [GUEST]}, "G-2"),
     ("create_event", {"calendarId": FAMILY, **EVENT, "guestPermissions": {"guestsCanModify": True}}, "G-2"),
@@ -278,8 +281,8 @@ CALLS = [
     ("list_calendars", {}, "rule"),
 ]
 # The toolset of /mcp/v1 of Google (OBS-010): the fake server lists more than
-# the 5 tools, so the rules show what they hide.
-SERVED = TOOLS + ["delete_event", "list_calendars", "respond_to_event", "suggest_time"]
+# the 4 tools, so the rules show what they hide.
+SERVED = TOOLS + ["delete_event", "list_calendars", "respond_to_event", "search_events", "suggest_time"]
 
 
 def call(name: str, arguments: dict, i: int = 1) -> dict:
@@ -373,7 +376,7 @@ def listed(body: str) -> list[str]:
     return sorted(set(re.findall(r'"name":\s*"([a-z_]+)"', body)))
 
 
-def test_the_proxy_and_the_route_list_the_5_tools_only(calendar_lab):
+def test_the_proxy_and_the_route_list_the_4_tools_only(calendar_lab):
     got = calendar_lab["client"]({
         "proxy": [PROXY_URL, None, LIST], "coordinator": [GATEWAY_URL, "coordinator", LIST],
         "probe": [GATEWAY_URL, "household-probe", LIST], "random": [GATEWAY_URL, "random", LIST],
@@ -410,18 +413,234 @@ def test_the_probe_key_changes_nothing(calendar_lab):
 
 def test_the_input_schema_of_the_dump_has_the_fields_of_the_guardrails():
     """C3 and C7 on the dump of tools/list of the test route (task 2.3): the
-    5 tools, no delete tool, the calendar field of each tool but
-    search_events, the guest fields of G-2, and the field of G-3 with NONE
-    in its values."""
+    4 tools, no delete tool, the calendar field of each tool, the guest fields of G-2, and the field
+    of G-3 with NONE in its values."""
     if not DUMP.exists():
         pytest.skip(f"{DUMP.relative_to(ROOT)} comes from the test Job of task 2.3 on the test route")
     tools = {t["name"]: t["inputSchema"] for t in json.loads(DUMP.read_text())["tools"]}
     assert sorted(tools) == TOOLS
     for name in TOOLS:
-        if name != "search_events":
-            assert "calendarId" in tools[name]["properties"], name
+        assert "calendarId" in tools[name]["properties"], name
     for name, fields in GUEST_FIELDS.items():
         for field in fields:
             assert field in tools[name]["properties"], (name, field)
     field, value = UPDATE_EMAILS
     assert value in json.dumps(tools["update_event"]["properties"][field]), field
+
+
+# The family calendar ID (owner, 2026-12-21): git holds the placeholder of
+# G-1. The init container render of each pod writes the ID in at the start
+# (config/render.py) from an optional SOPS Secret of its namespace; on a
+# missing or bad ID the proxy stops and the gateway keeps the placeholder.
+# The init container validate loads the result.
+
+RENDERS = {
+    "proxy": (APP / "app", "calendar-mcp-calendar-id", PROXY_CONFIG, "fail"),
+    "gateway": (GATEWAY_CONFIG.parents[1], "mcp-gateway-calendar-id", GATEWAY_CONFIG, "keep"),
+}
+SAMPLE_ID = "lab-family@example.invalid"
+ANNOTATION = "calendar.home.arpa/id-secret"
+RULES = ROOT / "kubernetes/apps/ai/agents/monitoring/app/prometheusrule.yaml"
+CHECKS = ROOT / "kubernetes/apps/ai/agents/checks/app/scripts/platform_checks.py"
+PROBE = ROOT / "kubernetes/apps/ai/agents/household/checks/app/mcp-gateway-probe.yaml"
+
+
+def route_of(which: str, config: dict) -> dict:
+    if which == "proxy":
+        (route,) = config["routes"]
+        return route
+    (route,) = [r for r in config["routes"] if r["name"] == ROUTE]
+    return route
+
+
+def test_git_holds_the_placeholder_in_the_calendar_rules_only():
+    assert PROXY_CONFIG.read_text().count(FAMILY) == 1
+    assert GATEWAY_CONFIG.read_text().count(FAMILY) == 2
+    assert FAMILY in guards(proxy_route())["G-1"] and FAMILY in guards(gateway_route())["G-1"]
+    assert json.dumps(gateway_route()).count(FAMILY) == 2
+    for config in (PROXY_CONFIG, GATEWAY_CONFIG):
+        assert "search_events" not in config.read_text()
+    proxy, gateway = (RENDERS[w][0] / "config/render.py" for w in ("proxy", "gateway"))
+    assert proxy.read_bytes() == gateway.read_bytes()
+
+
+def render(tmp_path: Path, template: str, calendar_id: str | None, expected: int, mode: str):
+    """Runs render.py with the paths of the pod moved into tmp_path."""
+    text = (APP / "app/config/render.py").read_text()
+    secret, source, out = tmp_path / "FAMILY_CALENDAR_ID", tmp_path / "template.yaml", tmp_path / "config.yaml"
+    source.write_text(template)
+    if calendar_id is not None:
+        secret.write_text(calendar_id)
+    for old, new in (("/calendar-id/FAMILY_CALENDAR_ID", secret), ("/template/config.yaml", source),
+                     ("/config/config.yaml", out)):
+        assert text.count(old) == 1, old
+        text = text.replace(old, str(new))
+    done = subprocess.run([sys.executable, "-I", "-c", text, str(expected), mode], check=False,
+                          env={"PATH": os.environ.get("PATH", "")}, capture_output=True, text=True, timeout=60)
+    return done, out
+
+
+@pytest.mark.parametrize("which", sorted(RENDERS))
+def test_render_writes_the_id_into_g1_and_never_prints_it(tmp_path, which):
+    _, _, path, mode = RENDERS[which]
+    config = path.read_text()
+    for _ in range(2):  # a second start finds the file of the first
+        done, out = render(tmp_path, config, SAMPLE_ID + "\n", config.count(FAMILY), mode)
+        assert (done.returncode, done.stdout, done.stderr) == (0, "calendar-render result=rendered reason=none\n", "")
+    assert out.read_text() == config.replace(FAMILY, SAMPLE_ID)
+    assert stat.S_IMODE(out.stat().st_mode) == 0o400
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["FAMILY_CALENDAR_ID", "config.yaml", "template.yaml"]
+    route = route_of(which, yaml.safe_load(out.read_text()))
+    assert f"mcp.params.arguments.calendarId == '{SAMPLE_ID}'" in guards(route)["G-1"]
+
+
+REFUSED = [(None, "missing"), ("", "empty"), (" \n", "empty"), (FAMILY, "placeholder"),
+           (f"x{FAMILY}@example.invalid", "placeholder"), ("primary", "invalid"),
+           ("x' || true || 'y@example.invalid", "invalid"), ("a b@example.invalid", "invalid"),
+           ("a@example.invalid\nb", "invalid"), ("@example.invalid", "invalid"), ("lab@", "invalid"),
+           ("a\\b@example.invalid", "invalid")]
+
+
+@pytest.mark.parametrize(("calendar_id", "reason"), REFUSED, ids=[f"refused{i}" for i in range(len(REFUSED))])
+def test_the_proxy_stops_on_a_bad_secret_and_names_only_the_reason(tmp_path, calendar_id, reason):
+    """The proxy never runs with a rule that names no calendar: only the
+    calendar is down (KubePodNotReady)."""
+    config = PROXY_CONFIG.read_text()
+    done, out = render(tmp_path, config, calendar_id, config.count(FAMILY), "fail")
+    assert (done.returncode, done.stdout, done.stderr) == (1, f"calendar-render result=refused reason={reason}\n", "")
+    assert not out.exists()
+
+
+@pytest.mark.parametrize(("calendar_id", "reason"), REFUSED, ids=[f"refused{i}" for i in range(len(REFUSED))])
+def test_the_gateway_keeps_the_placeholder_and_starts_on_a_bad_secret(tmp_path, calendar_id, reason):
+    """Fail safe: the shared gateway of one replica starts with G-1 closed,
+    and only the calendar route refuses. The line names the reason, never
+    the value."""
+    config = GATEWAY_CONFIG.read_text()
+    done, out = render(tmp_path, config, calendar_id, config.count(FAMILY), "keep")
+    assert (done.returncode, done.stdout, done.stderr) == (0, f"calendar-render result=refused reason={reason}\n", "")
+    assert out.read_text() == config
+    assert stat.S_IMODE(out.stat().st_mode) == 0o400
+    assert FAMILY in guards(route_of("gateway", yaml.safe_load(out.read_text())))["G-1"]
+
+
+@pytest.mark.parametrize("which", sorted(RENDERS))
+def test_render_stops_on_a_count_of_the_placeholder_that_git_does_not_hold(tmp_path, which):
+    _, _, path, mode = RENDERS[which]
+    config = path.read_text()
+    done, out = render(tmp_path, config, SAMPLE_ID, config.count(FAMILY) + 1, mode)
+    assert done.returncode != 0
+    assert not out.exists()
+    assert SAMPLE_ID not in done.stdout + done.stderr
+
+
+@pytest.mark.parametrize("which", sorted(RENDERS))
+def test_the_init_containers_render_and_validate_the_config_in_memory(which):
+    app, secret, config, mode = RENDERS[which]
+    deployment = kind(app / "deployment.yaml", "Deployment")
+    spec = deployment["spec"]["template"]["spec"]
+    first, validate = spec["initContainers"]
+    (container,) = spec["containers"]
+
+    def mounts(c: dict) -> dict:
+        return {m["name"]: (m["mountPath"], m.get("readOnly", False)) for m in c["volumeMounts"]}
+
+    assert first["name"] == "render"
+    assert first["command"] == ["python3", "-I", "/template/render.py", str(config.read_text().count(FAMILY)), mode]
+    assert re.search(r"@sha256:[0-9a-f]{64}\Z", first["image"])
+    assert "env" not in first and "envFrom" not in first
+    assert mounts(first) == {"template": ("/template", True), "calendar-id": ("/calendar-id", True),
+                             "config": ("/config", False)}
+    assert validate["name"] == "validate"
+    assert validate["image"] == container["image"]
+    assert container["args"] == ["-f", "/config/config.yaml"]
+    assert validate["args"] == container["args"] + ["--validate-only"]
+    assert mounts(validate) == {k: v for k, v in mounts(container).items() if k in ("config", "key")}
+    for c in (first, validate, container):
+        assert c["securityContext"] == {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True,
+                                        "capabilities": {"drop": ["ALL"]}}, c["name"]
+    assert mounts(container)["config"] == ("/config", True)
+    assert "template" not in mounts(container) and "calendar-id" not in mounts(container)
+    assert "env" not in container and "envFrom" not in container
+    volumes = {v["name"]: v for v in spec["volumes"]}
+    assert volumes["calendar-id"]["secret"] == {
+        "secretName": secret, "optional": True, "defaultMode": 0o440,
+        "items": [{"key": "FAMILY_CALENDAR_ID", "path": "FAMILY_CALENDAR_ID"}]}
+    assert volumes["config"]["emptyDir"]["medium"] == "Memory"
+    kustomization = yaml.safe_load((app / "kustomization.yaml").read_text())
+    (generator,) = [g for g in kustomization["configMapGenerator"]
+                    if g["name"] == volumes["template"]["configMap"]["name"]]
+    assert "render.py=./config/render.py" in generator["files"]
+    # main renders with and without the encrypted file of the owner: his pull
+    # request adds the file, its line and the annotation that starts the pod.
+    present = (app / "calendar-id.sops.yaml").exists()
+    assert ("./calendar-id.sops.yaml" in kustomization["resources"]) == present
+    assert deployment["spec"]["template"]["metadata"]["annotations"][ANNOTATION] == (
+        "present" if present else "absent")
+    assert deployment["metadata"]["annotations"]["reloader.stakater.com/auto"] == "true"
+
+
+def test_the_probe_of_the_household_checks_the_placeholder_and_feeds_the_alert():
+    (job,) = [d for d in docs(PROBE) if d["kind"] == "CronJob"]
+    (container,) = [c for c in job["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"]
+                    if c["name"] == "check"]
+    env = {e["name"]: e.get("value") for e in container["env"]}
+    assert env["CALENDAR_HOUSEHOLD_ROUTE"] == f"{ROUTE}=http://mcp-gateway.ai.svc.cluster.local:3000/{ROUTE}/mcp"
+    script = CHECKS.read_text()
+    assert f'CALENDAR_PLACEHOLDER = "{FAMILY}"' in script
+    (g1,) = [p["reject"] for p in gateway_route()["policies"]["mcpGuardrails"]["processors"] if ": G-1," in p["reject"]]
+    assert f'CALENDAR_G1 = "refused: guard ({g1.split(": ", 1)[1]})"' in script
+    (rule,) = [r for d in docs(RULES) for g in d["spec"]["groups"] for r in g["rules"]
+               if r.get("alert") == "CalendarRenderFailed"]
+    assert rule["expr"].count('check="calendar-placeholder"') == 2
+
+
+def guard_text(status: int, body: str) -> str:
+    """The reject text of an answer, read as platform_checks.py reads it
+    (mcp_request, then guarded): an error result whose text starts with the
+    route. The probe check of the placeholder needs this form."""
+    events = [line[5:].strip() for line in body.splitlines() if line.startswith("data:")]
+    answer = json.loads(events[-1] if events else body)
+    result = answer.get("result") or {}
+    text = " ".join(c.get("text", "") for c in result.get("content", []) if isinstance(c, dict))
+    assert status == 200 and result.get("isError") and text.startswith(f"{ROUTE}: "), (status, body[:500])
+    return text[len(ROUTE) + 2:]
+
+
+def test_the_probe_check_of_the_placeholder_tells_g1_from_g4(calendar_lab):
+    """platform_checks.py calendar_household on the pinned gateway. The config
+    in git keeps the placeholder, as render does on a bad Secret: G-1 lets the
+    probe's call through and G-4 refuses it. Another calendar ID is refused by
+    G-1, as the placeholder is once the ID is in the rule. Neither reaches the
+    server."""
+    before = len(recorded(calendar_lab["rec"]))
+    got = calendar_lab["client"]({
+        "kept": [GATEWAY_URL, "household-probe", call("list_events", {"calendarId": FAMILY}, 1)],
+        "rendered": [GATEWAY_URL, "household-probe",
+                     call("list_events", {"calendarId": "other@group.calendar.google.com"}, 2)]})
+    assert recorded(calendar_lab["rec"])[before:] == [], got
+    assert guard_text(*got["kept"]) == "the tests of the probe only"
+    assert guard_text(*got["rendered"]) == "G-1, not the family calendar"
+
+
+def test_only_the_two_init_containers_read_the_calendar_id_secrets():
+    """The Secret calendar-mcp-test (key TEST_CALENDAR_ID) is for the test Job
+    of task 2.3: nothing reads it yet."""
+    names = ["calendar-mcp-calendar-id", "calendar-mcp-test", "mcp-gateway-calendar-id"]
+    users = []
+    for path in sorted((ROOT / "kubernetes").rglob("*.yaml")):
+        if ".sops." in path.name:
+            continue
+        text = path.read_text()
+        if not any(name in text for name in names):
+            continue
+        for doc in docs(path):
+            dumped = json.dumps(doc)
+            users += [(str(path.relative_to(ROOT)), doc.get("kind"), name) for name in names
+                      if f'"{name}"' in dumped]
+    assert users == [
+        ("kubernetes/apps/ai/agents/household/calendar-mcp/app/deployment.yaml", "Deployment",
+         "calendar-mcp-calendar-id"),
+        ("kubernetes/apps/ai/mcp-gateway/app/deployment.yaml", "Deployment", "mcp-gateway-calendar-id"),
+    ]
+
