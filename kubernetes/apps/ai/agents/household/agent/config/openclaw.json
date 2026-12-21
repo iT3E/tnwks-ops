@@ -130,6 +130,8 @@
           "pdf",
           "show_widget",
           "canvas",
+          "dashboard",
+          "screen",
           "coord_vault__*",
           "coord_browser__*",
           "coord_hass__*",
@@ -674,6 +676,8 @@
             "pdf",
             "show_widget",
             "canvas",
+            "dashboard",
+            "screen",
             "coord_vault__*",
             "coord_browser__*",
             "coord_hass__*",
@@ -1185,7 +1189,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:0b8ac17c4ec8175e8915c01644c810bec45d0773d642c1a3922cfbca392d668c"
+          "expectedHash": "sha256:ebd7c16d9e159de4b11a060c28e27d81d6978ba0b56ef415025b7465cd9049e7"
         }
       }
     }
