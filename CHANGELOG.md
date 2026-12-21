@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.711.0 - 2026-12-21
+
+### Added
+
+* github: a new public repository iT3E/tnwks-mealie-mcp, the image source of the recipe server of the household (tnwks-coe effort 0021); the plan gate of prod/github lists its 2 creates.
+
 ## v2.710.0 - 2026-12-21
 
 ### Changed
