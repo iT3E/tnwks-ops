@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.693.0 - 2026-12-21
+
+### Changed
+
+* calendar-mcp: the Secret calendar-mcp-google now holds the OAuth sign-in of the dedicated agent account (authorized-user.json) for the hosted Google Calendar MCP server, replacing the service account key. Not referenced by a Kustomization yet.
+
 ## v2.692.0 - 2026-12-21
 
 ### Added
