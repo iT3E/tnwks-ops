@@ -16,7 +16,6 @@ these parts.
 | Trust domain of the infra agent of the owner, and its tool servers ([The infra agent](#the-infra-agent)) | `agents-infra` | `infra/` |
 | Trust domain of the household agent: the coordinator, finance and health ([The household agent](#the-household-agent)) | `agents-household` | `household/` |
 | Trust domain of the workflow agents, and their run receiver | `agents-workflows` | `workflows/` |
-| Pilot of a personal agent, on test accounts | `agents-pilot` | `pilot/` |
 | Model bridge, next to the model gateway | `ai` | `../model-bridge/` |
 | Alert rules of the platform, and the heartbeat check | `monitoring` | `monitoring/` |
 
@@ -608,7 +607,6 @@ agent (key agents-<name>) -> model gateway, name agents-<name>
 | `agents-main` | `agents-main` | `claude-opus-bridge-main` | `main` |
 | `agents-finance` | `agents-finance` | `claude-opus-bridge-finance` | `finance` |
 | `agents-workflows` | `agents-workflows` | `claude-opus-bridge-workflows` | `workflows` |
-| `agents-pilot` | `agents-pilot` | `claude-opus-bridge-main` | `main` (the pilot has no bridge key of its own) |
 
 - **One name, one line.** Each name points at one entry, on one line of the
   gateway config. A move between the plan and Bedrock is a change of that

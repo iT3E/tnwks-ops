@@ -57,7 +57,7 @@ spec:
   validationActions: ["Deny"]
   matchResources:
     # Each namespace of a trust domain (agents-main, agents-finance,
-    # agents-workflows, agents-pilot) carries this label.
+    # agents-workflows, agents-household, agents-infra) carries this label.
     namespaceSelector:
       matchExpressions:
         - key: agents.home.arpa/trust-domain
