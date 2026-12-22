@@ -64,8 +64,9 @@ def test_the_server_has_each_tool_on_and_needs_its_token():
     assert env["MEALIE_URL"]["value"] == f"http://{MEALIE}:9000"
     # With no token v1.1.0 starts in the per-caller mode and its /health still
     # answers, so the pod must not start without the Secret.
+    # A secretKeyRef with no "optional" is required.
     assert env["MEALIE_API_TOKEN"] == {"name": "MEALIE_API_TOKEN", "valueFrom": {"secretKeyRef": {
-        "name": "mealie-mcp-token", "key": "MEALIE_API_TOKEN", "optional": False}}}
+        "name": "mealie-mcp-token", "key": "MEALIE_API_TOKEN"}}}
 
 
 def test_the_server_is_not_root_and_writes_to_memory_only():

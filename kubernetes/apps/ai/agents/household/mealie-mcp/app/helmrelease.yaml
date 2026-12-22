@@ -79,8 +79,9 @@ spec:
                 valueFrom:
                   secretKeyRef:
                     name: mealie-mcp-token
+                    # Required: that is the default of Kubernetes, and the
+                    # schema of app-template 3.7.3 refuses the field optional.
                     key: MEALIE_API_TOKEN
-                    optional: false
               # All 60 tools. The variables for tool groups and for read only
               # stay unset: each takes tools away (test_mealie_mcp.py).
               - name: MCP_PRESET
