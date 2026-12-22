@@ -628,8 +628,9 @@ agent (key agents-<name>) -> model gateway, name agents-<name>
 - **No fallback.** The gateway config has none. Each key lists its one name,
   so a call to any other name, or a fallback in a request, gets 403. The
   config of each agent names its one model, with no fallback list.
-- **Model:** Claude Opus 5.5 on both: `claude-opus-5-5` through the bridge,
-  and `us.anthropic.claude-opus-5-5` on Bedrock (Invoke API). The recall of
+- **Model:** Claude Opus through the bridge (`claude-opus-5-6` for infra,
+  `claude-opus-5-5` for the other trust domains), and Claude Opus 5.5 on
+  Bedrock (`us.anthropic.claude-opus-5-5`, Invoke API). The recall of
   active memory of infra, main and finance uses Claude Haiku 5.5 on the bridge
   (`claude-haiku-bridge-<domain>`), with Sonnet 5.5 and both on Bedrock to
   switch to (`docs/apps/litellm.md`, "The recall models of the infra agent").

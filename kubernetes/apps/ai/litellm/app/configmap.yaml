@@ -84,9 +84,11 @@ data:
           api_base: http://model-bridge.ai.svc.cluster.local:8080
           api_key: os.environ/BRIDGE_KEY_HEALTH
           num_retries: 0
+      # The infra agent is on Claude Opus 5.6 (the owner, 2026-12-22); the
+      # other trust domains stay on Claude Opus 5.5.
       - model_name: claude-opus-bridge-infra
         litellm_params:
-          model: anthropic/claude-opus-5-5
+          model: anthropic/claude-opus-5-6
           api_base: http://model-bridge.ai.svc.cluster.local:8080
           api_key: os.environ/BRIDGE_KEY_INFRA
           num_retries: 0
