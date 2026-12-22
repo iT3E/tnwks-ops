@@ -842,7 +842,33 @@ spec:
             limits:
               memory: 6Gi
           securityContext: *containerSecurity
-          volumeMounts: *stateMounts
+          # The mounts of stateMounts, and the session of the seal. A list of its
+          # own: this container is the only one that gets that session
+          # (observability/tests/test_seal_session.py).
+          volumeMounts:
+            - name: state
+              mountPath: /home/node/data
+            - name: workspace-share
+              mountPath: /home/node/data/state/workspace-infra
+            - name: vault
+              mountPath: /vault
+              readOnly: true
+            - name: config
+              mountPath: /home/node/config
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+              subPath: tmp
+            - name: user-config
+              mountPath: /home/node/.config
+            - name: guidance
+              mountPath: /home/node/guidance
+              readOnly: true
+            # The session of the encrypt-only role, for sops in the seal plugin
+            # (../../seal-session, docs/apps/seal.md).
+            - name: seal-session
+              mountPath: /var/run/seal-session
+              readOnly: true
         # The daily backup of the state (scripts/daily-backup.sh of the
         # pilot), with the secret env of the gateway.
         #
@@ -985,3 +1011,13 @@ spec:
           secret:
             secretName: openshell-client-tls
             defaultMode: 0440
+        # The session of the seal. Optional: the agent starts without it, and
+        # then only a seal fails.
+        - name: seal-session
+          secret:
+            secretName: seal-session
+            optional: true
+            defaultMode: 0440
+            items:
+              - key: credentials
+                path: credentials
