@@ -281,12 +281,62 @@ spec:
               mountPath: /home/node/.config
         # The lock step (scripts/recover-lock.sh of the pilot): a state lock
         # that a killed gateway left is recovered with the fingerprint of its
-        # own inspection, before doctor, which would wait on it. No secret.
+        # own inspection, before doctor, which would wait on it. Its one
+        # secret is the optional DSN of the way back (effort 0017).
         - name: recover-lock
           image: *image
           imagePullPolicy: IfNotPresent
-          command: ["sh", "/scripts/recover-lock.sh"]
-          env: *env
+          # The way back from phase 6 (effort 0017), as the way back of infra
+          # (its pull request 3139): while a mark of port is on agent-state,
+          # the stores of the listed families are on the database and the
+          # gateway key has no database key. On the gateway key the product
+          # reads the old SQLite stores that the port left behind and answers
+          # that there is no lock, while the lock of a killed pod is on the
+          # database. So while a mark is there it reads the copy of the config
+          # of port-back with the overrides of the listed families only, that
+          # database-back.sh config writes to /tmp/recover-lock. With no mark
+          # it reads the gateway key.
+          command:
+            - sh
+            - -c
+            - |
+              p=/home/node/data/.tnwks-database-port
+              m=/home/node/data/.tnwks-database-ported
+              if [ -e "$p" ] || [ -e "$m" ]; then
+                echo "recover-lock config=port-back"
+                export OPENCLAW_CONFIG_PATH=/tmp/recover-lock/openclaw.json
+                PROGRESS=$p PORTED=$m IDENTITY=/home/node/config/identity-scopes.json \
+                  CONFIG_SRC=/home/node/config/openclaw-port-back.json \
+                  sh /scripts/database-back.sh config || exit 1
+              else
+                echo "recover-lock config=gateway"
+              fi
+              exec sh /scripts/recover-lock.sh
+          env:
+            - name: CHOKIDAR_USEPOLLING
+              value: "1"
+            - name: OPENCLAW_STATE_DIR
+              value: /home/node/data/state
+            - name: OPENCLAW_CONFIG_PATH
+              value: /home/node/config/openclaw.json
+            - name: OPENCLAW_CONFIG_READONLY
+              value: "1"
+            - name: XDG_CACHE_HOME
+              value: /home/node/data/state/.cache
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+            # The DSN that the config of port-back names, from the optional key
+            # as port-back has it. With a mark and no DSN the step fails.
+            - name: OPENCLAW_DATABASE_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: openclaw-household-pg-app
+                  key: uri
+                  optional: true
           securityContext: *containerSecurity
           resources:
             requests:
@@ -311,6 +361,80 @@ spec:
             - name: guidance
               mountPath: /home/node/guidance
               readOnly: true
+        # port-back (effort 0017, the way back of phase 6 of household, as the
+        # way back of infra; Design Doc section 9, owner ruling R17;
+        # scripts/database-back.sh). It runs only when a mark of the init step
+        # port is on agent-state, and ports each listed family back to SQLite
+        # on a writable copy of openclaw-port-back.json (the connection and the
+        # overrides of phase 6) in /tmp. It removes the marks only after it
+        # passed. It runs after recover-lock, which frees the state lock, and
+        # before doctor, which reads openclaw.json with no database key. It
+        # and recover-lock are the steps of the pod with the DSN.
+        - name: port-back
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/scripts/database-back.sh"]
+          env:
+            - name: OPENCLAW_STATE_DIR
+              value: /home/node/data/state
+            - name: OPENCLAW_CONFIG_PATH
+              value: /tmp/port-back/openclaw.json
+            - name: XDG_CACHE_HOME
+              value: /home/node/data/state/.cache
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+            - name: OPENCLAW_GATEWAY_TOKEN
+              value: ""
+            - name: OPENCLAW_GATEWAY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: OPENCLAW_GATEWAY_TOKEN
+            # The DSN of the database cluster, an optional key: with no mark
+            # port-back skips, so the pod starts when the Secret is gone; with a
+            # mark it fails (reason=no-dsn) and keeps both marks.
+            - name: OPENCLAW_DATABASE_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: openclaw-household-pg-app
+                  key: uri
+                  optional: true
+            - name: CONFIG_SRC
+              value: /home/node/config/openclaw-port-back.json
+            - name: IDENTITY
+              value: /home/node/config/identity-scopes.json
+            - name: PROGRESS
+              value: /home/node/data/.tnwks-database-port
+            - name: PORTED
+              value: /home/node/data/.tnwks-database-ported
+          envFrom:
+            - secretRef:
+                name: agent-secret
+            - configMapRef:
+                name: agent-ui-settings
+          securityContext: *containerSecurity
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 2Gi
+          volumeMounts:
+            - name: state
+              mountPath: /home/node/data
+            - name: config
+              mountPath: /home/node/config
+              readOnly: true
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+              subPath: tmp
         # Doctor migrates the state of an older release, with the npm cache
         # of the image, offline. The daily check of the platform is an
         # automation job in the state of the gateway: OpenClaw 2026.12.12

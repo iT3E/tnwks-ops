@@ -1,0 +1,3 @@
+kind: Changed
+body: 'The way back of phase 6 of effort 0017: the household gateway goes back to SQLite. The init step port-back (shared/scripts/database-back.sh) ports back each family that the progress mark of port lists, on openclaw-port-back.json, and recover-lock reads its copy while a mark is there; the gateway then starts on openclaw.json with no database key. Merge only to roll phase 6 back.'
+time: 2026-12-21T04:40:00.000000Z

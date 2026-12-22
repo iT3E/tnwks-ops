@@ -75,6 +75,9 @@ configMapGenerator:
   - name: agent-config
     files:
       - openclaw.json=../config/openclaw.json
+      # The config of port-back, the way back of phase 6 (effort 0017): the
+      # gateway config with the database key of phase 6.
+      - openclaw-port-back.json=../config/openclaw-port-back.json
       # The one sandbox policy of the three agents (the policy of the
       # openshell entry of openclaw.json): no network rule (control 14).
       - sandbox-policy.yaml=../config/sandbox-policy.yaml
@@ -130,6 +133,7 @@ configMapGenerator:
   - name: agent-scripts
     files:
       - archive-state.sh=../../../shared/scripts/archive-state.sh
+      - database-back.sh=../../../shared/scripts/database-back.sh
       - automations-sync.sh=../../../shared/scripts/automations-sync.sh
       - daily-backup.sh=../../../shared/scripts/daily-backup.sh
       - recover-lock.sh=../../../shared/scripts/recover-lock.sh

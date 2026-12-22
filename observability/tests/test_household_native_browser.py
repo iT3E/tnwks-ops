@@ -217,6 +217,12 @@ def config_dir(grant: str = GRANT) -> Path:
     for path in CONFIG_DIR.iterdir():
         if path.is_file():
             (tmp / path.name).write_text(path.read_text())
+    # The config without its database key, the household before phase 6
+    # (effort 0017): these labs have no database cluster. The port labs of
+    # infra run one (infra_native_browser_lab.py).
+    config = json.loads((CONFIG_DIR / "openclaw.json").read_text())
+    config.pop("database", None)
+    (tmp / "openclaw.json").write_text(json.dumps(config, indent=2))
     (tmp / "identity-scopes.json").write_text(grant)
     for path in tmp.iterdir():
         path.chmod(0o644)
