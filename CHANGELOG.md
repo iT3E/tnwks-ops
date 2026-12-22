@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.721.0 - 2026-12-22
+
+### Changed
+
+* The household agent, its restore-test check and the scratch-share runbook move to tnwks-agent-image 0.35.1, which adds a mute button to web Talk calls and stays on OpenClaw 2026.12.14.
+
 ## v2.720.1 - 2026-12-22
 
 ### Security
