@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.719.0 - 2026-12-22
+
+### Removed
+
+* mealie-pg-restore: the copy of mealie-pg is gone after its restore drill passed (69 of 69 recipes, tnwks-coe effort 0021). The restore steps in docs/operations/backups.md are now for the cluster of each app, with the standby on the other site.
+
 ## v2.718.0 - 2026-12-22
 
 ### Changed
