@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.718.0 - 2026-12-22
+
+### Changed
+
+* Mealie v3.33.0, an upstream security release, from v3.31.0, pinned by digest (tnwks-coe effort 0021). Its database migrations do not go back: the way back is a restore of mealie-pg (docs/operations/backups.md).
+
 ## v2.717.1 - 2026-12-22
 
 ### Fixed
