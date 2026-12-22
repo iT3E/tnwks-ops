@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.720.0 - 2026-12-22
+
+### Added
+
+* Phase 6 of effort 0017: the household gateway moves the stores of the families state and agent of coordinator, finance and health to its database cluster openclaw-household-pg, with the init step port of infra phase 4 (the port key openclaw-port.json, the DSN in each container that runs OpenClaw with the gateway key, the marks on agent-state, the anchor check of the daily backup for the three agents) and the egress rule to the cluster on 5432. policy-check and automations-sync read the port key and get no DSN.
+
 ## v2.719.0 - 2026-12-22
 
 ### Removed
