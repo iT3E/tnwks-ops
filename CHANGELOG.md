@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.714.0 - 2026-12-22
+
+### Changed
+
+* github: the plan gate of prod/github is back to its default (no change, no import). plan-gate.toml listed the 8 creates of the rulesets and environments of tnwks-mealie-mcp, which Deploy 50970216385 applied.
+
 ## v2.713.0 - 2026-12-22
 
 ### Added
