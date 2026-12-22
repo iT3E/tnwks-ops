@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.712.0 - 2026-12-22
+
+### Changed
+
+* Agents: the infra agent runs on Claude Opus 5.6 (claude-opus-5-6 on the model bridge, entry claude-opus-bridge-infra), with thinking high as before; agents-infra-bedrock and the other trust domains stay on Claude Opus 5.5. The plan use counters of Vector list the new model.
+
 ## v2.711.2 - 2026-12-21
 
 ### Fixed
