@@ -88,7 +88,7 @@ def test_the_series_and_their_bound():
     # Each value of each list, and other.
     bound = len(plan) * (len(WINDOWS) + 1) + len(TOKENS) * (len(listed("domain")) + 1) * (len(listed("model")) + 1)
     # 4 x 7 plan series and 4 x 6 x 5 token series (five domains and four
-    # models: Opus 5.5, Opus 5.6 for infra, and Haiku and Sonnet for the
+    # models: Opus 5.5 for workflows, Opus 5.6, and Haiku and Sonnet for the
     # recall of infra).
     assert bound == 148, bound
 

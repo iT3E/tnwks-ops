@@ -628,8 +628,8 @@ agent (key agents-<name>) -> model gateway, name agents-<name>
 - **No fallback.** The gateway config has none. Each key lists its one name,
   so a call to any other name, or a fallback in a request, gets 403. The
   config of each agent names its one model, with no fallback list.
-- **Model:** Claude Opus through the bridge (`claude-opus-5-6` for infra,
-  `claude-opus-5-5` for the other trust domains), and Claude Opus 5.5 on
+- **Model:** Claude Opus through the bridge (`claude-opus-5-6` for infra
+  and the household, `claude-opus-5-5` for workflows), and Claude Opus 5.5 on
   Bedrock (`us.anthropic.claude-opus-5-5`, Invoke API). The recall of
   active memory of infra, main and finance uses Claude Haiku 5.5 on the bridge
   (`claude-haiku-bridge-<domain>`), with Sonnet 5.5 and both on Bedrock to
@@ -706,8 +706,8 @@ turns two kinds of line into series:
   model of the bridge entries of the model gateway. Each other value reads
   `other`. A value that a line does not give, or that is out of range, is
   -1, and the records read it as unknown. So the series are at most 148 on
-  the pod on the node of the bridge (four models: Opus 5.5, Opus 5.6 for
-  infra, and Haiku and Sonnet for the recall of active memory), and 80
+  the pod on the node of the bridge (four models: Opus 5.5 for
+  workflows, Opus 5.6, and Haiku and Sonnet for the recall of active memory), and 80
   counters at 0 on each other pod. `observability/tests/test_plan_usage.py` keeps the lists equal to
   the entries of the model gateway, and runs the config in the pinned
   Vector, with its exporter as it is, to prove that the newest line wins,
