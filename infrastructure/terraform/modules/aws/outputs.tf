@@ -162,3 +162,13 @@ output "rolesanywhere_backups_prefixed_role_arns" {
   description = "Prefixed backup role per name, assumed through Roles Anywhere."
   value       = { for k, r in aws_iam_role.rolesanywhere_backups_prefixed : k => r.arn }
 }
+
+output "rolesanywhere_sops_seal_profile_arn" {
+  description = "Roles Anywhere profile ARN for sessions of the seal."
+  value       = one(aws_rolesanywhere_profile.sops_seal[*].arn)
+}
+
+output "rolesanywhere_sops_seal_role_arn" {
+  description = "Role that Roles Anywhere sessions of the seal assume first."
+  value       = one(aws_iam_role.rolesanywhere_sops_seal[*].arn)
+}
