@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.713.0 - 2026-12-22
+
+### Added
+
+* github: the rulesets main, review and release-tags and the environments release and privacy of iT3E/tnwks-mealie-mcp, as on tnwks-calendar-mcp, now that the release App is installed on it (tnwks-coe effort 0021); the plan gate of prod/github lists their 8 creates.
+
 ## v2.712.0 - 2026-12-22
 
 ### Changed
