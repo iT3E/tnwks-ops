@@ -705,9 +705,10 @@ turns two kinds of line into series:
   `overage`; `domain` is `main`, `finance`, `workflows`, `health` or `infra`; `model` is the
   model of the bridge entries of the model gateway. Each other value reads
   `other`. A value that a line does not give, or that is out of range, is
-  -1, and the records read it as unknown. So the series are at most 124 on
-  the pod on the node of the bridge (three models: Opus, and Haiku and Sonnet
-  for the recall of active memory), and 60 counters at 0 on each other pod. `observability/tests/test_plan_usage.py` keeps the lists equal to
+  -1, and the records read it as unknown. So the series are at most 148 on
+  the pod on the node of the bridge (four models: Opus 5.5, Opus 5.6 for
+  infra, and Haiku and Sonnet for the recall of active memory), and 80
+  counters at 0 on each other pod. `observability/tests/test_plan_usage.py` keeps the lists equal to
   the entries of the model gateway, and runs the config in the pinned
   Vector, with its exporter as it is, to prove that the newest line wins,
   the counts add up, and the counter is there at 0 before the first call and
