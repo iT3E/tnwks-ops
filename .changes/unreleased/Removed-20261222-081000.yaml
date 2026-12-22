@@ -1,0 +1,3 @@
+kind: Removed
+body: 'mealie-pg-restore: the copy of mealie-pg is gone after its restore drill passed (69 of 69 recipes, tnwks-coe effort 0021). The restore steps in docs/operations/backups.md are now for the cluster of each app, with the standby on the other site.'
+time: 2026-12-22T08:10:00.000000+00:00

@@ -68,8 +68,6 @@ resources:
   - ../../../apps/kopiur-system/agents-infra-repository/ks.yaml
   # Fence a warm app's Postgres when its site lease names this site.
   - ../../../apps/databases/site-lease-fence/ks.yaml
-  # The copy of mealie-pg for the restore drill (tnwks-coe effort 0021).
-  - ../../../apps/databases/mealie-pg-restore/ks.yaml
   - ../../../apps/flux-system
   # What a Flux child outside the "ask first" class may apply
   # (docs/operations/flux-admission.md). Both WSL clusters.
