@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.715.1 - 2026-12-22
+
+### Fixed
+
+* write guard: the expected list holds privacy / pr of tnwks-mealie-mcp, which its ruleset requires. Without the line the guard refuses each merge there, and test_write_guard.py fails on main.
+
 ## v2.715.0 - 2026-12-22
 
 ### Changed
