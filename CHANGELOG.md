@@ -3,6 +3,84 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.719.0 - 2026-12-22
+
+### Removed
+
+* mealie-pg-restore: the copy of mealie-pg is gone after its restore drill passed (69 of 69 recipes, tnwks-coe effort 0021). The restore steps in docs/operations/backups.md are now for the cluster of each app, with the standby on the other site.
+
+## v2.718.0 - 2026-12-22
+
+### Changed
+
+* Mealie v3.33.0, an upstream security release, from v3.31.0, pinned by digest (tnwks-coe effort 0021). Its database migrations do not go back: the way back is a restore of mealie-pg (docs/operations/backups.md).
+
+## v2.717.1 - 2026-12-22
+
+### Fixed
+
+* mealie-pg-restore: the copy of mealie-pg for the restore drill of tnwks-coe effort 0021 has its own Flux Kustomization on homelab-wsl. It was in a folder that no Kustomization of that cluster applies, so it was never made. It also names the Postgres image of mealie-pg.
+
+## v2.717.0 - 2026-12-22
+
+### Changed
+
+* The infra agent and its workspace-backup restore-test check move to tnwks-agent-image 0.35.1: OpenClaw 2026.12.14, the same release as 0.27.1, with the patch series that adds a mute button to web Talk calls, and the OpenShell CLI 0.1.13. The household agent follows in a separate change.
+
+## v2.716.0 - 2026-12-22
+
+### Added
+
+* mealie-pg-restore: a throwaway copy of mealie-pg on homelab-wsl, restored to 2026-12-22 04:32 UTC, for the restore drill of tnwks-coe effort 0021. It archives no WAL and a later change removes it.
+
+## v2.715.1 - 2026-12-22
+
+### Fixed
+
+* write guard: the expected list holds privacy / pr of tnwks-mealie-mcp, which its ruleset requires. Without the line the guard refuses each merge there, and test_write_guard.py fails on main.
+
+## v2.715.0 - 2026-12-22
+
+### Changed
+
+* Agents: the household agents (coordinator, finance and health) run on Claude Opus 5.6 through the model bridge (entries claude-opus-bridge-main, -finance and -health), with thinking high as before; workflows and the Bedrock entries stay on Claude Opus 5.5.
+
+## v2.714.0 - 2026-12-22
+
+### Changed
+
+* github: the plan gate of prod/github is back to its default (no change, no import). plan-gate.toml listed the 8 creates of the rulesets and environments of tnwks-mealie-mcp, which Deploy 50970216385 applied.
+
+## v2.713.0 - 2026-12-22
+
+### Added
+
+* github: the rulesets main, review and release-tags and the environments release and privacy of iT3E/tnwks-mealie-mcp, as on tnwks-calendar-mcp, now that the release App is installed on it (tnwks-coe effort 0021); the plan gate of prod/github lists their 8 creates.
+
+## v2.712.0 - 2026-12-22
+
+### Changed
+
+* Agents: the infra agent runs on Claude Opus 5.6 (claude-opus-5-6 on the model bridge, entry claude-opus-bridge-infra), with thinking high as before; agents-infra-bedrock and the other trust domains stay on Claude Opus 5.5. The plan use counters of Vector list the new model.
+
+## v2.711.2 - 2026-12-21
+
+### Fixed
+
+* The database of the infra agent is restored to 2026-12-21 19:15:25 UTC, just before OpenClaw 2026.12.17 moved its agent store to schema 48, so the infra agent can run OpenClaw 2026.12.14 (tnwks-agent-image 0.27.1) again. The new timeline archives to openclaw-infra-pg-g2. The folder openclaw-infra-pg keeps the data written after the target.
+
+## v2.711.1 - 2026-12-21
+
+### Fixed
+
+* The infra agent and its workspace-backup restore-test check go back to tnwks-agent-image 0.27.1 (OpenClaw 2026.12.14). On the Claude plan, the model bridge got HTTP 400 "Third-party apps now draw from your extra usage" for each new or compacted session with the system prompt of OpenClaw 2026.12.17 (openclaw/openclaw#228360). The agent store keeps schema 48, whose reader floor of 43 lets 2026.12.14 (schema 47) admit it.
+
+## v2.711.0 - 2026-12-21
+
+### Added
+
+* github: a new public repository iT3E/tnwks-mealie-mcp, the image source of the recipe server of the household (tnwks-coe effort 0021); the plan gate of prod/github lists its 2 creates.
+
 ## v2.710.0 - 2026-12-21
 
 ### Changed
