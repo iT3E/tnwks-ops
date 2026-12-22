@@ -426,13 +426,16 @@ def repository(owner: str, repo: str) -> dict:
 # --- The seal record (docs/apps/write-guard.md, "The seal record").
 
 class SealRefused(Exception):
-    """A refusal of the seal endpoint: the HTTP status and a short code. The
-    code never holds a part of the request or of a file."""
+    """A refusal of the seal endpoint: the HTTP status, the reason of contract
+    C8, and a detail for the log. None holds a part of the request or of a
+    file. bearer, route and method are off the contract: such a call is not
+    from the plugin."""
 
-    def __init__(self, status: int, reason: str) -> None:
+    def __init__(self, status: int, reason: str, detail: str | None = None) -> None:
         super().__init__(reason)
         self.status = status
         self.reason = reason
+        self.detail = detail or reason
 
 
 class Target(NamedTuple):
@@ -622,25 +625,35 @@ def read_seal(raw: bytes) -> dict:
     try:
         call = json.loads(raw.decode("utf-8"), object_pairs_hook=no_twice)
     except (ValueError, RecursionError):
-        raise SealRefused(400, "json") from None
+        raise SealRefused(403, "bad-request", "json") from None
     if not isinstance(call, dict) or set(call) != SEAL_FIELDS:
-        raise SealRefused(400, "schema")
+        raise SealRefused(403, "bad-request", "schema")
     if not is_int(call["version"]) or call["version"] != 1:
-        raise SealRefused(400, "version")
+        raise SealRefused(403, "bad-request", "version")
     files, card = call["files"], call["card_id"]
     if not isinstance(call["request_id"], str) or not UUID.fullmatch(call["request_id"]) or \
             not isinstance(call["action"], str) or call["action"] not in SEAL_ACTIONS or \
             not isinstance(call["target"], str) or not SEAL_NAME.fullmatch(call["target"]) or \
             not (card is None or (isinstance(card, str) and UUID.fullmatch(card))) or \
             not isinstance(files, list) or not 1 <= len(files) <= SEAL_MAX_FILES:
-        raise SealRefused(400, "schema")
+        raise SealRefused(403, "bad-request", "schema")
     for f in files:
         if not isinstance(f, dict) or set(f) != {"path", "sha256"} or not clean_path(f["path"]) or \
                 not isinstance(f["sha256"], str) or not SHA256.fullmatch(f["sha256"]):
-            raise SealRefused(400, "schema")
+            raise SealRefused(403, "bad-request", "schema")
     if len({f["path"] for f in files}) != len(files):
-        raise SealRefused(400, "schema")
+        raise SealRefused(403, "bad-request", "schema")
     return call
+
+
+def seal_request_id(raw: bytes) -> str | None:
+    """The request ID of a body, also of one that the schema refuses."""
+    try:
+        call = json.loads(raw)
+    except (ValueError, RecursionError):
+        return None
+    request_id = call.get("request_id") if isinstance(call, dict) else None
+    return request_id if isinstance(request_id, str) and UUID.fullmatch(request_id) else None
 
 
 class Seals:
@@ -664,7 +677,7 @@ class Seals:
         if record is None:
             return False
         if record[1] != call:
-            raise SealRefused(409, "request-id")
+            raise SealRefused(409, "request-id-reused")
         return True
 
     def add(self, call: dict) -> None:
@@ -673,7 +686,7 @@ class Seals:
             record = self.records.get(call["request_id"])
             if record is not None:
                 if record[1] != call:
-                    raise SealRefused(409, "request-id")
+                    raise SealRefused(409, "request-id-reused")
                 return
             while len(self.records) >= SEAL_MAX_RECORDS:
                 del self.records[next(iter(self.records))]
@@ -696,7 +709,7 @@ def seal_bearer(values: list[str] | None) -> None:
     except OSError:
         want = b""
     if len(want) < SEAL_MIN_TOKEN:
-        raise SealRefused(503, "seal-token")
+        raise SealRefused(403, "unavailable", "seal-token")
     given = values[0] if values and len(values) == 1 else ""
     # The digests have one length, so the compare shows no length either.
     same = hmac.compare_digest(hashlib.sha256(given.encode("utf-8", "surrogateescape")).digest(),
@@ -1448,32 +1461,32 @@ class Guard:
         commit = self.main_commit(owner, repo, found)
         blob = self.blobs_at(owner, repo, commit, [SEAL_TARGETS])[SEAL_TARGETS]
         if not blob:
-            raise SealRefused(503, "target-list")
+            raise SealRefused(403, "unavailable", "target-list")
         answer = get(f"{base}/git/blobs/{blob}")
         try:
             if not isinstance(answer, dict) or answer.get("encoding") != "base64":
                 raise ValueError("blob")
             targets = read_targets(base64.b64decode(answer.get("content") or "").decode("utf-8"))
         except (ValueError, RecursionError):
-            raise SealRefused(503, "target-list") from None
+            raise SealRefused(403, "unavailable", "target-list") from None
         target = targets.get(call["target"])
         if target is None:
-            raise SealRefused(403, "target-unknown")
+            raise SealRefused(403, "unknown-target")
         paths = {f["path"] for f in call["files"]}
         if not paths <= target.paths:
-            raise SealRefused(403, "path-not-copy")
+            raise SealRefused(403, "path-not-a-copy")
         if paths != target.paths:
-            raise SealRefused(403, "copies-missing")
+            raise SealRefused(403, "copies-incomplete")
         if (target.domain != "infra" or target.card or call["action"] == "create") and call["card_id"] is None:
-            raise SealRefused(403, "card-missing")
+            raise SealRefused(403, "approval-missing")
         there = self.blobs_at(owner, repo, commit, sorted(paths))
         if call["action"] == "create":
             if any(b is not None for b in there.values()):
-                raise SealRefused(403, "path-exists")
+                raise SealRefused(403, "path-on-main")
         elif not all(there.values()):
-            raise SealRefused(403, "path-missing")
+            raise SealRefused(403, "path-not-on-main")
         if time.monotonic() - start > SEAL_DEADLINE:
-            raise SealRefused(503, "deadline")
+            raise SealRefused(403, "unavailable", "deadline")
         self.seals.add(call)
         return call
 
@@ -1602,43 +1615,47 @@ def seal_handler(guard: Guard):
             self.end_headers()
             self.wfile.write(body)
 
-        def refuse(self, code: int, reason: str) -> None:
-            log(f"result=refused step=seal status={code} reason={reason}")
-            self.answer(code, "refused", None, reason)
+        def refuse(self, code: int, reason: str, detail: str, request_id: str | None = None) -> None:
+            log(f"result=refused step=seal status={code} reason={reason} detail={detail} request={request_id or '-'}")
+            self.answer(code, "refused", request_id, reason)
 
         def do_GET(self):
-            self.refuse(405, "method")
+            self.refuse(405, "method", "method")
 
         do_PUT = do_DELETE = do_PATCH = do_GET
 
         def body(self) -> bytes:
             if self.headers.get_all("Transfer-Encoding"):
-                raise SealRefused(411, "length")
+                raise SealRefused(403, "bad-request", "length")
             lengths = self.headers.get_all("Content-Length") or []
             if len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,9}", lengths[0]):
-                raise SealRefused(411, "length")
+                raise SealRefused(403, "bad-request", "length")
             if int(lengths[0]) > SEAL_MAX_BODY:
-                raise SealRefused(413, "size")
+                raise SealRefused(403, "bad-request", "size")
             if (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower() != "application/json":
-                raise SealRefused(415, "content-type")
+                raise SealRefused(403, "bad-request", "content-type")
             raw = self.rfile.read(int(lengths[0]))
             if len(raw) != int(lengths[0]):
-                raise SealRefused(400, "length")
+                raise SealRefused(403, "bad-request", "length")
             return raw
 
         def do_POST(self):
+            request_id = None
             try:
                 if self.path != "/seal":
                     raise SealRefused(404, "route")
                 # The bearer first: with none, the guard reads no body.
                 seal_bearer(self.headers.get_all("Authorization"))
-                call = guard.seal(self.body())
+                raw = self.body()
+                # The plugin takes a reason only with the ID of its request.
+                request_id = seal_request_id(raw)
+                call = guard.seal(raw)
             except SealRefused as e:
-                return self.refuse(e.status, e.reason)
+                return self.refuse(e.status, e.reason, e.detail, request_id)
             except Refused as e:
-                return self.refuse(503, e.rule)
+                return self.refuse(403, "unavailable", e.rule, request_id)
             except Exception:  # noqa: BLE001 - any fault refuses
-                return self.refuse(500, "fault")
+                return self.refuse(403, "unavailable", "fault", request_id)
             files = ",".join(f"{f['path']}:{f['sha256']}" for f in call["files"])
             log(f"result=ok step=seal request={call['request_id']} action={call['action']} target={call['target']} "
                 f"card={call['card_id'] or 'none'} files={files}")

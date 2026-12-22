@@ -237,24 +237,27 @@ With `on`, the guard listens on a second port, 8081, for `POST /seal` only:
   (a UUID, or null when the call needed no card) and 1 to 20 `files`
   (`path` and `sha256`).
 - **The answer** is 200 with `{"request_id": "...", "result": "accepted"}`, after
-  the digests are stored. Each other status is a refusal, with
-  `{"request_id": null, "result": "refused", "reason": "<code>"}`. The same
-  request ID with the same body gets the same answer; with another body, 409.
+  the digests are stored. A refusal is 403, or 409 for a request ID that came
+  before with another body, with
+  `{"request_id": "...", "result": "refused", "reason": "<code>"}`. The same
+  request ID with the same body gets the same answer. A call with a wrong
+  bearer, path or method gets 401, 404 or 405.
 
 The guard reads the target list (`seal-targets.yaml`, beside the
 `openclaw.json` of infra) and the paths from tnwks-ops at one commit of the
-default branch, and refuses the call with one of these codes:
+default branch. The reasons, as the plugin knows them:
 
-| Code | When |
+| Reason | When |
 | --- | --- |
-| `target-unknown` | the target is not in the list |
-| `path-not-copy` | a path is not a copy of the target |
-| `copies-missing` | the files are not all the copies of the target |
-| `path-missing` | seal or rotate, and a path is not on the default branch |
-| `path-exists` | create, and a path is on the default branch |
-| `card-missing` | no card ID, and the domain is not infra, the target has `card: true`, or the action is create |
-| `target-list`, `github`, `token`, `deadline` | the list is not there or not whole, a read failed, the read token is not there, or the check took more than 12 seconds |
-| `seal-token`, `bearer`, `route`, `method`, `length`, `size`, `content-type`, `json`, `schema`, `version`, `request-id`, `fault` | the form of the call |
+| `bad-request` | the form of the call is wrong |
+| `request-id-reused` | the request ID came before with another body |
+| `unknown-target` | the target is not in the list |
+| `path-not-a-copy` | a path is not a copy of the target |
+| `copies-incomplete` | the files are not all the copies of the target |
+| `path-not-on-main` | seal or rotate, and a path is not on the default branch |
+| `path-on-main` | create, and a path is on the default branch |
+| `approval-missing` | no card ID, and the domain is not infra, the target has `card: true`, or the action is create |
+| `unavailable` | the list is not there or not whole, a read failed, the bearer file is not there, or the check took more than 12 seconds. The log has the detail |
 
 The image of the guard has no YAML parser. The guard reads a small part of
 YAML (block maps and lists, and lists and scalars in one line) and refuses the
@@ -315,7 +318,7 @@ missing), `default-branch`,
 `edit-sha`, `edit-file`, `edit`. With the seal record on, also `seal-digest` and
 `seal-unresolved`, and one line for each call of the seal endpoint: the request
 ID, the action, the target, the card ID and the path and digest of each file, or
-the status and the code of a refusal. Never the bearer or a part of a file.
+the status, the reason and the detail of a refusal. Never the bearer or a part of a file.
 
 ## Tests
 

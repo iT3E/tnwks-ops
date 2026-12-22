@@ -49,6 +49,10 @@ CARDED = "kubernetes/apps/example/app/carded.sops.yaml"
 NEW = "kubernetes/apps/example/new/new.sops.yaml"
 LIST = "kubernetes/apps/ai/agents/infra/agent/config/seal-targets.yaml"
 BEARER = "example-" + "b" * 40
+# The reasons of contract C8, as the plugin knows them (HANDOFF.md of the seal
+# plugin in tnwks-agent-image).
+REASONS = {"bad-request", "request-id-reused", "unknown-target", "path-not-a-copy", "copies-incomplete",
+           "path-not-on-main", "path-on-main", "approval-missing", "unavailable"}
 
 
 def entry(name: str, *paths: str, domain: str = "infra", card: bool = False) -> dict:
@@ -124,7 +128,8 @@ def reason(sealing, body: dict | bytes) -> str:
     try:
         guard.seal(body if isinstance(body, bytes) else json.dumps(body).encode())
     except g.SealRefused as e:
-        return e.reason
+        assert e.reason in REASONS and e.status == (409 if e.reason == "request-id-reused" else 403)
+        return e.detail
     except g.Refused as e:
         return e.rule
     return "accepted"
@@ -235,7 +240,7 @@ def test_the_endpoint_answers_as_the_contract_says(endpoint, capsys):
     assert ask(endpoint, json.dumps(body, indent=1).encode()) == want
     other = {**body, "action": "seal"}
     assert ask(endpoint, json.dumps(other).encode()) == (
-        409, {"request_id": None, "result": "refused", "reason": "request-id"})
+        409, {"request_id": body["request_id"], "result": "refused", "reason": "request-id-reused"})
     out = capsys.readouterr().out
     assert f"request={body['request_id']} action=rotate target=example-target card=none files={INFRA[0]}:" in out
     assert BEARER not in out and "Bearer" not in out
@@ -269,20 +274,38 @@ def test_no_whole_token_file_refuses_each_seal_and_no_other_write(sealing, endpo
         path.write_text(content)
     monkeypatch.setattr(g, "SEAL_TOKEN_FILE", str(path))
     status, answer = ask(endpoint, b"{}", Authorization=f"Bearer {content or ''}")
-    assert (status, answer["reason"]) == (503, "seal-token")
+    assert (status, answer["reason"]) == (403, "unavailable")
     assert verdict(sealing, "write", branch_write()) == "admitted"
 
 
 def test_the_form_of_the_request_is_checked(endpoint):
     good = json.dumps(record({p: dummy() for p in INFRA})).encode()
+    refused = (403, {"request_id": None, "result": "refused", "reason": "bad-request"})
     assert ask(endpoint, good, path="/write")[0] == 404
-    assert ask(endpoint, good, Content_Type="text/plain")[1]["reason"] == "content-type"
-    assert ask(endpoint, b" " * (64 * 1024 + 1))[1]["reason"] == "size"
-    assert ask(endpoint, iter([good]))[1]["reason"] == "length"
+    assert ask(endpoint, good, Content_Type="text/plain")== refused
+    assert ask(endpoint, b" " * (64 * 1024 + 1))== refused
+    assert ask(endpoint, iter([good]))== refused
     assert ask(endpoint, good)[0] == 200
 
 
 FILES = {p: "x" for p in INFRA}
+
+
+def test_a_refusal_has_the_request_id_and_a_reason_of_the_contract(sealing, endpoint, capsys):
+    _, _, gh = sealing
+    house = record({HOUSE: "x"}, "house-target")
+    short = record({INFRA[0]: "x"})
+    extra = record(FILES, extra="zorblax")
+    for body, want in ((house, "approval-missing"), (short, "copies-incomplete"), (extra, "bad-request")):
+        assert ask(endpoint, json.dumps(body).encode()) == (
+            403, {"request_id": body["request_id"], "result": "refused", "reason": want})
+    gh.failing.add("ref")
+    down = record(FILES)
+    assert ask(endpoint, json.dumps(down).encode()) == (
+        403, {"request_id": down["request_id"], "result": "refused", "reason": "unavailable"})
+    out = capsys.readouterr().out
+    assert f"status=403 reason=unavailable detail=github request={down['request_id']}" in out
+    assert "zorblax" not in out
 
 
 @pytest.mark.parametrize("change", [
@@ -321,30 +344,30 @@ def test_a_seal_of_all_copies_of_an_infra_target_needs_no_card(sealing):
 
 
 def test_the_files_are_exactly_the_copies_of_the_target_on_main(sealing):
-    assert reason(sealing, record({INFRA[0]: "x"})) == "copies-missing"
-    assert reason(sealing, record({**FILES, HOUSE: "x"})) == "path-not-copy"
-    assert reason(sealing, record({INFRA[0]: "x", "kubernetes/other.sops.yaml": "x"})) == "path-not-copy"
-    assert reason(sealing, record(FILES, target="no-target")) == "target-unknown"
+    assert reason(sealing, record({INFRA[0]: "x"})) == "copies-incomplete"
+    assert reason(sealing, record({**FILES, HOUSE: "x"})) == "path-not-a-copy"
+    assert reason(sealing, record({INFRA[0]: "x", "kubernetes/other.sops.yaml": "x"})) == "path-not-a-copy"
+    assert reason(sealing, record(FILES, target="no-target")) == "unknown-target"
 
 
 def test_seal_and_rotate_need_the_files_and_create_needs_none(sealing):
     _, _, gh = sealing
     card = str(uuid.uuid4())
     for action in ("seal", "rotate"):
-        assert reason(sealing, record({NEW: "x"}, "new-target", action)) == "path-missing"
+        assert reason(sealing, record({NEW: "x"}, "new-target", action)) == "path-not-on-main"
     assert reason(sealing, record({NEW: "x"}, "new-target", "create", card)) == "accepted"
-    assert reason(sealing, record(FILES, action="create", card=card)) == "path-exists"
+    assert reason(sealing, record(FILES, action="create", card=card)) == "path-on-main"
     # One copy there and one not: neither action takes it.
     gh.put(INFRA[1], None)
-    assert reason(sealing, record(FILES)) == "path-missing"
-    assert reason(sealing, record(FILES, action="create", card=card)) == "path-exists"
+    assert reason(sealing, record(FILES)) == "path-not-on-main"
+    assert reason(sealing, record(FILES, action="create", card=card)) == "path-on-main"
 
 
 @pytest.mark.parametrize("target, path, action", [
     ("house-target", HOUSE, "seal"), ("house-target", HOUSE, "rotate"), ("carded-target", CARDED, "rotate"),
     ("carded-target", CARDED, "seal"), ("new-target", NEW, "create")])
 def test_a_card_is_needed_for_another_domain_a_card_target_and_create(sealing, target, path, action):
-    assert reason(sealing, record({path: "x"}, target, action)) == "card-missing"
+    assert reason(sealing, record({path: "x"}, target, action)) == "approval-missing"
     assert reason(sealing, record({path: "x"}, target, action, str(uuid.uuid4()))) == "accepted"
 
 
@@ -449,7 +472,7 @@ def test_a_file_entry_with_no_path_or_text_is_refused(sealing):
 
 
 def test_the_rule_holds_in_the_repository_of_the_list_only(sealing):
-    g, guard, _ = sealing
+    _, guard, _ = sealing
     assert verdict(sealing, "write", one(INFRA[0], "x", repo="tnwks-coe")) == "admitted"
     guard.seal_ids = None
     assert verdict(sealing, "write", one(INFRA[0], "x")) == "seal-unresolved"
@@ -469,13 +492,13 @@ def test_the_other_rules_still_hold_for_a_sealed_file(sealing):
 def test_oq_015_a_file_of_another_domain_with_no_card_is_refused(sealing):
     text = dummy()
     # The seal with no card, then the push of its file.
-    assert reason(sealing, record({HOUSE: text}, "house-target")) == "card-missing"
+    assert reason(sealing, record({HOUSE: text}, "house-target")) == "approval-missing"
     assert verdict(sealing, "write", one(HOUSE, text)) == "seal-digest"
     # The file of an infra seal, on the path of the other domain; and the
     # path of the other domain under the name of an infra target.
     assert reason(sealing, record({p: text for p in INFRA})) == "accepted"
     assert verdict(sealing, "write", one(HOUSE, text)) == "seal-digest"
-    assert reason(sealing, record({HOUSE: text})) == "path-not-copy"
+    assert reason(sealing, record({HOUSE: text})) == "path-not-a-copy"
     # With the card, the same file passes.
     assert reason(sealing, record({HOUSE: text}, "house-target", card=str(uuid.uuid4()))) == "accepted"
     assert verdict(sealing, "write", one(HOUSE, text)) == "admitted"
@@ -595,7 +618,7 @@ targets:
 @pytest.mark.parametrize("text", [
     README, "---\n" + README, README.replace("\n", "\r\n"), README.replace("  - name", "- name").replace("\n    ", "\n  "),
     yaml.safe_dump({"targets": TARGETS}), yaml.safe_dump({"targets": TARGETS}, sort_keys=False, indent=4),
-    README.replace("[]  ", "[arn:aws:kms:us-east-1:000000000000:key/x]"),
+    README.replace("[]  ", "[arn:aws:kms:us-east-1:000000000000:key/x+arn:aws:iam::000000000000:role/x]"),
     README.replace("abcdefghijklmnopqrstuvwxyz0123456789", "'0123 #:[]{}\"'  # a comment"),
     "a: ['x, y', \"z\", w v]\nb: x#y\nc: it's\n"])
 def test_the_reader_gives_what_pyyaml_gives(world, text):  # noqa: F811
