@@ -84,7 +84,7 @@ def the_agent_reaches_the_proxy_and_no_web_site(h):
     # The Telegram API, the Brave search API (web_search of the gateway) and
     # the Web Push service of the Control UI only.
     names = [f["matchName"] for r in egress for f in r.get("toFQDNs", [])]
-    assert names == ["api.telegram.org", "api.search.brave.com", "fcm.googleapis.com"]
+    assert names == ["api.telegram.org", "api.search.brave.com", "fcm.googleapis.com", "kms.us-west-2.amazonaws.com"]
     assert not [f for r in egress for f in r.get("toFQDNs", []) if "matchPattern" in f]
 
 
@@ -192,9 +192,11 @@ def test_the_gateway_sends_web_fetch_to_the_proxy_and_each_other_call_direct():
     assert {"litellm-app.ai.svc.cluster.local", "openshell.agents-infra.svc.cluster.local",
             "alloy.monitoring.svc.cluster.local", "mcp-gateway.ai.svc.cluster.local"} <= hosts
     # Web Push goes direct from the gateway process, which does not use
-    # HTTPS_PROXY for it (the agent network policy), so it needs no entry.
+    # HTTPS_PROXY for it (the agent network policy), so it needs no entry. KMS
+    # neither: only the sops process of the seal plugin calls it, and the
+    # plugin gives that process no proxy variable.
     hosts |= {f["matchName"] for r in load()["agent_policy"]["spec"]["egress"] for f in r.get("toFQDNs", [])} - {
-        "fcm.googleapis.com"}
+        "fcm.googleapis.com", "kms.us-west-2.amazonaws.com"}
     hosts |= {"localhost", "127.0.0.1", urlsplit(PROXY_URL).hostname}
     for host in hosts:
         assert no_proxy(host, entries), host
