@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.715.0 - 2026-12-22
+
+### Changed
+
+* Agents: the household agents (coordinator, finance and health) run on Claude Opus 5.6 through the model bridge (entries claude-opus-bridge-main, -finance and -health), with thinking high as before; workflows and the Bedrock entries stay on Claude Opus 5.5.
+
 ## v2.714.0 - 2026-12-22
 
 ### Changed
