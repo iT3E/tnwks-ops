@@ -657,41 +657,47 @@ def seal_request_id(raw: bytes) -> str | None:
 
 
 class Seals:
-    """The digests of the recent seals, in memory, by request ID."""
+    """The digests of the recent seals, and the recent refusals, in memory, by
+    request ID. A refusal never pushes a seal out: each has its own limit."""
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
-        self.records: dict[str, tuple[float, dict, dict[str, str]]] = {}
+        # The time, the sha256 of the body, and the digest of each path.
+        self.records: dict[str, tuple[float, str, dict[str, str]]] = {}
+        self.refusals: dict[str, tuple[float, str, SealRefused]] = {}
 
     def drop_old(self) -> None:
         oldest = time.monotonic() - SEAL_KEEP_SECONDS
-        for request_id in [r for r, (at, _, _) in self.records.items() if at <= oldest]:
-            del self.records[request_id]
+        for kept in (self.records, self.refusals):
+            for request_id in [r for r, (at, *_) in kept.items() if at <= oldest]:
+                del kept[request_id]
 
-    def known(self, call: dict) -> bool:
-        """Whether the guard took this call before. Another call under the
-        same request ID refuses."""
-        with self.lock:
-            self.drop_old()
-            record = self.records.get(call["request_id"])
+    def seen(self, request_id: str, body: str) -> bool:
+        """With the lock: whether the guard accepted this body before. A body
+        that it refused gets the same refusal, and another body under the
+        same request ID is refused."""
+        self.drop_old()
+        record = self.records.get(request_id) or self.refusals.get(request_id)
         if record is None:
             return False
-        if record[1] != call:
+        if record[1] != body:
             raise SealRefused(409, "request-id-reused")
+        if isinstance(record[2], SealRefused):
+            raise SealRefused(record[2].status, record[2].reason, record[2].detail)
         return True
 
-    def add(self, call: dict) -> None:
+    def known(self, request_id: str, body: str) -> bool:
         with self.lock:
-            self.drop_old()
-            record = self.records.get(call["request_id"])
-            if record is not None:
-                if record[1] != call:
-                    raise SealRefused(409, "request-id-reused")
+            return self.seen(request_id, body)
+
+    def keep(self, request_id: str, body: str, result: dict[str, str] | SealRefused) -> None:
+        with self.lock:
+            if self.seen(request_id, body):
                 return
-            while len(self.records) >= SEAL_MAX_RECORDS:
-                del self.records[next(iter(self.records))]
-            self.records[call["request_id"]] = (
-                time.monotonic(), call, {f["path"]: f["sha256"] for f in call["files"]})
+            kept = self.refusals if isinstance(result, SealRefused) else self.records
+            while len(kept) >= SEAL_MAX_RECORDS:
+                del kept[next(iter(kept))]
+            kept[request_id] = (time.monotonic(), body, result)
 
     def cover(self, digests: dict[str, str]) -> bool:
         """Whether one request ID has each of these files, by its path."""
@@ -1447,12 +1453,34 @@ class Guard:
     # --- The seal record.
 
     def seal(self, raw: bytes) -> dict:
-        """A call of the seal endpoint: check it against the target list of
-        the default branch, then store its digests. Any fault refuses."""
+        """A call of the seal endpoint: check it, then store its digests. Any
+        fault refuses. The same request ID with the same body gets the same
+        answer, accepted or refused."""
+        request_id, body = seal_request_id(raw), hashlib.sha256(raw).hexdigest()
+        if request_id is None:
+            read_seal(raw)
+            raise SealRefused(403, "bad-request", "schema")
+        if self.seals.known(request_id, body):
+            return read_seal(raw)
+        try:
+            call = self.seal_check(raw)
+        except SealRefused as e:
+            refusal = e
+        except Refused as e:
+            refusal = SealRefused(403, "unavailable", e.rule)
+        except Exception:  # noqa: BLE001 - any fault refuses
+            refusal = SealRefused(403, "unavailable", "fault")
+        else:
+            self.seals.keep(request_id, body, {f["path"]: f["sha256"] for f in call["files"]})
+            return call
+        self.seals.keep(request_id, body, refusal)
+        raise refusal
+
+    def seal_check(self, raw: bytes) -> dict:
+        """The call against the target list and the files of the default
+        branch (contract C8)."""
         start = time.monotonic()
         call = read_seal(raw)
-        if self.seals.known(call):
-            return call
         owner, _, repo = SEAL_REPOSITORY.partition("/")
         found = repository(owner, repo)
         q = urllib.parse.quote
@@ -1487,7 +1515,6 @@ class Guard:
             raise SealRefused(403, "path-not-on-main")
         if time.monotonic() - start > SEAL_DEADLINE:
             raise SealRefused(403, "unavailable", "deadline")
-        self.seals.add(call)
         return call
 
     def seal_rule(self, found: dict, files: list[tuple[object, object]]) -> None:
@@ -1652,8 +1679,6 @@ def seal_handler(guard: Guard):
                 call = guard.seal(raw)
             except SealRefused as e:
                 return self.refuse(e.status, e.reason, e.detail, request_id)
-            except Refused as e:
-                return self.refuse(403, "unavailable", e.rule, request_id)
             except Exception:  # noqa: BLE001 - any fault refuses
                 return self.refuse(403, "unavailable", "fault", request_id)
             files = ",".join(f"{f['path']}:{f['sha256']}" for f in call["files"])

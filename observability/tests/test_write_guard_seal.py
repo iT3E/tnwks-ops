@@ -130,8 +130,6 @@ def reason(sealing, body: dict | bytes) -> str:
     except g.SealRefused as e:
         assert e.reason in REASONS and e.status == (409 if e.reason == "request-id-reused" else 403)
         return e.detail
-    except g.Refused as e:
-        return e.rule
     return "accepted"
 
 
@@ -237,7 +235,7 @@ def test_the_endpoint_answers_as_the_contract_says(endpoint, capsys):
     body = record({p: dummy() for p in INFRA})
     want = (200, {"request_id": body["request_id"], "result": "accepted"})
     assert ask(endpoint, json.dumps(body).encode()) == want
-    assert ask(endpoint, json.dumps(body, indent=1).encode()) == want
+    assert ask(endpoint, json.dumps(body).encode()) == want
     other = {**body, "action": "seal"}
     assert ask(endpoint, json.dumps(other).encode()) == (
         409, {"request_id": body["request_id"], "result": "refused", "reason": "request-id-reused"})
@@ -327,6 +325,7 @@ def test_a_missing_or_a_twice_field_is_refused(sealing, field):
     body = record(FILES)
     twice = json.dumps(body)[:-1] + f', "{field}": {json.dumps(body[field])}}}'
     assert reason(sealing, twice.encode()) == "json"
+    body = record(FILES)
     del body[field]
     assert reason(sealing, body) == "schema"
 
@@ -334,6 +333,51 @@ def test_a_missing_or_a_twice_field_is_refused(sealing, field):
 @pytest.mark.parametrize("body", [b"", b"[]", b"null", b"\xff", b"{", b"[" * 60000])
 def test_a_body_that_is_no_object_is_refused(sealing, body):
     assert reason(sealing, body) in ("json", "schema")
+
+
+def refused_calls() -> dict[str, dict]:
+    """A call for each reason of the contract; request-id-reused and
+    unavailable need a step before the call, in the test."""
+    card = str(uuid.uuid4())
+    return {"bad-request": record(FILES, version=2), "request-id-reused": record(FILES),
+            "unknown-target": record(FILES, "no-target"), "path-not-a-copy": record({**FILES, HOUSE: "x"}),
+            "copies-incomplete": record({INFRA[0]: "x"}), "path-not-on-main": record({NEW: "x"}, "new-target"),
+            "path-on-main": record(FILES, action="create", card=card),
+            "approval-missing": record({HOUSE: "x"}, "house-target"), "unavailable": record(FILES)}
+
+
+def test_there_is_a_call_for_each_reason_of_the_contract():
+    assert set(refused_calls()) == REASONS
+
+
+@pytest.mark.parametrize("want", sorted(REASONS))
+def test_each_reason_of_the_contract(sealing, endpoint, want):
+    _, guard, gh = sealing
+    body = refused_calls()[want]
+    raw = json.dumps(body).encode()
+    if want == "request-id-reused":
+        assert ask(endpoint, json.dumps({**body, "action": "seal"}).encode())[0] == 200
+    if want == "unavailable":
+        gh.failing.add("ref")
+    before = dict(guard.seals.records)
+    answer = (409 if want == "request-id-reused" else 403,
+              {"request_id": body["request_id"], "result": "refused", "reason": want})
+    assert ask(endpoint, raw) == answer
+    assert guard.seals.records == before
+    # The same body gets the same answer, also when main can be read again.
+    gh.failing.clear()
+    assert ask(endpoint, raw) == answer
+    # And another body under the same request ID is refused.
+    assert ask(endpoint, raw + b" ") == (409, {**answer[1], "reason": "request-id-reused"})
+
+
+def test_refusals_do_not_push_a_seal_out(sealing, monkeypatch):
+    g, guard, _ = sealing
+    monkeypatch.setattr(g, "SEAL_MAX_RECORDS", 2)
+    assert reason(sealing, record(FILES)) == "accepted"
+    for _ in range(4):
+        assert reason(sealing, record({INFRA[0]: "x"})) == "copies-incomplete"
+    assert len(guard.seals.records) == 1 and len(guard.seals.refusals) == 2
 
 
 # --- The agreed semantics of C8.

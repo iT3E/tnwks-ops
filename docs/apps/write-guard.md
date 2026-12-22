@@ -226,7 +226,8 @@ sealed files. It is the guard side of contract C8 of effort 0012 in tnwks-coe.
 The seal plugin of the agent image encrypts a value into the files of a target,
 and gives the guard the digest of each file.
 
-With `on`, the guard listens on a second port, 8081, for `POST /seal` only:
+With `on`, the guard listens on a second port, 8081, for `POST /seal` only. The
+plugin calls `http://write-guard.agents-infra.svc.cluster.local:8081/seal`:
 
 - **The bearer** is the key `SEAL_TOKEN` of the Secret
   `write-guard-seal-token`, at least 32 characters, read at each call and
@@ -265,7 +266,7 @@ rest, so quote a scalar that looks like a number, a date or a yes. A test
 compares the reader with PyYAML, on the real list too.
 
 **The store** holds the digests in the memory of the guard, for 7 days, for
-the last 1000 seals. A restart (a new version, a new denylist, a move of the
+the last 1000 seals, and as many refusals. A restart (a new version, a new denylist, a move of the
 pod) drops them all: a sealed file that is not pushed yet then needs a new
 seal, and for a typed value a new entry.
 
