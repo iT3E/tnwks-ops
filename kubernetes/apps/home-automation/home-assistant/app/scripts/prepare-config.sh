@@ -13,6 +13,7 @@
 #   XIAOMI_MAP_EXTRACTOR_VERSION  PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor
 #   XIAOMI_VACUUM_MAP_CARD_VERSION PiotrMachowski/lovelace-xiaomi-vacuum-map-card
 #   PACIFIC_POWER_VERSION        nkcx/ha-pacific-power
+#   VOICE_SATELLITE_VERSION      jxlarrea/voice-satellite-card-integration
 #   HA_MCP_TOOLS_VERSION         homeassistant-ai/ha-mcp (custom_components/ha_mcp_tools)
 #
 # Each install records its version in a .tnwks-version file and is skipped
@@ -139,6 +140,12 @@ install xiaomi_cloud_map_extractor "${XIAOMI_MAP_EXTRACTOR_VERSION}" \
 install xiaomi-vacuum-map-card "${XIAOMI_VACUUM_MAP_CARD_VERSION}" \
     "${config}/www/xiaomi-vacuum-map-card" \
     "https://github.com/PiotrMachowski/lovelace-xiaomi-vacuum-map-card/releases/download/${XIAOMI_VACUUM_MAP_CARD_VERSION}/xiaomi-vacuum-map-card.js" \
+    .
+
+# The release asset holds the component itself, with its wake word models.
+install voice_satellite "${VOICE_SATELLITE_VERSION}" \
+    "${config}/custom_components/voice_satellite" \
+    "https://github.com/jxlarrea/voice-satellite-card-integration/releases/download/${VOICE_SATELLITE_VERSION}/voice-satellite-card.zip" \
     .
 
 # The ha-mcp release has no asset of the component: take it from the tag's
