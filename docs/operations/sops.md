@@ -10,6 +10,9 @@ recipients per path; first match wins:
 | AWS KMS `kms-sops` via `iam-role-sops` | every file | you, through IAM Roles Anywhere |
 | CI age key | `environments/prod/mikrotik/` and `infrastructure/edgeos/` only | the self-hosted runner ([`../network/ci.md`](../network/ci.md)) |
 
+The role `iam-role-sops-seal` can encrypt with the same KMS key and can decrypt no
+file (effort 0012).
+
 For Kubernetes manifests only `data` and `stringData` are encrypted, so key
 names stay readable.
 
