@@ -92,6 +92,13 @@ class Lab:
     def checks(self) -> list[str]:
         return [line for line in self.log() if line.startswith("session-check ")]
 
+    def refused(self) -> str:
+        """The calls that the gateway refused, from its log: the sync script
+        keeps the text of an error out of its own log."""
+        result = run([self.tool, "logs", self.names["gateway"]])
+        lines = (result.stdout + result.stderr).splitlines()
+        return "\n".join(line[:600] for line in lines if "res ✗" in line or "cron.add" in line)[-4000:]
+
     def write(self, name: str, text: str) -> None:
         path = self.work / "config" / name
         path.write_text(text)
@@ -208,7 +215,7 @@ def test_each_job_runs_as_its_agent_and_a_moved_job_leaves_its_old_agent(lab):
                  "automations-sync key=checkup-reminder agent=health result=ok state=on",
                  "automations-sync key=checkup-reminder agent=finance result=removed",
                  "automations-sync result=ok jobs=2"]:
-        assert line in lab.first, lab.first
+        assert line in lab.first, "\n".join([*lab.first, lab.refused()])
     jobs = lab.jobs()
     assert jobs[("finance", "flux:monthly-close")]["enabled"]
     assert jobs[("health", "flux:checkup-reminder")]["enabled"]
