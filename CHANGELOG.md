@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.717.1 - 2026-12-22
+
+### Fixed
+
+* mealie-pg-restore: the copy of mealie-pg for the restore drill of tnwks-coe effort 0021 has its own Flux Kustomization on homelab-wsl. It was in a folder that no Kustomization of that cluster applies, so it was never made. It also names the Postgres image of mealie-pg.
+
 ## v2.717.0 - 2026-12-22
 
 ### Changed
