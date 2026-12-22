@@ -1,0 +1,52 @@
+---
+# A throwaway copy of mealie-pg, for the point in time restore drill of
+# tnwks-coe effort 0021 (WS2, ADR-095). It is removed after the drill.
+# The owner counted 69 recipes on mealie-pg at 2026-12-22 04:31:46 UTC; the
+# copy at the target time below must hold the same number.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: mealie-pg-restore
+  namespace: databases
+  annotations:
+    kyverno.io/ignore: "true"
+spec:
+  instances: 1
+  # local-path-ext4 exists only on this node (docs/operations/backups.md).
+  affinity:
+    nodeSelector:
+      kubernetes.io/hostname: homelab-wsl-worker-1
+  storage:
+    size: 1Gi
+    storageClass: ${STORAGE_CLASS_DATABASE}
+  resources:
+    requests:
+      cpu: 10m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  # Off: a copy with no backup would fire PostgresBackupStale.
+  monitoring:
+    enablePodMonitor: false
+  postgresql:
+    parameters:
+      shared_buffers: 32MB
+      max_connections: "20"
+  # No plugins section on purpose: the copy archives no WAL, so it can not
+  # write into the archive of mealie-pg.
+  bootstrap:
+    recovery:
+      source: mealie-pg
+      database: mealie
+      owner: mealie
+      secret:
+        name: postgres-mealie
+      recoveryTarget:
+        targetTime: "2026-12-22 04:32:00+00"
+  externalClusters:
+    - name: mealie-pg
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: mealie-pg
+          serverName: homelab-wsl

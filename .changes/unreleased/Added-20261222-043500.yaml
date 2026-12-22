@@ -1,0 +1,3 @@
+kind: Added
+body: 'mealie-pg-restore: a throwaway copy of mealie-pg on homelab-wsl, restored to 2026-12-22 04:32 UTC, for the restore drill of tnwks-coe effort 0021. It archives no WAL and a later change removes it.'
+time: 2026-12-22T04:35:00.000000+00:00
