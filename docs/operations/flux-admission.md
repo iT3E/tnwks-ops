@@ -128,6 +128,21 @@ on the user, as the multi-tenancy example of Flux does for its account
 | --- | --- |
 | `pod-account` | a pod that runs as `flux-child-*` or `flux-release-*` (`serviceAccountName`, or the old field `serviceAccount`) |
 
+The policy `infra-flux-mcp-fields` matches the two accounts of the Flux MCP
+server of infra (`flux-mcp` and `flux-mcp-site2` in `agents-infra`), and no
+other user. RBAC gives them `patch` on whole objects. The policy lets them
+change only the fields that their tools write:
+
+| Rule | What the account may change |
+| --- | --- |
+| `metadata` | No label, finalizer or owner |
+| `annotations` | On a Flux object, `reconcile.fluxcd.io/requestedAt` and `reconcile.fluxcd.io/forceAt`. On a workload, none |
+| `flux-spec` | On a Flux object, `spec.suspend` |
+| `workload-spec` | On a Deployment, StatefulSet or DaemonSet, the annotation `kubectl.kubernetes.io/restartedAt` of the pod template |
+
+It holds when the tool rule and the patch guard of the MCP gateway do not.
+It does not stop a suspend or a restart, which are the work of the tools.
+
 ## Substitution
 
 The class Kustomization `flux-substitution` makes the reduced Secret
@@ -410,7 +425,7 @@ a child of the class. To read a failure:
 ## Break-glass
 
 When a policy refuses an apply that must go through now, the owner, by
-hand. Two bindings can refuse it: `flux-child-scope` (the rules above) and
+hand. Two bindings can refuse an apply of Flux: `flux-child-scope` (the rules above) and
 `flux-child-pods` (a pod that runs as the account of a Flux child). The
 message names the policy: `flux-child-scope/<rule>` or
 `flux-child-pods/pod-account`. Act on that binding only.

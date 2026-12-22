@@ -5,6 +5,8 @@ the Python of the repository (observability), writes:
 
 - policy.json: the policies and their bindings (../app/policy.yaml and
   ../app/pods.yaml);
+- infra_flux_policy.json: the policy of the Flux MCP server of infra and its
+  binding (../app/infra-flux-mcp.yaml);
 - crds.json: the CRDs of the Flux objects that the test makes, from the
   Flux install of the clusters;
 - kustomizations.json and helmreleases.json: each Flux Kustomization and
@@ -41,6 +43,9 @@ CRDS = (
     "kustomizations.kustomize.toolkit.fluxcd.io",
     "helmreleases.helm.toolkit.fluxcd.io",
     "helmcharts.source.toolkit.fluxcd.io",
+    "gitrepositories.source.toolkit.fluxcd.io",
+    "helmrepositories.source.toolkit.fluxcd.io",
+    "ocirepositories.source.toolkit.fluxcd.io",
     "imageupdateautomations.image.toolkit.fluxcd.io",
 )
 
@@ -166,6 +171,8 @@ def main(out: Path) -> None:
     assert names["outsideK"] not in class_k and names["classK"] in class_k
     assert names["outsideHR"] not in data["classHelmReleases"] and names["classHR"] in data["classHelmReleases"]
     (out / "policy.json").write_text(json.dumps(policy))
+    infra_flux = [d for d in yaml.safe_load_all((HERE.parent / "app/infra-flux-mcp.yaml").read_text()) if d]
+    (out / "infra_flux_policy.json").write_text(json.dumps(infra_flux))
     (out / "crds.json").write_text(json.dumps(crds))
     (out / "kustomizations.json").write_text(json.dumps(kustomizations))
     (out / "helmreleases.json").write_text(json.dumps(helmreleases))
