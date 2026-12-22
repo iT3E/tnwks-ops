@@ -1,5 +1,5 @@
 {
- "image": "ghcr.io/it3e/tnwks-mealie-mcp:0.1.0@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+ "image": "ghcr.io/it3e/tnwks-mealie-mcp:0.1.0@sha256:df27d4527c90c2d3d263d5e67adfabc55bd248b26377b658ade7fcc71a8364ee",
  "tools": [
   {
    "name": "add_recipe_to_shopping_list"
