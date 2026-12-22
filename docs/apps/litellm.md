@@ -11,8 +11,8 @@ Manifests: `kubernetes/apps/ai/litellm/`. Its state (keys, spend) is the cnpg
 | --- | --- |
 | `gemma3:12b`, `llama3.1:8b`, `qwen3:8b` | Ollama on the WSL host's GPU (`OLLAMA_BASE_URL`) |
 | `claude-sonnet` | Bedrock, `us.anthropic.claude-sonnet-5-5` (Converse API, us-east-1) |
-| `claude-opus-bridge-main`, `claude-opus-bridge-finance`, `claude-opus-bridge-workflows`, `claude-opus-bridge-health` | The model bridge (`claude-opus-5-5` on the Claude plan), each with the bridge key of its trust domain |
-| `claude-opus-bridge-infra` | The model bridge (`claude-opus-5-6` on the Claude plan), with the bridge key of infra |
+| `claude-opus-bridge-main`, `claude-opus-bridge-finance`, `claude-opus-bridge-health`, `claude-opus-bridge-infra` | The model bridge (`claude-opus-5-6` on the Claude plan), each with the bridge key of its trust domain |
+| `claude-opus-bridge-workflows` | The model bridge (`claude-opus-5-5` on the Claude plan), with the bridge key of workflows |
 | `claude-opus-bedrock` | Bedrock, `us.anthropic.claude-opus-5-5` (Invoke API, us-east-1) |
 | `agents-infra-bedrock` | The same Bedrock model, on a name that only the infra key lists: the second model of the infra agent ([The second model of the infra agent](#the-second-model-of-the-infra-agent)) |
 | `claude-haiku-bridge-infra`, `claude-sonnet-bridge-infra` | The model bridge (`claude-haiku-5-5`, `claude-sonnet-5-5` on the Claude plan) with the bridge key of infra: the recall models of the infra agent's active memory, in use ([The recall models of the infra agent](#the-recall-models-of-the-infra-agent)) |
@@ -61,10 +61,10 @@ name from one to the other, by one line in git.
 
 | Entry | Provider | Credential |
 | --- | --- | --- |
-| `claude-opus-bridge-main` | The model bridge, `anthropic/claude-opus-5-5` with `api_base` the bridge Service | `BRIDGE_KEY_MAIN` |
+| `claude-opus-bridge-main` | The model bridge, `anthropic/claude-opus-5-6` with `api_base` the bridge Service | `BRIDGE_KEY_MAIN` |
 | `claude-opus-bridge-finance` | The same | `BRIDGE_KEY_FINANCE` |
-| `claude-opus-bridge-workflows` | The same | `BRIDGE_KEY_WORKFLOWS` |
-| `claude-opus-bridge-health` | The same | `BRIDGE_KEY_HEALTH` |
+| `claude-opus-bridge-workflows` | The model bridge, `anthropic/claude-opus-5-5` with `api_base` the bridge Service | `BRIDGE_KEY_WORKFLOWS` |
+| `claude-opus-bridge-health` | The model bridge, `anthropic/claude-opus-5-6` with `api_base` the bridge Service | `BRIDGE_KEY_HEALTH` |
 | `claude-opus-bridge-infra` | The model bridge, `anthropic/claude-opus-5-6` with `api_base` the bridge Service | `BRIDGE_KEY_INFRA` |
 | `claude-opus-bedrock` | Bedrock, `bedrock/invoke/us.anthropic.claude-opus-5-5` (cross-region inference profile, us-east-1) | The Bedrock credentials of the pod |
 | `agents-infra-bedrock` | The same | The same |
