@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.720.1 - 2026-12-22
+
+### Security
+
+* Flux admission: a policy holds the Flux MCP server of the infra agent to the fields that its tools change, at both sites.
+
 ## v2.720.0 - 2026-12-22
 
 ### Added
