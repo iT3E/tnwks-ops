@@ -8,6 +8,7 @@ test_flux_admission.py.
 3. Each other change is refused, by the rule that names it.
 4. Each rule switched off in turn: its own cases pass, so each can fail.
 5. Another user changes the same fields: the policy does not match it.
+6. The one annotation of a DaemonSet that may change is not the client's.
 
 Both accounts are bound to cluster-admin here, so that the policy, not RBAC,
 is what refuses a patch. Each case is a dry run.
@@ -220,6 +221,16 @@ class InfraFluxMcp(unittest.TestCase):
     def test_5_another_user_is_not_matched(self):
         wrong = [(c[:4], patch(*c[2:5], None)) for c in denied() if patch(*c[2:5], None)[0] != 200]
         self.assertEqual(wrong, [])
+
+    def test_6_the_generation_of_a_daemonset_is_the_api_servers(self):
+        # The policy lets this annotation change, as a restart changes it.
+        # The API server drops a value that a client sends.
+        key = "deprecated.daemonset.template.generation"
+        path = base.collection({"apiVersion": "apps/v1", "kind": "DaemonSet", "metadata": {"namespace": NAMESPACE}})
+        before = base.call("GET", f"{path}/full")[1]["metadata"]["annotations"][key]
+        status, body, _ = base.call("PATCH", f"{path}/full?dryRun=All", {"metadata": {"annotations": {key: "99"}}},
+                                    USERS[0], MERGE)
+        self.assertEqual((status, body["metadata"]["annotations"][key]), (200, before), body.get("message"))
 
 
 if __name__ == "__main__":

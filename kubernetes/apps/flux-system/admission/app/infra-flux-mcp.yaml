@@ -9,7 +9,9 @@
 # - reconcile_flux_resource: the annotations requestedAt and forceAt.
 # - suspend_flux_reconciliation, resume_flux_reconciliation: spec.suspend.
 # - patch_kubernetes_resource, as the patch guard of the gateway admits it:
-#   the restart annotation in the pod template of a workload.
+#   the restart annotation in the pod template of a workload. The API server
+#   then counts up deprecated.daemonset.template.generation of a DaemonSet.
+#   It ignores a value of a client for it, so the policy lets it change.
 #
 # So it holds when the tool rule and the patch guard of the MCP gateway do
 # not. It matches the two accounts only, and no other user.
@@ -59,8 +61,8 @@ spec:
       expression: variables.before.metadata.?annotations.orValue({})
     - name: freeNotes
       expression: >-
-        variables.workload ? [''] :
-        ['reconcile.fluxcd.io/requestedAt', 'reconcile.fluxcd.io/forceAt']
+        !variables.workload ? ['reconcile.fluxcd.io/requestedAt', 'reconcile.fluxcd.io/forceAt'] :
+        request.resource.resource == 'daemonsets' ? ['deprecated.daemonset.template.generation'] : ['']
     - name: nowSpec
       expression: variables.now.?spec.orValue({})
     - name: beforeSpec

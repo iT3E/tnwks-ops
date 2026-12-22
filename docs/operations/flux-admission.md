@@ -136,7 +136,7 @@ change only the fields that their tools write:
 | Rule | What the account may change |
 | --- | --- |
 | `metadata` | No label, finalizer or owner |
-| `annotations` | On a Flux object, `reconcile.fluxcd.io/requestedAt` and `reconcile.fluxcd.io/forceAt`. On a workload, none |
+| `annotations` | On a Flux object, `reconcile.fluxcd.io/requestedAt` and `reconcile.fluxcd.io/forceAt`. On a workload, none. The API server itself counts up `deprecated.daemonset.template.generation` of a DaemonSet |
 | `flux-spec` | On a Flux object, `spec.suspend` |
 | `workload-spec` | On a Deployment, StatefulSet or DaemonSet, the annotation `kubectl.kubernetes.io/restartedAt` of the pod template |
 
