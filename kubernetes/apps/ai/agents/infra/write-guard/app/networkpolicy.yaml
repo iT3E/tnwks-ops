@@ -1,6 +1,6 @@
 ---
-# The write guard. In: the MCP gateway on 8080 (extAuthz), and the kubelet
-# for its probes. Out: the API of the code host on 443 (the read token),
+# The write guard. In: the MCP gateway on 8080 (extAuthz), the Gateway pod of
+# the infra agent on 8081 (the seal plugin), and the kubelet for its probes. Out: the API of the code host on 443 (the read token),
 # and DNS for that one name. The namespace's default deny holds the rest
 # (../../namespace.yaml).
 apiVersion: cilium.io/v2
@@ -21,6 +21,17 @@ spec:
       toPorts:
         - ports:
             - port: "8080"
+              protocol: TCP
+    # The seal record (docs/apps/seal.md): the Gateway pod only. A sandbox has
+    # other pods, with other labels.
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: agent
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8081"
               protocol: TCP
     - fromEntities:
         - host

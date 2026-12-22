@@ -64,3 +64,64 @@ Renew it with the same commands.
 
 To turn the session off, set `suspend: true`. To revoke it, take the CN out of
 `rolesanywhere_seal` in `environments/prod/aws/main.tf` and apply.
+
+## The targets
+
+`kubernetes/apps/ai/agents/infra/agent/config/seal-targets.yaml` is the list of
+what the seal can write: for each target the paths, the Kubernetes Secret, the
+data key and the recipients. The agent names a target and nothing else. The
+file is in the hard tier of the merge check, so the owner merges each change.
+
+`observability/tests/test_seal_targets.py` compares the recipients of each target
+with the first rule of `.sops.yaml` that matches its paths, and fails on any
+difference. A change of a recipient in `.sops.yaml` changes the list in the same
+pull request.
+
+The list holds one dummy target, `dummy-marker`, for the build checks of the
+effort. No kustomization applies its file.
+
+## The way of a seal
+
+1. The plugin runs in the Gateway container. It gets the value from the store
+   of OpenClaw, encrypts it with the public keys of the target, and writes the
+   files to `seal-outbox/<request id>/` in the workspace.
+2. It tells the write guard the digest of each file, on port 8081 with a bearer
+   ([write-guard.md](write-guard.md#the-seal-record)). Only the Gateway pod
+   reaches that port. On a refusal the plugin removes the files.
+3. The agent commits the files with the trailer `Seal-Request: <request id>`, and
+   the owner merges.
+
+### The bearer
+
+The Secret `write-guard-seal-token`, key `SEAL_TOKEN`, is in the guard and in the
+Gateway container. Without it both start, and the guard refuses each seal. The
+owner makes it at the workstation, in the root of this repository. No value
+shows on the screen:
+
+```bash
+F=kubernetes/apps/ai/agents/infra/write-guard/app/secret-seal-token.sops.yaml
+openssl rand -hex 32 | tr -d '\n' |
+  kubectl create secret generic write-guard-seal-token --namespace agents-infra \
+    --from-file=SEAL_TOKEN=/dev/stdin --dry-run=client -o yaml |
+  bin/sops encrypt --filename-override "$F" --input-type yaml --output-type yaml > "$F"
+grep -c '^ *SEAL_TOKEN: ENC\[' "$F"   # 1: the value is encrypted
+```
+
+The file needs its line, `./secret-seal-token.sops.yaml`, in
+`write-guard/app/kustomization.yaml`.
+
+### The first file of a target
+
+A target has no file at first, and the guard refuses `seal` and `rotate` for a
+path that is not on the default branch. So the first call is `create`, and it
+waits for a card of the owner, whatever `card` says. The target must be in the
+list on the default branch first. For the dummy target:
+
+1. The owner puts a random marker into the store entry `SEAL_DUMMY_MARKER`.
+2. The agent calls `seal` with the action `create`, the target `dummy-marker` and
+   that entry, in a turn that the owner started.
+3. The card shows in the session that asked (`approvals.plugin`, mode
+   `session`): the Control UI for a web turn, the Telegram direct chat for a
+   Telegram turn. It offers allow once and deny, for 10 minutes. A web card needs
+   a connected Control UI. A scheduled run gets no card, and the call fails.
+4. After the approval, the agent opens a pull request with the file.

@@ -842,9 +842,9 @@ spec:
             limits:
               memory: 6Gi
           securityContext: *containerSecurity
-          # The mounts of stateMounts, and the session of the seal. A list of its
-          # own: this container is the only one that gets that session
-          # (observability/tests/test_seal_session.py).
+          # The mounts of stateMounts, and the two of the seal. A list of its own:
+          # this container is the only one that gets those two
+          # (observability/tests/test_seal_session.py, test_seal_targets.py).
           volumeMounts:
             - name: state
               mountPath: /home/node/data
@@ -868,6 +868,10 @@ spec:
             # (../../seal-session, docs/apps/seal.md).
             - name: seal-session
               mountPath: /var/run/seal-session
+              readOnly: true
+            # The bearer of the seal plugin at the write guard.
+            - name: seal-token
+              mountPath: /var/run/seal-token
               readOnly: true
         # The daily backup of the state (scripts/daily-backup.sh of the
         # pilot), with the secret env of the gateway.
@@ -1021,3 +1025,13 @@ spec:
             items:
               - key: credentials
                 path: credentials
+        # The bearer that the seal plugin shows to the write guard, the same
+        # Secret as in ../../write-guard. Optional, as above.
+        - name: seal-token
+          secret:
+            secretName: write-guard-seal-token
+            optional: true
+            defaultMode: 0440
+            items:
+              - key: SEAL_TOKEN
+                path: SEAL_TOKEN

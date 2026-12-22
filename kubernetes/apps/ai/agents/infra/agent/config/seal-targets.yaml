@@ -1,0 +1,30 @@
+# The target list of the seal (contract C2 of effort 0012 in tnwks-coe;
+# docs/apps/seal.md, "The targets"). The seal plugin of the infra agent and the
+# write guard read it. The tool takes no path, no Secret name and no recipient
+# from the agent: each comes from here.
+#
+# The recipients of a target are those of the first rule of .sops.yaml that
+# matches its paths. observability/tests/test_seal_targets.py compares them.
+#
+# The guard reads a small part of YAML: block maps and lists, one scalar in one
+# line. Quote a scalar that looks like a number, a date or a yes.
+targets:
+  # The dummy target of the build checks. Its value is a random marker with no
+  # use, and nothing applies its file. No real target before phase 10.
+  - name: dummy-marker
+    domain: infra
+    kind: typed
+    copies:
+      - path: kubernetes/apps/ai/agents/infra/seal-dummy/secret.sops.yaml
+        secret: seal-dummy
+        namespace: agents-infra
+        key: marker
+    recipients:
+      age:
+        - age1mzxwncaj0364q8jxfj0y73ptt63czwxucf9lrnn28c7kwyr5wfdsj9gsk2
+        - age12uckcdwv9p2s75ae3h20wgn70taatdzzl44n9x6vr8h9qurzkaqqkhphz7
+        - age1lpt37nvkct4l296q7wtueg79msn5x2ul0pcwaclzx2slyv2pnecs4nm6g6
+        - age1g7c0eg586wlen6s0dgprcvtahx0cqq3zl35xdg64vdr8wpg0n3cqcgp967
+      kms:
+        - 'arn:aws:kms:us-west-2:654654220436:key/mrk-74c4597ebffd41d38a852228e13d76cc+arn:aws:iam::654654220436:role/iam-role-sops'
+    card: false

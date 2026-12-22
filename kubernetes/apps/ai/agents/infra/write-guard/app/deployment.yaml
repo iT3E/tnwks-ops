@@ -92,12 +92,16 @@ spec:
             - name: HOME
               value: /tmp
             # The seal record of effort 0012 (docs/apps/write-guard.md, "The
-            # seal record"): off, so no endpoint and no rule for sealed files.
+            # seal record"): the endpoint on 8081, and rule 9 for sealed files.
             - name: GUARD_SEAL
-              value: "off"
+              value: "on"
           ports:
             - name: http
               containerPort: 8080
+              protocol: TCP
+            # The seal plugin only (networkpolicy.yaml).
+            - name: seal
+              containerPort: 8081
               protocol: TCP
           readinessProbe:
             httpGet:
@@ -161,8 +165,8 @@ spec:
             items:
               - key: PRIVACY_TERMS
                 path: PRIVACY_TERMS
-        # The bearer of the seal plugin, read at each seal. The Secret is not
-        # there yet, and the guard starts without it.
+        # The bearer of the seal plugin, read at each seal. The guard starts
+        # without it, and then refuses each seal and no other write.
         - name: seal-token
           secret:
             secretName: write-guard-seal-token
@@ -185,4 +189,9 @@ spec:
     - name: http
       port: 8080
       targetPort: http
+      protocol: TCP
+    # The seal plugin of the Gateway pod only (networkpolicy.yaml).
+    - name: seal
+      port: 8081
+      targetPort: seal
       protocol: TCP
