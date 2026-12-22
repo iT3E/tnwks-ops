@@ -60,6 +60,14 @@ answer, refuses it (failureMode denyWithStatus).
   scans the whole file that results with rule 1, not only the new text.
   A file that is not that blob, or edits that do not apply, are refused.
   Rules 2, 5 and 6 hold as for a file write, on any repository.
+- With GUARD_SEAL=on (off by default), rule 9 (effort 0012 of tnwks-coe):
+  a file write or an edit of a sealed file (.sops. in its path) in the
+  repository of the target list is refused (seal-digest) when no recent
+  seal has the digest of each such file of the call, by its path, under one
+  request ID. The seal plugin gives the digests on a port of its own
+  (POST /seal). The guard takes them only when they are all the copies of a
+  target in the target list of the default branch, with an approved card
+  where the target or the action needs one.
 
 The guard reads GitHub with the read token of the token job (the Secret
 github-guard-token, a file), at each request, so a new token takes effect
@@ -71,6 +79,8 @@ from __future__ import annotations
 
 import base64
 import gzip
+import hashlib
+import hmac
 import http.server
 import json
 import os
@@ -78,6 +88,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -102,6 +113,32 @@ PORT = int(os.environ.get("PORT", "8080"))
 RESOLVE_SECONDS = int(os.environ.get("GUARD_RESOLVE_SECONDS", "3600"))
 MAX_BODY = 1024 * 1024
 OPAQUE = "#privacy-terms:v1:"
+
+# The seal record (effort 0012 of tnwks-coe, contract C8; docs/apps/write-guard.md,
+# "The seal record"). off (the default): no endpoint, and no rule for sealed
+# files. on: the endpoint listens on a port of its own, and rule 9 holds.
+SEAL = os.environ.get("GUARD_SEAL", "off")
+SEAL_PORT = int(os.environ.get("GUARD_SEAL_PORT", "8081"))
+SEAL_TOKEN_FILE = os.environ.get("GUARD_SEAL_TOKEN_FILE", "/var/run/seal-token/SEAL_TOKEN")
+SEAL_REPOSITORY = os.environ.get("GUARD_SEAL_REPOSITORY", "iT3E/tnwks-ops")
+SEAL_TARGETS = os.environ.get(
+    "GUARD_SEAL_TARGETS", "kubernetes/apps/ai/agents/infra/agent/config/seal-targets.yaml")
+# How long the guard keeps the digests of a seal, in memory only: a restart
+# drops them all, and a file sealed before it needs a new seal.
+SEAL_KEEP_SECONDS = 7 * 24 * 3600
+SEAL_MAX_RECORDS = 1000
+SEAL_MAX_BODY = 64 * 1024
+SEAL_MAX_FILES = 20
+# The plugin gives up after 15 seconds. Past this the guard stores nothing.
+SEAL_DEADLINE = 12
+SEAL_MIN_TOKEN = 32
+SEAL_POLICY = ".sops.yaml"
+SEAL_ACTIONS = frozenset({"seal", "rotate", "create"})
+SEAL_FIELDS = frozenset({"version", "request_id", "action", "target", "card_id", "files"})
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+SEAL_NAME = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?")
+SEAL_PATH = re.compile(r"[A-Za-z0-9._/-]{1,512}")
+SHA256 = re.compile(r"[0-9a-f]{64}")
 
 # The routes, by the path that the extAuthz policy of each route sets
 # (protocol.http.path), whatever path the client used.
@@ -386,8 +423,295 @@ def repository(owner: str, repo: str) -> dict:
     return found
 
 
+# --- The seal record (docs/apps/write-guard.md, "The seal record").
+
+class SealRefused(Exception):
+    """A refusal of the seal endpoint: the HTTP status and a short code. The
+    code never holds a part of the request or of a file."""
+
+    def __init__(self, status: int, reason: str) -> None:
+        super().__init__(reason)
+        self.status = status
+        self.reason = reason
+
+
+class Target(NamedTuple):
+    """What the guard reads of an entry of the target list."""
+    domain: str
+    card: bool
+    paths: frozenset[str]
+
+
+def is_sealed(path: object) -> bool:
+    """Whether rule 9 reads this path as a sealed file: .sops. anywhere in
+    it, in any case, also behind percent escapes. The policy file .sops.yaml
+    at the root holds no sealed value. A path that is not a text counts as
+    sealed: no digest matches it, so the guard fails closed."""
+    if not isinstance(path, str):
+        return True
+    if path == SEAL_POLICY:
+        return False
+    for _ in range(4):
+        if ".sops." in path.lower():
+            return True
+        plain = urllib.parse.unquote(path)
+        if plain == path:
+            return False
+        path = plain
+    return True
+
+
+def clean_path(path: object) -> bool:
+    return isinstance(path, str) and SEAL_PATH.fullmatch(path) is not None and \
+        not any(p in ("", ".", "..") for p in path.split("/"))
+
+
+# The target list is YAML, and the image of the guard has no YAML parser. This
+# one reads a small part of YAML and refuses the rest (ValueError), so it
+# never reads a list in another way than the parser of the plugin does:
+# block maps and lists, lists of scalars in one line, and scalars in one line.
+# Anchors, tags, block scalars, flow maps, escapes, tabs, more documents, a
+# key twice, and plain words that YAML 1.1 and 1.2 read apart are refused. A
+# test compares it with PyYAML.
+YAML_KEY = re.compile(r"([A-Za-z_][A-Za-z0-9_-]*):(?:[ ]+(.*))?")
+YAML_QUOTED = re.compile(r"\"([^\"\\]*)\"|'([^']*)'")
+YAML_INT = re.compile(r"0|[1-9][0-9]{0,8}")
+YAML_APART = re.compile(
+    r"[-+.]?[0-9][0-9_.,:]*(?:e[-+]?[0-9]+)?|0[xob][0-9a-f_]+|[-+]?\.(?:inf|nan)|[0-9]{4}-[0-9]{1,2}-[0-9].*"
+    r"|yes|no|on|off|y|n|true|false|null|~|=|<<", re.IGNORECASE)
+
+
+def yaml_plain(text: str) -> object:
+    if text in ("true", "false"):
+        return text == "true"
+    if YAML_INT.fullmatch(text):
+        return int(text)
+    if not text or text[0] in "&*!|>%@`\"'{}[],#?" or text[:2] in ("- ", ": ") or text in ("-", ":") \
+            or ": " in text or text.endswith(":") or YAML_APART.fullmatch(text):
+        raise ValueError("yaml")
+    return text
+
+
+def yaml_scalar(text: str) -> object:
+    """A value in one line, with a comment after it or none."""
+    text = text.strip(" ")
+    if text[:1] in ("\"", "'"):
+        m = YAML_QUOTED.match(text)
+        if not m or not re.fullmatch(r"(?: +#.*)?", text[m.end():]):
+            raise ValueError("yaml")
+        return m[1] if m[1] is not None else m[2]
+    if text[:1] == "[":
+        out, at = [], 1
+        while True:
+            at += len(text[at:]) - len(text[at:].lstrip(" "))
+            if text[at:at + 1] == "]" and not out:
+                break
+            m = YAML_QUOTED.match(text, at)
+            if m:
+                out.append(m[1] if m[1] is not None else m[2])
+                at = m.end()
+            else:
+                m = re.compile(r"[^\[\]{},#\"']+").match(text, at)
+                if not m:
+                    raise ValueError("yaml")
+                out.append(yaml_plain(m[0].strip(" ")))
+                at = m.end()
+            at += len(text[at:]) - len(text[at:].lstrip(" "))
+            if text[at:at + 1] == "]":
+                break
+            if text[at:at + 1] != ",":
+                raise ValueError("yaml")
+            at += 1
+        if not re.fullmatch(r"(?: +#.*)?", text[at + 1:]):
+            raise ValueError("yaml")
+        return out
+    return yaml_plain(re.split(r" +#", text, maxsplit=1)[0])
+
+
+def yaml_block(lines: list[tuple[int, str]], depth: int = 0) -> object:
+    """The map or the list at the head of lines, which it takes off."""
+    if depth > 8:
+        raise ValueError("yaml")
+    indent = lines[0][0]
+    listed = lines[0][1].startswith("- ")
+    out: list | dict = [] if listed else {}
+    while lines and lines[0][0] == indent:
+        text = lines[0][1]
+        if text.startswith("- ") != listed:
+            # A list may sit at the indent of its key, and ends at the next key.
+            if listed:
+                break
+            raise ValueError("yaml")
+        if listed:
+            rest = text[2:].lstrip(" ")
+            if rest.startswith("#") or rest.startswith("- "):
+                raise ValueError("yaml")
+            if YAML_KEY.fullmatch(rest):
+                lines[0] = (indent + len(text) - len(rest), rest)
+                out.append(yaml_block(lines, depth + 1))
+            else:
+                lines.pop(0)
+                out.append(yaml_scalar(rest))
+            continue
+        m = YAML_KEY.fullmatch(text)
+        if not m or m[1] in out or YAML_APART.fullmatch(m[1]):
+            raise ValueError("yaml")
+        lines.pop(0)
+        rest = (m[2] or "").strip(" ")
+        if rest and not rest.startswith("#"):
+            out[m[1]] = yaml_scalar(rest)
+        elif lines and (lines[0][0] > indent or (lines[0][0] == indent and lines[0][1].startswith("- "))):
+            out[m[1]] = yaml_block(lines, depth + 1)
+        else:
+            raise ValueError("yaml")
+    if lines and lines[0][0] > indent:
+        raise ValueError("yaml")
+    return out
+
+
+def read_yaml(text: str) -> object:
+    lines = []
+    for number, line in enumerate(text.split("\n")):
+        line = line.removesuffix("\r").rstrip(" ")
+        if any(ord(c) < 32 or ord(c) in (127, 0x85, 0x2028, 0x2029, 0xfeff) for c in line):
+            raise ValueError("yaml")
+        body = line.lstrip(" ")
+        if not body or body.startswith("#") or (line == "---" and not lines):
+            continue
+        lines.append((len(line) - len(body), body))
+    if not lines:
+        raise ValueError("yaml")
+    out = yaml_block(lines)
+    if lines:
+        raise ValueError("yaml")
+    return out
+
+
+def read_targets(text: str) -> dict[str, Target]:
+    """The target list (contract C2), by name. One entry that is not whole
+    refuses the whole list."""
+    top = read_yaml(text)
+    entries = top.get("targets") if isinstance(top, dict) and set(top) == {"targets"} else None
+    if not isinstance(entries, list):
+        raise ValueError("targets")
+    out: dict[str, Target] = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError("targets")
+        name, domain, card, copies = (entry.get(k) for k in ("name", "domain", "card", "copies"))
+        if not isinstance(name, str) or not SEAL_NAME.fullmatch(name) or name in out or \
+                not isinstance(domain, str) or not SEAL_NAME.fullmatch(domain) or \
+                not isinstance(card, bool) or not isinstance(copies, list) or not copies:
+            raise ValueError("targets")
+        paths = [c.get("path") if isinstance(c, dict) else None for c in copies]
+        if not all(clean_path(p) and is_sealed(p) for p in paths) or len(set(paths)) != len(paths):
+            raise ValueError("targets")
+        out[name] = Target(domain, card, frozenset(paths))
+    return out
+
+
+def no_twice(pairs: list[tuple[str, object]]) -> dict:
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise ValueError("twice")
+    return out
+
+
+def read_seal(raw: bytes) -> dict:
+    """The body of a seal call (contract C8), with a closed schema."""
+    try:
+        call = json.loads(raw.decode("utf-8"), object_pairs_hook=no_twice)
+    except (ValueError, RecursionError):
+        raise SealRefused(400, "json") from None
+    if not isinstance(call, dict) or set(call) != SEAL_FIELDS:
+        raise SealRefused(400, "schema")
+    if not is_int(call["version"]) or call["version"] != 1:
+        raise SealRefused(400, "version")
+    files, card = call["files"], call["card_id"]
+    if not isinstance(call["request_id"], str) or not UUID.fullmatch(call["request_id"]) or \
+            not isinstance(call["action"], str) or call["action"] not in SEAL_ACTIONS or \
+            not isinstance(call["target"], str) or not SEAL_NAME.fullmatch(call["target"]) or \
+            not (card is None or (isinstance(card, str) and UUID.fullmatch(card))) or \
+            not isinstance(files, list) or not 1 <= len(files) <= SEAL_MAX_FILES:
+        raise SealRefused(400, "schema")
+    for f in files:
+        if not isinstance(f, dict) or set(f) != {"path", "sha256"} or not clean_path(f["path"]) or \
+                not isinstance(f["sha256"], str) or not SHA256.fullmatch(f["sha256"]):
+            raise SealRefused(400, "schema")
+    if len({f["path"] for f in files}) != len(files):
+        raise SealRefused(400, "schema")
+    return call
+
+
+class Seals:
+    """The digests of the recent seals, in memory, by request ID."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.records: dict[str, tuple[float, dict, dict[str, str]]] = {}
+
+    def drop_old(self) -> None:
+        oldest = time.monotonic() - SEAL_KEEP_SECONDS
+        for request_id in [r for r, (at, _, _) in self.records.items() if at <= oldest]:
+            del self.records[request_id]
+
+    def known(self, call: dict) -> bool:
+        """Whether the guard took this call before. Another call under the
+        same request ID refuses."""
+        with self.lock:
+            self.drop_old()
+            record = self.records.get(call["request_id"])
+        if record is None:
+            return False
+        if record[1] != call:
+            raise SealRefused(409, "request-id")
+        return True
+
+    def add(self, call: dict) -> None:
+        with self.lock:
+            self.drop_old()
+            record = self.records.get(call["request_id"])
+            if record is not None:
+                if record[1] != call:
+                    raise SealRefused(409, "request-id")
+                return
+            while len(self.records) >= SEAL_MAX_RECORDS:
+                del self.records[next(iter(self.records))]
+            self.records[call["request_id"]] = (
+                time.monotonic(), call, {f["path"]: f["sha256"] for f in call["files"]})
+
+    def cover(self, digests: dict[str, str]) -> bool:
+        """Whether one request ID has each of these files, by its path."""
+        with self.lock:
+            self.drop_old()
+            return any(all(files.get(p) == d for p, d in digests.items()) for _, _, files in self.records.values())
+
+
+def seal_bearer(values: list[str] | None) -> None:
+    """The bearer token of the Gateway, in constant time. The file is read
+    at each call, so a new token takes effect at once."""
+    try:
+        with open(SEAL_TOKEN_FILE, "rb") as f:
+            want = f.read(4096).strip()
+    except OSError:
+        want = b""
+    if len(want) < SEAL_MIN_TOKEN:
+        raise SealRefused(503, "seal-token")
+    given = values[0] if values and len(values) == 1 else ""
+    # The digests have one length, so the compare shows no length either.
+    same = hmac.compare_digest(hashlib.sha256(given.encode("utf-8", "surrogateescape")).digest(),
+                               hashlib.sha256(b"Bearer " + want).digest())
+    if not same:
+        raise SealRefused(401, "bearer")
+
+
 class Guard:
     def __init__(self) -> None:
+        if SEAL not in ("on", "off"):
+            raise ValueError("seal")
+        self.seal_on = SEAL == "on"
+        self.seal_ids: frozenset[int] | None = None
+        self.seals = Seals()
         with open(TERMS_FILE) as f:
             self.terms = patterns(read_terms(f.read()))
         if not self.terms:
@@ -408,6 +732,8 @@ class Guard:
         refused for the ask list, each merge with no gate for the gate list."""
         self.ask_ids = self.resolve_list("ask-list", self.ask_names)
         self.gate_ids = self.resolve_list("gate-list", self.gate_names)
+        if self.seal_on:
+            self.seal_ids = self.resolve_list("seal-repository", [SEAL_REPOSITORY])
 
     @staticmethod
     def resolve_list(step: str, names: list[str]) -> frozenset[int] | None:
@@ -427,7 +753,9 @@ class Guard:
         while True:
             self.resolve()
             # Sooner while the list is unresolved (a first token not yet in).
-            stop.wait(seconds if self.ask_ids is not None and self.gate_ids is not None else 60)
+            whole = self.ask_ids is not None and self.gate_ids is not None and \
+                (self.seal_ids is not None or not self.seal_on)
+            stop.wait(seconds if whole else 60)
 
     def ask_list(self) -> frozenset[int]:
         ids = self.ask_ids
@@ -645,12 +973,24 @@ class Guard:
         for its files; any other failed read refuses (github). GitHub lists
         at most 1000 entries of a folder: a file past them reads as no file,
         so the gate reads as stale (fail closed)."""
+        return self.blobs_at(owner, repo, self.main_commit(owner, repo, found), paths)
+
+    @staticmethod
+    def main_commit(owner: str, repo: str, found: dict) -> str:
+        """The commit of the default branch now."""
         q = urllib.parse.quote
         base = f"/repos/{q(owner, safe='')}/{q(repo, safe='')}"
         ref = get(f"{base}/git/ref/heads/{q(found['default_branch'], safe='')}")
         commit = (ref.get("object") or {}).get("sha") if isinstance(ref, dict) else None
         if not isinstance(commit, str) or not BLOB_SHA.fullmatch(commit):
             raise Refused("github")
+        return commit
+
+    @staticmethod
+    def blobs_at(owner: str, repo: str, commit: str, paths: list[str]) -> dict[str, str | None]:
+        """main_blobs, at a commit that the caller read."""
+        q = urllib.parse.quote
+        base = f"/repos/{q(owner, safe='')}/{q(repo, safe='')}"
         folders: dict[str, dict[str, tuple[object, object]]] = {}
         out: dict[str, str | None] = {}
         for path in paths:
@@ -948,6 +1288,11 @@ class Guard:
             self.people(tool, args, texts)
         except Refused as e:
             raise Refused(e.rule, rid) from None
+        if tool in FILE_WRITES:
+            try:
+                self.seal_rule(found, self.written(tool, args))
+            except Refused as e:
+                raise Refused(e.rule, rid) from None
         if tool == "merge_pull_request":
             try:
                 # A card of infra-github-ask is the approval of the owner;
@@ -1081,8 +1426,90 @@ class Guard:
             raise Refused("edit", rid)
         try:
             self.scan([("file", result)])
+            self.seal_rule(found, [(path, result)])
         except Refused as e:
             raise Refused(e.rule, rid) from None
+
+
+    # --- The seal record.
+
+    def seal(self, raw: bytes) -> dict:
+        """A call of the seal endpoint: check it against the target list of
+        the default branch, then store its digests. Any fault refuses."""
+        start = time.monotonic()
+        call = read_seal(raw)
+        if self.seals.known(call):
+            return call
+        owner, _, repo = SEAL_REPOSITORY.partition("/")
+        found = repository(owner, repo)
+        q = urllib.parse.quote
+        base = f"/repos/{q(owner, safe='')}/{q(repo, safe='')}"
+        # The list and the paths at one commit of the default branch.
+        commit = self.main_commit(owner, repo, found)
+        blob = self.blobs_at(owner, repo, commit, [SEAL_TARGETS])[SEAL_TARGETS]
+        if not blob:
+            raise SealRefused(503, "target-list")
+        answer = get(f"{base}/git/blobs/{blob}")
+        try:
+            if not isinstance(answer, dict) or answer.get("encoding") != "base64":
+                raise ValueError("blob")
+            targets = read_targets(base64.b64decode(answer.get("content") or "").decode("utf-8"))
+        except (ValueError, RecursionError):
+            raise SealRefused(503, "target-list") from None
+        target = targets.get(call["target"])
+        if target is None:
+            raise SealRefused(403, "target-unknown")
+        paths = {f["path"] for f in call["files"]}
+        if not paths <= target.paths:
+            raise SealRefused(403, "path-not-copy")
+        if paths != target.paths:
+            raise SealRefused(403, "copies-missing")
+        if (target.domain != "infra" or target.card or call["action"] == "create") and call["card_id"] is None:
+            raise SealRefused(403, "card-missing")
+        there = self.blobs_at(owner, repo, commit, sorted(paths))
+        if call["action"] == "create":
+            if any(b is not None for b in there.values()):
+                raise SealRefused(403, "path-exists")
+        elif not all(there.values()):
+            raise SealRefused(403, "path-missing")
+        if time.monotonic() - start > SEAL_DEADLINE:
+            raise SealRefused(503, "deadline")
+        self.seals.add(call)
+        return call
+
+    def seal_rule(self, found: dict, files: list[tuple[object, object]]) -> None:
+        """Rule 9: each sealed file of a write to the repository of the target
+        list has the digest of a recent seal, and all of them of one request
+        ID. The digest is the sha256 of the bytes that the write makes."""
+        if not self.seal_on:
+            return
+        sealed = [(path, text) for path, text in files if is_sealed(path)]
+        if not sealed:
+            return
+        if self.seal_ids is None:
+            raise Refused("seal-unresolved")
+        if found["id"] not in self.seal_ids:
+            return
+        digests: dict[str, str] = {}
+        for path, text in sealed:
+            if not isinstance(path, str) or not isinstance(text, str) or path in digests:
+                raise Refused("seal-digest")
+            try:
+                digests[path] = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            except UnicodeEncodeError:
+                raise Refused("seal-digest") from None
+        if not self.seals.cover(digests):
+            raise Refused("seal-digest")
+
+    @staticmethod
+    def written(tool: str, args: dict) -> list[tuple[object, object]]:
+        """The path and the text of each file of a file write."""
+        if tool == "create_or_update_file":
+            return [(args.get("path"), args.get("content"))]
+        files = args.get("files")
+        if not isinstance(files, list):
+            return [(None, None)]
+        return [(f.get("path"), f.get("content")) if isinstance(f, dict) else (None, None) for f in files]
 
 
 def log(line: str) -> None:
@@ -1153,6 +1580,73 @@ def handler(guard: Guard):
     return H
 
 
+def seal_handler(guard: Guard):
+    """The endpoint of the seal plugin, on a port of its own: POST /seal."""
+    class S(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+        timeout = 10
+
+        def log_message(self, *a):
+            pass
+
+        def answer(self, code: int, result: str, request_id: str | None = None, reason: str | None = None) -> None:
+            out = {"request_id": request_id, "result": result}
+            if reason is not None:
+                out["reason"] = reason
+            body = json.dumps(out).encode()
+            self.close_connection = True
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def refuse(self, code: int, reason: str) -> None:
+            log(f"result=refused step=seal status={code} reason={reason}")
+            self.answer(code, "refused", None, reason)
+
+        def do_GET(self):
+            self.refuse(405, "method")
+
+        do_PUT = do_DELETE = do_PATCH = do_GET
+
+        def body(self) -> bytes:
+            if self.headers.get_all("Transfer-Encoding"):
+                raise SealRefused(411, "length")
+            lengths = self.headers.get_all("Content-Length") or []
+            if len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,9}", lengths[0]):
+                raise SealRefused(411, "length")
+            if int(lengths[0]) > SEAL_MAX_BODY:
+                raise SealRefused(413, "size")
+            if (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower() != "application/json":
+                raise SealRefused(415, "content-type")
+            raw = self.rfile.read(int(lengths[0]))
+            if len(raw) != int(lengths[0]):
+                raise SealRefused(400, "length")
+            return raw
+
+        def do_POST(self):
+            try:
+                if self.path != "/seal":
+                    raise SealRefused(404, "route")
+                # The bearer first: with none, the guard reads no body.
+                seal_bearer(self.headers.get_all("Authorization"))
+                call = guard.seal(self.body())
+            except SealRefused as e:
+                return self.refuse(e.status, e.reason)
+            except Refused as e:
+                return self.refuse(503, e.rule)
+            except Exception:  # noqa: BLE001 - any fault refuses
+                return self.refuse(500, "fault")
+            files = ",".join(f"{f['path']}:{f['sha256']}" for f in call["files"])
+            log(f"result=ok step=seal request={call['request_id']} action={call['action']} target={call['target']} "
+                f"card={call['card_id'] or 'none'} files={files}")
+            self.answer(200, "accepted", call["request_id"])
+
+    return S
+
+
 def main() -> int:
     try:
         guard = Guard()
@@ -1161,6 +1655,10 @@ def main() -> int:
         return 1
     threading.Thread(target=guard.resolve_each, args=(RESOLVE_SECONDS,), daemon=True).start()
     server = http.server.ThreadingHTTPServer(("0.0.0.0", PORT), handler(guard))
+    if guard.seal_on:
+        seal = http.server.ThreadingHTTPServer(("0.0.0.0", SEAL_PORT), seal_handler(guard))
+        threading.Thread(target=seal.serve_forever, daemon=True).start()
+        log(f"result=ok step=seal listening={SEAL_PORT}")
     log(f"result=ok listening={PORT} ask={len(guard.ask_names)} gate={len(guard.gate_names)}")
     server.serve_forever()
     return 0
