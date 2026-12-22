@@ -1,3 +1,0 @@
-kind: Changed
-body: The household agent, its restore-test check and the scratch-share runbook move to tnwks-agent-image 0.35.0 (OpenClaw 2026.12.17 with the patch series of the image, which adds a mute button to web Talk calls), after the infra agent. The Talk config is unchanged.
-time: 2026-12-21T19:55:00.000000+00:00
