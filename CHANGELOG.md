@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.716.0 - 2026-12-22
+
+### Added
+
+* mealie-pg-restore: a throwaway copy of mealie-pg on homelab-wsl, restored to 2026-12-22 04:32 UTC, for the restore drill of tnwks-coe effort 0021. It archives no WAL and a later change removes it.
+
 ## v2.715.1 - 2026-12-22
 
 ### Fixed
