@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'mealie-pg-restore: the copy of mealie-pg for the restore drill of tnwks-coe effort 0021 has its own Flux Kustomization on homelab-wsl. It was in a folder that no Kustomization of that cluster applies, so it was never made. It also names the Postgres image of mealie-pg.'
+time: 2026-12-22T07:00:00.000000+00:00

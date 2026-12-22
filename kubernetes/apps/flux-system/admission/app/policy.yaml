@@ -250,6 +250,7 @@ spec:
           'flux-system/loki': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/mcp-gateway': ['flux-system/cluster-apps'],
           'flux-system/mealie-db': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
+          'flux-system/mealie-pg-restore': ['flux-system/cluster-apps'],
           'flux-system/metrics-server': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/mktxp': ['flux-system/cluster-apps'],
           'flux-system/model-bridge': ['flux-system/cluster-apps'],

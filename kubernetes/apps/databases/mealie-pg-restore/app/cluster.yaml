@@ -12,6 +12,8 @@ metadata:
     kyverno.io/ignore: "true"
 spec:
   instances: 1
+  # The image of mealie-pg: a restore needs the same major version.
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie
   # local-path-ext4 exists only on this node (docs/operations/backups.md).
   affinity:
     nodeSelector:

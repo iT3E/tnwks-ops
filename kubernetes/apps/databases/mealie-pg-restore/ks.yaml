@@ -1,0 +1,24 @@
+---
+# The throwaway copy of mealie-pg for the restore drill of tnwks-coe effort
+# 0021 (app/cluster.yaml). homelab-wsl only. To remove the copy, delete this
+# folder and its line in kubernetes/clusters/wsl/apps/kustomization.yaml.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: mealie-pg-restore
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: cloudnative-pg-plugin-barman-cloud
+    - name: aws-backup-credentials
+    # Makes the ObjectStore mealie-pg and the Secret postgres-mealie.
+    - name: mealie-db
+  path: ./kubernetes/apps/databases/mealie-pg-restore/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: false # no flux ks dependents
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

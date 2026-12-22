@@ -5,7 +5,6 @@ kind: Kustomization
 namespace: databases
 resources:
   - ./cluster.yaml
-  - ./cluster-mealie-pg-restore.yaml
   - ./database.yaml
   - ./database-plausible.yaml
   - ./database-finance-sync.yaml
