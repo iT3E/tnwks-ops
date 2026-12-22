@@ -18,6 +18,8 @@ configMapGenerator:
       - OPENCLAW_UI_ORIGIN=https://lab-agents.${INTERNAL_DOMAIN}
       # The model gateway of site 2: the LAN bridge of site 1 (cluster-settings).
       - LITELLM_BASE_URL=${LITELLM_URL}
+      # Talk of the lab: the realtime endpoint of the same gateway.
+      - LITELLM_REALTIME_URL=${LITELLM_REALTIME_URL}
   - name: agent-config
     files:
       - openclaw.json=../config/openclaw.json

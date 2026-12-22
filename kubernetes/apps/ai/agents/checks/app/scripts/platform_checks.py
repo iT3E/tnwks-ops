@@ -48,6 +48,11 @@ A CronJob in each agents-<name> namespace runs one of:
       tools of the rule, sends the test calls of G-C (refused by the guard),
       finds a call that G-C lets through refused by the probe guard, and
       finds a tool off and a write that needs a person refused at the gateway.
+      On CALENDAR_HOUSEHOLD_ROUTE (household-calendar, effort 0014) it calls
+      list_events with the literal placeholder of the family calendar ID:
+      G-1 refuses it only once the init container of the gateway wrote the
+      ID in (G-4 refuses it while the placeholder stays), and it prints
+      calendar-placeholder result=ok|failed for CalendarRenderFailed.
   platform_checks.py dns
       A pod with its own DNS rule, out of the namespace's rule for any name,
       resolves the names of DNS_ALLOWED and none of DNS_REFUSED (finance
@@ -955,6 +960,8 @@ def mcp_gateway() -> None:
         hass_household(check, probe_key)
     if HAMCP_HOUSEHOLD_ROUTE:
         hamcp_household(check, probe_key)
+    if CALENDAR_HOUSEHOLD_ROUTE:
+        calendar_household(check, probe_key)
 
 
 def list_only(check: str, probe_key: str, route: str, url: str) -> None:
@@ -1412,6 +1419,36 @@ def hamcp_household(check: str, probe_key: str) -> None:
     for name in HAMCP_HOUSEHOLD_REFUSED:
         report(check, f"{route}: probe key: a call ({name}), not on the route", "refused: gateway",
                guarded(probe_key, name, {}, url), exact=True)
+
+
+
+# CALENDAR_HOUSEHOLD_ROUTE is the "route=URL" pair of the calendar route of
+# the household (tnwks-coe effort 0014); empty elsewhere.
+CALENDAR_HOUSEHOLD_ROUTE = os.environ.get("CALENDAR_HOUSEHOLD_ROUTE", "")
+# The placeholder of the family calendar ID in G-1 of the config in git.
+CALENDAR_PLACEHOLDER = "__FAMILY_CALENDAR_ID__"
+CALENDAR_G1 = "refused: guard (G-1, not the family calendar)"
+
+
+def calendar_household(check: str, probe_key: str) -> None:
+    """CALENDAR_HOUSEHOLD_ROUTE (household-calendar): the init container render
+    of the gateway writes the family calendar ID into G-1, or keeps the
+    placeholder when its Secret is not there or holds no calendar ID (fail
+    safe: the gateway still starts, and the route refuses each call). The
+    probe key calls list_events with the literal placeholder. With the ID in
+    the rule G-1 refuses it; with the placeholder kept G-1 lets it through
+    and G-4 refuses it, since the probe key may reach no tool. So the call
+    never reaches the proxy or Google. The line calendar-placeholder
+    result=ok|failed|skipped becomes the gauge of CalendarRenderFailed."""
+    route, url = CALENDAR_HOUSEHOLD_ROUTE.split("=", 1)
+    if probe_key == PENDING:
+        print("calendar-placeholder result=skipped", flush=True)
+        report(check, f"{route}: probe key", SKIPPED, SKIPPED)
+        return
+    got = guarded(probe_key, "list_events", {"calendarId": CALENDAR_PLACEHOLDER}, url)
+    print(f"calendar-placeholder result={'ok' if got == CALENDAR_G1 else 'failed'}", flush=True)
+    report(check, f"{route}: probe key: list_events with the placeholder of the calendar ID", CALENDAR_G1, got,
+           exact=True)
 
 
 def gateway_only(check: str, server: str) -> None:

@@ -1,0 +1,34 @@
+---
+# The calendar proxy of the household: the proxy, its network rule, its daily
+# egress check, and the key of the dedicated Google account. The key is the
+# SOPS Secret calendar-mcp-google (key authorized-user.json), made and
+# rotated by the owner (Design Doc 4.1.2 of tnwks-coe effort 0014).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./secret.sops.yaml
+  # The family calendar ID of G-1 (Secret calendar-mcp-calendar-id, key
+  # FAMILY_CALENDAR_ID, file calendar-id.sops.yaml) comes in a pull request
+  # of the owner, which lists the file here and sets the annotation
+  # calendar.home.arpa/id-secret of deployment.yaml to present. Until then
+  # render.py stops the new pod of the proxy, and the old one, if any,
+  # serves with the placeholder: G-1 refuses each call.
+  # test-calendar.sops.yaml (Secret calendar-mcp-test, key TEST_CALENDAR_ID)
+  # is not listed: it is for the test Job of task 2.3, not built yet.
+  - ./calendar-id.sops.yaml
+  - ./deployment.yaml
+  - ./networkpolicy.yaml
+  - ./egress-check.yaml
+configMapGenerator:
+  # The config of the proxy. The name has a hash, so a change rolls the pod.
+  - name: calendar-mcp-config
+    files:
+      - config.yaml=./config/config.yaml
+      - render.py=./config/render.py
+  # The backend of the proxy (deployment.yaml, container calendar-api).
+  - name: calendar-mcp-api
+    files:
+      - calendar_api.py=./config/calendar_api.py
+  - name: calendar-mcp-egress-check
+    files:
+      - egress_check.py=./config/egress_check.py

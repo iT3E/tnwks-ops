@@ -163,13 +163,14 @@ def route_clients() -> dict[str, set[str]]:
 # finance stay until their pods are gone.
 NEW_CLIENTS = {
     "coordinator": {"coordinator-vault", "household-browser", "household-hass", "household-hass-ask",
-                    "household-hamcp", "household-hamcp-ask"},
+                    "household-hamcp", "household-hamcp-ask", "household-calendar"},
     # From step 9 of the move of finance (WS7): the routes finance and
     # finance-vault, as the finance agent of agents-finance. The stub route
     # went with the stub at step 13.
     "household-finance": {"finance", "finance-vault", "household-browser"},
     "health": {"household-browser"},
-    "household-probe": {"coordinator-vault", "household-browser", "household-hass", "household-hamcp"},
+    "household-probe": {"coordinator-vault", "household-browser", "household-hass", "household-hamcp",
+                        "household-calendar"},
     "infra": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
               "infra-grafana", "infra-github-read", "infra-github", "infra-github-ask", "infra-github-edit",
               "infra-vault", "infra-diagram", "infra-hass"},
@@ -191,7 +192,7 @@ def test_each_new_client_has_its_routes_only():
         if name.startswith("infra-"):
             assert c <= {"infra", "infra-host", "infra-probe"}, name
         if name in ("coordinator-vault", "household-browser", "household-hass", "household-hass-ask",
-                    "household-hamcp", "household-hamcp-ask"):
+                    "household-hamcp", "household-hamcp-ask", "household-calendar"):
             assert c <= {"coordinator", "household-finance", "health", "household-probe"}, name
 
 
@@ -399,7 +400,10 @@ def test_the_log_adds_the_client_and_nothing_of_a_call():
     # the guardrails G-A and G-B of the Home Assistant route of the household
     # (test_hass_tools.py).
     guardrails = [r["name"] for r in cfg["routes"] if "mcpGuardrails" in r["policies"]]
-    assert guardrails == ["main-github", "household-hass", "household-hamcp", "infra-flux", "infra-flux-site2", "infra-grafana"]
+    # And G-1 to G-4 of the calendar route of the household
+    # (test_calendar_mcp.py).
+    assert guardrails == ["main-github", "household-hass", "household-hamcp", "household-calendar", "infra-flux",
+                          "infra-flux-site2", "infra-grafana"]
     text = text.replace("mcp.params.arguments", "")
     for word in ("arguments", "result", "request.body", "response.body", "unredacted"):
         assert word not in re.sub(r"(?m)^\s*#.*$", "", text), word
@@ -446,7 +450,10 @@ def test_the_pod_is_restricted_and_holds_no_token():
                                             "capabilities": {"drop": ["ALL"]}}
     assert re.search(r":v[0-9.]+@sha256:[0-9a-f]{64}\Z", container["image"])
     assert "env" not in container and "envFrom" not in container
-    assert not [v for v in spec["volumes"] if "secret" in v]
+    # The one Secret volume: the family calendar ID, for the init container
+    # render only (test_calendar_mcp.py), never for the gateway.
+    assert [v["name"] for v in spec["volumes"] if "secret" in v] == ["calendar-id"]
+    assert "calendar-id" not in {m["name"] for m in container["volumeMounts"]}
 
 
 # The network policies
@@ -531,6 +538,9 @@ def test_the_gateway_takes_the_agent_and_its_probe_and_reaches_the_mcp_server_on
                    # HA-MCP of the household (routes household-hamcp and
                    # household-hamcp-ask; test_hamcp_tools.py).
                    ("agents-household", "ha-mcp"): ["8086"],
+                   # The calendar proxy of the household (route
+                   # household-calendar; test_calendar_mcp.py).
+                   ("agents-household", "calendar-mcp"): ["3000"],
                    ("kube-system", "kube-dns"): ["53"]}
     (dns,) = [r for r in policy["egress"] if peers(r)[0].get("k8s-app") == "kube-dns"]
     names = [d for tp in dns["toPorts"] for d in tp["rules"]["dns"]]

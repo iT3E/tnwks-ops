@@ -215,10 +215,12 @@ spec:
               cp /openshell-tls/ca.crt /openshell-tls/tls.crt /openshell-tls/tls.key \
                 /home/node/.config/openshell/gateways/https___openshell.agents-household.svc.cluster.local_8080/mtls/
               chmod 0600 /home/node/.config/openshell/gateways/https___openshell.agents-household.svc.cluster.local_8080/mtls/*
-              # The read guidance of the Agent Guidance plugin: a copy, as the
+              # The guidance of the Agent Guidance plugin: a copy, as the
               # plugin takes a regular file only (a ConfigMap file is a link).
-              cp /guidance-src/read-guidance.md /guidance/read-guidance.md
-              chmod 0444 /guidance/read-guidance.md
+              for f in read-guidance.md calendar.md; do
+                cp "/guidance-src/$f" "/guidance/$f"
+                chmod 0444 "/guidance/$f"
+              done
           securityContext: *containerSecurity
           resources: *small
           volumeMounts:

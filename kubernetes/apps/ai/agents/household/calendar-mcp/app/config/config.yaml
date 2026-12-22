@@ -1,0 +1,96 @@
+# The agentgateway config of the calendar proxy of the household (tnwks-coe
+# effort 0014, Design Doc 4.1.1 and 4.1.2; option B of the owner,
+# 2026-12-21). One route at /mcp to the backend calendar-api in the same pod
+# (127.0.0.1:8080, calendar_api.py), which serves the 5 tools with the names
+# of the hosted Calendar MCP server of Google on the Calendar API v3, and has
+# no delete tool. backendAuth gcp, type accessToken, reads the key
+# file of the dedicated account (authorized-user.json of the Secret
+# calendar-mcp-google, type authorized_user), gets an access token from its
+# refresh token, and adds the token to each call. The tool rule and G-1 to
+# G-3 repeat those of the gateway route household-calendar: 5 tools, and
+# list_calendars (read only, no calendar field) passes G-1 to G-3
+# (test_calendar_mcp.py compares them).
+#
+# G-1 names the family calendar ID by a placeholder: git does not hold the
+# ID. The init container writes it in at the start (render.py), from the
+# SOPS Secret calendar-mcp-calendar-id (deployment.yaml).
+config:
+  adminAddr: localhost:15000
+  statsAddr: 0.0.0.0:15020
+  readinessAddr: 0.0.0.0:15021
+  metrics:
+    remove:
+      - agentgateway_mcp_requests_total
+  session:
+    key: disabled
+  # The access log of each call, with no field of the call or of its answer.
+  logging:
+    format: json
+
+gateways:
+  mcp:
+    port: 3000
+
+routes:
+  - name: household-calendar
+    gateways: mcp
+    matches:
+      - path:
+          pathPrefix: /mcp
+    policies:
+      mcpAuthorization:
+        rules:
+          - allow: |
+              mcp.tool.name in [
+                "create_event",
+                "get_event",
+                "list_calendars",
+                "list_events",
+                "update_event"
+              ]
+      mcpGuardrails:
+        processors:
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              mcp.params.name in ['create_event', 'get_event', 'list_events',
+              'update_event'] &&
+              !(has(mcp.params.arguments.calendarId) &&
+              mcp.params.arguments.calendarId == '__FAMILY_CALENDAR_ID__')
+            reject: "calendar-mcp: G-1, not the family calendar"
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              (mcp.params.name == 'create_event' &&
+              (has(mcp.params.arguments.attendeeEmails) ||
+              has(mcp.params.arguments.attendees) ||
+              has(mcp.params.arguments.guestPermissions))) || (mcp.params.name ==
+              'update_event' && (has(mcp.params.arguments.addedAttendeeEmails) ||
+              has(mcp.params.arguments.addedAttendees) ||
+              has(mcp.params.arguments.removedAttendeeEmails) ||
+              has(mcp.params.arguments.guestPermissions)))
+            reject: "calendar-mcp: G-2, a guest field"
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              mcp.params.name == 'update_event' &&
+              !(has(mcp.params.arguments.notificationLevel) &&
+              mcp.params.arguments.notificationLevel == 'NONE')
+            reject: "calendar-mcp: G-3, update emails not turned off"
+    backends:
+      - mcp:
+          statefulMode: stateless
+          prefixMode: conditional
+          failureMode: failClosed
+          targets:
+            - name: calendar
+              mcp:
+                host: http://127.0.0.1:8080/mcp
+              policies:
+                backendAuth:
+                  gcp:
+                    type: accessToken
+                    credential:
+                      file: /var/run/calendar-mcp-google/authorized-user.json
+                http:
+                  requestTimeout: 60s

@@ -15,6 +15,12 @@
 # the Secrets of their clients (SOPS), never here. A hash of the form
 # sha256:000...0N is a placeholder: no key has it, so its client gets a 401
 # until the owner's values step (docs/apps/mcp-gateway.md, "The keys").
+#
+# The route household-calendar names the family calendar ID by a
+# placeholder. The init container of the pod writes the ID in at the start
+# (render.py, from the Secret mcp-gateway-calendar-id), so the gateway reads
+# this file with that one change. The copies of this file in the agent
+# namespaces keep the placeholder.
 config:
   # The admin port (config dump, shutdown, the UI) on loopback only, as is
   # the default: no other pod and no Service reaches it.
@@ -1489,6 +1495,132 @@ routes:
             - name: hamcp
               mcp:
                 host: http://ha-mcp.agents-household.svc.cluster.local:8086/mcp
+              policies:
+                http:
+                  requestTimeout: 60s
+
+  # The family calendar of the household (tnwks-coe effort 0014, Design Doc
+  # 4.1.1): the hosted Calendar MCP server of Google, through the proxy
+  # calendar-mcp in agents-household, which adds the token of the dedicated
+  # Google account. The 5 tools by name and no delete tool, for the
+  # coordinator: list_calendars (read only, no calendar field) finds the
+  # family calendar by its name, and G-1 to G-3 let it through, since each
+  # names the tools it checks. G-1 to G-3, the same as in the proxy
+  # (test_calendar_mcp.py);
+  # and G-4 for the probe key. G-1 names the family calendar ID by a
+  # placeholder: git does not hold the ID. The init container of the
+  # gateway writes it in at the start (render.py), from the SOPS Secret
+  # mcp-gateway-calendar-id (deployment.yaml). The entry coord_calendar and the
+  # checks of the probe come with WS3 of the effort.
+  - name: household-calendar
+    gateways: mcp
+    matches:
+      - path:
+          pathPrefix: /household-calendar/
+    policies:
+      apiKey:
+        mode: strict
+        location:
+          header:
+            name: Authorization
+            prefix: "Bearer "
+        keys:
+          # The coordinator, with its key of its other routes.
+          - keyHash: "sha256:c7d238daf8620b2bd203332b08893bdaf1ae3abf5f0c2ef057c2b42b5fd1a32f"
+            metadata: {client: coordinator, route: household-calendar}
+          # The gateway probe of the household (agents-household/checks).
+          - keyHash: "sha256:764c27f71642396e45a7be1b49cdc12dc013fb284e4fe42afd6ffb9e8bae2989"
+            metadata: {client: household-probe, route: household-calendar}
+      timeout:
+        requestTimeout: 60s
+      transformations:
+        request:
+          replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
+      # The probe key lists the tools, and calls the 4 tools only in a form
+      # that G-1, G-2 or G-3 refuses (G-4), so it can change nothing.
+      mcpAuthorization:
+        rules:
+          - allow: |
+              (mcp.tool.name in [
+                "create_event",
+                "get_event",
+                "list_calendars",
+                "list_events",
+                "update_event"
+              ] && apiKey.client == "coordinator") || (
+                apiKey.client == "household-probe" && (
+                  mcp.methodName == "tools/list" ||
+                  mcp.tool.name in [
+                    "create_event",
+                    "get_event",
+                    "list_events",
+                    "update_event"
+                  ]
+                )
+              )
+      # G-1 to G-3 (Design Doc 4.1.1), the same as in the proxy, on the
+      # field names of the Calendar MCP reference of Google. Then G-4, the
+      # probe key. An error of a condition refuses.
+      mcpGuardrails:
+        processors:
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              mcp.params.name in ['create_event', 'get_event', 'list_events',
+              'update_event'] &&
+              !(has(mcp.params.arguments.calendarId) &&
+              mcp.params.arguments.calendarId == '__FAMILY_CALENDAR_ID__')
+            reject: "household-calendar: G-1, not the family calendar"
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              (mcp.params.name == 'create_event' &&
+              (has(mcp.params.arguments.attendeeEmails) ||
+              has(mcp.params.arguments.attendees) ||
+              has(mcp.params.arguments.guestPermissions))) || (mcp.params.name ==
+              'update_event' && (has(mcp.params.arguments.addedAttendeeEmails) ||
+              has(mcp.params.arguments.addedAttendees) ||
+              has(mcp.params.arguments.removedAttendeeEmails) ||
+              has(mcp.params.arguments.guestPermissions)))
+            reject: "household-calendar: G-2, a guest field"
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              mcp.params.name == 'update_event' &&
+              !(has(mcp.params.arguments.notificationLevel) &&
+              mcp.params.arguments.notificationLevel == 'NONE')
+            reject: "household-calendar: G-3, update emails not turned off"
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              apiKey.client == 'household-probe' && mcp.params.name in
+              ['create_event', 'get_event', 'list_events',
+              'update_event'] && !((mcp.params.name in ['create_event', 'get_event',
+              'list_events', 'update_event'] &&
+              !(has(mcp.params.arguments.calendarId) &&
+              mcp.params.arguments.calendarId == '__FAMILY_CALENDAR_ID__')) ||
+              ((mcp.params.name == 'create_event' &&
+              (has(mcp.params.arguments.attendeeEmails) ||
+              has(mcp.params.arguments.attendees) ||
+              has(mcp.params.arguments.guestPermissions))) || (mcp.params.name ==
+              'update_event' && (has(mcp.params.arguments.addedAttendeeEmails) ||
+              has(mcp.params.arguments.addedAttendees) ||
+              has(mcp.params.arguments.removedAttendeeEmails) ||
+              has(mcp.params.arguments.guestPermissions)))) || (mcp.params.name ==
+              'update_event' && !(has(mcp.params.arguments.notificationLevel) &&
+              mcp.params.arguments.notificationLevel == 'NONE')))
+            reject: "household-calendar: the tests of the probe only"
+    backends:
+      - mcp:
+          statefulMode: stateless
+          prefixMode: conditional
+          failureMode: failClosed
+          targets:
+            # The proxy adds the token of the dedicated account: no
+            # backendAuth here, and the rule above drops the key of the client.
+            - name: calendar
+              mcp:
+                host: http://calendar-mcp.agents-household.svc.cluster.local:3000/mcp
               policies:
                 http:
                   requestTimeout: 60s

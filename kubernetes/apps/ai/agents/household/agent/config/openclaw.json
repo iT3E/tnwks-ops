@@ -54,7 +54,7 @@
   "session": {
     "dmScope": "per-peer",
     "communication": {
-      "receive": "never"
+      "receive": "always"
     },
     "identityLinks": {
       "adult1": [
@@ -130,12 +130,15 @@
           "pdf",
           "show_widget",
           "canvas",
+          "dashboard",
+          "screen",
           "coord_vault__*",
           "coord_browser__*",
           "coord_hass__*",
           "coord_hass_ask__*",
           "coord_hamcp__*",
           "coord_hamcp_ask__*",
+          "coord_calendar__*",
           "browser",
           "fin_firefly__*",
           "fin_vault__*",
@@ -360,6 +363,22 @@
           ]
         }
       },
+      "coord_calendar": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/household-calendar/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_COORDINATOR}"
+        },
+        "toolFilter": {
+          "include": [
+            "create_event",
+            "get_event",
+            "list_calendars",
+            "list_events",
+            "update_event"
+          ]
+        }
+      },
       "fin_firefly": {
         "url": "http://mcp-gateway.ai.svc.cluster.local:3000/finance/mcp",
         "transport": "streamable-http",
@@ -449,9 +468,9 @@
         "models": [
           {
             "id": "agents-coordinator",
-            "name": "Claude Opus 5.5 (agents-coordinator at the model gateway)",
+            "name": "Claude Opus 5.6 (agents-coordinator at the model gateway)",
             "params": {
-              "canonicalModelId": "claude-opus-5-5"
+              "canonicalModelId": "claude-opus-5-6"
             },
             "reasoning": true,
             "input": [
@@ -469,9 +488,9 @@
           },
           {
             "id": "agents-finance",
-            "name": "Claude Opus 5.5 (agents-finance at the model gateway)",
+            "name": "Claude Opus 5.6 (agents-finance at the model gateway)",
             "params": {
-              "canonicalModelId": "claude-opus-5-5"
+              "canonicalModelId": "claude-opus-5-6"
             },
             "reasoning": true,
             "input": [
@@ -489,9 +508,9 @@
           },
           {
             "id": "agents-health",
-            "name": "Claude Opus 5.5 (agents-health at the model gateway)",
+            "name": "Claude Opus 5.6 (agents-health at the model gateway)",
             "params": {
-              "canonicalModelId": "claude-opus-5-5"
+              "canonicalModelId": "claude-opus-5-6"
             },
             "reasoning": true,
             "input": [
@@ -657,12 +676,15 @@
             "pdf",
             "show_widget",
             "canvas",
+            "dashboard",
+            "screen",
             "coord_vault__*",
             "coord_browser__*",
             "coord_hass__*",
             "coord_hass_ask__*",
             "coord_hamcp__*",
             "coord_hamcp_ask__*",
+            "coord_calendar__*",
             "browser"
           ],
           "deny": [
@@ -1129,10 +1151,12 @@
         "config": {
           "directory": "/home/node/guidance",
           "agents": [
-            "finance"
+            "finance",
+            "coordinator"
           ],
           "append": [
-            "read-guidance.md"
+            "read-guidance.md",
+            "calendar.md"
           ]
         }
       },
@@ -1165,7 +1189,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:6530930fe62aa0703ab7de6225af63b7a291011ba4b4b5ee625b49262a6a800b"
+          "expectedHash": "sha256:ebd7c16d9e159de4b11a060c28e27d81d6978ba0b56ef415025b7465cd9049e7"
         }
       }
     }

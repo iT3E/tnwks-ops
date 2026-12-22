@@ -110,6 +110,10 @@ AI_PARTS = [
     # gateway.
     {"trust_domain": "household", "part": "HA-MCP", "namespace": "agents-household",
      "kind": "deployment", "workload": "ha-mcp"},
+    # The calendar proxy of the household (tnwks-coe effort 0014): holds the
+    # token of the dedicated Google account behind the MCP gateway.
+    {"trust_domain": "household", "part": "Calendar proxy", "namespace": "agents-household",
+     "kind": "deployment", "workload": "calendar-mcp"},
     # The sign-in check in front of the Control UI of main (task 6.57).
     # The sign-in check in front of the Control UI of the household (effort
     # 0007).
@@ -197,6 +201,9 @@ AI_SCHEDULES = [
     # The egress check of the Home Assistant proxy of the household (effort
     # 0013).
     {"trust_domain": "household", "namespace": "agents-household", "cronjob": "hass-proxy-egress-check",
+     "within": DAILY},
+    # The egress check of the calendar proxy of the household (effort 0014).
+    {"trust_domain": "household", "namespace": "agents-household", "cronjob": "calendar-mcp-egress-check",
      "within": DAILY},
     {"trust_domain": "shared", "namespace": "monitoring", "cronjob": "agent-heartbeat-check", "within": DAILY},
     {"trust_domain": "shared", "namespace": "monitoring", "cronjob": "trace-filter-check", "within": DAILY},

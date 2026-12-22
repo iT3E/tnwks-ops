@@ -46,6 +46,9 @@ data:
       # for each trust domain, each with the bridge key of that trust domain
       # (sent as x-api-key; the bridge knows the trust domain by it).
       #
+      # Infra and the household (main, finance, health) are on Claude Opus 5.6
+      # (the owner, 2026-12-22); workflows stays on Claude Opus 5.5.
+      #
       # num_retries: 0 on each bridge entry (a decision of the owner,
       # 2026-11-14): the gateway sends each request to the bridge one time,
       # for every error, a 429 at the usage limit of the plan too. The router
@@ -54,13 +57,13 @@ data:
       # entry, and every other entry keeps the default.
       - model_name: claude-opus-bridge-main
         litellm_params:
-          model: anthropic/claude-opus-5-5
+          model: anthropic/claude-opus-5-6
           api_base: http://model-bridge.ai.svc.cluster.local:8080
           api_key: os.environ/BRIDGE_KEY_MAIN
           num_retries: 0
       - model_name: claude-opus-bridge-finance
         litellm_params:
-          model: anthropic/claude-opus-5-5
+          model: anthropic/claude-opus-5-6
           api_base: http://model-bridge.ai.svc.cluster.local:8080
           api_key: os.environ/BRIDGE_KEY_FINANCE
           num_retries: 0
@@ -80,13 +83,13 @@ data:
       # entry.
       - model_name: claude-opus-bridge-health
         litellm_params:
-          model: anthropic/claude-opus-5-5
+          model: anthropic/claude-opus-5-6
           api_base: http://model-bridge.ai.svc.cluster.local:8080
           api_key: os.environ/BRIDGE_KEY_HEALTH
           num_retries: 0
       - model_name: claude-opus-bridge-infra
         litellm_params:
-          model: anthropic/claude-opus-5-5
+          model: anthropic/claude-opus-5-6
           api_base: http://model-bridge.ai.svc.cluster.local:8080
           api_key: os.environ/BRIDGE_KEY_INFRA
           num_retries: 0
