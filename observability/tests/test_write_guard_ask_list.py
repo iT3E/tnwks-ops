@@ -46,6 +46,7 @@ IMAGE_REPOSITORIES = {
     "tnwks-finance-sync": "tnwks-finance-sync",
     "tnwks-git-gate": "tnwks-git-gate",
     "tnwks-host-mcp": "tnwks-host-mcp",
+    "tnwks-mealie-mcp": "tnwks-mealie-mcp",
     "tnwks-model-bridge": "tnwks-model-bridge",
     "tnwks-packing-api": "tnwks-packing-api",
     "tnwks-sandbox-image": "tnwks-sandbox-image",
@@ -72,7 +73,9 @@ BY_THE_DESIGN = {"app-repo-template"}
 # presets that tnwks-ops takes by automerge are all owner-only paths. The
 # seven other public repositories followed on 2026-12-21: outside their
 # owner-only paths the approval of the reviewer App is the control.
-REVIEWED = {"github-workflows", "tnwks-agent-image", "app-repo-template", "tnwks-diagram-mcp", "tnwks-git-gate", "tnwks-model-bridge", "tnwks-sandbox-image", "tnwks-vault-mcp", "tnwks-workflow-agents"}
+# tnwks-mealie-mcp (effort 0021) is public with the same ruleset and a
+# CODEOWNERS file since its first release.
+REVIEWED = {"github-workflows", "tnwks-agent-image", "app-repo-template", "tnwks-diagram-mcp", "tnwks-git-gate", "tnwks-mealie-mcp", "tnwks-model-bridge", "tnwks-sandbox-image", "tnwks-vault-mcp", "tnwks-workflow-agents"}
 # The conditions of a Renovate rule other than the package and the
 # datasource: a rule with one of them holds for some updates only.
 CONDITIONS = ("matchUpdateTypes", "matchFileNames", "matchCurrentVersion", "matchManagers", "matchDepTypes",
