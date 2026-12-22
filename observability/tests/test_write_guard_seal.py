@@ -20,7 +20,6 @@ import io
 import json
 import re
 import secrets
-import shlex
 import socket
 import subprocess
 import sys
@@ -31,7 +30,18 @@ import uuid
 
 import pytest
 import yaml
-from test_write_guard import APP, OWNER, ROOT, branch_write, call, docker, post, serve, verdict, world  # noqa: F401
+from test_write_guard import (  # noqa: F401
+    APP,
+    OWNER,
+    ROOT,
+    branch_write,
+    call,
+    docker,
+    post,
+    serve,
+    verdict,
+    world,
+)
 
 INFRA = ("kubernetes/apps/example/app/one.sops.yaml", "kubernetes/apps/example/app/two.sops.yaml")
 HOUSE = "kubernetes/apps/house/app/house.sops.yaml"
@@ -53,8 +63,8 @@ TARGETS = [entry("example-target", *INFRA), entry("house-target", HOUSE, domain=
 
 def dummy() -> str:
     """A text of the form of a sealed file, with random bytes."""
-    enc = "ENC[AES256_GCM,data:%s,iv:%s,tag:%s,type:str]" % tuple(
-        base64.b64encode(secrets.token_bytes(n)).decode() for n in (32, 32, 16))
+    data, iv, tag = (base64.b64encode(secrets.token_bytes(n)).decode() for n in (32, 32, 16))
+    enc = f"ENC[AES256_GCM,data:{data},iv:{iv},tag:{tag},type:str]"
     return f"apiVersion: v1\nkind: Secret\nmetadata:\n    name: example\ndata:\n    value: {enc}\n"
 
 
@@ -523,17 +533,25 @@ def test_oq_001_a_sealed_dummy_file_passes_the_pinned_scanner(sealing, tmp_path,
     # The scanner of the guard: its pinned image, its flags and its config.
     docs = [d for d in yaml.safe_load_all((APP / "deployment.yaml").read_text()) if d]
     (init,) = next(d for d in docs if d["kind"] == "Deployment")["spec"]["template"]["spec"]["initContainers"]
+    # As the init container does, the binary is copied out of the image: a
+    # container for each scan can take longer than the guard waits.
+    scanner = tmp_path / "betterleaks"
     subprocess.run([tool, "pull", "-q", init["image"]], check=True, capture_output=True)
-    scanner = tmp_path / "scanner"
-    scanner.write_text("#!/bin/sh\nexec " + shlex.join([
-        tool, "run", "--rm", "-i", "--network", "none", "-v", f"{APP}:{APP}:ro", "--entrypoint",
-        "/usr/bin/betterleaks", init["image"]]) + ' "$@"\n')
+    box = subprocess.run([tool, "create", init["image"]], check=True, capture_output=True, text=True).stdout.strip()
+    try:
+        subprocess.run([tool, "cp", f"{box}:{init['command'][1]}", str(scanner)], check=True, capture_output=True)
+    finally:
+        subprocess.run([tool, "rm", "-f", box], check=False, capture_output=True)
     scanner.chmod(0o755)
     monkeypatch.setattr(g, "BETTERLEAKS", str(scanner))
     monkeypatch.setattr(g, "BETTERLEAKS_CONFIG", str(APP / "betterleaks.toml"))
     planted = "ghp_" + "".join(secrets.choice("ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789")
                                for _ in range(36))
-    assert verdict(sealing, "write", one("a.txt", f"x = '{planted}'")) == "secret", "the scanner does not run"
+    # The scanner runs, and finds a key form: a pass below is a real pass.
+    ran = subprocess.run([scanner, *g.SCANNER_FLAGS, "--config", g.BETTERLEAKS_CONFIG], input=f"x = '{planted}'",
+                         capture_output=True, text=True, check=False, cwd="/tmp")
+    assert ran.returncode == 1, f"the scanner gives {ran.returncode}: {ran.stderr[-500:]}"
+    assert verdict(sealing, "write", one("a.txt", f"x = '{planted}'")) == "secret"
 
     texts = {p: sealed() for p in INFRA}
     assert verdict(sealing, "write", push(texts)) == "seal-digest"
