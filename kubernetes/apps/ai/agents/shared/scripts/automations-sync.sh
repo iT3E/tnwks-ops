@@ -342,8 +342,8 @@ const fs = require("fs");
 const { execFileSync } = require("child_process");
 const done = (line) => { console.log("session-check result=" + line); process.exit(0); };
 const fail = (reason, agent) => done("failed reason=" + reason + (agent ? " agent=" + agent : ""));
-const call = (method, params) => JSON.parse(execFileSync("timeout", ["60", "node", "/app/openclaw.mjs", "gateway",
-  "call", method, "--params", JSON.stringify(params), "--json"],
+const call = (method, params, ...flags) => JSON.parse(execFileSync("timeout", ["60", "node", "/app/openclaw.mjs", "gateway",
+  "call", method, "--params", JSON.stringify(params), "--json", ...flags],
   { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 }));
 const get = (o, path) => path.reduce((a, k) => (a === null || a === undefined ? undefined : a[k]), o);
 const canon = (v) => Array.isArray(v) ? v.map(canon) : v && typeof v === "object"
@@ -373,10 +373,12 @@ for (const h of homes) {
   } catch { fail("home", agentOf(h.session)); }
 }
 
-// The live config: the default receive, the sends and the visibility.
+// The live config: the default receive, the sends and the visibility. With
+// --admin: the CLI asks for operator.read only, and for that scope the gateway
+// leaves these three out of its answer. The call only reads.
 let live;
 try {
-  live = call("config.get", {}).runtimeConfig;
+  live = call("config.get", {}, "--admin").runtimeConfig;
   if (!live || typeof live !== "object") throw new Error();
 } catch { fail("config"); }
 const ids = Object.keys(get(git, ["agents", "entries"]) || {});
