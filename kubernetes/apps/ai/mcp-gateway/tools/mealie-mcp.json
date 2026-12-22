@@ -1,0 +1,185 @@
+{
+ "image": "ghcr.io/it3e/tnwks-mealie-mcp:0.1.0@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+ "tools": [
+  {
+   "name": "add_recipe_to_shopping_list"
+  },
+  {
+   "name": "add_shopping_items"
+  },
+  {
+   "name": "create_category"
+  },
+  {
+   "name": "create_cookbook"
+  },
+  {
+   "name": "create_food"
+  },
+  {
+   "name": "create_mealplan_entry"
+  },
+  {
+   "name": "create_random_mealplan_entry"
+  },
+  {
+   "name": "create_recipe"
+  },
+  {
+   "name": "create_recipe_tool"
+  },
+  {
+   "name": "create_shopping_list"
+  },
+  {
+   "name": "create_tag"
+  },
+  {
+   "name": "create_unit"
+  },
+  {
+   "name": "delete_category"
+  },
+  {
+   "name": "delete_cookbook"
+  },
+  {
+   "name": "delete_food"
+  },
+  {
+   "name": "delete_mealplan_entry"
+  },
+  {
+   "name": "delete_recipe"
+  },
+  {
+   "name": "delete_recipe_image"
+  },
+  {
+   "name": "delete_recipe_tool"
+  },
+  {
+   "name": "delete_shopping_item"
+  },
+  {
+   "name": "delete_shopping_list"
+  },
+  {
+   "name": "delete_tag"
+  },
+  {
+   "name": "delete_unit"
+  },
+  {
+   "name": "duplicate_recipe"
+  },
+  {
+   "name": "get_cookbook"
+  },
+  {
+   "name": "get_current_user"
+  },
+  {
+   "name": "get_mealplans"
+  },
+  {
+   "name": "get_recipe"
+  },
+  {
+   "name": "get_shopping_list"
+  },
+  {
+   "name": "get_todays_meals"
+  },
+  {
+   "name": "import_recipe_from_url"
+  },
+  {
+   "name": "list_categories"
+  },
+  {
+   "name": "list_cookbooks"
+  },
+  {
+   "name": "list_foods"
+  },
+  {
+   "name": "list_recipe_tools"
+  },
+  {
+   "name": "list_shopping_lists"
+  },
+  {
+   "name": "list_tags"
+  },
+  {
+   "name": "list_units"
+  },
+  {
+   "name": "list_unused_categories"
+  },
+  {
+   "name": "list_unused_recipe_tools"
+  },
+  {
+   "name": "list_unused_tags"
+  },
+  {
+   "name": "mark_recipe_made"
+  },
+  {
+   "name": "merge_foods"
+  },
+  {
+   "name": "merge_units"
+  },
+  {
+   "name": "parse_ingredients"
+  },
+  {
+   "name": "rate_recipe"
+  },
+  {
+   "name": "rename_category"
+  },
+  {
+   "name": "rename_recipe_tool"
+  },
+  {
+   "name": "rename_shopping_list"
+  },
+  {
+   "name": "rename_tag"
+  },
+  {
+   "name": "search_recipes"
+  },
+  {
+   "name": "set_recipe_image_from_url"
+  },
+  {
+   "name": "update_cookbook"
+  },
+  {
+   "name": "update_food"
+  },
+  {
+   "name": "update_mealplan_entry"
+  },
+  {
+   "name": "update_recipe"
+  },
+  {
+   "name": "update_shopping_item"
+  },
+  {
+   "name": "update_unit"
+  },
+  {
+   "name": "upload_recipe_asset"
+  },
+  {
+   "name": "upload_recipe_image"
+  }
+ ]
+}

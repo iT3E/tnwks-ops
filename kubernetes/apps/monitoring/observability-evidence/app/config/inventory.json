@@ -827,6 +827,16 @@
       },
       {
         "trust_domain": "household",
+        "part": "Mealie server",
+        "namespace": "agents-household",
+        "kind": "deployment",
+        "workload": "mealie-mcp",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
         "part": "Control UI sign-in check",
         "namespace": "agents-household",
         "kind": "deployment",
@@ -1197,6 +1207,15 @@
         "trust_domain": "household",
         "namespace": "agents-household",
         "cronjob": "calendar-mcp-egress-check",
+        "within": 93600,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
+        "namespace": "agents-household",
+        "cronjob": "mealie-mcp-egress-check",
         "within": 93600,
         "clusters": [
           "homelab-wsl"

@@ -116,6 +116,8 @@ the MCP server and checks the headers that arrive.
 | `/household-hass/` | `coordinator` | the 62 tools of the household row ([home-assistant.md](home-assistant.md)) | the same, through `hass-proxy` of the household, with the guardrails G-A and G-B |
 | `/household-hass/` | `household-probe` | the 62 tools | `llm__GetDateTime`, `homeassistant__GetLiveContext`, and the forms of `config__update_entity_settings` and `config__start_flow` that G-A and G-B refuse |
 | `/household-hass-ask/` | `coordinator` | the 7 tools of the ask route ([home-assistant.md](home-assistant.md)) | the same, through `hass-proxy` of the household at its path `/household-hass-ask/mcp`, after an adult says yes on the card of the household approval plugin |
+| `/household-mealie/` | `coordinator` | the 60 tools of the Mealie server (`tools/mealie-mcp.json`) | the same, through `mealie-mcp`, which holds the token |
+| `/household-mealie/` | `household-probe` | each tool that the server lists | `get_current_user` |
 
 **The household and infra trust domains** (Design Doc of effort 0007,
 section 4.1.1) have their own clients and routes. The household agent runs
@@ -331,6 +333,48 @@ conditions and the value of `DISABLED_TOOLS`; `observability/tests/test_hamcp_to
 holds the config to it and, in CI, sends a table of calls through the pinned
 gateway to a fake server. The egress rule of the gateway names port 8086 of
 `ha-mcp` and the DNS name of its Service.
+
+### Mealie of the household
+
+The route `household-mealie` gives the coordinator the recipes, meal plans,
+shopping lists, cookbooks, foods, units, categories, tags and kitchen tools of
+Mealie (tnwks-coe effort 0021). The server `mealie-mcp` in
+`agents-household` is daften/mealie-mcp, built by iT3E/tnwks-mealie-mcp. It
+holds the token of the Mealie user `agent-household` (server key mode), so
+the route has no `backendAuth`, and the header rule drops the key of the
+client.
+
+| Route | Keys | Tools | Guardrails |
+| --- | --- | --- | --- |
+| `household-mealie` | `coordinator`, `household-probe` | The 60 tools of `tools/mealie-mcp.json`, by name, the deletes too (the probe key lists them, and calls `get_current_user` only) | None |
+
+- **The user.** It is a local Mealie user and an admin: Mealie lets another
+  user delete only the recipes it owns. Its token reaches the admin API of
+  Mealie too, but no tool calls it. The way back of a wrong delete is the
+  point-in-time restore of `mealie-pg`.
+- **The network.** Only the gateway reaches the server. The server reaches
+  Mealie of this site on port 9000 under `/api/`, and DNS for that one name.
+- **The privacy.** The Mealie group and household are private. Three tools can
+  set a recipe or a cookbook public, and Mealie still answers 404 on its
+  explore routes without a login (ADR-094). The CronJob
+  `mealie-mcp-egress-check` (15:36 UTC) reads those routes each day and fails
+  on any other answer. Mealie gives the same 404 for a slug that does not
+  exist, so the probe holds the slugs of the check to those of the user.
+- **The Secrets.** Both files are in
+  `kubernetes/apps/ai/agents/household/mealie-mcp/app`, made by the owner:
+  `secret.sops.yaml` (Secret `mealie-mcp-token`) and
+  `egress-check.sops.yaml` (Secret `mealie-mcp-egress-check`, the slugs of
+  the group and the household). The kustomization lists each file once it is
+  there. A pod with no Secret does not start.
+- **An update.** The CI of a Renovate pull request fails until the dump is of
+  the new image. In a clone of the release tag of iT3E/tnwks-mealie-mcp, run
+  `mealie_tools.py dump tools.json <image:tag@digest>` into
+  `tools/mealie-mcp.json`, then `mealie_tools.py write app/config/config.yaml`.
+- **To stop it** at once, delete the token of `agent-household` in Mealie:
+  each call then fails.
+
+`observability/tests/test_mealie_mcp.py` holds the server, the route, the
+dump and the checks to each other.
 
 ## Site 2
 

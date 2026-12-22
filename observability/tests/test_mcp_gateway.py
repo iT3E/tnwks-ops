@@ -163,14 +163,14 @@ def route_clients() -> dict[str, set[str]]:
 # finance stay until their pods are gone.
 NEW_CLIENTS = {
     "coordinator": {"coordinator-vault", "household-browser", "household-hass", "household-hass-ask",
-                    "household-hamcp", "household-hamcp-ask", "household-calendar"},
+                    "household-hamcp", "household-hamcp-ask", "household-calendar", "household-mealie"},
     # From step 9 of the move of finance (WS7): the routes finance and
     # finance-vault, as the finance agent of agents-finance. The stub route
     # went with the stub at step 13.
     "household-finance": {"finance", "finance-vault", "household-browser"},
     "health": {"household-browser"},
     "household-probe": {"coordinator-vault", "household-browser", "household-hass", "household-hamcp",
-                        "household-calendar"},
+                        "household-calendar", "household-mealie"},
     "infra": {"infra-cluster", "infra-flux", "infra-cluster-site2", "infra-flux-site2", "infra-terraform",
               "infra-grafana", "infra-github-read", "infra-github", "infra-github-ask", "infra-github-edit",
               "infra-vault", "infra-diagram", "infra-hass"},
@@ -192,7 +192,7 @@ def test_each_new_client_has_its_routes_only():
         if name.startswith("infra-"):
             assert c <= {"infra", "infra-host", "infra-probe"}, name
         if name in ("coordinator-vault", "household-browser", "household-hass", "household-hass-ask",
-                    "household-hamcp", "household-hamcp-ask", "household-calendar"):
+                    "household-hamcp", "household-hamcp-ask", "household-calendar", "household-mealie"):
             assert c <= {"coordinator", "household-finance", "health", "household-probe"}, name
 
 
@@ -538,6 +538,8 @@ def test_the_gateway_takes_the_agent_and_its_probe_and_reaches_the_mcp_server_on
                    # HA-MCP of the household (routes household-hamcp and
                    # household-hamcp-ask; test_hamcp_tools.py).
                    ("agents-household", "ha-mcp"): ["8086"],
+                   # The Mealie server of the household (test_mealie_mcp.py).
+                   ("agents-household", "mealie-mcp"): ["3000"],
                    # The calendar proxy of the household (route
                    # household-calendar; test_calendar_mcp.py).
                    ("agents-household", "calendar-mcp"): ["3000"],

@@ -114,6 +114,10 @@ AI_PARTS = [
     # token of the dedicated Google account behind the MCP gateway.
     {"trust_domain": "household", "part": "Calendar proxy", "namespace": "agents-household",
      "kind": "deployment", "workload": "calendar-mcp"},
+    # The Mealie server of the household (tnwks-coe effort 0021): holds the
+    # token of the Mealie user agent-household behind the MCP gateway.
+    {"trust_domain": "household", "part": "Mealie server", "namespace": "agents-household",
+     "kind": "deployment", "workload": "mealie-mcp"},
     # The sign-in check in front of the Control UI of main (task 6.57).
     # The sign-in check in front of the Control UI of the household (effort
     # 0007).
@@ -204,6 +208,10 @@ AI_SCHEDULES = [
      "within": DAILY},
     # The egress check of the calendar proxy of the household (effort 0014).
     {"trust_domain": "household", "namespace": "agents-household", "cronjob": "calendar-mcp-egress-check",
+     "within": DAILY},
+    # The egress check of the Mealie server of the household, with the privacy
+    # of its group (effort 0021).
+    {"trust_domain": "household", "namespace": "agents-household", "cronjob": "mealie-mcp-egress-check",
      "within": DAILY},
     {"trust_domain": "shared", "namespace": "monitoring", "cronjob": "agent-heartbeat-check", "within": DAILY},
     {"trust_domain": "shared", "namespace": "monitoring", "cronjob": "trace-filter-check", "within": DAILY},
