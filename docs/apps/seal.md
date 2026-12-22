@@ -31,7 +31,8 @@ restart the agent. sops reads the file at each seal.
 
 ### Turn on the session
 
-The CronJob is suspended until both of these exist:
+The CronJob is suspended until both of these exist, and the AI board shows it as
+suspended:
 
 - **The profile.** After the apply of the role in `environments/prod/aws`, its
   output `rolesanywhere_sops_seal_profile_arn` goes into

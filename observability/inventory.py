@@ -202,6 +202,9 @@ AI_SCHEDULES = [
     # 0013).
     {"trust_domain": "household", "namespace": "agents-household", "cronjob": "hass-proxy-egress-check",
      "within": DAILY},
+    # The session of the seal, each 15 minutes (docs/apps/seal.md, effort 0012).
+    # Suspended until its certificate exists.
+    {"trust_domain": "infra", "namespace": "agents-infra", "cronjob": "seal-session", "within": 35 * 60},
     # The egress check of the calendar proxy of the household (effort 0014).
     {"trust_domain": "household", "namespace": "agents-household", "cronjob": "calendar-mcp-egress-check",
      "within": DAILY},
