@@ -1,0 +1,3 @@
+kind: Changed
+body: 'github: the plan gate of prod/github is back to its default (no change, no import). plan-gate.toml listed the 8 creates of the rulesets and environments of tnwks-mealie-mcp, which Deploy 50970216385 applied.'
+time: 2026-12-22T04:20:00.000000+00:00
