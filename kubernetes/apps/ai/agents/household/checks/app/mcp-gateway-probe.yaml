@@ -21,6 +21,10 @@
 #   person and the tools of the class off are refused at the gateway; the
 #   exposed entities are counted by domain, and an entity of a sensitive
 #   domain fails the run; a straight connection to the proxy times out.
+# - on household-calendar (effort 0014): list_events with the literal
+#   placeholder of the family calendar ID is refused by G-1, so the gateway
+#   runs with the ID in the rule; the line calendar-placeholder result=...
+#   feeds CalendarRenderFailed.
 # The vault route of the coordinator (coordinator-vault) joins this probe
 # with its vault server. It changes no data. A failed run alerts as the
 # other checks do (AgentPlatformCronJobFailed, AgentPlatformCheckStale).
@@ -120,6 +124,10 @@ spec:
                 # "HA-MCP route").
                 - name: HAMCP_HOUSEHOLD_ROUTE
                   value: household-hamcp=http://mcp-gateway.ai.svc.cluster.local:3000/household-hamcp/mcp
+                # The calendar route of the household, route=URL (effort 0014):
+                # G-1 must refuse the placeholder of the calendar ID.
+                - name: CALENDAR_HOUSEHOLD_ROUTE
+                  value: household-calendar=http://mcp-gateway.ai.svc.cluster.local:3000/household-calendar/mcp
               envFrom:
                 - secretRef:
                     name: mcp-gateway-probe-secret

@@ -3,8 +3,8 @@
 # Most read kube-state-metrics; WorkflowModelUseHigh reads the token counters
 # of the model gateway. WorkflowAppDrift, MainGithubAppDrift, AgentInstructionFileChanged,
 # AgentInstructionCheckStale, AgentMemoryIndexFailed, AgentAutomationsSyncFailed,
-# AgentSessionCheckFailed, AgentSessionCheckStale and ModelBridgeRateLimited
-# read the time of the newest line of a kind, a gauge that Vector serves: the
+# AgentSessionCheckFailed, AgentSessionCheckStale, CalendarRenderFailed and
+# ModelBridgeRateLimited read the time of the newest line of a kind, a gauge that Vector serves: the
 # aggregator for the result lines (kubernetes/apps/monitoring/vector/aggregator),
 # the platform log agent for instruction-file and the model bridge
 # (kubernetes/apps/monitoring/vector/agent-platform).
@@ -366,6 +366,33 @@ spec:
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentdailyarchivefailed"
             summary: "The daily archive of {{ $labels.namespace }}/{{ $labels.pod }} failed, and its backup container started again."
             description: "kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }} -c backup --previous shows the daily-backup line and the error of the backup command."
+
+        - alert: CalendarRenderFailed
+          # The daily gateway probe of the household (platform_checks.py
+          # mcp-gateway, CALENDAR_HOUSEHOLD_ROUTE) called list_events on
+          # household-calendar with the literal placeholder of the family
+          # calendar ID, and G-1 did not refuse it: the gateway runs with the
+          # placeholder (tnwks-coe effort 0014). Its init container render
+          # found no usable ID in the Secret mcp-gateway-calendar-id and kept
+          # the placeholder, so the route refuses each call of the calendar.
+          # G-4 refused the call of the probe, so it reached nothing. It also
+          # fires when the probe got no answer of a guard (a 401, the gateway
+          # down). It fires while the newest line of the check is failed. The
+          # proxy calendar-mcp stops on a bad ID instead (KubePodNotReady).
+          expr: |
+            max by (namespace) (
+              label_replace(
+                max by (pod_namespace) (max_over_time(homelab_agent_platform_result_timestamp_seconds{pod_namespace="agents-household", check="calendar-placeholder", result="failed"}[26h]))
+                >= max by (pod_namespace) (max_over_time(homelab_agent_platform_result_timestamp_seconds{pod_namespace="agents-household", check="calendar-placeholder"}[26h])),
+                "namespace", "$1", "pod_namespace", "(.+)")
+            )
+          labels:
+            severity: warning
+          annotations:
+            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#calendarrenderfailed"
+            summary: "The calendar route household-calendar of the MCP gateway does not hold the family calendar ID: it refuses each call."
+            description: "The probe of {{ $labels.namespace }} found the placeholder of the calendar ID in G-1, or no answer of a guard. Loki: {namespace=\"ai\"} |= \"calendar-render\" gives the reason of render; the row household-calendar of the probe gives its answer."
 
         - alert: AgentInstructionFileChanged
           # An instruction file of the workspace of a personal agent (AGENTS.md,

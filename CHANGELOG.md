@@ -3,6 +3,186 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.719.0 - 2026-12-22
+
+### Removed
+
+* mealie-pg-restore: the copy of mealie-pg is gone after its restore drill passed (69 of 69 recipes, tnwks-coe effort 0021). The restore steps in docs/operations/backups.md are now for the cluster of each app, with the standby on the other site.
+
+## v2.718.0 - 2026-12-22
+
+### Changed
+
+* Mealie v3.33.0, an upstream security release, from v3.31.0, pinned by digest (tnwks-coe effort 0021). Its database migrations do not go back: the way back is a restore of mealie-pg (docs/operations/backups.md).
+
+## v2.717.1 - 2026-12-22
+
+### Fixed
+
+* mealie-pg-restore: the copy of mealie-pg for the restore drill of tnwks-coe effort 0021 has its own Flux Kustomization on homelab-wsl. It was in a folder that no Kustomization of that cluster applies, so it was never made. It also names the Postgres image of mealie-pg.
+
+## v2.717.0 - 2026-12-22
+
+### Changed
+
+* The infra agent and its workspace-backup restore-test check move to tnwks-agent-image 0.35.1: OpenClaw 2026.12.14, the same release as 0.27.1, with the patch series that adds a mute button to web Talk calls, and the OpenShell CLI 0.1.13. The household agent follows in a separate change.
+
+## v2.716.0 - 2026-12-22
+
+### Added
+
+* mealie-pg-restore: a throwaway copy of mealie-pg on homelab-wsl, restored to 2026-12-22 04:32 UTC, for the restore drill of tnwks-coe effort 0021. It archives no WAL and a later change removes it.
+
+## v2.715.1 - 2026-12-22
+
+### Fixed
+
+* write guard: the expected list holds privacy / pr of tnwks-mealie-mcp, which its ruleset requires. Without the line the guard refuses each merge there, and test_write_guard.py fails on main.
+
+## v2.715.0 - 2026-12-22
+
+### Changed
+
+* Agents: the household agents (coordinator, finance and health) run on Claude Opus 5.6 through the model bridge (entries claude-opus-bridge-main, -finance and -health), with thinking high as before; workflows and the Bedrock entries stay on Claude Opus 5.5.
+
+## v2.714.0 - 2026-12-22
+
+### Changed
+
+* github: the plan gate of prod/github is back to its default (no change, no import). plan-gate.toml listed the 8 creates of the rulesets and environments of tnwks-mealie-mcp, which Deploy 50970216385 applied.
+
+## v2.713.0 - 2026-12-22
+
+### Added
+
+* github: the rulesets main, review and release-tags and the environments release and privacy of iT3E/tnwks-mealie-mcp, as on tnwks-calendar-mcp, now that the release App is installed on it (tnwks-coe effort 0021); the plan gate of prod/github lists their 8 creates.
+
+## v2.712.0 - 2026-12-22
+
+### Changed
+
+* Agents: the infra agent runs on Claude Opus 5.6 (claude-opus-5-6 on the model bridge, entry claude-opus-bridge-infra), with thinking high as before; agents-infra-bedrock and the other trust domains stay on Claude Opus 5.5. The plan use counters of Vector list the new model.
+
+## v2.711.2 - 2026-12-21
+
+### Fixed
+
+* The database of the infra agent is restored to 2026-12-21 19:15:25 UTC, just before OpenClaw 2026.12.17 moved its agent store to schema 48, so the infra agent can run OpenClaw 2026.12.14 (tnwks-agent-image 0.27.1) again. The new timeline archives to openclaw-infra-pg-g2. The folder openclaw-infra-pg keeps the data written after the target.
+
+## v2.711.1 - 2026-12-21
+
+### Fixed
+
+* The infra agent and its workspace-backup restore-test check go back to tnwks-agent-image 0.27.1 (OpenClaw 2026.12.14). On the Claude plan, the model bridge got HTTP 400 "Third-party apps now draw from your extra usage" for each new or compacted session with the system prompt of OpenClaw 2026.12.17 (openclaw/openclaw#228360). The agent store keeps schema 48, whose reader floor of 43 lets 2026.12.14 (schema 47) admit it.
+
+## v2.711.0 - 2026-12-21
+
+### Added
+
+* github: a new public repository iT3E/tnwks-mealie-mcp, the image source of the recipe server of the household (tnwks-coe effort 0021); the plan gate of prod/github lists its 2 creates.
+
+## v2.710.0 - 2026-12-21
+
+### Changed
+
+* The infra agent and its workspace-backup restore-test check move to tnwks-agent-image 0.35.0 (OpenClaw 2026.12.17 with the patch series of the image, which adds a mute button to web Talk calls). The household agent follows in a separate change.
+
+## v2.709.0 - 2026-12-21
+
+### Changed
+
+* The household ha-mcp server and its Home Assistant component ha_mcp_tools move from 9.4.0 to 9.5.0 together. The 92 tools are unchanged; only the image of the tool dump moves.
+
+## v2.708.0 - 2026-12-21
+
+### Added
+
+* Home Assistant installs ha_mcp_tools, the component of the household ha-mcp server, from a Renovate pin (v9.4.0, the release of the server), and Renovate moves the ha-mcp image and the component in one PR.
+
+## v2.707.0 - 2026-12-21
+
+### Changed
+
+* calendar-mcp: the proxy no longer calls the hosted Calendar MCP server of Google, which needs a form approval for a write to a shared calendar. Its new backend calendar-api, a standard library MCP server in the same pod, serves the 5 tools with the same tool and argument names on the Calendar API v3, with the token that the proxy adds; no delete tool, no guest field, sendUpdates=none. Egress: www.googleapis.com and oauth2.googleapis.com.
+
+## v2.706.0 - 2026-12-21
+
+### Changed
+
+* Household coordinator: dashboard and screen tools allowed (agent and sandbox lists, policy.jsonc and its hash), so it can arrange dashboard tabs and widgets and open Control UI panes.
+
+## v2.705.0 - 2026-12-21
+
+### Changed
+
+* The lab (agents-lab, site 2) is off again after the test of the POC pwa-talk-mute: replicas 0. The image pin and the Talk config stay for the next POC.
+
+## v2.704.0 - 2026-12-21
+
+### Added
+
+* household agent: the coordinator gets the family calendar, server coord_calendar on the mcp-gateway route household-calendar with 5 tools. list_calendars (read only) is allowed on the route and the proxy for the coordinator, not the probe; G-1 to G-3 let it through. The guidance calendar.md tells the coordinator to find the family calendar by its name and use its ID; no calendar ID in git.
+
+## v2.703.1 - 2026-12-21
+
+### Fixed
+
+* The lab Control UI signs in again: the gateway of agents-lab accepts its ui-proxy sidecar on 127.0.0.1 (gateway.auth.trustedProxy.allowLoopback), which OpenClaw refused as trusted_proxy_loopback_source.
+
+## v2.703.0 - 2026-12-21
+
+### Changed
+
+* The lab (agents-lab, site 2) runs the POC pwa-talk-mute: tnwks-agent-image-lab:pwa-talk-mute-96460f7 by digest, at 1 replica until the test ends.
+
+## v2.702.0 - 2026-12-21
+
+### Added
+
+* calendar-mcp and mcp-gateway: the SOPS Secrets with the family calendar ID (and the test calendar ID, not listed yet), so the household-calendar route opens.
+
+## v2.701.0 - 2026-12-21
+
+### Changed
+
+* calendar-mcp and the mcp-gateway route household-calendar: an init container writes the family calendar ID into the rules at the start (config/render.py), from the optional SOPS Secrets calendar-mcp-calendar-id and mcp-gateway-calendar-id, and a second one loads the result with agentgateway --validate-only. On a missing or bad ID the proxy stops and the gateway keeps the placeholder, so only the calendar route refuses; the probe of the household checks that G-1 refuses the placeholder (alert CalendarRenderFailed). Git holds a placeholder only. search_events is dropped from the proxy, the route and the tests: 4 tools remain.
+
+## v2.700.0 - 2026-12-21
+
+### Changed
+
+* The agents-lab key of LiteLLM lists gpt-realtime-2.1 beside agents-lab, so the lab can call the realtime model. Its spend limit stays at 10 US dollars per 30 days.
+
+## v2.699.0 - 2026-12-21
+
+### Added
+
+* agent-platform Vector: count the failed requests of the Code Mode bridge of the agents (patterns mcp_namespace_invalid and code_mode_bridge of homelab_agent_channel_error_lines_total), with zero series; no word of the line leaves the node.
+
+## v2.698.0 - 2026-12-21
+
+### Added
+
+* Talk in the lab (agents-lab, site 2): the openai realtime provider through LiteLLM on the LAN bridge (LITELLM_REALTIME_URL in the cluster-settings of site 2), with the key agents-lab as OPENAI_API_KEY. The key needs gpt-realtime-2.1 in its models in keys.json.
+
+## v2.697.0 - 2026-12-21
+
+### Added
+
+* agents: calendar-mcp in agents-household and the gateway route household-calendar (tnwks-coe effort 0014, WS2 tasks 2.1 and 2.2, hosted design). The proxy is agentgateway v1.7.0 in front of the hosted Calendar MCP server of Google (/mcp/v1self), with backendAuth gcp from the mounted key file of the Secret calendar-mcp-google. It and the route allow 5 tools by name and no delete tool, and refuse other calendars, guest fields, and an update that does not turn off update emails. Its network rule lets in the MCP gateway only and lets out calendarmcp.googleapis.com and oauth2.googleapis.com on 443 only, with a daily egress check. The family calendar ID is a placeholder until the owner gives it, so the route refuses each call until then.
+
+## v2.696.0 - 2026-12-21
+
+### Removed
+
+* The plan gate of the MikroTik root for the router record of lab-agents.internal.tnwks.us, after its apply. The plan of the root is back to no change.
+
+## v2.695.0 - 2026-12-21
+
+### Changed
+
+* agents: the household default receive is always, so the sessions of an agent (the coordinator's included) may message each other with sessions_send; the session check compares the live default with openclaw.json instead of never
+
 ## v2.694.0 - 2026-12-21
 
 ### Changed

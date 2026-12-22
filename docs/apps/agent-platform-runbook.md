@@ -600,6 +600,40 @@ no archive failed. The rule now reads the exit code.
 day with no archive leaves the archives of the 6 days before and the
 nightly snapshot.
 
+### CalendarRenderFailed
+
+**What it means.** The daily gateway probe of the household
+(`platform-check-mcp-gateway-probe` in `agents-household`) called
+`list_events` on the route `household-calendar` with the literal placeholder
+of the family calendar ID, and the rule G-1 did not refuse it (tnwks-coe
+effort 0014). So the gateway runs with the placeholder: its init container
+`render` found no usable ID in the Secret `mcp-gateway-calendar-id` (`ai`)
+and kept the placeholder, and the route refuses each call of the calendar.
+No other route changes, and the call of the probe reached nothing (G-4
+refused it). It also fires when the probe got no answer of a guard (a 401,
+the gateway down). The proxy `calendar-mcp` does not keep the placeholder:
+on a bad ID its new pod stops in its init container (KubePodNotReady).
+
+**First checks.** In Loki: `{namespace="ai"} |= "calendar-render"` gives the
+reason of render (`missing`, `empty`, `placeholder` or `invalid`; the line
+never holds the ID), and the row `household-calendar` of the probe in
+`{namespace="agents-household"} |= "household-calendar"` gives its answer.
+Then the Secret: key `FAMILY_CALENDAR_ID`, file `calendar-id.sops.yaml` next
+to the kustomization of the app (made by the owner). The pod annotation
+`calendar.home.arpa/id-secret` is `present` once the kustomization lists it.
+
+A calendar call that fails with `Calendar API: 403 accessNotConfigured` comes
+from the backend `calendar-api` of the proxy: the Google Calendar API is not
+enabled in the Google Cloud project of the OAuth client of the dedicated
+account. The owner enables it in the Google Cloud console (APIs & Services,
+Library, Google Calendar API, Enable). The log of `calendar-api` has one line
+per call, the tool and the outcome only:
+`{namespace="agents-household", container="calendar-api"} |= "calendar-api"`.
+
+**Fix.** Fix the value with `./bin/sops edit` on the file. Reloader starts
+the pod again when the Secret changes; or restart the Deployment. The alert
+clears at the next run of the probe.
+
 ### AgentInstructionFileChanged
 
 **What it means.** An instruction file of the workspace of a personal agent
@@ -798,7 +832,7 @@ line:
 - `override`: a session of that agent that is not a Home has a
   communication override (`overrides=` counts them).
 - `no-home`: a Home of `homes.json` has no override, or another value.
-- `default-receive`: the live default receive is not `never`.
+- `default-receive`: the live default receive differs from `openclaw.json`.
 - `sends` or `visibility`: the live `agentToAgent` or session visibility
   values differ from `openclaw.json`.
 - `profiles`: an agent has a model profile that is not its own, or one from
@@ -1190,6 +1224,26 @@ of the owner (`kubectl -n agents-<name> delete pod -l
 app.kubernetes.io/name=agent`); the channel starts in about two seconds.
 If the flows to the chat service are dropped, the cause is the network,
 not the agent: see the network rule of the namespace.
+
+#### Code Mode bridge failures (no alert)
+
+The same count holds two patterns of the gateway that no alert reads.
+`mcp_namespace_invalid` is an MCP call from Code Mode that failed with
+"MCP namespace tool result is missing its owned guest projection".
+`code_mode_bridge` is any other failed request of the Code Mode bridge.
+
+- **Known cause.** Each MCP call of a turn woken by the end of a
+  background exec fails so: OpenClaw drops the MCP tools from that turn
+  (openclaw#183589; openclaw#222305). The next turn that a message
+  starts works again. From a release with openclaw#228831 that case
+  returns a refusal to the agent and logs no failed request.
+- **How often.** In Grafana Explore on the Prometheus of homelab-wsl:
+  `sum by (pod_namespace, pattern) (increase(homelab_agent_channel_error_lines_total{pattern=~"mcp_namespace_invalid|code_mode_bridge"}[1d]))`.
+- **One failure.** The agent container does not ship to Loki. Its session,
+  tool call and time are in the file log of the gateway under
+  `state/logs/` on the agent-state volume, or in
+  `kubectl -n agents-<name> logs deploy/agent -c agent | grep 'Code Mode bridge request failed'`
+  while the pod runs.
 
 ### AgentPluginRefusingTools
 

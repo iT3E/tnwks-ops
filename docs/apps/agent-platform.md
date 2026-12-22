@@ -628,8 +628,9 @@ agent (key agents-<name>) -> model gateway, name agents-<name>
 - **No fallback.** The gateway config has none. Each key lists its one name,
   so a call to any other name, or a fallback in a request, gets 403. The
   config of each agent names its one model, with no fallback list.
-- **Model:** Claude Opus 5.5 on both: `claude-opus-5-5` through the bridge,
-  and `us.anthropic.claude-opus-5-5` on Bedrock (Invoke API). The recall of
+- **Model:** Claude Opus through the bridge (`claude-opus-5-6` for infra
+  and the household, `claude-opus-5-5` for workflows), and Claude Opus 5.5 on
+  Bedrock (`us.anthropic.claude-opus-5-5`, Invoke API). The recall of
   active memory of infra, main and finance uses Claude Haiku 5.5 on the bridge
   (`claude-haiku-bridge-<domain>`), with Sonnet 5.5 and both on Bedrock to
   switch to (`docs/apps/litellm.md`, "The recall models of the infra agent").
@@ -704,9 +705,10 @@ turns two kinds of line into series:
   `overage`; `domain` is `main`, `finance`, `workflows`, `health` or `infra`; `model` is the
   model of the bridge entries of the model gateway. Each other value reads
   `other`. A value that a line does not give, or that is out of range, is
-  -1, and the records read it as unknown. So the series are at most 124 on
-  the pod on the node of the bridge (three models: Opus, and Haiku and Sonnet
-  for the recall of active memory), and 60 counters at 0 on each other pod. `observability/tests/test_plan_usage.py` keeps the lists equal to
+  -1, and the records read it as unknown. So the series are at most 148 on
+  the pod on the node of the bridge (four models: Opus 5.5 for
+  workflows, Opus 5.6, and Haiku and Sonnet for the recall of active memory), and 80
+  counters at 0 on each other pod. `observability/tests/test_plan_usage.py` keeps the lists equal to
   the entries of the model gateway, and runs the config in the pinned
   Vector, with its exporter as it is, to prove that the newest line wins,
   the counts add up, and the counter is there at 0 before the first call and
@@ -765,7 +767,12 @@ keeping.
   state volume, the Service and the Ingress
   `lab-agents.internal.tnwks.us` on `nginx-internal`, behind the sign-in
   check of the group `admins`, as for the infra agent. The ui-proxy is a
-  container of the agent pod, so the gateway trusts 127.0.0.1 only. The name
+  container of the agent pod, so the gateway trusts 127.0.0.1 only, with
+  `gateway.auth.trustedProxy.allowLoopback` set (OpenClaw refuses a
+  loopback proxy without it). That holds because the Service and the
+  network policy open only the ui port 8080, never the gateway port 18789,
+  the ui-proxy overwrites the user header and blanks the other identity
+  headers, and the agent's commands run in the sandbox, not in the pod. The name
   has a router record on the shared VIP of site 2, as the other apps there,
   and the default wildcard certificate of the internal controller.
 - **Off by default.** `replicas: 0` in git. A POC sets 1 in a pull request,

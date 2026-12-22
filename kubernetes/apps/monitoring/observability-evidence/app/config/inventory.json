@@ -817,6 +817,16 @@
       },
       {
         "trust_domain": "household",
+        "part": "Calendar proxy",
+        "namespace": "agents-household",
+        "kind": "deployment",
+        "workload": "calendar-mcp",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
         "part": "Control UI sign-in check",
         "namespace": "agents-household",
         "kind": "deployment",
@@ -1178,6 +1188,15 @@
         "trust_domain": "household",
         "namespace": "agents-household",
         "cronjob": "hass-proxy-egress-check",
+        "within": 93600,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
+        "namespace": "agents-household",
+        "cronjob": "calendar-mcp-egress-check",
         "within": 93600,
         "clusters": [
           "homelab-wsl"

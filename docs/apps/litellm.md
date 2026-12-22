@@ -11,7 +11,8 @@ Manifests: `kubernetes/apps/ai/litellm/`. Its state (keys, spend) is the cnpg
 | --- | --- |
 | `gemma3:12b`, `llama3.1:8b`, `qwen3:8b` | Ollama on the WSL host's GPU (`OLLAMA_BASE_URL`) |
 | `claude-sonnet` | Bedrock, `us.anthropic.claude-sonnet-5-5` (Converse API, us-east-1) |
-| `claude-opus-bridge-main`, `claude-opus-bridge-finance`, `claude-opus-bridge-workflows`, `claude-opus-bridge-health`, `claude-opus-bridge-infra` | The model bridge (`claude-opus-5-5` on the Claude plan), each with the bridge key of its trust domain |
+| `claude-opus-bridge-main`, `claude-opus-bridge-finance`, `claude-opus-bridge-health`, `claude-opus-bridge-infra` | The model bridge (`claude-opus-5-6` on the Claude plan), each with the bridge key of its trust domain |
+| `claude-opus-bridge-workflows` | The model bridge (`claude-opus-5-5` on the Claude plan), with the bridge key of workflows |
 | `claude-opus-bedrock` | Bedrock, `us.anthropic.claude-opus-5-5` (Invoke API, us-east-1) |
 | `agents-infra-bedrock` | The same Bedrock model, on a name that only the infra key lists: the second model of the infra agent ([The second model of the infra agent](#the-second-model-of-the-infra-agent)) |
 | `claude-haiku-bridge-infra`, `claude-sonnet-bridge-infra` | The model bridge (`claude-haiku-5-5`, `claude-sonnet-5-5` on the Claude plan) with the bridge key of infra: the recall models of the infra agent's active memory, in use ([The recall models of the infra agent](#the-recall-models-of-the-infra-agent)) |
@@ -60,11 +61,11 @@ name from one to the other, by one line in git.
 
 | Entry | Provider | Credential |
 | --- | --- | --- |
-| `claude-opus-bridge-main` | The model bridge, `anthropic/claude-opus-5-5` with `api_base` the bridge Service | `BRIDGE_KEY_MAIN` |
+| `claude-opus-bridge-main` | The model bridge, `anthropic/claude-opus-5-6` with `api_base` the bridge Service | `BRIDGE_KEY_MAIN` |
 | `claude-opus-bridge-finance` | The same | `BRIDGE_KEY_FINANCE` |
-| `claude-opus-bridge-workflows` | The same | `BRIDGE_KEY_WORKFLOWS` |
-| `claude-opus-bridge-health` | The same | `BRIDGE_KEY_HEALTH` |
-| `claude-opus-bridge-infra` | The same | `BRIDGE_KEY_INFRA` |
+| `claude-opus-bridge-workflows` | The model bridge, `anthropic/claude-opus-5-5` with `api_base` the bridge Service | `BRIDGE_KEY_WORKFLOWS` |
+| `claude-opus-bridge-health` | The model bridge, `anthropic/claude-opus-5-6` with `api_base` the bridge Service | `BRIDGE_KEY_HEALTH` |
+| `claude-opus-bridge-infra` | The model bridge, `anthropic/claude-opus-5-6` with `api_base` the bridge Service | `BRIDGE_KEY_INFRA` |
 | `claude-opus-bedrock` | Bedrock, `bedrock/invoke/us.anthropic.claude-opus-5-5` (cross-region inference profile, us-east-1) | The Bedrock credentials of the pod |
 | `agents-infra-bedrock` | The same | The same |
 | `claude-haiku-bridge-infra` | The model bridge, `anthropic/claude-haiku-5-5` with `api_base` the bridge Service | `BRIDGE_KEY_INFRA` |
@@ -175,8 +176,8 @@ as one text (the bridge README).
 
 ### The second model of the infra agent
 
-The infra agent has two models. `agents-infra` (the bridge, on the plan) is
-the default: each session starts on it. `agents-infra-bedrock` is Claude
+The infra agent has two models. `agents-infra` (Claude Opus 5.6 on the bridge, on the plan)
+is the default: each session starts on it. `agents-infra-bedrock` is Claude
 Opus on Bedrock, for one session at a time, without a pull request:
 
 - **Switch.** In the Control UI of the infra agent, pick
@@ -299,13 +300,14 @@ calls the name `agents-lab`, which points at the entry
 calls tools, and never an opus entry. The name is a line of
 `model_group_alias` like the others, so a move is a pull request too.
 
-Its key `agents-lab` lists that name only and has a spend limit, so a POC
-that loops stops at the limit and nothing else of the lab costs money. The
+Its key `agents-lab` lists that name and `gpt-realtime-2.1` (realtime Talk)
+and has a spend limit, so a POC that loops stops at the limit and nothing
+else of the lab costs money. The
 entry of `keys.json` (the value is in the Secret of the lab too, key
 `LITELLM_API_KEY`):
 
 ```json
-{"alias": "agents-lab", "key": "sk-agents-lab-<random hex>", "models": ["agents-lab"], "max_budget": 10, "budget_duration": "30d"}
+{"alias": "agents-lab", "key": "sk-agents-lab-<random hex>", "models": ["agents-lab", "gpt-realtime-2.1"], "max_budget": 10, "budget_duration": "30d"}
 ```
 
 The lab reaches the gateway from site 2 as the transcriber does, on
@@ -385,7 +387,7 @@ names the Service `litellm-app`).
 | `agents-household-finance` | `["agents-finance", "agents-finance-embeddings"]`, then the recall names `claude-haiku-bridge-main`, `claude-sonnet-bridge-main`, `agents-household-haiku-bedrock`, `agents-household-sonnet-bedrock` | `agents-household` | The same Secret, key `LITELLM_KEY_FINANCE` |
 | `agents-health` | `["agents-health", "agents-health-embeddings"]` | `agents-household` | The same Secret, key `LITELLM_KEY_HEALTH` |
 | `agents-infra` | `["agents-infra", "agents-infra-embeddings", "agents-infra-bedrock", "claude-haiku-bridge-infra", "claude-sonnet-bridge-infra", "agents-infra-haiku-bedrock", "agents-infra-sonnet-bedrock"]` | `agents-infra` | The Secret of the infra agent, key `LITELLM_KEY_INFRA` |
-| `agents-lab` | `["agents-lab"]`, with `max_budget` and `budget_duration` ([The lab](#the-lab)) | `agents-lab`, at site 2 | Secret `agent-secret`, key `LITELLM_API_KEY` |
+| `agents-lab` | `["agents-lab", "gpt-realtime-2.1"]`, with `max_budget` and `budget_duration` ([The lab](#the-lab)) | `agents-lab`, at site 2 | Secret `agent-secret`, key `LITELLM_API_KEY` |
 
 - **The household and infra trust domains.** The household pod runs three
   agents, and each has a key of its own, so the metrics name the agent of

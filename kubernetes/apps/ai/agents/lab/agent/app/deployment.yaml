@@ -59,7 +59,7 @@ spec:
         # A missing or placeholder value of the Secret stops the pod here,
         # with one line, instead of a gateway that starts half configured.
         - name: values-check
-          image: &image ghcr.io/it3e/tnwks-agent-image:0.27.1@sha256:349c12a642d3f11f44a80993989171fc96a3c753a49729791ef44f215a8edcfc
+          image: &image ghcr.io/it3e/tnwks-agent-image-lab:pwa-talk-mute-96460f7@sha256:b603fa1616dac96143c130a99c71799b243e7afb8c9b47fec6a56a0a477f0d27
           imagePullPolicy: IfNotPresent
           command:
             - sh
@@ -328,6 +328,14 @@ spec:
               value: "1"
             - name: OPENCLAW_OFFLINE
               value: "1"
+            # Talk of the lab: the openai realtime provider reads this env and
+            # calls LiteLLM (LITELLM_REALTIME_URL) with the key agents-lab, so no
+            # vendor key reaches the lab. The key needs gpt-realtime-2.1 in its models.
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: LITELLM_API_KEY
             - *clearGatewayToken
             - *localGatewayPassword
           envFrom:
@@ -373,6 +381,12 @@ spec:
         # sign-in server again (ui-proxy-settings) and sets the user header,
         # so the gateway trusts 127.0.0.1 only (../config/openclaw.json). A
         # copy of the ui-proxy of the infra agent, without its sandbox host.
+        # A loopback source needs gateway.auth.trustedProxy.allowLoopback
+        # (else trusted_proxy_loopback_source): sound here because this
+        # container is the only path of user traffic (Service and
+        # networkpolicy open 8080 only, never 18789), it overwrites the user
+        # header and blanks the other identity headers, and the agent's exec
+        # runs in the OpenShell sandbox, not in this pod.
         - name: ui-proxy
           image: docker.io/nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
           imagePullPolicy: IfNotPresent

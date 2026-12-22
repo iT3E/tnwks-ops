@@ -1014,7 +1014,10 @@ def test_the_probe_of_the_household_opens_its_browser_route_and_is_refused_on_th
     config = yaml.safe_load(GATEWAY_CONFIG.read_text())
     clients = {r["name"]: {k["metadata"]["client"] for k in r["policies"]["apiKey"]["keys"]} for r in config["routes"]}
     probe_routes = {name for name, c in clients.items() if "household-probe" in c}
-    assert probe_routes - {"coordinator-vault", "household-hass", "household-hamcp"} == {env["BROWSER_ROUTE"]} == {"household-browser"}
+    # The calendar route has a check of its own (CALENDAR_HOUSEHOLD_ROUTE,
+    # below).
+    assert probe_routes - {"coordinator-vault", "household-hass", "household-hamcp", "household-calendar"} == {
+        env["BROWSER_ROUTE"]} == {"household-browser"}
     # The Home Assistant route has a check of its own (HASS_HOUSEHOLD_ROUTE,
     # below).
     assert tuple(env["HASS_HOUSEHOLD_ROUTE"].split("=", 1)) == (
@@ -1023,6 +1026,8 @@ def test_the_probe_of_the_household_opens_its_browser_route_and_is_refused_on_th
     assert tuple(env["HAMCP_HOUSEHOLD_ROUTE"].split("=", 1)) == (
         "household-hamcp", "http://mcp-gateway.ai.svc.cluster.local:3000/household-hamcp/mcp")
     assert "ha-mcp.agents-household.svc.cluster.local:8086" in env["GATEWAY_ONLY_SERVERS"].split(",")
+    assert tuple(env["CALENDAR_HOUSEHOLD_ROUTE"].split("=", 1)) == (
+        "household-calendar", "http://mcp-gateway.ai.svc.cluster.local:3000/household-calendar/mcp")
     assert env["BROWSER_GATEWAY_URL"] == "http://mcp-gateway.ai.svc.cluster.local:3000/household-browser/mcp"
     refused = [u.strip() for u in env["REFUSED_ROUTES"].split(",")] + [env["OTHER_VAULT_GATEWAY_URL"]]
     names = [u.split("/")[-2] for u in refused]
@@ -1138,3 +1143,40 @@ def test_a_planted_key_of_another_client_on_a_route_of_infra_fails(plant):
         route["policies"]["apiKey"]["mode"] = "optional"
     with pytest.raises(AssertionError):
         infra_routes_take_infra_keys_only(config)
+
+
+@pytest.mark.parametrize(("got", "result", "fails"), [
+    # The ID is in G-1: G-1 refuses the placeholder.
+    ("refused: guard (G-1, not the family calendar)", "ok", 0),
+    # render kept the placeholder: G-1 lets it through and G-4 refuses it.
+    ("refused: guard (the tests of the probe only)", "failed", 1),
+    ("refused: guard", "failed", 1),
+    ("reached: ok", "failed", 1),
+    ("refused: HTTP 401", "failed", 1),
+    ("failed: TimeoutError", "failed", 1),
+])
+def test_the_household_calendar_route_passes_only_when_g1_refuses_the_placeholder(checks, monkeypatch, capsys,
+                                                                                   got, result, fails):
+    url = "http://gw/household-calendar/mcp"
+    monkeypatch.setattr(checks, "CALENDAR_HOUSEHOLD_ROUTE", f"household-calendar={url}")
+    calls = []
+
+    def guarded(key, name, arguments, u):
+        calls.append((key, name, arguments, u))
+        return got
+
+    monkeypatch.setattr(checks, "guarded", guarded)
+    checks.calendar_household("mcp-gateway", "probe")
+    assert calls == [("probe", "list_events", {"calendarId": "__FAMILY_CALENDAR_ID__"}, url)]
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == f"calendar-placeholder result={result}"
+    assert json.loads(lines[1])["ok"] is (fails == 0)
+    assert checks.failures == fails
+
+
+def test_the_household_calendar_check_waits_for_the_probe_key(checks, monkeypatch, capsys):
+    monkeypatch.setattr(checks, "CALENDAR_HOUSEHOLD_ROUTE", "household-calendar=http://gw/household-calendar/mcp")
+    monkeypatch.setattr(checks, "guarded", lambda *a: pytest.fail("no call without the probe key"))
+    checks.calendar_household("mcp-gateway", checks.PENDING)
+    assert capsys.readouterr().out.splitlines()[0] == "calendar-placeholder result=skipped"
+    assert checks.failures == 0

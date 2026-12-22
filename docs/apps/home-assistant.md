@@ -347,7 +347,7 @@ that touches anything else (including a new config file, since that edits
 `kustomization.yaml`) needs one as usual.
 
 Renovate bumps the image and the pinned add-ons (`hass-oidc-auth`, the
-Frigate integration, the Advanced Camera Card, kiosk-mode). The same check runs on those
+Frigate integration, the Advanced Camera Card, kiosk-mode, `ha_mcp_tools`). The same check runs on those
 PRs, which catches HA's frequent renames of trigger and condition keys.
 
 ## First-time setup
@@ -1017,13 +1017,33 @@ To stop HA-MCP at once, delete the token or turn off the user
 
 #### Update HA-MCP
 
-Renovate opens a pull request for a new tag. Its CI fails until the dump is
+Renovate opens one pull request for a new release, for the image and for
+`HA_MCP_TOOLS_VERSION` of Home Assistant together (the group `ha-mcp` of
+`.github/renovate.json5`: plain `X.Y.Z` releases, 7 days after the release).
+Its CI fails until the dump is
 of the new image: clone the tag (`git clone --depth 1 --branch v<tag> https://github.com/homeassistant-ai/ha-mcp.git`),
 run `python3 kubernetes/apps/ai/mcp-gateway/tools/hamcp_tools.py dump <clone>/src/ha_mcp "<image:tag@digest>" > kubernetes/apps/ai/mcp-gateway/tools/ha-mcp.json`,
 give each new tool a class, and put the tools of its route in the gateway
 rule, the probe guard and the `toolFilter` of the coordinator (the tests
 name each list that differs). Read the release notes for a new argument of
 `ha_call_service`, `ha_get_logs` or `ha_set_entity`.
+
+#### The component ha_mcp_tools
+
+`ha_mcp_tools` runs inside Home Assistant and gives the server bridges into
+Core (events, to-do items, automation config, config references, flows). It
+must be of the release of the server image. `prepare-config.sh` installs it
+from the source tarball of the tag, as the other add-ons, so the update card
+of HA-MCP in the Marketplace is noise: never update it there. A copy from the
+Marketplace has no `.tnwks-version`, so the next restart replaces it.
+
+Its config entry is added once, by hand: Settings > Devices & services > Add
+integration > HA-MCP > **HA-MCP File & YAML Tools**. Never pick **HA-MCP
+Server**: it runs a second MCP server inside Home Assistant, on port 9584,
+outside the gateway. The file and YAML tools of the entry stay in the class
+off, and `HAMCP_ENABLE_FILESYSTEM_TOOLS` and `ENABLE_YAML_CONFIG_EDITING` of
+the server stay `false`. Setting up the entry installs the pinned `ha-mcp`
+package of its manifest into Home Assistant from PyPI.
 
 ## Break-glass
 

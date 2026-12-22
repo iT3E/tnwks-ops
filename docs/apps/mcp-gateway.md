@@ -36,9 +36,14 @@ servers, so a key of one domain is not a key of another.
   secret: the MCP server of finance passes it to the proxy of the app, and
   the proxy puts the token of the agent in its place
   ([agent-platform.md](agent-platform.md), "The finance app").
-- **No Secret, no app token, no model key, no database.** The values of the
-  keys are in the Secrets of the clients only, and the gateway sees each key
-  only in the request that carries it.
+- **No credential, no app token, no model key, no database.** The values of
+  the keys are in the Secrets of the clients only, and the gateway sees each
+  key only in the request that carries it. Its one Secret,
+  mcp-gateway-calendar-id, holds the family calendar ID of the route
+  household-calendar, which an init container writes into the config at the
+  start: git holds a placeholder (effort 0014). With no Secret or a bad
+  value it keeps the placeholder, so only that route refuses; the probe of
+  the household finds it (CalendarRenderFailed).
 - **No service account token** (`automountServiceAccountToken: false`).
   The pod meets the `restricted` level: non-root, a read-only root file
   system, no capability, the runtime's seccomp profile.
@@ -295,6 +300,29 @@ rule drops the key of the client.
 | --- | --- | --- | --- |
 | `household-hamcp` | `coordinator`, `household-probe` | The 44 tools of its classes in `tools/ha-mcp-classes.json`, by name | G-C (`ha_call_service`), G-D (`ha_get_logs`), G-E (`ha_set_entity`), then the probe guard |
 | `household-hamcp-ask` | `coordinator` | The 14 removes and deletes, and `ha_set_integration` | None: each call waits for an adult on a card (`alwaysAskTools` `coord_hamcp_ask__*`) |
+
+### Calendar of the household
+
+The route `household-calendar` gives the coordinator the family calendar
+(tnwks-coe effort 0014) through the proxy `calendar-mcp` in
+`agents-household`, as the server entry `coord_calendar` of the household
+`openclaw.json`. The coordinator finds the family calendar with
+`list_calendars` by its name and uses its ID; its guidance
+(`config/calendar.md` of the household agent, through the Agent Guidance
+plugin) says so. G-1 still refuses each call on another calendar.
+
+Behind the proxy, the container `calendar-api` of the same pod serves the
+5 tools with the tool and argument names of the hosted Calendar MCP server
+of Google, on the Calendar API v3 (`www.googleapis.com`), with the token that
+the proxy adds (option B of the owner, 2026-12-21). The hosted server is not
+used: it asks for a form approval before a write to a shared calendar, and
+OpenClaw can not show it. `calendar-api` has no delete tool, refuses each
+argument that a tool does not list (so no guest field reaches Google), and
+sends each write with `sendUpdates=none`.
+
+| Route | Keys | Tools | Guardrails |
+| --- | --- | --- | --- |
+| `household-calendar` | `coordinator`, `household-probe` | `create_event`, `get_event`, `list_calendars`, `list_events`, `update_event` (the probe lists them, and calls the 4 tools but `list_calendars`) | G-1 (the family calendar only), G-2 (no guest field), G-3 (`notificationLevel` `NONE` on an update); `list_calendars` passes all three. G-4 for the probe key |
 
 The probe key lists the tools of `household-hamcp` and may call only
 `ha_call_service`, and the probe guard refuses each such call, so the probe
