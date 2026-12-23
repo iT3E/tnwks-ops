@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.723.0 - 2026-12-23
+
+### Changed
+
+* The workflow agents run tnwks-workflow-agents 0.12.3: the merge check fails closed when CODEOWNERS and the tier file differ, and the drift check names each repository of the reviewer App that no list names (design 0011 v1.3).
+
 ## v2.722.0 - 2026-12-23
 
 ### Changed
