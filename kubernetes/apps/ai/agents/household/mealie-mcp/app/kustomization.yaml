@@ -14,6 +14,8 @@ resources:
   - ./helmrelease.yaml
   - ./networkpolicy.yaml
   - ./egress-check.yaml
+  - ./egress-check.sops.yaml
+  - ./secret.sops.yaml
 configMapGenerator:
   - name: mealie-mcp-egress-check
     files:
