@@ -269,6 +269,26 @@ endpoints:
       - allow: { method: GET, path: "/repos/iT3E/tnwks-git-gate/pulls/*/reviews" }
       - allow: { method: POST, path: "/repos/iT3E/tnwks-git-gate/pulls/*/reviews" }
       - allow: { method: PUT, path: "/repos/iT3E/tnwks-git-gate/pulls/*/reviews/*/dismissals" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-mealie-mcp" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-mealie-mcp/pulls" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-mealie-mcp/pulls/*/files" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-mealie-mcp/pulls/*/commits" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-mealie-mcp/issues/*/comments" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-mealie-mcp/issues/*/events" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-mealie-mcp/commits/*/check-runs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-mealie-mcp/check-suites/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-mealie-mcp/actions/workflows/*/runs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-mealie-mcp/actions/runs/*/jobs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-mealie-mcp/commits/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-mealie-mcp/contents/**" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-mealie-mcp/git/trees/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-mealie-mcp/compare/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-mealie-mcp/activity" }
+      - allow: { method: POST, path: "/repos/iT3E/tnwks-mealie-mcp/check-runs" }
+      # The reviews of design 0011 v1.3, on the repositories of MERGE_CHECK_REVIEW_REPOSITORIES only.
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-mealie-mcp/pulls/*/reviews" }
+      - allow: { method: POST, path: "/repos/iT3E/tnwks-mealie-mcp/pulls/*/reviews" }
+      - allow: { method: PUT, path: "/repos/iT3E/tnwks-mealie-mcp/pulls/*/reviews/*/dismissals" }
 binaries:
   - /usr/local/bin/python3.13
   - /usr/local/bin/python3
