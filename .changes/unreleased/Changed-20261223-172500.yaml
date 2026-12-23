@@ -1,0 +1,3 @@
+kind: Changed
+body: 'The workflow agents run tnwks-workflow-agents 0.12.3: the merge check fails closed when CODEOWNERS and the tier file differ, and the drift check names each repository of the reviewer App that no list names (design 0011 v1.3).'
+time: 2026-12-23T17:25:00.000000Z

@@ -35,7 +35,7 @@ ADMISSION = ROOT / "kubernetes/apps/ai/agents/workflows/run-receiver/admission/a
 SCRIPT = APP / "scripts/merge_check_schedule.py"
 # The public repositories of the rollout of design 0011 v1.3, each with its tier file on main.
 NEW_REPOSITORIES = ("app-repo-template", "tnwks-model-bridge", "tnwks-workflow-agents", "tnwks-host-mcp", "tnwks-vault-mcp", "tnwks-diagram-mcp", "tnwks-calendar-mcp", "tnwks-sandbox-image", "tnwks-git-gate")
-IMAGE = re.compile(r"ghcr\.io/it3e/tnwks-workflow-agents:0\.8\.0@sha256:[0-9a-f]{64}")
+IMAGE = re.compile(r"ghcr\.io/it3e/tnwks-workflow-agents:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}")
 TOKEN = "t" * 40
 
 
