@@ -12,7 +12,7 @@
  * this file changes.
  */
 
-const VERSION = "1.15.0";
+const VERSION = "1.16.0";
 
 // The HA app keeps this module in memory until the page reloads, but HA hands
 // the page a new dashboard config live, including right after a restart. An
@@ -2047,7 +2047,7 @@ function weatherSheet(card) {
   const sheet = openSheet({
     render() {
       const h = card._hass, now = new Date();
-      const e = card.config?.weather || "weather.forecast_home";
+      const e = card.config?.weather || "weather.home";
       const w = h.states[e];
       if (!w) return `<div class="tt">Weather</div><div class="empty">No weather entity.</div>`;
       const isDay = h.states["sun.sun"]?.state !== "below_horizon";
@@ -2328,28 +2328,30 @@ class KitchenCard extends HTMLElement {
 
 // -------------------------------------------------------------- header
 
-// The weather entity (met.no) only refreshes about once an hour, so "now"
-// is read off the hourly forecast between its two nearest hours; the entity
-// state is the fallback. Tapping the weather opens weatherSheet().
+// The weather entity (Google Weather) refreshes its current conditions every
+// 15 minutes, so "now" is the entity's own values; the hourly forecast only
+// fills in what the entity doesn't report. Tapping the weather opens weatherSheet().
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 const compass = (deg) => (deg == null ? "" : COMPASS[Math.round(deg / 45) % 8]);
 const sameDay = (a, b) => a.toDateString() === b.toDateString();
 const hm = (d) => d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-/** Now, from the hourly forecast: temperature interpolated, the rest from the current hour. */
+/** Now, from the entity; gaps come from the hourly forecast (temperature interpolated, the rest from the nearest hour). */
 function weatherNow(w, hourly, now = new Date()) {
   const a = w?.attributes || {};
-  const out = { condition: w?.state, temp: a.temperature, humidity: a.humidity, wind: a.wind_speed, bearing: a.wind_bearing,
+  const live = !!w && !["unavailable", "unknown"].includes(w.state);
+  const out = { condition: live ? w.state : null, temp: a.temperature, humidity: a.humidity, wind: a.wind_speed, bearing: a.wind_bearing,
     uv: a.uv_index, cloud: a.cloud_coverage, dew: a.dew_point, pressure: a.pressure };
   const h = (hourly || []).map((x) => ({ ...x, t: new Date(x.datetime) })).filter((x) => !isNaN(x.t));
   const i = h.findIndex((x) => x.t > now);
   if (i > 0) {
     const p = h[i - 1], n = h[i], f = (now - p.t) / (n.t - p.t);
-    if (p.temperature != null && n.temperature != null) out.temp = p.temperature + (n.temperature - p.temperature) * f;
+    if (out.temp == null && p.temperature != null && n.temperature != null) out.temp = p.temperature + (n.temperature - p.temperature) * f;
     const c = f < 0.5 ? p : n;
     for (const [k, v] of [["condition", c.condition], ["humidity", c.humidity], ["wind", c.wind_speed], ["bearing", c.wind_bearing], ["uv", c.uv_index], ["cloud", c.cloud_coverage]])
-      if (v != null) out[k] = v;
+      if (out[k] == null && v != null) out[k] = v;
     if (out.condition === "sunny" && !(hourly.isDay ?? true)) out.condition = "clear-night";
   }
+  out.condition ??= w?.state;
   return out;
 }
 /** Today's entry of the daily forecast (not just the first one). */
@@ -2368,7 +2370,7 @@ class HeaderCard extends KitchenCard {
     if (this._hass && !this._unsubs) this._subscribeForecast();
   }
   _subscribeForecast() {
-    const e = this.config?.weather || "weather.forecast_home";
+    const e = this.config?.weather || "weather.home";
     if (!this._hass.states[e] || this._unsubs) return;
     const sub = (type, key) =>
       this._hass.connection
@@ -2466,7 +2468,7 @@ class HeaderCard extends KitchenCard {
     let h = now.getHours();
     const ap = h >= 12 ? "PM" : "AM";
     h = h % 12 || 12;
-    const w = this._hass.states[this.config.weather || "weather.forecast_home"];
+    const w = this._hass.states[this.config.weather || "weather.home"];
     const f = todayForecast(this._forecast, now);
     const wn = w ? weatherNow(w, this._hourly && Object.assign(this._hourly, { isDay: this._hass.states["sun.sun"]?.state !== "below_horizon" }), now) : null;
     const temp = wn ? Math.round(wn.temp) : null;

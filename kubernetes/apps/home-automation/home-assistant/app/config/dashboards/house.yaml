@@ -63,7 +63,7 @@ views:
           - { type: tile, entity: person.adult1 }
           - { type: tile, entity: person.adult2 }
           - type: weather-forecast
-            entity: weather.forecast_home
+            entity: weather.home
             forecast_type: daily
             grid_options: { columns: full }
 
