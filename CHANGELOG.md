@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.722.0 - 2026-12-23
+
+### Changed
+
+* home-assistant, kitchen-screensaver: Weather on the dashboards and the kitchen screensaver comes from Google Weather instead of met.no; the kitchen header shows its current temperature instead of one interpolated from the hourly forecast.
+
 ## v2.721.0 - 2026-12-22
 
 ### Changed
