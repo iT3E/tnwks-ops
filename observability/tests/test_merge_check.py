@@ -34,7 +34,7 @@ APP = ROOT / "kubernetes/apps/ai/agents/workflows/run-receiver/app"
 ADMISSION = ROOT / "kubernetes/apps/ai/agents/workflows/run-receiver/admission/admissionpolicy.yaml"
 SCRIPT = APP / "scripts/merge_check_schedule.py"
 # The public repositories of the rollout of design 0011 v1.3, each with its tier file on main.
-NEW_REPOSITORIES = ("app-repo-template", "tnwks-model-bridge", "tnwks-workflow-agents", "tnwks-host-mcp", "tnwks-vault-mcp", "tnwks-diagram-mcp", "tnwks-calendar-mcp", "tnwks-sandbox-image", "tnwks-git-gate")
+NEW_REPOSITORIES = ("app-repo-template", "tnwks-model-bridge", "tnwks-workflow-agents", "tnwks-host-mcp", "tnwks-vault-mcp", "tnwks-diagram-mcp", "tnwks-calendar-mcp", "tnwks-sandbox-image", "tnwks-git-gate", "tnwks-mealie-mcp")
 IMAGE = re.compile(r"ghcr\.io/it3e/tnwks-workflow-agents:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}")
 TOKEN = "t" * 40
 
@@ -226,11 +226,11 @@ def test_the_job_template_sets_the_owner_decisions():
         "SANDBOX_PROVIDERS": "model-gateway,github-merge-check",
         "AGENT_ENV_MODEL_ID": "agents-workflows",
         "AGENT_ENV_MODEL_GATEWAY_URL": "http://litellm-app.ai.svc.cluster.local:4000",
-        "AGENT_ENV_MERGE_CHECK_REPOSITORIES": "iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate",
+        "AGENT_ENV_MERGE_CHECK_REPOSITORIES": "iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate,iT3E/tnwks-mealie-mcp",
         "AGENT_ENV_MERGE_CHECK_AGENT_APPS": "tnwks-infra-agent[bot]",
         "AGENT_ENV_MERGE_CHECK_OWNER_ID": "26583558",
         "AGENT_ENV_MERGE_CHECK_APP_ID": "5740538",
-        "AGENT_ENV_MERGE_CHECK_REVIEW_REPOSITORIES": "iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate",
+        "AGENT_ENV_MERGE_CHECK_REVIEW_REPOSITORIES": "iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate,iT3E/tnwks-mealie-mcp",
         "AGENT_ENV_MERGE_CHECK_REVIEWER_LOGIN": "tnwks-renovate-reviewer[bot]",
     }
     assert {k: env[k].get("value") for k in want} == want
@@ -285,7 +285,7 @@ def test_the_providers_job_asks_for_the_list_of_the_merge_check():
     [container] = spec["containers"]
     env = {e["name"]: e.get("value") for e in container["env"]}
     assert env["MERGE_CHECK_GITHUB_APP_ID"] == env["GITHUB_APP_ID"] == "5740538"
-    assert env["MERGE_CHECK_GITHUB_REPOSITORY"] == "iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate"
+    assert env["MERGE_CHECK_GITHUB_REPOSITORY"] == "iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate,iT3E/tnwks-mealie-mcp"
     assert env["MERGE_CHECK_GITHUB_APP_PERMISSIONS"] == (
         "checks:write,actions:read,contents:read,pull_requests:write,metadata:read")
     # The list of the reviewer stays as it was.

@@ -31,11 +31,11 @@ it in the sandbox as `<NAME>`.
 | `MODEL_GATEWAY_URL` | `http://litellm-app.ai.svc.cluster.local:4000` |
 | `MODEL_ID` | `agents-workflows`: the Claude plan through the model bridge. The code refuses any other name; a move to Bedrock is a change of that name in LiteLLM, by a person |
 | `MERGE_CHECK_EFFORT` | `high` |
-| `MERGE_CHECK_REPOSITORIES` | `iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate` |
+| `MERGE_CHECK_REPOSITORIES` | `iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate,iT3E/tnwks-mealie-mcp` |
 | `MERGE_CHECK_AGENT_APPS` | `tnwks-infra-agent[bot]` |
 | `MERGE_CHECK_OWNER_ID` | `26583558`, the user account whose `/approve-merge <full head SHA>` comment is an owner command |
 | `MERGE_CHECK_APP_ID` | `5740538`, the reviewer App |
-| `MERGE_CHECK_REVIEW_REPOSITORIES` | `iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate`: there the reviewer App also reviews each agent head (design 0011 v1.3), an approval on a model yes and a comment with the reason when the head goes to the owner |
+| `MERGE_CHECK_REVIEW_REPOSITORIES` | `iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate,iT3E/tnwks-mealie-mcp`: there the reviewer App also reviews each agent head (design 0011 v1.3), an approval on a model yes and a comment with the reason when the head goes to the owner |
 | `MERGE_CHECK_REVIEWER_LOGIN` | `tnwks-renovate-reviewer[bot]`, to find its own reviews |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://alloy.monitoring.svc.cluster.local:4318` |
 
