@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.724.0 - 2026-12-23
+
+### Changed
+
+* merge check: tnwks-mealie-mcp, the twelfth public repository with the review ruleset, joins the lists, so that the reviewer App reviews its agent pull requests (design 0011 v1.3).
+
 ## v2.723.0 - 2026-12-23
 
 ### Changed
