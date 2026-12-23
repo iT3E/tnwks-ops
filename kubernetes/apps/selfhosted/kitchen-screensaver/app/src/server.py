@@ -55,7 +55,7 @@ class Config:
         self.album_name = env.get("IMMICH_ALBUM_NAME", "Kitchen screensaver")
         self.port = int(env.get("PORT", "8080"))
         self.page = env.get("PAGE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html"))
-        self.weather = env.get("WEATHER_ENTITY", "weather.forecast_home")
+        self.weather = env.get("WEATHER_ENTITY", "weather.home")
         self.calendars = [c for c in env.get("CALENDARS", "calendar.family").split(",") if c]
         self.dinner = env.get("DINNER_CALENDAR", "calendar.mealie_dinner")
         self.stars = [c for c in env.get("STAR_COUNTERS", "counter.stars_kid1,counter.stars_kid2").split(",") if c]
@@ -248,7 +248,7 @@ def _num(v):
 
 def pick_today(forecast, start):
     """The daily forecast entry for the display's day that begins at `start`
-    (an aware datetime); met.no's first entry is today, but don't count on it."""
+    (an aware datetime); the first entry is usually today, but don't count on it."""
     for f in forecast or []:
         d = _iso(str(f.get("datetime") or ""))
         if d and d.astimezone(start.tzinfo).date() == start.date():

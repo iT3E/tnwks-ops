@@ -1,0 +1,3 @@
+kind: Changed
+body: 'home-assistant, kitchen-screensaver: Weather on the dashboards and the kitchen screensaver comes from Google Weather instead of met.no; the kitchen header shows its current temperature instead of one interpolated from the hourly forecast.'
+time: 2026-12-23T17:05:00.000000000Z

@@ -631,10 +631,11 @@ mode, whatever the wall display wears. Picks a device made before 1.11.0 (localS
 data the first time the dashboard loads there, unless they already have one.
 Only the wall display shows the holiday offer.
 
-Weather (top right of the header): `weather.forecast_home` (met.no) only
-refreshes about hourly, so the temperature shown is interpolated from the
-hourly forecast between its two nearest hours, and today's high and low come
-from the daily entry dated today. Tap it for details: humidity, wind, UV,
+Weather (top right of the header): `weather.home`, from the Google Weather
+integration (set up in the UI, like every integration; its API key stays in
+HA's storage, not in this repo). Current conditions refresh every 15 minutes
+and are shown as they are; the hourly forecast only fills in a value the entity
+doesn't report. Today's high and low come from the daily entry dated today. Tap it for details: humidity, wind, UV,
 clouds, dew point, pressure, sunrise and sunset, the next 12 hours and the
 next days.
 

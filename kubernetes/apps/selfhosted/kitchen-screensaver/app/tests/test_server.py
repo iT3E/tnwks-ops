@@ -36,7 +36,7 @@ def cfg(**kw):
 class FakeHA:
     def __init__(self):
         self.states = {
-            "weather.forecast_home": {"state": "rainy", "attributes": {"temperature": 51.6, "temperature_unit": "°F"}},
+            "weather.home": {"state": "rainy", "attributes": {"temperature": 51.6, "temperature_unit": "°F"}},
             "counter.stars_kid1": {"state": "12", "attributes": {"friendly_name": "Kid One"}},
             "counter.stars_kid2": {"state": "7", "attributes": {"friendly_name": "Kid Two"}},
             "input_select.kitchen_theme": {"state": "halloween", "attributes": {}},
@@ -334,7 +334,7 @@ class WebSocket(unittest.TestCase):
         fake = FakeHAWebSocket()
         fake.start()
         ha = server.HomeAssistant(cfg(HASS_URL=f"http://127.0.0.1:{fake.port}"))
-        f = ha.daily_forecast("weather.forecast_home")
+        f = ha.daily_forecast("weather.home")
         self.assertEqual(len(f), 7)
         self.assertEqual(f[0]["temperature"], 51)
         self.assertEqual(fake.got[0]["type"], "weather/subscribe_forecast")
@@ -345,7 +345,7 @@ class WebSocket(unittest.TestCase):
         fake.start()
         ha = server.HomeAssistant(cfg(HASS_URL=f"http://127.0.0.1:{fake.port}"))
         with self.assertRaises(server.WebSocketError):
-            ha.daily_forecast("weather.forecast_home")
+            ha.daily_forecast("weather.home")
 
 
 if __name__ == "__main__":
