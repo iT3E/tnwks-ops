@@ -15,4 +15,4 @@ replace = [
 [[residual]]
 address = 'module.healthchecks.healthchecksio_check.this[*]'
 action  = "replace"
-reason  = "Row 4 of the rotation table: the apply replaces the 5 checks, each with a new UUID ping URL"
+reason  = "Row 4 of the rotation table: the apply replaces the 5 checks, each with a new UUID ping URL; the slug URLs the pingers use stay the same"
