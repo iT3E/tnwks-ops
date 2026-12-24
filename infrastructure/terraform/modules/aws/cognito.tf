@@ -234,15 +234,13 @@ resource "aws_cognito_user" "admin" {
 
   # On re-applies the user has already rotated this password; don't
   # try to reset it back to the temp value.
-  # replace_triggered_by ties user replacement to random_password.admin_temp,
-  # so changing the random_password.keepers (auth_posture, username) forces a
-  # fresh user + invitation email — which is what we want when flipping the
-  # pool's auth posture (e.g. password+TOTP -> WebAuthn-only).
+  # No replace_triggered_by: a new random_password (row 3 of the rotation
+  # table of effort 0018, or a change of its keepers) changes only the state,
+  # and the user stays, with its sub, MFA and passkeys. A fresh user and
+  # invitation, for example when the pool's auth posture flips, is a replace
+  # of its own (terraform plan -replace on this address).
   lifecycle {
     ignore_changes = [temporary_password]
-    replace_triggered_by = [
-      random_password.admin_temp,
-    ]
   }
 }
 
@@ -288,11 +286,10 @@ resource "aws_cognito_user" "viewer" {
 
   desired_delivery_mediums = ["EMAIL"]
 
+  # No replace_triggered_by: a new random_password changes only the state, and
+  # the user stays (row 3 of the rotation table of effort 0018).
   lifecycle {
     ignore_changes = [temporary_password]
-    replace_triggered_by = [
-      random_password.viewer_temp,
-    ]
   }
 }
 
@@ -336,11 +333,10 @@ resource "aws_cognito_user" "kiosk" {
     email_verified = true
   }
 
+  # No replace_triggered_by: a new random_password changes only the state, and
+  # the user stays (row 3 of the rotation table of effort 0018).
   lifecycle {
     ignore_changes = [temporary_password]
-    replace_triggered_by = [
-      random_password.kiosk_temp,
-    ]
   }
 }
 
