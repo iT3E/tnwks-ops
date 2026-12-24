@@ -3,6 +3,16 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.727.0 - 2026-12-24
+
+### Added
+
+* AWS identity: the role iam-role-sops-seal encrypts new SOPS files with the SOPS key and decrypts none (effort 0012)
+
+### Changed
+
+* Terraform CI roles: the apply role of bootstrap/aws-identity may make and delete the role iam-role-sops-seal (effort 0012)
+
 ## v2.726.0 - 2026-12-24
 
 ### Added
