@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.725.0 - 2026-12-24
+
+### Added
+
+* The Mealie server of the household (mealie-mcp in agents-household), its gateway route household-mealie with 60 tools for the coordinator, its daily egress and privacy check, and its rows in the gateway probe (tnwks-coe effort 0021).
+
 ## v2.724.0 - 2026-12-23
 
 ### Changed
