@@ -127,7 +127,7 @@ views:
                   - { entity: binary_sensor.dishwasher_power, name: Dishwasher, on_text: Running, off_text: Idle }
                   - { entity: binary_sensor.washer_power, name: Washer, on_text: Running, off_text: Idle }
                   - { entity: binary_sensor.dryer_power, name: Dryer, on_text: Running, off_text: Idle }
-                  - { entity: weather.forecast_home, name: Wind, attribute: wind_speed, unit: " mph" }
+                  - { entity: weather.home, name: Wind, attribute: wind_speed, unit: " mph" }
 
           - path: calendar
             title: Calendar

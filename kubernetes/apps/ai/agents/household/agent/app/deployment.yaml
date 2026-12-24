@@ -92,7 +92,7 @@ spec:
         # only, never a value. The policy check (the Component in
         # kustomization.yaml) runs next.
         - name: values-check
-          image: &image ghcr.io/it3e/tnwks-agent-image:0.27.1@sha256:349c12a642d3f11f44a80993989171fc96a3c753a49729791ef44f215a8edcfc
+          image: &image ghcr.io/it3e/tnwks-agent-image:0.35.1@sha256:95aeba78a6c6f7251e10891af9f4615944d89aac9d4ab82bcfc1fa1c3b17f585
           imagePullPolicy: IfNotPresent
           command:
             - sh
@@ -261,6 +261,16 @@ spec:
               value: "1"
             - name: OPENCLAW_OFFLINE
               value: "1"
+            # The DSN of the database cluster of the gateway (effort 0017,
+            # phase 6, owner ruling R17 as on infra): each step of this pod
+            # that runs OpenClaw with the gateway key. Never the sandbox, and
+            # not policy-check or automations-sync, which read the port key.
+            - &databaseDsn
+              name: OPENCLAW_DATABASE_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: openclaw-household-pg-app
+                  key: uri
           securityContext: *containerSecurity
           resources:
             requests:
@@ -281,11 +291,28 @@ spec:
               mountPath: /home/node/.config
         # The lock step (scripts/recover-lock.sh of the pilot): a state lock
         # that a killed gateway left is recovered with the fingerprint of its
-        # own inspection, before doctor, which would wait on it. No secret.
+        # own inspection, before doctor, which would wait on it. Its one
+        # secret is the DSN (phase 6, effort 0017).
         - name: recover-lock
           image: *image
           imagePullPolicy: IfNotPresent
-          command: ["sh", "/scripts/recover-lock.sh"]
+          # Phase 6 of household (effort 0017), as phase 4 of infra: until port
+          # wrote the marker .tnwks-database-ported, recover-lock reads the
+          # port key (openclaw-port.json: the connection, no family override).
+          # On the SQLite stores of before the port, the product refuses the
+          # gateway key ("PostgreSQL Gateway recovery requires its original
+          # anchor"), and the shared script reads that refusal as no lock.
+          command:
+            - sh
+            - -c
+            - |
+              if [ -e /home/node/data/.tnwks-database-ported ]; then
+                echo "recover-lock config=gateway"
+              else
+                echo "recover-lock config=port"
+                export OPENCLAW_CONFIG_PATH=/home/node/config/openclaw-port.json
+              fi
+              exec sh /scripts/recover-lock.sh
           env: *env
           securityContext: *containerSecurity
           resources:
@@ -311,6 +338,72 @@ spec:
             - name: guidance
               mountPath: /home/node/guidance
               readOnly: true
+        # port (effort 0017, phase 6 of household, as phase 4 of infra; Design
+        # Doc section 9, owner ruling R17; scripts/database-port.sh). It moves
+        # the stores of the families state and agent of each agent of this
+        # gateway (coordinator, finance and health) from SQLite to the
+        # database cluster of the gateway (../../db, openclaw-household-pg),
+        # once: the marker .tnwks-database-ported on agent-state makes it
+        # skip. It works on a writable copy of openclaw-port.json (the
+        # connection, no override) in /tmp: doctor --fix, then for each family
+        # the dry run, the port, and the family in the progress mark
+        # .tnwks-database-port. It stops when the database key of the copy
+        # differs from the one of openclaw.json, and logs a dry run of the way
+        # back to sqlite before the gateway starts; a failed one is a warning
+        # (back=failed) and the pod starts (R17 point 11). It runs after
+        # recover-lock, which frees the state lock, and before doctor, which
+        # reads openclaw.json; archive keeps a copy of the SQLite stores from
+        # before the port.
+        - name: port
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/scripts/database-port.sh"]
+          env:
+            - name: OPENCLAW_STATE_DIR
+              value: /home/node/data/state
+            - name: OPENCLAW_CONFIG_PATH
+              value: /tmp/port/openclaw.json
+            - name: XDG_CACHE_HOME
+              value: /home/node/data/state/.cache
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+            - name: OPENCLAW_GATEWAY_TOKEN
+              value: ""
+            - name: OPENCLAW_GATEWAY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: OPENCLAW_GATEWAY_TOKEN
+            - *databaseDsn
+            - name: CONFIG_SRC
+              value: /home/node/config/openclaw-port.json
+            - name: GATEWAY
+              value: /home/node/config/openclaw.json
+            - name: IDENTITY
+              value: /home/node/config/identity-scopes.json
+            - name: FAMILIES
+              value: state agent
+            - name: PROGRESS
+              value: /home/node/data/.tnwks-database-port
+            - name: PORTED
+              value: /home/node/data/.tnwks-database-ported
+          envFrom:
+            - secretRef:
+                name: agent-secret
+            - configMapRef:
+                name: agent-ui-settings
+          securityContext: *containerSecurity
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 2Gi
+          volumeMounts: *configMounts
         # Doctor migrates the state of an older release, with the npm cache
         # of the image, offline. The daily check of the platform is an
         # automation job in the state of the gateway: OpenClaw 2026.12.12
@@ -354,6 +447,7 @@ spec:
                 secretKeyRef:
                   name: agent-secret
                   key: OPENCLAW_GATEWAY_TOKEN
+            - *databaseDsn
           envFrom: &secrets
             - secretRef:
                 name: agent-secret
@@ -514,6 +608,7 @@ spec:
                 secretKeyRef:
                   name: agent-secret
                   key: LITELLM_KEY_HEALTH
+            - *databaseDsn
           securityContext: *containerSecurity
           resources:
             requests:
@@ -573,6 +668,7 @@ spec:
                 secretKeyRef:
                   name: agent-secret
                   key: LITELLM_KEY_HEALTH
+            - *databaseDsn
           envFrom:
             - *uiSettings
           securityContext: *containerSecurity
@@ -620,6 +716,7 @@ spec:
               value: "1"
             - *clearGatewayToken
             - *localGatewayPassword
+            - *databaseDsn
             # The embeddings key of each agent: its model key, which lists
             # its embeddings model too.
             - name: EMBEDDINGS_KEY_COORDINATOR
@@ -714,6 +811,25 @@ spec:
         # the config gives the pod a new template, and a change of the Secret
         # starts the pod again (Reloader), so the copy is never older than
         # the files of the gateway.
+        #
+        # PORTED and PROGRESS (effort 0017, phase 6, as infra since finding a
+        # of task 5.8): the two marks of the step port, the paths of its env.
+        # With them the backup checks after each archive that it holds the
+        # anchor of each store on PostgreSQL (one line
+        # `daily-backup anchor=<path> ... schema=<schema>` each), and keeps a copy
+        # of the marks beside it (openclaw-backup-<day>.marks.tar).
+        # BACKUP_AGENTS is the agents of openclaw.json, whose stores the
+        # archive must hold (a test checks it). A failed check fails the day
+        # once, but keeps its archive as openclaw-backup-<day>.unchecked.tar.gz.
+        # The workspaces stay in the backup until each agent is on its share
+        # (BACKUP_NO_WORKSPACE comes with phase 7).
+        #
+        # TMPDIR: the backup command stages its scratch (the export of the
+        # Postgres state to SQLite, then the archive) in os.tmpdir(), as large
+        # as the database, so not in the tmp emptyDir: on the state volume, in
+        # a private directory beside the archives (outside the workspaces, so
+        # no sandbox gets it), emptied at each start of the container, as on
+        # infra.
         - name: backup
           image: *image
           imagePullPolicy: IfNotPresent
@@ -726,7 +842,11 @@ spec:
               if [ -e "$d" ]; then find "$d" -mindepth 1 -delete; else mkdir "$d"; fi
               chmod 0700 "$d"
               cp /home/node/config/openclaw.json /home/node/config/identity-scopes.json "$d/"
-              INSTRUCTION_WORKSPACES='/home/node/data/state/workspace-coordinator /home/node/data/state/workspace-finance /home/node/data/state/workspace-health' OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh
+              s=/home/node/data/archives/scratch
+              if [ -e "$s" ]; then find "$s" -mindepth 1 -delete; else mkdir -p "$s"; fi
+              chmod 0700 "$s"
+              export TMPDIR="$s"
+              INSTRUCTION_WORKSPACES='/home/node/data/state/workspace-coordinator /home/node/data/state/workspace-finance /home/node/data/state/workspace-health' BACKUP_AGENTS='coordinator finance health' PORTED=/home/node/data/.tnwks-database-ported PROGRESS=/home/node/data/.tnwks-database-port OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh
           env: *gatewayEnv
           envFrom: *secrets
           resources:
@@ -770,8 +890,14 @@ spec:
           env:
             - name: OPENCLAW_STATE_DIR
               value: /tmp/state
+            # The port key (effort 0017, phase 6): the gateway key with the
+            # connection and no family override, so the scratch state of the
+            # CLI in /tmp/state stays on SQLite and makes no store in the
+            # database, as on policy-check. The jobs and the sessions are in
+            # the gateway, which it calls on loopback; the values it compares
+            # are the same in both keys. No DSN.
             - name: OPENCLAW_CONFIG_PATH
-              value: /home/node/config/openclaw.json
+              value: /home/node/config/openclaw-port.json
             - name: OPENCLAW_CONFIG_READONLY
               value: "1"
             - name: OPENCLAW_NO_AUTO_UPDATE

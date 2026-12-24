@@ -16,6 +16,19 @@ variable "ci_trail_read" {
   default = null
 }
 
+variable "seal_role" {
+  description = <<-EOT
+    The role that encrypts new SOPS files (seal_role.tf). trusted_role_name is
+    the one role of the prod account that may assume it. boundary_policy_name
+    is the permissions boundary that bootstrap/state makes.
+  EOT
+  type = object({
+    name                 = string
+    trusted_role_name    = string
+    boundary_policy_name = string
+  })
+}
+
 variable "step0_role" {
   description = <<-EOT
     The temporary role of step 0 of effort 0018 (step0_role.tf), or null for

@@ -3,6 +3,70 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.728.0 - 2026-12-24
+
+### Added
+
+* AWS: the Roles Anywhere role and profile tnwks-rolesanywhere-sops-seal, which may only assume the encrypt-only role iam-role-sops-seal (effort 0012)
+
+## v2.727.0 - 2026-12-24
+
+### Added
+
+* AWS identity: the role iam-role-sops-seal encrypts new SOPS files with the SOPS key and decrypts none (effort 0012)
+
+### Changed
+
+* Terraform CI roles: the apply role of bootstrap/aws-identity may make and delete the role iam-role-sops-seal (effort 0012)
+
+## v2.726.0 - 2026-12-24
+
+### Added
+
+* The coordinator of the household gets the 60 Mealie tools (recipes, meal plans, shopping lists) as coord_mealie.
+
+## v2.725.0 - 2026-12-24
+
+### Added
+
+* The Mealie server of the household (mealie-mcp in agents-household), its gateway route household-mealie with 60 tools for the coordinator, its daily egress and privacy check, and its rows in the gateway probe (tnwks-coe effort 0021).
+
+## v2.724.0 - 2026-12-23
+
+### Changed
+
+* merge check: tnwks-mealie-mcp, the twelfth public repository with the review ruleset, joins the lists, so that the reviewer App reviews its agent pull requests (design 0011 v1.3).
+
+## v2.723.0 - 2026-12-23
+
+### Changed
+
+* The workflow agents run tnwks-workflow-agents 0.12.3: the merge check fails closed when CODEOWNERS and the tier file differ, and the drift check names each repository of the reviewer App that no list names (design 0011 v1.3).
+
+## v2.722.0 - 2026-12-23
+
+### Changed
+
+* home-assistant, kitchen-screensaver: Weather on the dashboards and the kitchen screensaver comes from Google Weather instead of met.no; the kitchen header shows its current temperature instead of one interpolated from the hourly forecast.
+
+## v2.721.0 - 2026-12-22
+
+### Changed
+
+* The household agent, its restore-test check and the scratch-share runbook move to tnwks-agent-image 0.35.1, which adds a mute button to web Talk calls and stays on OpenClaw 2026.12.14.
+
+## v2.720.1 - 2026-12-22
+
+### Security
+
+* Flux admission: a policy holds the Flux MCP server of the infra agent to the fields that its tools change, at both sites.
+
+## v2.720.0 - 2026-12-22
+
+### Added
+
+* Phase 6 of effort 0017: the household gateway moves the stores of the families state and agent of coordinator, finance and health to its database cluster openclaw-household-pg, with the init step port of infra phase 4 (the port key openclaw-port.json, the DSN in each container that runs OpenClaw with the gateway key, the marks on agent-state, the anchor check of the daily backup for the three agents) and the egress rule to the cluster on 5432. policy-check and automations-sync read the port key and get no DSN.
+
 ## v2.719.0 - 2026-12-22
 
 ### Removed

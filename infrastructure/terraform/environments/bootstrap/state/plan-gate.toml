@@ -1,0 +1,7 @@
+# The plan gate of this root (docs/operations/ci.md, "The plan gate"): the
+# apply role of bootstrap/aws-identity gets the statement MakeTheSealRole
+# (effort 0012). The change after the apply deletes this file.
+[[residual]]
+address = 'module.state.aws_iam_role_policy.ci["bootstrap/aws-identity:apply"]'
+action = "update"
+reason = "The statement of the seal role"
