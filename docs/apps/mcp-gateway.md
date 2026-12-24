@@ -342,7 +342,8 @@ Mealie (tnwks-coe effort 0021). The server `mealie-mcp` in
 `agents-household` is daften/mealie-mcp, built by iT3E/tnwks-mealie-mcp. It
 holds the token of the Mealie user `agent-household` (server key mode), so
 the route has no `backendAuth`, and the header rule drops the key of the
-client.
+client. The coordinator has it as the server entry `coord_mealie` of its
+`openclaw.json`. Finance and health do not.
 
 | Route | Keys | Tools | Guardrails |
 | --- | --- | --- | --- |
@@ -370,6 +371,8 @@ client.
   the new image. In a clone of the release tag of iT3E/tnwks-mealie-mcp, run
   `mealie_tools.py dump tools.json <image:tag@digest>` into
   `tools/mealie-mcp.json`, then `mealie_tools.py write app/config/config.yaml`.
+  When the tool names change, change `coord_mealie` in `openclaw.json` and
+  `openclaw-port.json` of the household too.
 - **To stop it** at once, delete the token of `agent-household` in Mealie:
   each call then fails.
 

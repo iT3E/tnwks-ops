@@ -139,6 +139,7 @@
           "coord_hamcp__*",
           "coord_hamcp_ask__*",
           "coord_calendar__*",
+          "coord_mealie__*",
           "browser",
           "fin_firefly__*",
           "fin_vault__*",
@@ -376,6 +377,77 @@
             "list_calendars",
             "list_events",
             "update_event"
+          ]
+        }
+      },
+      "coord_mealie": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/household-mealie/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_COORDINATOR}"
+        },
+        "toolFilter": {
+          "include": [
+            "add_recipe_to_shopping_list",
+            "add_shopping_items",
+            "create_category",
+            "create_cookbook",
+            "create_food",
+            "create_mealplan_entry",
+            "create_random_mealplan_entry",
+            "create_recipe",
+            "create_recipe_tool",
+            "create_shopping_list",
+            "create_tag",
+            "create_unit",
+            "delete_category",
+            "delete_cookbook",
+            "delete_food",
+            "delete_mealplan_entry",
+            "delete_recipe",
+            "delete_recipe_image",
+            "delete_recipe_tool",
+            "delete_shopping_item",
+            "delete_shopping_list",
+            "delete_tag",
+            "delete_unit",
+            "duplicate_recipe",
+            "get_cookbook",
+            "get_current_user",
+            "get_mealplans",
+            "get_recipe",
+            "get_shopping_list",
+            "get_todays_meals",
+            "import_recipe_from_url",
+            "list_categories",
+            "list_cookbooks",
+            "list_foods",
+            "list_recipe_tools",
+            "list_shopping_lists",
+            "list_tags",
+            "list_units",
+            "list_unused_categories",
+            "list_unused_recipe_tools",
+            "list_unused_tags",
+            "mark_recipe_made",
+            "merge_foods",
+            "merge_units",
+            "parse_ingredients",
+            "rate_recipe",
+            "rename_category",
+            "rename_recipe_tool",
+            "rename_shopping_list",
+            "rename_tag",
+            "search_recipes",
+            "set_recipe_image_from_url",
+            "update_cookbook",
+            "update_food",
+            "update_mealplan_entry",
+            "update_recipe",
+            "update_shopping_item",
+            "update_unit",
+            "upload_recipe_asset",
+            "upload_recipe_image"
           ]
         }
       },
@@ -685,6 +757,7 @@
             "coord_hamcp__*",
             "coord_hamcp_ask__*",
             "coord_calendar__*",
+            "coord_mealie__*",
             "browser"
           ],
           "deny": [
@@ -1189,7 +1262,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:ebd7c16d9e159de4b11a060c28e27d81d6978ba0b56ef415025b7465cd9049e7"
+          "expectedHash": "sha256:0a2046f0e6ec9e8bc85c0fd039d78010e94150ce2231f5d4e3d1777d70b9e497"
         }
       }
     }
