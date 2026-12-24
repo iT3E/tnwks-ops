@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.726.0 - 2026-12-24
+
+### Added
+
+* The coordinator of the household gets the 60 Mealie tools (recipes, meal plans, shopping lists) as coord_mealie.
+
 ## v2.725.0 - 2026-12-24
 
 ### Added
