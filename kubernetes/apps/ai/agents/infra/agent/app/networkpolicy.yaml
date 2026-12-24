@@ -130,3 +130,23 @@ spec:
         - ports:
             - port: "5432"
               protocol: TCP
+    # The seal plugin (docs/apps/seal.md): the write guard gets the digests of
+    # each seal on 8081, not on the port of the MCP gateway.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: write-guard
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8081"
+              protocol: TCP
+    # sops in the seal plugin encrypts the data key of a file with the SOPS key
+    # (kms:Encrypt), with the session of seal-session. The sops process gets
+    # no proxy variable, so it goes direct.
+    - toFQDNs:
+        - matchName: kms.us-west-2.amazonaws.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

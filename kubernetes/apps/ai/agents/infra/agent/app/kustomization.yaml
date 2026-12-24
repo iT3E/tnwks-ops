@@ -93,6 +93,8 @@ configMapGenerator:
       # The sandbox policy (the policy of the openshell entry of
       # openclaw.json): one network rule, to the git gate.
       - sandbox-policy.yaml=../config/sandbox-policy.yaml
+      # The target list of the seal plugin (docs/apps/seal.md).
+      - seal-targets.yaml=../config/seal-targets.yaml
     options:
       annotations:
         kustomize.toolkit.fluxcd.io/substitute: disabled

@@ -1611,11 +1611,16 @@ def test_the_guard_runs_with_the_read_token_the_denylist_and_the_pinned_images()
         assert gate in path.parents or path in copy or "write-guard-terms" not in text, path
 
 
-def test_only_the_gateway_reaches_the_guard():
+def test_only_the_two_gateways_reach_the_guard():
     (policy,) = [d for d in yaml.safe_load_all((APP / "networkpolicy.yaml").read_text()) if d]
     froms = [p["matchLabels"] for r in policy["spec"]["ingress"] for p in r.get("fromEndpoints", [])]
     assert [(p["io.kubernetes.pod.namespace"], p["app.kubernetes.io/name"]) for p in froms] == [
-        ("ai", "mcp-gateway")]
+        ("ai", "mcp-gateway"), ("agents-infra", "agent")]
+    # Each its own port: the Gateway pod gets the seal port only
+    # (test_seal_targets.py).
+    to = {p["app.kubernetes.io/name"]: r["toPorts"][0]["ports"] for r in policy["spec"]["ingress"]
+          for p in [e["matchLabels"] for e in r.get("fromEndpoints", [])]}
+    assert {k: [p["port"] for p in v] for k, v in to.items()} == {"mcp-gateway": ["8080"], "agent": ["8081"]}
     assert [e for r in policy["spec"]["ingress"] for e in r.get("fromEntities", [])] == ["host"]
     fqdns = [f["matchName"] for r in policy["spec"]["egress"] for f in r.get("toFQDNs", [])]
     assert fqdns == ["api.github.com"]

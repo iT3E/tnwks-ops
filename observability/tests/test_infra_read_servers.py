@@ -290,6 +290,8 @@ def test_the_infra_list_is_the_64_read_and_host_tools_of_main_the_grafana_reads_
     # (promptTools of host-approval), for a one-off repair of a stuck job.
     # pause: the wait of the pause plugin (agent image 0.14.0), in the
     # gateway with no sandbox lease, for the waits of a poll.
+    # seal: the tool of the seal plugin (docs/apps/seal.md), which encrypts a
+    # value into the files of a target of seal-targets.yaml.
     # ask_user to show_widget: core tools that the default sandbox allowlist leaves
     # out (structured questions, the progress card, new sessions, task
     # suggestions, agent and skill lookups, PDF reading, chat widgets). The conversations_*
@@ -306,6 +308,6 @@ def test_the_infra_list_is_the_64_read_and_host_tools_of_main_the_grafana_reads_
     # refuses reset and delete of the session it runs in.
     assert [t for t in entry["tools"]["alsoAllow"] if "__" not in t] == [
         "memory_search", "memory_get", "exec", "web_fetch", "automations", "pause",
-        "ask_user", "progress_card", "sessions_create", "sessions", "suggest_task", "dismiss_task",
+        "seal", "ask_user", "progress_card", "sessions_create", "sessions", "suggest_task", "dismiss_task",
         "agents_list", "agents_wait", "skills_search", "skill_library", "skill_workshop", "pdf",
         "show_widget", "canvas", "web_search", "host_call", "browser"]

@@ -219,6 +219,79 @@ pull request, and Flux gives it to the guard. The guard reads it at start,
 and Reloader restarts the guard when the Secret changes.
 The read roles of infra read no Secret.
 
+## The seal record
+
+`GUARD_SEAL` is `on` in `app/deployment.yaml`. With `off` there is no endpoint, and
+no rule for sealed files. It is the guard side of contract C8 of effort 0012 in
+tnwks-coe. [seal.md](seal.md) has the side of the agent.
+The seal plugin of the agent image encrypts a value into the files of a target,
+and gives the guard the digest of each file.
+
+The guard listens on a second port, 8081, for `POST /seal` only. The
+plugin calls `http://write-guard.agents-infra.svc.cluster.local:8081/seal`:
+
+- **The bearer** is the key `SEAL_TOKEN` of the Secret
+  `write-guard-seal-token`, at least 32 characters, read at each call and
+  compared in constant time. With no such Secret the guard still starts: it
+  refuses each seal, and each other write goes on.
+- **The body** is JSON, at most 64 KiB, with a closed schema: `version` (1),
+  `request_id`, `action` (`seal`, `rotate` or `create`), `target`, `card_id`
+  (a UUID, or null when the call needed no card) and 1 to 20 `files`
+  (`path` and `sha256`).
+- **The answer** is 200 with `{"request_id": "...", "result": "accepted"}`, after
+  the digests are stored. A refusal is 403, or 409 for a request ID that came
+  before with another body, with
+  `{"request_id": "...", "result": "refused", "reason": "<code>"}`. The same
+  request ID with the same body gets the same answer. A call with a wrong
+  bearer, path or method gets 401, 404 or 405.
+
+The guard reads the target list (`seal-targets.yaml`, beside the
+`openclaw.json` of infra) and the paths from tnwks-ops at one commit of the
+default branch. The reasons, as the plugin knows them:
+
+| Reason | When |
+| --- | --- |
+| `bad-request` | the form of the call is wrong |
+| `request-id-reused` | the request ID came before with another body |
+| `unknown-target` | the target is not in the list |
+| `path-not-a-copy` | a path is not a copy of the target |
+| `copies-incomplete` | the files are not all the copies of the target |
+| `path-not-on-main` | seal or rotate, and a path is not on the default branch |
+| `path-on-main` | create, and a path is on the default branch |
+| `approval-missing` | no card ID, and the domain is not infra, the target has `card: true`, or the action is create |
+| `unavailable` | the list is not there or not whole, a read failed, the bearer file is not there, or the check took more than 12 seconds. The log has the detail |
+
+The image of the guard has no YAML parser. The guard reads a small part of
+YAML (block maps and lists, and lists and scalars in one line) and refuses the
+rest, so quote a scalar that looks like a number, a date or a yes. A test
+compares the reader with PyYAML, on the real list too.
+
+**The store** holds the digests in the memory of the guard, for 7 days, for
+the last 1000 seals, and as many refusals. A restart (a new version, a new denylist, a move of the
+pod) drops them all: a sealed file that is not pushed yet then needs a new
+seal, and for a typed value a new entry.
+
+**Rule 9.** A write of a sealed file to tnwks-ops is refused (`seal-digest`)
+unless the sha256 of its bytes is the digest of a recent seal at the same
+path. All sealed files of one call need the same request ID. A sealed file is
+one with `.sops.` in its path; the policy file `.sops.yaml` at the root is not.
+While the ID of tnwks-ops does not resolve, a sealed file is refused
+(`seal-unresolved`). Rules 1 to 8 hold as before.
+
+| Write path of infra | Rule 9 |
+| --- | --- |
+| `create_or_update_file` and `push_files`, on `infra-github` and `infra-github-ask` | yes |
+| `edit_file`, on `infra-github-edit` | yes, on the file that results |
+| a push through the git gate ([git-gate.md](git-gate.md)) | no: the gate does not call this guard |
+| a branch create, a branch update, a merge | no: they carry no file; the merge check reads the files |
+
+In each case a sealed file stays in the hard tier of the merge check, so the
+owner merges it ([merge-check.md](merge-check.md)).
+
+Port 8081 is in the Service, and only the Gateway pod of the infra agent reaches
+it (`app/networkpolicy.yaml`). To turn the seal record off, set `GUARD_SEAL` to
+`off`: the guard then has no endpoint, so each seal of the plugin fails.
+
 ## Logs
 
 One line for each refusal, with the tool, the ID of the repository and the
@@ -243,7 +316,10 @@ missing), `default-branch`,
 `github` (a read failed), `token`, `tool`, `batch`, `json`, `partial`,
 `size`, `repository`, `route`, `fault`, `rerun-method`, `rerun-args`,
 `rerun-run`, `sub-issue-method`, `sub-issue-replace-parent`, `sub-issue-not-child`, and on `/edit` `edit-path`,
-`edit-sha`, `edit-file`, `edit`.
+`edit-sha`, `edit-file`, `edit`. With the seal record on, also `seal-digest` and
+`seal-unresolved`, and one line for each call of the seal endpoint: the request
+ID, the action, the target, the card ID and the path and digest of each file, or
+the status, the reason and the detail of a refusal. Never the bearer or a part of a file.
 
 ## Tests
 
@@ -257,6 +333,9 @@ missing), `default-branch`,
   1 MiB, and a repository on the wrong route are refused and never reach
   the server; the guard never gets the key; a guard that is down refuses
   each write while the reads go on).
+- `observability/tests/test_write_guard_seal.py`: [the seal record](#the-seal-record),
+  off and on. In CI only: a dummy file that sops seals to an age key of the
+  test passes the pinned scanner (OQ-001 of effort 0012).
 - `observability/tests/test_github_edit.py`: the path `/edit`, with the edit
   server ([github-edit.md](github-edit.md)).
 - `observability/tests/test_write_guard_config.py`: the config of the
