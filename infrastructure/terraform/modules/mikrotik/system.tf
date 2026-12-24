@@ -177,3 +177,32 @@ resource "routeros_ip_service" "api_ssl" {
   certificate = var.api_certificate
   disabled    = false
 }
+
+# The provider login (effort 0018, rotation table row 15). The bootstrap
+# script makes the account the provider logs in with. A change of its password
+# in the middle of an apply cuts the provider off, so Terraform makes a second
+# account here. A later change moves the provider to it, and the old account
+# goes.
+locals {
+  service_account_enabled = nonsensitive(var.service_account_username != null)
+}
+
+resource "routeros_system_user" "service_account" {
+  count = local.service_account_enabled ? 1 : 0
+
+  name     = var.service_account_username
+  password = var.service_account_password
+  group    = "full"
+  comment  = "Terraform provider login (terraform)"
+
+  lifecycle {
+    precondition {
+      condition     = var.service_account_password != null
+      error_message = "service_account_password is required: a RouterOS user created without one has an empty password."
+    }
+    precondition {
+      condition     = var.provider_login_username == null || var.service_account_username != var.provider_login_username
+      error_message = "service_account_username must differ from the account that the provider logs in with today."
+    }
+  }
+}
