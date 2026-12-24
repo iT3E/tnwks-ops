@@ -1,0 +1,3 @@
+kind: Added
+body: 'write-guard: the guard side of the seal record of effort 0012, off by default. When on, it takes the digests of a seal from the seal plugin and refuses a sealed file of tnwks-ops, written through the MCP gateway, that matches none.'
+time: 2026-12-22T12:00:00Z
