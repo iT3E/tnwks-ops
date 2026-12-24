@@ -1,3 +1,0 @@
-kind: Added
-body: 'AWS: the Roles Anywhere role and profile tnwks-rolesanywhere-sops-seal, which may only assume the encrypt-only role iam-role-sops-seal (effort 0012)'
-time: 2026-12-22T12:10:00.000000000Z

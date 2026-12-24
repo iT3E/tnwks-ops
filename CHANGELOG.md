@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.728.0 - 2026-12-24
+
+### Added
+
+* AWS: the Roles Anywhere role and profile tnwks-rolesanywhere-sops-seal, which may only assume the encrypt-only role iam-role-sops-seal (effort 0012)
+
 ## v2.727.0 - 2026-12-24
 
 ### Added
