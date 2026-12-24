@@ -1,0 +1,14 @@
+# The plan gate of this root (docs/operations/ci.md, "The plan gate"): the
+# Roles Anywhere role of the seal (effort 0012). The change after the apply
+# deletes this file.
+[[residual]]
+address = "module.aws.aws_iam_role.rolesanywhere_sops_seal[0]"
+action = "create"
+
+[[residual]]
+address = "module.aws.aws_iam_role_policy.rolesanywhere_sops_seal[0]"
+action = "create"
+
+[[residual]]
+address = "module.aws.aws_rolesanywhere_profile.sops_seal[0]"
+action = "create"
