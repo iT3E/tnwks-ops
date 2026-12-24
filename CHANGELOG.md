@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.729.0 - 2026-12-24
+
+### Changed
+
+* The Mealie server of the household runs tnwks-mealie-mcp 0.1.1 (same server and tools as 0.1.0).
+
 ## v2.728.0 - 2026-12-24
 
 ### Added
