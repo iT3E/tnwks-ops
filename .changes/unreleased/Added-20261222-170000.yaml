@@ -1,0 +1,3 @@
+kind: Added
+body: The Mealie server of the household (mealie-mcp in agents-household), its gateway route household-mealie with 60 tools for the coordinator, its daily egress and privacy check, and its rows in the gateway probe (tnwks-coe effort 0021).
+time: 2026-12-22T17:00:00.000000000Z

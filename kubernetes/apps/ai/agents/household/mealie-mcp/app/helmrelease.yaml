@@ -1,0 +1,143 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/app-template-3.7.3/charts/other/app-template/values.schema.json
+# mealie-mcp (daften/mealie-mcp v1.1.0, built by iT3E/tnwks-mealie-mcp) for the
+# household coordinator (tnwks-coe effort 0021, Design Doc 4.1). Streamable
+# HTTP on port 3000 at /mcp, in server key mode: it adds the token of the
+# Mealie user agent-household to each call and asks its callers for no login.
+# So its only caller is the central MCP gateway (networkpolicy.yaml), which
+# gives the coordinator the 60 tools by name. The tool list of this image is
+# in kubernetes/apps/ai/mcp-gateway/tools/mealie-mcp.json: write it again at
+# each update (mealie_tools.py dump).
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app mealie-mcp
+spec:
+  chart:
+    spec:
+      chart: app-template
+      version: 3.7.3
+      sourceRef:
+        kind: HelmRepository
+        name: bjw-s
+        namespace: flux-system
+  install:
+    remediation:
+      retries: 3
+  interval: 30m
+  maxHistory: 2
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  uninstall:
+    keepHistory: false
+  values:
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      labels:
+        # Its own DNS rule, for the name of Mealie only (networkpolicy.yaml),
+        # and not the namespace's rule for any name.
+        agents.home.arpa/dns: own-rule
+      # A name with a dot is looked up as it is: the DNS rule allows the one
+      # full name.
+      dnsConfig:
+        options:
+          - name: ndots
+            value: "1"
+      securityContext:
+        runAsNonRoot: true
+        # The user of the image.
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+    controllers:
+      mealie-mcp:
+        replicas: 1
+        annotations:
+          # A new token starts the pod again.
+          reloader.stakater.com/auto: "true"
+        containers:
+          app:
+            image:
+              repository: ghcr.io/it3e/tnwks-mealie-mcp
+              tag: 0.1.0@sha256:df27d4527c90c2d3d263d5e67adfabc55bd248b26377b658ade7fcc71a8364ee
+            env:
+              - name: MEALIE_URL
+                value: http://mealie.production.svc.cluster.local:9000
+              # Required: with no token the server would start in the mode in
+              # which each caller sends a token, and its /health would still
+              # answer. So without the Secret the pod must not start.
+              - name: MEALIE_API_TOKEN
+                valueFrom:
+                  secretKeyRef:
+                    name: mealie-mcp-token
+                    # Required: that is the default of Kubernetes, and the
+                    # schema of app-template 3.7.3 refuses the field optional.
+                    key: MEALIE_API_TOKEN
+              # All 60 tools. The variables for tool groups and for read only
+              # stay unset: each takes tools away (test_mealie_mcp.py).
+              - name: MCP_PRESET
+                value: full
+            probes:
+              # /health shares the port of /mcp, so the probe asks it from
+              # inside the pod: no rule lets the node reach the MCP port. It
+              # makes no call to Mealie.
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command:
+                      - node
+                      - -e
+                      - 'fetch("http://127.0.0.1:3000/health").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))'
+                  initialDelaySeconds: 10
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 3
+              readiness: *probes
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command:
+                      - node
+                      - -e
+                      - 'fetch("http://127.0.0.1:3000/health").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))'
+                  initialDelaySeconds: 5
+                  periodSeconds: 5
+                  timeoutSeconds: 5
+                  failureThreshold: 24
+            resources:
+              requests:
+                cpu: 10m
+                memory: 96Mi
+              limits:
+                memory: 256Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                  - ALL
+    service:
+      app:
+        controller: mealie-mcp
+        # Local to this cluster: its only caller, the central MCP gateway,
+        # runs here too. No ingress.
+        ports:
+          http:
+            port: 3000
+    persistence:
+      tmp:
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 16Mi
+        globalMounts:
+          - path: /tmp
