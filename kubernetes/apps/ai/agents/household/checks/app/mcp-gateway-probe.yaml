@@ -25,6 +25,11 @@
 #   placeholder of the family calendar ID is refused by G-1, so the gateway
 #   runs with the ID in the rule; the line calendar-placeholder result=...
 #   feeds CalendarRenderFailed.
+# - on household-mealie (effort 0021): no key and a random key get a 401 each;
+#   the probe key lists exactly the tools of the rule, get_current_user is the
+#   agent user, the slugs of the egress check of the server are those of that
+#   user, and a write is refused at the gateway; a straight connection to the
+#   server times out.
 # The vault route of the coordinator (coordinator-vault) joins this probe
 # with its vault server. It changes no data. A failed run alerts as the
 # other checks do (AgentPlatformCronJobFailed, AgentPlatformCheckStale).
@@ -54,8 +59,10 @@ spec:
       ttlSecondsAfterFinished: 93600
       # The worst case, in seconds: three straight connections of 5 each
       # (15), then forty-three MCP requests of 30 each (1290): twenty-four,
-      # and nineteen on household-hass. That is 1305. The deadline only
-      # stops a Job that hangs.
+      # and nineteen on household-hass. That is 1305. The rows of
+      # household-hamcp, household-calendar and household-mealie come on top:
+      # a run in which each of them times out too meets the deadline, and
+      # fails. The deadline only stops a Job that hangs.
       activeDeadlineSeconds: 1500
       template:
         metadata:
@@ -115,7 +122,7 @@ spec:
                     http://mcp-gateway.ai.svc.cluster.local:3000/main-browser/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/main-host/mcp
                 - name: GATEWAY_ONLY_SERVERS
-                  value: playwright-mcp.ai.svc.cluster.local:8000,hass-proxy.agents-household.svc.cluster.local:3000,ha-mcp.agents-household.svc.cluster.local:8086
+                  value: playwright-mcp.ai.svc.cluster.local:8000,hass-proxy.agents-household.svc.cluster.local:3000,ha-mcp.agents-household.svc.cluster.local:8086,mealie-mcp.agents-household.svc.cluster.local:3000
                 # The Home Assistant route of the household, route=URL
                 # (effort 0013).
                 - name: HASS_HOUSEHOLD_ROUTE
@@ -128,6 +135,26 @@ spec:
                 # G-1 must refuse the placeholder of the calendar ID.
                 - name: CALENDAR_HOUSEHOLD_ROUTE
                   value: household-calendar=http://mcp-gateway.ai.svc.cluster.local:3000/household-calendar/mcp
+                # The Mealie route of the household, route=URL (effort 0021),
+                # the username of the agent user, and the slugs of the egress
+                # check of the server. Optional: with no Secret the row of the
+                # slugs fails, and the other checks still run.
+                - name: MEALIE_HOUSEHOLD_ROUTE
+                  value: household-mealie=http://mcp-gateway.ai.svc.cluster.local:3000/household-mealie/mcp
+                - name: MEALIE_USER
+                  value: agent-household
+                - name: MEALIE_GROUP_SLUG
+                  valueFrom:
+                    secretKeyRef:
+                      name: mealie-mcp-egress-check
+                      key: GROUP_SLUG
+                      optional: true
+                - name: MEALIE_HOUSEHOLD_SLUG
+                  valueFrom:
+                    secretKeyRef:
+                      name: mealie-mcp-egress-check
+                      key: HOUSEHOLD_SLUG
+                      optional: true
               envFrom:
                 - secretRef:
                     name: mcp-gateway-probe-secret
@@ -202,6 +229,16 @@ spec:
       toPorts:
         - ports:
             - port: "8080"
+              protocol: TCP
+    # The Mealie server of the household: only the gateway may reach it.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-household
+            app.kubernetes.io/name: mealie-mcp
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "3000"
               protocol: TCP
     # The Home Assistant proxy of the household: only the gateway may reach
     # it.

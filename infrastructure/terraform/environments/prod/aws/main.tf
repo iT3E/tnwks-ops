@@ -99,6 +99,12 @@ module "aws" {
     "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_AdministratorAccess_*",
   ]
   sops_role_arn = "arn:aws:iam::654654220436:role/iam-role-sops"
+  # The encrypt-only seal role of effort 0012 (bootstrap/aws-identity). No
+  # certificate has this CN yet.
+  rolesanywhere_seal = {
+    common_names  = ["homelab-wsl-agents-infra-seal"]
+    seal_role_arn = "arn:aws:iam::654654220436:role/iam-role-sops-seal"
+  }
 }
 
 # The AWS parts of the security platform (modules/aws/security): the

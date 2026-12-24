@@ -241,3 +241,13 @@ output "rolesanywhere_photo_archive_restore_role_arn" {
   description = "The photo archive restore role, for the owner's workstation only."
   value       = module.photo_archive.restore_role_arn
 }
+
+output "rolesanywhere_sops_seal_profile_arn" {
+  description = "Roles Anywhere profile ARN for sessions of the seal."
+  value       = module.aws.rolesanywhere_sops_seal_profile_arn
+}
+
+output "rolesanywhere_sops_seal_role_arn" {
+  description = "Role that Roles Anywhere sessions of the seal assume first."
+  value       = module.aws.rolesanywhere_sops_seal_role_arn
+}

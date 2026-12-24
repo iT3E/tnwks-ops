@@ -1,0 +1,133 @@
+---
+# The fields that the Flux MCP server of infra may change
+# (docs/operations/flux-admission.md). Its account has the verb patch on the
+# Flux kinds and on Deployments, StatefulSets and DaemonSets
+# (kubernetes/apps/ai/agents/infra/read-access and site2/read-access), and
+# RBAC gives patch on the whole object. This policy holds the account to the
+# fields that its four write tools change:
+#
+# - reconcile_flux_resource: the annotations requestedAt and forceAt.
+# - suspend_flux_reconciliation, resume_flux_reconciliation: spec.suspend.
+# - patch_kubernetes_resource, as the patch guard of the gateway admits it:
+#   the restart annotation in the pod template of a workload. The API server
+#   then counts up deprecated.daemonset.template.generation of a DaemonSet.
+#   It ignores a value of a client for it, so the policy lets it change.
+#
+# So it holds when the tool rule and the patch guard of the MCP gateway do
+# not. It matches the two accounts only, and no other user.
+# dyn() keeps the type check of the API server out of the loops over the
+# keys of a typed object. observability/tests/test_infra_flux_writes.py
+# holds the accounts and the kinds to the RBAC of both sites.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: infra-flux-mcp-fields
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["kustomize.toolkit.fluxcd.io"]
+        apiVersions: ["*"]
+        operations: ["UPDATE"]
+        resources: ["kustomizations"]
+      - apiGroups: ["helm.toolkit.fluxcd.io"]
+        apiVersions: ["*"]
+        operations: ["UPDATE"]
+        resources: ["helmreleases"]
+      - apiGroups: ["source.toolkit.fluxcd.io"]
+        apiVersions: ["*"]
+        operations: ["UPDATE"]
+        resources: ["gitrepositories", "helmcharts", "helmrepositories", "ocirepositories"]
+      - apiGroups: ["apps"]
+        apiVersions: ["*"]
+        operations: ["UPDATE"]
+        resources: ["daemonsets", "deployments", "statefulsets"]
+  matchConditions:
+    - name: flux-mcp-of-infra
+      expression: >-
+        request.userInfo.username in [
+        'system:serviceaccount:agents-infra:flux-mcp',
+        'system:serviceaccount:agents-infra:flux-mcp-site2']
+  variables:
+    - name: workload
+      expression: request.resource.group == 'apps'
+    - name: now
+      expression: dyn(object)
+    - name: before
+      expression: dyn(oldObject)
+    - name: nowNotes
+      expression: variables.now.metadata.?annotations.orValue({})
+    - name: beforeNotes
+      expression: variables.before.metadata.?annotations.orValue({})
+    - name: freeNotes
+      expression: >-
+        !variables.workload ? ['reconcile.fluxcd.io/requestedAt', 'reconcile.fluxcd.io/forceAt'] :
+        request.resource.resource == 'daemonsets' ? ['deprecated.daemonset.template.generation'] : ['']
+    - name: nowSpec
+      expression: variables.now.?spec.orValue({})
+    - name: beforeSpec
+      expression: variables.before.?spec.orValue({})
+    - name: nowPod
+      expression: variables.nowSpec.?template.orValue({})
+    - name: beforePod
+      expression: variables.beforeSpec.?template.orValue({})
+    - name: nowPodMeta
+      expression: variables.nowPod.?metadata.orValue({})
+    - name: beforePodMeta
+      expression: variables.beforePod.?metadata.orValue({})
+    - name: nowPodNotes
+      expression: variables.nowPodMeta.?annotations.orValue({})
+    - name: beforePodNotes
+      expression: variables.beforePodMeta.?annotations.orValue({})
+  validations:
+    - expression: >-
+        ['labels', 'finalizers', 'ownerReferences'].all(f,
+        (f in variables.now.metadata) == (f in variables.before.metadata) &&
+        (!(f in variables.now.metadata) || variables.now.metadata[f] == variables.before.metadata[f]))
+      messageExpression: >-
+        'infra-flux-mcp-fields/metadata: the Flux server of infra may not change the labels, finalizers or owners of ' +
+        request.resource.resource + ' ' + request.namespace + '/' + request.name
+      reason: Forbidden
+    - expression: >-
+        variables.nowNotes.all(k, k in variables.freeNotes ||
+        (k in variables.beforeNotes && variables.nowNotes[k] == variables.beforeNotes[k])) &&
+        variables.beforeNotes.all(k, k in variables.freeNotes || k in variables.nowNotes)
+      messageExpression: >-
+        'infra-flux-mcp-fields/annotations: the Flux server of infra may change only the reconcile request of a Flux object, not ' +
+        request.resource.resource + ' ' + request.namespace + '/' + request.name
+      reason: Forbidden
+    - expression: >-
+        variables.workload || (
+        variables.nowSpec.all(k, k == 'suspend' ||
+        (k in variables.beforeSpec && variables.nowSpec[k] == variables.beforeSpec[k])) &&
+        variables.beforeSpec.all(k, k == 'suspend' || k in variables.nowSpec))
+      messageExpression: >-
+        'infra-flux-mcp-fields/flux-spec: the Flux server of infra may change only spec.suspend of ' +
+        request.resource.resource + ' ' + request.namespace + '/' + request.name
+      reason: Forbidden
+    - expression: >-
+        !variables.workload || (
+        variables.nowSpec.all(k, k == 'template' ||
+        (k in variables.beforeSpec && variables.nowSpec[k] == variables.beforeSpec[k])) &&
+        variables.beforeSpec.all(k, k == 'template' || k in variables.nowSpec) &&
+        variables.nowPod.all(k, k == 'metadata' ||
+        (k in variables.beforePod && variables.nowPod[k] == variables.beforePod[k])) &&
+        variables.beforePod.all(k, k == 'metadata' || k in variables.nowPod) &&
+        variables.nowPodMeta.all(k, k == 'annotations' ||
+        (k in variables.beforePodMeta && variables.nowPodMeta[k] == variables.beforePodMeta[k])) &&
+        variables.beforePodMeta.all(k, k == 'annotations' || k in variables.nowPodMeta) &&
+        variables.nowPodNotes.all(k, k == 'kubectl.kubernetes.io/restartedAt' ||
+        (k in variables.beforePodNotes && variables.nowPodNotes[k] == variables.beforePodNotes[k])) &&
+        variables.beforePodNotes.all(k, k == 'kubectl.kubernetes.io/restartedAt' || k in variables.nowPodNotes))
+      messageExpression: >-
+        'infra-flux-mcp-fields/workload-spec: the Flux server of infra may only restart ' +
+        request.resource.resource + ' ' + request.namespace + '/' + request.name
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: infra-flux-mcp-fields
+spec:
+  policyName: infra-flux-mcp-fields
+  validationActions: ["Deny", "Audit"]

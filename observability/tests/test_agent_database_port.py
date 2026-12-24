@@ -367,7 +367,10 @@ def test_only_infra_points_policy_check_at_the_port_key():
     component = COMPONENT.read_text()
     assert "value: /home/node/config/openclaw.json" in component
     assert "openclaw-port.json" not in component
-    others = [p for p in AGENTS.glob("*/agent/app/*.yaml") if p.parts[-4] != "infra"]
+    # household (phase 6) has its own port step and its own patch
+    # (test_household_database_port.py).
+    others = [p for p in AGENTS.glob("*/agent/app/*.yaml")
+              if p.parts[-4] not in ("infra", "household")]
     assert others
     for path in others:
         text = path.read_text()
@@ -376,7 +379,10 @@ def test_only_infra_points_policy_check_at_the_port_key():
 
 
 def test_no_other_gateway_gets_the_dsn():
-    others = [p for p in AGENTS.glob("*/agent/app/*.yaml") if p.parts[-4] != "infra"]
+    # household (phase 6) has its own port step and its own patch
+    # (test_household_database_port.py).
+    others = [p for p in AGENTS.glob("*/agent/app/*.yaml")
+              if p.parts[-4] not in ("infra", "household")]
     assert others
     for path in others:
         text = path.read_text()

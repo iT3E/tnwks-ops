@@ -141,8 +141,10 @@ docker run -d --name "${id}-controllers" --network "${id}" --restart on-failure:
   --service-account-private-key-file=/pki/sa.key --root-ca-file=/pki/ca.crt \
   --leader-elect=false >/dev/null
 
-docker run --rm --network "${id}" --user 10001:10001 --read-only --tmpfs /tmp \
-  -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
-  -v "${pki}:/pki:ro" -v "${work}/in:/work:ro" -v "${here}:/tests:ro" \
-  --entrypoint python3 "${python_image}" /tests/test_flux_admission.py
+for test in test_flux_admission.py test_infra_flux_mcp.py; do
+  docker run --rm --network "${id}" --user 10001:10001 --read-only --tmpfs /tmp \
+    -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
+    -v "${pki}:/pki:ro" -v "${work}/in:/work:ro" -v "${here}:/tests:ro" \
+    --entrypoint python3 "${python_image}" "/tests/${test}"
+done
 

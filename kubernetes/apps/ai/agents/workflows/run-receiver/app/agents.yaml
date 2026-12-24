@@ -51,7 +51,7 @@ agents:
                 type: RuntimeDefault
             containers:
               - name: run-job
-                image: &image ghcr.io/it3e/tnwks-workflow-agents:0.8.0@sha256:5c8070ba3864efac2efbea83949e606f642b42b114f8aa96ab17fe6004b1ddfc
+                image: &image ghcr.io/it3e/tnwks-workflow-agents:0.12.3@sha256:54c06a0c9913e3145db412ff618df546ce49388969dc7a66125a199c956cd57b
                 imagePullPolicy: IfNotPresent
                 args: ["run-job"]
                 env:
@@ -205,7 +205,7 @@ agents:
                   # time, each with its tier file on main). The GitHub provider
                   # allows the calls of the merge check on these only.
                   - name: AGENT_ENV_MERGE_CHECK_REPOSITORIES
-                    value: iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate
+                    value: iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate,iT3E/tnwks-mealie-mcp
                   # The pull requests it checks: those of the infra agent App.
                   - name: AGENT_ENV_MERGE_CHECK_AGENT_APPS
                     value: tnwks-infra-agent[bot]
@@ -222,7 +222,7 @@ agents:
                   # a comment with the reason when it goes to the owner:
                   # each repository of the merge check but tnwks-ops.
                   - name: AGENT_ENV_MERGE_CHECK_REVIEW_REPOSITORIES
-                    value: iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate
+                    value: iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate,iT3E/tnwks-mealie-mcp
                   # The login of the reviewer App, to find its own reviews.
                   - name: AGENT_ENV_MERGE_CHECK_REVIEWER_LOGIN
                     value: tnwks-renovate-reviewer[bot]

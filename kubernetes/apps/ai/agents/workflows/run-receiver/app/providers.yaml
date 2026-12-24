@@ -56,7 +56,7 @@ spec:
             - name: providers
               # The image of the workflow agents holds the OpenShell CLI and the
               # providers command (release 0.3.0 and later).
-              image: ghcr.io/it3e/tnwks-workflow-agents:0.8.0@sha256:5c8070ba3864efac2efbea83949e606f642b42b114f8aa96ab17fe6004b1ddfc
+              image: ghcr.io/it3e/tnwks-workflow-agents:0.12.3@sha256:54c06a0c9913e3145db412ff618df546ce49388969dc7a66125a199c956cd57b
               imagePullPolicy: IfNotPresent
               args: ["providers"]
               env:
@@ -116,7 +116,7 @@ spec:
                 - name: MERGE_CHECK_GITHUB_APP_KEY_FILE
                   value: /github-app/private-key.pem
                 - name: MERGE_CHECK_GITHUB_REPOSITORY
-                  value: iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate
+                  value: iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate,iT3E/tnwks-mealie-mcp
                 - name: MERGE_CHECK_GITHUB_APP_PERMISSIONS
                   value: checks:write,actions:read,contents:read,pull_requests:write,metadata:read
               securityContext:

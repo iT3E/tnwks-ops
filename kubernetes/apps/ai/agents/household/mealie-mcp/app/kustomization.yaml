@@ -1,0 +1,22 @@
+---
+# The Mealie server of the household: the server, its network rule and its
+# daily egress check. Its two SOPS Secrets are made and rotated by the owner
+# (docs/apps/mcp-gateway.md, "Mealie of the household"), and are listed here
+# together with their files (test_mealie_mcp.py):
+# - secret.sops.yaml: mealie-mcp-token, key MEALIE_API_TOKEN;
+# - egress-check.sops.yaml: mealie-mcp-egress-check, keys GROUP_SLUG and
+#   HOUSEHOLD_SLUG.
+# Without the first the server does not start, and without the second the
+# egress check does not.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./helmrelease.yaml
+  - ./networkpolicy.yaml
+  - ./egress-check.yaml
+  - ./egress-check.sops.yaml
+  - ./secret.sops.yaml
+configMapGenerator:
+  - name: mealie-mcp-egress-check
+    files:
+      - egress_check.py=./config/egress_check.py

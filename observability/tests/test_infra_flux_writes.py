@@ -586,3 +586,28 @@ def test_each_flux_write_asks_the_owner_and_fails_closed_in_any_other_turn():
             assert got[f"{t} | {other}"] == "refused", (t, other)
     for t in reads:
         assert {v for k, v in got.items() if k.startswith(f"{t} |")} == {"pass"}, t
+
+
+def test_the_admission_policy_holds_the_patch_right_of_each_site():
+    """The policy infra-flux-mcp-fields limits the fields that the patch verb
+    of the two accounts reaches: it names each account and each kind of the
+    roles, so a kind or an account that a role gets later needs it too."""
+    app = ROOT / "kubernetes/apps/flux-system/admission/app"
+    found = {d["kind"]: d for d in docs(app / "infra-flux-mcp.yaml")}
+    policy, binding = found["ValidatingAdmissionPolicy"]["spec"], found["ValidatingAdmissionPolicyBinding"]["spec"]
+    assert "- ./infra-flux-mcp.yaml" in (app / "kustomization.yaml").read_text()
+    assert policy["failurePolicy"] == "Fail"
+    assert binding == {"policyName": "infra-flux-mcp-fields", "validationActions": ["Deny", "Audit"]}
+    rules = policy["matchConstraints"]["resourceRules"]
+    assert all(r["operations"] == ["UPDATE"] and r["apiVersions"] == ["*"] for r in rules)
+    covered = {(g, r) for rule in rules for g in rule["apiGroups"] for r in rule["resources"]}
+    accounts, kinds = set(), set()
+    for spec in SITES.values():
+        for d in docs(spec["access"] / "flux-operate.yaml"):
+            for rule in d.get("rules", []):
+                assert rule["verbs"] == ["patch"]
+                kinds |= {(g, r) for g in rule["apiGroups"] for r in rule["resources"]}
+            accounts |= {f"system:serviceaccount:{s['namespace']}:{s['name']}" for s in d.get("subjects", [])}
+    assert kinds == covered
+    (condition,) = policy["matchConditions"]
+    assert set(re.findall(r"'([^']+)'", condition["expression"])) == accounts

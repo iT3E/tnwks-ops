@@ -72,6 +72,8 @@ SERVERS = {
     "coord_hamcp_ask": "household-hamcp-ask",
     # The family calendar of the coordinator (effort 0014, task 3.2).
     "coord_calendar": "household-calendar",
+    # The Mealie server of the coordinator (effort 0021, WS5).
+    "coord_mealie": "household-mealie",
     # The real finance routes from step 9 of the move of finance (WS7 of
     # effort 0007), in place of the stub.
     "fin_firefly": "finance",
@@ -85,7 +87,9 @@ KEY_ENV = {"coordinator": "MCP_KEY_COORDINATOR", "finance": "MCP_KEY_FINANCE", "
 # routes each may be on.
 CLIENT_ROUTES = {
     "coordinator": {"coordinator-vault", "household-browser", "household-hass", "household-hass-ask",
-                    "household-hamcp", "household-hamcp-ask", "household-calendar"},
+                    "household-hamcp", "household-hamcp-ask", "household-calendar",
+                    # The Mealie route (effort 0021).
+                    "household-mealie"},
     "household-finance": {"finance", "finance-vault", "household-browser"},
     "health": {"household-browser"},
 }
@@ -97,7 +101,7 @@ ALLOW = {
                     "suggest_task", "dismiss_task", "agents_list", "agents_wait", "skills_search", "skill_library",
                     "skill_workshop", "pdf", "show_widget", "canvas", "dashboard", "screen", "coord_vault__*", "coord_browser__*", "coord_hass__*",
                     "coord_hass_ask__*", "coord_hamcp__*", "coord_hamcp_ask__*", "coord_calendar__*",
-                    "browser"],
+                    "coord_mealie__*", "browser"],
     "finance": ["memory_search", "memory_get", "web_search", "web_fetch", "exec", "ask_user", "progress_card",
                 "sessions_create", "suggest_task", "dismiss_task", "agents_list", "agents_wait", "skills_search",
                 "skill_library", "skill_workshop", "pdf", "show_widget", "canvas", "fin_firefly__*", "fin_vault__*",
@@ -140,7 +144,8 @@ CATALOG = {
                     "dismiss_task", "agents_list", "agents_wait", "skills_search", "skill_library",
                     "skill_workshop", "pdf", "show_widget", "canvas", "dashboard", "screen", "coord_vault__*", "coord_browser__*",
                     "coord_hass__*", "coord_hass_ask__*", "coord_hamcp__*",
-                    "coord_hamcp_ask__*", "coord_calendar__*", "browser"},
+                    "coord_hamcp_ask__*", "coord_calendar__*",
+                    "coord_mealie__*", "browser"},
     "finance": {"apply_patch", "edit", "exec", "ls", "process", "read", "write", "sessions_yield", "subagents",
                 "tool_describe", "memory_search", "memory_get", "web_search", "web_fetch", "ask_user",
                 "progress_card", "sessions_create", "suggest_task", "dismiss_task", "agents_list", "agents_wait",
@@ -902,3 +907,20 @@ def test_the_calendar_guidance_reaches_the_coordinator():
                   if x["name"] == "prepare"]
     assert 'for f in read-guidance.md calendar.md; do' in prepare["command"][-1]
 
+
+def test_the_coordinator_has_each_mealie_tool():
+    """coord_mealie (effort 0021, WS5) offers the 60 tools of the dump, by
+    name, on the key of the coordinator. Finance and health do not get it."""
+    dump = json.loads((ROOT / "kubernetes/apps/ai/mcp-gateway/tools/mealie-mcp.json").read_text())
+    names = [t["name"] for t in dump["tools"]]
+    for name in ("openclaw.json", "openclaw-port.json"):
+        c = json.loads((ROOT / "kubernetes/apps/ai/agents/household/agent/config" / name).read_text())
+        assert c["mcp"]["servers"]["coord_mealie"] == {
+            "url": "http://mcp-gateway.ai.svc.cluster.local:3000/household-mealie/mcp",
+            "transport": "streamable-http",
+            "headers": {"Authorization": "Bearer ${MCP_KEY_COORDINATOR}"},
+            "toolFilter": {"include": names}}, name
+        assert "coord_mealie__*" in c["tools"]["sandbox"]["tools"]["alsoAllow"], name
+        assert "coord_mealie__*" in entry(c, "coordinator")["tools"]["alsoAllow"], name
+        for i in ("finance", "health"):
+            assert "coord_mealie__*" not in entry(c, i)["tools"].get("alsoAllow", []), (name, i)
