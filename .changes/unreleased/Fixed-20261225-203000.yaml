@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'security: the start hook of the Wazuh indexer waits up to 3 hours for a yellow cluster, in place of 30 minutes, because the replay of one large shard after a hard stop can take longer than 30 minutes.'
-time: 2026-12-25T20:30:00Z
