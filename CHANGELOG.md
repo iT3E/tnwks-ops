@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.729.1 - 2026-12-25
+
+### Security
+
+* agents: the read servers of infra at site 2 have the role view in the namespace security (pods, logs, events, workloads, ConfigMaps) and the read of its Cilium policies, so infra can repair the security platform. No Secret, no exec and no patch right.
+
 ## v2.729.0 - 2026-12-24
 
 ### Changed

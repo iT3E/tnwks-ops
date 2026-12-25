@@ -1,3 +1,0 @@
-kind: Security
-body: 'agents: the read servers of infra at site 2 have the role view in the namespace security (pods, logs, events, workloads, ConfigMaps) and the read of its Cilium policies, so infra can repair the security platform. No Secret, no exec and no patch right.'
-time: 2026-12-25T17:25:00Z
