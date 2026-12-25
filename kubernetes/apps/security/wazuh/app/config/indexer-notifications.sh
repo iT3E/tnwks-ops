@@ -6,11 +6,12 @@
 # line to the log of the container (kubectl logs).
 set -euo pipefail
 
-# The deadline of both steps of the hook: 300 seconds from its start, the same
-# time as the startup probe of the container (10 s x 30). This step runs first,
-# so it starts the clock and writes it for step 2 (dashboard/indexer-auth.sh).
-deadline=$(( $(date +%s) + 300 ))
-echo "$deadline" > /tmp/wazuh-indexer-hook-deadline
+# The first deadline is for the wait for a yellow cluster only: 1800 seconds.
+# After a hard stop the indexer replays the translog of its shards, and that can
+# take longer than 300 seconds. A restart in that time loses the replay, so the
+# next start begins again. The kubelet runs no probe before the hook ends, so
+# the startup probe does not cut this wait.
+deadline=$(( $(date +%s) + 1800 ))
 
 # One line with the UTC time, to the log of the container and to stderr. No line
 # holds a credential, a certificate or a response body. The hook runs as root,
@@ -108,6 +109,11 @@ wait_for() {
 
 wait_for "cluster health" "$health"
 log "cluster health: yellow or green (HTTP 200)"
+
+# The deadline of the writes of both steps: 300 seconds from the yellow cluster.
+# This step writes it for step 2 (dashboard/indexer-auth.sh).
+deadline=$(( $(date +%s) + 300 ))
+echo "$deadline" > /tmp/wazuh-indexer-hook-deadline
 
 # Read the channel: $status is 200 or 404. This ID is managed here. Refuse to
 # change a differently named or typed object.

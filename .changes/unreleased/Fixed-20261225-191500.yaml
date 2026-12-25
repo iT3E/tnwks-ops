@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'security: the start hook of the Wazuh indexer waits up to 30 minutes for a yellow cluster, in place of 5, so a slow recovery of the shards after a hard stop no longer ends in a restart loop. The writes of the hook keep 300 seconds, from the yellow cluster on.'
+time: 2026-12-25T19:15:00Z
