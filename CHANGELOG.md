@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.729.2 - 2026-12-25
+
+### Fixed
+
+* security: the start hook of the Wazuh indexer waits up to 30 minutes for a yellow cluster, in place of 5, so a slow recovery of the shards after a hard stop no longer ends in a restart loop. The writes of the hook keep 300 seconds, from the yellow cluster on.
+
 ## v2.729.1 - 2026-12-25
 
 ### Security
