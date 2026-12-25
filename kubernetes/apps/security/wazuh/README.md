@@ -466,7 +466,7 @@ The startup hook of the indexer runs two steps: `app/config/indexer-notification
 reconciles the notifications channel, then `app/config/dashboard/indexer-auth.sh`
 applies the authentication configuration. A failed hook makes the kubelet
 restart the container, so the hook retries until its deadline. Step 1
-waits up to 1800 seconds for a yellow cluster: after a hard stop the indexer
+waits up to 10800 seconds (3 hours) for a yellow cluster: after a hard stop the indexer
 replays the translog of its shards, and a restart in that time loses the
 replay. Then both steps share one deadline, 300 seconds from the yellow
 cluster. The kubelet runs no probe before the hook ends, so the startup probe

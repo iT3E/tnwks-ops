@@ -6,12 +6,12 @@
 # line to the log of the container (kubectl logs).
 set -euo pipefail
 
-# The first deadline is for the wait for a yellow cluster only: 1800 seconds.
-# After a hard stop the indexer replays the translog of its shards, and that can
-# take longer than 300 seconds. A restart in that time loses the replay, so the
+# The first deadline is for the wait for a yellow cluster only: 10800
+# seconds. After a hard stop the indexer replays the translog of its shards, and
+# one large shard can take longer than 1800 seconds. A restart in that time loses the replay, so the
 # next start begins again. The kubelet runs no probe before the hook ends, so
 # the startup probe does not cut this wait.
-deadline=$(( $(date +%s) + 1800 ))
+deadline=$(( $(date +%s) + 10800 ))
 
 # One line with the UTC time, to the log of the container and to stderr. No line
 # holds a credential, a certificate or a response body. The hook runs as root,
