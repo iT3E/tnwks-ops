@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.733.0 - 2026-12-26
+
+### Changed
+
+* The lab runs OpenClaw 2026.12.21 at 1 replica, to test new sessions through the plan
+
 ## v2.732.2 - 2026-12-26
 
 ### Fixed
