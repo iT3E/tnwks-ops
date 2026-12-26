@@ -21,6 +21,9 @@ spec:
     controllers:
       valheim:
         strategy: Recreate
+        # Restart on a new SERVER_PASS: the env var is read at start.
+        annotations:
+          reloader.stakater.com/auto: "true"
         pod:
           automountServiceAccountToken: false
           terminationGracePeriodSeconds: 120
