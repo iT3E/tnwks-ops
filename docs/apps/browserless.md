@@ -166,6 +166,10 @@ The household gateway has the same browser, for the coordinator only (owner
   unlike the form tools of the Playwright servers (`*__browser_click` and the
   rest stay in `alwaysAskTools`). The live view and Take control in the
   panel are no tool call and ask nothing.
+- **Page size and time zone.** The launch sets defaultViewport to null:
+  Browserless passes the launch to Puppeteer, whose default is a page of
+  800x600 inside the 1920x1080 window, which no real browser has. TZ on the
+  Browserless container is the zone of the home address (2026-12-23).
 - **Less like a bot.** The launch of the profile: `headless: false` (a
   headed Chrome on the Xvfb screen of the pod, so the user agent is plain
   Chrome with no fake to disagree with the client hints), `stealth: false`,

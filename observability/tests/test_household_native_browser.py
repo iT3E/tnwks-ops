@@ -130,7 +130,7 @@ def test_the_one_profile_attaches_to_browserless_through_the_household_proxy():
         assert query["token"] == ["${BROWSERLESS_TOKEN}"], name
         launch = json.loads(base64.b64decode(query["launch"][0]))
         assert launch == {
-            "headless": False, "stealth": False,
+            "headless": False, "stealth": False, "defaultViewport": None,
             "ignoreDefaultArgs": ["--enable-automation"],
             "args": [f"--proxy-server={PROXY}", "--disable-blink-features=AutomationControlled",
                      "--window-size=1920,1080", "--lang=en-US",

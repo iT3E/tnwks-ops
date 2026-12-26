@@ -110,7 +110,7 @@ def test_each_profile_attaches_to_browserless_only():
         assert query["token"] == "${BROWSERLESS_TOKEN}", name
         launch = json.loads(base64.b64decode(query["launch"]))
         assert launch == {
-            "headless": False, "stealth": False,
+            "headless": False, "stealth": False, "defaultViewport": None,
             "ignoreDefaultArgs": ["--enable-automation"],
             "args": [f"--proxy-server={PROXY}", "--disable-blink-features=AutomationControlled",
                      "--window-size=1920,1080", "--lang=en-US",
@@ -191,6 +191,8 @@ def test_the_release_needs_the_token_and_sets_no_timer():
     assert app["env"]["EXTERNAL"] == f"ws://{SERVICE}:3000"
     # 0 is no timer; -1 timed out each job at once (the limiter of v2.65).
     assert app["env"]["TIMEOUT"] == "0"
+    # The time zone of the home address that the sites see, not UTC.
+    assert app["env"]["TZ"] == "$" + "{TIMEZONE}"
     # No debug level: it logs the launch env, the token with it.
     assert "-**:debug" in app["env"]["DEBUG"]
     assert "TOKEN" not in app["env"]
