@@ -254,7 +254,7 @@ whose state moves, or that state-move.yaml applies, starts no job in prod:
 | `tf_vars` | `TF_VAR_<name>=<value>` lines, endpoint overrides that only hold on the runner. Never secrets |
 | `enabled_var` | A repository variable that must be `true` for the root to run |
 | `mask_sops` | SOPS files, relative to the root, whose every value is masked in the job's public log from the mask step on, before Terraform runs (`.github/scripts/sops-mask.py`; fails closed). Every line of every value must be at least 6 characters: a shorter one would be masked inside other words and could be read off, so the step fails on it, and such a value goes in a SOPS file that isn't listed. `local` only. See [`github.md`](github.md#the-mask) |
-| `drift` | Off (`false`) for each root while effort 0018 rebuilds its state, until task 7.1. `true`: a nightly plan of `main` reports drift to Prometheus ([Terraform drift](#terraform-drift)). `local` with a `lock` only, on `tnwks-ops-runner` or `tnwks-ops-homelab-wsl` |
+| `drift` | On for cloudflare, github, healthchecks, mikrotik and unifi; off for aws, which has no `lock` and runs on a GitHub-hosted runner. `true`: a nightly plan of `main` reports drift to Prometheus ([Terraform drift](#terraform-drift)). `local` with a `lock` only, on `tnwks-ops-runner` or `tnwks-ops-homelab-wsl` |
 
 - **Plan.** `ci.yaml`'s `terraform` job, on a PR. A root's plan posts a
   sticky comment and gates Build Success: a plan that can't run (the
