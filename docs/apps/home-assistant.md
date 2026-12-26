@@ -347,7 +347,7 @@ that touches anything else (including a new config file, since that edits
 `kustomization.yaml`) needs one as usual.
 
 Renovate bumps the image and the pinned add-ons (`hass-oidc-auth`, the
-Frigate integration, the Advanced Camera Card, kiosk-mode, `ha_mcp_tools`). The same check runs on those
+Frigate integration, the Advanced Camera Card, kiosk-mode, Voice Satellite, `ha_mcp_tools`). The same check runs on those
 PRs, which catches HA's frequent renames of trigger and condition keys.
 
 ## First-time setup
