@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.729.4 - 2026-12-26
+
+### Fixed
+
+* The browser of the infra and household agents shows pages at the size of its window, not 800x600, and in the home time zone, not UTC.
+
 ## v2.729.3 - 2026-12-25
 
 ### Fixed
