@@ -282,8 +282,10 @@ data:
         agents-coordinator: claude-opus-bridge-main
         agents-health: claude-opus-bridge-health
         agents-infra: claude-opus-bridge-infra
-        # The lab: a small Bedrock model, not an opus entry.
-        agents-lab: agents-lab-haiku-bedrock
+        # The lab: a small Bedrock model, not an opus entry. For the test of
+        # OpenClaw 2026.12.21 only, the plan entry of infra (docs/apps/litellm.md,
+        # The lab). Put agents-lab-haiku-bedrock back when the test ends.
+        agents-lab: claude-opus-bridge-infra
 
     general_settings:
       master_key: os.environ/LITELLM_MASTER_KEY

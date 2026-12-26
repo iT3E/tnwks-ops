@@ -132,7 +132,7 @@ model_group_alias:
   agents-coordinator: claude-opus-bridge-main
   agents-health: claude-opus-bridge-health
   agents-infra: claude-opus-bridge-infra
-  agents-lab: agents-lab-haiku-bedrock
+  agents-lab: claude-opus-bridge-infra # for a test; normally agents-lab-haiku-bedrock
 ```
 
 - The household and infra trust domains (effort 0007, Design Doc 4.1.1):
@@ -299,6 +299,12 @@ calls the name `agents-lab`, which points at the entry
 `agents-lab-haiku-bedrock`: Claude Haiku on Bedrock, a small model that
 calls tools, and never an opus entry. The name is a line of
 `model_group_alias` like the others, so a move is a pull request too.
+
+For now the name points at `claude-opus-bridge-infra`, for one test: a new
+session on OpenClaw 2026.12.21 through the plan, which gave HTTP 400 on
+2026.12.17 (openclaw issue 228360). Bedrock cannot show that error. The calls
+of the lab count on the plan as infra during the test. A pull request puts
+`agents-lab-haiku-bedrock` back when the test ends.
 
 Its key `agents-lab` lists that name and `gpt-realtime-2.1` (realtime Talk)
 and has a spend limit, so a POC that loops stops at the limit and nothing
