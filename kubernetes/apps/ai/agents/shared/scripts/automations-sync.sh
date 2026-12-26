@@ -78,15 +78,19 @@
 # - "automations-sync result=none" when there is no list.
 #
 # The session check (Design Doc of effort 0007 in tnwks-coe, section 4.2.7,
-# controls 2, 3, 4 and 13), only when the config has homes.json:
+# controls 4 and 13), only when the config has homes.json:
 # {"homes": [{"session": "<session key>", "receive": "always|ask"}, ...]}.
 # After each pass of the sync (or each EVERY seconds, when there is no
 # list), and after RETRY seconds and longer when it failed, as a failed pass,
 # through the gateway RPC on loopback:
 # - sessions.patch writes the receive setting of each Home session of the
 #   file (it makes the session when it is not there);
-# - config.get: the default receive, and the live agentToAgent and session
-#   visibility values, equal openclaw.json;
+# - sessions.list for each agent of the config: its default receive equals
+#   the one of openclaw.json. Not config.get: without the admin scope it
+#   gives a public view with no communication, agentToAgent or session
+#   visibility, and the gateway runs on the read-only openclaw.json of the
+#   ConfigMap, so the sends and the visibility are those of git (controls
+#   2 and 3: test_household_agent.py);
 # - sessions.list, with each page and the archived sessions, for each agent
 #   of a Home: each Home has its setting, and no other session of that agent
 #   has a communication override;
@@ -96,7 +100,7 @@
 # One line, with no session key and no value: "session-check result=ok
 # homes=<n>", or "session-check result=failed reason=<reason>" with
 # " agent=<id>" when it is of one agent (bad-homes, home, config,
-# default-receive, sends, visibility, sessions, no-home, override, profiles).
+# default-receive, sessions, no-home, override, profiles).
 # The alerts AgentSessionCheckFailed and AgentSessionCheckStale read it.
 # With no homes.json the script does no session check, as before. With the
 # argument "session-check" it runs one check and exits (below).
@@ -373,25 +377,18 @@ for (const h of homes) {
   } catch { fail("home", agentOf(h.session)); }
 }
 
-// The live config: the default receive, the sends and the visibility.
-let live;
-try {
-  live = call("config.get", {}).runtimeConfig;
-  if (!live || typeof live !== "object") throw new Error();
-} catch { fail("config"); }
+// The default receive of each agent, from sessions.list (config.get is the
+// public view here, with no session.communication).
 const ids = Object.keys(get(git, ["agents", "entries"]) || {});
-if (!same(Object.keys(get(live, ["agents", "entries"]) || {}).sort(), [...ids].sort())) fail("config");
 const receive = get(git, ["session", "communication", "receive"]);
-if (!receive || get(live, ["session", "communication", "receive"]) !== receive) fail("default-receive");
-if (!same(get(live, ["tools", "agentToAgent"]), get(git, ["tools", "agentToAgent"]))) fail("sends");
+if (!receive || ids.length === 0) fail("config");
 for (const a of ids) {
-  const path = ["agents", "entries", a, "tools", "agentToAgent"];
-  if (!same(get(live, path), get(git, path))) fail("sends", a);
-}
-for (const path of [["tools", "sessions"], ["agents", "defaults", "sandbox", "sessionToolsVisibility"],
-                    ...ids.flatMap((a) => [["agents", "entries", a, "tools", "sessions"],
-                                           ["agents", "entries", a, "sandbox", "sessionToolsVisibility"]])]) {
-  if (!same(get(live, path), get(git, path))) fail("visibility", path[1] === "entries" ? path[2] : undefined);
+  let r;
+  try {
+    r = call("sessions.list", { agentId: a, limit: 1 });
+    if (!r || typeof r !== "object") throw new Error();
+  } catch { fail("sessions", a); }
+  if (get(r, ["defaults", "communication", "receive"]) !== receive) fail("default-receive", a);
 }
 
 // Each session of each agent of a Home, archived ones too, page by page.

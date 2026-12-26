@@ -832,9 +832,8 @@ line:
 - `override`: a session of that agent that is not a Home has a
   communication override (`overrides=` counts them).
 - `no-home`: a Home of `homes.json` has no override, or another value.
-- `default-receive`: the live default receive differs from `openclaw.json`.
-- `sends` or `visibility`: the live `agentToAgent` or session visibility
-  values differ from `openclaw.json`.
+- `default-receive`: the default receive of that agent (`sessions.list`)
+  differs from `openclaw.json`.
 - `profiles`: an agent has a model profile that is not its own, or one from
   the shared store.
 - `bad-homes`, `config`, `sessions`, `home`: `homes.json` does not parse,
@@ -849,8 +848,8 @@ with the archived ones (`node /app/openclaw.mjs gateway call sessions.list
 --params '{"agentId":"<agent>","archived":"all"}' --json` in the agent
 container), and clear its override with `sessions.patch` and
 `"communication": null` (owner approval). `no-home`: the next check writes
-it again from git. `sends`, `visibility`, `default-receive`: the live config
-is not the config of git, so start the pod again (owner approval).
+it again from git. `default-receive`: the live config is not the config of
+git, so start the pod again (owner approval).
 `profiles`: the auth-keys step of the pod writes the profiles; remove the
 other profile with the gateway offline, then start the pod again.
 

@@ -267,6 +267,17 @@ def test_the_log_holds_no_session_key_and_no_value(lab):
     assert CHAT not in text and "agent:" not in text and PASSWORD not in text
 
 
+def test_the_check_reads_the_default_receive_from_sessions_list_not_config_get():
+    """config.get without the admin scope is the public view, with no
+    session.communication: the check reads each agent's default receive from
+    sessions.list (the lab passed with the config.get check, so it does
+    not show this)."""
+    body = SCRIPT.read_text().split("session_check() {", 1)[1].split("\nJS\n", 1)[0]
+    assert 'call("config.get"' not in body
+    assert 'call("sessions.list", { agentId: a, limit: 1 })' in body
+    assert 'fail("default-receive", a)' in body
+
+
 def test_the_line_is_a_row_of_the_platform_results():
     """The pattern of the Vector rule agent_platform_results takes the
     check and its result from the line."""
