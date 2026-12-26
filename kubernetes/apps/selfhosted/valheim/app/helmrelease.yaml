@@ -36,6 +36,54 @@ spec:
           securityContext:
             seccompProfile:
               type: RuntimeDefault
+        initContainers:
+          # Loads the world of before 2026-12-22 on the first start on the
+          # volume root. With no world and no archive it fails, so the server
+          # never makes a new, empty world.
+          seed-world:
+            image:
+              repository: ghcr.io/community-valheim-tools/valheim-server
+              tag: 1.4.1@sha256:f34d67ba8023e343b10ffda0144759a8c8d986f276510460315a01051bed8a6d
+            command:
+              - /bin/sh
+              - -ec
+              - |
+                worlds=/config/worlds_local
+                if [ -e "$worlds/Valheim" ] || [ -e "$worlds/Valheim.fwl" ]; then
+                  echo 'World present'
+                  exit 0
+                fi
+                seed=/config/seed/worlds.zip
+                if [ ! -s "$seed" ]; then
+                  latest=$(ls /config/offsite/worlds-20261221-*.zip 2>/dev/null | sort | tail -n 1)
+                  if [ -z "$latest" ]; then
+                    echo 'No world and no archive to load: restore one to offsite/' >&2
+                    exit 1
+                  fi
+                  mkdir -p /config/seed
+                  cp -p "$latest" "$seed.tmp"
+                  unzip -tqq "$seed.tmp"
+                  mv -f "$seed.tmp" "$seed"
+                  echo "Seed archive: $latest"
+                fi
+                rm -rf /tmp/seed
+                unzip -q "$seed" 'config/worlds_local/*' -d /tmp/seed
+                cp -a /tmp/seed/config/worlds_local /config/
+                rm -rf /tmp/seed
+                ls -la "$worlds"
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 1000
+              runAsGroup: 1000
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: [ALL]
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                memory: 256Mi
         containers:
           app:
             image:
@@ -78,6 +126,9 @@ spec:
               limits:
                 memory: 6Gi
     persistence:
+      # The volume root, never a subPath: on these Talos-in-Docker workers the
+      # kubelet resolves a subPath in its own filesystem, which a restart of
+      # the kubelet empties (the world was lost that way on 2026-12-22).
       data:
         type: persistentVolumeClaim
         storageClass: ${STORAGE_CLASS_DEFAULT}
@@ -86,6 +137,11 @@ spec:
         retain: true
         globalMounts:
           - path: /config
-            subPath: config
+      # SteamCMD downloads the server again when this is empty.
+      server:
+        type: persistentVolumeClaim
+        storageClass: ${STORAGE_CLASS_DEFAULT}
+        accessMode: ReadWriteOnce
+        size: 5Gi
+        globalMounts:
           - path: /opt/valheim
-            subPath: server

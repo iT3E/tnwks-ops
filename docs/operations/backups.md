@@ -627,11 +627,17 @@ the PVC stays, since kopiur gives a restore target no owner reference.
 On a rebuilt cluster, the PVCs are new and empty: do the same once the app has
 created its PVC.
 
-For Valheim, restore to a scratch PVC and extract the desired ZIP from
-`offsite/`. The `valheim-stage-archives` job reads the live backup directory
-through the same `config` subPath as the game and copies the ZIPs to the PVC
-root, where Kopiur can read them. The kubelet resolves `subPath` in its own
-filesystem on these [Talos-in-Docker workers](../../talos/wsl/README.md).
+For Valheim, restore the snapshot into `valheim-data` (additive, no
+`enableFileDeletion`): the ZIPs come back in `offsite/`. The game's `/config`
+is the volume root, so the world is in `worlds_local/` and Valheim's own ZIPs
+in `backups/`; the `valheim-stage-archives` job copies those to `offsite/`,
+the only path the snapshots keep. To load an archive, stop the server and
+extract its `config/worlds_local/` over `worlds_local/`. The `seed-world` init
+container does this on a start with no world, from `seed/worlds.zip` or the
+newest `offsite/worlds-20261221-*.zip`. Never mount a part of a PVC with
+`subPath` on these [Talos-in-Docker workers](../../talos/wsl/README.md): the
+kubelet resolves it in its own filesystem, which a kubelet restart empties.
+On 2026-12-22 that gave Valheim an empty world.
 
 The volumes of the agent platform restore from the repository `agents`, by
 the steps in `docs/apps/agent-platform-runbook.md` ("Restore the state of an
