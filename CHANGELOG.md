@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.732.0 - 2026-12-26
+
+### Changed
+
+* Valheim has a new server password, and Reloader restarts the server when its Secret changes
+
 ## v2.731.0 - 2026-12-26
 
 ### Changed
