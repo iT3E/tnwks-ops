@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.731.0 - 2026-12-26
+
+### Changed
+
+* The name agents-lab points at the plan entry of infra, for the test of OpenClaw 2026.12.21 in the lab
+
 ## v2.730.0 - 2026-12-26
 
 ### Added
