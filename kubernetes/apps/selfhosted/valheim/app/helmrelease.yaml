@@ -25,6 +25,10 @@ spec:
         annotations:
           reloader.stakater.com/auto: "true"
         pod:
+          # Reloader missed the 2026-12-26 password change: the Secret and
+          # its annotation landed together. A new value here restarts the pod.
+          annotations:
+            valheim.home.arpa/server-pass: "2026-12-26"
           automountServiceAccountToken: false
           terminationGracePeriodSeconds: 120
           nodeSelector:
