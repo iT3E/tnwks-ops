@@ -1,3 +1,0 @@
-kind: Fixed
-body: "Valheim keeps its world on the volume root, not a subPath that a kubelet restart empties, and loads the world of before 2026-12-22 again"
-time: 2026-12-26T23:35:00Z

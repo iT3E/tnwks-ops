@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.732.2 - 2026-12-26
+
+### Fixed
+
+* Valheim keeps its world on the volume root, not a subPath that a kubelet restart empties, and loads the world of before 2026-12-22 again
+
 ## v2.732.1 - 2026-12-26
 
 ### Fixed
