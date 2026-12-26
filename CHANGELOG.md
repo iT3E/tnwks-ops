@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.730.0 - 2026-12-26
+
+### Added
+
+* Home Assistant installs the Voice Satellite integration (2026.9.13), which runs wake word detection and Assist inside a dashboard that is already open. It does nothing until a satellite is added and assigned to a browser.
+
 ## v2.729.4 - 2026-12-26
 
 ### Fixed

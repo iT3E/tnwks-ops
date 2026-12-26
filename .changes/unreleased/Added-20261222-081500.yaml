@@ -1,3 +1,0 @@
-kind: Added
-body: Home Assistant installs the Voice Satellite integration (2026.9.13), which runs wake word detection and Assist inside a dashboard that is already open. It does nothing until a satellite is added and assigned to a browser.
-time: 2026-12-22T08:15:00.000000+00:00
