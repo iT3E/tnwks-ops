@@ -30,13 +30,19 @@ from pathlib import Path
 
 import pytest
 import test_household_agent as household
-from test_agent_automations import IMAGE, add_retrying, message, run
+import yaml
+from test_agent_automations import add_retrying, message, run
 from test_hand_written_rules import docker, scratch
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "kubernetes/apps/ai/agents/shared/scripts/automations-sync.sh"
 CONFIG_DIR = household.CONFIG_DIR
 VECTOR = ROOT / "kubernetes/apps/monitoring/vector/aggregator/config/vector.yaml"
+# The image that the household runs, not the fixed image of the finance lab:
+# what a gateway call returns to the check depends on the OpenClaw release.
+(HOUSEHOLD,) = [d for d in yaml.safe_load_all(
+    (ROOT / "kubernetes/apps/ai/agents/household/agent/app/deployment.yaml").read_text()) if d]
+(IMAGE,) = [c["image"] for c in HOUSEHOLD["spec"]["template"]["spec"]["containers"] if c["name"] == "automations-sync"]
 
 # The gateway password of the lab: a new value for each run.
 PASSWORD = uuid.uuid4().hex
@@ -86,16 +92,24 @@ class Lab:
     def checks(self) -> list[str]:
         return [line for line in self.log() if line.startswith("session-check ")]
 
+    def refused(self) -> str:
+        """The calls that the gateway refused, from its log: the sync script
+        keeps the text of an error out of its own log."""
+        result = run([self.tool, "logs", self.names["gateway"]])
+        lines = (result.stdout + result.stderr).splitlines()
+        return "\n".join(line[:600] for line in lines if "res ✗" in line or "cron.add" in line)[-4000:]
+
     def write(self, name: str, text: str) -> None:
         path = self.work / "config" / name
         path.write_text(text)
         path.chmod(0o644)
 
-    def check(self) -> str:
+    def check(self, config: str = "openclaw.json") -> str:
         """One session check now, in the sync container, as by hand: the
-        script with the argument session-check. Its exit code is 0 on ok."""
-        out = run([self.tool, "exec", self.names["sync"], "sh", "/scripts/automations-sync.sh", "session-check"],
-                  check=False)
+        script with the argument session-check. Its exit code is 0 on ok.
+        The config is the file that the check takes as git."""
+        out = run([self.tool, "exec", "-e", f"OPENCLAW_CONFIG_PATH=/home/node/config/{config}", self.names["sync"],
+                   "sh", "/scripts/automations-sync.sh", "session-check"], check=False)
         (line,) = out.stdout.splitlines()
         assert out.returncode == (0 if line.startswith("session-check result=ok") else 1), out
         return line
@@ -201,7 +215,7 @@ def test_each_job_runs_as_its_agent_and_a_moved_job_leaves_its_old_agent(lab):
                  "automations-sync key=checkup-reminder agent=health result=ok state=on",
                  "automations-sync key=checkup-reminder agent=finance result=removed",
                  "automations-sync result=ok jobs=2"]:
-        assert line in lab.first, lab.first
+        assert line in lab.first, "\n".join([*lab.first, lab.refused()])
     jobs = lab.jobs()
     assert jobs[("finance", "flux:monthly-close")]["enabled"]
     assert jobs[("health", "flux:checkup-reminder")]["enabled"]
@@ -214,6 +228,27 @@ def test_the_check_writes_the_home_overrides_and_passes(lab):
         row = lab.sessions(home.split(":")[1])[home]
         assert row["communication"] == {"receive": "always"}
         assert row["effectiveCommunication"]["receive"] == "always"
+
+
+@pytest.mark.parametrize("path, value, reason", [
+    (("session", "communication", "receive"), "ask", "default-receive"),
+    (("tools", "agentToAgent", "enabled"), False, "sends"),
+    (("agents", "entries", "finance", "tools", "agentToAgent", "send"), ["health"], "sends agent=finance"),
+    (("tools", "sessions", "visibility"), "all", "visibility"),
+    (("agents", "defaults", "sandbox", "sessionToolsVisibility"), "spawned", "visibility"),
+])
+def test_a_live_setting_that_differs_from_git_fails_the_check(lab, path, value, reason):
+    """The gateway keeps its config; the check reads another file as git, with
+    one value changed. So each comparison sees the live value."""
+    config = json.loads((lab.work / "config/openclaw.json").read_text())
+    node = config
+    for key in path[:-1]:
+        node = node[key]
+    assert node[path[-1]] != value
+    node[path[-1]] = value
+    lab.write("other.json", json.dumps(config))
+    assert lab.check("other.json") == f"session-check result=failed reason={reason}"
+    assert lab.check() == "session-check result=ok homes=2"
 
 
 def test_an_override_on_a_direct_chat_fails_the_check_until_it_is_cleared(lab):

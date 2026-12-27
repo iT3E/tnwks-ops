@@ -427,9 +427,32 @@ def as_port(command: str) -> str:
     return f"unset OPENCLAW_CONFIG_READONLY; {command}"
 
 
+# The manual repair of the runbook ("The gateway does not start after an
+# update"): no start of a pod runs it. The doctor works on a copy of the config.
+REPAIR = {
+    "env": [
+        {"name": "OPENCLAW_STATE_DIR", "value": "/home/node/data/state"},
+        {"name": "OPENCLAW_CONFIG_PATH", "value": "/tmp/doctor/openclaw.json"},
+        {"name": "XDG_CACHE_HOME", "value": "/home/node/data/state/.cache"},
+        {"name": "OPENCLAW_NO_AUTO_UPDATE", "value": "1"},
+        {"name": "DO_NOT_TRACK", "value": "1"},
+        {"name": "OPENCLAW_OFFLINE", "value": "1"},
+        {"name": "OPENCLAW_GATEWAY_TOKEN", "value": ""},
+    ],
+    "command": ["sh", "-c", (
+        "mkdir -p /tmp/doctor"
+        " && cp /home/node/config/openclaw.json /tmp/doctor/openclaw.json"
+        " && cp /home/node/config/identity-scopes.json /tmp/doctor/identity-scopes.json"
+        " && cp -R /opt/openclaw/npm-cache /tmp/doctor/npm-cache"
+        " && printf 'cache=/tmp/doctor/npm-cache\\noffline=true\\n' > /tmp/doctor/npmrc"
+        " && NPM_CONFIG_USERCONFIG=/tmp/doctor/npmrc npm_config_offline=true"
+        " exec node /app/openclaw.mjs doctor --fix --non-interactive")],
+}
+
+
 def as_doctor(command: str) -> str:
-    """As in the pod: the doctor container sets no OPENCLAW_CONFIG_READONLY (its
-    own env in deployment.yaml), so the doctor repairs its copy of the config.
+    """The repair sets no OPENCLAW_CONFIG_READONLY, so the doctor repairs its
+    copy of the config.
     The lab container has the env of recover-lock, which sets it."""
     return f"unset OPENCLAW_CONFIG_READONLY; {command}"
 

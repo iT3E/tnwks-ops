@@ -108,8 +108,8 @@ openssl rand -hex 32 | tr -d '\n' |
 grep -c '^ *SEAL_TOKEN: ENC\[' "$F"   # 1: the value is encrypted
 ```
 
-The file needs its line, `./secret-seal-token.sops.yaml`, in
-`write-guard/app/kustomization.yaml`.
+Its line is in `write-guard/app/kustomization.yaml`. The same commands make a new
+bearer.
 
 ### The first file of a target
 

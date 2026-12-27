@@ -77,6 +77,9 @@ spec:
               # 0, not -1: the limiter takes the start value as it is
               # (src/limiter.ts), and -1 timed out each job at once (408).
               TIMEOUT: "0"
+              # Chrome takes its time zone from here. Without it pages see UTC
+              # behind a home address in another zone.
+              TZ: ${TIMEZONE}
               # The image default without its debug level: the debug line of
               # each launch prints the env of the browser, the TOKEN with it.
               DEBUG: "browserless*,-**:verbose,-**:debug,-**:trace"

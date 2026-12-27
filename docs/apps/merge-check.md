@@ -160,6 +160,8 @@ The step file and the domain file of the state move,
 moved, adds the handoff record of one root, or moves one Terraform backend
 between `local`, `move` and `state-admin` goes to the model. Any other change of
 them stays in the hard tier.
+The identity module of AWS and the Terraform bootstrap roots are hard paths with
+no exception.
 
 ## The record of a gate
 

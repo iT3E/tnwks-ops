@@ -1,8 +1,8 @@
 ---
 # The write guard. In: the MCP gateway on 8080 (extAuthz), the Gateway pod of
-# the infra agent on 8081 (the seal plugin), and the kubelet for its probes. Out: the API of the code host on 443 (the read token),
-# and DNS for that one name. The namespace's default deny holds the rest
-# (../../namespace.yaml).
+# the infra agent on 8081 (the seal plugin), and the kubelet for its probes.
+# Out: the API of the code host on 443 (the read token), and DNS for that one
+# name. The namespace's default deny holds the rest (../../namespace.yaml).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

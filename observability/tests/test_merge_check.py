@@ -377,6 +377,21 @@ def test_the_tier_file_names_files_of_this_branch():
             assert exception["script"] in files
 
 
+def test_the_identity_module_and_the_bootstrap_roots_are_hard():
+    """Effort 0012, phase 4: each file of the module that holds the SOPS key
+    and its roles, and of the bootstrap roots, goes to the owner."""
+    patterns = tomllib.loads((ROOT / ".github/merge-tiers.toml").read_text())["hard"]["paths"]
+    terraform = "infrastructure/terraform/"
+    for folder in (terraform + "modules/aws/identity/", terraform + "environments/bootstrap/"):
+        assert folder in patterns
+        files = [f for f in git_files() if f.startswith(folder)]
+        assert files, folder
+        for f in [*files, folder + "new.tf", folder + "new/main.tf"]:
+            assert any(matches(p, f) for p in patterns), f
+    # A neighbor of the module does not match.
+    assert not any(matches(p, terraform + "modules/aws/identity.tf") for p in patterns)
+
+
 def test_the_model_route_of_the_merge_check_is_in_a_marked_block():
     text = (ROOT / "kubernetes/apps/ai/litellm/app/configmap.yaml").read_text()
     name = text.split("# BEGIN merge-check model name", 1)[1].split("# END merge-check model name", 1)[0]

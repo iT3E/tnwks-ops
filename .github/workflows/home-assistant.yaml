@@ -68,6 +68,7 @@ jobs:
             ${{ runner.temp }}/config/custom_components/frigate
             ${{ runner.temp }}/config/custom_components/pacific_power
             ${{ runner.temp }}/config/custom_components/xiaomi_cloud_map_extractor
+            ${{ runner.temp }}/config/custom_components/voice_satellite
             ${{ runner.temp }}/config/www/advanced-camera-card
             ${{ runner.temp }}/config/www/kiosk-mode
             ${{ runner.temp }}/config/www/xiaomi-vacuum-map-card
@@ -77,7 +78,7 @@ jobs:
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -e HASS_OIDC_AUTH_VERSION -e FRIGATE_INTEGRATION_VERSION -e ADVANCED_CAMERA_CARD_VERSION -e KIOSK_MODE_VERSION \
             -e XIAOMI_MAP_EXTRACTOR_VERSION -e XIAOMI_VACUUM_MAP_CARD_VERSION -e PACIFIC_POWER_VERSION \
-            -e HA_MCP_TOOLS_VERSION \
+            -e HA_MCP_TOOLS_VERSION -e VOICE_SATELLITE_VERSION \
             -v "$RUNNER_TEMP/config:/config" \
             -v "$PWD/$APP/scripts/prepare-config.sh:/scripts/prepare-config.sh:ro" \
             --entrypoint /bin/bash "$IMAGE" /scripts/prepare-config.sh /config
@@ -92,6 +93,7 @@ jobs:
             ${{ runner.temp }}/config/custom_components/frigate
             ${{ runner.temp }}/config/custom_components/pacific_power
             ${{ runner.temp }}/config/custom_components/xiaomi_cloud_map_extractor
+            ${{ runner.temp }}/config/custom_components/voice_satellite
             ${{ runner.temp }}/config/www/advanced-camera-card
             ${{ runner.temp }}/config/www/kiosk-mode
             ${{ runner.temp }}/config/www/xiaomi-vacuum-map-card

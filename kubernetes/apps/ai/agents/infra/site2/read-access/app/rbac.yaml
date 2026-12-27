@@ -8,8 +8,8 @@
 # Not bound at site 2:
 # - ai: its view and its Cilium read are in ai-read.yaml, as at site 1, so
 #   the patch right of flux-operate.yaml does not reach ai;
-# - security: at site 2 it is the home of the security platform, whose pod
-#   logs, events and reports describe open weaknesses (the tools design).
+# - security: its view and its Cilium read are in security-read.yaml, so the
+#   patch right of flux-operate.yaml does not reach the security platform;
 # - agents-main: as at site 1.
 # Site 2 has no agents-finance or agents-household namespace.
 #

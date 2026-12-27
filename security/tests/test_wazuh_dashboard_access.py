@@ -475,6 +475,7 @@ OWN_CHANNEL = json.dumps({"config_list": [{"config_id": "tnwks-wazuh-alertmanage
 class Hook:
     def __init__(self, root: Path):
         self.root = root
+        self.wait = None  # (old, new): a shorter wait for the script of the run
         (root / "bin").mkdir()
         (root / "stub.py").write_text(STUB)
         stub = f'#!/bin/bash\nexec {sys.executable} "$STUB_ROOT/stub.py"'
@@ -516,6 +517,8 @@ class Hook:
                             ("/usr/share/wazuh-indexer", "indexer"), (f"/{mount}", mount)]:
             assert path in text
             text = text.replace(path, f"{self.root}/{moved}")
+        if self.wait:
+            text = text.replace(*self.wait)
         (self.root / f"{name}.sh").write_text(text)
         value = "true" if enabled else "false"
         (self.root / "notifications/notifications-enabled").write_text(value + "\n")
@@ -631,6 +634,30 @@ def test_the_channel_step_fails_at_the_deadline_and_no_try_passes_it(hook):
     deadline = START + 300
     assert hook.clock <= deadline
     assert all(1 <= c["max_time"] <= max(1, min(10, deadline - c["clock"])) for c in hook.calls)
+
+
+def test_a_slow_recovery_of_the_shards_does_not_end_the_hook_or_take_the_time_of_the_writes(hook):
+    # 200 tries of 5 seconds: the cluster is yellow after 1000 seconds.
+    hook.answers["GET /_cluster/health"] = [[408, '{"timed_out":true}']] * 200 + [[200, "{}"]]
+    hook.answers[f"GET {CHANNEL}"] = [[404, ""]]
+    hook.answers["POST /_plugins/_notifications/configs"] = [[200, "{}"]]
+    assert hook.run("notifications", enabled=True).returncode == 0
+    assert hook.clock == START + 1000
+    assert int((hook.root / "deadline").read_text()) == START + 1300
+
+
+def test_the_wait_for_a_yellow_cluster_ends_after_10800_seconds_with_no_write(hook):
+    # The script holds the full wait. The run has 1800 seconds of it, so the test
+    # does not make the 2160 tries of 10800 seconds.
+    text = (WAZUH / "config/indexer-notifications.sh").read_text()
+    assert text.count("deadline=$(( $(date +%s) + 10800 ))") == 1
+    hook.wait = ("+ 10800 ))", "+ 1800 ))")
+    hook.answers["GET /_cluster/health"] = [[408, '{"timed_out":true}']]
+    assert hook.run("notifications", enabled=True).returncode == 1
+    assert "cluster health: failed (HTTP 408), no time is left before the deadline" in hook.log
+    assert START + 1795 < hook.clock <= START + 1800
+    assert hook.writes == []
+    assert not (hook.root / "deadline").exists()
 
 
 def test_the_auth_step_keeps_the_deadline_of_the_hook(hook):

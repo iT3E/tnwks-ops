@@ -59,7 +59,7 @@ FLUX_ONLY = ["github-token", "github-mcp"]
 # no binding: at site 1 the data of finance and of the household, the log of
 # the MCP gateway, and the test run of main (its agent log can hold chat
 # content); at site 2 the same, and security, the home of the security
-# platform there, photo-archive (its AWS sessions and Drive token), and
+# platform there, read by security-read.yaml with no patch right, photo-archive (its AWS sessions and Drive token), and
 # agents-lab, read by lab-read.yaml with no patch right.
 READ_ACCESS = {
     "read-access": ({"agents-finance", "agents-household", "agents-main", "ai"}, namespaces_of_the_cluster,
@@ -268,7 +268,8 @@ def test_no_other_binding_names_a_read_account_of_infra():
     accounts = {a for _, _, names, _ in READ_ACCESS.values() for a in names}
     own = {INFRA / f / "app" / name for f in READ_ACCESS
            for name in ("rbac.yaml", "flux-operate.yaml", "cilium-policies.yaml", "ai-read.yaml",
-                        "household-read.yaml", "sandboxes.yaml", "lab-read.yaml")}
+                        "household-read.yaml", "sandboxes.yaml", "lab-read.yaml",
+                        "security-read.yaml")}
     for path in (ROOT / "kubernetes").rglob("*.yaml"):
         if path in own or path.name.endswith(".sops.yaml") or "Binding" not in path.read_text():
             continue
@@ -344,3 +345,28 @@ def test_the_read_accounts_have_view_in_agents_lab_and_no_patch():
                                     for d in yaml.safe_load_all((app / name).read_text()) if d}, name
     assert "./lab-read.yaml" in yaml.safe_load((app / "kustomization.yaml").read_text())["resources"]
     assert not (INFRA / "read-access/app/lab-read.yaml").exists()
+
+
+def test_the_read_accounts_have_view_in_security_and_no_patch():
+    """security, the home of the security platform at site 2 (owner decision
+    2026-12-25): the role view for both read servers and the Cilium read for
+    the cluster server, in security-read.yaml, and no binding in rbac.yaml, so
+    the patch right of flux-operate.yaml does not reach it."""
+    _, namespaces, accounts, _ = READ_ACCESS["site2/read-access"]
+    assert "security" in namespaces()
+    app = INFRA / "site2/read-access/app"
+    docs = [d for d in yaml.safe_load_all((app / "security-read.yaml").read_text()) if d]
+    readers = [{"kind": "ServiceAccount", "name": a, "namespace": "agents-infra"} for a in accounts]
+    assert {d["kind"] for d in docs} == {"RoleBinding"}
+    view, cilium = docs
+    assert view["metadata"] == {"name": "agents-infra-read-security-site2", "namespace": "security"}
+    assert view["roleRef"] == {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "view"}
+    assert view["subjects"] == readers
+    role = "agents-infra-read-cilium-policies-site2"
+    assert cilium["metadata"] == {"name": role, "namespace": "security"}
+    assert cilium["roleRef"] == {"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": role}
+    assert cilium["subjects"] == [readers[0]]
+    for name in ("rbac.yaml", "flux-operate.yaml", "cilium-policies.yaml"):
+        assert "security" not in {d["metadata"].get("namespace")
+                                  for d in yaml.safe_load_all((app / name).read_text()) if d}
+    assert "./security-read.yaml" in yaml.safe_load((app / "kustomization.yaml").read_text())["resources"]

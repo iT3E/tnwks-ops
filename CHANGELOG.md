@@ -3,6 +3,144 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.740.1 - 2026-12-27
+
+### Fixed
+
+* The household session check reads the live config with admin access, so it compares the default receive, the sends and the visibility again instead of failing on each run; its lab runs the household image.
+
+## v2.740.0 - 2026-12-27
+
+### Changed
+
+* Merge check: the AWS identity module and the Terraform bootstrap roots are in the hard tier, so each change of them goes to the owner (effort 0012)
+
+## v2.739.0 - 2026-12-27
+
+### Added
+
+* The AWS session of the seal of the infra agent runs each 15 minutes (effort 0012).
+
+## v2.738.1 - 2026-12-27
+
+### Fixed
+
+* Home Assistant no longer freezes for 5 seconds in each poll of the robot vacuum when the vacuum is off
+
+## v2.738.0 - 2026-12-27
+
+### Added
+
+* write-guard: the guard side of the seal record of effort 0012, off by default. When on, it takes the digests of a seal from the seal plugin and refuses a sealed file of tnwks-ops, written through the MCP gateway, that matches none.
+
+## v2.737.2 - 2026-12-27
+
+### Fixed
+
+* The auth-keys step of the infra and household gateways no longer stops the start of an OpenClaw update that migrates the database
+
+## v2.737.1 - 2026-12-27
+
+### Fixed
+
+* The uptime probes of site 2 no longer ask the name of the lab (lab-agents), which is started and stopped by hand, so a stopped lab raises no alert and uses no error budget
+
+## v2.737.0 - 2026-12-27
+
+### Added
+
+* agents-infra: the refresher of the AWS session of the seal (effort 0012), suspended until its certificate and its profile exist. It gets a one-hour session that encrypts with the SOPS key and decrypts nothing, for the Gateway container only.
+
+## v2.736.0 - 2026-12-27
+
+### Changed
+
+* The infra and household gateways no longer run the doctor at each start; the gateway migrates its state itself, with 30 minutes to start
+
+## v2.735.0 - 2026-12-27
+
+### Changed
+
+* The lab is off again and uses the small model on the plan, not Bedrock, after the test of OpenClaw 2026.12.21
+
+## v2.734.0 - 2026-12-27
+
+### Added
+
+* A one-time Job in the lab that checks three OpenClaw versions for the HTTP 400 of new and compacted sessions
+
+## v2.733.1 - 2026-12-27
+
+### Fixed
+
+* The lab page no longer hangs on the sign-in check some time after the pod starts
+
+## v2.733.0 - 2026-12-26
+
+### Changed
+
+* The lab runs OpenClaw 2026.12.21 at 1 replica, to test new sessions through the plan
+
+## v2.732.2 - 2026-12-26
+
+### Fixed
+
+* Valheim keeps its world on the volume root, not a subPath that a kubelet restart empties, and loads the world of before 2026-12-22 again
+
+## v2.732.1 - 2026-12-26
+
+### Fixed
+
+* Valheim restarts once to load its new server password; Reloader missed the change because the Secret and its annotation landed together
+
+## v2.732.0 - 2026-12-26
+
+### Changed
+
+* Valheim has a new server password, and Reloader restarts the server when its Secret changes
+
+## v2.731.0 - 2026-12-26
+
+### Changed
+
+* The name agents-lab points at the plan entry of infra, for the test of OpenClaw 2026.12.21 in the lab
+
+## v2.730.0 - 2026-12-26
+
+### Added
+
+* Home Assistant installs the Voice Satellite integration (2026.9.13), which runs wake word detection and Assist inside a dashboard that is already open. It does nothing until a satellite is added and assigned to a browser.
+
+## v2.729.4 - 2026-12-26
+
+### Fixed
+
+* The browser of the infra and household agents shows pages at the size of its window, not 800x600, and in the home time zone, not UTC.
+
+## v2.729.3 - 2026-12-25
+
+### Fixed
+
+* security: the start hook of the Wazuh indexer waits up to 3 hours for a yellow cluster, in place of 30 minutes, because the replay of one large shard after a hard stop can take longer than 30 minutes.
+
+## v2.729.2 - 2026-12-25
+
+### Fixed
+
+* security: the start hook of the Wazuh indexer waits up to 30 minutes for a yellow cluster, in place of 5, so a slow recovery of the shards after a hard stop no longer ends in a restart loop. The writes of the hook keep 300 seconds, from the yellow cluster on.
+
+## v2.729.1 - 2026-12-25
+
+### Security
+
+* agents: the read servers of infra at site 2 have the role view in the namespace security (pods, logs, events, workloads, ConfigMaps) and the read of its Cilium policies, so infra can repair the security platform. No Secret, no exec and no patch right.
+
+## v2.729.0 - 2026-12-24
+
+### Changed
+
+* The Mealie server of the household runs tnwks-mealie-mcp 0.1.1 (same server and tools as 0.1.0).
+
 ## v2.728.0 - 2026-12-24
 
 ### Added

@@ -32,7 +32,7 @@ GATEWAY_KEY = "/home/node/config/openclaw.json"
 # Each container of the household pod that runs OpenClaw with the gateway key.
 # archive, recover-lock and official-plugins share one env list. Not
 # policy-check and not automations-sync: they read the port key, no DSN.
-WITH_DSN = {"archive", "recover-lock", "port", "doctor", "official-plugins",
+WITH_DSN = {"archive", "recover-lock", "port", "official-plugins",
             "auth-keys", "memory-index", "agent", "backup"}
 PORT_KEY_NO_DSN = {"policy-check", "automations-sync"}
 
@@ -77,10 +77,10 @@ def dsn(spec):
             for e in c.get("env", []) if e["name"] == "OPENCLAW_DATABASE_DSN"}
 
 
-def test_port_runs_after_recover_lock_and_right_before_doctor():
+def test_port_runs_after_recover_lock_and_right_before_the_plugins():
     names = [c["name"] for c in pod()["initContainers"]]
     assert names.index("archive") < names.index("recover-lock") < names.index("port")
-    assert names.index("port") == names.index("doctor") - 1
+    assert names.index("port") == names.index("official-plugins") - 1
     step = container("port")
     assert step["command"] == ["sh", "/scripts/database-port.sh"]
     env = values(step)
@@ -135,12 +135,12 @@ def test_the_patch_points_policy_check_at_the_port_key_and_gives_it_no_dsn():
     assert "OPENCLAW_DATABASE_DSN" not in COMPONENT.read_text()
 
 
-def test_the_rendered_pod_has_the_dsn_in_exactly_the_nine_openclaw_containers():
+def test_the_rendered_pod_has_the_dsn_in_exactly_the_eight_openclaw_containers():
     spec = rendered()
     assert dsn(spec) == {name: SECRET for name in WITH_DSN}
     names = [c["name"] for c in spec["initContainers"]]
     assert names[1] == "policy-check"
-    assert names.index("recover-lock") < names.index("port") == names.index("doctor") - 1
+    assert names.index("recover-lock") < names.index("port") == names.index("official-plugins") - 1
 
 
 def test_the_rendered_policy_check_and_automations_sync_read_the_port_key():

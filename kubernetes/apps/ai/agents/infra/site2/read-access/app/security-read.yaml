@@ -1,0 +1,44 @@
+---
+# The read of security, the home of the security platform, for the read
+# servers of infra at site 2 (owner decision 2026-12-25: infra reads all of
+# it, to repair the platform). It was left out at first, because its pod
+# logs, events and reports describe open weaknesses.
+#
+# - the role view for cluster-mcp-site2 and flux-mcp-site2: pods, their logs,
+#   events, workloads, ConfigMaps. No Secret, no exec, no attach and no
+#   port-forward (the aggregated role of Kubernetes);
+# - the read of ciliumnetworkpolicies for cluster-mcp-site2.
+#
+# Read only: security is not in rbac.yaml, so the patch right of the Flux
+# server (flux-operate.yaml, which follows rbac.yaml) does not reach it.
+# observability/tests/test_infra_servers.py holds this file to that.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-security-site2
+  namespace: security
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp-site2
+    namespace: agents-infra
+  - kind: ServiceAccount
+    name: flux-mcp-site2
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-cilium-policies-site2
+  namespace: security
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-read-cilium-policies-site2
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp-site2
+    namespace: agents-infra
