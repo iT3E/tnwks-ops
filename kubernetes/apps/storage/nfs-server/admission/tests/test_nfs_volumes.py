@@ -324,8 +324,8 @@ class Deny(unittest.TestCase):
         self.assertRefused(create_volume(volume("sites", "/export", True, "production", "sites")), "nfs-persistent-volumes")
 
     def test_the_volumes_and_claims_of_git_bind_at_once_with_no_pod(self):
-        self.assertEqual(len(GIT_VOLUMES), 10)
-        self.assertEqual(len(GIT_CLAIMS), 10)
+        self.assertEqual(len(GIT_VOLUMES), len(LISTED_VOLUMES))
+        self.assertEqual(len(GIT_CLAIMS), len(LISTED_VOLUMES))
         try:
             for name, status, body, _ in make_shares():
                 with self.subTest(name=name):
@@ -372,6 +372,7 @@ class Deny(unittest.TestCase):
         less = {"metadata": {"finalizers": [hold]}}
         claim = {"spec": {"claimRef": {"namespace": "production", "name": "vault-ro"}}}
         label = {"metadata": {"labels": {"a": "b"}}}
+        owner = {"apiVersion": "v1", "kind": "Node", "name": "x", "uid": "00000000-0000-0000-0000-000000000002"}
         try:
             self.assertAdmitted(change(less))
             take_off_the_list(row[0])
@@ -385,6 +386,7 @@ class Deny(unittest.TestCase):
                 "another claim with a finalizer less": {**less, **claim},
                 "a label": label,
                 "a label with a finalizer less": {"metadata": {**less["metadata"], **label["metadata"]}},
+                "an owner with a finalizer less": {"metadata": {**less["metadata"], "ownerReferences": [owner]}},
                 "an annotation with a finalizer less": {"metadata": {**less["metadata"], "annotations": {"a": "b"}}},
             }
             for case, body in refused.items():

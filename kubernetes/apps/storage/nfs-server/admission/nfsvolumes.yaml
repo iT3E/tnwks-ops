@@ -127,6 +127,7 @@ spec:
         object.spec == oldObject.spec &&
         object.metadata.?labels == oldObject.metadata.?labels &&
         object.metadata.?annotations == oldObject.metadata.?annotations &&
+        object.metadata.?ownerReferences == oldObject.metadata.?ownerReferences &&
         object.metadata.?finalizers.orValue([]).all(f,
           f in oldObject.metadata.?finalizers.orValue([])) &&
         size(object.metadata.?finalizers.orValue([])) <

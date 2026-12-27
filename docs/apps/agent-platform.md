@@ -244,7 +244,8 @@ clients of each export is the other control.
 A new user of an NFS export goes on the list in the same pull request:
 `observability/tests/test_nfs_admission.py` fails until it is. The rules run
 on a throwaway API server in `admission/tests/run.sh`
-(`uv run --project observability kubernetes/apps/storage/nfs-server/admission/tests/run.sh`).
+(`uv run --project observability kubernetes/apps/storage/nfs-server/admission/tests/run.sh`),
+and the same test file starts it in CI.
 
 **Where a refusal shows.** The API server writes the annotation
 `validation.policy.admission.k8s.io/validation_failure` into the audit line

@@ -2,7 +2,8 @@
 (kubernetes/apps/storage/nfs-server/admission/nfsvolumes.yaml) match git.
 
 The rules themselves run on a throwaway API server in
-admission/tests/run.sh. These tests check what that harness can not see: that
+admission/tests/run.sh, which the last test here starts, with Docker. The
+other tests check what that harness can not see: that
 each NFS volume of a pod in the manifests of this repository is on the list
 of pods, that the list holds nothing else, that the volumes of the shares
 come in pairs, that the PersistentVolumes in git are the ones of the list
@@ -10,10 +11,14 @@ and each one and its claim name each other, and that the bindings deny.
 """
 
 import ast
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import yaml
+from test_hand_written_rules import docker
 
 ROOT = Path(__file__).resolve().parents[2]
 ADMISSION = ROOT / "kubernetes/apps/storage/nfs-server/admission"
@@ -299,3 +304,19 @@ def parse_size(size: str) -> int:
     units = {"Ki": 2**10, "Mi": 2**20, "Gi": 2**30, "Ti": 2**40}
     number, unit = re.fullmatch(r"(\d+)(Ki|Mi|Gi|Ti)", size).groups()
     return int(number) * units[unit]
+
+
+def test_the_rules_on_a_throwaway_api_server():
+    docker()
+    env = dict(os.environ, PYTHON=sys.executable)
+    env.pop("KUBECONFIG", None)
+    result = subprocess.run(["bash", str(ADMISSION / "tests/run.sh")], capture_output=True, text=True,
+                            timeout=900, check=False, env=env)
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output[-12000:]
+    cases = re.findall(r"^    def (test_\w+)\(", (ADMISSION / "tests/test_nfs_volumes.py").read_text(), re.MULTILINE)
+    assert "test_a_deleted_volume_off_the_list_can_lose_finalizers_and_nothing_more" in cases
+    for case in cases:
+        assert re.search(rf"^{case} \(", output, re.MULTILINE), (case, output[-6000:])
+    assert re.search(rf"^Ran {len(cases)} tests in ", output, re.MULTILINE), output[-6000:]
+    assert "skipped" not in output, output[-6000:]
