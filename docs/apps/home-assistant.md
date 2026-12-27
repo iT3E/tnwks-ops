@@ -243,7 +243,9 @@ integrations:
 1. **Xiaomi Cloud Map Extractor** (custom, v3 config flow; installed by
    prepare-config.sh), signed in with the Xiaomi account. It gives
    `image.robovac_live_map` with the rooms and calibration as attributes,
-   and stores the device token in its config entry.
+   and stores the device token in its config entry. `prepare-config.sh`
+   patches it to poll the vacuum in a thread: without that, a vacuum that is
+   off freezes all of HA for 5 s in each poll (upstream pull request 769).
 2. **Xiaomi Miio** (core), added with **host + token** (the "manual" step),
    the token copied from the Map Extractor's entry. Its cloud login fails:
    Xiaomi asks for an extra verification the Miio flow can't show (the Map

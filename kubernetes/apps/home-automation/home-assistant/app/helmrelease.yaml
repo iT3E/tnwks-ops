@@ -116,6 +116,7 @@ spec:
               KIOSK_MODE_VERSION: v16.0.0
               # The Map Extractor's maintained line is v3 (config flow; v2 is
               # YAML-only and last released 2025-07), still tagged alpha.
+              # prepare-config.sh patches it: a vacuum that is off froze HA.
               # renovate: datasource=github-releases depName=PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor
               XIAOMI_MAP_EXTRACTOR_VERSION: v3.0.0-alpha-24
               # renovate: datasource=github-releases depName=PiotrMachowski/lovelace-xiaomi-vacuum-map-card

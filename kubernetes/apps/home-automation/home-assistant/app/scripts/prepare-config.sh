@@ -137,6 +137,32 @@ install xiaomi_cloud_map_extractor "${XIAOMI_MAP_EXTRACTOR_VERSION}" \
     "https://github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/releases/download/${XIAOMI_MAP_EXTRACTOR_VERSION}/xiaomi_cloud_map_extractor.zip" \
     .
 
+# The Map Extractor asks the vacuum for its state every 10 s on the event loop
+# of HA. A vacuum that is off does not answer, so each poll froze all of HA for
+# the 5 s timeout (2026-12-26). Run both calls in a thread, as the upstream pull
+# request 769 does. A release with the fix, or with other code there, stops this
+# script (CI runs it too): then remove or adapt this step.
+python3 - "${config}/custom_components/xiaomi_cloud_map_extractor/connector" <<'EOF'
+import pathlib, sys
+
+root = pathlib.Path(sys.argv[1])
+for name, old, new in (
+    ("__init__.py", "if self._should_get_map():",
+     "if await asyncio.to_thread(self._should_get_map):"),
+    ("vacuums/vacuum_roborock.py", "map_name = self._vacuum.map()[0]  # todo async",
+     "map_name = (await asyncio.to_thread(self._vacuum.map))[0]"),
+):
+    path = root / name
+    text = path.read_text()
+    if new in text:
+        print(f"map extractor {name}: already patched")
+        continue
+    if text.count(old) != 1:
+        sys.exit(f"map extractor {name}: the code to patch is not there; see the comment in prepare-config.sh")
+    path.write_text("import asyncio\n" + text.replace(old, new))
+    print(f"map extractor {name}: patched")
+EOF
+
 install xiaomi-vacuum-map-card "${XIAOMI_VACUUM_MAP_CARD_VERSION}" \
     "${config}/www/xiaomi-vacuum-map-card" \
     "https://github.com/PiotrMachowski/lovelace-xiaomi-vacuum-map-card/releases/download/${XIAOMI_VACUUM_MAP_CARD_VERSION}/xiaomi-vacuum-map-card.js" \
