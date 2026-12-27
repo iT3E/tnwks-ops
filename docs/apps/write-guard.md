@@ -221,12 +221,13 @@ The read roles of infra read no Secret.
 
 ## The seal record
 
-**Off** (`GUARD_SEAL` is `off` in `app/deployment.yaml`): no endpoint, and no rule for
-sealed files. It is the guard side of contract C8 of effort 0012 in tnwks-coe.
+`GUARD_SEAL` is `on` in `app/deployment.yaml`. With `off` there is no endpoint, and
+no rule for sealed files. It is the guard side of contract C8 of effort 0012 in
+tnwks-coe. [seal.md](seal.md) has the side of the agent.
 The seal plugin of the agent image encrypts a value into the files of a target,
 and gives the guard the digest of each file.
 
-With `on`, the guard listens on a second port, 8081, for `POST /seal` only. The
+The guard listens on a second port, 8081, for `POST /seal` only. The
 plugin calls `http://write-guard.agents-infra.svc.cluster.local:8081/seal`:
 
 - **The bearer** is the key `SEAL_TOKEN` of the Secret
@@ -287,10 +288,9 @@ While the ID of tnwks-ops does not resolve, a sealed file is refused
 In each case a sealed file stays in the hard tier of the merge check, so the
 owner merges it ([merge-check.md](merge-check.md)).
 
-To turn it on, in one pull request after the plugin is in the agent image: the
-sealed Secret in `app/`, `GUARD_SEAL` to `on`, the port 8081 in the Service, the
-ingress of that port from the Gateway pod only, the egress of the Gateway pod
-to it, and the target list. To turn it off, set `off`.
+Port 8081 is in the Service, and only the Gateway pod of the infra agent reaches
+it (`app/networkpolicy.yaml`). To turn the seal record off, set `GUARD_SEAL` to
+`off`: the guard then has no endpoint, so each seal of the plugin fails.
 
 ## Logs
 
