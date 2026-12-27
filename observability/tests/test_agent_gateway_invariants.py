@@ -19,7 +19,8 @@ change of a gateway passes them:
   before it, and the internal hooks are not on;
 - each share with a read only claim has a nightly link check CronJob, with
   the share mounted read only;
-- the config of infra names no dreaming: OpenClaw 2026.12.21 retired it.
+- the config of infra and of the household names no dreaming: OpenClaw
+  2026.12.21 retired it.
 
 The script tests run the scripts: archive-state.sh skips the share and the
 copies of Doctor and keeps its count of archives, and
@@ -575,7 +576,8 @@ def test_each_workspace_of_a_gateway_that_drops_them_is_a_share_with_its_snapsho
     assert "./workspace-backup/ks.yaml" in listed
 
 
-def test_the_config_of_infra_names_no_dreaming():
+@pytest.mark.parametrize("agent", ["infra", "household"])
+def test_the_config_names_no_dreaming(agent):
     for name in ("openclaw.json", "openclaw-port.json"):
-        text = (AGENTS / "infra/agent/config" / name).read_text()
+        text = (AGENTS / agent / "agent/config" / name).read_text()
         assert "dreaming" not in text.lower(), name
