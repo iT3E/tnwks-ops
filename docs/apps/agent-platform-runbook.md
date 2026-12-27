@@ -129,9 +129,8 @@ often in Loki only. A run of the providers job logs one line:
 
 **The link check of a share (effort 0017).** `workspace-link-check` in
 `agents-infra` fails when MEMORY.md, DREAMS.md or `memory/` of the share of
-the agent is a link, or `memory/` holds one: the next dreaming run of the
-gateway (03:00 in the time zone of its config) would read and rewrite the
-file that the link names. Its log has a line for each link,
+the agent is a link, or `memory/` holds one: the gateway could read
+or write the file that the link names. Its log has a line for each link,
 `workspace-link-check share=<share> status=link path=<path>`, or
 `status=failed reason=<reason>` when it could not read the share. The check
 only reports. Look at the link before 03:00, remove it in the share, and run

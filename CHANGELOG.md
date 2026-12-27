@@ -3,6 +3,36 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.744.0 - 2026-12-27
+
+### Added
+
+* A one time Job in the household namespace runs the policy check of OpenClaw 2026.12.21 and logs its masked error. The household agent stays on its version and does not restart.
+
+## v2.743.1 - 2026-12-27
+
+### Fixed
+
+* The household agent goes back to OpenClaw 2026.12.14, because its policy check fails on 2026.12.21 and the pod does not start.
+
+## v2.743.0 - 2026-12-27
+
+### Changed
+
+* The household agent moves to OpenClaw 2026.12.21, and its Dreaming config goes, because OpenClaw retired Dreaming. Existing notes stay.
+
+## v2.742.0 - 2026-12-27
+
+### Added
+
+* agents-infra: the seal tool of the infra agent with one dummy target, and the seal record of the write guard on (effort 0012). A test compares the recipients of each target with the first rule of .sops.yaml that matches its path.
+
+## v2.741.0 - 2026-12-27
+
+### Changed
+
+* The infra agent moves to OpenClaw 2026.12.21, and its Dreaming config goes, because OpenClaw retired Dreaming. Existing notes stay. The nightly link check of its share stays
+
 ## v2.740.1 - 2026-12-27
 
 ### Fixed
