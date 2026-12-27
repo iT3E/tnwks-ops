@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.742.0 - 2026-12-27
+
+### Added
+
+* agents-infra: the seal tool of the infra agent with one dummy target, and the seal record of the write guard on (effort 0012). A test compares the recipients of each target with the first rule of .sops.yaml that matches its path.
+
 ## v2.741.0 - 2026-12-27
 
 ### Changed
