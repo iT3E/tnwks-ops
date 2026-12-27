@@ -53,9 +53,12 @@ spec:
             - port: "8080"
               protocol: TCP
     # The sign-in server, for the check of the container ui-proxy
-    # (OAUTH2_PROXY_URL; site 2 has no oauth2-proxy of its own).
-    - toFQDNs:
-        - matchName: oauth2.${INTERNAL_DOMAIN}
+    # (OAUTH2_PROXY_URL; site 2 has no oauth2-proxy of its own). By address,
+    # its VIP at site 1 (docs/wsl/multi-site.md): nginx looks the name up only
+    # when it starts, and a toFQDNs rule stops matching when that DNS answer
+    # expires, so the page hung on the sign-in check.
+    - toCIDR:
+        - 10.10.95.12/32
       toPorts:
         - ports:
             - port: "443"
