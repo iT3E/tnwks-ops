@@ -298,11 +298,14 @@ SITE_RECORDS = ROOT / "infrastructure/terraform/environments/prod/mikrotik/dns-s
 # 404 (tests/test_internal_dns_records.py holds this map to the Ingresses of
 # each site). The Control UI of the main agent runs on homelab-wsl only (and
 # the widget sandboxes of infra and household with it), and
-# the media apps and the Control UI of the lab (agents-lab) on homelab-wsl-02
-# only.
+# the media apps on homelab-wsl-02 only.
 INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "agents": ["homelab-wsl"], "agents-sandbox": ["homelab-wsl"],
                     "infra-agents": ["homelab-wsl"], "infra-agents-sandbox": ["homelab-wsl"],
-                    "qbittorrent": ["homelab-wsl-02"], "lab-agents": ["homelab-wsl-02"]}
+                    "qbittorrent": ["homelab-wsl-02"]}
+# Names on a shared VIP that are never probed, so they raise no uptime alert and
+# use no error budget: the lab (agents-lab) is started and stopped by hand, so
+# down is a normal state for it. The router record stays.
+UNPROBED = {"lab-agents"}
 
 
 # The apps whose probe asks the name under the apex (apex_apps in dns-sites.tf,
@@ -323,7 +326,8 @@ def shared_vips():
         vips[local] = {"address": address, "preferred": cluster}
     names = [{"name": host.split(".")[0], "host": host, "vip": vips[local]["address"]}
              for host, local in re.findall(
-                 r'name\s*=\s*"([^"]+)"\s*\n\s*address\s*=\s*local\.(vip_wsl(?:_02)?)\b', text)]
+                 r'name\s*=\s*"([^"]+)"\s*\n\s*address\s*=\s*local\.(vip_wsl(?:_02)?)\b', text)
+             if host.split(".")[0] not in UNPROBED]
     apex = re.search(r'^  apex\s*=\s*"([^"]+)"', text, re.MULTILINE)[1]
     for name in names:
         if name["name"] in INGRESS_CLUSTERS:
