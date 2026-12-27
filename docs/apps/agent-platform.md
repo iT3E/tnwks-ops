@@ -606,7 +606,7 @@ agent (key agents-<name>) -> model gateway, name agents-<name>
 | Trust domain | Name and key alias | Entry today | Bridge domain |
 | --- | --- | --- | --- |
 | `agents-main` | `agents-main` | `claude-opus-bridge-main` | `main` |
-| `agents-lab` | `agents-lab` | `agents-lab-haiku-bedrock`, Bedrock, not opus | none ([The lab](#the-lab)) |
+| `agents-lab` | `agents-lab` | `claude-haiku-bridge-infra`, the plan, not opus | none ([The lab](#the-lab)) |
 | `agents-finance` | `agents-finance` | `claude-opus-bridge-finance` | `finance` |
 | `agents-workflows` | `agents-workflows` | `claude-opus-bridge-workflows` | `workflows` |
 
@@ -802,8 +802,8 @@ keeping.
   sandboxes have no network (`lab/agent/config/sandbox-policy.yaml`). Its
   instructions are `lab/agent/config/AGENTS.md`, copied in on each start.
 - **Its model.** The name `agents-lab` points at
-  `agents-lab-haiku-bedrock`, a small Bedrock model that calls tools, never
-  an opus entry. Its key `agents-lab` lists that name only and has a spend
+  `claude-haiku-bridge-infra`, a small model on the plan that calls tools,
+  never an opus entry. Its key `agents-lab` lists that name only and has a spend
   limit ([litellm.md](litellm.md#the-lab)).
 - **Its Secret.** `agent-secret` in `agents-lab`
   (`lab/agent/app/secret.sops.yaml`, listed in its `kustomization.yaml`):

@@ -159,7 +159,7 @@
         "models": [
           {
             "id": "agents-lab",
-            "name": "Claude Haiku 5.5 on Bedrock (agents-lab at the model gateway)",
+            "name": "Claude Haiku 5.5 (agents-lab at the model gateway)",
             "params": {
               "canonicalModelId": "claude-haiku-5-5"
             },

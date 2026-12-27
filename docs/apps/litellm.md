@@ -296,8 +296,9 @@ The same call with an agent key works for its own name only; with
 
 The lab (`agents-lab` at site 2, [agent-platform.md](agent-platform.md#the-lab))
 calls the name `agents-lab`, which points at the entry
-`agents-lab-haiku-bedrock`: Claude Haiku on Bedrock, a small model that
-calls tools, and never an opus entry. The name is a line of
+`claude-haiku-bridge-infra`: Claude Haiku on the plan, a small model that
+calls tools, and never an opus entry. Its calls count on the plan as infra.
+Bedrock is the last resort: `agents-lab-haiku-bedrock` is the backup only. The name is a line of
 `model_group_alias` like the others, so a move is a pull request too.
 
 Its key `agents-lab` lists that name and `gpt-realtime-2.1` (realtime Talk)
