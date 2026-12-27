@@ -68,7 +68,7 @@ spec:
           # xargs and sha256sum. Renovate reads every YAML file under
           # kubernetes/, listed or not, so one update PR moves both lines
           # together.
-          image: ghcr.io/it3e/tnwks-agent-image:0.35.1@sha256:95aeba78a6c6f7251e10891af9f4615944d89aac9d4ab82bcfc1fa1c3b17f585
+          image: ghcr.io/it3e/tnwks-agent-image:0.36.0@sha256:a7717562f3a388dd9fe7ea089ece178a5419cd71646ffb257a0f8814855be16e
           command: ["sh", "-c"]
           env:
             # The snapshot of ../restore/restore.yaml (the same name). Its
