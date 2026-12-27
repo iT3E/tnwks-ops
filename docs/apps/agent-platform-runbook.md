@@ -161,7 +161,8 @@ names where the guard stopped: `read`, `delete`, `confirm` or `record`. `delete`
 `delete-not-confirmed`: a sandbox of another image is still there. Do not take
 the guard out to start the gateway: mode mirror would empty the share of that
 sandbox. `record`: the state volume can not be written. The other reasons name
-a config that the guard does not know.
+a config that the guard does not know. In mode remote the guard has its own
+reasons: "The guard of mode remote stopped the start".
 
 **The way back of the storage of the household shares (effort 0017).** The
 storage pull request holds the guard and the admission policies. Revert it only
@@ -1208,8 +1209,8 @@ owner saw it in a chat; this alert came after it.
 **Fix.** With the go of the owner. The refusal of a provenance fault ("has no
 verified creation-source provenance") names `openclaw sandbox recreate`.
 
-For an agent whose workspace is a share (infra today; coordinator, finance and
-health of the household from their switch to mode remote on): do not reset, do
+For an agent whose workspace is a share (infra, and coordinator, finance and
+health of the household): do not reset, do
 not recreate and do not delete the sandbox, also not with
 `sandbox-reset.sh reset`. Leave the sandbox as it is and ask the owner. The
 gateway tries again and again, and between a delete and a create it finds no
@@ -2513,8 +2514,9 @@ with the go of the owner, and nothing is changed on the cluster by hand.
 
 The sandbox of infra is re-created only with `sandbox-reset.sh reset` (a
 delete and a create in one run, OQ-032), in the start of its pod, while the
-gateway container does not run. The same holds for coordinator, finance and
-health of the household from their switch to mode remote on. The script refuses
+gateway container does not run. For coordinator, finance and health of the
+household only the init container sandbox-guard does it ("The switch of the
+household onto its shares"). The script refuses
 a bare `delete` of each of the four today. Never run
 `openclaw sandbox recreate`, and never delete the sandbox or its Sandbox
 object alone: OpenClaw would then create a sandbox and seed it over the
@@ -3474,14 +3476,11 @@ default id, so the exit path starts from the household copy, not from it.
 
 ### Known limits after the move
 
-- **The memory search of finance does not cover new notes of its share.**
-  The household pod mounts no NFS share, so it starts while the NFS server
-  is away (the owner's choice of 2026-12-01). Finance reads and writes its
-  share through `fin_vault` only. Its memory search covers its notes and the
-  vault seed that the hand-over copies to `/home/node/data/vault-finance`;
-  a note that finance writes to the share after the move is not in memory
-  search until a later step brings it in. `fin_vault__search_files` finds
-  it by name.
+- **The memory search of finance covers its share** since the switch of effort
+  0017: the share is its workspace, and the root entry of its corpus is
+  `**/*.md`. The seed at `/home/node/data/vault-finance` is not in the corpus
+  any more. The household pod mounts the three shares, so it no longer starts
+  while the NFS server is away.
 
 ## The cutover of the finance agent
 
@@ -3882,6 +3881,228 @@ finance until their retention ends.
 | 8 | The first message, the tool call and the vault read | Owner | The exit check |
 | 9 | The checks, the backups, the restore test, the heartbeat entry | Lead (the restore test with the owner's go) | The exit check |
 | 10 | The host cleanup, after the way back closes | Owner (host) | None |
+
+## The switch of the household onto its shares (effort 0017)
+
+The switch pull request moves the coordinator, finance and health in one step
+to mode remote of OpenShell. After it the workspace of each agent is its share
+(agent-platform.md, "The household shares"). `openclaw sandbox recreate` is
+forbidden for each of the three, always: OpenClaw then makes the sandbox itself
+and seeds it over the share. Only the start of the pod makes a sandbox again.
+
+**Before the merge.** Each of these must hold:
+
+1. The scripts pull request (3361) and the storage pull request (3360) are
+   merged and rolled out, and the household gateway started once after that:
+   its `sandbox-guard` logged `result=ok mode=mirror`. With no record of that
+   start, `copy-in` stops with `no-mirror-record-and-not-done`.
+2. The log of the Job `household-share-check-1` has no `step=clash` and a
+   whole result for each agent.
+3. The restore test of the notes passed. Before the switch it covers notes
+   only, and the share of health is empty.
+4. One fresh snapshot of each of the three shares, all succeeded.
+
+**What the start does.** `copy-in` checks all three agents, then copies.
+`sandbox-guard` makes each sandbox again on its share and proves it. Then the
+gateway starts. The good lines:
+
+```sh
+kubectl -n agents-household logs deploy/agent -c copy-in
+kubectl -n agents-household logs deploy/agent -c sandbox-guard
+```
+
+```text
+share-move: in-place agent=<agent> result=ok new=<n> replaced=<n>
+sandbox-guard result=ok mode=remote proved=3
+```
+
+The guard has up to 40 minutes. The gateway is down for that time. When it is
+up, restore one snapshot of each share into a scratch folder and compare it.
+
+**copy-in stops.** Nothing is written when it stops in its check. The log names
+the reason and the path.
+
+- `clash share=folder workspace=file PATH` (or the other way): an agent made a
+  folder in the place of a file that the first switch copied. Rename the
+  **file** in the old workspace (`/home/node/data/state/workspace-<agent>` on
+  the state volume), then delete the pod. Never rename the folder on the share:
+  the copy then passes, but a file that did not change since the last copy is
+  not copied, with no word in the log.
+  While the pod is in Init no container is there to do this in. Use the pod
+  `save-sandbox` of the section below, with the claim `agent-state`, with
+  user 1000 and group 1000 and with no `readOnly`; the old workspace is then at
+  `/files/state/workspace-<agent>`.
+- Any other `clash`: a file that was never copied is on both sides. Rename the
+  one in the old workspace. Never delete or move a note.
+- `name-with-a-newline-or-backslash`, `special-file`: rename or remove the
+  path of the line `refused on the workspace` or `refused on the share`.
+- `folder-at-a-reserved-name`: look at what is in that folder, then move it to
+  another name.
+- `way-back-not-finished`: the last way back stopped halfway. It must end
+  first: merge the way back again.
+
+**Compare before each way back and before each plain revert.** Both delete the
+sandboxes. A file that is in a sandbox and not on the share is then lost. So
+run this for each of the three first; it changes nothing:
+
+```sh
+kubectl -n agents-household exec deploy/agent -c backup -- \
+  sh /scripts/sandbox-guard.sh compare finance=oc-5acepqz0eukpja2x
+```
+
+The other two are `coordinator=oc-1mby7fbturlgxujj` and
+`health=oc-25avgnm0dieobjqf`. `result=same` (exit 0): go on. `result=differs`
+(exit 3): run it once more, as an agent at work changes files; when it still
+differs, save the files first (next section). Exit 1 is no answer: do not go
+on. When the gateway is down, run it in `-c sandbox-guard`, as below. After a
+start that failed at the share proof this step is not optional: the guard of
+mode mirror deletes the sandboxes with no question.
+
+**The way back.** Open a pull request from the branch
+`agent/effort-0017-household-switch-back`, and merge it after the compare.
+The start then does this:
+
+1. `sandbox-guard` in mode mirror deletes the three sandboxes, waits until each
+   is gone, and logs
+   `sandbox-guard result=ok mode=mirror other-image-sandboxes=0`.
+2. `copy-back` copies the workspace files from the shares to the old
+   workspaces. The notes stay on the shares. Each file that it replaces is kept
+   in a new folder under `/home/node/data/state/.tnwks-replaced/`. New files
+   that are not proved to be workspace files stay on the share, and their names
+   are in `/home/node/data/.tnwks-share-move/<agent>/left`.
+3. The gateway starts. If one step fails, it does not start.
+
+**A plain revert** of the switch is safe for the shares too: the guard of mode
+mirror is from the storage pull request and stays. But it copies nothing back,
+so each agent starts with its workspace from before the switch. The later work
+is on the shares. The way back can still bring it later; it then takes the
+files of the share, and keeps and names each newer file that it replaces.
+Never revert the storage pull request in the same merge.
+
+**A second switch** after a way back or a plain revert is no special case.
+Copied paths are no clash. A file that changed in the old workspace since the
+last copy goes to the share, and the one that it replaces is kept under
+`.tnwks-replaced`. A file that did not change leaves the share alone.
+
+### The guard of mode remote stopped the start
+
+`sandbox-guard` of the household gateway logged
+`result=failed reason=<reason> agent=<agent> ... state="<state>"`. The gateway
+does not run, and nothing was deleted because of a wrong or a missing answer.
+
+| Reason | What it means | What to do |
+| --- | --- | --- |
+| `not-on-its-share` | The proof file was not in the sandbox: it has another claim, and its files can be only there | Save, delete, start again (below) |
+| `no-answer` | The sandbox is Ready but does not answer | Wait for the next try of the kubelet. If it stays, save, delete, start again |
+| `not-ready` | The sandbox did not get Ready in 4 minutes | Look at its pod and at `openshell-0`. If it stays, save from its claim, delete, start again |
+| `state-file` | The state of the guard for this agent can not be read | Compare. When it is the same, or saved: move `/home/node/data/.tnwks-share-move/<agent>/sandbox` to another name, then start again |
+| `share-not-mounted`, `proof-write`, `proof-word` | The share is not there or takes no file, or the guard got no random word | The NFS server (`nfs-server` in `storage`), then the link check of the agent |
+| `copy-not-done` | `copy-in` never ended for this agent | The log of `copy-in` |
+| `reset`, `no-second-reset`, `gone-after-its-create` | The new sandbox was not made, or is not right | The log lines before it, `openshell-0`, and the admission policies. The next start tries again |
+| `changed-since-its-proof`, `deadline` | A sandbox changed or the time was over | The next start tries again |
+| `state-write`, `record`, `hold-file` | The state volume can not be written | The volume `agent-state` |
+
+The first four wait 10 minutes for a person, then the kubelet runs the guard
+again.
+
+**1. Hold the guard.**
+
+```sh
+kubectl -n agents-household exec -it deploy/agent -c sandbox-guard -- sh
+touch /tmp/sandbox-guard.keep
+sh /scripts/sandbox-guard.sh compare finance=oc-5acepqz0eukpja2x
+```
+
+The compare lists each file that is not on the share, or not the same there.
+With `result=same` there is nothing to save.
+
+**2. Save the files.** What to save: all files under `/sandbox` that are not on
+the share. Take the whole folder. The archive has private data: keep it on your
+own machine, never in git or a chat, and delete it when all is back.
+
+First see which claim the sandbox has:
+
+```sh
+kubectl -n agents-household get pod default--oc-5acepqz0eukpja2x \
+  -o jsonpath='{.spec.volumes[?(@.name=="workspace")].persistentVolumeClaim.claimName}'
+```
+
+`workspace-share-<agent>` is the share itself: nothing to save. Any other claim:
+
+- The pod of the sandbox runs:
+
+  ```sh
+  kubectl -n agents-household exec default--oc-5acepqz0eukpja2x -c agent -- \
+    tar -C /sandbox -cf - . > finance-sandbox.tar
+  tar -tf finance-sandbox.tar | wc -l
+  ```
+
+- It does not run: read its claim (`workspace-default--oc-5acepqz0eukpja2x`)
+  with a pod of its own, then delete that pod:
+
+  ```sh
+  kubectl -n agents-household apply -f - <<'YAML'
+  apiVersion: v1
+  kind: Pod
+  metadata:
+    name: save-sandbox
+  spec:
+    restartPolicy: Never
+    automountServiceAccountToken: false
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      runAsGroup: 10001
+      seccompProfile: {type: RuntimeDefault}
+    containers:
+      - name: save
+        image: docker.io/library/python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90
+        command: ["sleep", "3600"]
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: {drop: ["ALL"]}
+        volumeMounts:
+          - {name: files, mountPath: /files, readOnly: true}
+    volumes:
+      - name: files
+        persistentVolumeClaim: {claimName: workspace-default--oc-5acepqz0eukpja2x, readOnly: true}
+  YAML
+  kubectl -n agents-household wait --for=condition=Ready pod/save-sandbox
+  kubectl -n agents-household exec save-sandbox -- tar -C /files -cf - . > finance-sandbox.tar
+  kubectl -n agents-household delete pod save-sandbox
+  ```
+
+Do not go on before the archive has the files that the compare named.
+
+**3. Delete the sandbox**, in the shell of step 1. The claim of the sandbox goes
+with it. The command runs only while the guard waits and the gateway is down.
+A bare `sandbox-reset.sh delete` refuses these names.
+
+```sh
+sh /scripts/sandbox-guard.sh delete finance=oc-5acepqz0eukpja2x
+rm -f /tmp/sandbox-guard.hold
+```
+
+**4. Start again.** The guard ends, the kubelet runs it again, it makes the
+sandbox on the share and proves it. Wait for
+`result=ok mode=remote proved=3`.
+
+**5. Bring the files back** into a new folder of the workspace, never over the
+files that are there. The agent or a person then takes what is needed:
+
+```sh
+kubectl -n agents-household exec -i deploy/agent -c agent -- sh -c \
+  'd=/home/node/data/state/workspace-finance/recovered && mkdir "$d" && tar -C "$d" -xf -' < finance-sandbox.tar
+```
+
+A sandbox that a person deletes or makes by hand while the gateway runs is not
+covered by the guard: OpenClaw can then make one itself and seed it over the
+share. That is a residual risk of the design.
+
+The steps of this section were tested with a stand-in for OpenShell, not on the
+cluster: that a person gets a shell in an init container that waits, the save
+from a claim, and the delete there are to be seen at their first use.
 
 ## The seed of the finance share
 

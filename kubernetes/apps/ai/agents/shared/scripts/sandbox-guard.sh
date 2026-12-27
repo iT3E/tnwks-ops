@@ -316,7 +316,8 @@ load() {
   fi
 }
 save() {
-  { printf '%s\n' "$1" > "$file.partial" && flush "$file.partial" && mv -T "$file.partial" "$file" && flush "${file%/*}"; } ||
+  # Made new (set -C), so nothing at that name is written through.
+  { rm -f "$file.partial" && (set -C && printf '%s\n' "$1" > "$file.partial") && flush "$file.partial" && mv -T "$file.partial" "$file" && flush "${file%/*}"; } ||
     stop state-write
   known=$1
 }
@@ -374,7 +375,7 @@ prove() {
   probe=.tnwks-share-proof-$(random 8)
   [ "${#word}:${#probe}" = 64:35 ] || stop proof-word
   rm -f "$share"/.tnwks-share-proof-* || stop proof-write
-  { (umask 022 && printf '%s\n' "$word" > "$share/$probe") && flush "$share/$probe"; } || stop proof-write
+  { (umask 022 && set -C && printf '%s\n' "$word" > "$share/$probe") && flush "$share/$probe"; } || stop proof-write
   for _ in 1 2 3; do
     rc=0
     # No login shell: a file of the agent can not answer for the share.

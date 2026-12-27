@@ -380,3 +380,18 @@ def test_the_image_of_the_other_mode_fails(name, mode, image):
     config["plugins"]["entries"]["openshell"]["config"].update({"mode": mode, "from": value})
     with pytest.raises(AssertionError):
         pair(config)
+
+
+def test_each_stop_of_mode_remote_is_in_the_runbook():
+    """The log line of a stop names the section, which has each reason."""
+    script = SCRIPT.read_text()
+    (title,) = re.findall(r"^RUNBOOK='([^']+)'$", script, re.M)
+    text = (ROOT / "docs/apps/agent-platform-runbook.md").read_text()
+    section = text.split(f"\n### {title}\n")[1].split("\n## ")[0]
+    remote = re.sub(r"(?m)^\s*#.*$", "", script.split("# Mode remote, from here on.")[1])
+    reasons = set(re.findall(r'\b(?:stop|hold) "?([a-z][a-z-]+)', remote)) | set(re.findall(r'fail "([a-z][a-z-]+)', remote))
+    assert {"not-on-its-share", "no-answer", "not-ready", "state-file", "copy-not-done"} <= reasons
+    missing = {r for r in reasons if f"`{r}`" not in section}
+    assert not missing, missing
+    for agent, name in NAMES.items():
+        assert f"{agent}={name}" in text, agent
