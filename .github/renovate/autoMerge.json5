@@ -397,5 +397,16 @@
       automerge: false,
       prPriority: 5,
     },
+    {
+      // The lab image (docs/apps/agent-platform.md, "The lab"): the pull
+      // request of a POC sets its tag and digest, and a later one sets the lab
+      // back to 0 replicas. A rebuild of the same series pushes the same tag
+      // with a new digest, so Renovate never updates it, and never merges it.
+      description: "The lab image: moved by the pull request of a POC only",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/it3e/tnwks-agent-image-lab"],
+      enabled: false,
+      automerge: false,
+    },
   ],
 }

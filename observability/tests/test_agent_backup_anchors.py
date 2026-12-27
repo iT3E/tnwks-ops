@@ -230,7 +230,7 @@ def test_before_the_port_the_check_only_finds_each_store(tmp_path):
 
 
 def test_without_ported_the_day_is_as_before(tmp_path):
-    # household and the gateways that do not set PORTED: no check, no marks.
+    # A gateway that does not set PORTED: no check, no marks.
     env, daily = make(tmp_path, archived=(STATE,), ported=False)
     result = run("--backup-day", env=env)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -359,14 +359,17 @@ def test_infra_checks_the_anchors_with_the_marks_of_its_port_step():
     assert env["OPENCLAW_STATE_DIR"] == "/home/node/data/state"
 
 
-def test_no_other_gateway_sets_the_marks():
-    others = [g for g in gateways() if g != "infra"]
-    assert others, gateways()
-    for agent in others:
-        backup = backup_container(agent)["backup"]
-        assert "PORTED=" not in " ".join(backup["command"]), agent
-        assert "BACKUP_AGENTS=" not in " ".join(backup["command"]), agent
-        assert not {"PORTED", "PROGRESS"} & {e["name"] for e in backup.get("env", [])}, agent
+def test_a_gateway_sets_the_marks_only_with_a_port_step():
+    # infra since phase 4, household since phase 6
+    # (test_household_database_port.py pins its line).
+    assert {"infra", "household"} <= set(gateways()), gateways()
+    for agent in gateways():
+        found = backup_container(agent)
+        ported = any(c["name"] == "port" for c in found["pod"]["initContainers"])
+        command = " ".join(found["backup"]["command"])
+        assert ("PORTED=" in command) == ported, agent
+        assert ("BACKUP_AGENTS=" in command) == ported, agent
+        assert not {"PORTED", "PROGRESS"} & {e["name"] for e in found["backup"].get("env", [])}, agent
 
 
 def test_the_runbook_has_the_lines_and_the_restore_step():

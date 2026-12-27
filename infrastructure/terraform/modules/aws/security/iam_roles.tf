@@ -27,12 +27,19 @@ data "aws_iam_policy_document" "audit_management_trust" {
   }
 }
 
+# The permissions boundary of the CI roles (bootstrap/state, effort 0018),
+# built from its name and the management account.
+locals {
+  audit_management_permissions_boundary_arn = var.permissions_boundary_name == null ? null : "arn:aws:iam::${data.aws_caller_identity.management.account_id}:policy/${var.permissions_boundary_name}"
+}
+
 resource "aws_iam_role" "audit_management" {
   provider = aws.management
 
-  name               = "tnwks-security-audit"
-  description        = "Security audit (Prowler) of the management account: read-only, assumed from the prod account's Roles Anywhere audit role"
-  assume_role_policy = data.aws_iam_policy_document.audit_management_trust.json
+  name                 = "tnwks-security-audit"
+  description          = "Security audit (Prowler) of the management account: read-only, assumed from the prod account's Roles Anywhere audit role"
+  assume_role_policy   = data.aws_iam_policy_document.audit_management_trust.json
+  permissions_boundary = local.audit_management_permissions_boundary_arn
 }
 
 resource "aws_iam_role_policy_attachment" "audit_management" {

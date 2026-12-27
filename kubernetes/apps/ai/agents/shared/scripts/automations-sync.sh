@@ -85,8 +85,8 @@
 # through the gateway RPC on loopback:
 # - sessions.patch writes the receive setting of each Home session of the
 #   file (it makes the session when it is not there);
-# - config.get: the default receive of the live config is "never", and the
-#   live agentToAgent and session visibility values equal openclaw.json;
+# - config.get: the default receive, and the live agentToAgent and session
+#   visibility values, equal openclaw.json;
 # - sessions.list, with each page and the archived sessions, for each agent
 #   of a Home: each Home has its setting, and no other session of that agent
 #   has a communication override;
@@ -381,7 +381,8 @@ try {
 } catch { fail("config"); }
 const ids = Object.keys(get(git, ["agents", "entries"]) || {});
 if (!same(Object.keys(get(live, ["agents", "entries"]) || {}).sort(), [...ids].sort())) fail("config");
-if (get(live, ["session", "communication", "receive"]) !== "never") fail("default-receive");
+const receive = get(git, ["session", "communication", "receive"]);
+if (!receive || get(live, ["session", "communication", "receive"]) !== receive) fail("default-receive");
 if (!same(get(live, ["tools", "agentToAgent"]), get(git, ["tools", "agentToAgent"]))) fail("sends");
 for (const a of ids) {
   const path = ["agents", "entries", a, "tools", "agentToAgent"];
@@ -403,7 +404,7 @@ for (const a of [...new Set(homes.map((h) => agentOf(h.session)))]) {
       r = call("sessions.list", { agentId: a, archived: "all", limit: 100, offset });
       if (!Array.isArray(r.sessions) || page > 1000) throw new Error();
     } catch { fail("sessions", a); }
-    if (get(r, ["defaults", "communication", "receive"]) !== "never") fail("default-receive", a);
+    if (get(r, ["defaults", "communication", "receive"]) !== receive) fail("default-receive", a);
     rows.push(...r.sessions);
     if (!r.hasMore) break;
     if (typeof r.nextOffset !== "number" || r.nextOffset <= offset) fail("sessions", a);

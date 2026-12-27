@@ -60,7 +60,7 @@ spec:
           # the fetch, a disk watch during it), and does not start without
           # terms. New in v0.5.0: an exact rename adds no line to the denylist
           # check; the path check still sees both paths.
-          image: ghcr.io/it3e/tnwks-git-gate:0.5.0@sha256:5e56f7fa2e42308b5c5d89b3ed7bdb53817449f11744c1e25b60400c6e4063c3
+          image: ghcr.io/it3e/tnwks-git-gate:0.7.0@sha256:2fc25b5752a4a4421d28aea1c880d9e365cc23b2714ebda76d2c71c7f80494fc
           imagePullPolicy: IfNotPresent
           env:
             - name: HOME
@@ -82,6 +82,10 @@ spec:
               value: /var/run/github-token/GITHUB_MCP_TOKEN
             - name: GATE_PREFIX
               value: agent/
+            # The repositories whose agent/* pushes may change .github/workflows/
+            # (rule 2 of the hook, gate v0.6.0 on): app/allow-workflows.txt.
+            - name: GATE_ALLOW_WORKFLOWS
+              value: /etc/git-gate/allow-workflows
             - name: GATE_PORT
               value: "8080"
           ports:
@@ -129,6 +133,9 @@ spec:
             - name: terms
               mountPath: /var/run/privacy-terms
               readOnly: true
+            - name: allow-workflows
+              mountPath: /etc/git-gate
+              readOnly: true
       volumes:
         - name: data
           emptyDir:
@@ -152,6 +159,9 @@ spec:
             items:
               - key: PRIVACY_TERMS
                 path: PRIVACY_TERMS
+        - name: allow-workflows
+          configMap:
+            name: git-gate-allow-workflows
 ---
 apiVersion: v1
 kind: Service

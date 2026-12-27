@@ -1,7 +1,7 @@
 ---
 # LiteLLM proxy config. Mounted into the pod at /etc/litellm/config.yaml and
-# passed via `--config`. The three local models, and the embedding model of
-# the pilot agent, proxy to Ollama running natively on the WSL host (see
+# passed via `--config`. The three local models, and the embedding entries of
+# the agents, proxy to Ollama running natively on the WSL host (see
 # OLLAMA_BASE_URL in cluster-settings; Flux substitutes it). claude-sonnet is
 # Bedrock, through the Converse API, with credentials from the aws-credentials sidecar (helmrelease.yaml). The
 # claude-opus-* entries and model_group_alias serve the agent platform.
@@ -46,6 +46,9 @@ data:
       # for each trust domain, each with the bridge key of that trust domain
       # (sent as x-api-key; the bridge knows the trust domain by it).
       #
+      # Infra and the household (main, finance, health) are on Claude Opus 5.6
+      # (the owner, 2026-12-22); workflows stays on Claude Opus 5.5.
+      #
       # num_retries: 0 on each bridge entry (a decision of the owner,
       # 2026-11-14): the gateway sends each request to the bridge one time,
       # for every error, a 429 at the usage limit of the plan too. The router
@@ -54,13 +57,13 @@ data:
       # entry, and every other entry keeps the default.
       - model_name: claude-opus-bridge-main
         litellm_params:
-          model: anthropic/claude-opus-5-5
+          model: anthropic/claude-opus-5-6
           api_base: http://model-bridge.ai.svc.cluster.local:8080
           api_key: os.environ/BRIDGE_KEY_MAIN
           num_retries: 0
       - model_name: claude-opus-bridge-finance
         litellm_params:
-          model: anthropic/claude-opus-5-5
+          model: anthropic/claude-opus-5-6
           api_base: http://model-bridge.ai.svc.cluster.local:8080
           api_key: os.environ/BRIDGE_KEY_FINANCE
           num_retries: 0
@@ -80,13 +83,13 @@ data:
       # entry.
       - model_name: claude-opus-bridge-health
         litellm_params:
-          model: anthropic/claude-opus-5-5
+          model: anthropic/claude-opus-5-6
           api_base: http://model-bridge.ai.svc.cluster.local:8080
           api_key: os.environ/BRIDGE_KEY_HEALTH
           num_retries: 0
       - model_name: claude-opus-bridge-infra
         litellm_params:
-          model: anthropic/claude-opus-5-5
+          model: anthropic/claude-opus-5-6
           api_base: http://model-bridge.ai.svc.cluster.local:8080
           api_key: os.environ/BRIDGE_KEY_INFRA
           num_retries: 0
@@ -193,6 +196,12 @@ data:
       # files and of its search queries, on the Ollama of the host, on its own name: only the key
       # agents-finance lists it (docs/apps/litellm.md), so no other trust
       # domain can send text to it, and finance text goes to no vendor.
+      # The lab (docs/apps/agent-platform.md, "The lab"): the backup on
+      # Bedrock. The name agents-lab points at claude-haiku-bridge-infra.
+      - model_name: agents-lab-haiku-bedrock
+        litellm_params:
+          model: bedrock/invoke/us.anthropic.claude-haiku-5-5
+          aws_region_name: us-east-1
       - model_name: agents-finance-embeddings
         litellm_params:
           model: ollama/embeddinggemma-300m-q8
@@ -272,6 +281,8 @@ data:
         agents-coordinator: claude-opus-bridge-main
         agents-health: claude-opus-bridge-health
         agents-infra: claude-opus-bridge-infra
+        # The lab: the small model on the plan, with the bridge key of infra.
+        agents-lab: claude-haiku-bridge-infra
 
     general_settings:
       master_key: os.environ/LITELLM_MASTER_KEY

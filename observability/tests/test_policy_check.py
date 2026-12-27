@@ -167,9 +167,21 @@ def test_no_kustomization_takes_the_component_before_its_pods_exist():
 # The script in the agent image.
 
 
+@functools.cache
+def check_key() -> str:
+    """The config path of the rendered policy-check of household: the port key
+    openclaw-port.json since phase 6 (effort 0017, the patch in
+    household/agent/app/kustomization.yaml)."""
+    pod = render()["spec"]["template"]["spec"]
+    (check,) = [c for c in pod["initContainers"] if c["name"] == "policy-check"]
+    (path,) = [e["value"] for e in check["env"] if e["name"] == "OPENCLAW_CONFIG_PATH"]
+    return path
+
+
 def run_check(config: dict | None = None, policy_text: str | None = None) -> tuple[int, str]:
     tmp = scratch()
-    (tmp / "openclaw.json").write_text(json.dumps(config if config is not None else household_config()))
+    (tmp / Path(check_key()).name).write_text(
+        json.dumps(config if config is not None else household_config()))
     (tmp / "policy.jsonc").write_text(policy_text if policy_text is not None
                                       else (HOUSEHOLD_DIR / "policy.jsonc").read_text())
     (tmp / "telegram-groups.json").write_text('{"-1000000000001": {"requireMention": false}}')
@@ -194,7 +206,8 @@ def run_check(config: dict | None = None, policy_text: str | None = None) -> tup
 
 
 def household_config() -> dict:
-    return json.loads((HOUSEHOLD_DIR / "openclaw.json").read_text())
+    # The file that the policy-check of the pod reads (check_key).
+    return json.loads((HOUSEHOLD_DIR / Path(check_key()).name).read_text())
 
 
 def test_the_check_passes_on_the_household_config():

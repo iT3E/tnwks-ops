@@ -300,8 +300,12 @@ def test_the_infra_list_is_the_64_read_and_host_tools_of_main_the_grafana_reads_
     # host-approval decides as the host__ call it names. browser: the native
     # browser tool (test_infra_native_browser.py), which the default sandbox
     # deny takes in.
+    # sessions: the session tool, which the default sandbox allowlist leaves
+    # out, for the label, icon and color of a session (patch). The owner run
+    # gets its other actions too (archive, stop, reset, delete); the tool
+    # refuses reset and delete of the session it runs in.
     assert [t for t in entry["tools"]["alsoAllow"] if "__" not in t] == [
         "memory_search", "memory_get", "exec", "web_fetch", "automations", "pause",
-        "ask_user", "progress_card", "sessions_create", "suggest_task", "dismiss_task",
+        "ask_user", "progress_card", "sessions_create", "sessions", "suggest_task", "dismiss_task",
         "agents_list", "agents_wait", "skills_search", "skill_library", "skill_workshop", "pdf",
         "show_widget", "canvas", "web_search", "host_call", "browser"]

@@ -70,6 +70,24 @@ module "kms_sops" {
         "kms:DescribeKey"
       ]
       resources = ["*"]
+    },
+    {
+      # The seal role (seal_role.tf): no Decrypt, no ReEncrypt and no
+      # GenerateDataKey.
+      sid    = "Allow sealing with the key"
+      effect = "Allow"
+
+      principals = [
+        {
+          type        = "AWS"
+          identifiers = [aws_iam_role.sops_seal.arn]
+        }
+      ]
+      actions = [
+        "kms:Encrypt",
+        "kms:DescribeKey"
+      ]
+      resources = ["*"]
     }
   ]
   # Aliases

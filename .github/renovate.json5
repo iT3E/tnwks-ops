@@ -45,6 +45,17 @@
   "prConcurrentLimit": 12,
   "packageRules": [
     {
+      // HA-MCP: the server image (agents-household ha-mcp) and its Home
+      // Assistant component ha_mcp_tools (HA_MCP_TOOLS_VERSION) ship from one
+      // release and must match, so one PR moves both. Upstream also tags dev
+      // builds (v10.0.0.devNNNN): only plain X.Y.Z releases.
+      "description": "HA-MCP server and component: one PR, stable releases, 7 days after release",
+      "matchPackageNames": ["ghcr.io/homeassistant-ai/ha-mcp", "homeassistant-ai/ha-mcp"],
+      "groupName": "ha-mcp",
+      "allowedVersions": "/^v?\\d+\\.\\d+\\.\\d+$/",
+      "minimumReleaseAge": "7 days"
+    },
+    {
       // Renovate PRs run Terraform plans with real credentials
       // (terraform.yaml, from ci.yaml), and providers
       // execute during a plan. A release has to be 3 days old before its PR

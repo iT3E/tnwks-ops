@@ -1,0 +1,54 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/helm.toolkit.fluxcd.io/helmrelease_v2.json
+# The sandbox gateway of the lab (docs/apps/agent-platform.md, "The lab").
+# Its sandboxes run in this namespace, with the sandbox policy of the lab
+# agent (../../agent/config/sandbox-policy.yaml: no network). The images
+# follow the chart version. It runs while the lab agent is at 0: a few MiB
+# of memory, and its volume holds no data of another trust domain.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: openshell
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: openshell
+  interval: 30m
+  maxHistory: 2
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  uninstall:
+    keepHistory: false
+  values:
+    server:
+      # The chart's default sends anonymous telemetry from the gateway and the
+      # sandbox supervisors.
+      telemetryEnabled: false
+      # The gateway database (SQLite) and each sandbox workspace.
+      dataStorageClass: ${STORAGE_CLASS_DEFAULT}
+      workspaceStorageClass: ${STORAGE_CLASS_DEFAULT}
+    # The chart stops the render when the cluster serves no Sandbox API.
+    # Flux gives the same order (ks.yaml dependsOn agent-sandbox, which waits
+    # for its CRDs), and CI renders offline, where the check always fails.
+    agentSandbox:
+      preflight:
+        enabled: false
+    # cert-manager makes this gateway's own certificate authority, its server
+    # certificate and the client certificate (Secret openshell-client-tls),
+    # which the lab agent mounts.
+    certManager:
+      enabled: true
+      # The chart always adds this namespace's service names. Its default
+      # list also names an `openshell` namespace, which isn't ours.
+      serverDnsNames: []
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        memory: 512Mi

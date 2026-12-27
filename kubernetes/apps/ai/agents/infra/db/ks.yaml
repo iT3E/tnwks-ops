@@ -56,4 +56,4 @@ spec:
       CNPG_MAX_CONNECTIONS: '"100"'
       # The barman folder under cnpg-infra/. Change it after a restore or an
       # unplanned promote (README of the component).
-      CNPG_SERVER_NAME: openclaw-infra-pg
+      CNPG_SERVER_NAME: openclaw-infra-pg-g2

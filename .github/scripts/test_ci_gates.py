@@ -562,33 +562,28 @@ class TerraformPlan(unittest.TestCase):
 
     AGENT = "tnwks-infra-agent[bot]"
 
-    def three(self, context: dict, trusted: str) -> tuple[bool, bool, bool]:
-        ctx = dict(context, inputs={"mode": "plan", "trusted": trusted})
-        return runs(self.W, "plan", ctx), runs(self.W, "plan-approval", ctx), runs(self.W, "plan-agent", ctx)
-
-    def test_the_agents_own_pr_plans_nothing_and_waits_for_nobody(self):
+    def test_the_agents_own_pr_plans_at_once(self):
         for trusted in ("true", "false", ""):
-            self.assertEqual(self.three(pr_event(self.AGENT), trusted), (False, False, True), trusted)
+            self.assertEqual(self.plan(pr_event(self.AGENT), trusted), (True, False), trusted)
+        self.assertEqual(self.plan(pr_event(self.AGENT, actor=OWNER), "false"), (True, False))
+
+    def test_the_agents_pr_with_another_actor_plans_nothing(self):
+        self.assertFalse(self.plan(pr_event(self.AGENT, actor=APP), "false")[0])
 
     def test_the_agents_login_on_a_fork_still_waits(self):
-        self.assertEqual(self.three(pr_event(self.AGENT, fork=True), "false"), (False, True, False))
+        self.assertEqual(self.plan(pr_event(self.AGENT, fork=True), "false"), (False, True))
 
-    def test_no_other_author_skips_the_wait(self):
-        for author in (OWNER, "renovate[bot]", APP):
-            self.assertFalse(self.three(pr_event(author), "false")[2], author)
-        self.assertFalse(runs(self.W, "plan-agent", dict(pr_event(self.AGENT), inputs={"mode": "apply"})))
+    def test_the_agent_plans_nothing_in_apply_mode(self):
+        self.assertFalse(runs(self.W, "plan", dict(pr_event(self.AGENT), inputs={"mode": "apply"})))
 
-    def test_the_agent_job_runs_nothing_of_the_branch(self):
-        body = job(self.W, "plan-agent")
-        for word in ("environment:", "checkout", "secrets.", "uses:", "self-hosted", "matrix.runner"):
-            self.assertNotIn(word, body)
-        self.assertIn("permissions: {}", body)
+    def test_the_agent_job_is_gone(self):
+        self.assertNotIn("plan-agent", text(self.W))
 
     def test_the_agent_login_is_the_one_the_label_check_knows(self):
         script = (Path(__file__).resolve().parent / "owner-label-check.py").read_text(encoding="utf-8")
         login = re.search(r'^MAIN_AGENT_APP = "([^"]+)"', script, re.M).group(1)
         self.assertEqual(login, self.AGENT)
-        self.assertIn(f"== '{login}'", job(self.W, "plan-agent"))
+        self.assertIn(f"== '{login}'", job(self.W, "plan"))
         self.assertIn(f"== '{login}'", job(self.W, "plan-approval"))
 
     def test_the_label_check_reads_the_changes_config_of_main(self):

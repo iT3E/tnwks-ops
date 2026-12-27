@@ -46,6 +46,23 @@ variable "sops_role_arn" {
   default     = null
 }
 
+variable "rolesanywhere_seal" {
+  description = <<-EOT
+    The Roles Anywhere role of the seal (rolesanywhere_seal.tf), or null for none: the certificate CNs allowed a
+    session, and the ARN of iam-role-sops-seal in the management account, the only role that it may assume.
+  EOT
+  type = object({
+    common_names  = list(string)
+    seal_role_arn = string
+  })
+  default = null
+
+  validation {
+    condition     = var.rolesanywhere_seal == null || try(length(var.rolesanywhere_seal.common_names) > 0, false)
+    error_message = "rolesanywhere_seal.common_names must hold at least one CN."
+  }
+}
+
 variable "rolesanywhere_backups_sites" {
   description = <<-EOT
     Backup roles for other sites (rolesanywhere.tf), keyed by site (wsl-02): the certificate CNs allowed a session,

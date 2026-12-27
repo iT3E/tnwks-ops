@@ -111,6 +111,7 @@
           "ask_user",
           "progress_card",
           "sessions_create",
+          "sessions",
           "suggest_task",
           "dismiss_task",
           "agents_list",
@@ -666,6 +667,7 @@
             "ask_user",
             "progress_card",
             "sessions_create",
+            "sessions",
             "suggest_task",
             "dismiss_task",
             "agents_list",
@@ -865,9 +867,9 @@
         "models": [
           {
             "id": "agents-infra",
-            "name": "Claude Opus 5.5 (agents-infra at the model gateway)",
+            "name": "Claude Opus 5.6 (agents-infra at the model gateway)",
             "params": {
-              "canonicalModelId": "claude-opus-5-5"
+              "canonicalModelId": "claude-opus-5-6"
             },
             "reasoning": true,
             "input": [
@@ -1034,7 +1036,7 @@
     "defaultProfile": "cluster",
     "profiles": {
       "cluster": {
-        "cdpUrl": "ws://browserless.ai.svc.cluster.local:3000?token=${BROWSERLESS_TOKEN}&launch=eyJoZWFkbGVzcyI6ZmFsc2UsInN0ZWFsdGgiOmZhbHNlLCJpZ25vcmVEZWZhdWx0QXJncyI6WyItLWVuYWJsZS1hdXRvbWF0aW9uIl0sImFyZ3MiOlsiLS1wcm94eS1zZXJ2ZXI9aHR0cDovL2ZldGNoLXByb3h5LmFnZW50cy1pbmZyYS5zdmMuY2x1c3Rlci5sb2NhbDo4MDgwIiwiLS1kaXNhYmxlLWJsaW5rLWZlYXR1cmVzPUF1dG9tYXRpb25Db250cm9sbGVkIiwiLS13aW5kb3ctc2l6ZT0xOTIwLDEwODAiLCItLWxhbmc9ZW4tVVMiLCItLXVzZS1nbD1hbmdsZSIsIi0tdXNlLWFuZ2xlPXN3aWZ0c2hhZGVyIiwiLS1lbmFibGUtdW5zYWZlLXN3aWZ0c2hhZGVyIl19",
+        "cdpUrl": "ws://browserless.ai.svc.cluster.local:3000?token=${BROWSERLESS_TOKEN}&launch=eyJoZWFkbGVzcyI6ZmFsc2UsInN0ZWFsdGgiOmZhbHNlLCJkZWZhdWx0Vmlld3BvcnQiOm51bGwsImlnbm9yZURlZmF1bHRBcmdzIjpbIi0tZW5hYmxlLWF1dG9tYXRpb24iXSwiYXJncyI6WyItLXByb3h5LXNlcnZlcj1odHRwOi8vZmV0Y2gtcHJveHkuYWdlbnRzLWluZnJhLnN2Yy5jbHVzdGVyLmxvY2FsOjgwODAiLCItLWRpc2FibGUtYmxpbmstZmVhdHVyZXM9QXV0b21hdGlvbkNvbnRyb2xsZWQiLCItLXdpbmRvdy1zaXplPTE5MjAsMTA4MCIsIi0tbGFuZz1lbi1VUyIsIi0tdXNlLWdsPWFuZ2xlIiwiLS11c2UtYW5nbGU9c3dpZnRzaGFkZXIiLCItLWVuYWJsZS11bnNhZmUtc3dpZnRzaGFkZXIiXX0=",
         "attachOnly": true
       }
     }
@@ -1271,7 +1273,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:12283c499949899acbe346f73720fa16c09a6af003fbf9e07a3885db84dec439"
+          "expectedHash": "sha256:16f7d02a776e5485d7aafd4d1637d858d72b73555545097a551c79592a426621"
         }
       }
     }

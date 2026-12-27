@@ -219,3 +219,17 @@ subjects:
   - kind: ServiceAccount
     name: flux-mcp-site2
     namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-flux-operate-site2
+  namespace: agent-sandbox-system
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-flux-operate-site2
+subjects:
+  - kind: ServiceAccount
+    name: flux-mcp-site2
+    namespace: agents-infra

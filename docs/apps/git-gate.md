@@ -18,7 +18,9 @@ whose README holds the rules and the settings in full.
   ref breaks a rule:
   1. only `refs/heads/agent/*`; force-push and delete are allowed there, no
      default branch, no other branch, no tag;
-  2. no change under `.github/workflows/` in a new commit;
+  2. no change under `.github/workflows/` in a new commit, except in a
+     repository on `GATE_ALLOW_WORKFLOWS` (tnwks-ops alone; the owner merges
+     those pull requests, hard tier);
   3. no denylist term in an added line, a changed path, or the author,
      committer or message of a new commit. A refusal never names the term.
      Since v0.5.0 an exact rename (the same content under a new path) adds
@@ -42,6 +44,7 @@ still go through a pull request and the checks of that repository.
 | `GATE_UPSTREAM_BASE` | `https://github.com` |
 | `GATE_DATA` | `/data` (emptyDir) |
 | `GATE_ALLOW` | not set: no list, GitHub decides (Which repositories, below) |
+| `GATE_ALLOW_WORKFLOWS` | `/etc/git-gate/allow-workflows`: the ConfigMap `git-gate-allow-workflows` of `app/allow-workflows.txt`, which lists `iT3E/tnwks-ops` |
 | `GATE_MAX_DATA` | not set: the default of the image, 1.5 GiB, under the 2Gi of `/data` |
 | `GATE_DENYLIST` | `/var/run/privacy-terms/PRIVACY_TERMS`: the Secret `write-guard-terms` of the write guard, in its opaque form |
 | `GATE_TOKEN_FILE` | `/var/run/github-token/GITHUB_MCP_TOKEN`: the Secret `github-mcp-app-token` of the token job |

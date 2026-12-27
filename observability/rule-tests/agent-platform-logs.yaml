@@ -345,3 +345,45 @@ tests:
       - alertname: AgentAutomationsSyncFailed
         eval_time: 3h10m
         exp_alerts: []
+
+  - name: a failed placeholder check of the calendar fires until a passed one
+    interval: 1m
+    input_series:
+      # The probe found the placeholder in G-1 at 5m, and the ID at 30m.
+      - series: homelab_agent_platform_result_timestamp_seconds{pod_namespace="agents-household", app="platform-checks", check="calendar-placeholder", result="failed"}
+        values: _x5 300 _x60
+      - series: homelab_agent_platform_result_timestamp_seconds{pod_namespace="agents-household", app="platform-checks", check="calendar-placeholder", result="ok"}
+        values: _x30 1800 _x35
+    alert_rule_test:
+      - alertname: CalendarRenderFailed
+        eval_time: 4m
+        exp_alerts: []
+      - alertname: CalendarRenderFailed
+        eval_time: 6m
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-household}
+      - alertname: CalendarRenderFailed
+        eval_time: 29m
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-household}
+      - alertname: CalendarRenderFailed
+        eval_time: 31m
+        exp_alerts: []
+
+  - name: a passed or skipped placeholder check of the calendar does not fire
+    interval: 1m
+    input_series:
+      - series: homelab_agent_platform_result_timestamp_seconds{pod_namespace="agents-household", app="platform-checks", check="calendar-placeholder", result="ok"}
+        values: _x5 300 _x60
+      - series: homelab_agent_platform_result_timestamp_seconds{pod_namespace="agents-household", app="platform-checks", check="calendar-placeholder", result="skipped"}
+        values: _x10 600 _x55
+    alert_rule_test:
+      - alertname: CalendarRenderFailed
+        eval_time: 6m
+        exp_alerts: []
+      - alertname: CalendarRenderFailed
+        eval_time: 11m
+        exp_alerts: []
+      - alertname: CalendarRenderFailed
+        eval_time: 60m
+        exp_alerts: []

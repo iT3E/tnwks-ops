@@ -8,8 +8,8 @@
 # Not bound at site 2:
 # - ai: its view and its Cilium read are in ai-read.yaml, as at site 1, so
 #   the patch right of flux-operate.yaml does not reach ai;
-# - security: at site 2 it is the home of the security platform, whose pod
-#   logs, events and reports describe open weaknesses (the tools design).
+# - security: its view and its Cilium read are in security-read.yaml, so the
+#   patch right of flux-operate.yaml does not reach the security platform;
 # - agents-main: as at site 1.
 # Site 2 has no agents-finance or agents-household namespace.
 #
@@ -252,6 +252,23 @@ kind: RoleBinding
 metadata:
   name: agents-infra-read-site2
   namespace: tools
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp-site2
+    namespace: agents-infra
+  - kind: ServiceAccount
+    name: flux-mcp-site2
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-site2
+  namespace: agent-sandbox-system
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole

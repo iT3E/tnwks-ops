@@ -19,3 +19,9 @@ variable "cost_allocation_tags" {
   type        = list(string)
   default     = []
 }
+
+variable "permissions_boundary_name" {
+  description = "The name of the permissions boundary of the CI roles in the management account (bootstrap/state, effort 0018), which the roles of this module carry. null: no boundary."
+  type        = string
+  default     = null
+}

@@ -91,6 +91,10 @@ spec:
               value: "8080"
             - name: HOME
               value: /tmp
+            # The seal record of effort 0012 (docs/apps/write-guard.md, "The
+            # seal record"): off, so no endpoint and no rule for sealed files.
+            - name: GUARD_SEAL
+              value: "off"
           ports:
             - name: http
               containerPort: 8080
@@ -129,6 +133,9 @@ spec:
             - name: terms
               mountPath: /var/run/privacy-terms
               readOnly: true
+            - name: seal-token
+              mountPath: /var/run/seal-token
+              readOnly: true
       volumes:
         - name: app
           configMap:
@@ -154,6 +161,16 @@ spec:
             items:
               - key: PRIVACY_TERMS
                 path: PRIVACY_TERMS
+        # The bearer of the seal plugin, read at each seal. The Secret is not
+        # there yet, and the guard starts without it.
+        - name: seal-token
+          secret:
+            secretName: write-guard-seal-token
+            optional: true
+            defaultMode: 0440
+            items:
+              - key: SEAL_TOKEN
+                path: SEAL_TOKEN
 ---
 apiVersion: v1
 kind: Service

@@ -361,8 +361,8 @@ the same way, with the names of the last two columns:
 | --- | --- | --- | --- | --- |
 | Entry of `rolesanywhere_backups_prefixed` | `agents-finance` | `agents-main` | `agents-household` | `agents-infra` |
 | Prefix | `kopiur-finance/` | `kopiur-main/` (not `kopiur-agents-main/`, for the reason above) | `kopiur-household/` | `kopiur-infra/` |
-| Extra prefixes (`extra_prefixes`) | none | none | none | `cnpg-infra/`, the CloudNativePG archive of the infra gateway |
-| List with no prefix (`allow_head_bucket`) | no | no | no | yes, for the HeadBucket check of barman-cloud |
+| Extra prefixes (`extra_prefixes`) | none | none | `cnpg-household/`, the CloudNativePG archive of the household gateway | `cnpg-infra/`, the CloudNativePG archive of the infra gateway |
+| List with no prefix (`allow_head_bucket`) | no | no | yes, for the HeadBucket check of barman-cloud | yes, for the HeadBucket check of barman-cloud |
 | Certificate CN | `homelab-wsl-agents-finance-backups` | `homelab-wsl-agents-main-backups` | `homelab-wsl-agents-household-backups` | `homelab-wsl-agents-infra-backups` |
 | Role | `tnwks-rolesanywhere-backups-agents-finance` | `tnwks-rolesanywhere-backups-agents-main` | `tnwks-rolesanywhere-backups-agents-household` | `tnwks-rolesanywhere-backups-agents-infra` |
 | Directory | `kopiur-system/agents-finance-repository/` | `kopiur-system/agents-main-repository/` | `kopiur-system/agents-household-repository/` | `kopiur-system/agents-infra-repository/` |
@@ -377,19 +377,20 @@ An entry can give its role more prefixes of the same trust domain in
 `extra_prefixes`: the same role, certificate and session, and on an exclusive
 entry the same bucket policy for each prefix. The infra entry holds
 `cnpg-infra/`, where the CloudNativePG cluster of the infra gateway archives
-its base backups and WAL (effort 0017 WS4). The shared backup role, which
-writes `cnpg/`, and the site roles do not reach it.
+its base backups and WAL (effort 0017 WS4), and the household entry holds
+`cnpg-household/` for the cluster of the household gateway. The shared backup
+role, which writes `cnpg/`, and the site roles do not reach them.
 
 barman-cloud checks the bucket with HeadBucket before each archive and
 backup. S3 authorizes that call as `s3:ListBucket` with no `s3:prefix` key,
 which the list statement of the own prefixes does not match, so the infra
-entry also sets `allow_head_bucket`: its role may list with no prefix (IAM
+and household entries also set `allow_head_bucket`: its role may list with no prefix (IAM
 condition `Null` on `s3:prefix`). The accepted residual: that role can list
 the key names, not the data, across the bucket, those under the exclusive
 prefixes too. It is the residual already accepted for the shared backup role
 and for the Kopia names, which are content addressed. The CloudNativePG names
-show the cluster name and the times of its base backups and WAL. The other
-entries do not set it and render the same policy as before.
+show the cluster name and the times of its base backups and WAL. The finance
+and main entries do not set it and render the same policy as before.
 
 ## Checking backups
 
@@ -429,44 +430,166 @@ setup and at least once a year ([BCP](disaster-recovery.md#drills)).
 
 ### Postgres
 
-Recovery creates a Cluster from the object store; it can't overwrite a running
-one. On the same cluster, after losing the database:
+Each app has a cluster of its own, `<app>-pg`, from the
+[`cnpg-cluster`](../../kubernetes/components/cnpg-cluster/README.md)
+component. A recovery makes a new Cluster from the object store. It can't
+overwrite a running one, and it takes all data of that app back to one time.
 
-1. Edit `kubernetes/apps/databases/cloudnative-pg/cluster/cluster.yaml`:
-   replace `bootstrap.initdb` with
+Restore when the data itself is wrong (a bad delete, a failed migration): the
+standby on the other site holds the same wrong data. After the loss of a site
+or a disk, promote the standby instead
+([multi-site](../wsl/multi-site.md)).
+
+The steps below are for Mealie on homelab-wsl, an app with a standby
+([`cnpg-standby`](../../kubernetes/components/cnpg-standby/README.md)).
+
+1. Open a pull request that adds this patch to
+   `kubernetes/clusters/wsl/apps/production/kustomization.yaml`:
 
    ```yaml
-   bootstrap:
-     recovery:
-       source: origin
-       # recoveryTarget:
-       #   targetTime: "2026-11-02 08:00:00-08"   # point in time, optional
-   externalClusters:
-     - name: origin
-       plugin:
-         name: barman-cloud.cloudnative-pg.io
-         parameters:
-           barmanObjectName: s3
-           serverName: homelab-wsl
+   patches:
+     - patch: |-
+         apiVersion: kustomize.toolkit.fluxcd.io/v1
+         kind: Kustomization
+         metadata:
+           name: mealie-db
+           namespace: flux-system
+         spec:
+           postBuild:
+             substitute:
+               CNPG_SERVER_NAME: homelab-wsl-g2   # the new archive folder
+           patches:
+             - target:
+                 kind: Cluster
+               patch: |-
+                 - op: replace
+                   path: /spec/bootstrap/recovery/source
+                   value: before-restore
+                 - op: add
+                   path: /spec/bootstrap/recovery/recoveryTarget
+                   value:
+                     targetTime: "2026-12-22 04:32:00+00"   # with the offset
+                 - op: add
+                   path: /spec/externalClusters/-
+                   value:
+                     name: before-restore
+                     plugin:
+                       name: barman-cloud.cloudnative-pg.io
+                       parameters:
+                         barmanObjectName: mealie-pg
+                         serverName: homelab-wsl   # the old archive folder
    ```
 
-   and change the archiving plugin's `serverName` to a new one
-   (`homelab-wsl-2`): barman refuses to archive a new timeline over the old
-   folder, which is what protects the backups during a restore.
-2. Delete the broken Cluster and its PVC, merge, let Flux create the Cluster.
-   It downloads the latest base backup and replays WAL to the end (or the
-   target time). The app roles' passwords come back with the data.
-3. Afterwards put `bootstrap.initdb` back (it only matters on first boot) and
-   keep the new `serverName`.
+   - `CNPG_SERVER_NAME` names a new archive folder. barman refuses to archive
+     a new timeline into a folder that has data, which protects the old
+     backups. Set it only here. In the cluster settings or the site overrides
+     it reaches the database of every app on the site, and in the `ks.yaml`
+     of the app it reaches both sites.
+   - The entry `before-restore` is needed. The entry of the site itself
+     follows `CNPG_SERVER_NAME` to the new, empty folder.
+   - The archive must hold a transaction later than the target time. If the
+     old database still runs, run `select pg_current_xact_id()` and then
+     `select pg_switch_wal()` on it first.
+   - For a failed upgrade of the app, pin the earlier version of the app in the
+     same pull request.
+2. In the same pull request, set `CNPG_PEER_SERVER_NAME: homelab-wsl-g2` for
+   `mealie-db` in `kubernetes/clusters/wsl-02/apps/kustomization.yaml`, by a
+   patch of the same form with only the `postBuild` part.
+3. When the checks are green, delete the Cluster on homelab-wsl (its PVC goes
+   with it) and merge at once. If Flux makes the Cluster from the old manifest
+   before it has the merge, delete it again. The new one takes the newest base
+   backup from before the target time and replays WAL up to it. The role
+   passwords come back with the data.
+4. Check the data, then take a base backup. The daily one runs only at 01:30,
+   and the standby can't start without one in the new folder:
 
-For a test restore, create a second Cluster (`postgres-restore`) with the same
-`bootstrap.recovery` + `externalClusters` and no `plugins` section, check the
-data with `psql`, then delete it. Pin it to `homelab-wsl-worker-1`
-(`spec.affinity.nodeSelector`): `local-path-ext4` exists only on that node,
-and a pod scheduled to worker-2 leaves the PVC unprovisionable. The same
-applies to a recovery of the real Cluster on a rebuilt cluster if its PVC is
-gone. The 2026-11-02 drill recovered all nine databases to the latest WAL in
-80 seconds.
+   ```yaml
+   apiVersion: postgresql.cnpg.io/v1
+   kind: Backup
+   metadata:
+     name: mealie-pg-after-restore
+     namespace: databases
+   spec:
+     cluster:
+       name: mealie-pg
+     method: plugin
+     pluginConfiguration:
+       name: barman-cloud.cloudnative-pg.io
+   ```
+
+5. On homelab-wsl-02, delete the standby Cluster. Flux makes it again from the
+   new folder. Don't promote the old standby: it holds the data from after the
+   target time.
+6. Later, remove `spec.patches` from the patch and keep both server names.
+   `bootstrap` only matters when a Cluster is created.
+
+An app without a standby has `bootstrap.initdb` and no `externalClusters`.
+There the patch replaces `/spec/bootstrap` with a `recovery` that has
+`source`, `database`, `owner` and `secret` as in the test restore below,
+and adds `/spec/externalClusters` as a list with the `before-restore` entry.
+
+These steps for the real cluster are rendered from git but not drilled. The
+drills ran the recovery itself, on a copy.
+
+#### A test restore
+
+Make a second Cluster next to the real one. It has no `plugins` section, so it
+archives no WAL and can't write into the archive of the app:
+
+```yaml
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: mealie-pg-restore
+  namespace: databases
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie # as mealie-pg runs
+  affinity:
+    nodeSelector:
+      kubernetes.io/hostname: homelab-wsl-worker-1
+  storage:
+    size: 1Gi
+    storageClass: local-path-ext4
+  monitoring:
+    enablePodMonitor: false # a copy with no backup fires PostgresBackupStale
+  postgresql:
+    parameters:
+      max_connections: "20" # not lower than on the real cluster
+  bootstrap:
+    recovery:
+      source: mealie-pg
+      database: mealie
+      owner: mealie
+      secret:
+        name: postgres-mealie
+      recoveryTarget:
+        targetTime: "2026-12-22 04:32:00+00"
+  externalClusters:
+    - name: mealie-pg
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: mealie-pg
+          serverName: homelab-wsl # always set: the default is the local name
+```
+
+- Give it a folder and a Flux Kustomization of its own under
+  `kubernetes/apps/databases/`, listed only in
+  `kubernetes/clusters/wsl/apps/kustomization.yaml`, and run
+  `classlist.py write` ([Flux admission](flux-admission.md)). Pull request 3317
+  has the exact files. homelab-wsl doesn't apply
+  `kubernetes/apps/databases/cloudnative-pg/cluster/`.
+- Pin it to `homelab-wsl-worker-1`: `local-path-ext4` exists only on that
+  node, and a pod on worker-2 leaves the PVC unprovisionable. The same applies
+  to a recovery of a real Cluster on a rebuilt cluster if its PVC is gone.
+- Count something on the real database first, set the target time just after
+  the count, and compare it on the copy. Then remove the folder and its line.
+
+| Drill | What | Result |
+| --- | --- | --- |
+| 2026-11-02 | The shared cluster, retired since, to the latest WAL | All nine databases, in 80 seconds |
+| 2026-12-22 | `mealie-pg` to 04:32 UTC | 69 recipes, as counted before. Healthy within three minutes of the start |
 
 ### A PVC (kopiur)
 
@@ -504,11 +627,17 @@ the PVC stays, since kopiur gives a restore target no owner reference.
 On a rebuilt cluster, the PVCs are new and empty: do the same once the app has
 created its PVC.
 
-For Valheim, restore to a scratch PVC and extract the desired ZIP from
-`offsite/`. The `valheim-stage-archives` job reads the live backup directory
-through the same `config` subPath as the game and copies the ZIPs to the PVC
-root, where Kopiur can read them. The kubelet resolves `subPath` in its own
-filesystem on these [Talos-in-Docker workers](../../talos/wsl/README.md).
+For Valheim, restore the snapshot into `valheim-data` (additive, no
+`enableFileDeletion`): the ZIPs come back in `offsite/`. The game's `/config`
+is the volume root, so the world is in `worlds_local/` and Valheim's own ZIPs
+in `backups/`; the `valheim-stage-archives` job copies those to `offsite/`,
+the only path the snapshots keep. To load an archive, stop the server and
+extract its `config/worlds_local/` over `worlds_local/`. The `seed-world` init
+container does this on a start with no world, from `seed/worlds.zip` or the
+newest `offsite/worlds-20261221-*.zip`. Never mount a part of a PVC with
+`subPath` on these [Talos-in-Docker workers](../../talos/wsl/README.md): the
+kubelet resolves it in its own filesystem, which a kubelet restart empties.
+On 2026-12-22 that gave Valheim an empty world.
 
 The volumes of the agent platform restore from the repository `agents`, by
 the steps in `docs/apps/agent-platform-runbook.md` ("Restore the state of an

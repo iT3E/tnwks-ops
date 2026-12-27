@@ -1,0 +1,29 @@
+# Cases for the alert of the lab
+# (kubernetes/apps/monitoring/kube-prometheus-stack/addons/alerts/agents-lab.yaml).
+# One sample each minute: "0x120" is 121 samples, minutes 0 to 120, so the
+# lab is at 1 from minute 121 to minute 4561. 72 hours are 4320 minutes.
+rule_files:
+  - kubernetes/apps/monitoring/kube-prometheus-stack/addons/alerts/agents-lab.yaml
+evaluation_interval: 1m
+tests:
+  - name: the lab at 1 fires after 72 hours and resolves at 0; another namespace never fires
+    interval: 1m
+    input_series:
+      - series: kube_deployment_spec_replicas{namespace="agents-lab", deployment="agent"}
+        values: 0x120 1x4440 0x100
+      - series: kube_deployment_spec_replicas{namespace="agents-infra", deployment="agent"}
+        values: 1x4661
+    alert_rule_test:
+      - alertname: LabRunningTooLong
+        eval_time: 100m
+        exp_alerts: []
+      - alertname: LabRunningTooLong
+        eval_time: 4400m
+        exp_alerts: []
+      - alertname: LabRunningTooLong
+        eval_time: 4500m
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: agents-lab}
+      - alertname: LabRunningTooLong
+        eval_time: 4600m
+        exp_alerts: []

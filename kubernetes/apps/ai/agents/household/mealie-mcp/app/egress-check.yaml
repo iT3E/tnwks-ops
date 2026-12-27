@@ -1,0 +1,92 @@
+---
+# The egress check of the Mealie server of the household (tnwks-coe effort
+# 0021, ADR-094 and task 4.2): config/egress_check.py, once a day, in a pod
+# with the name label of the server and no token, under the policy of the
+# server. It also reads the explore routes of Mealie without a login: any
+# answer but 404 means that the group is public. The Service of the server
+# selects the component mealie-mcp too, so this pod gets no traffic. A failed
+# run alerts as the other checks of the platform do
+# (AgentPlatformCronJobFailed), and a missing good run as the schedules of
+# observability/inventory.py do.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: mealie-mcp-egress-check
+  labels: &labels
+    app.kubernetes.io/name: mealie-mcp
+    app.kubernetes.io/component: egress-check
+spec:
+  # 15:36 UTC: after the egress check of the calendar proxy (15:26), at a
+  # minute of no other check.
+  schedule: "36 15 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      # A finished Job goes after 26 hours, also a failed one
+      # (docs/apps/agent-platform.md, "A failed Job").
+      ttlSecondsAfterFinished: 93600
+      # Nine rows of 15 s at most each.
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels:
+            <<: *labels
+            # The DNS rule of the server, not the namespace's rule.
+            agents.home.arpa/dns: own-rule
+        spec:
+          restartPolicy: Never
+          dnsConfig:
+            options:
+              - name: ndots
+                value: "1"
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            runAsGroup: 65534
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: check
+              image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+              command: ["python3", "-I", "/scripts/egress_check.py"]
+              env:
+                # The slugs of the group and household, from a Secret so that
+                # no name of the family is in git. No token.
+                - name: GROUP_SLUG
+                  valueFrom:
+                    secretKeyRef:
+                      name: mealie-mcp-egress-check
+                      key: GROUP_SLUG
+                      optional: false
+                - name: HOUSEHOLD_SLUG
+                  valueFrom:
+                    secretKeyRef:
+                      name: mealie-mcp-egress-check
+                      key: HOUSEHOLD_SLUG
+                      optional: false
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: scripts
+              configMap:
+                name: mealie-mcp-egress-check

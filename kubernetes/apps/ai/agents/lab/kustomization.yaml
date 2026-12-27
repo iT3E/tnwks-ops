@@ -1,0 +1,11 @@
+---
+# The lab trust domain (agents-lab): a disposable gateway for POC tests of
+# patched OpenClaw builds (docs/apps/agent-platform.md, "The lab"). Site 2
+# only: the app list of site 2 (kubernetes/clusters/wsl-02/apps) lists this
+# folder, and ../kustomization.yaml, which site 1 lists, does not.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./namespace.yaml
+  - ./sandbox-gateway/ks.yaml
+  - ./agent/ks.yaml

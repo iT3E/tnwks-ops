@@ -31,11 +31,11 @@ it in the sandbox as `<NAME>`.
 | `MODEL_GATEWAY_URL` | `http://litellm-app.ai.svc.cluster.local:4000` |
 | `MODEL_ID` | `agents-workflows`: the Claude plan through the model bridge. The code refuses any other name; a move to Bedrock is a change of that name in LiteLLM, by a person |
 | `MERGE_CHECK_EFFORT` | `high` |
-| `MERGE_CHECK_REPOSITORIES` | `iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows` |
+| `MERGE_CHECK_REPOSITORIES` | `iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate,iT3E/tnwks-mealie-mcp` |
 | `MERGE_CHECK_AGENT_APPS` | `tnwks-infra-agent[bot]` |
 | `MERGE_CHECK_OWNER_ID` | `26583558`, the user account whose `/approve-merge <full head SHA>` comment is an owner command |
 | `MERGE_CHECK_APP_ID` | `5740538`, the reviewer App |
-| `MERGE_CHECK_REVIEW_REPOSITORIES` | `iT3E/tnwks-agent-image`: there the reviewer App also reviews each agent head (design 0011 v1.3), an approval on a model yes and a comment with the reason when the head goes to the owner |
+| `MERGE_CHECK_REVIEW_REPOSITORIES` | `iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate,iT3E/tnwks-mealie-mcp`: there the reviewer App also reviews each agent head (design 0011 v1.3), an approval on a model yes and a comment with the reason when the head goes to the owner |
 | `MERGE_CHECK_REVIEWER_LOGIN` | `tnwks-renovate-reviewer[bot]`, to find its own reviews |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://alloy.monitoring.svc.cluster.local:4318` |
 
@@ -58,6 +58,13 @@ that App with its own list:
 | `MERGE_CHECK_GITHUB_APP_KEY_FILE` | `/github-app/private-key.pem` |
 | `MERGE_CHECK_GITHUB_REPOSITORY` | `iT3E/tnwks-ops` |
 | `MERGE_CHECK_GITHUB_APP_PERMISSIONS` | `checks:write,actions:read,contents:read,pull_requests:write,metadata:read` |
+| `GITHUB_APP_HELD_PERMISSIONS` | `contents:write`, held by the App and asked for by no token |
+
+The App holds Contents write (design 0011 v1.3) because GitHub counts an
+approving review only from an account with write access. Without it, the
+approval of the reviewer App did not unblock the review ruleset of
+tnwks-agent-image. No token asks for it, and the drift check of both
+providers takes it as no drift.
 
 The image refuses a longer list. The App now has Checks write and Actions
 read, more than the list of the Renovate reviewer (contents read, pull
@@ -67,7 +74,7 @@ compares the App with the union of the two lists, and its line names the
 other provider (`shared=`): the list of the other is no drift, and a
 permission outside both lists still is. The profile allows the calls of the merge check on
 its repositories only, and one write on each, `POST /repos/<repository>/check-runs`.
-On tnwks-agent-image, the repository of `MERGE_CHECK_REVIEW_REPOSITORIES`, it also
+On each repository of `MERGE_CHECK_REVIEW_REPOSITORIES` (each but tnwks-ops), it also
 allows the reviews: `GET` and `POST` on `pulls/*/reviews` and `PUT` on
 `pulls/*/reviews/*/dismissals`. Pull requests write in the list is for these.
 

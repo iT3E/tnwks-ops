@@ -16,6 +16,7 @@ from infra_native_browser_lab import (
     MARKS,
     PORT_MARKS,
     PORT_OK,
+    REPAIR,
     anchors_out,
     as_doctor,
     backup_day_step,
@@ -40,7 +41,7 @@ def lab_db():
 
 @pytest.fixture(scope="module")
 def ported(lab_db) -> dict:
-    lock, doctor = container("recover-lock"), container("doctor")
+    lock, doctor = container("recover-lock"), REPAIR
     memory = "node /app/openclaw.mjs memory status --agent infra"
     steps = [("port", port_step() + MARKS + manifest("MANIFEST")),
              ("the steps on the gateway key",
@@ -72,8 +73,8 @@ def test_recover_lock_reads_the_gateway_key_after_the_port(ported):
 
 
 def test_doctor_reads_the_gateway_key_after_the_port(ported):
-    # The rendered doctor step on the gateway key, on the lab database after
-    # the port, with the env of the pod (as_doctor).
+    # The repair of the runbook on the gateway key, on the lab database after
+    # the port, with its own env (as_doctor).
     doctor = ported.get("DOCTOR", "")
     assert [r for r in DOCTOR_REFUSALS if r in doctor] == [], cut(doctor)
     assert "Doctor complete." in doctor and "Doctor stopped" not in doctor, cut(doctor)

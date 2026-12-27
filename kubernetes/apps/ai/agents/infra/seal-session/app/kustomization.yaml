@@ -1,0 +1,33 @@
+---
+# The session of the seal (../ks.yaml).
+# - cronjob.yaml: each 15 minutes, the certificate gives a session of the
+#   encrypt-only role iam-role-sops-seal. Suspended until the certificate
+#   and the profile exist.
+# - secret-session.yaml: the Secret of that session. Flux makes it once with
+#   a placeholder and never writes it again (IfNotPresent).
+# - rbac.yaml: the account of the job may patch that Secret by name.
+# - networkpolicy.yaml: out to Roles Anywhere, STS and the API server.
+#
+# The certificate, Secret seal-session-certificate, comes with the change
+# that turns the job on: secret-certificate.sops.yaml, made by the owner
+# (docs/apps/seal.md, "Turn on the session").
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./secret-session.yaml
+  - ./rbac.yaml
+  - ./cronjob.yaml
+  - ./networkpolicy.yaml
+configMapGenerator:
+  - name: seal-session-scripts
+    files:
+      - seal_session.py=./scripts/seal_session.py
+      # The first hop is the code of the refresher of the security platform.
+      - aws_credentials.py=../../../../../security/aws-credentials/app/scripts/refresh.py
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+labels:
+  - pairs:
+      app.kubernetes.io/instance: seal-session
+    includeSelectors: false

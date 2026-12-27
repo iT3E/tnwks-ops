@@ -110,6 +110,11 @@ def lab():
         (work / sub).chmod(0o755)
     for path in CONFIG_DIR.iterdir():
         shutil.copy(path, work / "config" / path.name)
+    # The config without its database key, the household before phase 6
+    # (effort 0017): the lab has no database cluster.
+    config = json.loads((CONFIG_DIR / "openclaw.json").read_text())
+    config.pop("database", None)
+    (work / "config/openclaw.json").write_text(json.dumps(config, indent=2))
     # The admin grant of the UI that openclaw.json includes (the Secret of
     # the owner in the pod, docs/apps/browserless.md).
     (work / "config/identity-scopes.json").write_text(json.dumps({"adult1@example.invalid": ["operator.admin"]}))

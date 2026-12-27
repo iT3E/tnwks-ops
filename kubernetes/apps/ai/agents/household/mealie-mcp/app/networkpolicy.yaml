@@ -1,0 +1,61 @@
+---
+# The Mealie server of the household (tnwks-coe effort 0021, Design Doc 4.1
+# and 4.2). In: the MCP gateway only, on the MCP port, because the server adds
+# its token to each call that reaches it; the probes run inside the pod. Out:
+# Mealie of this site on port 9000, where the L7 rule lets through the paths
+# under /api/ only, and DNS for the name of its Service only. No other
+# address. The namespace's default deny holds the rest. While Mealie runs on
+# the other site, the tools fail: the rule names this cluster.
+#
+# The rule selects the name label only, so the pod of the egress check
+# (egress-check.yaml) runs under it too and shows what a taken server pod
+# could reach.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: mealie-mcp
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: mealie-mcp
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: ai
+            app.kubernetes.io/name: mcp-gateway
+            # Both WSL clusters are one Cilium Cluster Mesh: name this cluster.
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
+  egress:
+    # The API of Mealie, and no page of the app.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: production
+            app.kubernetes.io/name: mealie
+            app.kubernetes.io/instance: mealie
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "9000"
+              protocol: TCP
+          rules:
+            http:
+              - path: "/api/.*"
+    # DNS for the name of the Service of Mealie, and no other name: DNS would
+    # be a way out too. ndots is 1 in the pods, so the full name is asked as
+    # it is.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchName: mealie.production.svc.cluster.local

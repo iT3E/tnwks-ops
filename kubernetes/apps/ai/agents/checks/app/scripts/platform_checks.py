@@ -48,6 +48,16 @@ A CronJob in each agents-<name> namespace runs one of:
       tools of the rule, sends the test calls of G-C (refused by the guard),
       finds a call that G-C lets through refused by the probe guard, and
       finds a tool off and a write that needs a person refused at the gateway.
+      On CALENDAR_HOUSEHOLD_ROUTE (household-calendar, effort 0014) it calls
+      list_events with the literal placeholder of the family calendar ID:
+      G-1 refuses it only once the init container of the gateway wrote the
+      ID in (G-4 refuses it while the placeholder stays), and it prints
+      calendar-placeholder result=ok|failed for CalendarRenderFailed.
+      On MEALIE_HOUSEHOLD_ROUTE (household-mealie, effort 0021) it lists
+      exactly the tools of the rule, finds the agent user behind the token
+      and the slugs of the egress check to be those of that user, finds a
+      write refused at the gateway, and prints household-mealie
+      result=ok|failed.
   platform_checks.py dns
       A pod with its own DNS rule, out of the namespace's rule for any name,
       resolves the names of DNS_ALLOWED and none of DNS_REFUSED (finance
@@ -70,6 +80,7 @@ import ssl
 import subprocess
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 
@@ -955,6 +966,10 @@ def mcp_gateway() -> None:
         hass_household(check, probe_key)
     if HAMCP_HOUSEHOLD_ROUTE:
         hamcp_household(check, probe_key)
+    if CALENDAR_HOUSEHOLD_ROUTE:
+        calendar_household(check, probe_key)
+    if MEALIE_HOUSEHOLD_ROUTE:
+        mealie_household(check, probe_key)
 
 
 def list_only(check: str, probe_key: str, route: str, url: str) -> None:
@@ -1412,6 +1427,113 @@ def hamcp_household(check: str, probe_key: str) -> None:
     for name in HAMCP_HOUSEHOLD_REFUSED:
         report(check, f"{route}: probe key: a call ({name}), not on the route", "refused: gateway",
                guarded(probe_key, name, {}, url), exact=True)
+
+
+
+# CALENDAR_HOUSEHOLD_ROUTE is the "route=URL" pair of the calendar route of
+# the household (tnwks-coe effort 0014); empty elsewhere.
+CALENDAR_HOUSEHOLD_ROUTE = os.environ.get("CALENDAR_HOUSEHOLD_ROUTE", "")
+# The placeholder of the family calendar ID in G-1 of the config in git.
+CALENDAR_PLACEHOLDER = "__FAMILY_CALENDAR_ID__"
+CALENDAR_G1 = "refused: guard (G-1, not the family calendar)"
+
+
+def calendar_household(check: str, probe_key: str) -> None:
+    """CALENDAR_HOUSEHOLD_ROUTE (household-calendar): the init container render
+    of the gateway writes the family calendar ID into G-1, or keeps the
+    placeholder when its Secret is not there or holds no calendar ID (fail
+    safe: the gateway still starts, and the route refuses each call). The
+    probe key calls list_events with the literal placeholder. With the ID in
+    the rule G-1 refuses it; with the placeholder kept G-1 lets it through
+    and G-4 refuses it, since the probe key may reach no tool. So the call
+    never reaches the proxy or Google. The line calendar-placeholder
+    result=ok|failed|skipped becomes the gauge of CalendarRenderFailed."""
+    route, url = CALENDAR_HOUSEHOLD_ROUTE.split("=", 1)
+    if probe_key == PENDING:
+        print("calendar-placeholder result=skipped", flush=True)
+        report(check, f"{route}: probe key", SKIPPED, SKIPPED)
+        return
+    got = guarded(probe_key, "list_events", {"calendarId": CALENDAR_PLACEHOLDER}, url)
+    print(f"calendar-placeholder result={'ok' if got == CALENDAR_G1 else 'failed'}", flush=True)
+    report(check, f"{route}: probe key: list_events with the placeholder of the calendar ID", CALENDAR_G1, got,
+           exact=True)
+
+
+# MEALIE_HOUSEHOLD_ROUTE is the "route=URL" pair of the Mealie route of the
+# household (tnwks-coe effort 0021); empty elsewhere.
+MEALIE_HOUSEHOLD_ROUTE = os.environ.get("MEALIE_HOUSEHOLD_ROUTE", "")
+# The username of the Mealie user whose token the server holds.
+MEALIE_USER = os.environ.get("MEALIE_USER", "agent-household")
+# The slugs that the egress check of the server reads (Secret
+# mealie-mcp-egress-check). Never printed: they can hold a name of the family.
+MEALIE_GROUP_SLUG = os.environ.get("MEALIE_GROUP_SLUG", "")
+MEALIE_HOUSEHOLD_SLUG = os.environ.get("MEALIE_HOUSEHOLD_SLUG", "")
+# Writes of the coordinator that the probe key may not call. With no
+# arguments, so neither would change anything if it got through.
+MEALIE_REFUSED = ["create_recipe", "delete_recipe"]
+
+
+def mealie_slug(name: object) -> str:
+    """The slug that Mealie gives a group or household of this name."""
+    text = unicodedata.normalize("NFKD", str(name or "")).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", text).strip("-")
+
+
+def mealie_user(key: str, url: str) -> dict | str:
+    """The answer of get_current_user, or why there is none."""
+    try:
+        status, body = mcp_request(key, "tools/call", {"name": "get_current_user", "arguments": {}}, url=url)
+    except OSError as e:
+        return f"failed: {type(e).__name__}"
+    try:
+        result = body["result"]
+        if result.get("isError"):
+            return "failed: an error of the server"
+        user = json.loads(result["content"][0]["text"])
+        return user if isinstance(user, dict) else "failed: not a user"
+    except (TypeError, KeyError, IndexError, ValueError):
+        return f"other: HTTP {status}"
+
+
+def mealie_household(check: str, probe_key: str) -> None:
+    """MEALIE_HOUSEHOLD_ROUTE (household-mealie, docs/apps/mcp-gateway.md
+    "Mealie of the household"): no key and a random key get a 401. The probe
+    key lists each tool that the server has: exactly the tools of the rule.
+    get_current_user is the agent user and an admin, so the token is the right
+    one. The slugs of the egress check are those of the group and household of
+    that user: Mealie gives a 404 for a slug that does not exist too, so a
+    wrong slug would make that check pass for nothing. A write is refused at
+    the gateway. The probe prints outcomes only, never an answer of Mealie.
+    The line household-mealie result=ok|failed|skipped sums it up."""
+    route, url = MEALIE_HOUSEHOLD_ROUTE.split("=", 1)
+    before = failures
+    report(check, f"{route}: no key: tools/list", "refused: HTTP 401", listed(None, url))
+    report(check, f"{route}: a key that is not in the config: tools/list", "refused: HTTP 401",
+           listed(secrets.token_hex(32), url))
+    if probe_key == PENDING:
+        report(check, f"{route}: probe key", SKIPPED, SKIPPED)
+        print(f"{route} result=skipped", flush=True)
+        return
+    want = rule_tools(route)
+    got = listed_names(probe_key, url)
+    report(check, f"{route}: probe key: lists the {len(want)} tools of the rule", "same",
+           "same" if got == want else
+           f"differs: {'failed' if got is None else sorted(set(got) ^ set(want))[:10]}")
+    user = mealie_user(probe_key, url)
+    if isinstance(user, str):
+        who = slugs = user
+    else:
+        who = ("other: not the agent user" if user.get("username") != MEALIE_USER else
+               "the agent user, an admin" if user.get("admin") is True else "other: not an admin")
+        slugs = ("failed: no slugs in the Secret" if not (MEALIE_GROUP_SLUG and MEALIE_HOUSEHOLD_SLUG) else
+                 "same" if (mealie_slug(user.get("group")), mealie_slug(user.get("household"))) ==
+                 (MEALIE_GROUP_SLUG, MEALIE_HOUSEHOLD_SLUG) else "differs")
+    report(check, f"{route}: probe key: get_current_user", "the agent user, an admin", who, exact=True)
+    report(check, f"{route}: the slugs of the egress check are those of the agent user", "same", slugs, exact=True)
+    for name in MEALIE_REFUSED:
+        report(check, f"{route}: probe key: a write ({name})", "refused: gateway",
+               guarded(probe_key, name, {}, url), exact=True)
+    print(f"{route} result={'ok' if failures == before else 'failed'}", flush=True)
 
 
 def gateway_only(check: str, server: str) -> None:

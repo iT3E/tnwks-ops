@@ -40,7 +40,7 @@ This page does those things and keeps both credentials server-side.
     every 10, so a synced change shows up within about 15 minutes.
 - **The box** (bottom left, translucent, tinted by the house theme):
   - 12-hour time, weekday and date;
-  - weather from `weather.forecast_home`: icon, temperature, condition and
+  - weather from `weather.home` (Google Weather): icon, temperature, condition and
     today's high and low (the daily forecast);
   - a holiday line: the greeting on the day ("Happy Halloween!"), or a
     countdown while that holiday's theme is on ("Christmas in 5 days");

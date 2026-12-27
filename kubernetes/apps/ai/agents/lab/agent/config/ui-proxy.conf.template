@@ -1,0 +1,71 @@
+# The sign-in check of the lab, a container of the agent pod (the ui-proxy
+# of the infra agent, ../../../infra/agent/app/ui-proxy/default.conf.template,
+# without its sandbox host). Each request asks the sign-in server again
+# (UI_PROXY_AUTH_URL, the group admins), and only its answer sets the user
+# header: every other identity header of the client is cleared. The gateway
+# trusts 127.0.0.1 only.
+map $http_upgrade $ui_proxy_connection {
+    default upgrade;
+    ""      close;
+}
+
+server {
+    listen 8080;
+    server_tokens off;
+    client_max_body_size 100m;
+
+    location = /_ui_proxy_auth {
+        internal;
+        proxy_pass ${UI_PROXY_AUTH_URL};
+        # The sign-in server of site 1 is behind an Ingress: send its name.
+        proxy_ssl_server_name on;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header Upgrade "";
+        proxy_set_header X-Original-URI $request_uri;
+        proxy_set_header X-Original-Method $request_method;
+    }
+
+    location / {
+        auth_request /_ui_proxy_auth;
+        auth_request_set $ui_proxy_email $upstream_http_x_auth_request_email;
+        proxy_pass http://${UI_PROXY_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $ui_proxy_connection;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Auth-Request-Email $ui_proxy_email;
+        proxy_set_header X-Auth-Request-User "";
+        proxy_set_header X-Auth-Request-Groups "";
+        proxy_set_header X-Auth-Request-Preferred-Username "";
+        proxy_set_header X-Auth-Request-Access-Token "";
+        proxy_set_header X-Forwarded-User "";
+        proxy_set_header X-Forwarded-Email "";
+        proxy_set_header X-Forwarded-Groups "";
+        proxy_set_header X-Forwarded-Preferred-Username "";
+        proxy_set_header X-Forwarded-Access-Token "";
+        proxy_set_header Remote-User "";
+        proxy_set_header X-Remote-User "";
+        proxy_set_header X-User "";
+        proxy_set_header X-Email "";
+        proxy_buffer_size 16k;
+        proxy_buffers 8 16k;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+}
+
+server {
+    listen 8081;
+    server_tokens off;
+    access_log off;
+
+    location = /healthz {
+        return 200 "ok\n";
+    }
+
+    location / {
+        return 404;
+    }
+}

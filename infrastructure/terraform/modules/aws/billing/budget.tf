@@ -71,7 +71,8 @@ resource "aws_organizations_policy" "restrict_provisioning" {
 }
 
 resource "aws_iam_role" "budget_action" {
-  name = "tnwks-budget-action"
+  name                 = "tnwks-budget-action"
+  permissions_boundary = local.permissions_boundary_arn
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{

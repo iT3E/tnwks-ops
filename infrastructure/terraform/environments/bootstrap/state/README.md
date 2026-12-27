@@ -71,7 +71,7 @@ Rights:
 | Role | In the bucket | Outside the bucket |
 | --- | --- | --- |
 | Plan | List the prefix of the root. Read its key. Write and delete its lock file | prod/aws: assume tnwks-org-init-role in an account of the organization, and read the objects of the management account that prod/aws manages. aws-identity: read the organization, Identity Center, KMS and IAM. bootstrap/state: read the 2 buckets, the CI roles, the boundary and the trail, and simulate the CI roles. Other roots: none |
-| Apply | As the plan role, and write its key | prod/aws: as the plan role, and change those objects. aws-identity: change Identity Center, the SOPS key, the SOPS role and policies, and the prod account. bootstrap/state: change the settings of the 2 buckets (no delete), the CI roles, the boundary (no delete) and the trail. Other roots: none |
+| Apply | As the plan role, and write its key | prod/aws: as the plan role, and change those objects. aws-identity: change Identity Center, the SOPS key, the SOPS role and policies, and the prod account, and make and delete the seal role. bootstrap/state: change the settings of the 2 buckets (no delete), the CI roles, the boundary (no delete) and the trail. Other roots: none |
 
 The 2 apply roles of the bootstrap roots also hold the denies of the boundary
 in their own policy, and may not change their own policies or boundary. The

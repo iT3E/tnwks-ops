@@ -3,6 +3,524 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.738.1 - 2026-12-27
+
+### Fixed
+
+* Home Assistant no longer freezes for 5 seconds in each poll of the robot vacuum when the vacuum is off
+
+## v2.738.0 - 2026-12-27
+
+### Added
+
+* write-guard: the guard side of the seal record of effort 0012, off by default. When on, it takes the digests of a seal from the seal plugin and refuses a sealed file of tnwks-ops, written through the MCP gateway, that matches none.
+
+## v2.737.2 - 2026-12-27
+
+### Fixed
+
+* The auth-keys step of the infra and household gateways no longer stops the start of an OpenClaw update that migrates the database
+
+## v2.737.1 - 2026-12-27
+
+### Fixed
+
+* The uptime probes of site 2 no longer ask the name of the lab (lab-agents), which is started and stopped by hand, so a stopped lab raises no alert and uses no error budget
+
+## v2.737.0 - 2026-12-27
+
+### Added
+
+* agents-infra: the refresher of the AWS session of the seal (effort 0012), suspended until its certificate and its profile exist. It gets a one-hour session that encrypts with the SOPS key and decrypts nothing, for the Gateway container only.
+
+## v2.736.0 - 2026-12-27
+
+### Changed
+
+* The infra and household gateways no longer run the doctor at each start; the gateway migrates its state itself, with 30 minutes to start
+
+## v2.735.0 - 2026-12-27
+
+### Changed
+
+* The lab is off again and uses the small model on the plan, not Bedrock, after the test of OpenClaw 2026.12.21
+
+## v2.734.0 - 2026-12-27
+
+### Added
+
+* A one-time Job in the lab that checks three OpenClaw versions for the HTTP 400 of new and compacted sessions
+
+## v2.733.1 - 2026-12-27
+
+### Fixed
+
+* The lab page no longer hangs on the sign-in check some time after the pod starts
+
+## v2.733.0 - 2026-12-26
+
+### Changed
+
+* The lab runs OpenClaw 2026.12.21 at 1 replica, to test new sessions through the plan
+
+## v2.732.2 - 2026-12-26
+
+### Fixed
+
+* Valheim keeps its world on the volume root, not a subPath that a kubelet restart empties, and loads the world of before 2026-12-22 again
+
+## v2.732.1 - 2026-12-26
+
+### Fixed
+
+* Valheim restarts once to load its new server password; Reloader missed the change because the Secret and its annotation landed together
+
+## v2.732.0 - 2026-12-26
+
+### Changed
+
+* Valheim has a new server password, and Reloader restarts the server when its Secret changes
+
+## v2.731.0 - 2026-12-26
+
+### Changed
+
+* The name agents-lab points at the plan entry of infra, for the test of OpenClaw 2026.12.21 in the lab
+
+## v2.730.0 - 2026-12-26
+
+### Added
+
+* Home Assistant installs the Voice Satellite integration (2026.9.13), which runs wake word detection and Assist inside a dashboard that is already open. It does nothing until a satellite is added and assigned to a browser.
+
+## v2.729.4 - 2026-12-26
+
+### Fixed
+
+* The browser of the infra and household agents shows pages at the size of its window, not 800x600, and in the home time zone, not UTC.
+
+## v2.729.3 - 2026-12-25
+
+### Fixed
+
+* security: the start hook of the Wazuh indexer waits up to 3 hours for a yellow cluster, in place of 30 minutes, because the replay of one large shard after a hard stop can take longer than 30 minutes.
+
+## v2.729.2 - 2026-12-25
+
+### Fixed
+
+* security: the start hook of the Wazuh indexer waits up to 30 minutes for a yellow cluster, in place of 5, so a slow recovery of the shards after a hard stop no longer ends in a restart loop. The writes of the hook keep 300 seconds, from the yellow cluster on.
+
+## v2.729.1 - 2026-12-25
+
+### Security
+
+* agents: the read servers of infra at site 2 have the role view in the namespace security (pods, logs, events, workloads, ConfigMaps) and the read of its Cilium policies, so infra can repair the security platform. No Secret, no exec and no patch right.
+
+## v2.729.0 - 2026-12-24
+
+### Changed
+
+* The Mealie server of the household runs tnwks-mealie-mcp 0.1.1 (same server and tools as 0.1.0).
+
+## v2.728.0 - 2026-12-24
+
+### Added
+
+* AWS: the Roles Anywhere role and profile tnwks-rolesanywhere-sops-seal, which may only assume the encrypt-only role iam-role-sops-seal (effort 0012)
+
+## v2.727.0 - 2026-12-24
+
+### Added
+
+* AWS identity: the role iam-role-sops-seal encrypts new SOPS files with the SOPS key and decrypts none (effort 0012)
+
+### Changed
+
+* Terraform CI roles: the apply role of bootstrap/aws-identity may make and delete the role iam-role-sops-seal (effort 0012)
+
+## v2.726.0 - 2026-12-24
+
+### Added
+
+* The coordinator of the household gets the 60 Mealie tools (recipes, meal plans, shopping lists) as coord_mealie.
+
+## v2.725.0 - 2026-12-24
+
+### Added
+
+* The Mealie server of the household (mealie-mcp in agents-household), its gateway route household-mealie with 60 tools for the coordinator, its daily egress and privacy check, and its rows in the gateway probe (tnwks-coe effort 0021).
+
+## v2.724.0 - 2026-12-23
+
+### Changed
+
+* merge check: tnwks-mealie-mcp, the twelfth public repository with the review ruleset, joins the lists, so that the reviewer App reviews its agent pull requests (design 0011 v1.3).
+
+## v2.723.0 - 2026-12-23
+
+### Changed
+
+* The workflow agents run tnwks-workflow-agents 0.12.3: the merge check fails closed when CODEOWNERS and the tier file differ, and the drift check names each repository of the reviewer App that no list names (design 0011 v1.3).
+
+## v2.722.0 - 2026-12-23
+
+### Changed
+
+* home-assistant, kitchen-screensaver: Weather on the dashboards and the kitchen screensaver comes from Google Weather instead of met.no; the kitchen header shows its current temperature instead of one interpolated from the hourly forecast.
+
+## v2.721.0 - 2026-12-22
+
+### Changed
+
+* The household agent, its restore-test check and the scratch-share runbook move to tnwks-agent-image 0.35.1, which adds a mute button to web Talk calls and stays on OpenClaw 2026.12.14.
+
+## v2.720.1 - 2026-12-22
+
+### Security
+
+* Flux admission: a policy holds the Flux MCP server of the infra agent to the fields that its tools change, at both sites.
+
+## v2.720.0 - 2026-12-22
+
+### Added
+
+* Phase 6 of effort 0017: the household gateway moves the stores of the families state and agent of coordinator, finance and health to its database cluster openclaw-household-pg, with the init step port of infra phase 4 (the port key openclaw-port.json, the DSN in each container that runs OpenClaw with the gateway key, the marks on agent-state, the anchor check of the daily backup for the three agents) and the egress rule to the cluster on 5432. policy-check and automations-sync read the port key and get no DSN.
+
+## v2.719.0 - 2026-12-22
+
+### Removed
+
+* mealie-pg-restore: the copy of mealie-pg is gone after its restore drill passed (69 of 69 recipes, tnwks-coe effort 0021). The restore steps in docs/operations/backups.md are now for the cluster of each app, with the standby on the other site.
+
+## v2.718.0 - 2026-12-22
+
+### Changed
+
+* Mealie v3.33.0, an upstream security release, from v3.31.0, pinned by digest (tnwks-coe effort 0021). Its database migrations do not go back: the way back is a restore of mealie-pg (docs/operations/backups.md).
+
+## v2.717.1 - 2026-12-22
+
+### Fixed
+
+* mealie-pg-restore: the copy of mealie-pg for the restore drill of tnwks-coe effort 0021 has its own Flux Kustomization on homelab-wsl. It was in a folder that no Kustomization of that cluster applies, so it was never made. It also names the Postgres image of mealie-pg.
+
+## v2.717.0 - 2026-12-22
+
+### Changed
+
+* The infra agent and its workspace-backup restore-test check move to tnwks-agent-image 0.35.1: OpenClaw 2026.12.14, the same release as 0.27.1, with the patch series that adds a mute button to web Talk calls, and the OpenShell CLI 0.1.13. The household agent follows in a separate change.
+
+## v2.716.0 - 2026-12-22
+
+### Added
+
+* mealie-pg-restore: a throwaway copy of mealie-pg on homelab-wsl, restored to 2026-12-22 04:32 UTC, for the restore drill of tnwks-coe effort 0021. It archives no WAL and a later change removes it.
+
+## v2.715.1 - 2026-12-22
+
+### Fixed
+
+* write guard: the expected list holds privacy / pr of tnwks-mealie-mcp, which its ruleset requires. Without the line the guard refuses each merge there, and test_write_guard.py fails on main.
+
+## v2.715.0 - 2026-12-22
+
+### Changed
+
+* Agents: the household agents (coordinator, finance and health) run on Claude Opus 5.6 through the model bridge (entries claude-opus-bridge-main, -finance and -health), with thinking high as before; workflows and the Bedrock entries stay on Claude Opus 5.5.
+
+## v2.714.0 - 2026-12-22
+
+### Changed
+
+* github: the plan gate of prod/github is back to its default (no change, no import). plan-gate.toml listed the 8 creates of the rulesets and environments of tnwks-mealie-mcp, which Deploy 50970216385 applied.
+
+## v2.713.0 - 2026-12-22
+
+### Added
+
+* github: the rulesets main, review and release-tags and the environments release and privacy of iT3E/tnwks-mealie-mcp, as on tnwks-calendar-mcp, now that the release App is installed on it (tnwks-coe effort 0021); the plan gate of prod/github lists their 8 creates.
+
+## v2.712.0 - 2026-12-22
+
+### Changed
+
+* Agents: the infra agent runs on Claude Opus 5.6 (claude-opus-5-6 on the model bridge, entry claude-opus-bridge-infra), with thinking high as before; agents-infra-bedrock and the other trust domains stay on Claude Opus 5.5. The plan use counters of Vector list the new model.
+
+## v2.711.2 - 2026-12-21
+
+### Fixed
+
+* The database of the infra agent is restored to 2026-12-21 19:15:25 UTC, just before OpenClaw 2026.12.17 moved its agent store to schema 48, so the infra agent can run OpenClaw 2026.12.14 (tnwks-agent-image 0.27.1) again. The new timeline archives to openclaw-infra-pg-g2. The folder openclaw-infra-pg keeps the data written after the target.
+
+## v2.711.1 - 2026-12-21
+
+### Fixed
+
+* The infra agent and its workspace-backup restore-test check go back to tnwks-agent-image 0.27.1 (OpenClaw 2026.12.14). On the Claude plan, the model bridge got HTTP 400 "Third-party apps now draw from your extra usage" for each new or compacted session with the system prompt of OpenClaw 2026.12.17 (openclaw/openclaw#228360). The agent store keeps schema 48, whose reader floor of 43 lets 2026.12.14 (schema 47) admit it.
+
+## v2.711.0 - 2026-12-21
+
+### Added
+
+* github: a new public repository iT3E/tnwks-mealie-mcp, the image source of the recipe server of the household (tnwks-coe effort 0021); the plan gate of prod/github lists its 2 creates.
+
+## v2.710.0 - 2026-12-21
+
+### Changed
+
+* The infra agent and its workspace-backup restore-test check move to tnwks-agent-image 0.35.0 (OpenClaw 2026.12.17 with the patch series of the image, which adds a mute button to web Talk calls). The household agent follows in a separate change.
+
+## v2.709.0 - 2026-12-21
+
+### Changed
+
+* The household ha-mcp server and its Home Assistant component ha_mcp_tools move from 9.4.0 to 9.5.0 together. The 92 tools are unchanged; only the image of the tool dump moves.
+
+## v2.708.0 - 2026-12-21
+
+### Added
+
+* Home Assistant installs ha_mcp_tools, the component of the household ha-mcp server, from a Renovate pin (v9.4.0, the release of the server), and Renovate moves the ha-mcp image and the component in one PR.
+
+## v2.707.0 - 2026-12-21
+
+### Changed
+
+* calendar-mcp: the proxy no longer calls the hosted Calendar MCP server of Google, which needs a form approval for a write to a shared calendar. Its new backend calendar-api, a standard library MCP server in the same pod, serves the 5 tools with the same tool and argument names on the Calendar API v3, with the token that the proxy adds; no delete tool, no guest field, sendUpdates=none. Egress: www.googleapis.com and oauth2.googleapis.com.
+
+## v2.706.0 - 2026-12-21
+
+### Changed
+
+* Household coordinator: dashboard and screen tools allowed (agent and sandbox lists, policy.jsonc and its hash), so it can arrange dashboard tabs and widgets and open Control UI panes.
+
+## v2.705.0 - 2026-12-21
+
+### Changed
+
+* The lab (agents-lab, site 2) is off again after the test of the POC pwa-talk-mute: replicas 0. The image pin and the Talk config stay for the next POC.
+
+## v2.704.0 - 2026-12-21
+
+### Added
+
+* household agent: the coordinator gets the family calendar, server coord_calendar on the mcp-gateway route household-calendar with 5 tools. list_calendars (read only) is allowed on the route and the proxy for the coordinator, not the probe; G-1 to G-3 let it through. The guidance calendar.md tells the coordinator to find the family calendar by its name and use its ID; no calendar ID in git.
+
+## v2.703.1 - 2026-12-21
+
+### Fixed
+
+* The lab Control UI signs in again: the gateway of agents-lab accepts its ui-proxy sidecar on 127.0.0.1 (gateway.auth.trustedProxy.allowLoopback), which OpenClaw refused as trusted_proxy_loopback_source.
+
+## v2.703.0 - 2026-12-21
+
+### Changed
+
+* The lab (agents-lab, site 2) runs the POC pwa-talk-mute: tnwks-agent-image-lab:pwa-talk-mute-96460f7 by digest, at 1 replica until the test ends.
+
+## v2.702.0 - 2026-12-21
+
+### Added
+
+* calendar-mcp and mcp-gateway: the SOPS Secrets with the family calendar ID (and the test calendar ID, not listed yet), so the household-calendar route opens.
+
+## v2.701.0 - 2026-12-21
+
+### Changed
+
+* calendar-mcp and the mcp-gateway route household-calendar: an init container writes the family calendar ID into the rules at the start (config/render.py), from the optional SOPS Secrets calendar-mcp-calendar-id and mcp-gateway-calendar-id, and a second one loads the result with agentgateway --validate-only. On a missing or bad ID the proxy stops and the gateway keeps the placeholder, so only the calendar route refuses; the probe of the household checks that G-1 refuses the placeholder (alert CalendarRenderFailed). Git holds a placeholder only. search_events is dropped from the proxy, the route and the tests: 4 tools remain.
+
+## v2.700.0 - 2026-12-21
+
+### Changed
+
+* The agents-lab key of LiteLLM lists gpt-realtime-2.1 beside agents-lab, so the lab can call the realtime model. Its spend limit stays at 10 US dollars per 30 days.
+
+## v2.699.0 - 2026-12-21
+
+### Added
+
+* agent-platform Vector: count the failed requests of the Code Mode bridge of the agents (patterns mcp_namespace_invalid and code_mode_bridge of homelab_agent_channel_error_lines_total), with zero series; no word of the line leaves the node.
+
+## v2.698.0 - 2026-12-21
+
+### Added
+
+* Talk in the lab (agents-lab, site 2): the openai realtime provider through LiteLLM on the LAN bridge (LITELLM_REALTIME_URL in the cluster-settings of site 2), with the key agents-lab as OPENAI_API_KEY. The key needs gpt-realtime-2.1 in its models in keys.json.
+
+## v2.697.0 - 2026-12-21
+
+### Added
+
+* agents: calendar-mcp in agents-household and the gateway route household-calendar (tnwks-coe effort 0014, WS2 tasks 2.1 and 2.2, hosted design). The proxy is agentgateway v1.7.0 in front of the hosted Calendar MCP server of Google (/mcp/v1self), with backendAuth gcp from the mounted key file of the Secret calendar-mcp-google. It and the route allow 5 tools by name and no delete tool, and refuse other calendars, guest fields, and an update that does not turn off update emails. Its network rule lets in the MCP gateway only and lets out calendarmcp.googleapis.com and oauth2.googleapis.com on 443 only, with a daily egress check. The family calendar ID is a placeholder until the owner gives it, so the route refuses each call until then.
+
+## v2.696.0 - 2026-12-21
+
+### Removed
+
+* The plan gate of the MikroTik root for the router record of lab-agents.internal.tnwks.us, after its apply. The plan of the root is back to no change.
+
+## v2.695.0 - 2026-12-21
+
+### Changed
+
+* agents: the household default receive is always, so the sessions of an agent (the coordinator's included) may message each other with sessions_send; the session check compares the live default with openclaw.json instead of never
+
+## v2.694.0 - 2026-12-21
+
+### Changed
+
+* State move: cleanup of all roots is done (cleanup).
+
+## v2.693.0 - 2026-12-21
+
+### Changed
+
+* calendar-mcp: the Secret calendar-mcp-google now holds the OAuth sign-in of the dedicated agent account (authorized-user.json) for the hosted Google Calendar MCP server, replacing the service account key. Not referenced by a Kustomization yet.
+
+## v2.692.0 - 2026-12-21
+
+### Added
+
+* The lab trust domain agents-lab at site 2, a disposable OpenClaw gateway for POC tests of patched builds, off by default (replicas 0 in git), with its own OpenShell sandbox gateway, the Agent Sandbox controller at site 2, the model name agents-lab on a small Bedrock model, read-only access for the infra read servers, the alert LabRunningTooLong, and the router record of lab-agents.internal.tnwks.us on the shared VIP of site 2. Its Secret and its LiteLLM key are made by the owner.
+* The Secret of the lab agent (agents-lab, site 2) and its LiteLLM key agents-lab, which lists the model name agents-lab only and has a spend limit of 10 US dollars per 30 days. The lab stays off (replicas 0).
+
+## v2.691.0 - 2026-12-21
+
+### Removed
+
+* HCP Terraform workspaces of the 7 moved roots (tnwks-ops-aws-identity, tnwks-ops-aws-prod, tnwks-mikrotik-prod, tnwks-unifi-prod, tnwks-healthchecks-prod, tnwks-cloudflare-prod, tnwks-github-prod) and their import blocks: their states are on S3 (effort 0018 cleanup). tnwks-ops-aws-init stays.
+* Stale references to the removed pilot agent go from the LiteLLM docs and config comment, the mover admission comment and the agent platform tables. The ClusterRepository agents keeps agents-pilot in allowedNamespaces until the pilot's snapshots are gone; only its comment changes.
+
+## v2.690.0 - 2026-12-21
+
+### Changed
+
+* Terraform: prod/aws has no plan-gate.toml again after the household backup role got cnpg-household/ (Deploy applied 0 added, 3 changed, 0 destroyed; effort 0017 task 4.4)
+
+## v2.689.0 - 2026-12-21
+
+### Removed
+
+* HCP Terraform: the step cleanup of the state move deletes the 7 workspaces of the moved roots, then the repository secret TF_API_TOKEN (effort 0018). tnwks-ops-aws-init stays.
+
+## v2.688.0 - 2026-12-21
+
+### Changed
+
+* Backups: the household backup role gets the prefix cnpg-household/ and the list for the HeadBucket check again (revert of tnwks-ops 3207, the change of 3193), now that prod/aws is on S3, so the WAL archive of openclaw-household-pg works (effort 0017 task 4.4)
+
+## v2.687.0 - 2026-12-21
+
+### Changed
+
+* The seven other public repositories leave the ask list of the write guard, now that their review rulesets are live (design 0011 v1.3). Only the five private repositories stay. The spent plan gate file of the root prod/github is removed.
+
+## v2.686.0 - 2026-12-21
+
+### Added
+
+* infra agent: allow the sessions tool in the sandbox, so the agent can set the label, icon and color of a session
+
+## v2.685.0 - 2026-12-21
+
+### Added
+
+* The nine other public repositories get the review ruleset of design 0011 v1.3, which requires one approval on the last push and a code owner review. app-repo-template had no ruleset before.
+
+### Changed
+
+* Household agent: tools.exec.mode full, so dashboard widgets get their declared network access (for example api.weather.gov) by default instead of a rejection; exec stays in the sandbox and elevated stays off.
+
+## v2.684.0 - 2026-12-21
+
+### Changed
+
+* The merge check and its reviews also run on the nine other public repositories (design 0011 v1.3), each with its tier file on main. The provider profile allows the same calls there as on github-workflows. The repositories stay on the ask list of the write guard until their review rulesets are live.
+
+## v2.683.0 - 2026-12-21
+
+### Changed
+
+* Terraform prod/aws: the 3 roles of the management account (tnwks-budget-action, tnwks-grafana-budget-reader, tnwks-security-audit) carry the permissions boundary of the CI roles, by name; plan-gate.toml lists the 3 updates (effort 0018).
+
+## v2.682.0 - 2026-12-21
+
+### Added
+
+* calendar-mcp: the Google service account key of effort 0014 as a SOPS Secret in agents-household (calendar-mcp-google). Not referenced by a Kustomization yet, so Flux applies nothing until WS2 wires it in.
+
+## v2.681.0 - 2026-12-21
+
+### Changed
+
+* prod/cloudflare: reset the plan gate (no plan-gate.toml, so no change and no import) now that the Rocket Loader update of PR 3251 has applied (Deploy run 50641779548, 4 changed).
+
+## v2.680.0 - 2026-12-20
+
+### Changed
+
+* github-workflows leaves the ask list of the write guard, now that its review ruleset is live (design 0011 v1.3). The test of the ask list subtracts the repositories with that ruleset and checks it in the root prod/github. The spent plan gate file of that root is removed.
+
+## v2.679.0 - 2026-12-20
+
+### Changed
+
+* prod/aws, prod/unifi and prod/mikrotik: reset the plan gate (no plan-gate.toml, so no change and no import) after their state moves to S3 (handoffs 3238, 3250, 3253) and the #3041 restore (3257). prod/cloudflare keeps the gate of #3259 for the Rocket Loader update.
+
+## v2.678.0 - 2026-12-20
+
+### Changed
+
+* infra git gate: v0.7.0 (from v0.5.0), and GATE_ALLOW_WORKFLOWS lists iT3E/tnwks-ops, so the agent's agent/* pushes there may change .github/workflows/ (the owner still merges those, hard tier)
+
+## v2.677.0 - 2026-12-20
+
+### Added
+
+* github-workflows gets the review ruleset of design 0011 v1.3, which requires one approval on the last push and a code owner review. The ruleset is now one local, review_ruleset, that tnwks-agent-image also uses.
+
+## v2.676.0 - 2026-12-20
+
+### Changed
+
+* The merge check also reviews the agent pull requests of github-workflows, an approval on a model yes and a comment with the reason when the head goes to the owner (design 0011 v1.3). Its provider profile allows the review calls there.
+
+## v2.675.1 - 2026-12-20
+
+### Fixed
+
+* prod/mikrotik: the code of 3041 comes back after the state move (the apex CNAME probe record, in dns-sites.tf), with its 2 plan-gate residuals: the create of the record and the update of routeros_move_items.dns_static.
+
+## v2.675.0 - 2026-12-20
+
+### Changed
+
+* CI: the infra agent's own PRs plan their Terraform roots like the owner's (same job, same runner), so its changes show a plan before the Merge gate. The plan-agent job, which planned nothing, is gone
+
+### Fixed
+
+* Cloudflare: the plan gate of prod/cloudflare allows the Rocket Loader update on the 4 zones (residual list instead of the move mode), so the apply of PR 3251 runs; nothing else may change
+
+## v2.674.0 - 2026-12-20
+
+### Changed
+
+* The run receiver, its jobs and the providers job move to tnwks-workflow-agents 0.8.0, and the providers job sets GITHUB_APP_HELD_PERMISSIONS to contents write. The reviewer App holds it so that GitHub counts its approval (design 0011 v1.3), and the drift check no longer reports it.
+
+## v2.673.0 - 2026-12-20
+
+### Changed
+
+* State move: move of prod/mikrotik is done (move-mikrotik-2).
+
+## v2.672.0 - 2026-12-20
+
+### Changed
+
+* State move: move of bootstrap/aws-identity is done (move-aws-identity-2).
+
 ## v2.671.1 - 2026-12-20
 
 ### Fixed

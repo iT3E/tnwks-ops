@@ -130,7 +130,7 @@ def test_the_one_profile_attaches_to_browserless_through_the_household_proxy():
         assert query["token"] == ["${BROWSERLESS_TOKEN}"], name
         launch = json.loads(base64.b64decode(query["launch"][0]))
         assert launch == {
-            "headless": False, "stealth": False,
+            "headless": False, "stealth": False, "defaultViewport": None,
             "ignoreDefaultArgs": ["--enable-automation"],
             "args": [f"--proxy-server={PROXY}", "--disable-blink-features=AutomationControlled",
                      "--window-size=1920,1080", "--lang=en-US",
@@ -155,8 +155,6 @@ def test_admin_comes_from_the_include_of_the_owner_only():
 
 
 def test_each_step_that_copies_the_config_takes_the_grant():
-    assert "cp /home/node/config/identity-scopes.json /tmp/doctor/identity-scopes.json" in \
-        container("doctor")["command"][2]
     backup = container("backup")["command"][2]
     assert 'cp /home/node/config/openclaw.json /home/node/config/identity-scopes.json "$d/"' in backup
     assert 'OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh' in backup
@@ -217,6 +215,12 @@ def config_dir(grant: str = GRANT) -> Path:
     for path in CONFIG_DIR.iterdir():
         if path.is_file():
             (tmp / path.name).write_text(path.read_text())
+    # The config without its database key, the household before phase 6
+    # (effort 0017): these labs have no database cluster. The port labs of
+    # infra run one (infra_native_browser_lab.py).
+    config = json.loads((CONFIG_DIR / "openclaw.json").read_text())
+    config.pop("database", None)
+    (tmp / "openclaw.json").write_text(json.dumps(config, indent=2))
     (tmp / "identity-scopes.json").write_text(grant)
     for path in tmp.iterdir():
         path.chmod(0o644)

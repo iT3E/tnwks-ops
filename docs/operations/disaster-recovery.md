@@ -200,8 +200,9 @@ restore Postgres and PVCs from S3.
 
 Once a year, and after any change to the backup setup:
 
-- [ ] Postgres: restore into a scratch Cluster (`postgres-restore`) and query
-      a table from each app database. Delete it.
+- [ ] Postgres: restore the cluster of one app into a copy, compare a count with
+      the real one, and remove the copy
+      ([steps](backups.md#a-test-restore)).
 - [ ] kopiur: restore one PVC's newest snapshot into a scratch PVC and compare
       a few files with the live one.
 - [ ] Two sites: `task failover APP=mealie TO=homelab-wsl-02`, check, back

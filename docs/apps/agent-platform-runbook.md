@@ -67,7 +67,7 @@ to zero by a merge does not fire.
 kubectl -n <namespace> get deploy,sts,pods
 kubectl -n <namespace> describe pod <pod>
 kubectl -n <namespace> logs <pod> -c archive      # the agent pod: the archive step
-kubectl -n <namespace> logs <pod> -c doctor       # the agent pod: the state migration
+kubectl -n <namespace> logs <pod> -c agent        # the agent pod: the state migration
 kubectl -n flux-system get kustomizations | grep -E 'agents|litellm|model-bridge'
 ```
 
@@ -88,9 +88,17 @@ kubectl -n flux-system get kustomizations | grep -E 'agents|litellm|model-bridge
 
 - A failed `archive` init container: the state volume is full or not
   writable. Read the line, fix the cause in git.
-- A failed `doctor` after an image update: revert the update in a pull
-  request (owner approval). If the pod still fails, the state moved to the
-  new format: [restore after a failed update](#after-a-failed-update).
+- **A new model key never ships with an OpenClaw update.** The auth-keys step
+  can write a key only to a database that the gateway has migrated. Merge the
+  update first, wait for a ready pod, then change the key.
+- **The gateway does not start after an update.** It migrates the state itself
+  at the start, and exits with code 78 when it can not. Revert the update in a
+  pull request (owner approval). If the pod still fails, the state moved to
+  the new format: [restore after a failed update](#after-a-failed-update).
+  When the log of the gateway asks for `openclaw doctor --fix`, that is a manual
+  repair: a pull request adds the old `doctor` init container for one start
+  (`git log -S'name: doctor'` on `deployment.yaml` finds it), and a second one
+  removes it. On PostgreSQL it takes 20 minutes or more.
 - An image that does not pull, or a bad config: revert the last merge that
   touched the workload.
 
@@ -600,6 +608,40 @@ no archive failed. The rule now reads the exit code.
 day with no archive leaves the archives of the 6 days before and the
 nightly snapshot.
 
+### CalendarRenderFailed
+
+**What it means.** The daily gateway probe of the household
+(`platform-check-mcp-gateway-probe` in `agents-household`) called
+`list_events` on the route `household-calendar` with the literal placeholder
+of the family calendar ID, and the rule G-1 did not refuse it (tnwks-coe
+effort 0014). So the gateway runs with the placeholder: its init container
+`render` found no usable ID in the Secret `mcp-gateway-calendar-id` (`ai`)
+and kept the placeholder, and the route refuses each call of the calendar.
+No other route changes, and the call of the probe reached nothing (G-4
+refused it). It also fires when the probe got no answer of a guard (a 401,
+the gateway down). The proxy `calendar-mcp` does not keep the placeholder:
+on a bad ID its new pod stops in its init container (KubePodNotReady).
+
+**First checks.** In Loki: `{namespace="ai"} |= "calendar-render"` gives the
+reason of render (`missing`, `empty`, `placeholder` or `invalid`; the line
+never holds the ID), and the row `household-calendar` of the probe in
+`{namespace="agents-household"} |= "household-calendar"` gives its answer.
+Then the Secret: key `FAMILY_CALENDAR_ID`, file `calendar-id.sops.yaml` next
+to the kustomization of the app (made by the owner). The pod annotation
+`calendar.home.arpa/id-secret` is `present` once the kustomization lists it.
+
+A calendar call that fails with `Calendar API: 403 accessNotConfigured` comes
+from the backend `calendar-api` of the proxy: the Google Calendar API is not
+enabled in the Google Cloud project of the OAuth client of the dedicated
+account. The owner enables it in the Google Cloud console (APIs & Services,
+Library, Google Calendar API, Enable). The log of `calendar-api` has one line
+per call, the tool and the outcome only:
+`{namespace="agents-household", container="calendar-api"} |= "calendar-api"`.
+
+**Fix.** Fix the value with `./bin/sops edit` on the file. Reloader starts
+the pod again when the Secret changes; or restart the Deployment. The alert
+clears at the next run of the probe.
+
 ### AgentInstructionFileChanged
 
 **What it means.** An instruction file of the workspace of a personal agent
@@ -647,7 +689,7 @@ volume, with the start archives and the evidence of the change.
    this happens when an update came after the day before. Then the next pull
    request removes that Job and adds `agent-restore-2` with the image of the
    release of the archive (its tag and digest are in the history of
-   `deployment.yaml`). The agent keeps its own image: its `doctor` moves the
+   `deployment.yaml`). The agent keeps its own image: its gateway moves the
    restored state to its release at the start, as at an update.
 4. **Start the agent.** Owner approval: a pull request removes the Job and
    sets `replicas: 1`.
@@ -798,7 +840,7 @@ line:
 - `override`: a session of that agent that is not a Home has a
   communication override (`overrides=` counts them).
 - `no-home`: a Home of `homes.json` has no override, or another value.
-- `default-receive`: the live default receive is not `never`.
+- `default-receive`: the live default receive differs from `openclaw.json`.
 - `sends` or `visibility`: the live `agentToAgent` or session visibility
   values differ from `openclaw.json`.
 - `profiles`: an agent has a model profile that is not its own, or one from
@@ -817,8 +859,11 @@ container), and clear its override with `sessions.patch` and
 `"communication": null` (owner approval). `no-home`: the next check writes
 it again from git. `sends`, `visibility`, `default-receive`: the live config
 is not the config of git, so start the pod again (owner approval).
-`profiles`: the auth-keys step of the pod writes the profiles; remove the
-other profile with the gateway offline, then start the pod again.
+`profiles`: remove the other profile with the gateway offline. The auth-keys
+step of the pod writes a profile only when its key changed. When a profile is
+lost, remove its mark `auth-keys/litellm-<agent>` in the state directory, then
+start the pod again: the step writes the profile, and each automation of that
+agent needs a new sign-in.
 
 ### AgentSessionCheckStale
 
@@ -1190,6 +1235,26 @@ of the owner (`kubectl -n agents-<name> delete pod -l
 app.kubernetes.io/name=agent`); the channel starts in about two seconds.
 If the flows to the chat service are dropped, the cause is the network,
 not the agent: see the network rule of the namespace.
+
+#### Code Mode bridge failures (no alert)
+
+The same count holds two patterns of the gateway that no alert reads.
+`mcp_namespace_invalid` is an MCP call from Code Mode that failed with
+"MCP namespace tool result is missing its owned guest projection".
+`code_mode_bridge` is any other failed request of the Code Mode bridge.
+
+- **Known cause.** Each MCP call of a turn woken by the end of a
+  background exec fails so: OpenClaw drops the MCP tools from that turn
+  (openclaw#183589; openclaw#222305). The next turn that a message
+  starts works again. From a release with openclaw#228831 that case
+  returns a refusal to the agent and logs no failed request.
+- **How often.** In Grafana Explore on the Prometheus of homelab-wsl:
+  `sum by (pod_namespace, pattern) (increase(homelab_agent_channel_error_lines_total{pattern=~"mcp_namespace_invalid|code_mode_bridge"}[1d]))`.
+- **One failure.** The agent container does not ship to Loki. Its session,
+  tool call and time are in the file log of the gateway under
+  `state/logs/` on the agent-state volume, or in
+  `kubectl -n agents-<name> logs deploy/agent -c agent | grep 'Code Mode bridge request failed'`
+  while the pod runs.
 
 ### AgentPluginRefusingTools
 
@@ -1563,7 +1628,7 @@ did not complete.
    nothing of it goes into an issue or a pull request.
 3. **Start the pod again.** Owner approval: a delete of the pod
    (`kubectl -n agents-pilot delete pod -l app.kubernetes.io/name=agent`).
-   The archive step and `doctor` run as at each start; a start took 32 to
+   The archive step runs as at each start; a start took 32 to
    42 seconds on 2026-11-12.
 4. **Revert the last update** if the agent still does not answer, in a pull
    request (owner approval).
@@ -1686,7 +1751,7 @@ sandbox filter is `src/plugins/web-provider-resolution-shared.ts:85-90`.)
      that puts back the lines of [agent-platform.md](agent-platform.md),
      "Web search".
    - **Not a verified official install:** the image at 0.4.0 or later, the
-     `official-plugins` init container before `doctor`, and no Brave path
+     `official-plugins` init container, and no Brave path
      in `plugins.load.paths`.
 7. **Turn search off,** through a merge: set `tools.web.search.enabled` to
    `false` in `openclaw.json` and take `web_search` out of
@@ -1706,7 +1771,7 @@ reasons:
 
 - The step also checks the state volume for plugins that the image did not
   put there: an install record of another plugin, or any file in
-  `state/extensions`. Such a plugin would run in `doctor` and in the
+  `state/extensions`. Such a plugin would run in the
   gateway, with the secrets of the agent. A start that goes on would run
   it.
 - With no plugin, `doctor` tries to install it from the npm registry. The
@@ -2366,7 +2431,7 @@ the gateway pod.
    the Secret `openclaw-infra-pg-app`, a required key, in each container of
    the pod that runs OpenClaw with the gateway key: `policy-check` (a patch
    in `infra/agent/app/kustomization.yaml`; the Component does not change),
-   `archive`, `recover-lock`, `port`, `doctor`, `official-plugins`, `auth-keys`,
+   `archive`, `recover-lock`, `port`, `official-plugins`, `auth-keys`,
    `memory-index`, the gateway container and `backup`. Without the Secret
    the pod does not start. No other gateway and never the sandbox gets it.
    `policy-check` reads the port key `openclaw-port.json` (a second patch in
@@ -2435,6 +2500,55 @@ product then refuses, and `port` stops with `reason=port-<family>` or
 
 The message of the product for a family that is already on the database is
 not verified yet.
+
+### Phase 6: the database of household (effort 0017)
+
+The PR of phase 6 (WS7 of the Execution Plan, owner ruling R17) moves the
+stores of the families `state` and `agent` of the three household agents
+(`coordinator`, `finance` and `health`) from SQLite to the database
+cluster of household, `openclaw-household-pg` (`household/db`). It is phase 4
+of infra, with the same shared script `database-port.sh`, the same two
+config files and the same two marks; the merge rolls the gateway pod of
+`agents-household` (never the sandbox gateway).
+
+1. Before the merge: the way back, the pull request on the branch
+   `agent/effort-0017-ws7-port-back` with `port-back`, is open and green,
+   and the cluster archives its WAL and has a recent backup.
+2. The DSN is `OPENCLAW_DATABASE_DSN` from the key `uri` of the Secret
+   `openclaw-household-pg-app`, a required key, in `archive`, `recover-lock`,
+   `port`, `official-plugins`, `auth-keys`, `memory-index`, the
+   gateway container and `backup`.
+3. Not on infra: `policy-check` gets no DSN (R17 point 10 names infra only).
+   A patch in `household/agent/app/kustomization.yaml` points it at the port
+   key `openclaw-port.json`, so its empty state directory `/tmp/state` stays
+   on SQLite. `automations-sync`, which infra does not have, reads the port
+   key with no DSN for the same reason.
+4. The init step `port` runs after `recover-lock` and before `doctor`, as on
+   infra, and `recover-lock` reads the port key until the marker
+   `.tnwks-database-ported` is on agent-state. `archive` keeps the copy of the
+   SQLite stores from before the port in `/home/node/data/archives/start`.
+5. The daily backup checks the anchors with the marks of `port` for the
+   three agents (`BACKUP_AGENTS`) and stages its scratch in
+   `/home/node/data/archives/scratch`. It keeps the workspaces:
+   `BACKUP_NO_WORKSPACE` comes with phase 7.
+
+After the merge:
+
+1. `flux get kustomization agents-household-agent -n flux-system` is Ready at
+   the merge commit.
+2. `kubectl -n agents-household rollout status deployment/agent --timeout=30m`.
+3. `kubectl -n agents-household logs deployment/agent -c port` has
+   `family=state back-dry-run=ok` and `family=agent back-dry-run=ok` and
+   ends with `port: result=ok families=state,agent back=ok`, and
+   `kubectl -n agents-household logs deployment/agent -c policy-check` ends
+   with `policy-check result=ok`.
+4. A chat message to each household agent gets an answer.
+
+`back=failed` is a warning and the pod starts, as on infra. A
+`result=failed` keeps the pod in Init; read the reasons and the steps for a
+family that is already on the database in the section of phase 4, with
+`agents-household` for `agents-infra`. The way back is the pull request on
+`agent/effort-0017-ws7-port-back`.
 
 ### The anchors of the database in the daily backup (effort 0017)
 

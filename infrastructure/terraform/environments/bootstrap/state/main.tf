@@ -102,6 +102,18 @@ module "state" {
             "arn:aws:iam::*:user/tnwks-init-user",
           ]
         },
+        {
+          # The seal role of effort 0012: its create, with its boundary and
+          # tags, and its delete for a revert. No action that gives it a
+          # policy or changes its trust: its one grant is in the key policy.
+          sid = "MakeTheSealRole"
+          actions = [
+            "iam:CreateRole",
+            "iam:DeleteRole",
+            "iam:TagRole",
+          ]
+          resources = ["arn:aws:iam::*:role/iam-role-sops-seal"]
+        },
       ]
     }
 

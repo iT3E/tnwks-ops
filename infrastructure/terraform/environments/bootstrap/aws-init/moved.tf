@@ -54,22 +54,3 @@ moved {
   to   = module.tfc.tfe_variable_set.variable_set
 }
 
-moved {
-  from = tfe_workspace.tnwks-ops-aws-identity
-  to   = module.tfc.tfe_workspace.tnwks-ops-aws-identity
-}
-
-moved {
-  from = tfe_workspace.tnwks-ops-aws-prod
-  to   = module.tfc.tfe_workspace.tnwks-ops-aws-prod
-}
-
-moved {
-  from = tfe_workspace_settings.tnwks-ops-aws-identity_workspace_settings
-  to   = module.tfc.tfe_workspace_settings.tnwks-ops-aws-identity_workspace_settings
-}
-
-moved {
-  from = tfe_workspace_settings.tnwks-ops-aws-prod_workspace_settings
-  to   = module.tfc.tfe_workspace_settings.tnwks-ops-aws-prod_workspace_settings
-}

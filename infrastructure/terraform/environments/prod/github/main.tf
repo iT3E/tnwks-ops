@@ -42,6 +42,30 @@ locals {
   # works as before. The checks of the main ruleset still bind it.
   renovate_app_id = 2740
 
+  # Design 0011 v1.3 (tnwks-coe, section 4.5), the review ruleset of a public
+  # repository: a pull request to main needs one approving review on its last
+  # push, and a change of an owner-only path (.github/CODEOWNERS, the hard
+  # tier of the merge check) needs the review of the owner. The reviewer App
+  # approves an agent head on a model yes. A push dismisses the approvals.
+  # Admins and the release App bypass it as they bypass main. Renovate
+  # bypasses this ruleset only, so the checks of main still bind its
+  # automerge. tnwks-agent-image ran the pilot.
+  review_ruleset = {
+    include = ["~DEFAULT_BRANCH"]
+    bypass_actors = [
+      { actor_type = "RepositoryRole", actor_id = 5 },
+      { actor_type = "Integration", actor_id = local.bypass_app_id },
+      { actor_type = "Integration", actor_id = local.renovate_app_id, bypass_mode = "pull_request" },
+    ]
+    pull_request = {
+      allowed_merge_methods           = ["squash"]
+      required_approving_review_count = 1
+      dismiss_stale_reviews_on_push   = true
+      require_code_owner_review       = true
+      require_last_push_approval      = true
+    }
+  }
+
   # The ruleset of a public repository with no checks of its own: a pull
   # request for each change of the default branch. The owner, as admin
   # (repository role 5), may still push past it. No check is required: these
@@ -252,7 +276,7 @@ locals {
       allow_rebase_merge    = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets              = { main = local.privacy_pr_ruleset }
+      rulesets              = { main = local.privacy_pr_ruleset, review = local.review_ruleset }
       # The PRIVACY_TERMS secret of its own privacy checks (self-privacy.yaml
       # on push to main, self-privacy-pr.yaml on workflow_run, which runs
       # from main): only a job of main can read it (design 0010 in
@@ -283,6 +307,7 @@ locals {
       allow_rebase_merge    = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
+      rulesets              = { review = local.review_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
@@ -294,7 +319,7 @@ locals {
       has_wiki              = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets              = { main = local.privacy_pr_ruleset }
+      rulesets              = { main = local.privacy_pr_ruleset, review = local.review_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
@@ -310,7 +335,7 @@ locals {
       has_wiki              = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets              = { main = local.privacy_pr_ruleset }
+      rulesets              = { main = local.privacy_pr_ruleset, review = local.review_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
@@ -367,21 +392,7 @@ locals {
         # a model yes. A push dismisses the approvals. Admins and the release
         # App bypass it as they bypass main. Renovate bypasses this ruleset
         # only, so the checks of main still bind its automerge.
-        review = {
-          include = ["~DEFAULT_BRANCH"]
-          bypass_actors = [
-            { actor_type = "RepositoryRole", actor_id = 5 },
-            { actor_type = "Integration", actor_id = local.bypass_app_id },
-            { actor_type = "Integration", actor_id = local.renovate_app_id, bypass_mode = "pull_request" },
-          ]
-          pull_request = {
-            allowed_merge_methods           = ["squash"]
-            required_approving_review_count = 1
-            dismiss_stale_reviews_on_push   = true
-            require_code_owner_review       = true
-            require_last_push_approval      = true
-          }
-        }
+        review = local.review_ruleset
       }
       # The environment release holds the key of the release job
       # (local.release_environment), required-checks the key of
@@ -402,7 +413,7 @@ locals {
       description           = "The image of the host MCP server (a pinned ssh-mcp build) with its checks"
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets              = { main = local.privacy_pr_ruleset }
+      rulesets              = { main = local.privacy_pr_ruleset, review = local.review_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
@@ -418,7 +429,7 @@ locals {
       has_wiki              = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets              = { main = local.privacy_pr_ruleset }
+      rulesets              = { main = local.privacy_pr_ruleset, review = local.review_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
@@ -437,7 +448,7 @@ locals {
       has_wiki              = false
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets              = { main = local.privacy_pr_ruleset }
+      rulesets              = { main = local.privacy_pr_ruleset, review = local.review_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
@@ -460,7 +471,30 @@ locals {
       auto_init             = true
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets              = { main = local.privacy_pr_ruleset }
+      rulesets              = { main = local.privacy_pr_ruleset, review = local.review_ruleset }
+      # The environment release holds the key of the release job
+      # (local.release_environment).
+      environments = { release = local.release_environment }
+      # The privacy standard (modules/github/variables.tf): the environment
+      # privacy and the tag ruleset release-tags.
+      privacy_environment  = true
+      privacy_release_tags = true
+    }
+
+    # The recipe server of the household: daften/mealie-mcp built from its
+    # release commit (v1.1.0, d6c1400) as an image for the gateway route of
+    # Mealie (tnwks-coe effort 0021, ADR-093). auto_init gave it a main
+    # branch for its first files. Its ruleset came after the owner installed
+    # the release App on it: GitHub refuses a bypass actor that is not
+    # installed (422, as on tnwks-diagram-mcp).
+    tnwks-mealie-mcp = {
+      visibility            = "public"
+      description           = "daften/mealie-mcp built from its release commit as an image for the household agent"
+      has_wiki              = false
+      auto_init             = true
+      security_and_analysis = local.scanning_on
+      variables             = local.release_app_variables
+      rulesets              = { main = local.privacy_pr_ruleset, review = local.review_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }
@@ -496,6 +530,7 @@ locals {
             checks = { "privacy / pr" = local.github_actions_app_id }
           }
         })
+        review = local.review_ruleset
       }
       # The environment release holds the key of the release job
       # (local.release_environment), required-checks the key of
@@ -525,7 +560,7 @@ locals {
       auto_init             = true
       security_and_analysis = local.scanning_on
       variables             = local.release_app_variables
-      rulesets              = { main = local.privacy_pr_ruleset }
+      rulesets              = { main = local.privacy_pr_ruleset, review = local.review_ruleset }
       # The environment release holds the key of the release job
       # (local.release_environment).
       environments = { release = local.release_environment }

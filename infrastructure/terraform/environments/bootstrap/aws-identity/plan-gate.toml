@@ -1,0 +1,12 @@
+# The plan gate of this root (docs/operations/ci.md, "The plan gate"): the
+# seal role of effort 0012. An output is no resource change, so the gate does
+# not count it. The change after the apply deletes this file.
+[[residual]]
+address = "module.identity.aws_iam_role.sops_seal"
+action = "create"
+reason = "The seal role"
+
+[[residual]]
+address = "module.identity.module.kms_sops.aws_kms_key.this[0]"
+action = "update"
+reason = "The key policy gets the statement of the seal role"

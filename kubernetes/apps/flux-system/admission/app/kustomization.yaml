@@ -5,6 +5,8 @@ resources:
   - ./policy.yaml
   # No pod runs as the account of a Flux child.
   - ./pods.yaml
+  # The Flux MCP server of infra changes a few fields only.
+  - ./infra-flux-mcp.yaml
   # The daily list of the admission objects owned outside the class.
   - ./objects-check.yaml
 configMapGenerator:

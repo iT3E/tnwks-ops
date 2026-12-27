@@ -14,9 +14,9 @@ these parts.
 | The fetch proxy of the main agent ([Web fetch of the main agent](#web-fetch-of-the-main-agent)) | `agents-main` | `main/fetch-proxy/` |
 | Trust domain of the finance agent | `agents-finance` | `finance/` |
 | Trust domain of the infra agent of the owner, and its tool servers ([The infra agent](#the-infra-agent)) | `agents-infra` | `infra/` |
+| The lab: a disposable gateway for POC tests of patched OpenClaw builds, at site 2 only ([The lab](#the-lab)) | `agents-lab` | `lab/` |
 | Trust domain of the household agent: the coordinator, finance and health ([The household agent](#the-household-agent)) | `agents-household` | `household/` |
 | Trust domain of the workflow agents, and their run receiver | `agents-workflows` | `workflows/` |
-| Pilot of a personal agent, on test accounts | `agents-pilot` | `pilot/` |
 | Model bridge, next to the model gateway | `ai` | `../model-bridge/` |
 | Alert rules of the platform, and the heartbeat check | `monitoring` | `monitoring/` |
 
@@ -188,7 +188,7 @@ The way back is the revert pull request of task 5.2, with its hand steps ([runbo
 Phase 4 of effort 0017 (task 5.6 of the Execution Plan, R17 of the owner) puts the stores of the families `state` and `agent` of infra on its database cluster `openclaw-infra-pg` in `agents-infra`.
 
 - The gateway key `openclaw.json` holds the `database` key: the connection from the env variable `OPENCLAW_DATABASE_DSN`, `schemaPrefix` `openclaw`, and `state` and `agent` on the engine `postgres`. The port key `openclaw-port.json` is the same config with the connection and no override.
-- The init step `port` (`shared/scripts/database-port.sh`) runs once, after `recover-lock` and before `doctor`. It writes the progress mark `.tnwks-database-port` after each family and the marker `.tnwks-database-ported` at the end, both on agent-state, and keeps the progress mark for `port-back` of the way back.
+- The init step `port` (`shared/scripts/database-port.sh`) runs once, after `recover-lock` and before `official-plugins`. It writes the progress mark `.tnwks-database-port` after each family and the marker `.tnwks-database-ported` at the end, both on agent-state, and keeps the progress mark for `port-back` of the way back.
 - `OPENCLAW_DATABASE_DSN` comes from the key `uri` of the Secret `openclaw-infra-pg-app`, a required key, in each container of the pod that runs OpenClaw with the gateway key, `policy-check` included (a patch of the infra app). No other gateway and never the sandbox gets it.
 - The network policy of the gateway pod allows egress to the pods of the cluster (`cnpg.io/cluster: openclaw-infra-pg`) on TCP 5432.
 
@@ -606,9 +606,9 @@ agent (key agents-<name>) -> model gateway, name agents-<name>
 | Trust domain | Name and key alias | Entry today | Bridge domain |
 | --- | --- | --- | --- |
 | `agents-main` | `agents-main` | `claude-opus-bridge-main` | `main` |
+| `agents-lab` | `agents-lab` | `claude-haiku-bridge-infra`, the plan, not opus | none ([The lab](#the-lab)) |
 | `agents-finance` | `agents-finance` | `claude-opus-bridge-finance` | `finance` |
 | `agents-workflows` | `agents-workflows` | `claude-opus-bridge-workflows` | `workflows` |
-| `agents-pilot` | `agents-pilot` | `claude-opus-bridge-main` | `main` (the pilot has no bridge key of its own) |
 
 - **One name, one line.** Each name points at one entry, on one line of the
   gateway config. A move between the plan and Bedrock is a change of that
@@ -628,8 +628,9 @@ agent (key agents-<name>) -> model gateway, name agents-<name>
 - **No fallback.** The gateway config has none. Each key lists its one name,
   so a call to any other name, or a fallback in a request, gets 403. The
   config of each agent names its one model, with no fallback list.
-- **Model:** Claude Opus 5.5 on both: `claude-opus-5-5` through the bridge,
-  and `us.anthropic.claude-opus-5-5` on Bedrock (Invoke API). The recall of
+- **Model:** Claude Opus through the bridge (`claude-opus-5-6` for infra
+  and the household, `claude-opus-5-5` for workflows), and Claude Opus 5.5 on
+  Bedrock (`us.anthropic.claude-opus-5-5`, Invoke API). The recall of
   active memory of infra, main and finance uses Claude Haiku 5.5 on the bridge
   (`claude-haiku-bridge-<domain>`), with Sonnet 5.5 and both on Bedrock to
   switch to (`docs/apps/litellm.md`, "The recall models of the infra agent").
@@ -704,9 +705,10 @@ turns two kinds of line into series:
   `overage`; `domain` is `main`, `finance`, `workflows`, `health` or `infra`; `model` is the
   model of the bridge entries of the model gateway. Each other value reads
   `other`. A value that a line does not give, or that is out of range, is
-  -1, and the records read it as unknown. So the series are at most 124 on
-  the pod on the node of the bridge (three models: Opus, and Haiku and Sonnet
-  for the recall of active memory), and 60 counters at 0 on each other pod. `observability/tests/test_plan_usage.py` keeps the lists equal to
+  -1, and the records read it as unknown. So the series are at most 148 on
+  the pod on the node of the bridge (four models: Opus 5.5 for
+  workflows, Opus 5.6, and Haiku and Sonnet for the recall of active memory), and 80
+  counters at 0 on each other pod. `observability/tests/test_plan_usage.py` keeps the lists equal to
   the entries of the model gateway, and runs the config in the pinned
   Vector, with its exporter as it is, to prove that the newest line wins,
   the counts add up, and the counter is there at 0 before the first call and
@@ -748,6 +750,73 @@ turns two kinds of line into series:
 - **The model gateway counts too.** Its token series count by key. The
   bridge counts by trust domain, with the cache tokens apart, as the vendor
   gives them. The two do not have to be equal.
+
+## The lab
+
+The lab (`agents-lab`, `lab/`) is a disposable test gateway: one OpenClaw
+gateway at site 2 (homelab-wsl-02) for POC tests of patched OpenClaw builds,
+the Control UI and the PWA and agent tools, before a pull request upstream.
+It is a trust domain of its own, not the old pilot, and holds nothing worth
+keeping.
+
+- **Where.** The app list of site 2 lists `lab/` and `sandbox-controller/`
+  (the Agent Sandbox controller, the same as at site 1). The
+  `kustomization.yaml` of this folder, which site 1 lists, does not list the
+  lab. Its parts: the sandbox gateway (`lab/sandbox-gateway/`, OpenShell with
+  values of its own) and the agent (`lab/agent/`): one Deployment, a 2 GiB
+  state volume, the Service and the Ingress
+  `lab-agents.internal.tnwks.us` on `nginx-internal`, behind the sign-in
+  check of the group `admins`, as for the infra agent. The ui-proxy is a
+  container of the agent pod, so the gateway trusts 127.0.0.1 only, with
+  `gateway.auth.trustedProxy.allowLoopback` set (OpenClaw refuses a
+  loopback proxy without it). That holds because the Service and the
+  network policy open only the ui port 8080, never the gateway port 18789,
+  the ui-proxy overwrites the user header and blanks the other identity
+  headers, and the agent's commands run in the sandbox, not in the pod. The name
+  has a router record on the shared VIP of site 2, as the other apps there,
+  and the default wildcard certificate of the internal controller.
+- **Off by default.** `replicas: 0` in git. A POC sets 1 in a pull request,
+  and a pull request sets 0 again when it ends. `LabRunningTooLong` (site 2,
+  `kube-prometheus-stack/addons/alerts/agents-lab.yaml`) fires when the lab
+  has been above 0 for 72 hours. No uptime probe asks the name of the lab
+  (`UNPROBED` in `observability/inventory.py`), because down is a normal
+  state for it. The state volume is disposable: delete the
+  claim while the lab is at 0 to start a POC on an empty one.
+- **A POC image.** The baseline is the image of the infra agent. A POC puts
+  the build of the POC on the one `image:` line of
+  `lab/agent/app/deployment.yaml`, always by digest
+  (`<image>:<tag>@sha256:<digest>`), in the pull request that sets 1
+  replica, and the pull request that ends it puts the baseline back. A
+  config change of the POC goes in `lab/agent/config/` in the same pull
+  request.
+- **Who merges.** An agent may merge a pull request that changes only
+  `kubernetes/apps/ai/agents/lab/` (and its changelog fragment) when every
+  check is green, the Merge gate included. `kubernetes/apps/ai/` is in the
+  "ask first" class, so when the gate asks for the owner, the owner merges.
+  A change outside the lab follows the rules of its own path.
+- **What it never gets.** No chat channel and no tool server: no GitHub, git
+  gate, host, Home Assistant, Terraform, cluster, Flux or vault tool, no web
+  search or fetch and no browser. No workspace or vault share, no database,
+  no backup policy or mover, no heartbeat check, and no key or Secret of
+  another trust domain. The agent pod reaches DNS (two names), the model
+  gateway (`LITELLM_URL` of site 2), the sandbox gateway of its own
+  namespace and the sign-in server for its check, and nothing else; its
+  sandboxes have no network (`lab/agent/config/sandbox-policy.yaml`). Its
+  instructions are `lab/agent/config/AGENTS.md`, copied in on each start.
+- **Its model.** The name `agents-lab` points at
+  `claude-haiku-bridge-infra`, a small model on the plan that calls tools,
+  never an opus entry. Its key `agents-lab` lists that name only and has a spend
+  limit ([litellm.md](litellm.md#the-lab)).
+- **Its Secret.** `agent-secret` in `agents-lab`
+  (`lab/agent/app/secret.sops.yaml`, listed in its `kustomization.yaml`):
+  `LITELLM_API_KEY` (the value of the key `agents-lab`), the gateway
+  password `OPENCLAW_GATEWAY_TOKEN`, the sign-in email
+  `OPENCLAW_UI_ALLOW_USER` and `identity-scopes.json` (that email with
+  `["operator.admin"]`). The init container `values-check` stops the pod
+  while a value is empty or `pending`.
+- **Read access.** The read servers of infra at site 2 read `agents-lab`
+  (`infra/site2/read-access/app/lab-read.yaml`: the role view and the Cilium
+  read) with no patch right, so the lab runs only as git says.
 
 ## The pilot agent
 

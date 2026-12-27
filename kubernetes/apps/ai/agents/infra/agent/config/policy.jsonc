@@ -40,6 +40,7 @@
             "ask_user",
             "progress_card",
             "sessions_create",
+            "sessions",
             "suggest_task",
             "dismiss_task",
             "agents_list",

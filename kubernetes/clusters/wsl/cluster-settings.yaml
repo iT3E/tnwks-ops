@@ -205,6 +205,10 @@ data:
   RA_AGENTS_HOUSEHOLD_BACKUPS_ROLE_ARN: "arn:aws:iam::654654262098:role/tnwks-rolesanywhere-backups-agents-household"
   RA_AGENTS_INFRA_BACKUPS_PROFILE_ARN: "arn:aws:rolesanywhere:us-west-2:654654262098:profile/9b77b6f2-300e-43e9-badf-d8932e26c403"
   RA_AGENTS_INFRA_BACKUPS_ROLE_ARN: "arn:aws:iam::654654262098:role/tnwks-rolesanywhere-backups-agents-infra"
+  # The seal of the infra agent (agents/infra/seal-session, docs/apps/seal.md):
+  # the output rolesanywhere_sops_seal_role_arn of the same root. The profile,
+  # RA_SOPS_SEAL_PROFILE_ARN, comes after its apply.
+  RA_SOPS_SEAL_ROLE_ARN: "arn:aws:iam::654654262098:role/tnwks-rolesanywhere-sops-seal"
   # Apps homelab-wsl-02 serves (docs/wsl/multi-site.md): off here, their names
   # resolve to WSL-02 (infrastructure/terraform/environments/prod/mikrotik/dns-sites.tf).
   # The transcriber: on homelab-wsl-02 since 2026-11-05; here its standby (the

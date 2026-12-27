@@ -1,0 +1,43 @@
+---
+# The read of the lab (agents-lab, docs/apps/agent-platform.md "The lab")
+# for the read servers of infra at site 2:
+#
+# - the role view for cluster-mcp-site2 and flux-mcp-site2: pods, their logs,
+#   events, workloads, ConfigMaps. No Secret, no exec, no attach and no
+#   port-forward (the aggregated role of Kubernetes);
+# - the read of ciliumnetworkpolicies for cluster-mcp-site2.
+#
+# Read only: agents-lab is not in rbac.yaml, so the patch right of the Flux
+# server (flux-operate.yaml, which follows rbac.yaml) does not reach it, and
+# the lab runs only as git says (its replicas). observability/tests/
+# test_infra_servers.py holds this file to that.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-lab-site2
+  namespace: agents-lab
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp-site2
+    namespace: agents-infra
+  - kind: ServiceAccount
+    name: flux-mcp-site2
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-cilium-policies-site2
+  namespace: agents-lab
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-read-cilium-policies-site2
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp-site2
+    namespace: agents-infra

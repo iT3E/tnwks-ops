@@ -1,0 +1,24 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# The lab agent (app/deployment.yaml), with its config: the ConfigMaps are
+# generated in app/ with a hash in their names, so a merge that changes the
+# config and the pod template is one apply and one rollout.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-lab-agent
+  namespace: flux-system
+spec:
+  targetNamespace: agents-lab
+  path: ./kubernetes/apps/ai/agents/lab/agent/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    # The client certificate, and the gateway of the sandboxes.
+    - name: agents-lab-sandbox-gateway
+  wait: false
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

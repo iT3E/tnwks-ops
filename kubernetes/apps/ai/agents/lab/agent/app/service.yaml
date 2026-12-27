@@ -1,0 +1,17 @@
+---
+# The Control UI of the lab, through the sign-in check of the pod (the
+# container ui-proxy). The gateway port itself is not on the Service.
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent
+  labels:
+    app.kubernetes.io/name: agent
+spec:
+  selector:
+    app.kubernetes.io/name: agent
+  ports:
+    - name: ui
+      port: 8080
+      targetPort: ui
+      protocol: TCP

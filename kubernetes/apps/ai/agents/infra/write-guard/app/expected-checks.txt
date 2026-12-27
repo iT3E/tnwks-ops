@@ -27,6 +27,7 @@ iT3E/tnwks-calendar-mcp | status | privacy / pr | .github/workflows/privacy-pr.y
 iT3E/tnwks-diagram-mcp | status | privacy / pr | .github/workflows/privacy-pr.yaml | workflow_run | .github/workflows/privacy.yaml pull_request
 iT3E/tnwks-git-gate | status | privacy / pr | .github/workflows/privacy-pr.yaml | workflow_run | .github/workflows/privacy.yaml pull_request
 iT3E/tnwks-host-mcp | status | privacy / pr | .github/workflows/privacy-pr.yaml | workflow_run | .github/workflows/privacy.yaml pull_request
+iT3E/tnwks-mealie-mcp | status | privacy / pr | .github/workflows/privacy-pr.yaml | workflow_run | .github/workflows/privacy.yaml pull_request
 iT3E/tnwks-model-bridge | status | privacy / pr | .github/workflows/privacy-pr.yaml | workflow_run | .github/workflows/privacy.yaml pull_request
 iT3E/tnwks-vault-mcp | status | privacy / pr | .github/workflows/privacy-pr.yaml | workflow_run | .github/workflows/privacy.yaml pull_request
 iT3E/tnwks-workflow-agents | status | privacy / pr | .github/workflows/privacy-pr.yaml | workflow_run | .github/workflows/privacy.yaml pull_request

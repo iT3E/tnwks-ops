@@ -43,6 +43,13 @@ the real sops with `AWS_PROFILE=tnwks-sops` for that process alone. Nothing
 else in the repo inherits it, so other AWS tooling (and its account) is
 unaffected. Re-run `task aws:ra-cert` before the cert expires.
 
+## The seal role
+
+`tnwks-rolesanywhere-sops-seal` (`modules/aws/rolesanywhere_seal.tf`) has the same form
+for the agents: its only permission is to assume `iam-role-sops-seal`, which
+encrypts with the SOPS key and decrypts nothing. Its CNs are in
+`rolesanywhere_seal` (`environments/prod/aws/main.tf`).
+
 ## Adding or removing a machine
 
 The role only trusts CNs in `rolesanywhere_sops_common_names`

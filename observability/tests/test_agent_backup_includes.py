@@ -20,6 +20,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 AGENTS = ROOT / "kubernetes/apps/ai/agents"
+# The agents with no backup: the lab keeps nothing (docs/apps/agent-platform.md,
+# "The lab"), so its pod has no backup container to run on a copy.
+NO_BACKUP = {"lab"}
 
 
 def includes(node) -> set[str]:
@@ -40,7 +43,7 @@ def includes(node) -> set[str]:
 def agents_with_includes() -> list[str]:
     names = []
     for config in sorted(AGENTS.glob("*/agent/config/openclaw.json")):
-        if includes(json.loads(config.read_text())):
+        if includes(json.loads(config.read_text())) and config.parents[2].name not in NO_BACKUP:
             names.append(config.parents[2].name)
     return names
 
@@ -72,3 +75,13 @@ def test_the_backup_runs_on_a_copy_of_each_file_of_the_config(agent):
     assert "${" not in script
     mounts = {m["name"]: m for m in container["volumeMounts"]}
     assert mounts["config"]["readOnly"] is True and mounts["tmp"]["mountPath"] == "/tmp"
+
+
+@pytest.mark.parametrize("agent", sorted(NO_BACKUP))
+def test_an_agent_with_no_backup_has_no_backup_container(agent):
+    for d in yaml.safe_load_all((AGENTS / agent / "agent/app/deployment.yaml").read_text()):
+        if d and d["kind"] == "Deployment":
+            spec = d["spec"]["template"]["spec"]
+            assert "backup" not in {c["name"] for c in spec["containers"] + spec.get("initContainers", [])}
+            return
+    raise AssertionError(f"no Deployment for {agent}")

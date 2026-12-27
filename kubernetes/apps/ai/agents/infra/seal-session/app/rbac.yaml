@@ -1,0 +1,30 @@
+---
+# The account of the refresher: it may patch the one session Secret by its
+# name, and nothing else. No other pod uses this account.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: seal-session
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: seal-session
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["seal-session"]
+    verbs: ["patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: seal-session
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: seal-session
+subjects:
+  - kind: ServiceAccount
+    name: seal-session

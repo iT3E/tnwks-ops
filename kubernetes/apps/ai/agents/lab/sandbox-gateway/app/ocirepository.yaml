@@ -1,0 +1,15 @@
+---
+# The chart of the sandbox gateway, the version of the other trust domains
+# (../../../infra/sandbox-gateway/app/ocirepository.yaml).
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: openshell
+spec:
+  interval: 30m
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+  ref:
+    tag: 0.1.10
+  url: oci://quay.io/ai-openshell/charts/openshell

@@ -56,7 +56,7 @@ spec:
             - name: providers
               # The image of the workflow agents holds the OpenShell CLI and the
               # providers command (release 0.3.0 and later).
-              image: ghcr.io/it3e/tnwks-workflow-agents:0.7.1@sha256:e9a8900a639f61cc56c6221c7c5b736234ddc38cbbeb293bd2d5baa367c453fe
+              image: ghcr.io/it3e/tnwks-workflow-agents:0.12.3@sha256:54c06a0c9913e3145db412ff618df546ce49388969dc7a66125a199c956cd57b
               imagePullPolicy: IfNotPresent
               args: ["providers"]
               env:
@@ -98,6 +98,13 @@ spec:
                 # union of the two lists (its line names the other: shared=).
                 - name: GITHUB_APP_PERMISSIONS
                   value: contents:read,pull_requests:write,checks:read
+                # The App also holds Contents write (design 0011 v1.3): GitHub
+                # counts an approving review only from an account with write
+                # access. No token asks for it, and the drift check of both
+                # providers takes it as no drift (GITHUB_APP_HELD_PERMISSIONS
+                # of tnwks-workflow-agents 0.8.0).
+                - name: GITHUB_APP_HELD_PERMISSIONS
+                  value: contents:write
                 # The merge check (docs/apps/merge-check.md): the same App and
                 # the same key file, a second token with its own list, for
                 # the provider github-merge-check. It writes check runs and
@@ -109,7 +116,7 @@ spec:
                 - name: MERGE_CHECK_GITHUB_APP_KEY_FILE
                   value: /github-app/private-key.pem
                 - name: MERGE_CHECK_GITHUB_REPOSITORY
-                  value: iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows
+                  value: iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate,iT3E/tnwks-mealie-mcp
                 - name: MERGE_CHECK_GITHUB_APP_PERMISSIONS
                   value: checks:write,actions:read,contents:read,pull_requests:write,metadata:read
               securityContext:

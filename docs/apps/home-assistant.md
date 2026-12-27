@@ -243,7 +243,9 @@ integrations:
 1. **Xiaomi Cloud Map Extractor** (custom, v3 config flow; installed by
    prepare-config.sh), signed in with the Xiaomi account. It gives
    `image.robovac_live_map` with the rooms and calibration as attributes,
-   and stores the device token in its config entry.
+   and stores the device token in its config entry. `prepare-config.sh`
+   patches it to poll the vacuum in a thread: without that, a vacuum that is
+   off freezes all of HA for 5 s in each poll (upstream pull request 769).
 2. **Xiaomi Miio** (core), added with **host + token** (the "manual" step),
    the token copied from the Map Extractor's entry. Its cloud login fails:
    Xiaomi asks for an extra verification the Miio flow can't show (the Map
@@ -347,7 +349,7 @@ that touches anything else (including a new config file, since that edits
 `kustomization.yaml`) needs one as usual.
 
 Renovate bumps the image and the pinned add-ons (`hass-oidc-auth`, the
-Frigate integration, the Advanced Camera Card, kiosk-mode). The same check runs on those
+Frigate integration, the Advanced Camera Card, kiosk-mode, Voice Satellite, `ha_mcp_tools`). The same check runs on those
 PRs, which catches HA's frequent renames of trigger and condition keys.
 
 ## First-time setup
@@ -631,10 +633,11 @@ mode, whatever the wall display wears. Picks a device made before 1.11.0 (localS
 data the first time the dashboard loads there, unless they already have one.
 Only the wall display shows the holiday offer.
 
-Weather (top right of the header): `weather.forecast_home` (met.no) only
-refreshes about hourly, so the temperature shown is interpolated from the
-hourly forecast between its two nearest hours, and today's high and low come
-from the daily entry dated today. Tap it for details: humidity, wind, UV,
+Weather (top right of the header): `weather.home`, from the Google Weather
+integration (set up in the UI, like every integration; its API key stays in
+HA's storage, not in this repo). Current conditions refresh every 15 minutes
+and are shown as they are; the hourly forecast only fills in a value the entity
+doesn't report. Today's high and low come from the daily entry dated today. Tap it for details: humidity, wind, UV,
 clouds, dew point, pressure, sunrise and sunset, the next 12 hours and the
 next days.
 
@@ -1017,13 +1020,33 @@ To stop HA-MCP at once, delete the token or turn off the user
 
 #### Update HA-MCP
 
-Renovate opens a pull request for a new tag. Its CI fails until the dump is
+Renovate opens one pull request for a new release, for the image and for
+`HA_MCP_TOOLS_VERSION` of Home Assistant together (the group `ha-mcp` of
+`.github/renovate.json5`: plain `X.Y.Z` releases, 7 days after the release).
+Its CI fails until the dump is
 of the new image: clone the tag (`git clone --depth 1 --branch v<tag> https://github.com/homeassistant-ai/ha-mcp.git`),
 run `python3 kubernetes/apps/ai/mcp-gateway/tools/hamcp_tools.py dump <clone>/src/ha_mcp "<image:tag@digest>" > kubernetes/apps/ai/mcp-gateway/tools/ha-mcp.json`,
 give each new tool a class, and put the tools of its route in the gateway
 rule, the probe guard and the `toolFilter` of the coordinator (the tests
 name each list that differs). Read the release notes for a new argument of
 `ha_call_service`, `ha_get_logs` or `ha_set_entity`.
+
+#### The component ha_mcp_tools
+
+`ha_mcp_tools` runs inside Home Assistant and gives the server bridges into
+Core (events, to-do items, automation config, config references, flows). It
+must be of the release of the server image. `prepare-config.sh` installs it
+from the source tarball of the tag, as the other add-ons, so the update card
+of HA-MCP in the Marketplace is noise: never update it there. A copy from the
+Marketplace has no `.tnwks-version`, so the next restart replaces it.
+
+Its config entry is added once, by hand: Settings > Devices & services > Add
+integration > HA-MCP > **HA-MCP File & YAML Tools**. Never pick **HA-MCP
+Server**: it runs a second MCP server inside Home Assistant, on port 9584,
+outside the gateway. The file and YAML tools of the entry stay in the class
+off, and `HAMCP_ENABLE_FILESYSTEM_TOOLS` and `ENABLE_YAML_CONFIG_EDITING` of
+the server stay `false`. Setting up the entry installs the pinned `ha-mcp`
+package of its manifest into Home Assistant from PyPI.
 
 ## Break-glass
 

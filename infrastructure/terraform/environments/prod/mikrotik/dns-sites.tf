@@ -186,6 +186,15 @@ locals {
       match_subdomain = true
       comment         = "shared VIP (homelab-wsl-02 first): qbittorrent"
     }
+    # The Control UI of the lab (agents-lab), which runs at site 2 only (docs/apps/agent-platform.md, "The lab").
+    wsl02_lab_agents = {
+      name            = "lab-agents.internal.tnwks.us"
+      address         = local.vip_wsl_02
+      type            = "A"
+      ttl             = "5m"
+      match_subdomain = true
+      comment         = "shared VIP (homelab-wsl-02 first): lab agents Control UI"
+    }
     # The manager of Wazuh for the agents, on a VIP of its own (TCP 1517, not the ingress), as mqtt: the name and the
     # address are WAZUH_AGENTS_HOST and WAZUH_AGENTS_LB_ADDR of kubernetes/clusters/wsl-02/cluster-settings.yaml
     # (kubernetes/apps/security/wazuh/README.md; security/tests/test_wazuh_manifests.py checks that they match).
@@ -237,6 +246,15 @@ locals {
     apex-test = { address = local.vip_wsl, lan_only = true }
   }
 
+  # Static CNAMEs under the apex (WS3 of effort 0016): name = "<a LAN-only entry of apex_apps>", one on each line.
+  # A CNAME is the only record of its name, so a resolver answers it for each query type, the HTTPS type too, and
+  # the client then asks the LAN-only target, which has no public record. cname-probe names no app: it tests that
+  # the router answers its CNAME for a type it holds no entry for (TXT, MX), and goes when the checks of the owner
+  # pass. observability/tests/test_internal_dns_records.py (check 7) holds the rules of an entry.
+  apex_cnames = {
+    cname-probe = "apex-test"
+  }
+
   apex_app_records = merge(
     { for app, a in local.apex_apps : "apex_${replace(app, "-", "_")}" => {
       name            = "${app}.${local.apex}"
@@ -254,6 +272,14 @@ locals {
       match_subdomain = false
       comment         = "dummy AAAA: no NXDOMAIN for a LAN-only name"
     } if a.lan_only },
+    { for name, target in local.apex_cnames : "apex_${replace(name, "-", "_")}_cname" => {
+      name            = "${name}.${local.apex}"
+      cname           = "${target}.${local.apex}"
+      type            = "CNAME"
+      ttl             = "5m"
+      match_subdomain = false
+      comment         = "CNAME to a LAN-only name under the apex"
+    } },
   )
 
   site_dns_records = merge(local.site_fixed_dns_records, local.apex_app_records, {

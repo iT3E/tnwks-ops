@@ -27,7 +27,9 @@ CHARTS = {"openshell": ("statefulset", "openshell"), "agent-sandbox": ("deployme
           # The native browser spike (docs/apps/browserless.md).
           "browserless": ("deployment", "browserless"),
           # HA-MCP of the household (docs/apps/home-assistant.md, "HA-MCP route").
-          "ha-mcp": ("deployment", "ha-mcp")}
+          "ha-mcp": ("deployment", "ha-mcp"),
+          # The Mealie server of the household (effort 0021).
+          "mealie-mcp": ("deployment", "mealie-mcp")}
 WORKLOADS = {"Deployment": "deployment", "StatefulSet": "statefulset"}
 
 

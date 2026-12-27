@@ -33,7 +33,9 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "kubernetes/apps/ai/agents/workflows/run-receiver/app"
 ADMISSION = ROOT / "kubernetes/apps/ai/agents/workflows/run-receiver/admission/admissionpolicy.yaml"
 SCRIPT = APP / "scripts/merge_check_schedule.py"
-IMAGE = re.compile(r"ghcr\.io/it3e/tnwks-workflow-agents:0\.7\.1@sha256:[0-9a-f]{64}")
+# The public repositories of the rollout of design 0011 v1.3, each with its tier file on main.
+NEW_REPOSITORIES = ("app-repo-template", "tnwks-model-bridge", "tnwks-workflow-agents", "tnwks-host-mcp", "tnwks-vault-mcp", "tnwks-diagram-mcp", "tnwks-calendar-mcp", "tnwks-sandbox-image", "tnwks-git-gate", "tnwks-mealie-mcp")
+IMAGE = re.compile(r"ghcr\.io/it3e/tnwks-workflow-agents:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}")
 TOKEN = "t" * 40
 
 
@@ -224,11 +226,11 @@ def test_the_job_template_sets_the_owner_decisions():
         "SANDBOX_PROVIDERS": "model-gateway,github-merge-check",
         "AGENT_ENV_MODEL_ID": "agents-workflows",
         "AGENT_ENV_MODEL_GATEWAY_URL": "http://litellm-app.ai.svc.cluster.local:4000",
-        "AGENT_ENV_MERGE_CHECK_REPOSITORIES": "iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows",
+        "AGENT_ENV_MERGE_CHECK_REPOSITORIES": "iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate,iT3E/tnwks-mealie-mcp",
         "AGENT_ENV_MERGE_CHECK_AGENT_APPS": "tnwks-infra-agent[bot]",
         "AGENT_ENV_MERGE_CHECK_OWNER_ID": "26583558",
         "AGENT_ENV_MERGE_CHECK_APP_ID": "5740538",
-        "AGENT_ENV_MERGE_CHECK_REVIEW_REPOSITORIES": "iT3E/tnwks-agent-image",
+        "AGENT_ENV_MERGE_CHECK_REVIEW_REPOSITORIES": "iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate,iT3E/tnwks-mealie-mcp",
         "AGENT_ENV_MERGE_CHECK_REVIEWER_LOGIN": "tnwks-renovate-reviewer[bot]",
     }
     assert {k: env[k].get("value") for k in want} == want
@@ -283,11 +285,14 @@ def test_the_providers_job_asks_for_the_list_of_the_merge_check():
     [container] = spec["containers"]
     env = {e["name"]: e.get("value") for e in container["env"]}
     assert env["MERGE_CHECK_GITHUB_APP_ID"] == env["GITHUB_APP_ID"] == "5740538"
-    assert env["MERGE_CHECK_GITHUB_REPOSITORY"] == "iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows"
+    assert env["MERGE_CHECK_GITHUB_REPOSITORY"] == "iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate,iT3E/tnwks-mealie-mcp"
     assert env["MERGE_CHECK_GITHUB_APP_PERMISSIONS"] == (
         "checks:write,actions:read,contents:read,pull_requests:write,metadata:read")
     # The list of the reviewer stays as it was.
     assert env["GITHUB_APP_PERMISSIONS"] == "contents:read,pull_requests:write,checks:read"
+    # The App holds Contents write for its approvals (design 0011 v1.3); no token asks for it.
+    assert env["GITHUB_APP_HELD_PERMISSIONS"] == "contents:write"
+    assert "contents:write" not in env["GITHUB_APP_PERMISSIONS"] + env["MERGE_CHECK_GITHUB_APP_PERMISSIONS"]
     # The same key file, from the one Secret that holds it, mounted here only.
     mounts = {m["mountPath"]: m["name"] for m in container["volumeMounts"]}
     assert env["MERGE_CHECK_GITHUB_APP_KEY_FILE"] == env["GITHUB_APP_KEY_FILE"] == "/github-app/private-key.pem"
@@ -303,25 +308,25 @@ def test_the_profile_allows_the_calls_of_the_merge_check_on_its_repositories_onl
     [endpoint] = profile["endpoints"]
     assert endpoint["host"] == "api.github.com"
     rules = [r["allow"] for r in endpoint["rules"]]
-    repos = ("iT3E/tnwks-ops", "iT3E/tnwks-agent-image", "iT3E/github-workflows")
+    repos = tuple(f"iT3E/{x}" for x in ("tnwks-ops", "tnwks-agent-image", "github-workflows", *NEW_REPOSITORIES))
     assert all(any(r["path"] == f"/repos/{x}" or r["path"].startswith(f"/repos/{x}/") for x in repos) for r in rules)
-    # The reviews of design 0011 v1.3: on tnwks-agent-image only, the repositories of MERGE_CHECK_REVIEW_REPOSITORIES.
+    # The reviews of design 0011 v1.3: on the repositories of MERGE_CHECK_REVIEW_REPOSITORIES only.
     reviews = ("/pulls/*/reviews", "/pulls/*/reviews/*/dismissals")
-    review_rules = [r for r in rules if r["path"].removeprefix("/repos/iT3E/tnwks-agent-image") in reviews]
+    review_repos = repos[1:]
+    review_rules = [r for r in rules if any(r["path"].removeprefix(f"/repos/{x}") in reviews for x in review_repos)]
     assert review_rules == [
-        {"method": "GET", "path": "/repos/iT3E/tnwks-agent-image/pulls/*/reviews"},
-        {"method": "POST", "path": "/repos/iT3E/tnwks-agent-image/pulls/*/reviews"},
-        {"method": "PUT", "path": "/repos/iT3E/tnwks-agent-image/pulls/*/reviews/*/dismissals"},
+        {"method": m, "path": f"/repos/{x}{p}"}
+        for x in review_repos
+        for m, p in (("GET", "/pulls/*/reviews"), ("POST", "/pulls/*/reviews"), ("PUT", "/pulls/*/reviews/*/dismissals"))
     ]
     assert not [r for r in rules if r not in review_rules and "/reviews" in r["path"]]
     writes = [r for r in rules if r["method"] != "GET" and r not in review_rules]
     assert writes == [{"method": "POST", "path": f"/repos/{x}/check-runs"} for x in repos]
     ops = {r["path"].removeprefix("/repos/iT3E/tnwks-ops") for r in rules if r["path"].startswith("/repos/iT3E/tnwks-ops")}
-    image = {r["path"].removeprefix("/repos/iT3E/tnwks-agent-image") for r in rules if r["path"].startswith("/repos/iT3E/tnwks-agent-image")}
-    workflows = {r["path"].removeprefix("/repos/iT3E/github-workflows") for r in rules if r["path"].startswith("/repos/iT3E/github-workflows")}
     # The same calls, but the tarball, which only the class list proof of tnwks-ops reads.
-    assert image - set(reviews) == ops - {"/tarball/*"}
-    assert workflows == ops - {"/tarball/*"}
+    for x in review_repos:
+        calls = {r["path"].removeprefix(f"/repos/{x}") for r in rules if r["path"] == f"/repos/{x}" or r["path"].startswith(f"/repos/{x}/")}
+        assert calls - set(reviews) == ops - {"/tarball/*"}, x
     kustomization = (APP / "kustomization.yaml").read_text()
     assert "workflow-merge-check.yaml=./providers/workflow-merge-check.yaml" in kustomization
     assert "policy.yaml=./policies/merge-check.yaml" in kustomization

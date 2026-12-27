@@ -70,7 +70,7 @@ GATE = 5000
 # domain, the transcriber's key, the key of the scrape, "None" (a call with no
 # valid key) and "other" (the cap). Each other name reads `undeclared`.
 DECLARED = {"agents-main", "agents-finance", "agents-workflows", "agents-coordinator",
-            "agents-household-finance", "agents-health", "agents-infra", "transcriber", "metrics-scrape", "None",
+            "agents-household-finance", "agents-health", "agents-infra", "agents-lab", "transcriber", "metrics-scrape", "None",
             "other"}
 # The keys of the agents of the household and infra trust domains (effort
 # 0007), each with its own names. The finance agent of the household calls the

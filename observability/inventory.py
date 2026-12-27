@@ -110,6 +110,14 @@ AI_PARTS = [
     # gateway.
     {"trust_domain": "household", "part": "HA-MCP", "namespace": "agents-household",
      "kind": "deployment", "workload": "ha-mcp"},
+    # The calendar proxy of the household (tnwks-coe effort 0014): holds the
+    # token of the dedicated Google account behind the MCP gateway.
+    {"trust_domain": "household", "part": "Calendar proxy", "namespace": "agents-household",
+     "kind": "deployment", "workload": "calendar-mcp"},
+    # The Mealie server of the household (tnwks-coe effort 0021): holds the
+    # token of the Mealie user agent-household behind the MCP gateway.
+    {"trust_domain": "household", "part": "Mealie server", "namespace": "agents-household",
+     "kind": "deployment", "workload": "mealie-mcp"},
     # The sign-in check in front of the Control UI of main (task 6.57).
     # The sign-in check in front of the Control UI of the household (effort
     # 0007).
@@ -156,8 +164,15 @@ AI_PARTS = [
      "workload": "model-bridge"},
     {"trust_domain": "shared", "part": "MCP gateway", "namespace": "ai", "kind": "deployment",
      "workload": "mcp-gateway"},
+    # At site 2 too, for the sandbox gateway of the lab.
     {"trust_domain": "shared", "part": "Sandbox controller", "namespace": "agent-sandbox-system",
-     "kind": "deployment", "workload": "agent-sandbox-controller"},
+     "kind": "deployment", "workload": "agent-sandbox-controller", "clusters": ["homelab-wsl", "homelab-wsl-02"]},
+    # The lab (docs/apps/agent-platform.md, "The lab"): site 2 only, its agent
+    # at 0 replicas in git.
+    {"trust_domain": "lab", "part": "Agent pod", "namespace": "agents-lab", "kind": "deployment",
+     "workload": "agent", "clusters": ["homelab-wsl-02"]},
+    {"trust_domain": "lab", "part": "Sandbox gateway", "namespace": "agents-lab", "kind": "statefulset",
+     "workload": "openshell", "clusters": ["homelab-wsl-02"]},
     # Beside the MCP gateway and the fetch proxy (docs/apps/playwright-mcp.md).
     {"trust_domain": "shared", "part": "Browser tool server", "namespace": "ai", "kind": "deployment",
      "workload": "playwright-mcp"},
@@ -190,6 +205,16 @@ AI_SCHEDULES = [
     # The egress check of the Home Assistant proxy of the household (effort
     # 0013).
     {"trust_domain": "household", "namespace": "agents-household", "cronjob": "hass-proxy-egress-check",
+     "within": DAILY},
+    # The session of the seal, each 15 minutes (docs/apps/seal.md, effort 0012).
+    # Suspended until its certificate exists.
+    {"trust_domain": "infra", "namespace": "agents-infra", "cronjob": "seal-session", "within": 35 * 60},
+    # The egress check of the calendar proxy of the household (effort 0014).
+    {"trust_domain": "household", "namespace": "agents-household", "cronjob": "calendar-mcp-egress-check",
+     "within": DAILY},
+    # The egress check of the Mealie server of the household, with the privacy
+    # of its group (effort 0021).
+    {"trust_domain": "household", "namespace": "agents-household", "cronjob": "mealie-mcp-egress-check",
      "within": DAILY},
     {"trust_domain": "shared", "namespace": "monitoring", "cronjob": "agent-heartbeat-check", "within": DAILY},
     {"trust_domain": "shared", "namespace": "monitoring", "cronjob": "trace-filter-check", "within": DAILY},
@@ -280,6 +305,10 @@ SITE_RECORDS = ROOT / "infrastructure/terraform/environments/prod/mikrotik/dns-s
 INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "agents": ["homelab-wsl"], "agents-sandbox": ["homelab-wsl"],
                     "infra-agents": ["homelab-wsl"], "infra-agents-sandbox": ["homelab-wsl"],
                     "qbittorrent": ["homelab-wsl-02"]}
+# Names on a shared VIP that are never probed, so they raise no uptime alert and
+# use no error budget: the lab (agents-lab) is started and stopped by hand, so
+# down is a normal state for it. The router record stays.
+UNPROBED = {"lab-agents"}
 
 
 # The apps whose probe asks the name under the apex (apex_apps in dns-sites.tf,
@@ -300,7 +329,8 @@ def shared_vips():
         vips[local] = {"address": address, "preferred": cluster}
     names = [{"name": host.split(".")[0], "host": host, "vip": vips[local]["address"]}
              for host, local in re.findall(
-                 r'name\s*=\s*"([^"]+)"\s*\n\s*address\s*=\s*local\.(vip_wsl(?:_02)?)\b', text)]
+                 r'name\s*=\s*"([^"]+)"\s*\n\s*address\s*=\s*local\.(vip_wsl(?:_02)?)\b', text)
+             if host.split(".")[0] not in UNPROBED]
     apex = re.search(r'^  apex\s*=\s*"([^"]+)"', text, re.MULTILINE)[1]
     for name in names:
         if name["name"] in INGRESS_CLUSTERS:

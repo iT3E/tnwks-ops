@@ -2661,3 +2661,60 @@ tests:
         assert_eq!(.tags, {"pattern": "plugin_refuse", "pod_namespace": "agents-main"})
 
         '
+- name: 'channel count: an MCP call from Code Mode that failed with invalid_input'
+  inputs:
+  - insert_at: agent_channel_count
+    type: log
+    log_fields:
+      message: '2026-12-21T06:51:13.220000000Z stdout F 2026-12-21T06:51:13.220+00:00 [agents/code-mode] Code Mode bridge request failed sessionId=SECRET sessionKey=agent:infra:subagent:SECRET failurePhase=bridge failureCode=invalid_input bridgeDispatchStarted=true bridgeRequestId=bridge:namespace:1 bridgeMethod=namespace errorCategory=Error'
+      file: /var/log/pods/agents-infra_agent-5e4d-pqrst_12121212-3434-5656-7878-909090909090/agent/0.log
+  outputs:
+  - extract_from: agent_channel_count
+    conditions:
+    - type: vrl
+      source: 'assert_eq!(., {"pod_namespace": "agents-infra", "pattern": "mcp_namespace_invalid"})
+
+        assert!(!contains(encode_json(.), "SECRET"))
+
+        '
+- name: 'channel count: another failed request of the Code Mode bridge'
+  inputs:
+  - insert_at: agent_channel_count
+    type: log
+    log_fields:
+      message: '2026-12-21T06:51:13.220000000Z stdout F 2026-12-21T06:51:13.220+00:00 [agents/code-mode] Code Mode bridge request failed sessionKey=SECRET failurePhase=bridge failureCode=tool_error bridgeDispatchStarted=true bridgeMethod=callValue'
+      file: /var/log/pods/agents-infra_agent-5e4d-pqrst_12121212-3434-5656-7878-909090909090/agent/0.log
+  outputs:
+  - extract_from: agent_channel_count
+    conditions:
+    - type: vrl
+      source: 'assert_eq!(., {"pod_namespace": "agents-infra", "pattern": "code_mode_bridge"})
+
+        assert!(!contains(encode_json(.), "SECRET"))
+
+        '
+- name: 'channel count: invalid_input of another method of the bridge is not mcp_namespace_invalid'
+  inputs:
+  - insert_at: agent_channel_count
+    type: log
+    log_fields:
+      message: '2026-12-21T06:51:13.220000000Z stdout F 2026-12-21T06:51:13.220+00:00 [agents/code-mode] Code Mode bridge request failed sessionKey=SECRET failurePhase=bridge failureCode=invalid_input bridgeMethod=skillsSearch errorCategory=Error'
+      file: /var/log/pods/agents-infra_agent-5e4d-pqrst_12121212-3434-5656-7878-909090909090/agent/0.log
+  outputs:
+  - extract_from: agent_channel_count
+    conditions:
+    - type: vrl
+      source: 'assert_eq!(., {"pod_namespace": "agents-infra", "pattern": "code_mode_bridge"})
+
+        assert!(!contains(encode_json(.), "SECRET"))
+
+        '
+- name: 'channel count: a failed run of the code of the model is not counted'
+  inputs:
+  - insert_at: agent_channel_count
+    type: log
+    log_fields:
+      message: '2026-12-21T06:51:13.220000000Z stdout F 2026-12-21T06:51:13.220+00:00 [agents/code-mode] Code Mode execution failed sessionKey=SECRET failurePhase=guest errorCategory=Error'
+      file: /var/log/pods/agents-infra_agent-5e4d-pqrst_12121212-3434-5656-7878-909090909090/agent/0.log
+  no_outputs_from:
+  - agent_channel_count

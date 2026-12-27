@@ -1,0 +1,57 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: mealie-mcp-egress-check
+    namespace: agents-household
+type: Opaque
+stringData:
+    GROUP_SLUG: ENC[AES256_GCM,data:5AlsrA==,iv:qNsbKz0ow1G71DJYZRvREEAxemmyJdiw+m8F8DuSy5c=,tag:eTyovWAjP87PXCxiH/CWXA==,type:str]
+    HOUSEHOLD_SLUG: ENC[AES256_GCM,data:3dn269wg,iv:B14Yq7eopH8SdmrbAJKcOk1cIZHcZARz/LlsmCXBMeI=,tag:+XxgZ4sE+l8jx8haDZOw5A==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBDcXlsd1pyYVIvK2V3QlhZ
+            UXIzTkpQZzd6c24wZjZ6azc2UWRHYWlhaWdrCjVmemRvTjNadTM0ZmFBUC8xNXlp
+            dkxsTUFseGRUOFQ1R0NWdG0xU3lwV1EKLS0tIGt0VEs5WUdLYzBraXR3UjQxVzN6
+            QXByRUthVkJ6TCtUc3gyWld0STVzdncKoHBdq9LsZTNOwNjaY9Giyo9LisZQoj7R
+            wBNUknCGLSz5nYfgcOSbrfKcAvHk7NyoEfBDZw1Oj2JoYIQZdSNc2w==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1mzxwncaj0364q8jxfj0y73ptt63czwxucf9lrnn28c7kwyr5wfdsj9gsk2
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBzY0lESnNiOUk2dVpMeXd6
+            SlFKSFlsTmphMmV0VnJWQ2RDeU4wQ0FQd2dvClRLNVhhSkdLZW4yUjlIM0c2U2NQ
+            R3lUNWVUbUFNbmVYQ2I1cjlkaGJ2ZFUKLS0tIGFLaHc1ZUlZVXR0WURMdjVjMFUr
+            ZU53ejhuNHVMYWg4bk93enZzQ2pULzAKS0OaUfQpsDgVhWVr7ImkQ+fIvQrPXNGH
+            eOkT2/CMYjt9E2JY1acqRCbNAVFrGpbME2VRZMq9KKXUc2qHWf19zA==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age12uckcdwv9p2s75ae3h20wgn70taatdzzl44n9x6vr8h9qurzkaqqkhphz7
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSA2bnFPMjN6WktheE1qaTNa
+            Vy90NE8xRnptckdEYi83NFRvY0J1S2JkcVVZCjJzOWlSWlhWMm51clVDODl2YUlB
+            LzBPaTZLaFlvL09hemRnWGhIR1VPTzQKLS0tIFJoL3dyaGk4Z0JBOUpSTCtmaGVY
+            VDYyRDcrUjlSSGk2T1FpL1FLTGErY0EK+KwTjc89RslvIQUeWSWkydrxhIdoR1iw
+            J1c2wWxaAFHdaVyXB87cjQWQJ+fz26ohf7ta21TiVsajRQoZ+069BA==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1lpt37nvkct4l296q7wtueg79msn5x2ul0pcwaclzx2slyv2pnecs4nm6g6
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSB4SURVKzFULzhoQkZJTzhE
+            YU1xOTNkaDVyZ2M1YXhIeGxjaWNNYllnRXhBCnF4MXpsekNrUzlISWo5N0xqUFpq
+            aG5wcUZwVFJDN0g0S252dS9BQTBNNU0KLS0tIHNkdEIxS2NtK0dCRUE2VGExZG5L
+            REVWdEdUTmZLdEpRN1lRcU90S3JLL2cKQ8FWK643Afud2KM59OxxbRfl3Eb1IiyX
+            SatriM+Smht323qdAkz6phL3qIQfh7R+F2r9NIO37a8+61VqJ7vm4w==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1g7c0eg586wlen6s0dgprcvtahx0cqq3zl35xdg64vdr8wpg0n3cqcgp967
+    encrypted_regex: ^(data|stringData)$
+    kms:
+        - arn: arn:aws:kms:us-west-2:654654220436:key/mrk-74c4597ebffd41d38a852228e13d76cc
+          aws_profile: ""
+          created_at: "2026-12-23T21:34:01Z"
+          enc: AQICAHhNDAK0Is+rGNAlNYnav2FEvs37O7WQwrCmqkcTMDWNIQFiYBZmX3K5gjQMLVo2xyw7AAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMFVvOEyAEWJaxOAVyAgEQgDuT3RLq7MS3NQs4BxL2R7Rig7cQ1yeGaRsUZOFJopckCpmDJc+jfJK5JsbLTmgQ6hgQs8IZ8NHDqElBBA==
+          role: arn:aws:iam::654654220436:role/iam-role-sops
+    lastmodified: "2026-12-23T21:34:01Z"
+    mac: ENC[AES256_GCM,data:xTFNpuwkegN0CLxkXiGLCeV2BfFE8gtW4eNj0Vp2gBXuRujQ26z2sVtDmiT+KR1HyFGN/eQiZvfSGAg4Qlri54zr7+Qs2FjR4RoLBz8qyMQQ1w8X7vqQy6GoxR5w1vRbKIf5XIeQttU9xtSPR9nZuMvKLjcU5fK9diwO/MjDy9w=,iv:IsNMhoQoXGzoOgsKIaEyOXnerIKCG1tfq0tQsU0Gzt8=,tag:hbEO8UhmMbbM3Y6WqVuCKg==,type:str]
+    version: 3.13.3

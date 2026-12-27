@@ -87,9 +87,10 @@ def test_the_series_and_their_bound():
     assert config["transforms"]["token_now"]["inputs"] == ["token_metrics"]
     # Each value of each list, and other.
     bound = len(plan) * (len(WINDOWS) + 1) + len(TOKENS) * (len(listed("domain")) + 1) * (len(listed("model")) + 1)
-    # 4 x 7 plan series and 4 x 6 x 4 token series (five domains and three
-    # models: Opus, and Haiku and Sonnet for the recall of infra).
-    assert bound == 124, bound
+    # 4 x 7 plan series and 4 x 6 x 5 token series (five domains and four
+    # models: Opus 5.5 for workflows, Opus 5.6, and Haiku and Sonnet for the
+    # recall of infra).
+    assert bound == 148, bound
 
 
 def lab_config(path: str) -> dict:
