@@ -1,0 +1,24 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# The session of the seal of the infra agent (effort 0012 of tnwks-coe,
+# contract C4; docs/apps/seal.md): a CronJob that gets a one-hour session of
+# the encrypt-only role, and the Secret seal-session, which only the Gateway
+# container of the agent mounts. The agent does not depend on it: the mount is
+# optional.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-infra-seal-session
+  namespace: flux-system
+spec:
+  targetNamespace: agents-infra
+  path: ./kubernetes/apps/ai/agents/infra/seal-session/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  # A CronJob has no ready state to wait for.
+  wait: false
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

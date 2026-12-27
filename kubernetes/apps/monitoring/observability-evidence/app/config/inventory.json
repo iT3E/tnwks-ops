@@ -1204,6 +1204,15 @@
         ]
       },
       {
+        "trust_domain": "infra",
+        "namespace": "agents-infra",
+        "cronjob": "seal-session",
+        "within": 2100,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
         "trust_domain": "household",
         "namespace": "agents-household",
         "cronjob": "calendar-mcp-egress-check",

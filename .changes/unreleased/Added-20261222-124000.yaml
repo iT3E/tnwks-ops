@@ -1,0 +1,3 @@
+kind: Added
+body: 'agents-infra: the refresher of the AWS session of the seal (effort 0012), suspended until its certificate and its profile exist. It gets a one-hour session that encrypts with the SOPS key and decrypts nothing, for the Gateway container only.'
+time: 2026-12-22T12:40:00Z

@@ -1,0 +1,42 @@
+---
+# The refresher. Nothing comes in. Out: the download of aws_signing_helper,
+# Roles Anywhere and STS of the Region on 443, the API server for the one
+# Secret, and DNS for those three names. The namespace's default deny holds
+# the rest (../../namespace.yaml).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: seal-session
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: seal-session
+  egress:
+    - toFQDNs:
+        # HELPER_URL of the CronJob.
+        - matchName: rolesanywhere.amazonaws.com
+        # CreateSession, the first hop.
+        - matchName: rolesanywhere.us-west-2.amazonaws.com
+        # AssumeRole, the second hop.
+        - matchName: sts.us-west-2.amazonaws.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toEntities:
+        - kube-apiserver
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+            # Both WSL clusters are one Cilium Cluster Mesh: name this cluster.
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchName: rolesanywhere.amazonaws.com
+              - matchName: rolesanywhere.us-west-2.amazonaws.com
+              - matchName: sts.us-west-2.amazonaws.com
