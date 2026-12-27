@@ -501,7 +501,7 @@ def test_the_daily_backup_keeps_the_workspaces_by_default(tmp_path):
 def test_the_daily_backup_drops_the_workspaces_when_they_are_shares(tmp_path):
     # At OpenClaw v2026.12.1 the flag drops the workspace of every agent of the
     # gateway (src/commands/backup-shared.ts), so a gateway sets it only when
-    # all of its workspaces are shares: infra at phase 3, household at phase 7.
+    # all of its workspaces are shares: infra and household.
     result, recorded, command = backup_create(tmp_path, "1")
     assert result.returncode == 0, result.stderr
     assert recorded == [*command, "--no-include-workspace"]
@@ -514,10 +514,11 @@ def test_the_daily_backup_refuses_another_value(tmp_path):
 
 
 # The gateways whose backup of the day drops the workspaces, and the value:
-# infra since task 5.11 of effort 0017, after its restore test (task 5.10).
-# The phase that moves the last workspace of another gateway to a share adds
-# it here (household at phase 7).
-NO_WORKSPACE = {"infra": "1"}
+# infra since task 5.11 of effort 0017, after its restore test (task 5.10), and
+# household since its switch, which moved its three workspaces in one step. The
+# phase that moves the last workspace of another gateway to a share adds it
+# here.
+NO_WORKSPACE = {"household": "1", "infra": "1"}
 
 
 def backup_no_workspace(agent) -> dict[str, str]:
@@ -537,7 +538,7 @@ def backup_no_workspace(agent) -> dict[str, str]:
 
 
 @pytest.mark.parametrize("agent", GATEWAYS)
-def test_only_infra_drops_the_workspaces_of_its_backup(agent):
+def test_only_a_gateway_on_shares_drops_the_workspaces_of_its_backup(agent):
     expected = {"backup": NO_WORKSPACE[agent]} if agent in NO_WORKSPACE else {}
     assert backup_no_workspace(agent) == expected
     if agent in NO_WORKSPACE:
@@ -563,14 +564,20 @@ def test_each_workspace_of_a_gateway_that_drops_them_is_a_share_with_its_snapsho
     assert workspaces
     pod = deployment(agent)["spec"]["template"]["spec"]
     (backup,) = [c for c in pod["containers"] if c["name"] == "backup"]
-    share = {m["mountPath"] for m in backup["volumeMounts"] if m["name"] == "workspace-share"}
-    assert workspaces <= share, (workspaces, share)
-    (volume,) = [v for v in pod["volumes"] if v["name"] == "workspace-share"]
-    assert volume["persistentVolumeClaim"]["claimName"] == "workspace-share"
-    policies = documents(AGENTS / agent / "workspace-backup/app/backup.yaml")
-    (policy,) = [d for d in policies if d["kind"] == "SnapshotPolicy"]
-    assert policy["metadata"]["name"] == "workspace"
-    assert {"pvc": {"name": "workspace-share"}} in policy["spec"]["sources"]
+    claims = {v["name"]: v["persistentVolumeClaim"]["claimName"] for v in pod["volumes"] if "persistentVolumeClaim" in v}
+    share = {m["mountPath"]: claims[m["name"]] for m in backup["volumeMounts"]
+             if claims.get(m["name"], "").startswith("workspace-share")}
+    assert workspaces == set(share), (workspaces, share)
+    # One share for each workspace, each with a snapshot policy of its own:
+    # workspace-share and workspace, or workspace-share-<agent> and
+    # workspace-<agent>.
+    assert len(set(share.values())) == len(workspaces)
+    policies = {d["metadata"]["name"]: d["spec"]["sources"]
+                for d in documents(AGENTS / agent / "workspace-backup/app/backup.yaml") if d["kind"] == "SnapshotPolicy"}
+    assert set(policies) == {claim.replace("workspace-share", "workspace") for claim in share.values()}
+    for path, claim in share.items():
+        assert claim == "workspace-share" or path.endswith(claim.removeprefix("workspace-share")), (path, claim)
+        assert {"pvc": {"name": claim}} in policies[claim.replace("workspace-share", "workspace")], claim
     listed = yaml.safe_load((AGENTS / agent / "kustomization.yaml").read_text())["resources"]
     assert "./workspace-backup/ks.yaml" in listed
 
