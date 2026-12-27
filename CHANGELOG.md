@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.744.0 - 2026-12-27
+
+### Added
+
+* A one time Job in the household namespace runs the policy check of OpenClaw 2026.12.21 and logs its masked error. The household agent stays on its version and does not restart.
+
 ## v2.743.1 - 2026-12-27
 
 ### Fixed
