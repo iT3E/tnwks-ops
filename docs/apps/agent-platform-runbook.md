@@ -3897,10 +3897,20 @@ and seeds it over the share. Only the start of the pod makes a sandbox again.
    its `sandbox-guard` logged `result=ok mode=mirror`. With no record of that
    start, `copy-in` stops with `no-mirror-record-and-not-done`.
 2. The log of the Job `household-share-check-1` has no `step=clash` and a
-   whole result for each agent.
+   whole result for each agent. Read it for `git_at_root=yes` too (next
+   paragraph).
 3. The restore test of the notes passed. Before the switch it covers notes
    only, and the share of health is empty.
 4. One fresh snapshot of each of the three shares, all succeeded.
+
+**The history in a `.git` is not moved.** The `.git` in the root of an old
+workspace is not copied. It stays in the old place,
+`/home/node/data/state/workspace-<agent>/.git` on the state volume. After the
+switch that folder is the only live copy of the history, as the daily backup of
+the gateway then leaves out the workspaces, and the snapshots are of the shares.
+So nobody deletes an old workspace folder before the owner has saved that
+history or has given it up. The way back leaves out a `.git` that was made in the
+root of a share: it stays on the share.
 
 **What the start does.** `copy-in` checks all three agents, then copies.
 `sandbox-guard` makes each sandbox again on its share and proves it. Then the
