@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.739.0 - 2026-12-27
+
+### Added
+
+* The AWS session of the seal of the infra agent runs each 15 minutes (effort 0012).
+
 ## v2.738.1 - 2026-12-27
 
 ### Fixed
