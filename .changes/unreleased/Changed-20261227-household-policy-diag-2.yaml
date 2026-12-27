@@ -1,0 +1,3 @@
+kind: Changed
+body: The one time policy check Job of the household runs again, with the exact config, network rules and limits of the step that failed. The household agent does not restart.
+time: 2026-12-27T22:20:00Z

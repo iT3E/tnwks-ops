@@ -2,7 +2,9 @@
 // the household pod. The step policy-check failed there with error/cli_error
 // and passes in CI (tnwks-ops 3362 and 3364). policy-check.sh never prints the
 // text of an error, so this script prints it masked. It always exits 0, so a
-// result raises no alert.
+// result raises no alert. The first run (3365) passed on three variants, but it
+// kept an empty memory-core entry and did not have the network rules, the shared
+// process namespace and the 64Mi /tmp of the pod. This run has them.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 
@@ -35,42 +37,49 @@ export function mask(text) {
     .replace(/\d{5,}/g, "<number>");
 }
 
-const edit = (dir, change) => {
-  fs.mkdirSync(dir, { recursive: true });
-  for (const f of [PORT, SCOPES]) fs.copyFileSync(SRC + "/" + f, dir + "/" + f);
-  const c = JSON.parse(fs.readFileSync(dir + "/" + PORT, "utf8"));
-  delete c.plugins?.entries?.["memory-core"]?.config?.dreaming;
-  change(c, dir);
-  fs.writeFileSync(dir + "/" + PORT, JSON.stringify(c));
-  return dir;
+const HOLD_MS = Number(process.env.DIAG_HOLD_MS ?? 2 * 60 * 60 * 1000);
+const HOME = TMP + "/home";
+const STATE = TMP + "/state";
+const COPY = TMP + "/config";
+
+const wipe = () => { for (const d of [HOME, STATE, COPY]) fs.rmSync(d, { recursive: true, force: true }); };
+const copy = (change) => {
+  fs.mkdirSync(COPY, { recursive: true });
+  for (const f of [PORT, SCOPES]) fs.copyFileSync(SRC + "/" + f, COPY + "/" + f);
+  const c = JSON.parse(fs.readFileSync(COPY + "/" + PORT, "utf8"));
+  change(c.plugins.entries);
+  fs.writeFileSync(COPY + "/" + PORT, JSON.stringify(c));
+  return COPY;
 };
-const nothing = () => {};
+// The config of 3362, which failed: no memory-core entry at all.
+const failed = () => copy((e) => { delete e["memory-core"]; });
 // A connection to nowhere: it only shows if the check wants the variable set.
 const nowhere = { OPENCLAW_DATABASE_DSN: ["postgresql:", "", "127.0.0.1:9", "none"].join("/") };
 
+// Each variant starts with an empty home and state, but "again" keeps both, as
+// the second try of policy-check.sh does.
 const variants = [
-  // As the pod runs it, with the config of today.
+  ["failed-config", failed, {}],
+  ["failed-config-again", failed, {}],
+  ["failed-config-connection-set", failed, nowhere],
+  ["failed-config-stand-in-scopes", () => {
+    const dir = failed();
+    fs.writeFileSync(dir + "/" + SCOPES, JSON.stringify({ ["adult1" + "@" + "example.invalid"]: ["operator.admin"] }));
+    return dir;
+  }, {}],
+  ["empty-memory-core", () => copy((e) => { e["memory-core"] = { config: {} }; }), {}],
   ["mounted", () => SRC, {}],
-  // The config that failed: no Dreaming.
-  ["no-dreaming", (d) => edit(d, nothing), {}],
-  ["no-dreaming-connection-set", (d) => edit(d, nothing), nowhere],
-  ["no-dreaming-no-database", (d) => edit(d, (c) => { delete c.database; }), {}],
-  ["no-dreaming-stand-in-scopes",
-    (d) => edit(d, (c, dir) => fs.writeFileSync(dir + "/" + SCOPES,
-      JSON.stringify({ ["adult1" + "@" + "example.invalid"]: ["operator.admin"] }))), {}],
 ];
 
 for (const [name, config, extra] of variants) {
-  const base = TMP + "/" + name;
   const line = { diag: "policy-check", variant: name };
   try {
-    fs.mkdirSync(base, { recursive: true });
-    const dir = config(base + "/config");
+    if (!name.endsWith("-again")) wipe();
+    const dir = config();
     const started = Date.now();
-    const r = spawnSync(process.execPath, [APP, "policy", "check", "--agent", "coordinator", "--json"], {
-      encoding: "utf8", timeout: 120000,
-      env: { ...process.env, ...extra, HOME: base + "/home", OPENCLAW_STATE_DIR: base + "/state",
-        OPENCLAW_CONFIG_PATH: dir + "/" + PORT },
+    const r = spawnSync("timeout", ["120", process.execPath, APP, "policy", "check", "--agent", "coordinator", "--json"], {
+      encoding: "utf8",
+      env: { ...process.env, ...extra, HOME, OPENCLAW_STATE_DIR: STATE, OPENCLAW_CONFIG_PATH: dir + "/" + PORT },
     });
     line.exit = r.status;
     line.signal = r.signal;
@@ -85,4 +94,7 @@ for (const [name, config, extra] of variants) {
   } catch (e) { line.failed = mask(e.message).slice(0, 400); }
   console.log(JSON.stringify(line));
 }
+wipe();
 console.log(JSON.stringify({ diag: "policy-check", done: true }));
+// The log goes with the pod, so the pod stays for a while.
+if (HOLD_MS > 0) setTimeout(() => {}, HOLD_MS);

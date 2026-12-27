@@ -2,8 +2,10 @@
 # One diagnostic run of the policy check of OpenClaw 2026.12.21 on the config of
 # this pod. The step policy-check of the agent failed on that version (3362) and
 # CI does not show why. The gateway stays on its own version. The Job has the
-# mounts, the env, the limits and the node of that step, no key and no state of
-# the agent. The result is in the log: lines with "diag": "policy-check". A pull
+# mounts, the env, the limits, the node, the network rules (label agent) and the
+# shared process namespace of that step, no key and no state of the agent. The
+# Service of the agent takes no traffic to it: it names the ports gateway and
+# sandbox, which this pod does not have, and the pod is never ready. The result is in the log: lines with "diag": "policy-check". A pull
 # request removes this file and policy-diag.mjs when the cause is known.
 apiVersion: batch/v1
 kind: Job
@@ -14,16 +16,17 @@ metadata:
     kustomize.toolkit.fluxcd.io/force: enabled
 spec:
   backoffLimit: 0
-  activeDeadlineSeconds: 900
+  activeDeadlineSeconds: 10800
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: policy-diag
+        app.kubernetes.io/name: agent
         logs.home.arpa/ship: "true"
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
       enableServiceLinks: false
+      shareProcessNamespace: true
       nodeSelector:
         kubernetes.io/hostname: homelab-wsl-worker-2
       securityContext:
@@ -47,6 +50,10 @@ spec:
               value: "1"
             - name: DO_NOT_TRACK
               value: "1"
+          readinessProbe:
+            exec:
+              command: ["false"]
+            periodSeconds: 60
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -83,4 +90,4 @@ spec:
             name: policy-diag
         - name: tmp
           emptyDir:
-            sizeLimit: 1Gi
+            sizeLimit: 64Mi
