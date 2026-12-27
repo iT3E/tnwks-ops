@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.737.2 - 2026-12-27
+
+### Fixed
+
+* The auth-keys step of the infra and household gateways no longer stops the start of an OpenClaw update that migrates the database
+
 ## v2.737.1 - 2026-12-27
 
 ### Fixed
