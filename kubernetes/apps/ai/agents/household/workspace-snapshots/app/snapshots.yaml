@@ -1,0 +1,50 @@
+---
+# One snapshot of each share of the household agents, right before the switch
+# (effort 0017): the condition of the merge of the switch. kopiur runs a
+# Snapshot once, when it is made, with the policy that it names
+# (../../workspace-backup/app/backup.yaml). So list this folder in
+# ../../kustomization.yaml on the day of the switch only; a second run needs
+# new names.
+#
+# Retain: the snapshot stays in the repository when Flux deletes this object
+# (the default is Delete). pin: the retention of the policy never expires it.
+# Before the switch the shares of the coordinator and finance hold notes only,
+# and the share of health is empty.
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: Snapshot
+metadata:
+  name: workspace-coordinator-pre-switch-1
+spec:
+  policyRef:
+    name: workspace-coordinator
+  description: before the switch of the household agents to their shares
+  tags:
+    reason: pre-switch
+  deletionPolicy: Retain
+  pin: true
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: Snapshot
+metadata:
+  name: workspace-finance-pre-switch-1
+spec:
+  policyRef:
+    name: workspace-finance
+  description: before the switch of the household agents to their shares
+  tags:
+    reason: pre-switch
+  deletionPolicy: Retain
+  pin: true
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: Snapshot
+metadata:
+  name: workspace-health-pre-switch-1
+spec:
+  policyRef:
+    name: workspace-health
+  description: before the switch of the household agents to their shares
+  tags:
+    reason: pre-switch
+  deletionPolicy: Retain
+  pin: true
