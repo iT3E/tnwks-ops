@@ -805,8 +805,6 @@ keeping.
   `agents-lab-haiku-bedrock`, a small Bedrock model that calls tools, never
   an opus entry. Its key `agents-lab` lists that name only and has a spend
   limit ([litellm.md](litellm.md#the-lab)).
-  For the test of OpenClaw 2026.12.21 the name points at the plan entry of
-  infra until the test ends (the same section).
 - **Its Secret.** `agent-secret` in `agents-lab`
   (`lab/agent/app/secret.sops.yaml`, listed in its `kustomization.yaml`):
   `LITELLM_API_KEY` (the value of the key `agents-lab`), the gateway
