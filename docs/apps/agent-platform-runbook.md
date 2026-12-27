@@ -154,8 +154,11 @@ container `sandbox-guard` of the household gateway stops the start with
 kubectl -n agents-household logs deploy/agent -c sandbox-guard
 ```
 
-`read`: the sandbox gateway did not answer. Look at `openshell-0` in
-`agents-household`; the kubelet runs the guard again. `delete` and
+`read`, or `deadline` with `step=read`: the sandbox gateway did not answer. One
+that is down or hangs ends with `reason=deadline seconds=300 step=read`, as the
+guard has 5 minutes for all of its work. Look at `openshell-0` in
+`agents-household`; the kubelet runs the guard again. With `deadline`, `step`
+names where the guard stopped: `read`, `delete`, `confirm` or `record`. `delete` and
 `delete-not-confirmed`: a sandbox of another image is still there. Do not take
 the guard out to start the gateway: mode mirror would empty the share of that
 sandbox. `record`: the state volume can not be written. The other reasons name
@@ -207,9 +210,14 @@ revert is live:
 **The claims of the retired vaults (effort 0017, WS10).** Flux never deletes
 the five claims in `storage` that hold files of the agents (`prune:
 disabled` in `storage/nfs-server/app/pvc.yaml`). So a pull request of WS10
-that takes a claim out of that file leaves the claim and its files. A person
-must delete it by hand after that merge, in the steps above, with its own
-name. The owner decides when.
+that takes a claim out of that file leaves the claim and its files, and a
+person must delete it by hand. The owner decides when. Keep this order:
+
+1. Merge the pull request that removes the claim and its mount in the NFS
+   server, and wait until it is live.
+2. Delete the claim by hand, in the steps above, with its own name.
+
+In the other order Flux creates a new empty claim.
 
 | Claim | After the switch of the household |
 | --- | --- |
