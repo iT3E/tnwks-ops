@@ -192,6 +192,10 @@ data:
         litellm_params:
           model: bedrock/invoke/us.anthropic.claude-sonnet-5-5
           aws_region_name: us-east-1
+      # The memory search of the finance agent: embeddings of its memory
+      # files and of its search queries, on the Ollama of the host, on its own name: only the key
+      # agents-finance lists it (docs/apps/litellm.md), so no other trust
+      # domain can send text to it, and finance text goes to no vendor.
       # The lab (docs/apps/agent-platform.md, "The lab"): the backup on
       # Bedrock. The name agents-lab points at claude-haiku-bridge-infra.
       - model_name: agents-lab-haiku-bedrock
