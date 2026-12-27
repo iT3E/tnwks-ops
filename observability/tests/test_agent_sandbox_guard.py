@@ -245,9 +245,9 @@ def test_the_household_gateway_runs_the_guard_before_any_step_that_uses_a_sandbo
     pod = deployment()
     names = [c["name"] for c in pod["initContainers"]]
     # prepare copies the client certificate that the guard needs, and the copy
-    # comes before the guard, which makes the sandboxes again on the shares.
+    # back comes after the guard, when no sandbox is on a share any more.
     start = names.index("prepare")
-    assert names[start:start + 4] == ["prepare", "copy-in", "sandbox-guard", "archive"]
+    assert names[start:start + 4] == ["prepare", "sandbox-guard", "copy-back", "archive"]
     guard = container(pod, "sandbox-guard")
     env = {e["name"]: e["value"] for e in guard["env"]}
     assert dict(pair.split("=") for pair in env["GUARD_SANDBOXES"].split()) == NAMES
@@ -299,41 +299,39 @@ WORKSPACE = "/home/node/data/state/workspace-"
 
 
 def share_faults(pod):
-    """What is wrong with the shares in the pod: the copy, the guard and each
-    step that works in a workspace need each share, at its own path."""
-    claims = {v["name"]: v["persistentVolumeClaim"]["claimName"] for v in pod["volumes"] if "persistentVolumeClaim" in v}
-    want = {a: f"workspace-share-{a}" for a in NAMES}
-    # sandbox-start and automations-sync have no state volume; values-check and
-    # policy-check read no workspace; prepare and archive work around them.
-    at_workspace = ["sandbox-guard", "recover-lock", "port", "official-plugins", "auth-keys", "memory-index", "agent", "backup"]
+    """What is wrong with the shares in the pod: copy-back reads each one, and
+    no other container has any."""
+    volumes = {v["name"]: v["persistentVolumeClaim"] for v in pod["volumes"] if "persistentVolumeClaim" in v}
     faults = []
     for found in pod["initContainers"] + pod["containers"]:
-        shares = {m["mountPath"]: claims[m["name"]] for m in found.get("volumeMounts", [])
-                  if claims.get(m["name"], "").startswith("workspace-share") and not m.get("readOnly") and not m.get("subPath")}
-        base = "/shares/" if found["name"] == "copy-in" else WORKSPACE if found["name"] in at_workspace else None
-        if shares != ({base + a: c for a, c in want.items()} if base else {}):
+        shares = {m["mountPath"]: volumes[m["name"]] for m in found.get("volumeMounts", [])
+                  if volumes.get(m["name"], {}).get("claimName", "").startswith("workspace-share")}
+        want = {f"/shares/{a}": {"claimName": f"workspace-share-{a}-ro", "readOnly": True} for a in NAMES}
+        if shares != (want if found["name"] == "copy-back" else {}):
             faults.append(found["name"])
     return faults
 
 
-def test_each_step_that_works_in_a_workspace_has_the_three_shares():
-    assert share_faults(deployment()) == []
+def test_only_the_copy_back_has_the_shares_and_it_reads_them_only():
+    pod = deployment()
+    assert share_faults(pod) == []
+    assert all(m.get("readOnly") for m in container(pod, "copy-back")["volumeMounts"] if m["name"].startswith("workspace-share"))
 
 
-@pytest.mark.parametrize("name", ["copy-in", "sandbox-guard", "agent", "backup", "archive"])
+@pytest.mark.parametrize("name", ["copy-back", "sandbox-guard", "agent", "backup"])
 def test_a_share_on_the_wrong_path_is_a_fault(name):
     pod = json.loads(json.dumps(deployment()))
     mounts = container(pod, name)["volumeMounts"]
-    if name == "archive":
-        mounts.append({"name": "workspace-share-health", "mountPath": WORKSPACE + "health"})
-    else:
+    if name == "copy-back":
         a, b = [m for m in mounts if m["name"] in ("workspace-share-finance", "workspace-share-health")]
         a["name"], b["name"] = b["name"], a["name"]
+    else:
+        mounts.append({"name": "workspace-share-health", "mountPath": WORKSPACE + "health"})
     assert share_faults(pod) == [name]
 
 
 def test_the_copy_names_the_export_of_the_claim_of_each_agent():
-    """share-move.sh proves with /proc/mounts that SHARES/AGENT is the export
+    """share-back.sh proves with /proc/mounts that SHARES/AGENT is the export
     of its argument; the volumes of the claims say the same export."""
     volumes = {}
     for path in (AGENTS / "household/workspace-share").rglob("*.yaml"):
@@ -343,12 +341,12 @@ def test_the_copy_names_the_export_of_the_claim_of_each_agent():
             if doc and doc.get("kind") == "PersistentVolume" and "claimRef" in doc["spec"]:
                 volumes[doc["spec"]["claimRef"]["name"]] = doc["spec"]
     pod = deployment()
-    copy = container(pod, "copy-in")
-    assert copy["command"][:3] == ["sh", "/scripts/share-move.sh", "in-place"]
+    copy = container(pod, "copy-back")
+    assert copy["command"][:3] == ["sh", "/scripts/share-back.sh", "in-place"]
     specs = dict(s.split("=") for s in copy["command"][3:])
     assert list(specs) == list(NAMES)
     for agent, export in specs.items():
-        spec = volumes[f"workspace-share-{agent}"]
+        spec = volumes[f"workspace-share-{agent}-ro"]
         assert export == f"{spec['nfs']['server']}:{spec['nfs']['path']}", agent
     assert {e["name"]: e["value"] for e in copy["env"]} == {
         "SHARES": "/shares", "STATE": "/home/node/data/state", "RECORDS": "/home/node/data"}

@@ -65,17 +65,30 @@ def test_the_seed_ran_once_and_is_not_listed_and_main_has_none():
     assert not (AGENTS / "main/vault-seed").exists()
 
 
-def test_no_household_agent_calls_a_vault_server_and_the_routes_stay():
-    """The switch of effort 0017: the notes are in the workspace of the agent.
-    The two routes and the keys of the household on them stay for a way back,
-    until the vault servers are retired (WS10)."""
+def test_after_the_seed_the_coordinator_calls_the_ten_tools_of_the_vault():
+    """Step 3 of the seed: the three write tools join the six read tools in
+    the filter of coord_vault, with read_media_file (2026-12-06), the read of
+    an image such as a screenshot: the ten of the route coordinator-vault."""
     import json
-    for name in ("openclaw.json", "openclaw-port.json"):
-        text = (AGENTS / "household/agent/config" / name).read_text()
-        assert not [s for s in json.loads(text)["mcp"]["servers"].values() if "vault" in s["url"]], name
-        assert "_vault" not in text, name
-    assert "_vault" not in (AGENTS / "household/agent/config/policy.jsonc").read_text()
+    config = json.loads((AGENTS / "household/agent/config/openclaw.json").read_text())
+    tools = config["mcp"]["servers"]["coord_vault"]["toolFilter"]["include"]
     gateway = yaml.safe_load((ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml").read_text())
-    for name, client in (("coordinator-vault", "coordinator"), ("finance-vault", "household-finance")):
+    (route,) = [r for r in gateway["routes"] if r["name"] == "coordinator-vault"]
+    rule = route["policies"]["mcpAuthorization"]["rules"][0]["allow"]
+    assert len(tools) == 10 == len(set(tools))
+    assert all(f'"{t}"' in rule for t in tools)
+
+
+def test_each_household_vault_server_lists_the_read_of_an_image():
+    """A screenshot in a vault is an image: read_text_file gives no image,
+    read_media_file gives it as an MCP image block, which OpenClaw passes to
+    the model (the household models take image input)."""
+    import json
+    config = json.loads((AGENTS / "household/agent/config/openclaw.json").read_text())
+    gateway = yaml.safe_load((ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml").read_text())
+    for server, name in (("coord_vault", "coordinator-vault"), ("fin_vault", "finance-vault")):
+        entry = config["mcp"]["servers"][server]
+        assert entry["url"].endswith(f"/{name}/mcp")
+        assert "read_media_file" in entry["toolFilter"]["include"]
         (route,) = [r for r in gateway["routes"] if r["name"] == name]
-        assert client in [k["metadata"]["client"] for k in route["policies"]["apiKey"]["keys"]], name
+        assert '"read_media_file"' in route["policies"]["mcpAuthorization"]["rules"][0]["allow"]
