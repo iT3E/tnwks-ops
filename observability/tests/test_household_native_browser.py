@@ -155,8 +155,6 @@ def test_admin_comes_from_the_include_of_the_owner_only():
 
 
 def test_each_step_that_copies_the_config_takes_the_grant():
-    assert "cp /home/node/config/identity-scopes.json /tmp/doctor/identity-scopes.json" in \
-        container("doctor")["command"][2]
     backup = container("backup")["command"][2]
     assert 'cp /home/node/config/openclaw.json /home/node/config/identity-scopes.json "$d/"' in backup
     assert 'OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh' in backup

@@ -14,6 +14,7 @@ from infra_native_browser_lab import (
     MARKS,
     PENDING,
     PORT_OK,
+    REPAIR,
     as_doctor,
     as_port,
     container,
@@ -46,7 +47,7 @@ def lab_db():
 def crash(lab_db) -> dict:
     port, lock = container("port"), container("recover-lock")
     run = as_port(shlex.join(port["command"]))
-    doctor = container("doctor")
+    doctor = REPAIR
     resume = as_port(f"sh /lab/oc-shim.sh database port --resume {MANIFEST_PATH}")
     steps = [("port of state", stage("PORT", in_step(port, run, FAMILIES="state", **LAB_CLI))
               + "rm -f /home/node/data/.tnwks-database-ported; " + MARKS + manifest("MANIFEST")),
@@ -80,7 +81,7 @@ def test_port_resumes_after_a_stop_between_the_families(crash):
 # A diagnostic of the review: an interrupted port leaves a recovery manifest,
 # and each doctor refuses until database port --resume (or --rollback) runs on
 # it. The lab runs --resume with the manifest of the failed port (through the
-# shim, with the env of the port step), then the doctor step of the pod.
+# shim, with the env of the port step), then the repair of the runbook.
 @pytest.mark.xfail(strict=False, reason=PENDING)
 def test_port_resume_finishes_an_interrupted_port(crash):
     out, doctor = crash.get("PORTRESUME", ""), crash.get("RESUMEDOCTOR", "")

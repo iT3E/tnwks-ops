@@ -131,9 +131,6 @@ def test_admin_comes_from_the_include_of_the_owner_only():
         {"secret": {"name": "agent-identity-scopes",
                     "items": [{"key": "identity-scopes.json", "path": "identity-scopes.json"}]}},
     ]
-    # The repair step works on a copy of the config: the grant goes with it.
-    assert "cp /home/node/config/identity-scopes.json /tmp/doctor/identity-scopes.json" in \
-        container("doctor")["command"][2]
 
 
 def test_the_values_check_wants_the_token_and_the_grant():
@@ -295,10 +292,3 @@ def test_the_rendered_port_step_has_no_read_only_config():
     spec, maps = rendered_agent()
     (port,) = [c for c in spec["initContainers"] if c["name"] == "port"]
     assert "OPENCLAW_CONFIG_READONLY" not in env_names(port, maps), port.get("env")
-
-
-def test_the_rendered_doctor_step_has_no_read_only_config():
-    # as_doctor unsets OPENCLAW_CONFIG_READONLY in the lab, as the pod has it.
-    spec, maps = rendered_agent()
-    (doctor,) = [c for c in spec["initContainers"] if c["name"] == "doctor"]
-    assert "OPENCLAW_CONFIG_READONLY" not in env_names(doctor, maps), doctor.get("env")
