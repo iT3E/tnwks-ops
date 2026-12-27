@@ -4,5 +4,4 @@
 # the head, else merge-gate-missing. The merge check must post on the
 # repository first (MERGE_CHECK_REPOSITORIES of its schedule). Way back:
 # remove the line.
-iT3E/tnwks-ops
 iT3E/tnwks-agent-image
