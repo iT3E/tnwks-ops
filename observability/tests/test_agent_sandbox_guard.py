@@ -202,7 +202,7 @@ def test_a_record_that_can_not_be_written_stops_the_start(rig, name):
 
 @node
 @pytest.mark.parametrize("change,reason", [
-    ({"mode": "remote", "from": NEW}, "mode-remote-not-supported"), ({"mode": "other"}, "mode-unknown"),
+    ({"mode": "remote"}, "image-of-mode-mirror-in-mode-remote"), ({"mode": "other"}, "mode-unknown"),
     ({"from": NEW}, "image-of-mode-remote-in-mode-mirror"), ({"policy": "/none"}, "config"), ({"mode": None}, "config"),
 ])
 def test_a_config_that_the_guard_does_not_know_stops_the_start(rig, change, reason):
