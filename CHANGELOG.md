@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.738.0 - 2026-12-27
+
+### Added
+
+* write-guard: the guard side of the seal record of effort 0012, off by default. When on, it takes the digests of a seal from the seal plugin and refuses a sealed file of tnwks-ops, written through the MCP gateway, that matches none.
+
 ## v2.737.2 - 2026-12-27
 
 ### Fixed
