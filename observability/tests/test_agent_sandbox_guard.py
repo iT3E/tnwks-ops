@@ -3,7 +3,7 @@
 shared/scripts/sandbox-guard.sh runs before a gateway can use a sandbox. In
 mode mirror it deletes each sandbox that is not proved to come from the image
 of the config, and it stops the start on a failed read, a delete that is not
-confirmed or a record that it can not write. These tests run it with a fake
+confirmed, a record that it can not write or its deadline. These tests run it with a fake
 openshell, pin the household gateway that runs it, and hold that a gateway in
 mode mirror has no share at a workspace path.
 """
@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -31,11 +32,14 @@ echo "$*" >> "$FAKE/log"
 shift 2
 case "$1 $2" in
   "sandbox get")
+    if [ -e "$FAKE/hang-get" ]; then exec tail -f /dev/null; fi
     if [ -e "$FAKE/down" ]; then echo "Error: transport error" >&2; exit 1; fi
     if [ -e "$FAKE/$3.json" ]; then echo "warning: x" >&2; cat "$FAKE/$3.json"; exit 0; fi
     echo "Error: sandbox not found" >&2; exit 1 ;;
   "sandbox delete")
     [ ! -e "$FAKE/refuse" ] || exit 1
+    if [ -e "$FAKE/hang-delete" ]; then exec tail -f /dev/null; fi
+    if [ -e "$FAKE/hang-confirm" ]; then : > "$FAKE/hang-get"; fi
     [ -e "$FAKE/keep" ] || rm "$FAKE/$3.json"
     exit 0 ;;
 esac
@@ -81,10 +85,10 @@ class Rig:
         body = {"name": NAMES[agent], "phase": "Ready", "annotations": value, **change}
         (self.fake / f"{NAMES[agent]}.json").write_text(json.dumps(body))
 
-    def run(self):
+    def run(self, **more):
         env = {**os.environ, "PATH": f"{self.tmp}/bin:{os.environ['PATH']}", "FAKE": str(self.fake), "TMPDIR": str(self.tmp / "tmp"),
                "OPENCLAW_CONFIG_PATH": str(self.tmp / "openclaw.json"), "DATA": str(self.data),
-               "GUARD_SANDBOXES": " ".join(f"{a}={n}" for a, n in NAMES.items())}
+               "GUARD_SANDBOXES": " ".join(f"{a}={n}" for a, n in NAMES.items()), **more}
         result = subprocess.run(["sh", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=120, check=False)
         return result.returncode, result.stdout + result.stderr
 
@@ -163,6 +167,30 @@ def test_a_delete_that_is_not_confirmed_stops_the_start(rig, fault, reason):
 
 
 @node
+@pytest.mark.parametrize("step,deleted", [("get", 0), ("delete", 1), ("confirm", 1)])
+def test_a_sandbox_gateway_that_hangs_ends_at_one_deadline_and_no_more_is_deleted(rig, step, deleted):
+    for agent in NAMES:
+        rig.sandbox(agent, image=NEW)
+    (rig.fake / f"hang-{step}").write_text("")
+    start = time.monotonic()
+    code, out = rig.run(GUARD_SECONDS="4")
+    # One call has up to 60 seconds, and there are 150 tries.
+    assert time.monotonic() - start < 30
+    said = {"get": "read"}.get(step, step)
+    assert code == 1 and f"result=failed reason=deadline seconds=4 step={said} agent=coordinator" in out, out
+    assert rig.deleted() == [NAMES["coordinator"]] * deleted
+    assert rig.record() is None and CLEAN not in out
+
+
+@node
+def test_a_deadline_that_is_over_deletes_nothing(rig):
+    rig.sandbox("coordinator", image=NEW)
+    code, out = rig.run(GUARD_SECONDS="0")
+    assert code == 1 and "reason=deadline seconds=0" in out, out
+    assert rig.deleted() == [] and rig.record() is None
+
+
+@node
 @pytest.mark.parametrize("name", [".tnwks-mirror-start", ".tnwks-mirror-start.partial"])
 def test_a_record_that_can_not_be_written_stops_the_start(rig, name):
     # A folder at the name: root in a test container can write any file.
@@ -215,6 +243,8 @@ def test_the_household_gateway_runs_the_guard_before_any_step_that_uses_a_sandbo
     guard = container(pod, "sandbox-guard")
     env = {e["name"]: e["value"] for e in guard["env"]}
     assert dict(pair.split("=") for pair in env["GUARD_SANDBOXES"].split()) == NAMES
+    # The deadline is the one of the script: 5 minutes for the whole guard.
+    assert "GUARD_SECONDS" not in env and "${GUARD_SECONDS:-300}" in SCRIPT.read_text()
     # The config that the gateway reads.
     assert config_path(guard) == config_path(container(pod, "agent")) == "/home/node/config/openclaw.json"
     # The names of the admission policy, without the prefix of the pod.

@@ -178,6 +178,32 @@ Never revert it in one merge with the revert of the switch: the guard would be
 gone before it could delete the sandboxes of the new image, and mode mirror
 would empty their shares.
 
+What the revert leaves behind:
+
+- The claim `nfs-agents-household-health` in `storage`, with the notes of
+  health. Flux does not delete it (`prune: disabled`). It has no export then,
+  so nothing can mount it over NFS. If the storage comes back, the same claim
+  is used again, with its files.
+- The notes of the coordinator and finance, in the exports of their vaults.
+- The record `.tnwks-mirror-start` on the state volume. It does no harm.
+
+To remove the claim of health later, a person does this by hand, after the
+revert is live:
+
+1. Check that nobody needs the notes any more, or that a copy of them was
+   restored and read.
+2. Check that no pod uses the claim: `Used By` must be `<none>`.
+
+   ```sh
+   kubectl -n storage describe pvc nfs-agents-household-health
+   ```
+
+3. Delete it. This deletes the folder with the notes, and there is no undo:
+
+   ```sh
+   kubectl -n storage delete pvc nfs-agents-household-health
+   ```
+
 **Seen so far.** On 2026-11-13 the providers job passed its first run and
 failed each run after it, at its lint step: the lint of the sandbox CLI
 refuses a profile that is already in the store. No provider got a new token,

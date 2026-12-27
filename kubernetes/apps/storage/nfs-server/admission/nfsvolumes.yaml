@@ -15,7 +15,9 @@
 # - nfs-persistent-volumes: a PersistentVolume with an NFS source must be a
 #   listed volume of a vault share, with its server, path, read-only flag and
 #   the one claim (namespace and name) it binds to. An update that moves the
-#   claim to another one is refused too.
+#   claim to another one is refused too. One update needs no row: a volume
+#   that is being deleted may lose finalizers, and nothing else may change.
+#   Else a volume whose row went first would stay in Terminating.
 #
 # Both bindings deny (effort 0017, phase 2), after a read of the audit lines
 # of the Audit and Warn start. The way back is ["Audit", "Warn"]: a refusal
@@ -117,8 +119,21 @@ spec:
           ['nfs-ws-household-health', '10.5.0.3', '/agents-household-health', 'false', 'agents-household', 'workspace-share-health'],
           ['nfs-ws-household-health-ro', '10.5.0.3', '/agents-household-health', 'true', 'agents-household', 'workspace-share-health-ro']
         ]
+    # The end of a deletion: the only change is that finalizers go.
+    - name: onlyLosesFinalizersInDeletion
+      expression: >-
+        oldObject != null &&
+        has(oldObject.metadata.deletionTimestamp) &&
+        object.spec == oldObject.spec &&
+        object.metadata.?labels == oldObject.metadata.?labels &&
+        object.metadata.?annotations == oldObject.metadata.?annotations &&
+        object.metadata.?finalizers.orValue([]).all(f,
+          f in oldObject.metadata.?finalizers.orValue([])) &&
+        size(object.metadata.?finalizers.orValue([])) <
+          size(oldObject.metadata.?finalizers.orValue([]))
   validations:
     - expression: >-
+        variables.onlyLosesFinalizersInDeletion ||
         variables.allowed.exists(a,
           a[0] == object.metadata.name &&
           a[1] == object.spec.nfs.server &&

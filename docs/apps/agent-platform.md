@@ -186,12 +186,12 @@ Mode mirror of OpenShell empties the workspace of a sandbox before its upload. S
 - The bindings select the namespace by its name, so no label has to come in time. The policies of infra do not change.
 - The policies see the image, not the mode. `observability/tests/test_household_shares.py` holds the two together in each gateway config, with the digest of the policy.
 - The policies act when a pod is made. A gateway in mode mirror that finds a running sandbox on a share uses it again, and would empty the share. The init container `sandbox-guard` (`shared/scripts/sandbox-guard.sh`) covers this at each start of the household gateway. In mode mirror it deletes each of the three sandboxes that is not proved to come from the image of the config, and waits until it is gone. The proof is the annotation `openclaw.ai/creation-source`.
-- The guard stops the start when it can not read a sandbox, when a delete is not confirmed, or when it can not write its record. So the household gateway now needs its sandbox gateway to start: the guard waits about 5 minutes, then the kubelet runs it again. The log line is `sandbox-guard result=failed reason=<reason>`.
+- The guard stops the start when it can not read a sandbox, when a delete is not confirmed, or when it can not write its record. So the household gateway now needs its sandbox gateway to start: the guard has one deadline of 5 minutes for all of its work, then the kubelet runs it again. After the deadline it deletes nothing more. The log line is `sandbox-guard result=failed reason=<reason>`, and at the deadline `reason=deadline seconds=300 step=<step>`.
 - After each start in mode mirror the guard writes the UTC time to `/home/node/data/.tnwks-mirror-start`. The move to the shares needs it, so the guard must have passed once before the switch.
 - Mode mirror never meets a share at a workspace path of the gateway container: `observability/tests/test_agent_sandbox_guard.py` checks the rendered manifest and both configs.
 - The guard runs at a start only. A sandbox that a person makes again by hand while the gateway runs is not covered.
 - Each share has a link check (`workspace-link-check-<agent>`) and a nightly snapshot (SnapshotPolicy `workspace-<agent>`, `household/workspace-backup/`) to the repository `agents-household`.
-- The Job `household-share-check-1` (`household/share-check/`) compares each old workspace with its share once, and writes nothing. Its log names files, so it stays on the pod: `kubectl -n agents-household logs job/household-share-check-1`. A clash is a line `step=clash`, not a failure.
+- The Job `household-share-check-1` (`household/share-check/`) compares each old workspace with its share once, and writes nothing. Its log names files, so it stays on the pod: `kubectl -n agents-household logs job/household-share-check-1`. A clash is a line `step=clash`, not a failure. After 45 minutes the script ends itself and says which agents it did not finish (`reason=time-limit`). A Job with the reason `DeadlineExceeded` has no log and needs a new name.
 
 ## The move of infra onto its share
 
@@ -232,7 +232,7 @@ only) list what is allowed:
 | Rule | What it lets in |
 | --- | --- |
 | `nfs-pod-volumes` | A pod with an NFS volume only for a listed namespace, server and exact path: the sites (`production`) and the sites runner (`tools`) on `/export`, and the copy of the network backups (`networking`) on `/gdrive-sync`. The pseudo root, the path of a vault, a variant of a path and another name of the server are not listed |
-| `nfs-persistent-volumes` | A PersistentVolume with an NFS source only as a listed volume of a share, with its server, path, read-only flag and the one claim it binds to. Two for each share: read and write for its vault server, read only for its agent and its backup mover |
+| `nfs-persistent-volumes` | A PersistentVolume with an NFS source only as a listed volume of a share, with its server, path, read-only flag and the one claim it binds to. Two for each share: read and write for its vault server, read only for its agent and its backup mover. A volume that is being deleted may lose finalizers with no row, and nothing else may change |
 
 For now the bindings are `Audit` and `Warn`: a pod or a volume off the list
 is let in, with an audit annotation and a warning. A later change turns them

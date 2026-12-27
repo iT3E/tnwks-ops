@@ -20,7 +20,12 @@ metadata:
   name: household-share-check-1
 spec:
   backoffLimit: 0
-  # With the time to mount: the pod waits while the NFS server restarts.
+  # At this deadline the Job controller deletes the pod, and its log goes too.
+  # So the script ends itself before it, 45 minutes after its start, with a
+  # partial result (LIMIT in share_check.py). The 15 minutes between are for
+  # the start of the pod, which waits for the mounts when the NFS server
+  # restarts. A longer wait still ends here: a Job with the reason
+  # DeadlineExceeded has no result and needs a new name.
   activeDeadlineSeconds: 3600
   template:
     metadata:

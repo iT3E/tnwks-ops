@@ -99,6 +99,12 @@ kind: PersistentVolumeClaim
 metadata:
   name: nfs-agents-household-health
   namespace: storage
+  annotations:
+    # Flux never deletes this claim, also when a revert takes it out of this
+    # file: local-path would delete the folder with the notes of health.
+    # The runbook says how a person removes it (docs/apps/
+    # agent-platform-runbook.md, "The way back of the storage").
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   accessModes:
     - ReadWriteOnce

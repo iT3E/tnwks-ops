@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -109,6 +110,10 @@ def test_each_share_has_a_nightly_snapshot():
 def test_the_check_job_reads_only_and_holds_nothing():
     (job,) = docs(HOUSEHOLD / "share-check/app/job.yaml")
     assert job["spec"]["backoffLimit"] == 0
+    # The deadline deletes the pod and its log: the script ends 15 minutes before.
+    (limit,) = re.findall(r'"LIMIT", "(\d+)"', SCRIPT.read_text())
+    assert job["spec"]["activeDeadlineSeconds"] - int(limit) >= 900
+    assert "LIMIT" not in {e["name"] for e in job["spec"]["template"]["spec"]["containers"][0]["env"]}
     # A Job that Flux finds deleted runs again.
     assert "ttlSecondsAfterFinished" not in job["spec"]
     pod = job["spec"]["template"]["spec"]
@@ -143,8 +148,8 @@ def write_mounts(tmp_path, options="ro,relatime,vers=4.1"):
     (tmp_path / "mounts").write_text("\n".join(rows) + "\n")
 
 
-def run(tmp_path):
-    env = {**os.environ, "STATE": str(tmp_path / "state"), "SHARES": str(tmp_path / "shares"), "MOUNTS": str(tmp_path / "mounts")}
+def run(tmp_path, **more):
+    env = {**os.environ, **more, "STATE": str(tmp_path / "state"), "SHARES": str(tmp_path / "shares"), "MOUNTS": str(tmp_path / "mounts")}
     result = subprocess.run([sys.executable, "-I", str(SCRIPT)], capture_output=True, text=True, timeout=60, check=False, env=env)
     return result.returncode, result.stdout
 
@@ -202,3 +207,23 @@ def test_the_check_is_not_complete_when_a_part_can_not_be_read(trees, fault):
     assert code == 1
     assert "agent=health step=result result=incomplete" in out
     assert out.splitlines()[-1] == "household-share-check result=incomplete"
+
+
+def test_the_check_ends_itself_with_a_partial_result_when_a_read_hangs(trees):
+    # The list of mounts is a pipe that gives its lines once. The read for the
+    # second agent then hangs, as a read does when the NFS server is away.
+    mounts = trees / "mounts"
+    rows = mounts.read_text()
+    mounts.unlink()
+    os.mkfifo(mounts)
+    threading.Thread(target=mounts.write_text, args=(rows,), daemon=True).start()
+    code, out = run(trees, LIMIT="4")
+    assert code == 1, out
+    prefix = "household-share-check agent="
+    results = [line.removeprefix(prefix) for line in out.splitlines() if " step=result " in line]
+    assert results == [
+        "coordinator step=result result=complete clashes=0 same-content=0 not-read=0",
+        "finance step=result result=incomplete reason=time-limit at=mounts",
+        "health step=result result=incomplete reason=time-limit at=not-started",
+    ]
+    assert out.splitlines()[-1] == "household-share-check result=incomplete reason=time-limit seconds=4"

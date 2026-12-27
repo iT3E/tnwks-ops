@@ -30,11 +30,15 @@
 #
 # A read that fails, an answer that is not the JSON of that sandbox, a delete
 # that is not confirmed or a record that can not be written stops the start
-# (exit 1), and the kubelet runs the guard again. It gives the sandbox gateway
-# about 5 minutes to answer.
+# (exit 1), and the kubelet runs the guard again.
+#
+# The whole guard has one deadline, 5 minutes after its start, also when the
+# sandbox gateway takes a call and never answers. At the deadline it stops the
+# start and deletes nothing more (a delete that it sent before can still end):
+#    sandbox-guard result=failed reason=deadline seconds=300 step=<step>
 #
 # Environment: OPENCLAW_CONFIG_PATH; GUARD_SANDBOXES, "<agent>=<sandbox>"
-# split by spaces. DATA is for the tests.
+# split by spaces. DATA and GUARD_SECONDS are for the tests.
 set -eu
 
 CONFIG=${OPENCLAW_CONFIG_PATH:?not set}
@@ -45,6 +49,23 @@ RECORD=$DATA/.tnwks-mirror-start
 fail() {
   echo "sandbox-guard result=failed reason=$*" >&2
   exit 1
+}
+
+# The deadline, on the clock of the kernel that no time sync moves.
+LIMIT=${GUARD_SECONDS:-300}
+now() { cut -d. -f1 /proc/uptime; }
+now | grep -Eqx '[0-9]+' || fail "clock"
+end=$(($(now) + LIMIT))
+# in_time STEP: stops the start when the deadline is over.
+in_time() {
+  [ "$(now)" -lt "$end" ] || fail "deadline seconds=$LIMIT step=$*"
+}
+# limited COMMAND: at most 60 seconds, and never past the deadline.
+limited() {
+  left=$((end - $(now)))
+  [ "$left" -gt 0 ] || return 124
+  [ "$left" -le 60 ] || left=60
+  timeout -k 5 "$left" "$@"
 }
 
 work=$(mktemp -d)
@@ -75,7 +96,7 @@ case "$from" in
 esac
 
 # 1. The sandboxes. state NAME sets found to proved, other, absent or failed.
-os() { timeout 60 openshell --gateway-endpoint "$endpoint" "$@"; }
+os() { limited openshell --gateway-endpoint "$endpoint" "$@"; }
 state() {
   if os sandbox get "$1" --output json > "$work/out" 2> "$work/error"; then
     found=$(node -e '
@@ -95,6 +116,7 @@ for pair in $SANDBOXES; do
   agent=${pair%%=*}
   name=${pair#*=}
   for _ in $(seq 1 150); do
+    in_time "read agent=$agent name=$name"
     state "$name"
     [ "$found" = failed ] || break
     sleep 2
@@ -102,15 +124,24 @@ for pair in $SANDBOXES; do
   case "$found" in
     proved) echo "sandbox-guard agent=$agent name=$name result=kept" ;;
     absent) echo "sandbox-guard agent=$agent name=$name result=absent" ;;
-    failed) fail "read agent=$agent name=$name" ;;
+    failed)
+      in_time "read agent=$agent name=$name"
+      fail "read agent=$agent name=$name"
+      ;;
     other)
+      in_time "delete agent=$agent name=$name"
       echo "sandbox-guard agent=$agent name=$name result=deleting reason=image-not-proved"
-      os sandbox delete "$name" > /dev/null 2>&1 || fail "delete agent=$agent name=$name"
+      if ! os sandbox delete "$name" > /dev/null 2>&1; then
+        in_time "delete agent=$agent name=$name"
+        fail "delete agent=$agent name=$name"
+      fi
       for _ in $(seq 1 60); do
+        in_time "confirm agent=$agent name=$name"
         state "$name"
         [ "$found" != absent ] || break
         sleep 2
       done
+      [ "$found" = absent ] || in_time "confirm agent=$agent name=$name"
       [ "$found" = absent ] || fail "delete-not-confirmed agent=$agent name=$name"
       echo "sandbox-guard agent=$agent name=$name result=deleted"
       ;;
@@ -118,8 +149,9 @@ for pair in $SANDBOXES; do
 done
 
 # 2. The record of this start, whole or not there.
+in_time "record"
 date -u +%Y-%m-%dT%H:%M:%SZ > "$RECORD.partial" || fail "record"
-sync "$RECORD.partial" 2> /dev/null || sync
+limited sync "$RECORD.partial" 2> /dev/null || limited sync || fail "record"
 mv -T "$RECORD.partial" "$RECORD" || fail "record"
 
 # 3. The runbook looks for this line: do not change it.

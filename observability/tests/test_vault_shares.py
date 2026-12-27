@@ -186,3 +186,10 @@ def test_export_perms_uses_only_options_of_busybox_find():
     # A failed count must not read as 0 in the log.
     assert "count failed" in script
 
+
+def test_a_revert_leaves_the_claim_of_the_health_share():
+    """The other shares of the household are exports of vault claims that stay
+    in the file. A revert of the storage takes this claim out, and local-path
+    deletes the folder of a claim that Flux deletes."""
+    metadata = claims()["nfs-agents-household-health"]["metadata"]
+    assert metadata["annotations"]["kustomize.toolkit.fluxcd.io/prune"] == "disabled"

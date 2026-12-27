@@ -175,6 +175,19 @@ def remove_shares():
         wait_for(f"delete of {path}", lambda path=path: call("GET", path)[0] == 404, 30)
 
 
+def take_off_the_list(name):
+    """The policy of git without the row of this volume, as after a revert."""
+    (doc,) = [copy.deepcopy(d) for d in POLICIES
+              if d["kind"] == "ValidatingAdmissionPolicy" and d["metadata"]["name"] == "nfs-persistent-volumes"]
+    (listed,) = [v for v in doc["spec"]["variables"] if v["name"] == "allowed"]
+    assert listed["expression"].count(f"'{name}',") == 1, listed
+    listed["expression"] = listed["expression"].replace(f"'{name}',", "'no-such-volume',")
+    path = f"{endpoint(doc)}/{doc['metadata']['name']}"
+    doc["metadata"]["resourceVersion"] = call("GET", path)[1]["metadata"]["resourceVersion"]
+    status, body, _ = call("PUT", path, doc)
+    assert status == 200, body
+
+
 LISTED_VOLUMES = [
     ("nfs-vault-main-rw", "/vault-main", False, "agents-main", "vault-rw"),
     ("nfs-vault-main-ro", "/vault-main", True, "agents-main", "vault-ro"),
@@ -343,6 +356,56 @@ class Deny(unittest.TestCase):
             call("PATCH", path, {"metadata": {"finalizers": None}}, patch)
             call("DELETE", path)
             wait_for("delete of the volume", lambda: call("GET", path)[0] == 404, 30)
+
+    def test_a_deleted_volume_off_the_list_can_lose_finalizers_and_nothing_more(self):
+        # A revert takes the row out, then the volume goes.
+        (row,) = [v for v in LISTED_VOLUMES if v[0] == "nfs-ws-household-health"]
+        path, patch = f"/api/v1/persistentvolumes/{row[0]}", "application/merge-patch+json"
+        hold, more = "example.test/hold", "example.test/more"
+        body = volume(*row)
+        body["metadata"]["finalizers"] = [hold, more]
+        self.assertAdmitted(create_volume(body, dry_run=False))
+
+        def change(body, dry_run=True):
+            return call("PATCH", path + ("?dryRun=All" if dry_run else ""), body, patch)
+
+        less = {"metadata": {"finalizers": [hold]}}
+        claim = {"spec": {"claimRef": {"namespace": "production", "name": "vault-ro"}}}
+        label = {"metadata": {"labels": {"a": "b"}}}
+        try:
+            self.assertAdmitted(change(less))
+            take_off_the_list(row[0])
+            wait_for("policy with no row", lambda: change(label)[0] == 403, 60)
+            # Not in deletion: the row is needed, as before.
+            self.assertRefused(change(less), "nfs-persistent-volumes")
+            self.assertAdmitted(call("DELETE", path))
+            self.assertIn("deletionTimestamp", call("GET", path)[1]["metadata"])
+            refused = {
+                "another claim": claim,
+                "another claim with a finalizer less": {**less, **claim},
+                "a label": label,
+                "a label with a finalizer less": {"metadata": {**less["metadata"], **label["metadata"]}},
+                "an annotation with a finalizer less": {"metadata": {**less["metadata"], "annotations": {"a": "b"}}},
+            }
+            for case, body in refused.items():
+                with self.subTest(case=case):
+                    self.assertRefused(change(body), "nfs-persistent-volumes")
+            with self.subTest(case="a new finalizer"):
+                # The API server itself refuses this one, before the policy.
+                self.assertIn(change({"metadata": {"finalizers": [hold, "example.test/new"]}})[0], (403, 422))
+            self.assertAdmitted(change(less, dry_run=False))
+            self.assertAdmitted(change({"metadata": {"finalizers": None}}, dry_run=False))
+            wait_for("end of the volume", lambda: call("GET", path)[0] == 404, 30)
+        finally:
+            bind(["Deny"])
+            call("DELETE", path)
+
+            def gone():
+                change({"metadata": {"finalizers": None}}, dry_run=False)
+                return call("GET", path)[0] == 404
+
+            wait_for("delete of the volume", gone, 60)
+            wait_for("list of git in force", lambda: create_volume(volume(*row))[0] == 201, 60)
 
 
 class AuditAndWarn(unittest.TestCase):

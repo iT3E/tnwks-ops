@@ -13,16 +13,23 @@ root of its share, and prints:
 A path is printed as JSON, so a strange name stays on its line. The check
 follows no link and writes nothing. Exit 0: all of it was read, with clashes
 or with none. Exit 1: a part was not read, so the result is not complete.
+
+After LIMIT seconds the check ends itself, also when a read hangs (a mount
+whose server is away). It names each agent that it did not finish, with the
+step it was at. The lines before that stay good. This comes before the
+deadline of the Job (job.yaml), which would delete the pod and its log.
 """
 
 import json
 import os
 import stat
 import sys
+import threading
 
 STATE = os.environ.get("STATE", "/state/state")
 SHARES = os.environ.get("SHARES", "/shares")
 MOUNTS = os.environ.get("MOUNTS", "/proc/mounts")
+LIMIT = float(os.environ.get("LIMIT", "2700"))
 SERVER = "10.5.0.3"
 EXPORTS = {
     "coordinator": "/vault-main",
@@ -32,10 +39,28 @@ EXPORTS = {
 # share-move.sh: its marker, its mark and the sentinel of OpenShell.
 RESERVED = (".tnwks-workspace-moved", ".tnwks-workspace-moved.partial", ".tnwks-copy-in", ".openshell-initialized")
 
+# One line at a time. The thread that prints the last line keeps the lock.
+OUTPUT = threading.RLock()
+AT = {}  # the step of each agent that was started
+FINISHED = set()
+
 
 def say(agent, step, **values):
     fields = " ".join(f"{key.replace('_', '-')}={value}" for key, value in values.items())
-    print(f"household-share-check agent={agent} step={step} {fields}", flush=True)
+    with OUTPUT:
+        print(f"household-share-check agent={agent} step={step} {fields}", flush=True)
+        if step == "result":
+            FINISHED.add(agent)
+
+
+def at_limit():
+    """The partial result. No clean exit: the main thread can hang in a read."""
+    OUTPUT.acquire()
+    for agent in EXPORTS:
+        if agent not in FINISHED:
+            say(agent, "result", result="incomplete", reason="time-limit", at=AT.get(agent, "not-started"))
+    print(f"household-share-check result=incomplete reason=time-limit seconds={LIMIT:g}", flush=True)
+    os._exit(1)
 
 
 def yes(value):
@@ -122,14 +147,18 @@ def report(agent, step, entries):
 def check(agent, export):
     """True when all of the agent was read."""
     old, share = os.path.join(STATE, f"workspace-{agent}"), os.path.join(SHARES, agent)
+    AT[agent] = "mounts"
     if not mounted(share, export):
         say(agent, "result", result="incomplete", reason="share-not-mounted-read-only")
         return False
     if not os.path.isdir(old):
         say(agent, "result", result="incomplete", reason="no-old-workspace")
         return False
+    AT[agent] = "read-old-workspace"
     old_entries, errors = walk(old)
+    AT[agent] = "read-share"
     share_entries, share_errors = walk(share)
+    AT[agent] = "compare"
     size = report(agent, "old-workspace", old_entries)
     report(agent, "share", share_entries)
     space = os.statvfs(share)
@@ -164,6 +193,9 @@ def check(agent, export):
 
 
 def main():
+    timer = threading.Timer(LIMIT, at_limit)
+    timer.daemon = True
+    timer.start()
     complete = True
     for agent, export in EXPORTS.items():
         try:
@@ -171,6 +203,7 @@ def main():
         except OSError as error:
             say(agent, "result", result="incomplete", reason=f"errno-{error.errno}")
             complete = False
+    OUTPUT.acquire()
     print(f"household-share-check result={'complete' if complete else 'incomplete'}", flush=True)
     return 0 if complete else 1
 
