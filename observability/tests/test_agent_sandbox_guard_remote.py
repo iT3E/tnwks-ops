@@ -406,6 +406,36 @@ def test_a_sandbox_with_work_on_another_claim_survives_a_stop_after_each_write(t
     many(range(1, 8), case)
 
 
+@pytest.mark.parametrize("line", [f"resetting {GONE} held", f"resetting {GONE} absent"])
+def test_a_later_reset_does_not_change_the_line_of_the_first(tmp_path, line):
+    """Z22: a sandbox with another ID than the old one held no work, so no stop
+    in its reset may make it look like one that did."""
+    def prepare(at):
+        house = House(tmp_path / str(at))
+        house.moved()
+        for agent in ("finance", "health"):
+            house.box(agent)
+            house.known(agent, f"proved {OWN}")
+        house.known("coordinator", line)
+        house.box("coordinator", claim="local", work=False)
+        return house
+
+    whole = prepare("whole")
+    code, out = whole.run()
+    assert code == 0, out
+    writes = int((whole.fake / "count").read_text())
+
+    def case(at):
+        house = prepare(at)
+        house.run(STOP_AT=str(at))
+        if house.world()["boxes"].get(NAMES["coordinator"], {}).get("id") == OWN:
+            assert house.known("coordinator") == line
+        code, out = house.run()
+        assert code == 0, out
+        house.good()
+    many(range(1, writes + 1), case)
+
+
 def test_one_reset_at_most_for_each_agent_and_start(house):
     first_switch(house)
     house.plan("finance", {"claim": "local"}, {"claim": "local"})
