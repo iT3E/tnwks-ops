@@ -25,6 +25,10 @@ SCRIPT = AGENTS / "shared/scripts/sandbox-guard.sh"
 AGENT = AGENTS / "household/agent"
 NAMES = {"coordinator": "oc-1mby7fbturlgxujj", "finance": "oc-5acepqz0eukpja2x", "health": "oc-25avgnm0dieobjqf"}
 NEW = "ghcr.io/it3e/tnwks-sandbox-image:0.1.0@sha256:" + "2" * 64
+OLD = ("docker.io/library/python:3.13-slim"
+       "@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90")
+REMOTE = ("ghcr.io/it3e/tnwks-sandbox-image:0.1.0"
+          "@sha256:260f72bb4d05ff72dfbf5e4187ed9d584555482f446f56ea184389ddc2a3017f")
 CLEAN = "sandbox-guard result=ok mode=mirror other-image-sandboxes=0"
 FAKE = """#!/bin/sh
 echo "$*" >> "$FAKE/log"
@@ -54,7 +58,9 @@ def openclaw(name="openclaw.json"):
 
 
 def live():
-    return openclaw()["plugins"]["entries"]["openshell"]["config"]
+    """The openshell entry of mode mirror: the live one, with the mode and the
+    image of a way back."""
+    return {**openclaw()["plugins"]["entries"]["openshell"]["config"], "mode": "mirror", "from": OLD}
 
 
 def annotation(image, policy):
@@ -107,7 +113,7 @@ def rig(tmp_path):
 
 
 @node
-def test_the_live_config_keeps_each_sandbox_of_the_old_image(rig):
+def test_mode_mirror_keeps_each_sandbox_of_the_old_image(rig):
     for agent in NAMES:
         rig.sandbox(agent)
     code, out = rig.run()
@@ -238,8 +244,10 @@ def config_path(found):
 def test_the_household_gateway_runs_the_guard_before_any_step_that_uses_a_sandbox():
     pod = deployment()
     names = [c["name"] for c in pod["initContainers"]]
-    # prepare copies the client certificate that the guard needs.
-    assert names.index("sandbox-guard") == names.index("prepare") + 1
+    # prepare copies the client certificate that the guard needs, and the copy
+    # comes before the guard, which makes the sandboxes again on the shares.
+    start = names.index("prepare")
+    assert names[start:start + 4] == ["prepare", "copy-in", "sandbox-guard", "archive"]
     guard = container(pod, "sandbox-guard")
     env = {e["name"]: e["value"] for e in guard["env"]}
     assert dict(pair.split("=") for pair in env["GUARD_SANDBOXES"].split()) == NAMES
@@ -285,3 +293,90 @@ def test_the_check_of_the_workspace_paths_finds_a_share(path):
     pod["volumes"].append({"name": "share", "persistentVolumeClaim": {"claimName": "workspace-share-finance"}})
     container(pod, "agent")["volumeMounts"].append({"name": "share", "mountPath": path})
     assert ("share", path) in shares_in_mirror(pod, config)
+
+
+WORKSPACE = "/home/node/data/state/workspace-"
+
+
+def share_faults(pod):
+    """What is wrong with the shares in the pod: the copy, the guard and each
+    step that works in a workspace need each share, at its own path."""
+    claims = {v["name"]: v["persistentVolumeClaim"]["claimName"] for v in pod["volumes"] if "persistentVolumeClaim" in v}
+    want = {a: f"workspace-share-{a}" for a in NAMES}
+    # sandbox-start and automations-sync have no state volume; values-check and
+    # policy-check read no workspace; prepare and archive work around them.
+    at_workspace = ["sandbox-guard", "recover-lock", "port", "official-plugins", "auth-keys", "memory-index", "agent", "backup"]
+    faults = []
+    for found in pod["initContainers"] + pod["containers"]:
+        shares = {m["mountPath"]: claims[m["name"]] for m in found.get("volumeMounts", [])
+                  if claims.get(m["name"], "").startswith("workspace-share") and not m.get("readOnly") and not m.get("subPath")}
+        base = "/shares/" if found["name"] == "copy-in" else WORKSPACE if found["name"] in at_workspace else None
+        if shares != ({base + a: c for a, c in want.items()} if base else {}):
+            faults.append(found["name"])
+    return faults
+
+
+def test_each_step_that_works_in_a_workspace_has_the_three_shares():
+    assert share_faults(deployment()) == []
+
+
+@pytest.mark.parametrize("name", ["copy-in", "sandbox-guard", "agent", "backup", "archive"])
+def test_a_share_on_the_wrong_path_is_a_fault(name):
+    pod = json.loads(json.dumps(deployment()))
+    mounts = container(pod, name)["volumeMounts"]
+    if name == "archive":
+        mounts.append({"name": "workspace-share-health", "mountPath": WORKSPACE + "health"})
+    else:
+        a, b = [m for m in mounts if m["name"] in ("workspace-share-finance", "workspace-share-health")]
+        a["name"], b["name"] = b["name"], a["name"]
+    assert share_faults(pod) == [name]
+
+
+def test_the_copy_names_the_export_of_the_claim_of_each_agent():
+    """share-move.sh proves with /proc/mounts that SHARES/AGENT is the export
+    of its argument; the volumes of the claims say the same export."""
+    volumes = {}
+    for path in (AGENTS / "household/workspace-share").rglob("*.yaml"):
+        if ".sops." in path.name:
+            continue
+        for doc in yaml.safe_load_all(path.read_text()):
+            if doc and doc.get("kind") == "PersistentVolume" and "claimRef" in doc["spec"]:
+                volumes[doc["spec"]["claimRef"]["name"]] = doc["spec"]
+    pod = deployment()
+    copy = container(pod, "copy-in")
+    assert copy["command"][:3] == ["sh", "/scripts/share-move.sh", "in-place"]
+    specs = dict(s.split("=") for s in copy["command"][3:])
+    assert list(specs) == list(NAMES)
+    for agent, export in specs.items():
+        spec = volumes[f"workspace-share-{agent}"]
+        assert export == f"{spec['nfs']['server']}:{spec['nfs']['path']}", agent
+    assert {e["name"]: e["value"] for e in copy["env"]} == {
+        "SHARES": "/shares", "STATE": "/home/node/data/state", "RECORDS": "/home/node/data"}
+
+
+def pair(config):
+    """The mode of the plugin with the image of its sandboxes. The admission
+    gives a share to the image of mode remote only, and mode mirror empties a
+    share: the image of one mode never goes with the other mode."""
+    entry = config["plugins"]["entries"]["openshell"]["config"]
+    assert (entry["mode"], entry["from"]) in (("remote", REMOTE), ("mirror", OLD)), (entry["mode"], entry["from"])
+
+
+def test_both_configs_have_the_mode_and_the_image_of_that_mode():
+    entries = [openclaw(n)["plugins"]["entries"]["openshell"]["config"] for n in ("openclaw.json", "openclaw-port.json")]
+    for name in ("openclaw.json", "openclaw-port.json"):
+        pair(openclaw(name))
+    assert entries[0] == entries[1]
+    # The image of the admission policy, repository and digest.
+    policy = (AGENTS / "admission/app/household-share.yaml").read_text()
+    assert REMOTE.split("@")[1] in policy and REMOTE.split(":")[0] in policy
+
+
+@pytest.mark.parametrize("name", ["openclaw.json", "openclaw-port.json"])
+@pytest.mark.parametrize("mode,image", [("mirror", "REMOTE"), ("remote", "OLD"), ("remote", "tag"), ("mirror", "digest")])
+def test_the_image_of_the_other_mode_fails(name, mode, image):
+    config = openclaw(name)
+    value = {"REMOTE": REMOTE, "OLD": OLD, "tag": REMOTE.split("@")[0], "digest": OLD[:-1] + "1"}[image]
+    config["plugins"]["entries"]["openshell"]["config"].update({"mode": mode, "from": value})
+    with pytest.raises(AssertionError):
+        pair(config)
