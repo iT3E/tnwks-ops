@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.736.0 - 2026-12-27
+
+### Changed
+
+* The infra and household gateways no longer run the doctor at each start; the gateway migrates its state itself, with 30 minutes to start
+
 ## v2.735.0 - 2026-12-27
 
 ### Changed
