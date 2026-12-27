@@ -11,7 +11,7 @@ import copy
 import os
 import re
 import shutil
-import socket
+import stat
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
@@ -904,8 +904,8 @@ def test_what_the_copy_can_not_take_stops_it_before_a_write(tmp_path, action, ki
     if kind == "pipe":
         os.mkfifo(odd)
     elif kind == "socket":
-        with socket.socket(socket.AF_UNIX) as s:
-            s.bind(os.path.relpath(odd))
+        # A bind takes no path as long as that of the runner.
+        os.mknod(odd, stat.S_IFSOCK | 0o600)
     else:
         odd.write_text("odd\n")
     if kind == "unreadable":
