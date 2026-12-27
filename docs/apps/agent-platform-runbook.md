@@ -1122,10 +1122,16 @@ provenance". Grafana stayed green: the turns ended as completed and the
 metrics of infra read `job="undeclared"` (see AgentMetricsUndeclared). The
 owner saw it in a chat; this alert came after it.
 
-**Fix.** Follow the remedy that the refusal names (for a provenance fault:
-back up the sandbox files, stop the gateway through its service owner, and
-recreate the sandbox of the session), with the go of the owner. Then check
-that a call of `exec` passes.
+**Fix.** With the go of the owner. The refusal of a provenance fault ("has no
+verified creation-source provenance") names `openclaw sandbox recreate`. Never
+run that for an agent whose workspace is a share (infra, and coordinator,
+finance and health of the household from their switch on): OpenClaw then makes
+the sandbox itself and seeds it over the share. Such an agent gets a new
+sandbox only with `sandbox-reset.sh reset NAME`, which sets the creation source
+that OpenClaw checks. Its files are on the share, so nothing needs a backup
+first. For any other agent, follow the remedy that the refusal names: back up
+the sandbox files, stop the gateway through its service owner, and recreate the
+sandbox of the session. Then check that a call of `exec` passes.
 
 ### AgentMetricsUndeclared
 
@@ -2412,7 +2418,9 @@ with the go of the owner, and nothing is changed on the cluster by hand.
    gone, `copy-in` stops on a share that is not empty.
 
 The sandbox of infra is re-created only with `sandbox-reset.sh reset`
-(a delete and a create in one run, OQ-032). Never run
+(a delete and a create in one run, OQ-032), and so are those of coordinator,
+finance and health of the household: the script refuses a bare `delete` of each
+of the four. Never run
 `openclaw sandbox recreate`, and never delete the sandbox or its Sandbox
 object alone: OpenClaw would then create a sandbox and seed it over the
 share (R14 of the owner).
