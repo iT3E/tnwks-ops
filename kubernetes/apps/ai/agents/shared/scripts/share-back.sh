@@ -36,6 +36,11 @@
 # share-move.sh removes it at the next move. A stopped copy runs again, and
 # share-move.sh starts no move before it ended (the file backing). An agent
 # whose move never ended is skipped, as no gateway ran on its share.
+#
+# The side that is only read is checked for links once, before the first write,
+# and not again right before each copy: a folder there that becomes a link in
+# between is read through. Nothing writes there at that time, as the gateway
+# and the sandboxes do not run. An accepted residual risk.
 set -eu
 export LC_ALL=C
 
@@ -54,9 +59,12 @@ die() {
 }
 there() { [ -e "$1" ] || [ -L "$1" ]; }
 same() { diff -q --no-dereference "$1" "$2" > /dev/null 2>&1; }
-# put FILE: standard input to FILE, whole or not at all.
+# put FILE: standard input to FILE, whole or not at all. An agent can make any
+# name on its share, so what is at FILE.partial goes first and the file is made
+# new (set -C): a link or a pipe at that name is never written through.
 put() {
-  cat > "$1.partial" || return 1
+  rm -f "$1.partial" || return 1
+  (set -C && cat > "$1.partial") || return 1
   sync
   mv -T -f "$1.partial" "$1" || return 1
   sync
@@ -136,6 +144,25 @@ set_modes() {
 kilobytes() {
   sed 's|^|./|' | (cd "$1" && tr '\n' '\0' | xargs -0 -r stat -c %s --) | awk '{ n += int($1 / 1024) + 4 } END { print n + 0 }'
 }
+# free_names NAME...: a folder at a name that this step writes stops it here,
+# before the first write, also at NAME.partial. A link, a pipe or a file there
+# is removed later and never written through.
+free_names() {
+  for name in "$@"; do
+    for name in "$name" "$name.partial"; do
+      if [ -d "$name" ] && [ ! -L "$name" ]; then bad "folder-at-a-reserved-name path=$name"; return 1; fi
+    done
+  done
+}
+# own_folders NAME...: the folders of the scripts, when there, are real ones.
+own_folders() {
+  for name in "$@"; do
+    if there "$name" && { [ -L "$name" ] || [ ! -d "$name" ]; }; then bad "no-folder-at-a-reserved-name path=$name"; return 1; fi
+  done
+}
+# shown: the names on standard input, each with a NUL at its end, one on each
+# line: a backslash as \\, a newline as \n, another control character as ?.
+shown() { sed -z 's/\\/\\\\/g; s/\n/\\n/g' | tr '\001-\037\177' '?' | tr '\0' '\n'; }
 # fit FOLDER NAME: only files, folders and links, and names that a list can
 # hold. It names the first five others.
 fit() {
@@ -143,7 +170,7 @@ fit() {
     -o \( -name '*
 *' -o ! \( -type f -o -type d -o -type l \) \) -printf '%y %P\0' > "$tmp/odd" || { bad "unreadable-$2"; return 1; }
   [ -s "$tmp/odd" ] || return 0
-  tr '\n\0' '?\n' < "$tmp/odd" > "$tmp/odd.lines"
+  shown < "$tmp/odd" > "$tmp/odd.lines"
   head -n 5 "$tmp/odd.lines" > "$tmp/odd"
   while IFS= read -r line; do note "refused on the $2: $line"; done < "$tmp/odd"
   if grep -q '^[^fdl]' "$tmp/odd.lines"; then bad special-file; else bad name-with-a-newline; fi
@@ -159,6 +186,9 @@ spec() {
 }
 # plan.AGENT: "gone PATH" first, then "dir PATH", "file PATH" and "left PATH".
 check() {
+  own_folders "$STATE/.tnwks-replaced" "$RECORDS/.tnwks-share-move" "$lists" || return 0
+  free_names "$STATE/.tnwks-back-$agent" "$lists/notes" "$lists/copy" "$lists/base" "$lists/done" \
+    "$lists/modes-back" "$lists/back" "$lists/backing" "$lists/left" || return 0
   if [ ! -e "$lists/done" ]; then
     note "result=skipped reason=the-move-never-ended"
     return 0
@@ -281,6 +311,10 @@ copy_back() {
     note "WARNING the old workspace changed after the move. The files of the share take the place of its files." \
       "Each file named as kept below was newer or can be"
   fi
+  sed -nE 's/^(dir|file) //p' "$tmp/plan.$agent" | grep -F '\' | tr '\n' '\0' | shown > "$tmp/odd.lines"
+  while IFS= read -r line; do
+    note "WARNING comes back, but the next move refuses a name with a backslash, so rename it before: $line"
+  done < "$tmp/odd.lines"
   while IFS= read -r line; do
     todo=${line%% *}
     path=${line#* }

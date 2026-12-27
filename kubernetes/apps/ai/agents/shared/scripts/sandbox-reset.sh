@@ -89,7 +89,7 @@ esac
 printf '%s\n' "$name" | grep -Eqx 'oc-[0-9a-z]{16}' || die "refused: $name is not oc-<16 base36>"
 if [ "$mode" = delete ]; then
   case " $PROTECTED " in
-    *" $name "*) die "refused: a bare delete of $name, a protected sandbox; re-create it with reset" ;;
+    *" $name "*) die "refused: a bare delete of $name, a protected sandbox; leave it as it is and see AgentSandboxToolsFailing in docs/apps/agent-platform-runbook.md" ;;
   esac
 fi
 
