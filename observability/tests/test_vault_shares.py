@@ -187,9 +187,14 @@ def test_export_perms_uses_only_options_of_busybox_find():
     assert "count failed" in script
 
 
-def test_a_revert_leaves_the_claim_of_the_health_share():
-    """The other shares of the household are exports of vault claims that stay
-    in the file. A revert of the storage takes this claim out, and local-path
-    deletes the folder of a claim that Flux deletes."""
-    metadata = claims()["nfs-agents-household-health"]["metadata"]
-    assert metadata["annotations"]["kustomize.toolkit.fluxcd.io/prune"] == "disabled"
+def test_flux_never_deletes_the_claim_of_a_share():
+    """The Kustomization prunes, and local-path deletes the folder of a claim
+    that is deleted. So each claim with files of an agent has the annotation,
+    also when a revert takes it out of the file."""
+    kept = {
+        name for name, claim in claims().items()
+        if claim["metadata"].get("annotations", {}).get("kustomize.toolkit.fluxcd.io/prune") == "disabled"
+    }
+    assert kept == set(SHARES) == {
+        "nfs-vault-main", "nfs-vault-finance", "nfs-vault-infra", "nfs-agents-infra", "nfs-agents-household-health",
+    }

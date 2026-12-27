@@ -40,6 +40,12 @@ kind: PersistentVolumeClaim
 metadata:
   name: nfs-vault-main
   namespace: storage
+  annotations:
+    # Flux never deletes this claim, nor the four after it: local-path would
+    # delete the folder with the files of the agents. A person removes a
+    # claim that is retired (docs/apps/agent-platform-runbook.md, "The claims
+    # of the retired vaults").
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   accessModes:
     - ReadWriteOnce
@@ -53,6 +59,8 @@ kind: PersistentVolumeClaim
 metadata:
   name: nfs-vault-finance
   namespace: storage
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   accessModes:
     - ReadWriteOnce
@@ -66,6 +74,8 @@ kind: PersistentVolumeClaim
 metadata:
   name: nfs-vault-infra
   namespace: storage
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   accessModes:
     - ReadWriteOnce
@@ -83,6 +93,8 @@ kind: PersistentVolumeClaim
 metadata:
   name: nfs-agents-infra
   namespace: storage
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   accessModes:
     - ReadWriteOnce

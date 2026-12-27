@@ -204,6 +204,20 @@ revert is live:
    kubectl -n storage delete pvc nfs-agents-household-health
    ```
 
+**The claims of the retired vaults (effort 0017, WS10).** Flux never deletes
+the five claims in `storage` that hold files of the agents (`prune:
+disabled` in `storage/nfs-server/app/pvc.yaml`). So a pull request of WS10
+that takes a claim out of that file leaves the claim and its files. A person
+must delete it by hand after that merge, in the steps above, with its own
+name. The owner decides when.
+
+| Claim | After the switch of the household |
+| --- | --- |
+| `nfs-vault-infra` | The old vault of infra. Retired with WS10: delete it by hand |
+| `nfs-vault-main` | The live share of the coordinator. Never delete it with the vault servers |
+| `nfs-vault-finance` | The live share of finance. Never delete it with the vault servers |
+| `nfs-agents-infra`, `nfs-agents-household-health` | The live shares of infra and health. Not a vault |
+
 **Seen so far.** On 2026-11-13 the providers job passed its first run and
 failed each run after it, at its lint step: the lint of the sandbox CLI
 refuses a profile that is already in the store. No provider got a new token,
