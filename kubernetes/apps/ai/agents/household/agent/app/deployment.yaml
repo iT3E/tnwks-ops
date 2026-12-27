@@ -238,6 +238,40 @@ spec:
               readOnly: true
             - name: guidance
               mountPath: /guidance
+        # The guard of the sandboxes (shared/scripts/sandbox-guard.sh, effort
+        # 0017), right after the client certificate is there and before any
+        # step that can use a sandbox: in mode mirror a sandbox that is not
+        # proved to come from the image of the config is deleted, as mirror
+        # would empty the share of a sandbox of mode remote. A failed read
+        # stops the start. It writes /home/node/data/.tnwks-mirror-start.
+        # Each mount of the agent container under /home/node/data is here at
+        # the same path, so the guard sees a share there (a test holds it).
+        - name: sandbox-guard
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/scripts/sandbox-guard.sh"]
+          env:
+            - name: OPENCLAW_CONFIG_PATH
+              value: /home/node/config/openclaw.json
+            - name: GUARD_SANDBOXES
+              value: coordinator=oc-1mby7fbturlgxujj finance=oc-5acepqz0eukpja2x health=oc-25avgnm0dieobjqf
+          securityContext: *containerSecurity
+          resources: *small
+          volumeMounts:
+            - name: state
+              mountPath: /home/node/data
+            - name: config
+              mountPath: /home/node/config
+              readOnly: true
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+              subPath: tmp
+            - name: user-config
+              mountPath: /home/node/.config
+              readOnly: true
         # The archive of the state at each start (scripts/archive-state.sh of
         # the pilot).
         - name: archive

@@ -1,0 +1,257 @@
+"""The start guard of the sandboxes (tnwks-coe effort 0017).
+
+shared/scripts/sandbox-guard.sh runs before a gateway can use a sandbox. In
+mode mirror it deletes each sandbox that is not proved to come from the image
+of the config, and it stops the start on a failed read, a delete that is not
+confirmed or a record that it can not write. These tests run it with a fake
+openshell, pin the household gateway that runs it, and hold that a gateway in
+mode mirror has no share at a workspace path.
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+AGENTS = ROOT / "kubernetes/apps/ai/agents"
+SCRIPT = AGENTS / "shared/scripts/sandbox-guard.sh"
+AGENT = AGENTS / "household/agent"
+NAMES = {"coordinator": "oc-1mby7fbturlgxujj", "finance": "oc-5acepqz0eukpja2x", "health": "oc-25avgnm0dieobjqf"}
+NEW = "ghcr.io/it3e/tnwks-sandbox-image:0.1.0@sha256:" + "2" * 64
+CLEAN = "sandbox-guard result=ok mode=mirror other-image-sandboxes=0"
+FAKE = """#!/bin/sh
+echo "$*" >> "$FAKE/log"
+[ "$1" = --gateway-endpoint ] || exit 9
+shift 2
+case "$1 $2" in
+  "sandbox get")
+    if [ -e "$FAKE/down" ]; then echo "Error: transport error" >&2; exit 1; fi
+    if [ -e "$FAKE/$3.json" ]; then echo "warning: x" >&2; cat "$FAKE/$3.json"; exit 0; fi
+    echo "Error: sandbox not found" >&2; exit 1 ;;
+  "sandbox delete")
+    [ ! -e "$FAKE/refuse" ] || exit 1
+    [ -e "$FAKE/keep" ] || rm "$FAKE/$3.json"
+    exit 0 ;;
+esac
+exit 9
+"""
+# CI has node; a workstation can miss it.
+node = pytest.mark.skipif(shutil.which("node") is None and not os.environ.get("CI"), reason="no node here")
+
+
+def openclaw(name="openclaw.json"):
+    return json.loads((AGENT / "config" / name).read_text())
+
+
+def live():
+    return openclaw()["plugins"]["entries"]["openshell"]["config"]
+
+
+def annotation(image, policy):
+    """withOpenShellCreationSource of creation-source.ts (v2026.12.14)."""
+    ids = [f"image:{image}", f"sha256:{hashlib.sha256(policy).hexdigest()}"]
+    return "v1:" + hashlib.sha256(json.dumps(ids, separators=(",", ":")).encode()).hexdigest()
+
+
+class Rig:
+    def __init__(self, tmp):
+        self.tmp, self.fake, self.data = tmp, tmp / "fake", tmp / "data"
+        for folder in (tmp / "bin", tmp / "tmp", self.fake, self.data):
+            folder.mkdir()
+        # The pauses of the script take no time here.
+        for name, text in {"openshell": FAKE, "sleep": "#!/bin/sh\nexit 0\n"}.items():
+            (tmp / "bin" / name).write_text(text)
+            (tmp / "bin" / name).chmod(0o755)
+        self.policy = (AGENT / "config/sandbox-policy.yaml").read_bytes()
+        (tmp / "policy.yaml").write_bytes(self.policy)
+        self.config()
+
+    def config(self, **change):
+        entry = {**live(), "policy": str(self.tmp / "policy.yaml"), **change}
+        (self.tmp / "openclaw.json").write_text(json.dumps({"plugins": {"entries": {"openshell": {"config": entry}}}}))
+
+    def sandbox(self, agent, image=None, policy=None, **change):
+        value = {"openclaw.ai/creation-source": annotation(image or live()["from"], policy or self.policy)}
+        body = {"name": NAMES[agent], "phase": "Ready", "annotations": value, **change}
+        (self.fake / f"{NAMES[agent]}.json").write_text(json.dumps(body))
+
+    def run(self):
+        env = {**os.environ, "PATH": f"{self.tmp}/bin:{os.environ['PATH']}", "FAKE": str(self.fake), "TMPDIR": str(self.tmp / "tmp"),
+               "OPENCLAW_CONFIG_PATH": str(self.tmp / "openclaw.json"), "DATA": str(self.data),
+               "GUARD_SANDBOXES": " ".join(f"{a}={n}" for a, n in NAMES.items())}
+        result = subprocess.run(["sh", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=120, check=False)
+        return result.returncode, result.stdout + result.stderr
+
+    def deleted(self):
+        log = self.fake / "log"
+        return [line.split()[-1] for line in (log.read_text().splitlines() if log.exists() else []) if " sandbox delete " in line]
+
+    def record(self):
+        path = self.data / ".tnwks-mirror-start"
+        return path.read_text() if path.is_file() else None
+
+
+@pytest.fixture
+def rig(tmp_path):
+    return Rig(tmp_path)
+
+
+@node
+def test_the_live_config_keeps_each_sandbox_of_the_old_image(rig):
+    for agent in NAMES:
+        rig.sandbox(agent)
+    code, out = rig.run()
+    assert code == 0, out
+    assert rig.deleted() == []
+    assert out.count("result=kept") == 3 and out.splitlines()[-1] == CLEAN
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n", rig.record())
+
+
+@node
+def test_no_sandbox_is_fine_and_each_start_renews_the_record(rig):
+    (rig.data / ".tnwks-mirror-start").write_text("2026-01-01T00:00:00Z\n")
+    code, out = rig.run()
+    assert code == 0 and out.count("result=absent") == 3, out
+    assert not rig.record().startswith("2026-01-01T")
+    assert not (rig.data / ".tnwks-mirror-start.partial").exists()
+
+
+@node
+@pytest.mark.parametrize("fault", ["new-image", "no-annotation", "null-annotations", "other-policy", "other-form"])
+def test_a_sandbox_that_is_not_proved_is_deleted_and_confirmed(rig, fault):
+    rig.sandbox("finance")
+    rig.sandbox("coordinator", **{
+        "new-image": {"image": NEW}, "no-annotation": {"annotations": {}}, "null-annotations": {"annotations": None},
+        "other-policy": {"policy": b"x"}, "other-form": {"annotations": {"openclaw.ai/creation-source": live()["from"]}},
+    }[fault])
+    code, out = rig.run()
+    assert code == 0, out
+    assert rig.deleted() == [NAMES["coordinator"]]
+    assert f"agent=coordinator name={NAMES['coordinator']} result=deleted" in out
+    assert out.splitlines()[-1] == CLEAN and rig.record()
+
+
+@node
+@pytest.mark.parametrize("fault", ["down", "not-json", "other-name"])
+def test_a_failed_read_stops_the_start_and_deletes_nothing(rig, fault):
+    rig.sandbox("coordinator", image=NEW)
+    if fault == "down":
+        (rig.fake / "down").write_text("")
+    elif fault == "not-json":
+        (rig.fake / f"{NAMES['coordinator']}.json").write_text("half {")
+    else:
+        rig.sandbox("coordinator", image=NEW, name="oc-0000000000000000")
+    code, out = rig.run()
+    assert code == 1 and "reason=read agent=coordinator" in out, out
+    assert rig.deleted() == [] and rig.record() is None and CLEAN not in out
+
+
+@node
+@pytest.mark.parametrize("fault,reason", [("keep", "delete-not-confirmed"), ("refuse", "delete")])
+def test_a_delete_that_is_not_confirmed_stops_the_start(rig, fault, reason):
+    rig.sandbox("health", image=NEW)
+    (rig.fake / fault).write_text("")
+    code, out = rig.run()
+    assert code == 1 and f"reason={reason} agent=health" in out, out
+    assert rig.record() is None and CLEAN not in out
+
+
+@node
+@pytest.mark.parametrize("name", [".tnwks-mirror-start", ".tnwks-mirror-start.partial"])
+def test_a_record_that_can_not_be_written_stops_the_start(rig, name):
+    # A folder at the name: root in a test container can write any file.
+    (rig.data / name).mkdir()
+    code, out = rig.run()
+    assert code == 1 and "reason=record" in out, out
+    assert CLEAN not in out
+
+
+@node
+@pytest.mark.parametrize("change,reason", [
+    ({"mode": "remote", "from": NEW}, "mode-remote-not-supported"), ({"mode": "other"}, "mode-unknown"),
+    ({"from": NEW}, "image-of-mode-remote-in-mode-mirror"), ({"policy": "/none"}, "config"), ({"mode": None}, "config"),
+])
+def test_a_config_that_the_guard_does_not_know_stops_the_start(rig, change, reason):
+    rig.sandbox("coordinator", image=NEW)
+    rig.config(**change)
+    code, out = rig.run()
+    assert code == 1 and f"reason={reason}" in out, out
+    assert rig.deleted() == [] and rig.record() is None
+
+
+def deployment():
+    """The pod of the gateway as Flux gets it."""
+    if shutil.which("kustomize"):
+        out = subprocess.run(["kustomize", "build", "--load-restrictor", "LoadRestrictionsNone", str(AGENT / "app")],
+                             capture_output=True, text=True, check=True).stdout
+    else:
+        assert not os.environ.get("CI"), "CI renders the manifest"
+        out = (AGENT / "app/deployment.yaml").read_text()
+    (doc,) = [d for d in yaml.safe_load_all(out) if d and d["kind"] == "Deployment" and d["metadata"]["name"] == "agent"]
+    return doc["spec"]["template"]["spec"]
+
+
+def container(pod, name):
+    (found,) = [c for c in pod.get("initContainers", []) + pod["containers"] if c["name"] == name]
+    return found
+
+
+def config_path(found):
+    (value,) = [e["value"] for e in found["env"] if e["name"] == "OPENCLAW_CONFIG_PATH"]
+    return value
+
+
+def test_the_household_gateway_runs_the_guard_before_any_step_that_uses_a_sandbox():
+    pod = deployment()
+    names = [c["name"] for c in pod["initContainers"]]
+    # prepare copies the client certificate that the guard needs.
+    assert names.index("sandbox-guard") == names.index("prepare") + 1
+    guard = container(pod, "sandbox-guard")
+    env = {e["name"]: e["value"] for e in guard["env"]}
+    assert dict(pair.split("=") for pair in env["GUARD_SANDBOXES"].split()) == NAMES
+    # The config that the gateway reads.
+    assert config_path(guard) == config_path(container(pod, "agent")) == "/home/node/config/openclaw.json"
+    # The names of the admission policy, without the prefix of the pod.
+    policy = (AGENTS / "admission/app/household-share.yaml").read_text()
+    assert {f"default--{n}" for n in NAMES.values()} == set(re.findall(r"default--oc-\w{16}", policy))
+    # No Kubernetes token.
+    assert pod["automountServiceAccountToken"] is False
+
+
+def shares_in_mirror(pod, config):
+    """The mounts of the gateway container that mode mirror must not have: at,
+    below or above a workspace path, on another volume than the state."""
+    if config["plugins"]["entries"]["openshell"]["config"]["mode"] != "mirror":
+        return []
+    claims = {v["name"]: v.get("persistentVolumeClaim", {}).get("claimName") for v in pod["volumes"]}
+    found = []
+    for mount in container(pod, "agent")["volumeMounts"]:
+        path = mount["mountPath"].rstrip("/") + "/"
+        for entry in config["agents"]["entries"].values():
+            workspace = entry["workspace"].rstrip("/") + "/"
+            if (path.startswith(workspace) or workspace.startswith(path)) and claims[mount["name"]] != "agent-state":
+                found.append((mount["name"], mount["mountPath"]))
+    return found
+
+
+@pytest.mark.parametrize("name", ["openclaw.json", "openclaw-port.json"])
+def test_mode_mirror_has_no_share_at_a_workspace_path_of_the_gateway(name):
+    pod, config = deployment(), openclaw(name)
+    assert {e["workspace"] for e in config["agents"]["entries"].values()} == {f"/home/node/data/state/workspace-{a}" for a in NAMES}
+    assert shares_in_mirror(pod, config) == []
+
+
+@pytest.mark.parametrize("path", ["/home/node/data/state/workspace-finance", "/home/node/data/state/workspace-finance/memory",
+                                  "/home/node/data/state"])
+def test_the_check_of_the_workspace_paths_finds_a_share(path):
+    pod, config = deployment(), openclaw()
+    config["plugins"]["entries"]["openshell"]["config"]["mode"] = "mirror"
+    pod["volumes"].append({"name": "share", "persistentVolumeClaim": {"claimName": "workspace-share-finance"}})
+    container(pod, "agent")["volumeMounts"].append({"name": "share", "mountPath": path})
+    assert ("share", path) in shares_in_mirror(pod, config)

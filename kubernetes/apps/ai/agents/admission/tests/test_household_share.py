@@ -25,7 +25,9 @@ from test_workspace_share import (
 HOUSEHOLD = "agents-household"
 GUARD = "agents-household-workspace-guard"
 OLD = "docker.io/library/python:3.13-slim@sha256:" + "e" * 64
-NEW = "ghcr.io/it3e/tnwks-sandbox-image:0.1.0@sha256:" + "2" * 64
+# The digest of the policy (observability/tests/test_household_shares.py).
+DIGEST = "@sha256:260f72bb4d05ff72dfbf5e4187ed9d584555482f446f56ea184389ddc2a3017f"
+NEW = "ghcr.io/it3e/tnwks-sandbox-image:0.1.0" + DIGEST
 BOOTSTRAP = "quay.io/ai-openshell/sandbox:0.1.10"
 AGENTS = {
     "default--oc-1mby7fbturlgxujj": "workspace-share-coordinator",
@@ -109,11 +111,11 @@ class Household(unittest.TestCase):
             for share in shares:
                 with self.subTest(name=name, share=share):
                     self.refused(sandbox(name, OLD, [claim(share)]))
-        self.refused(sandbox(COORDINATOR, OLD, [claim(own(COORDINATOR)), claim(shares[0], volume="data")]))
+                    self.refused(sandbox(name, OLD, [claim(own(name)), claim(share, volume="data")]))
 
     def test_household_new_image_gets_the_share_of_its_agent(self):
         for name, share in AGENTS.items():
-            for image in (NEW, "ghcr.io/it3e/tnwks-sandbox-image:9.9.9", "ghcr.io/it3e/tnwks-sandbox-image@sha256:" + "3" * 64):
+            for image in (NEW, "ghcr.io/it3e/tnwks-sandbox-image" + DIGEST):
                 with self.subTest(name=name, image=image):
                     status, body = sandbox(name, image)
                     self.assertEqual(status, 201, body)
@@ -147,12 +149,25 @@ class Household(unittest.TestCase):
         self.assertEqual(sandbox(COORDINATOR, OLD, [EMPTY])[0], 201)
         self.refused(sandbox(COORDINATOR, NEW, [EMPTY]))
 
-    def test_household_an_image_with_a_similar_name_gets_no_share(self):
-        for image in ("ghcr.io/it3e/tnwks-sandbox-image-x:1", "example.org/ghcr.io/it3e/tnwks-sandbox-image:1",
-                      "ghcrxio/it3e/tnwks-sandbox-image:1", "docker.io/library/python:3.14-slim"):
+    def test_household_an_image_of_another_repository_gets_no_share(self):
+        for image in ("ghcr.io/it3e/tnwks-sandbox-image-x" + DIGEST, "example.org/ghcr.io/it3e/tnwks-sandbox-image" + DIGEST,
+                      "ghcrxio/it3e/tnwks-sandbox-image" + DIGEST, "docker.io/library/python" + DIGEST):
             with self.subTest(image=image):
                 self.kept(sandbox(COORDINATOR, image), COORDINATOR)
                 self.refused(sandbox(COORDINATOR, image, [claim(AGENTS[COORDINATOR])]))
+                self.refused(sandbox(COORDINATOR, image, [claim(own(COORDINATOR)), claim(AGENTS[COORDINATOR] + "-ro", volume="x")]))
+
+    def test_household_another_digest_of_the_sandbox_image_is_refused(self):
+        repository = "ghcr.io/it3e/tnwks-sandbox-image"
+        for image in (repository + "@sha256:" + "3" * 64, repository + ":0.1.0@sha256:" + "3" * 64, repository + ":0.1.0",
+                      repository, NEW + "0"):
+            for name in [*AGENTS, UNKNOWN]:
+                with self.subTest(name=name, image=image):
+                    self.refused(sandbox(name, image))
+                    self.refused(sandbox(name, image, [claim("workspace-share-health")]))
+            with self.subTest(init=image):
+                self.refused(sandbox(COORDINATOR, NEW, init=image))
+                self.refused(sandbox(COORDINATOR, OLD, init=image))
 
     def test_household_a_pod_that_is_not_a_workload_pod_is_left_alone(self):
         for labels in ({}, {"openshell.ai/boundary-role": "supervisor"}):

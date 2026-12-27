@@ -30,6 +30,7 @@ SHARES = {
 }
 NAMESPACE = {"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "agents-household"}}}
 SANDBOX_IMAGE = re.compile(r"^ghcr[.]io/it3e/tnwks-sandbox-image[:@]")
+POLICY_IMAGE = re.compile(r"matches[(]'(\^ghcr[^']*)'[)]")
 
 
 def docs(path):
@@ -49,6 +50,17 @@ def test_the_sandbox_image_stands_for_the_mode_remote(path):
         pytest.skip("no OpenShell image in this config")
     config = entry["config"]
     assert (config["mode"] == "remote") == bool(SANDBOX_IMAGE.match(config["from"])), (config["mode"], config["from"])
+
+
+def test_the_digest_of_the_policy_is_the_one_of_both_household_configs():
+    # The policy refuses any other digest: no sandbox would start.
+    (pattern,) = {p for p in POLICY_IMAGE.findall(POLICIES.read_text()) if "sha256" in p}
+    assert re.search(r"tnwks-sandbox-image.*@sha256:[0-9a-f]{64}[$]$", pattern), pattern
+    entries = [json.loads(path.read_text())["plugins"]["entries"]["openshell"]["config"]
+               for path in configs() if path.parents[2].name == "household"]
+    assert len(entries) == 2 and entries[0] == entries[1]
+    for entry in entries:
+        assert (entry["mode"] == "remote") == bool(re.search(pattern, entry["from"])), (entry["mode"], entry["from"])
 
 
 def test_the_household_configs_are_checked():

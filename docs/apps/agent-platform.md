@@ -177,14 +177,19 @@ Mode mirror of OpenShell empties the workspace of a sandbox before its upload. S
 
 | Image of the pod | Name of the pod | Result |
 | --- | --- | --- |
-| `ghcr.io/it3e/tnwks-sandbox-image` (mode remote) | One of the three agents | The volume `workspace` is the share of that agent |
-| `ghcr.io/it3e/tnwks-sandbox-image` | Any other | Refused |
-| Any other, as `python:3.13-slim` (mode mirror) | Any | Left as it is. Refused when it names a claim of a share |
+| `ghcr.io/it3e/tnwks-sandbox-image` at the digest of the policy (mode remote) | One of the three agents | The volume `workspace` is the share of that agent |
+| The same image and digest | Any other | Refused |
+| The same image at any other digest, or with a tag only | Any | Refused, so a new digest with the old policy still live fails closed |
+| Any other image, as `python:3.13-slim` (mode mirror) | Any | Left as it is. Refused when it names a claim of a share |
 
 - The image counts in each container, and in each init container that mounts the workspace: a mix is refused. A pod of the sandbox image with no volume `workspace` is refused too.
 - The bindings select the namespace by its name, so no label has to come in time. The policies of infra do not change.
-- The policies see the image, not the mode. `observability/tests/test_household_shares.py` holds the two together in each gateway config.
-- The policies act when a pod is made. A gateway in mode mirror that finds a running sandbox on a share uses it again, and would empty the share. So the way back removes the three sandboxes before that gateway starts.
+- The policies see the image, not the mode. `observability/tests/test_household_shares.py` holds the two together in each gateway config, with the digest of the policy.
+- The policies act when a pod is made. A gateway in mode mirror that finds a running sandbox on a share uses it again, and would empty the share. The init container `sandbox-guard` (`shared/scripts/sandbox-guard.sh`) covers this at each start of the household gateway. In mode mirror it deletes each of the three sandboxes that is not proved to come from the image of the config, and waits until it is gone. The proof is the annotation `openclaw.ai/creation-source`.
+- The guard stops the start when it can not read a sandbox, when a delete is not confirmed, or when it can not write its record. So the household gateway now needs its sandbox gateway to start: the guard waits about 5 minutes, then the kubelet runs it again. The log line is `sandbox-guard result=failed reason=<reason>`.
+- After each start in mode mirror the guard writes the UTC time to `/home/node/data/.tnwks-mirror-start`. The move to the shares needs it, so the guard must have passed once before the switch.
+- Mode mirror never meets a share at a workspace path of the gateway container: `observability/tests/test_agent_sandbox_guard.py` checks the rendered manifest and both configs.
+- The guard runs at a start only. A sandbox that a person makes again by hand while the gateway runs is not covered.
 - Each share has a link check (`workspace-link-check-<agent>`) and a nightly snapshot (SnapshotPolicy `workspace-<agent>`, `household/workspace-backup/`) to the repository `agents-household`.
 - The Job `household-share-check-1` (`household/share-check/`) compares each old workspace with its share once, and writes nothing. Its log names files, so it stays on the pod: `kubectl -n agents-household logs job/household-share-check-1`. A clash is a line `step=clash`, not a failure.
 

@@ -142,6 +142,42 @@ kubectl -n agents-infra create job --from=cronjob/workspace-link-check link-chec
 kubectl -n agents-infra logs job/link-check-now
 ```
 
+The household has one check for each of its three shares:
+`workspace-link-check-coordinator`, `-finance` and `-health` in
+`agents-household`.
+
+**The household gateway does not start: sandbox-guard (effort 0017).** The init
+container `sandbox-guard` of the household gateway stops the start with
+`sandbox-guard result=failed reason=<reason>`:
+
+```sh
+kubectl -n agents-household logs deploy/agent -c sandbox-guard
+```
+
+`read`: the sandbox gateway did not answer. Look at `openshell-0` in
+`agents-household`; the kubelet runs the guard again. `delete` and
+`delete-not-confirmed`: a sandbox of another image is still there. Do not take
+the guard out to start the gateway: mode mirror would empty the share of that
+sandbox. `record`: the state volume can not be written. The other reasons name
+a config that the guard does not know.
+
+**The way back of the storage of the household shares (effort 0017).** The
+storage pull request holds the guard and the admission policies. Revert it only
+when both hold:
+
+1. The household runs in mode mirror (`openshell` in
+   `household/agent/config/openclaw.json`), and that gateway has started.
+2. The guard of that start logged this line, so no sandbox of the new image is
+   left:
+
+   ```text
+   sandbox-guard result=ok mode=mirror other-image-sandboxes=0
+   ```
+
+Never revert it in one merge with the revert of the switch: the guard would be
+gone before it could delete the sandboxes of the new image, and mode mirror
+would empty their shares.
+
 **Seen so far.** On 2026-11-13 the providers job passed its first run and
 failed each run after it, at its lint step: the lint of the sandbox CLI
 refuses a profile that is already in the store. No provider got a new token,
