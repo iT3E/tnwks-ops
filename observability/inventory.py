@@ -202,6 +202,9 @@ AI_SCHEDULES = [
     # The link check of the share of infra, before its dreaming cron (effort
     # 0017, Design Doc section 4.1.4).
     {"trust_domain": "infra", "namespace": "agents-infra", "cronjob": "workspace-link-check", "within": DAILY},
+    # The link checks of the shares of the three household agents.
+    *[{"trust_domain": "household", "namespace": "agents-household", "cronjob": f"workspace-link-check-{agent}",
+       "within": DAILY} for agent in ("coordinator", "finance", "health")],
     # The egress check of the Home Assistant proxy of the household (effort
     # 0013).
     {"trust_domain": "household", "namespace": "agents-household", "cronjob": "hass-proxy-egress-check",
@@ -257,6 +260,9 @@ AI_BACKUPS = [
     # The state of the household agent (effort 0007). Its vault policy comes
     # with the vault server of the coordinator.
     {"trust_domain": "household", "namespace": "agents-household", "policy": "agent-state"},
+    # The shares of the three household agents, their workspaces (effort 0017).
+    *[{"trust_domain": "household", "namespace": "agents-household", "policy": f"workspace-{agent}"}
+      for agent in ("coordinator", "finance", "health")],
 ]
 # The checks of the restore tests. A result line lives 5 minutes in
 # Prometheus, so a recording rule keeps the time of the newest one.

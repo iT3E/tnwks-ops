@@ -1,0 +1,3 @@
+kind: Added
+body: 'agents-household: the storage of the workspace shares of the coordinator, finance and health (effort 0017): the NFS export /agents-household-health, volumes, claims, link checks and nightly snapshots, the admission policies that pick the claim by pod name and image, and a one-shot read only check Job. No sandbox uses a share yet. The NFS server restarts'
+time: 2026-12-27T18:30:00.000000000Z

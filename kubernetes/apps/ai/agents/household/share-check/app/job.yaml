@@ -1,0 +1,102 @@
+---
+# The check of the old workspaces and the shares of the three household
+# agents (effort 0017), before the switch: files, bytes, free space, .git,
+# reserved names, and each clash by path (share_check.py). It writes nothing:
+# each volume is read only in the claim source and in the mount.
+#
+# agent-state is ReadWriteOnce, which binds a volume to one node and not to
+# one pod: this pod runs on the node of the agent pod, beside it, as the
+# backup mover does each night and the seed of the vault did. The volume is
+# mounted at its root, with no subPath (talos/wsl/README.md).
+#
+# The log names files of the household, so the pod does not have the label
+# logs.home.arpa/ship: the log stays on the pod, and does not go to Loki.
+#   kubectl -n agents-household logs job/household-share-check-1
+# A clash is a result, not a failure. The Job fails only when it can not read
+# all of it. A finished Job can not change: a second run needs a new name.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: household-share-check-1
+spec:
+  backoffLimit: 0
+  # With the time to mount: the pod waits while the NFS server restarts.
+  activeDeadlineSeconds: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: household-share-check
+        # Out of the DNS rule of the namespace: no egress at all.
+        agents.home.arpa/dns: none
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # The node of the agent pod (../../agent/app/deployment.yaml), where
+      # the state volume is.
+      nodeSelector:
+        kubernetes.io/hostname: homelab-wsl-worker-2
+      # The owner of the files of the state volume. The exports squash each
+      # client to their own uid. No fsGroup: nothing changes owner.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: check
+          image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+          command: ["python3", "-I", "/scripts/share_check.py"]
+          env:
+            - name: STATE
+              value: /state/state
+            - name: SHARES
+              value: /shares
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: state
+              mountPath: /state
+              readOnly: true
+            - name: coordinator
+              mountPath: /shares/coordinator
+              readOnly: true
+            - name: finance
+              mountPath: /shares/finance
+              readOnly: true
+            - name: health
+              mountPath: /shares/health
+              readOnly: true
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: agent-state
+            readOnly: true
+        - name: coordinator
+          persistentVolumeClaim:
+            claimName: workspace-share-coordinator-ro
+            readOnly: true
+        - name: finance
+          persistentVolumeClaim:
+            claimName: workspace-share-finance-ro
+            readOnly: true
+        - name: health
+          persistentVolumeClaim:
+            claimName: workspace-share-health-ro
+            readOnly: true
+        - name: scripts
+          configMap:
+            name: household-share-check

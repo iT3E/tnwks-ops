@@ -94,7 +94,9 @@ spec:
     # claim. Two volumes for each vault share: read and write for its vault
     # server, read only for its agent and its backup mover. Two for the share
     # of each agent (effort 0017): read and write for its sandbox, its
-    # gateway and its backup mover, read only for its link check.
+    # gateway and its backup mover, read only for its link check. The three
+    # agents of the household have two each; the coordinator and finance take
+    # the exports of the vaults of main and finance.
     - name: allowed
       expression: >-
         [
@@ -107,7 +109,13 @@ spec:
           ['nfs-vault-infra-rw', '10.5.0.3', '/vault-infra', 'false', 'agents-infra', 'vault-rw'],
           ['nfs-vault-infra-ro', '10.5.0.3', '/vault-infra', 'true', 'agents-infra', 'vault-ro'],
           ['nfs-ws-infra', '10.5.0.3', '/agents-infra', 'false', 'agents-infra', 'workspace-share'],
-          ['nfs-ws-infra-ro', '10.5.0.3', '/agents-infra', 'true', 'agents-infra', 'workspace-share-ro']
+          ['nfs-ws-infra-ro', '10.5.0.3', '/agents-infra', 'true', 'agents-infra', 'workspace-share-ro'],
+          ['nfs-ws-household-coordinator', '10.5.0.3', '/vault-main', 'false', 'agents-household', 'workspace-share-coordinator'],
+          ['nfs-ws-household-coordinator-ro', '10.5.0.3', '/vault-main', 'true', 'agents-household', 'workspace-share-coordinator-ro'],
+          ['nfs-ws-household-finance', '10.5.0.3', '/vault-finance', 'false', 'agents-household', 'workspace-share-finance'],
+          ['nfs-ws-household-finance-ro', '10.5.0.3', '/vault-finance', 'true', 'agents-household', 'workspace-share-finance-ro'],
+          ['nfs-ws-household-health', '10.5.0.3', '/agents-household-health', 'false', 'agents-household', 'workspace-share-health'],
+          ['nfs-ws-household-health-ro', '10.5.0.3', '/agents-household-health', 'true', 'agents-household', 'workspace-share-health-ro']
         ]
   validations:
     - expression: >-

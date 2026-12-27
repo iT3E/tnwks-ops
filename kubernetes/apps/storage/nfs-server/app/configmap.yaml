@@ -178,6 +178,30 @@ data:
         Name = VFS;
       }
     }
+    # The share of the health agent of the household (effort 0017): its
+    # workspace, on a claim of its own (pvc nfs-agents-household-health), with
+    # the settings of /agents-infra. The coordinator and finance take
+    # /vault-main and /vault-finance as their shares, in place.
+    EXPORT {
+      Export_Id = 7;
+      Pseudo = /agents-household-health;
+      Path = /agents-household-health;
+      Access_Type = None;
+      Squash = All_Squash;
+      Anonymous_Uid = 10001;
+      Anonymous_Gid = 10001;
+      SecType = sys;
+      Protocols = 4;
+      Transports = TCP;
+      PrivilegedPort = true;
+      CLIENT {
+        Clients = 10.5.0.2, 10.5.0.3, 10.5.0.4;
+        Access_Type = RW;
+      }
+      FSAL {
+        Name = VFS;
+      }
+    }
     LOG {
       Default_Log_Level = WARN;
     }

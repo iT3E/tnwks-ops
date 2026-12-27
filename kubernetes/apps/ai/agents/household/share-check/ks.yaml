@@ -1,0 +1,29 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# The one-shot check of the shares of the household agents before the switch
+# (effort 0017): one read only Job (app/job.yaml). Nothing depends on this
+# Kustomization, and wait is false: a Job that fails or can not start does
+# not hold another one. The switch, or a later pull request, takes it out of
+# ../kustomization.yaml, and Flux then deletes the Job.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-household-share-check
+  namespace: flux-system
+spec:
+  targetNamespace: agents-household
+  path: ./kubernetes/apps/ai/agents/household/share-check/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    # The read only claims, and the server with each export.
+    - name: agents-household-workspace-share
+    - name: nfs-server
+    # The state volume (agent-state).
+    - name: agents-household-agent
+  wait: false
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

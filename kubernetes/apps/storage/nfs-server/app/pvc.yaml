@@ -90,3 +90,19 @@ spec:
   resources:
     requests:
       storage: 10Gi
+---
+# The share of the health agent of the household (effort 0017): its
+# workspace, exported as /agents-household-health (configmap.yaml), in the
+# form of nfs-agents-infra.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nfs-agents-household-health
+  namespace: storage
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: "${STORAGE_CLASS_DEFAULT}"
+  resources:
+    requests:
+      storage: 2Gi

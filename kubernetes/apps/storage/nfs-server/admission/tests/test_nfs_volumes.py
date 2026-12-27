@@ -186,6 +186,12 @@ LISTED_VOLUMES = [
     ("nfs-vault-infra-ro", "/vault-infra", True, "agents-infra", "vault-ro"),
     ("nfs-ws-infra", "/agents-infra", False, "agents-infra", "workspace-share"),
     ("nfs-ws-infra-ro", "/agents-infra", True, "agents-infra", "workspace-share-ro"),
+    ("nfs-ws-household-coordinator", "/vault-main", False, "agents-household", "workspace-share-coordinator"),
+    ("nfs-ws-household-coordinator-ro", "/vault-main", True, "agents-household", "workspace-share-coordinator-ro"),
+    ("nfs-ws-household-finance", "/vault-finance", False, "agents-household", "workspace-share-finance"),
+    ("nfs-ws-household-finance-ro", "/vault-finance", True, "agents-household", "workspace-share-finance-ro"),
+    ("nfs-ws-household-health", "/agents-household-health", False, "agents-household", "workspace-share-health"),
+    ("nfs-ws-household-health-ro", "/agents-household-health", True, "agents-household", "workspace-share-health-ro"),
 ]
 
 

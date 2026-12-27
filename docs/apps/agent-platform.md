@@ -167,7 +167,26 @@ Effort 0017 moves the workspace of each agent onto its NFS share. Two cluster-wi
 - MutatingAdmissionPolicy `agents-sandbox-workspace-share`: a pod with the label `openshell.ai/boundary-role: workload` whose volume `workspace` is a claim gets the claim `workspace-share` of its namespace in that volume, which OpenShell mounts at /sandbox.
 - ValidatingAdmissionPolicy `agents-sandbox-workspace-guard`: refuses such a pod when its volume `workspace` is anything else, so a sandbox never starts on a new, empty claim. Both policies fail closed.
 
-Both bindings select the namespaces with the label `agents.home.arpa/workspace-share: "true"`. Only `agents-infra` has it, since phase 3 ([The move of infra onto its share](#the-move-of-infra-onto-its-share)); each other agent gets it in its own phase, and removing it is the way back. The policies act on a pod CREATE only, so a running sandbox keeps its volume, and the next sandbox pod that is made gets the share. household has three agents in one namespace and needs a match by pod name before it gets the label. A workload pod with no volume `workspace` passes both policies. OpenShell still makes the claim of each sandbox (`workspace-default--<sandbox>`): once the share is mounted no pod uses that claim, so it stays empty, and Pending, as local-path binds a claim at its first pod. `observability/tests/test_agent_workspace_admission.py` pins the policies and runs their cases on a throwaway API server in Docker (`kubernetes/apps/ai/agents/admission/tests/run.sh`): the mutation; the refusal of a workspace that is not a claim, and of any workspace when the mutation is gone; and a pod that is not a workload pod, or is in a namespace with no label, left alone.
+Both bindings select the namespaces with the label `agents.home.arpa/workspace-share: "true"`. Only `agents-infra` has it, since phase 3 ([The move of infra onto its share](#the-move-of-infra-onto-its-share)); each other agent gets it in its own phase, and removing it is the way back. The policies act on a pod CREATE only, so a running sandbox keeps its volume, and the next sandbox pod that is made gets the share. agents-household has three agents in one namespace and policies of its own ([The household shares](#the-household-shares)), so it never gets the label. A workload pod with no volume `workspace` passes both policies. OpenShell still makes the claim of each sandbox (`workspace-default--<sandbox>`): once the share is mounted no pod uses that claim, so it stays empty, and Pending, as local-path binds a claim at its first pod. `observability/tests/test_agent_workspace_admission.py` pins the policies and runs their cases on a throwaway API server in Docker (`kubernetes/apps/ai/agents/admission/tests/run.sh`): the mutation; the refusal of a workspace that is not a claim, and of any workspace when the mutation is gone; and a pod that is not a workload pod, or is in a namespace with no label, left alone.
+
+## The household shares
+
+The three household agents get one share each (effort 0017): the coordinator `/vault-main` and finance `/vault-finance`, both in place, and health `/agents-household-health`. The claims in `agents-household` are `workspace-share-<agent>` to write and `workspace-share-<agent>-ro` to read (`household/workspace-share/`). No sandbox and no gateway mounts one before the switch.
+
+Mode mirror of OpenShell empties the workspace of a sandbox before its upload. So the policies in `admission/app/household-share.yaml` pick the claim by the pod name and the image of the workload pod:
+
+| Image of the pod | Name of the pod | Result |
+| --- | --- | --- |
+| `ghcr.io/it3e/tnwks-sandbox-image` (mode remote) | One of the three agents | The volume `workspace` is the share of that agent |
+| `ghcr.io/it3e/tnwks-sandbox-image` | Any other | Refused |
+| Any other, as `python:3.13-slim` (mode mirror) | Any | Left as it is. Refused when it names a claim of a share |
+
+- The image counts in each container, and in each init container that mounts the workspace: a mix is refused. A pod of the sandbox image with no volume `workspace` is refused too.
+- The bindings select the namespace by its name, so no label has to come in time. The policies of infra do not change.
+- The policies see the image, not the mode. `observability/tests/test_household_shares.py` holds the two together in each gateway config.
+- The policies act when a pod is made. A gateway in mode mirror that finds a running sandbox on a share uses it again, and would empty the share. So the way back removes the three sandboxes before that gateway starts.
+- Each share has a link check (`workspace-link-check-<agent>`) and a nightly snapshot (SnapshotPolicy `workspace-<agent>`, `household/workspace-backup/`) to the repository `agents-household`.
+- The Job `household-share-check-1` (`household/share-check/`) compares each old workspace with its share once, and writes nothing. Its log names files, so it stays on the pod: `kubectl -n agents-household logs job/household-share-check-1`. A clash is a line `step=clash`, not a failure.
 
 ## The move of infra onto its share
 

@@ -4,3 +4,4 @@ kind: Kustomization
 resources:
   - ./mover-configmaps.yaml
   - ./workspace-share.yaml
+  - ./household-share.yaml

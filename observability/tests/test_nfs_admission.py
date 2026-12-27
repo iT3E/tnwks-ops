@@ -33,6 +33,8 @@ SHARES = {
     "infra": ROOT / "kubernetes/apps/ai/agents/infra/vault-share",
     # The share of the infra agent, its workspace (effort 0017).
     "infra-workspace": ROOT / "kubernetes/apps/ai/agents/infra/workspace-share",
+    # The shares of the three household agents, their workspaces.
+    "household-workspace": ROOT / "kubernetes/apps/ai/agents/household/workspace-share",
 }
 
 
@@ -140,10 +142,12 @@ def test_each_share_has_one_volume_to_write_and_one_to_read():
         assert read_only in ("true", "false"), name
         assert namespace.startswith("agents-"), name
         domain = namespace.removeprefix("agents-")
-        if path.startswith("/agents-"):
-            # The share of an agent (effort 0017): nfs-ws-<agent> to write,
-            # and one to read for its link check.
-            assert name == f"nfs-ws-{domain}{'-ro' if read_only == 'true' else ''}", name
+        if claim.startswith("workspace-share"):
+            # The share of an agent (effort 0017): nfs-ws-<domain> to write,
+            # and one to read for its link check. The household has three
+            # agents: nfs-ws-household-<agent>, claim workspace-share-<agent>.
+            assert name == f"nfs-ws-{domain}{claim.removeprefix('workspace-share')}", name
+            assert claim.endswith("-ro") == (read_only == "true"), name
         else:
             assert name == f"nfs-vault-{domain}-{'ro' if read_only == 'true' else 'rw'}", name
         shares.setdefault(path, set()).add((read_only, namespace, claim))
@@ -155,6 +159,9 @@ def test_each_share_has_one_volume_to_write_and_one_to_read():
             ("true", "agents-main", "vault-ro"),
             ("false", "agents-household", "vault-rw"),
             ("true", "agents-household", "vault-ro"),
+            # The workspace of the coordinator, in place (effort 0017).
+            ("false", "agents-household", "workspace-share-coordinator"),
+            ("true", "agents-household", "workspace-share-coordinator-ro"),
         },
         "/vault-infra": {
             ("false", "agents-infra", "vault-rw"),
@@ -163,6 +170,13 @@ def test_each_share_has_one_volume_to_write_and_one_to_read():
         "/vault-finance": {
             ("false", "agents-finance", "vault-rw"),
             ("true", "agents-finance", "vault-ro"),
+            # The workspace of the finance agent, in place (effort 0017).
+            ("false", "agents-household", "workspace-share-finance"),
+            ("true", "agents-household", "workspace-share-finance-ro"),
+        },
+        "/agents-household-health": {
+            ("false", "agents-household", "workspace-share-health"),
+            ("true", "agents-household", "workspace-share-health-ro"),
         },
         # The share of the infra agent (effort 0017): its sandbox, its
         # gateway and its backup mover use the claim to write, its link

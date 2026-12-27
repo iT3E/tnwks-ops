@@ -23,6 +23,8 @@ SHARES = {
     "nfs-vault-infra": "/vault-infra",
     # The share of the infra agent, its workspace (effort 0017).
     "nfs-agents-infra": "/agents-infra",
+    # The share of the health agent of the household, its workspace.
+    "nfs-agents-household-health": "/agents-household-health",
 }
 # The uid that each share squashes its clients to: the uid of the sandbox
 # (10001) for a share that is the workspace of an agent (effort 0017), else
@@ -32,6 +34,7 @@ UIDS = {
     "/vault-finance": "10001",
     "/vault-infra": "1000",
     "/agents-infra": "10001",
+    "/agents-household-health": "10001",
 }
 
 
