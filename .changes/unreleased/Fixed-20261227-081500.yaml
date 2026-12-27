@@ -1,0 +1,3 @@
+kind: Fixed
+body: The auth-keys step of the infra and household gateways no longer stops the start of an OpenClaw update that migrates the database
+time: 2026-12-27T08:15:00Z
