@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.735.0 - 2026-12-27
+
+### Changed
+
+* The lab is off again and uses the small model on the plan, not Bedrock, after the test of OpenClaw 2026.12.21
+
 ## v2.734.0 - 2026-12-27
 
 ### Added
