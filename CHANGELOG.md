@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.733.1 - 2026-12-27
+
+### Fixed
+
+* The lab page no longer hangs on the sign-in check some time after the pod starts
+
 ## v2.733.0 - 2026-12-26
 
 ### Changed
