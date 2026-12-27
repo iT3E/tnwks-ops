@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.737.0 - 2026-12-27
+
+### Added
+
+* agents-infra: the refresher of the AWS session of the seal (effort 0012), suspended until its certificate and its profile exist. It gets a one-hour session that encrypts with the SOPS key and decrypts nothing, for the Gateway container only.
+
 ## v2.736.0 - 2026-12-27
 
 ### Changed
