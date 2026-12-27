@@ -67,7 +67,7 @@ to zero by a merge does not fire.
 kubectl -n <namespace> get deploy,sts,pods
 kubectl -n <namespace> describe pod <pod>
 kubectl -n <namespace> logs <pod> -c archive      # the agent pod: the archive step
-kubectl -n <namespace> logs <pod> -c doctor       # the agent pod: the state migration
+kubectl -n <namespace> logs <pod> -c agent        # the agent pod: the state migration
 kubectl -n flux-system get kustomizations | grep -E 'agents|litellm|model-bridge'
 ```
 
@@ -88,9 +88,14 @@ kubectl -n flux-system get kustomizations | grep -E 'agents|litellm|model-bridge
 
 - A failed `archive` init container: the state volume is full or not
   writable. Read the line, fix the cause in git.
-- A failed `doctor` after an image update: revert the update in a pull
-  request (owner approval). If the pod still fails, the state moved to the
-  new format: [restore after a failed update](#after-a-failed-update).
+- **The gateway does not start after an update.** It migrates the state itself
+  at the start, and exits with code 78 when it can not. Revert the update in a
+  pull request (owner approval). If the pod still fails, the state moved to
+  the new format: [restore after a failed update](#after-a-failed-update).
+  When the log of the gateway asks for `openclaw doctor --fix`, that is a manual
+  repair: a pull request adds the old `doctor` init container for one start
+  (`git log -S'name: doctor'` on `deployment.yaml` finds it), and a second one
+  removes it. On PostgreSQL it takes 20 minutes or more.
 - An image that does not pull, or a bad config: revert the last merge that
   touched the workload.
 
@@ -681,7 +686,7 @@ volume, with the start archives and the evidence of the change.
    this happens when an update came after the day before. Then the next pull
    request removes that Job and adds `agent-restore-2` with the image of the
    release of the archive (its tag and digest are in the history of
-   `deployment.yaml`). The agent keeps its own image: its `doctor` moves the
+   `deployment.yaml`). The agent keeps its own image: its gateway moves the
    restored state to its release at the start, as at an update.
 4. **Start the agent.** Owner approval: a pull request removes the Job and
    sets `replicas: 1`.
@@ -1617,7 +1622,7 @@ did not complete.
    nothing of it goes into an issue or a pull request.
 3. **Start the pod again.** Owner approval: a delete of the pod
    (`kubectl -n agents-pilot delete pod -l app.kubernetes.io/name=agent`).
-   The archive step and `doctor` run as at each start; a start took 32 to
+   The archive step runs as at each start; a start took 32 to
    42 seconds on 2026-11-12.
 4. **Revert the last update** if the agent still does not answer, in a pull
    request (owner approval).
@@ -1740,7 +1745,7 @@ sandbox filter is `src/plugins/web-provider-resolution-shared.ts:85-90`.)
      that puts back the lines of [agent-platform.md](agent-platform.md),
      "Web search".
    - **Not a verified official install:** the image at 0.4.0 or later, the
-     `official-plugins` init container before `doctor`, and no Brave path
+     `official-plugins` init container, and no Brave path
      in `plugins.load.paths`.
 7. **Turn search off,** through a merge: set `tools.web.search.enabled` to
    `false` in `openclaw.json` and take `web_search` out of
@@ -1760,7 +1765,7 @@ reasons:
 
 - The step also checks the state volume for plugins that the image did not
   put there: an install record of another plugin, or any file in
-  `state/extensions`. Such a plugin would run in `doctor` and in the
+  `state/extensions`. Such a plugin would run in the
   gateway, with the secrets of the agent. A start that goes on would run
   it.
 - With no plugin, `doctor` tries to install it from the npm registry. The

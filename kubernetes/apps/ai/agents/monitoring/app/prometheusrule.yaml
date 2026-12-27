@@ -33,7 +33,7 @@ spec:
           # of a trust domain and of the sandbox controller, and for the model
           # gateway, the model bridge and the MCP gateway in `ai`. A workload scaled to zero by a
           # merge does not fire. 10m: a start of the agent pod (archive and
-          # doctor) takes about 2 minutes, a rollout of the bridge less.
+          # plugins) takes about 4 minutes, a rollout of the bridge less.
           expr: |
             label_replace(
               max by (namespace, deployment) (kube_deployment_spec_replicas{namespace=~"agents-.+|agent-sandbox-system"} or kube_deployment_spec_replicas{namespace="ai", deployment=~"litellm|model-bridge|mcp-gateway"})
@@ -53,7 +53,7 @@ spec:
             dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentplatformworkloadnotready"
             summary: "{{ $labels.namespace }}/{{ $labels.workload }} has {{ $value }} pod(s) less ready than wanted."
-            description: "kubectl -n {{ $labels.namespace }} describe pod of {{ $labels.workload }}: an init container that failed (archive, doctor) or a lock on the state volume; revert the last image if it came with an update."
+            description: "kubectl -n {{ $labels.namespace }} describe pod of {{ $labels.workload }}: an init container that failed (archive, port), a gateway that can not migrate its state (exit code 78) or a lock on the state volume; revert the last image if it came with an update."
 
         - alert: AgentPlatformCronJobFailed
           # The newest failed Job of a CronJob in a trust domain started after

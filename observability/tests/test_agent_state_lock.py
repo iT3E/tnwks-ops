@@ -49,10 +49,10 @@ def init(spec: dict, name: str) -> dict:
 
 
 @pytest.mark.parametrize("agent", NAMES)
-def test_the_lock_step_runs_before_doctor_with_no_secret_but_the_dsn(agent):
+def test_the_lock_step_runs_before_port_with_no_secret_but_the_dsn(agent):
     spec = pod(agent)
     names = [c["name"] for c in spec["initContainers"]]
-    assert names.index("archive") < names.index("recover-lock") < names.index("doctor")
+    assert names.index("archive") < names.index("recover-lock") < names.index("port")
     step = init(spec, "recover-lock")
     if agent in ("infra", "household"):
         # The wrapper of phase 4 of infra and phase 6 of household
@@ -62,7 +62,7 @@ def test_the_lock_step_runs_before_doctor_with_no_secret_but_the_dsn(agent):
         assert step["command"][2].rstrip().endswith("exec sh /scripts/recover-lock.sh")
     else:
         assert step["command"] == ["sh", "/scripts/recover-lock.sh"]
-    assert step["image"] == init(spec, "doctor")["image"]
+    assert step["image"] == init(spec, "port")["image"]
     assert "envFrom" not in step
     # The one secret: the DSN of the database cluster of the gateway, which
     # the gateway key names after the port (phase 4 of infra, phase 6 of

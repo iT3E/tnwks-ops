@@ -180,13 +180,13 @@ def test_the_pod_checks_the_one_user_and_clears_the_gateway_token():
     script = " ".join(containers["values-check"]["command"])
     assert "OPENCLAW_UI_ALLOW_USER" in script
     assert "key=OPENCLAW_UI_ALLOW_USER reason=form" in script
-    for name in ("doctor", "agent", "backup"):
+    for name in ("agent", "backup"):
         env = {e["name"]: e for e in containers[name]["env"]}
         assert env["OPENCLAW_GATEWAY_TOKEN"] == {"name": "OPENCLAW_GATEWAY_TOKEN", "value": ""}, name
         assert env["OPENCLAW_GATEWAY_PASSWORD"]["valueFrom"]["secretKeyRef"] == {
             "name": "agent-secret", "key": "OPENCLAW_GATEWAY_TOKEN"}, name
     # Each container that loads the config has the values of the UI.
-    for name in ("doctor", "official-plugins", "memory-index", "agent", "backup"):
+    for name in ("official-plugins", "memory-index", "agent", "backup"):
         refs = [e.get("configMapRef", {}).get("name") for e in containers[name].get("envFrom", [])]
         assert "agent-ui-settings" in refs, name
 

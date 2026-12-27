@@ -1,0 +1,3 @@
+kind: Changed
+body: The infra and household gateways no longer run the doctor at each start; the gateway migrates its state itself, with 30 minutes to start
+time: 2026-12-27T03:30:00Z

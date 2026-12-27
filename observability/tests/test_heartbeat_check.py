@@ -136,8 +136,6 @@ def test_services_are_the_running_agents_with_a_heartbeat():
         docs = [d for d in yaml.safe_load_all(deployment.read_text()) if d and d["kind"] == "Deployment"]
         c = json.loads(config.read_text())
         assert "heartbeat" not in c["agents"]["defaults"], f"{config}: the gateway refuses the retired key"
-        (doctor,) = [i for i in docs[0]["spec"]["template"]["spec"]["initContainers"] if i["name"] == "doctor"]
-        assert "heartbeat" not in " ".join(doctor["command"]), f"{deployment}: the retired key"
         heartbeat = config.parts[-4] in HEARTBEAT_GATEWAYS
         # During the move of the finance agent into the household (runbook),
         # the household is at zero from step 7 to step 9 while its

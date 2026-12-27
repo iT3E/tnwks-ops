@@ -291,7 +291,7 @@ spec:
               mountPath: /home/node/.config
         # The lock step (scripts/recover-lock.sh of the pilot): a state lock
         # that a killed gateway left is recovered with the fingerprint of its
-        # own inspection, before doctor, which would wait on it. Its one
+        # own inspection, before the steps that open the state. Its one
         # secret is the DSN (phase 6, effort 0017).
         - name: recover-lock
           image: *image
@@ -351,7 +351,7 @@ spec:
         # differs from the one of openclaw.json, and logs a dry run of the way
         # back to sqlite before the gateway starts; a failed one is a warning
         # (back=failed) and the pod starts (R17 point 11). It runs after
-        # recover-lock, which frees the state lock, and before doctor, which
+        # recover-lock, which frees the state lock, and before the gateway, which
         # reads openclaw.json; archive keeps a copy of the SQLite stores from
         # before the port.
         - name: port
@@ -404,77 +404,6 @@ spec:
             limits:
               memory: 2Gi
           volumeMounts: *configMounts
-        # Doctor migrates the state of an older release, with the npm cache
-        # of the image, offline. The daily check of the platform is an
-        # automation job in the state of the gateway: OpenClaw 2026.12.12
-        # retired the config key that this step added to its copy, and its
-        # doctor kept the check as that job (2026-12-16). As main: the
-        # gateway token is empty and its value is the password, as
-        # trusted-proxy auth needs.
-        - name: doctor
-          image: *image
-          imagePullPolicy: IfNotPresent
-          command:
-            - sh
-            - -c
-            - >-
-              mkdir -p /tmp/doctor
-              && cp /home/node/config/openclaw.json /tmp/doctor/openclaw.json
-              && cp /home/node/config/identity-scopes.json /tmp/doctor/identity-scopes.json
-              && cp -R /opt/openclaw/npm-cache /tmp/doctor/npm-cache
-              && printf 'cache=/tmp/doctor/npm-cache\noffline=true\n' > /tmp/doctor/npmrc
-              && NPM_CONFIG_USERCONFIG=/tmp/doctor/npmrc npm_config_offline=true
-              exec node /app/openclaw.mjs doctor --fix --non-interactive
-          env:
-            - name: OPENCLAW_STATE_DIR
-              value: /home/node/data/state
-            - name: OPENCLAW_CONFIG_PATH
-              value: /tmp/doctor/openclaw.json
-            - name: XDG_CACHE_HOME
-              value: /home/node/data/state/.cache
-            - name: OPENCLAW_NO_AUTO_UPDATE
-              value: "1"
-            - name: DO_NOT_TRACK
-              value: "1"
-            - name: OPENCLAW_OFFLINE
-              value: "1"
-            - &clearGatewayToken
-              name: OPENCLAW_GATEWAY_TOKEN
-              value: ""
-            - &localGatewayPassword
-              name: OPENCLAW_GATEWAY_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: agent-secret
-                  key: OPENCLAW_GATEWAY_TOKEN
-            - *databaseDsn
-          envFrom: &secrets
-            - secretRef:
-                name: agent-secret
-            - &uiSettings
-              configMapRef:
-                name: agent-ui-settings
-          securityContext: *containerSecurity
-          resources:
-            requests:
-              cpu: 100m
-              memory: 256Mi
-            limits:
-              memory: 2Gi
-          volumeMounts: &stateMounts
-            - name: state
-              mountPath: /home/node/data
-            - name: config
-              mountPath: /home/node/config
-              readOnly: true
-            - name: tmp
-              mountPath: /tmp
-              subPath: tmp
-            - name: user-config
-              mountPath: /home/node/.config
-            - name: guidance
-              mountPath: /home/node/guidance
-              readOnly: true
         # The official plugins step of the image: it stops the start on a
         # plugin in the state that the image did not put there. No secret.
         - name: official-plugins
@@ -501,7 +430,9 @@ spec:
               OPENCLAW_CONFIG_PATH="$d/openclaw.json" install-official-plugins
           env: *env
           envFrom:
-            - *uiSettings
+            - &uiSettings
+              configMapRef:
+                name: agent-ui-settings
           securityContext: *containerSecurity
           resources:
             requests:
@@ -509,7 +440,20 @@ spec:
               memory: 256Mi
             limits:
               memory: 2Gi
-          volumeMounts: *stateMounts
+          volumeMounts: &stateMounts
+            - name: state
+              mountPath: /home/node/data
+            - name: config
+              mountPath: /home/node/config
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+              subPath: tmp
+            - name: user-config
+              mountPath: /home/node/.config
+            - name: guidance
+              mountPath: /home/node/guidance
+              readOnly: true
         # The model keys of the three agents (SPK-12 of effort 0007): the key
         # of each agent goes into its auth profile litellm:<id> in the state,
         # with the CLI offline, and the order of the profiles of the provider
@@ -714,8 +658,15 @@ spec:
             # chats on the model gateway.
             - name: TNWKS_SKILL_WORKSHOP_REVIEW_PER_SESSION
               value: "1"
-            - *clearGatewayToken
-            - *localGatewayPassword
+            - &clearGatewayToken
+              name: OPENCLAW_GATEWAY_TOKEN
+              value: ""
+            - &localGatewayPassword
+              name: OPENCLAW_GATEWAY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: OPENCLAW_GATEWAY_TOKEN
             - *databaseDsn
             # The embeddings key of each agent: its model key, which lists
             # its embeddings model too.
@@ -773,7 +724,9 @@ spec:
                 - "require('http').get('http://127.0.0.1:18789/healthz', r => process.exit(r.statusCode < 400 ? 0 : 1)).on('error', () => process.exit(1))"
             periodSeconds: 10
             timeoutSeconds: 10
-            failureThreshold: 30
+            # 30 minutes: the gateway migrates the state itself at the first start
+            # of a new release, and a kill in the middle needs a restore.
+            failureThreshold: 180
           readinessProbe:
             exec:
               command:
@@ -848,7 +801,10 @@ spec:
               export TMPDIR="$s"
               INSTRUCTION_WORKSPACES='/home/node/data/state/workspace-coordinator /home/node/data/state/workspace-finance /home/node/data/state/workspace-health' BACKUP_AGENTS='coordinator finance health' PORTED=/home/node/data/.tnwks-database-ported PROGRESS=/home/node/data/.tnwks-database-port OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh
           env: *gatewayEnv
-          envFrom: *secrets
+          envFrom: &secrets
+            - secretRef:
+                name: agent-secret
+            - *uiSettings
           resources:
             requests:
               cpu: 10m
