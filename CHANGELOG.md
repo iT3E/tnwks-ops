@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.737.1 - 2026-12-27
+
+### Fixed
+
+* The uptime probes of site 2 no longer ask the name of the lab (lab-agents), which is started and stopped by hand, so a stopped lab raises no alert and uses no error budget
+
 ## v2.737.0 - 2026-12-27
 
 ### Added

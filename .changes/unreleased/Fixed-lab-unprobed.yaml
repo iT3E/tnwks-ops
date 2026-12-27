@@ -1,3 +1,0 @@
-kind: Fixed
-body: The uptime probes of site 2 no longer ask the name of the lab (lab-agents), which is started and stopped by hand, so a stopped lab raises no alert and uses no error budget
-time: 2026-12-27T07:10:00.000000000Z
