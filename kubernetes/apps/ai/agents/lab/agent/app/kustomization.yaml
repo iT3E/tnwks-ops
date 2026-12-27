@@ -12,6 +12,7 @@ resources:
   - ./deployment.yaml
   - ./service.yaml
   - ./ingress.yaml
+  - ./oc400-check.yaml
 configMapGenerator:
   - name: agent-ui-settings
     literals:
@@ -33,6 +34,12 @@ configMapGenerator:
       - sandbox-start.sh=../../../shared/scripts/sandbox-start.sh
     literals:
       - sandbox-gateway-endpoint=https://openshell.agents-lab.svc.cluster.local:8080
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled
+  - name: oc400-check
+    files:
+      - check.sh=./oc400-check.sh
     options:
       annotations:
         kustomize.toolkit.fluxcd.io/substitute: disabled

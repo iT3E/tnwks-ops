@@ -1,0 +1,211 @@
+---
+# One run of the check for openclaw issue 228360 (HTTP 400 on new and
+# compacted sessions through the plan), on three OpenClaw versions in turn:
+# 2026.12.14 (good in prod), 2026.12.17 (bad in prod) and 2026.12.21. Each has
+# a private gateway on loopback and an empty state, away from the lab agent.
+# The result is in the log: "OC400 version=<v> verdict=...". A pull request
+# removes this file, oc400-check.sh and the policy below when the test ends.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: oc400-check
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: oc400-check
+        logs.home.arpa/ship: "true"
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # OpenClaw refuses a temp directory that its group can write.
+        - name: prep
+          image: ghcr.io/it3e/tnwks-agent-image:0.35.1@sha256:95aeba78a6c6f7251e10891af9f4615944d89aac9d4ab82bcfc1fa1c3b17f585
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - umask 077; for v in v14 v17 v21; do mkdir -p /work/$v/tmp /work/$v/data /work/$v/config; done; chmod 700 /work/v*/tmp /work/v*/data /work/v*/config
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: work
+              mountPath: /work
+        - name: v14
+          image: ghcr.io/it3e/tnwks-agent-image:0.35.1@sha256:95aeba78a6c6f7251e10891af9f4615944d89aac9d4ab82bcfc1fa1c3b17f585
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/check/check.sh", "2026.12.14"]
+          env:
+            - name: LITELLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: LITELLM_API_KEY
+            - name: LITELLM_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: agent-ui-settings
+                  key: LITELLM_BASE_URL
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 3Gi
+          volumeMounts:
+            - name: check
+              mountPath: /check
+              readOnly: true
+            - name: config
+              mountPath: /home/node/config
+              readOnly: true
+            - name: work
+              mountPath: /tmp
+              subPath: v14/tmp
+            - name: work
+              mountPath: /home/node/data
+              subPath: v14/data
+            - name: work
+              mountPath: /home/node/.config
+              subPath: v14/config
+        - name: v17
+          image: ghcr.io/it3e/tnwks-agent-image:0.35.0@sha256:7e18cfdc6a2f63a3fad7b0a7a03ed286ee0375edc5453a1ad8bee4e06d6c0799
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/check/check.sh", "2026.12.17"]
+          env:
+            - name: LITELLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: LITELLM_API_KEY
+            - name: LITELLM_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: agent-ui-settings
+                  key: LITELLM_BASE_URL
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 3Gi
+          volumeMounts:
+            - name: check
+              mountPath: /check
+              readOnly: true
+            - name: config
+              mountPath: /home/node/config
+              readOnly: true
+            - name: work
+              mountPath: /tmp
+              subPath: v17/tmp
+            - name: work
+              mountPath: /home/node/data
+              subPath: v17/data
+            - name: work
+              mountPath: /home/node/.config
+              subPath: v17/config
+      containers:
+        - name: v21
+          image: ghcr.io/it3e/tnwks-agent-image-lab:stock-fbec80e@sha256:e1e7ebe2586d499c1440c7290b755b191e2ca5b35d997f8b86b2864f51ba919f
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/check/check.sh", "2026.12.21"]
+          env:
+            - name: LITELLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: agent-secret
+                  key: LITELLM_API_KEY
+            - name: LITELLM_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: agent-ui-settings
+                  key: LITELLM_BASE_URL
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 3Gi
+          volumeMounts:
+            - name: check
+              mountPath: /check
+              readOnly: true
+            - name: config
+              mountPath: /home/node/config
+              readOnly: true
+            - name: work
+              mountPath: /tmp
+              subPath: v21/tmp
+            - name: work
+              mountPath: /home/node/data
+              subPath: v21/data
+            - name: work
+              mountPath: /home/node/.config
+              subPath: v21/config
+      volumes:
+        - name: check
+          configMap:
+            name: oc400-check
+        - name: config
+          configMap:
+            name: agent-config
+        - name: work
+          emptyDir:
+            sizeLimit: 8Gi
+---
+# Out: only the model gateway, as the lab agent (networkpolicy.yaml). In: nothing.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: oc400-check
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: oc400-check
+  ingress: []
+  enableDefaultDeny:
+    ingress: true
+    egress: true
+  egress:
+    - toCIDR:
+        - 10.10.91.142/32
+      toPorts:
+        - ports:
+            - port: "4000"
+              protocol: TCP
