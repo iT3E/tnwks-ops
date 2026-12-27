@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.740.1 - 2026-12-27
+
+### Fixed
+
+* The household session check reads the live config with admin access, so it compares the default receive, the sends and the visibility again instead of failing on each run; its lab runs the household image.
+
 ## v2.740.0 - 2026-12-27
 
 ### Changed
