@@ -42,4 +42,6 @@ def test_the_first_rollout_policy_check_makes_no_table_and_port_ports(first_roll
     assert "script-exit=0" in check_out, cut(check_out)
     assert "after policy-check: 0" in counts, counts
     assert PORT_OK in out, cut(out)
-    assert "after port: 151" in counts, counts
+    # OpenClaw 2026.12.21: 151 before it, and agent schema 48 adds the tables
+    # trajectory_archive_runs and trajectory_archive_state.
+    assert "after port: 154" in counts, counts

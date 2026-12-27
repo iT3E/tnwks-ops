@@ -1,10 +1,8 @@
 #!/bin/sh
 # The link check of a share (effort 0017, Design Doc section 4.1.4). A
-# CronJob of each share runs it at 02:50 in the time zone of the dreaming
-# cron of the gateway, ten minutes before that cron (03:00). A link at
-# MEMORY.md, DREAMS.md or memory/, or a link in memory/, lets the next
-# dreaming run of the gateway read and rewrite the file that the link names,
-# out of the share. The check only reports: it mounts the share read only,
+# CronJob of each share runs it each night at 02:50. A link at MEMORY.md,
+# DREAMS.md or memory/, or a link in memory/, can make the gateway read or
+# write the file that the link names, out of the share. The check only reports: it mounts the share read only,
 # prints one line for each link (the first 20), and ends with exit 1, so
 # AgentPlatformCronJobFailed fires for its CronJob. It does not remove the
 # link. Exit 2: the share is not there, or the walk of memory/ did not end in

@@ -1,0 +1,3 @@
+kind: Changed
+body: The infra agent moves to OpenClaw 2026.12.21, and its Dreaming config goes, because OpenClaw retired Dreaming. Existing notes stay. The nightly link check of its share stays
+time: 2026-12-27T18:15:00Z
