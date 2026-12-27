@@ -23,7 +23,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 AGENTS = ROOT / "kubernetes/apps/ai/agents"
 SCRIPT = AGENTS / "shared/scripts/sandbox-reset.sh"
-READ_AT = {"0.35.1": "2026.12.14"}
+READ_AT = {"0.35.1": "2026.12.14", "0.37.0": "2026.12.21"}
 NAME = "oc-0123456789abcdef"
 PROTECTED = ["oc-1xq4os1q6gv2p7xa", "oc-1mby7fbturlgxujj", "oc-5acepqz0eukpja2x", "oc-25avgnm0dieobjqf"]
 

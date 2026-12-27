@@ -276,6 +276,22 @@ def test_a_stop_at_each_point_of_the_move_and_a_rerun(tmp_path):
     every_stop(tmp_path, House.guard, lambda h, stop: h.move(stop=stop), after)
 
 
+def test_the_move_and_the_way_back_never_reset_a_sandbox(tmp_path):
+    """Only the guard of the start resets a sandbox: a reset here would go past its state file."""
+    house = House(tmp_path, small=True)
+    log = tmp_path / "sandbox-calls"
+    for command in (house.bin / "openshell", tmp_path / "reset.sh"):
+        house.command(command, f'#!/bin/sh\necho "$0 $*" >> "{log}"\n')
+    house.env["RESET_SCRIPT"] = str(tmp_path / "reset.sh")
+    house.guard()
+    ok(house.move())
+    ok(house.move())
+    house.guard()
+    ok(house.back())
+    ok(house.move())
+    assert not log.exists(), log.read_text()
+
+
 def test_with_no_mirror_record_nothing_is_copied(tmp_path):
     house = House(tmp_path)
     before = house.everything()
