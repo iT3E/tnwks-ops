@@ -488,8 +488,7 @@ spec:
               # "Explicit login/upsert is replacement even when the operator supplies
               # identical bytes"), and each automation recorded on the old one stops
               # with "signed in again or replaced". So the key is pasted only when its
-              # sha256 differs from the one of the last paste, or when the order step
-              # finds no saved profile.
+              # sha256 differs from the one of the last paste.
               digest() {
                 node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(require("node:crypto").createHash("sha256").update(s).digest("hex")))'
               }
@@ -499,26 +498,29 @@ spec:
               for id in coordinator finance health; do
                 key=$(printenv "LITELLM_KEY_$(printf %s "$id" | tr a-z A-Z)")
                 want=$(printf %s "$key" | digest)
-                pasted=no
+                # The same key as the last paste: no command opens the database. Before
+                # the first start of the gateway of a new release the database may need
+                # a migration, which only the gateway makes, and then each command of
+                # the CLI on it fails.
+                if [ "$(cat "$mark/litellm-$id" 2> /dev/null || true)" = "$want" ]; then
+                  echo "auth-keys agent=$id pasted=no"
+                  continue
+                fi
+                rm -f "$mark/litellm-$id"
                 ok=
                 for t in 1 2 3 4 5 6 7 8 9 10; do
                   recover
-                  if [ "$(cat "$mark/litellm-$id" 2> /dev/null || true)" != "$want" ]; then
-                    printf %s "$key" | node /app/openclaw.mjs models auth paste-api-key --provider litellm \
-                      --agent "$id" --profile-id "litellm:$id" > /dev/null 2>&1 || true
-                    pasted=yes
-                  fi
+                  printf %s "$key" | node /app/openclaw.mjs models auth paste-api-key --provider litellm \
+                    --agent "$id" --profile-id "litellm:$id" > /dev/null 2>&1 || true
                   if node /app/openclaw.mjs models auth order set --provider litellm --agent "$id" "litellm:$id" > /dev/null 2>&1; then
                     ok=1
                     break
                   fi
-                  # No saved profile: paste again on the next try.
-                  rm -f "$mark/litellm-$id"
                   sleep 3
                 done
                 if [ -z "$ok" ]; then echo "auth-keys result=failed step=order agent=$id"; exit 1; fi
                 printf '%s\n' "$want" > "$mark/litellm-$id"
-                echo "auth-keys agent=$id pasted=$pasted"
+                echo "auth-keys agent=$id pasted=yes"
               done
               recover
               echo "auth-keys result=done"

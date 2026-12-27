@@ -88,6 +88,9 @@ kubectl -n flux-system get kustomizations | grep -E 'agents|litellm|model-bridge
 
 - A failed `archive` init container: the state volume is full or not
   writable. Read the line, fix the cause in git.
+- **A new model key never ships with an OpenClaw update.** The auth-keys step
+  can write a key only to a database that the gateway has migrated. Merge the
+  update first, wait for a ready pod, then change the key.
 - **The gateway does not start after an update.** It migrates the state itself
   at the start, and exits with code 78 when it can not. Revert the update in a
   pull request (owner approval). If the pod still fails, the state moved to
@@ -856,8 +859,11 @@ container), and clear its override with `sessions.patch` and
 `"communication": null` (owner approval). `no-home`: the next check writes
 it again from git. `sends`, `visibility`, `default-receive`: the live config
 is not the config of git, so start the pod again (owner approval).
-`profiles`: the auth-keys step of the pod writes the profiles; remove the
-other profile with the gateway offline, then start the pod again.
+`profiles`: remove the other profile with the gateway offline. The auth-keys
+step of the pod writes a profile only when its key changed. When a profile is
+lost, remove its mark `auth-keys/litellm-<agent>` in the state directory, then
+start the pod again: the step writes the profile, and each automation of that
+agent needs a new sign-in.
 
 ### AgentSessionCheckStale
 
@@ -2425,7 +2431,7 @@ the gateway pod.
    the Secret `openclaw-infra-pg-app`, a required key, in each container of
    the pod that runs OpenClaw with the gateway key: `policy-check` (a patch
    in `infra/agent/app/kustomization.yaml`; the Component does not change),
-   `archive`, `recover-lock`, `port`, `doctor`, `official-plugins`, `auth-keys`,
+   `archive`, `recover-lock`, `port`, `official-plugins`, `auth-keys`,
    `memory-index`, the gateway container and `backup`. Without the Secret
    the pod does not start. No other gateway and never the sandbox gets it.
    `policy-check` reads the port key `openclaw-port.json` (a second patch in
@@ -2510,7 +2516,7 @@ config files and the same two marks; the merge rolls the gateway pod of
    and the cluster archives its WAL and has a recent backup.
 2. The DSN is `OPENCLAW_DATABASE_DSN` from the key `uri` of the Secret
    `openclaw-household-pg-app`, a required key, in `archive`, `recover-lock`,
-   `port`, `doctor`, `official-plugins`, `auth-keys`, `memory-index`, the
+   `port`, `official-plugins`, `auth-keys`, `memory-index`, the
    gateway container and `backup`.
 3. Not on infra: `policy-check` gets no DSN (R17 point 10 names infra only).
    A patch in `household/agent/app/kustomization.yaml` points it at the port
