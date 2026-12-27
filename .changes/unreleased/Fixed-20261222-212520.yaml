@@ -1,0 +1,3 @@
+kind: Fixed
+body: The household session check reads the live config with admin access, so it compares the default receive, the sends and the visibility again instead of failing on each run; its lab runs the household image.
+time: 2026-12-22T21:25:20Z
