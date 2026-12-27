@@ -9,7 +9,9 @@ whole, and a rerun ends in the same tree as a run with no stop.
 """
 import copy
 import os
+import re
 import shutil
+import stat
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
@@ -61,6 +63,8 @@ def tree(folder: Path) -> dict:
                 out[key] = ("link", os.readlink(p))
             elif p.is_dir():
                 out[key] = ("dir",)
+            elif not p.is_file():
+                out[key] = ("special",)
             else:
                 out[key] = ("file", p.read_text(), p.stat().st_mode & 0o777)
     return out
@@ -212,6 +216,14 @@ def assert_kept(house, before):
     assert {k: now.get(k) for k in before} == before
 
 
+def opened(folder):
+    """A read only folder can not be removed."""
+    for base, dirs, _ in os.walk(folder):
+        for name in dirs:
+            if not (Path(base) / name).is_symlink():
+                (Path(base) / name).chmod(0o755)
+
+
 def every_stop(tmp_path, prepare, action, after, hows=("after", "half")):
     """Prepares a house, stops the action at each of its points in a twin of
     that house, and calls after with each twin."""
@@ -226,6 +238,7 @@ def every_stop(tmp_path, prepare, action, after, hows=("after", "half")):
             return False
         assert result.returncode != 0, result.stdout + result.stderr
         after(house)
+        opened(house.tmp)
         shutil.rmtree(house.tmp)
         return True
 
@@ -491,6 +504,7 @@ def test_a_stop_at_each_point_of_the_way_back_and_a_rerun(tmp_path):
         before = kept_files(house)
         ok(house.back())
         assert_back(house)
+        assert not any((house.lists(a) / "backing").exists() for a in house.agents)
         assert_kept(house, before)
         assert tree(house.shares) == house.before
 
@@ -631,11 +645,15 @@ def test_a_stop_at_each_point_of_a_second_switch_and_a_rerun(tmp_path, before):
 @pytest.mark.parametrize("before", [plain_revert, with_way_back])
 def test_the_way_back_after_a_second_switch_that_stopped(tmp_path, before):
     """An agent with no finished copy keeps its old workspace, the newest one.
-    An agent with a finished copy gets the share, which has that work too."""
+    An agent with a finished copy gets the share, which has that work too. A stop
+    before the old done file is gone is a rollback after a plain revert (Z25):
+    the share wins, and the newer files are kept."""
     seen = set()
     def after(house):
         ws = {a: tree(house.workspace(a)) for a in house.agents}
         done = [a for a in house.agents if (house.lists(a) / "done").exists()]
+        # A stop before the first write leaves the end of the last way back.
+        ended = [a for a in done if (house.lists(a) / "back").exists()]
         shares = tree(house.shares)
         house.guard()
         result = ok(house.back())
@@ -643,12 +661,18 @@ def test_the_way_back_after_a_second_switch_that_stopped(tmp_path, before):
         seen.add(tuple(done))
         for a in house.agents:
             now = tree(house.workspace(a))
-            if a not in done:
-                assert f"agent={a} result=skipped reason=the-move-never-ended" in result.stdout
+            if a not in done or a in ended:
+                reason = "done" if a in ended else "the-move-never-ended"
+                assert f"agent={a} result=skipped reason={reason}" in result.stdout
                 assert now == ws[a]
             else:
+                copied = tree(house.share(a))["AGENTS.md"] == ws[a]["AGENTS.md"]
+                assert (f"agent={a} WARNING" in result.stdout) == (not copied)
                 for path in ("AGENTS.md", "memory/2026-12-28.md", "memory/2026-12-30.md", "a new folder/x y.md"):
-                    assert now[path] == ws[a][path], (a, path)
+                    if copied or path not in kept(house, a):
+                        assert now[path] == ws[a][path], (a, path)
+                    else:
+                        assert ws[a][path][1] in kept(house, a)[path], (a, path)
 
     every_stop(tmp_path, before, lambda h, stop: h.move(stop=stop), after, hows=("after",))
     # A stop between the two agents was one of them.
@@ -669,11 +693,291 @@ def test_a_second_switch_never_takes_the_place_of_a_note(tmp_path):
     assert house.everything() == before
 
 
-def test_a_way_back_after_a_plain_revert_keeps_the_newer_workspace(tmp_path):
+def assert_rollback(house):
+    """The share won, and nothing of the workspace is lost."""
+    house.assert_notes()
+    for a in house.agents:
+        want = dict(house.back_want[a])
+        now = tree(house.workspace(a))
+        # What is in the workspace only stays there.
+        want.update({k: now.get(k) for k in ("memory/2026-12-30.md", "a new folder", "a new folder/x y.md")})
+        assert None not in want.values() and now == want, a
+        got = kept(house, a)
+        assert got["AGENTS.md"] == {"changed on both sides\n"} and got["run me.sh"] == {"#!/bin/sh\n"}
+        assert got["memory/2026-12-20.md"] == {"day, changed in the workspace only\n"}
+        assert got["memory/2026-12-28.md"] == {"the same day in the workspace\n"}
+
+
+def test_a_rollback_after_a_plain_revert_copies_the_share_and_keeps_the_newer_files(tmp_path):
+    """Z25, the residual risk 5 of the design."""
     house = House(tmp_path)
     plain_revert(house)
+    shares = tree(house.shares)
+    result = ok(house.back())
+    assert_rollback(house)
+    assert tree(house.shares) == shares
+    assert result.stdout.count("WARNING the old workspace changed after the move") == 3
+    for path in ("AGENTS.md", "run me.sh", "memory/2026-12-20.md", "memory/2026-12-28.md"):
+        assert len(re.findall(rf"kept in \w+-\w+-\w+: {re.escape(path)}\n", result.stdout)) == 3, result.stdout
+    # The next switch takes the files that only the workspace has.
+    ok(house.move())
+    for a in house.agents:
+        assert (house.share(a) / "a new folder/x y.md").read_text() == "x\n"
+        assert (house.share(a) / "memory/2026-12-30.md").read_text() == "newest day\n"
+        assert (house.share(a) / "AGENTS.md").read_text() == "changed\n"
+
+
+def test_a_stop_at_each_point_of_a_rollback_after_a_plain_revert(tmp_path):
+    def after(house):
+        before = kept_files(house)
+        # The rerun of a copy that began still warns.
+        began = [a for a in house.agents if (house.lists(a) / "backing").exists() and not (house.lists(a) / "back").exists()]
+        result = ok(house.back())
+        assert all(f"agent={a} WARNING" in result.stdout for a in began)
+        assert_rollback(house)
+        assert_kept(house, before)
+
+    every_stop(tmp_path, plain_revert, lambda h, stop: h.back(stop=stop), after)
+
+
+# Links, read only folders, and what the copy can not take.
+
+def hard_files(house, read_only=True):
+    """Files that are hard to move, before the first switch."""
+    house.read_only = read_only
+    for a in house.agents:
+        share, ws = house.share(a), house.workspace(a)
+        for path in ("docs/x.md", "deep/docs/x.md", "work/k.md", "mod/a.go", "mod/sub/b.go", "locked/w.md"):
+            (ws / path).parent.mkdir(parents=True, exist_ok=True)
+            (ws / path).write_text(f"{path} of {a}\n")
+        (share / "locked").mkdir()
+        (share / "locked/note.md").write_text("a note\n")
+        house.notes[a], house.old[a] = tree(share), tree(ws)
+        for folder in (ws / "mod/sub", ws / "mod", share / "locked"):
+            folder.chmod(0o555 if read_only else 0o755)
+
+
+def modes(root, *paths):
+    return [oct((root / p).stat().st_mode & 0o777) for p in paths]
+
+
+def assert_hard_moved(house):
+    house.assert_moved()
+    for a in house.agents:
+        assert modes(house.share(a), "mod", "mod/sub", "locked", "docs") == ["0o555", "0o555", "0o555", oct(
+            (house.workspace(a) / "docs").stat().st_mode & 0o777)]
+        assert not (house.lists(a) / "modes-move").exists()
+
+
+def hard_work(house):
+    """In mode remote each agent moves docs to work/docs and leaves a link, and
+    puts a link to the workspace of the next agent at deep/docs."""
+    house.guard()
+    ok(house.move())
+    house.remote()
+    house.back_want = {}
+    for n, a in enumerate(house.agents):
+        share, other = house.share(a), house.agents[(n + 1) % len(house.agents)]
+        (share / "docs").rename(share / "work/docs")
+        (share / "docs").symlink_to("work/docs")
+        (share / "work/docs/x.md").write_text(f"newer x of {a}\n")
+        shutil.rmtree(share / "deep/docs")
+        (share / "deep/docs").symlink_to(f"../../workspace-{other}/docs")
+        for folder in ("mod", "mod/sub"):
+            (share / folder).chmod(0o755)
+        (share / "mod/a.go").write_text(f"newer go of {a}\n")
+        (share / "mod/sub/b.go").unlink()
+        for folder in ("mod/sub", "mod"):
+            (share / folder).chmod(0o555 if house.read_only else 0o755)
+        now = tree(share)
+        want = {k: v for k, v in house.old[a].items() if k not in ("docs/x.md", "deep/docs/x.md", "mod/sub/b.go")}
+        want.update({k: now[k] for k in ("docs", "deep/docs", "work/docs", "work/docs/x.md", "mod/a.go")})
+        house.back_want[a] = want
+    house.guard()
+    house.before = tree(house.shares)
+
+
+def assert_hard_back(house):
+    assert tree(house.shares) == house.before
+    for a in house.agents:
+        assert tree(house.workspace(a)) == house.back_want[a], a
+        assert modes(house.workspace(a), "mod", "mod/sub") == ["0o555" if house.read_only else "0o755"] * 2
+        # Each kept file is one of this agent, in its first version.
+        assert kept(house, a) == {p: {f"{p} of {a}\n"} for p in ("docs/x.md", "deep/docs/x.md", "mod/a.go", "mod/sub/b.go")}, a
+        assert not (house.lists(a) / "modes-back").exists()
+
+
+@pytest.mark.parametrize("read_only", [False, True])
+def test_the_way_back_moves_nothing_through_a_link(tmp_path, read_only):
+    house = House(tmp_path, small=True)
+    hard_files(house, read_only)
+    hard_work(house)
+    ok(house.back())
+    assert_hard_back(house)
+    # A second run of the whole copy finds the links in the workspace.
+    for a in house.agents:
+        (house.lists(a) / "back").unlink()
+        (house.lists(a) / "backing").write_text("same\n")
+    ok(house.back())
+    assert_hard_back(house)
+    ok(house.move())
+    assert tree(house.shares).keys() == house.before.keys()
+
+
+def test_a_stop_at_each_point_of_the_way_back_with_links_and_read_only_folders(tmp_path):
+    def prepare(house):
+        hard_files(house)
+        hard_work(house)
+
+    def after(house):
+        before = kept_files(house)
+        ok(house.back())
+        assert_hard_back(house)
+        assert_kept(house, before)
+
+    every_stop(tmp_path, prepare, lambda h, stop: h.back(stop=stop), after)
+
+
+def test_a_stop_at_each_point_of_a_move_with_read_only_folders(tmp_path):
+    def prepare(house):
+        hard_files(house)
+        house.guard()
+
+    def after(house):
+        house.guard()
+        ok(house.move())
+        assert_hard_moved(house)
+
+    every_stop(tmp_path, prepare, lambda h, stop: h.move(stop=stop), after)
+
+
+@pytest.mark.parametrize("link", ["docs", "deep/docs"])
+def test_a_second_switch_writes_nothing_through_a_link_on_the_share(tmp_path, link):
+    house = House(tmp_path, small=True)
+    hard_files(house, read_only=False)
+    house.guard()
+    ok(house.move())
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    shutil.rmtree(house.share("finance") / link)
+    (house.share("finance") / link).symlink_to(outside)
+    (house.workspace("finance") / link / "x.md").write_text("newer\n")
     before = house.everything()
-    assert ok(house.back()).stdout.count("reason=the-old-workspace-is-newer") == 3
+    result = house.move()
+    assert result.returncode == 1 and f"agent=finance clash {link}\n" in result.stdout, result.stdout + result.stderr
+    assert house.everything() == before and not list(outside.iterdir())
+
+
+@pytest.mark.parametrize("path", ["AGENTS.md", "memory"])
+def test_a_folder_in_the_place_of_a_copied_file_stops_the_second_switch(tmp_path, path):
+    """What the agent put in that folder can be a note. The other way too."""
+    house = House(tmp_path, small=True)
+    house.guard()
+    ok(house.move())
+    there = house.share("finance") / path
+    if there.is_dir():
+        shutil.rmtree(there)
+        there.write_text("a file now\n")
+    else:
+        there.unlink()
+        there.mkdir()
+        (there / "part.md").write_text("part\n")
+    before = house.everything()
+    result = house.move()
+    assert result.returncode == 1 and f"agent=finance clash {path}\n" in result.stdout
+    assert house.everything() == before
+
+
+@pytest.mark.parametrize("side", ["share", "workspace"])
+@pytest.mark.parametrize("kind", ["pipe", "socket", "newline", "unreadable"])
+@pytest.mark.parametrize("action", ["move", "back"])
+def test_what_the_copy_can_not_take_stops_it_before_a_write(tmp_path, action, kind, side):
+    if kind == "unreadable" and os.geteuid() == 0:
+        pytest.skip("root reads each file")
+    house = House(tmp_path, small=True)
+    if action == "back":
+        used(house)
+        (house.workspace("health") / "AGENTS.md").write_text("differs\n")
+    house.guard()
+    folder = (house.share if side == "share" else house.workspace)("health") / "memory"
+    folder.mkdir(exist_ok=True)
+    odd = folder / ("a\nb.md" if kind == "newline" else "odd.md")
+    before = house.everything()
+    if kind == "pipe":
+        os.mkfifo(odd)
+    elif kind == "socket":
+        # A bind takes no path as long as that of the runner.
+        os.mknod(odd, stat.S_IFSOCK | 0o600)
+    else:
+        odd.write_text("odd\n")
+    if kind == "unreadable":
+        if action == "move" and side == "share":
+            # Only a file on both sides is read there.
+            (house.workspace("health") / "memory/odd.md").write_text("odd\n")
+            before[1]["state/workspace-health/memory/odd.md"] = ("file", "odd\n", (folder / "odd.md").stat().st_mode & 0o777)
+        odd.chmod(0)
+    result = getattr(house, action)()
+    odd.unlink()
+    assert result.returncode == 1 and "agent=health result=failed reason=" in result.stderr, result.stdout + result.stderr
+    if kind != "unreadable":
+        reason = "name-with-a-newline" if kind == "newline" else "special-file"
+        assert f"reason={reason}" in result.stderr
+        assert re.search(rf"refused on the {side}: \w memory/{'a.b' if kind == 'newline' else 'odd'}\.md\n", result.stdout)
+    assert house.everything() == before
+
+
+def test_a_kept_file_never_takes_the_place_of_another(tmp_path):
+    """Names that end in .partial, on both sides of a second switch."""
+    house = House(tmp_path, small=True)
+    names = [f"{n}{end}" for n in "abcdefgh" for end in ("", ".partial")]
+    for text, folder in (("first", house.workspace("finance")),):
+        for name in names:
+            (folder / name).write_text(f"{text} {name}\n")
+    house.guard()
+    ok(house.move())
+    for name in names:
+        (house.share("finance") / name).write_text(f"share {name}\n")
+        (house.workspace("finance") / name).write_text(f"workspace {name}\n")
+    ok(house.move())
+    (folder,) = (house.state / ".tnwks-replaced").glob("finance-*")
+    assert {k: v[1] for k, v in tree(folder).items()} == {name: f"share {name}\n" for name in names}
+
+
+@pytest.mark.parametrize("then", ["back", "move"])
+def test_a_stop_between_the_file_back_and_the_end_of_backing(tmp_path, then):
+    house = House(tmp_path, small=True)
+    used(house)
+    house.guard()
+    ok(house.back())
+    before = house.everything()
+    for a in house.agents:
+        (house.lists(a) / "backing").write_text("same\n")
+    if then == "back":
+        assert ok(house.back()).stdout.count("result=skipped reason=done") == 3
+        assert house.everything() == before
+    ok(house.move())
+    assert not any((house.lists(a) / "backing").exists() for a in house.agents)
+
+
+@pytest.mark.parametrize("action", ["move", "back"])
+def test_only_the_files_that_differ_need_space(tmp_path, action):
+    house = House(tmp_path, small=True)
+    big = house.workspace("finance") / "memory/big.bin"
+    big.write_text("x" * 600_000)
+    house.old["finance"] = tree(house.workspace("finance"))
+    used(house)
+    house.guard()
+    house.command(house.bin / "df", "#!/bin/sh\necho head\necho fs 1 1 300 1% /\n")
+    first = house.back if action == "back" else house.move
+    if action == "move":
+        (house.workspace("finance") / "AGENTS.md").write_text("small\n")
+    ok(first())
+    for a in house.agents:
+        (house.lists(a) / "back").unlink(missing_ok=True)
+    (big if action == "move" else house.share("finance") / "memory/big.bin").write_text("y" * 600_000)
+    before = house.everything()
+    result = first()
+    assert result.returncode == 1 and "agent=finance result=failed reason=no-space" in result.stderr
     assert house.everything() == before
 
 

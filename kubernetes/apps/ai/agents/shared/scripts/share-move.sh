@@ -63,8 +63,16 @@ set -eu
 # of the first one on the share. The base says which side changed: a file that
 # changed in the workspace is newer, goes to the share, and the one it replaces
 # is kept in STATE/.tnwks-replaced/AGENT-TIME-XXXXXX, a new folder for each
-# run; a file that did not change leaves the one of the share alone. Before that copy the lists take the new
-# paths of both sides.
+# run; a file that did not change leaves the one of the share alone. Before
+# that copy the lists take the new paths of both sides.
+#
+# One case needs a person: the agent made a folder in the place of a copied
+# file, or the other way, and the workspace has the old kind. What is in that
+# folder can be a note, so it is a clash, and the step stops before it writes.
+#
+# A link is copied as a link, and nothing is read or written through one. A
+# name with a newline and a pipe, socket or device, on either side, stop the
+# step before it writes.
 #
 # A way back that began must end first (share-back.sh): until then the step
 # stops, as the old workspace is part old and part new.
@@ -72,7 +80,7 @@ usage() {
   echo "usage: share-move.sh in-place AGENT=SERVER:/EXPORT..." >&2
   exit 2
 }
-note() { echo "share-move: $step agent=$agent $*"; }
+note() { printf 'share-move: %s agent=%s %s\n' "$step" "$agent" "$*"; }
 bad() {
   echo "share-move: $step agent=$agent result=failed reason=$1" >&2
   failed=1
@@ -119,14 +127,87 @@ base() {
   sed -n 's/^[fl] //p' "$tmp/ws" | sums "$workspace" > "$tmp/sums" || return 1
   LC_ALL=C sort "$tmp/sums" > "$1"
 }
-# keep PATH: a new folder for the kept files of this run, and the folder of PATH
-# in it. Each run has its own, so no kept file is ever written over.
+# Nothing goes through a link, on either side: clear_way ROOT PATH
+# says that each folder on the way of PATH is a real folder of ROOT.
+clear_way() (
+  way=$1
+  rest=$2
+  while [ "$rest" != "${rest#*/}" ]; do
+    way=$way/${rest%%/*}
+    rest=${rest#*/}
+    if [ -L "$way" ] || [ ! -d "$way" ]; then exit 1; fi
+  done
+)
+# The folder modes. A folder that takes files must be open for this user, so a
+# read only one gets its mode at the end. The list modes holds the modes from
+# before the first change ("MODE PATH"), so a rerun knows them too. root is the
+# side that takes the files.
+wanted() {
+  if [ -e "$modes" ] && cut -d ' ' -f 2- "$modes" | grep -Fqx -- "$2"; then return 0; fi
+  { if [ -e "$modes" ]; then cat "$modes"; fi && printf '%s %s\n' "$1" "$2"; } | put "$modes" || die list
+}
+# open_parent PATH: the folder of PATH takes files.
+open_parent() {
+  case "$1" in */*) dir=${1%/*} ;; *) dir=. ;; esac
+  if [ -w "$root/$dir" ] && [ -x "$root/$dir" ]; then return 0; fi
+  mode=$(stat -c %a "$root/$dir") || die copy
+  wanted "$mode" "$dir"
+  chmod u+rwx "$root/$dir" || die copy
+}
+# new_folder FROM PATH: the folder PATH, with the mode of FROM.
+new_folder() {
+  open_parent "$2"
+  mode=$(stat -c %a "$1") || die copy
+  if [ $((0$mode & 0700)) -ne $((0700)) ]; then
+    wanted "$mode" "$2"
+    mode=700
+  fi
+  mkdir -m "$mode" "$root/$2" || die copy
+}
+set_modes() {
+  [ -e "$modes" ] || return 0
+  sort -r -k 2 "$modes" > "$tmp/modes" || die list
+  while IFS= read -r line; do
+    dir=${line#* }
+    if clear_way "$root" "$dir" && [ -d "$root/$dir" ] && [ ! -L "$root/$dir" ]; then
+      chmod "${line%% *}" "$root/$dir" || die copy
+    fi
+  done < "$tmp/modes"
+  rm -f "$modes" || die list
+}
+# kilobytes ROOT: the size of the files whose paths are on standard input.
+kilobytes() {
+  sed 's|^|./|' | (cd "$1" && tr '\n' '\0' | xargs -0 -r stat -c %s --) | awk '{ n += int($1 / 1024) + 4 } END { print n + 0 }'
+}
+# fit FOLDER NAME: only files, folders and links, and names that a list can
+# hold. It names the first five others.
+fit() {
+  find "$1" -mindepth 1 \( -path "$1/.git" -o -path "$1/.tnwks-*" -o -path "$1/.openshell-initialized*" \) -prune \
+    -o \( -name '*
+*' -o ! \( -type f -o -type d -o -type l \) \) -printf '%y %P\0' > "$tmp/odd" || { bad "unreadable-$2"; return 1; }
+  [ -s "$tmp/odd" ] || return 0
+  tr '\n\0' '?\n' < "$tmp/odd" > "$tmp/odd.lines"
+  head -n 5 "$tmp/odd.lines" > "$tmp/odd"
+  while IFS= read -r line; do note "refused on the $2: $line"; done < "$tmp/odd"
+  if grep -q '^[^fdl]' "$tmp/odd.lines"; then bad special-file; else bad name-with-a-newline-or-backslash; fi
+  return 1
+}
+# keep PATH: the file PATH of the share, whole, to the kept folder of this run.
+# The file on its way there has a name beside that folder, so it can not take
+# the place of a kept file.
 keep() {
   if [ -z "$kept" ]; then
     mkdir -p "$STATE/.tnwks-replaced" || die keep
     kept=$(mktemp -d "$STATE/.tnwks-replaced/$agent-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX") || die keep
   fi
   case "$1" in */*) mkdir -p "$kept/${1%/*}" || die keep ;; esac
+  rm -f "$kept.partial" || die keep
+  cp -P --preserve=mode,timestamps -- "$share/$1" "$kept.partial" || die keep
+  same "$share/$1" "$kept.partial" || die keep
+  mv -T -n -- "$kept.partial" "$kept/$1" || die keep
+  if there "$kept.partial"; then die keep; fi
+  sync
+  note "kept in ${kept##*/}: $1"
 }
 spec() {
   printf '%s\n' "$1" | grep -Eqx '[a-z][a-z0-9-]*=[^=[:space:]]+:/[^=[:space:]]+' || usage
@@ -142,17 +223,17 @@ ip_check() {
   mounted || { bad no-mount; return 0; }
   ls -A "$share" > /dev/null || { bad unreadable; return 0; }
   [ -w "$share" ] || { bad not-writable; return 0; }
-  if [ -e "$lists/backing" ]; then bad way-back-not-finished; return 0; fi
+  # With the file back that way back is whole, and only its last step is open.
+  if [ -e "$lists/backing" ] && [ ! -e "$lists/back" ]; then bad way-back-not-finished; return 0; fi
   if [ ! -d "$workspace" ] || [ -L "$workspace" ] || ! ls -A "$workspace" > /dev/null; then
     bad unreadable-workspace
     return 0
   fi
   if ls -A "$workspace" | grep -Eq '^(\.tnwks-|\.openshell-initialized)'; then bad reserved-name; return 0; fi
-  odd=$(find "$workspace" -mindepth 1 -path "$workspace/.git" -prune -o \( -name '*
-*' -o -name '*\\*' \) -print) || { bad unreadable-workspace; return 0; }
-  [ -z "$odd" ] || { bad name-with-a-newline-or-backslash; return 0; }
+  fit "$share" share || return 0
+  fit "$workspace" workspace || return 0
+  if walk "$workspace" | grep -Fq '\'; then bad name-with-a-newline-or-backslash; return 0; fi
   walk "$workspace" > "$tmp/ws" || { bad unreadable-workspace; return 0; }
-  if grep -q '^[^fdl]' "$tmp/ws"; then bad special-file; return 0; fi
   base "$tmp/base.$agent" || { bad unreadable-workspace; return 0; }
   walk "$share" > "$tmp/share" || { bad unreadable; return 0; }
   for list in copy notes base; do
@@ -210,9 +291,14 @@ ip_check() {
     $1 == "new" { print; next }
     there[path] != now[path] { print "replace " path }' \
     f=1 "$tmp/base" f=2 "$tmp/base.$agent" f=3 "$tmp/there" f=4 "$tmp/plan" > "$tmp/todo.$agent"
-  need=$(du -sk "$workspace") || { bad unreadable-workspace; return 0; }
+  # Only what the copy writes needs space: the files on the share, and the kept
+  # ones on the state volume.
+  need=$(sed -n 's/^new //p; s/^replace //p' "$tmp/todo.$agent" | kilobytes "$workspace") || { bad unreadable-workspace; return 0; }
   free=$(df -Pk "$share" | awk 'NR == 2 { print $4 }')
-  [ "${need%%[[:space:]]*}" -lt "${free:-0}" ] || bad no-space
+  [ "$need" -lt "${free:-0}" ] || { bad no-space; return 0; }
+  need=$(sed -n 's/^replace //p' "$tmp/todo.$agent" | kilobytes "$share") || { bad unreadable; return 0; }
+  free=$(df -Pk "$STATE" | awk 'NR == 2 { print $4 }')
+  [ "$need" -lt "${free:-0}" ] || bad no-space-for-the-kept-files
 }
 
 ip_lists() {
@@ -222,36 +308,35 @@ ip_lists() {
 }
 
 ip_copy() {
+  root=$share
+  modes=$lists/modes-move
   part=$share/.tnwks-copy-in
   kept=
   while IFS= read -r line; do
     todo=${line%% *}
     path=${line#* }
+    clear_way "$share" "$path" || die link-in-the-way
     if [ "$todo" = dir ]; then
-      if [ ! -d "$share/$path" ]; then
-        mkdir -p "$share/$path" || die copy
-        chmod --reference="$workspace/$path" "$share/$path" || die copy
-      fi
+      if there "$share/$path"; then die clash; fi
+      new_folder "$workspace/$path" "$path"
       continue
     fi
-    if [ "$todo" = replace ]; then
-      keep "$path"
-      cp -P --preserve=mode,timestamps -- "$share/$path" "$kept/$path.partial" || die keep
-      same "$share/$path" "$kept/$path.partial" || die keep
-      mv -T -n -- "$kept/$path.partial" "$kept/$path" || die keep
-      sync
-    fi
+    [ "$todo" = new ] || keep "$path"
     rm -f "$part" || die copy
     cp -P --preserve=mode,timestamps -- "$workspace/$path" "$part" || die copy
     same "$workspace/$path" "$part" || die copy-differs
+    open_parent "$path"
     if [ "$todo" = new ]; then
-      mv -T -n -- "$part" "$share/$path" || true
-      # Somebody made this path after the check.
-      if there "$part"; then die clash; fi
+      if ! mv -T -n -- "$part" "$share/$path" || there "$part"; then
+        # Somebody made this path after the check.
+        if there "$share/$path"; then die clash; fi
+        die copy
+      fi
     else
       mv -T -f -- "$part" "$share/$path" || die copy
     fi
   done < "$tmp/todo.$agent"
+  set_modes
   rm -f "$part" || die copy
   printf 'initialized' | put "$share/.openshell-initialized" || die copy
   date -u "+%Y-%m-%dT%H:%M:%SZ $agent, for information only" | put "$share/.tnwks-workspace-moved" || die copy
@@ -266,6 +351,7 @@ case "${1:-}" in
     step=$1
     shift
     [ "$#" -gt 0 ] || usage
+    export LC_ALL=C
     SHARES=${SHARES:?not set}
     STATE=${STATE:?not set}
     RECORDS=${RECORDS:?not set}
@@ -287,7 +373,11 @@ case "${1:-}" in
     # The done files and the states of the sandboxes go first, while the mirror
     # record is there: after a stop the way back skips each agent whose new copy
     # did not end, and the guard may make each sandbox again.
-    for s in "$@"; do spec "$s"; rm -f "$lists/done" "$lists/sandbox"; done
+    for s in "$@"; do
+      spec "$s"
+      if [ -e "$lists/back" ]; then rm -f "$lists/backing"; fi
+      rm -f "$lists/done" "$lists/sandbox"
+    done
     sync
     for s in "$@"; do spec "$s"; ip_lists; done
     for s in "$@"; do spec "$s"; ip_copy; done

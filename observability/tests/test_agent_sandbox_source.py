@@ -165,8 +165,11 @@ def test_a_bare_delete_of_a_protected_sandbox_is_refused(tmp_path, name):
     assert result.returncode == 2 and "protected" in result.stderr and rig.log() == []
 
 
-def test_the_runbook_makes_a_sandbox_on_a_share_only_with_the_script():
+def test_the_runbook_leaves_a_sandbox_on_a_share_as_it_is():
+    """A reset while the gateway runs lets OpenClaw make the sandbox and empty the share."""
     text = (ROOT / "docs/apps/agent-platform-runbook.md").read_text()
     section = text.split("### AgentSandboxToolsFailing\n")[1].split("\n### ")[0]
     fix = " ".join(section.split("**Fix.**")[1].split())
-    assert "only with `sandbox-reset.sh reset NAME`" in fix and "Never run" in fix
+    on_a_share = fix.split("For any other agent")[0]
+    assert "do not reset, do not recreate and do not delete the sandbox" in on_a_share
+    assert "ask the owner" in on_a_share and "The gateway container does not run." in on_a_share
