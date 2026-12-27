@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.740.0 - 2026-12-27
+
+### Changed
+
+* Merge check: the AWS identity module and the Terraform bootstrap roots are in the hard tier, so each change of them goes to the owner (effort 0012)
+
 ## v2.739.0 - 2026-12-27
 
 ### Added
