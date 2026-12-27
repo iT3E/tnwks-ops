@@ -1,0 +1,86 @@
+---
+# One diagnostic run of the policy check of OpenClaw 2026.12.21 on the config of
+# this pod. The step policy-check of the agent failed on that version (3362) and
+# CI does not show why. The gateway stays on its own version. The Job has the
+# mounts, the env, the limits and the node of that step, no key and no state of
+# the agent. The result is in the log: lines with "diag": "policy-check". A pull
+# request removes this file and policy-diag.mjs when the cause is known.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: policy-diag
+  annotations:
+    # A later change of the config changes the template, which a Job refuses.
+    kustomize.toolkit.fluxcd.io/force: enabled
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: policy-diag
+        logs.home.arpa/ship: "true"
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        kubernetes.io/hostname: homelab-wsl-worker-2
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: policy-diag
+          image: ghcr.io/it3e/tnwks-agent-image:0.37.0@sha256:4ca7316d17a8d0bc5e4d1d7e0c83e3447706c1ba11505ca41565816eab1ae224
+          imagePullPolicy: IfNotPresent
+          command: ["node", "/diag/policy-diag.mjs"]
+          env:
+            - name: OPENCLAW_CONFIG_READONLY
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - name: config
+              mountPath: /home/node/config
+              readOnly: true
+            - name: diag
+              mountPath: /diag
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          projected:
+            sources:
+              - configMap:
+                  name: agent-config
+              - secret:
+                  name: agent-identity-scopes
+                  items:
+                    - key: identity-scopes.json
+                      path: identity-scopes.json
+        - name: diag
+          configMap:
+            name: policy-diag
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi

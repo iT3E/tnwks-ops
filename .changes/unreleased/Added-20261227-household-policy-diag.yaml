@@ -1,0 +1,3 @@
+kind: Added
+body: A one time Job in the household namespace runs the policy check of OpenClaw 2026.12.21 and logs its masked error. The household agent stays on its version and does not restart.
+time: 2026-12-27T21:45:00Z
