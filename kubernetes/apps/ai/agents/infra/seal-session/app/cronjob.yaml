@@ -9,8 +9,7 @@
 # runs in a row still leave 15. A failed run keeps the last session and
 # fires AgentPlatformCronJobFailed.
 #
-# Suspended until the certificate and the profile exist: docs/apps/seal.md,
-# "Turn on the session". No pod of this job runs before, so nothing fails.
+# The certificate and the profile: docs/apps/seal.md, "Turn on the session".
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -18,7 +17,7 @@ metadata:
   labels:
     app.kubernetes.io/name: seal-session
 spec:
-  suspend: true
+  suspend: false
   schedule: "7,22,37,52 * * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 300
