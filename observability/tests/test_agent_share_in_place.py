@@ -742,8 +742,9 @@ def test_a_stop_at_each_point_of_a_rollback_after_a_plain_revert(tmp_path):
 
 # Links, read only folders, and what the copy can not take.
 
-def hard_files(house):
+def hard_files(house, read_only=True):
     """Files that are hard to move, before the first switch."""
+    house.read_only = read_only
     for a in house.agents:
         share, ws = house.share(a), house.workspace(a)
         for path in ("docs/x.md", "deep/docs/x.md", "work/k.md", "mod/a.go", "mod/sub/b.go", "locked/w.md"):
@@ -753,7 +754,7 @@ def hard_files(house):
         (share / "locked/note.md").write_text("a note\n")
         house.notes[a], house.old[a] = tree(share), tree(ws)
         for folder in (ws / "mod/sub", ws / "mod", share / "locked"):
-            folder.chmod(0o555)
+            folder.chmod(0o555 if read_only else 0o755)
 
 
 def modes(root, *paths):
@@ -787,7 +788,7 @@ def hard_work(house):
         (share / "mod/a.go").write_text(f"newer go of {a}\n")
         (share / "mod/sub/b.go").unlink()
         for folder in ("mod/sub", "mod"):
-            (share / folder).chmod(0o555)
+            (share / folder).chmod(0o555 if house.read_only else 0o755)
         now = tree(share)
         want = {k: v for k, v in house.old[a].items() if k not in ("docs/x.md", "deep/docs/x.md", "mod/sub/b.go")}
         want.update({k: now[k] for k in ("docs", "deep/docs", "work/docs", "work/docs/x.md", "mod/a.go")})
@@ -800,15 +801,16 @@ def assert_hard_back(house):
     assert tree(house.shares) == house.before
     for a in house.agents:
         assert tree(house.workspace(a)) == house.back_want[a], a
-        assert modes(house.workspace(a), "mod", "mod/sub") == ["0o555", "0o555"]
+        assert modes(house.workspace(a), "mod", "mod/sub") == ["0o555" if house.read_only else "0o755"] * 2
         # Each kept file is one of this agent, in its first version.
         assert kept(house, a) == {p: {f"{p} of {a}\n"} for p in ("docs/x.md", "deep/docs/x.md", "mod/a.go", "mod/sub/b.go")}, a
         assert not (house.lists(a) / "modes-back").exists()
 
 
-def test_the_way_back_moves_nothing_through_a_link(tmp_path):
+@pytest.mark.parametrize("read_only", [False, True])
+def test_the_way_back_moves_nothing_through_a_link(tmp_path, read_only):
     house = House(tmp_path, small=True)
-    hard_files(house)
+    hard_files(house, read_only)
     hard_work(house)
     ok(house.back())
     assert_hard_back(house)
@@ -852,7 +854,7 @@ def test_a_stop_at_each_point_of_a_move_with_read_only_folders(tmp_path):
 @pytest.mark.parametrize("link", ["docs", "deep/docs"])
 def test_a_second_switch_writes_nothing_through_a_link_on_the_share(tmp_path, link):
     house = House(tmp_path, small=True)
-    hard_files(house)
+    hard_files(house, read_only=False)
     house.guard()
     ok(house.move())
     outside = tmp_path / "outside"
