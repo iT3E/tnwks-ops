@@ -42,6 +42,10 @@ paths = [
   # variables.
   "infrastructure/terraform/*/github/",
   "infrastructure/terraform/environments/*/github/",
+  # The identity module (the SOPS key, the SOPS roles, Identity Center) and
+  # the bootstrap roots (the state bucket and the CI roles of Terraform).
+  "infrastructure/terraform/modules/aws/identity/",
+  "infrastructure/terraform/environments/bootstrap/",
 ]
 # The prompt files of Appendix A, in any folder: hard from the day one lands.
 optional_paths = [
