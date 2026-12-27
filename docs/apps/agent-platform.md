@@ -778,7 +778,9 @@ keeping.
 - **Off by default.** `replicas: 0` in git. A POC sets 1 in a pull request,
   and a pull request sets 0 again when it ends. `LabRunningTooLong` (site 2,
   `kube-prometheus-stack/addons/alerts/agents-lab.yaml`) fires when the lab
-  has been above 0 for 72 hours. The state volume is disposable: delete the
+  has been above 0 for 72 hours. No uptime probe asks the name of the lab
+  (`UNPROBED` in `observability/inventory.py`), because down is a normal
+  state for it. The state volume is disposable: delete the
   claim while the lab is at 0 to start a POC on an empty one.
 - **A POC image.** The baseline is the image of the infra agent. A POC puts
   the build of the POC on the one `image:` line of

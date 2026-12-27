@@ -177,6 +177,13 @@ def test_each_name_on_a_shared_vip_is_probed_at_the_sites_that_serve_it():
         assert probed == [cluster for cluster in SITES if name["host"] in hosts[cluster]], name
 
 
+def test_a_name_that_is_never_probed_has_a_record_and_no_probe():
+    records = set(re.findall(r'name\s*=\s*"([^".]+)\.', DNS.read_text()))
+    assert inventory.UNPROBED <= records, "a stale entry of UNPROBED"
+    probed = {name["name"] for name in json.loads(INVENTORY.read_text())["ingress"]}
+    assert not inventory.UNPROBED & probed
+
+
 # Names under the apex (effort 0016, docs/wsl/multi-site.md "Names under the
 # apex"). The six checks of the record test are functions of their inputs, so
 # a test case can give each one a bad input and see it fail. The tests run
