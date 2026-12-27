@@ -1,12 +1,13 @@
 """The move of infra onto its share (tnwks-coe effort 0017, phase 3, task 5.3).
 
 shared/scripts/sandbox-reset.sh re-creates a sandbox with the create
-arguments of OpenClaw v2026.12.1, and refuses a bare delete of the sandbox of
+arguments of OpenClaw v2026.12.14, and refuses a bare delete of the sandbox of
 infra. shared/scripts/share-move.sh runs the init steps copy-in and
 sandbox-reset of the infra gateway once, behind a marker on the share. These
 tests run both scripts with a fake openshell, and pin the gateway that runs
 them.
 """
+import hashlib
 import json
 import os
 import stat
@@ -31,7 +32,7 @@ FAKE = """#!/bin/sh
 echo "$*" >> "$FAKE_LOG"
 case "$*" in
   *"sandbox get"*)
-    if [ -e "$FAKE_STATE" ]; then echo '{}'; exit 0; fi
+    if [ -e "$FAKE_STATE" ]; then cat "$FAKE_STATE"; exit 0; fi
     echo "Error: sandbox not found" >&2; exit 1 ;;
   *"sandbox delete"*) rm -f "$FAKE_STATE"; exit 0 ;;
   *"sandbox create --help"*)
@@ -40,7 +41,7 @@ case "$*" in
     exit 0 ;;
   *"sandbox create"*)
     [ "$FAKE_CREATE_RC" = 0 ] || exit 1
-    : > "$FAKE_STATE"; exit 0 ;;
+    printf '{\\n  "annotations": {\\n    "%s": "%s"\\n  }\\n}\\n' "${12%%=*}" "${12#*=}" > "$FAKE_STATE"; exit 0 ;;
 esac
 exit 3
 """
@@ -89,8 +90,11 @@ class Rig:
                         MOUNTS=str(self.mounts), VAULT=str(self.vault), WORKSPACE=str(self.workspace),
                         RESET_SCRIPT=str(SCRIPTS / "sandbox-reset.sh"))
         self.env.update({k: v for k, v in env_of(init("sandbox-reset")).items() if k not in ("SHARE", "EXPORT")})
+        # OpenClaw, and so the script, refuses a policy that another user can write.
+        tmp.chmod(0o700)
         self.policy = tmp / "sandbox-policy.yaml"
         self.policy.write_text("version: 1\n")
+        self.policy.chmod(0o600)
         self.env["OPENSHELL_POLICY"] = str(self.policy)
 
     def run(self, script, *args):
@@ -101,14 +105,16 @@ class Rig:
         return [line.split()[2:] for line in self.log.read_text().splitlines()]
 
 
-def expected_create(name, detach, policy=None):
-    """createArgs of extensions/openshell/src/backend.ts lines 733 to 749
-    (OpenClaw v2026.12.1) for the openshell entry of the infra config."""
+def expected_create(name, detach, policy):
+    """createArgs of extensions/openshell/src/backend.ts lines 759 to 780
+    (OpenClaw v2026.12.14) for the openshell entry of the infra config;
+    test_agent_sandbox_source.py has the creation source."""
     entry = config()["plugins"]["entries"]["openshell"]["config"]
     assert entry.get("autoProviders") is False
     assert not entry.get("gpu") and not entry.get("providers")
-    args = ["sandbox", "create", "--name", name, "--from", entry["from"], "--policy", str(policy) if policy else entry["policy"],
-            "--no-auto-providers"]
+    pair = f'["image:{entry["from"]}","sha256:{hashlib.sha256(policy.read_bytes()).hexdigest()}"]'
+    args = ["sandbox", "create", "--name", name, "--from", entry["from"], "--policy", str(policy), "--annotation",
+            f"openclaw.ai/creation-source=v1:{hashlib.sha256(pair.encode()).hexdigest()}", "--no-auto-providers"]
     return args + (["--detach", "--", "sleep", "infinity"] if detach else ["--", "true"])
 
 
