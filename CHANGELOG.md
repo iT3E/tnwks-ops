@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.738.1 - 2026-12-27
+
+### Fixed
+
+* Home Assistant no longer freezes for 5 seconds in each poll of the robot vacuum when the vacuum is off
+
 ## v2.738.0 - 2026-12-27
 
 ### Added
