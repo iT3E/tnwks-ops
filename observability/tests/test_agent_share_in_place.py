@@ -360,8 +360,12 @@ def test_a_clash_of_the_last_agent_stops_every_agent_before_a_write(tmp_path, ki
     result = house.move()
     assert result.returncode == 1
     for name in names:
-        assert f"agent=health clash {name}\n" in result.stdout
-    assert "agent=finance clash memory\n" in result.stdout
+        assert re.search(rf"agent=health clash share=\w+ workspace=\w+ {re.escape(name)}\n", result.stdout)
+    sides = {"file": "share=file workspace=file", "folder": "share=folder workspace=file",
+             "dead link": "share=link workspace=file", "in a folder": "share=file workspace=file",
+             "file for a folder": "share=link workspace=folder"}[kind]
+    assert f"agent=health clash {sides} {names[0]}\n" in result.stdout
+    assert "agent=finance clash share=file workspace=folder memory\n" in result.stdout
     assert result.stdout.count(" clash ") == len(names) + 1
     assert result.stderr.count("reason=clash") == 2
     assert house.everything() == before
@@ -376,7 +380,7 @@ def test_a_note_that_came_after_a_stop_is_a_clash_when_it_is_not_on_the_copy_lis
     before = house.everything()
     for _ in range(2):
         result = house.move()
-        assert result.returncode == 1 and "agent=finance clash New.md\n" in result.stdout
+        assert result.returncode == 1 and "agent=finance clash share=file workspace=file New.md\n" in result.stdout
         assert house.everything() == before
 
 
@@ -688,8 +692,8 @@ def test_a_second_switch_never_takes_the_place_of_a_note(tmp_path):
     before = house.everything()
     result = house.move()
     assert result.returncode == 1 and result.stdout.count(" clash ") == 2
-    assert "agent=health clash A new note.md\n" in result.stdout
-    assert "agent=health clash Notes/one.md\n" in result.stdout
+    for path in ("A new note.md", "Notes/one.md"):
+        assert re.search(rf"agent=health clash share=\w+ workspace=\w+ {re.escape(path)}\n", result.stdout), path
     assert house.everything() == before
 
 
@@ -864,7 +868,7 @@ def test_a_second_switch_writes_nothing_through_a_link_on_the_share(tmp_path, li
     (house.workspace("finance") / link / "x.md").write_text("newer\n")
     before = house.everything()
     result = house.move()
-    assert result.returncode == 1 and f"agent=finance clash {link}\n" in result.stdout, result.stdout + result.stderr
+    assert result.returncode == 1 and re.search(rf"agent=finance clash share=\w+ workspace=\w+ {re.escape(str(link))}\n", result.stdout), result.stdout + result.stderr
     assert house.everything() == before and not list(outside.iterdir())
 
 
@@ -884,7 +888,7 @@ def test_a_folder_in_the_place_of_a_copied_file_stops_the_second_switch(tmp_path
         (there / "part.md").write_text("part\n")
     before = house.everything()
     result = house.move()
-    assert result.returncode == 1 and f"agent=finance clash {path}\n" in result.stdout
+    assert result.returncode == 1 and re.search(rf"agent=finance clash share=\w+ workspace=\w+ {re.escape(str(path))}\n", result.stdout)
     assert house.everything() == before
 
 
@@ -922,7 +926,7 @@ def test_what_the_copy_can_not_take_stops_it_before_a_write(tmp_path, action, ki
     if kind != "unreadable":
         reason = "name-with-a-newline" if kind == "newline" else "special-file"
         assert f"reason={reason}" in result.stderr
-        assert re.search(rf"refused on the {side}: \w memory/{'a.b' if kind == 'newline' else 'odd'}\.md\n", result.stdout)
+        assert re.search(rf"refused on the {side}: \w memory/{'a' + chr(92) * 2 + 'nb' if kind == 'newline' else 'odd'}\.md\n", result.stdout)
     assert house.everything() == before
 
 
@@ -1016,3 +1020,176 @@ def test_a_wrong_spec_is_refused(tmp_path, args):
     for script in ("share-move.sh", "share-back.sh"):
         assert house.run(script, "in-place", *args).returncode == 2
     assert house.everything() == before
+
+
+# The names that the scripts keep for themselves (ADDENDUM 15, Z29 to Z32).
+
+ON_SHARE = [".tnwks-copy-in", SENTINEL, INFO]
+MOVE_LISTS = ["notes", "copy", "base", "done", "modes-move", "back", "backing", "sandbox"]
+BACK_LISTS = ["notes", "copy", "base", "done", "modes-back", "back", "backing", "left"]
+
+
+def place_of(house, where, name):
+    folder = {"share": house.share("coordinator"), "lists": house.lists("coordinator"), "state": house.state}[where]
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / name
+
+
+@pytest.mark.parametrize("kind", ["file of another agent", "file of the state", "pipe"])
+@pytest.mark.parametrize("where, name", [("share", n + p) for n in ON_SHARE for p in ("", ".partial")]
+                         + [("lists", n + ".partial") for n in ("notes", "copy", "base", "done")])
+def test_the_move_writes_through_nothing_at_its_own_names(tmp_path, where, name, kind):
+    house = House(tmp_path)
+    place = place_of(house, where, name)
+    target = house.workspace("finance") / "AGENTS.md" if kind == "file of another agent" else house.state / "openclaw.json"
+    (house.state / "openclaw.json").write_text("the state\n")
+    before = target.read_text()
+    if kind == "pipe":
+        os.mkfifo(place)
+    else:
+        place.symlink_to(target)
+    house.guard()
+    ok(house.move())
+    assert target.read_text() == before
+    # .tnwks-copy-in.partial is no name of the move, so it stays as it is.
+    if name == ".tnwks-copy-in.partial":
+        place.unlink()
+    house.assert_moved()
+
+
+@pytest.mark.parametrize("kind", ["link", "pipe"])
+@pytest.mark.parametrize("where, name", [("lists", n + ".partial") for n in ("backing", "left", "base", "back")]
+                         + [("state", ".tnwks-back-coordinator")])
+def test_the_way_back_writes_through_nothing_at_its_own_names(tmp_path, where, name, kind):
+    house = House(tmp_path)
+    used(house)
+    place = place_of(house, where, name)
+    target = house.workspace("finance") / "outside.md"
+    target.write_text("of finance\n")
+    if kind == "pipe":
+        os.mkfifo(place)
+    else:
+        place.symlink_to(target)
+    house.guard()
+    ok(house.back())
+    assert target.read_text() == "of finance\n"
+    assert not os.path.lexists(place)
+
+
+@pytest.mark.parametrize("partial", ["", ".partial"])
+@pytest.mark.parametrize("action, where, name", [("move", "share", n) for n in ON_SHARE] + [("move", "lists", n) for n in MOVE_LISTS]
+                         + [("back", "lists", n) for n in BACK_LISTS] + [("back", "state", ".tnwks-back-coordinator")])
+def test_a_folder_at_a_name_of_the_step_stops_it_before_a_write(tmp_path, action, where, name, partial):
+    house = House(tmp_path)
+    if action == "back":
+        used(house)
+    house.guard()
+    place = place_of(house, where, name + partial)
+    aside = tmp_path / "aside"
+    if place.exists():
+        place.rename(aside)
+    place.mkdir()
+    (place / "note.md").write_text("a note\n")
+    before = house.everything()
+    result = getattr(house, action)()
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert f"agent=coordinator result=failed reason=folder-at-a-reserved-name path={place}\n" in result.stderr
+    assert house.everything() == before
+    # With the folder away the step runs.
+    shutil.rmtree(place)
+    if aside.exists():
+        aside.rename(place)
+    ok(getattr(house, action)())
+
+
+@pytest.mark.parametrize("action", ["move", "back"])
+@pytest.mark.parametrize("name", ["state/.tnwks-replaced", ".tnwks-share-move/coordinator"])
+def test_a_link_at_a_folder_of_the_scripts_stops_the_step_before_a_write(tmp_path, action, name):
+    house = House(tmp_path)
+    if action == "back":
+        used(house)
+    house.guard()
+    place = house.data / name
+    place.parent.mkdir(exist_ok=True)
+    if place.exists():
+        place.rename(tmp_path / "aside")
+    away = house.workspace("finance") / "away"
+    if (tmp_path / "aside").exists():
+        shutil.copytree(tmp_path / "aside", away)
+    else:
+        away.mkdir()
+    place.symlink_to(away)
+    before = house.everything()
+    result = getattr(house, action)()
+    assert result.returncode == 1 and f"reason=no-folder-at-a-reserved-name path={place}\n" in result.stderr
+    assert house.everything() == before
+
+
+def test_a_git_link_on_either_side_is_left_alone(tmp_path):
+    house = House(tmp_path)
+    other = house.workspace("finance") / ".git"
+    (house.share("coordinator") / ".git").symlink_to(other)
+    shutil.rmtree(house.workspace("coordinator") / ".git")
+    (house.workspace("coordinator") / ".git").symlink_to(other)
+    before = tree(other)
+    house.guard()
+    ok(house.move())
+    ok(house.back())
+    for folder in (house.share("coordinator"), house.workspace("coordinator")):
+        assert os.readlink(folder / ".git") == str(other)
+    assert tree(other) == before
+
+
+@pytest.mark.parametrize("todo", ["new", "replace"])
+def test_a_link_that_appears_after_the_check_is_not_written_through(tmp_path, todo):
+    """A folder of the share becomes a link to the workspace of another agent
+    between the check and the copy: the first sync comes after the check."""
+    house = House(tmp_path)
+    house.guard()
+    ok(house.move())
+    name = "2026-12-27.md" if todo == "new" else "2026-12-20.md"
+    (house.workspace("coordinator") / "memory" / name).write_text("newer of the coordinator\n")
+    folder, other = house.share("coordinator") / "memory", house.workspace("finance") / "memory"
+    house.command(house.bin / "sync", f"#!/bin/sh\nif [ ! -L '{folder}' ]; then mv '{folder}' '{folder}.was' && ln -s '{other}' '{folder}'; fi\n")
+    before = tree(house.workspace("finance"))
+    result = house.move()
+    assert result.returncode == 1 and "agent=coordinator result=failed reason=link-in-the-way" in result.stderr, result.stdout + result.stderr
+    assert tree(house.workspace("finance")) == before
+
+
+def test_a_name_that_is_refused_is_in_the_log_on_one_line(tmp_path):
+    house = House(tmp_path)
+    names = {"back" + chr(92) + "slash.md": "back" + chr(92) * 2 + "slash.md", "new" + chr(10) + "line.md": "new" + chr(92) + "nline.md",
+             "both" + chr(92) + "n" + chr(10) + chr(27) + ".md": "both" + chr(92) * 2 + "n" + chr(92) + "n?.md"}
+    house.guard()
+    for name, shown in names.items():
+        path = house.workspace("health") / "memory" / name
+        path.write_text("x")
+        result = house.move()
+        assert result.returncode == 1 and "agent=health result=failed reason=name-with-a-newline-or-backslash" in result.stderr
+        assert f"share-move: in-place agent=health refused on the workspace: f memory/{shown}\n" in result.stdout
+        path.unlink()
+    ok(house.move())
+
+
+def test_the_way_back_warns_of_a_name_that_the_next_move_refuses(tmp_path):
+    house = House(tmp_path)
+    used(house)
+    name = "a" + chr(92) + "b.md"
+    (house.share("health") / "memory" / name).write_text("of the agent\n")
+    house.guard()
+    result = ok(house.back())
+    warned = [line for line in result.stdout.splitlines() if "the next move refuses" in line]
+    assert len(warned) == 1 and "agent=health WARNING" in warned[0] and warned[0].endswith(": memory/a" + chr(92) * 2 + "b.md")
+    assert (house.workspace("health") / "memory" / name).read_text() == "of the agent\n"
+    result = house.move()
+    assert result.returncode == 1 and "refused on the workspace: f memory/a" + chr(92) * 2 + "b.md\n" in result.stdout
+
+
+def test_the_refusal_of_a_bare_delete_sends_nobody_to_a_reset():
+    env = dict(os.environ, OPENSHELL_GATEWAY_ENDPOINT="https://none.invalid")
+    result = subprocess.run(["sh", str(SCRIPTS / "sandbox-reset.sh"), "delete", "oc-1mby7fbturlgxujj"],
+                            env=env, capture_output=True, text=True, timeout=30, check=False)
+    assert result.returncode != 0 and "refused: a bare delete" in result.stderr
+    assert "leave it as it is" in result.stderr and "AgentSandboxToolsFailing" in result.stderr
+    assert "with reset" not in result.stderr

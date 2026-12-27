@@ -69,10 +69,20 @@ set -eu
 # One case needs a person: the agent made a folder in the place of a copied
 # file, or the other way, and the workspace has the old kind. What is in that
 # folder can be a note, so it is a clash, and the step stops before it writes.
+# The log says which side has a file and which a folder. The way on: rename the
+# FILE in the old workspace. Never rename the folder on the share: the step
+# then passes, but a file that did not change is not copied, with no word.
 #
 # A link is copied as a link, and nothing is read or written through one. A
 # name with a newline and a pipe, socket or device, on either side, stop the
-# step before it writes.
+# step before it writes. So does a folder at a name that the step itself writes
+# on the share or in its lists. A link or a pipe at such a name is removed.
+# .git in the root of the share is never read or written.
+#
+# The side that is only read is checked for links once, before the first write,
+# and not again right before each copy: a folder there that becomes a link in
+# between is read through. Nothing writes there at that time, as the gateway
+# and the sandboxes do not run. An accepted residual risk.
 #
 # A way back that began must end first (share-back.sh): until then the step
 # stops, as the old workspace is part old and part new.
@@ -91,9 +101,12 @@ die() {
 }
 there() { [ -e "$1" ] || [ -L "$1" ]; }
 same() { diff -q --no-dereference "$1" "$2" > /dev/null 2>&1; }
-# put FILE: standard input to FILE, whole or not at all.
+# put FILE: standard input to FILE, whole or not at all. An agent can make any
+# name on its share, so what is at FILE.partial goes first and the file is made
+# new (set -C): a link or a pipe at that name is never written through.
 put() {
-  cat > "$1.partial" || return 1
+  rm -f "$1.partial" || return 1
+  (set -C && cat > "$1.partial") || return 1
   sync
   mv -T -f "$1.partial" "$1" || return 1
   sync
@@ -179,6 +192,25 @@ set_modes() {
 kilobytes() {
   sed 's|^|./|' | (cd "$1" && tr '\n' '\0' | xargs -0 -r stat -c %s --) | awk '{ n += int($1 / 1024) + 4 } END { print n + 0 }'
 }
+# free_names NAME...: a folder at a name that this step writes stops it here,
+# before the first write, also at NAME.partial. A link, a pipe or a file there
+# is removed later and never written through.
+free_names() {
+  for name in "$@"; do
+    for name in "$name" "$name.partial"; do
+      if [ -d "$name" ] && [ ! -L "$name" ]; then bad "folder-at-a-reserved-name path=$name"; return 1; fi
+    done
+  done
+}
+# own_folders NAME...: the folders of the scripts, when there, are real ones.
+own_folders() {
+  for name in "$@"; do
+    if there "$name" && { [ -L "$name" ] || [ ! -d "$name" ]; }; then bad "no-folder-at-a-reserved-name path=$name"; return 1; fi
+  done
+}
+# shown: the names on standard input, each with a NUL at its end, one on each
+# line: a backslash as \\, a newline as \n, another control character as ?.
+shown() { sed -z 's/\\/\\\\/g; s/\n/\\n/g' | tr '\001-\037\177' '?' | tr '\0' '\n'; }
 # fit FOLDER NAME: only files, folders and links, and names that a list can
 # hold. It names the first five others.
 fit() {
@@ -186,7 +218,7 @@ fit() {
     -o \( -name '*
 *' -o ! \( -type f -o -type d -o -type l \) \) -printf '%y %P\0' > "$tmp/odd" || { bad "unreadable-$2"; return 1; }
   [ -s "$tmp/odd" ] || return 0
-  tr '\n\0' '?\n' < "$tmp/odd" > "$tmp/odd.lines"
+  shown < "$tmp/odd" > "$tmp/odd.lines"
   head -n 5 "$tmp/odd.lines" > "$tmp/odd"
   while IFS= read -r line; do note "refused on the $2: $line"; done < "$tmp/odd"
   if grep -q '^[^fdl]' "$tmp/odd.lines"; then bad special-file; else bad name-with-a-newline-or-backslash; fi
@@ -223,6 +255,10 @@ ip_check() {
   mounted || { bad no-mount; return 0; }
   ls -A "$share" > /dev/null || { bad unreadable; return 0; }
   [ -w "$share" ] || { bad not-writable; return 0; }
+  own_folders "$STATE/.tnwks-replaced" "$RECORDS/.tnwks-share-move" "$lists" || return 0
+  free_names "$share/.tnwks-copy-in" "$share/.openshell-initialized" "$share/.tnwks-workspace-moved" \
+    "$lists/notes" "$lists/copy" "$lists/base" "$lists/done" "$lists/modes-move" \
+    "$lists/back" "$lists/backing" "$lists/sandbox" || return 0
   # With the file back that way back is whole, and only its last step is open.
   if [ -e "$lists/backing" ] && [ ! -e "$lists/back" ]; then bad way-back-not-finished; return 0; fi
   if [ ! -d "$workspace" ] || [ -L "$workspace" ] || ! ls -A "$workspace" > /dev/null; then
@@ -232,7 +268,12 @@ ip_check() {
   if ls -A "$workspace" | grep -Eq '^(\.tnwks-|\.openshell-initialized)'; then bad reserved-name; return 0; fi
   fit "$share" share || return 0
   fit "$workspace" workspace || return 0
-  if walk "$workspace" | grep -Fq '\'; then bad name-with-a-newline-or-backslash; return 0; fi
+  walk "$workspace" | grep -F '\' | head -n 5 | tr '\n' '\0' | shown > "$tmp/odd.lines"
+  if [ -s "$tmp/odd.lines" ]; then
+    while IFS= read -r line; do note "refused on the workspace: $line"; done < "$tmp/odd.lines"
+    bad name-with-a-newline-or-backslash
+    return 0
+  fi
   walk "$workspace" > "$tmp/ws" || { bad unreadable-workspace; return 0; }
   base "$tmp/base.$agent" || { bad unreadable-workspace; return 0; }
   walk "$share" > "$tmp/share" || { bad unreadable; return 0; }
@@ -241,6 +282,7 @@ ip_check() {
     if [ -e "$lists/$list" ]; then cat "$lists/$list" > "$tmp/$list" || { bad unreadable-list; return 0; }; fi
   done
   awk '
+    BEGIN { is["f"] = "file"; is["d"] = "folder"; is["l"] = "link" }
     function in_one_of(path, set) {
       while (match(path, /\/[^\/]*$/)) {
         path = substr(path, 1, RSTART - 1)
@@ -270,7 +312,7 @@ ip_check() {
       next
     }
     kind == "d" && type[path] == "d" { next }
-    kind == "d" || type[path] == "d" || (path in noted) { clash[path] = 1; print "clash " path; next }
+    kind == "d" || type[path] == "d" || (path in noted) { clash[path] = 1; print "clash share=" is[type[path]] " workspace=" is[kind] " " path; next }
     { print "both " path }' \
     f=1 "$tmp/copy" f=2 "$tmp/notes" f=3 "$tmp/share" f=4 "$tmp/ws" > "$tmp/plan"
   sed -n 's/^copy //p' "$tmp/plan" > "$tmp/copy.$agent"
@@ -293,7 +335,7 @@ ip_check() {
     f=1 "$tmp/base" f=2 "$tmp/base.$agent" f=3 "$tmp/there" f=4 "$tmp/plan" > "$tmp/todo.$agent"
   # Only what the copy writes needs space: the files on the share, and the kept
   # ones on the state volume.
-  need=$(sed -n 's/^new //p; s/^replace //p' "$tmp/todo.$agent" | kilobytes "$workspace") || { bad unreadable-workspace; return 0; }
+  need=$(sed -nE 's/^(new|replace) //p' "$tmp/todo.$agent" | kilobytes "$workspace") || { bad unreadable-workspace; return 0; }
   free=$(df -Pk "$share" | awk 'NR == 2 { print $4 }')
   [ "$need" -lt "${free:-0}" ] || { bad no-space; return 0; }
   need=$(sed -n 's/^replace //p' "$tmp/todo.$agent" | kilobytes "$share") || { bad unreadable; return 0; }
