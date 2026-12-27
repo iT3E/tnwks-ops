@@ -1,0 +1,76 @@
+---
+# The manager does not know this agent any more, but the agent keeps its old
+# client.keys, so the first enrollment in present.yml skips it. Register it
+# again with a new token. The agent gets a new id. wazuh-agent-auth refuses to
+# run while the agent runs, and a refused enrollment changes nothing.
+- name: Read the key file of the WSL agent
+  become: true
+  ansible.builtin.stat:
+    path: /var/ossec/etc/client.keys
+    get_checksum: false
+  register: wsl_wazuh_reenroll_keys
+
+- name: Require the one-host enrollment playbook and a token file
+  ansible.builtin.assert:
+    that:
+      - wazuh_agent_single_host_guard | default(false) | bool
+      - wazuh_agent_token_file | default('') | length > 0
+      - wsl_wazuh_reenroll_keys.stat.size | default(0) > 0
+    fail_msg: >-
+      A new enrollment runs only from wazuh-agents.yml, for one enrolled host,
+      with wazuh_agent_token_file.
+    quiet: true
+
+- name: Register the WSL agent again
+  become: true
+  when: not ansible_check_mode
+  block:
+    - name: Create a private token directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: tnwks-wazuh-
+      register: wsl_wazuh_reenroll_stage
+
+    - name: Copy the one-use token into the private directory
+      ansible.builtin.copy:
+        src: "{{ wazuh_agent_token_file }}"
+        dest: "{{ wsl_wazuh_reenroll_stage.path }}/enrollment.token"
+        owner: root
+        mode: "0600"
+      no_log: true
+      diff: false
+
+    - name: Stop the WSL agent for the enrollment
+      ansible.builtin.systemd_service:
+        name: wazuh-agent
+        state: stopped
+
+    - name: Enroll the WSL agent again with the token file
+      ansible.builtin.command:
+        argv:
+          - /var/ossec/bin/wazuh-agent-auth
+          - --token-file
+          - "{{ wsl_wazuh_reenroll_stage.path }}/enrollment.token"
+          - --force-enroll
+      register: wsl_wazuh_reenroll
+      changed_when: true
+      failed_when: false
+      no_log: true
+
+    - name: Require that the manager took the WSL agent
+      ansible.builtin.assert:
+        that: wsl_wazuh_reenroll.rc == 0
+        fail_msg: "wazuh-agent-auth ended with exit code {{ wsl_wazuh_reenroll.rc }}."
+        quiet: true
+
+  always:
+    - name: Remove the token from the WSL distro
+      ansible.builtin.file:
+        path: "{{ wsl_wazuh_reenroll_stage.path }}"
+        state: absent
+      when: wsl_wazuh_reenroll_stage.path is defined
+
+    - name: Start the WSL agent after the enrollment
+      ansible.builtin.systemd_service:
+        name: wazuh-agent
+        state: started
