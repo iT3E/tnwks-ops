@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.752.0 - 2026-12-28
+
+### Changed
+
+* observability: the OpenAI cost snapshot runs as the CronJob openai-cost in monitoring on homelab-wsl, with its key in SOPS. The workflow and its GitHub environment are gone.
+
 ## v2.751.1 - 2026-12-28
 
 ### Fixed
