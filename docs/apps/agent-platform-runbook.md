@@ -4317,7 +4317,7 @@ kubectl -n agents-household get job workspace-coordinator-restore-check workspac
 | Exit code | Meaning |
 | --- | --- |
 | 10 | The restore is not the share, or a side has a path that uid 10001 can not read, or the test proves nothing: the restore is empty or has no note, or no file was compared (`nothing-to-compare`) |
-| 11 | The check could not run or finish: the name of the snapshot, a mount, the memory volume, or a share that dropped out during the check (`share-lost`) |
+| 11 | The check could not run or finish: the name of the snapshot, a mount, the memory volume, or a share that dropped out during the check, even for a moment (`share-lost`) |
 | 12 | Only entries below a folder that changed after the snapshot are missing (a folder renamed after it). Run the test again on the next nightly snapshot. A second 12 in a row, on that snapshot, is a fault of the restore |
 | other | A crash of the script or of the pod |
 

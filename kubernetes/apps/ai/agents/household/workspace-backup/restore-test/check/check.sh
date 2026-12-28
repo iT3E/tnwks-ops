@@ -2,8 +2,8 @@
 # (AGENT). It is the script of ../../../../infra/workspace-backup/restore-test/check/job.yaml
 # with six changes: the name of the snapshot holds the agent, the exit code
 # tells the kind of failure, nothing goes to stderr, a run in which every
-# file changed is no pass, a share that drops out during the check is no pass,
-# and names are bytes (LC_ALL=C). observability/tests/test_workspace_restore_test.py
+# file changed is no pass, a share that drops out during the check, even for a
+# moment, is no pass, and names are bytes (LC_ALL=C). observability/tests/test_workspace_restore_test.py
 # holds the two together: change both.
 #
 # Exit codes: 0 pass; 10 the restore is not the share, or is empty, or no
@@ -71,6 +71,23 @@ echo "workspace-restore-check side=restored files=$rf notes=$rn bytes=$rb unread
 # those folders count with no ctime cut (closed-dirs): the chmod that
 # closes one moves its ctime past the snapshot.
 cd "$L"
+# The share is a soft NFS mount: a drop of some seconds gives errors, and a
+# list is then short. Each find of the share that fails leaves the file lost,
+# also inside a pipe, which hides its exit code. An entry that is gone, deleted
+# during the run, is no failure. In a variable for the shells of xargs too.
+SHARE='
+gone() {
+  case "$(stat -c x "$1" 2>&1 > /dev/null)" in
+    *": No such file or directory" | *": Not a directory") ;;
+    *) return 1 ;;
+  esac
+}
+find() {
+  from=$1; shift
+  command find "$from" -ignore_readdir_race "$@" || gone "$from" || : > "$W/lost"
+}'
+export W SHARE
+eval "$SHARE"
 # Cache folders, as kopia skips them (ignoreCacheDirectories, on by
 # default: fs/ignorefs/ignorefs.go and internal/cachedir/cachedir.go of
 # kopia v0.23.1, the version kopiur 0.10.20 pins; Child takes it with Lstat,
@@ -84,9 +101,10 @@ cd "$L"
 # name: F is find on the share, pruned at each cache folder.
 find . -mindepth 2 -type f -name CACHEDIR.TAG -size +42c ! -newerct "@$at" -print0 2>/dev/null \
   | xargs -0 -r sh -c '
-    s=$1; shift
+    eval "$SHARE"; s=$1; shift
     for t; do
-      if [ "$(head -c 43 "$t" 2>/dev/null)" = "$s" ]; then stat -c %i "${t%/*}" 2>/dev/null; fi
+      { h=$(head -c 43 "$t") && { [ "$h" != "$s" ] || stat -c %i "${t%/*}"; }; } \
+        || gone "$t" || : > "$W/lost"
     done
     true' sh 'Signature: 8a477f597d28d172789f06886806bc55' > "$W/cache.inums" || fail work-full
 X=""
@@ -142,7 +160,7 @@ while IFS= read -r line; do
     \\*) missing=$((missing + 1)); continue ;;
   esac
   p=${line#*  }
-  if [ -f "$L/$p" ] && [ -z "$(find "$L/$p" -prune -newerct "@$at" 2>/dev/null)" ]; then
+  if [ -n "$(find "$L/$p" -prune -type f ! -newerct "@$at")" ]; then
     missing=$((missing + 1))
     printf '%s\0' "$p" >> "$W/moved.in" || fail work-full
   else
@@ -158,7 +176,7 @@ cat "$W/miss.dirs" "$W/miss.links" >> "$W/moved.in" || fail work-full
 # and they show as missing; a missing entry under folders that did not
 # change is a fault of the restore, and a second run does not help.
 moved=$(xargs -0 -r sh -c '
-  at=$1; shift
+  eval "$SHARE"; at=$1; shift
   for e; do
     d=${e%%//*}; d=${d%/*}
     while [ "$d" != . ] && [ -n "$d" ]; do
@@ -181,10 +199,17 @@ other=$bad
 [ "$missing" -eq 0 ] || bad="$bad content"
 [ "$md" -eq 0 ] || bad="$bad dirs"
 [ "$ml" -eq 0 ] || bad="$bad links"
-# The share must still be there at the end of the comparison: a file that can
-# not be reached counts as changed, and the lists drop the errors of find. The
-# working folder is the share.
-[ -n "$bad" ] || find . -ignore_readdir_race > /dev/null || fail share-lost
+# A share that dropped out, even for a moment, proves nothing: a find of it
+# failed (lost), the last one here included, or a file still older than the
+# snapshot has no hash (unhashed). Only a path closed for uid 10001 explains
+# both (live-unreadable), and it must still be closed now.
+find . > /dev/null
+if [ $((lu + lc)) -gt 0 ]; then
+  still=$(N \( -type d \( ! -readable -o ! -executable \) -o -type f ! -newerct "@$at" ! -readable \))
+  [ "$still" -gt 0 ] || fail share-lost
+elif [ -e "$W/lost" ] || [ "$uh" -gt 0 ]; then
+  fail share-lost
+fi
 if [ -n "$bad" ]; then
   code=10
   if [ "$moved" -gt 0 ]; then

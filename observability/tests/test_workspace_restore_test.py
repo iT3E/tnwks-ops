@@ -588,10 +588,20 @@ NOTES = HOUSEHOLD / "workspace-backup/restore-test"
 AGENTS = ("coordinator", "finance")
 # What the household script changes in the script of infra, and nothing else.
 SCRIPT_EDITS = [
+    ('cd "$L"\n',
+     'cd "$L"\n# The share is a soft NFS mount: a drop of some seconds gives errors, and a\n# list is then short. Each find of the share that fails leaves the file lost,\n# also inside a pipe, which hides its exit code. An entry that is gone, deleted\n# during the run, is no failure. In a variable for the shells of xargs too.\nSHARE=\'\ngone() {\n  case "$(stat -c x "$1" 2>&1 > /dev/null)" in\n    *": No such file or directory" | *": Not a directory") ;;\n    *) return 1 ;;\n  esac\n}\nfind() {\n  from=$1; shift\n  command find "$from" -ignore_readdir_race "$@" || gone "$from" || : > "$W/lost"\n}\'\nexport W SHARE\neval "$SHARE"\n'),
+    ('    s=$1; shift\n',
+     '    eval "$SHARE"; s=$1; shift\n'),
+    ('      if [ "$(head -c 43 "$t" 2>/dev/null)" = "$s" ]; then stat -c %i "${t%/*}" 2>/dev/null; fi\n',
+     '      { h=$(head -c 43 "$t") && { [ "$h" != "$s" ] || stat -c %i "${t%/*}"; }; } \\\n        || gone "$t" || : > "$W/lost"\n'),
+    ('  if [ -f "$L/$p" ] && [ -z "$(find "$L/$p" -prune -newerct "@$at" 2>/dev/null)" ]; then\n',
+     '  if [ -n "$(find "$L/$p" -prune -type f ! -newerct "@$at")" ]; then\n'),
+    ('  at=$1; shift\n',
+     '  eval "$SHARE"; at=$1; shift\n'),
     ('set -eu\n',
      'set -eu\n# Bytes, not characters: a file name can be no valid UTF-8.\nexport LC_ALL=C\n'),
     ('if [ -n "$bad" ]; then\n',
-     '# The share must still be there at the end of the comparison: a file that can\n# not be reached counts as changed, and the lists drop the errors of find. The\n# working folder is the share.\n[ -n "$bad" ] || find . -ignore_readdir_race > /dev/null || fail share-lost\nif [ -n "$bad" ]; then\n'),
+     '# A share that dropped out, even for a moment, proves nothing: a find of it\n# failed (lost), the last one here included, or a file still older than the\n# snapshot has no hash (unhashed). Only a path closed for uid 10001 explains\n# both (live-unreadable), and it must still be closed now.\nfind . > /dev/null\nif [ $((lu + lc)) -gt 0 ]; then\n  still=$(N \\( -type d \\( ! -readable -o ! -executable \\) -o -type f ! -newerct "@$at" ! -readable \\))\n  [ "$still" -gt 0 ] || fail share-lost\nelif [ -e "$W/lost" ] || [ "$uh" -gt 0 ]; then\n  fail share-lost\nfi\nif [ -n "$bad" ]; then\n'),
     ('W=/work\n',
      'W=/work\n# No message of a command: one could name a file. The exit code and the\n# lines of this script tell the result.\nexec 2>/dev/null\n'),
     ('[ "$lo" -gt 0 ] || bad=',
@@ -849,3 +859,63 @@ def test_a_name_that_is_not_utf_8_passes(base):
     code, out = run_notes(path, "finance", of("finance", later()), "-e", "LC_ALL=C.UTF-8")
     assert code == 0, out
     assert "older=7" in out and "unhashed=0" in out
+
+
+# A drop of the share for one call of a tool, and then it is back.
+DROP_LIST = """#!/bin/sh
+case "$PWD $*" in "/live "*"$DROP"*) ;; *) exec /usr/bin/find "$@" ;; esac
+chmod 0 /live
+/usr/bin/find "$@"
+code=$?
+chmod 755 /live
+exit "$code"
+"""
+DROP_HASH = """#!/bin/sh
+[ "$PWD" = /live ] || exec /usr/bin/sha256sum "$@"
+shift
+for f; do
+  [ "$f" != "$DROP" ] || chmod 0 /live
+  /usr/bin/sha256sum -- "$f"
+  chmod 755 /live
+done
+"""
+
+
+@pytest.mark.parametrize("tool,text,drop", [
+    ("find", DROP_LIST, "-type d ! -path . "),
+    ("find", DROP_LIST, "-type l "),
+    ("sha256sum", DROP_HASH, "./data/blob.bin"),
+], ids=["folders", "links", "hash"])
+def test_a_short_drop_of_the_share_ends_with_11(base, tool, text, drop):
+    path, snapshot = base
+    # Faults of the restore that the drop would hide.
+    (path / "restored/attic").rmdir()
+    (path / "restored/latest.md").unlink()
+    (path / "restored/data/blob.bin").write_text("other words\n")
+    stub = path / "stub"
+    stub.mkdir()
+    (stub / tool).write_text(text)
+    (stub / tool).chmod(0o755)
+    code, out = run_notes(path, "finance", of("finance", snapshot), "-v", f"{stub}:/stub:ro",
+                          "-e", "PATH=/stub:/usr/local/bin:/usr/bin:/bin", "-e", f"DROP={drop}", live="rw")
+    assert code == 11, out
+    assert reasons(out) == {"share-lost"}
+
+
+def test_a_file_changed_and_a_file_deleted_during_the_check_pass(base):
+    path, snapshot = base
+    stub = path / "stub"
+    stub.mkdir()
+    (stub / "sha256sum").write_text("""#!/bin/sh
+/usr/bin/sha256sum "$@"
+[ "$PWD" = /live ] || exit 0
+echo new >> AGENTS.md
+rm data/blob.bin
+""")
+    (stub / "sha256sum").chmod(0o755)
+    for name in ("AGENTS.md", "data/blob.bin"):
+        (path / "restored" / name).write_text("other words\n")
+    code, out = run_notes(path, "finance", of("finance", snapshot), "-v", f"{stub}:/stub:ro",
+                          "-e", "PATH=/stub:/usr/local/bin:/usr/bin:/bin", live="rw")
+    assert code == 0, out
+    assert "missing=0 changed=2" in out
