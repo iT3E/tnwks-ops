@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.766.0 - 2026-12-28
+
+### Added
+
+* agents: a restore test of the notes of the coordinator and of finance, listed for one run (effort 0017). It restores one nightly snapshot of each share into a scratch volume and compares it with the live share, read only. The state of each check Job holds the verdict.
+
 ## v2.765.0 - 2026-12-28
 
 ### Added
