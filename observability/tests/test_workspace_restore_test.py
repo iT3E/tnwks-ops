@@ -799,8 +799,9 @@ def test_a_share_with_no_file_older_than_the_snapshot_is_no_pass(base):
 
 @pytest.mark.parametrize("closed", ["live/memory", "live/data/blob.bin", "restored/memory"])
 def test_a_note_the_check_cannot_read_fails_and_names_nothing(base, closed):
-    path, snapshot = base
+    path, _snapshot = base
     (path / closed).chmod(0)
-    code, out = run_notes(path, "coordinator", of("coordinator", snapshot))
+    # The snapshot is newer than the chmod, which moves the ctime.
+    code, out = run_notes(path, "coordinator", of("coordinator", later()))
     assert code == 10, out
     assert reasons(out) & {"unreadable", "live-unreadable"}
