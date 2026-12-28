@@ -29,6 +29,10 @@ spec:
       litellm:
         # Which site runs it (docs/wsl/multi-site.md, "Switching an app").
         replicas: ${LITELLM_REPLICAS:=1}
+        # The new pod is ready before the old one stops, so a rollout has no
+        # moment with no gateway (the chart default is Recreate). With one
+        # replica the defaults are one pod more and none less.
+        strategy: RollingUpdate
         annotations:
           reloader.stakater.com/auto: "true"
         initContainers:

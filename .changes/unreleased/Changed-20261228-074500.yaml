@@ -1,0 +1,3 @@
+kind: Changed
+body: 'LiteLLM rolls with RollingUpdate: the new pod is ready before the old one stops. It was Recreate, the default of the chart, so each rollout had a short time with no gateway. The change itself restarts no pod.'
+time: 2026-12-28T07:45:00Z
