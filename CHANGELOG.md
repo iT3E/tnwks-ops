@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.762.0 - 2026-12-28
+
+### Added
+
+* agents: a daily job rewrites the store table of the infra gateway (VACUUM FULL), before the base backup of its database.
+
 ## v2.761.0 - 2026-12-28
 
 ### Added
