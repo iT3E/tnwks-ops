@@ -432,3 +432,69 @@ def test_the_guard_of_mode_remote_has_the_exports_of_the_copy():
         assert "GUARD_EXPORTS" not in env
     else:
         assert env["GUARD_EXPORTS"].split() == container(pod, "copy-in")["command"][3:]
+
+
+@pytest.mark.parametrize("heads", ["right", "old way back", "no way back"])
+@pytest.mark.parametrize("recipe", ["-way-back-$(date", "-way-back-after-revert-$(date"])
+def test_the_recipes_of_the_way_back_stop_before_a_change_with_an_old_head(tmp_path, recipe, heads):
+    """The blocks as they stand in the runbook, pasted into a shell that goes
+    on after an error. An old way back head holds the reverse of main."""
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+    env |= {f"GIT_{who}_{what}": "a@example.invalid" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}
+    work, remote, person = tmp_path / "work", tmp_path / "remote", tmp_path / "person"
+
+    def git(*args, cwd=work):
+        return subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(**files):
+        for name, text in files.items():
+            (work / name).write_text(text)
+        git("add", "-A")
+        git("commit", "-q", "-m", "a change")
+
+    git("init", "-q", "-b", "main", str(work), cwd=tmp_path)
+    git("init", "-q", "--bare", "-b", "main", str(remote), cwd=tmp_path)
+    commit(image="1", mode="mirror")
+    git("switch", "-q", "-c", "switch")
+    commit(mode="remote")
+    git("switch", "-q", "-c", "back")
+    commit(mode="mirror", copy_back="yes")
+    old = git("rev-parse", "HEAD")
+    git("switch", "-q", "main")
+    commit(image="2")
+    git("switch", "-q", "switch")
+    git("merge", "-q", "--no-edit", "main")
+    git("switch", "-q", "back")
+    git("merge", "-q", "--no-edit", "switch")
+    want = git("rev-parse", "HEAD^{tree}")
+    git("switch", "-q", "main")
+    git("merge", "-q", "--squash", "switch")
+    git("commit", "-q", "-m", "the switch")
+    squash = git("rev-parse", "HEAD")
+    if "revert" in recipe:
+        git("revert", "--no-edit", squash)
+    git("push", "-q", str(remote), "main", "switch:refs/pull/3367/head")
+    if heads != "no way back":
+        git("push", "-q", str(remote), f"{'back' if heads == 'right' else old}:refs/heads/agent/effort-0017-household-switch-back")
+    git("clone", "-q", str(remote), str(person), cwd=tmp_path)
+
+    text = (ROOT / "docs/apps/agent-platform-runbook.md").read_text()
+    blocks = re.findall(r"(?ms)^```sh\n(.*?)^```$", text)
+    pasted = ""
+    for key in ("refs/pull/3367/head", recipe):
+        (block,) = [b for b in blocks if key in b]
+        pasted += block
+    pasted = pasted.replace("REVERT_COMMIT", git("rev-parse", "main")).replace("/tmp/household", f"{tmp_path}/household")
+    before = git("for-each-ref", cwd=remote)
+    done = subprocess.run(["bash", "--norc"], input=pasted, cwd=person, env=env, check=False, capture_output=True, text=True)
+    if heads == "right":
+        assert done.returncode == 0, done.stdout + done.stderr
+        branch = git("branch", "--show-current", cwd=person)
+        assert re.fullmatch(r"agent/household-way-back-(after-revert-)?\d{8}-\d{4}", branch)
+        assert git("rev-parse", f"{branch}^{{tree}}", cwd=remote) == want
+        assert git("show", f"{branch}:image", cwd=remote) == "2"
+    else:
+        assert "STOP: " in done.stdout and done.returncode == 1, done.stdout + done.stderr
+        assert git("for-each-ref", cwd=remote) == before
+        assert git("branch", "--format=%(refname:short)", cwd=person) == "main"
+        assert git("status", "--porcelain", cwd=person) == ""

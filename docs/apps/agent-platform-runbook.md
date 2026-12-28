@@ -23,7 +23,13 @@ section here (`runbook_url`).
 - **A restart of an agent pod is a delete of the pod** (owner approval), not
   `kubectl rollout restart`. That command sets an annotation on the pod
   template, Flux removes it at its next reconcile, and the pod starts one
-  more time.
+  more time. **The exception** is a gateway whose agents work on shares (mode
+  remote of OpenShell). There a new pod must not start while the old gateway
+  still runs, so never delete that pod by hand. The restart, also with owner
+  approval, is
+  `kubectl -n agents-<name> rollout restart deployment/agent --field-manager=flux-client-side-apply`.
+  With that field manager Flux leaves the annotation alone. The reasons are in
+  "The switch of the household onto its shares".
 - **Each alert has severity `warning`** and goes to the default Telegram
   route of Alertmanager. The message of each rule of the platform links to
   the board of the site and to its section here. The rules of the backup
@@ -1155,7 +1161,8 @@ refresh of the session that fails twice leaves the turn idle with no end.
 The gap then stays at 1 until the pod restarts, and the alert fires with no
 hang (and hides a real hang on that channel until the restart). A gap that
 stays while newer messages of the same channel end is such a lost count:
-delete the pod, with the go of the owner.
+delete the pod, with the go of the owner. For a gateway whose agents work on
+shares, use the restart command of the rules at the top instead.
 
 **Seen so far.** Not as this alert. On 2026-11-20 from 20:13 UTC both
 agents logged timeouts to the chat service. The product started the
@@ -1168,7 +1175,8 @@ ended, this alert would not have fired.
 
 **Fix.** Delete the agent pod (`kubectl -n agents-<name> delete pod -l
 app.kubernetes.io/name=agent`), with the go of the owner: Flux starts it
-again, and the channel starts in about two seconds. The messages of the
+again, and the channel starts in about two seconds. For a gateway whose agents
+work on shares, use the restart command of the rules at the top instead. The messages of the
 hung turn get no reply; tell the person who wrote. If it comes again, keep
 the log heads of the minutes before it for the cause.
 
@@ -1334,6 +1342,8 @@ who wrote that a reply may be lost. If the lines go on for more than 30
 minutes, or `channel_restart` comes again, delete the agent pod with the go
 of the owner (`kubectl -n agents-<name> delete pod -l
 app.kubernetes.io/name=agent`); the channel starts in about two seconds.
+For a gateway whose agents work on shares, use the restart command of the rules
+at the top instead.
 If the flows to the chat service are dropped, the cause is the network,
 not the agent: see the network rule of the namespace.
 
@@ -3904,14 +3914,19 @@ and seeds it over the share. Only the start of the pod makes a sandbox again.
 4. Four fresh snapshots of the same day, all succeeded: one of each of the three
    shares, and one of the volume `agent-state` of the household gateway. That
    volume holds the old workspaces, their `.git` and the files that the scripts
-   keep, and its last nightly snapshot can be almost a day old. The check:
+   keep, and its last nightly snapshot can be almost a day old. On the day of the
+   switch the infra agent opens the pull request that makes them: the one commit
+   of the branch `agent/effort-0017-pre-switch-snapshots-4`, on a new branch from
+   main. The owner merges it. The check:
 
    ```sh
-   kubectl -n agents-household get snapshots.kopiur.home-operations.com agent-state-pre-switch-1 workspace-coordinator-pre-switch-1 workspace-finance-pre-switch-1 workspace-health-pre-switch-1 -o custom-columns=NAME:.metadata.name,PHASE:.status.phase,PINNED:.status.pinned,ID:.status.snapshot.kopiaSnapshotID,BYTES:.status.stats.sizeBytes
+   kubectl -n agents-household get snapshots.kopiur.home-operations.com agent-state-pre-switch-1 workspace-coordinator-pre-switch-1 workspace-finance-pre-switch-1 workspace-health-pre-switch-1 -o custom-columns=NAME:.metadata.name,PHASE:.status.phase,PINNED:.status.pinned,END:.status.timing.endTime,ID:.status.snapshot.kopiaSnapshotID,BYTES:.status.stats.sizeBytes
    ```
 
-   It must show four lines, each with `Succeeded`, `true` and an ID. If one
-   failed, describe that snapshot. A second run needs a new name. The snapshot
+   It must show four lines, each with `Succeeded`, `true`, an end time (UTC) of
+   that day and an ID. If one failed, describe that snapshot. A second run needs
+   new names, for example with `-2` at the end: in its pull request, and in this
+   check too. The snapshot
    of `agent-state` is read while the gateway runs, so its files are not all
    from one moment. The archives on that volume are the consistent copy of the
    databases.
@@ -3981,13 +3996,16 @@ merge to main, so it can come while the old pod still stops. The safe restart is
 this one:
 
 ```sh
-kubectl -n agents-household rollout restart deployment/agent
+kubectl -n agents-household rollout restart deployment/agent --field-manager=flux-client-side-apply
 kubectl -n agents-household get pods -w
 ```
 
 The strategy of the Deployment is `Recreate`, so it waits until the old pod is
-gone before it makes the new one. Flux leaves the annotation of this restart as
-it is. No agent suspends a Kustomization for this. After a stop of `copy-in`,
+gone before it makes the new one. **Never leave out the field manager.** Without
+it Flux removes the annotation of the restart at its next run. All three agents
+then restart a second time, and when that run comes while the old pod still
+stops, the new pod can start beside the old gateway. No agent suspends a
+Kustomization for this. After a stop of `copy-in`,
 `copy-back` or the guard no gateway runs, and the kubelet runs the step again by
 itself: nothing has to be deleted.
 
@@ -4018,11 +4036,11 @@ Never merge the branch `agent/effort-0017-household-switch-back` itself: that
 conflicts, and leaves mode remote on in the files that do not conflict. The way
 back is the difference between the last commit of the switch and that branch,
 on a new branch from main. Nobody deletes that branch before the vault servers
-are retired (WS10). In a full clone:
+are retired (WS10). In a full clone, with both blocks in the same shell:
 
 ```sh
-git fetch origin main
-git fetch origin refs/pull/3367/head && switch=$(git rev-parse FETCH_HEAD)
+switch= back=
+git fetch origin main && git fetch origin refs/pull/3367/head && switch=$(git rev-parse FETCH_HEAD)
 git fetch origin agent/effort-0017-household-switch-back && back=$(git rev-parse FETCH_HEAD)
 echo "switch $switch, way back $back"
 ```
@@ -4030,12 +4048,22 @@ echo "switch $switch, way back $back"
 The two hashes must be the ones in the text of pull request 3367. Then:
 
 ```sh
-git switch --no-track -c agent/household-way-back origin/main
-git diff --binary "$switch" "$back" > /tmp/household-way-back.patch
-git apply --index --3way /tmp/household-way-back.patch
-git commit -m 'feat(agents): the way back of the household switch'
-git push origin HEAD
+(
+  set -eu
+  git merge-base --is-ancestor "$switch" "$back" || { echo 'STOP: the way back branch does not have the last commit of the switch'; exit 1; }
+  git switch --no-track -c "agent/household-way-back-$(date -u +%Y%m%d-%H%M)" origin/main
+  git diff --binary "$switch" "$back" > /tmp/household-way-back.patch
+  git apply --index --3way /tmp/household-way-back.patch
+  git commit -m 'feat(agents): the way back of the household switch'
+  git push origin HEAD
+)
 ```
+
+Keep the brackets: with them nothing runs after a step that failed. At `STOP`
+nothing was changed. The way back branch must then first take in the last commit
+of the switch: ask the infra agent. Never go around this check. The difference
+would hold the reverse of newer changes of main, and `git apply` would put the
+household back on an older image with no error.
 
 When `git apply` names a conflict, main has changed the same lines since. Then
 stop and ask the infra agent.
@@ -4052,6 +4080,22 @@ After the merge the start does this:
    are in `/home/node/data/.tnwks-share-move/<agent>/left`.
 3. The gateway starts. If one step fails, it does not start.
 
+Then the coordinator and finance each get this message, as copy-back also
+brings the files that they corrected after the switch:
+
+```text
+Your workspace is on the state volume again, and the notes are not in it any
+more. Read and write them with your vault tools, which are there again
+(coord_vault or fin_vault). Your own files, for example AGENTS.md and memory/,
+can still say that the notes are in your workspace. Look for those places and
+correct them. Do not copy notes into your workspace. Then tell me what you
+changed.
+```
+
+Health has no vault tools. It gets only the news that its workspace is on the
+state volume again, and that its new files can still be on the share (the list
+`left` of step 2).
+
 **A plain revert** of the switch is safe for the shares too: the guard of mode
 mirror is from the storage pull request and stays. But it copies nothing back,
 so each agent starts with its workspace from before the switch. The later work
@@ -4066,14 +4110,20 @@ between. Do the first block above, then this one, with the hash of the revert on
 main in place of `REVERT_COMMIT`:
 
 ```sh
-revert=REVERT_COMMIT
-git switch --no-track -c agent/household-way-back-after-revert origin/main
-git revert --no-edit "$revert"
-git diff --binary "$switch" "$back" > /tmp/household-way-back.patch
-git apply --index --3way /tmp/household-way-back.patch
-git commit -m 'feat(agents): the way back of the household switch after its revert'
-git push origin HEAD
+(
+  set -eu
+  revert=REVERT_COMMIT
+  git merge-base --is-ancestor "$switch" "$back" || { echo 'STOP: the way back branch does not have the last commit of the switch'; exit 1; }
+  git switch --no-track -c "agent/household-way-back-after-revert-$(date -u +%Y%m%d-%H%M)" origin/main
+  git revert --no-edit "$revert"
+  git diff --binary "$switch" "$back" > /tmp/household-way-back.patch
+  git apply --index --3way /tmp/household-way-back.patch
+  git commit -m 'feat(agents): the way back of the household switch after its revert'
+  git push origin HEAD
+)
 ```
+
+The rules for `STOP` and for a conflict are the same as above.
 
 Never revert the storage pull request in the same merge.
 
@@ -4095,20 +4145,20 @@ device may be removed.
 
 | Reason | What it means | What to do |
 | --- | --- | --- |
-| `clash` | The same path is on both sides, and it is no path of an earlier copy. The line `clash share=<kind> workspace=<kind> PATH` names it | Rename the **file** in the old workspace. When one side is a file and the other a folder, do the same: never rename the folder on the share, as the copy then passes but leaves out a file that did not change, with no word in the log |
+| `clash` | The same path is on both sides, and it is no path of an earlier copy. The line `clash share=<kind> workspace=<kind> PATH` names it | Rename the path in the **old workspace**, file or folder. Rename nothing on the share: the path there can be a note, and after a rename there the copy can leave out a file that did not change, with no word in the log |
 | `name-with-a-newline-or-backslash` | The line `refused on the share` or `refused on the workspace` names it. On a share it can be a note | Rename it, on the side that the line names |
 | `special-file` | A pipe, socket or device, in the same kind of line | Look at what it is, then remove it |
 | `reserved-name` | A path in the root of the old workspace begins with `.tnwks-` or `.openshell-initialized` | Rename it |
 | `folder-at-a-reserved-name` | A folder has a name that the scripts write. The line has its path | Look at what is in it, then rename the folder |
 | `no-folder-at-a-reserved-name` | A file or a link is in the place of a folder of the scripts. The line has its path | Look at what it is, then rename it |
-| `no-mirror-record-and-not-done` | The guard of mode mirror never ran, or not after the last way back | Is the storage pull request rolled out? If not, revert the switch, let the gateway start once, and merge the switch again |
+| `no-mirror-record-and-not-done` | The guard of mode mirror never ran, or not after the last way back | Is the storage pull request rolled out? If not, revert the switch, let the gateway start once, and merge the switch again. If it is, use "The way back": its guard writes the record again. `copy-back` then skips each agent whose copy never ended, so a person copies the newer files of that agent from the share |
 | `way-back-not-finished` | The last way back stopped halfway | It must end first: make the pull request of "The way back" again, with its commands, and merge it |
 | `no-mount` | The share of the agent is not mounted, or it is another export | The NFS server (`nfs-server` in `storage`), the claim and the volume of the agent |
 | `unreadable`, `unreadable-share`, `not-writable` | The share can not be read or written | The same, then the link check `workspace-link-check-<agent>` |
 | `unreadable-workspace` | The old workspace is not there, is a link, or has a file that can not be read | Look at the folder and its modes on the volume `agent-state` |
 | `unreadable-list`, `list` | A list in `/home/node/data/.tnwks-share-move/<agent>/` can not be read or written | The volume `agent-state`: is it full? Never delete a list: it says what is a note |
 | `no-space` | The share has too little space for the files | Make the volume of the share larger, by a pull request |
-| `no-space-for-the-kept-files`, `keep` | The volume `agent-state` has too little space for the files that are kept, or can not be written | Free space there. The old archives are the first thing to look at |
+| `no-space-for-the-kept-files`, `keep` | The volume `agent-state` has too little space for the files that are kept, or can not be written | Free space there, the old archives first. These must stay: the old workspaces, `.tnwks-replaced`, `.tnwks-share-move`, and each archive with a `.keep` file next to it |
 | `copy-differs` | A copied file is not the same as its source | Wait for the next try. If it stays, the NFS server |
 | `copy` | A file could not be written on the share | The NFS server, the space and the modes of the share |
 | `link-in-the-way` | A folder on the share became a link after the check | Find out who made it, then rename the link |
@@ -4128,7 +4178,7 @@ for `copy-in`: rename, never remove a note.
 | `unreadable-share` | A file on the share can not be read | The same, then the modes of the file |
 | `unreadable-workspace` | The old workspace is not there, is a link, or has a file that can not be read | Look at the folder and its modes on the volume `agent-state` |
 | `unreadable-list`, `list` | A list in `/home/node/data/.tnwks-share-move/<agent>/` can not be read or written | The volume `agent-state`: is it full? Never delete a list |
-| `no-space` | The volume `agent-state` has too little space for the files | Free space there. The old archives are the first thing to look at |
+| `no-space` | The volume `agent-state` has too little space for the files | Free space there, the old archives first. These must stay: the old workspaces, `.tnwks-replaced`, `.tnwks-share-move`, and each archive with a `.keep` file next to it |
 | `name-with-a-newline` | The line `refused on the share` or `refused on the workspace` names it | Rename it, on the side that the line names |
 | `special-file` | A pipe, socket or device, in the same kind of line | Look at what it is, then remove it |
 | `folder-at-a-reserved-name` | A folder has a name that the scripts write. The line has its path | Look at what is in it, then rename the folder |
