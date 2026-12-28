@@ -144,8 +144,13 @@ def test_the_component_puts_the_check_second_on_the_gateway_image():
     assert check["volumeMounts"] == [
         {"name": "config", "mountPath": "/home/node/config", "readOnly": True},
         {"name": "policy-check", "mountPath": "/policy-check", "readOnly": True},
-        {"name": "policy-check-tmp", "mountPath": "/tmp"},
+        {"name": "policy-check-tmp", "mountPath": "/tmp", "subPath": "tmp"},
     ]
+    # The first container makes that directory, private to the user of the pod.
+    values = pod["initContainers"][0]
+    assert {"name": "policy-check-tmp", "mountPath": "/scratch"} in values["volumeMounts"]
+    script = values["command"][2].splitlines()
+    assert script[:3] == ["set -eu", "mkdir -p /scratch/tmp", "chmod 0700 /scratch/tmp"]
     assert "envFrom" not in check and "secret" not in json.dumps(check["env"]).lower()
     assert check["securityContext"] == {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True,
                                         "capabilities": {"drop": ["ALL"]}}

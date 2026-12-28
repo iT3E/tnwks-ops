@@ -1,0 +1,3 @@
+kind: Fixed
+body: The policy check of the household agent has a private /tmp, because OpenClaw 2026.12.21 refuses one that is writable by all, and the agent did not start.
+time: 2026-12-28T00:53:37Z
