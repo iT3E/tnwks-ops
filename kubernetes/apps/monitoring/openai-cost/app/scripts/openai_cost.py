@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Publish this month's OpenAI organization cost without logging cost data.
 
-    python3 -I .github/scripts/openai-cost-metrics.py
+    python3 -I openai_cost.py
 
 Environment: OPENAI_ADMIN_KEY, PUSHGATEWAY_URL.
 
@@ -131,7 +131,7 @@ def render(month, today, collected_at):
 def main():
     key = os.environ.get("OPENAI_ADMIN_KEY", "")
     if not key:
-        raise SystemExit("OPENAI_ADMIN_KEY is empty: the environment openai-cost doesn't give it to this run.")
+        raise SystemExit("OPENAI_ADMIN_KEY is empty: the Secret openai-cost-admin-key doesn't give it to this job.")
 
     collected_at = time.time()
     now = datetime.fromtimestamp(collected_at, timezone.utc)

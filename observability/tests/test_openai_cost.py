@@ -1,7 +1,4 @@
-"""Tests for .github/scripts/openai-cost-metrics.py.
-
-    python3 -m unittest discover -s .github/scripts -p 'test_openai_cost_metrics.py' -v
-"""
+"""Tests for kubernetes/apps/monitoring/openai-cost/app/scripts/openai_cost.py."""
 from __future__ import annotations
 
 import contextlib
@@ -17,8 +14,8 @@ from unittest import mock
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlsplit
 
-HERE = Path(__file__).resolve().parent
-spec = importlib.util.spec_from_file_location("openai_cost_metrics", HERE / "openai-cost-metrics.py")
+SCRIPT = Path(__file__).resolve().parents[2] / "kubernetes/apps/monitoring/openai-cost/app/scripts/openai_cost.py"
+spec = importlib.util.spec_from_file_location("openai_cost", SCRIPT)
 cost = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cost)
 

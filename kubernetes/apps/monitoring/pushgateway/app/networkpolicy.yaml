@@ -27,6 +27,11 @@ spec:
             io.kubernetes.pod.namespace: monitoring
             app.kubernetes.io/name: prometheus
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        # The OpenAI cost job (homelab-wsl, ../../openai-cost).
+        - matchLabels:
+            io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: openai-cost
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
         # The seed, extension and audit Jobs of the photo archive
         # (homelab-wsl-02, kubernetes/apps/photo-archive/README.md, "Metrics").
         - matchLabels:
