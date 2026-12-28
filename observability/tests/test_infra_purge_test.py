@@ -71,7 +71,8 @@ def test_it_names_no_part_of_the_live_database():
 
 
 def test_it_builds_and_the_database_config_is_the_one_of_the_live_gateway():
-    assert "purge-test-pg" in str(kustomize(APP))
+    built = subprocess.run([*kustomize(), str(APP)], capture_output=True, text=True, check=True).stdout
+    assert [d["kind"] for d in yaml.safe_load_all(built) if d].count("Job") == 1
     live = json.loads((INFRA / "agent/config/openclaw.json").read_text())["database"]
     assert json.loads((APP / "openclaw.json").read_text())["database"] == live
 
