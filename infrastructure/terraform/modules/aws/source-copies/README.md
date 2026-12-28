@@ -25,6 +25,9 @@ The bucket policy grants nothing, and it refuses the rest to each principal:
 
 A lock of more than `lock_cap_days` days is refused to each principal.
 
+Key names are visible to CI. The copy job must not put the name of a private repo
+in a key.
+
 ## What the plan proves
 
 The name of the SSO admin role ends in a random suffix. The policy holds a

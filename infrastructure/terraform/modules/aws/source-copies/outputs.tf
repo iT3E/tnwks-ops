@@ -27,8 +27,3 @@ output "admin_role_stays_allowed" {
   description = "true: the account has one SSO admin role, and the bucket policy lets it through."
   value       = local.admin_role_stays_allowed
 }
-
-output "login_stays_allowed" {
-  description = "true: the bucket policy lets the login of this run through. false in a CI plan."
-  value       = local.login_stays_allowed
-}

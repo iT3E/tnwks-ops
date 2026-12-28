@@ -27,8 +27,3 @@ output "admin_role_stays_allowed" {
   description = "true: the bucket policy lets that role through."
   value       = module.source_copies.admin_role_stays_allowed
 }
-
-output "login_stays_allowed" {
-  description = "true: the bucket policy lets the login of this run through. false in a CI plan."
-  value       = module.source_copies.login_stays_allowed
-}

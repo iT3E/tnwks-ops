@@ -17,6 +17,9 @@ has the settings and who may do what.
    bucket.
 4. The desktop has Terraform 1.17.1, the version of CI, and the AWS CLI v2.
 
+Until the first apply, each CI plan of this root shows 8 to add. This is
+expected, so apply soon after the merge.
+
 ## 1. Log in
 
 Two logins, each with the permission set AdministratorAccess: `sso` in the
@@ -60,7 +63,8 @@ Go on only if the plan shows all of this:
 
 - `Plan: 8 to add, 0 to change, 0 to destroy`;
 - `default_retention_days = 1`;
-- `admin_role_stays_allowed = true` and `login_stays_allowed = true`;
+- `admin_role_stays_allowed = true`. The plan itself stops if the policy would
+  lock out the login of this run;
 - `admin_role_arn` is the role of the login. This command shows the same role
   name, with the same suffix:
   `aws sts get-caller-identity --profile sso-prod --query Arn --output text`.
@@ -105,7 +109,9 @@ aws configure set region us-west-2 --profile source-copies-check
 aws s3api get-object-lock-configuration --profile source-copies-check --bucket "$B"
 aws s3api put-bucket-policy --profile source-copies-check --bucket "$B" --policy "file://$W/policy.json"
 aws s3api get-object --profile source-copies-check --bucket "$B" --key test/lock "$W/read"
-aws s3api delete-object --profile source-copies-check --bucket "$B" --key test/lock --version-id "$V"
+
+# No version ID: the lock does not stop this one, so only the policy can refuse it.
+aws s3api delete-object --profile source-copies-check --bucket "$B" --key test/lock
 ```
 
 If a check fails, stop here and take [the way back](#the-way-back): the lock is
@@ -130,7 +136,8 @@ rm -r "$W"
 
 The test version keeps its lock of 1 day. The lifecycle removes it, or delete it
 by its version ID the next day. Then a pull request deletes the `plan-gate.toml`
-of this root, and the CI plan shows no changes.
+of this root and adds `prevent_destroy = true` to the bucket, and the CI plan
+shows no changes.
 
 ## Change the lock later
 
@@ -147,9 +154,12 @@ needs a higher `lock_cap_days` and `expiration_days` in `main.tf`.
 | The bucket is empty | `terraform destroy -var default_retention_days=1`, with the same logins |
 | The bucket holds test versions only | Wait until the lock of 1 day ends. Delete each version and each delete marker by its version ID, then destroy |
 | The bucket holds versions with a lock of 91 days | The bucket stays until the last lock ends. Nobody can shorten a lock in compliance mode. For a shorter lock of new versions, apply a lower `default_retention_days` |
+| The bucket has `prevent_destroy` (after step 5) | A destroy first needs a pull request that removes it. Merge that, then take the row above that fits |
 | A change of the policy or the lifecycle is wrong | Revert it in Git, merge, and apply again |
 | The policy locks the SSO admin role out | Log in as the root user of the prod account, delete the bucket policy, correct the code, and apply again |
 
 `aws s3api list-object-versions --profile sso-prod --bucket "$B"` lists the
-versions and the delete markers. A destroy fails while one is left: the root
-never empties the bucket itself.
+versions and the delete markers. Run a destroy only when this list is empty. A
+destroy of a bucket that is not empty fails at the bucket, but it has then already
+removed the policy, the lifecycle and the default lock. If that happens, plan and
+apply again at once.
