@@ -848,7 +848,9 @@ seconds (a full rebuild of a large index).
 
 **Fix.** When the model gateway and the model server of the host answer
 again, start the pod again (owner approval):
-`kubectl -n agents-pilot delete pod -l app.kubernetes.io/name=agent`. The
+`kubectl -n agents-pilot delete pod -l app.kubernetes.io/name=agent`.
+For a gateway whose agents work on shares, use the restart command of the rules
+at the top instead. The
 step runs at the start, and the alert clears with `memory-index result=ok`.
 If the step fails again while both answer, it ran over its limit: a pull
 request raises `LIMIT_SECONDS` in
@@ -1425,6 +1427,8 @@ fix of the config of the agent, in a pull request; the pod then starts
 again with it. If the cause is outside the config (the gateway route, DNS),
 delete the agent pod after the cause is fixed, so the plugin checks again
 (`kubectl -n agents-main delete pod -l app.kubernetes.io/name=agent`).
+For a gateway whose agents work on shares, use the restart command of the rules
+at the top instead.
 
 ### AgentGatewayWriteIopsHigh
 
@@ -1739,7 +1743,8 @@ did not complete.
    nothing of it goes into an issue or a pull request.
 3. **Start the pod again.** Owner approval: a delete of the pod
    (`kubectl -n agents-pilot delete pod -l app.kubernetes.io/name=agent`).
-   The archive step runs as at each start; a start took 32 to
+   For a gateway whose agents work on shares, use the restart command of the
+   rules at the top instead. The archive step runs as at each start; a start took 32 to
    42 seconds on 2026-11-12.
 4. **Revert the last update** if the agent still does not answer, in a pull
    request (owner approval).
@@ -3958,7 +3963,8 @@ sandbox-guard result=ok mode=remote proved=3
 
 **How long it takes.** The gateway is down for all of this time. `copy-in` has no
 limit of its own. The guard has 40 minutes for all three agents. One wait for a
-sandbox to get Ready takes 4 minutes, and up to 5 with the last look at it. An
+sandbox to get Ready takes 4 minutes from the first answer of the sandbox
+gateway, and up to 5 with the last look at it. An
 agent can have two of them, before and after its one reset. A stop that needs a
 person waits 10 minutes on top of the 40, so one try can take 50 minutes, and
 longer with the keep file. After a stop the kubelet runs the guard again, with
@@ -4052,6 +4058,9 @@ The two hashes must be the ones in the text of pull request 3367. Then:
 ```sh
 (
   set -eu
+  cd "$(git rev-parse --show-toplevel)"
+  git diff --cached --quiet || { echo 'STOP: there are staged changes'; exit 1; }
+  [ -n "${switch:-}" ] && [ -n "${back:-}" ] || { echo 'STOP: a fetch above failed, or the first block did not run in this shell'; exit 1; }
   git merge-base --is-ancestor "$switch" "$back" || { echo 'STOP: the way back branch does not have the last commit of the switch'; exit 1; }
   git switch --no-track -c "agent/household-way-back-$(date -u +%Y%m%d-%H%M)" origin/main
   git diff --binary "$switch" "$back" > /tmp/household-way-back.patch
@@ -4062,10 +4071,15 @@ The two hashes must be the ones in the text of pull request 3367. Then:
 ```
 
 Keep the brackets: with them nothing runs after a step that failed. At `STOP`
-nothing was changed. The way back branch must then first take in the last commit
-of the switch: ask the infra agent. Never go around this check. The difference
-would hold the reverse of newer changes of main, and `git apply` would put the
-household back on an older image with no error.
+nothing was changed, and the line names the cause:
+
+- **Staged changes.** They would go into the pull request. Commit them on a
+  branch of their own or unstage them, then run the block again.
+- **A fetch failed.** Read its error, and run the first block again.
+- **The way back branch does not have the last commit of the switch.** It must
+  first take it in: ask the infra agent. Never go around this check. The
+  difference would hold the reverse of newer changes of main, and `git apply`
+  would put the household back on an older image with no error.
 
 When `git apply` names a conflict, main has changed the same lines since. Then
 stop and ask the infra agent.
@@ -4114,8 +4128,11 @@ main in place of `REVERT_COMMIT`:
 ```sh
 (
   set -eu
-  revert=REVERT_COMMIT
+  cd "$(git rev-parse --show-toplevel)"
+  git diff --cached --quiet || { echo 'STOP: there are staged changes'; exit 1; }
+  [ -n "${switch:-}" ] && [ -n "${back:-}" ] || { echo 'STOP: a fetch above failed, or the first block did not run in this shell'; exit 1; }
   git merge-base --is-ancestor "$switch" "$back" || { echo 'STOP: the way back branch does not have the last commit of the switch'; exit 1; }
+  revert=REVERT_COMMIT
   git switch --no-track -c "agent/household-way-back-after-revert-$(date -u +%Y%m%d-%H%M)" origin/main
   git revert --no-edit "$revert"
   git diff --binary "$switch" "$back" > /tmp/household-way-back.patch

@@ -349,10 +349,13 @@ reset() {
 }
 # ready: 0 when the sandbox is Ready or gone, 1 when it is neither in time.
 ready() {
-  until=$(($(now) + READY))
+  until=
   starts=0
   while :; do
     look
+    # The limit begins with the first answer: a slow sandbox gateway must not
+    # lead to a reset with no start tried.
+    [ -n "$until" ] || until=$(($(now) + READY))
     case "$found:$phase" in
       absent:* | *:Ready) return 0 ;;
       *:Provisioning | *:Starting | *:Stopping | *:Suspending | *:Deleting) ;;
