@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.745.0 - 2026-12-28
+
+### Changed
+
+* The one time policy check Job of the household runs again, with the exact config, network rules and limits of the step that failed. The household agent does not restart.
+
 ## v2.744.0 - 2026-12-27
 
 ### Added
