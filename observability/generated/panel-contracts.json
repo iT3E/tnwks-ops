@@ -8992,12 +8992,12 @@
     "sources": [
       {
         "metric": "tnwks_openai_cost_collected_timestamp_seconds",
-        "producer": "OpenAI Costs API snapshot (openai-cost-metrics workflow and Pushgateway)",
+        "producer": "OpenAI Costs API snapshot (openai-cost CronJob and Pushgateway)",
         "availability": "configured"
       },
       {
         "metric": "tnwks_openai_cost_month_usd",
-        "producer": "OpenAI Costs API snapshot (openai-cost-metrics workflow and Pushgateway)",
+        "producer": "OpenAI Costs API snapshot (openai-cost CronJob and Pushgateway)",
         "availability": "configured"
       }
     ],
@@ -9023,12 +9023,12 @@
     "sources": [
       {
         "metric": "tnwks_openai_cost_collected_timestamp_seconds",
-        "producer": "OpenAI Costs API snapshot (openai-cost-metrics workflow and Pushgateway)",
+        "producer": "OpenAI Costs API snapshot (openai-cost CronJob and Pushgateway)",
         "availability": "configured"
       },
       {
         "metric": "tnwks_openai_cost_today_usd",
-        "producer": "OpenAI Costs API snapshot (openai-cost-metrics workflow and Pushgateway)",
+        "producer": "OpenAI Costs API snapshot (openai-cost CronJob and Pushgateway)",
         "availability": "configured"
       }
     ],
@@ -9053,7 +9053,7 @@
     "sources": [
       {
         "metric": "tnwks_openai_cost_collected_timestamp_seconds",
-        "producer": "OpenAI Costs API snapshot (openai-cost-metrics workflow and Pushgateway)",
+        "producer": "OpenAI Costs API snapshot (openai-cost CronJob and Pushgateway)",
         "availability": "configured"
       }
     ],
@@ -9079,12 +9079,12 @@
     "sources": [
       {
         "metric": "tnwks_openai_cost_collected_timestamp_seconds",
-        "producer": "OpenAI Costs API snapshot (openai-cost-metrics workflow and Pushgateway)",
+        "producer": "OpenAI Costs API snapshot (openai-cost CronJob and Pushgateway)",
         "availability": "configured"
       },
       {
         "metric": "tnwks_openai_cost_month_usd",
-        "producer": "OpenAI Costs API snapshot (openai-cost-metrics workflow and Pushgateway)",
+        "producer": "OpenAI Costs API snapshot (openai-cost CronJob and Pushgateway)",
         "availability": "configured"
       }
     ],
@@ -9122,12 +9122,12 @@
       },
       {
         "metric": "tnwks_openai_cost_collected_timestamp_seconds",
-        "producer": "OpenAI Costs API snapshot (openai-cost-metrics workflow and Pushgateway)",
+        "producer": "OpenAI Costs API snapshot (openai-cost CronJob and Pushgateway)",
         "availability": "configured"
       },
       {
         "metric": "tnwks_openai_cost_month_usd",
-        "producer": "OpenAI Costs API snapshot (openai-cost-metrics workflow and Pushgateway)",
+        "producer": "OpenAI Costs API snapshot (openai-cost CronJob and Pushgateway)",
         "availability": "configured"
       }
     ],

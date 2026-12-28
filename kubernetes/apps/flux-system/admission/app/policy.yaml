@@ -271,6 +271,7 @@ spec:
           'flux-system/observability-storage-check': ['flux-system/cluster-apps'],
           'flux-system/obsidian-couchdb-ingress-vip': ['flux-system/cluster-apps'],
           'flux-system/onboard': ['flux-system/cluster-apps'],
+          'flux-system/openai-cost': ['flux-system/cluster-apps'],
           'flux-system/openclaw-hooks-runner': ['flux-system/cluster-apps'],
           'flux-system/packing-api-db': ['flux-system/cluster-apps'],
           'flux-system/packing-api-runner': ['flux-system/cluster-apps'],
