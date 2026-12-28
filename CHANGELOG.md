@@ -3,6 +3,16 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.748.0 - 2026-12-28
+
+### Changed
+
+* The household agent moves to OpenClaw 2026.12.21, and its Dreaming config goes, because OpenClaw retired Dreaming. Existing notes stay.
+
+### Fixed
+
+* The policy check of the household agent has a private /tmp, because OpenClaw 2026.12.21 refuses one that is writable by all, and the agent did not start.
+
 ## v2.747.0 - 2026-12-28
 
 ### Added
