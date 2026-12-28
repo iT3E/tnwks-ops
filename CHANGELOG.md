@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.760.0 - 2026-12-28
+
+### Changed
+
+* LiteLLM and the model bridge read one Secret for each value (docs/apps/litellm.md, "Secrets"). The ensure-keys sidecar and the daily key check read a folder with one key file for each alias, and the models and limits of each alias are in plain git (DECLARED in ensure_keys.py). bin/split-model-secrets makes the files from the older ones and compares each value.
+
 ## v2.759.1 - 2026-12-28
 
 ### Fixed
