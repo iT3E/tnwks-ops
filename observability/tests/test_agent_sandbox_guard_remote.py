@@ -121,6 +121,8 @@ if verb == "delete":
 if verb == "start":
     if box.get("dead"):
         keep()
+        if box.get("hangs"):
+            os.execvp("tail", ["tail", "-f", "/dev/null"])
         end(1, err="Error: not ready\n")
     box["phase"] = "Ready"
     keep()
@@ -228,7 +230,9 @@ class House:
                 "MOUNTED": str(self.tmp / "mounted"), "MOUNTS": str(self.tmp / "mounts"),
                 "SHARE_OF": str(self.tmp / "of-NAME"), "RESET_SCRIPT": str(SCRIPTS / "sandbox-reset.sh"),
                 "GUARD_SANDBOXES": " ".join(f"{a}={n}" for a, n in NAMES.items()), "GUARD_SECONDS": "100",
-                "GUARD_READY_SECONDS": "1", "GUARD_HOLD_SECONDS": "0", "GUARD_HOLD_FILE": str(self.tmp / "guard.hold"),
+                "GUARD_EXPORTS": " ".join(f"{a}={e}" for a, e in EXPORTS.items()),
+                # Whole seconds: with 1 a slow look leaves nothing for the start.
+                "GUARD_READY_SECONDS": "3", "GUARD_HOLD_SECONDS": "0", "GUARD_HOLD_FILE": str(self.tmp / "guard.hold"),
                 **more}
 
     def start(self, *args, **more):
@@ -653,3 +657,48 @@ def test_a_failed_proof_then_the_way_back_then_a_second_switch(house, back):
     switch()
     assert (house.shares / "health/AGENTS.md").read_text() == "in mode mirror\n"
     house.shares_are_clean()
+
+
+@pytest.mark.parametrize("case", ["another agent", "another server", "swapped", "covered", "no export"])
+def test_a_share_from_another_export_stops_the_start_before_a_change(house, case):
+    """The guard and the sandbox can have the same wrong share: the proof
+    passes then, so the source of the mount decides."""
+    house.moved()
+    for agent in NAMES:
+        house.box(agent, claim="local")
+    mounts = (house.tmp / "mounts").read_text()
+    path = f"{house.tmp}/mounted/workspace-finance"
+    more, reason = {}, "share-of-another-export"
+    if case == "another agent":
+        mounts = mounts.replace(f"{EXPORTS['finance']} {path} ", f"{EXPORTS['health']} {path} ")
+    elif case == "another server":
+        mounts = mounts.replace(f"{EXPORTS['finance']} {path} ", f"10.5.0.4:/vault-finance {path} ")
+    elif case == "swapped":
+        more["GUARD_EXPORTS"] = " ".join(f"{a}={EXPORTS[b]}" for a, b in
+                                         (("coordinator", "coordinator"), ("finance", "health"), ("health", "finance")))
+    elif case == "covered":
+        mounts += f"{EXPORTS['coordinator']} {path} nfs4 rw 0 0\n"
+    else:
+        more["GUARD_EXPORTS"] = f"coordinator={EXPORTS['coordinator']} health={EXPORTS['health']}"
+        reason = "no-export"
+    (house.tmp / "mounts").write_text(mounts)
+    before = house.world()["boxes"]
+    code, out = house.run(**more)
+    assert code == 1 and f"reason={reason} agent=finance" in out, out
+    assert house.world()["boxes"] == before and house.record.exists()
+    house.shares_are_clean()
+
+
+def test_a_start_that_hangs_does_not_take_the_limit_more_than_once(house):
+    """Each start may wait for the whole limit, so a second one after the limit
+    would double the time."""
+    house.moved()
+    for agent in NAMES:
+        house.box(agent)
+        house.known(agent, f"proved {OWN}")
+    house.box("coordinator", phase="Stopped", dead=True, hangs=True)
+    house.known("coordinator", f"failed {OWN}")
+    code, out = house.run(GUARD_READY_SECONDS="3")
+    assert code == 1 and "reason=not-ready agent=coordinator" in out, out
+    starts = [line for line in house.world()["log"] if line == f"sandbox start {NAMES['coordinator']}"]
+    assert len(starts) == 1, starts
