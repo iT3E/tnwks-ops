@@ -53,11 +53,16 @@ spec:
               TZ: ${TIMEZONE}
               GOVEE_MQTT_HOST: mosquitto.home-automation.svc.cluster.local
               GOVEE_MQTT_PORT: "1883"
+              # The init container of mosquitto adds this user.
+              GOVEE_MQTT_USER: govee
               GOVEE_TEMPERATURE_SCALE: F
-            # GOVEE_API_KEY, GOVEE_MQTT_USER, GOVEE_MQTT_PASSWORD
+            # GOVEE_API_KEY and GOVEE_MQTT_PASSWORD, each in a file of its own
+            # that the seal writes (docs/apps/seal.md).
             envFrom:
               - secretRef:
-                  name: govee2mqtt-secrets
+                  name: govee2mqtt-api-key
+              - secretRef:
+                  name: govee2mqtt-mqtt-password
             probes:
               startup:
                 enabled: false

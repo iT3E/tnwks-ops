@@ -4,4 +4,5 @@ kind: Kustomization
 namespace: home-automation
 resources:
   - ./helmrelease.yaml
-  - ./secrets.sops.yaml
+  - ./secret-api-key.sops.yaml
+  - ./secret-mqtt-password.sops.yaml
