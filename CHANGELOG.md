@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.751.1 - 2026-12-28
+
+### Fixed
+
+* The standby Postgres clusters look for new WAL in S3 every 5 minutes, not every 5 seconds, which cuts the S3 request cost. A standby can be about 10 minutes behind its primary.
+
 ## v2.751.0 - 2026-12-28
 
 ### Added
