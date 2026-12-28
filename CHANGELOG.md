@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.765.0 - 2026-12-28
+
+### Added
+
+* merge check: a file that the seal made leaves the hard tier on the proof of its record in the write guard; any other SOPS file still goes to the owner.
+
 ## v2.764.0 - 2026-12-28
 
 ### Added

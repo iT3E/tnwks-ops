@@ -1,3 +1,0 @@
-kind: Added
-body: "merge check: a file that the seal made leaves the hard tier on the proof of its record in the write guard; any other SOPS file still goes to the owner."
-time: 2026-12-28T22:20:00.000000000Z
