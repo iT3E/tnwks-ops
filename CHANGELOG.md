@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.749.0 - 2026-12-28
+
+### Added
+
+* Cloud Cost board: an OpenAI tab with the organization's month-to-date and today's spend, the spend by line item and an allocation of the realtime voice cost to each agent, from a four-hourly read of the OpenAI Costs API (openai-cost-metrics workflow, GitHub environment openai-cost whose read-only admin key is set by hand, docs/operations/openai-cost.md).
+
 ## v2.748.0 - 2026-12-28
 
 ### Changed
