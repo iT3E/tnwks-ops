@@ -1,13 +1,25 @@
 ---
-# Collections the playbooks and roles use (Renovate keeps the pins current).
+# Collections the playbooks and roles use.
+# From their own repositories, each at the commit of its release: Galaxy has
+# been down since 2026-12-26. Renovate does not update a commit: to go back to
+# Galaxy, use the name of each collection with the version of its comment.
 collections:
-  - name: ansible.posix
-    version: 2.2.2
-  - name: ansible.windows
-    version: 3.9.2
-  - name: community.docker
-    version: 5.4.0
-  - name: community.general
-    version: 14.0.1
-  - name: community.sops
-    version: 2.5.1
+  - name: https://github.com/ansible-collections/ansible.posix.git
+    type: git
+    version: e98d9a0756458be1ac710988498000973889075c # 2.2.2
+  - name: https://github.com/ansible-collections/ansible.windows.git
+    type: git
+    version: cbefbbd7d1f9bf1b244a0c24f29d3d4efc880651 # 3.9.2
+  - name: https://github.com/ansible-collections/community.docker.git
+    type: git
+    version: 6be1a09bebd60cb5d07e4f4753b2f393e44fe0e2 # 5.4.0
+  - name: https://github.com/ansible-collections/community.general.git
+    type: git
+    version: bfe334c57c3962b6660bfdad1b589cc04223e58a # 14.0.1
+  - name: https://github.com/ansible-collections/community.sops.git
+    type: git
+    version: 8762b3e3622adbcebd6dee8c6e20da15c93a27e7 # 2.5.1
+  # A dependency of community.docker and community.general.
+  - name: https://github.com/ansible-collections/community.library_inventory_filtering.git
+    type: git
+    version: 5f70dd8678885157cb186e8b64382a30cab3e12f # 1.1.5
