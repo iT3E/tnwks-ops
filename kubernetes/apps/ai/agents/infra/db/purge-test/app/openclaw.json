@@ -1,0 +1,38 @@
+{
+  "gateway": {
+    "mode": "local",
+    "bind": "loopback",
+    "port": 18789,
+    "auth": {
+      "mode": "token"
+    },
+    "controlUi": {
+      "enabled": false
+    }
+  },
+  "update": {
+    "checkOnStart": false
+  },
+  "cron": {
+    "enabled": false
+  },
+  "database": {
+    "postgres": {
+      "connection": {
+        "source": "env",
+        "provider": "default",
+        "id": "OPENCLAW_DATABASE_DSN"
+      },
+      "schemaPrefix": "openclaw",
+      "recoveryCaptures": "server"
+    },
+    "families": {
+      "state": {
+        "engine": "postgres"
+      },
+      "agent": {
+        "engine": "postgres"
+      }
+    }
+  }
+}

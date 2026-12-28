@@ -1,0 +1,160 @@
+---
+# One run, in order: store and delete the dummy entry, prove the search, start
+# a test gateway, which purges the entry, then wait for the prune. The dummy
+# values are in this file on purpose. The Job takes a little more than a day.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: purge-test
+  annotations:
+    # A new template replaces the Job, for a second run.
+    kustomize.toolkit.fluxcd.io/force: enabled
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 190000
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: purge-test
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # The node that has the agent image.
+      nodeSelector:
+        kubernetes.io/hostname: homelab-wsl-worker-2
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: store
+          image: ghcr.io/it3e/tnwks-agent-image:0.37.0@sha256:4ca7316d17a8d0bc5e4d1d7e0c83e3447706c1ba11505ca41565816eab1ae224
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/purge-test/store.sh"]
+          env: &productEnv
+            - &marker
+              name: MARKER
+              value: purge-test-dummy-marker
+            - name: KEPT
+              value: purge-test-dummy-kept
+            - &dsn
+              name: OPENCLAW_DATABASE_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: purge-test-pg-app
+                  key: uri
+            - name: OPENCLAW_CONFIG_PATH
+              value: /purge-test/openclaw.json
+            - name: OPENCLAW_CONFIG_READONLY
+              value: "1"
+            - name: OPENCLAW_STATE_DIR
+              value: /work/state
+            - name: HOME
+              value: /work/home
+            - name: TMPDIR
+              value: /work/tmp
+            - name: OPENCLAW_NO_AUTO_UPDATE
+              value: "1"
+            - name: OPENCLAW_OFFLINE
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+          securityContext: &containerSecurity
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources: &productResources
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 2Gi
+          volumeMounts: &productMounts
+            - &files
+              name: files
+              mountPath: /purge-test
+              readOnly: true
+            - name: work
+              mountPath: /work
+            - name: tmp
+              mountPath: /tmp
+        - name: present
+          image: ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:v0.16.0@sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0
+          imagePullPolicy: IfNotPresent
+          command: ["/venv/bin/python", "/purge-test/check.py", "present"]
+          env: &checkEnv
+            - *marker
+            - *dsn
+            - name: BUCKET
+              value: ${BACKUP_S3_BUCKET}
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+          securityContext: *containerSecurity
+          resources: &checkResources
+            requests:
+              cpu: 10m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          volumeMounts: &checkMounts
+            - *files
+            - name: backup-session
+              mountPath: /var/run/backup-session
+              readOnly: true
+        # The test gateway, beside the search until the Job ends. It purges by
+        # itself after its start: no command asks for it. It listens on
+        # loopback only, with a token that nobody gets.
+        - name: gateway
+          image: ghcr.io/it3e/tnwks-agent-image:0.37.0@sha256:4ca7316d17a8d0bc5e4d1d7e0c83e3447706c1ba11505ca41565816eab1ae224
+          imagePullPolicy: IfNotPresent
+          restartPolicy: Always
+          command:
+            - sh
+            - -c
+            - |
+              umask 077
+              OPENCLAW_GATEWAY_TOKEN=$(node -p 'crypto.randomUUID()')
+              export OPENCLAW_GATEWAY_TOKEN
+              exec node /app/openclaw.mjs gateway run
+          env: *productEnv
+          startupProbe:
+            exec:
+              command:
+                - node
+                - -e
+                - "require('http').get('http://127.0.0.1:18789/healthz', r => process.exit(r.statusCode < 400 ? 0 : 1)).on('error', () => process.exit(1))"
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 60
+          securityContext: *containerSecurity
+          resources: *productResources
+          volumeMounts: *productMounts
+      containers:
+        - name: absent
+          image: ghcr.io/cloudnative-pg/plugin-barman-cloud-sidecar:v0.16.0@sha256:c669259e20ed1e11fad821f735c396c19d929985aa05b9544b13ecc8b5a386d0
+          imagePullPolicy: IfNotPresent
+          command: ["/venv/bin/python", "/purge-test/check.py", "absent"]
+          env: *checkEnv
+          securityContext: *containerSecurity
+          resources: *checkResources
+          volumeMounts: *checkMounts
+      volumes:
+        - name: files
+          configMap:
+            name: purge-test
+        - name: work
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi
+        # The session of the infra backup role, which its refresher renews.
+        - name: backup-session
+          secret:
+            secretName: aws-backup-sts-agents-infra
+            defaultMode: 0440
