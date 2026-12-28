@@ -7,9 +7,10 @@ import io
 import json
 import os
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import ClassVar
 from unittest import mock
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlsplit
@@ -19,8 +20,8 @@ spec = importlib.util.spec_from_file_location("openai_cost", SCRIPT)
 cost = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cost)
 
-SINCE = datetime(2026, 12, 1, tzinfo=timezone.utc)
-TODAY = datetime(2026, 12, 20, tzinfo=timezone.utc)
+SINCE = datetime(2026, 12, 1, tzinfo=UTC)
+TODAY = datetime(2026, 12, 20, tzinfo=UTC)
 KEY = "sk-admin-secret-key-value"
 DAY = 86400
 
@@ -41,7 +42,7 @@ def metrics(text: str) -> dict[str, str]:
 
 class Starts(unittest.TestCase):
     def test_month_and_day_start_utc(self):
-        now = datetime(2026, 12, 20, 23, 59, tzinfo=timezone.utc)
+        now = datetime(2026, 12, 20, 23, 59, tzinfo=UTC)
         self.assertEqual(cost.month_start(now), SINCE)
         self.assertEqual(cost.day_start(now), TODAY)
 
@@ -86,7 +87,7 @@ class Totals(unittest.TestCase):
     def test_sums_line_items_over_the_month_and_today_alone(self):
         pages = [
             [bucket(SINCE, result(0.1), result(0.25, "gpt-realtime-2.1, audio output")),
-             bucket(datetime(2026, 12, 19, tzinfo=timezone.utc), result(0.2))],
+             bucket(datetime(2026, 12, 19, tzinfo=UTC), result(0.2))],
             [bucket(TODAY, result(0.3), result(0.05, None))],
         ]
         month, today = cost.totals(pages, SINCE, TODAY)
@@ -96,7 +97,7 @@ class Totals(unittest.TestCase):
         self.assertEqual(today, Decimal("0.35"))
 
     def test_a_bucket_before_the_month_is_left_out(self):
-        month, today = cost.totals([[bucket(datetime(2026, 11, 30, tzinfo=timezone.utc), result(9))]], SINCE, TODAY)
+        month, today = cost.totals([[bucket(datetime(2026, 11, 30, tzinfo=UTC), result(9))]], SINCE, TODAY)
         self.assertEqual((month, today), ({}, Decimal(0)))
 
     def test_no_costs(self):
@@ -136,7 +137,7 @@ class Render(unittest.TestCase):
 
 
 class Main(unittest.TestCase):
-    ENV = {"OPENAI_ADMIN_KEY": KEY, "PUSHGATEWAY_URL": "http://pushgateway.invalid:9091"}
+    ENV: ClassVar[dict[str, str]] = {"OPENAI_ADMIN_KEY": KEY, "PUSHGATEWAY_URL": "http://pushgateway.invalid:9091"}
 
     def main(self, urlopen, env=None):
         out = io.StringIO()
@@ -186,7 +187,7 @@ class Main(unittest.TestCase):
             self.main(urlopen)
 
     def test_puts_the_snapshot_without_printing_the_key_or_figures(self):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         pushed = []
 
         def urlopen(request, timeout):

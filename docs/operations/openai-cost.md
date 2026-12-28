@@ -43,13 +43,14 @@ keys. The job reads it as OPENAI_ADMIN_KEY from the Secret
 Anyone who can read the Secrets of `monitoring` can read it, so keep it
 read-only.
 
-To rotate it, read the new key from a file, so the value never appears in
+To rotate it, give the file a new data key first ([sops.md](sops.md), "A new
+value"). Then read the new key from a file, so the value never appears in
 the shell history or in an argument:
 
 ```sh
-tr -d '\r\n ' < file | jq -Rs . | sops set --value-stdin \
-  kubernetes/apps/monitoring/openai-cost/app/secret.sops.yaml \
-  '["stringData"]["OPENAI_ADMIN_KEY"]'
+f=kubernetes/apps/monitoring/openai-cost/app/secret.sops.yaml
+bin/sops --rotate --in-place "$f"
+tr -d '\r\n ' < file | jq -Rs . | bin/sops set --value-stdin "$f" '["stringData"]["OPENAI_ADMIN_KEY"]'
 ```
 
 Then delete the file and merge the change. Revoke the old key in OpenAI
