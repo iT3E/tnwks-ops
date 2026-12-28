@@ -142,7 +142,7 @@ def test_the_copy_of_the_vendor_is_the_one_of_its_sums():
 
 def test_the_server_builds_the_copy_of_the_vendor():
     body = yaml.safe_load((SERVER / "kustomization.yaml").read_text())
-    assert body["resources"] == [f"./upstream/{rel}" for rel in KEPT]
+    assert body["resources"] == ["./claims.yaml"] + [f"./upstream/{rel}" for rel in KEPT]
     assert set(body) == {"apiVersion", "kind", "resources"}
     # No other source: Flux builds each Kustomization of the app from this
     # repository.
@@ -564,7 +564,7 @@ def render(out: Path) -> list[dict]:
 @pytest.mark.skipif(not shutil.which("kustomize"), reason="needs kustomize")
 def test_the_render_of_the_overlay(tmp_path):
     rendered = render(tmp_path)
-    assert len(rendered) == len(KEPT)
+    assert len(rendered) == len(KEPT) + len(docs(SERVER / "claims.yaml"))
     text = yaml.safe_dump_all(rendered)
     assert "busybox" not in text and "privileged:" not in text and "0.0.0.0/0" not in text
     for d in rendered:
@@ -577,3 +577,26 @@ def test_the_render_of_the_overlay(tmp_path):
                 assert c["resources"]["limits"]["memory"], c["name"]
             for v in pod["volumes"]:
                 assert "secret" not in v or v["name"] == "wazuh-credentials-secret" or "credentials" in v["name"]
+
+
+def test_no_claim_is_mounted_by_a_part(tmp_path):
+    """On the Talos-in-Docker workers a restart of the kubelet empties a subPath of a claim."""
+    rendered = render(tmp_path)
+    claims = {d["metadata"]["name"]: d for d in rendered if d["kind"] == "PersistentVolumeClaim"}
+    used = set()
+    for d in rendered:
+        if d["kind"] not in ("StatefulSet", "Deployment"):
+            continue
+        pod = d["spec"]["template"]["spec"]
+        of = {v["name"]: v["persistentVolumeClaim"]["claimName"] for v in pod["volumes"] if "persistentVolumeClaim" in v}
+        templates = {t["metadata"]["name"] for t in d["spec"].get("volumeClaimTemplates", [])}
+        for c in pod["containers"] + pod.get("initContainers", []):
+            for m in c.get("volumeMounts", []):
+                if m["name"] in of or m["name"] in templates:
+                    assert "subPath" not in m, (c["name"], m)
+                    used.add(of.get(m["name"]))
+    assert set(claims) <= used
+    for d in docs(SERVER / "claims.yaml"):
+        name = d["metadata"]["name"]
+        assert claims[name]["spec"]["storageClassName"]
+        assert claims[name]["metadata"]["annotations"] == {"kustomize.toolkit.fluxcd.io/prune": "disabled"}
