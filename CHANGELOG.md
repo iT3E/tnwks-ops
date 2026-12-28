@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.763.0 - 2026-12-28
+
+### Added
+
+* docs: the yearly drill with the owner keys, on the bridge key of infra.
+
 ## v2.762.0 - 2026-12-28
 
 ### Added
