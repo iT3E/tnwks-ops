@@ -382,16 +382,53 @@ def test_the_image_of_the_other_mode_fails(name, mode, image):
         pair(config)
 
 
-def test_each_stop_of_mode_remote_is_in_the_runbook():
-    """The log line of a stop names the section, which has each reason."""
-    script = SCRIPT.read_text()
-    (title,) = re.findall(r"^RUNBOOK='([^']+)'$", script, re.MULTILINE)
+def reasons(name):
+    """Each reason that a script can log, from its code without the comments.
+    Of share-move.sh the part before the one of infra, which has a section of
+    its own."""
+    code = re.sub(r"(?m)^\s*#.*$", "", (AGENTS / "shared/scripts" / name).read_text())
+    if name == "share-move.sh":
+        code = code.split("\nSHARE=")[0]
+    found = set(re.findall(r'\b(?:bad|die|fail|stop|hold) "?([a-z][a-z-]*[a-z])(?![a-z$-])', code))
+    found |= set(re.findall(r"delete-refused ([a-z][a-z-]+)(?![a-z=-])", code)) | set(re.findall(r"result=failed reason=([a-z-]+[a-z])", code))
+    if "unreadable-$2" in code:
+        found |= {"unreadable-share", "unreadable-workspace"}
+    return found
+
+
+STOPS = {"share-move.sh": "copy-in stopped the start", "share-back.sh": "copy-back stopped the way back",
+         "sandbox-guard.sh": "The guard of mode remote stopped the start"}
+
+
+@pytest.mark.parametrize("script", STOPS)
+def test_each_reason_of_a_script_has_a_line_in_the_runbook(script):
     text = (ROOT / "docs/apps/agent-platform-runbook.md").read_text()
-    section = text.split(f"\n### {title}\n")[1].split("\n## ")[0]
-    remote = re.sub(r"(?m)^\s*#.*$", "", script.split("# Mode remote, from here on.")[1])
-    reasons = set(re.findall(r'\b(?:stop|hold) "?([a-z][a-z-]+)', remote)) | set(re.findall(r'fail "([a-z][a-z-]+)', remote))
-    assert {"not-on-its-share", "no-answer", "not-ready", "state-file", "copy-not-done"} <= reasons
-    missing = {r for r in reasons if f"`{r}`" not in section}
-    assert not missing, missing
+    section = re.split(r"\n##+ ", text.split(f"\n### {STOPS[script]}\n")[1])[0]
+    rows = [line.split("|") for line in section.splitlines() if line.startswith("| `")]
+    named = {word for row in rows for word in re.findall(r"`([a-z-]+)`", row[1])}
+    found = reasons(script)
+    # The search sees the reasons of each kind of call.
+    seen = {"share-move.sh": {"clash", "copy-differs", "unreadable-share", "folder-at-a-reserved-name", "way-back-not-finished"},
+            "share-back.sh": {"no-mirror-record", "copy-differs", "unreadable-share", "no-folder-at-a-reserved-name", "list"},
+            "sandbox-guard.sh": {"read", "config", "deadline", "not-ready", "share-not-mounted", "share-of-another-export",
+                                 "delete-refused", "the-gateway-runs", "compare-no-answer"}}[script]
+    assert seen <= found, seen - found
+    assert found == named, (found - named, named - found)
+    assert all(len(row) == 5 and row[2].strip() and row[3].strip() for row in rows)
+
+
+def test_the_log_of_the_guard_names_its_section_and_the_runbook_each_sandbox():
+    (title,) = re.findall(r"^RUNBOOK='([^']+)'$", SCRIPT.read_text(), re.MULTILINE)
+    assert title == STOPS["sandbox-guard.sh"]
+    text = (ROOT / "docs/apps/agent-platform-runbook.md").read_text()
     for agent, name in NAMES.items():
         assert f"{agent}={name}" in text, agent
+
+
+def test_the_guard_of_mode_remote_has_the_exports_of_the_copy():
+    pod = deployment()
+    env = {e["name"]: e["value"] for e in container(pod, "sandbox-guard")["env"]}
+    if openclaw()["plugins"]["entries"]["openshell"]["config"]["mode"] == "mirror":
+        assert "GUARD_EXPORTS" not in env
+    else:
+        assert env["GUARD_EXPORTS"].split() == container(pod, "copy-in")["command"][3:]

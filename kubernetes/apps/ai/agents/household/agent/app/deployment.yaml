@@ -294,6 +294,9 @@ spec:
               value: /home/node/config/openclaw.json
             - name: GUARD_SANDBOXES
               value: coordinator=oc-1mby7fbturlgxujj finance=oc-5acepqz0eukpja2x health=oc-25avgnm0dieobjqf
+            # The export of each agent, as copy-in has it (a test holds it).
+            - name: GUARD_EXPORTS
+              value: coordinator=10.5.0.3:/vault-main finance=10.5.0.3:/vault-finance health=10.5.0.3:/agents-household-health
           securityContext: *containerSecurity
           resources: *small
           volumeMounts:

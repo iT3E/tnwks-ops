@@ -3901,7 +3901,20 @@ and seeds it over the share. Only the start of the pod makes a sandbox again.
    paragraph).
 3. The restore test of the notes passed. Before the switch it covers notes
    only, and the share of health is empty.
-4. One fresh snapshot of each of the three shares, all succeeded.
+4. Four fresh snapshots of the same day, all succeeded: one of each of the three
+   shares, and one of the volume `agent-state` of the household gateway. That
+   volume holds the old workspaces, their `.git` and the files that the scripts
+   keep, and its last nightly snapshot can be almost a day old. The check:
+
+   ```sh
+   kubectl -n agents-household get snapshots.kopiur.home-operations.com agent-state-pre-switch-1 workspace-coordinator-pre-switch-1 workspace-finance-pre-switch-1 workspace-health-pre-switch-1 -o custom-columns=NAME:.metadata.name,PHASE:.status.phase,PINNED:.status.pinned,ID:.status.snapshot.kopiaSnapshotID,BYTES:.status.stats.sizeBytes
+   ```
+
+   It must show four lines, each with `Succeeded`, `true` and an ID. If one
+   failed, describe that snapshot. A second run needs a new name. The snapshot
+   of `agent-state` is read while the gateway runs, so its files are not all
+   from one moment. The archives on that volume are the consistent copy of the
+   databases.
 
 **The history in a `.git` is not moved.** The `.git` in the root of an old
 workspace is not copied. It stays in the old place,
@@ -3926,30 +3939,57 @@ share-move: in-place agent=<agent> result=ok new=<n> replaced=<n>
 sandbox-guard result=ok mode=remote proved=3
 ```
 
-The guard has up to 40 minutes. The gateway is down for that time. When it is
-up, restore one snapshot of each share into a scratch folder and compare it.
+**How long it takes.** The gateway is down for all of this time. `copy-in` has no
+limit of its own. The guard has 40 minutes for all three agents. One wait for a
+sandbox to get Ready takes 4 minutes, and up to 5 with the last look at it. An
+agent can have two of them, before and after its one reset. A stop that needs a
+person waits 10 minutes on top of the 40, so one try can take 50 minutes, and
+longer with the keep file. After a stop the kubelet runs the guard again, with
+the same times.
 
-**copy-in stops.** Nothing is written when it stops in its check. The log names
-the reason and the path.
+**What looks like a failure and is not.** The alert
+`AgentPlatformWorkloadNotReady` fires when the pod is not ready for 10 minutes,
+and the Deployment says `ProgressDeadlineExceeded` after 600 seconds. Neither
+stops the start or takes anything back. Only the logs of the two steps say
+whether it goes on.
 
-- `clash share=folder workspace=file PATH` (or the other way): an agent made a
-  folder in the place of a file that the first switch copied. Rename the
-  **file** in the old workspace (`/home/node/data/state/workspace-<agent>` on
-  the state volume), then delete the pod. Never rename the folder on the share:
-  the copy then passes, but a file that did not change since the last copy is
-  not copied, with no word in the log.
-  While the pod is in Init no container is there to do this in. Use the pod
-  `save-sandbox` of the section below, with the claim `agent-state`, with
-  user 1000 and group 1000 and with no `readOnly`; the old workspace is then at
-  `/files/state/workspace-<agent>`.
-- Any other `clash`: a file that was never copied is on both sides. Rename the
-  one in the old workspace. Never delete or move a note.
-- `name-with-a-newline-or-backslash`, `special-file`: rename or remove the
-  path of the line `refused on the workspace` or `refused on the share`.
-- `folder-at-a-reserved-name`: look at what is in that folder, then move it to
-  another name.
-- `way-back-not-finished`: the last way back stopped halfway. It must end
-  first: merge the way back again.
+**After the start:**
+
+1. Restore one snapshot of each share into a scratch folder and compare it.
+2. The infra agent makes the pull request of the way back at once (below).
+3. Each agent gets a first message, as its own files can still name the old
+   tools:
+
+   ```text
+   Your workspace has moved to a share, and your notes are now in it, in its
+   root. Read and write them with your normal file tools, and find them with
+   your memory search. The vault tools (coord_vault and fin_vault) and their
+   paths are gone. Look for those names in your own files, for example in
+   AGENTS.md and in memory/, and correct each place to the path in your
+   workspace. Do not move, rename or delete a note for this. Then tell me what
+   you changed, and which note you could not find.
+   ```
+
+   Health had no vault tools. It gets the same message, and will find nothing
+   to correct.
+
+**Never delete a running gateway pod by hand.** The new pod starts at once, and
+its guard works on the sandboxes while the old gateway can still run, for up to
+345 seconds. Do not scale to zero either: git says `replicas: 1`, so Flux puts it
+back at its next run. That is at most 30 minutes away, and comes at once after a
+merge to main, so it can come while the old pod still stops. The safe restart is
+this one:
+
+```sh
+kubectl -n agents-household rollout restart deployment/agent
+kubectl -n agents-household get pods -w
+```
+
+The strategy of the Deployment is `Recreate`, so it waits until the old pod is
+gone before it makes the new one. Flux leaves the annotation of this restart as
+it is. No agent suspends a Kustomization for this. After a stop of `copy-in`,
+`copy-back` or the guard no gateway runs, and the kubelet runs the step again by
+itself: nothing has to be deleted.
 
 **Compare before each way back and before each plain revert.** Both delete the
 sandboxes. A file that is in a sandbox and not on the share is then lost. So
@@ -3968,9 +4008,39 @@ on. When the gateway is down, run it in `-c sandbox-guard`, as below. After a
 start that failed at the share proof this step is not optional: the guard of
 mode mirror deletes the sandboxes with no question.
 
-**The way back.** Open a pull request from the branch
-`agent/effort-0017-household-switch-back`, and merge it after the compare.
-The start then does this:
+**The way back.** Right after the switch merges, the infra agent makes the pull
+request of the way back with the commands below. It stays a draft with green
+checks, and is merged only when the owner asks for it by name. So in trouble
+there is one pull request to merge, after the compare. The commands are for the
+case that it is not there or does not fit any more.
+
+Never merge the branch `agent/effort-0017-household-switch-back` itself: that
+conflicts, and leaves mode remote on in the files that do not conflict. The way
+back is the difference between the last commit of the switch and that branch,
+on a new branch from main. Nobody deletes that branch before the vault servers
+are retired (WS10). In a full clone:
+
+```sh
+git fetch origin main
+git fetch origin refs/pull/3367/head && switch=$(git rev-parse FETCH_HEAD)
+git fetch origin agent/effort-0017-household-switch-back && back=$(git rev-parse FETCH_HEAD)
+echo "switch $switch, way back $back"
+```
+
+The two hashes must be the ones in the text of pull request 3367. Then:
+
+```sh
+git switch --no-track -c agent/household-way-back origin/main
+git diff --binary "$switch" "$back" > /tmp/household-way-back.patch
+git apply --index --3way /tmp/household-way-back.patch
+git commit -m 'feat(agents): the way back of the household switch'
+git push origin HEAD
+```
+
+When `git apply` names a conflict, main has changed the same lines since. Then
+stop and ask the infra agent.
+
+After the merge the start does this:
 
 1. `sandbox-guard` in mode mirror deletes the three sandboxes, waits until each
    is gone, and logs
@@ -3985,8 +4055,26 @@ The start then does this:
 **A plain revert** of the switch is safe for the shares too: the guard of mode
 mirror is from the storage pull request and stays. But it copies nothing back,
 so each agent starts with its workspace from before the switch. The later work
-is on the shares. The way back can still bring it later; it then takes the
-files of the share, and keeps and names each newer file that it replaces.
+is on the shares.
+
+**The way back after a plain revert** can still bring the later work. It takes
+the files of the share, and keeps and names each newer file that it replaces.
+The commands above do not fit then, and the parked pull request does not either.
+One new pull request first takes the revert back and then applies the
+difference. Both must land in one merge, else the switch itself runs in
+between. Do the first block above, then this one, with the hash of the revert on
+main in place of `REVERT_COMMIT`:
+
+```sh
+revert=REVERT_COMMIT
+git switch --no-track -c agent/household-way-back-after-revert origin/main
+git revert --no-edit "$revert"
+git diff --binary "$switch" "$back" > /tmp/household-way-back.patch
+git apply --index --3way /tmp/household-way-back.patch
+git commit -m 'feat(agents): the way back of the household switch after its revert'
+git push origin HEAD
+```
+
 Never revert the storage pull request in the same merge.
 
 **A second switch** after a way back or a plain revert is no special case.
@@ -3994,11 +4082,113 @@ Copied paths are no clash. A file that changed in the old workspace since the
 last copy goes to the share, and the one that it replaces is kept under
 `.tnwks-replaced`. A file that did not change leaves the share alone.
 
+### copy-in stopped the start
+
+The gateway does not run and the three sandboxes are as they were. A stop in
+the check of `copy-in` wrote nothing. A stop in the copy itself is safe to run
+again. The kubelet runs the step again by itself, within 5 minutes, so nobody
+deletes the pod. To change a path, use the pod of "Work on a volume while the
+gateway is down".
+
+Never remove a note. A bad name is **renamed**. Only a pipe, a socket or a
+device may be removed.
+
+| Reason | What it means | What to do |
+| --- | --- | --- |
+| `clash` | The same path is on both sides, and it is no path of an earlier copy. The line `clash share=<kind> workspace=<kind> PATH` names it | Rename the **file** in the old workspace. When one side is a file and the other a folder, do the same: never rename the folder on the share, as the copy then passes but leaves out a file that did not change, with no word in the log |
+| `name-with-a-newline-or-backslash` | The line `refused on the share` or `refused on the workspace` names it. On a share it can be a note | Rename it, on the side that the line names |
+| `special-file` | A pipe, socket or device, in the same kind of line | Look at what it is, then remove it |
+| `reserved-name` | A path in the root of the old workspace begins with `.tnwks-` or `.openshell-initialized` | Rename it |
+| `folder-at-a-reserved-name` | A folder has a name that the scripts write. The line has its path | Look at what is in it, then rename the folder |
+| `no-folder-at-a-reserved-name` | A file or a link is in the place of a folder of the scripts. The line has its path | Look at what it is, then rename it |
+| `no-mirror-record-and-not-done` | The guard of mode mirror never ran, or not after the last way back | Is the storage pull request rolled out? If not, revert the switch, let the gateway start once, and merge the switch again |
+| `way-back-not-finished` | The last way back stopped halfway | It must end first: make the pull request of "The way back" again, with its commands, and merge it |
+| `no-mount` | The share of the agent is not mounted, or it is another export | The NFS server (`nfs-server` in `storage`), the claim and the volume of the agent |
+| `unreadable`, `unreadable-share`, `not-writable` | The share can not be read or written | The same, then the link check `workspace-link-check-<agent>` |
+| `unreadable-workspace` | The old workspace is not there, is a link, or has a file that can not be read | Look at the folder and its modes on the volume `agent-state` |
+| `unreadable-list`, `list` | A list in `/home/node/data/.tnwks-share-move/<agent>/` can not be read or written | The volume `agent-state`: is it full? Never delete a list: it says what is a note |
+| `no-space` | The share has too little space for the files | Make the volume of the share larger, by a pull request |
+| `no-space-for-the-kept-files`, `keep` | The volume `agent-state` has too little space for the files that are kept, or can not be written | Free space there. The old archives are the first thing to look at |
+| `copy-differs` | A copied file is not the same as its source | Wait for the next try. If it stays, the NFS server |
+| `copy` | A file could not be written on the share | The NFS server, the space and the modes of the share |
+| `link-in-the-way` | A folder on the share became a link after the check | Find out who made it, then rename the link |
+
+### copy-back stopped the way back
+
+Nothing on the shares is changed: `copy-back` mounts them read only. The three
+sandboxes are already deleted at this point, and their files are on the shares.
+The gateway does not run. The kubelet runs the step again by itself, and a run
+that stopped halfway goes on where it was. The rules for a path are the same as
+for `copy-in`: rename, never remove a note.
+
+| Reason | What it means | What to do |
+| --- | --- | --- |
+| `no-mirror-record` | The guard of mode mirror did not write its record | The log of `sandbox-guard`, before this step |
+| `no-mount` | The share is not mounted, or it is another export | The NFS server (`nfs-server` in `storage`), the claim `workspace-share-<agent>-ro` and its volume |
+| `unreadable-share` | A file on the share can not be read | The same, then the modes of the file |
+| `unreadable-workspace` | The old workspace is not there, is a link, or has a file that can not be read | Look at the folder and its modes on the volume `agent-state` |
+| `unreadable-list`, `list` | A list in `/home/node/data/.tnwks-share-move/<agent>/` can not be read or written | The volume `agent-state`: is it full? Never delete a list |
+| `no-space` | The volume `agent-state` has too little space for the files | Free space there. The old archives are the first thing to look at |
+| `name-with-a-newline` | The line `refused on the share` or `refused on the workspace` names it | Rename it, on the side that the line names |
+| `special-file` | A pipe, socket or device, in the same kind of line | Look at what it is, then remove it |
+| `folder-at-a-reserved-name` | A folder has a name that the scripts write. The line has its path | Look at what is in it, then rename the folder |
+| `no-folder-at-a-reserved-name` | A file or a link is in the place of a folder of the scripts. The line has its path | Look at what it is, then rename it |
+| `copy-differs` | A copied file is not the same as its source | Wait for the next try. If it stays, the NFS server |
+| `copy`, `keep` | A file could not be written, or not be moved to the kept folder | The space and the modes on the volume `agent-state` |
+| `link-in-the-way` | A folder of the old workspace became a link after the check | Find out who made it, then rename the link |
+
+Two lines are no stop: `result=skipped reason=done`, the way back of this agent
+ended before, and `result=skipped reason=the-move-never-ended`, there is
+nothing to bring back.
+
+### Work on a volume while the gateway is down
+
+While the pod is in Init no container has the volumes open for a person. This
+pod mounts one claim at `/files`. For the old workspaces: the claim
+`agent-state`, user and group 1000, and the path
+`/files/state/workspace-<agent>`. For a share: the claim
+`workspace-share-<agent>`, and user and group 10001. Delete the pod after the
+work.
+
+```sh
+kubectl -n agents-household apply -f - <<'YAML'
+apiVersion: v1
+kind: Pod
+metadata:
+  name: work-on-volume
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: work
+      image: docker.io/library/python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90
+      command: ["sleep", "3600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: {drop: ["ALL"]}
+      volumeMounts:
+        - {name: files, mountPath: /files}
+  volumes:
+    - name: files
+      persistentVolumeClaim: {claimName: agent-state}
+YAML
+kubectl -n agents-household wait --for=condition=Ready pod/work-on-volume
+kubectl -n agents-household exec -it work-on-volume -- sh
+kubectl -n agents-household delete pod work-on-volume
+```
+
 ### The guard of mode remote stopped the start
 
 `sandbox-guard` of the household gateway logged
 `result=failed reason=<reason> agent=<agent> ... state="<state>"`. The gateway
-does not run, and nothing was deleted because of a wrong or a missing answer.
+does not run, and nothing was deleted because of a wrong or a missing answer. The
+kubelet runs the guard again by itself.
 
 | Reason | What it means | What to do |
 | --- | --- | --- |
@@ -4006,11 +4196,20 @@ does not run, and nothing was deleted because of a wrong or a missing answer.
 | `no-answer` | The sandbox is Ready but does not answer | Wait for the next try of the kubelet. If it stays, save, delete, start again |
 | `not-ready` | The sandbox did not get Ready in 4 minutes | Look at its pod and at `openshell-0`. If it stays, save from its claim, delete, start again |
 | `state-file` | The state of the guard for this agent can not be read | Compare. When it is the same, or saved: move `/home/node/data/.tnwks-share-move/<agent>/sandbox` to another name, then start again |
-| `share-not-mounted`, `proof-write`, `proof-word` | The share is not there or takes no file, or the guard got no random word | The NFS server (`nfs-server` in `storage`), then the link check of the agent |
+| `read` | The sandbox gateway did not answer, or not with the JSON of that sandbox. Nothing was changed | `openshell-0` in `agents-household`. The next start tries again |
+| `deadline` | The time was over: 40 minutes, or 5 in mode mirror. `step` names where: `read`, `delete`, `confirm`, `reset`, `proof` or `record` | The next start tries again. If it stays, `openshell-0` |
+| `share-not-mounted` | The share of the agent is not mounted | The NFS server (`nfs-server` in `storage`), then the link check of the agent |
+| `share-of-another-export`, `no-export` | The mount of the agent has another export than `GUARD_EXPORTS` says, or the agent is not in it | The claim and the volume of the agent, and `GUARD_EXPORTS` in the manifest. Correct it by a pull request, never by hand |
+| `proof-write`, `proof-word` | The share takes no file, or the guard got no random word | The NFS server and the space on the share. A folder in the root of the share with a name that begins with `.tnwks-share-proof-`: rename it |
 | `copy-not-done` | `copy-in` never ended for this agent | The log of `copy-in` |
 | `reset`, `no-second-reset`, `gone-after-its-create` | The new sandbox was not made, or is not right | The log lines before it, `openshell-0`, and the admission policies. The next start tries again |
-| `changed-since-its-proof`, `deadline` | A sandbox changed or the time was over | The next start tries again |
-| `state-write`, `record`, `hold-file` | The state volume can not be written | The volume `agent-state` |
+| `changed-since-its-proof` | A sandbox changed while the guard worked on another one | Did a person or a second pod work on it? The next start tries again |
+| `state-write`, `record`, `hold-file` | The state volume or `/tmp` can not be written | The volume `agent-state`: is it full? |
+| `config`, `mode-unknown`, `bad-pair`, `image-of-mode-mirror-in-mode-remote`, `image-of-mode-remote-in-mode-mirror` | The config or the manifest is wrong. Nothing was changed | Revert the pull request that changed it |
+| `clock` | The container can not read its clock | The node |
+| `delete`, `delete-not-confirmed` | In mode mirror, or in the delete command: a sandbox is still there | `openshell-0`. Do not take the guard out to start the gateway |
+| `delete-refused`, `no-guard-waits`, `the-gateway-runs`, `not-a-sandbox-of-this-guard` | The delete command of step 3 does not run here: no guard waits, the gateway runs, the name is wrong, or the mode is not remote | Only use it in the container of a guard that waits |
+| `compare-share`, `compare-no-answer` | The compare command could not read the share, or the sandbox gave no answer | Nothing is proved: do not go on. Try again, then save from the claim |
 
 The first four wait 10 minutes for a person, then the kubelet runs the guard
 again.

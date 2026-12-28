@@ -22,6 +22,8 @@
 # agent. The guard makes and starts it, as OpenClaw must do neither: it seeds
 # each sandbox that it makes over the share, and it starts none.
 #
+# The mount of each share must have the export of that agent as its source.
+#
 # The share proof: a new random word in a new file, written through the mount
 # of this container and read through the sandbox.
 #
@@ -355,10 +357,12 @@ ready() {
       absent:* | *:Ready) return 0 ;;
       *:Provisioning | *:Starting | *:Stopping | *:Suspending | *:Deleting) ;;
       *)
-        if [ "$starts" -lt 3 ]; then
+        # A start waits by itself, so it gets only what is left of the limit.
+        rest_of_limit=$((until - $(now)))
+        if [ "$starts" -lt 3 ] && [ "$rest_of_limit" -gt 0 ]; then
           starts=$((starts + 1))
           say "result=starting phase=$phase"
-          upto "$READY" openshell --gateway-endpoint "$endpoint" sandbox start "$name" > /dev/null 2>&1 || true
+          upto "$rest_of_limit" openshell --gateway-endpoint "$endpoint" sandbox start "$name" > /dev/null 2>&1 || true
           continue
         fi
         ;;
@@ -447,7 +451,15 @@ each() {
   done
 }
 begin() {
-  awk -v m="$share" '$2 == m && $3 ~ /^nfs/ { f = 1 } END { exit !f }' "$MOUNTS" || stop share-not-mounted
+  # The last mount at the path is the one that counts. Its source must be the
+  # export of this agent (GUARD_EXPORTS, the same words as copy-in has): the
+  # proof can not see a wrong export that the sandbox has too.
+  mounted=$(awk -v m="$share" '$2 == m { s = ($3 ~ /^nfs/) ? $1 : "" } END { print s }' "$MOUNTS") || stop share-not-mounted
+  [ -n "$mounted" ] || stop share-not-mounted
+  wanted=
+  for one in ${GUARD_EXPORTS:-}; do [ "${one%%=*}" != "$agent" ] || wanted=${one#*=}; done
+  [ -n "$wanted" ] || stop no-export
+  [ "$mounted" = "$wanted" ] || stop share-of-another-export
   [ -e "$DATA/.tnwks-share-move/$agent/done" ] || stop copy-not-done
 }
 finish() {
