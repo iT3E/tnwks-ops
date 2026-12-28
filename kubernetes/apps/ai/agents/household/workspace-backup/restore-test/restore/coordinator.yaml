@@ -29,9 +29,9 @@ metadata:
 spec:
   source:
     snapshotRef:
-      # A Succeeded nightly snapshot of the policy workspace-coordinator, by
+      # A Succeeded snapshot of the policy workspace-coordinator, by
       # name. The same name is SNAPSHOT in ../check/coordinator.yaml.
-      name: workspace-coordinator-SET-ME
+      name: workspace-coordinator-20261228061149
   target:
     pvcRef:
       name: workspace-coordinator-restore-test

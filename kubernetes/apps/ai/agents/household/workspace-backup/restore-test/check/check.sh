@@ -1,17 +1,21 @@
 # The check of the restore test of the household notes, for one agent
 # (AGENT). It is the script of ../../../../infra/workspace-backup/restore-test/check/job.yaml
-# with two changes: the name of the snapshot holds the agent, and the exit
-# code tells the kind of failure. observability/tests/test_workspace_restore_test.py
+# with four changes: the name of the snapshot holds the agent, the exit code
+# tells the kind of failure, nothing goes to stderr, and a run in which every
+# file changed is no pass. observability/tests/test_workspace_restore_test.py
 # holds the two together: change both.
 #
-# Exit codes: 0 pass; 10 the restore is not the share; 11 the check could not
-# run or finish; 12 only entries below a folder that changed after the
+# Exit codes: 0 pass; 10 the restore is not the share, or is empty, or no
+# file was compared; 11 the check could not run or finish; 12 only entries below a folder that changed after the
 # snapshot are missing, so run the test again on the next nightly snapshot.
 # Any other code is a crash of the script or of the pod.
 set -eu
 R=/restored
 L=/live
 W=/work
+# No message of a command: one could name a file. The exit code and the
+# lines of this script tell the result.
+exec 2>/dev/null
 fail() { echo "workspace-restore-check result=failed reason=$1 agent=$AGENT"; exit 11; }
 d=${SNAPSHOT#workspace-"$AGENT"-}
 [ "$d" != "$SNAPSHOT" ] || fail snapshot-name
@@ -163,7 +167,9 @@ echo "workspace-restore-check compare missing=$missing changed=$changed only-res
 bad=""
 [ "$rf" -gt 0 ] || bad="$bad empty"
 [ "$rn" -gt 0 ] || bad="$bad no-notes"
-[ "$lo" -gt 0 ] || bad="$bad nothing-to-compare"
+# A pass compares at least one file: a file that changed during the run is
+# not compared.
+[ "$lo" -gt 0 ] && [ $((lh - changed)) -gt 0 ] || bad="$bad nothing-to-compare"
 [ "$ru" -eq 0 ] || bad="$bad unreadable"
 [ "$lu" -eq 0 ] && [ "$lc" -eq 0 ] || bad="$bad live-unreadable"
 [ "$rh" -eq "$rf" ] && [ "$uh" -eq 0 ] || bad="$bad hash"

@@ -588,6 +588,10 @@ NOTES = HOUSEHOLD / "workspace-backup/restore-test"
 AGENTS = ("coordinator", "finance")
 # What the household script changes in the script of infra, and nothing else.
 SCRIPT_EDITS = [
+    ('W=/work\n',
+     'W=/work\n# No message of a command: one could name a file. The exit code and the\n# lines of this script tell the result.\nexec 2>/dev/null\n'),
+    ('[ "$lo" -gt 0 ] || bad=',
+     '# A pass compares at least one file: a file that changed during the run is\n# not compared.\n[ "$lo" -gt 0 ] && [ $((lh - changed)) -gt 0 ] || bad='),
     ('reason=$1"; exit 1; }',
      'reason=$1 agent=$AGENT"; exit 11; }'),
     ('d=${SNAPSHOT#workspace-}\n',
@@ -723,7 +727,8 @@ def run_notes(base: Path, agent: str, snapshot: str) -> tuple[int, str]:
          "-e", f"AGENT={agent}", "-e", "TMPDIR=/work", "-e", f"SNAPSHOT={snapshot}",
          "--entrypoint", container["command"][0], container["image"], *container["command"][1:]],
         capture_output=True, text=True, timeout=300, check=False)
-    return nameless(done.returncode, done.stdout + done.stderr)
+    assert done.stderr == ""
+    return nameless(done.returncode, done.stdout)
 
 
 def of(agent: str, snapshot: str) -> str:
@@ -774,3 +779,28 @@ def test_a_name_that_is_no_snapshot_of_the_agent_ends_with_11(base, name):
     code, out = run_notes(path, "coordinator", name)
     assert code == 11, out
     assert reasons(out) == {"snapshot-name"}
+
+
+def test_an_empty_restore_of_the_notes_is_no_pass(base):
+    path, snapshot = base
+    shutil.rmtree(path / "restored")
+    (path / "restored").mkdir()
+    code, out = run_notes(path, "finance", of("finance", snapshot))
+    assert code == 10, out
+    assert {"empty", "no-notes"} <= reasons(out)
+
+
+def test_a_share_with_no_file_older_than_the_snapshot_is_no_pass(base):
+    path, _snapshot = base
+    code, out = run_notes(path, "finance", "workspace-finance-20200101000000")
+    assert code == 10, out
+    assert reasons(out) == {"nothing-to-compare"}
+
+
+@pytest.mark.parametrize("closed", ["live/memory", "live/data/blob.bin", "restored/memory"])
+def test_a_note_the_check_cannot_read_fails_and_names_nothing(base, closed):
+    path, snapshot = base
+    (path / closed).chmod(0)
+    code, out = run_notes(path, "coordinator", of("coordinator", snapshot))
+    assert code == 10, out
+    assert reasons(out) & {"unreadable", "live-unreadable"}
