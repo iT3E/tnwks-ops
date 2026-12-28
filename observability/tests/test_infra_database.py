@@ -202,6 +202,7 @@ def test_the_network_policy():
         operator: ["5432", "8000"],
         (("cnpg.io/cluster", CLUSTER),): ["5432", "8000"],
         (("app.kubernetes.io/name", "agent"),): ["5432"],
+        (("app.kubernetes.io/name", "store-rewrite"),): ["5432"],
         prometheus: ["9187"],
     }
     egress = spec["egress"]
