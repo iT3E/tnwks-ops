@@ -290,6 +290,11 @@ Each row names the source metrics, observation budget and operator runbook. Proj
 | tnwks-cloud-cost / AWS / Last successful collection | `tnwks_aws_budget_collected_timestamp_seconds` | 180s | Unknown — missing evidence | [Runbook](../../docs/operations/aws-cost.md) |
 | tnwks-cloud-cost / AWS / Month-to-date spend over time | `tnwks_aws_budget_actual_usd`<br>`tnwks_aws_budget_collected_timestamp_seconds` | 180s | Unknown — missing evidence | [Runbook](../../docs/operations/aws-cost.md) |
 | tnwks-cloud-cost / AWS / Month-end forecast over time | `tnwks_aws_budget_collected_timestamp_seconds`<br>`tnwks_aws_budget_forecast_usd` | 180s | Unknown — forecast unavailable | [Runbook](../../docs/operations/aws-cost.md) |
+| tnwks-cloud-cost / OpenAI / Month-to-date spend | `tnwks_openai_cost_collected_timestamp_seconds`<br>`tnwks_openai_cost_month_usd` | 180s | Unknown — missing evidence | [Runbook](../../docs/operations/aws-cost.md) |
+| tnwks-cloud-cost / OpenAI / Today's spend | `tnwks_openai_cost_collected_timestamp_seconds`<br>`tnwks_openai_cost_today_usd` | 180s | Unknown — missing evidence | [Runbook](../../docs/operations/openai-cost.md) |
+| tnwks-cloud-cost / OpenAI / Last successful collection | `tnwks_openai_cost_collected_timestamp_seconds` | 180s | Unknown — missing evidence | [Runbook](../../docs/operations/aws-cost.md) |
+| tnwks-cloud-cost / OpenAI / Spend by line item | `tnwks_openai_cost_collected_timestamp_seconds`<br>`tnwks_openai_cost_month_usd` | 180s | Unknown — missing evidence | [Runbook](../../docs/operations/openai-cost.md) |
+| tnwks-cloud-cost / OpenAI / Realtime voice cost by agent | `litellm_input_tokens_metric_total`<br>`litellm_output_tokens_metric_total`<br>`tnwks_openai_cost_collected_timestamp_seconds`<br>`tnwks_openai_cost_month_usd` | 180s | Unknown — missing evidence | [Runbook](../../docs/operations/openai-cost.md) |
 | tnwks-security / Safeguards / Safeguards in the registry | `homelab:security_safeguard_state` | 180s | Unknown — missing evidence | [Runbook](../../security/README.md) |
 | tnwks-security / Safeguards / With a result | `homelab:security_safeguard_has_result` | 180s | Unknown — missing evidence | [Runbook](../../security/README.md) |
 | tnwks-security / Safeguards / Passing | `homelab:security_safeguard_state` | 180s | Unknown — missing evidence | [Runbook](../../security/README.md) |

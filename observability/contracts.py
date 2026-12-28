@@ -48,6 +48,7 @@ PRODUCERS = {
     "apiserver_": "Kubernetes API server metrics (kept series only)",
     "plausible_": "Plausible exporter (its stats and health API)",
     "tnwks_aws_budget_": "AWS Budgets snapshot (aws-budget-metrics workflow and Pushgateway)",
+    "tnwks_openai_cost_": "OpenAI Costs API snapshot (openai-cost-metrics workflow and Pushgateway)",
     "ALERTS": "local Prometheus alert rules (current state)",
     "up": "Prometheus scrape status",
 }
