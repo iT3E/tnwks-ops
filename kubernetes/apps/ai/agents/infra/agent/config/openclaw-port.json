@@ -109,6 +109,7 @@
           "automations",
           "pause",
           "seal",
+          "secrets",
           "ask_user",
           "progress_card",
           "sessions_create",
@@ -666,6 +667,7 @@
             "automations",
             "pause",
             "seal",
+            "secrets",
             "ask_user",
             "progress_card",
             "sessions_create",
@@ -1281,7 +1283,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:500dc69af1ba91291893f9279ac8d77161753281baf272e4dd260fdd42ca3b7c"
+          "expectedHash": "sha256:f8b7928f0271f32266be9535dafb687699e42041bfecd64b28eb919167c454b2"
         }
       }
     }
