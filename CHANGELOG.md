@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.756.0 - 2026-12-28
+
+### Added
+
+* write-guard: a store for the seal records of effort 0012 that a restart keeps, and a read of the records for the merge check, on a port of its own with a bearer of its own. Both are off: the Component seal-records turns them on.
+
 ## v2.755.0 - 2026-12-28
 
 ### Added
