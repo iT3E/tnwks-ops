@@ -3,6 +3,122 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.754.0 - 2026-12-28
+
+### Changed
+
+* agents: `share-move.sh in-place` and `share-back.sh` move the workspaces of more than one agent onto shares that hold notes, and back (effort 0017, scripts only; no agent runs them yet). Neither goes through a link, also not at a name that the scripts keep for themselves, and both check names and special files on both sides before the first write. `sandbox-reset.sh` sets the creation source that OpenClaw checks, refuses a bare delete of each protected sandbox, and has a read only `check`. The runbook says to leave the sandbox of an agent on a share as it is and to ask the owner. The merge restarts the infra gateway once, as its ConfigMap of scripts changes; its move is done, so both steps skip
+
+## v2.753.1 - 2026-12-28
+
+### Fixed
+
+* The policy check of the infra agent has a private /tmp, so a check that runs again in the same pod does not stop the start.
+
+## v2.753.0 - 2026-12-28
+
+### Changed
+
+* github: the plan gate of prod/github is back to its default (no change, no import). plan-gate.toml listed the 2 deletes of the openai-cost environment, which Deploy 52214429403 applied.
+
+## v2.752.0 - 2026-12-28
+
+### Changed
+
+* observability: the OpenAI cost snapshot runs as the CronJob openai-cost in monitoring on homelab-wsl, with its key in SOPS. The workflow and its GitHub environment are gone.
+
+## v2.751.1 - 2026-12-28
+
+### Fixed
+
+* The standby Postgres clusters look for new WAL in S3 every 5 minutes, not every 5 seconds, which cuts the S3 request cost. A standby can be about 10 minutes behind its primary.
+
+## v2.751.0 - 2026-12-28
+
+### Added
+
+* security: the operator playbook of the Wazuh agents can register an agent again that the manager does not know any more (wazuh_agent_reenroll=true): it stops the agent, enrolls it with a new token and --force-enroll, and starts it again.
+
+### Fixed
+
+* ansible: the collections come from their own GitHub repositories, each pinned to the commit of its release, so the Ansible jobs run while Ansible Galaxy is down.
+
+## v2.750.0 - 2026-12-28
+
+### Changed
+
+* The dummy target of the seal tool has a new value, typed into the masked prompt. Nothing applies it.
+
+## v2.749.0 - 2026-12-28
+
+### Added
+
+* Cloud Cost board: an OpenAI tab with the organization's month-to-date and today's spend, the spend by line item and an allocation of the realtime voice cost to each agent, from a four-hourly read of the OpenAI Costs API (openai-cost-metrics workflow, GitHub environment openai-cost whose read-only admin key is set by hand, docs/operations/openai-cost.md).
+
+## v2.748.0 - 2026-12-28
+
+### Changed
+
+* The household agent moves to OpenClaw 2026.12.21, and its Dreaming config goes, because OpenClaw retired Dreaming. Existing notes stay.
+
+### Fixed
+
+* The policy check of the household agent has a private /tmp, because OpenClaw 2026.12.21 refuses one that is writable by all, and the agent did not start.
+
+## v2.747.0 - 2026-12-28
+
+### Added
+
+* The infra agent can ask for a secret value in a masked prompt of OpenClaw, and gets only the name of the entry.
+
+## v2.746.1 - 2026-12-28
+
+### Fixed
+
+* security: the Wazuh manager keeps its key store, queue, logs and CVE database on volumes of their own, each mounted at its root. A restart of the kubelet emptied the subPath mounts, and the manager then knew no agent.
+
+## v2.746.0 - 2026-12-28
+
+### Added
+
+* The first file from the seal tool of the infra agent, for its dummy target. Nothing applies it.
+
+## v2.745.0 - 2026-12-28
+
+### Changed
+
+* The one time policy check Job of the household runs again, with the exact config, network rules and limits of the step that failed. The household agent does not restart.
+
+## v2.744.0 - 2026-12-27
+
+### Added
+
+* A one time Job in the household namespace runs the policy check of OpenClaw 2026.12.21 and logs its masked error. The household agent stays on its version and does not restart.
+
+## v2.743.1 - 2026-12-27
+
+### Fixed
+
+* The household agent goes back to OpenClaw 2026.12.14, because its policy check fails on 2026.12.21 and the pod does not start.
+
+## v2.743.0 - 2026-12-27
+
+### Changed
+
+* The household agent moves to OpenClaw 2026.12.21, and its Dreaming config goes, because OpenClaw retired Dreaming. Existing notes stay.
+
+## v2.742.0 - 2026-12-27
+
+### Added
+
+* agents-infra: the seal tool of the infra agent with one dummy target, and the seal record of the write guard on (effort 0012). A test compares the recipients of each target with the first rule of .sops.yaml that matches its path.
+
+## v2.741.0 - 2026-12-27
+
+### Changed
+
+* The infra agent moves to OpenClaw 2026.12.21, and its Dreaming config goes, because OpenClaw retired Dreaming. Existing notes stay. The nightly link check of its share stays
+
 ## v2.740.1 - 2026-12-27
 
 ### Fixed

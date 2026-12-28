@@ -1,7 +1,7 @@
 """The invariants of the agent gateways (effort 0017, Design Doc section 4.1.4).
 
 The workspace of an agent becomes an NFS share that its sandbox writes, and
-dreaming follows a link at MEMORY.md (R5 of the owner). These checks hold the
+the gateway can follow a link at MEMORY.md (R5 of the owner). These checks hold the
 containment of section 4.1.4 in git, for each gateway Deployment
 (kubernetes/apps/ai/agents/<agent>/agent/app/deployment.yaml), so each later
 change of a gateway passes them:
@@ -17,9 +17,10 @@ change of a gateway passes them:
 - the guards of the noexec row that git holds: the gateway runs as uid 1000
   (each file on a share belongs to 10001), the official-plugins step runs
   before it, and the internal hooks are not on;
-- each share with a read only claim has a link check CronJob ten minutes
-  before the dreaming cron of its gateway, in the same time zone, with the
-  share mounted read only.
+- each share with a read only claim has a nightly link check CronJob, with
+  the share mounted read only;
+- the config of infra and of the household names no dreaming: OpenClaw
+  2026.12.21 retired it.
 
 The script tests run the scripts: archive-state.sh skips the share and the
 copies of Doctor and keeps its count of archives, and
@@ -170,11 +171,7 @@ def test_infra_has_a_read_only_claim_of_its_share():
 
 
 @pytest.mark.parametrize("agent", [a for a in SHARE_APPS if read_only_claims(a)])
-def test_each_read_only_share_has_a_link_check_before_dreaming(agent):
-    dreaming = config(agent)["plugins"]["entries"]["memory-core"]["config"]["dreaming"]
-    minute, hour, *rest = dreaming["frequency"].split()
-    start = (int(hour) * 60 + int(minute) - 10) % (24 * 60)
-    schedule = " ".join([str(start % 60), str(start // 60), *rest])
+def test_each_read_only_share_has_a_nightly_link_check(agent):
     app = AGENTS / agent / "workspace-share/app"
     crons = [doc for path in sorted(app.glob("*.yaml")) for doc in documents(path)]
     checked = set()
@@ -184,8 +181,8 @@ def test_each_read_only_share_has_a_link_check_before_dreaming(agent):
         volumes = {volume["name"]: volume for volume in pod["volumes"]}
         (container,) = pod["containers"]
         assert container["command"] == ["sh", "/scripts/workspace-link-check.sh"], agent
-        assert spec["schedule"] == schedule, (agent, spec["schedule"], schedule)
-        assert spec["timeZone"] == dreaming["timezone"], agent
+        assert spec["schedule"] == "50 2 * * *", (agent, spec["schedule"])
+        assert spec["timeZone"] == "America/Los_Angeles", agent
         context = container["securityContext"]
         assert context["readOnlyRootFilesystem"] is True, agent
         assert context["allowPrivilegeEscalation"] is False, agent
@@ -577,3 +574,10 @@ def test_each_workspace_of_a_gateway_that_drops_them_is_a_share_with_its_snapsho
     assert {"pvc": {"name": "workspace-share"}} in policy["spec"]["sources"]
     listed = yaml.safe_load((AGENTS / agent / "kustomization.yaml").read_text())["resources"]
     assert "./workspace-backup/ks.yaml" in listed
+
+
+@pytest.mark.parametrize("agent", ["infra", "household"])
+def test_the_config_names_no_dreaming(agent):
+    for name in ("openclaw.json", "openclaw-port.json"):
+        text = (AGENTS / agent / "agent/config" / name).read_text()
+        assert "dreaming" not in text.lower(), name

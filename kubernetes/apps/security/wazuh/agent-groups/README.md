@@ -52,6 +52,20 @@ Both configurations disable active response.
 Before it starts a service, the rollout play verifies that its local
 configuration disables active response and all three remote-command options.
 
+## An agent that the manager does not know any more
+
+The agent log then repeats "Invalid client authentication", and the agent
+keeps its old `client.keys`. A new token in the SOPS host variables does
+nothing in this state: the roles enroll only a host with no key. Find out
+first why the manager lost the agent. Then mint a token as in the steps 1 and
+2 above, and run `infrastructure/ansible/playbooks/wazuh-agents.yml` as in
+step 3 with `wazuh_agent_reenroll=true` added. The play stops the agent,
+registers it with `--force-enroll`, and starts it again, also when the
+manager refuses the token. The agent gets a new id. The standing host plays
+refuse this variable.
+
+## Rollback
+
 To roll back an endpoint enrolled through GitOps, remove the host opt-in
 through a PR before removing the package. To remove the package, run the
 one-host operator play with

@@ -292,7 +292,8 @@ Left alone on purpose:
   the release App, and on `state-move`), `CHECKS_APP_PRIVATE_KEY` (on
   `required-checks`), `OPENCLAW_HOOK_TOKEN`, and
   `RUN_RECEIVER_TOKEN` (on `run-receiver`; its value is the token of the run
-  receiver, in `run-receiver-secret`). Not even their existence is managed: a secret
+  receiver, in `run-receiver-secret`).
+  Not even their existence is managed: a secret
   resource that is later removed from the code deletes the secret, and CI
   depends on each of them. Managing their values would mean copying them
   into SOPS here.

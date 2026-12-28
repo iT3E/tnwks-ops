@@ -1,0 +1,73 @@
+---
+# The manager does not know this agent any more, but the agent keeps its old
+# client.keys, so the first enrollment in present.yml skips it. Register it
+# again with a new token. The agent gets a new id. wazuh-agent-auth refuses to
+# run while the agent runs, and a refused enrollment changes nothing.
+- name: Read the key file of the Windows agent
+  ansible.windows.win_stat:
+    path: '{{ windows_wazuh_agent_dir }}\client.keys'
+    get_checksum: false
+  register: windows_wazuh_reenroll_keys
+
+- name: Require the one-host enrollment playbook and a token file
+  ansible.builtin.assert:
+    that:
+      - wazuh_agent_single_host_guard | default(false) | bool
+      - wazuh_agent_token_file | default('') | length > 0
+      - windows_wazuh_service.exists
+      - windows_wazuh_reenroll_keys.stat.size | default(0) > 0
+    fail_msg: >-
+      A new enrollment runs only from wazuh-agents.yml, for one enrolled host,
+      with wazuh_agent_token_file.
+    quiet: true
+
+- name: Register the Windows agent again
+  when: not ansible_check_mode
+  block:
+    - name: Protect the token directory
+      tnwks_win_dir_acl:
+        path: 'C:\Windows\Temp\tnwks-wazuh-agent'
+        readers: none
+        items: reset
+
+    - name: Copy the one-use token into the protected directory
+      ansible.windows.win_copy:
+        src: "{{ wazuh_agent_token_file }}"
+        dest: 'C:\Windows\Temp\tnwks-wazuh-agent\enrollment.token'
+      no_log: true
+      diff: false
+
+    - name: Stop the Windows agent for the enrollment
+      ansible.windows.win_service:
+        name: WazuhSvc
+        state: stopped
+
+    - name: Enroll the Windows agent again with the token file
+      ansible.windows.win_command:
+        argv:
+          - '{{ windows_wazuh_agent_dir }}\wazuh-agent-auth.exe'
+          - --token-file
+          - 'C:\Windows\Temp\tnwks-wazuh-agent\enrollment.token'
+          - --force-enroll
+        chdir: "{{ windows_wazuh_agent_dir }}"
+      register: windows_wazuh_reenroll
+      changed_when: true
+      failed_when: false
+      no_log: true
+
+    - name: Require that the manager took the Windows agent
+      ansible.builtin.assert:
+        that: windows_wazuh_reenroll.rc == 0
+        fail_msg: "wazuh-agent-auth ended with exit code {{ windows_wazuh_reenroll.rc }}."
+        quiet: true
+
+  always:
+    - name: Remove the token from the Windows host
+      ansible.windows.win_file:
+        path: 'C:\Windows\Temp\tnwks-wazuh-agent'
+        state: absent
+
+    - name: Start the Windows agent after the enrollment
+      ansible.windows.win_service:
+        name: WazuhSvc
+        state: started

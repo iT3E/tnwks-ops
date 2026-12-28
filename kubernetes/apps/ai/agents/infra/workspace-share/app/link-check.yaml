@@ -1,12 +1,11 @@
 ---
 # The link check of the share of infra (effort 0017, Design Doc section
-# 4.1.4; shared/scripts/workspace-link-check.sh). It runs at 02:50 in the time
-# zone of the dreaming cron of the gateway (plugins.entries.memory-core of
-# agent/config/openclaw.json: 03:00, America/Los_Angeles), and mounts the
-# share through its read only claim. A link at MEMORY.md, DREAMS.md or
+# 4.1.4; shared/scripts/workspace-link-check.sh). It runs each night at
+# 02:50, America/Los_Angeles, and mounts the share through its read only
+# claim. A link at MEMORY.md, DREAMS.md or
 # memory/ fails the Job, and AgentPlatformCronJobFailed fires for it. The
 # test test_agent_gateway_invariants.py holds the time, the time zone and the
-# read only mount against the config.
+# read only mount.
 apiVersion: batch/v1
 kind: CronJob
 metadata:

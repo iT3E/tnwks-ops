@@ -129,9 +129,8 @@ often in Loki only. A run of the providers job logs one line:
 
 **The link check of a share (effort 0017).** `workspace-link-check` in
 `agents-infra` fails when MEMORY.md, DREAMS.md or `memory/` of the share of
-the agent is a link, or `memory/` holds one: the next dreaming run of the
-gateway (03:00 in the time zone of its config) would read and rewrite the
-file that the link names. Its log has a line for each link,
+the agent is a link, or `memory/` holds one: the gateway could read
+or write the file that the link names. Its log has a line for each link,
 `workspace-link-check share=<share> status=link path=<path>`, or
 `status=failed reason=<reason>` when it could not read the share. The check
 only reports. Look at the link before 03:00, remove it in the share, and run
@@ -1206,10 +1205,27 @@ provenance". Grafana stayed green: the turns ended as completed and the
 metrics of infra read `job="undeclared"` (see AgentMetricsUndeclared). The
 owner saw it in a chat; this alert came after it.
 
-**Fix.** Follow the remedy that the refusal names (for a provenance fault:
-back up the sandbox files, stop the gateway through its service owner, and
-recreate the sandbox of the session), with the go of the owner. Then check
-that a call of `exec` passes.
+**Fix.** With the go of the owner. The refusal of a provenance fault ("has no
+verified creation-source provenance") names `openclaw sandbox recreate`.
+
+For an agent whose workspace is a share (infra today; coordinator, finance and
+health of the household from their switch to mode remote on): do not reset, do
+not recreate and do not delete the sandbox, also not with
+`sandbox-reset.sh reset`. Leave the sandbox as it is and ask the owner. The
+gateway tries again and again, and between a delete and a create it finds no
+sandbox, makes one itself and seeds it over the share, which empties the share
+first. No command is proved yet that makes a new sandbox for infra outside of
+the start of its pod. Such a command needs all of this, in this order:
+
+1. The gateway container does not run.
+2. The sandbox pod is proved to have the share claim at /sandbox. If it has
+   another claim, its files are only there: save them first.
+3. A fresh snapshot or copy of the share.
+4. One exact command that was shown to work.
+
+For any other agent, follow the remedy that the refusal names: back up the
+sandbox files, stop the gateway through its service owner, and recreate the
+sandbox of the session. Then check that a call of `exec` passes.
 
 ### AgentMetricsUndeclared
 
@@ -2495,8 +2511,11 @@ with the go of the owner, and nothing is changed on the cluster by hand.
    pull request and run its hand steps. Never delete the marker: with it
    gone, `copy-in` stops on a share that is not empty.
 
-The sandbox of infra is re-created only with `sandbox-reset.sh reset`
-(a delete and a create in one run, OQ-032). Never run
+The sandbox of infra is re-created only with `sandbox-reset.sh reset` (a
+delete and a create in one run, OQ-032), in the start of its pod, while the
+gateway container does not run. The same holds for coordinator, finance and
+health of the household from their switch to mode remote on. The script refuses
+a bare `delete` of each of the four today. Never run
 `openclaw sandbox recreate`, and never delete the sandbox or its Sandbox
 object alone: OpenClaw would then create a sandbox and seed it over the
 share (R14 of the owner).

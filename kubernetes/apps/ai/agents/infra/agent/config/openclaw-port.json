@@ -108,6 +108,8 @@
           "web_fetch",
           "automations",
           "pause",
+          "seal",
+          "secrets",
           "ask_user",
           "progress_card",
           "sessions_create",
@@ -664,6 +666,8 @@
             "web_fetch",
             "automations",
             "pause",
+            "seal",
+            "secrets",
             "ask_user",
             "progress_card",
             "sessions_create",
@@ -1057,6 +1061,7 @@
       "openshell",
       "pause",
       "policy",
+      "seal",
       "skill-workshop",
       "telegram"
     ],
@@ -1065,6 +1070,7 @@
         "/opt/openclaw/plugins/node_modules/@openclaw/openshell-sandbox",
         "/opt/openclaw/local-plugins/host-approval",
         "/opt/openclaw/local-plugins/pause",
+        "/opt/openclaw/local-plugins/seal",
         "/opt/openclaw/plugins/node_modules/@obviyus/better-prompt"
       ]
     },
@@ -1087,12 +1093,16 @@
       "pause": {
         "enabled": true
       },
-      "memory-core": {
+      "seal": {
+        "enabled": true,
         "config": {
-          "dreaming": {
-            "enabled": true,
-            "timezone": "America/Los_Angeles",
-            "frequency": "0 3 * * *"
+          "targetsFile": "/home/node/config/seal-targets.yaml",
+          "guard": {
+            "url": "http://write-guard.agents-infra.svc.cluster.local:8081/seal",
+            "tokenFile": "/var/run/seal-token/SEAL_TOKEN"
+          },
+          "kms": {
+            "credentialsFile": "/var/run/seal-session/credentials"
           }
         }
       },
@@ -1273,7 +1283,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:16f7d02a776e5485d7aafd4d1637d858d72b73555545097a551c79592a426621"
+          "expectedHash": "sha256:f8b7928f0271f32266be9535dafb687699e42041bfecd64b28eb919167c454b2"
         }
       }
     }

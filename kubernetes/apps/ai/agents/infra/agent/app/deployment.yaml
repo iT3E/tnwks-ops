@@ -98,15 +98,20 @@ spec:
         # config of the host approval plugin does not pass the checks of the
         # plugin.
         # It prints the key name and the reason only, never a value. The
-        # policy check (the Component in app/kustomization.yaml) runs next.
+        # policy check (the Component in app/kustomization.yaml) runs next. This
+        # step makes the private directory that the policy check has as its
+        # /tmp: OpenClaw refuses a /tmp that is writable by all and has no
+        # sticky bit, as the root of an emptyDir is.
         - name: values-check
-          image: &image ghcr.io/it3e/tnwks-agent-image:0.35.1@sha256:95aeba78a6c6f7251e10891af9f4615944d89aac9d4ab82bcfc1fa1c3b17f585
+          image: &image ghcr.io/it3e/tnwks-agent-image:0.37.0@sha256:4ca7316d17a8d0bc5e4d1d7e0c83e3447706c1ba11505ca41565816eab1ae224
           imagePullPolicy: IfNotPresent
           command:
             - sh
             - -c
             - |
               set -eu
+              mkdir -p /scratch/tmp
+              chmod 0700 /scratch/tmp
               for k in OPENCLAW_GATEWAY_TOKEN LITELLM_KEY_INFRA TELEGRAM_BOT_TOKEN TELEGRAM_ALLOW_FROM MCP_KEY_INFRA MCP_HOST_KEY \
                 OPENCLAW_UI_ALLOW_USER BRAVE_API_KEY BROWSERLESS_TOKEN; do
                 v=$(printenv "$k" || true)
@@ -176,6 +181,8 @@ spec:
             - name: mcp-gateway-config
               mountPath: /gateway
               readOnly: true
+            - name: policy-check-tmp
+              mountPath: /scratch
           securityContext: &containerSecurity
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -800,9 +807,9 @@ spec:
             limits:
               memory: 6Gi
           securityContext: *containerSecurity
-          # The mounts of stateMounts, and the session of the seal. A list of its
-          # own: this container is the only one that gets that session
-          # (observability/tests/test_seal_session.py).
+          # The mounts of stateMounts, and the two of the seal. A list of its own:
+          # this container is the only one that gets those two
+          # (observability/tests/test_seal_session.py, test_seal_targets.py).
           volumeMounts:
             - name: state
               mountPath: /home/node/data
@@ -826,6 +833,10 @@ spec:
             # (../../seal-session, docs/apps/seal.md).
             - name: seal-session
               mountPath: /var/run/seal-session
+              readOnly: true
+            # The bearer of the seal plugin at the write guard.
+            - name: seal-token
+              mountPath: /var/run/seal-token
               readOnly: true
         # The daily backup of the state (scripts/daily-backup.sh of the
         # pilot), with the secret env of the gateway.
@@ -982,3 +993,13 @@ spec:
             items:
               - key: credentials
                 path: credentials
+        # The bearer that the seal plugin shows to the write guard, the same
+        # Secret as in ../../write-guard. Optional, as above.
+        - name: seal-token
+          secret:
+            secretName: write-guard-seal-token
+            optional: true
+            defaultMode: 0440
+            items:
+              - key: SEAL_TOKEN
+                path: SEAL_TOKEN

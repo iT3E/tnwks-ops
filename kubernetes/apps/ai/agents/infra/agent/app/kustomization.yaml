@@ -93,6 +93,8 @@ configMapGenerator:
       # The sandbox policy (the policy of the openshell entry of
       # openclaw.json): one network rule, to the git gate.
       - sandbox-policy.yaml=../config/sandbox-policy.yaml
+      # The target list of the seal plugin (docs/apps/seal.md).
+      - seal-targets.yaml=../config/seal-targets.yaml
     options:
       annotations:
         kustomize.toolkit.fluxcd.io/substitute: disabled
@@ -121,7 +123,9 @@ patches:
   # no family override) in place of openclaw.json, so its throwaway state
   # directory /tmp/state stays on SQLite and it makes no store in the
   # database. It keeps the DSN of the database cluster of infra, which the
-  # SecretRef of the port key names. Infra only: the Component does not
+  # SecretRef of the port key names. Its /tmp is the private directory tmp
+  # that values-check makes in the volume, not the root of the volume: a check
+  # that runs again on the root fails. Infra only: the Component does not
   # change, and no other gateway gets either. The test ops stop the build when
   # index 1 is not policy-check or its first env var is not
   # OPENCLAW_CONFIG_PATH.
@@ -146,3 +150,9 @@ patches:
       - op: replace
         path: /spec/template/spec/initContainers/1/env/0/value
         value: /home/node/config/openclaw-port.json
+      - op: test
+        path: /spec/template/spec/initContainers/1/volumeMounts/2/name
+        value: policy-check-tmp
+      - op: add
+        path: /spec/template/spec/initContainers/1/volumeMounts/2/subPath
+        value: tmp

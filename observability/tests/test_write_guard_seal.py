@@ -163,14 +163,14 @@ def test_the_seal_record_is_off_by_default(world):  # noqa: F811
         server.shutdown()
 
 
-def test_the_deployment_keeps_it_off_and_starts_with_no_token():
+def test_the_deployment_turns_it_on_and_starts_with_no_token():
     docs = [d for d in yaml.safe_load_all((APP / "deployment.yaml").read_text()) if d]
     spec = next(d for d in docs if d["kind"] == "Deployment")["spec"]["template"]["spec"]
     (c,) = spec["containers"]
-    assert {e["name"]: e.get("value") for e in c["env"]}["GUARD_SEAL"] == "off"
+    assert {e["name"]: e.get("value") for e in c["env"]}["GUARD_SEAL"] == "on"
     (volume,) = [v for v in spec["volumes"] if v["name"] == "seal-token"]
     assert volume["secret"]["secretName"] == "write-guard-seal-token" and volume["secret"]["optional"] is True
-    assert [p["containerPort"] for p in c["ports"]] == [8080]
+    assert [p["containerPort"] for p in c["ports"]] == [8080, 8081]
 
 
 @pytest.mark.parametrize("value", ["", "On", "true", "1"])

@@ -37,6 +37,8 @@
             "web_fetch",
             "automations",
             "pause",
+            "seal",
+            "secrets",
             "ask_user",
             "progress_card",
             "sessions_create",
