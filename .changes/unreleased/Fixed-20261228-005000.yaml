@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'security: the Wazuh manager keeps its key store, queue, logs and CVE database on volumes of their own, each mounted at its root. A restart of the kubelet emptied the subPath mounts, and the manager then knew no agent.'
-time: 2026-12-28T00:50:00.000000000Z

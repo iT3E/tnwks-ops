@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.746.1 - 2026-12-28
+
+### Fixed
+
+* security: the Wazuh manager keeps its key store, queue, logs and CVE database on volumes of their own, each mounted at its root. A restart of the kubelet emptied the subPath mounts, and the manager then knew no agent.
+
 ## v2.746.0 - 2026-12-28
 
 ### Added
