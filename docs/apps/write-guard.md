@@ -353,7 +353,7 @@ To turn both on, in this order:
    `seal-records/secret-seal-read-token.sops.yaml` of the guard (the Secret
    `write-guard-seal-read-token` in `agents-infra`, key `SEAL_READ_TOKEN`) and
    `secret-seal-read-token.sops.yaml` in `app/` of the run receiver (the Secret
-   `workflow-seal-read-token` in `agents-workflows`, key `SEAL_RECORDS_KEY`).
+   `workflow-seal-read-token` in `agents-workflows`, the same key).
 2. A pull request adds the first file to `resources` of the Component, and the
    Component to `app/kustomization.yaml`. The guard starts with an empty store,
    so do it when no sealed file waits for its merge.
