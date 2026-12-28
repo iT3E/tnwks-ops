@@ -204,6 +204,26 @@ spec:
         metadata:
           name: not-used
         spec:
+          serviceAccountName: flux-child-govee2mqtt
+          patches:
+          - patch: |-
+              - op: add
+                path: /spec/serviceAccountName
+                value: flux-release-govee2mqtt
+            target:
+              group: helm.toolkit.fluxcd.io
+              kind: HelmRelease
+              name: govee2mqtt
+      target:
+        group: kustomize.toolkit.fluxcd.io
+        kind: Kustomization
+        name: govee2mqtt
+    - patch: |-
+        apiVersion: kustomize.toolkit.fluxcd.io/v1
+        kind: Kustomization
+        metadata:
+          name: not-used
+        spec:
           serviceAccountName: flux-child-home-assistant
           patches:
           - patch: |-
