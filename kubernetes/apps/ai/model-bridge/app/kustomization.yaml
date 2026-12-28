@@ -8,6 +8,12 @@ resources:
   - ./networkpolicy.yaml
   # One Secret for each value: the sign-in of the plan and the bridge key of
   # each trust domain (docs/apps/agent-platform.md, "The model bridge").
+  - ./secret-oauth.sops.yaml
+  - ./secret-key-main.sops.yaml
+  - ./secret-key-finance.sops.yaml
+  - ./secret-key-workflows.sops.yaml
+  - ./secret-key-health.sops.yaml
+  - ./secret-key-infra.sops.yaml
   # No workload reads this one after the split. It goes in a later pull
   # request, once the bridge runs on the Secrets above.
   - ./secret.sops.yaml

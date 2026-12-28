@@ -6,7 +6,26 @@ resources:
   - ./configmap.yaml
   - ./secret-roles-anywhere.sops.yaml
   # One Secret for each value (docs/apps/litellm.md, "Secrets").
+  - ./secret-database.sops.yaml
+  - ./secret-master-key.sops.yaml
+  - ./secret-openai.sops.yaml
+  - ./secret-elevenlabs.sops.yaml
+  - ./secret-bridge-key-main.sops.yaml
+  - ./secret-bridge-key-finance.sops.yaml
+  - ./secret-bridge-key-workflows.sops.yaml
+  - ./secret-bridge-key-health.sops.yaml
+  - ./secret-bridge-key-infra.sops.yaml
   # The LiteLLM key of each alias, data key `key`.
+  - ./secret-key-agents-coordinator.sops.yaml
+  - ./secret-key-agents-finance.sops.yaml
+  - ./secret-key-agents-health.sops.yaml
+  - ./secret-key-agents-household-finance.sops.yaml
+  - ./secret-key-agents-infra.sops.yaml
+  - ./secret-key-agents-lab.sops.yaml
+  - ./secret-key-agents-main.sops.yaml
+  - ./secret-key-agents-pilot.sops.yaml
+  - ./secret-key-agents-workflows.sops.yaml
+  - ./secret-key-transcriber.sops.yaml
   # No workload reads these two after the split. They go in a later pull
   # request, once each consumer runs on the Secrets above.
   - ./secret.sops.yaml
