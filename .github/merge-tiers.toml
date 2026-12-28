@@ -101,3 +101,11 @@ proof = "state_move"
 [[exceptions]]
 path = ".github/ci/domains.toml"
 proof = "state_move"
+
+# A file that the seal of the infra agent made leaves the content rule sops on
+# a proof (docs/apps/seal.md; design 0012 of tnwks-coe): all copies of one
+# target of this list, and nothing else, with the bytes that the write guard
+# has in its records. A target of another domain also needs the card of the
+# owner. Each other rule of [hard] still holds.
+[sealed]
+targets = "kubernetes/apps/ai/agents/infra/agent/config/seal-targets.yaml"
