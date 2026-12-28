@@ -661,7 +661,7 @@ agent (key agents-<name>) -> model gateway, name agents-<name>
   switch to (`docs/apps/litellm.md`, "The recall models of the infra agent").
 - **Keys:** the agent's copy of its key is `LITELLM_API_KEY` in the Secret
   `agent-secret` of its namespace, which the agent config reads by an env
-  SecretRef (`{"source": "env", "provider": "default", "id": "LITELLM_API_KEY"}`); the gateway's copy is in `keys.json`
+  SecretRef (`{"source": "env", "provider": "default", "id": "LITELLM_API_KEY"}`); the gateway's copy is in `litellm-key-<alias>`
   (`docs/apps/litellm.md`, "Keys of the agent platform"). No spend limit
   until the pilot has measured the use.
 

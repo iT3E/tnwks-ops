@@ -392,10 +392,8 @@ namespace `ai`:
 | `model-bridge-oauth` | `CLAUDE_CODE_OAUTH_TOKEN` | The model bridge |
 | `model-bridge-key-<domain>` | `BRIDGE_KEY_<DOMAIN>` | The model bridge |
 
-`bin/split-model-secrets` made these files from the older ones
-(`litellm-secret`, `litellm-keys` and `model-bridge-secret`), and
-`bin/split-model-secrets --list` prints each path. The older three stay until
-each consumer runs on the new ones.
+`observability/tests/test_model_secrets.py` holds the list of the files
+(`COPIES`), and fails when a file, a resource or a reader does not match it.
 
 ### Keys of the agent platform
 

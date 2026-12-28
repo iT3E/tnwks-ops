@@ -26,10 +26,6 @@ resources:
   - ./secret-key-agents-pilot.sops.yaml
   - ./secret-key-agents-workflows.sops.yaml
   - ./secret-key-transcriber.sops.yaml
-  # No workload reads these two after the split. They go in a later pull
-  # request, once each consumer runs on the Secrets above.
-  - ./secret.sops.yaml
-  - ./secret-keys.sops.yaml
   # The key of the metrics scrape (Secret litellm-metrics-scrape, key token):
   # the ensure-keys sidecar reads it as the key `metrics-scrape`.
   - ./secret-metrics-scrape.sops.yaml
