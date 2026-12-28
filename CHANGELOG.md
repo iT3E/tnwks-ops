@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.758.0 - 2026-12-28
+
+### Changed
+
+* LiteLLM rolls with RollingUpdate: the new pod is ready before the old one stops. It was Recreate, the default of the chart, so each rollout had a short time with no gateway. The change itself restarts no pod.
+
 ## v2.757.0 - 2026-12-28
 
 ### Removed
