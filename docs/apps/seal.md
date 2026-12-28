@@ -78,8 +78,18 @@ with the first rule of `.sops.yaml` that matches its paths, and fails on any
 difference. A change of a recipient in `.sops.yaml` changes the list in the same
 pull request.
 
-The list holds one dummy target, `dummy-marker`, for the build checks of the
-effort. No kustomization applies its file.
+| Target | Value | Copies |
+| --- | --- | --- |
+| `dummy-marker` | A random marker for the build checks. No kustomization applies its file | One |
+| `bridge-key-infra` | The key of infra at the model bridge, made by the seal: 64 hex characters | Two: LiteLLM and the model bridge |
+
+A target needs a file of its own for each copy, because a seal writes the whole
+file. So a value that shares a file with others, such as the model key of an
+agent, gets a file of its own first.
+
+A `rotate` of `bridge-key-infra` writes both files in one commit. After the
+merge LiteLLM and the model bridge restart, and between the two restarts a model
+call of infra can fail. To go back, revert the commit.
 
 ## The way of a seal
 
