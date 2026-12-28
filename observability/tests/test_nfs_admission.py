@@ -2,7 +2,8 @@
 (kubernetes/apps/storage/nfs-server/admission/nfsvolumes.yaml) match git.
 
 The rules themselves run on a throwaway API server in
-admission/tests/run.sh. These tests check what that harness can not see: that
+admission/tests/run.sh, which the last test here starts, with Docker. The
+other tests check what that harness can not see: that
 each NFS volume of a pod in the manifests of this repository is on the list
 of pods, that the list holds nothing else, that the volumes of the shares
 come in pairs, that the PersistentVolumes in git are the ones of the list
@@ -10,10 +11,14 @@ and each one and its claim name each other, and that the bindings deny.
 """
 
 import ast
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import yaml
+from test_hand_written_rules import docker
 
 ROOT = Path(__file__).resolve().parents[2]
 ADMISSION = ROOT / "kubernetes/apps/storage/nfs-server/admission"
@@ -33,6 +38,8 @@ SHARES = {
     "infra": ROOT / "kubernetes/apps/ai/agents/infra/vault-share",
     # The share of the infra agent, its workspace (effort 0017).
     "infra-workspace": ROOT / "kubernetes/apps/ai/agents/infra/workspace-share",
+    # The shares of the three household agents, their workspaces.
+    "household-workspace": ROOT / "kubernetes/apps/ai/agents/household/workspace-share",
 }
 
 
@@ -140,10 +147,12 @@ def test_each_share_has_one_volume_to_write_and_one_to_read():
         assert read_only in ("true", "false"), name
         assert namespace.startswith("agents-"), name
         domain = namespace.removeprefix("agents-")
-        if path.startswith("/agents-"):
-            # The share of an agent (effort 0017): nfs-ws-<agent> to write,
-            # and one to read for its link check.
-            assert name == f"nfs-ws-{domain}{'-ro' if read_only == 'true' else ''}", name
+        if claim.startswith("workspace-share"):
+            # The share of an agent (effort 0017): nfs-ws-<domain> to write,
+            # and one to read for its link check. The household has three
+            # agents: nfs-ws-household-<agent>, claim workspace-share-<agent>.
+            assert name == f"nfs-ws-{domain}{claim.removeprefix('workspace-share')}", name
+            assert claim.endswith("-ro") == (read_only == "true"), name
         else:
             assert name == f"nfs-vault-{domain}-{'ro' if read_only == 'true' else 'rw'}", name
         shares.setdefault(path, set()).add((read_only, namespace, claim))
@@ -155,6 +164,9 @@ def test_each_share_has_one_volume_to_write_and_one_to_read():
             ("true", "agents-main", "vault-ro"),
             ("false", "agents-household", "vault-rw"),
             ("true", "agents-household", "vault-ro"),
+            # The workspace of the coordinator, in place (effort 0017).
+            ("false", "agents-household", "workspace-share-coordinator"),
+            ("true", "agents-household", "workspace-share-coordinator-ro"),
         },
         "/vault-infra": {
             ("false", "agents-infra", "vault-rw"),
@@ -163,6 +175,13 @@ def test_each_share_has_one_volume_to_write_and_one_to_read():
         "/vault-finance": {
             ("false", "agents-finance", "vault-rw"),
             ("true", "agents-finance", "vault-ro"),
+            # The workspace of the finance agent, in place (effort 0017).
+            ("false", "agents-household", "workspace-share-finance"),
+            ("true", "agents-household", "workspace-share-finance-ro"),
+        },
+        "/agents-household-health": {
+            ("false", "agents-household", "workspace-share-health"),
+            ("true", "agents-household", "workspace-share-health-ro"),
         },
         # The share of the infra agent (effort 0017): its sandbox, its
         # gateway and its backup mover use the claim to write, its link
@@ -285,3 +304,19 @@ def parse_size(size: str) -> int:
     units = {"Ki": 2**10, "Mi": 2**20, "Gi": 2**30, "Ti": 2**40}
     number, unit = re.fullmatch(r"(\d+)(Ki|Mi|Gi|Ti)", size).groups()
     return int(number) * units[unit]
+
+
+def test_the_rules_on_a_throwaway_api_server():
+    docker()
+    env = dict(os.environ, PYTHON=sys.executable)
+    env.pop("KUBECONFIG", None)
+    result = subprocess.run(["bash", str(ADMISSION / "tests/run.sh")], capture_output=True, text=True,
+                            timeout=900, check=False, env=env)
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output[-12000:]
+    cases = re.findall(r"^    def (test_\w+)\(", (ADMISSION / "tests/test_nfs_volumes.py").read_text(), re.MULTILINE)
+    assert "test_a_deleted_volume_off_the_list_can_lose_finalizers_and_nothing_more" in cases
+    for case in cases:
+        assert re.search(rf"^{case} \(", output, re.MULTILINE), (case, output[-6000:])
+    assert re.search(rf"^Ran {len(cases)} tests in ", output, re.MULTILINE), output[-6000:]
+    assert "skipped" not in output, output[-6000:]

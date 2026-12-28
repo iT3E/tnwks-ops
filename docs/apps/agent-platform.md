@@ -167,7 +167,31 @@ Effort 0017 moves the workspace of each agent onto its NFS share. Two cluster-wi
 - MutatingAdmissionPolicy `agents-sandbox-workspace-share`: a pod with the label `openshell.ai/boundary-role: workload` whose volume `workspace` is a claim gets the claim `workspace-share` of its namespace in that volume, which OpenShell mounts at /sandbox.
 - ValidatingAdmissionPolicy `agents-sandbox-workspace-guard`: refuses such a pod when its volume `workspace` is anything else, so a sandbox never starts on a new, empty claim. Both policies fail closed.
 
-Both bindings select the namespaces with the label `agents.home.arpa/workspace-share: "true"`. Only `agents-infra` has it, since phase 3 ([The move of infra onto its share](#the-move-of-infra-onto-its-share)); each other agent gets it in its own phase, and removing it is the way back. The policies act on a pod CREATE only, so a running sandbox keeps its volume, and the next sandbox pod that is made gets the share. household has three agents in one namespace and needs a match by pod name before it gets the label. A workload pod with no volume `workspace` passes both policies. OpenShell still makes the claim of each sandbox (`workspace-default--<sandbox>`): once the share is mounted no pod uses that claim, so it stays empty, and Pending, as local-path binds a claim at its first pod. `observability/tests/test_agent_workspace_admission.py` pins the policies and runs their cases on a throwaway API server in Docker (`kubernetes/apps/ai/agents/admission/tests/run.sh`): the mutation; the refusal of a workspace that is not a claim, and of any workspace when the mutation is gone; and a pod that is not a workload pod, or is in a namespace with no label, left alone.
+Both bindings select the namespaces with the label `agents.home.arpa/workspace-share: "true"`. Only `agents-infra` has it, since phase 3 ([The move of infra onto its share](#the-move-of-infra-onto-its-share)); each other agent gets it in its own phase, and removing it is the way back. The policies act on a pod CREATE only, so a running sandbox keeps its volume, and the next sandbox pod that is made gets the share. agents-household has three agents in one namespace and policies of its own ([The household shares](#the-household-shares)), so it never gets the label. A workload pod with no volume `workspace` passes both policies. OpenShell still makes the claim of each sandbox (`workspace-default--<sandbox>`): once the share is mounted no pod uses that claim, so it stays empty, and Pending, as local-path binds a claim at its first pod. `observability/tests/test_agent_workspace_admission.py` pins the policies and runs their cases on a throwaway API server in Docker (`kubernetes/apps/ai/agents/admission/tests/run.sh`): the mutation; the refusal of a workspace that is not a claim, and of any workspace when the mutation is gone; and a pod that is not a workload pod, or is in a namespace with no label, left alone.
+
+## The household shares
+
+The three household agents get one share each (effort 0017): the coordinator `/vault-main` and finance `/vault-finance`, both in place, and health `/agents-household-health`. The claims in `agents-household` are `workspace-share-<agent>` to write and `workspace-share-<agent>-ro` to read (`household/workspace-share/`). No sandbox and no gateway mounts one before the switch.
+
+Mode mirror of OpenShell empties the workspace of a sandbox before its upload. So the policies in `admission/app/household-share.yaml` pick the claim by the pod name and the image of the workload pod:
+
+| Image of the pod | Name of the pod | Result |
+| --- | --- | --- |
+| `ghcr.io/it3e/tnwks-sandbox-image` at the digest of the policy (mode remote) | One of the three agents | The volume `workspace` is the share of that agent |
+| The same image and digest | Any other | Refused |
+| The same image at any other digest, or with a tag only | Any | Refused, so a new digest with the old policy still live fails closed |
+| Any other image, as `python:3.13-slim` (mode mirror) | Any | Left as it is. Refused when it names a claim of a share |
+
+- The image counts in each container, and in each init container that mounts the workspace: a mix is refused. A pod of the sandbox image with no volume `workspace` is refused too.
+- The bindings select the namespace by its name, so no label has to come in time. The policies of infra do not change.
+- The policies see the image, not the mode. `observability/tests/test_household_shares.py` holds the two together in each gateway config, with the digest of the policy.
+- The policies act when a pod is made. A gateway in mode mirror that finds a running sandbox on a share uses it again, and would empty the share. The init container `sandbox-guard` (`shared/scripts/sandbox-guard.sh`) covers this at each start of the household gateway. In mode mirror it deletes each of the three sandboxes that is not proved to come from the image of the config, and waits until it is gone. The proof is the annotation `openclaw.ai/creation-source`.
+- The guard stops the start when it can not read a sandbox, when a delete is not confirmed, or when it can not write its record. So the household gateway now needs its sandbox gateway to start: the guard has one deadline of 5 minutes for all of its work, then the kubelet runs it again. After the deadline it deletes nothing more. The log line is `sandbox-guard result=failed reason=<reason>`, and at the deadline `reason=deadline seconds=300 step=<step>`.
+- After each start in mode mirror the guard writes the UTC time to `/home/node/data/.tnwks-mirror-start`. The move to the shares needs it, so the guard must have passed once before the switch.
+- Mode mirror never meets a share at a workspace path of the gateway container: `observability/tests/test_agent_sandbox_guard.py` checks the rendered manifest and both configs.
+- The guard runs at a start only. A sandbox that a person makes again by hand while the gateway runs is not covered.
+- Each share has a link check (`workspace-link-check-<agent>`) and a nightly snapshot (SnapshotPolicy `workspace-<agent>`, `household/workspace-backup/`) to the repository `agents-household`.
+- The Job `household-share-check-1` (`household/share-check/`) compares each old workspace with its share once, and writes nothing. Its log names files, so it stays on the pod: `kubectl -n agents-household logs job/household-share-check-1`. A clash is a line `step=clash`, not a failure. After 45 minutes the script ends itself and says which agents it did not finish (`reason=time-limit`). A Job with the reason `DeadlineExceeded` has no log and needs a new name.
 
 ## The move of infra onto its share
 
@@ -208,7 +232,7 @@ only) list what is allowed:
 | Rule | What it lets in |
 | --- | --- |
 | `nfs-pod-volumes` | A pod with an NFS volume only for a listed namespace, server and exact path: the sites (`production`) and the sites runner (`tools`) on `/export`, and the copy of the network backups (`networking`) on `/gdrive-sync`. The pseudo root, the path of a vault, a variant of a path and another name of the server are not listed |
-| `nfs-persistent-volumes` | A PersistentVolume with an NFS source only as a listed volume of a share, with its server, path, read-only flag and the one claim it binds to. Two for each share: read and write for its vault server, read only for its agent and its backup mover |
+| `nfs-persistent-volumes` | A PersistentVolume with an NFS source only as a listed volume of a share, with its server, path, read-only flag and the one claim it binds to. Two for each share: read and write for its vault server, read only for its agent and its backup mover. A volume that is being deleted may lose finalizers with no row, and nothing else may change |
 
 For now the bindings are `Audit` and `Warn`: a pod or a volume off the list
 is let in, with an audit annotation and a warning. A later change turns them
@@ -220,7 +244,8 @@ clients of each export is the other control.
 A new user of an NFS export goes on the list in the same pull request:
 `observability/tests/test_nfs_admission.py` fails until it is. The rules run
 on a throwaway API server in `admission/tests/run.sh`
-(`uv run --project observability kubernetes/apps/storage/nfs-server/admission/tests/run.sh`).
+(`uv run --project observability kubernetes/apps/storage/nfs-server/admission/tests/run.sh`),
+and the same test file starts it in CI.
 
 **Where a refusal shows.** The API server writes the annotation
 `validation.policy.admission.k8s.io/validation_failure` into the audit line

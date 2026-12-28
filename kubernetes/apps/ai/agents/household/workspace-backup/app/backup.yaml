@@ -1,0 +1,170 @@
+---
+# The shares of the household agents to the Kopia repository of the household
+# (ClusterRepository agents-household), one SnapshotPolicy for each share, in
+# the form of ../../../infra/workspace-backup/app/backup.yaml. The backups of
+# the vaults in agents-main and agents-finance keep running until their vault
+# servers go.
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: SnapshotPolicy
+metadata:
+  name: workspace-coordinator
+spec:
+  repository:
+    kind: ClusterRepository
+    name: agents-household
+  # An NFS volume has no CSI snapshots: the mover reads the live share.
+  copyMethod: Direct
+  compression:
+    compressor: zstd
+  credentialProjection:
+    enabled: true
+  mover:
+    # The uid that the export squashes each client to, and the owner of the
+    # root of the share (mode 0700); the restricted level of the namespace.
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      runAsGroup: 10001
+      seccompProfile:
+        type: RuntimeDefault
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      runAsGroup: 10001
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["ALL"]
+      seccompProfile:
+        type: RuntimeDefault
+  # The retention of the vault share: 3 latest, 7 daily, 4 weekly and 6
+  # monthly. A blanked note comes back from a snapshot.
+  retention:
+    keepLatest: 3
+    keepDaily: 7
+    keepWeekly: 4
+    keepMonthly: 6
+  sources:
+    - pvc:
+        name: workspace-share-coordinator
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: SnapshotSchedule
+metadata:
+  name: workspace-coordinator
+spec:
+  policyRef:
+    name: workspace-coordinator
+  schedule:
+    # Nightly, spread across 02:00-03:00 (H), as the other volumes.
+    cron: "H 2 * * *"
+    runOnCreate: true
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: SnapshotPolicy
+metadata:
+  name: workspace-finance
+spec:
+  repository:
+    kind: ClusterRepository
+    name: agents-household
+  # An NFS volume has no CSI snapshots: the mover reads the live share.
+  copyMethod: Direct
+  compression:
+    compressor: zstd
+  credentialProjection:
+    enabled: true
+  mover:
+    # The uid that the export squashes each client to, and the owner of the
+    # root of the share (mode 0700); the restricted level of the namespace.
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      runAsGroup: 10001
+      seccompProfile:
+        type: RuntimeDefault
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      runAsGroup: 10001
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["ALL"]
+      seccompProfile:
+        type: RuntimeDefault
+  # The retention of the vault share: 3 latest, 7 daily, 4 weekly and 6
+  # monthly. A blanked note comes back from a snapshot.
+  retention:
+    keepLatest: 3
+    keepDaily: 7
+    keepWeekly: 4
+    keepMonthly: 6
+  sources:
+    - pvc:
+        name: workspace-share-finance
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: SnapshotSchedule
+metadata:
+  name: workspace-finance
+spec:
+  policyRef:
+    name: workspace-finance
+  schedule:
+    # Nightly, spread across 02:00-03:00 (H), as the other volumes.
+    cron: "H 2 * * *"
+    runOnCreate: true
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: SnapshotPolicy
+metadata:
+  name: workspace-health
+spec:
+  repository:
+    kind: ClusterRepository
+    name: agents-household
+  # An NFS volume has no CSI snapshots: the mover reads the live share.
+  copyMethod: Direct
+  compression:
+    compressor: zstd
+  credentialProjection:
+    enabled: true
+  mover:
+    # The uid that the export squashes each client to, and the owner of the
+    # root of the share (mode 0700); the restricted level of the namespace.
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      runAsGroup: 10001
+      seccompProfile:
+        type: RuntimeDefault
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      runAsGroup: 10001
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["ALL"]
+      seccompProfile:
+        type: RuntimeDefault
+  # The retention of the vault share: 3 latest, 7 daily, 4 weekly and 6
+  # monthly. A blanked note comes back from a snapshot.
+  retention:
+    keepLatest: 3
+    keepDaily: 7
+    keepWeekly: 4
+    keepMonthly: 6
+  sources:
+    - pvc:
+        name: workspace-share-health
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: SnapshotSchedule
+metadata:
+  name: workspace-health
+spec:
+  policyRef:
+    name: workspace-health
+  schedule:
+    # Nightly, spread across 02:00-03:00 (H), as the other volumes.
+    cron: "H 2 * * *"
+    runOnCreate: true

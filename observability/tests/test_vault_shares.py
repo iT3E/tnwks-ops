@@ -23,6 +23,8 @@ SHARES = {
     "nfs-vault-infra": "/vault-infra",
     # The share of the infra agent, its workspace (effort 0017).
     "nfs-agents-infra": "/agents-infra",
+    # The share of the health agent of the household, its workspace.
+    "nfs-agents-household-health": "/agents-household-health",
 }
 # The uid that each share squashes its clients to: the uid of the sandbox
 # (10001) for a share that is the workspace of an agent (effort 0017), else
@@ -32,6 +34,7 @@ UIDS = {
     "/vault-finance": "10001",
     "/vault-infra": "1000",
     "/agents-infra": "10001",
+    "/agents-household-health": "10001",
 }
 
 
@@ -183,3 +186,15 @@ def test_export_perms_uses_only_options_of_busybox_find():
     # A failed count must not read as 0 in the log.
     assert "count failed" in script
 
+
+def test_flux_never_deletes_the_claim_of_a_share():
+    """The Kustomization prunes, and local-path deletes the folder of a claim
+    that is deleted. So each claim with files of an agent has the annotation,
+    also when a revert takes it out of the file."""
+    kept = {
+        name for name, claim in claims().items()
+        if claim["metadata"].get("annotations", {}).get("kustomize.toolkit.fluxcd.io/prune") == "disabled"
+    }
+    assert kept == set(SHARES) == {
+        "nfs-vault-main", "nfs-vault-finance", "nfs-vault-infra", "nfs-agents-infra", "nfs-agents-household-health",
+    }

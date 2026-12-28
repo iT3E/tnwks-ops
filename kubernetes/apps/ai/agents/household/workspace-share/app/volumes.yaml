@@ -1,0 +1,154 @@
+---
+# The volumes of the shares of the three household agents (effort 0017), in
+# the form of ../../../infra/workspace-share/app/volumes.yaml: one to write
+# (hard) and one to read (soft, ro in the kernel) for each. The coordinator
+# and finance take the exports /vault-main and /vault-finance in place, and
+# health gets /agents-household-health. Each one is on the list of the
+# admission rule nfs-persistent-volumes
+# (kubernetes/apps/storage/nfs-server/admission).
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nfs-ws-household-coordinator
+spec:
+  capacity:
+    storage: 2Gi
+  accessModes: ["ReadWriteMany"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions:
+    - nfsvers=4.1
+    - hard
+    - actimeo=3
+    - nosuid
+    - nodev
+  nfs:
+    server: 10.5.0.3
+    path: /vault-main
+    readOnly: false
+  claimRef:
+    namespace: agents-household
+    name: workspace-share-coordinator
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nfs-ws-household-coordinator-ro
+spec:
+  capacity:
+    storage: 2Gi
+  accessModes: ["ReadOnlyMany"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions:
+    - nfsvers=4.1
+    - soft
+    - timeo=50
+    - retrans=2
+    - actimeo=3
+    - ro
+  nfs:
+    server: 10.5.0.3
+    path: /vault-main
+    readOnly: true
+  claimRef:
+    namespace: agents-household
+    name: workspace-share-coordinator-ro
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nfs-ws-household-finance
+spec:
+  capacity:
+    storage: 2Gi
+  accessModes: ["ReadWriteMany"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions:
+    - nfsvers=4.1
+    - hard
+    - actimeo=3
+    - nosuid
+    - nodev
+  nfs:
+    server: 10.5.0.3
+    path: /vault-finance
+    readOnly: false
+  claimRef:
+    namespace: agents-household
+    name: workspace-share-finance
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nfs-ws-household-finance-ro
+spec:
+  capacity:
+    storage: 2Gi
+  accessModes: ["ReadOnlyMany"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions:
+    - nfsvers=4.1
+    - soft
+    - timeo=50
+    - retrans=2
+    - actimeo=3
+    - ro
+  nfs:
+    server: 10.5.0.3
+    path: /vault-finance
+    readOnly: true
+  claimRef:
+    namespace: agents-household
+    name: workspace-share-finance-ro
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nfs-ws-household-health
+spec:
+  capacity:
+    storage: 2Gi
+  accessModes: ["ReadWriteMany"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions:
+    - nfsvers=4.1
+    - hard
+    - actimeo=3
+    - nosuid
+    - nodev
+  nfs:
+    server: 10.5.0.3
+    path: /agents-household-health
+    readOnly: false
+  claimRef:
+    namespace: agents-household
+    name: workspace-share-health
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nfs-ws-household-health-ro
+spec:
+  capacity:
+    storage: 2Gi
+  accessModes: ["ReadOnlyMany"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions:
+    - nfsvers=4.1
+    - soft
+    - timeo=50
+    - retrans=2
+    - actimeo=3
+    - ro
+  nfs:
+    server: 10.5.0.3
+    path: /agents-household-health
+    readOnly: true
+  claimRef:
+    namespace: agents-household
+    name: workspace-share-health-ro

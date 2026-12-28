@@ -6,10 +6,9 @@
 # pod is made in a namespace with the label
 # agents.home.arpa/workspace-share: "true", this policy points that volume at
 # the claim workspace-share of the namespace; the pod keeps every other field.
-# No namespace has the label yet: each agent gets it in its own phase (infra
-# in phase 3), and removing it is the way back. household has three agents in
-# one namespace and needs a match by pod name (Design Doc section 4.1.7)
-# before its namespace gets the label.
+# Only agents-infra has the label. agents-household has three agents in one
+# namespace and policies of its own (household-share.yaml), so it never gets
+# the label.
 apiVersion: admissionregistration.k8s.io/v1
 kind: MutatingAdmissionPolicy
 metadata:

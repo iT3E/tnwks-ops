@@ -1,0 +1,213 @@
+---
+# The link checks of the shares of the household agents (effort 0017), one
+# CronJob for each share, in the form of
+# ../../../infra/workspace-share/app/link-check.yaml: ten minutes before the
+# dreaming cron of the gateway, through the read only claim. A link at
+# MEMORY.md, DREAMS.md or memory/ fails the Job, and
+# AgentPlatformCronJobFailed fires for it.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: workspace-link-check-coordinator
+  labels: &labels
+    app.kubernetes.io/name: workspace-link-check-coordinator
+    app.kubernetes.io/component: workspace-share
+spec:
+  schedule: "50 2 * * *"
+  timeZone: America/Los_Angeles
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      ttlSecondsAfterFinished: 93600
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels: *labels
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          # The export squashes each client to 10001, the owner of the share.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: check
+              image: docker.io/library/busybox:1.38@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
+              command: ["sh", "/scripts/workspace-link-check.sh"]
+              env:
+                - name: LINK_CHECK_SHARE
+                  value: /share
+                - name: LINK_CHECK_NAME
+                  value: coordinator
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 16Mi
+                limits:
+                  memory: 64Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: share
+                  mountPath: /share
+                  readOnly: true
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: share
+              persistentVolumeClaim:
+                claimName: workspace-share-coordinator-ro
+                readOnly: true
+            - name: scripts
+              configMap:
+                name: workspace-link-check
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: workspace-link-check-finance
+  labels: &labels
+    app.kubernetes.io/name: workspace-link-check-finance
+    app.kubernetes.io/component: workspace-share
+spec:
+  schedule: "50 2 * * *"
+  timeZone: America/Los_Angeles
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      ttlSecondsAfterFinished: 93600
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels: *labels
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          # The export squashes each client to 10001, the owner of the share.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: check
+              image: docker.io/library/busybox:1.38@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
+              command: ["sh", "/scripts/workspace-link-check.sh"]
+              env:
+                - name: LINK_CHECK_SHARE
+                  value: /share
+                - name: LINK_CHECK_NAME
+                  value: finance
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 16Mi
+                limits:
+                  memory: 64Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: share
+                  mountPath: /share
+                  readOnly: true
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: share
+              persistentVolumeClaim:
+                claimName: workspace-share-finance-ro
+                readOnly: true
+            - name: scripts
+              configMap:
+                name: workspace-link-check
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: workspace-link-check-health
+  labels: &labels
+    app.kubernetes.io/name: workspace-link-check-health
+    app.kubernetes.io/component: workspace-share
+spec:
+  schedule: "50 2 * * *"
+  timeZone: America/Los_Angeles
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      ttlSecondsAfterFinished: 93600
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels: *labels
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          # The export squashes each client to 10001, the owner of the share.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: check
+              image: docker.io/library/busybox:1.38@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
+              command: ["sh", "/scripts/workspace-link-check.sh"]
+              env:
+                - name: LINK_CHECK_SHARE
+                  value: /share
+                - name: LINK_CHECK_NAME
+                  value: health
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 16Mi
+                limits:
+                  memory: 64Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: share
+                  mountPath: /share
+                  readOnly: true
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: share
+              persistentVolumeClaim:
+                claimName: workspace-share-health-ro
+                readOnly: true
+            - name: scripts
+              configMap:
+                name: workspace-link-check

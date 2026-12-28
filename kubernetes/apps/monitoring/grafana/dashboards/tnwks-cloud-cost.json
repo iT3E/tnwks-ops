@@ -904,7 +904,7 @@
               }
             }
           },
-          "description": "The runner reads OpenAI every four hours. Current cost panels require a snapshot from this UTC month less than 14 hours old; today's spend also needs one from today. OpenAI cost data can lag up to a day behind that read.\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
+          "description": "A CronJob reads OpenAI every four hours. Current cost panels require a snapshot from this UTC month less than 14 hours old; today's spend also needs one from today. OpenAI cost data can lag up to a day behind that read.\n\nObservation budget: 180s for current evidence; backup/restore objectives and historical windows are separate. Source contract: observability/generated/panel-contracts.json."
         }
       },
       "panel-12": {

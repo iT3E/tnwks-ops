@@ -92,6 +92,21 @@ CASES = [
     "test_a_pod_that_is_not_a_workload_pod_is_left_alone",
     "test_a_workload_pod_in_an_unlabeled_namespace_is_left_alone",
     "test_a_workload_pod_is_refused_when_the_mutation_is_gone",
+    # test_household_share.py, the policies of household-share.yaml.
+    "test_household_the_guard_has_no_type_warning",
+    "test_household_old_image_keeps_its_own_claim",
+    "test_household_old_image_is_refused_on_each_share",
+    "test_household_new_image_gets_the_share_of_its_agent",
+    "test_household_new_image_with_an_unknown_name_is_refused",
+    "test_household_new_image_with_a_second_share_is_refused",
+    "test_household_init_containers_count",
+    "test_household_a_missing_workspace_volume",
+    "test_household_a_workspace_that_is_not_a_claim",
+    "test_household_an_image_of_another_repository_gets_no_share",
+    "test_household_another_digest_of_the_sandbox_image_is_refused",
+    "test_household_a_pod_that_is_not_a_workload_pod_is_left_alone",
+    "test_household_policies_do_not_change_infra",
+    "test_household_new_image_is_refused_when_the_mutation_is_gone",
 ]
 
 

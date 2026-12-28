@@ -76,6 +76,12 @@
     quiet: true
   when: wazuh_agent_state | default('present') == 'absent' and not ansible_check_mode
 
+- name: Register an agent again that the manager does not know
+  ansible.builtin.include_tasks: reenroll.yml
+  when:
+    - wazuh_agent_state | default('present') == 'present'
+    - wazuh_agent_reenroll | default(false) | bool
+
 - name: Install or verify the selected agent
   ansible.builtin.include_tasks: present.yml
   when: wazuh_agent_state | default('present') == 'present'

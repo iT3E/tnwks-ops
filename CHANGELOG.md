@@ -3,6 +3,58 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.756.0 - 2026-12-28
+
+### Added
+
+* write-guard: a store for the seal records of effort 0012 that a restart keeps, and a read of the records for the merge check, on a port of its own with a bearer of its own. Both are off: the Component seal-records turns them on.
+
+## v2.755.0 - 2026-12-28
+
+### Added
+
+* agents-household: the storage of the workspace shares of the coordinator, finance and health (effort 0017): the NFS export /agents-household-health, volumes, claims, link checks and nightly snapshots, the admission policies that pick the claim by pod name and image, and a one-shot read only check Job that ends itself with a partial result after 45 minutes. The init container sandbox-guard of the household gateway deletes a sandbox that is not proved to come from the image of the config, before mode mirror can use it, with one deadline of 5 minutes. Flux never deletes the claim of the health share, nor nfs-agents-infra, nfs-vault-main, nfs-vault-finance and nfs-vault-infra: a person deletes a retired claim by hand. A volume that is being deleted can lose its finalizers with no row in the NFS rule, and CI now runs the cases of that rule on a throwaway API server. No sandbox uses a share yet. The NFS server and the household gateway restart
+
+## v2.754.0 - 2026-12-28
+
+### Changed
+
+* agents: `share-move.sh in-place` and `share-back.sh` move the workspaces of more than one agent onto shares that hold notes, and back (effort 0017, scripts only; no agent runs them yet). Neither goes through a link, also not at a name that the scripts keep for themselves, and both check names and special files on both sides before the first write. `sandbox-reset.sh` sets the creation source that OpenClaw checks, refuses a bare delete of each protected sandbox, and has a read only `check`. The runbook says to leave the sandbox of an agent on a share as it is and to ask the owner. The merge restarts the infra gateway once, as its ConfigMap of scripts changes; its move is done, so both steps skip
+
+## v2.753.1 - 2026-12-28
+
+### Fixed
+
+* The policy check of the infra agent has a private /tmp, so a check that runs again in the same pod does not stop the start.
+
+## v2.753.0 - 2026-12-28
+
+### Changed
+
+* github: the plan gate of prod/github is back to its default (no change, no import). plan-gate.toml listed the 2 deletes of the openai-cost environment, which Deploy 52214429403 applied.
+
+## v2.752.0 - 2026-12-28
+
+### Changed
+
+* observability: the OpenAI cost snapshot runs as the CronJob openai-cost in monitoring on homelab-wsl, with its key in SOPS. The workflow and its GitHub environment are gone.
+
+## v2.751.1 - 2026-12-28
+
+### Fixed
+
+* The standby Postgres clusters look for new WAL in S3 every 5 minutes, not every 5 seconds, which cuts the S3 request cost. A standby can be about 10 minutes behind its primary.
+
+## v2.751.0 - 2026-12-28
+
+### Added
+
+* security: the operator playbook of the Wazuh agents can register an agent again that the manager does not know any more (wazuh_agent_reenroll=true): it stops the agent, enrolls it with a new token and --force-enroll, and starts it again.
+
+### Fixed
+
+* ansible: the collections come from their own GitHub repositories, each pinned to the commit of its release, so the Ansible jobs run while Ansible Galaxy is down.
+
 ## v2.750.0 - 2026-12-28
 
 ### Changed

@@ -141,6 +141,90 @@ kubectl -n agents-infra create job --from=cronjob/workspace-link-check link-chec
 kubectl -n agents-infra logs job/link-check-now
 ```
 
+The household has one check for each of its three shares:
+`workspace-link-check-coordinator`, `-finance` and `-health` in
+`agents-household`.
+
+**The household gateway does not start: sandbox-guard (effort 0017).** The init
+container `sandbox-guard` of the household gateway stops the start with
+`sandbox-guard result=failed reason=<reason>`:
+
+```sh
+kubectl -n agents-household logs deploy/agent -c sandbox-guard
+```
+
+`read`, or `deadline` with `step=read`: the sandbox gateway did not answer. One
+that is down or hangs ends with `reason=deadline seconds=300 step=read`, as the
+guard has 5 minutes for all of its work. Look at `openshell-0` in
+`agents-household`; the kubelet runs the guard again. With `deadline`, `step`
+names where the guard stopped: `read`, `delete`, `confirm` or `record`. `delete` and
+`delete-not-confirmed`: a sandbox of another image is still there. Do not take
+the guard out to start the gateway: mode mirror would empty the share of that
+sandbox. `record`: the state volume can not be written. The other reasons name
+a config that the guard does not know.
+
+**The way back of the storage of the household shares (effort 0017).** The
+storage pull request holds the guard and the admission policies. Revert it only
+when both hold:
+
+1. The household runs in mode mirror (`openshell` in
+   `household/agent/config/openclaw.json`), and that gateway has started.
+2. The guard of that start logged this line, so no sandbox of the new image is
+   left:
+
+   ```text
+   sandbox-guard result=ok mode=mirror other-image-sandboxes=0
+   ```
+
+Never revert it in one merge with the revert of the switch: the guard would be
+gone before it could delete the sandboxes of the new image, and mode mirror
+would empty their shares.
+
+What the revert leaves behind:
+
+- The claim `nfs-agents-household-health` in `storage`, with the notes of
+  health. Flux does not delete it (`prune: disabled`). It has no export then,
+  so nothing can mount it over NFS. If the storage comes back, the same claim
+  is used again, with its files.
+- The notes of the coordinator and finance, in the exports of their vaults.
+- The record `.tnwks-mirror-start` on the state volume. It does no harm.
+
+To remove the claim of health later, a person does this by hand, after the
+revert is live:
+
+1. Check that nobody needs the notes any more, or that a copy of them was
+   restored and read.
+2. Check that no pod uses the claim: `Used By` must be `<none>`.
+
+   ```sh
+   kubectl -n storage describe pvc nfs-agents-household-health
+   ```
+
+3. Delete it. This deletes the folder with the notes, and there is no undo:
+
+   ```sh
+   kubectl -n storage delete pvc nfs-agents-household-health
+   ```
+
+**The claims of the retired vaults (effort 0017, WS10).** Flux never deletes
+the five claims in `storage` that hold files of the agents (`prune:
+disabled` in `storage/nfs-server/app/pvc.yaml`). So a pull request of WS10
+that takes a claim out of that file leaves the claim and its files, and a
+person must delete it by hand. The owner decides when. Keep this order:
+
+1. Merge the pull request that removes the claim and its mount in the NFS
+   server, and wait until it is live.
+2. Delete the claim by hand, in the steps above, with its own name.
+
+In the other order Flux creates a new empty claim.
+
+| Claim | After the switch of the household |
+| --- | --- |
+| `nfs-vault-infra` | The old vault of infra. Retired with WS10: delete it by hand |
+| `nfs-vault-main` | The live share of the coordinator. Never delete it with the vault servers |
+| `nfs-vault-finance` | The live share of finance. Never delete it with the vault servers |
+| `nfs-agents-infra`, `nfs-agents-household-health` | The live shares of infra and health. Not a vault |
+
 **Seen so far.** On 2026-11-13 the providers job passed its first run and
 failed each run after it, at its lint step: the lint of the sandbox CLI
 refuses a profile that is already in the store. No provider got a new token,
@@ -1121,10 +1205,27 @@ provenance". Grafana stayed green: the turns ended as completed and the
 metrics of infra read `job="undeclared"` (see AgentMetricsUndeclared). The
 owner saw it in a chat; this alert came after it.
 
-**Fix.** Follow the remedy that the refusal names (for a provenance fault:
-back up the sandbox files, stop the gateway through its service owner, and
-recreate the sandbox of the session), with the go of the owner. Then check
-that a call of `exec` passes.
+**Fix.** With the go of the owner. The refusal of a provenance fault ("has no
+verified creation-source provenance") names `openclaw sandbox recreate`.
+
+For an agent whose workspace is a share (infra today; coordinator, finance and
+health of the household from their switch to mode remote on): do not reset, do
+not recreate and do not delete the sandbox, also not with
+`sandbox-reset.sh reset`. Leave the sandbox as it is and ask the owner. The
+gateway tries again and again, and between a delete and a create it finds no
+sandbox, makes one itself and seeds it over the share, which empties the share
+first. No command is proved yet that makes a new sandbox for infra outside of
+the start of its pod. Such a command needs all of this, in this order:
+
+1. The gateway container does not run.
+2. The sandbox pod is proved to have the share claim at /sandbox. If it has
+   another claim, its files are only there: save them first.
+3. A fresh snapshot or copy of the share.
+4. One exact command that was shown to work.
+
+For any other agent, follow the remedy that the refusal names: back up the
+sandbox files, stop the gateway through its service owner, and recreate the
+sandbox of the session. Then check that a call of `exec` passes.
 
 ### AgentMetricsUndeclared
 
@@ -2410,8 +2511,11 @@ with the go of the owner, and nothing is changed on the cluster by hand.
    pull request and run its hand steps. Never delete the marker: with it
    gone, `copy-in` stops on a share that is not empty.
 
-The sandbox of infra is re-created only with `sandbox-reset.sh reset`
-(a delete and a create in one run, OQ-032). Never run
+The sandbox of infra is re-created only with `sandbox-reset.sh reset` (a
+delete and a create in one run, OQ-032), in the start of its pod, while the
+gateway container does not run. The same holds for coordinator, finance and
+health of the household from their switch to mode remote on. The script refuses
+a bare `delete` of each of the four today. Never run
 `openclaw sandbox recreate`, and never delete the sandbox or its Sandbox
 object alone: OpenClaw would then create a sandbox and seed it over the
 share (R14 of the owner).
