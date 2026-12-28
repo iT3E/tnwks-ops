@@ -1,0 +1,24 @@
+---
+# Temporary: a read-only measurement for a design. This file never merges.
+name: "Measure images"
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/measure-images.yaml
+
+permissions: {}
+
+jobs:
+  measure:
+    name: measure
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - name: Clone the public repository and measure
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          git clone -q --branch "$BRANCH" https://github.com/iT3E/tnwks-ops.git "$RUNNER_TEMP/r"
+          python3 -I "$RUNNER_TEMP/r/.github/scripts/measure-images.py" "$RUNNER_TEMP/r"
