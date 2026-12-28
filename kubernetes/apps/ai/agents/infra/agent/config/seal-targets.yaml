@@ -55,3 +55,49 @@ targets:
       kms:
         - 'arn:aws:kms:us-west-2:654654220436:key/mrk-74c4597ebffd41d38a852228e13d76cc+arn:aws:iam::654654220436:role/iam-role-sops'
     card: false
+  # The key of the Govee cloud API, for govee2mqtt. Govee gives it, so the
+  # owner types it (the entry SEAL_GOVEE2MQTT_API_KEY).
+  - name: govee2mqtt-api-key
+    domain: home-automation
+    kind: typed
+    copies:
+      - path: kubernetes/apps/home-automation/govee2mqtt/app/secret-api-key.sops.yaml
+        secret: govee2mqtt-api-key
+        namespace: home-automation
+        key: GOVEE_API_KEY
+    recipients:
+      age:
+        - age1mzxwncaj0364q8jxfj0y73ptt63czwxucf9lrnn28c7kwyr5wfdsj9gsk2
+        - age12uckcdwv9p2s75ae3h20wgn70taatdzzl44n9x6vr8h9qurzkaqqkhphz7
+        - age184eetlfw0vdmxy9ydz532rnar54qt9f39l8xy0jx6w7pp4qksecqqexgpm
+        - age1whse4sy99860h8kne626effqnrmsjny7vshpql60ealvwh7mh5vqv7ukhx
+      kms:
+        - 'arn:aws:kms:us-west-2:654654220436:key/mrk-74c4597ebffd41d38a852228e13d76cc+arn:aws:iam::654654220436:role/iam-role-sops'
+    card: true
+  # The password of the user govee at the MQTT broker. One value in two files:
+  # govee2mqtt logs in with it, and the init container of mosquitto adds the
+  # user to the password file. Made: 64 hex characters, so no character of it
+  # has a meaning in the password file or in a shell.
+  - name: govee2mqtt-mqtt-password
+    domain: home-automation
+    kind: made
+    length: 64
+    alphabet: '0123456789abcdef'
+    copies:
+      - path: kubernetes/apps/home-automation/govee2mqtt/app/secret-mqtt-password.sops.yaml
+        secret: govee2mqtt-mqtt-password
+        namespace: home-automation
+        key: GOVEE_MQTT_PASSWORD
+      - path: kubernetes/apps/home-automation/mosquitto/app/secret-govee-password.sops.yaml
+        secret: mosquitto-govee-password
+        namespace: home-automation
+        key: GOVEE_MQTT_PASSWORD
+    recipients:
+      age:
+        - age1mzxwncaj0364q8jxfj0y73ptt63czwxucf9lrnn28c7kwyr5wfdsj9gsk2
+        - age12uckcdwv9p2s75ae3h20wgn70taatdzzl44n9x6vr8h9qurzkaqqkhphz7
+        - age184eetlfw0vdmxy9ydz532rnar54qt9f39l8xy0jx6w7pp4qksecqqexgpm
+        - age1whse4sy99860h8kne626effqnrmsjny7vshpql60ealvwh7mh5vqv7ukhx
+      kms:
+        - 'arn:aws:kms:us-west-2:654654220436:key/mrk-74c4597ebffd41d38a852228e13d76cc+arn:aws:iam::654654220436:role/iam-role-sops'
+    card: true
