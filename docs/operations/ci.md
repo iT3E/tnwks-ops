@@ -277,6 +277,11 @@ also drops a root with `owner_applied` from the apply jobs:
 Adding a root is one `domains.toml` entry. The conformance job checks that
 `ci.yaml` has a `terraform` job for the group.
 
+An agent pull request takes its jobs from the `domains.toml` of main, so a pull
+request that adds a root does not plan it. Merge the entry, the roles in
+bootstrap/state and a root with no resources first. The next pull request adds
+the resources, and it shows the plan.
+
 ### The plan gate
 
 While effort 0018 moves the state of each root and rotates its values, its
