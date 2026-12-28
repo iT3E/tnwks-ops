@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.753.0 - 2026-12-28
+
+### Changed
+
+* github: the plan gate of prod/github is back to its default (no change, no import). plan-gate.toml listed the 2 deletes of the openai-cost environment, which Deploy 52214429403 applied.
+
 ## v2.752.0 - 2026-12-28
 
 ### Changed
