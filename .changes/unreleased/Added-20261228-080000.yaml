@@ -1,3 +1,0 @@
-kind: Added
-body: 'agents-infra: a purge test of the store of the gateway for one run (effort 0012, task 5.3): a new empty database cluster with a retention of one day, a test gateway and a Job, with dummy values only.'
-time: 2026-12-28T08:00:00Z

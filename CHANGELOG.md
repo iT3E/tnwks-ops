@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.759.0 - 2026-12-28
+
+### Added
+
+* agents-infra: a purge test of the store of the gateway for one run (effort 0012, task 5.3): a new empty database cluster with a retention of one day, a test gateway and a Job, with dummy values only.
+
 ## v2.758.0 - 2026-12-28
 
 ### Changed
