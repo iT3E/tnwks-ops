@@ -25,6 +25,12 @@ patches:
             owner: ${CNPG_USER:=${CNPG_APP}}
             secret:
               name: ${CNPG_USER_SECRET:=postgres-${CNPG_APP}}
+      # How long a standby waits before it asks S3 again for WAL that isn't
+      # there yet. Each try is a few billed LIST requests, and Postgres's
+      # default of 5s made them most of the AWS bill. Inert on a primary.
+      - op: add
+        path: /spec/postgresql/parameters/wal_retrieve_retry_interval
+        value: 5min
       # The app adds replica.primary (its own <APP>_PG_PRIMARY variable, so
       # failover flips one app at a time).
       - op: add

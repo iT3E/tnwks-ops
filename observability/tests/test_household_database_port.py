@@ -131,6 +131,10 @@ def test_the_patch_points_policy_check_at_the_port_key_and_gives_it_no_dsn():
          "value": "OPENCLAW_CONFIG_PATH"},
         {"op": "replace", "path": "/spec/template/spec/initContainers/1/env/0/value",
          "value": PORT_KEY},
+        {"op": "test", "path": "/spec/template/spec/initContainers/1/volumeMounts/2/name",
+         "value": "policy-check-tmp"},
+        {"op": "add", "path": "/spec/template/spec/initContainers/1/volumeMounts/2/subPath",
+         "value": "tmp"},
     ]
     assert "OPENCLAW_DATABASE_DSN" not in COMPONENT.read_text()
 

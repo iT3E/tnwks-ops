@@ -92,6 +92,17 @@ effort. No kustomization applies its file.
 3. The agent commits the files with the trailer `Seal-Request: <request id>`, and
    the owner merges.
 
+### The masked prompt
+
+The infra agent asks for a value with the OpenClaw tool `secrets`, action
+`request` and the entry name `SEAL_<TARGET>`. The owner types the value into a
+masked prompt, and the Gateway puts it into the store. The agent gets the name
+of the entry, not the value. A request waits 15 minutes, and it ends with the
+turn of the agent. The agent then calls `seal` with that entry. After a good
+seal the plugin deletes the entry.
+
+Only the infra agent has the tool. A subagent does not get it.
+
 ### The bearer
 
 The Secret `write-guard-seal-token`, key `SEAL_TOKEN`, is in the guard and in the

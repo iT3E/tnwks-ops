@@ -83,9 +83,14 @@ The patches of `security-wazuh-server`:
 - The certificates of `app/certificates.yaml` under the file names that the
   vendor's init containers read, through projected volumes.
 - The manager reads `app/config/wazuh-manager.conf` (see "The manager").
-- Volumes on `${STORAGE_CLASS_DEFAULT}`: 15 GiB for the manager and 30 GiB
-  for the indexer (Design Doc 0004, section 10.1), and the vendor's 1 GiB
-  PVC of the dashboard's configuration (`wazuh-dashboard-config`). The class
+- Volumes on `${STORAGE_CLASS_DEFAULT}`: one claim for each directory that
+  the manager keeps (`server/claims.yaml`), 30 GiB for the indexer (Design
+  Doc 0004, section 10.1), and the vendor's 1 GiB PVC of the dashboard's
+  configuration (`wazuh-dashboard-config`). Each is mounted at its root. The
+  vendor mounts parts of one claim with `subPath`, and on these
+  Talos-in-Docker workers a restart of the kubelet empties such a part: the
+  manager then knows no agent. The 15 GiB claim of the StatefulSet template
+  stays, mounted nowhere, because the template is immutable. The class
   enforces no size, so the drive of the site is the real limit.
   `WazuhIndexerVolumeNearFull` (`observability/rules.py`) warns when the
   indices take more than 80% of the claim of the indexer.
@@ -914,7 +919,8 @@ the StatefulSets (`wazuh-manager-master-wazuh-manager-master-0`,
 `wazuh-indexer-wazuh-indexer-0`): the StatefulSet controller makes them,
 they are not in the inventory of Flux, and the default retention of a
 StatefulSet (`whenDeleted: Retain`) keeps them when Flux deletes the
-StatefulSet, with the stored passwords and the data. It also
+StatefulSet. The claims of `server/claims.yaml` stay too (prune is off),
+with the stored passwords and the keys of the agents. It also
 leaves the Secrets that cert-manager made (`wazuh-ca` and the six leaf
 Secrets), because nothing gives them an owner reference to their
 Certificates. The owner deletes them, and keeps them only for a return with

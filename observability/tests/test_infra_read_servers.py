@@ -306,8 +306,11 @@ def test_the_infra_list_is_the_64_read_and_host_tools_of_main_the_grafana_reads_
     # out, for the label, icon and color of a session (patch). The owner run
     # gets its other actions too (archive, stop, reset, delete); the tool
     # refuses reset and delete of the session it runs in.
+    # secrets: the masked prompt for a value that the seal then encrypts. The
+    # agent gets the name of the store entry only.
     assert [t for t in entry["tools"]["alsoAllow"] if "__" not in t] == [
         "memory_search", "memory_get", "exec", "web_fetch", "automations", "pause",
-        "seal", "ask_user", "progress_card", "sessions_create", "sessions", "suggest_task", "dismiss_task",
+        "seal", "secrets", "ask_user", "progress_card", "sessions_create", "sessions", "suggest_task",
+        "dismiss_task",
         "agents_list", "agents_wait", "skills_search", "skill_library", "skill_workshop", "pdf",
         "show_widget", "canvas", "web_search", "host_call", "browser"]

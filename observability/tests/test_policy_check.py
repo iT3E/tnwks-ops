@@ -144,8 +144,13 @@ def test_the_component_puts_the_check_second_on_the_gateway_image():
     assert check["volumeMounts"] == [
         {"name": "config", "mountPath": "/home/node/config", "readOnly": True},
         {"name": "policy-check", "mountPath": "/policy-check", "readOnly": True},
-        {"name": "policy-check-tmp", "mountPath": "/tmp"},
+        {"name": "policy-check-tmp", "mountPath": "/tmp", "subPath": "tmp"},
     ]
+    # The first container makes that directory, private to the user of the pod.
+    values = pod["initContainers"][0]
+    assert {"name": "policy-check-tmp", "mountPath": "/scratch"} in values["volumeMounts"]
+    script = values["command"][2].splitlines()
+    assert script[:3] == ["set -eu", "mkdir -p /scratch/tmp", "chmod 0700 /scratch/tmp"]
     assert "envFrom" not in check and "secret" not in json.dumps(check["env"]).lower()
     assert check["securityContext"] == {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True,
                                         "capabilities": {"drop": ["ALL"]}}
@@ -178,6 +183,15 @@ def check_key() -> str:
     return path
 
 
+def check_tmp(check: dict) -> str:
+    """/tmp with the mode that it has in the pod. The root of an emptyDir is
+    writable by all and has no sticky bit, and OpenClaw 2026.12.21 refuses
+    such a directory once its state directory is not empty. A subPath is the
+    private directory that values-check makes."""
+    (mount,) = [m for m in check["volumeMounts"] if m["mountPath"] == "/tmp"]
+    return "/tmp:mode=0700,uid=1000,gid=1000" if mount.get("subPath") else "/tmp:mode=0777"
+
+
 def run_check(config: dict | None = None, policy_text: str | None = None) -> tuple[int, str]:
     tmp = scratch()
     (tmp / Path(check_key()).name).write_text(
@@ -197,7 +211,7 @@ def run_check(config: dict | None = None, policy_text: str | None = None) -> tup
     (check,) = [c for c in pod["initContainers"] if c["name"] == "policy-check"]
     args = [docker(), "run", "--rm", "--quiet", "--network", "none", "--read-only", "--user", "1000:1000",
             "-v", f"{tmp}:/home/node/config:ro", "-v", f"{scripts}:/policy-check:ro",
-            "--tmpfs", "/tmp:mode=1777"]
+            "--tmpfs", check_tmp(check)]
     for e in check["env"]:
         args += ["-e", f"{e['name']}={e['value']}"]
     result = subprocess.run([*args, "--entrypoint", "sh", check["image"], "/policy-check/policy-check.sh"],

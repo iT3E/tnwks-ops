@@ -52,8 +52,15 @@ shared cluster's directory. On the standby the app itself runs at 0
   with `serverName` set explicitly. The plugin otherwise falls back to the
   local Cluster name, which is the same on both sites.
 
-WAL-only for now: replay lags the primary by up to `archive_timeout` (5 min)
-while there's activity. Streaming needs the Cluster Mesh and shared
+- `wal_retrieve_retry_interval` is 5 min (Postgres's default is 5 s). A standby
+  that finds no new WAL in S3 waits this long before it looks again. Each look
+  is a few billed LIST requests, so the default costs far more than the storage.
+
+WAL-only for now: replay lags the primary by up to about 10 min while there's
+activity, `archive_timeout` (5 min) plus the retry interval (5 min). A planned
+switchover can wait up to 5 min longer for the new site to reach the demotion
+token. Its preflight can also refuse with "hasn't replayed", before it stops
+anything: run it again after 5 min. Streaming needs the Cluster Mesh and shared
 replication CAs (Obsidian spike, 2026-11-05).
 
 Switchover and failback follow CNPG's token flow, described in

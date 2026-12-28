@@ -90,15 +90,20 @@ spec:
         # and the Telegram id and the sign-in of adult2, may stay `pending`
         # while their accounts are off. It prints the key name and the reason
         # only, never a value. The policy check (the Component in
-        # kustomization.yaml) runs next.
+        # kustomization.yaml) runs next. This step makes the private directory
+        # that the policy check has as its /tmp: OpenClaw refuses a /tmp that
+        # is writable by all and has no sticky bit, as the root of an emptyDir
+        # is.
         - name: values-check
-          image: &image ghcr.io/it3e/tnwks-agent-image:0.35.1@sha256:95aeba78a6c6f7251e10891af9f4615944d89aac9d4ab82bcfc1fa1c3b17f585
+          image: &image ghcr.io/it3e/tnwks-agent-image:0.37.0@sha256:4ca7316d17a8d0bc5e4d1d7e0c83e3447706c1ba11505ca41565816eab1ae224
           imagePullPolicy: IfNotPresent
           command:
             - sh
             - -c
             - |
               set -eu
+              mkdir -p /scratch/tmp
+              chmod 0700 /scratch/tmp
               for k in OPENCLAW_GATEWAY_TOKEN LITELLM_KEY_COORDINATOR LITELLM_KEY_FINANCE LITELLM_KEY_HEALTH \
                 MCP_KEY_COORDINATOR MCP_KEY_FINANCE MCP_KEY_HEALTH TELEGRAM_TOKEN_COORDINATOR TELEGRAM_ADULT1 \
                 OPENCLAW_UI_ADULT1 BROWSERLESS_TOKEN; do
@@ -188,6 +193,8 @@ spec:
             - name: mcp-gateway-config
               mountPath: /gateway
               readOnly: true
+            - name: policy-check-tmp
+              mountPath: /scratch
           securityContext: &containerSecurity
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

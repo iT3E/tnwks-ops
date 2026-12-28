@@ -3,6 +3,56 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.751.1 - 2026-12-28
+
+### Fixed
+
+* The standby Postgres clusters look for new WAL in S3 every 5 minutes, not every 5 seconds, which cuts the S3 request cost. A standby can be about 10 minutes behind its primary.
+
+## v2.751.0 - 2026-12-28
+
+### Added
+
+* security: the operator playbook of the Wazuh agents can register an agent again that the manager does not know any more (wazuh_agent_reenroll=true): it stops the agent, enrolls it with a new token and --force-enroll, and starts it again.
+
+### Fixed
+
+* ansible: the collections come from their own GitHub repositories, each pinned to the commit of its release, so the Ansible jobs run while Ansible Galaxy is down.
+
+## v2.750.0 - 2026-12-28
+
+### Changed
+
+* The dummy target of the seal tool has a new value, typed into the masked prompt. Nothing applies it.
+
+## v2.749.0 - 2026-12-28
+
+### Added
+
+* Cloud Cost board: an OpenAI tab with the organization's month-to-date and today's spend, the spend by line item and an allocation of the realtime voice cost to each agent, from a four-hourly read of the OpenAI Costs API (openai-cost-metrics workflow, GitHub environment openai-cost whose read-only admin key is set by hand, docs/operations/openai-cost.md).
+
+## v2.748.0 - 2026-12-28
+
+### Changed
+
+* The household agent moves to OpenClaw 2026.12.21, and its Dreaming config goes, because OpenClaw retired Dreaming. Existing notes stay.
+
+### Fixed
+
+* The policy check of the household agent has a private /tmp, because OpenClaw 2026.12.21 refuses one that is writable by all, and the agent did not start.
+
+## v2.747.0 - 2026-12-28
+
+### Added
+
+* The infra agent can ask for a secret value in a masked prompt of OpenClaw, and gets only the name of the entry.
+
+## v2.746.1 - 2026-12-28
+
+### Fixed
+
+* security: the Wazuh manager keeps its key store, queue, logs and CVE database on volumes of their own, each mounted at its root. A restart of the kubelet emptied the subPath mounts, and the manager then knew no agent.
+
 ## v2.746.0 - 2026-12-28
 
 ### Added

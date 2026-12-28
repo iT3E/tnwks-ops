@@ -25,6 +25,11 @@ PANEL_RUNBOOKS = {
     "AP uptime": "docs/network/unifi.md",
     "AP uplink": "docs/network/unifi.md",
     "Wi-Fi collector failures": "docs/network/unifi.md",
+    # The OpenAI tab of cloud-cost; its titles shared with AWS keep aws-cost.md,
+    # which links openai-cost.md.
+    "Today's spend": "docs/operations/openai-cost.md",
+    "Spend by line item": "docs/operations/openai-cost.md",
+    "Realtime voice cost by agent": "docs/operations/openai-cost.md",
 }
 
 
