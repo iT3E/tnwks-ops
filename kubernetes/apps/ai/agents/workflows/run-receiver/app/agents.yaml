@@ -178,9 +178,10 @@ agents:
                     value: /etc/workflow-run/policy.yaml
                   # The providers of the agent, in the store of the sandbox
                   # gateway (providers.yaml makes them): the model gateway,
-                  # and the token of the reviewer App for the merge check.
+                  # the token of the reviewer App for the merge check, and the
+                  # read of the seal records of the write guard.
                   - name: SANDBOX_PROVIDERS
-                    value: model-gateway,github-merge-check
+                    value: model-gateway,github-merge-check,seal-records
                   # The proof of the class lists holds two tarballs of the
                   # repository (100 MiB at most each) and their trees.
                   - name: SANDBOX_MEMORY
@@ -226,6 +227,10 @@ agents:
                   # The login of the reviewer App, to find its own reviews.
                   - name: AGENT_ENV_MERGE_CHECK_REVIEWER_LOGIN
                     value: tnwks-renovate-reviewer[bot]
+                  # The seal records of the write guard. The merge check reads
+                  # them only when the tier file of main has the table [sealed].
+                  - name: AGENT_ENV_MERGE_CHECK_SEAL_URL
+                    value: http://write-guard.agents-infra.svc.cluster.local:8082/seals
                   # The privacy terms, in the opaque one-line form of
                   # bin/privacy-check, for the run job itself. The only
                   # variable of a run job from a Secret: the admission policy

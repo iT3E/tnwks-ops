@@ -296,9 +296,9 @@ it (`app/networkpolicy.yaml`). To turn the seal record off, set `GUARD_SEAL` to
 
 ### The store of the records
 
-**Off**: the Kustomize Component `seal-records/`, beside `app/`, holds the volume,
-the settings and the network rule of this section and the next one, and no
-kustomization lists it. It is the guard side of contract C9 of effort 0012.
+The Kustomize Component `seal-records/`, beside `app/`, holds the volume, the
+settings and the network rule of this section and the next one. The kustomization
+of the guard lists it. It is the guard side of contract C9 of effort 0012.
 
 `GUARD_SEAL_STORE` names one file on a volume of its own (the claim
 `write-guard-seals`). The guard writes the whole file at each accepted seal,
@@ -347,18 +347,51 @@ start. The merge check reads
   check: only its sandbox gets the provider that holds it, and the sandbox
   itself has a placeholder.
 
-To turn both on, in this order:
+#### The bearer of the read
 
-1. The owner seals one made value, of 32 characters or more, into two files:
-   `seal-records/secret-seal-read-token.sops.yaml` of the guard (the Secret
-   `write-guard-seal-read-token` in `agents-infra`, key `SEAL_READ_TOKEN`) and
-   `secret-seal-read-token.sops.yaml` in `app/` of the run receiver (the Secret
-   `workflow-seal-read-token` in `agents-workflows`, the same key).
-2. A pull request adds the first file to `resources` of the Component, and the
-   Component to `app/kustomization.yaml`. The guard starts with an empty store,
-   so do it when no sealed file waits for its merge.
+One made value is in two SOPS files, one for each namespace, with the same data
+key `SEAL_READ_TOKEN`:
 
-The merge check comes after that, with settings of its own.
+| File, under `kubernetes/apps/ai/agents/` | Object |
+| --- | --- |
+| `infra/write-guard/seal-records/secret-seal-read-token.sops.yaml` | `write-guard-seal-read-token` in `agents-infra` |
+| `workflows/run-receiver/app/secret-seal-read-token.sops.yaml` | `workflow-seal-read-token` in `agents-workflows` |
+
+The owner makes both at the workstation, in this repository. No value shows on
+the screen, and the commands change no file when a step fails. The same commands
+make a new value later:
+
+```bash
+(
+  set +x -euo pipefail
+  cd "$(git rev-parse --show-toplevel)"
+  D=kubernetes/apps/ai/agents
+  A=$D/infra/write-guard/seal-records/secret-seal-read-token.sops.yaml
+  B=$D/workflows/run-receiver/app/secret-seal-read-token.sops.yaml
+  T=$(mktemp -d)
+  trap 'rm -rf "$T"' EXIT
+  V=$(openssl rand -hex 32)
+  [[ $V =~ ^[0-9a-f]{64}$ ]]
+  seal() {
+    printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: %s\n  namespace: %s\ntype: Opaque\nstringData:\n  SEAL_READ_TOKEN: "%s"\n' "$2" "$3" "$V" |
+      bin/sops encrypt --filename-override "$1" --input-type yaml --output-type yaml > "$T/$2.yaml"
+    grep -q '^ *SEAL_READ_TOKEN: ENC\[' "$T/$2.yaml"
+    [[ $(bin/sops decrypt --extract '["stringData"]["SEAL_READ_TOKEN"]' "$T/$2.yaml") == "$V" ]]
+  }
+  seal "$A" write-guard-seal-read-token agents-infra
+  seal "$B" workflow-seal-read-token agents-workflows
+  mv "$T/write-guard-seal-read-token.yaml" "$A"
+  mv "$T/workflow-seal-read-token.yaml" "$B"
+  echo "ok: 2 files, one value, both encrypted"
+)
+```
+
+The guard reads its copy at each call. The providers job of the workflow agents
+gives the other copy to the provider `seal-records` within 15 minutes; the read
+answers 401 in between, and the merge check then passes no sealed file.
+
+The guard starts with an empty store, so turn the store on when no sealed file
+waits for its merge.
 
 ## Logs
 

@@ -15,6 +15,7 @@ are: the write guard and the owner label check decide as before.
 | Agent entry and Job template | `kubernetes/apps/ai/agents/workflows/run-receiver/app/agents.yaml`, `merge-check` | The run job of one run, from the image of the workflow agents (0.6.0, pinned by digest) |
 | Schedule | `merge-check-schedule.yaml` and `scripts/merge_check_schedule.py` there | Each 5 minutes one `POST /runs` to the run receiver, with the input `{"repos": ["iT3E/tnwks-ops"]}` |
 | Providers | `providers.yaml` there, and the profile `providers/workflow-merge-check.yaml` | The provider `github-merge-check`: a token of the reviewer App with the list of the merge check |
+| Seal records | `providers/workflow-seal-records.yaml` there, and the Secret `workflow-seal-read-token` | The provider `seal-records`: `GET /seals` of the write guard, and nothing else ([write-guard.md](write-guard.md#the-read-of-the-records)) |
 | Sandbox policy | `policies/merge-check.yaml` there (ConfigMap `merge-check-policy`) | The trace collector, and `codeload.github.com` with no credential |
 | Admission | `kubernetes/apps/ai/agents/workflows/run-receiver/admission/admissionpolicy.yaml` | The providers of the agent, and the one variable from a Secret |
 | Tier file | `.github/merge-tiers.toml` | Which changed paths go to the owner (the hard tier) |
@@ -37,13 +38,14 @@ it in the sandbox as `<NAME>`.
 | `MERGE_CHECK_APP_ID` | `5740538`, the reviewer App |
 | `MERGE_CHECK_REVIEW_REPOSITORIES` | `iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate,iT3E/tnwks-mealie-mcp`: there the reviewer App also reviews each agent head (design 0011 v1.3), an approval on a model yes and a comment with the reason when the head goes to the owner |
 | `MERGE_CHECK_REVIEWER_LOGIN` | `tnwks-renovate-reviewer[bot]`, to find its own reviews |
+| `MERGE_CHECK_SEAL_URL` | `http://write-guard.agents-infra.svc.cluster.local:8082/seals`: read only when the tier file of main has the table `[sealed]` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://alloy.monitoring.svc.cluster.local:4318` |
 
 The privacy terms are no variable of the sandbox: the run job sends them in
 the body of the request ([below](#the-privacy-terms)).
 
-The model gateway key and the GitHub App credential reach the sandbox only
-through its providers, as placeholders that the proxy of the sandbox fills.
+The model gateway key, the GitHub App credential and the bearer of the seal
+records reach the sandbox only through its providers, as placeholders that the proxy of the sandbox fills.
 
 ## The provider of GitHub
 

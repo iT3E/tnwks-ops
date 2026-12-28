@@ -7,30 +7,37 @@ and "The read of the records").
   write goes on, and the size and the age have a limit;
 - the read: GET only, on a port of its own, with a bearer that is not the one
   of the seal plugin;
-- the Component seal-records/, which no Kustomization lists yet.
+- the Component seal-records/, which the kustomization of the guard lists;
+- the commands of the docs that make the two files of the bearer, with sops and
+  a throwaway age key.
 """
 
 from __future__ import annotations
 
 import http.client
+import io
 import json
 import os
+import shutil
 import signal
 import socket
 import subprocess
 import sys
+import tarfile
 import threading
 
 import pytest
 import yaml
-from test_write_guard import APP, branch_write, verdict, world  # noqa: F401
+from test_write_guard import APP, ROOT, branch_write, verdict, world  # noqa: F401
 from test_write_guard_seal import (  # noqa: F401
     BEARER,
     FILES,
     HOUSE,
     INFRA,
+    download,
     dummy,
     one,
+    pinned,
     push,
     reason,
     record,
@@ -346,9 +353,9 @@ def docs(path) -> list[dict]:
     return [d for d in yaml.safe_load_all(path.read_text()) if d]
 
 
-def test_the_deployment_has_no_store_and_no_read_yet():
+def test_only_the_component_gives_the_guard_its_store_and_its_read():
     app = yaml.safe_load((APP / "kustomization.yaml").read_text())
-    assert "components" not in app
+    assert app["components"] == ["../seal-records"]
     (deployment,) = [d for d in docs(APP / "deployment.yaml") if d["kind"] == "Deployment"]
     names = {e["name"] for e in deployment["spec"]["template"]["spec"]["containers"][0]["env"]}
     assert not names & {"GUARD_SEAL_STORE", "GUARD_SEAL_READ"}
@@ -357,6 +364,7 @@ def test_the_deployment_has_no_store_and_no_read_yet():
 def test_the_component_mounts_the_store_and_the_token_for_the_guard_only():
     component = yaml.safe_load((COMPONENT / "kustomization.yaml").read_text())
     assert component["kind"] == "Component"
+    assert "./secret-seal-read-token.sops.yaml" in component["resources"]
     assert {p["path"] for p in component["patches"]} == {"./deployment.yaml", "./service.yaml"}
     (claim,) = docs(COMPONENT / "pvc.yaml")
     assert claim["spec"]["accessModes"] == ["ReadWriteOnce"]
@@ -391,3 +399,98 @@ def test_only_the_sandbox_supervisors_of_the_workflow_agents_reach_the_read():
     assert [p["port"] for t in rule["toPorts"] for p in t["ports"]] == ["8082"]
     (base,) = docs(APP / "networkpolicy.yaml")
     assert "8082" not in json.dumps(base)
+
+
+# --- the commands of the docs, with sops and a key of this test only.
+
+def owner_commands() -> str:
+    text = (ROOT / "docs/apps/write-guard.md").read_text()
+    part = text[text.index("#### The bearer of the read"):]
+    return part.split("```bash\n", 1)[1].split("```", 1)[0]
+
+
+@pytest.fixture
+def workstation(tmp_path):
+    """A repository with bin/sops and the rules of .sops.yaml, each recipient
+    of them the throwaway key. It gives a run of the commands, and a decrypt."""
+    if not os.environ.get("CI"):
+        pytest.skip("sops and age are downloaded in CI only")
+    tools, repo, home = tmp_path / "tools", tmp_path / "repo", tmp_path / "home"
+    for folder in (tools, repo / "bin", home):
+        folder.mkdir(parents=True)
+    version = pinned("SOPS_VERSION")
+    (tools / "sops").write_bytes(download(
+        f"https://github.com/getsops/sops/releases/download/{version}/sops-{version}.linux.amd64",
+        pinned("SOPS_SHA256")))
+    version = pinned("AGE_VERSION")
+    with tarfile.open(fileobj=io.BytesIO(download(
+            f"https://github.com/FiloSottile/age/releases/download/{version}/age-{version}-linux-amd64.tar.gz",
+            pinned("AGE_SHA256")))) as tar:
+        (tools / "age-keygen").write_bytes(tar.extractfile("age/age-keygen").read())
+    for tool in tools.iterdir():
+        tool.chmod(0o755)
+    key = home / "key.txt"
+    subprocess.run([tools / "age-keygen", "-o", key], check=True, capture_output=True)
+    recipient = subprocess.run([tools / "age-keygen", "-y", key], check=True, capture_output=True,
+                               text=True).stdout.strip()
+    rules = yaml.safe_load((ROOT / ".sops.yaml").read_text())
+    for rule in rules["creation_rules"]:
+        rule["age"] = recipient
+        rule.pop("kms", None)
+    (repo / ".sops.yaml").write_text(yaml.safe_dump(rules, sort_keys=False))
+    shutil.copy(ROOT / "bin/sops", repo / "bin/sops")
+    for path in READ_TOKEN_FILES:
+        (repo / path).parent.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", repo], check=True, capture_output=True)
+    env = {"PATH": f"{tools}:/usr/bin:/bin", "HOME": str(home), "SOPS_AGE_KEY_FILE": str(key)}
+
+    def run() -> subprocess.CompletedProcess:
+        return subprocess.run(["bash", "-c", owner_commands()], cwd=repo / "bin", env=env, check=False,
+                              capture_output=True, text=True, timeout=60)
+
+    def decrypt(path: str) -> dict:
+        done = subprocess.run([tools / "sops", "decrypt", repo / path], env=env, check=True, capture_output=True,
+                              text=True)
+        return yaml.safe_load(done.stdout)
+
+    return repo, tools, run, decrypt
+
+
+READ_TOKEN_FILES = {
+    "kubernetes/apps/ai/agents/infra/write-guard/seal-records/secret-seal-read-token.sops.yaml":
+        ("write-guard-seal-read-token", "agents-infra"),
+    "kubernetes/apps/ai/agents/workflows/run-receiver/app/secret-seal-read-token.sops.yaml":
+        ("workflow-seal-read-token", "agents-workflows"),
+}
+
+
+def test_the_commands_of_the_docs_make_both_files_and_show_no_value(workstation):
+    repo, _, run, decrypt = workstation
+    seen = set()
+    for _ in range(2):  # the second run makes a new value
+        done = run()
+        assert done.returncode == 0, "the commands failed"
+        assert done.stdout == "ok: 2 files, one value, both encrypted\n"
+        values = set()
+        for path, (name, namespace) in READ_TOKEN_FILES.items():
+            secret = decrypt(path)
+            assert (secret["kind"], secret["metadata"]) == ("Secret", {"name": name, "namespace": namespace})
+            assert set(secret["stringData"]) == {"SEAL_READ_TOKEN"}
+            values.add(secret["stringData"]["SEAL_READ_TOKEN"])
+        (value,) = values
+        hidden = [done.stdout, done.stderr, *((repo / p).read_text() for p in READ_TOKEN_FILES)]
+        assert len(value) == 64 and not any(value in text for text in hidden)
+        seen.add(value)
+    assert len(seen) == 2
+
+
+def test_the_commands_of_the_docs_change_no_file_when_a_step_fails(workstation):
+    repo, tools, run, _ = workstation
+    # A sops that encrypts the first file and fails on the second one.
+    (tools / "sops").rename(tools / "real-sops")
+    (tools / "sops").write_text('#!/bin/sh\ncase "$*" in *run-receiver*) exit 1;; esac\n'
+                                f'exec {tools}/real-sops "$@"\n')
+    (tools / "sops").chmod(0o755)
+    done = run()
+    assert done.returncode != 0 and "ok:" not in done.stdout
+    assert not any((repo / p).exists() for p in READ_TOKEN_FILES)
