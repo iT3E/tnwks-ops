@@ -29,5 +29,3 @@ configMapGenerator:
       - gate-repositories.txt=./gate-repositories.txt
       - betterleaks.toml=./betterleaks.toml
       - expected-checks.txt=./expected-checks.txt
-components:
-  - ../seal-records
