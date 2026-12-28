@@ -137,3 +137,46 @@ list on the default branch first. For the dummy target:
    Telegram turn. It offers allow once and deny, for 10 minutes. A web card needs
    a connected Control UI. A scheduled run gets no card, and the call fails.
 4. After the approval, the agent opens a pull request with the file.
+
+## The drill with the owner keys
+
+The owner runs it once a year at the workstation, and after each use of the
+owner keys in an emergency. It uses the bridge key of `infra`: one value, two
+files, and one consumer. No step prints a value.
+
+1. The age key alone opens the file.
+2. The AWS key alone opens the file.
+3. A new value goes in the two files. After the merge, LiteLLM and the model
+   bridge restart by themselves, and a model call of the infra agent passes.
+   To go back, revert the commit.
+
+```bash
+(
+  set +x -euo pipefail
+  cd "$(git rev-parse --show-toplevel)"
+  A=kubernetes/apps/ai/litellm/app/secret-bridge-key-infra.sops.yaml
+  B=kubernetes/apps/ai/model-bridge/app/secret-key-infra.sops.yaml
+  K=${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt}
+  T=$(mktemp -d)
+  trap 'rm -rf "$T"' EXIT
+  SOPS_AGE_KEY_FILE=$K TNWKS_SOPS_AWS_PROFILE=none bin/sops decrypt "$A" > /dev/null
+  echo "step 1 ok: the age key alone opens the file"
+  env -u SOPS_AGE_KEY -u SOPS_AGE_KEY_FILE -u SOPS_AGE_KEY_CMD XDG_CONFIG_HOME="$T" \
+    bin/sops decrypt "$A" > /dev/null
+  echo "step 2 ok: the AWS key alone opens the file"
+  V=$(openssl rand -hex 32)
+  [[ $V =~ ^[0-9a-f]{64}$ ]]
+  seal() {
+    printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: %s\n  namespace: ai\ntype: Opaque\nstringData:\n  BRIDGE_KEY_INFRA: "%s"\n' "$2" "$V" |
+      bin/sops encrypt --filename-override "$1" --input-type yaml --output-type yaml > "$T/$2.yaml"
+    grep -q '^ *BRIDGE_KEY_INFRA: ENC\[' "$T/$2.yaml"
+    [[ $(bin/sops decrypt --extract '["stringData"]["BRIDGE_KEY_INFRA"]' "$T/$2.yaml") == "$V" ]]
+  }
+  seal "$A" litellm-bridge-key-infra
+  seal "$B" model-bridge-key-infra
+  mv "$T/litellm-bridge-key-infra.yaml" "$A"
+  mv "$T/model-bridge-key-infra.yaml" "$B"
+  echo "step 3 ok: 2 files, one new value, both encrypted"
+)
+```
+
