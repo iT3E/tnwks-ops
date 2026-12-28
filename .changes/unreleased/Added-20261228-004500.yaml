@@ -1,0 +1,3 @@
+kind: Added
+body: The infra agent can ask for a secret value in a masked prompt of OpenClaw, and gets only the name of the entry.
+time: 2026-12-28T00:45:00Z

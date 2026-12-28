@@ -134,8 +134,16 @@ def test_the_config_loads_the_plugin_and_gives_the_tool_to_infra(name):
     allowed = (config["tools"]["sandbox"]["tools"]["alsoAllow"], config["agents"]["entries"]["infra"]["tools"]["alsoAllow"])
     for tools in allowed:
         assert "seal" in tools
-        # The secrets tool is phase 7 of the effort.
-        assert "secrets" not in tools
+        # The masked prompt that puts a value into the store for the seal.
+        assert "secrets" in tools
+
+
+def test_only_infra_has_the_secrets_tool():
+    """No config of another agent names the tool."""
+    others = [p for p in INFRA.parent.glob("*/agent/config/openclaw*.json") if INFRA not in p.parents]
+    assert others
+    for path in others:
+        assert '"secrets"' not in re.sub(r'"secrets"\s*:', "", path.read_text()), path
 
 
 def test_the_files_of_the_config_are_in_the_gateway_container():
