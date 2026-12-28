@@ -52,3 +52,10 @@ resources:
   # 0017 WS4): openclaw-household-pg, in this namespace. No gateway uses it
   # before its port (phase 6); the way back is to remove this line.
   - ./db/ks.yaml
+  # The shares of the three agents (workspace-share/ks.yaml, effort 0017),
+  # their nightly snapshots (workspace-backup/ks.yaml), and the one-shot read
+  # only check before the switch (share-check/ks.yaml). No sandbox and no
+  # gateway mounts a share before the switch.
+  - ./workspace-share/ks.yaml
+  - ./workspace-backup/ks.yaml
+  - ./share-check/ks.yaml

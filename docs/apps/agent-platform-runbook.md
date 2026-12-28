@@ -141,6 +141,90 @@ kubectl -n agents-infra create job --from=cronjob/workspace-link-check link-chec
 kubectl -n agents-infra logs job/link-check-now
 ```
 
+The household has one check for each of its three shares:
+`workspace-link-check-coordinator`, `-finance` and `-health` in
+`agents-household`.
+
+**The household gateway does not start: sandbox-guard (effort 0017).** The init
+container `sandbox-guard` of the household gateway stops the start with
+`sandbox-guard result=failed reason=<reason>`:
+
+```sh
+kubectl -n agents-household logs deploy/agent -c sandbox-guard
+```
+
+`read`, or `deadline` with `step=read`: the sandbox gateway did not answer. One
+that is down or hangs ends with `reason=deadline seconds=300 step=read`, as the
+guard has 5 minutes for all of its work. Look at `openshell-0` in
+`agents-household`; the kubelet runs the guard again. With `deadline`, `step`
+names where the guard stopped: `read`, `delete`, `confirm` or `record`. `delete` and
+`delete-not-confirmed`: a sandbox of another image is still there. Do not take
+the guard out to start the gateway: mode mirror would empty the share of that
+sandbox. `record`: the state volume can not be written. The other reasons name
+a config that the guard does not know.
+
+**The way back of the storage of the household shares (effort 0017).** The
+storage pull request holds the guard and the admission policies. Revert it only
+when both hold:
+
+1. The household runs in mode mirror (`openshell` in
+   `household/agent/config/openclaw.json`), and that gateway has started.
+2. The guard of that start logged this line, so no sandbox of the new image is
+   left:
+
+   ```text
+   sandbox-guard result=ok mode=mirror other-image-sandboxes=0
+   ```
+
+Never revert it in one merge with the revert of the switch: the guard would be
+gone before it could delete the sandboxes of the new image, and mode mirror
+would empty their shares.
+
+What the revert leaves behind:
+
+- The claim `nfs-agents-household-health` in `storage`, with the notes of
+  health. Flux does not delete it (`prune: disabled`). It has no export then,
+  so nothing can mount it over NFS. If the storage comes back, the same claim
+  is used again, with its files.
+- The notes of the coordinator and finance, in the exports of their vaults.
+- The record `.tnwks-mirror-start` on the state volume. It does no harm.
+
+To remove the claim of health later, a person does this by hand, after the
+revert is live:
+
+1. Check that nobody needs the notes any more, or that a copy of them was
+   restored and read.
+2. Check that no pod uses the claim: `Used By` must be `<none>`.
+
+   ```sh
+   kubectl -n storage describe pvc nfs-agents-household-health
+   ```
+
+3. Delete it. This deletes the folder with the notes, and there is no undo:
+
+   ```sh
+   kubectl -n storage delete pvc nfs-agents-household-health
+   ```
+
+**The claims of the retired vaults (effort 0017, WS10).** Flux never deletes
+the five claims in `storage` that hold files of the agents (`prune:
+disabled` in `storage/nfs-server/app/pvc.yaml`). So a pull request of WS10
+that takes a claim out of that file leaves the claim and its files, and a
+person must delete it by hand. The owner decides when. Keep this order:
+
+1. Merge the pull request that removes the claim and its mount in the NFS
+   server, and wait until it is live.
+2. Delete the claim by hand, in the steps above, with its own name.
+
+In the other order Flux creates a new empty claim.
+
+| Claim | After the switch of the household |
+| --- | --- |
+| `nfs-vault-infra` | The old vault of infra. Retired with WS10: delete it by hand |
+| `nfs-vault-main` | The live share of the coordinator. Never delete it with the vault servers |
+| `nfs-vault-finance` | The live share of finance. Never delete it with the vault servers |
+| `nfs-agents-infra`, `nfs-agents-household-health` | The live shares of infra and health. Not a vault |
+
 **Seen so far.** On 2026-11-13 the providers job passed its first run and
 failed each run after it, at its lint step: the lint of the sandbox CLI
 refuses a profile that is already in the store. No provider got a new token,

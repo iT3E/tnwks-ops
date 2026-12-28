@@ -1189,6 +1189,33 @@
       {
         "trust_domain": "household",
         "namespace": "agents-household",
+        "cronjob": "workspace-link-check-coordinator",
+        "within": 93600,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
+        "namespace": "agents-household",
+        "cronjob": "workspace-link-check-finance",
+        "within": 93600,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
+        "namespace": "agents-household",
+        "cronjob": "workspace-link-check-health",
+        "within": 93600,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
+        "namespace": "agents-household",
         "cronjob": "hass-proxy-egress-check",
         "within": 93600,
         "clusters": [
@@ -1327,6 +1354,33 @@
         "trust_domain": "household",
         "namespace": "agents-household",
         "policy": "agent-state",
+        "clusters": [
+          "homelab-wsl"
+        ],
+        "within": 108000
+      },
+      {
+        "trust_domain": "household",
+        "namespace": "agents-household",
+        "policy": "workspace-coordinator",
+        "clusters": [
+          "homelab-wsl"
+        ],
+        "within": 108000
+      },
+      {
+        "trust_domain": "household",
+        "namespace": "agents-household",
+        "policy": "workspace-finance",
+        "clusters": [
+          "homelab-wsl"
+        ],
+        "within": 108000
+      },
+      {
+        "trust_domain": "household",
+        "namespace": "agents-household",
+        "policy": "workspace-health",
         "clusters": [
           "homelab-wsl"
         ],
