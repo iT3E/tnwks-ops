@@ -239,7 +239,8 @@ the modules it calls), the runner, the backend and any endpoint override.
 `bin/ci-changes` prints the roots a change touched as a JSON list, and
 [`terraform.yaml`](../../.github/workflows/terraform.yaml) runs one matrix
 job per root with `backend = "local"`. Its job Roots drops the others, so a root
-whose state moves, or that state-move.yaml applies, starts no job in prod:
+whose state moves, or that state-move.yaml applies, starts no job in prod. It
+also drops a root with `owner_applied` from the apply jobs:
 
 | Field | Meaning |
 | --- | --- |
@@ -248,6 +249,7 @@ whose state moves, or that state-move.yaml applies, starts no job in prod:
 | `runner` | `ubuntu-26.04` or a self-hosted label from `.github/actionlint.yaml` |
 | `backend` | `local`: github-workflows' `actions/terraform` on the runner, the state in the state bucket (effort 0018) |
 | `plan_role`, `apply_role` | The role in the management account that the plan and drift jobs, or the apply job, assume with GitHub OIDC. The account ID is the repository secret `AWS_MANAGEMENT_ACCOUNT_ID` |
+| `owner_applied` | `true`: CI plans the root and never applies it; the owner applies it from his desktop (effort 0023). The root has a `plan_role` and no `apply_role`, here and in bootstrap/state, so no CI role can write its state. `local` only. Each root without this field needs both roles |
 | `prod_role`, `plan_session_policy` | prod/aws only (contract C8 of effort 0018): the role in the prod account that the job chains into, as a second session. The job keeps 2 named profiles and no AWS keys in its environment: `tnwks-root` (the root's role, for the S3 backend through `-backend-config` and for the provider blocks through `TF_VAR_aws_root_profile`, with `TF_VAR_prod_account_id` from the secret) and `tnwks-prod` (`AWS_PROFILE`, for the SOPS reads). The plan and drift jobs add `plan_session_policy` and the AWS `ReadOnlyAccess` policy to the second session (Q1 a). The account ID is the repository secret `AWS_PROD_ACCOUNT_ID`. GitHub-hosted runners only |
 | `plan_gate` | `true`: the plan and the apply run [the plan gate](#the-plan-gate) on the saved plan |
 | `lock` | Concurrency group a root's plans and applies share, for roots that must never overlap (one device, one state lock) |
@@ -270,6 +272,7 @@ whose state moves, or that state-move.yaml applies, starts no job in prod:
   only), one run at a time per root in merge order, never cancelled. CI's
   own files don't trigger an apply (`--ignore-always`). To re-apply by
   hand, dispatch Deploy with `roots` (comma-separated names, empty for all).
+  A root with `owner_applied` gets no apply job, in a dispatch too.
 
 Adding a root is one `domains.toml` entry. The conformance job checks that
 `ci.yaml` has a `terraform` job for the group.

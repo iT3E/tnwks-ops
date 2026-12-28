@@ -186,6 +186,12 @@ paths = [
 #                prod environment the apply role. The account ID is
 #                the repository secret AWS_MANAGEMENT_ACCOUNT_ID, so no log
 #                shows it. Without them the login fails, and so does the job.
+#   owner_applied  true: CI plans the root and never applies it. The owner
+#                applies it from his desktop (effort 0023). The root has a
+#                plan_role and no apply_role, here and in bootstrap/state,
+#                and the job Roots of terraform.yaml leaves it out of the
+#                apply jobs. backend local only. Each root without this field
+#                needs both roles.
 #   plan_gate    true: the plan job and the apply job run the plan gate on
 #                the saved plan, between plan and apply
 #                (.github/scripts/terraform-plan-gate.py, contract C3). The
