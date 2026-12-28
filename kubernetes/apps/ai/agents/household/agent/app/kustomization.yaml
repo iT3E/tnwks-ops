@@ -39,7 +39,6 @@ resources:
   - ./networkpolicy.yaml
   - ./deployment.yaml
   # One diagnostic run of the policy check, away from the gateway.
-  - ./policy-diag.yaml
   - ./service.yaml
   - ./ingress.yaml
   # The sandbox origin of the dashboard widgets, its own host with the same
@@ -58,12 +57,6 @@ components:
 # change of the pod template and one rollout. Reloader watches the Secrets
 # only (deployment.yaml).
 configMapGenerator:
-  - name: policy-diag
-    files:
-      - policy-diag.mjs=./policy-diag.mjs
-    options:
-      annotations:
-        kustomize.toolkit.fluxcd.io/substitute: disabled
   # The guidance files of the Agent Guidance plugin, which adds each to each
   # prompt of finance and the coordinator (plugins.entries.agent-guidance of
   # openclaw.json): the read guidance (../config/read-guidance.md) and the

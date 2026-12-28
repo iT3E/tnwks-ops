@@ -178,6 +178,15 @@ def check_key() -> str:
     return path
 
 
+def check_tmp(check: dict) -> str:
+    """/tmp with the mode that it has in the pod. The root of an emptyDir is
+    writable by all and has no sticky bit, and OpenClaw 2026.12.21 refuses
+    such a directory once its state directory is not empty. A subPath is the
+    private directory that values-check makes."""
+    (mount,) = [m for m in check["volumeMounts"] if m["mountPath"] == "/tmp"]
+    return "/tmp:mode=0700,uid=1000,gid=1000" if mount.get("subPath") else "/tmp:mode=0777"
+
+
 def run_check(config: dict | None = None, policy_text: str | None = None) -> tuple[int, str]:
     tmp = scratch()
     (tmp / Path(check_key()).name).write_text(
@@ -197,7 +206,7 @@ def run_check(config: dict | None = None, policy_text: str | None = None) -> tup
     (check,) = [c for c in pod["initContainers"] if c["name"] == "policy-check"]
     args = [docker(), "run", "--rm", "--quiet", "--network", "none", "--read-only", "--user", "1000:1000",
             "-v", f"{tmp}:/home/node/config:ro", "-v", f"{scripts}:/policy-check:ro",
-            "--tmpfs", "/tmp:mode=1777"]
+            "--tmpfs", check_tmp(check)]
     for e in check["env"]:
         args += ["-e", f"{e['name']}={e['value']}"]
     result = subprocess.run([*args, "--entrypoint", "sh", check["image"], "/policy-check/policy-check.sh"],
