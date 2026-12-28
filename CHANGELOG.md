@@ -3,6 +3,24 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.754.0 - 2026-12-28
+
+### Changed
+
+* agents: `share-move.sh in-place` and `share-back.sh` move the workspaces of more than one agent onto shares that hold notes, and back (effort 0017, scripts only; no agent runs them yet). Neither goes through a link, also not at a name that the scripts keep for themselves, and both check names and special files on both sides before the first write. `sandbox-reset.sh` sets the creation source that OpenClaw checks, refuses a bare delete of each protected sandbox, and has a read only `check`. The runbook says to leave the sandbox of an agent on a share as it is and to ask the owner. The merge restarts the infra gateway once, as its ConfigMap of scripts changes; its move is done, so both steps skip
+
+## v2.753.1 - 2026-12-28
+
+### Fixed
+
+* The policy check of the infra agent has a private /tmp, so a check that runs again in the same pod does not stop the start.
+
+## v2.753.0 - 2026-12-28
+
+### Changed
+
+* github: the plan gate of prod/github is back to its default (no change, no import). plan-gate.toml listed the 2 deletes of the openai-cost environment, which Deploy 52214429403 applied.
+
 ## v2.752.0 - 2026-12-28
 
 ### Changed
