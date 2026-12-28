@@ -1,0 +1,33 @@
+---
+name: OpenAI cost metrics
+
+on:
+  schedule:
+    - cron: "23 */4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: openai-cost-metrics
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'iT3E/tnwks-ops' && github.ref == 'refs/heads/main'
+    runs-on: tnwks-ops-homelab-wsl
+    timeout-minutes: 5
+    # OPENAI_ADMIN_KEY, set by hand: a read-only OpenAI Admin key
+    # (docs/operations/openai-cost.md). Deployments from main only.
+    environment: openai-cost
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish the cost snapshot
+        env:
+          OPENAI_ADMIN_KEY: ${{ secrets.OPENAI_ADMIN_KEY }}
+          PUSHGATEWAY_URL: http://pushgateway.monitoring.svc.cluster.local:9091
+        run: python3 -I .github/scripts/openai-cost-metrics.py

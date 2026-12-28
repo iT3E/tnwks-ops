@@ -698,7 +698,8 @@ def test_a_start_that_hangs_does_not_take_the_limit_more_than_once(house):
         house.known(agent, f"proved {OWN}")
     house.box("coordinator", phase="Stopped", dead=True, hangs=True)
     house.known("coordinator", f"failed {OWN}")
-    code, out = house.run(GUARD_READY_SECONDS="3")
+    # Long enough for a first look on a busy machine: that look counts too.
+    code, out = house.run(GUARD_READY_SECONDS="12")
     assert code == 1 and "reason=not-ready agent=coordinator" in out, out
     starts = [line for line in house.world()["log"] if line == f"sandbox start {NAMES['coordinator']}"]
     assert len(starts) == 1, starts

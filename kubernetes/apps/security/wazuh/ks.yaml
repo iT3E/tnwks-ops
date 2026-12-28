@@ -86,8 +86,10 @@ spec:
     # The manager: placement, its memory line (../README.md, "Memory"), the
     # certificates of app/certificates.yaml under the vendor's file names,
     # the configuration and the internal options of app/config (the GeoIP
-    # sync of the engine off), one indexer host, and a volume of
-    # 15 GiB for the CVE database and the logs.
+    # sync of the engine off), one indexer host, and the claims of
+    # server/claims.yaml in place of the six subPath mounts of the vendor.
+    # The claim of the template (15 GiB) stays, mounted nowhere: a claim
+    # template is immutable.
     - target:
         kind: StatefulSet
         name: wazuh-manager-master
@@ -133,11 +135,36 @@ spec:
                 - name: wazuh-config-mount
                   configMap:
                     name: wazuh-manager-config
+                - name: wazuh-manager-etc
+                  persistentVolumeClaim:
+                    claimName: wazuh-manager-etc
+                - name: wazuh-manager-api-configuration
+                  persistentVolumeClaim:
+                    claimName: wazuh-manager-api-configuration
+                - name: wazuh-manager-logs
+                  persistentVolumeClaim:
+                    claimName: wazuh-manager-logs
+                - name: wazuh-manager-queue
+                  persistentVolumeClaim:
+                    claimName: wazuh-manager-queue
+                - name: wazuh-manager-multigroups
+                  persistentVolumeClaim:
+                    claimName: wazuh-manager-multigroups
+                - name: wazuh-manager-data
+                  persistentVolumeClaim:
+                    claimName: wazuh-manager-data
               initContainers:
                 - name: init-wazuh-etc
                   resources:
                     requests: {cpu: 50m, memory: 64Mi}
                     limits: {memory: 128Mi}
+                  volumeMounts:
+                    - name: wazuh-manager-etc
+                      mountPath: /pvc-etc
+                      subPath: null
+                    - name: wazuh-manager-data
+                      mountPath: /pvc-data
+                      subPath: null
               containers:
                 - name: wazuh-manager
                   lifecycle:
@@ -161,6 +188,24 @@ spec:
                     - name: dashboard-access
                       mountPath: /dashboard-access
                       readOnly: true
+                    - name: wazuh-manager-etc
+                      mountPath: /etc/wazuh-manager
+                      subPath: null
+                    - name: wazuh-manager-api-configuration
+                      mountPath: /var/wazuh-manager/api/configuration
+                      subPath: null
+                    - name: wazuh-manager-logs
+                      mountPath: /var/wazuh-manager/logs
+                      subPath: null
+                    - name: wazuh-manager-queue
+                      mountPath: /var/wazuh-manager/queue
+                      subPath: null
+                    - name: wazuh-manager-multigroups
+                      mountPath: /var/wazuh-manager/var/multigroups
+                      subPath: null
+                    - name: wazuh-manager-data
+                      mountPath: /var/wazuh-manager/data
+                      subPath: null
                     - name: wazuh-config-mount
                       mountPath: /wazuh-config-mount/etc/wazuh-manager.conf
                       subPath: wazuh-manager.conf
@@ -401,8 +446,17 @@ spec:
                   resources:
                     requests: {cpu: 50m, memory: 64Mi}
                     limits: {memory: 128Mi}
+                  # The claim at its root, no subPath (server/claims.yaml).
+                  volumeMounts:
+                    - name: dashboard-config
+                      mountPath: /pvc-config
+                      subPath: null
               containers:
                 - name: wazuh-dashboard
+                  volumeMounts:
+                    - name: dashboard-config
+                      mountPath: /usr/share/wazuh-dashboard/config
+                      subPath: null
                   args:
                     - opensearch-dashboards
                     - --opensearch_security.auth.type=jwt
@@ -446,5 +500,12 @@ spec:
         name: wazuh-dashboard-config
       patch: |-
         - op: replace
+          path: /spec/storageClassName
+          value: ${STORAGE_CLASS_DEFAULT}
+    - target:
+        kind: PersistentVolumeClaim
+        name: wazuh-manager-.*
+      patch: |-
+        - op: add
           path: /spec/storageClassName
           value: ${STORAGE_CLASS_DEFAULT}

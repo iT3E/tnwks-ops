@@ -6,6 +6,8 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
+  # Of this repository, not of the vendor.
+  - ./claims.yaml
   - ./upstream/wazuh/indexer_stack/wazuh-dashboard/dashboard-deploy.yaml
   - ./upstream/wazuh/indexer_stack/wazuh-dashboard/dashboard-egress.yaml
   - ./upstream/wazuh/indexer_stack/wazuh-dashboard/dashboard-pvc.yaml
