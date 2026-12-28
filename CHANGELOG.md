@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.746.0 - 2026-12-28
+
+### Added
+
+* The first file from the seal tool of the infra agent, for its dummy target. Nothing applies it.
+
 ## v2.745.0 - 2026-12-28
 
 ### Changed
