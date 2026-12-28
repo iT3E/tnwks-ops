@@ -1,0 +1,24 @@
+---
+# The rewrite of the store table of the infra gateway (effort 0012 of
+# tnwks-coe; docs/apps/seal.md, "The rewrite of the store table"): a daily
+# CronJob on the database openclaw-infra-pg. To stop it, remove its line in
+# kubernetes/apps/ai/agents/infra/kustomization.yaml.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-infra-db-store-rewrite
+  namespace: flux-system
+spec:
+  targetNamespace: agents-infra
+  path: ./kubernetes/apps/ai/agents/infra/db/store-rewrite/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: agents-infra-db
+  # A CronJob has no ready state to wait for.
+  wait: false
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

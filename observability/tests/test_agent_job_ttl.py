@@ -48,7 +48,7 @@ def test_each_cronjob_of_the_trust_domains_and_ai_deletes_a_finished_job_after_2
     # proxy of the household (effort 0014) and of its Mealie server (effort
     # 0021). And the session of the seal of infra (effort 0012), and the link
     # checks of the shares of the three household agents (effort 0017).
-    assert len(seen) == 18, seen
+    assert len(seen) == 19, seen
 
 
 def test_a_failed_job_stays_until_the_next_run_has_ended():
