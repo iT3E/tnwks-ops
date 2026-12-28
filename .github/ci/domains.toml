@@ -221,7 +221,8 @@ paths = [
 #   lock         concurrency group shared by plans and applies, for roots
 #                where they must never overlap (one device, local state lock).
 #                Without one, plans key on the PR and applies on the root.
-#   tf_vars      endpoint overrides that only hold on the runner
+#   tf_vars      endpoint overrides and profile names that only hold on the
+#                runner
 #   enabled_var  repository variable that must be "true" to run. Not a
 #                GITHUB_ name: GitHub reserves the prefix and refuses to set it.
 #   mask_sops    SOPS files, relative to root, whose every value is masked in
@@ -281,6 +282,29 @@ paths = [
   "infrastructure/terraform/modules/aws/photo-archive/**",
   "infrastructure/terraform/modules/aws/security/**",
   ".github/scripts/sops-mask.py",
+  ".github/scripts/terraform-plan-gate.py",
+  ".github/workflows/terraform.yaml",
+]
+
+# The bucket for copies of outside sources (effort 0023). CI plans it and never
+# applies it: docs/operations/source-copies.md has the steps of the owner.
+[groups.terraform.source-copies]
+title = "Source copies"
+root = "prod/source-copies"
+runner = "ubuntu-26.04"
+backend = "local"
+plan_role = "tnwks-tf-prod-source-copies-plan"
+owner_applied = true
+# The provider uses this session itself (TF_VAR_prod_profile): read only,
+# through the AWS ReadOnlyAccess policy. The root reads no SOPS file, so the
+# session policy names no other role: only this one, which the session is.
+prod_role = "tnwks-org-init-role"
+plan_session_policy = '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"sts:AssumeRole","Resource":"arn:aws:iam::*:role/tnwks-org-init-role"}]}'
+tf_vars = "TF_VAR_prod_profile=tnwks-prod"
+plan_gate = true
+paths = [
+  "infrastructure/terraform/environments/prod/source-copies/**",
+  "infrastructure/terraform/modules/aws/source-copies/**",
   ".github/scripts/terraform-plan-gate.py",
   ".github/workflows/terraform.yaml",
 ]

@@ -11,7 +11,8 @@ modules/
 │   ├── oidc/            # IAM OIDC provider + role that TFC workspaces assume
 │   ├── identity/        # organizations, identity center, kms for sops
 │   ├── security/        # organization trail, its bucket, read-only audit roles
-│   └── photo-archive/   # write-once photo archive: locked bucket, inventory, four roles
+│   ├── photo-archive/   # write-once photo archive: locked bucket, inventory, four roles
+│   └── source-copies/   # copies of outside sources: locked bucket, its policy and lifecycle
 ├── aws-state/           # state bucket of each root, its policy, CI roles, trail
 ├── tfc/                 # Terraform Cloud project, workspaces, variable set
 ├── cloudflare/          # one zone + its settings, WAF ruleset and DNS records
@@ -24,6 +25,7 @@ modules/
 | `aws/` | `environments/prod/aws` | Cognito user pool, groups, seeded users, app clients, custom hosted-UI domain, SES domain identity + DKIM, SMTP IAM user, ACM cert for the auth domain |
 | `aws/security/` | `environments/prod/aws` | The AWS parts of the security platform, across the management and the prod account: the organization trail, its bucket, and the read-only roles of its two readers (its README) |
 | `aws/photo-archive/` | `environments/prod/aws` | The write-once photo archive: a bucket with Object Lock (a default retention of 365 days since M3), its inventory bucket, and the Roles Anywhere roles of its upload, extension, audit and restore (its README) |
+| `aws/source-copies/` | `environments/prod/source-copies` | The bucket for copies of outside sources: Object Lock with a default retention, its policy and its lifecycle. CI plans it and only the owner applies it (its README) |
 | `aws/oidc/` | `environments/bootstrap/aws-init` | IAM OIDC provider trusting Terraform Cloud and the role its workspaces assume |
 | `tfc/` | `environments/bootstrap/aws-init` | Terraform Cloud project, the workspaces the other environments run in, and the project variable set carrying AWS credentials |
 | `aws/identity/` | `environments/bootstrap/aws-identity` | AWS Organizations prod account, Identity Center users/groups/permission sets, KMS key backing SOPS |
