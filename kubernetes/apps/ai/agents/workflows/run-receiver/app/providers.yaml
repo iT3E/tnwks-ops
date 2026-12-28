@@ -6,7 +6,8 @@
 # with the key from the Secret workflow-providers-secret, then gets a new
 # installation token of the GitHub App of the reviewer and updates
 # github-reviewer with it, then a second token of the same App, with the list
-# of the merge check, for github-merge-check. A failure logs one line,
+# of the merge check, for github-merge-check, and last seal-records with the
+# bearer of the seal records of the write guard. A failure logs one line,
 # "workflow-providers result=failed step=<step> name=<name>".
 #
 # Why every 15 minutes: an installation token lives one hour, and a sandbox
@@ -56,7 +57,7 @@ spec:
             - name: providers
               # The image of the workflow agents holds the OpenShell CLI and the
               # providers command (release 0.3.0 and later).
-              image: ghcr.io/it3e/tnwks-workflow-agents:0.12.3@sha256:54c06a0c9913e3145db412ff618df546ce49388969dc7a66125a199c956cd57b
+              image: ghcr.io/it3e/tnwks-workflow-agents:0.13.1@sha256:187188c7eed2172157f551e7f8f5029f5cf80c2e404fa710fd3628b88220f2eb
               imagePullPolicy: IfNotPresent
               args: ["providers"]
               env:
@@ -119,6 +120,16 @@ spec:
                   value: iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate,iT3E/tnwks-mealie-mcp
                 - name: MERGE_CHECK_GITHUB_APP_PERMISSIONS
                   value: checks:write,actions:read,contents:read,pull_requests:write,metadata:read
+                # The bearer of the read of the seal records of the write guard
+                # (docs/apps/write-guard.md), for the provider seal-records.
+                # Optional: without the Secret the job logs "provider
+                # seal-records: not configured" and still renews the tokens.
+                - name: SEAL_RECORDS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: workflow-seal-read-token
+                      key: SEAL_READ_TOKEN
+                      optional: true
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true

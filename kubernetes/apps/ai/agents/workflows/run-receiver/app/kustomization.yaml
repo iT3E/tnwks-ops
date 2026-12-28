@@ -21,6 +21,7 @@ resources:
   # it keeps the name write-guard-terms: the sops MAC covers it.
   # bin/privacy-terms keeps the copy (docs/apps/merge-check.md).
   - ./secret-merge-check.sops.yaml
+  - ./secret-seal-read-token.sops.yaml
 # The names stay fixed (no hash): the Job template names the policy, and
 # Reloader starts the receiver again when its list changes.
 generatorOptions:
@@ -43,3 +44,4 @@ configMapGenerator:
       - workflow-model-gateway.yaml=./providers/workflow-model-gateway.yaml
       - workflow-github-reviewer.yaml=./providers/workflow-github-reviewer.yaml
       - workflow-merge-check.yaml=./providers/workflow-merge-check.yaml
+      - workflow-seal-records.yaml=./providers/workflow-seal-records.yaml
