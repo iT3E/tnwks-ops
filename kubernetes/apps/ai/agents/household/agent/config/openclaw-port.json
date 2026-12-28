@@ -1107,15 +1107,6 @@
           }
         }
       },
-      "memory-core": {
-        "config": {
-          "dreaming": {
-            "enabled": true,
-            "timezone": "America/Los_Angeles",
-            "frequency": "0 3 * * *"
-          }
-        }
-      },
       "openshell": {
         "enabled": true,
         "config": {

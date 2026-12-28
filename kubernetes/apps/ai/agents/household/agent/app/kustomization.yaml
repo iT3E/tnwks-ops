@@ -39,7 +39,6 @@ resources:
   - ./networkpolicy.yaml
   - ./deployment.yaml
   # One diagnostic run of the policy check, away from the gateway.
-  - ./policy-diag.yaml
   - ./service.yaml
   - ./ingress.yaml
   # The sandbox origin of the dashboard widgets, its own host with the same
@@ -58,12 +57,6 @@ components:
 # change of the pod template and one rollout. Reloader watches the Secrets
 # only (deployment.yaml).
 configMapGenerator:
-  - name: policy-diag
-    files:
-      - policy-diag.mjs=./policy-diag.mjs
-    options:
-      annotations:
-        kustomize.toolkit.fluxcd.io/substitute: disabled
   # The guidance files of the Agent Guidance plugin, which adds each to each
   # prompt of finance and the coordinator (plugins.entries.agent-guidance of
   # openclaw.json): the read guidance (../config/read-guidance.md) and the
@@ -160,7 +153,10 @@ patches:
   # (the connection and no family override) in place of openclaw.json, so
   # its throwaway state directory /tmp/state stays on SQLite and it makes no
   # store in the database. It gets no DSN (R17 point 10: only the
-  # policy-check of infra has it). The Component does not change. The test
+  # policy-check of infra has it). Its /tmp is the private directory tmp
+  # that values-check makes in the volume, not the root of the volume: with
+  # more than one agent, OpenClaw 2026.12.21 refuses the root at the second
+  # check. The Component does not change. The test
   # ops stop the build when index 1 is not policy-check or its first env
   # var is not OPENCLAW_CONFIG_PATH.
   - target:
@@ -176,3 +172,9 @@ patches:
       - op: replace
         path: /spec/template/spec/initContainers/1/env/0/value
         value: /home/node/config/openclaw-port.json
+      - op: test
+        path: /spec/template/spec/initContainers/1/volumeMounts/2/name
+        value: policy-check-tmp
+      - op: add
+        path: /spec/template/spec/initContainers/1/volumeMounts/2/subPath
+        value: tmp
