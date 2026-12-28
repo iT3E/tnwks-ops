@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.755.0 - 2026-12-28
+
+### Added
+
+* agents-household: the storage of the workspace shares of the coordinator, finance and health (effort 0017): the NFS export /agents-household-health, volumes, claims, link checks and nightly snapshots, the admission policies that pick the claim by pod name and image, and a one-shot read only check Job that ends itself with a partial result after 45 minutes. The init container sandbox-guard of the household gateway deletes a sandbox that is not proved to come from the image of the config, before mode mirror can use it, with one deadline of 5 minutes. Flux never deletes the claim of the health share, nor nfs-agents-infra, nfs-vault-main, nfs-vault-finance and nfs-vault-infra: a person deletes a retired claim by hand. A volume that is being deleted can lose its finalizers with no row in the NFS rule, and CI now runs the cases of that rule on a throwaway API server. No sandbox uses a share yet. The NFS server and the household gateway restart
+
 ## v2.754.0 - 2026-12-28
 
 ### Changed
