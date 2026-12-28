@@ -1,0 +1,3 @@
+kind: Added
+body: 'write-guard: a store for the seal records of effort 0012 that a restart keeps, and a read of the records for the merge check, on a port of its own with a bearer of its own. Both are off: the Component seal-records turns them on.'
+time: 2026-12-28T10:00:00Z

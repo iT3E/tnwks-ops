@@ -266,10 +266,12 @@ YAML (block maps and lists, and lists and scalars in one line) and refuses the
 rest, so quote a scalar that looks like a number, a date or a yes. A test
 compares the reader with PyYAML, on the real list too.
 
-**The store** holds the digests in the memory of the guard, for 7 days, for
-the last 1000 seals, and as many refusals. A restart (a new version, a new denylist, a move of the
-pod) drops them all: a sealed file that is not pushed yet then needs a new
-seal, and for a typed value a new entry.
+**The store** holds the last 1000 seals, for 7 days, and as many refusals. In
+`app/` it is in the memory of the guard, so a restart (a new version, a new
+denylist, a move of the pod) drops them all: a sealed file that is not pushed
+yet then needs a new seal, and for a typed value a new entry.
+[The store of the records](#the-store-of-the-records) is the form that a
+restart keeps.
 
 **Rule 9.** A write of a sealed file to tnwks-ops is refused (`seal-digest`)
 unless the sha256 of its bytes is the digest of a recent seal at the same
@@ -291,6 +293,72 @@ owner merges it ([merge-check.md](merge-check.md)).
 Port 8081 is in the Service, and only the Gateway pod of the infra agent reaches
 it (`app/networkpolicy.yaml`). To turn the seal record off, set `GUARD_SEAL` to
 `off`: the guard then has no endpoint, so each seal of the plugin fails.
+
+### The store of the records
+
+**Off**: the Kustomize Component `seal-records/`, beside `app/`, holds the volume,
+the settings and the network rule of this section and the next one, and no
+kustomization lists it. It is the guard side of contract C9 of effort 0012.
+
+`GUARD_SEAL_STORE` names one file on a volume of its own (the claim
+`write-guard-seals`). The guard writes the whole file at each accepted seal,
+through a second file and a rename, before it answers the plugin. The file has
+the call of each accepted seal (request ID, action, target, card ID, paths and
+digests), its time and a number that only goes up. It has no part of a sealed
+file, and no refusal: those stay in memory.
+
+A volume is the form with the least rights: the guard gets no Kubernetes API
+token, no role and no new address to call, and no other pod mounts the claim. A
+ConfigMap or a table needs each of these. The cost: the claim is local to one
+node, so the guard runs on that node only, and each rollout stops the old guard
+before the new one starts. The gateway refuses each write in that time.
+
+- **The limits** are 1000 records, 1 MiB and 7 days. The oldest record goes
+  first, so no record outlives a newer one.
+- **A store that is not whole is closed.** When the volume is not there, the
+  file does not read, a write fails, or the file is not what this guard wrote
+  last, then the guard takes no seal (`unavailable`), refuses each sealed file
+  (`seal-store`) and gives no record, until a restart. Each other write goes on.
+  The log has `step=seal-store` with `at=` `load`, `read`, `compare` or `write`.
+- **To start again** with an empty store, delete the file (or the claim) and
+  restart the guard. Each sealed file that is not merged then needs a new seal.
+  Never put an old copy of the file back: the claim has no backup for that
+  reason.
+
+### The read of the records
+
+With `GUARD_SEAL_READ` `on`, the guard listens on a third port, 8082, for
+`GET /seals` only. It needs the seal record and a store, or the guard does not
+start. The merge check reads
+`http://write-guard.agents-infra.svc.cluster.local:8082/seals`
+([merge-check.md](merge-check.md)).
+
+- **The bearer** is the key `SEAL_READ_TOKEN` of the Secret
+  `write-guard-seal-read-token`, at least 32 characters. It is not the bearer of
+  the plugin: the guard gives no record when the two are the same. This port
+  takes no write, and port 8081 does not take this bearer.
+- **The answer** is 200 with `{"version": 1, "records": [...]}`, oldest first. A
+  record has `seq` (the number), `at` (seconds, UTC), `request_id`, `action`,
+  `target`, `card_id` and `files` (`path` and `sha256`).
+- **A refusal** is 401 (`bearer`), 404 (`route`), 405 (`method`) or 503
+  (`unavailable`: no bearer file, or a store that is closed).
+- **The network rule** lets in the sandbox supervisors of `agents-workflows`. A
+  supervisor has no label for its agent, so the bearer is what names the merge
+  check: only its sandbox gets the provider that holds it, and the sandbox
+  itself has a placeholder.
+
+To turn both on, in this order:
+
+1. The owner seals one made value, of 32 characters or more, into two files:
+   `seal-records/secret-seal-read-token.sops.yaml` of the guard (the Secret
+   `write-guard-seal-read-token` in `agents-infra`, key `SEAL_READ_TOKEN`) and
+   `secret-seal-read-token.sops.yaml` in `app/` of the run receiver (the Secret
+   `workflow-seal-read-token` in `agents-workflows`, key `SEAL_RECORDS_KEY`).
+2. A pull request adds the first file to `resources` of the Component, and the
+   Component to `app/kustomization.yaml`. The guard starts with an empty store,
+   so do it when no sealed file waits for its merge.
+
+The merge check comes after that, with settings of its own.
 
 ## Logs
 
@@ -317,7 +385,7 @@ missing), `default-branch`,
 `size`, `repository`, `route`, `fault`, `rerun-method`, `rerun-args`,
 `rerun-run`, `sub-issue-method`, `sub-issue-replace-parent`, `sub-issue-not-child`, and on `/edit` `edit-path`,
 `edit-sha`, `edit-file`, `edit`. With the seal record on, also `seal-digest` and
-`seal-unresolved`, and one line for each call of the seal endpoint: the request
+`seal-unresolved`, with a store `seal-store`, and one line for each call of the seal endpoint: the request
 ID, the action, the target, the card ID and the path and digest of each file, or
 the status, the reason and the detail of a refusal. Never the bearer or a part of a file.
 
@@ -336,6 +404,8 @@ the status, the reason and the detail of a refusal. Never the bearer or a part o
 - `observability/tests/test_write_guard_seal.py`: [the seal record](#the-seal-record),
   off and on. In CI only: a dummy file that sops seals to an age key of the
   test passes the pinned scanner (OQ-001 of effort 0012).
+- `observability/tests/test_write_guard_seal_records.py`: the store (a restart, a
+  broken or missing file, the limits), the read and the Component.
 - `observability/tests/test_github_edit.py`: the path `/edit`, with the edit
   server ([github-edit.md](github-edit.md)).
 - `observability/tests/test_write_guard_config.py`: the config of the

@@ -1,0 +1,23 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# The store of the seal records and their read by the merge check
+# (docs/apps/write-guard.md, "The store of the records"; contract C9 of effort
+# 0012 in tnwks-coe), as a Kustomize Component. The kustomization of the guard
+# (../app) takes it with:
+#
+#   components:
+#     - ../seal-records
+#
+# It adds, to the write guard: a volume for the records, the read of them on
+# port 8082 with a bearer of its own, and the network rule for that port.
+# observability/tests/test_write_guard_seal_records.py holds the form.
+#
+# No Kustomization lists this Component yet: it changes no running pod.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - ./pvc.yaml
+  - ./networkpolicy.yaml
+patches:
+  - path: ./deployment.yaml
+  - path: ./service.yaml
