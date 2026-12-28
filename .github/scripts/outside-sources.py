@@ -226,7 +226,7 @@ def taps(lines: list[str]) -> Iterator[tuple[int, str]]:
 def scan(path: str, text: str, comments: tuple[str, ...] = ()) -> list[Found]:
     """Each address of a file. `comments` are the prefixes of its comment lines."""
     lines = text.splitlines()
-    split = split_images(lines) if "ghcr.io" in text else {}
+    split = split_images(lines)
     found: list[tuple[int, str]] = []
     for i, line in enumerate(lines):
         found += [(i, split[i])] if i in split else [(i, a) for a in in_line(line)]
