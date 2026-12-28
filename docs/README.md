@@ -55,6 +55,7 @@ Talos access and break-glass: [`../talos/wsl/README.md`](../talos/wsl/README.md)
 | [`operations/renew-kubeconfig-cert.md`](operations/renew-kubeconfig-cert.md) | Renewing the kubeconfig client certificate |
 | [`operations/renovate.md`](operations/renovate.md) | Renovate tiers, and how impact/high PRs reach Ori's reviewer agent |
 | [`operations/ci.md`](operations/ci.md) | CI: the one entrypoint (`ci.yaml`), domains and the Build Success gate, adding a check |
+| [`../infrastructure/outside-sources/README.md`](../infrastructure/outside-sources/README.md) | The inventory of outside sources: what this repository takes from GitHub, and how to add a source |
 | [`operations/github.md`](operations/github.md) | The GitHub account in Terraform: what it manages, what stays by hand, the token, the one-time bootstrap |
 
 ## Development

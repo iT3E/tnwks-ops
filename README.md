@@ -216,6 +216,7 @@ tnwks-ops/
 │       └── wsl-02/               Site 2: same shape
 ├── 🏗️ infrastructure/
 │   ├── ansible/                  Bootstrap and host playbooks, one inventory
+│   ├── outside-sources/          What this repo takes from GitHub, checked in CI
 │   └── terraform/
 │       ├── environments/         Thin roots: AWS, Cloudflare, GitHub, MikroTik, UniFi…
 │       └── modules/              Shared modules, by provider
