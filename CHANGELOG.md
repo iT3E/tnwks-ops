@@ -3,6 +3,28 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.757.0 - 2026-12-28
+
+### Removed
+
+* github: the plan gate file of the agent/ branch ruleset, which is applied
+
+## v2.756.2 - 2026-12-28
+
+### Fixed
+
+* ci: the recorder of the test map leaves out the temporary folders that a test deletes, so the map is not stale after each run
+
+## v2.756.1 - 2026-12-28
+
+### Fixed
+
+* The infra agent and its workspace-backup restore-test check move to tnwks-agent-image 0.37.1, still on OpenClaw 2026.12.21. The mute button of web Talk now keeps a muted microphone muted when the voice changes during a call, and it also mutes split Talk. The household agent follows in a separate change.
+
+### Security
+
+* github: a ruleset on the agent/ branches of tnwks-ops, so only the App of the infra agent, the release App and admins create or update one
+
 ## v2.756.0 - 2026-12-28
 
 ### Added
