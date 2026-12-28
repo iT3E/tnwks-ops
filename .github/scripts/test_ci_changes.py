@@ -388,6 +388,17 @@ class Domains(unittest.TestCase):
         ):
             self.assertEqual(on([f])[1]["terraform"], ["aws"], f)
 
+    def test_source_copies_plans_and_only_the_owner_applies_it(self):
+        """Effort 0023: the bucket root plans for its own module, with the
+        session of the prod account as its provider login, and has no apply
+        role."""
+        for f in ("environments/prod/source-copies/main.tf", "modules/aws/source-copies/s3_copies.tf"):
+            self.assertEqual(on(["infrastructure/terraform/" + f])[1]["terraform"], ["source-copies"], f)
+        spec = CONFIG["groups"]["terraform"]["source-copies"]
+        self.assertIs(spec["owner_applied"], True)
+        self.assertEqual(spec["prod_role"], "tnwks-org-init-role")
+        self.assertEqual(spec["tf_vars"], "TF_VAR_prod_profile=tnwks-prod")
+
     def test_github_masks_its_sops_files(self):
         self.assertEqual(
             set(CONFIG["groups"]["terraform"]["github"]["mask_sops"]),
