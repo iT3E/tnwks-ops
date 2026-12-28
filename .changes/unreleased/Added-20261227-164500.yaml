@@ -1,0 +1,3 @@
+kind: Added
+body: 'security: the operator playbook of the Wazuh agents can register an agent again that the manager does not know any more (wazuh_agent_reenroll=true): it stops the agent, enrolls it with a new token and --force-enroll, and starts it again.'
+time: 2026-12-27T16:45:00.000000000Z

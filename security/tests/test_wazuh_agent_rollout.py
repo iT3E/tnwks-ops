@@ -314,3 +314,38 @@ def test_enrollment_checks_the_checkout_before_the_password_and_the_token_file(t
     with pytest.raises(SystemExit, match="refused"):
         module.main()
     assert not token.exists()
+
+
+@pytest.mark.parametrize("role", sorted(AGENT_ROLES))
+def test_a_new_enrollment_is_explicit_and_always_starts_the_agent_again(role):
+    tasks = ANSIBLE / "roles" / role / "tasks"
+    names = [task.get("ansible.builtin.include_tasks") for task in yaml.safe_load((tasks / "main.yml").read_text())]
+    assert names.index("reenroll.yml") < names.index("present.yml")
+    (entry,) = [
+        task
+        for task in yaml.safe_load((tasks / "main.yml").read_text())
+        if task.get("ansible.builtin.include_tasks") == "reenroll.yml"
+    ]
+    assert "wazuh_agent_reenroll | default(false) | bool" in entry["when"]
+    _, require, enroll = yaml.safe_load((tasks / "reenroll.yml").read_text())
+    conditions = require["ansible.builtin.assert"]["that"]
+    assert "wazuh_agent_single_host_guard | default(false) | bool" in conditions
+    assert "wazuh_agent_token_file | default('') | length > 0" in conditions
+    assert enroll["when"] == "not ansible_check_mode"
+
+    def service(task):
+        return next((task[key]["state"] for key in task if key.endswith(("systemd_service", "win_service"))), None)
+
+    def argv(task):
+        return next((task[key]["argv"] for key in task if key.endswith("command")), [])
+
+    states = [service(task) for task in enroll["block"]]
+    commands = [argv(task) for task in enroll["block"]]
+    (forced,) = [index for index, command in enumerate(commands) if "--force-enroll" in command]
+    assert states.index("stopped") < forced
+    assert enroll["block"][forced]["no_log"]
+    assert service(enroll["always"][-1]) == "started"
+    assert "--force-enroll" not in (tasks / "present.yml").read_text()
+    # No inventory file and no standing play turns it on.
+    for path in [*ANSIBLE.glob("inventory/**/*.yml"), *(ANSIBLE / "playbooks" / play for play in STANDING)]:
+        assert "wazuh_agent_reenroll" not in path.read_text(), path
