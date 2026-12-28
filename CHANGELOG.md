@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.750.0 - 2026-12-28
+
+### Changed
+
+* The dummy target of the seal tool has a new value, typed into the masked prompt. Nothing applies it.
+
 ## v2.749.0 - 2026-12-28
 
 ### Added
