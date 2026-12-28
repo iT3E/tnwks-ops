@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.747.0 - 2026-12-28
+
+### Added
+
+* The infra agent can ask for a secret value in a masked prompt of OpenClaw, and gets only the name of the entry.
+
 ## v2.746.1 - 2026-12-28
 
 ### Fixed
