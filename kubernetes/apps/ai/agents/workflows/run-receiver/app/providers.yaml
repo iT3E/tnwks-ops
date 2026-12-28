@@ -57,7 +57,7 @@ spec:
             - name: providers
               # The image of the workflow agents holds the OpenShell CLI and the
               # providers command (release 0.3.0 and later).
-              image: ghcr.io/it3e/tnwks-workflow-agents:0.12.3@sha256:54c06a0c9913e3145db412ff618df546ce49388969dc7a66125a199c956cd57b
+              image: ghcr.io/it3e/tnwks-workflow-agents:0.13.1@sha256:187188c7eed2172157f551e7f8f5029f5cf80c2e404fa710fd3628b88220f2eb
               imagePullPolicy: IfNotPresent
               args: ["providers"]
               env:
