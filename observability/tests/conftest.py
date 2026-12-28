@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import sys
 import uuid
 from pathlib import Path
@@ -116,6 +117,18 @@ def _command_paths(argv, cwd) -> None:
                 _add("files", r)
 
 
+def _is_rmtree() -> bool:
+    """True when shutil.rmtree made the open that _hook got.
+
+    It opens each folder by its bare name, relative to the open parent, and the
+    event does not say so: a temporary folder would look like a path in the
+    root of the repository. A name that is new in each run then makes the map
+    stale for ever. What a test deletes is no input of it.
+    """
+    code = sys._getframe(2).f_code
+    return code.co_filename == shutil.__file__ and code.co_name.startswith("_rmtree")
+
+
 def _hook(event: str, args: tuple) -> None:
     if event == "open":
         path, mode, flags = args
@@ -124,6 +137,8 @@ def _hook(event: str, args: tuple) -> None:
         if mode is not None and any(c in str(mode) for c in "wax+"):
             return
         if mode is None and isinstance(flags, int) and flags & WRITE_FLAGS:
+            return
+        if _is_rmtree():
             return
         r = rel(path)
         if r:
