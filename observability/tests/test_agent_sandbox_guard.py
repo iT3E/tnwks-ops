@@ -434,34 +434,42 @@ def test_the_guard_of_mode_remote_has_the_exports_of_the_copy():
         assert env["GUARD_EXPORTS"].split() == container(pod, "copy-in")["command"][3:]
 
 
-@pytest.mark.parametrize("heads", ["right", "old way back", "no way back"])
+CONFIG_AT = "kubernetes/apps/ai/agents/household/agent/config"
+STOP_LINES = {"staged": "STOP: there are staged changes", "no way back": "STOP: a fetch above failed",
+              "no switch": "STOP: a fetch above failed", "old way back": "STOP: the way back branch does not have"}
+
+
+@pytest.mark.parametrize("case", ["root", "docs", CONFIG_AT, "conflict", *STOP_LINES])
 @pytest.mark.parametrize("recipe", ["-way-back-$(date", "-way-back-after-revert-$(date"])
-def test_the_recipes_of_the_way_back_stop_before_a_change_with_an_old_head(tmp_path, recipe, heads):
+def test_the_recipes_of_the_way_back_push_the_whole_way_back_or_nothing(tmp_path, recipe, case):
     """The blocks as they stand in the runbook, pasted into a shell that goes
-    on after an error. An old way back head holds the reverse of main."""
-    env = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+    on after an error. An old way back head holds the reverse of main, and git
+    apply leaves out each path outside the current folder with no error."""
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_EDITOR": "true"}
     env |= {f"GIT_{who}_{what}": "a@example.invalid" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}
     work, remote, person = tmp_path / "work", tmp_path / "remote", tmp_path / "person"
+    page, mode, image, copy_back = "docs/page", f"{CONFIG_AT}/mode", "kubernetes/image", "kubernetes/copy_back"
 
     def git(*args, cwd=work):
         return subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout.strip()
 
-    def commit(**files):
+    def commit(files):
         for name, text in files.items():
+            (work / name).parent.mkdir(parents=True, exist_ok=True)
             (work / name).write_text(text)
         git("add", "-A")
         git("commit", "-q", "-m", "a change")
 
     git("init", "-q", "-b", "main", str(work), cwd=tmp_path)
     git("init", "-q", "--bare", "-b", "main", str(remote), cwd=tmp_path)
-    commit(image="1", mode="mirror")
+    commit({page: "mirror", mode: "mirror", image: "1"})
     git("switch", "-q", "-c", "switch")
-    commit(mode="remote")
+    commit({page: "remote", mode: "remote"})
     git("switch", "-q", "-c", "back")
-    commit(mode="mirror", copy_back="yes")
+    commit({page: "mirror again", mode: "mirror", copy_back: "yes"})
     old = git("rev-parse", "HEAD")
     git("switch", "-q", "main")
-    commit(image="2")
+    commit({image: "2"})
     git("switch", "-q", "switch")
     git("merge", "-q", "--no-edit", "main")
     git("switch", "-q", "back")
@@ -470,13 +478,20 @@ def test_the_recipes_of_the_way_back_stop_before_a_change_with_an_old_head(tmp_p
     git("switch", "-q", "main")
     git("merge", "-q", "--squash", "switch")
     git("commit", "-q", "-m", "the switch")
-    squash = git("rev-parse", "HEAD")
+    revert = git("rev-parse", "HEAD")
     if "revert" in recipe:
-        git("revert", "--no-edit", squash)
-    git("push", "-q", str(remote), "main", "switch:refs/pull/3367/head")
-    if heads != "no way back":
-        git("push", "-q", str(remote), f"{'back' if heads == 'right' else old}:refs/heads/agent/effort-0017-household-switch-back")
+        git("revert", "--no-edit", revert)
+        revert = git("rev-parse", "HEAD")
+    if case == "conflict":
+        commit({page: "another text"})
+    git("push", "-q", str(remote), "main", *([] if case == "no switch" else ["switch:refs/pull/3367/head"]))
+    if case != "no way back":
+        git("push", "-q", str(remote),
+            f"{old if case == 'old way back' else 'back'}:refs/heads/agent/effort-0017-household-switch-back")
     git("clone", "-q", str(remote), str(person), cwd=tmp_path)
+    if case == "staged":
+        (person / "private.txt").write_text("not for the pull request")
+        git("add", "private.txt", cwd=person)
 
     text = (ROOT / "docs/apps/agent-platform-runbook.md").read_text()
     blocks = re.findall(r"(?ms)^```sh\n(.*?)^```$", text)
@@ -484,17 +499,25 @@ def test_the_recipes_of_the_way_back_stop_before_a_change_with_an_old_head(tmp_p
     for key in ("refs/pull/3367/head", recipe):
         (block,) = [b for b in blocks if key in b]
         pasted += block
-    pasted = pasted.replace("REVERT_COMMIT", git("rev-parse", "main")).replace("/tmp/household", f"{tmp_path}/household")
+    pasted = pasted.replace("REVERT_COMMIT", revert).replace("/tmp/household", f"{tmp_path}/household")
+    # The shell of the person is still there after the block, in its folder.
+    pasted += 'echo "ended=$? folder=$PWD"\n'
+    folder = person / case if case in ("docs", CONFIG_AT) else person
     before = git("for-each-ref", cwd=remote)
-    done = subprocess.run(["bash", "--norc"], input=pasted, cwd=person, env=env, check=False, capture_output=True, text=True)
-    if heads == "right":
-        assert done.returncode == 0, done.stdout + done.stderr
+    done = subprocess.run(["bash", "--norc"], input=pasted, cwd=folder, env=env, check=False, capture_output=True, text=True)
+    said = done.stdout + done.stderr
+    ended = re.findall(r"(?m)^ended=(\d+) folder=(.*)$", done.stdout)
+    assert len(ended) == 1 and Path(ended[0][1]) == folder.resolve(), said
+    if case in ("root", "docs", CONFIG_AT):
+        assert ended[0][0] == "0", said
         branch = git("branch", "--show-current", cwd=person)
         assert re.fullmatch(r"agent/household-way-back-(after-revert-)?\d{8}-\d{4}", branch)
         assert git("rev-parse", f"{branch}^{{tree}}", cwd=remote) == want
-        assert git("show", f"{branch}:image", cwd=remote) == "2"
-    else:
-        assert "STOP: " in done.stdout and done.returncode == 1, done.stdout + done.stderr
-        assert git("for-each-ref", cwd=remote) == before
+        assert git("show", f"{branch}:{image}", cwd=remote) == "2"
+        return
+    assert ended[0][0] != "0" and git("for-each-ref", cwd=remote) == before, said
+    if case != "conflict":
+        assert next(line for line in done.stdout.splitlines() if line.startswith("STOP: ")).startswith(STOP_LINES[case]), said
+        assert done.stdout.count("STOP: ") == 1, said
         assert git("branch", "--format=%(refname:short)", cwd=person) == "main"
-        assert git("status", "--porcelain", cwd=person) == ""
+        assert git("status", "--porcelain", cwd=person) == ("A  private.txt" if case == "staged" else "")

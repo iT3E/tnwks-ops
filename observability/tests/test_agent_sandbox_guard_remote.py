@@ -32,7 +32,7 @@ OWN, GONE = "id-0000own", "id-000gone"
 
 FAKE = r'''#!PYTHON -I
 """openshell, mv and rm of the tests. World: $FAKE/world.json."""
-import json, os, signal, subprocess, sys
+import json, os, select, signal, subprocess, sys
 from pathlib import Path
 
 fake = Path(os.environ["FAKE"])
@@ -109,6 +109,7 @@ if box is None:
     end(1, err="Error: sandbox not found\n")
 if verb == "get":
     keep()
+    select.select([], [], [], box.get("slow", 0))
     out = {"id": box["id"], "name": name, "phase": box["phase"], "annotations": {"openclaw.ai/creation-source": box["source"]}}
     end(0, json.dumps(out, indent=2) + "\n")
 if verb == "delete":
@@ -231,8 +232,8 @@ class House:
                 "SHARE_OF": str(self.tmp / "of-NAME"), "RESET_SCRIPT": str(SCRIPTS / "sandbox-reset.sh"),
                 "GUARD_SANDBOXES": " ".join(f"{a}={n}" for a, n in NAMES.items()), "GUARD_SECONDS": "100",
                 "GUARD_EXPORTS": " ".join(f"{a}={e}" for a, e in EXPORTS.items()),
-                # Whole seconds: with 1 a slow look leaves nothing for the start.
-                "GUARD_READY_SECONDS": "3", "GUARD_HOLD_SECONDS": "0", "GUARD_HOLD_FILE": str(self.tmp / "guard.hold"),
+                # Long enough for a busy machine. SHORT is for a sandbox that never gets Ready.
+                "GUARD_READY_SECONDS": "12", "GUARD_HOLD_SECONDS": "0", "GUARD_HOLD_FILE": str(self.tmp / "guard.hold"),
                 **more}
 
     def start(self, *args, **more):
@@ -279,6 +280,7 @@ def many(jobs, work):
     assert not bad, "\n".join(bad)
 
 
+SHORT = {"GUARD_READY_SECONDS": "3"}
 KNOWN = {"absent": None, "resetting own, absent": f"resetting {OWN} absent", "resetting own, held": f"resetting {OWN} held",
          "resetting other, held": f"resetting {GONE} held", "resetting other, absent": f"resetting {GONE} absent",
          "resetting none": "resetting none held", "proved own": f"proved {OWN}", "proved other": f"proved {GONE}",
@@ -322,7 +324,7 @@ def test_each_state_meets_each_sandbox_as_in_the_table(tmp_path):
             house.box("finance", work=known in CAN_HOLD_WORK, **BOXES[box])
         if KNOWN[known]:
             house.known("finance", KNOWN[known])
-        code, out = house.run()
+        code, out = house.run(**(SHORT if box in ("stopped for good", "error", "never ready") else {}))
         world, want = house.world(), expected(known, box)
         name = NAMES["finance"]
         house.shares_are_clean()
@@ -458,7 +460,7 @@ def test_one_reset_at_most_for_each_agent_and_start(house):
 def test_a_sandbox_that_the_guard_made_gets_one_reset(house):
     house.moved()
     house.plan("coordinator", {"phase": "Error", "dead": True})
-    code, out = house.run()
+    code, out = house.run(**SHORT)
     assert code == 0 and house.world()["made"] == 4, out
     house.good()
 
@@ -698,8 +700,24 @@ def test_a_start_that_hangs_does_not_take_the_limit_more_than_once(house):
         house.known(agent, f"proved {OWN}")
     house.box("coordinator", phase="Stopped", dead=True, hangs=True)
     house.known("coordinator", f"failed {OWN}")
-    # Long enough for a first look on a busy machine: that look counts too.
-    code, out = house.run(GUARD_READY_SECONDS="12")
+    code, out = house.run()
     assert code == 1 and "reason=not-ready agent=coordinator" in out, out
     starts = [line for line in house.world()["log"] if line == f"sandbox start {NAMES['coordinator']}"]
     assert len(starts) == 1, starts
+
+
+@pytest.mark.parametrize("line", ["proved", "failed"])
+def test_a_first_look_slower_than_the_limit_still_gets_a_start(house, line):
+    """The limit begins with the first answer. Else a slow sandbox gateway leads
+    to a reset, or to a stop, with no start tried."""
+    house.moved()
+    for agent in NAMES:
+        house.box(agent)
+        house.known(agent, f"proved {OWN}")
+    house.box("coordinator", phase="Stopped", slow=6)
+    house.known("coordinator", f"{line} {OWN}")
+    code, out = house.run(GUARD_READY_SECONDS="5")
+    assert code == 0, out
+    world = house.world()
+    assert world["log"].count(f"sandbox start {NAMES['coordinator']}") == 1 and world["made"] == 0, world["log"]
+    house.good()
