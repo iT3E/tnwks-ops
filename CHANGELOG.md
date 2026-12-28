@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.764.0 - 2026-12-28
+
+### Added
+
+* agents: the first real target of the seal, the key of infra at the model bridge (bridge-key-infra), with its two copies.
+
 ## v2.763.0 - 2026-12-28
 
 ### Added
