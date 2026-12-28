@@ -495,7 +495,10 @@ def test_the_recipes_of_the_way_back_push_the_whole_way_back_or_nothing(tmp_path
 
     text = (ROOT / "docs/apps/agent-platform-runbook.md").read_text()
     blocks = re.findall(r"(?ms)^```sh\n(.*?)^```$", text)
-    pasted = ""
+    # The shell still has the hashes of an earlier run, and the clone has their
+    # commits: after a failed fetch the recipe must not use them.
+    git("fetch", "-q", str(work), "switch", "back", cwd=person)
+    pasted = f"switch={git('rev-parse', 'switch')} back={git('rev-parse', 'back')}\n"
     for key in ("refs/pull/3367/head", recipe):
         (block,) = [b for b in blocks if key in b]
         pasted += block

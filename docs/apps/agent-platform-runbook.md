@@ -144,7 +144,7 @@ the check again:
 
 ```sh
 kubectl -n agents-infra create job --from=cronjob/workspace-link-check link-check-now
-kubectl -n agents-infra logs job/link-check-now
+kubectl -n agents-infra logs -f job/link-check-now   # while the pod is there, then in Loki (above)
 ```
 
 The household has one check for each of its three shares:
@@ -3056,6 +3056,10 @@ runs on a copy of the finance state, in a gateway whose roster holds only
 `finance`, and the renamed state crosses to `agents-household` through the
 finance backup repository.
 
+The cluster deletes the pod of a finished Job within seconds, so `kubectl logs`
+of a Job below works only while it runs. After that read its log in Loki, as
+in "The result of a Job or a Restore".
+
 The parts are templates in git:
 `kubernetes/apps/ai/agents/finance/move/` and
 `kubernetes/apps/ai/agents/household/move/`. Each step lists its files in
@@ -3912,8 +3916,29 @@ and seeds it over the share. Only the start of the pod makes a sandbox again.
    its `sandbox-guard` logged `result=ok mode=mirror`. With no record of that
    start, `copy-in` stops with `no-mirror-record-and-not-done`.
 2. The log of the Job `household-share-check-1` has no `step=clash` and a
-   whole result for each agent. Read it for `git_at_root=yes` too (next
-   paragraph).
+   whole result for each agent: its last line is
+   `household-share-check result=complete`. Read it for `git_at_root=yes` too
+   (next paragraph).
+
+   `kubectl logs` works only while the Job runs: the cluster deletes its pod
+   within seconds after the end. So run the Job again and follow it (owner
+   approval, as the first command deletes the ended Job; Flux makes it again
+   with the same name, and it writes nothing):
+
+   ```sh
+   kubectl -n agents-household delete job household-share-check-1 --ignore-not-found
+   flux reconcile ks agents-household-share-check &
+   until kubectl -n agents-household logs -f job/household-share-check-1 > share-check.log; do :; done
+   tail -n 1 share-check.log
+   ```
+
+   Errors come until the pod runs. When they go on after
+   `kubectl -n agents-household get job household-share-check-1` shows that the
+   Job ended, stop the loop with Ctrl-C and begin again. The file names household files:
+   keep it out of git and of a chat, and delete it after the switch. By its
+   config the log agent of the cluster also ships this log to Loki, where the
+   owner can look for `{namespace="agents-household", app="household-share-check"}`.
+   That was not checked.
 3. The restore test of the notes passed. Before the switch it covers notes
    only, and the share of health is empty.
 4. Four fresh snapshots of the same day, all succeeded: one of each of the three
