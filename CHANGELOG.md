@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.756.2 - 2026-12-28
+
+### Fixed
+
+* ci: the recorder of the test map leaves out the temporary folders that a test deletes, so the map is not stale after each run
+
 ## v2.756.1 - 2026-12-28
 
 ### Fixed

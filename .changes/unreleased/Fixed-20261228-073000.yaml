@@ -1,3 +1,0 @@
-kind: Fixed
-body: "ci: the recorder of the test map leaves out the temporary folders that a test deletes, so the map is not stale after each run"
-time: 2026-12-28T07:26:55Z
