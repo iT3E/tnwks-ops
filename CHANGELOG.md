@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.766.1 - 2026-12-28
+
+### Fixed
+
+* The household agent and its restore-test check move to tnwks-agent-image 0.37.1, still on OpenClaw 2026.12.21. The mute button of web Talk now keeps a muted microphone muted when the voice changes during a call, and it also mutes split Talk. The infra agent already runs this image.
+
 ## v2.766.0 - 2026-12-28
 
 ### Added

@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'The household agent and its restore-test check move to tnwks-agent-image 0.37.1, still on OpenClaw 2026.12.21. The mute button of web Talk now keeps a muted microphone muted when the voice changes during a call, and it also mutes split Talk. The infra agent already runs this image.'
-time: 2026-12-28T07:59:23.000000000Z
