@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.761.0 - 2026-12-28
+
+### Added
+
+* write-guard, merge check: the store of the seal records is on, and the merge check gets their read through the provider seal-records. Each sealed file still goes to the owner.
+
 ## v2.760.0 - 2026-12-28
 
 ### Changed

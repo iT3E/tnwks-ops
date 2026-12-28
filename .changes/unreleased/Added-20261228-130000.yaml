@@ -1,3 +1,0 @@
-kind: Added
-body: 'write-guard, merge check: the store of the seal records is on, and the merge check gets their read through the provider seal-records. Each sealed file still goes to the owner.'
-time: 2026-12-28T13:00:00Z
