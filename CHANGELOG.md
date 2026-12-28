@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.759.1 - 2026-12-28
+
+### Fixed
+
+* agents-infra: the purge test waits for its database before its first step.
+
 ## v2.759.0 - 2026-12-28
 
 ### Added
