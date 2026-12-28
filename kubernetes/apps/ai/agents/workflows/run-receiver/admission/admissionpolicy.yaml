@@ -55,7 +55,7 @@ spec:
     - name: providers
       expression: >-
         {'renovate-reviewer': 'model-gateway,github-reviewer',
-         'merge-check': 'model-gateway,github-merge-check'}
+         'merge-check': 'model-gateway,github-merge-check,seal-records'}
     - name: agent
       expression: >-
         has(object.metadata.labels) &&

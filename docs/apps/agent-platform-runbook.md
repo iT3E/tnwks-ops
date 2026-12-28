@@ -1549,8 +1549,8 @@ by status", for the key of the alert:
 - 429: the limit of the Claude plan, if the name goes to the plan. The model
   bridge logs it too, and `ModelBridgeRateLimited` fires.
 - 401 or 403: a key or a model list. Is the key of the agent the one in
-  `keys.json`, and does its entry list the name (an agent key of
-  `AGENT_KEYS`: does `PINNED` in `ensure_keys.py` list it)? The `ensure-keys` sidecar
+  `litellm-key-<alias>`, and does `DECLARED` in `ensure_keys.py` list the
+  name? The `ensure-keys` sidecar
   logs each key it made or changed (`kubectl -n ai logs deploy/litellm -c
   ensure-keys --tail=20`).
 - 5xx: the model bridge, Bedrock or the vendor. The log of the gateway is in
@@ -1565,7 +1565,7 @@ not.
 
 **Fix.** By the status. [At a limit of the Claude
 plan](#at-a-limit-of-the-claude-plan) for a 429. A wrong key or model list:
-fix the entry of `keys.json` by a pull request. The bridge or Bedrock down:
+fix `secret-key-<alias>.sops.yaml` or `DECLARED` by a pull request. The bridge or Bedrock down:
 their own sections, or [move the trust domain](#move-a-trust-domain-to-bedrock-by-hand)
 when the plan is the fault and the owner says so.
 

@@ -359,7 +359,7 @@ def test_the_names_of_the_agents_of_the_household_and_infra():
         entry = entries[alias[f"agents-{domain}"]]
         assert alias[f"agents-{domain}"] == f"claude-opus-bridge-{domain}"
         assert entry == {**entries["claude-opus-bridge-main"], "api_key": f"os.environ/BRIDGE_KEY_{domain.upper()}"}
-        assert env[f"BRIDGE_KEY_{domain.upper()}"] == {"name": "litellm-secret", "key": f"BRIDGE_KEY_{domain.upper()}"}
+        assert env[f"BRIDGE_KEY_{domain.upper()}"] == {"name": f"litellm-bridge-key-{domain}", "key": f"BRIDGE_KEY_{domain.upper()}"}
     for name in ("agents-coordinator-embeddings", "agents-health-embeddings", "agents-infra-embeddings"):
         assert entries[name] == entries["agents-finance-embeddings"]
     # Each bridge key of the config is in the model bridge too: five keys.
@@ -671,11 +671,11 @@ def test_the_cronjob_reads_the_key_the_config_and_the_script(monkeypatch):
     assert env["KEY_FILE"] == "/key/token" and env["CONFIG_FILE"] == "/config/config.yaml"
     # The keys are files, never an environment variable.
     assert not any("valueFrom" in item for item in container["env"])
-    # The agent keys: the key list of the gateway, and the aliases that
-    # ensure_keys.py pins.
-    assert volumes["agent-keys"]["secret"] == {"secretName": "litellm-keys", "defaultMode": 0o440,
-                                               "items": [{"key": "keys.json", "path": "keys.json"}]}
-    assert env["AGENT_KEYS_FILE"] == "/agent-keys/keys.json"
+    # The agent keys: one file for each alias that ensure_keys.py pins, each
+    # from a Secret of its own.
+    assert volumes["agent-keys"]["projected"] == {"defaultMode": 0o440, "sources": [
+        {"secret": {"name": f"litellm-key-{alias}", "items": [{"key": "key", "path": alias}]}} for alias in AGENT_KEYS]}
+    assert env["AGENT_KEYS_DIR"] == "/agent-keys"
     assert env["AGENT_KEYS"].split(",") == list(load(ENSURE_KEYS, "ensure_keys_pins").AGENT_KEYS) == list(AGENT_KEYS)
     mounts = {mount["name"]: mount for mount in container["volumeMounts"]}
     assert mounts["agent-keys"] == {"name": "agent-keys", "mountPath": "/agent-keys", "readOnly": True}

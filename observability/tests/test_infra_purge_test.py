@@ -77,6 +77,19 @@ def test_it_builds_and_the_database_config_is_the_one_of_the_live_gateway():
     assert json.loads((APP / "openclaw.json").read_text())["database"] == live
 
 
+def test_the_store_step_waits_for_a_database_that_starts_late():
+    text = (APP / "store.sh").read_text()
+    start = text.index("node -e '")
+    wait = text[start:text.index("\n'\n", start) + 3]
+    late = "setTimeout(() => require(`net`).createServer().listen(5432, `127.0.0.1`), 3000)"
+    done = subprocess.run(
+        [docker(), "run", "--rm", "--quiet", "--network", "none", "-e",
+         "OPENCLAW_DATABASE_DSN=postgresql://purge_test@127.0.0.1:5432/db", "--entrypoint", "sh",
+         steps()["store"]["image"], "-euc", f"node -e '{late}' &\n{wait}echo waited"],
+        capture_output=True, text=True, timeout=600, check=False)
+    assert (done.returncode, done.stdout) == (0, "waited\n"), (done.stdout + done.stderr)[-3000:]
+
+
 @pytest.fixture(scope="module")
 def purge_lab():
     tool, tag = docker(), secrets.token_hex(4)

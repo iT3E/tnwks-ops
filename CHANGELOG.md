@@ -3,6 +3,42 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.764.0 - 2026-12-28
+
+### Added
+
+* agents: the first real target of the seal, the key of infra at the model bridge (bridge-key-infra), with its two copies.
+
+## v2.763.0 - 2026-12-28
+
+### Added
+
+* docs: the yearly drill with the owner keys, on the bridge key of infra.
+
+## v2.762.0 - 2026-12-28
+
+### Added
+
+* agents: a daily job rewrites the store table of the infra gateway (VACUUM FULL), before the base backup of its database.
+
+## v2.761.0 - 2026-12-28
+
+### Added
+
+* write-guard, merge check: the store of the seal records is on, and the merge check gets their read through the provider seal-records. Each sealed file still goes to the owner.
+
+## v2.760.0 - 2026-12-28
+
+### Changed
+
+* LiteLLM and the model bridge read one Secret for each value (docs/apps/litellm.md, "Secrets"). The ensure-keys sidecar and the daily key check read a folder with one key file for each alias, and the models and limits of each alias are in plain git (DECLARED in ensure_keys.py). bin/split-model-secrets makes the files from the older ones and compares each value.
+
+## v2.759.1 - 2026-12-28
+
+### Fixed
+
+* agents-infra: the purge test waits for its database before its first step.
+
 ## v2.759.0 - 2026-12-28
 
 ### Added

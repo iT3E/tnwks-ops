@@ -61,8 +61,8 @@ spec:
                   value: /key/token
                 # The aliases of the agent keys: AGENT_KEYS of
                 # scripts/ensure_keys.py (a test compares them).
-                - name: AGENT_KEYS_FILE
-                  value: /agent-keys/keys.json
+                - name: AGENT_KEYS_DIR
+                  value: /agent-keys
                 - name: AGENT_KEYS
                   value: agents-coordinator,agents-household-finance,agents-health,agents-infra
               securityContext:
@@ -105,9 +105,26 @@ spec:
             # The key list of the gateway, the one that the ensure-keys
             # sidecar reads: the check reads the keys of AGENT_KEYS from it.
             - name: agent-keys
-              secret:
-                secretName: litellm-keys
-                items:
-                  - key: keys.json
-                    path: keys.json
+              projected:
                 defaultMode: 0440
+                sources:
+                  - secret:
+                      name: litellm-key-agents-coordinator
+                      items:
+                        - key: key
+                          path: agents-coordinator
+                  - secret:
+                      name: litellm-key-agents-household-finance
+                      items:
+                        - key: key
+                          path: agents-household-finance
+                  - secret:
+                      name: litellm-key-agents-health
+                      items:
+                        - key: key
+                          path: agents-health
+                  - secret:
+                      name: litellm-key-agents-infra
+                      items:
+                        - key: key
+                          path: agents-infra
