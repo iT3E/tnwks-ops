@@ -85,6 +85,7 @@ import http.server
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -123,10 +124,18 @@ SEAL_TOKEN_FILE = os.environ.get("GUARD_SEAL_TOKEN_FILE", "/var/run/seal-token/S
 SEAL_REPOSITORY = os.environ.get("GUARD_SEAL_REPOSITORY", "iT3E/tnwks-ops")
 SEAL_TARGETS = os.environ.get(
     "GUARD_SEAL_TARGETS", "kubernetes/apps/ai/agents/infra/agent/config/seal-targets.yaml")
-# How long the guard keeps the digests of a seal, in memory only: a restart
-# drops them all, and a file sealed before it needs a new seal.
+# How long the guard keeps the digests of a seal, and how many.
 SEAL_KEEP_SECONDS = 7 * 24 * 3600
 SEAL_MAX_RECORDS = 1000
+# The file of the records, on a volume of its own. Empty (the default): in
+# memory only, so a restart drops them all.
+SEAL_STORE = os.environ.get("GUARD_SEAL_STORE", "")
+SEAL_MAX_STORE = 1024 * 1024
+# The read of the records by the merge check (contract C9), on a port of its
+# own with a bearer of its own: off (the default) or on.
+SEAL_READ = os.environ.get("GUARD_SEAL_READ", "off")
+SEAL_READ_PORT = int(os.environ.get("GUARD_SEAL_READ_PORT", "8082"))
+SEAL_READ_TOKEN_FILE = os.environ.get("GUARD_SEAL_READ_TOKEN_FILE", "/var/run/seal-read-token/SEAL_READ_TOKEN")
 SEAL_MAX_BODY = 64 * 1024
 SEAL_MAX_FILES = 20
 # The plugin gives up after 15 seconds. Past this the guard stores nothing.
@@ -626,6 +635,10 @@ def read_seal(raw: bytes) -> dict:
         call = json.loads(raw.decode("utf-8"), object_pairs_hook=no_twice)
     except (ValueError, RecursionError):
         raise SealRefused(403, "bad-request", "json") from None
+    return seal_schema(call)
+
+
+def seal_schema(call: object) -> dict:
     if not isinstance(call, dict) or set(call) != SEAL_FIELDS:
         raise SealRefused(403, "bad-request", "schema")
     if not is_int(call["version"]) or call["version"] != 1:
@@ -656,71 +669,242 @@ def seal_request_id(raw: bytes) -> str | None:
     return request_id if isinstance(request_id, str) and UUID.fullmatch(request_id) else None
 
 
-class Seals:
-    """The digests of the recent seals, and the recent refusals, in memory, by
-    request ID. A refusal never pushes a seal out: each has its own limit."""
+class Record(NamedTuple):
+    """An accepted seal. seq gives the order: it only goes up, also when the
+    clock does not."""
+    seq: int
+    at: int
+    body: str
+    call: dict
 
-    def __init__(self) -> None:
+
+RECORD_FIELDS = frozenset(Record._fields)
+
+
+def read_store(raw: bytes) -> tuple[dict[str, Record], int]:
+    """The records of the store file, by request ID, and the last number that
+    was given. ValueError for any part that the guard does not write."""
+    try:
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=no_twice)
+    except RecursionError:
+        raise ValueError("store") from None
+    if not isinstance(data, dict) or set(data) != {"version", "last", "records"} or not is_int(data["version"]) \
+            or data["version"] != 1 or not is_int(data["last"]) or not isinstance(data["records"], list):
+        raise ValueError("store")
+    records: dict[str, Record] = {}
+    seq = 0
+    for entry in data["records"]:
+        if not isinstance(entry, dict) or set(entry) != RECORD_FIELDS:
+            raise ValueError("store")
+        record = Record(**entry)
+        if not is_int(record.seq) or not is_int(record.at) or record.seq <= seq or \
+                not isinstance(record.body, str) or not SHA256.fullmatch(record.body):
+            raise ValueError("store")
+        try:
+            request_id = seal_schema(record.call)["request_id"]
+        except SealRefused:
+            raise ValueError("store") from None
+        if request_id in records:
+            raise ValueError("store")
+        records[request_id], seq = record, record.seq
+    if data["last"] < seq:
+        raise ValueError("store")
+    return records, data["last"]
+
+
+def write_store(records: dict[str, Record], last: int) -> bytes:
+    data = {"version": 1, "last": last, "records": [r._asdict() for r in records.values()]}
+    return json.dumps(data, separators=(",", ":")).encode()
+
+
+class Seals:
+    """The recent seals, by request ID and oldest first, in memory and in the
+    file of the store when there is one; and the recent refusals, in memory.
+    A refusal never pushes a seal out: each has its own limit.
+
+    A store that does not read, does not write, or is not what this guard
+    wrote last is broken until a restart: it takes no seal, covers no file
+    and gives no record. Each write that has no sealed file goes on."""
+
+    def __init__(self, path: str = "") -> None:
         self.lock = threading.Lock()
-        # The time, the sha256 of the body, and the digest of each path.
-        self.records: dict[str, tuple[float, str, dict[str, str]]] = {}
+        self.records: dict[str, Record] = {}
+        # The time, the sha256 of the body, and the refusal.
         self.refusals: dict[str, tuple[float, str, SealRefused]] = {}
+        self.last = 0
+        self.path = path
+        self.raw = b""
+        self.broken = False
+        if path:
+            try:
+                self.load()
+            except (OSError, ValueError):
+                self.fail("load")
+
+    # --- The file.
+
+    def fail(self, step: str) -> None:
+        self.broken = True
+        log(f"result=failed step=seal-store at={step}")
+
+    def read_file(self) -> bytes:
+        with open(self.path, "rb") as f:
+            raw = f.read(SEAL_MAX_STORE + 1)
+        if len(raw) > SEAL_MAX_STORE:
+            raise ValueError("store")
+        return raw
+
+    def write_file(self, raw: bytes) -> None:
+        """The whole file, through a second one, so a stop in the middle
+        leaves the old file. The folder must be there: with no volume the
+        write fails."""
+        with open(self.path + ".new", "wb") as f:
+            f.write(raw)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(self.path + ".new", self.path)
+        folder = os.open(os.path.dirname(self.path), os.O_RDONLY)
+        try:
+            os.fsync(folder)
+        finally:
+            os.close(folder)
+
+    def load(self) -> None:
+        try:
+            raw, state = self.read_file(), "read"
+        except FileNotFoundError:
+            # The first start: an empty store, which covers no file.
+            raw, state = write_store({}, 0), "new"
+            self.write_file(raw)
+        self.records, self.last = read_store(raw)
+        self.raw = raw
+        log(f"result=ok step=seal-store store={state} records={len(self.records)}")
+
+    def ready(self) -> bool:
+        """With the lock: whether the records are the ones to trust."""
+        if self.path and not self.broken:
+            try:
+                if self.read_file() != self.raw:
+                    self.fail("compare")
+            except (OSError, ValueError):
+                self.fail("read")
+        return not self.broken
+
+    # --- The records.
 
     def drop_old(self) -> None:
+        # From the oldest on, and never one behind it: a seal must not
+        # outlive a newer one, also when the clock went back.
+        oldest = time.time() - SEAL_KEEP_SECONDS
+        while self.records and next(iter(self.records.values())).at <= oldest:
+            del self.records[next(iter(self.records))]
         oldest = time.monotonic() - SEAL_KEEP_SECONDS
-        for kept in (self.records, self.refusals):
-            for request_id in [r for r, (at, *_) in kept.items() if at <= oldest]:
-                del kept[request_id]
+        for request_id in [r for r, (at, *_) in self.refusals.items() if at <= oldest]:
+            del self.refusals[request_id]
 
     def seen(self, request_id: str, body: str) -> bool:
         """With the lock: whether the guard accepted this body before. A body
         that it refused gets the same refusal, and another body under the
         same request ID is refused."""
         self.drop_old()
-        record = self.records.get(request_id) or self.refusals.get(request_id)
-        if record is None:
+        record, refusal = self.records.get(request_id), self.refusals.get(request_id)
+        if record is None and refusal is None:
             return False
-        if record[1] != body:
+        if (record.body if record else refusal[1]) != body:
             raise SealRefused(409, "request-id-reused")
-        if isinstance(record[2], SealRefused):
-            raise SealRefused(record[2].status, record[2].reason, record[2].detail)
+        if record is None:
+            raise SealRefused(refusal[2].status, refusal[2].reason, refusal[2].detail)
         return True
 
     def known(self, request_id: str, body: str) -> bool:
         with self.lock:
+            if not self.ready():
+                raise SealRefused(403, "unavailable", "seal-store")
             return self.seen(request_id, body)
 
-    def keep(self, request_id: str, body: str, result: dict[str, str] | SealRefused) -> None:
+    def accept(self, request_id: str, body: str, call: dict) -> None:
+        with self.lock:
+            if not self.ready():
+                raise SealRefused(403, "unavailable", "seal-store")
+            if self.seen(request_id, body):
+                return
+            records, last = dict(self.records), self.last + 1
+            records[request_id] = Record(last, int(time.time()), body, call)
+            while len(records) > SEAL_MAX_RECORDS:
+                del records[next(iter(records))]
+            raw = write_store(records, last)
+            while len(raw) > SEAL_MAX_STORE:
+                del records[next(iter(records))]
+                raw = write_store(records, last)
+            if self.path:
+                try:
+                    self.write_file(raw)
+                except OSError:
+                    self.fail("write")
+                    raise SealRefused(403, "unavailable", "seal-store") from None
+            self.records, self.last, self.raw = records, last, raw
+
+    def refuse(self, request_id: str, body: str, refusal: SealRefused) -> None:
         with self.lock:
             if self.seen(request_id, body):
                 return
-            kept = self.refusals if isinstance(result, SealRefused) else self.records
-            while len(kept) >= SEAL_MAX_RECORDS:
-                del kept[next(iter(kept))]
-            kept[request_id] = (time.monotonic(), body, result)
+            while len(self.refusals) >= SEAL_MAX_RECORDS:
+                del self.refusals[next(iter(self.refusals))]
+            self.refusals[request_id] = (time.monotonic(), body, refusal)
 
     def cover(self, digests: dict[str, str]) -> bool:
         """Whether one request ID has each of these files, by its path."""
         with self.lock:
+            if not self.ready():
+                raise Refused("seal-store")
             self.drop_old()
-            return any(all(files.get(p) == d for p, d in digests.items()) for _, _, files in self.records.values())
+            want = set(digests.items())
+            return any(want <= {(f["path"], f["sha256"]) for f in r.call["files"]} for r in self.records.values())
+
+    def listing(self) -> list[dict]:
+        """The records for the merge check, oldest first."""
+        with self.lock:
+            if not self.ready():
+                raise SealRefused(503, "unavailable", "seal-store")
+            self.drop_old()
+            return [{"seq": r.seq, "at": r.at, **{k: v for k, v in r.call.items() if k != "version"}}
+                    for r in self.records.values()]
+
+
+def read_bearer(path: str) -> bytes:
+    """A bearer token, read at each call, so a new one takes effect at once.
+    Empty when the file is not there or the token is too short."""
+    try:
+        with open(path, "rb") as f:
+            want = f.read(4096).strip()
+    except OSError:
+        return b""
+    return want if len(want) >= SEAL_MIN_TOKEN else b""
+
+
+def same_bearer(want: bytes, values: list[str] | None) -> bool:
+    given = values[0] if values and len(values) == 1 else ""
+    # The digests have one length, so the compare shows no length either.
+    return hmac.compare_digest(hashlib.sha256(given.encode("utf-8", "surrogateescape")).digest(),
+                               hashlib.sha256(b"Bearer " + want).digest())
 
 
 def seal_bearer(values: list[str] | None) -> None:
-    """The bearer token of the Gateway, in constant time. The file is read
-    at each call, so a new token takes effect at once."""
-    try:
-        with open(SEAL_TOKEN_FILE, "rb") as f:
-            want = f.read(4096).strip()
-    except OSError:
-        want = b""
-    if len(want) < SEAL_MIN_TOKEN:
+    """The bearer token of the Gateway, in constant time."""
+    want = read_bearer(SEAL_TOKEN_FILE)
+    if not want:
         raise SealRefused(403, "unavailable", "seal-token")
-    given = values[0] if values and len(values) == 1 else ""
-    # The digests have one length, so the compare shows no length either.
-    same = hmac.compare_digest(hashlib.sha256(given.encode("utf-8", "surrogateescape")).digest(),
-                               hashlib.sha256(b"Bearer " + want).digest())
-    if not same:
+    if not same_bearer(want, values):
+        raise SealRefused(401, "bearer")
+
+
+def seal_read_bearer(values: list[str] | None) -> None:
+    """The bearer token of the merge check. It must not be the one of the
+    Gateway: the reader never gets the right to write a record."""
+    want = read_bearer(SEAL_READ_TOKEN_FILE)
+    if not want or hmac.compare_digest(want, read_bearer(SEAL_TOKEN_FILE)):
+        raise SealRefused(503, "unavailable", "seal-read-token")
+    if not same_bearer(want, values):
         raise SealRefused(401, "bearer")
 
 
@@ -730,7 +914,9 @@ class Guard:
             raise ValueError("seal")
         self.seal_on = SEAL == "on"
         self.seal_ids: frozenset[int] | None = None
-        self.seals = Seals()
+        if SEAL_READ not in ("on", "off") or (SEAL_READ == "on" and not (self.seal_on and SEAL_STORE)):
+            raise ValueError("seal-read")
+        self.seals = Seals(SEAL_STORE if self.seal_on else "")
         with open(TERMS_FILE) as f:
             self.terms = patterns(read_terms(f.read()))
         if not self.terms:
@@ -1464,6 +1650,7 @@ class Guard:
             return read_seal(raw)
         try:
             call = self.seal_check(raw)
+            self.seals.accept(request_id, body, call)
         except SealRefused as e:
             refusal = e
         except Refused as e:
@@ -1471,9 +1658,8 @@ class Guard:
         except Exception:  # noqa: BLE001 - any fault refuses
             refusal = SealRefused(403, "unavailable", "fault")
         else:
-            self.seals.keep(request_id, body, {f["path"]: f["sha256"] for f in call["files"]})
             return call
-        self.seals.keep(request_id, body, refusal)
+        self.seals.refuse(request_id, body, refusal)
         raise refusal
 
     def seal_check(self, raw: bytes) -> dict:
@@ -1689,6 +1875,51 @@ def seal_handler(guard: Guard):
     return S
 
 
+def seal_read_handler(guard: Guard):
+    """The read of the records, on a port of its own: GET /seals, and no
+    write. The answer holds digests, never a part of a file."""
+    class R(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+        timeout = 10
+
+        def log_message(self, *a):
+            pass
+
+        def answer(self, code: int, out: dict) -> None:
+            body = json.dumps(out, separators=(",", ":")).encode()
+            self.close_connection = True
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def refuse(self, code: int, reason: str, detail: str) -> None:
+            log(f"result=refused step=seal-read status={code} reason={reason} detail={detail}")
+            self.answer(code, {"result": "refused", "reason": reason})
+
+        def do_POST(self):
+            self.refuse(405, "method", "method")
+
+        do_PUT = do_DELETE = do_PATCH = do_POST
+
+        def do_GET(self):
+            try:
+                if self.path != "/seals":
+                    raise SealRefused(404, "route")
+                seal_read_bearer(self.headers.get_all("Authorization"))
+                records = guard.seals.listing()
+            except SealRefused as e:
+                return self.refuse(e.status, e.reason, e.detail)
+            except Exception:  # noqa: BLE001 - any fault refuses
+                return self.refuse(503, "unavailable", "fault")
+            log(f"result=ok step=seal-read records={len(records)}")
+            self.answer(200, {"version": 1, "records": records})
+
+    return R
+
+
 def main() -> int:
     try:
         guard = Guard()
@@ -1701,6 +1932,14 @@ def main() -> int:
         seal = http.server.ThreadingHTTPServer(("0.0.0.0", SEAL_PORT), seal_handler(guard))
         threading.Thread(target=seal.serve_forever, daemon=True).start()
         log(f"result=ok step=seal listening={SEAL_PORT}")
+    if SEAL_READ == "on":
+        reader = http.server.ThreadingHTTPServer(("0.0.0.0", SEAL_READ_PORT), seal_read_handler(guard))
+        threading.Thread(target=reader.serve_forever, daemon=True).start()
+        log(f"result=ok step=seal-read listening={SEAL_READ_PORT}")
+    if guard.seals.path:
+        # As process 1 the guard ignores SIGTERM. With a store it stops at
+        # once, before the next guard reads the file.
+        signal.signal(signal.SIGTERM, lambda *_: os._exit(0))
     log(f"result=ok listening={PORT} ask={len(guard.ask_names)} gate={len(guard.gate_names)}")
     server.serve_forever()
     return 0
