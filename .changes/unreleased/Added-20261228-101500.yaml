@@ -1,0 +1,3 @@
+kind: Added
+body: "agents: a daily job rewrites the store table of the infra gateway (VACUUM FULL), before the base backup of its database."
+time: 2026-12-28T10:15:00.000000000Z

@@ -92,6 +92,9 @@ resources:
   # WS4): openclaw-infra-pg, in this namespace. No gateway uses it before
   # its port; the way back is to remove this line.
   - ./db/ks.yaml
+  # The daily rewrite of the store table of that database
+  # (db/store-rewrite/ks.yaml, effort 0012; docs/apps/seal.md).
+  - ./db/store-rewrite/ks.yaml
   # The purge test of the store (effort 0012, task 5.3), for one run.
   - ./db/purge-test/ks.yaml
   # The restore test of that cluster (effort 0017, task 5.8) ran on
