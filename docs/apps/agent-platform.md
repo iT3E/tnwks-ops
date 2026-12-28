@@ -688,14 +688,14 @@ homelab-wsl lists it next to `agents/`.
   system with an `emptyDir` on `/tmp`, a memory request of 1.5 GiB, and a
   memory limit of 4 GiB for at most 16 live conversations
   (`BRIDGE_MAX_CONVERSATIONS`).
-- **Secret** `model-bridge-secret` (`secret.sops.yaml`):
+- **Secrets**, one for each value: `model-bridge-oauth` with
   `CLAUDE_CODE_OAUTH_TOKEN` (the token of `claude setup-token`; it lives one
-  year), and `BRIDGE_KEY_MAIN`, `BRIDGE_KEY_FINANCE`,
+  year), and `model-bridge-key-<domain>` with `BRIDGE_KEY_MAIN`, `BRIDGE_KEY_FINANCE`,
   `BRIDGE_KEY_WORKFLOWS`, `BRIDGE_KEY_HEALTH` and `BRIDGE_KEY_INFRA` (32
   characters or more each, one for each trust domain, not starting with
   `sk-ant-`). The bridge does not start when two trust domains share a key.
   The model gateway gets the same keys for its entries, in
-  `litellm-secret`: the keys of `health` and `infra` with the entries of the
+  `litellm-bridge-key-<domain>`: the keys of `health` and `infra` with the entries of the
   household and infra agents.
 - **Stop:** a `preStop` sleep of 5 s, then SIGTERM. The bridge drains:
   `/health` answers 503, a new call gets a 503 that the

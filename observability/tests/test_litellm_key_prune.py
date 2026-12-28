@@ -296,6 +296,40 @@ print(urllib.request.urlopen(req, timeout=10).status)
     assert status(lab, "/key/info", b) == "200"
 
 
+def test_the_key_folder_keeps_each_key_of_keys_json_on_the_pinned_litellm(lab, monkeypatch):
+    """The move from keys.json to the key folder with the same values: each
+    key is updated, none is deleted or made new, and each one still works."""
+    declared = load(monkeypatch).DECLARED
+    values = {alias: "sk-" + secrets.token_hex(20) for alias in declared}
+    # The test above leaves a key with this alias.
+    lab["sh"]("exec", lab["app"], "python3", "-c", r'''
+import json, sys, urllib.request
+req = urllib.request.Request("http://127.0.0.1:4000/key/delete", method="POST",
+    data=json.dumps({"key_aliases": ["transcriber"]}).encode(),
+    headers={"Authorization": "Bearer " + sys.argv[1], "Content-Type": "application/json"})
+urllib.request.urlopen(req, timeout=10)
+''', lab["master"], check=False)
+    first = one_pass(lab, [{"alias": alias, "key": values[alias], **fields} for alias, fields in declared.items()])
+    assert first.returncode == 0, first.stdout + first.stderr
+    folder = lab["work"] / "keys/folder"
+    folder.mkdir()
+    folder.chmod(0o755)
+    for alias, value in values.items():
+        (folder / alias).write_text(value)
+        (folder / alias).chmod(0o644)
+    second = lab["sh"]("exec", "-e", f"LITELLM_MASTER_KEY={lab['master']}", "-e", "KEYS_DIR=/keys/folder",
+                       lab["app"], "python3", "-c", ONE_PASS, check=False)
+    assert second.returncode == 0, second.stdout + second.stderr
+    assert second.stdout.count(": updated (") == len(declared)
+    assert "created" not in second.stdout
+    assert "deleted" not in second.stdout
+    for alias, value in values.items():
+        assert value not in second.stdout + second.stderr
+        # The key of the scrape may call /metrics only.
+        if alias != "metrics-scrape":
+            assert status(lab, "/key/info", value) == "200", alias
+
+
 def test_a_run_with_no_model_list_makes_the_agent_key_with_the_pinned_models(monkeypatch, tmp_path, capsys):
     """keys.json may hold only the alias and the key of an agent (effort
     0012): the run retires the other keys and makes the key with the models
