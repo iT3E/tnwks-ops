@@ -1,0 +1,3 @@
+kind: Changed
+body: 'github: the plan gate of prod/github is back to its default (no change, no import). plan-gate.toml listed the 2 deletes of the openai-cost environment, which Deploy 52214429403 applied.'
+time: 2026-12-28T03:15:00.000000+00:00
