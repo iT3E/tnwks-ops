@@ -320,7 +320,17 @@ def test_the_dsn_is_a_required_key_in_each_openclaw_container_of_the_infra_pod()
          "value": "OPENCLAW_CONFIG_PATH"},
         {"op": "replace", "path": "/spec/template/spec/initContainers/1/env/0/value",
          "value": PORT_KEY},
+        {"op": "test", "path": "/spec/template/spec/initContainers/1/volumeMounts/2/name",
+         "value": "policy-check-tmp"},
+        {"op": "add", "path": "/spec/template/spec/initContainers/1/volumeMounts/2/subPath",
+         "value": "tmp"},
     ]
+    # values-check, the first container, makes that private directory.
+    values = pod()["initContainers"][0]
+    assert values["name"] == "values-check"
+    assert {"name": "policy-check-tmp", "mountPath": "/scratch"} in values["volumeMounts"]
+    assert values["command"][2].splitlines()[:3] == [
+        "set -eu", "mkdir -p /scratch/tmp", "chmod 0700 /scratch/tmp"]
     component = COMPONENT.read_text()
     assert "path: /spec/template/spec/initContainers/1\n" in component
     assert "OPENCLAW_DATABASE_DSN" not in component
