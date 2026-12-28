@@ -1,7 +1,0 @@
-# The plan gate of this root (docs/operations/ci.md, "The plan gate"): the
-# ruleset of the agent/ branches of tnwks-ops. The change after the apply
-# deletes this file.
-[[residual]]
-address = 'module.github.github_repository_ruleset.this["tnwks-ops/agent-branches"]'
-action = "create"
-reason = "The ruleset of the agent/ branches"
