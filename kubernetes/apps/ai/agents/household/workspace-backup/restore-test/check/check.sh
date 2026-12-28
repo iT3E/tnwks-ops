@@ -1,15 +1,19 @@
 # The check of the restore test of the household notes, for one agent
 # (AGENT). It is the script of ../../../../infra/workspace-backup/restore-test/check/job.yaml
-# with four changes: the name of the snapshot holds the agent, the exit code
-# tells the kind of failure, nothing goes to stderr, and a run in which every
-# file changed is no pass. observability/tests/test_workspace_restore_test.py
+# with six changes: the name of the snapshot holds the agent, the exit code
+# tells the kind of failure, nothing goes to stderr, a run in which every
+# file changed is no pass, a share that drops out during the check is no pass,
+# and names are bytes (LC_ALL=C). observability/tests/test_workspace_restore_test.py
 # holds the two together: change both.
 #
 # Exit codes: 0 pass; 10 the restore is not the share, or is empty, or no
-# file was compared; 11 the check could not run or finish; 12 only entries below a folder that changed after the
-# snapshot are missing, so run the test again on the next nightly snapshot.
+# file was compared; 11 the check could not run or finish, or the share dropped
+# out; 12 only entries below a folder that changed after the snapshot are
+# missing, so run the test again on the next nightly snapshot.
 # Any other code is a crash of the script or of the pod.
 set -eu
+# Bytes, not characters: a file name can be no valid UTF-8.
+export LC_ALL=C
 R=/restored
 L=/live
 W=/work
@@ -177,6 +181,10 @@ other=$bad
 [ "$missing" -eq 0 ] || bad="$bad content"
 [ "$md" -eq 0 ] || bad="$bad dirs"
 [ "$ml" -eq 0 ] || bad="$bad links"
+# The share must still be there at the end of the comparison: a file that can
+# not be reached counts as changed, and the lists drop the errors of find. The
+# working folder is the share.
+[ -n "$bad" ] || find . -ignore_readdir_race > /dev/null || fail share-lost
 if [ -n "$bad" ]; then
   code=10
   if [ "$moved" -gt 0 ]; then

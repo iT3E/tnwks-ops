@@ -588,6 +588,10 @@ NOTES = HOUSEHOLD / "workspace-backup/restore-test"
 AGENTS = ("coordinator", "finance")
 # What the household script changes in the script of infra, and nothing else.
 SCRIPT_EDITS = [
+    ('set -eu\n',
+     'set -eu\n# Bytes, not characters: a file name can be no valid UTF-8.\nexport LC_ALL=C\n'),
+    ('if [ -n "$bad" ]; then\n',
+     '# The share must still be there at the end of the comparison: a file that can\n# not be reached counts as changed, and the lists drop the errors of find. The\n# working folder is the share.\n[ -n "$bad" ] || find . -ignore_readdir_race > /dev/null || fail share-lost\nif [ -n "$bad" ]; then\n'),
     ('W=/work\n',
      'W=/work\n# No message of a command: one could name a file. The exit code and the\n# lines of this script tell the result.\nexec 2>/dev/null\n'),
     ('[ "$lo" -gt 0 ] || bad=',
@@ -714,7 +718,7 @@ def test_the_notes_script_is_the_script_of_infra_with_the_agent_and_the_exit_cod
     assert "set -eu\n" + body == want
 
 
-def run_notes(base: Path, agent: str, snapshot: str) -> tuple[int, str]:
+def run_notes(base: Path, agent: str, snapshot: str, *extra: str, live: str = "ro") -> tuple[int, str]:
     tool = docker()
     for path in (base, base / "restored", base / "live"):
         path.chmod(0o755)
@@ -722,10 +726,10 @@ def run_notes(base: Path, agent: str, snapshot: str) -> tuple[int, str]:
     done = subprocess.run(
         [tool, "run", "--rm", "--quiet", "--network", "none", "--read-only", "--cap-drop", "ALL",
          "--security-opt", "no-new-privileges", "-u", f"{os.getuid()}:{os.getgid()}",
-         "-v", f"{base / 'restored'}:/restored:ro", "-v", f"{base / 'live'}:/live:ro",
+         "-v", f"{base / 'restored'}:/restored:ro", "-v", f"{base / 'live'}:/live:{live}",
          "-v", f"{NOTES / 'check/check.sh'}:/scripts/check.sh:ro", "--tmpfs", "/work",
          "-e", f"AGENT={agent}", "-e", "TMPDIR=/work", "-e", f"SNAPSHOT={snapshot}",
-         "--entrypoint", container["command"][0], container["image"], *container["command"][1:]],
+         *extra, "--entrypoint", container["command"][0], container["image"], *container["command"][1:]],
         capture_output=True, text=True, timeout=300, check=False)
     assert done.stderr == ""
     return nameless(done.returncode, done.stdout)
@@ -805,3 +809,43 @@ def test_a_note_the_check_cannot_read_fails_and_names_nothing(base, closed):
     code, out = run_notes(path, "coordinator", of("coordinator", later()))
     assert code == 10, out
     assert reasons(out) & {"unreadable", "live-unreadable"}
+
+
+# sha256sum for a share that drops out: after STOP files the root of the share
+# is closed, so each later read of it fails, as on a lost mount.
+LOST = """#!/bin/sh
+[ "$PWD" = /live ] || exec /usr/bin/sha256sum "$@"
+shift
+n=0
+for f; do
+  [ "$n" -lt "$STOP" ] || chmod 0 /live
+  /usr/bin/sha256sum -- "$f"
+  n=$((n + 1))
+done
+chmod 0 /live
+"""
+
+
+@pytest.mark.parametrize("stop", [3, len(NAMES)], ids=["halfway", "after-the-hash"])
+def test_a_share_lost_during_the_check_ends_with_11(base, stop):
+    path, snapshot = base
+    # A fault of the restore that the lost share would hide.
+    (path / "restored/attic").rmdir()
+    stub = path / "stub"
+    stub.mkdir()
+    (stub / "sha256sum").write_text(LOST)
+    (stub / "sha256sum").chmod(0o755)
+    code, out = run_notes(path, "coordinator", of("coordinator", snapshot), "-v", f"{stub}:/stub:ro",
+                          "-e", "PATH=/stub:/usr/local/bin:/usr/bin:/bin", "-e", f"STOP={stop}", live="rw")
+    assert code == 11, out
+    assert reasons(out) == {"share-lost"}
+    assert f"hashed={stop} dirs=0 links=0" in out
+
+
+def test_a_name_that_is_not_utf_8_passes(base):
+    path, _snapshot = base
+    for side in ("restored", "live"):
+        (path / side / os.fsdecode(b"caf\xe9.md")).write_text("text\n")
+    code, out = run_notes(path, "finance", of("finance", later()), "-e", "LC_ALL=C.UTF-8")
+    assert code == 0, out
+    assert "older=7" in out and "unhashed=0" in out

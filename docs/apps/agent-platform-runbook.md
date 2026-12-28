@@ -4288,6 +4288,15 @@ the listed test while a name is a placeholder. Then Flux:
    live share (`workspace-share-<agent>-ro`), both read only, with no network,
    no token and no Secret. If one Restore fails, no check runs.
 
+Do not paste the status or the mover log of a failed Restore anywhere: kopiur
+copies the end of the error output of kopia into `status.logTail`, and that
+can hold the name of a note.
+
+Do not update the image of the household gateway between this change and the
+second one. The check Jobs use the same image line, and Flux can not update a
+finished Job: the Kustomization of the check then goes red. The verdict stays
+in the Job.
+
 The shares, their claims, the sandboxes and the gateway do not change and
 do not restart.
 
@@ -4308,14 +4317,16 @@ kubectl -n agents-household get job workspace-coordinator-restore-check workspac
 | Exit code | Meaning |
 | --- | --- |
 | 10 | The restore is not the share, or a side has a path that uid 10001 can not read, or the test proves nothing: the restore is empty or has no note, or no file was compared (`nothing-to-compare`) |
-| 11 | The check could not run or finish: the name of the snapshot, a mount, or the memory volume |
-| 12 | Only entries below a folder that changed after the snapshot are missing (a folder renamed after it). Run the test again on the next nightly snapshot |
+| 11 | The check could not run or finish: the name of the snapshot, a mount, the memory volume, or a share that dropped out during the check (`share-lost`) |
+| 12 | Only entries below a folder that changed after the snapshot are missing (a folder renamed after it). Run the test again on the next nightly snapshot. A second 12 in a row, on that snapshot, is a fault of the restore |
 | other | A crash of the script or of the pod |
 
 A Job stopped by its deadline has the reason `DeadlineExceeded`. The reasons
 and the counts are in Loki, `{namespace="agents-household", app="workspace-<agent>-restore-check"}`,
 with the reasons of the table in the infra section and `agent=` in the
-result line. Read `older=` (the files compared) against `files=` there: a pass
+result line. The infra agent can not read the logs of the household in Loki:
+it reads the state of the Job, and the owner reads the counts if they are
+needed. There, read `older=` (the files compared) against `files=`: a pass
 says nothing about the files counted in `newer=`.
 
 **The second change**, after the result is read and recorded, takes the line
