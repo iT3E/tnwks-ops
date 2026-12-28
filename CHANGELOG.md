@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.753.1 - 2026-12-28
+
+### Fixed
+
+* The policy check of the infra agent has a private /tmp, so a check that runs again in the same pod does not stop the start.
+
 ## v2.753.0 - 2026-12-28
 
 ### Changed
