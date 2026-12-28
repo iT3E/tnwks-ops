@@ -19,8 +19,10 @@ The CI check [`outside-sources.py`](../../.github/scripts/outside-sources.py) re
 | The address is | Put it in |
 | --- | --- |
 | A source of a class | `classes`, below a method of `methods` |
-| A source that no class fits | `gaps`, with the files and a reason. The check prints each gap on each run |
+| A source that stays without a copy | `not_copied`, with the files and a reason that says what stops, or does not stop, without GitHub |
 | Not a source, for example an API group | `exclusions`, with a reason, and with the files when only some files hold it |
+
+Use `not_copied` only for a source that no cluster, rebuild or restore needs. The check prints each entry with its reason on each run.
 
 A new class also needs a case in [`test_outside_sources.py`](../../.github/scripts/test_outside_sources.py) and a change of the copy job.
 
@@ -35,4 +37,15 @@ A new class also needs a case in [`test_outside_sources.py`](../../.github/scrip
 ## What it cannot find
 
 - An address that a program builds at run time, or that an outside file names.
-- A source on another host that sends the download to GitHub, except the kinds above.
+- A chart repository that a playbook adds from a domain of its own. `02-cni-bootstrap.yml` adds `helm.cilium.io` this way, and the class `pages-charts` has it.
+- An installer on another host that downloads from GitHub.
+
+These installers were found on 2026-12-28 by a search of the playbooks, the Taskfiles and the scripts:
+
+| Where | What it runs | What comes from GitHub | Does a class have it? |
+| --- | --- | --- | --- |
+| `04-flux-install.yml` | `https://fluxcd.io/install.sh`, only when the flux program is missing | The newest release of flux | Yes, `rebuild-tools`, at the version that Git pins |
+| The role `windows_coral_detector` | `uv python install` | Python 3.9.25, from the python-build-standalone project | No. `windows-files` has uv, and not Python |
+| `AnsibleTasks.yml`, task `init` | `uv sync` | Python from the same project, only when the machine has no Python 3.13 or later | No. `rebuild-tools` has uv, and not Python |
+| `Taskfile.yml`, task `init` | `brew install` | The packages of Homebrew, from GitHub Packages | In part. `rebuild-tools` has age, flux, sops, task and uv, and not the other tools of the list |
+| The role `qmd`, which is opt-in | An npm package that needs better-sqlite3 | A built file of better-sqlite3, from its GitHub release. Without it, npm builds the module from source | No |

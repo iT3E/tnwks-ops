@@ -17,6 +17,7 @@ methods:
   oci-chart: The chart at the version that Git pins, from its OCI registry.
   http-chart: The chart at the version that Git pins, from the index of its HTTP repository.
   provider-mirror: The provider at the version of the lock file, as terraform providers mirror writes it.
+  module-source: The source of the module at one exact version, as terraform get writes it to .terraform/modules. The record of the copy holds that version.
   file: The file at the version that Git pins. When Git holds a checksum, the copy must match it.
 
 classes:
@@ -75,8 +76,14 @@ classes:
           - k8s-at-home.com/charts
 
   - id: terraform-providers
-    name: Terraform providers
-    note: The Terraform registry sends the download of these to GitHub releases.
+    name: Terraform providers and modules
+    note: >-
+      The Terraform registry sends the download of these to GitHub. The lock
+      file pins the exact version of a provider, and it does not pin a module.
+      For a module, the files name only a range of versions. The copy runs
+      terraform get in the root and reads the exact version from
+      .terraform/modules/modules.json. Terraform takes the newest version in
+      the range, so this is the version that a new checkout gets on that day.
     copies:
       - method: provider-mirror
         addresses:
@@ -87,10 +94,17 @@ classes:
           - registry.terraform.io/mastercard/restapi
           - registry.terraform.io/terraform-routeros/routeros
           - registry.terraform.io/ubiquiti-community/unifi
+      - method: module-source
+        addresses:
+          - registry.terraform.io/terraform-aws-modules/iam/aws
+          - registry.terraform.io/terraform-aws-modules/kms/aws
 
   - id: rebuild-tools
     name: Rebuild tools
-    note: talosctl, flux, sops, age, uv and task. The Taskfile installs flux and task from Homebrew taps.
+    note: >-
+      talosctl, flux, sops, age, uv and task, and immich-go, which a restore of
+      the photo archive needs. The Taskfile installs flux and task from
+      Homebrew taps.
     copies:
       - method: file
         addresses:
@@ -102,6 +116,7 @@ classes:
           - github.com/go-task/homebrew-tap
           - github.com/go-task/task/releases/**
           - github.com/siderolabs/talos/releases/**
+          - github.com/simulot/immich-go/releases/**
 
   - id: node-images
     name: Node images
@@ -114,6 +129,7 @@ classes:
 
   - id: other-flux-sources
     name: Other Flux sources
+    note: Two CronJobs of the agent checks download the OpenShell CLI at each start.
     copies:
       - method: git-bundle
         addresses:
@@ -123,6 +139,9 @@ classes:
         addresses:
           - oci://ghcr.io/home-operations/charts/kopiur
           - oci://ghcr.io/nvidia/openshell/helm-chart
+      - method: file
+        addresses:
+          - github.com/NVIDIA/OpenShell/releases/**
 
   - id: ansible-collections
     name: Ansible collections
@@ -185,12 +204,26 @@ classes:
           - ghcr.io/charmbracelet/soft-serve
           - ghcr.io/project-zot/zot-linux-amd64
 
-# Known sources that no class covers. The check passes on them and prints them
-# as a notice on each run. A gap leaves this list when a class gets it, or when
-# the file stops using it. Do not add one only to make the check pass.
-gaps:
+# Sources that stay without a copy. This is a decision, and each reason says what
+# stops, or does not stop, without GitHub. An entry holds only for its files. A
+# source that a cluster, a rebuild or a restore needs belongs in a class.
+not_copied:
+  - id: flux-install-manifests
+    reason: >-
+      Nothing applies the folder kubernetes/bootstrap today, so nothing stops.
+      The Flux manifests that a cluster runs are in its flux-system folder.
+    files:
+      - kubernetes/bootstrap/kustomization.yaml
+    addresses:
+      - github.com/fluxcd/flux2/manifests/install
+
   - id: router-block-lists
-    reason: The router loads these DNS block lists from GitHub at run time.
+    reason: >-
+      The lists only block names, so a name still resolves without them. The
+      documentation of RouterOS (read on 2026-12-28) says that the router keeps
+      a copy of each list on its storage and checks the lists every 4 hours. It
+      does not say what happens to a loaded list when its address cannot be
+      read, or after a restart of the router, so this is not known.
     files:
       - infrastructure/terraform/environments/prod/mikrotik/locals.tf
     addresses:
@@ -210,37 +243,8 @@ gaps:
       - raw.githubusercontent.com/Spam404/lists/master/**
       - raw.githubusercontent.com/VeleSila/yhosts/master/**
 
-  - id: openshell-cli
-    reason: Two CronJobs download the OpenShell CLI from a release when they start. The class of the other Flux sources has only its chart.
-    files:
-      - kubernetes/apps/ai/agents/checks/app/cronjobs.yaml
-    addresses:
-      - github.com/NVIDIA/OpenShell/releases/download/**
-
-  - id: photo-restore-tool
-    reason: The restore tool of the photo archive downloads immich-go from a release.
-    files:
-      - bin/photo-archive-restore
-    addresses:
-      - github.com/simulot/immich-go/releases/download/**
-
-  - id: flux-install-manifests
-    reason: The bootstrap folder takes the manifests of Flux from its repository. The class of the rebuild tools has only the flux program.
-    files:
-      - kubernetes/bootstrap/kustomization.yaml
-    addresses:
-      - github.com/fluxcd/flux2/manifests/install
-
-  - id: terraform-modules
-    reason: The Terraform registry sends the download of a module to GitHub. The class of the providers does not include modules.
-    files:
-      - infrastructure/terraform/**
-    addresses:
-      - registry.terraform.io/terraform-aws-modules/iam/aws
-      - registry.terraform.io/terraform-aws-modules/kms/aws
-
   - id: dashboard-sdk
-    reason: The generator of the dashboards installs the Grafana SDK from its Git repository. The generated files are in this repository.
+    reason: The generated dashboards are in this repository, so no dashboard stops, but a new environment cannot run their generator.
     files:
       - observability/pyproject.toml
       - observability/uv.lock
@@ -248,7 +252,7 @@ gaps:
       - github.com/grafana/grafana-foundation-sdk
 
   - id: workstation-tools
-    reason: Tools of a workstation that a rebuild does not need. They come from Homebrew taps and from the pre-commit hook.
+    reason: No cluster, rebuild or restore uses the betterleaks hook, cloudflared or gitops of a workstation, but a new workstation cannot install them.
     files:
       - .pre-commit-config.yaml
       - Taskfile.yml
@@ -258,7 +262,7 @@ gaps:
       - github.com/weaveworks/homebrew-tap
 
   - id: ci-chart
-    reason: The tests of the observability workflow download this chart. It runs only on GitHub Actions.
+    reason: Only a test on GitHub Actions downloads this chart, and that test does not run without GitHub.
     files:
       - .github/workflows/observability.yaml
     addresses:
@@ -418,7 +422,7 @@ exclusions:
       - registry.terraform.io/hashicorp/*
 
   - id: other-chart-hosts
-    reason: Chart repositories that are not on GitHub. A DNS lookup on 2026-12-28 showed no address of GitHub Pages.
+    reason: Chart repositories that are not on GitHub Pages. A DNS lookup of each of these five hosts on 2026-12-28 showed no address of GitHub Pages and no name on github.io.
     addresses:
       - ananace.gitlab.io/charts
       - charts.jetstack.io

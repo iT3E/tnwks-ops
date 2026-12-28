@@ -53,12 +53,15 @@ MUST_FIND = {
         ("infrastructure/terraform/environments/prod/a/.terraform.lock.hcl", 'provider "registry.terraform.io/carlpett/sops" {\n', "registry.terraform.io/carlpett/sops", "provider-mirror"),
         ("infrastructure/terraform/environments/prod/a/versions.tf", 'terraform {\n  required_providers {\n    restapi = {\n      source  = "Mastercard/restapi"\n    }\n  }\n}\n', "registry.terraform.io/mastercard/restapi", "provider-mirror"),
         ("infrastructure/terraform/environments/prod/a/versions.tf", 'terraform {\n  required_providers {\n    github = { source = "integrations/github", version = "1" }\n  }\n}\n', "registry.terraform.io/integrations/github", "provider-mirror"),
+        ("infrastructure/terraform/modules/aws/identity/iam_roles.tf", 'module "a" {\n  source  = "terraform-aws-modules/iam/aws//modules/iam-role"\n  version = "~> 6.0"\n}\n', "registry.terraform.io/terraform-aws-modules/iam/aws", "module-source"),
+        ("infrastructure/terraform/modules/aws/identity/kms.tf", 'module "a" {\n  source  = "terraform-aws-modules/kms/aws"\n  version = "~> 4.0"\n}\n', "registry.terraform.io/terraform-aws-modules/kms/aws", "module-source"),
     ],
     "rebuild-tools": [
         ("infrastructure/ansible/roles/a/defaults/main.yml", "  url: https://github.com/siderolabs/talos/releases/download/v1.14.5/talosctl-linux-amd64\n", "github.com/siderolabs/talos/releases/download/v1.14.5/talosctl-linux-amd64", "file"),
         ("infrastructure/ansible/roles/a/defaults/main.yml", '  url: "https://github.com/getsops/sops/releases/download/{{ sops_version }}/sops"\n', "github.com/getsops/sops/releases/download/{{ sops_version }}/sops", "file"),
         (".github/workflows/a.yaml", '          curl -o a "https://github.com/FiloSottile/age/releases/download/@{AGE_VERSION}/age.tar.gz"\n', "github.com/FiloSottile/age/releases/download/@{AGE_VERSION}/age.tar.gz", "file"),
         ("Taskfile.yml", "      - brew install {{.DEPS}}\n      DEPS: >-\n        age\n        go-task/tap/go-task\n", "github.com/go-task/homebrew-tap", "file"),
+        ("bin/photo-archive-restore", 'URL = f"https://github.com/simulot/immich-go/releases/download/v{IMMICH_GO_VERSION}/{IMMICH_GO_ASSET}"\n', "github.com/simulot/immich-go/releases/download/v{IMMICH_GO_VERSION}/{IMMICH_GO_ASSET}", "file"),
     ],
     "node-images": [
         ("talos/ms-01/controlplane.yaml", "    image: ghcr.io/siderolabs/installer:v1.14.5\n", "ghcr.io/siderolabs/installer", "image"),
@@ -70,6 +73,7 @@ MUST_FIND = {
         ("kubernetes/apps/a/gitrepository.yaml", "  url: https://github.com/kubernetes-sigs/agent-sandbox.git\n", "github.com/kubernetes-sigs/agent-sandbox", "git-bundle"),
         ("kubernetes/apps/a/ocirepository.yaml", "  url: oci://ghcr.io/home-operations/charts/kopiur\n", "oci://ghcr.io/home-operations/charts/kopiur", "oci-chart"),
         ("kubernetes/apps/a/ocirepository.yaml", "  url: oci://ghcr.io/nvidia/openshell/helm-chart\n", "oci://ghcr.io/nvidia/openshell/helm-chart", "oci-chart"),
+        ("kubernetes/apps/ai/agents/checks/app/cronjobs.yaml", '                  url = ("https://github.com/NVIDIA/OpenShell/releases/download/v%s/"\n', "github.com/NVIDIA/OpenShell/releases/download/v%s", "file"),
     ],
     "ansible-collections": [
         ("infrastructure/ansible/requirements.yml", "  - name: https://github.com/ansible-collections/community.sops.git\n    type: git\n", "github.com/ansible-collections/community.sops", "git-bundle"),
@@ -116,10 +120,29 @@ MUST_FAIL = [
     ("infrastructure/terraform/a/main.tf", 'module "a" {\n  source  = "new-owner/thing/aws//modules/b"\n}\n', "registry.terraform.io/new-owner/thing/aws"),
     ("infrastructure/terraform/a/main.tf", 'module "a" {\n  source = "git::https://github.com/new-owner/module.git?ref=v1"\n}\n', "github.com/new-owner/module"),
     ("Taskfile.yml", "      - brew install new-owner/tap/tool\n", "github.com/new-owner/homebrew-tap"),
-    # A gap and an exclusion hold only for the files that they name.
-    ("kubernetes/apps/a/run.sh", "curl -LO https://github.com/simulot/immich-go/releases/download/v1/a\n", "github.com/simulot/immich-go/releases/download/v1/a"),
+    # A module that nobody listed, of an owner that has listed ones.
+    ("infrastructure/terraform/modules/aws/identity/kms.tf", 'module "a" {\n  source = "terraform-aws-modules/vpc/aws"\n}\n', "registry.terraform.io/terraform-aws-modules/vpc/aws"),
+    # A repository of a listed release is not a release.
+    ("kubernetes/apps/a/gitrepository.yaml", "  url: https://github.com/NVIDIA/OpenShell\n", "github.com/NVIDIA/OpenShell"),
+    # A new source in a file that has sources without a copy.
+    ("infrastructure/terraform/environments/prod/mikrotik/locals.tf", '      "https://raw.githubusercontent.com/new-owner/lists/master/hosts",\n', "raw.githubusercontent.com/new-owner/lists/master/hosts"),
+    # not_copied and an exclusion hold only for the files that they name.
+    ("kubernetes/apps/a/kustomization.yaml", "  - github.com/fluxcd/flux2/manifests/install?ref=v2\n", "github.com/fluxcd/flux2/manifests/install"),
+    ("kubernetes/apps/a/run.sh", "curl -LO https://raw.githubusercontent.com/anudeepND/blacklist/master/adservers.txt\n", "raw.githubusercontent.com/anudeepND/blacklist/master/adservers.txt"),
+    ("kubernetes/apps/a/run.sh", "pip install git+https://github.com/grafana/grafana-foundation-sdk@0a1b\n", "github.com/grafana/grafana-foundation-sdk"),
+    ("kubernetes/apps/a/gitrepository.yaml", "  url: https://github.com/betterleaks/betterleaks\n", "github.com/betterleaks/betterleaks"),
+    ("kubernetes/flux/meta/helm/a.yaml", "  url: https://bjw-s-labs.github.io/helm-charts/other/a.tgz\n", "bjw-s-labs.github.io/helm-charts/other/a.tgz"),
     ("kubernetes/apps/a/gitrepository.yaml", "  url: https://github.com/prometheus-operator/kube-prometheus\n", "github.com/prometheus-operator/kube-prometheus"),
 ]
+
+# The sources that stay without a copy, each in a file that uses it.
+NOT_COPIED = {
+    "flux-install-manifests": ("kubernetes/bootstrap/kustomization.yaml", "  - github.com/fluxcd/flux2/manifests/install?ref=v2.22.2\n"),
+    "router-block-lists": ("infrastructure/terraform/environments/prod/mikrotik/locals.tf", '      "https://raw.githubusercontent.com/VeleSila/yhosts/master/hosts",\n'),
+    "dashboard-sdk": ("observability/pyproject.toml", '  "sdk @ git+https://github.com/grafana/grafana-foundation-sdk@0a1b#subdirectory=python",\n'),
+    "workstation-tools": (".pre-commit-config.yaml", "  - repo: https://github.com/betterleaks/betterleaks\n"),
+    "ci-chart": (".github/workflows/observability.yaml", "          curl -fsSL https://bjw-s-labs.github.io/helm-charts/other/app-template-3.7.3.tgz\n"),
+}
 
 
 def fix(text: str) -> str:
@@ -151,6 +174,14 @@ class Find(unittest.TestCase):
                 self.assertIsNone(INVENTORY.skip(path))
                 unknown = [f.address for f in scan(path, text) if INVENTORY.rule(f) is None]
                 self.assertEqual(unknown, [address])
+
+    def test_each_source_without_a_copy_is_found(self):
+        self.assertEqual(list(NOT_COPIED), [n["id"] for n in INVENTORY.data["not_copied"]])
+        for name, (path, text) in NOT_COPIED.items():
+            with self.subTest(name):
+                self.assertIsNone(INVENTORY.skip(path))
+                rules = [INVENTORY.rule(f) for f in scan(path, text)]
+                self.assertEqual([(r.kind, r.id) for r in rules if r], [("not_copied", name)])
 
     def test_line_number(self):
         found = scan("a.yaml", "a: 1\n\nurl: https://github.com/o/r\n")
@@ -194,11 +225,13 @@ class Rules(unittest.TestCase):
             wide = {"id": "wide", "reason": "x", "addresses": [pattern]}
             with self.subTest(pattern):
                 self.assertIn("too wide", self.errors(lambda d, wide=wide: d["exclusions"].append(wide)))
-                self.assertIn("too wide", self.errors(lambda d, wide=wide: d["gaps"].append({**wide, "files": ["a"]})))
+                self.assertIn("too wide", self.errors(lambda d, wide=wide: d["not_copied"].append({**wide, "files": ["a"]})))
 
     def test_an_entry_needs_its_fields(self):
         self.assertIn("no reason", self.errors(lambda d: d["exclusions"].append({"id": "x", "addresses": ["github.com/o/r"]})))
-        self.assertIn("no files", self.errors(lambda d: d["gaps"].append({"id": "x", "reason": "x", "addresses": ["github.com/o/r"]})))
+        self.assertIn("no files", self.errors(lambda d: d["not_copied"].append({"id": "x", "reason": "x", "addresses": ["github.com/o/r"]})))
+        self.assertIn("no reason", self.errors(lambda d: d["not_copied"].append({"id": "x", "files": ["a"], "addresses": ["github.com/o/r"]})))
+        self.assertIn("gaps is no section", self.errors(lambda d: d.update(gaps=[])))
         self.assertIn("needs files", self.errors(lambda d: d["exclusions"].append({"id": "x", "reason": "x"})))
         self.assertIn("used twice", self.errors(lambda d: d["exclusions"].append({"id": "docs", "reason": "x", "files": ["a"]})))
         self.assertIn("not in methods", self.errors(lambda d: d["classes"][0]["copies"][0].update(method="x")))

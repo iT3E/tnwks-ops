@@ -5,8 +5,8 @@
     python3 .github/scripts/outside-sources.py --list [repo root]
 
 The inventory (infrastructure/outside-sources/inventory.yaml) holds the classes
-of outside sources, the gaps (known sources that no class covers yet) and the
-exclusions (addresses that are no source, each with its reason). This script
+of outside sources, the sources that stay without a copy (not_copied) and the
+exclusions (addresses that are no source). The last two give a reason. This script
 reads each file that Git tracks and fails (exit 1) with a GitHub annotation per
 address that none of them covers. infrastructure/outside-sources/README.md
 tells how to add a source.
@@ -44,6 +44,7 @@ from typing import NamedTuple
 
 INVENTORY = "infrastructure/outside-sources/inventory.yaml"
 HELP = "infrastructure/outside-sources/README.md"
+SECTIONS = {"version", "methods", "classes", "not_copied", "exclusions"}
 
 # No pattern may cover these: each stands for a source that nobody listed. Only
 # a class whose method is `image` may cover each image, because the copy reads
@@ -89,7 +90,7 @@ class Found(NamedTuple):
 
 
 class Rule(NamedTuple):
-    kind: str  # class, gap or exclusion
+    kind: str  # class, not_copied or exclusion
     id: str
     method: str
     pattern: str
@@ -252,9 +253,11 @@ class Inventory:
         self.rules: list[Rule] = []
         self.skipped: list[tuple[str, tuple[str, ...]]] = []
         self.comments: list[tuple[str, tuple[str, ...]]] = []
-        self.gaps: dict[str, str] = {}
+        self.not_copied: dict[str, str] = {}
         ids: set[str] = set()
         methods = data.get("methods") or {}
+        for section in sorted(set(data) - SECTIONS):
+            self.errors.append(f"{section} is no section of the inventory")
 
         def entry(kind: str, item: dict, *needed: str) -> str:
             name = str(item.get("id") or "")
@@ -275,10 +278,10 @@ class Inventory:
                 if not copy.get("addresses"):
                     self.errors.append(f"class {name}: a method has no addresses")
                 self.add("class", name, method, copy)
-        for item in data.get("gaps") or []:
-            name = entry("gap", item, "reason", "addresses", "files")
-            self.gaps[name] = str(item.get("reason") or "").strip()
-            self.add("gap", name, "", item)
+        for item in data.get("not_copied") or []:
+            name = entry("not_copied", item, "reason", "addresses", "files")
+            self.not_copied[name] = " ".join(str(item.get("reason") or "").split())
+            self.add("not_copied", name, "", item)
         for item in data.get("exclusions") or []:
             name = entry("exclusion", item, "reason")
             files = tuple(item.get("files") or ())
@@ -364,12 +367,11 @@ def main() -> int:
     for found, rule in covered:
         by_rule[rule.kind, rule.id].add(found.address)
         used.add(rule)
-    for kind in ("class", "gap", "exclusion"):
+    for kind in ("class", "not_copied", "exclusion"):
         for name in dict.fromkeys(r.id for r in inventory.rules if r.kind == kind):
             print(f"{kind} {name}: {len(by_rule[kind, name])} addresses")
-    for name, reason in inventory.gaps.items():
-        if by_rule["gap", name]:
-            print(f"::notice file={INVENTORY}::gap {name}, no class covers it: {' '.join(reason.split())}")
+    for name, reason in inventory.not_copied.items():
+        print(f"no copy of {name}: {reason}")
     for rule in inventory.rules:
         if rule.kind != "class" and rule not in used:
             print(f"::warning file={INVENTORY}::{rule.kind} {rule.id}: {rule.pattern} covers nothing now, remove it")
