@@ -103,6 +103,29 @@ seal the plugin deletes the entry.
 
 Only the infra agent has the tool. A subagent does not get it.
 
+### The rewrite of the store table
+
+The purge of OpenClaw removes the row of a deleted entry. The CronJob
+`store-rewrite` in `agents-infra`
+(`kubernetes/apps/ai/agents/infra/db/store-rewrite`) then runs `VACUUM FULL` on
+the table `secret_store_entries`, so the table gets new files with its live rows
+only. It runs each day at 01:10 UTC, before the base backup of 01:30.
+
+The table is locked while it is written. The job waits at most 2 seconds for the
+lock, and each statement ends after 20 seconds at most. The Job tries again up to
+three times.
+
+| Line in the log | Meaning |
+| --- | --- |
+| `store-rewrite result=ok tables=1` | The table has new files |
+| `reason=lock-timeout` | Another session held the table |
+| `reason=statement-timeout` | The rewrite took more than 20 seconds |
+| `reason=dead-rows` | An older transaction still needs a deleted row, so the new files hold it too |
+| `reason=no-table` | The database has no such table, or another role owns it |
+| `reason=psql-exit-2` | No connection to the database |
+
+A failed Job fires `AgentPlatformCronJobFailed`. The next run is on the next day.
+
 ### The bearer
 
 The Secret `write-guard-seal-token`, key `SEAL_TOKEN`, is in the guard and in the
