@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.757.0 - 2026-12-28
+
+### Removed
+
+* github: the plan gate file of the agent/ branch ruleset, which is applied
+
 ## v2.756.2 - 2026-12-28
 
 ### Fixed
