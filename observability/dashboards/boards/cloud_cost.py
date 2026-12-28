@@ -86,7 +86,7 @@ def board() -> Board:
                   "Cost of the current UTC day so far. OpenAI's cost data can lag by up to a day, so today often "
                   "reads low until the next day.", "stat"),
                 p("Last successful collection", f"{OPENAI_COLLECTED} * 1000", "dateTimeAsIso",
-                  "The runner reads OpenAI every four hours. Current cost panels require a snapshot from this UTC "
+                  "A CronJob reads OpenAI every four hours. Current cost panels require a snapshot from this UTC "
                   "month less than 14 hours old; today's spend also needs one from today. OpenAI cost data can lag "
                   "up to a day behind that read.", "stat"),
                 p("Spend by line item", f"sum by (k8s_cluster, line_item) ({LINE_ITEMS})", "currencyUSD",

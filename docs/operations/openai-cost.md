@@ -8,14 +8,15 @@ begin at 00:00 UTC.
 
 ## What it reads
 
-The [OpenAI cost metrics workflow](../../.github/workflows/openai-cost-metrics.yaml)
-runs every four hours on `main` from the homelab-wsl ops runner, like the
-[AWS budget metrics](aws-cost.md). Its script,
-[openai-cost-metrics.py](../../.github/scripts/openai-cost-metrics.py),
+The CronJob `openai-cost` in `monitoring` runs every four hours on
+homelab-wsl ([openai-cost](../../kubernetes/apps/monitoring/openai-cost/app/cronjob.yaml)).
+Its script,
+[openai_cost.py](../../kubernetes/apps/monitoring/openai-cost/app/scripts/openai_cost.py),
 reads the [Costs API](https://platform.openai.com/docs/api-reference/usage/costs)
 (`GET /v1/organization/costs`) for the daily buckets since the 1st of the
 month, grouped by line item, follows every page, and PUTs three gauges to
-the in-cluster Pushgateway group `openai_cost`:
+the in-cluster Pushgateway group `openai_cost`. Its network policy lets it
+reach api.openai.com and the Pushgateway, nothing else:
 
 | Series | Value |
 | --- | --- |
@@ -36,22 +37,24 @@ The Costs API takes an OpenAI Admin key, not the project key LiteLLM
 calls the models with. Create one in the OpenAI platform (organization
 settings, Admin keys) with **read-only** permissions: it can read usage
 and costs, and can't change the organization, its projects, members or
-keys. The workflow reads it as OPENAI_ADMIN_KEY from the GitHub
-environment `openai-cost`. Terraform creates the environment, with
-deployments from `main` only (the github root,
-`infrastructure/terraform/environments/prod/github/main.tf`). Its value
-is set by hand, and Terraform doesn't manage it
-([github.md](github.md), "What stays by hand").
+keys. The job reads it as OPENAI_ADMIN_KEY from the Secret
+`openai-cost-admin-key`, which is SOPS-encrypted in
+[secret.sops.yaml](../../kubernetes/apps/monitoring/openai-cost/app/secret.sops.yaml).
+Anyone who can read the Secrets of `monitoring` can read it, so keep it
+read-only.
 
-Set or rotate it from a file, so the value never appears in the shell
-history or in an argument:
+To rotate it, give the file a new data key first ([sops.md](sops.md), "A new
+value"). Then read the new key from a file, so the value never appears in
+the shell history or in an argument:
 
 ```sh
-gh secret set OPENAI_ADMIN_KEY --env openai-cost --repo iT3E/tnwks-ops < file
+f=kubernetes/apps/monitoring/openai-cost/app/secret.sops.yaml
+bin/sops --rotate --in-place "$f"
+tr -d '\r\n ' < file | jq -Rs . | bin/sops set --value-stdin "$f" '["stringData"]["OPENAI_ADMIN_KEY"]'
 ```
 
-Then delete the file. When rotating, revoke the old key in OpenAI after
-the next run succeeds.
+Then delete the file and merge the change. Revoke the old key in OpenAI
+after the next run succeeds.
 
 ## Realtime voice cost by agent
 
@@ -82,19 +85,19 @@ snapshot. For invoice figures, use OpenAI's usage page.
 
 ## Verify after deployment
 
-1. Confirm the Deploy apply of the github root (job
-   `terraform / Apply GitHub`) created the environment `openai-cost`,
-   and that Flux reconciled the Pushgateway and the dashboard.
-2. Set OPENAI_ADMIN_KEY as above.
-3. Run the OpenAI cost metrics workflow on `main` or wait for the next
-   scheduled run. The job logs "Published the OpenAI cost snapshot" and
-   the number of line items, no amounts.
-4. Open Cloud Cost, tab OpenAI, and compare the month-to-date spend and
+1. Confirm that Flux reconciled the Kustomizations `openai-cost` and
+   `pushgateway`.
+2. Wait for the next scheduled run, or start one:
+   `kubectl -n monitoring create job --from=cronjob/openai-cost openai-cost-manual`.
+   The job logs "Published the OpenAI cost snapshot" and the number of
+   line items, no amounts.
+3. Open Cloud Cost, tab OpenAI, and compare the month-to-date spend and
    the line items with OpenAI's usage page, allowing for the lag.
 
 If the last collection is from a previous UTC month or is at least 14
 hours old, the cost panels show missing evidence; today's spend also
-needs a snapshot from today. Check the workflow: HTTP 401 means the key
+needs a snapshot from today. A failed job raises KubeJobFailed. Check its
+log: HTTP 401 means the key
 is invalid or revoked, 403 that it can't read usage and costs. Then check
 that Prometheus scrapes the Pushgateway. A Pushgateway restart discards
 its in-memory snapshot, so the next run repopulates current metrics.
