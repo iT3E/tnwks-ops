@@ -10,7 +10,7 @@
 # line. Quote a scalar that looks like a number, a date or a yes.
 targets:
   # The dummy target of the build checks. Its value is a random marker with no
-  # use, and nothing applies its file. No real target before phase 10.
+  # use, and nothing applies its file.
   - name: dummy-marker
     domain: infra
     kind: typed
@@ -19,6 +19,33 @@ targets:
         secret: seal-dummy
         namespace: agents-infra
         key: marker
+    recipients:
+      age:
+        - age1mzxwncaj0364q8jxfj0y73ptt63czwxucf9lrnn28c7kwyr5wfdsj9gsk2
+        - age12uckcdwv9p2s75ae3h20wgn70taatdzzl44n9x6vr8h9qurzkaqqkhphz7
+        - age1lpt37nvkct4l296q7wtueg79msn5x2ul0pcwaclzx2slyv2pnecs4nm6g6
+        - age1g7c0eg586wlen6s0dgprcvtahx0cqq3zl35xdg64vdr8wpg0n3cqcgp967
+      kms:
+        - 'arn:aws:kms:us-west-2:654654220436:key/mrk-74c4597ebffd41d38a852228e13d76cc+arn:aws:iam::654654220436:role/iam-role-sops'
+    card: false
+  # The key of infra at the model bridge: LiteLLM sends it, and the bridge
+  # knows the trust domain by it. One value in two files, each with this value
+  # only. Both consumers restart on a new value (Reloader). Made: 64 hex
+  # characters, as in docs/apps/litellm.md (32 or more, not from sk-ant-).
+  - name: bridge-key-infra
+    domain: infra
+    kind: made
+    length: 64
+    alphabet: '0123456789abcdef'
+    copies:
+      - path: kubernetes/apps/ai/litellm/app/secret-bridge-key-infra.sops.yaml
+        secret: litellm-bridge-key-infra
+        namespace: ai
+        key: BRIDGE_KEY_INFRA
+      - path: kubernetes/apps/ai/model-bridge/app/secret-key-infra.sops.yaml
+        secret: model-bridge-key-infra
+        namespace: ai
+        key: BRIDGE_KEY_INFRA
     recipients:
       age:
         - age1mzxwncaj0364q8jxfj0y73ptt63czwxucf9lrnn28c7kwyr5wfdsj9gsk2

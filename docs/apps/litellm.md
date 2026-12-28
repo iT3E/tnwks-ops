@@ -92,8 +92,9 @@ name from one to the other, by one line in git.
   holds the sign-in of the plan; this pod never does. LiteLLM sends the
   `api_key` of an `anthropic/` entry with an `api_base` in the `x-api-key`
   header, and the bridge knows the trust domain of a call by that key. Each
-  bridge key is in `litellm-secret` (an env var of the `app` container) and,
-  with the same value, in `model-bridge-secret`. The keys are 32 characters
+  bridge key is in `litellm-bridge-key-<domain>` (an env var of the `app`
+  container) and, with the same value, in `model-bridge-key-<domain>` (data
+  key `BRIDGE_KEY_<DOMAIN>` in both). The keys are 32 characters
   or more and don't start with `sk-ant-` (the bridge README has why).
   `forward_llm_provider_auth_headers` stays off, so the key of the caller
   never goes on to the bridge.
@@ -188,7 +189,7 @@ Opus on Bedrock, for one session at a time, without a pull request:
   starts on `agents-infra`.
 - **What allows it.** The entry `agents-infra-bedrock` in `model_list`
   (`app/configmap.yaml`), the model list of the key `agents-infra`
-  (`keys.json`, pinned in `ensure_keys.py`), and the two names in
+  (pinned in `ensure_keys.py`), and the two names in
   `modelPolicy.allow` of the agent's `openclaw.json`. The picker and
   `/model` offer only the names of that list.
 - **The agent can switch too.** Its `session_status` tool sets the same
@@ -227,7 +228,7 @@ is the backup.
   two by name, the one exception to "agents never call an entry by name".
   The Bedrock ones end in `-bedrock`, like `agents-infra-bedrock`.
 - **What allows them.** The entries in `model_list`, the `agents-infra` key
-  (keys.json and `AGENT_KEYS` of `ensure_keys.py`), the `litellm` provider of
+  (`AGENT_KEYS` of `ensure_keys.py`), the `litellm` provider of
   the agent, and both `modelPolicy.allow` lists of the agent. The allow lists
   also put all four in the model picker of the Control UI.
 - **The bridge.** Each recall has its own system prompt and history, so it is a
@@ -283,7 +284,7 @@ With the master key in a variable and never on the screen:
 
 ```sh
 kubectl -n ai port-forward svc/litellm-app 4000:4000 &
-KEY=$(kubectl -n ai get secret litellm-secret -o jsonpath='{.data.LITELLM_MASTER_KEY}' | base64 -d)
+KEY=$(kubectl -n ai get secret litellm-master-key -o jsonpath='{.data.LITELLM_MASTER_KEY}' | base64 -d)
 curl -s localhost:4000/v1/messages \
   -H "x-api-key: $KEY" -H 'anthropic-version: 2023-06-01' -H 'Content-Type: application/json' \
   -d '{"model":"agents-infra","max_tokens":32,"messages":[{"role":"user","content":"Say ok"}]}'
@@ -303,13 +304,10 @@ Bedrock is the last resort: `agents-lab-haiku-bedrock` is the backup only. The n
 
 Its key `agents-lab` lists that name and `gpt-realtime-2.1` (realtime Talk)
 and has a spend limit, so a POC that loops stops at the limit and nothing
-else of the lab costs money. The
-entry of `keys.json` (the value is in the Secret of the lab too, key
-`LITELLM_API_KEY`):
-
-```json
-{"alias": "agents-lab", "key": "sk-agents-lab-<random hex>", "models": ["agents-lab", "gpt-realtime-2.1"], "max_budget": 10, "budget_duration": "30d"}
-```
+else of the lab costs money. Its
+fields are in `DECLARED` of `ensure_keys.py`, and its value is in the Secret
+`litellm-key-agents-lab` and in the Secret of the lab, key
+`LITELLM_API_KEY`.
 
 The lab reaches the gateway from site 2 as the transcriber does, on
 `LITELLM_URL` of the cluster-settings of site 2: the LAN bridge of the site 1
@@ -340,15 +338,19 @@ was created in AWS for it.
 Each app gets its own LiteLLM virtual key, limited to the models it needs.
 Keys are declared, not created by hand:
 
-- `app/secret-keys.sops.yaml` holds `keys.json`, a list of
-  `{"alias", "key", "models"}`. An entry may also set a spend limit:
+- Each key value has one Secret, `litellm-key-<alias>`, data key `key`
+  (`app/secret-key-<alias>.sops.yaml`). The pod mounts them as one folder with
+  one file for each alias. The key `metrics-scrape` comes from the Secret that
+  Prometheus reads, `litellm-metrics-scrape`.
+- `DECLARED` in `app/scripts/ensure_keys.py` holds the other fields of each
+  alias, in plain text: its `"models"`, and for some a spend limit:
   `"max_budget"` (US dollars) and `"budget_duration"` (when the spend
   resets, such as `"30d"`). LiteLLM refuses the key's calls once it has spent
-  the limit, and counts the spend in its database. An entry may also set
+  the limit, and counts the spend in its database. An alias may also set
   `"allowed_routes"`, the only routes that its key may call.
 - The `ensure-keys` sidecar (`app/scripts/ensure_keys.py`) creates each key
   with that exact value, or updates its models (and its limit, when the entry
-  sets one) if it exists, then re-checks every 6 hours. Keys not in the list
+  sets one) if it exists, then re-checks every 6 hours. Keys not in the folder
   are left alone, but for the four agent keys of the household and infra
   trust domains (`AGENT_KEYS`): each other key with that alias is deleted
   before the key of the file is made or updated, so a new value in the file
@@ -365,10 +367,35 @@ Keys are declared, not created by hand:
 | `transcriber` | `claude-sonnet` | the transcriber's daily summaries (`docs/apps/transcriber.md`) |
 | `metrics-scrape` | `["no-default-models"]`, routes `["/metrics"]` | the scrape of the metrics by Prometheus, and its daily check ([Metrics](#metrics)) |
 
-To add one: generate a value (`sk-<app>-` and random hex), add the entry to
-`keys.json`, and put the value in the app's Secret. Add its alias to the
+To add one: add the alias and its models to `DECLARED`, generate a value
+(`sk-<app>-` and random hex), put it in a new `app/secret-key-<alias>.sops.yaml`,
+name that file in `app/kustomization.yaml` and in the volume `keys` of
+`app/helmrelease.yaml`, and put the value in the app's Secret. An alias with no
+file, and a file that `DECLARED` does not name, is an error in the log of the
+sidecar, and the other keys go on. Add the alias to the
 declared names of the scrape too ([Metrics](#metrics)), or its calls read
 `undeclared` on the AI board.
+
+### Secrets
+
+Each value has one SOPS file, one Secret and one data key, all in the
+namespace `ai`:
+
+| Secret | Data key | Read by |
+| --- | --- | --- |
+| `litellm-key-<alias>` | `key` | The `ensure-keys` sidecar, and the daily key check for the agent keys of the household and infra |
+| `litellm-metrics-scrape` | `token` | Prometheus, the sidecar and the daily key check |
+| `litellm-bridge-key-<domain>` | `BRIDGE_KEY_<DOMAIN>` | The `app` container |
+| `litellm-master-key` | `LITELLM_MASTER_KEY` | The `app` container and the sidecar |
+| `litellm-database` | `DATABASE_PASSWORD` | The `app` container |
+| `litellm-openai`, `litellm-elevenlabs` | `OPENAI_API_KEY`, `ELEVENLABS_API_KEY` | The `app` container |
+| `model-bridge-oauth` | `CLAUDE_CODE_OAUTH_TOKEN` | The model bridge |
+| `model-bridge-key-<domain>` | `BRIDGE_KEY_<DOMAIN>` | The model bridge |
+
+`bin/split-model-secrets` made these files from the older ones
+(`litellm-secret`, `litellm-keys` and `model-bridge-secret`), and
+`bin/split-model-secrets --list` prints each path. The older three stay until
+each consumer runs on the new ones.
 
 ### Keys of the agent platform
 
@@ -401,7 +428,7 @@ names the Service `litellm-app`).
   encrypted file for the workstreams that make the Secrets of the two
   domains.
 
-- The owner adds each entry to `keys.json`, with its value
+- The owner adds the file of each key, with its value
   (`sk-agents-<name>-` and random hex), when the agent of that trust domain
   is ready to use it. The same value goes in that trust domain's own Secret.
 - No spend limit for now: the entries set no `max_budget` until the pilot
@@ -409,11 +436,8 @@ names the Service `litellm-app`).
   the plan, so the spend logs show use and not money paid.
 - The entry `agents-main-embeddings` is the same: the key `agents-main`
   lists it from the start.
-- The config change adds the entry `agents-finance-embeddings` only. The
-  owner adds it to the models of `agents-finance` in `keys.json`, the
-  encrypted key list (`secret-keys.sops.yaml`), before the finance agent
-  starts; git has no plain copy of that list. Until then no agent key with
-  a models list can call the entry, and the memory search of finance fails.
+- The entry `agents-finance-embeddings` is in the models of `agents-finance`
+  in `DECLARED`.
 - Never leave `models` empty: a key with an empty list can call every model,
   each embedding entry and each `claude-opus-*` entry too, so the text of one
   trust domain could go to the entry of another.
@@ -452,7 +476,7 @@ by key ([the AI board](../operations/observability-implementation.md#the-ai-boar
   `litellm-metrics-scrape` (`app/secret-metrics-scrape.sops.yaml`, key
   `token`), as the `serviceMonitor` of `app/helmrelease.yaml` says.
 - **Declared names.** A key made by hand in the admin UI can have any name.
-  The scrape keeps the names of the keys in `keys.json` (`agents-main`,
+  The scrape keeps the names of these keys (`agents-main`,
   `agents-finance`, `agents-workflows`, `agents-coordinator`,
   `agents-household-finance`, `agents-health`, `agents-infra`, `transcriber`,
   `metrics-scrape`, `agents-lab`), `None` (a call with no valid key) and `other` (the cap),
@@ -479,10 +503,8 @@ by key ([the AI board](../operations/observability-implementation.md#the-ai-boar
   name that is not in the model list of that key, and the name that is no
   model: each call must get 403 too. The model list of each agent key is
   the one of `PINNED` in `ensure_keys.py` (the CronJob loads that file), so
-  its entry of `keys.json` needs no model list, and an entry that lists
-  other models fails the Job before any call. It reads those keys from `keys.json`
-  of `litellm-keys` (the Secret of the ensure-keys sidecar, mounted in the
-  Job only), and never calls a name of the key, so the check makes no
+  no model name is copied. It reads those keys from their Secrets
+  (`litellm-key-<alias>`, mounted as a folder), and never calls a name of the key, so the check makes no
   model call. An agent key with no entry fails the Job before any call.
   It prints one line for each call, with the alias of the key, never the
   key. The AI board shows the CronJob on its Checks tab. The refused calls

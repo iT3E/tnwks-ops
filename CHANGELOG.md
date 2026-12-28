@@ -3,6 +3,82 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.764.0 - 2026-12-28
+
+### Added
+
+* agents: the first real target of the seal, the key of infra at the model bridge (bridge-key-infra), with its two copies.
+
+## v2.763.0 - 2026-12-28
+
+### Added
+
+* docs: the yearly drill with the owner keys, on the bridge key of infra.
+
+## v2.762.0 - 2026-12-28
+
+### Added
+
+* agents: a daily job rewrites the store table of the infra gateway (VACUUM FULL), before the base backup of its database.
+
+## v2.761.0 - 2026-12-28
+
+### Added
+
+* write-guard, merge check: the store of the seal records is on, and the merge check gets their read through the provider seal-records. Each sealed file still goes to the owner.
+
+## v2.760.0 - 2026-12-28
+
+### Changed
+
+* LiteLLM and the model bridge read one Secret for each value (docs/apps/litellm.md, "Secrets"). The ensure-keys sidecar and the daily key check read a folder with one key file for each alias, and the models and limits of each alias are in plain git (DECLARED in ensure_keys.py). bin/split-model-secrets makes the files from the older ones and compares each value.
+
+## v2.759.1 - 2026-12-28
+
+### Fixed
+
+* agents-infra: the purge test waits for its database before its first step.
+
+## v2.759.0 - 2026-12-28
+
+### Added
+
+* agents-infra: a purge test of the store of the gateway for one run (effort 0012, task 5.3): a new empty database cluster with a retention of one day, a test gateway and a Job, with dummy values only.
+
+## v2.758.0 - 2026-12-28
+
+### Changed
+
+* LiteLLM rolls with RollingUpdate: the new pod is ready before the old one stops. It was Recreate, the default of the chart, so each rollout had a short time with no gateway. The change itself restarts no pod.
+
+## v2.757.0 - 2026-12-28
+
+### Removed
+
+* github: the plan gate file of the agent/ branch ruleset, which is applied
+
+## v2.756.2 - 2026-12-28
+
+### Fixed
+
+* ci: the recorder of the test map leaves out the temporary folders that a test deletes, so the map is not stale after each run
+
+## v2.756.1 - 2026-12-28
+
+### Fixed
+
+* The infra agent and its workspace-backup restore-test check move to tnwks-agent-image 0.37.1, still on OpenClaw 2026.12.21. The mute button of web Talk now keeps a muted microphone muted when the voice changes during a call, and it also mutes split Talk. The household agent follows in a separate change.
+
+### Security
+
+* github: a ruleset on the agent/ branches of tnwks-ops, so only the App of the infra agent, the release App and admins create or update one
+
+## v2.756.0 - 2026-12-28
+
+### Added
+
+* write-guard: a store for the seal records of effort 0012 that a restart keeps, and a read of the records for the merge check, on a port of its own with a bearer of its own. Both are off: the Component seal-records turns them on.
+
 ## v2.755.0 - 2026-12-28
 
 ### Added
