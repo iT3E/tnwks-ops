@@ -59,3 +59,6 @@ resources:
   - ./workspace-share/ks.yaml
   - ./workspace-backup/ks.yaml
   - ./share-check/ks.yaml
+  # One snapshot of each share and of agent-state right before the switch
+  # (workspace-snapshots/ks.yaml). Out again after the switch.
+  - ./workspace-snapshots/ks.yaml

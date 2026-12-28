@@ -1,0 +1,78 @@
+---
+# Four snapshots right before the switch of the household agents to their
+# shares (effort 0017): the three shares, and agent-state, the state volume of
+# the gateway with the old workspaces, their .git and the kept files. All four
+# succeeded: the condition of the merge of the switch.
+#
+# kopiur runs a Snapshot once, when it is made, with the policy that it names:
+# the policies of the nightly snapshots (../../workspace-backup/app/backup.yaml
+# and ../../agent/app/backup.yaml), with their claim, mover user and
+# repository. So list this folder in ../../kustomization.yaml on the day of the
+# switch only; a second run needs new names.
+#
+# The gateway runs on, as each night: the mover reads the live agent-state
+# claim read only, on the node of the agent (copyMethod Direct; local-path has
+# no CSI snapshots). So a file that changes in that time is not at one point in
+# time. The archives on the volume are the consistent copy of the databases.
+#
+# Retain: the snapshot stays in the repository when Flux deletes this object
+# (the default is Delete). pin: the retention of the policy never expires it.
+# Before the switch the shares of the coordinator and finance hold notes only,
+# and the share of health is empty.
+#
+# To check: four lines, each with PHASE Succeeded, PINNED true and an ID.
+#   kubectl -n agents-household get snapshots.kopiur.home-operations.com \
+#     agent-state-pre-switch-1 workspace-coordinator-pre-switch-1 \
+#     workspace-finance-pre-switch-1 workspace-health-pre-switch-1 \
+#     -o custom-columns=NAME:.metadata.name,PHASE:.status.phase,PINNED:.status.pinned,ID:.status.snapshot.kopiaSnapshotID,BYTES:.status.stats.sizeBytes
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: Snapshot
+metadata:
+  name: agent-state-pre-switch-1
+spec:
+  policyRef:
+    name: agent-state
+  description: before the switch of the household agents to their shares
+  tags:
+    reason: pre-switch
+  deletionPolicy: Retain
+  pin: true
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: Snapshot
+metadata:
+  name: workspace-coordinator-pre-switch-1
+spec:
+  policyRef:
+    name: workspace-coordinator
+  description: before the switch of the household agents to their shares
+  tags:
+    reason: pre-switch
+  deletionPolicy: Retain
+  pin: true
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: Snapshot
+metadata:
+  name: workspace-finance-pre-switch-1
+spec:
+  policyRef:
+    name: workspace-finance
+  description: before the switch of the household agents to their shares
+  tags:
+    reason: pre-switch
+  deletionPolicy: Retain
+  pin: true
+---
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: Snapshot
+metadata:
+  name: workspace-health-pre-switch-1
+spec:
+  policyRef:
+    name: workspace-health
+  description: before the switch of the household agents to their shares
+  tags:
+    reason: pre-switch
+  deletionPolicy: Retain
+  pin: true
