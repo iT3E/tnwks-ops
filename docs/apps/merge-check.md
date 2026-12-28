@@ -165,12 +165,28 @@ them stays in the hard tier.
 The identity module of AWS and the Terraform bootstrap roots are hard paths with
 no exception.
 
+## Sealed files
+
+The table `[sealed]` of the tier file names the target list of the seal
+([seal.md](seal.md#the-targets)). With it, a pull request leaves the content rule
+`sops` of the hard tier when all of this holds:
+
+- it changes all copies of one target, and nothing else;
+- the sha256 of each file at the head is in the records of the write guard, under
+  one request ID, and no newer seal of the target is there;
+- the record has the card of the owner when the target is of another domain than
+  infra, has `card: true`, or gets its first files.
+
+The proof decides, and no model reads a sealed file. When the write guard does
+not answer, the proof fails and the next run tries again. Each other SOPS change
+stays with the owner. To turn this off, take the table out of the tier file.
+
 ## The record of a gate
 
 Each `Merge gate` run holds the inputs of main it was decided on, as one JSON
 line in its `output.text` (format `merge-check/main-inputs/v1`): the branch, the
 commit of main, the blob of each input file of main (the tier file, the
-betterleaks config, the `script` of each exception and the
+betterleaks config, the seal target list, the `script` of each exception and the
 `build_success_workflow` file), a hash of the code and of the prompt, and the
 times. A gate whose files differ from the blobs on main now is stale.
 

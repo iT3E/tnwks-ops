@@ -287,8 +287,10 @@ While the ID of tnwks-ops does not resolve, a sealed file is refused
 | a push through the git gate ([git-gate.md](git-gate.md)) | no: the gate does not call this guard |
 | a branch create, a branch update, a merge | no: they carry no file; the merge check reads the files |
 
-In each case a sealed file stays in the hard tier of the merge check, so the
-owner merges it ([merge-check.md](merge-check.md)).
+The merge check then decides on the bytes of the head: a sealed file leaves the
+hard tier only with the proof of a seal in the records of this guard
+([merge-check.md](merge-check.md#sealed-files)). Any other SOPS file goes to the
+owner.
 
 Port 8081 is in the Service, and only the Gateway pod of the infra agent reaches
 it (`app/networkpolicy.yaml`). To turn the seal record off, set `GUARD_SEAL` to
