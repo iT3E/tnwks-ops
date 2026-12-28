@@ -3,6 +3,16 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.751.0 - 2026-12-28
+
+### Added
+
+* security: the operator playbook of the Wazuh agents can register an agent again that the manager does not know any more (wazuh_agent_reenroll=true): it stops the agent, enrolls it with a new token and --force-enroll, and starts it again.
+
+### Fixed
+
+* ansible: the collections come from their own GitHub repositories, each pinned to the commit of its release, so the Ansible jobs run while Ansible Galaxy is down.
+
 ## v2.750.0 - 2026-12-28
 
 ### Changed
