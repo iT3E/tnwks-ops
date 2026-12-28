@@ -4,11 +4,15 @@ kind: Kustomization
 namespace: ai
 resources:
   - ./configmap.yaml
-  - ./secret.sops.yaml
   - ./secret-roles-anywhere.sops.yaml
+  # One Secret for each value (docs/apps/litellm.md, "Secrets").
+  # The LiteLLM key of each alias, data key `key`.
+  # No workload reads these two after the split. They go in a later pull
+  # request, once each consumer runs on the Secrets above.
+  - ./secret.sops.yaml
   - ./secret-keys.sops.yaml
   # The key of the metrics scrape (Secret litellm-metrics-scrape, key token):
-  # the same value as the entry `metrics-scrape` of keys.json.
+  # the ensure-keys sidecar reads it as the key `metrics-scrape`.
   - ./secret-metrics-scrape.sops.yaml
   - ./helmrelease.yaml
   - ./prometheusrule.yaml

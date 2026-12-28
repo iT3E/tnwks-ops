@@ -75,62 +75,62 @@ spec:
               - --port
               - "4000"
             env:
-              # LiteLLM's own cnpg role (`litellm`), password in litellm-secret.
+              # LiteLLM's own cnpg role (`litellm`), password in litellm-database.
               # Composed into DATABASE_URL via k8s env-var expansion, so the
               # password itself never lands in git.
               - name: DATABASE_PASSWORD
                 valueFrom:
                   secretKeyRef:
-                    name: litellm-secret
+                    name: litellm-database
                     key: DATABASE_PASSWORD
               - name: DATABASE_URL
                 value: "postgresql://litellm:$(DATABASE_PASSWORD)@litellm-pg-rw.databases.svc.cluster.local:5432/litellm"
               - name: LITELLM_MASTER_KEY
                 valueFrom:
                   secretKeyRef:
-                    name: litellm-secret
+                    name: litellm-master-key
                     key: LITELLM_MASTER_KEY
               # The bridge key of each trust domain, for the claude-opus-bridge-*
-              # entries (configmap.yaml). The model bridge holds the same values
-              # in model-bridge-secret.
+              # entries (configmap.yaml), each from a Secret of its own. The
+              # model bridge holds the same values in model-bridge-key-<domain>.
               - name: BRIDGE_KEY_MAIN
                 valueFrom:
                   secretKeyRef:
-                    name: litellm-secret
+                    name: litellm-bridge-key-main
                     key: BRIDGE_KEY_MAIN
               - name: BRIDGE_KEY_FINANCE
                 valueFrom:
                   secretKeyRef:
-                    name: litellm-secret
+                    name: litellm-bridge-key-finance
                     key: BRIDGE_KEY_FINANCE
               - name: BRIDGE_KEY_WORKFLOWS
                 valueFrom:
                   secretKeyRef:
-                    name: litellm-secret
+                    name: litellm-bridge-key-workflows
                     key: BRIDGE_KEY_WORKFLOWS
               - name: BRIDGE_KEY_HEALTH
                 valueFrom:
                   secretKeyRef:
-                    name: litellm-secret
+                    name: litellm-bridge-key-health
                     key: BRIDGE_KEY_HEALTH
               - name: BRIDGE_KEY_INFRA
                 valueFrom:
                   secretKeyRef:
-                    name: litellm-secret
+                    name: litellm-bridge-key-infra
                     key: BRIDGE_KEY_INFRA
               # The speech vendors of the voice spike (effort 0019), for the
-              # voice-* entries (configmap.yaml). Required: litellm-secret has
-              # both, and the schema of app-template 3.7.3 takes no optional
+              # voice-* entries (configmap.yaml). Required: each
+              # has a Secret, and the schema of app-template 3.7.3 takes no optional
               # key on a secretKeyRef.
               - name: OPENAI_API_KEY
                 valueFrom:
                   secretKeyRef:
-                    name: litellm-secret
+                    name: litellm-openai
                     key: OPENAI_API_KEY
               - name: ELEVENLABS_API_KEY
                 valueFrom:
                   secretKeyRef:
-                    name: litellm-secret
+                    name: litellm-elevenlabs
                     key: ELEVENLABS_API_KEY
               # Bedrock credentials: boto3 reads them from the aws-credentials
               # sidecar, which serves the EC2 metadata API on localhost.
@@ -200,9 +200,10 @@ spec:
                 memory: 16Mi
               limits:
                 memory: 64Mi
-          # Makes LiteLLM's virtual keys match litellm-keys (create or update
-          # by key value; see scripts/ensure_keys.py), then re-checks every 6 h.
-          # Reloader restarts the pod when that Secret changes.
+          # Makes LiteLLM's virtual keys match the key folder (the volume
+          # keys: one file for each alias, create or update by key value; see
+          # scripts/ensure_keys.py), then re-checks every 6 h. Reloader restarts
+          # the pod when one of those Secrets changes.
           ensure-keys:
             image:
               repository: ghcr.io/berriai/litellm
@@ -214,10 +215,10 @@ spec:
               - name: LITELLM_MASTER_KEY
                 valueFrom:
                   secretKeyRef:
-                    name: litellm-secret
+                    name: litellm-master-key
                     key: LITELLM_MASTER_KEY
-              - name: KEYS_FILE
-                value: /keys/keys.json
+              - name: KEYS_DIR
+                value: /keys
             resources:
               requests:
                 cpu: 5m
@@ -305,10 +306,71 @@ spec:
             aws-credentials:
               - path: /roles-anywhere
                 readOnly: true
+      # One file for each alias, each from a Secret of its own; the name of the
+      # file is the alias. The key of the scrape comes from the Secret that
+      # Prometheus reads. DECLARED of scripts/ensure_keys.py names the same
+      # aliases (observability/tests/test_model_secrets.py).
       keys:
-        type: secret
-        name: litellm-keys
-        defaultMode: 0400
+        type: custom
+        volumeSpec:
+          projected:
+            defaultMode: 0400
+            sources:
+              - secret:
+                  name: litellm-key-agents-coordinator
+                  items:
+                    - key: key
+                      path: agents-coordinator
+              - secret:
+                  name: litellm-key-agents-finance
+                  items:
+                    - key: key
+                      path: agents-finance
+              - secret:
+                  name: litellm-key-agents-health
+                  items:
+                    - key: key
+                      path: agents-health
+              - secret:
+                  name: litellm-key-agents-household-finance
+                  items:
+                    - key: key
+                      path: agents-household-finance
+              - secret:
+                  name: litellm-key-agents-infra
+                  items:
+                    - key: key
+                      path: agents-infra
+              - secret:
+                  name: litellm-key-agents-lab
+                  items:
+                    - key: key
+                      path: agents-lab
+              - secret:
+                  name: litellm-key-agents-main
+                  items:
+                    - key: key
+                      path: agents-main
+              - secret:
+                  name: litellm-key-agents-pilot
+                  items:
+                    - key: key
+                      path: agents-pilot
+              - secret:
+                  name: litellm-key-agents-workflows
+                  items:
+                    - key: key
+                      path: agents-workflows
+              - secret:
+                  name: litellm-key-transcriber
+                  items:
+                    - key: key
+                      path: transcriber
+              - secret:
+                  name: litellm-metrics-scrape
+                  items:
+                    - key: token
+                      path: metrics-scrape
         advancedMounts:
           litellm:
             ensure-keys:
