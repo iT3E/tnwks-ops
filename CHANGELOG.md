@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.770.0 - 2026-12-29
+
+### Added
+
+* **govee2mqtt**: bridge the Govee outdoor lights into Home Assistant over MQTT, through the Govee cloud API (homelab-wsl only). The init container of mosquitto adds its MQTT user.
+
 ## v2.769.0 - 2026-12-29
 
 ### Changed
