@@ -642,10 +642,10 @@ def notes_listed() -> bool:
 @pytest.mark.parametrize("agent", AGENTS)
 def test_the_notes_test_is_listed_only_with_the_name_of_a_snapshot_of_its_agent(agent):
     (name,) = notes_names(agent)
-    if notes_listed():
-        assert re.fullmatch(rf"workspace-{agent}-\d{{14}}", name), name
-    else:
-        assert name == f"workspace-{agent}-SET-ME"
+    # The cleanup takes the line out first and sets the placeholder back in a
+    # later change, so a test that is not listed can still hold a real name.
+    real = re.fullmatch(rf"workspace-{agent}-\d{{14}}", name)
+    assert real or (not notes_listed() and name == f"workspace-{agent}-SET-ME"), name
 
 
 @pytest.mark.parametrize("agent", AGENTS)
