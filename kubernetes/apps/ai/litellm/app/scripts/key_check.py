@@ -21,7 +21,9 @@ AGENT_KEYS_FILE, a keys.json) and the model list of that key from PINNED of ensu
 (ENSURE_KEYS_FILE, in the ConfigMap of this script), as the ensure-keys
 sidecar does: the entry of an agent may hold only its alias and its key
 (effort 0012), and no model name is copied here. It calls each name that is
-not in that list, and the one name that is no model, with that key. Each
+not in that list, and the one name that is no model, with that key. A name of
+model_group_alias that points at an entry of that list is left out too: it is
+the same model, so the gateway lets the key call it. Each
 call must get 403 too. It never calls a name of the list, so the check costs
 no model call. An alias with no entry, with no key or with no names, and an
 entry that lists other models than PINNED (the sidecar refuses it, so the
@@ -61,11 +63,11 @@ NOT_A_MODEL = "no-default-models"
 REFUSED = 403
 
 
-def model_names(text: str) -> list[str]:
-    """Each model name of the config: the `model_name` entries and the names of
-    `model_group_alias`. The config is the one of configmap.yaml, a known form,
-    so a line parse is enough and the image needs no YAML library."""
-    names = re.findall(r"(?m)^\s*- model_name:\s*(\S+)\s*$", text)
+def alias_targets(text: str) -> dict[str, str]:
+    """The entry behind each name of `model_group_alias`. The config is the one of
+    configmap.yaml, a known form, so a line parse is enough and the image needs
+    no YAML library."""
+    targets = {}
     lines = text.splitlines()
     for index, line in enumerate(lines):
         start = re.match(r"^(\s*)model_group_alias:\s*$", line)
@@ -77,10 +79,17 @@ def model_names(text: str) -> list[str]:
                 continue
             if len(item) - len(item.lstrip()) <= indent:
                 break
-            alias = re.match(r"^\s*([^\s:#]+):\s*\S", item)
+            alias = re.match(r"^\s*([^\s:#]+):\s*([^\s#]+)", item)
             if alias:
-                names.append(alias.group(1))
-    return sorted(set(names))
+                targets[alias.group(1)] = alias.group(2)
+    return targets
+
+
+def model_names(text: str) -> list[str]:
+    """Each model name of the config: the `model_name` entries and the names of
+    `model_group_alias`."""
+    names = re.findall(r"(?m)^\s*- model_name:\s*(\S+)\s*$", text)
+    return sorted({*names, *alias_targets(text)})
 
 
 def call(name: str, key: str) -> int | str:
@@ -151,7 +160,8 @@ def main() -> int:
     with open(KEY_FILE) as f:
         key = f.read().strip()
     with open(CONFIG_FILE) as f:
-        names = model_names(f.read())
+        text = f.read()
+    names, targets = model_names(text), alias_targets(text)
     agents = agent_keys()
     failures = 0
     detail = ("no key" if not key else "no model names in the config" if len(names) < 2
@@ -161,7 +171,8 @@ def main() -> int:
         return 1
     calls = [("metrics-scrape", key, name) for name in [*names, NOT_A_MODEL]]
     for alias, (agent_key, own) in agents.items():
-        calls += [(alias, agent_key, name) for name in [*names, NOT_A_MODEL] if name not in own]
+        calls += [(alias, agent_key, name) for name in [*names, NOT_A_MODEL]
+                  if name not in own and targets.get(name) not in own]
     for alias, value, name in calls:
         got = call(name, value)
         ok = got == REFUSED
