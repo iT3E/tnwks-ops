@@ -31,7 +31,7 @@ spec:
     snapshotRef:
       # A Succeeded snapshot of the policy workspace-finance, by
       # name. The same name is SNAPSHOT in ../check/finance.yaml.
-      name: workspace-finance-20261228061150
+      name: workspace-finance-SET-ME
   target:
     pvcRef:
       name: workspace-finance-restore-test
