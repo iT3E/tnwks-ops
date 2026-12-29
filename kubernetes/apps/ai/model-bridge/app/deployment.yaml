@@ -14,7 +14,7 @@ metadata:
   labels:
     app.kubernetes.io/name: model-bridge
   annotations:
-    # Roll the pod when model-bridge-secret changes.
+    # Roll the pod when one of its Secrets changes.
     reloader.stakater.com/auto: "true"
 spec:
   # One replica: the conversations live in the memory of one pod.
@@ -85,13 +85,39 @@ spec:
             # caller retries.
             - name: BRIDGE_DRAIN_SECONDS
               value: "75"
-          # CLAUDE_CODE_OAUTH_TOKEN, and the bridge key of each of the five
-          # trust domains: BRIDGE_KEY_MAIN, BRIDGE_KEY_FINANCE,
-          # BRIDGE_KEY_WORKFLOWS, BRIDGE_KEY_HEALTH and BRIDGE_KEY_INFRA. The
-          # bridge does not start when two of them are the same.
-          envFrom:
-            - secretRef:
-                name: model-bridge-secret
+            # The sign-in of the plan, and the bridge key of each of the five
+            # trust domains, each from a Secret of its own. The bridge does not
+            # start when two of the keys are the same.
+            - name: CLAUDE_CODE_OAUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: model-bridge-oauth
+                  key: CLAUDE_CODE_OAUTH_TOKEN
+            - name: BRIDGE_KEY_MAIN
+              valueFrom:
+                secretKeyRef:
+                  name: model-bridge-key-main
+                  key: BRIDGE_KEY_MAIN
+            - name: BRIDGE_KEY_FINANCE
+              valueFrom:
+                secretKeyRef:
+                  name: model-bridge-key-finance
+                  key: BRIDGE_KEY_FINANCE
+            - name: BRIDGE_KEY_WORKFLOWS
+              valueFrom:
+                secretKeyRef:
+                  name: model-bridge-key-workflows
+                  key: BRIDGE_KEY_WORKFLOWS
+            - name: BRIDGE_KEY_HEALTH
+              valueFrom:
+                secretKeyRef:
+                  name: model-bridge-key-health
+                  key: BRIDGE_KEY_HEALTH
+            - name: BRIDGE_KEY_INFRA
+              valueFrom:
+                secretKeyRef:
+                  name: model-bridge-key-infra
+                  key: BRIDGE_KEY_INFRA
           lifecycle:
             # Time for the endpoint removal to reach the model gateway before
             # SIGTERM, so no new call comes to a pod that drains.

@@ -212,6 +212,8 @@ AI_SCHEDULES = [
     # The session of the seal, each 15 minutes (docs/apps/seal.md, effort 0012).
     # Suspended until its certificate exists.
     {"trust_domain": "infra", "namespace": "agents-infra", "cronjob": "seal-session", "within": 35 * 60},
+    # The rewrite of the store table of the infra gateway (docs/apps/seal.md, effort 0012).
+    {"trust_domain": "infra", "namespace": "agents-infra", "cronjob": "store-rewrite", "within": DAILY},
     # The egress check of the calendar proxy of the household (effort 0014).
     {"trust_domain": "household", "namespace": "agents-household", "cronjob": "calendar-mcp-egress-check",
      "within": DAILY},

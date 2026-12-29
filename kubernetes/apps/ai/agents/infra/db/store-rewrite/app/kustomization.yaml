@@ -1,0 +1,16 @@
+---
+# The rewrite of the store table (../ks.yaml). The rule that lets the job in
+# at the database is in ../../app/networkpolicy.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./cronjob.yaml
+  - ./networkpolicy.yaml
+configMapGenerator:
+  - name: store-rewrite
+    files:
+      - rewrite.sh=./rewrite.sh
+      - rewrite.sql=./rewrite.sql
+    options:
+      annotations:
+        kustomize.toolkit.fluxcd.io/substitute: disabled

@@ -8,6 +8,7 @@
 #   * each instance and job to the API server;
 #   * the gateway (agent) to 5432. Its own egress to the database comes with
 #     the port (phase 4);
+#   * the daily rewrite of the store table (../store-rewrite) to 5432;
 #   * Prometheus to the metrics port 9187 (the PodMonitor of the component).
 # Both WSL clusters are one Cilium Cluster Mesh: each peer names this cluster.
 apiVersion: cilium.io/v2
@@ -43,6 +44,14 @@ spec:
     - fromEndpoints:
         - matchLabels:
             app.kubernetes.io/name: agent
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: store-rewrite
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:
         - ports:

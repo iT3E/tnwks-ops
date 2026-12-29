@@ -8,6 +8,7 @@ out. This file reads no encrypted file.
 """
 
 import json
+import math
 import re
 from pathlib import Path
 
@@ -35,6 +36,11 @@ def targets() -> list[dict]:
     listed = yaml.safe_load(LIST.read_text())
     assert list(listed) == ["targets"]
     return listed["targets"]
+
+
+def named(name: str) -> dict:
+    (target,) = [t for t in targets() if t["name"] == name]
+    return target
 
 
 def first_rule(path: str, rules: list[dict]) -> dict:
@@ -76,7 +82,7 @@ def test_the_recipients_are_those_of_the_first_rule(target):
 
 
 def test_a_planted_difference_is_found():
-    (target,) = targets()
+    target = named("dummy-marker")
     age, kms = target["recipients"]["age"], target["recipients"]["kms"]
     for change in ({"age": age[1:], "kms": kms}, {"age": [*age, "age1other"], "kms": kms}, {"age": age},
                    {"age": age, "kms": [kms[0].split("+")[0]]}):
@@ -86,9 +92,14 @@ def test_a_planted_difference_is_found():
     assert len(faults(target, before)) == 2
 
 
-def test_the_list_holds_the_dummy_target_only():
-    """No real target before phase 10 of the effort."""
-    (target,) = targets()
+def test_the_list_holds_these_targets_only():
+    """A new target changes this test, so that no target comes in by accident."""
+    assert [t["name"] for t in targets()] == [
+        "dummy-marker", "bridge-key-infra", "govee2mqtt-api-key", "govee2mqtt-mqtt-password"]
+
+
+def test_the_dummy_target_reaches_no_pod():
+    target = named("dummy-marker")
     assert (target["name"], target["domain"], target["card"]) == ("dummy-marker", "infra", False)
     # Typed: the value is the entry SEAL_DUMMY_MARKER of the owner.
     assert target["kind"] == "typed"
@@ -109,6 +120,59 @@ def test_the_form_is_the_one_of_the_plugin(target):
     for copy in target["copies"]:
         assert set(copy) == {"path", "secret", "namespace", "key"}
         assert PATH.fullmatch(copy["path"]) and ".." not in copy["path"]
+
+
+def readers() -> set[tuple[str, str, Path]]:
+    """Each Secret and data key that a plain manifest names, and the manifest."""
+    found = set()
+    for path in (ROOT / "kubernetes").rglob("*.yaml"):
+        if ".sops." in path.name:
+            continue
+        text = path.read_text()
+        found |= {(name, key, path) for name, key in
+                  re.findall(r"^ +name: (\S+)\n +key: (\S+)$", text, re.MULTILINE)}
+    return found
+
+
+def test_the_bridge_key_of_infra_lists_each_copy():
+    """A copy that is not in the list keeps the old value after a rotation."""
+    target = named("bridge-key-infra")
+    assert (target["domain"], target["kind"], target["card"]) == ("infra", "made", False)
+    # docs/apps/litellm.md: 32 characters or more, and not from sk-ant-.
+    assert target["length"] >= 32 and set(target["alphabet"]) == set("0123456789abcdef")
+    copies = {c["secret"] for c in target["copies"]}
+    # Every reader has its copy, and every copy has a reader that restarts.
+    assert {name for name, key, _ in readers() if key == "BRIDGE_KEY_INFRA"} == copies
+    for name, key, path in readers():
+        if name in copies:
+            # A seal writes the whole file, so nothing reads another key of it.
+            assert key == "BRIDGE_KEY_INFRA", path
+            assert 'reloader.stakater.com/auto: "true"' in path.read_text(), path
+    for copy in target["copies"]:
+        assert copy["key"] == "BRIDGE_KEY_INFRA"
+        path = ROOT / copy["path"]
+        assert path.is_file()
+        assert f"./{path.name}" in yaml.safe_load((path.parent / "kustomization.yaml").read_text())["resources"]
+
+
+def test_the_targets_of_govee2mqtt():
+    """The files come with the first create, so this test does not need them."""
+    key, password = named("govee2mqtt-api-key"), named("govee2mqtt-mqtt-password")
+    copies = [*key["copies"], *password["copies"]]
+    for target in (key, password):
+        # A domain that is not infra: each call waits for a card of the owner.
+        assert (target["domain"], target["card"]) == ("home-automation", True)
+    assert {c["namespace"] for c in copies} == {"home-automation"}
+    assert (key["kind"], [c["key"] for c in key["copies"]]) == ("typed", ["GOVEE_API_KEY"])
+    # 128 bits or more, as the plugin asks of a made value.
+    assert password["kind"] == "made" and password["length"] * math.log2(len(set(password["alphabet"]))) >= 128
+    # The init script of mosquitto writes the value in a line user:password.
+    assert password["alphabet"].isalnum()
+    assert [c["key"] for c in password["copies"]] == ["GOVEE_MQTT_PASSWORD"] * 2
+    assert [c["path"].split("/")[3] for c in password["copies"]] == ["govee2mqtt", "mosquitto"]
+    # A seal writes the whole file, so nothing reads another key of it.
+    keys = {(c["secret"], c["key"]) for c in copies}
+    assert {(name, key) for name, key, _ in readers() if name in {s for s, _ in keys}} <= keys
 
 
 def test_no_two_targets_share_a_name_or_a_path():

@@ -1,0 +1,97 @@
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: purge-test-pg
+  annotations:
+    kyverno.io/ignore: "true"
+  labels:
+    app.kubernetes.io/name: purge-test-pg
+    app.kubernetes.io/instance: purge-test-pg
+    app.kubernetes.io/part-of: cloudnative-pg
+spec:
+  instances: 1
+  imageCatalogRef:
+    apiGroup: postgresql.cnpg.io
+    kind: ImageCatalog
+    name: openclaw-infra-pg
+    major: 17
+  storage:
+    size: 2Gi
+    storageClass: ${STORAGE_CLASS_DEFAULT}
+  resources:
+    requests:
+      cpu: 10m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  postgresql:
+    parameters:
+      # Off here, zstd on the live cluster: the search reads the WAL as text.
+      wal_compression: "off"
+  bootstrap:
+    initdb:
+      database: purge_test
+      owner: purge_test
+      postInitApplicationSQL:
+        - CREATE EXTENSION vector
+        - CREATE EXTENSION pg_trgm
+        - CREATE EXTENSION unaccent
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: purge-test-pg
+        serverName: purge-test-pg
+---
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: purge-test-pg
+spec:
+  # The shortest that barman takes; the live cluster has 30d.
+  retentionPolicy: 1d
+  instanceSidecarConfiguration:
+    # Each 5 minutes in place of 30, so the result comes sooner.
+    retentionPolicyIntervalSeconds: 300
+    resources:
+      requests:
+        cpu: 5m
+        memory: 64Mi
+      limits:
+        memory: 512Mi
+  configuration:
+    destinationPath: s3://${BACKUP_S3_BUCKET}/cnpg-infra
+    s3Credentials:
+      accessKeyId:
+        name: aws-backup-sts-agents-infra
+        key: AWS_ACCESS_KEY_ID
+      secretAccessKey:
+        name: aws-backup-sts-agents-infra
+        key: AWS_SECRET_ACCESS_KEY
+      sessionToken:
+        name: aws-backup-sts-agents-infra
+        key: AWS_SESSION_TOKEN
+      region:
+        name: aws-backup-sts-agents-infra
+        key: AWS_REGION
+    wal:
+      compression: zstd
+    data:
+      compression: gzip
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: purge-test-pg
+spec:
+  # Each 10 minutes: the clock of the retention starts at the first base
+  # backup after the purge.
+  schedule: "0 */10 * * * *"
+  immediate: true
+  backupOwnerReference: cluster
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+  cluster:
+    name: purge-test-pg
