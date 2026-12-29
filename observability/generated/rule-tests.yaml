@@ -1667,13 +1667,13 @@ tests:
   interval: 1m
   input_series:
   - series: node_memory_working_set_bytes{k8s_cluster="homelab-wsl",node="lab-worker-1"}
-    values: 15864535449+0x30
+    values: 17979806842+0x30
   - series: node_memory_working_set_bytes{k8s_cluster="homelab-wsl",node="lab-worker-2"}
-    values: 15622943539+0x30
+    values: 17706002677+0x30
   - series: node_memory_working_set_bytes{k8s_cluster="homelab-wsl",node="lab-controlplane-1"}
-    values: 15864535449+0x30
+    values: 17979806842+0x30
   - series: node_memory_working_set_bytes{k8s_cluster="homelab-wsl-02",node="other-worker-1"}
-    values: 15864535449+0x30
+    values: 17979806842+0x30
   alert_rule_test:
   - alertname: WorkerContainerMemoryNearLimit
     eval_time: 14m
@@ -1688,7 +1688,7 @@ tests:
       exp_annotations:
         summary: lab-worker-1 is above 98% of the memory limit of its node container
         dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-kubernetes?var-cluster=homelab-wsl
-        description: 'The node container of a worker of homelab-wsl has a memory limit of 15 GiB (memory_workers
+        description: 'The node container of a worker of homelab-wsl has a memory limit of 17 GiB (memory_workers
           of talos_clusters in the Ansible inventory). The scheduler and the evictions of the kubelet do not see
           it, because the node reports the memory of the whole WSL VM: the scheduler places pods against the memory
           of the VM. This alert warns; it stops nothing. Find the largest pods of the node, and move or shrink one.
@@ -1697,7 +1697,7 @@ tests:
   interval: 1m
   input_series:
   - series: node_memory_working_set_bytes{k8s_cluster="homelab-wsl",node="lab-worker-1"}
-    values: 16025596723+0x30
+    values: 18162342952+0x30
   alert_rule_test:
   - alertname: WorkerContainerMemoryNearLimit
     eval_time: 1m
@@ -1712,7 +1712,7 @@ tests:
       exp_annotations:
         summary: lab-worker-1 is above 99% of the memory limit of its node container
         dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-kubernetes?var-cluster=homelab-wsl
-        description: 'The node container of a worker of homelab-wsl has a memory limit of 15 GiB (memory_workers
+        description: 'The node container of a worker of homelab-wsl has a memory limit of 17 GiB (memory_workers
           of talos_clusters in the Ansible inventory). The scheduler and the evictions of the kubelet do not see
           it, because the node reports the memory of the whole WSL VM: the scheduler places pods against the memory
           of the VM. This alert warns; it stops nothing. At the limit, the kernel kills processes inside the node
@@ -1728,7 +1728,7 @@ tests:
       exp_annotations:
         summary: lab-worker-1 is above 99% of the memory limit of its node container
         dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-kubernetes?var-cluster=homelab-wsl
-        description: 'The node container of a worker of homelab-wsl has a memory limit of 15 GiB (memory_workers
+        description: 'The node container of a worker of homelab-wsl has a memory limit of 17 GiB (memory_workers
           of talos_clusters in the Ansible inventory). The scheduler and the evictions of the kubelet do not see
           it, because the node reports the memory of the whole WSL VM: the scheduler places pods against the memory
           of the VM. This alert warns; it stops nothing. At the limit, the kernel kills processes inside the node
@@ -1744,7 +1744,7 @@ tests:
       exp_annotations:
         summary: lab-worker-1 is above 98% of the memory limit of its node container
         dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-kubernetes?var-cluster=homelab-wsl
-        description: 'The node container of a worker of homelab-wsl has a memory limit of 15 GiB (memory_workers
+        description: 'The node container of a worker of homelab-wsl has a memory limit of 17 GiB (memory_workers
           of talos_clusters in the Ansible inventory). The scheduler and the evictions of the kubelet do not see
           it, because the node reports the memory of the whole WSL VM: the scheduler places pods against the memory
           of the VM. This alert warns; it stops nothing. Find the largest pods of the node, and move or shrink one.
@@ -1756,7 +1756,7 @@ tests:
       exp_annotations:
         summary: lab-worker-1 is above 99% of the memory limit of its node container
         dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-kubernetes?var-cluster=homelab-wsl
-        description: 'The node container of a worker of homelab-wsl has a memory limit of 15 GiB (memory_workers
+        description: 'The node container of a worker of homelab-wsl has a memory limit of 17 GiB (memory_workers
           of talos_clusters in the Ansible inventory). The scheduler and the evictions of the kubelet do not see
           it, because the node reports the memory of the whole WSL VM: the scheduler places pods against the memory
           of the VM. This alert warns; it stops nothing. At the limit, the kernel kills processes inside the node
@@ -1766,7 +1766,7 @@ tests:
   interval: 1m
   input_series:
   - series: node_memory_working_set_bytes{k8s_cluster="homelab-wsl",node="lab-worker-1"}
-    values: 15300820992+0x30
+    values: 17340930457+0x30
   alert_rule_test:
   - alertname: WorkerContainerMemoryNearLimit
     eval_time: 20m
@@ -1819,11 +1819,11 @@ tests:
   - series: container_memory_rss{k8s_cluster="homelab-wsl",job="kubelet",metrics_path="/metrics/cadvisor",node="lab-controlplane-1",id="/",container="",image="",name="",namespace="",pod=""}
     values: 3178275799+0x40
   - series: node_memory_working_set_bytes{k8s_cluster="homelab-wsl",node="lab-worker-1"}
-    values: 13851269529+0x30
+    values: 15698105466+0x30
   - series: container_memory_rss{k8s_cluster="homelab-wsl",job="kubelet",metrics_path="/metrics/cadvisor",node="lab-worker-1",id="/",container="",image="",name="",namespace="",pod=""}
-    values: 8536247500+0x40
+    values: 9674413834+0x40
   - series: container_memory_rss{k8s_cluster="homelab-wsl",job="kubelet",metrics_path="/metrics/cadvisor",node="lab-worker-2",id="/",container="",image="",name="",namespace="",pod=""}
-    values: 10146860236+0x40
+    values: 11499774935+0x40
   alert_rule_test:
   - alertname: NodeContainerRssNearLimit
     eval_time: 30m
@@ -1835,7 +1835,7 @@ tests:
   - series: container_memory_rss{k8s_cluster="homelab-wsl",job="kubelet",metrics_path="/metrics/cadvisor",node="lab-controlplane-1",id="/",container="",image="",name="",namespace="",pod=""}
     values: 3865470566+0x40
   - series: container_memory_rss{k8s_cluster="homelab-wsl",job="kubelet",metrics_path="/metrics/cadvisor",node="lab-worker-2",id="/",container="",image="",name="",namespace="",pod=""}
-    values: 14173392076+0x40
+    values: 16063177687+0x40
   alert_rule_test:
   - alertname: NodeContainerRssNearLimit
     eval_time: 14m
@@ -1850,7 +1850,7 @@ tests:
       exp_annotations:
         summary: lab-controlplane-1 has more than 85% of the memory limit of its node container in resident memory
         dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-kubernetes?var-cluster=homelab-wsl
-        description: 'The resident memory of the node container is past 85% of its limit (15 GiB for a worker, 4
+        description: 'The resident memory of the node container is past 85% of its limit (17 GiB for a worker, 4
           GiB for the control plane: memory_workers and memory_controlplanes of talos_clusters in the Ansible inventory).
           It is a floor of the memory that the kernel can not take back: at the limit, the kernel kills processes
           inside the node container, and neither the scheduler nor the kubelet sees that limit. Find what grew.
@@ -1862,7 +1862,7 @@ tests:
       exp_annotations:
         summary: lab-worker-2 has more than 85% of the memory limit of its node container in resident memory
         dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-kubernetes?var-cluster=homelab-wsl
-        description: 'The resident memory of the node container is past 85% of its limit (15 GiB for a worker, 4
+        description: 'The resident memory of the node container is past 85% of its limit (17 GiB for a worker, 4
           GiB for the control plane: memory_workers and memory_controlplanes of talos_clusters in the Ansible inventory).
           It is a floor of the memory that the kernel can not take back: at the limit, the kernel kills processes
           inside the node container, and neither the scheduler nor the kubelet sees that limit. Find what grew.

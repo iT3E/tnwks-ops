@@ -108,7 +108,7 @@ WSL-02, which has that cluster's kubeconfig
   homelab-wsl, scraped on that site: the kubelet's
   `node_memory_working_set_bytes`, and cAdvisor's `container_memory_rss` of
   the root cgroup of the node (`id="/"`). Each node
-  container has a Docker memory limit: 15 GiB for a worker
+  container has a Docker memory limit: 17 GiB for a worker
   (`memory_workers` of `talos_clusters` in the Ansible inventory, and the
   `memory_nodes` entries that move the running workers to that size) and
   4 GiB for the control plane (`memory_controlplanes`).
