@@ -3,6 +3,16 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.772.0 - 2026-12-29
+
+### Added
+
+* agents-household: one pinned snapshot of each workspace share and of the state volume agent-state before the switch of the three agents (effort 0017)
+
+### Removed
+
+* The purge test of the secret store of the infra agent, after its run passed (effort 0012, task 5.3)
+
 ## v2.771.0 - 2026-12-29
 
 ### Removed
