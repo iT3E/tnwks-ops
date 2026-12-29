@@ -15,8 +15,9 @@ name. Any other answer fails the Job:
   other     the gateway did not answer as planned.
 
 Then, for each alias of AGENT_KEYS (a comma list), it reads that key from the
-key list of the gateway (AGENT_KEYS_FILE, keys.json of the Secret
-litellm-keys) and the model list of that key from PINNED of ensure_keys.py
+key folder of the gateway (AGENT_KEYS_DIR, one file for each alias with the key
+value only, as the ensure-keys sidecar reads it; with no AGENT_KEYS_DIR, from
+AGENT_KEYS_FILE, a keys.json) and the model list of that key from PINNED of ensure_keys.py
 (ENSURE_KEYS_FILE, in the ConfigMap of this script), as the ensure-keys
 sidecar does: the entry of an agent may hold only its alias and its key
 (effort 0012), and no model name is copied here. It calls each name that is
@@ -45,6 +46,8 @@ URL = os.environ.get("LITELLM_URL", "http://litellm-app.ai.svc.cluster.local:400
 CONFIG_FILE = os.environ.get("CONFIG_FILE", "/config/config.yaml")
 KEY_FILE = os.environ.get("KEY_FILE", "/key/token")
 AGENT_KEYS_FILE = os.environ.get("AGENT_KEYS_FILE", "/agent-keys/keys.json")
+# The folder of the key files, one for each alias. Empty: read AGENT_KEYS_FILE.
+AGENT_KEYS_DIR = os.environ.get("AGENT_KEYS_DIR", "")
 AGENT_KEYS = [alias for alias in os.environ.get("AGENT_KEYS", "").split(",") if alias]
 # The script of the ensure-keys sidecar, in the ConfigMap of this script
 # (kustomization.yaml): PINNED there holds the models of each agent key.
@@ -106,6 +109,18 @@ def pinned_models() -> dict[str, list[str]]:
     return {alias: list(module.PINNED[alias]["models"]) for alias in module.AGENT_KEYS}
 
 
+def key_entries() -> dict[str, dict]:
+    """The entry of each alias that has one, from the key folder or keys.json."""
+    if not AGENT_KEYS_DIR:
+        with open(AGENT_KEYS_FILE) as f:
+            return {entry["alias"]: entry for entry in json.load(f)}
+    entries = {}
+    for alias in AGENT_KEYS:
+        with open(os.path.join(AGENT_KEYS_DIR, alias)) as f:
+            entries[alias] = {"alias": alias, "key": f.read().strip()}
+    return entries
+
+
 def agent_keys() -> dict[str, tuple[str, list[str]]] | str:
     """The key and the model list of each alias of AGENT_KEYS, or why not. An
     alias of PINNED takes its models from there, as the sidecar does: its entry
@@ -113,8 +128,7 @@ def agent_keys() -> dict[str, tuple[str, list[str]]] | str:
     if not AGENT_KEYS:
         return {}
     try:
-        with open(AGENT_KEYS_FILE) as f:
-            entries = {entry["alias"]: entry for entry in json.load(f)}
+        entries = key_entries()
     except (OSError, ValueError, KeyError, TypeError):
         return "the key list can not be read"
     try:

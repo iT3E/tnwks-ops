@@ -545,7 +545,7 @@ WAZUH_INDEX_STATS_FAILING_FOR = "1h"
 # inventory. The kubelet of a node reports the memory of the whole WSL VM, so
 # neither the scheduler nor the evictions of the kubelet see these limits.
 SITE1_CLUSTER = "homelab-wsl"
-SITE1_WORKER_LIMIT_GIB = 15
+SITE1_WORKER_LIMIT_GIB = 17
 SITE1_CONTROLPLANE_LIMIT_GIB = 4
 # NodeContainerRssNearLimit: the share of the limit and the wait.
 SITE1_RSS_SHARE = 0.85

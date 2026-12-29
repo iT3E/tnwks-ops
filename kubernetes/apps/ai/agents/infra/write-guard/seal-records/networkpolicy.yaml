@@ -1,0 +1,26 @@
+---
+# The read of the seal records on 8082: the sandbox supervisors of the workflow
+# agents only, and never the workload pod of a sandbox. Cilium adds this rule
+# to the ones of the guard (../app/networkpolicy.yaml). A supervisor has no
+# label for its agent: the provider with the bearer goes to the sandbox of the
+# merge check only.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: write-guard-seal-read
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: write-guard
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-workflows
+            openshell.ai/boundary-role: supervisor
+            openshell.ai/managed-by: openshell
+            # Both WSL clusters are one Cilium Cluster Mesh: name this cluster.
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8082"
+              protocol: TCP

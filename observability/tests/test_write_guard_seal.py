@@ -444,14 +444,14 @@ def test_the_store_drops_a_record_after_seven_days(sealing, monkeypatch):
     text = dummy()
     assert g.SEAL_KEEP_SECONDS == 7 * 24 * 3600
     assert reason(sealing, record({p: text for p in INFRA})) == "accepted"
-    now = g.time.monotonic()
-    monkeypatch.setattr(g.time, "monotonic", lambda: now + 7 * 24 * 3600 - 60)
+    now = g.time.time()
+    monkeypatch.setattr(g.time, "time", lambda: now + 7 * 24 * 3600 - 60)
     assert verdict(sealing, "write", one(INFRA[0], text)) == "admitted"
-    monkeypatch.setattr(g.time, "monotonic", lambda: now + 7 * 24 * 3600 + 1)
+    monkeypatch.setattr(g.time, "time", lambda: now + 7 * 24 * 3600 + 1)
     assert verdict(sealing, "write", one(INFRA[0], text)) == "seal-digest"
 
 
-def test_a_restart_drops_each_record(sealing):
+def test_a_restart_with_no_store_drops_each_record(sealing):
     g, _, gh = sealing
     text = dummy()
     assert reason(sealing, record({p: text for p in INFRA})) == "accepted"

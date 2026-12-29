@@ -1564,8 +1564,8 @@ by status", for the key of the alert:
 - 429: the limit of the Claude plan, if the name goes to the plan. The model
   bridge logs it too, and `ModelBridgeRateLimited` fires.
 - 401 or 403: a key or a model list. Is the key of the agent the one in
-  `keys.json`, and does its entry list the name (an agent key of
-  `AGENT_KEYS`: does `PINNED` in `ensure_keys.py` list it)? The `ensure-keys` sidecar
+  `litellm-key-<alias>`, and does `DECLARED` in `ensure_keys.py` list the
+  name? The `ensure-keys` sidecar
   logs each key it made or changed (`kubectl -n ai logs deploy/litellm -c
   ensure-keys --tail=20`).
 - 5xx: the model bridge, Bedrock or the vendor. The log of the gateway is in
@@ -1580,7 +1580,7 @@ not.
 
 **Fix.** By the status. [At a limit of the Claude
 plan](#at-a-limit-of-the-claude-plan) for a 429. A wrong key or model list:
-fix the entry of `keys.json` by a pull request. The bridge or Bedrock down:
+fix `secret-key-<alias>.sops.yaml` or `DECLARED` by a pull request. The bridge or Bedrock down:
 their own sections, or [move the trust domain](#move-a-trust-domain-to-bedrock-by-hand)
 when the plan is the fault and the owner says so.
 
@@ -4773,6 +4773,92 @@ default and restored the three folders empty. The backup was right; the
 check did not know the rule yet. The second change took the test out of the
 list (tnwks-ops 3097); the third set the name back to `workspace-SET-ME` and
 taught the check the rule (`cache-dirs=`).
+
+## The restore test of the household notes
+
+The proof that a nightly snapshot of the share of the coordinator
+(`/vault-main`) and of finance (`/vault-finance`) comes back whole (effort
+0017, task 6.5): `kubernetes/apps/ai/agents/household/workspace-backup/restore-test/`,
+in the form of [The restore test of the infra workspace share](#the-restore-test-of-the-infra-workspace-share).
+Both agents run in one change. Three pull requests, in the same order as
+there: the run, the cleanup, then the placeholders.
+
+**The names of the snapshots.** They are `workspace-coordinator-` and
+`workspace-finance-` with 14 digits, the time in UTC. The infra agent can not
+list the snapshots of this namespace. The log of the controller of kopiur
+names each one:
+
+```sh
+kubectl -n kopiur-system logs deploy/kopiur-controller --since=3h | grep -E 'name=workspace-(coordinator|finance)-[0-9]{14}'
+```
+
+`created mover Job for backup` is the start and `what="run finished"` the end
+of a run. The log does not say that the run succeeded. The Restore does: a
+snapshot that is not there or failed never gives a `Completed` Restore.
+
+**The first change** lists `./workspace-backup/restore-test/ks.yaml` in
+`household/kustomization.yaml`, with the name of each snapshot in
+`restore/<agent>.yaml` and as `SNAPSHOT` in `check/<agent>.yaml`, and adds the
+two Kustomizations to the class lists (`classlist.py write`). A test refuses
+the listed test while a name is a placeholder. Then Flux:
+
+1. Makes the scratch claims `workspace-<agent>-restore-test` (2 GiB each), and
+   a Restore of the same name fills each one, as uid 10001. It reads the
+   repository `agents-household` only.
+2. When both Restores are `Completed`, runs the Jobs
+   `workspace-<agent>-restore-check`. Each mounts its scratch claim and its
+   live share (`workspace-share-<agent>-ro`), both read only, with no network,
+   no token and no Secret. If one Restore fails, no check runs.
+
+Do not paste the status or the mover log of a failed Restore anywhere: kopiur
+copies the end of the error output of kopia into `status.logTail`, and that
+can hold the name of a note.
+
+Do not update the image of the household gateway between this change and the
+second one. The check Jobs use the same image line, and Flux can not update a
+finished Job: the Kustomization of the check then goes red. The verdict stays
+in the Job.
+
+The shares, their claims, the sandboxes and the gateway do not change and
+do not restart.
+
+**What the check compares** is the same as for infra: only the files, folders
+and links of the share whose change time (ctime) is at or before the
+time in the name of the snapshot. A file changed, added or deleted after it
+is counted (`newer=`, `only-restored=`), not failed.
+
+**The verdict** is in the state of the Job, which stays until the cleanup:
+
+```sh
+kubectl -n agents-household get job workspace-coordinator-restore-check workspace-finance-restore-check \
+  -o custom-columns='NAME:.metadata.name,STATE:.status.conditions[*].type,WHY:.status.conditions[*].message'
+```
+
+`Complete` is a pass. On `Failed` the message holds the exit code:
+
+| Exit code | Meaning |
+| --- | --- |
+| 10 | The restore is not the share, or a side has a path that uid 10001 can not read, or the test proves nothing: the restore is empty or has no note, or no file was compared (`nothing-to-compare`) |
+| 11 | The check could not run or finish: the name of the snapshot, a mount, the memory volume, or a share that dropped out during the check, even for a moment (`share-lost`) |
+| 12 | Only entries below a folder that changed after the snapshot are missing (a folder renamed after it). Run the test again on the next nightly snapshot. A second 12 in a row, on that snapshot, is a fault of the restore |
+| other | A crash of the script or of the pod |
+
+A Job stopped by its deadline has the reason `DeadlineExceeded`. The reasons
+and the counts are in Loki, `{namespace="agents-household", app="workspace-<agent>-restore-check"}`,
+with the reasons of the table in the infra section and `agent=` in the
+result line. The infra agent can not read the logs of the household in Loki:
+it reads the state of the Job, and the owner reads the counts if they are
+needed. There, read `older=` (the files compared) against `files=`: a pass
+says nothing about the files counted in `newer=`.
+
+**The second change**, after the result is read and recorded, takes the line
+out of `household/kustomization.yaml` and runs `classlist.py write`. Flux
+prunes the Restores, the Jobs and the scratch claims, and the restored notes
+go with them. Check: `kubectl -n agents-household get restore,job,pvc` shows
+no `restore-test` and no `restore-check` of a workspace.
+
+**The third change**, only after that check, sets the names back to
+`workspace-<agent>-SET-ME`, for the reason in the finance section.
 
 ## The cutover of the main agent
 

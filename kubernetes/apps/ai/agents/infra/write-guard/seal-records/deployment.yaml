@@ -1,0 +1,47 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: write-guard
+spec:
+  # One guard writes the store: the old one stops before the new one starts.
+  # Each write waits for the new guard in that time (the gateway fails closed).
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  template:
+    spec:
+      containers:
+        - name: guard
+          env:
+            - name: GUARD_SEAL_STORE
+              value: /var/lib/write-guard/seals.json
+            - name: GUARD_SEAL_READ
+              value: "on"
+          ports:
+            # The merge check only (networkpolicy.yaml).
+            - name: seal-read
+              containerPort: 8082
+              protocol: TCP
+          volumeMounts:
+            - name: seal-store
+              mountPath: /var/lib/write-guard
+            - name: seal-read-token
+              mountPath: /var/run/seal-read-token
+              readOnly: true
+      volumes:
+        - name: seal-store
+          persistentVolumeClaim:
+            claimName: write-guard-seals
+        # The bearer of the merge check, read at each call and never the one of
+        # the seal plugin. The guard starts without it, and then gives no record.
+        - name: seal-read-token
+          secret:
+            secretName: write-guard-seal-read-token
+            optional: true
+            defaultMode: 0440
+            items:
+              - key: SEAL_READ_TOKEN
+                path: SEAL_READ_TOKEN

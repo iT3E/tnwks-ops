@@ -101,3 +101,24 @@ def test_the_recording_gives_each_file_its_reads(root, tmp_path_factory):
     # Read at import, so the helper's: each importer gets it with the import.
     assert "kubernetes/c.json" in reads["observability/tests/helper.py"]["files"]
     assert "kubernetes/c.json" not in reads["observability/tests/test_a.py"]["files"]
+
+
+def test_the_recording_leaves_out_the_folders_that_a_test_deletes(root, tmp_path_factory):
+    # shutil.rmtree opens each folder by its bare name, relative to its parent.
+    (root / "observability/tests/test_c.py").write_text("""
+import shutil
+
+
+def test_c(tmp_path):
+    (tmp_path / "top/name-of-one-run/sub").mkdir(parents=True)
+    shutil.rmtree(tmp_path / "top")
+    assert not (tmp_path / "top").exists()
+""")
+    out = tmp_path_factory.mktemp("reads")
+    result = run(root, TNWKS_TEST_DEPS_OUT=str(out))
+    assert result.returncode == 0, result.stdout + result.stderr
+    (path,) = out.glob("reads-main-*.json")
+    reads = json.loads(path.read_text())
+    files = reads.get("observability/tests/test_c.py", {}).get("files", [])
+    assert not {"name-of-one-run", "sub"} & set(files)
+    assert "kubernetes/a.yaml" in reads["observability/tests/test_a.py"]["files"]

@@ -2,7 +2,16 @@
 its own key. Runs as a sidecar in the LiteLLM pod (Reloader restarts the pod
 when the keys Secret changes, so this runs again).
 
-KEYS_FILE is a JSON list from a SOPS Secret:
+KEYS_DIR is a folder with one file for each alias: the name of the file is the
+alias, and its content is the key value and nothing else. Each file comes from
+a Secret of its own (helmrelease.yaml, the volume keys). DECLARED below holds
+each other field of each alias, in plain text, so a change of a model list or
+of a limit needs no SOPS edit (effort 0012). A file of an alias that DECLARED
+does not name is refused, and so is an alias with no file or an empty one; the
+other keys go on.
+
+With no KEYS_DIR, the script reads the older form, KEYS_FILE, a JSON list from
+one SOPS Secret:
   [{"alias": "transcriber", "key": "sk-...", "models": ["claude-sonnet"]}]
 
 An entry may also set a spend limit: "max_budget" (US dollars) and
@@ -16,10 +25,8 @@ and its key is neither made nor changed. So git shows what the key of the
 metrics scrape and the key of each agent of the household and infra trust
 domains can do without a decrypt (tests/test_model_gateway_metrics.py).
 
-An entry of an alias of AGENT_KEYS may leave out "models": it then takes the
-models of PINNED. So keys.json needs only the alias and the key value of an
-agent, and a change of the models of an agent changes this file only, with no
-SOPS edit (effort 0012). An entry of those aliases that lists models must
+In keys.json, an entry of an alias of AGENT_KEYS may leave out "models": it then
+takes the models of PINNED. An entry of those aliases that lists models must
 still list the models of PINNED. The other entries keep their form: the scrape
 key must list its fields, and an entry of another alias with no models gets
 each model, as before.
@@ -51,6 +58,8 @@ URL = os.environ.get("LITELLM_URL", "http://127.0.0.1:4000").rstrip("/")
 # PINNED and has no master key. The sidecar still stops at its start with none.
 MASTER = os.environ.get("LITELLM_MASTER_KEY", "")
 KEYS_FILE = os.environ.get("KEYS_FILE", "/keys/keys.json")
+# The folder of the key files. Empty: read KEYS_FILE.
+KEYS_DIR = os.environ.get("KEYS_DIR", "")
 RECHECK_SECONDS = int(os.environ.get("RECHECK_SECONDS", "21600"))
 # Optional fields of an entry that go to LiteLLM as they are.
 OPTIONAL_FIELDS = ("max_budget", "budget_duration", "allowed_routes")
@@ -92,6 +101,26 @@ AGENT_KEYS = {
 }
 PINNED = {"metrics-scrape": {"models": ["no-default-models"], "allowed_routes": ["/metrics"]},
           **{alias: {"models": models} for alias, models in AGENT_KEYS.items()}}
+# Each alias of the key folder with each of its fields but the key value. The
+# aliases that PINNED does not name have their fields here. Never leave
+# "models" out: a key with no model list can call each model.
+DECLARED = {
+    **PINNED,
+    "agents-main": {"models": [
+        "agents-main", "agents-main-embeddings",
+        "claude-haiku-bridge-main", "claude-sonnet-bridge-main",
+        "agents-main-haiku-bedrock", "agents-main-sonnet-bedrock",
+    ]},
+    "agents-finance": {"models": [
+        "agents-finance", "agents-finance-embeddings",
+        "claude-haiku-bridge-finance", "claude-sonnet-bridge-finance",
+        "agents-finance-haiku-bedrock", "agents-finance-sonnet-bedrock",
+    ]},
+    "agents-workflows": {"models": ["agents-workflows"]},
+    "agents-pilot": {"models": ["agents-pilot", "agents-pilot-embeddings"]},
+    "agents-lab": {"models": ["agents-lab", "gpt-realtime-2.1"], "max_budget": 10, "budget_duration": "30d"},
+    "transcriber": {"models": ["claude-sonnet"]},
+}
 
 
 def call(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
@@ -187,10 +216,37 @@ def prune(entry: dict) -> str:
     return f"{alias}: deleted {len(other)} other key(s)"
 
 
+def folder_entries(folder: str) -> tuple[list[dict], list[str]]:
+    """The entries of a key folder, and an error for each alias that has none.
+    Kubernetes adds names that start with ".." to a mounted volume, so a name
+    with a leading dot is no key file. No error holds a key value."""
+    names = {name for name in os.listdir(folder) if not name.startswith(".")}
+    errors = [f"{name}: refused, DECLARED in ensure_keys.py does not name it" for name in sorted(names - set(DECLARED))]
+    entries = []
+    for alias, fields in DECLARED.items():
+        try:
+            with open(os.path.join(folder, alias)) as f:
+                key = f.read().strip()
+        except (OSError, ValueError) as e:
+            errors.append(f"{alias}: the key file can not be read ({type(e).__name__})")
+            continue
+        if key:
+            entries.append({"alias": alias, "key": key, **fields})
+        else:
+            errors.append(f"{alias}: refused, the key file is empty")
+    return entries, errors
+
+
 def run_once() -> bool:
-    with open(KEYS_FILE) as f:
-        entries = json.load(f)
-    ok = True
+    errors: list[str] = []
+    if KEYS_DIR:
+        entries, errors = folder_entries(KEYS_DIR)
+    else:
+        with open(KEYS_FILE) as f:
+            entries = json.load(f)
+    for error in errors:
+        print(f"ERROR {error}", flush=True)
+    ok = not errors
     for entry in entries:
         try:
             # The other keys of an agent alias go first: LiteLLM refuses a

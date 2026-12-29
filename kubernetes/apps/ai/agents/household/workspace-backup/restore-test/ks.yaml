@@ -1,0 +1,71 @@
+---
+# Not listed: ../../kustomization.yaml lists this file for one run only, for the
+# restore test of the notes of the coordinator and of finance (task 6.5 of
+# effort 0017; docs/apps/agent-platform-runbook.md, "The restore test of the
+# household notes"). The form is ../../../infra/workspace-backup/restore-test/.
+# The cleanup is two changes. First the line out of that list, and the class
+# lists: Flux deletes the Restores, the scratch volumes and the check Jobs.
+# Then, when they are gone, the names of the snapshots back to their
+# placeholders. Not both in one change: Flux applies the placeholder to the
+# Restore while it prunes, and the deletion then waits for the health check.
+#
+# It writes into two scratch volumes only. The shares, their claims, the
+# sandboxes and the gateway stay as they are and keep running.
+#
+# Two steps, in this order: the two Restores fill the scratch volumes, then
+# one check Job for each agent compares its volume with the live share.
+# dependsOn holds the checks until both Restores are Completed, so a check
+# never reads a volume that is still being written.
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-household-workspace-restore-test
+  namespace: flux-system
+spec:
+  targetNamespace: agents-household
+  path: ./kubernetes/apps/ai/agents/household/workspace-backup/restore-test/restore
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: kopiur-agents-household-repository
+    - name: agents-household-workspace-backup
+  # Ready only when both Restores are Completed.
+  wait: true
+  healthCheckExprs:
+    - apiVersion: kopiur.home-operations.com/v1alpha1
+      kind: Restore
+      current: status.conditions.exists(e, e.type == 'Ready' && e.status == 'True')
+      failed: status.conditions.exists(e, e.type == 'Stalled' && e.status == 'True')
+  interval: 30m
+  retryInterval: 5m
+  # Above the deadline of a Restore (30 minutes).
+  timeout: 45m
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: agents-household-workspace-restore-check
+  namespace: flux-system
+  # The script holds shell variables, which Flux must not replace.
+  labels:
+    substitution.flux.home.arpa/disabled: "true"
+spec:
+  targetNamespace: agents-household
+  path: ./kubernetes/apps/ai/agents/household/workspace-backup/restore-test/check
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: agents-household-workspace-restore-test
+    # The read only claims of the shares, Bound to their volumes.
+    - name: agents-household-workspace-share
+  # A failed check is a result to read, not a fault of Flux.
+  wait: false
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m
