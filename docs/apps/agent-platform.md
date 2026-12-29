@@ -171,7 +171,7 @@ Both bindings select the namespaces with the label `agents.home.arpa/workspace-s
 
 ## The household shares
 
-The three household agents get one share each (effort 0017): the coordinator `/vault-main` and finance `/vault-finance`, both in place, and health `/agents-household-health`. The claims in `agents-household` are `workspace-share-<agent>` to write and `workspace-share-<agent>-ro` to read (`household/workspace-share/`). Since the switch each share is the workspace of its agent: the sandbox has it at `/sandbox`, and the gateway at `/home/node/data/state/workspace-<agent>`. The notes are in the workspace, so the agents have no vault tools, and the memory search of each has one entry, the root of its workspace.
+The three household agents get one share each (effort 0017): the coordinator `/vault-main` and finance `/vault-finance`, both in place, and health `/agents-household-health`. The claims in `agents-household` are `workspace-share-<agent>` to write and `workspace-share-<agent>-ro` to read (`household/workspace-share/`). The switch of effort 0017 was taken back: the household runs in mode mirror again, with its workspaces on the state volume and its notes behind the vault tools. The files of the switch stay on the shares. Only the init container `copy-back` mounts them, to read.
 
 Mode mirror of OpenShell empties the workspace of a sandbox before its upload. So the policies in `admission/app/household-share.yaml` pick the claim by the pod name and the image of the workload pod:
 
@@ -189,8 +189,8 @@ Mode mirror of OpenShell empties the workspace of a sandbox before its upload. S
 - The guard stops the start when it can not read a sandbox, when a delete is not confirmed, or when it can not write its record. So the household gateway now needs its sandbox gateway to start: the guard has one deadline of 5 minutes for all of its work, then the kubelet runs it again. After the deadline it deletes nothing more. The log line is `sandbox-guard result=failed reason=<reason>`, and at the deadline `reason=deadline seconds=300 step=<step>`.
 - After each start in mode mirror the guard writes the UTC time to `/home/node/data/.tnwks-mirror-start`. The move to the shares needs it, so the guard must have passed once before the switch.
 - Mode mirror never meets a share at a workspace path of the gateway container: `observability/tests/test_agent_sandbox_guard.py` checks the rendered manifest and both configs.
-- In mode remote `copy-in` (`share-move.sh in-place`) runs first and copies the old workspaces beside the notes, once. Then the guard proves for each agent that the mount is the export of that agent, and that its sandbox comes from the image of the config and is on that share: it writes a random word to the share through its own mount and reads it through the sandbox. It starts a stopped sandbox and makes a missing one. It never deletes a sandbox that can hold work because of a wrong or a missing answer. The gateway starts only with three proved sandboxes. The states and the steps for a person are in the runbook ("The switch of the household onto its shares").
-- The household pod needs the NFS server to start and to run. A gateway that is down for one agent is down for all three.
+- In mode remote (not now) `copy-in` (`share-move.sh in-place`) runs first and copies the old workspaces beside the notes, once. Then the guard proves for each agent that the mount is the export of that agent, and that its sandbox comes from the image of the config and is on that share: it writes a random word to the share through its own mount and reads it through the sandbox. It starts a stopped sandbox and makes a missing one. It never deletes a sandbox that can hold work because of a wrong or a missing answer. The gateway starts only with three proved sandboxes. The states and the steps for a person are in the runbook ("The switch of the household onto its shares").
+- The household pod needs the NFS server to start, as `copy-back` mounts the shares. A gateway that is down for one agent is down for all three.
 - The sandbox image `ghcr.io/it3e/tnwks-sandbox-image:0.1.0` has the same base as the image of mode mirror, by digest. It adds git, ca-certificates, pytest, PyYAML, ruff, kustomize and kubeconform. The sandbox policy of the household does not change and has no network rule, so none of them reaches a host.
 - The two routes `coordinator-vault` and `finance-vault` keep the keys of the household for a way back, until the vault servers are retired.
 - The guard runs at a start only. A sandbox that a person makes again by hand while the gateway runs is not covered.
@@ -613,7 +613,7 @@ took each one as it is (`TAKE`). Until the seed, the coordinator listed the
 six read tools of `coord_vault` only, so no note of an agent stopped the
 seed (`share-not-empty`). It ran once on 2026-12-06 with `result=ok`
 (434 files, 177 notes, four findings taken) and is not listed now; the
-coordinator calls the nine tools of the vault, and since 2026-12-06 `read_media_file`, the read of an image such as a screenshot (the finance agent of the household too, on `fin_vault`). Since the switch of effort 0017 neither agent calls a vault tool ("The household shares"). The vault server behind the route is still the one of
+coordinator calls the nine tools of the vault, and since 2026-12-06 `read_media_file`, the read of an image such as a screenshot (the finance agent of the household too, on `fin_vault`). The vault server behind the route is still the one of
 `agents-main`; it moves to the household with the removal of `agents-main`.
 The steps are in the runbook
 ([The seed of the share of the coordinator](agent-platform-runbook.md#the-seed-of-the-share-of-the-coordinator)).

@@ -132,6 +132,7 @@
           "canvas",
           "dashboard",
           "screen",
+          "coord_vault__*",
           "coord_browser__*",
           "coord_hass__*",
           "coord_hass_ask__*",
@@ -141,6 +142,7 @@
           "coord_mealie__*",
           "browser",
           "fin_firefly__*",
+          "fin_vault__*",
           "fin_browser__*",
           "health_browser__*"
         ]
@@ -163,6 +165,27 @@
       "sandboxPort": 18790
     },
     "servers": {
+      "coord_vault": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/coordinator-vault/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_COORDINATOR}"
+        },
+        "toolFilter": {
+          "include": [
+              "read_text_file",
+              "read_multiple_files",
+              "read_media_file",
+              "list_directory",
+              "directory_tree",
+              "search_files",
+              "get_file_info",
+              "write_file",
+              "edit_file",
+              "create_directory"
+            ]
+        }
+      },
       "coord_browser": {
         "url": "http://mcp-gateway.ai.svc.cluster.local:3000/household-browser/mcp",
         "transport": "streamable-http",
@@ -458,6 +481,27 @@
             ]
         }
       },
+      "fin_vault": {
+        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/finance-vault/mcp",
+        "transport": "streamable-http",
+        "headers": {
+          "Authorization": "Bearer ${MCP_KEY_FINANCE}"
+        },
+        "toolFilter": {
+          "include": [
+              "read_text_file",
+              "read_multiple_files",
+              "read_media_file",
+              "list_directory",
+              "directory_tree",
+              "search_files",
+              "get_file_info",
+              "write_file",
+              "edit_file",
+              "create_directory"
+            ]
+        }
+      },
       "fin_browser": {
         "url": "http://mcp-gateway.ai.svc.cluster.local:3000/household-browser/mcp",
         "transport": "streamable-http",
@@ -653,10 +697,6 @@
         "backend": "openshell",
         "scope": "agent",
         "workspaceAccess": "rw",
-        "prune": {
-          "idleHours": 0,
-          "maxAgeDays": 0
-        },
         "sessionToolsVisibility": "all",
         "browser": {
           "enabled": false,
@@ -710,6 +750,7 @@
             "canvas",
             "dashboard",
             "screen",
+            "coord_vault__*",
             "coord_browser__*",
             "coord_hass__*",
             "coord_hass_ask__*",
@@ -755,13 +796,7 @@
                 "provider": "default",
                 "id": "EMBEDDINGS_KEY_COORDINATOR"
               }
-            },
-            "extraPaths": [
-              {
-                "path": ".",
-                "pattern": "**/*.md"
-              }
-            ]
+            }
           }
         }
       },
@@ -801,6 +836,7 @@
             "show_widget",
             "canvas",
             "fin_firefly__*",
+            "fin_vault__*",
             "fin_browser__*"
           ],
           "deny": [
@@ -847,7 +883,7 @@
             },
             "extraPaths": [
               {
-                "path": ".",
+                "path": "/home/node/data/vault-finance",
                 "pattern": "**/*.md"
               }
             ]
@@ -921,13 +957,7 @@
                 "provider": "default",
                 "id": "EMBEDDINGS_KEY_HEALTH"
               }
-            },
-            "extraPaths": [
-              {
-                "path": ".",
-                "pattern": "**/*.md"
-              }
-            ]
+            }
           }
         }
       }
@@ -1080,8 +1110,8 @@
       "openshell": {
         "enabled": true,
         "config": {
-          "mode": "remote",
-          "from": "ghcr.io/it3e/tnwks-sandbox-image:0.1.0@sha256:260f72bb4d05ff72dfbf5e4187ed9d584555482f446f56ea184389ddc2a3017f",
+          "mode": "mirror",
+          "from": "docker.io/library/python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90",
           "gatewayEndpoint": "https://openshell.agents-household.svc.cluster.local:8080",
           "policy": "/home/node/config/sandbox-policy.yaml",
           "autoProviders": false,
@@ -1223,7 +1253,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:7fcea323650eab22a531531aa42f399055a888c49761aa577bc605a6eeb8f587"
+          "expectedHash": "sha256:0a2046f0e6ec9e8bc85c0fd039d78010e94150ce2231f5d4e3d1777d70b9e497"
         }
       }
     }

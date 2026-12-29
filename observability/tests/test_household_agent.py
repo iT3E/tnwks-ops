@@ -58,9 +58,8 @@ GATEWAY_URL = "http://mcp-gateway.ai.svc.cluster.local:3000"
 # The MCP server entries of section 4.1.1: a prefix for each agent, its
 # route on the MCP gateway, and the env of the key in its header (section
 # 4.2.2).
-REMOTE_IMAGE = ("ghcr.io/it3e/tnwks-sandbox-image:0.1.0"
-                "@sha256:260f72bb4d05ff72dfbf5e4187ed9d584555482f446f56ea184389ddc2a3017f")
 SERVERS = {
+    "coord_vault": "coordinator-vault",
     "coord_browser": "household-browser",
     # The Home Assistant server of the coordinator (effort 0013, WS3).
     "coord_hass": "household-hass",
@@ -78,15 +77,14 @@ SERVERS = {
     # The real finance routes from step 9 of the move of finance (WS7 of
     # effort 0007), in place of the stub.
     "fin_firefly": "finance",
+    "fin_vault": "finance-vault",
     "fin_browser": "household-browser",
     "health_browser": "household-browser",
 }
 PREFIX = {"coordinator": "coord_", "finance": "fin_", "health": "health_"}
 KEY_ENV = {"coordinator": "MCP_KEY_COORDINATOR", "finance": "MCP_KEY_FINANCE", "health": "MCP_KEY_HEALTH"}
 # The clients of the MCP gateway for the household (section 4.1.1), and the
-# routes each may be on. No server entry of the household calls the two vault
-# routes since the switch of effort 0017; they stay for a way back, until the
-# vault servers are retired (WS10).
+# routes each may be on.
 CLIENT_ROUTES = {
     "coordinator": {"coordinator-vault", "household-browser", "household-hass", "household-hass-ask",
                     "household-hamcp", "household-hamcp-ask", "household-calendar",
@@ -101,12 +99,12 @@ ALLOW = {
     "coordinator": ["memory_search", "memory_get", "web_search", "web_fetch", "message", "progress_card",
                     "sessions_send", "sessions_list", "exec", "automations", "ask_user", "sessions_create",
                     "suggest_task", "dismiss_task", "agents_list", "agents_wait", "skills_search", "skill_library",
-                    "skill_workshop", "pdf", "show_widget", "canvas", "dashboard", "screen", "coord_browser__*", "coord_hass__*",
+                    "skill_workshop", "pdf", "show_widget", "canvas", "dashboard", "screen", "coord_vault__*", "coord_browser__*", "coord_hass__*",
                     "coord_hass_ask__*", "coord_hamcp__*", "coord_hamcp_ask__*", "coord_calendar__*",
                     "coord_mealie__*", "browser"],
     "finance": ["memory_search", "memory_get", "web_search", "web_fetch", "exec", "ask_user", "progress_card",
                 "sessions_create", "suggest_task", "dismiss_task", "agents_list", "agents_wait", "skills_search",
-                "skill_library", "skill_workshop", "pdf", "show_widget", "canvas", "fin_firefly__*",
+                "skill_library", "skill_workshop", "pdf", "show_widget", "canvas", "fin_firefly__*", "fin_vault__*",
                 "fin_browser__*"],
     "health": ["memory_search", "memory_get", "web_search", "web_fetch", "exec", "ask_user", "progress_card",
                "sessions_create", "suggest_task", "dismiss_task", "agents_list", "agents_wait", "skills_search",
@@ -144,7 +142,7 @@ CATALOG = {
                     "message", "memory_search", "memory_get", "web_search", "web_fetch", "progress_card",
                     "sessions_send", "sessions_list", "automations", "ask_user", "sessions_create", "suggest_task",
                     "dismiss_task", "agents_list", "agents_wait", "skills_search", "skill_library",
-                    "skill_workshop", "pdf", "show_widget", "canvas", "dashboard", "screen", "coord_browser__*",
+                    "skill_workshop", "pdf", "show_widget", "canvas", "dashboard", "screen", "coord_vault__*", "coord_browser__*",
                     "coord_hass__*", "coord_hass_ask__*", "coord_hamcp__*",
                     "coord_hamcp_ask__*", "coord_calendar__*",
                     "coord_mealie__*", "browser"},
@@ -152,7 +150,7 @@ CATALOG = {
                 "tool_describe", "memory_search", "memory_get", "web_search", "web_fetch", "ask_user",
                 "progress_card", "sessions_create", "suggest_task", "dismiss_task", "agents_list", "agents_wait",
                 "skills_search", "skill_library", "skill_workshop", "pdf", "show_widget", "canvas",
-                "fin_firefly__*", "fin_browser__*"},
+                "fin_firefly__*", "fin_vault__*", "fin_browser__*"},
     "health": {"apply_patch", "edit", "exec", "ls", "process", "read", "write", "sessions_yield", "subagents",
                "tool_describe", "memory_search", "memory_get", "web_search", "web_fetch", "ask_user",
                "progress_card", "sessions_create", "suggest_task", "dismiss_task", "agents_list", "agents_wait",
@@ -501,12 +499,8 @@ def control_14(h):
 
 
 def control_15(h):
-    """The file tools work on the share (mode remote), with the one image that
-    the admission gives a share to. Both config files and the wrong pairs:
-    test_agent_sandbox_guard.py."""
-    entry = h["config"]["plugins"]["entries"]["openshell"]["config"]
-    assert entry["mode"] == "remote"
-    assert entry["from"] == REMOTE_IMAGE
+    """The file tools stay in mirror mode."""
+    assert h["config"]["plugins"]["entries"]["openshell"]["config"]["mode"] == "mirror"
 
 
 # The keys of a tools.codeMode object: activation, the executor, and the
@@ -628,14 +622,14 @@ BREAKS = [
     ("an infra server on the coordinator", 1,
      _set((*C, "mcp", "servers", "cluster"), {"url": f"{GATEWAY_URL}/infra-cluster/mcp",
                                               "transport": "streamable-http"})),
-    ("a vault entry on a main route", 1, _set((*C, "mcp", "servers", "coord_browser", "url"),
+    ("a vault entry on a main route", 1, _set((*C, "mcp", "servers", "coord_vault", "url"),
                                               f"{GATEWAY_URL}/main-vault/mcp")),
     ("the coordinator client on an infra route", 1, _gateway_key("infra-cluster", "coordinator")),
     ("the health client on a main route", 1, _gateway_key("main-host", "health")),
     ("a finance tool in the coordinator's list", 1,
-     _both(_append((*E, "coordinator", "tools", "alsoAllow"), "fin_firefly__get_account"),
+     _both(_append((*E, "coordinator", "tools", "alsoAllow"), "fin_vault__read_text_file"),
            _remove((*E, "coordinator", "tools", "deny"), "fin_*"),
-           _append((*T, "sandbox", "tools", "alsoAllow"), "fin_firefly__get_account"))),
+           _append((*T, "sandbox", "tools", "alsoAllow"), "fin_vault__read_text_file"))),
     ("finance sends to the coordinator", 2, _set((*E, "finance", "tools", "agentToAgent", "send"), ["coordinator"])),
     ("health sends to finance", 2, _set((*E, "health", "tools", "agentToAgent", "send"), ["finance"])),
     ("allow names infra", 2, _append((*T, "agentToAgent", "allow"), "infra")),
@@ -691,7 +685,7 @@ BREAKS = [
     ("an extra allow on finance", 6, _append((*E, "finance", "tools", "alsoAllow"), "sessions_spawn")),
     ("a deny left out on the coordinator", 6, _remove((*E, "coordinator", "tools", "deny"), "tool_describe")),
     ("a finance delete not denied", 6, _remove((*E, "finance", "tools", "deny"), "fin_firefly__delete_*")),
-    ("the sandbox gate without a server glob", 6, _remove((*T, "sandbox", "tools", "alsoAllow"), "fin_browser__*")),
+    ("the sandbox gate without a server glob", 6, _remove((*T, "sandbox", "tools", "alsoAllow"), "fin_vault__*")),
     ("the sandbox gate with a tool of no list", 6, _append((*T, "sandbox", "tools", "alsoAllow"), "browser__*")),
     ("a global allow list", 6, _set((*T, "alsoAllow"), ["exec"])),
     ("a profile on health", 6, _set((*E, "health", "tools", "profile"), "full")),
@@ -706,7 +700,7 @@ BREAKS = [
     ("a shared embeddings key", 7,
      _set((*C, "memory", "search", "remote"), {"apiKey": {"source": "env", "provider": "default", "id": "K"}})),
     ("the finance key on a coordinator server", 7,
-     _set((*C, "mcp", "servers", "coord_browser", "headers", "Authorization"), "Bearer ${MCP_KEY_FINANCE}")),
+     _set((*C, "mcp", "servers", "coord_vault", "headers", "Authorization"), "Bearer ${MCP_KEY_FINANCE}")),
     ("the health client on the finance route", 7, _gateway_key("finance", "health")),
     ("no sandbox on the coordinator", 8, _set((*E, "coordinator", "sandbox"), {"mode": "off"})),
     ("sandbox for other sessions only", 8, _set((*C, "agents", "defaults", "sandbox", "mode"), "non-main")),
@@ -748,8 +742,7 @@ BREAKS = [
     ("the sandbox gateway of finance", 14,
      _set((*C, "plugins", "entries", "openshell", "config", "gatewayEndpoint"),
           "https://openshell.agents-finance.svc.cluster.local:8080")),
-    ("mirror mode", 15, _set((*C, "plugins", "entries", "openshell", "config", "mode"), "mirror")),
-    ("the image of mode mirror", 15, _set((*C, "plugins", "entries", "openshell", "config", "from"), "docker.io/library/python:3.13-slim")),
+    ("remote mode", 15, _set((*C, "plugins", "entries", "openshell", "config", "mode"), "remote")),
     ("exec on the gateway host", 16, _set((*T, "exec", "host"), "gateway")),
     ("exec on any host for health", 16, _set((*E, "health", "tools", "exec", "host"), "auto")),
     ("elevated on", 16, _set((*T, "elevated", "enabled"), True)),
@@ -853,24 +846,21 @@ def test_an_older_image_with_the_always_ask_list_fails():
         check_always_ask_image(load()["config"], d)
 
 
-def test_each_agent_has_its_share_and_only_its_own_root_in_the_corpus():
-    # The switch of effort 0017: the workspace of each agent is its share, so
-    # the notes are in the workspace and the root entry covers them. The seed
-    # of finance (vault-finance) is out of its corpus.
+def test_only_the_copy_back_has_the_shares_and_only_the_seed_is_in_the_corpus_of_finance():
+    # The way back of effort 0017: copy-back reads the shares, and no other
+    # container has one (test_agent_sandbox_guard.py).
+    # Finance reads its share through fin_vault only; its memory search
+    # covers the vault seed that the hand-over copies (vault-finance), and
+    # only finance names it.
     c = load()["config"]
     text = (AGENTS / "household/agent/app/deployment.yaml").read_text()
     spec = yaml.safe_load(text)["spec"]["template"]["spec"]
     claims = {v["persistentVolumeClaim"]["claimName"] for v in spec["volumes"] if "persistentVolumeClaim" in v}
-    assert claims == {"agent-state"} | {f"workspace-share-{i}" for i in IDS}, claims
-    # The volumes and their server are in ../../workspace-share.
-    assert not [v for v in spec["volumes"] if "nfs" in v]
-    for name in ("openclaw.json", "openclaw-port.json"):
-        c = json.loads((AGENTS / "household/agent/config" / name).read_text())
-        for i in IDS:
-            paths = entry(c, i).get("memory", {}).get("search", {}).get("extraPaths", [])
-            assert paths == [{"path": ".", "pattern": "**/*.md"}], (name, i)
-        assert "extraPaths" not in c["memory"]["search"]
-        assert c["agents"]["defaults"]["sandbox"]["prune"] == {"idleHours": 0, "maxAgeDays": 0}, name
+    assert claims == {"agent-state"} | {f"workspace-share-{i}-ro" for i in IDS}, claims
+    for i in IDS:
+        paths = [p["path"] for p in entry(c, i).get("memory", {}).get("search", {}).get("extraPaths", [])]
+        assert paths == (["/home/node/data/vault-finance"] if i == "finance" else []), i
+    assert "extraPaths" not in c["memory"]["search"]
 
 
 # The family calendar of the coordinator (tnwks-coe effort 0014, task 3.2).
