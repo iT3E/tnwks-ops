@@ -89,6 +89,27 @@ subjects:
 apiVersion: v1
 kind: ServiceAccount
 metadata:
+  name: flux-child-govee2mqtt
+  namespace: flux-system
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: flux-child-govee2mqtt
+  namespace: home-automation
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: flux-child
+subjects:
+- kind: ServiceAccount
+  name: flux-child-govee2mqtt
+  namespace: flux-system
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
   name: flux-child-home-assistant
   namespace: flux-system
 automountServiceAccountToken: false
@@ -568,6 +589,27 @@ subjects:
 - kind: ServiceAccount
   name: flux-release-valkey
   namespace: cache
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: flux-release-govee2mqtt
+  namespace: home-automation
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: flux-release-govee2mqtt
+  namespace: home-automation
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: flux-child
+subjects:
+- kind: ServiceAccount
+  name: flux-release-govee2mqtt
+  namespace: home-automation
 ---
 apiVersion: v1
 kind: ServiceAccount
