@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.773.1 - 2026-12-29
+
+### Fixed
+
+* observability: the OpenAI cost job names the missing scopes of an HTTP 403, and says when its key is not an admin key.
+
 ## v2.773.0 - 2026-12-29
 
 ### Changed
