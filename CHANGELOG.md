@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.770.1 - 2026-12-29
+
+### Fixed
+
+* Both homelab-wsl workers get a memory limit of 17 GiB: at 15 GiB worker 2 sat at its limit, swapped and stalled the site
+
 ## v2.770.0 - 2026-12-29
 
 ### Added
