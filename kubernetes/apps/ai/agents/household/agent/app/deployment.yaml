@@ -124,8 +124,8 @@ spec:
                   echo "values-check result=failed key=$1 reason=hash"; exit 1
                 fi
               }
-              check_hash MCP_KEY_COORDINATOR 'metadata: {client: coordinator, route: coordinator-vault}'
-              check_hash MCP_KEY_FINANCE 'metadata: {client: household-finance, route: finance-vault}'
+              check_hash MCP_KEY_COORDINATOR 'metadata: {client: coordinator, route: household-browser}'
+              check_hash MCP_KEY_FINANCE 'metadata: {client: household-finance, route: finance}'
               check_hash MCP_KEY_HEALTH 'metadata: {client: health, route: household-browser}'
               case "$TELEGRAM_ADULT1" in
                 *[!0-9]*) echo "values-check result=failed key=TELEGRAM_ADULT1 reason=form"; exit 1 ;;
@@ -245,12 +245,51 @@ spec:
               readOnly: true
             - name: guidance
               mountPath: /guidance
+        # The move of the three workspaces onto their shares (effort 0017,
+        # phases 5, 7 and 8 in one step; shared/scripts/share-move.sh). The
+        # notes on a share stay; the files of the old workspace go beside
+        # them. The clash check of all three comes before the first write. It
+        # copies only while the record of mode mirror is there, and skips when
+        # all three are done. It never resets a sandbox: the guard does.
+        # The old workspaces are at /home/node/data/state/workspace-<agent>
+        # here, with no share over them.
+        - name: copy-in
+          image: *image
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/scripts/share-move.sh", "in-place", "coordinator=10.5.0.3:/vault-main", "finance=10.5.0.3:/vault-finance", "health=10.5.0.3:/agents-household-health"]
+          env:
+            - name: SHARES
+              value: /shares
+            - name: STATE
+              value: /home/node/data/state
+            - name: RECORDS
+              value: /home/node/data
+          securityContext: *containerSecurity
+          resources: *small
+          volumeMounts:
+            - name: state
+              mountPath: /home/node/data
+            - name: workspace-share-coordinator
+              mountPath: /shares/coordinator
+            - name: workspace-share-finance
+              mountPath: /shares/finance
+            - name: workspace-share-health
+              mountPath: /shares/health
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+              subPath: tmp
         # The guard of the sandboxes (shared/scripts/sandbox-guard.sh, effort
-        # 0017), right after the client certificate is there and before any
-        # step that can use a sandbox: in mode mirror a sandbox that is not
-        # proved to come from the image of the config is deleted, as mirror
-        # would empty the share of a sandbox of mode remote. A failed read
-        # stops the start. It writes /home/node/data/.tnwks-mirror-start.
+        # 0017), before any step that can use a sandbox. In mode remote it
+        # proves for each agent that its sandbox has the image of the config
+        # and is on its share, and it is the only step that makes a sandbox
+        # again. The gateway does not start before all three are proved. A
+        # stop that needs a person: docs/apps/agent-platform-runbook.md, "The
+        # guard of mode remote stopped the start". In mode mirror (after a way
+        # back) it deletes each sandbox of another image, as mirror would
+        # empty the share of a sandbox of mode remote.
         # Each mount of the agent container under /home/node/data is here at
         # the same path, so the guard sees a share there (a test holds it).
         - name: sandbox-guard
@@ -262,11 +301,22 @@ spec:
               value: /home/node/config/openclaw.json
             - name: GUARD_SANDBOXES
               value: coordinator=oc-1mby7fbturlgxujj finance=oc-5acepqz0eukpja2x health=oc-25avgnm0dieobjqf
+            # The export of each agent, as copy-in has it (a test holds it).
+            - name: GUARD_EXPORTS
+              value: coordinator=10.5.0.3:/vault-main finance=10.5.0.3:/vault-finance health=10.5.0.3:/agents-household-health
           securityContext: *containerSecurity
           resources: *small
           volumeMounts:
             - name: state
               mountPath: /home/node/data
+            # The share of each agent (../../workspace-share) at the path of its
+            # workspace, over the old workspace on the state volume.
+            - name: workspace-share-coordinator
+              mountPath: /home/node/data/state/workspace-coordinator
+            - name: workspace-share-finance
+              mountPath: /home/node/data/state/workspace-finance
+            - name: workspace-share-health
+              mountPath: /home/node/data/state/workspace-health
             - name: config
               mountPath: /home/node/config
               readOnly: true
@@ -280,11 +330,12 @@ spec:
               mountPath: /home/node/.config
               readOnly: true
         # The archive of the state at each start (scripts/archive-state.sh of
-        # the pilot).
+        # the pilot). ARCHIVE_SKIP: the workspaces are on their shares since
+        # the switch, and the SnapshotPolicy of each share is their backup.
         - name: archive
           image: *image
           imagePullPolicy: IfNotPresent
-          command: ["sh", "/scripts/archive-state.sh"]
+          command: ["env", "ARCHIVE_SKIP=workspace-coordinator workspace-finance workspace-health", "sh", "/scripts/archive-state.sh"]
           env: &env
             - name: CHOKIDAR_USEPOLLING
               value: "1"
@@ -365,6 +416,14 @@ spec:
           volumeMounts: &configMounts
             - name: state
               mountPath: /home/node/data
+            # The share of each agent (../../workspace-share) at the path of its
+            # workspace, over the old workspace on the state volume.
+            - name: workspace-share-coordinator
+              mountPath: /home/node/data/state/workspace-coordinator
+            - name: workspace-share-finance
+              mountPath: /home/node/data/state/workspace-finance
+            - name: workspace-share-health
+              mountPath: /home/node/data/state/workspace-health
             - name: config
               mountPath: /home/node/config
               readOnly: true
@@ -484,6 +543,14 @@ spec:
           volumeMounts: &stateMounts
             - name: state
               mountPath: /home/node/data
+            # The share of each agent (../../workspace-share) at the path of its
+            # workspace, over the old workspace on the state volume.
+            - name: workspace-share-coordinator
+              mountPath: /home/node/data/state/workspace-coordinator
+            - name: workspace-share-finance
+              mountPath: /home/node/data/state/workspace-finance
+            - name: workspace-share-health
+              mountPath: /home/node/data/state/workspace-health
             - name: config
               mountPath: /home/node/config
               readOnly: true
@@ -817,8 +884,8 @@ spec:
         # BACKUP_AGENTS is the agents of openclaw.json, whose stores the
         # archive must hold (a test checks it). A failed check fails the day
         # once, but keeps its archive as openclaw-backup-<day>.unchecked.tar.gz.
-        # The workspaces stay in the backup until each agent is on its share
-        # (BACKUP_NO_WORKSPACE comes with phase 7).
+        # BACKUP_NO_WORKSPACE=1: each workspace is a share, whose backup is its
+        # SnapshotPolicy (../../workspace-share).
         #
         # TMPDIR: the backup command stages its scratch (the export of the
         # Postgres state to SQLite, then the archive) in os.tmpdir(), as large
@@ -842,7 +909,7 @@ spec:
               if [ -e "$s" ]; then find "$s" -mindepth 1 -delete; else mkdir -p "$s"; fi
               chmod 0700 "$s"
               export TMPDIR="$s"
-              INSTRUCTION_WORKSPACES='/home/node/data/state/workspace-coordinator /home/node/data/state/workspace-finance /home/node/data/state/workspace-health' BACKUP_AGENTS='coordinator finance health' PORTED=/home/node/data/.tnwks-database-ported PROGRESS=/home/node/data/.tnwks-database-port OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh
+              INSTRUCTION_WORKSPACES='/home/node/data/state/workspace-coordinator /home/node/data/state/workspace-finance /home/node/data/state/workspace-health' BACKUP_AGENTS='coordinator finance health' PORTED=/home/node/data/.tnwks-database-ported PROGRESS=/home/node/data/.tnwks-database-port BACKUP_NO_WORKSPACE=1 OPENCLAW_CONFIG_PATH="$d/openclaw.json" exec sh /scripts/daily-backup.sh
           env: *gatewayEnv
           envFrom: &secrets
             - secretRef:
@@ -939,6 +1006,16 @@ spec:
         - name: state
           persistentVolumeClaim:
             claimName: agent-state
+        # The workspace share of each agent (../../workspace-share).
+        - name: workspace-share-coordinator
+          persistentVolumeClaim:
+            claimName: workspace-share-coordinator
+        - name: workspace-share-finance
+          persistentVolumeClaim:
+            claimName: workspace-share-finance
+        - name: workspace-share-health
+          persistentVolumeClaim:
+            claimName: workspace-share-health
         # openclaw.json, sandbox-policy.yaml, policy.jsonc, automations.json
         # and homes.json (kustomization.yaml). Beside them, the admin grant of
         # the Control UI from the Secret of the owner (openclaw.json includes

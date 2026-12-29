@@ -25,6 +25,10 @@ SCRIPT = AGENTS / "shared/scripts/sandbox-guard.sh"
 AGENT = AGENTS / "household/agent"
 NAMES = {"coordinator": "oc-1mby7fbturlgxujj", "finance": "oc-5acepqz0eukpja2x", "health": "oc-25avgnm0dieobjqf"}
 NEW = "ghcr.io/it3e/tnwks-sandbox-image:0.1.0@sha256:" + "2" * 64
+OLD = ("docker.io/library/python:3.13-slim"
+       "@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90")
+REMOTE = ("ghcr.io/it3e/tnwks-sandbox-image:0.1.0"
+          "@sha256:260f72bb4d05ff72dfbf5e4187ed9d584555482f446f56ea184389ddc2a3017f")
 CLEAN = "sandbox-guard result=ok mode=mirror other-image-sandboxes=0"
 FAKE = """#!/bin/sh
 echo "$*" >> "$FAKE/log"
@@ -54,7 +58,9 @@ def openclaw(name="openclaw.json"):
 
 
 def live():
-    return openclaw()["plugins"]["entries"]["openshell"]["config"]
+    """The openshell entry of mode mirror: the live one, with the mode and the
+    image of a way back."""
+    return {**openclaw()["plugins"]["entries"]["openshell"]["config"], "mode": "mirror", "from": OLD}
 
 
 def annotation(image, policy):
@@ -107,7 +113,7 @@ def rig(tmp_path):
 
 
 @node
-def test_the_live_config_keeps_each_sandbox_of_the_old_image(rig):
+def test_mode_mirror_keeps_each_sandbox_of_the_old_image(rig):
     for agent in NAMES:
         rig.sandbox(agent)
     code, out = rig.run()
@@ -202,7 +208,7 @@ def test_a_record_that_can_not_be_written_stops_the_start(rig, name):
 
 @node
 @pytest.mark.parametrize("change,reason", [
-    ({"mode": "remote", "from": NEW}, "mode-remote-not-supported"), ({"mode": "other"}, "mode-unknown"),
+    ({"mode": "remote"}, "image-of-mode-mirror-in-mode-remote"), ({"mode": "other"}, "mode-unknown"),
     ({"from": NEW}, "image-of-mode-remote-in-mode-mirror"), ({"policy": "/none"}, "config"), ({"mode": None}, "config"),
 ])
 def test_a_config_that_the_guard_does_not_know_stops_the_start(rig, change, reason):
@@ -238,8 +244,10 @@ def config_path(found):
 def test_the_household_gateway_runs_the_guard_before_any_step_that_uses_a_sandbox():
     pod = deployment()
     names = [c["name"] for c in pod["initContainers"]]
-    # prepare copies the client certificate that the guard needs.
-    assert names.index("sandbox-guard") == names.index("prepare") + 1
+    # prepare copies the client certificate that the guard needs, and the copy
+    # comes before the guard, which makes the sandboxes again on the shares.
+    start = names.index("prepare")
+    assert names[start:start + 4] == ["prepare", "copy-in", "sandbox-guard", "archive"]
     guard = container(pod, "sandbox-guard")
     env = {e["name"]: e["value"] for e in guard["env"]}
     assert dict(pair.split("=") for pair in env["GUARD_SANDBOXES"].split()) == NAMES
@@ -285,3 +293,234 @@ def test_the_check_of_the_workspace_paths_finds_a_share(path):
     pod["volumes"].append({"name": "share", "persistentVolumeClaim": {"claimName": "workspace-share-finance"}})
     container(pod, "agent")["volumeMounts"].append({"name": "share", "mountPath": path})
     assert ("share", path) in shares_in_mirror(pod, config)
+
+
+WORKSPACE = "/home/node/data/state/workspace-"
+
+
+def share_faults(pod):
+    """What is wrong with the shares in the pod: the copy, the guard and each
+    step that works in a workspace need each share, at its own path."""
+    claims = {v["name"]: v["persistentVolumeClaim"]["claimName"] for v in pod["volumes"] if "persistentVolumeClaim" in v}
+    want = {a: f"workspace-share-{a}" for a in NAMES}
+    # sandbox-start and automations-sync have no state volume; values-check and
+    # policy-check read no workspace; prepare and archive work around them.
+    at_workspace = ["sandbox-guard", "recover-lock", "port", "official-plugins", "auth-keys", "memory-index", "agent", "backup"]
+    faults = []
+    for found in pod["initContainers"] + pod["containers"]:
+        shares = {m["mountPath"]: claims[m["name"]] for m in found.get("volumeMounts", [])
+                  if claims.get(m["name"], "").startswith("workspace-share") and not m.get("readOnly") and not m.get("subPath")}
+        base = "/shares/" if found["name"] == "copy-in" else WORKSPACE if found["name"] in at_workspace else None
+        if shares != ({base + a: c for a, c in want.items()} if base else {}):
+            faults.append(found["name"])
+    return faults
+
+
+def test_each_step_that_works_in_a_workspace_has_the_three_shares():
+    assert share_faults(deployment()) == []
+
+
+@pytest.mark.parametrize("name", ["copy-in", "sandbox-guard", "agent", "backup", "archive"])
+def test_a_share_on_the_wrong_path_is_a_fault(name):
+    pod = json.loads(json.dumps(deployment()))
+    mounts = container(pod, name)["volumeMounts"]
+    if name == "archive":
+        mounts.append({"name": "workspace-share-health", "mountPath": WORKSPACE + "health"})
+    else:
+        a, b = [m for m in mounts if m["name"] in ("workspace-share-finance", "workspace-share-health")]
+        a["name"], b["name"] = b["name"], a["name"]
+    assert share_faults(pod) == [name]
+
+
+def test_the_copy_names_the_export_of_the_claim_of_each_agent():
+    """share-move.sh proves with /proc/mounts that SHARES/AGENT is the export
+    of its argument; the volumes of the claims say the same export."""
+    volumes = {}
+    for path in (AGENTS / "household/workspace-share").rglob("*.yaml"):
+        if ".sops." in path.name:
+            continue
+        for doc in yaml.safe_load_all(path.read_text()):
+            if doc and doc.get("kind") == "PersistentVolume" and "claimRef" in doc["spec"]:
+                volumes[doc["spec"]["claimRef"]["name"]] = doc["spec"]
+    pod = deployment()
+    copy = container(pod, "copy-in")
+    assert copy["command"][:3] == ["sh", "/scripts/share-move.sh", "in-place"]
+    specs = dict(s.split("=") for s in copy["command"][3:])
+    assert list(specs) == list(NAMES)
+    for agent, export in specs.items():
+        spec = volumes[f"workspace-share-{agent}"]
+        assert export == f"{spec['nfs']['server']}:{spec['nfs']['path']}", agent
+    assert {e["name"]: e["value"] for e in copy["env"]} == {
+        "SHARES": "/shares", "STATE": "/home/node/data/state", "RECORDS": "/home/node/data"}
+
+
+def pair(config):
+    """The mode of the plugin with the image of its sandboxes. The admission
+    gives a share to the image of mode remote only, and mode mirror empties a
+    share: the image of one mode never goes with the other mode."""
+    entry = config["plugins"]["entries"]["openshell"]["config"]
+    assert (entry["mode"], entry["from"]) in (("remote", REMOTE), ("mirror", OLD)), (entry["mode"], entry["from"])
+
+
+def test_both_configs_have_the_mode_and_the_image_of_that_mode():
+    entries = [openclaw(n)["plugins"]["entries"]["openshell"]["config"] for n in ("openclaw.json", "openclaw-port.json")]
+    for name in ("openclaw.json", "openclaw-port.json"):
+        pair(openclaw(name))
+    assert entries[0] == entries[1]
+    # The image of the admission policy, repository and digest.
+    policy = (AGENTS / "admission/app/household-share.yaml").read_text()
+    assert REMOTE.split("@")[1] in policy and REMOTE.split(":")[0] in policy
+
+
+@pytest.mark.parametrize("name", ["openclaw.json", "openclaw-port.json"])
+@pytest.mark.parametrize("mode,image", [("mirror", "REMOTE"), ("remote", "OLD"), ("remote", "tag"), ("mirror", "digest")])
+def test_the_image_of_the_other_mode_fails(name, mode, image):
+    config = openclaw(name)
+    value = {"REMOTE": REMOTE, "OLD": OLD, "tag": REMOTE.split("@")[0], "digest": OLD[:-1] + "1"}[image]
+    config["plugins"]["entries"]["openshell"]["config"].update({"mode": mode, "from": value})
+    with pytest.raises(AssertionError):
+        pair(config)
+
+
+def reasons(name):
+    """Each reason that a script can log, from its code without the comments.
+    Of share-move.sh the part before the one of infra, which has a section of
+    its own."""
+    code = re.sub(r"(?m)^\s*#.*$", "", (AGENTS / "shared/scripts" / name).read_text())
+    if name == "share-move.sh":
+        code = code.split("\nSHARE=")[0]
+    found = set(re.findall(r'\b(?:bad|die|fail|stop|hold) "?([a-z][a-z-]*[a-z])(?![a-z$-])', code))
+    found |= set(re.findall(r"delete-refused ([a-z][a-z-]+)(?![a-z=-])", code)) | set(re.findall(r"result=failed reason=([a-z-]+[a-z])", code))
+    if "unreadable-$2" in code:
+        found |= {"unreadable-share", "unreadable-workspace"}
+    return found
+
+
+STOPS = {"share-move.sh": "copy-in stopped the start", "share-back.sh": "copy-back stopped the way back",
+         "sandbox-guard.sh": "The guard of mode remote stopped the start"}
+
+
+@pytest.mark.parametrize("script", STOPS)
+def test_each_reason_of_a_script_has_a_line_in_the_runbook(script):
+    text = (ROOT / "docs/apps/agent-platform-runbook.md").read_text()
+    section = re.split(r"\n##+ ", text.split(f"\n### {STOPS[script]}\n")[1])[0]
+    rows = [line.split("|") for line in section.splitlines() if line.startswith("| `")]
+    named = {word for row in rows for word in re.findall(r"`([a-z-]+)`", row[1])}
+    found = reasons(script)
+    # The search sees the reasons of each kind of call.
+    seen = {"share-move.sh": {"clash", "copy-differs", "unreadable-share", "folder-at-a-reserved-name", "way-back-not-finished"},
+            "share-back.sh": {"no-mirror-record", "copy-differs", "unreadable-share", "no-folder-at-a-reserved-name", "list"},
+            "sandbox-guard.sh": {"read", "config", "deadline", "not-ready", "share-not-mounted", "share-of-another-export",
+                                 "delete-refused", "the-gateway-runs", "compare-no-answer"}}[script]
+    assert seen <= found, seen - found
+    assert found == named, (found - named, named - found)
+    assert all(len(row) == 5 and row[2].strip() and row[3].strip() for row in rows)
+
+
+def test_the_log_of_the_guard_names_its_section_and_the_runbook_each_sandbox():
+    (title,) = re.findall(r"^RUNBOOK='([^']+)'$", SCRIPT.read_text(), re.MULTILINE)
+    assert title == STOPS["sandbox-guard.sh"]
+    text = (ROOT / "docs/apps/agent-platform-runbook.md").read_text()
+    for agent, name in NAMES.items():
+        assert f"{agent}={name}" in text, agent
+
+
+def test_the_guard_of_mode_remote_has_the_exports_of_the_copy():
+    pod = deployment()
+    env = {e["name"]: e["value"] for e in container(pod, "sandbox-guard")["env"]}
+    if openclaw()["plugins"]["entries"]["openshell"]["config"]["mode"] == "mirror":
+        assert "GUARD_EXPORTS" not in env
+    else:
+        assert env["GUARD_EXPORTS"].split() == container(pod, "copy-in")["command"][3:]
+
+
+CONFIG_AT = "kubernetes/apps/ai/agents/household/agent/config"
+STOP_LINES = {"staged": "STOP: there are staged changes", "no way back": "STOP: a fetch above failed",
+              "no switch": "STOP: a fetch above failed", "old way back": "STOP: the way back branch does not have"}
+
+
+@pytest.mark.parametrize("case", ["root", "docs", CONFIG_AT, "conflict", *STOP_LINES])
+@pytest.mark.parametrize("recipe", ["-way-back-$(date", "-way-back-after-revert-$(date"])
+def test_the_recipes_of_the_way_back_push_the_whole_way_back_or_nothing(tmp_path, recipe, case):
+    """The blocks as they stand in the runbook, pasted into a shell that goes
+    on after an error. An old way back head holds the reverse of main, and git
+    apply leaves out each path outside the current folder with no error."""
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_EDITOR": "true"}
+    env |= {f"GIT_{who}_{what}": "a@example.invalid" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}
+    work, remote, person = tmp_path / "work", tmp_path / "remote", tmp_path / "person"
+    page, mode, image, copy_back = "docs/page", f"{CONFIG_AT}/mode", "kubernetes/image", "kubernetes/copy_back"
+
+    def git(*args, cwd=work):
+        return subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(files):
+        for name, text in files.items():
+            (work / name).parent.mkdir(parents=True, exist_ok=True)
+            (work / name).write_text(text)
+        git("add", "-A")
+        git("commit", "-q", "-m", "a change")
+
+    git("init", "-q", "-b", "main", str(work), cwd=tmp_path)
+    git("init", "-q", "--bare", "-b", "main", str(remote), cwd=tmp_path)
+    commit({page: "mirror", mode: "mirror", image: "1"})
+    git("switch", "-q", "-c", "switch")
+    commit({page: "remote", mode: "remote"})
+    git("switch", "-q", "-c", "back")
+    commit({page: "mirror again", mode: "mirror", copy_back: "yes"})
+    old = git("rev-parse", "HEAD")
+    git("switch", "-q", "main")
+    commit({image: "2"})
+    git("switch", "-q", "switch")
+    git("merge", "-q", "--no-edit", "main")
+    git("switch", "-q", "back")
+    git("merge", "-q", "--no-edit", "switch")
+    want = git("rev-parse", "HEAD^{tree}")
+    git("switch", "-q", "main")
+    git("merge", "-q", "--squash", "switch")
+    git("commit", "-q", "-m", "the switch")
+    revert = git("rev-parse", "HEAD")
+    if "revert" in recipe:
+        git("revert", "--no-edit", revert)
+        revert = git("rev-parse", "HEAD")
+    if case == "conflict":
+        commit({page: "another text"})
+    git("push", "-q", str(remote), "main", *([] if case == "no switch" else ["switch:refs/pull/3367/head"]))
+    if case != "no way back":
+        git("push", "-q", str(remote),
+            f"{old if case == 'old way back' else 'back'}:refs/heads/agent/effort-0017-household-switch-back")
+    git("clone", "-q", str(remote), str(person), cwd=tmp_path)
+    if case == "staged":
+        (person / "private.txt").write_text("not for the pull request")
+        git("add", "private.txt", cwd=person)
+
+    text = (ROOT / "docs/apps/agent-platform-runbook.md").read_text()
+    blocks = re.findall(r"(?ms)^```sh\n(.*?)^```$", text)
+    # The shell still has the hashes of an earlier run, and the clone has their
+    # commits: after a failed fetch the recipe must not use them.
+    git("fetch", "-q", str(work), "switch", "back", cwd=person)
+    pasted = f"switch={git('rev-parse', 'switch')} back={git('rev-parse', 'back')}\n"
+    for key in ("refs/pull/3367/head", recipe):
+        (block,) = [b for b in blocks if key in b]
+        pasted += block
+    pasted = pasted.replace("REVERT_COMMIT", revert).replace("/tmp/household", f"{tmp_path}/household")
+    # The shell of the person is still there after the block, in its folder.
+    pasted += 'echo "ended=$? folder=$PWD"\n'
+    folder = person / case if case in ("docs", CONFIG_AT) else person
+    before = git("for-each-ref", cwd=remote)
+    done = subprocess.run(["bash", "--norc"], input=pasted, cwd=folder, env=env, check=False, capture_output=True, text=True)
+    said = done.stdout + done.stderr
+    ended = re.findall(r"(?m)^ended=(\d+) folder=(.*)$", done.stdout)
+    assert len(ended) == 1 and Path(ended[0][1]) == folder.resolve(), said
+    if case in ("root", "docs", CONFIG_AT):
+        assert ended[0][0] == "0", said
+        branch = git("branch", "--show-current", cwd=person)
+        assert re.fullmatch(r"agent/household-way-back-(after-revert-)?\d{8}-\d{4}", branch)
+        assert git("rev-parse", f"{branch}^{{tree}}", cwd=remote) == want
+        assert git("show", f"{branch}:{image}", cwd=remote) == "2"
+        return
+    assert ended[0][0] != "0" and git("for-each-ref", cwd=remote) == before, said
+    if case != "conflict":
+        assert next(line for line in done.stdout.splitlines() if line.startswith("STOP: ")).startswith(STOP_LINES[case]), said
+        assert done.stdout.count("STOP: ") == 1, said
+        assert git("branch", "--format=%(refname:short)", cwd=person) == "main"
+        assert git("status", "--porcelain", cwd=person) == ("A  private.txt" if case == "staged" else "")

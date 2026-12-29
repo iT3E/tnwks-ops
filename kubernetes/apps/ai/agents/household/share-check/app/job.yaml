@@ -10,10 +10,17 @@
 # mounted at its root, with no subPath (talos/wsl/README.md).
 #
 # The log names files of the household, so the pod does not have the label
-# logs.home.arpa/ship: the log stays on the pod, and does not go to Loki.
-#   kubectl -n agents-household logs job/household-share-check-1
+# logs.home.arpa/ship. By its config the other log agent, the one of all Job
+# pods (VECTOR_AGENT_POD_SELECTOR), still ships it to Loki.
+# The cluster deletes the pod within seconds after the end, so kubectl logs
+# works only while the Job runs. To read the log, delete the Job, start
+#   flux reconcile ks agents-household-share-check
+# in the background, and repeat
+#   kubectl -n agents-household logs -f job/household-share-check-1
+# until it succeeds (docs/apps/agent-platform-runbook.md, "The switch of the
+# household onto its shares", condition 2).
 # A clash is a result, not a failure. The Job fails only when it can not read
-# all of it. A finished Job can not change: a second run needs a new name.
+# all of it. A finished Job can not change: an edit of it needs a new name.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -25,7 +32,7 @@ spec:
   # partial result (LIMIT in share_check.py). The 15 minutes between are for
   # the start of the pod, which waits for the mounts when the NFS server
   # restarts. A longer wait still ends here: a Job with the reason
-  # DeadlineExceeded has no result and needs a new name.
+  # DeadlineExceeded has no whole result: run it again, as above.
   activeDeadlineSeconds: 3600
   template:
     metadata:
