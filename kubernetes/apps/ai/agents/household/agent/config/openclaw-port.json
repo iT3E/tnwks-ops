@@ -759,7 +759,8 @@
             "extraPaths": [
               {
                 "path": ".",
-                "pattern": "**/*.md"
+                "pattern": "**/*.md",
+                "evergreen": true
               }
             ]
           }
@@ -848,7 +849,8 @@
             "extraPaths": [
               {
                 "path": ".",
-                "pattern": "**/*.md"
+                "pattern": "**/*.md",
+                "evergreen": true
               }
             ]
           }
@@ -925,7 +927,8 @@
             "extraPaths": [
               {
                 "path": ".",
-                "pattern": "**/*.md"
+                "pattern": "**/*.md",
+                "evergreen": true
               }
             ]
           }
