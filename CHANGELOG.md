@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.767.0 - 2026-12-29
+
+### Added
+
+* agents: two targets of the seal for govee2mqtt, the key of the Govee cloud API (govee2mqtt-api-key) and the password of its MQTT user (govee2mqtt-mqtt-password, two copies).
+
 ## v2.766.1 - 2026-12-28
 
 ### Fixed

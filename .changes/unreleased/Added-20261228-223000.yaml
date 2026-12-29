@@ -1,3 +1,0 @@
-kind: Added
-body: "agents: two targets of the seal for govee2mqtt, the key of the Govee cloud API (govee2mqtt-api-key) and the password of its MQTT user (govee2mqtt-mqtt-password, two copies)."
-time: 2026-12-28T22:30:00.000000000Z
