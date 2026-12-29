@@ -154,8 +154,6 @@ spec:
           'flux-system/agents-household-share-check': ['flux-system/cluster-apps'],
           'flux-system/agents-household-vault-share': ['flux-system/cluster-apps'],
           'flux-system/agents-household-workspace-backup': ['flux-system/cluster-apps'],
-          'flux-system/agents-household-workspace-restore-check': ['flux-system/cluster-apps'],
-          'flux-system/agents-household-workspace-restore-test': ['flux-system/cluster-apps'],
           'flux-system/agents-household-workspace-share': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-agent': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-checks': ['flux-system/cluster-apps'],
