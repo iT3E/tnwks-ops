@@ -1,0 +1,3 @@
+kind: Changed
+body: 'The dummy target of the seal has a domain of its own (test) and holds the file before the last one, for the last build check of sealed files (effort 0012, task 7.2)'
+time: 2026-12-29T16:55:00Z

@@ -101,7 +101,7 @@ def test_the_list_holds_these_targets_only():
 
 def test_the_dummy_target_reaches_no_pod():
     target = named("dummy-marker")
-    assert (target["name"], target["domain"], target["card"]) == ("dummy-marker", "infra", False)
+    assert (target["name"], target["domain"], target["card"]) == ("dummy-marker", "test", False)
     # Typed: the value is the entry SEAL_DUMMY_MARKER of the owner.
     assert target["kind"] == "typed"
     (copy,) = target["copies"]
