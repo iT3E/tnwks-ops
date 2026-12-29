@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.773.0 - 2026-12-29
+
+### Changed
+
+* agents: the coordinator, finance and health move to mode remote of OpenShell in one step, each with its share as its workspace (effort 0017). The start of the pod copies the old workspaces beside the notes, makes the three sandboxes again on the shares with the sandbox image, and proves each one before the gateway starts. The vault tools of the coordinator and of finance go away, as the notes are in the workspace, and the daily backup leaves the workspaces to the snapshots of the shares. The household pod now needs the NFS server to start
+
 ## v2.772.0 - 2026-12-29
 
 ### Added
