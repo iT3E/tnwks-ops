@@ -14,8 +14,8 @@
 # The ingress serves both on one host: /api -> web, the rest -> frontend,
 # behind oauth2-proxy limited to the Cognito group `transcriber`.
 # Daily summaries: web calls claude-sonnet through LiteLLM with its own key
-# (LITELLM_API_KEY in transcriber-secret, the `transcriber` entry in
-# ai/litellm's secret-keys); docs/apps/litellm.md.
+# (LITELLM_API_KEY in transcriber-secret, the same value as the Secret
+# litellm-key-transcriber in ai); docs/apps/litellm.md.
 #
 # Notes on the values below:
 # - CAMERAS maps each Frigate camera (its MQTT topic name) to the go2rtc

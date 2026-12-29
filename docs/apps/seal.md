@@ -221,3 +221,13 @@ files, and one consumer. No step prints a value.
 )
 ```
 
+### Results
+
+| Date | Step | Result |
+| --- | --- | --- |
+| 2026-12-28 | The age key alone | ok |
+| 2026-12-28 | The AWS key alone | ok |
+| 2026-12-28 | A new value in both copies | ok |
+| 2026-12-28 | LiteLLM and the model bridge on the new key | ok |
+
+The first rotation through the seal, of `bridge-key-infra`, passed on the same day.

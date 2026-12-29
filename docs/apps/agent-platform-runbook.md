@@ -3544,7 +3544,7 @@ step 4, so a merge of the values starts nothing.
 | Key of `agent-secret` | The value |
 | --- | --- |
 | `OPENCLAW_GATEWAY_TOKEN` | A new random value: `openssl rand -hex 32` |
-| `LITELLM_API_KEY` | A new key: `sk-agents-finance-` and `openssl rand -hex 24`. The same value goes in a new entry of `keys.json` in `kubernetes/apps/ai/litellm/app/secret-keys.sops.yaml`: alias `agents-finance`, models `["agents-finance", "agents-finance-embeddings"]` ([litellm.md](litellm.md#keys-of-the-agent-platform)). The key list has no such entry today |
+| `LITELLM_API_KEY` | A new key: `sk-agents-finance-` and `openssl rand -hex 24`. The same value goes in `kubernetes/apps/ai/litellm/app/secret-key-agents-finance.sops.yaml`, data key `key`. That file is in git, so it gets the new value. `DECLARED` in `ensure_keys.py` holds the models of the alias `agents-finance`: `["agents-finance", "agents-finance-embeddings"]` ([litellm.md](litellm.md#keys-of-the-agent-platform)) |
 | `TELEGRAM_BOT_TOKEN` | The token of the finance bot, the one the host uses now |
 | `TELEGRAM_ALLOW_FROM` | The numeric Telegram user id of the owner, as on the host |
 | `MCP_GATEWAY_KEY` | A new random value: `openssl rand -hex 32`. Its hash goes in the config of the MCP gateway, for the client `finance`, in the same pull request ([mcp-gateway.md](mcp-gateway.md#the-steps-of-the-owner)); the `values-check` step of the pod stops the start with `reason=hash` when the two differ |
@@ -3874,7 +3874,7 @@ finance until their retention ends.
 | --- | --- | --- | --- |
 | 1 | The MCP gateway merged and ready ([mcp-gateway.md](mcp-gateway.md)) | Lead writes, owner merges | Step 3 |
 | 2 | Merges 1 and 2 (volume, inbox, backup policy) and their checks | Lead | Step 4 |
-| 3 | The values of `agent-secret` (with `MCP_GATEWAY_KEY` and its hash at the MCP gateway) and the entry of `keys.json`, and the token of the finance app | Owner (R4) | Step 4 |
+| 3 | The values of `agent-secret` (with `MCP_GATEWAY_KEY` and its hash at the MCP gateway) and the LiteLLM key file of the alias, and the token of the finance app | Owner (R4) | Step 4 |
 | 4 | The model path of finance records (D65), and the risk of web search, writes and finance data in one session | Owner (gate) | Step 5 |
 | 5 | The go of the cutover, for a time with no other change | Owner (gate) | The host steps |
 | 6 | The host: the finance bot off, the copy of the workspace, the vault | Owner (host) | Step 4 |
@@ -4501,7 +4501,7 @@ beside the host](#the-test-run-beside-the-host):
 | File, Secret | Key | The value |
 | --- | --- | --- |
 | `secret.sops.yaml`, `agent-secret` | `OPENCLAW_GATEWAY_TOKEN` | A new random value: `openssl rand -hex 32` |
-| | `LITELLM_API_KEY` | A new key: `sk-agents-main-` and `openssl rand -hex 24`. The same value goes in a new entry of `keys.json` in `kubernetes/apps/ai/litellm/app/secret-keys.sops.yaml`: alias `agents-main`, models `["agents-main", "agents-main-embeddings"]` ([litellm.md](litellm.md#keys-of-the-agent-platform)) |
+| | `LITELLM_API_KEY` | A new key: `sk-agents-main-` and `openssl rand -hex 24`. The same value goes in `kubernetes/apps/ai/litellm/app/secret-key-agents-main.sops.yaml`, data key `key`. That file is in git, so it gets the new value. `DECLARED` in `ensure_keys.py` holds the models of the alias `agents-main`: `["agents-main", "agents-main-embeddings"]` ([litellm.md](litellm.md#keys-of-the-agent-platform)) |
 | | `TELEGRAM_BOT_TOKEN` | The token of the Telegram account of the main agent, the one the host uses now |
 | | `TELEGRAM_ALLOW_FROM` | The numeric Telegram user id of the owner, as on the host |
 | `secret-search.sops.yaml`, `agent-search-secret` | `BRAVE_API_KEY` | A search key of main, of its own (D64), never the key of another trust domain |
@@ -4838,7 +4838,7 @@ The volume, its backup policy and its snapshots stay, as for finance.
 | 2 | The repository `agents-main`: the role (Terraform apply), the certificate and the password (SOPS values), the session, the repository | Lead writes; the merge of the role is the approval of its apply; the owner makes the values, or gives them to the lead as for finance | Merge 2 |
 | 3 | Merge 2 (backup policy) and its check | Lead writes, owner merges | Step 4 |
 | 4 | Merges 2b (the embeddings entry), 3a (the pod at zero) and 3c (the fetch proxy), and their checks | Lead writes, owner merges | Step 4 of the merges |
-| 5 | The rows of D3 for main and D112; then the values of the three Secrets and the entry of `keys.json` (step 3b) | Owner (gate, then R4) | Step 4 of the merges |
+| 5 | The rows of D3 for main and D112; then the values of the three Secrets and the LiteLLM key file of the alias (step 3b) | Owner (gate, then R4) | Step 4 of the merges |
 | 6 | The notice to the household: messages between the agents stop | Owner | Step 7 |
 | 7 | The go of the cutover on Telegram, for a time with no other change | Owner (gate) | The host steps |
 | 8 | The host: the Telegram account off, the scheduled jobs off, the copy | Owner (host) | Merge 4 |

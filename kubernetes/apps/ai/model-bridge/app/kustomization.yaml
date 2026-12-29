@@ -14,6 +14,3 @@ resources:
   - ./secret-key-workflows.sops.yaml
   - ./secret-key-health.sops.yaml
   - ./secret-key-infra.sops.yaml
-  # No workload reads this one after the split. It goes in a later pull
-  # request, once the bridge runs on the Secrets above.
-  - ./secret.sops.yaml
