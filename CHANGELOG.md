@@ -3,6 +3,30 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.767.0 - 2026-12-29
+
+### Added
+
+* agents: two targets of the seal for govee2mqtt, the key of the Govee cloud API (govee2mqtt-api-key) and the password of its MQTT user (govee2mqtt-mqtt-password, two copies).
+
+## v2.766.1 - 2026-12-28
+
+### Fixed
+
+* The household agent and its restore-test check move to tnwks-agent-image 0.37.1, still on OpenClaw 2026.12.21. The mute button of web Talk now keeps a muted microphone muted when the voice changes during a call, and it also mutes split Talk. The infra agent already runs this image.
+
+## v2.766.0 - 2026-12-28
+
+### Added
+
+* agents: a restore test of the notes of the coordinator and of finance, listed for one run (effort 0017). It restores one nightly snapshot of each share into a scratch volume and compares it with the live share, read only. The state of each check Job holds the verdict.
+
+## v2.765.0 - 2026-12-28
+
+### Added
+
+* merge check: a file that the seal made leaves the hard tier on the proof of its record in the write guard; any other SOPS file still goes to the owner.
+
 ## v2.764.0 - 2026-12-28
 
 ### Added

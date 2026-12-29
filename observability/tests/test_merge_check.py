@@ -393,8 +393,12 @@ def matches(pattern, path):
 
 def test_the_tier_file_names_files_of_this_branch():
     tiers = tomllib.loads((ROOT / ".github/merge-tiers.toml").read_text())
-    assert set(tiers) <= {"hard", "exceptions", "build_success_workflow"}
+    assert set(tiers) <= {"hard", "exceptions", "build_success_workflow", "sealed"}
     files = git_files() | {".github/merge-tiers.toml"}
+    # The proof of a sealed file (effort 0012) trusts this list, so the list is a hard path.
+    assert tiers["sealed"] == {"targets": "kubernetes/apps/ai/agents/infra/agent/config/seal-targets.yaml"}
+    assert tiers["sealed"]["targets"] in files
+    assert any(matches(p, tiers["sealed"]["targets"]) for p in tiers["hard"]["paths"])
     assert tiers["build_success_workflow"] == ".github/workflows/ci.yaml"
     assert "Build Success" in (ROOT / tiers["build_success_workflow"]).read_text()
     for pattern in tiers["hard"]["paths"]:

@@ -82,6 +82,8 @@ pull request.
 | --- | --- | --- |
 | `dummy-marker` | A random marker for the build checks. No kustomization applies its file | One |
 | `bridge-key-infra` | The key of infra at the model bridge, made by the seal: 64 hex characters | Two: LiteLLM and the model bridge |
+| `govee2mqtt-api-key` | The key of the Govee cloud API, typed by the owner | One: govee2mqtt |
+| `govee2mqtt-mqtt-password` | The password of the user `govee` at the MQTT broker, made by the seal: 64 hex characters | Two: govee2mqtt and mosquitto |
 
 A target needs a file of its own for each copy, because a seal writes the whole
 file. So a value that shares a file with others, such as the model key of an
@@ -90,6 +92,12 @@ agent, gets a file of its own first.
 A `rotate` of `bridge-key-infra` writes both files in one commit. After the
 merge LiteLLM and the model bridge restart, and between the two restarts a model
 call of infra can fail. To go back, revert the commit.
+
+The two targets of govee2mqtt are of the domain `home-automation`, so each call
+for them waits for a card of the owner, a `rotate` too. Their recipients are the
+Flux apps keys, not the Flux class keys. A `rotate` of
+`govee2mqtt-mqtt-password` restarts govee2mqtt and mosquitto after the merge, and
+the other MQTT clients connect again.
 
 ## The way of a seal
 

@@ -208,7 +208,11 @@ def run_check(base: Path, snapshot: str, work: str = "/work") -> tuple[int, str]
 
 
 def checked(base: Path, snapshot: str, work: str = "/work") -> tuple[int, str]:
-    code, out = run_check(base, snapshot, work)
+    return nameless(*run_check(base, snapshot, work))
+
+
+def nameless(code: int, out: str) -> tuple[int, str]:
+    """The result of a run, whose output names no file."""
     for name in [*NAMES, "Draft Plan", "SKILL", "blob", "memory/", "skills/", "New Note", "text of", "attic", "latest",
                  "drafts", "today", "tools", "filler",
                  "trees", "alpha", "beta", "gamma", "pytest", "ruff", "nodeids", "lastfailed"]:
@@ -573,3 +577,345 @@ def test_a_wrong_snapshot_name_stops_first(base, snapshot):
     code, out = checked(path, snapshot)
     assert code == 1
     assert out.strip() == "workspace-restore-check result=failed reason=snapshot-name"
+
+
+# The restore test of the household notes (task 6.5 of effort 0017;
+# household/workspace-backup/restore-test/): the same test for the coordinator
+# and finance, with one script for both.
+
+HOUSEHOLD = ROOT / "kubernetes/apps/ai/agents/household"
+NOTES = HOUSEHOLD / "workspace-backup/restore-test"
+AGENTS = ("coordinator", "finance")
+# What the household script changes in the script of infra, and nothing else.
+SCRIPT_EDITS = [
+    ('cd "$L"\n',
+     'cd "$L"\n# The share is a soft NFS mount: a drop of some seconds gives errors, and a\n# list is then short. Each find of the share that fails leaves the file lost,\n# also inside a pipe, which hides its exit code. An entry that is gone, deleted\n# during the run, is no failure. In a variable for the shells of xargs too.\nSHARE=\'\ngone() {\n  case "$(stat -c x "$1" 2>&1 > /dev/null)" in\n    *": No such file or directory" | *": Not a directory") ;;\n    *) return 1 ;;\n  esac\n}\nfind() {\n  from=$1; shift\n  command find "$from" -ignore_readdir_race "$@" || gone "$from" || : > "$W/lost"\n}\'\nexport W SHARE\neval "$SHARE"\n'),
+    ('    s=$1; shift\n',
+     '    eval "$SHARE"; s=$1; shift\n'),
+    ('      if [ "$(head -c 43 "$t" 2>/dev/null)" = "$s" ]; then stat -c %i "${t%/*}" 2>/dev/null; fi\n',
+     '      { h=$(head -c 43 "$t") && { [ "$h" != "$s" ] || stat -c %i "${t%/*}"; }; } \\\n        || gone "$t" || : > "$W/lost"\n'),
+    ('  if [ -f "$L/$p" ] && [ -z "$(find "$L/$p" -prune -newerct "@$at" 2>/dev/null)" ]; then\n',
+     '  if [ -n "$(find "$L/$p" -prune -type f ! -newerct "@$at")" ]; then\n'),
+    ('  at=$1; shift\n',
+     '  eval "$SHARE"; at=$1; shift\n'),
+    ('set -eu\n',
+     'set -eu\n# Bytes, not characters: a file name can be no valid UTF-8.\nexport LC_ALL=C\n'),
+    ('if [ -n "$bad" ]; then\n',
+     '# A share that dropped out, even for a moment, proves nothing: a find of it\n# failed (lost), the last one here included, or a file still older than the\n# snapshot has no hash (unhashed). Only a path closed for uid 10001 explains\n# both (live-unreadable), and it must still be closed now.\nfind . > /dev/null\nif [ $((lu + lc)) -gt 0 ]; then\n  still=$(N \\( -type d \\( ! -readable -o ! -executable \\) -o -type f ! -newerct "@$at" ! -readable \\))\n  [ "$still" -gt 0 ] || fail share-lost\nelif [ -e "$W/lost" ] || [ "$uh" -gt 0 ]; then\n  fail share-lost\nfi\nif [ -n "$bad" ]; then\n'),
+    ('W=/work\n',
+     'W=/work\n# No message of a command: one could name a file. The exit code and the\n# lines of this script tell the result.\nexec 2>/dev/null\n'),
+    ('[ "$lo" -gt 0 ] || bad=',
+     '# A pass compares at least one file: a file that changed during the run is\n# not compared.\n[ "$lo" -gt 0 ] && [ $((lh - changed)) -gt 0 ] || bad='),
+    ('reason=$1"; exit 1; }',
+     'reason=$1 agent=$AGENT"; exit 11; }'),
+    ('d=${SNAPSHOT#workspace-}\n',
+     'd=${SNAPSHOT#workspace-"$AGENT"-}\n'),
+    ('[ "$missing" -eq 0 ] || bad=',
+     'other=$bad\n[ "$missing" -eq 0 ] || bad='),
+    ('  [ "$moved" -eq 0 ] || bad="$bad share-changed"\n',
+     '  code=10\n  if [ "$moved" -gt 0 ]; then\n    bad="$bad share-changed"\n    [ -n "$other" ] || [ "$moved" -ne $((missing + md + ml)) ] || code=12\n  fi\n'),
+    ("tr ' ' ',') files=",
+     "tr ' ' ',') agent=$AGENT files="),
+    ('bytes=$rb"\n  exit 1\n',
+     'bytes=$rb"\n  exit "$code"\n'),
+    ('result=ok files=',
+     'result=ok agent=$AGENT files='),
+]
+
+
+def notes(agent: str) -> tuple[dict, dict, dict]:
+    claim, restored = docs(NOTES / f"restore/{agent}.yaml")
+    return claim, restored, one(NOTES / f"check/{agent}.yaml")
+
+
+def notes_names(agent: str) -> set[str]:
+    _claim, restored, job = notes(agent)
+    (container,) = job["spec"]["template"]["spec"]["containers"]
+    return {restored["spec"]["source"]["snapshotRef"]["name"],
+            *(e["value"] for e in container["env"] if e["name"] == "SNAPSHOT")}
+
+
+def notes_listed() -> bool:
+    return "./workspace-backup/restore-test/ks.yaml" in one(HOUSEHOLD / "kustomization.yaml")["resources"]
+
+
+@pytest.mark.parametrize("agent", AGENTS)
+def test_the_notes_test_is_listed_only_with_the_name_of_a_snapshot_of_its_agent(agent):
+    (name,) = notes_names(agent)
+    if notes_listed():
+        assert re.fullmatch(rf"workspace-{agent}-\d{{14}}", name), name
+    else:
+        assert name == f"workspace-{agent}-SET-ME"
+
+
+@pytest.mark.parametrize("agent", AGENTS)
+def test_the_notes_restore_writes_only_its_scratch_claim_as_the_mover_of_the_backup(agent):
+    claim, restored, _job = notes(agent)
+    spec = restored["spec"]
+    assert claim["metadata"]["name"] == f"workspace-{agent}-restore-test"
+    assert claim["spec"]["storageClassName"] == "$" + "{STORAGE_CLASS_DEFAULT}"
+    assert spec["target"] == {"pvcRef": {"name": claim["metadata"]["name"]}}
+    assert set(spec["source"]) == {"snapshotRef"}
+    assert spec["credentialProjection"] == {"enabled": True}
+    (backup,) = [d for d in docs(HOUSEHOLD / "workspace-backup/app/backup.yaml")
+                 if d["kind"] == "SnapshotPolicy" and d["metadata"]["name"] == f"workspace-{agent}"]
+    mover = backup["spec"]["mover"]
+    assert spec["mover"]["securityContext"] == mover["securityContext"]
+    assert spec["mover"]["podSecurityContext"] == {**mover["podSecurityContext"], "fsGroup": 10001}
+
+
+@pytest.mark.parametrize("agent", AGENTS)
+def test_the_notes_check_reads_its_two_claims_and_leaves_its_verdict_in_the_job(agent):
+    _claim, _restored, job = notes(agent)
+    spec = job["spec"]
+    template = spec["template"]
+    p = template["spec"]
+    (container,) = p["containers"]
+    assert job["metadata"]["name"] == template["metadata"]["labels"]["app.kubernetes.io/name"] \
+        == f"workspace-{agent}-restore-check"
+    # The exit code goes into the condition of the Job, which nothing deletes.
+    assert spec["podFailurePolicy"] == {"rules": [{"action": "FailJob", "onExitCodes": {
+        "containerName": container["name"], "operator": "NotIn", "values": [0]}}]}
+    assert spec["backoffLimit"] == 0 and p["restartPolicy"] == "Never"
+    assert "ttlSecondsAfterFinished" not in spec
+    # No network, no token, no secret, uid 10001.
+    assert template["metadata"]["labels"]["agents.home.arpa/dns"] == "none"
+    assert p["automountServiceAccountToken"] is False and "serviceAccountName" not in p
+    assert "initContainers" not in p and "envFrom" not in container
+    assert p["securityContext"]["runAsUser"] == 10001
+    assert container["securityContext"]["readOnlyRootFilesystem"] is True
+    volumes = {v["name"]: v for v in p["volumes"]}
+    assert set(volumes) == {"restored", "live", "script", "work"}
+    assert volumes["restored"]["persistentVolumeClaim"] == {
+        "claimName": f"workspace-{agent}-restore-test", "readOnly": True}
+    assert volumes["live"]["persistentVolumeClaim"] == {
+        "claimName": f"workspace-share-{agent}-ro", "readOnly": True}
+    assert volumes["script"]["configMap"] == {"name": "workspace-restore-check"}
+    assert volumes["work"]["emptyDir"]["medium"] == "Memory"
+    for mount in container["volumeMounts"]:
+        assert "subPath" not in mount
+        assert mount.get("readOnly") is True or mount["name"] == "work"
+    values = {e["name"]: e.get("value") for e in container["env"]}
+    assert values["AGENT"] == agent and values["TMPDIR"] == "/work"
+    (image,) = re.findall(r"image: &image (\S+)", (HOUSEHOLD / "agent/app/deployment.yaml").read_text())
+    assert container["image"] == image
+
+
+def test_the_notes_checks_run_after_both_restores():
+    spec = {d["metadata"]["name"]: d["spec"] for d in docs(NOTES / "ks.yaml")}
+    first = spec["agents-household-workspace-restore-test"]
+    second = spec["agents-household-workspace-restore-check"]
+    assert {d["name"] for d in first["dependsOn"]} == {
+        "kopiur-agents-household-repository", "agents-household-workspace-backup"}
+    assert {d["name"] for d in second["dependsOn"]} == {
+        "agents-household-workspace-restore-test", "agents-household-workspace-share"}
+    assert first["wait"] is True and second["wait"] is False
+    (expr,) = first["healthCheckExprs"]
+    assert expr["kind"] == "Restore"
+    for name, folder in ((first, "restore"), (second, "check")):
+        assert name["prune"] is True and name["targetNamespace"] == "agents-household"
+        assert ROOT / name["path"] == NOTES / folder
+        assert one(NOTES / folder / "kustomization.yaml")["resources"] == [f"./{agent}.yaml" for agent in AGENTS]
+
+
+def test_the_notes_script_is_the_script_of_infra_with_the_agent_and_the_exit_codes():
+    want = check()["args"][0]
+    for old, new in SCRIPT_EDITS:
+        assert want.count(old) == 1, old
+        want = want.replace(old, new)
+    head, body = (NOTES / "check/check.sh").read_text().split("set -eu\n", 1)
+    assert all(line.startswith("#") for line in head.splitlines())
+    assert "set -eu\n" + body == want
+
+
+def run_notes(base: Path, agent: str, snapshot: str, *extra: str, live: str = "ro") -> tuple[int, str]:
+    tool = docker()
+    for path in (base, base / "restored", base / "live"):
+        path.chmod(0o755)
+    (container,) = notes(agent)[2]["spec"]["template"]["spec"]["containers"]
+    done = subprocess.run(
+        [tool, "run", "--rm", "--quiet", "--network", "none", "--read-only", "--cap-drop", "ALL",
+         "--security-opt", "no-new-privileges", "-u", f"{os.getuid()}:{os.getgid()}",
+         "-v", f"{base / 'restored'}:/restored:ro", "-v", f"{base / 'live'}:/live:{live}",
+         "-v", f"{NOTES / 'check/check.sh'}:/scripts/check.sh:ro", "--tmpfs", "/work",
+         "-e", f"AGENT={agent}", "-e", "TMPDIR=/work", "-e", f"SNAPSHOT={snapshot}",
+         *extra, "--entrypoint", container["command"][0], container["image"], *container["command"][1:]],
+        capture_output=True, text=True, timeout=300, check=False)
+    assert done.stderr == ""
+    return nameless(done.returncode, done.stdout)
+
+
+def of(agent: str, snapshot: str) -> str:
+    return snapshot.replace("workspace-", f"workspace-{agent}-")
+
+
+@pytest.mark.parametrize("agent", AGENTS)
+def test_the_notes_pass_when_only_later_changes_differ(base, agent):
+    path, snapshot = base
+    (path / "live/AGENTS.md").write_text("other words\n")
+    (path / "live/New Note.md").write_text("text of a new note\n")
+    (path / "live/data/blob.bin").unlink()
+    code, out = run_notes(path, agent, of(agent, snapshot))
+    assert code == 0, out
+    assert result(out)["result"] == "ok" and result(out)["agent"] == agent
+    assert "newer=2" in out and "only-restored=2" in out
+
+
+def test_an_old_note_missing_from_the_restore_ends_with_10(base):
+    path, snapshot = base
+    (path / "restored/memory/Draft Plan.md").unlink()
+    code, out = run_notes(path, "finance", of("finance", snapshot))
+    assert code == 10, out
+    assert reasons(out) == {"content"}
+
+
+def test_only_a_folder_renamed_after_the_snapshot_ends_with_12(base):
+    path, snapshot = base
+    (path / "live/skills").rename(path / "live/tools")
+    code, out = run_notes(path, "coordinator", of("coordinator", snapshot))
+    assert code == 12, out
+    assert reasons(out) == {"content", "dirs", "share-changed"}
+
+
+def test_a_renamed_folder_does_not_hide_a_fault_of_the_restore(base):
+    path, snapshot = base
+    (path / "live/skills").rename(path / "live/tools")
+    (path / "restored/AGENTS.md").unlink()
+    code, out = run_notes(path, "coordinator", of("coordinator", snapshot))
+    assert code == 10, out
+    assert "share-changed" in reasons(out)
+
+
+@pytest.mark.parametrize("name", ["workspace-coordinator-SET-ME", "workspace-finance-20261228103300",
+                                  "workspace-20261228103300"])
+def test_a_name_that_is_no_snapshot_of_the_agent_ends_with_11(base, name):
+    path, _snapshot = base
+    code, out = run_notes(path, "coordinator", name)
+    assert code == 11, out
+    assert reasons(out) == {"snapshot-name"}
+
+
+def test_an_empty_restore_of_the_notes_is_no_pass(base):
+    path, snapshot = base
+    shutil.rmtree(path / "restored")
+    (path / "restored").mkdir()
+    code, out = run_notes(path, "finance", of("finance", snapshot))
+    assert code == 10, out
+    assert {"empty", "no-notes"} <= reasons(out)
+
+
+def test_a_share_with_no_file_older_than_the_snapshot_is_no_pass(base):
+    path, _snapshot = base
+    code, out = run_notes(path, "finance", "workspace-finance-20200101000000")
+    assert code == 10, out
+    assert reasons(out) == {"nothing-to-compare"}
+
+
+@pytest.mark.parametrize("closed", ["live/memory", "live/data/blob.bin", "restored/memory"])
+def test_a_note_the_check_cannot_read_fails_and_names_nothing(base, closed):
+    path, _snapshot = base
+    (path / closed).chmod(0)
+    # The snapshot is newer than the chmod, which moves the ctime.
+    code, out = run_notes(path, "coordinator", of("coordinator", later()))
+    assert code == 10, out
+    assert reasons(out) & {"unreadable", "live-unreadable"}
+
+
+# sha256sum for a share that drops out: after STOP files the root of the share
+# is closed, so each later read of it fails, as on a lost mount.
+LOST = """#!/bin/sh
+[ "$PWD" = /live ] || exec /usr/bin/sha256sum "$@"
+shift
+n=0
+for f; do
+  [ "$n" -lt "$STOP" ] || chmod 0 /live
+  /usr/bin/sha256sum -- "$f"
+  n=$((n + 1))
+done
+chmod 0 /live
+"""
+
+
+@pytest.mark.parametrize("stop", [3, len(NAMES)], ids=["halfway", "after-the-hash"])
+def test_a_share_lost_during_the_check_ends_with_11(base, stop):
+    path, snapshot = base
+    # A fault of the restore that the lost share would hide.
+    (path / "restored/attic").rmdir()
+    stub = path / "stub"
+    stub.mkdir()
+    (stub / "sha256sum").write_text(LOST)
+    (stub / "sha256sum").chmod(0o755)
+    code, out = run_notes(path, "coordinator", of("coordinator", snapshot), "-v", f"{stub}:/stub:ro",
+                          "-e", "PATH=/stub:/usr/local/bin:/usr/bin:/bin", "-e", f"STOP={stop}", live="rw")
+    assert code == 11, out
+    assert reasons(out) == {"share-lost"}
+    assert f"hashed={stop} dirs=0 links=0" in out
+
+
+def test_a_name_that_is_not_utf_8_passes(base):
+    path, _snapshot = base
+    for side in ("restored", "live"):
+        (path / side / os.fsdecode(b"caf\xe9.md")).write_text("text\n")
+    code, out = run_notes(path, "finance", of("finance", later()), "-e", "LC_ALL=C.UTF-8")
+    assert code == 0, out
+    assert "older=7" in out and "unhashed=0" in out
+
+
+# A drop of the share for one call of a tool, and then it is back.
+DROP_LIST = """#!/bin/sh
+case "$PWD $*" in "/live "*"$DROP"*) ;; *) exec /usr/bin/find "$@" ;; esac
+chmod 0 /live
+/usr/bin/find "$@"
+code=$?
+chmod 755 /live
+exit "$code"
+"""
+DROP_HASH = """#!/bin/sh
+[ "$PWD" = /live ] || exec /usr/bin/sha256sum "$@"
+shift
+for f; do
+  [ "$f" != "$DROP" ] || chmod 0 /live
+  /usr/bin/sha256sum -- "$f"
+  chmod 755 /live
+done
+"""
+
+
+@pytest.mark.parametrize("tool,text,drop", [
+    ("find", DROP_LIST, "-type d ! -path . "),
+    ("find", DROP_LIST, "-type l "),
+    ("sha256sum", DROP_HASH, "./data/blob.bin"),
+], ids=["folders", "links", "hash"])
+def test_a_short_drop_of_the_share_ends_with_11(base, tool, text, drop):
+    path, snapshot = base
+    # Faults of the restore that the drop would hide.
+    (path / "restored/attic").rmdir()
+    (path / "restored/latest.md").unlink()
+    (path / "restored/data/blob.bin").write_text("other words\n")
+    stub = path / "stub"
+    stub.mkdir()
+    (stub / tool).write_text(text)
+    (stub / tool).chmod(0o755)
+    code, out = run_notes(path, "finance", of("finance", snapshot), "-v", f"{stub}:/stub:ro",
+                          "-e", "PATH=/stub:/usr/local/bin:/usr/bin:/bin", "-e", f"DROP={drop}", live="rw")
+    assert code == 11, out
+    assert reasons(out) == {"share-lost"}
+
+
+def test_a_file_changed_and_a_file_deleted_during_the_check_pass(base):
+    path, snapshot = base
+    stub = path / "stub"
+    stub.mkdir()
+    (stub / "sha256sum").write_text("""#!/bin/sh
+/usr/bin/sha256sum "$@"
+[ "$PWD" = /live ] || exit 0
+echo new >> AGENTS.md
+rm data/blob.bin
+""")
+    (stub / "sha256sum").chmod(0o755)
+    for name in ("AGENTS.md", "data/blob.bin"):
+        (path / "restored" / name).write_text("other words\n")
+    code, out = run_notes(path, "finance", of("finance", snapshot), "-v", f"{stub}:/stub:ro",
+                          "-e", "PATH=/stub:/usr/local/bin:/usr/bin:/bin", live="rw")
+    assert code == 0, out
+    assert "missing=0 changed=2" in out
