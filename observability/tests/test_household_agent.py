@@ -868,7 +868,9 @@ def test_each_agent_has_its_share_and_only_its_own_root_in_the_corpus():
         c = json.loads((AGENTS / "household/agent/config" / name).read_text())
         for i in IDS:
             paths = entry(c, i).get("memory", {}).get("search", {}).get("extraPaths", [])
-            assert paths == [{"path": ".", "pattern": "**/*.md"}], (name, i)
+            # evergreen: without it OpenClaw lowers the rank of a note by the age of
+            # its file, and MEMORY.md and USER.md push the notes out of the results.
+            assert paths == [{"path": ".", "pattern": "**/*.md", "evergreen": True}], (name, i)
         assert "extraPaths" not in c["memory"]["search"]
         assert c["agents"]["defaults"]["sandbox"]["prune"] == {"idleHours": 0, "maxAgeDays": 0}, name
 
