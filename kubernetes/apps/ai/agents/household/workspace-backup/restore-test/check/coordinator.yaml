@@ -56,7 +56,7 @@ spec:
             # The snapshot of ../restore/coordinator.yaml (the same name). Its name
             # holds its time (workspace-coordinator-YYYYMMDDHHMMSS, UTC).
             - name: SNAPSHOT
-              value: workspace-coordinator-20261228061149
+              value: workspace-coordinator-SET-ME
             # The root file system is read only: sort writes its temporary
             # files to the memory volume.
             - name: TMPDIR
