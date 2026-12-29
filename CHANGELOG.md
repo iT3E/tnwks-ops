@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.769.0 - 2026-12-29
+
+### Changed
+
+* agents: the restore test of the household notes is a template again, with a placeholder for the name of each snapshot.
+
 ## v2.768.0 - 2026-12-29
 
 ### Changed
