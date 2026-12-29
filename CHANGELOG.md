@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.775.0 - 2026-12-29
+
+### Changed
+
+* The dummy target of the seal has a domain of its own (test) and holds the file before the last one, for the last build check of sealed files (effort 0012, task 7.2)
+
 ## v2.774.1 - 2026-12-29
 
 ### Fixed
