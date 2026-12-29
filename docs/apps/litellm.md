@@ -19,7 +19,7 @@ Manifests: `kubernetes/apps/ai/litellm/`. Its state (keys, spend) is the cnpg
 | `agents-infra-haiku-bedrock`, `agents-infra-sonnet-bedrock` | Bedrock, `us.anthropic.claude-haiku-5-5` and `us.anthropic.claude-sonnet-5-5` (Invoke API, us-east-1): the backup of those two |
 | `claude-haiku-bridge-main`, `claude-sonnet-bridge-main`, `claude-haiku-bridge-finance`, `claude-sonnet-bridge-finance` | The same models on the model bridge with the bridge key of main or finance: the recall models of the main and the finance agent |
 | `agents-main-haiku-bedrock`, `agents-main-sonnet-bedrock`, `agents-finance-haiku-bedrock`, `agents-finance-sonnet-bedrock` | The same two Bedrock models: the backup of those |
-| `agents-lab-haiku-bedrock` | Bedrock, `us.anthropic.claude-haiku-5-5` (Invoke API, us-east-1): the entry behind the name `agents-lab` of the lab ([The lab](#the-lab)) |
+| `agents-lab-haiku-bedrock` | Bedrock, `us.anthropic.claude-haiku-5-5` (Invoke API, us-east-1): the backup entry of the name `agents-lab` of the lab ([The lab](#the-lab)) |
 | `agents-household-haiku-bedrock`, `agents-household-sonnet-bedrock` | The same two Bedrock models: the backup of the household's recall, which runs on `claude-haiku-bridge-main` (the bridge of the coordinator; the household is one trust domain) |
 | `agents-finance-embeddings` | Ollama on the WSL host (`embeddinggemma-300m-q8`, `/api/embed`): the embeddings of the finance agent's memory search |
 | `agents-main-embeddings` | The same model, for the main agent's memory search |
@@ -133,7 +133,7 @@ model_group_alias:
   agents-coordinator: claude-opus-bridge-main
   agents-health: claude-opus-bridge-health
   agents-infra: claude-opus-bridge-infra
-  agents-lab: agents-lab-haiku-bedrock
+  agents-lab: claude-haiku-bridge-infra
 ```
 
 - The household and infra trust domains (effort 0007, Design Doc 4.1.1):
@@ -499,7 +499,9 @@ by key ([the AI board](../operations/observability-implementation.md#the-ai-boar
   Then it calls, with the key of each agent of the household and infra
   (`AGENT_KEYS` in the CronJob, the same list as `ensure_keys.py`), each
   name that is not in the model list of that key, and the name that is no
-  model: each call must get 403 too. The model list of each agent key is
+  model: each call must get 403 too. A name of `model_group_alias` that points at
+  an entry of that list is left out: it is the same model, so the gateway lets
+  the key call it. The model list of each agent key is
   the one of `PINNED` in `ensure_keys.py` (the CronJob loads that file), so
   no model name is copied. It reads those keys from their Secrets
   (`litellm-key-<alias>`, mounted as a folder), and never calls a name of the key, so the check makes no

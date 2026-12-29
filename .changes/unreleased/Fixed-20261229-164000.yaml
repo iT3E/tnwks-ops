@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'The daily check of the model keys leaves out a name that points at a model the key lists (agents-lab for the key of infra)'
+time: 2026-12-29T16:40:00Z

@@ -454,6 +454,13 @@ def test_the_check_calls_each_model_name_of_the_config():
     names |= set(parsed["router_settings"]["model_group_alias"])
     assert set(module.model_names(CONFIGMAP.read_text())) == names
     assert len(names) >= 10
+    assert module.alias_targets(CONFIGMAP.read_text()) == parsed["router_settings"]["model_group_alias"]
+
+
+def own_names(models):
+    """The names a key may call: its list, and each alias of an entry of its list."""
+    targets = config()["router_settings"]["model_group_alias"]
+    return set(models) | {name for name, entry in targets.items() if entry in models}
 
 
 class Gateway(http.server.BaseHTTPRequestHandler):
@@ -509,11 +516,31 @@ def test_each_agent_key_is_sent_to_each_name_but_its_own(agent_gateway, capsys):
     for _, key, body in Gateway.seen:
         sent.setdefault(key.removeprefix("Bearer "), set()).add(body["model"])
     assert sent.pop("sk-test-scrape-0123456789abcdef") == names
-    assert sent == {f"sk-test-{alias}-0000": names - set(models) for alias, models in AGENT_KEYS.items()}
+    assert sent == {f"sk-test-{alias}-0000": names - own_names(models) for alias, models in AGENT_KEYS.items()}
     assert "sk-test" not in out
     lines = [json.loads(line) for line in out.splitlines()]
     assert {line["key"] for line in lines[:-1]} == {"metrics-scrape", *AGENT_KEYS}
     assert lines[-1]["result"] == "ok" and lines[-1]["keys"] == 5
+
+
+def test_an_alias_of_an_own_entry_is_not_called_and_another_alias_is(agent_gateway, tmp_path, monkeypatch):
+    """agents-lab points at an entry that the key agents-infra lists: the gateway
+    answers 200, and that is right. The same alias on an entry the key does not
+    list is called, and an answer of 200 fails the check."""
+    key = "Bearer sk-test-agents-infra-0000"
+    line = "        agents-lab: claude-haiku-bridge-infra"
+    text = CONFIGMAP.read_text()
+    assert text.count(line) == 1 and "claude-haiku-bridge-infra" in AGENT_KEYS["agents-infra"]
+    assert agent_gateway.main() == 0
+    assert "agents-lab" not in {body["model"] for _, sent, body in Gateway.seen if sent == key}
+    moved = tmp_path / "config.yaml"
+    moved.write_text(text.replace(line, "        agents-lab: agents-lab-haiku-bedrock"))
+    monkeypatch.setattr(agent_gateway, "CONFIG_FILE", str(moved))
+    Gateway.seen = []
+    assert agent_gateway.main() == 0
+    assert "agents-lab" in {body["model"] for _, sent, body in Gateway.seen if sent == key}
+    Gateway.answers = {"agents-lab": 200}
+    assert agent_gateway.main() == 1
 
 
 def test_an_agent_key_that_may_call_another_name_fails_the_check(agent_gateway, capsys):
@@ -563,7 +590,7 @@ def test_an_agent_key_with_no_models_takes_the_names_of_pinned(agent_gateway, ca
     names = set(agent_gateway.model_names(CONFIGMAP.read_text())) | {"no-default-models"}
     sent = sent_names()
     assert sent.pop("sk-test-scrape-0123456789abcdef") == names
-    assert sent == {f"sk-test-{alias}-0000": names - set(own) for alias, own in AGENT_KEYS.items()}
+    assert sent == {f"sk-test-{alias}-0000": names - own_names(own) for alias, own in AGENT_KEYS.items()}
     assert "sk-test" not in out
     assert json.loads(out.splitlines()[-1])["result"] == "ok"
 
@@ -611,8 +638,8 @@ def test_an_alias_that_pinned_does_not_name_keeps_the_names_of_its_entry(agent_g
     names = set(agent_gateway.model_names(CONFIGMAP.read_text())) | {"no-default-models"}
     sent = sent_names()
     assert sent.pop("sk-test-scrape-0123456789abcdef") == names
-    assert sent.pop("sk-test-main-0000") == names - set(models)
-    assert sent == {f"sk-test-{alias}-0000": names - set(own) for alias, own in AGENT_KEYS.items()}
+    assert sent.pop("sk-test-main-0000") == names - own_names(models)
+    assert sent == {f"sk-test-{alias}-0000": names - own_names(own) for alias, own in AGENT_KEYS.items()}
 
 
 def test_the_check_fails_before_any_call_when_pinned_can_not_be_read(agent_gateway, capsys, monkeypatch,
