@@ -101,3 +101,23 @@ targets:
       kms:
         - 'arn:aws:kms:us-west-2:654654220436:key/mrk-74c4597ebffd41d38a852228e13d76cc+arn:aws:iam::654654220436:role/iam-role-sops'
     card: true
+  # The admin key of the OpenAI organization, for the job openai-cost. It reads
+  # usage and costs only. OpenAI gives it, so the owner types it (the entry
+  # SEAL_OPENAI_COST_ADMIN_KEY).
+  - name: openai-cost-admin-key
+    domain: infra
+    kind: typed
+    copies:
+      - path: kubernetes/apps/monitoring/openai-cost/app/secret.sops.yaml
+        secret: openai-cost-admin-key
+        namespace: monitoring
+        key: OPENAI_ADMIN_KEY
+    recipients:
+      age:
+        - age1mzxwncaj0364q8jxfj0y73ptt63czwxucf9lrnn28c7kwyr5wfdsj9gsk2
+        - age12uckcdwv9p2s75ae3h20wgn70taatdzzl44n9x6vr8h9qurzkaqqkhphz7
+        - age1lpt37nvkct4l296q7wtueg79msn5x2ul0pcwaclzx2slyv2pnecs4nm6g6
+        - age1g7c0eg586wlen6s0dgprcvtahx0cqq3zl35xdg64vdr8wpg0n3cqcgp967
+      kms:
+        - 'arn:aws:kms:us-west-2:654654220436:key/mrk-74c4597ebffd41d38a852228e13d76cc+arn:aws:iam::654654220436:role/iam-role-sops'
+    card: true

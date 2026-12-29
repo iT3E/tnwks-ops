@@ -1,0 +1,3 @@
+kind: Added
+body: 'seal: the target openai-cost-admin-key, so the admin key of the OpenAI cost job is typed in the masked prompt.'
+time: 2026-12-29T16:35:00.000000+00:00
