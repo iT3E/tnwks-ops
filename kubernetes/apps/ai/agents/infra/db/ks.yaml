@@ -49,9 +49,9 @@ spec:
       CNPG_DATABASE: openclaw_infra
       CNPG_INSTANCES: "2"
       CNPG_SIZE: 5Gi
-      CNPG_SHARED_BUFFERS: 128MB
-      CNPG_MEMORY_REQUEST: 256Mi
-      CNPG_MEMORY_LIMIT: 1Gi
+      CNPG_SHARED_BUFFERS: 1GB
+      CNPG_MEMORY_REQUEST: 1536Mi
+      CNPG_MEMORY_LIMIT: 3Gi
       # The quotes stay inside (cnpg-cluster/README.md).
       CNPG_MAX_CONNECTIONS: '"100"'
       # The barman folder under cnpg-infra/. Change it after a restore or an
