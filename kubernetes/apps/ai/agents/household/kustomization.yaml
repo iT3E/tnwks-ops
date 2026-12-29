@@ -53,9 +53,8 @@ resources:
   # before its port (phase 6); the way back is to remove this line.
   - ./db/ks.yaml
   # The restore test of the notes of the coordinator and of finance
-  # (workspace-backup/restore-test/ks.yaml, effort 0017). LISTED for one run:
-  # out again after the result is read.
-  - ./workspace-backup/restore-test/ks.yaml
+  # (workspace-backup/restore-test/ks.yaml, effort 0017) is not listed: it is
+  # listed for one run only. It passed for both on 2026-12-28.
   # The shares of the three agents (workspace-share/ks.yaml, effort 0017),
   # their nightly snapshots (workspace-backup/ks.yaml), and the one-shot read
   # only check before the switch (share-check/ks.yaml). No sandbox and no
