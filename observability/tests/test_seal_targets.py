@@ -95,7 +95,8 @@ def test_a_planted_difference_is_found():
 def test_the_list_holds_these_targets_only():
     """A new target changes this test, so that no target comes in by accident."""
     assert [t["name"] for t in targets()] == [
-        "dummy-marker", "bridge-key-infra", "govee2mqtt-api-key", "govee2mqtt-mqtt-password"]
+        "dummy-marker", "bridge-key-infra", "govee2mqtt-api-key", "govee2mqtt-mqtt-password",
+        "openai-cost-admin-key"]
 
 
 def test_the_dummy_target_reaches_no_pod():
@@ -173,6 +174,18 @@ def test_the_targets_of_govee2mqtt():
     # A seal writes the whole file, so nothing reads another key of it.
     keys = {(c["secret"], c["key"]) for c in copies}
     assert {(name, key) for name, key, _ in readers() if name in {s for s, _ in keys}} <= keys
+
+
+def test_the_target_of_the_openai_cost_job():
+    target = named("openai-cost-admin-key")
+    assert (target["domain"], target["kind"], target["card"]) == ("infra", "typed", True)
+    (copy,) = target["copies"]
+    assert (copy["namespace"], copy["key"]) == ("monitoring", "OPENAI_ADMIN_KEY")
+    path = ROOT / copy["path"]
+    assert path.is_file()
+    assert f"./{path.name}" in yaml.safe_load((path.parent / "kustomization.yaml").read_text())["resources"]
+    # A seal writes the whole file, so nothing reads another key of it.
+    assert {key for name, key, _ in readers() if name == copy["secret"]} == {copy["key"]}
 
 
 def test_no_two_targets_share_a_name_or_a_path():

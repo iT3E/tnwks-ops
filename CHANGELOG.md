@@ -3,6 +3,18 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.774.1 - 2026-12-29
+
+### Fixed
+
+* household: the memory search of the three agents no longer lowers the rank of a workspace note by the age of its file (evergreen on the root entry).
+
+## v2.774.0 - 2026-12-29
+
+### Added
+
+* seal: the target openai-cost-admin-key, so the admin key of the OpenAI cost job is typed in the masked prompt.
+
 ## v2.773.2 - 2026-12-29
 
 ### Fixed

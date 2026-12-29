@@ -84,6 +84,7 @@ pull request.
 | `bridge-key-infra` | The key of infra at the model bridge, made by the seal: 64 hex characters | Two: LiteLLM and the model bridge |
 | `govee2mqtt-api-key` | The key of the Govee cloud API, typed by the owner | One: govee2mqtt |
 | `govee2mqtt-mqtt-password` | The password of the user `govee` at the MQTT broker, made by the seal: 64 hex characters | Two: govee2mqtt and mosquitto |
+| `openai-cost-admin-key` | The admin key of the OpenAI organization, typed by the owner | One: the job `openai-cost` |
 
 A target needs a file of its own for each copy, because a seal writes the whole
 file. So a value that shares a file with others, such as the model key of an
