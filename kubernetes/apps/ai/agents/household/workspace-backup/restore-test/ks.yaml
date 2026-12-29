@@ -1,5 +1,5 @@
 ---
-# LISTED for one run: ../../kustomization.yaml lists this file, for the
+# Not listed: ../../kustomization.yaml lists this file for one run only, for the
 # restore test of the notes of the coordinator and of finance (task 6.5 of
 # effort 0017; docs/apps/agent-platform-runbook.md, "The restore test of the
 # household notes"). The form is ../../../infra/workspace-backup/restore-test/.
