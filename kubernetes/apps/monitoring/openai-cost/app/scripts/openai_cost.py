@@ -14,6 +14,7 @@ and summed before the push, so an HTTP or parse error pushes nothing.
 
 import json
 import os
+import re
 import time
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -128,6 +129,16 @@ def render(month, today, collected_at):
     return "\n".join(lines) + "\n"
 
 
+def missing_scopes(error):
+    """The scopes that a 403 of OpenAI names, and no other part of its body."""
+    try:
+        body = error.read(10_000).decode(errors="replace")
+    except (OSError, ValueError):
+        return []
+    named = re.search(r"Missing scopes: ((?:api(?:\.[a-z_]+)+(?:, *)?)+)", body)
+    return re.findall(r"api(?:\.[a-z_]+)+", named[1]) if named else []
+
+
 def main():
     key = os.environ.get("OPENAI_ADMIN_KEY", "")
     if not key:
@@ -138,10 +149,13 @@ def main():
     try:
         month, today = totals(pages(month_start(now), key), month_start(now), day_start(now))
     except HTTPError as error:
-        # The status only: the body could quote the request.
+        # The status and the missing scopes only: the body could quote the key.
+        scopes = missing_scopes(error)
         raise SystemExit(
             f"OpenAI returned HTTP {error.code} for the organization costs. "
             "401: the admin key is invalid or revoked; 403: it can't read usage and costs."
+            + (f" Missing scopes: {', '.join(scopes)}." if scopes else "")
+            + ("" if key.startswith("sk-admin-") else " The key isn't an admin key (sk-admin-...).")
         ) from None
     except (KeyError, ValueError, TypeError, AttributeError, InvalidOperation,
             URLError, TimeoutError, OSError) as error:
