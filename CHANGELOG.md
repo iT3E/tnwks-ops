@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.773.2 - 2026-12-29
+
+### Fixed
+
+* The daily check of the model keys leaves out a name that points at a model the key lists (agents-lab for the key of infra)
+
 ## v2.773.1 - 2026-12-29
 
 ### Fixed
