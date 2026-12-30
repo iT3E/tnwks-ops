@@ -181,6 +181,12 @@ resources:
   - ../../../apps/photo-archive/archive-seed/ks.yaml
   - ../../../apps/photo-archive/archive-extend/ks.yaml
   - ../../../apps/photo-archive/archive-audit/ks.yaml
+  # The ski planner (docs/apps/ski-planner.md): its namespace and policies, its
+  # database (primary here, standby on homelab-wsl) and its router.
+  - ../../../apps/ski-planner/namespace.yaml
+  - ../../../apps/ski-planner/networkpolicy.yaml
+  - ../../../apps/ski-planner/ks.yaml
+  - ../../../apps/ski-planner/router/ks.yaml
   - ../../../apps/monitoring/pushgateway/ks.yaml
   # Trivy Operator (kubernetes/apps/security/trivy-operator/README.md): the
   # checks of this cluster and of its images. Each cluster runs it with the
@@ -628,3 +634,24 @@ patches:
       metadata:
         name: cloudnative-pg-cluster-prometheusrules
         namespace: flux-system
+  # The first start of the ski planner's database: there is no archive to
+  # restore from yet, so this site makes an empty one. bootstrap is read only
+  # when a Cluster is created. Remove this patch after the first base backup
+  # (docs/apps/ski-planner.md, "The database").
+  - patch: |-
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        name: ski-planner-db
+        namespace: flux-system
+      spec:
+        patches:
+          - target:
+              kind: Cluster
+            patch: |-
+              - op: replace
+                path: /spec/bootstrap
+                value:
+                  initdb:
+                    database: ski_planner
+                    owner: ski_planner

@@ -103,6 +103,7 @@ CLASS_PATHS = (
     "kubernetes/apps/production/transcriber/db/",
     "kubernetes/apps/production/vaultwarden/db/",
     "kubernetes/apps/selfhosted/plausible/db/",
+    "kubernetes/apps/ski-planner/db/",
 )
 # Namespaces of the class that no Namespace manifest of git makes: the API
 # server makes the first three, the chart of Cilium the last.

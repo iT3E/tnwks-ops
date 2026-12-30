@@ -1,0 +1,21 @@
+---
+# homelab-wsl only: the standby restores from the archive of the primary, so
+# it waits here until the first base backup is there
+# (docs/apps/ski-planner.md, "The database").
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: ski-planner-db-standby-gate
+  namespace: flux-system
+spec:
+  path: ./kubernetes/apps/ski-planner/db/standby-gate
+  dependsOn:
+    - name: aws-backup-credentials
+  prune: true
+  wait: true # ski-planner-db waits for the Job
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  interval: 30m
+  retryInterval: 1m
+  timeout: 30m
