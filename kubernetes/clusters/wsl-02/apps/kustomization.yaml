@@ -634,24 +634,3 @@ patches:
       metadata:
         name: cloudnative-pg-cluster-prometheusrules
         namespace: flux-system
-  # The first start of the ski planner's database: there is no archive to
-  # restore from yet, so this site makes an empty one. bootstrap is read only
-  # when a Cluster is created. Remove this patch after the first base backup
-  # (docs/apps/ski-planner.md, "The database").
-  - patch: |-
-      apiVersion: kustomize.toolkit.fluxcd.io/v1
-      kind: Kustomization
-      metadata:
-        name: ski-planner-db
-        namespace: flux-system
-      spec:
-        patches:
-          - target:
-              kind: Cluster
-            patch: |-
-              - op: replace
-                path: /spec/bootstrap
-                value:
-                  initdb:
-                    database: ski_planner
-                    owner: ski_planner

@@ -25,17 +25,19 @@ bucket ([backups.md](../operations/backups.md)).
 A new database has no archive, and the standby can only restore from one. So
 the first start has an order:
 
-1. homelab-wsl-02 makes an empty database (the patch of `ski-planner-db` in
-   `kubernetes/clusters/wsl-02/apps/kustomization.yaml`) and takes a base
-   backup at once.
+1. homelab-wsl-02 makes an empty database and takes a base backup at once. This
+   needs a patch of `ski-planner-db` in
+   `kubernetes/clusters/wsl-02/apps/kustomization.yaml` that sets
+   `/spec/bootstrap` to `initdb`.
 2. On homelab-wsl, the Job `ski-planner-db-standby-gate` in `databases` ends
    when that backup is in the bucket. Until then its Kustomization and
    `ski-planner-db` are not ready there.
 3. The standby restores and follows.
 
-After step 3, remove the patch of step 1. Without it a lost database is
-restored from the archive of the standby. With it, a new Cluster would start
-empty, and the plugin refuses to archive into a folder that is not empty.
+The first start is done (2026-12-30) and the patch of step 1 is removed.
+Without it a lost database is restored from the archive of the standby. With
+it, a new Cluster would start empty, and the plugin refuses to archive into a
+folder that is not empty.
 
 Nothing connects to the database yet, so there is no role Secret:
 CloudNativePG makes a password of its own in `ski-planner-pg-app`. The first
