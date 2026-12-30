@@ -334,7 +334,7 @@ spec:
         - ports:
             - port: "3000"
               protocol: TCP
-    # The browser (routes main-browser and household-browser).
+    # The browser (route household-browser).
     - toEndpoints:
         - matchLabels:
             io.kubernetes.pod.namespace: ai
@@ -366,8 +366,8 @@ spec:
               - matchName: flux-mcp-site2.agents-main.svc.cluster.local
               - matchName: terraform-mcp.agents-main.svc.cluster.local
               - matchName: github-mcp.agents-main.svc.cluster.local
-              - matchName: playwright-mcp.ai.svc.cluster.local
               - matchName: host-mcp.agents-main.svc.cluster.local
+              - matchName: playwright-mcp.ai.svc.cluster.local
               - matchName: hass-proxy.agents-household.svc.cluster.local
               - matchName: ha-mcp.agents-household.svc.cluster.local
               - matchName: calendar-mcp.agents-household.svc.cluster.local

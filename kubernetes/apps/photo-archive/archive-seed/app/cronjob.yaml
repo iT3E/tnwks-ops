@@ -47,7 +47,7 @@ spec:
             # download at the start, so the network policy needs no release
             # host.
             - name: rclone
-              image: docker.io/rclone/rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466
+              image: docker.io/rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
               command: ["cp", "/usr/local/bin/rclone", "/tools/rclone"]
               resources:
                 requests:
@@ -67,7 +67,7 @@ spec:
             - name: seed
               # The image of the credential refresher (../../archive-credentials):
               # the script uses the Python standard library only.
-              image: docker.io/library/python:3.15.2-slim-trixie@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+              image: docker.io/library/python:3.15.3-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
               command: ["python3", "-u", "/app/seed.py"]
               env:
                 - name: PYTHONDONTWRITEBYTECODE

@@ -60,7 +60,6 @@ GATEWAY_URL = "http://mcp-gateway.ai.svc.cluster.local:3000"
 # 4.2.2).
 SERVERS = {
     "coord_vault": "coordinator-vault",
-    "coord_browser": "household-browser",
     # The Home Assistant server of the coordinator (effort 0013, WS3).
     "coord_hass": "household-hass",
     # The ask route of the coordinator (effort 0013, WS4): each call asks an
@@ -86,7 +85,7 @@ KEY_ENV = {"coordinator": "MCP_KEY_COORDINATOR", "finance": "MCP_KEY_FINANCE", "
 # The clients of the MCP gateway for the household (section 4.1.1), and the
 # routes each may be on.
 CLIENT_ROUTES = {
-    "coordinator": {"coordinator-vault", "household-browser", "household-hass", "household-hass-ask",
+    "coordinator": {"coordinator-vault", "household-hass", "household-hass-ask",
                     "household-hamcp", "household-hamcp-ask", "household-calendar",
                     # The Mealie route (effort 0021).
                     "household-mealie"},
@@ -99,7 +98,7 @@ ALLOW = {
     "coordinator": ["memory_search", "memory_get", "web_search", "web_fetch", "message", "progress_card",
                     "sessions_send", "sessions_list", "exec", "automations", "ask_user", "sessions_create",
                     "suggest_task", "dismiss_task", "agents_list", "agents_wait", "skills_search", "skill_library",
-                    "skill_workshop", "pdf", "show_widget", "canvas", "dashboard", "screen", "coord_vault__*", "coord_browser__*", "coord_hass__*",
+                    "skill_workshop", "pdf", "show_widget", "canvas", "dashboard", "screen", "coord_vault__*", "coord_hass__*",
                     "coord_hass_ask__*", "coord_hamcp__*", "coord_hamcp_ask__*", "coord_calendar__*",
                     "coord_mealie__*", "browser"],
     "finance": ["memory_search", "memory_get", "web_search", "web_fetch", "exec", "ask_user", "progress_card",
@@ -142,7 +141,7 @@ CATALOG = {
                     "message", "memory_search", "memory_get", "web_search", "web_fetch", "progress_card",
                     "sessions_send", "sessions_list", "automations", "ask_user", "sessions_create", "suggest_task",
                     "dismiss_task", "agents_list", "agents_wait", "skills_search", "skill_library",
-                    "skill_workshop", "pdf", "show_widget", "canvas", "dashboard", "screen", "coord_vault__*", "coord_browser__*",
+                    "skill_workshop", "pdf", "show_widget", "canvas", "dashboard", "screen", "coord_vault__*",
                     "coord_hass__*", "coord_hass_ask__*", "coord_hamcp__*",
                     "coord_hamcp_ask__*", "coord_calendar__*",
                     "coord_mealie__*", "browser"},
@@ -411,7 +410,7 @@ def control_9(h):
     c = h["config"]
     cfg = c["plugins"]["entries"]["host-approval"]["config"]
     assert cfg["answerAgents"] == ["finance", "health"]
-    assert {"message", "web_fetch", "coord_browser__*"} <= set(cfg["askTools"])
+    assert {"message", "web_fetch", "browser"} <= set(cfg["askTools"])
     # The seven browser form tools ask an adult at each call, with or without
     # an answer in the session (section 4.2.5), on each browser server.
     assert set(ALWAYS_ASK) <= set(cfg["alwaysAskTools"])
@@ -709,7 +708,7 @@ BREAKS = [
     ("health files outside its workspace", 8, _set((*E, "health", "tools", "fs", "workspaceOnly"), False)),
     ("health answers in any shape", 9, _set((*P, "answerAgents"), ["finance"])),
     ("web fetch after an answer asks no one", 9, _remove((*P, "askTools"), "web_fetch")),
-    ("the browser after an answer asks no one", 9, _remove((*P, "askTools"), "coord_browser__*")),
+    ("the browser after an answer asks no one", 9, _remove((*P, "askTools"), "browser")),
     ("cards outside the session", 9, _set((*C, "approvals", "plugin", "mode"), "targets")),
     ("a browser form tool that does not always ask", 9, _remove((*P, "alwaysAskTools"), "*__browser_fill_form")),
     ("no always-ask list", 9, _drop((*P, "alwaysAskTools"))),
@@ -891,7 +890,7 @@ def test_the_calendar_guidance_reaches_the_coordinator():
     c = load()["config"]
     assert c["plugins"]["entries"]["agent-guidance"]["config"] == {
         "directory": "/home/node/guidance", "agents": ["finance", "coordinator"],
-        "append": ["read-guidance.md", "calendar.md"]}
+        "append": ["read-guidance.md", "calendar.md", "dashboard-screenshots.md"]}
     text = (CONFIG_DIR / "calendar.md").read_text()
     assert text.splitlines()[2] == "For the coordinator only; other agents ignore this section."
     for words in ("list_calendars", "by its", "primary", "get_event", "list_events", "update_event",
@@ -901,10 +900,15 @@ def test_the_calendar_guidance_reaches_the_coordinator():
     assert "finance agent" in (CONFIG_DIR / "read-guidance.md").read_text().split("\n\n")[1]
     kustomization = yaml.safe_load((AGENTS / "household/agent/app/kustomization.yaml").read_text())
     (generator,) = [g for g in kustomization["configMapGenerator"] if g["name"] == "agent-guidance"]
-    assert generator["files"] == ["read-guidance.md=../config/read-guidance.md", "calendar.md=../config/calendar.md"]
+    assert generator["files"] == ["read-guidance.md=../config/read-guidance.md", "calendar.md=../config/calendar.md",
+                                  "dashboard-screenshots.md=../config/dashboard-screenshots.md"]
+    text = (CONFIG_DIR / "dashboard-screenshots.md").read_text()
+    assert text.splitlines()[2] == "For the coordinator only; other agents ignore this section."
+    for words in ("ha_get_dashboard_screenshot", "url_path", "kitchen-display", "720", "1280", "wait_ms", "After each change"):
+        assert words in text, words
     (prepare,) = [x for x in household_deployment()["spec"]["template"]["spec"]["initContainers"]
                   if x["name"] == "prepare"]
-    assert 'for f in read-guidance.md calendar.md; do' in prepare["command"][-1]
+    assert 'for f in read-guidance.md calendar.md dashboard-screenshots.md; do' in prepare["command"][-1]
 
 
 def test_the_coordinator_has_each_mealie_tool():

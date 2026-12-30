@@ -1,0 +1,18 @@
+---
+# The dashboards of the house, by URL path. The file names are relative to
+# /config. A new dashboard shows after a restart of Home Assistant.
+home-security:
+  mode: yaml
+  filename: dashboards/security.yaml
+  title: Security
+  icon: mdi:cctv
+home-hub:
+  mode: yaml
+  filename: dashboards/house.yaml
+  title: Home
+  icon: mdi:home
+kitchen-display:
+  mode: yaml
+  filename: dashboards/kitchen.yaml
+  title: Wall display
+  icon: mdi:tablet-dashboard

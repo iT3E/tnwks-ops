@@ -3,6 +3,96 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.783.1 - 2026-12-30
+
+### Fixed
+
+* UniFi Network Application 10.6.111
+
+## v2.783.0 - 2026-12-30
+
+### Changed
+
+* Prowler 5.55.0, with its check catalogue. The scan lists do not change
+
+## v2.782.0 - 2026-12-30
+
+### Changed
+
+* Terraform providers: cloudflare 5.30.0, and aws 6.75.0 in prod/aws
+
+## v2.781.4 - 2026-12-30
+
+### Fixed
+
+* Python 3.15.3 in the check, backup and helper pods. The share check Job of the household gets a new name, since a finished Job can not take a new image
+
+## v2.781.3 - 2026-12-30
+
+### Fixed
+
+* Routine updates in one change: kube-prometheus-stack 93.11.1 and rclone 1.76.1
+
+## v2.781.2 - 2026-12-30
+
+### Fixed
+
+* The dashboard screenshots of the home agent show the local time, and its guidance says how to look at a picture
+
+## v2.781.1 - 2026-12-30
+
+### Fixed
+
+* Routine updates in one change: cloudflared 2026.12.2, reflector 10.0.81, playwright 1.66.1, ruff 0.17.8, and new digests of the python and actions-runner images. The storage check Job gets a new name, since a finished Job can not take a new image
+
+## v2.781.0 - 2026-12-30
+
+### Added
+
+* The home agent can take a screenshot of a house dashboard (ha_get_dashboard_screenshot of HA-MCP) and see whether a change looks right. A new app, Puppet in agents-household, renders the page. Only HA-MCP reaches it, and it reaches Home Assistant only. The gateway refuses Monitoring and each page that is no dashboard. The merge starts the MCP gateway, HA-MCP and the household agent again.
+
+## v2.780.0 - 2026-12-30
+
+### Changed
+
+* The owner merges fewer pull requests. The tier file of the merge check keeps the controls only (what decides a merge, what an agent may do, GitHub and AWS identity, unproven SOPS files); the model reviews the rest, and a flag gets a second review
+
+## v2.779.1 - 2026-12-30
+
+### Fixed
+
+* household agent: the start check reads the hash of the coordinator key from the route coordinator-vault, since its key on household-browser is gone
+
+## v2.779.0 - 2026-12-30
+
+### Removed
+
+* playwright-mcp: the household coordinator uses the native browser only, and the unused route main-browser is gone; finance and health keep the Playwright browser
+
+## v2.778.0 - 2026-12-30
+
+### Changed
+
+* The house content of Home Assistant (packages, dashboards but Monitoring, our own cards and integrations, and the lists of them) lives on its volume, where the household agent changes it. The init container copies it from git one time, and from then on a change of these files in git has no effect. Third-party cards and the Monitoring dashboard stay in git, in lovelace/*/infra.yaml and dashboards-infra/. The merge restarts Home Assistant.
+
+## v2.777.0 - 2026-12-30
+
+### Added
+
+* The household agent can list, read and write the files of the house content through HA-MCP (guardrail G-F, an allow list of paths), and it can delete such a file or restart Home Assistant after an adult says yes on a card. Git still mounts these files read-only, so a write works only after the content moves to the volume.
+
+## v2.776.0 - 2026-12-30
+
+### Changed
+
+* Renovate may have 25 pull requests open instead of 12, and our own images have no limit, so pull requests that wait for a review no longer block the queue
+
+## v2.775.0 - 2026-12-29
+
+### Changed
+
+* The dummy target of the seal has a domain of its own (test) and holds the file before the last one, for the last build check of sealed files (effort 0012, task 7.2)
+
 ## v2.774.1 - 2026-12-29
 
 ### Fixed

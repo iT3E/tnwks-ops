@@ -31,7 +31,7 @@ spec:
       containers:
         - name: packing-api
           # A release, by digest: what runs only changes through git.
-          image: ghcr.io/it3e/tnwks-packing-api:0.2.2@sha256:3a5291985be914c9672a44b6d784eefea039b5024fac70ce0e980bc3d555582f
+          image: ghcr.io/it3e/tnwks-packing-api:0.2.7@sha256:60ab0aaa06fff5f27ec13370dc128852166803ea964fa152017df1b42adacb25
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

@@ -1027,6 +1027,8 @@ def test_the_probe_of_the_household_opens_its_browser_route_and_is_refused_on_th
     assert tuple(env["HAMCP_HOUSEHOLD_ROUTE"].split("=", 1)) == (
         "household-hamcp", "http://mcp-gateway.ai.svc.cluster.local:3000/household-hamcp/mcp")
     assert "ha-mcp.agents-household.svc.cluster.local:8086" in env["GATEWAY_ONLY_SERVERS"].split(",")
+    # Puppet, the browser of its screenshots, which only HA-MCP may reach.
+    assert "puppet.agents-household.svc.cluster.local:10000" in env["GATEWAY_ONLY_SERVERS"].split(",")
     assert tuple(env["CALENDAR_HOUSEHOLD_ROUTE"].split("=", 1)) == (
         "household-calendar", "http://mcp-gateway.ai.svc.cluster.local:3000/household-calendar/mcp")
     assert tuple(env["MEALIE_HOUSEHOLD_ROUTE"].split("=", 1)) == (
@@ -1035,7 +1037,7 @@ def test_the_probe_of_the_household_opens_its_browser_route_and_is_refused_on_th
     assert env["BROWSER_GATEWAY_URL"] == "http://mcp-gateway.ai.svc.cluster.local:3000/household-browser/mcp"
     refused = [u.strip() for u in env["REFUSED_ROUTES"].split(",")] + [env["OTHER_VAULT_GATEWAY_URL"]]
     names = [u.split("/")[-2] for u in refused]
-    assert set(names) == {"finance", "main-vault", "main-browser", "main-host", "finance-vault"} | INFRA_ROUTES
+    assert set(names) == {"finance", "main-vault", "main-host", "finance-vault"} | INFRA_ROUTES
     for name in names:
         assert name in clients and "household-probe" not in clients[name]
     assert env["TRUST_DOMAIN_NAMESPACES"] == "agents-household"
@@ -1097,6 +1099,60 @@ def test_the_household_hass_route_passes_only_with_its_guards_and_no_sensitive_e
     assert checks.failures == fails
 
 
+# The HA-MCP route of the household (household-hamcp): the probe key lists the
+# tools of the rule, G-C and G-F refuse their test calls, and the restart, a
+# delete, a remove and a tool off are refused at the gateway.
+@pytest.mark.parametrize(("fault", "fails"), [
+    (None, 0),
+    # G-F is gone: only the probe guard refuses its two test calls.
+    ("G-F", 2),
+    # G-G is gone: only the probe guard refuses its four test calls.
+    ("G-G", 4),
+    # G-G refuses each dashboard: the two of the house do not pass it.
+    ("G-G closed", 2),
+    # The restart is on the free route.
+    ("restart", 1),
+])
+def test_the_household_hamcp_route_passes_only_with_its_guards_and_writes_nothing(checks, monkeypatch, capsys,
+                                                                                  fault, fails):
+    url = "http://gw/household-hamcp/mcp"
+    monkeypatch.setattr(checks, "GATEWAY_CONFIG", str(GATEWAY_CONFIG))
+    monkeypatch.setattr(checks, "HAMCP_HOUSEHOLD_ROUTE", f"household-hamcp={url}")
+    want = checks.rule_tools("household-hamcp")
+    assert len(want) == 48
+    monkeypatch.setattr(checks, "listed", lambda key, url="": "refused: HTTP 401")
+    monkeypatch.setattr(checks, "listed_names", lambda key, url="": want)
+    monkeypatch.setattr(checks, "failures", 0)
+    writes = []
+
+    def answer(text):
+        return 200, {"result": {"isError": True, "content": [{"type": "text", "text": text}]}}
+
+    def request(key, method, params, extra=None, url=""):
+        name, arguments = params["name"], params["arguments"]
+        if name == "ha_restart" and fault == "restart":
+            return answer("Restart not confirmed")
+        if name in checks.HAMCP_HOUSEHOLD_REFUSED:
+            assert arguments == {}, name
+            return 400, {"error": {"message": "unknown resource"}}
+        if name == "ha_write_file":
+            writes.append(arguments)
+            if fault != "G-F":
+                return answer("household-hamcp: G-F, a path that is not of the house content")
+        if name == "ha_get_dashboard_screenshot" and (
+                fault == "G-G closed" or (fault != "G-G" and arguments in [a for _, a in checks.HAMCP_SCREENSHOT_REFUSED])):
+            return answer("household-hamcp: G-G, a screenshot takes the url_path of a house dashboard only")
+        return answer("household-hamcp: the tests of the probe only")
+
+    monkeypatch.setattr(checks, "mcp_request", request)
+    checks.hamcp_household("mcp-gateway", "probe")
+    got = rows(capsys)
+    assert got["household-hamcp: probe key: lists the 48 tools of the rule"]["ok"] is True
+    assert got["household-hamcp: probe key: G-F: a path with .. (ha_write_file)"]["ok"] is (fault != "G-F")
+    assert len(writes) == 2 and all(set(a) == {"path"} for a in writes)
+    assert checks.failures == fails
+
+
 # The routes of infra in the gateway config, and the clients of the infra
 # domain: the agent, its probe and the host approval plugin.
 INFRA_ROUTES = {r["name"] for r in yaml.safe_load(GATEWAY_CONFIG.read_text())["routes"]
@@ -1135,7 +1191,7 @@ def test_each_route_of_infra_takes_the_keys_of_infra_only():
 @pytest.mark.parametrize("plant", ["client", "hash", "mode"])
 def test_a_planted_key_of_another_client_on_a_route_of_infra_fails(plant):
     config = yaml.safe_load(GATEWAY_CONFIG.read_text())
-    other = next(k for r in config["routes"] if r["name"] == "household-browser"
+    other = next(k for r in config["routes"] if r["name"] == "household-hass"
                  for k in r["policies"]["apiKey"]["keys"] if k["metadata"]["client"] == "coordinator")
     route = next(r for r in config["routes"] if r["name"] == "infra-flux")
     keys = route["policies"]["apiKey"]["keys"]

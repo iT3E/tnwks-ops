@@ -51,7 +51,7 @@ spec:
         - name: server
           # A release by digest: the first release of iT3E/tnwks-vault-mcp,
           # the newest on 2026-11-20, and the one of finance.
-          image: ghcr.io/it3e/tnwks-vault-mcp:0.1.0@sha256:c5ff25c2c9a22d5643ffd4e5ae87189e46efe0210eab527eab49f686791b935d
+          image: ghcr.io/it3e/tnwks-vault-mcp:0.2.2@sha256:09fc4197187f5140ee1ca2b700d37cf54de7ac7dcbe176a707fb00f5a1935d70
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

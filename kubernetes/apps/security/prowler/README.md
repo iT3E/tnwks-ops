@@ -9,9 +9,9 @@ volume of results. The converter reads the file and serves the result
 series (`security/converter/README.md`, "The files of results").
 On homelab-wsl-02 only.
 
-The release is Prowler 5.49.0, the release of `security/catalog/prowler.json`.
+The release is Prowler 5.55.0, the release of `security/catalog/prowler.json`.
 The image is pinned by digest in each CronJob. The digest of a tag comes from
-the registry: `crane digest docker.io/prowlercloud/prowler:5.49.0`. A new
+the registry: `crane digest docker.io/prowlercloud/prowler:5.55.0`. A new
 release changes the catalogue, the image and the scan lists in one pull
 request.
 
@@ -119,7 +119,7 @@ a run calls no API server (`automountServiceAccountToken: false`).
 | `cloudflare` | `api.cloudflare.com` | The API of Cloudflare |
 
 One `*` is one label of a name. The list is the names that the AWS SDK of
-Prowler 5.49.0 resolves for each client of the checks in
+Prowler 5.55.0 resolves for each client of the checks in
 `app/config/checks-aws.json`, in each Region, with no dual-stack and no FIPS
 endpoint. A new release of Prowler or a new check can call a new name: read
 the names again with the SDK of the image, or look for a refused DNS name of

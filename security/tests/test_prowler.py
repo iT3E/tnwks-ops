@@ -480,7 +480,7 @@ def test_github_has_no_run_and_each_run_has_its_scan_list():
 
 
 def prowler_matches(key, check):
-    """Whether Prowler 5.49.0 mutes `check` with the mutelist key `key`: a faithful copy
+    """Whether Prowler 5.55.0 mutes `check` with the mutelist key `key`: a faithful copy
     of prowler/lib/mutelist/mutelist.py, Mutelist.is_muted_in_check (lines 248 to 254:
     the rename of "lambda" and check_match) and Mutelist.is_item_matched (lines 431 to
     440, for a list of one item that is not a tag). The image has Prowler; the tests

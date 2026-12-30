@@ -1,0 +1,153 @@
+---
+# Puppet (balloob/home-assistant-addons, folder puppet): a headless Chromium
+# that opens a page of Home Assistant and answers with a picture of it. HA-MCP
+# is its only caller (networkpolicy.yaml), for the dashboard screenshots of the
+# home agent (docs/apps/home-assistant.md, "Dashboard screenshots").
+#
+# - It has no login of its own: the network rule is its only door.
+# - Chromium runs with --no-sandbox (the flags are in the source of Puppet), so
+#   the walls are those of the pod: a user with no rights, no capability, a
+#   read-only root, no service account token, and no way out but Home
+#   Assistant.
+# - The user agent-household is an administrator of Home Assistant, and
+#   the page runs with its token. The gateway decides which page opens (G-G,
+#   kubernetes/apps/ai/mcp-gateway/tools/hamcp_tools.py).
+# - The upstream has one tag, latest: the digest is the version. This one is
+#   2.6.3 (commit 8794da9d of 2026-11-14).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: puppet
+  labels:
+    app.kubernetes.io/name: puppet
+  annotations:
+    # A new token of the Secret hass-proxy-token starts the pod again.
+    reloader.stakater.com/auto: "true"
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: puppet
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: puppet
+        # Its own DNS rule (networkpolicy.yaml), not the one of the namespace.
+        agents.home.arpa/dns: own-rule
+    spec:
+      # The DNS rule lets one name through: ask it as it is.
+      dnsConfig:
+        options:
+          - name: ndots
+            value: "1"
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        # The user node of the image.
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: render
+          image: docker.io/library/python:3.15.3-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "-I", "/template/render.py"]
+          env:
+            - name: HASS_URL
+              value: http://home-assistant.home-automation.svc.cluster.local:8123
+            - name: HASS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: hass-proxy-token
+                  key: HASS_TOKEN
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext: &security
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: template
+              mountPath: /template
+              readOnly: true
+            - name: options
+              mountPath: /data
+      containers:
+        - name: app
+          image: ghcr.io/balloob/home-assistant-addons:latest@sha256:e6db0be5564ae4911c525e60c1fcb9222bdec84a68817defef7acde0d8bf9982
+          imagePullPolicy: IfNotPresent
+          env:
+            # The profile and the caches of Chromium.
+            - name: HOME
+              value: /tmp
+            # The dashboards show times in the time zone of the browser.
+            - name: TZ
+              value: ${TIMEZONE}
+          ports:
+            - name: http
+              containerPort: 10000
+              protocol: TCP
+          # A file that Puppet serves with no call to Home Assistant, asked
+          # from inside the pod: no rule lets the node reach the port.
+          readinessProbe: &probe
+            exec:
+              command:
+                - node
+                - -e
+                - 'fetch("http://127.0.0.1:10000/tailwind.css").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))'
+            initialDelaySeconds: 2
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            <<: *probe
+            initialDelaySeconds: 30
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              memory: 1536Mi
+          securityContext: *security
+          volumeMounts:
+            - name: options
+              mountPath: /data
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: template
+          configMap:
+            name: puppet-config
+        # The options file with the token: in memory only.
+        - name: options
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: puppet
+  labels:
+    app.kubernetes.io/name: puppet
+spec:
+  selector:
+    app.kubernetes.io/name: puppet
+  ports:
+    - name: http
+      port: 10000
+      targetPort: http
+      protocol: TCP

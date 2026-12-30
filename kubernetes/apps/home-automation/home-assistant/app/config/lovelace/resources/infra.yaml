@@ -1,0 +1,21 @@
+---
+# The third-party cards (git-owned, mounted read-only). prepare-config.sh
+# installs their files. The cards of the house are in house.yaml next to this
+# file, on the volume.
+#
+# /local is cached for weeks: the ?v= is what makes browsers (and the kitchen
+# display) fetch a new copy. Without it a display keeps the old entry file,
+# which then asks for chunk files the new version renamed ("Failed to fetch
+# dynamically imported module"). The comment lets Renovate bump ?v= in the same
+# PR as the version in helmrelease.yaml (.github/renovate.json5, the
+# cache-bust manager).
+# renovate: datasource=github-releases depName=dermotduffy/advanced-camera-card cache-bust
+- url: /local/advanced-camera-card/advanced-camera-card.js?v=8.2.0
+  type: module
+# renovate: datasource=github-releases depName=NemesisRE/kiosk-mode cache-bust
+- url: /local/kiosk-mode/kiosk-mode.js?v=16.0.0
+  type: module
+# The robot vacuum's map card (rooms, zones, go-to).
+# renovate: datasource=github-releases depName=PiotrMachowski/lovelace-xiaomi-vacuum-map-card cache-bust
+- url: /local/xiaomi-vacuum-map-card/xiaomi-vacuum-map-card.js?v=2.4.1
+  type: module

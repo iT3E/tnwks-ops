@@ -3917,7 +3917,7 @@ and seeds it over the share. Only the start of the pod makes a sandbox again.
    merged and rolled out, and the household gateway started once after that:
    its `sandbox-guard` logged `result=ok mode=mirror`. With no record of that
    start, `copy-in` stops with `no-mirror-record-and-not-done`.
-2. The log of the Job `household-share-check-1` has no `step=clash` and a
+2. The log of the Job `household-share-check-2` has no `step=clash` and a
    whole result for each agent: its last line is
    `household-share-check result=complete`. Read it for `git_at_root=yes` too
    (next paragraph).
@@ -3928,14 +3928,14 @@ and seeds it over the share. Only the start of the pod makes a sandbox again.
    with the same name, and it writes nothing):
 
    ```sh
-   kubectl -n agents-household delete job household-share-check-1 --ignore-not-found
+   kubectl -n agents-household delete job household-share-check-2 --ignore-not-found
    flux reconcile ks agents-household-share-check &
-   until kubectl -n agents-household logs -f job/household-share-check-1 > share-check.log; do :; done
+   until kubectl -n agents-household logs -f job/household-share-check-2 > share-check.log; do :; done
    tail -n 1 share-check.log
    ```
 
    Errors come until the pod runs. When they go on after
-   `kubectl -n agents-household get job household-share-check-1` shows that the
+   `kubectl -n agents-household get job household-share-check-2` shows that the
    Job ended, stop the loop with Ctrl-C and begin again. The file names household files:
    keep it out of git and of a chat, and delete it after the switch. By its
    config the log agent of the cluster also ships this log to Loki, where the
@@ -5323,23 +5323,19 @@ the config with no plugin. The host server goes first
 
 ### The browser of main
 
-The route `main-browser`, the flags and the pin of the browser, the rule of
-the fetch proxy for it, the policies and the prompt before a form
-([playwright-mcp.md](playwright-mcp.md)). The agent has its browser tools
-since [the switch](playwright-mcp.md#the-switch), and they are not live for
-use until the owner's test rows pass.
+The main agent and its route `main-browser` are gone. The server stays for
+finance and health, on the route `household-browser`
+([playwright-mcp.md](playwright-mcp.md)).
 
 **After the merge:**
 
 | Read | Pass rule |
 | --- | --- |
 | `kubectl -n ai get deploy playwright-mcp` | 1 of 1 ready, the image with the digest of git |
-| `kubectl -n ai logs deploy/mcp-gateway --since=24h \| grep '"route":"default/main-browser"' \| grep -c '"client":"main"'` | 0 before the switch; after it, a count for each browser call of the agent |
-| The next run of `platform-check-mcp-gateway-probe` in `agents-main` and in `agents-finance` | The line `playwright-mcp in ai, direct from a pod that is not the gateway` with `"ok": true` |
-| The next run of `platform-check-mcp-gateway-probe` in `agents-main` | The four lines that start with `browser:` with `"ok": true`, among them `browser: probe key: lists the 21 tools of the rule` with `"got": "same"` |
+| The next run of `platform-check-mcp-gateway-probe` in `agents-household` | The line `playwright-mcp in ai, direct from a pod that is not the gateway` with `"ok": true` |
+| The next run of `platform-check-mcp-gateway-probe` in `agents-household` | The four lines that start with `browser:` with `"ok": true`, among them `browser: probe key: lists the 21 tools of the rule` with `"got": "same"` |
 
-**The way back** is one revert of the squash commit. The switch, when it
-is in, is reverted first.
+**The way back** is one revert of the squash commit.
 
 ### The way back of the main agent
 

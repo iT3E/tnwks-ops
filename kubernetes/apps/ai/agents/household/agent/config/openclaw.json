@@ -133,7 +133,6 @@
           "dashboard",
           "screen",
           "coord_vault__*",
-          "coord_browser__*",
           "coord_hass__*",
           "coord_hass_ask__*",
           "coord_hamcp__*",
@@ -184,13 +183,6 @@
               "edit_file",
               "create_directory"
             ]
-        }
-      },
-      "coord_browser": {
-        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/household-browser/mcp",
-        "transport": "streamable-http",
-        "headers": {
-          "Authorization": "Bearer ${MCP_KEY_COORDINATOR}"
         }
       },
       "coord_hass": {
@@ -314,6 +306,7 @@
             "ha_config_set_scene",
             "ha_config_set_script",
             "ha_get_automation_traces",
+            "ha_get_dashboard_screenshot",
             "ha_get_device",
             "ha_get_entity",
             "ha_get_history",
@@ -326,8 +319,10 @@
             "ha_get_system_health",
             "ha_get_todo",
             "ha_get_zone",
+            "ha_list_files",
             "ha_list_floors_areas",
             "ha_list_services",
+            "ha_read_file",
             "ha_reload_core",
             "ha_remove_todo_item",
             "ha_search",
@@ -335,7 +330,8 @@
             "ha_set_device",
             "ha_set_entity",
             "ha_set_todo_item",
-            "ha_set_zone"
+            "ha_set_zone",
+            "ha_write_file"
           ]
         }
       },
@@ -355,11 +351,13 @@
             "ha_config_remove_label",
             "ha_config_remove_scene",
             "ha_config_remove_script",
+            "ha_delete_file",
             "ha_remove_area_or_floor",
             "ha_remove_device",
             "ha_remove_entity",
             "ha_remove_helpers_integrations",
             "ha_remove_zone",
+            "ha_restart",
             "ha_set_integration"
           ]
         }
@@ -751,7 +749,6 @@
             "dashboard",
             "screen",
             "coord_vault__*",
-            "coord_browser__*",
             "coord_hass__*",
             "coord_hass_ask__*",
             "coord_hamcp__*",
@@ -1150,7 +1147,6 @@
           "askTools": [
             "message",
             "web_fetch",
-            "coord_browser__*",
             "browser"
           ],
           "alwaysAskTools": [
@@ -1220,7 +1216,8 @@
           ],
           "append": [
             "read-guidance.md",
-            "calendar.md"
+            "calendar.md",
+            "dashboard-screenshots.md"
           ]
         }
       },
@@ -1253,7 +1250,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:0a2046f0e6ec9e8bc85c0fd039d78010e94150ce2231f5d4e3d1777d70b9e497"
+          "expectedHash": "sha256:0b00ac121289a7eb10f5bf4a3aa7fe1ad9ebf3fd19947ef7502ce6f3b6635758"
         }
       }
     }

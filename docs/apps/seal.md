@@ -80,7 +80,7 @@ pull request.
 
 | Target | Value | Copies |
 | --- | --- | --- |
-| `dummy-marker` | A random marker for the build checks. No kustomization applies its file | One |
+| `dummy-marker` | A random marker for the build checks, of the domain `test`: each call for it waits for a card of the owner. No kustomization applies its file | One |
 | `bridge-key-infra` | The key of infra at the model bridge, made by the seal: 64 hex characters | Two: LiteLLM and the model bridge |
 | `govee2mqtt-api-key` | The key of the Govee cloud API, typed by the owner | One: govee2mqtt |
 | `govee2mqtt-mqtt-password` | The password of the user `govee` at the MQTT broker, made by the seal: 64 hex characters | Two: govee2mqtt and mosquitto |

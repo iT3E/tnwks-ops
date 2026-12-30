@@ -1,25 +1,19 @@
-"""The browser of the main agent (Design Doc of effort 0003, section 4.2.6,
-"The browser, its rails"; task 6.24; docs/apps/playwright-mcp.md).
+"""The Playwright browser of finance and health (docs/apps/playwright-mcp.md).
+It was built for the main agent (effort 0003, section 4.2.6), which is gone.
 
-- The route main-browser of the central MCP gateway takes the key of main,
-  and the probe key of main for a list only. It sets no credential and names the core tools of the dump of the
-  pinned image by exact name, with five left out. It is stateful: the
-  calls of one session reach the same server session, and so the same page.
-- The daily gateway probe of main opens a session on the route and lists
-  its tools, and calls none.
+- The route household-browser of the central MCP gateway takes the keys of
+  finance and health, and the probe key of the household for a list only. It
+  sets no credential and names the core tools of the dump of the pinned image
+  by exact name, with five left out. It is stateful: the calls of one session
+  reach the same server session, and so the same page.
 - The browser runs with the flags of the design, pinned by digest, and its
   pages go through the fetch proxy of main, whose policy lets it in.
 - The gateway reaches the browser by its name; both probes try it straight,
   and only a time out passes.
-- The host approval plugin asks the approver before each browser tool that
-  can send a form.
-- The switch: the browser is deployed, not live for use, until the config
-  of the agent names a server at the route, with its tools in the filter
-  and the sandbox allow list. test_the_switch_names_the_route_or_nothing
-  holds both states.
+- Each tool that can send a form is named, apart from those that only read.
 
 The lab runs the gateway at its pin with the config of git (a key of the
-test in place of the hash of main) and a fake browser that keeps a page for
+test in place of the hash of finance) and a fake browser that keeps a page for
 each session. It needs Docker: without it a test is skipped, except in CI.
 """
 
@@ -38,7 +32,6 @@ from test_main_read_servers import (
     GATEWAY,
     PYTHON,
     docs,
-    main_hash,
     peers,
     ports,
     route,
@@ -51,7 +44,7 @@ APP = ROOT / "kubernetes/apps/ai/playwright-mcp/app"
 RELEASE = APP / "helmrelease.yaml"
 PROXY_POLICY = ROOT / "kubernetes/apps/ai/agents/main/fetch-proxy/app/networkpolicy.yaml"
 GATEWAY_POLICY = GATEWAY / "app/networkpolicy.yaml"
-ROUTE = "main-browser"
+ROUTE = "household-browser"
 SERVICE = "playwright-mcp.ai.svc.cluster.local"
 PORT = 8000
 # Left out of the rule: code in the page or the server, a file of the server
@@ -111,21 +104,19 @@ def test_the_rule_names_the_core_tools_of_the_dump_but_five():
     assert {n for n in NEVER if n != "browser_install"} <= set(names)
 
 
-def probe_hash() -> str:
-    (key,) = [k for k in route("main-vault")["policies"]["apiKey"]["keys"]
-              if k["metadata"]["client"] == "main-probe"]
+def key_hash(client: str) -> str:
+    (key,) = [k for k in route(ROUTE)["policies"]["apiKey"]["keys"] if k["metadata"]["client"] == client]
     return key["keyHash"]
 
 
-def test_the_route_takes_the_main_key_and_the_probe_key_for_a_list_only():
+def test_the_route_takes_finance_health_and_the_probe_key_for_a_list_only():
     r = route(ROUTE)
-    assert r["policies"]["apiKey"]["keys"] == [
-        {"keyHash": main_hash(), "metadata": {"client": "main", "route": ROUTE}},
-        {"keyHash": probe_hash(), "metadata": {"client": "main-probe", "route": ROUTE}}]
+    assert [k["metadata"] for k in r["policies"]["apiKey"]["keys"]] == [
+        {"client": c, "route": ROUTE} for c in ("household-finance", "health", "household-probe")]
     assert r["policies"]["apiKey"]["mode"] == "strict"
     allow = " ".join(r["policies"]["mcpAuthorization"]["rules"][0]["allow"].split())
-    assert allow.endswith('] && ( apiKey.client == "main" || '
-                          '(apiKey.client == "main-probe" && mcp.methodName == "tools/list") )')
+    assert allow.endswith('] && ( apiKey.client == "household-finance" || apiKey.client == "health" || '
+                          '(apiKey.client == "household-probe" && mcp.methodName == "tools/list") )')
 
 
 def test_the_route_is_stateful_and_sets_no_credential():
@@ -140,10 +131,8 @@ def test_the_route_is_stateful_and_sets_no_credential():
 
 
 def test_no_other_route_names_the_browser():
-    # The household agents have a route of their own to the same browser
-    # server (household-browser, test_mcp_gateway.py), with the same rule.
     for r in yaml.safe_load(CONFIG.read_text())["routes"]:
-        if r["name"] not in (ROUTE, "household-browser"):
+        if r["name"] != ROUTE:
             assert SERVICE not in json.dumps(r), r["name"]
 
 
@@ -310,8 +299,8 @@ def lab():
     key = f"test-browser-{uuid.uuid4().hex}"
     probe = f"test-browser-probe-{uuid.uuid4().hex}"
     (work / "config.yaml").write_text(CONFIG.read_text().replace(
-        main_hash(), "sha256:" + hashlib.sha256(key.encode()).hexdigest()).replace(
-        probe_hash(), "sha256:" + hashlib.sha256(probe.encode()).hexdigest()))
+        key_hash("household-finance"), "sha256:" + hashlib.sha256(key.encode()).hexdigest()).replace(
+        key_hash("household-probe"), "sha256:" + hashlib.sha256(probe.encode()).hexdigest()))
     (work / "config.yaml").chmod(0o644)
     tag = uuid.uuid4().hex[:8]
     net = f"browser-{tag}"

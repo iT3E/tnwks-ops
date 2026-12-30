@@ -4,9 +4,10 @@ HA-MCP (homeassistant-ai/ha-mcp) runs as ha-mcp in agents-household with the
 token of the Home Assistant admin user agent-household-mcp
 (docs/apps/home-assistant.md, "HA-MCP route"). The central MCP gateway gives
 it to the coordinator on two routes: household-hamcp, where each call is
-free and the guardrails G-C, G-D and G-E check the arguments, and
+free and the guardrails G-C to G-F check the arguments, and
 household-hamcp-ask, where the household approval plugin holds each call
-until an adult says yes (alwaysAskTools coord_hamcp_ask__*). Each other tool
+until an adult says yes (alwaysAskTools coord_hamcp_ask__*), and G-F checks
+the path of ha_delete_file. Each other tool
 is off: no route names it, and the server disables it too (DISABLED_TOOLS
 of the HelmRelease).
 
@@ -25,8 +26,9 @@ ha-mcp-classes.json
       SRC is src/ha_mcp of a checkout of the release tag of IMAGE.
   python3 hamcp_tools.py rule ROUTE
       The names of the tools of ROUTE, one a line, as its rule lists them.
-  python3 hamcp_tools.py guards
-      The reject conditions of household-hamcp (G-C, G-D, G-E), one a line.
+  python3 hamcp_tools.py guards ROUTE
+      The reject conditions of ROUTE (household-hamcp: G-C, G-D, G-E, G-F;
+      household-hamcp-ask: G-F), one a line.
   python3 hamcp_tools.py disabled
       The value of DISABLED_TOOLS: the tools of the class off.
   python3 hamcp_tools.py table
@@ -99,6 +101,58 @@ SET_ENTITY_REFUSED = [
     "new_entity_id",
 ]
 
+# G-F, on the file tools: an allow list of the house content (tnwks-coe effort
+# 0013, Design Doc 4.5). A read, a write or a delete names a file below a
+# folder of HOUSE_FOLDERS or one of HOUSE_FILES; a list names one of these
+# folders, a folder below it, or a folder of HOUSE_FILES. Each part of the
+# path holds letters, digits, "_", "-" and "." only and is not "." or "..",
+# so an absolute path, a double slash, a backslash, a percent sign and a space
+# are refused, as is a folder whose name only starts the same (packages2/).
+# The other arguments name no path: pattern of ha_list_files filters the names
+# of one folder, and yaml_path of ha_read_file is a key in the file.
+HOUSE_FOLDERS = [
+    "packages",
+    "dashboards",
+    "www/tnwks-kitchen",
+    "www/tnwks-security",
+    "custom_components/kitchen_lists",
+    "custom_components/pacific_power_credits",
+]
+HOUSE_FILES = ["lovelace/resources/house.yaml", "lovelace/dashboards/house.yaml"]
+_PART = "[.]{0,2}[A-Za-z0-9_-][A-Za-z0-9_.-]*"
+_FOLDER = "(?:" + "|".join(HOUSE_FOLDERS) + ")"
+HOUSE_FILE = (
+    f"^(?:{_FOLDER}(?:/{_PART})+|"
+    + "|".join(f.replace(".", "[.]") for f in HOUSE_FILES)
+    + ")$"
+)
+HOUSE_LIST = (
+    f"^(?:{_FOLDER}(?:/{_PART})*|"
+    + "|".join(f.rsplit("/", 1)[0] for f in HOUSE_FILES)
+    + ")/?$"
+)
+
+# G-G, on the screenshots of a dashboard: ha_get_dashboard_screenshot, and the
+# options of SCREENSHOT_OPTIONS, which use the same browser. The browser has
+# the token of an administrator, so it could open each page of Home Assistant.
+# A house dashboard passes, also one that the home agent makes later: Home
+# Assistant takes a dashboard only with a URL path of lower-case letters,
+# digits and at least one hyphen (_validate_url_slug of its component
+# lovelace), and no page of its own has such a name but PAGES_WITH_A_HYPHEN
+# (a new one is not a dashboard, so HA-MCP refuses it too). INFRA_DASHBOARDS are
+# the dashboards of lovelace/dashboards/infra.yaml: test_hamcp_tools.py fails
+# when the two differ. dashboard_path, a raw path of the frontend, is
+# refused: url_path with view_path names the same dashboards.
+INFRA_DASHBOARDS = ["home-monitoring"]
+PAGES_WITH_A_HYPHEN = ["developer-tools", "media-browser", "shopping-list", "voice-satellite"]
+DASHBOARD = "^[a-z0-9]+(?:-[a-z0-9]+)+$"
+VIEW = "^[A-Za-z0-9_-]+$"
+SCREENSHOT = "ha_get_dashboard_screenshot"
+SCREENSHOT_OPTIONS = {
+    "ha_config_get_dashboard": "include_screenshot",
+    "ha_config_set_dashboard": "return_screenshot",
+}
+
 _A = "mcp.params.arguments"
 
 
@@ -113,6 +167,18 @@ def _set(field: str) -> str:
     ws_command: null and new_entity_id: null, and G-C and G-E refused them
     all. A null field counts as absent."""
     return f"(has({_A}.{field}) && {_A}.{field} != null)"
+
+
+def _no_house_dashboard() -> str:
+    return (
+        f"(!has({_A}.url_path) || {_A}.url_path == null || !{_A}.url_path.matches('{DASHBOARD}') ||"
+        f" {_A}.url_path in [{_quoted(INFRA_DASHBOARDS + PAGES_WITH_A_HYPHEN)}] ||"
+        f" ({_set('view_path')} && !{_A}.view_path.matches('{VIEW}')))"
+    )
+
+
+def _outside(regex: str) -> str:
+    return f"(!has({_A}.path) || {_A}.path == null || !{_A}.path.matches('{regex}'))"
 
 
 # The reject conditions of agentgateway on tools/call, in the order of the
@@ -133,11 +199,35 @@ GUARDS = {
     "G-E": "mcp.params.name == 'ha_set_entity' && ("
     + " || ".join(_set(k) for k in SET_ENTITY_REFUSED)
     + ")",
+    "G-F": (
+        "(mcp.params.name in ['ha_read_file', 'ha_write_file'] &&"
+        f" {_outside(HOUSE_FILE)}) ||"
+        f" (mcp.params.name == 'ha_list_files' && {_outside(HOUSE_LIST)})"
+    ),
+    # An option is on with each value but null and false.
+    "G-G": (
+        f"(mcp.params.name == '{SCREENSHOT}' &&"
+        f" ({_set('dashboard_path')} || {_no_house_dashboard()}))"
+        + "".join(
+            f" || (mcp.params.name == '{tool}' && {_set(option)} &&"
+            f" {_A}.{option} != false && {_no_house_dashboard()})"
+            for tool, option in SCREENSHOT_OPTIONS.items()
+        )
+    ),
 }
+ASK_GUARDS = {
+    "G-F": f"mcp.params.name == 'ha_delete_file' && {_outside(HOUSE_FILE)}",
+}
+ROUTE_GUARDS = {ROUTE: GUARDS, ASK_ROUTE: ASK_GUARDS}
 REJECTS = {
     "G-C": f"{ROUTE}: G-C, a service or a WebSocket command that is off",
     "G-D": f"{ROUTE}: G-D, a log of the Supervisor or the host",
     "G-E": f"{ROUTE}: G-E, a new entity ID or a change of what Assist sees",
+    "G-F": f"{ROUTE}: G-F, a path that is not of the house content",
+    "G-G": f"{ROUTE}: G-G, a screenshot takes the url_path of a house dashboard only",
+}
+ASK_REJECTS = {
+    "G-F": f"{ASK_ROUTE}: G-F, a path that is not of the house content",
 }
 
 
@@ -173,6 +263,22 @@ def refused_by(name: str, arguments: dict) -> str | None:
         arguments.get(k) is not None for k in SET_ENTITY_REFUSED
     ):
         return "G-E"
+    if name in ("ha_list_files", "ha_read_file", "ha_write_file", "ha_delete_file"):
+        path = arguments.get("path")
+        allowed = HOUSE_LIST if name == "ha_list_files" else HOUSE_FILE
+        if not isinstance(path, str) or not re.fullmatch(allowed[1:-1], path):
+            return "G-F"
+    option = SCREENSHOT_OPTIONS.get(name)
+    if name == SCREENSHOT or (option and arguments.get(option) not in (None, False)):
+        url, view = arguments.get("url_path"), arguments.get("view_path")
+        if (
+            (name == SCREENSHOT and arguments.get("dashboard_path") is not None)
+            or not isinstance(url, str)
+            or not re.fullmatch(DASHBOARD[1:-1], url)
+            or url in INFRA_DASHBOARDS + PAGES_WITH_A_HYPHEN
+            or not (view is None or (isinstance(view, str) and re.fullmatch(VIEW[1:-1], view)))
+        ):
+            return "G-G"
     return None
 
 
@@ -291,8 +397,8 @@ def main(argv: list[str]) -> None:
         print(json.dumps(out, indent=2))
     elif len(argv) == 2 and argv[0] == "rule":
         print("\n".join(route_names(classes(), argv[1])))
-    elif argv == ["guards"]:
-        print("\n".join(GUARDS.values()))
+    elif len(argv) == 2 and argv[0] == "guards" and argv[1] in ROUTE_GUARDS:
+        print("\n".join(ROUTE_GUARDS[argv[1]].values()))
     elif argv == ["disabled"]:
         print(disabled(classes()))
     elif argv == ["table"]:

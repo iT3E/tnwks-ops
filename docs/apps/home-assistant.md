@@ -51,16 +51,75 @@ HA can't be fully declared in YAML. Since
 any integration that talks to a device or service is UI-only. Since 2026.8 the
 HTTP server settings are too. So ownership is split:
 
-| Git (`app/config/`, read-only in the UI)                                    | UI (`/config/.storage` on the PVC)                                     |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Core settings: name, location, units, time zone, URLs                       | Integrations: MQTT, Frigate, Telegram bot, Z-Wave JS, …                |
-| Recorder, SSO (`auth_oidc`), dashboard resources                            | HTTP server: proxy trust, IP bans                                      |
-| `packages/`: automations, helpers, templates                                | Entity / device / area / floor / label registries                      |
-| `dashboards/`: YAML-mode dashboards (Security)                              | Users, the Overview dashboard, energy settings                         |
-| Custom integration and card versions (`helmrelease.yaml`)                   | `automations.yaml`, `scripts.yaml`, `scenes.yaml` (the UI editors)     |
+| Git (`app/config/`, infra)                                 | The house content (files on the PVC, the household agent) | UI (`/config/.storage` on the PVC)                                 |
+| ---------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------ |
+| Core settings: name, location, units, time zone, URLs      | `packages/`: automations, helpers, templates              | Integrations: MQTT, Frigate, Telegram bot, Z-Wave JS, …            |
+| Recorder, SSO (`auth_oidc`)                                | `dashboards/`: the YAML dashboards but Monitoring         | HTTP server: proxy trust, IP bans                                  |
+| Third-party cards (`lovelace/resources/infra.yaml`)        | Our own cards: `www/tnwks-kitchen/`, `www/tnwks-security/` | Entity / device / area / floor / label registries                  |
+| The Monitoring dashboard (`dashboards-infra/`)             | Our own integrations: `custom_components/kitchen_lists/`, `pacific_power_credits/` | Users, the Overview dashboard, energy settings |
+| Custom integration and card versions (`helmrelease.yaml`)  | The lists of both: `house.yaml` in `lovelace/resources/` and `lovelace/dashboards/` | `automations.yaml`, `scripts.yaml`, `scenes.yaml` (the UI editors) |
 
-Back up the UI half with HA's own backups (Settings > System > Backups). Git
-can't rebuild it.
+The nightly kopiur snapshot of the volume is the only copy of the UI part and
+of each change of the house content since its copy
+([backups.md](../operations/backups.md)). Git can't rebuild them. Don't restore
+one of HA's own backups in this pod. This is from the code of HA, not tried: it
+first deletes the entries of `/config` one by one, and must fail at a file that
+the pod mounts from git, with the entries before it gone.
+
+### The house content
+
+Since phase 7 of tnwks-coe effort 0013 the house content lives on the volume
+`config-home-assistant-0`, and the household agent changes it there with the
+file tools of HA-MCP ([HA-MCP route](#ha-mcp-route)). **A change of one of these
+files in git has no effect on a running Home Assistant** (it only restarts the
+pod). Git keeps the files until phase 8, as the source of the first copy. Where
+this page names a file of the house content under `config/`, the live file has the
+same path under `/config/`.
+
+`prepare-config.sh` makes the copy in the init container, which mounts the files
+of git at `/house`:
+
+- **No mark** (`/config/.tnwks-house/copied`): it stages all files on the volume,
+  gives each folder its place in one rename, and writes the mark last. A copy
+  that stops halfway runs again at the next start. The app container starts
+  only after the script ends well.
+- **The mark is there:** it changes nothing in these folders, whatever is in git.
+- **An empty folder**, as the old mounts left them, is removed and made again, so
+  the user of Home Assistant (568) owns it.
+- **A folder with other content and no mark** is never deleted: it moves to
+  `/config/.tnwks-house/kept/<time>/`, and the copy of git takes its place. If it
+  can't move, the script stops with an error and Home Assistant does not start.
+
+To take a file of git again before phase 8, remove the mark and restart the pod.
+All house folders then come from git, and the live ones go to `kept/`. Nothing
+empties `kept/`.
+
+`configuration.yaml` merges the files of `lovelace/resources/` (cards) and of
+`lovelace/dashboards/` (dashboards). In each folder `infra.yaml` is from git,
+read-only, and `house.yaml` is of the house. The names give the order, so an entry
+of infra wins over one of the house with the same URL path.
+
+**A restored volume.** The mark is a file on the volume, so it comes back with
+the content.
+
+- From before phase 7 there is no mark, and the house folders are empty or not
+  there: the next start copies them from git, as they were at the merge or as git
+  has them now. After phase 8 git has no copy, so such a snapshot (kopiur keeps
+  monthly ones for 6 months) then needs the files of the last commit before
+  phase 8.
+- From after phase 7 the mark and the live content come back together, and git is
+  not read.
+- The standby site runs Home Assistant at 0 replicas, so no init container runs
+  there: the weekly restore only mirrors the volume, with the mark. At a
+  failover the first start passes the lease gate, then runs the script, and one of
+  the two cases above holds.
+
+**A revert of phase 7.** The mounts of git cover the folders again, and Home
+Assistant shows the content of git: each live change since the merge is out of
+use, a new card and a new dashboard too, but stays on the volume below the
+mounts. A second merge finds the old mark and brings that live content back. A
+change of git from between the two has no effect then, unless you remove the mark
+before the second merge.
 
 Room and device tiles come from HA's built-in Overview dashboard, which is
 built from area assignments. To get them, put devices in areas. They don't need
@@ -71,15 +130,20 @@ YAML.
 ```
 app/
 ├── helmrelease.yaml           # image, versions, env, mounts
-├── kustomization.yaml         # one ConfigMap per directory below
+├── kustomization.yaml         # one ConfigMap per directory below; "copied" = the first copy only
 ├── secrets.sops.yaml          # HASS_LATITUDE / LONGITUDE / ELEVATION
 ├── config/
 │   ├── configuration.yaml     # → /config/configuration.yaml
-│   ├── packages/*.yaml        # → /config/packages/
-│   ├── dashboards/*.yaml      # → /config/dashboards/
-│   ├── www/tnwks-kitchen/     # → /config/www/tnwks-kitchen/ (our own cards, /local/tnwks-kitchen/)
-│   └── www/tnwks-security/    # → /config/www/tnwks-security/ (the alert schedule card)
-└── scripts/prepare-config.sh  # init container: installs custom integrations + cards
+│   ├── dashboards-infra/      # → /config/dashboards-infra/ (Monitoring)
+│   ├── lovelace/*/infra.yaml  # → /config/lovelace/*/infra.yaml (third-party cards, Monitoring)
+│   ├── lovelace/*/house.yaml  # copied to /config/lovelace/*/
+│   ├── packages/*.yaml        # copied to /config/packages/
+│   ├── dashboards/*.yaml      # copied to /config/dashboards/
+│   ├── www/tnwks-kitchen/     # copied to /config/www/tnwks-kitchen/ (our own cards, /local/tnwks-kitchen/)
+│   ├── www/tnwks-security/    # copied to /config/www/tnwks-security/ (the alert schedule card)
+│   └── custom_components/     # copied to /config/custom_components/ (our own integrations)
+├── scripts/prepare-config.sh  # init container: the one-time copy, custom integrations + cards
+└── tests/                     # run in the pinned image by CI
 ```
 
 Flux variable substitution is off for these ConfigMaps, so Jinja is never
@@ -258,7 +322,7 @@ Rooms are the ones made in the Mi Home app, cleaned by segment id
 16 Living room. `packages/robovac.yaml` has `script.robovac_clean_rooms`
 (any of them, `rooms: ["18"]`) and one script per room, which the Clean
 playroom / kitchen / living room buttons on Home run. The map card on Home
-(`custom:xiaomi-vacuum-map-card`, resource in configuration.yaml) selects
+(`custom:xiaomi-vacuum-map-card`, resource in `lovelace/resources/infra.yaml`) selects
 the same rooms; its outlines are the image's `rooms` boxes.
 
 Consumables on the Robovac view are gauges from each part's full life
@@ -335,16 +399,21 @@ statistics are still where energy history lives.
 
 ## Making a change
 
+This is the way for the files of infra. The household agent changes the
+[house content](#the-house-content) on the volume, with no pull request. A pull
+request that edits it in git changes nothing in the house.
+
 1. Edit or add a file under `config/`. A **new** file must also be listed under
    `configMapGenerator` in `kustomization.yaml` (CI checks this).
 2. Open a PR. The `Home Assistant` workflow runs HA's `check_config` against
-   the pinned image and integration versions. The installed integrations are
+   the pinned image and integration versions, on a fresh volume that
+   `prepare-config.sh` fills as in the pod. The installed integrations are
    cached under a key built from those versions and `prepare-config.sh`, so
    only a version bump downloads from GitHub.
 3. After merge, Flux updates the ConfigMap and reloader restarts the pod.
 
 A PR that only edits existing files under `config/` doesn't need a Changie
-fragment, because automation and dashboard tuning doesn't cut a release. A PR
+fragment. A PR
 that touches anything else (including a new config file, since that edits
 `kustomization.yaml`) needs one as usual.
 
@@ -493,7 +562,7 @@ adult's helpers by name and shows: where they are, a **Right now** line
 why), and the three rules, each with a one-line summary in plain words, an
 on/off switch or the away choice, day buttons and native From/To pickers.
 Every tap calls the helper's own service, so there is nothing to save. Bump the
-`?v=` on its resource in `configuration.yaml` with every change to the file.
+`?v=` on its resource in `lovelace/resources/house.yaml` with every change to the file.
 
 ### Settings survive restarts
 
@@ -512,7 +581,7 @@ The Apolosign display in the kitchen (2160x3840 at 480 dpi, so a 720x1280 CSS
 viewport) runs the **Kitchen** dashboard, `config/dashboards/kitchen.yaml`.
 Its cards are ours, in `config/www/tnwks-kitchen/kitchen-cards.js`: plain
 custom elements, no build step. HA caches `/local` for a long time, so bump
-the `?v=` on its resource in `configuration.yaml` with every change to it.
+the `?v=` on its resource in `lovelace/resources/house.yaml` with every change to it.
 
 Routines (chores) are UI-owned data, so the family can add, change and
 delete them on the display: `+` and `✎` next to each name on the Routines tab,
@@ -788,6 +857,10 @@ below).
   Assistant user `agent-household` (the SOPS Secret `hass-proxy-token` of
   that namespace) and has the same network policy as the infra proxy. Finance
   and health have no Home Assistant server.
+- **The user.** `agent-household` is an administrator, for the local network
+  only. Its token has two readers: this proxy, and Puppet, the browser of the
+  [dashboard screenshots](#dashboard-screenshots). Nobody uses this login for a
+  screen: Puppet can change the theme in its profile.
 - **The tools.** The 62 tools of the household row of the class file
   (`python3 hass_tools.py rule household-hass`): the infra reads, device
   control through Assist (exposed entities only), the to do lists, the house
@@ -822,6 +895,8 @@ The `household-hass` rows of the household gateway probe:
 
 To stop or rotate the household, take the steps below with
 `agent-household` and the files under `kubernetes/apps/ai/agents/household/hass-proxy/`.
+Both stop when the user is turned off or the token is deleted: `household-hass`
+with its ask route, and the dashboard screenshots. HA-MCP itself has a user of its own and goes on.
 
 ### The ask route
 
@@ -881,7 +956,11 @@ change a Home Assistant user or token.
    says `hass-proxy: config written`, then run the probe once
    (`kubectl -n agents-infra create job --from=cronjob/platform-check-mcp-gateway-probe hass-check`)
    and read its `infra-hass` rows.
-5. Delete the old token in the same profile.
+5. For `agent-household`, Puppet reads the same Secret, and Reloader starts it again
+   too. Check that `kubectl -n agents-household logs deploy/puppet -c render`
+   says `puppet: options written`, and ask the home agent for a screenshot of
+   the wall display. The daily probe does not see a token that Home Assistant refuses there.
+6. Delete the old token in the same profile, after both readers have the new one.
 
 ### Read the probe
 
@@ -919,7 +998,8 @@ with a Home Assistant admin user of its own, apart from `agent-household`.
   REST API and the WebSocket API of the Service `home-assistant`.
 - **The network.** Only the gateway reaches the server. The server reaches
   port 8123 of Home Assistant, where a Cilium L7 rule passes the paths under
-  `/api/` only (`/api/websocket` included), and DNS for that one name: no
+  `/api/` only (`/api/websocket` included), port 10000 of Puppet
+  ([dashboard screenshots](#dashboard-screenshots)), and DNS for these two names: no
   update check and no other address. Home Assistant has no network policy of
   its own, so nothing opens on its side.
 - **The tools.** `kubernetes/apps/ai/mcp-gateway/tools/ha-mcp.json` lists the
@@ -936,29 +1016,46 @@ with a Home Assistant admin user of its own, apart from `agent-household`.
 | Automations, scripts and scenes | `ha_config_get_automation`, `ha_config_get_scene`, `ha_config_get_script`, `ha_config_set_automation`, `ha_config_set_scene`, `ha_config_set_script`, `ha_reload_core` | Yes | No |
 | Helpers and groups | `ha_config_list_groups`, `ha_config_list_helpers`, `ha_config_set_group`, `ha_config_set_helper` | Yes | No |
 | Registry writes | `ha_config_set_category`, `ha_config_set_label`, `ha_set_area_or_floor`, `ha_set_device`, `ha_set_entity`, `ha_set_zone` | Yes | No |
-| Dashboards | `ha_config_get_dashboard`, `ha_config_list_dashboard_resources`, `ha_config_set_dashboard` | Yes | No |
+| Dashboards (G-G on each screenshot) | `ha_config_get_dashboard`, `ha_config_list_dashboard_resources`, `ha_config_set_dashboard`, `ha_get_dashboard_screenshot` | Yes | No |
+| House files (G-F on each) | `ha_list_files`, `ha_read_file`, `ha_write_file` | Yes | No |
 | To do lists and calendars | `ha_config_get_calendar_events`, `ha_config_set_calendar_event`, `ha_get_todo`, `ha_remove_todo_item`, `ha_set_todo_item` | Yes | No |
 | Device control (G-C on ha_call_service) | `ha_bulk_control`, `ha_call_service` | Yes | No |
-| Writes that need a person | `ha_config_delete_dashboard`, `ha_config_remove_automation`, `ha_config_remove_calendar_event`, `ha_config_remove_category`, `ha_config_remove_group`, `ha_config_remove_label`, `ha_config_remove_scene`, `ha_config_remove_script`, `ha_remove_area_or_floor`, `ha_remove_device`, `ha_remove_entity`, `ha_remove_helpers_integrations`, `ha_remove_zone`, `ha_set_integration` | No | Yes |
-| Off on every route (and DISABLED_TOOLS of the server) | `ha_call_delete_tool`, `ha_call_event`, `ha_call_read_tool`, `ha_call_write_tool`, `ha_config_delete_dashboard_resource`, `ha_config_get_yaml`, `ha_config_set_dashboard_resource`, `ha_config_set_yaml`, `ha_delete_file`, `ha_dev_manage_server`, `ha_dev_manage_settings`, `ha_eval_template`, `ha_get_app`, `ha_get_camera_image`, `ha_get_dashboard_screenshot`, `ha_get_hacs_info`, `ha_list_files`, `ha_manage_app`, `ha_manage_backup`, `ha_manage_blueprints`, `ha_manage_custom_tool`, `ha_manage_energy_prefs`, `ha_manage_hacs`, `ha_manage_logs`, `ha_manage_pipeline`, `ha_manage_radio`, `ha_manage_security_policy`, `ha_manage_theme`, `ha_manage_updates`, `ha_read_file`, `ha_report_issue`, `ha_restart`, `ha_search_tools`, `ha_write_file` | No | No |
+| Writes that need a person (G-F on ha_delete_file) | `ha_config_delete_dashboard`, `ha_config_remove_automation`, `ha_config_remove_calendar_event`, `ha_config_remove_category`, `ha_config_remove_group`, `ha_config_remove_label`, `ha_config_remove_scene`, `ha_config_remove_script`, `ha_delete_file`, `ha_remove_area_or_floor`, `ha_remove_device`, `ha_remove_entity`, `ha_remove_helpers_integrations`, `ha_remove_zone`, `ha_restart`, `ha_set_integration` | No | Yes |
+| Off on every route (and DISABLED_TOOLS of the server) | `ha_call_delete_tool`, `ha_call_event`, `ha_call_read_tool`, `ha_call_write_tool`, `ha_config_delete_dashboard_resource`, `ha_config_get_yaml`, `ha_config_set_dashboard_resource`, `ha_config_set_yaml`, `ha_dev_manage_server`, `ha_dev_manage_settings`, `ha_eval_template`, `ha_get_app`, `ha_get_camera_image`, `ha_get_hacs_info`, `ha_manage_app`, `ha_manage_backup`, `ha_manage_blueprints`, `ha_manage_custom_tool`, `ha_manage_energy_prefs`, `ha_manage_hacs`, `ha_manage_logs`, `ha_manage_pipeline`, `ha_manage_radio`, `ha_manage_security_policy`, `ha_manage_theme`, `ha_manage_updates`, `ha_report_issue`, `ha_search_tools` | No | No |
 
 - **Off.** The class off is on no route, and the server disables it too
   (`DISABLED_TOOLS`, `python3 hamcp_tools.py disabled`); its flags turn off
-  the tool search and its call proxies, code mode, the file, YAML, dev and
-  security policy tools, and the settings page. `ha_config_get_yaml` is off:
+  the tool search and its call proxies, code mode, the YAML, dev and
+  security policy tools, and the settings page. The file tools and the
+  dashboard screenshots are beta features, so the master flag
+  `ENABLE_BETA_FEATURES` is `true`, and each other beta flag is `false` by name. `ha_config_get_yaml` is off:
   it reads any key of any config file by a glob, and the config is in git.
   `ha_reload_core` is on: it reloads the YAML of an integration or one
   config entry, the step after an edit, and never restarts Home Assistant.
-- **The ask route.** Each remove and delete, and `ha_set_integration` (the
-  options and the reconfigure of an entry), are on `household-hamcp-ask`
+- **The house files.** `ha_list_files`, `ha_read_file` and `ha_write_file` reach
+  the house content only (G-F, below), and `ha_delete_file` asks an adult. The
+  files are on the volume ([The house content](#the-house-content)). The
+  component refuses a write outside `www/`, `themes/`, `custom_templates/` and
+  `dashboards/` too, until the other folders are in the options of its entry
+  ([The extra file paths](#the-extra-file-paths)).
+- **What applies when.** The text of a dashboard and the list of cards need no
+  restart. A new dashboard and a change of a Python file need one. A YAML error in
+  a package or in a `lovelace/` list starts Home Assistant in recovery mode, with
+  no custom integration and so with no file tools: run `ha_get_system_health`
+  with `config_check`, and read its warnings, before a restart.
+- **The restart.** `ha_restart` asks an adult. It checks the config first and
+  stops at an error. No argument skips the check: `confirm` must be true, and
+  `safe_mode` starts Home Assistant with no custom integration and no card.
+- **The ask route.** Each remove and delete, `ha_restart` and
+  `ha_set_integration` (the options and the reconfigure of an entry), are on `household-hamcp-ask`
   only. The coordinator calls them through `coord_hamcp_ask`, and the
   approval plugin holds each call (`alwaysAskTools` `coord_hamcp_ask__*`)
   until an adult says yes on a card. `ha_remove_todo_item` stays on the free
   route: it is an edit of a list, as `todo__HassListRemoveItem` on
   `household-hass`.
-- **The guardrails.** Three reject conditions of the gateway on
-  `household-hamcp` (`python3 hamcp_tools.py guards`). An error of a
-  condition refuses the call.
+- **The guardrails.** Five reject conditions of the gateway on
+  `household-hamcp`, and G-F on `household-hamcp-ask` too (`python3
+  hamcp_tools.py guards ROUTE`). An error of a condition refuses the call.
   - G-C, `ha_call_service`: refuses a WebSocket command (`ws_command`), a
     domain or a service that is absent or not lower case, the domains
     `auth`, `backup`, `cloud`, `hassio`, `person`, `pyscript`,
@@ -973,11 +1070,26 @@ with a Home Assistant admin user of its own, apart from `agent-household`.
   - G-E, `ha_set_entity`: refuses `new_entity_id` (as G-A: a new ID breaks
     the automations in git that use the old one), and `expose_to` and
     `expose_new_entities` (what Assist sees stays a choice of a person).
+  - G-F, the file tools: an allow list of the argument `path`. It passes a file
+    below `packages/`, `dashboards/`, `www/tnwks-kitchen/`,
+    `www/tnwks-security/`, `custom_components/kitchen_lists/` and
+    `custom_components/pacific_power_credits/`, and the two files
+    `lovelace/resources/house.yaml` and `lovelace/dashboards/house.yaml`.
+    `ha_list_files` takes these folders and the two `lovelace/` folders. A part
+    of a path has letters, digits, `_`, `-` and `.` only, so a space, a
+    backslash, a percent sign, a double slash, `.`, `..` and an absolute path
+    are refused, as is a call with no path.
+  - G-G, the screenshots: a dashboard of the house only
+    ([dashboard screenshots](#dashboard-screenshots)).
 - **The probe.** The household gateway probe (`HAMCP_HOUSEHOLD_ROUTE`) checks
   that no key and a random key get a 401, that the probe key lists exactly
   the tools of the rule, that G-C refuses `homeassistant.restart`, its upper
   case form, `hassio.host_reboot` and a WebSocket command, that the probe
-  guard refuses a call that G-C lets through, and that `ha_restart`,
+  guard refuses a call that G-C lets through, that G-F refuses a write to
+  `configuration.yaml` and a path with `..` (calls with no content, so they
+  could write nothing), that G-G refuses a screenshot of Monitoring, of the
+  settings, of the developer tools and of a raw path and lets a house dashboard
+  through to the probe guard, that Puppet can not be reached, and that `ha_restart`, `ha_delete_file`,
   `ha_manage_backup` and `ha_config_remove_automation` are refused at the
   gateway (`refused: gateway`).
 
@@ -1029,7 +1141,8 @@ run `python3 kubernetes/apps/ai/mcp-gateway/tools/hamcp_tools.py dump <clone>/sr
 give each new tool a class, and put the tools of its route in the gateway
 rule, the probe guard and the `toolFilter` of the coordinator (the tests
 name each list that differs). Read the release notes for a new argument of
-`ha_call_service`, `ha_get_logs` or `ha_set_entity`.
+`ha_call_service`, `ha_get_logs`, `ha_set_entity`, `ha_restart`, a file
+tool or a screenshot, and for a new beta flag: the master flag is on, so name it as `false`.
 
 #### The component ha_mcp_tools
 
@@ -1043,10 +1156,79 @@ Marketplace has no `.tnwks-version`, so the next restart replaces it.
 Its config entry is added once, by hand: Settings > Devices & services > Add
 integration > HA-MCP > **HA-MCP File & YAML Tools**. Never pick **HA-MCP
 Server**: it runs a second MCP server inside Home Assistant, on port 9584,
-outside the gateway. The file and YAML tools of the entry stay in the class
-off, and `HAMCP_ENABLE_FILESYSTEM_TOOLS` and `ENABLE_YAML_CONFIG_EDITING` of
-the server stay `false`. Setting up the entry installs the pinned `ha-mcp`
+outside the gateway. The file tools of the entry are on for the house files
+(`HAMCP_ENABLE_FILESYSTEM_TOOLS`, G-F). Its YAML tools stay in the class off,
+and `ENABLE_YAML_CONFIG_EDITING` of the server stays `false`. Setting up the entry installs the pinned `ha-mcp`
 package of its manifest into Home Assistant from PyPI.
+
+#### The extra file paths
+
+Once, by an admin in the app. The list is in `.storage`, not in git:
+
+1. Settings > Devices & services > **HA-MCP — Manage Home Assistant with AI** >
+   the entry **HA-MCP File & YAML Tools** > Configure (the gear). The form has
+   the title **HA-MCP File & YAML Tools**.
+2. In **Extra file paths** add four entries, each as an item of its own, with no
+   slash at the start: `packages`, `lovelace`,
+   `custom_components/kitchen_lists`, `custom_components/pacific_power_credits`.
+   Leave **Extra YAML write keys** as it is.
+3. Submit. It applies at once, with no restart. Open the form again: a path that
+   the component refuses is dropped with no message.
+
+#### Dashboard screenshots
+
+The home agent looks at a dashboard with `ha_get_dashboard_screenshot` on
+`household-hamcp` after it changes one. Its own browser stays closed to Home
+Assistant. HA-MCP asks **Puppet** (`kubernetes/apps/ai/agents/household/puppet/`,
+from balloob/home-assistant-addons, pinned by digest: the project has the tag
+`latest` only), a headless Chromium that opens the page and answers with a
+picture.
+
+- **Which pages (G-G).** Each dashboard of the house, all its views, also one
+  that the home agent makes later, with no pull request: the call gives its `url_path`, and
+  `view_path` for a view. Refused are the dashboards of
+  `lovelace/dashboards/infra.yaml` (Monitoring), each page that is no dashboard, and any
+  `dashboard_path`. The rule rests on the names: Home Assistant takes a
+  dashboard only with a hyphen in its URL path, and its own pages have none but the four
+  of `PAGES_WITH_A_HYPHEN` in `hamcp_tools.py`. HA-MCP refuses a page that is no
+  dashboard too. A new dashboard in `infra.yaml` must go into
+  `INFRA_DASHBOARDS` there: `test_hamcp_tools.py` fails until it does.
+  `include_screenshot` of `ha_config_get_dashboard` and `return_screenshot` of
+  `ha_config_set_dashboard` use the same browser and follow the same rule.
+- **Cameras.** The screenshots of Home and Security show the pictures of the
+  cameras, and the owner accepts that. `ha_get_camera_image` stays off. The
+  camera cards of Home load a still picture over HTTP, once the card is on the
+  screen: a tall `height` shows them all, `"auto"` does not. The live view of Security
+  streams through Home Assistant (go2rtc), so it needs no WebRTC. A card that does
+  need WebRTC stays blank, because Puppet reaches port 8123 only.
+- **The network.** Only HA-MCP reaches Puppet, which has no login. Puppet reaches
+  Home Assistant on port 8123 and DNS for that one name, with no internet, so
+  a frame or a picture from another address (Mealie, Grafana) stays blank.
+- **The user.** Puppet runs with the token of `agent-household`, an
+  administrator ([the household route](#the-household-route)). Its init container
+  writes the options file into memory, mode 0400.
+- **What this opens.** Puppet runs the JavaScript of the cards, and the home agent
+  writes those cards. So code in a card can do, during a screenshot, what an
+  administrator can do in the app: past G-C, past G-G and past the cards of the
+  ask route, with no person there. Neither the gateway nor the network rule
+  sees it. A Home Assistant user that is no administrator would take most of this away.
+- **The pod.** Puppet starts Chromium with `--no-sandbox`. So the pod holds it: no root,
+  no capability, a read-only root file system, no service account token.
+- **The picture** comes back as an event stream, the default of HA-MCP. Do not set
+  `HAMCP_HTTP_JSON_RESPONSE`: the gateway fails on a large picture in a plain
+  JSON answer.
+- **The theme.** `theme` and `dark_mode` stay in the profile of `agent-household` after
+  the screenshot. The home agent leaves them out.
+- **The wall display** is 720 by 1280. Its tabs are in the hash of the address,
+  which HA-MCP does not take, so a screenshot shows its Home tab only.
+
+The usage note of the agent is `dashboard-screenshots.md` of the household agent (the
+Agent Guidance plugin). CI renders the real dashboards and cards with the pinned
+Home Assistant, HA-MCP and Puppet (`puppet/tests/render_check.py`), so an update of
+one of the three is checked before the merge.
+
+To stop the screenshots alone, set `HAMCP_ENABLE_DASHBOARD_SCREENSHOT` to `false` in
+`ha-mcp/app/helmrelease.yaml`.
 
 ## Break-glass
 

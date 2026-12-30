@@ -101,17 +101,18 @@ def test_the_coordinator_alone_has_the_browser():
         assert "browser" in entries[i]["tools"]["deny"], i
         assert "browser" in scopes[i]["tools"]["denyTools"], i
         assert "browser" not in scopes[i]["tools"]["alsoAllow"]["expected"], i
-    # Each agent keeps its own Playwright server.
-    assert {"coord_browser", "fin_browser", "health_browser"} <= set(c["mcp"]["servers"])
+    # Finance and health keep a Playwright server of their own; the
+    # coordinator has the native browser only.
+    assert {n for n in c["mcp"]["servers"] if n.endswith("_browser")} == {"fin_browser", "health_browser"}
     # A sandboxed session may use the browser of the Gateway; no sandbox
     # browser of its own (OpenShell has none).
     assert c["agents"]["defaults"]["sandbox"]["browser"] == {"enabled": False, "allowHostControl": True}
 
 
-def test_the_browser_asks_as_the_playwright_server_does():
+def test_the_browser_asks_after_an_answer_only():
     host = config()["plugins"]["entries"]["host-approval"]["config"]
     assert host["mode"] == "household"
-    assert {"coord_browser__*", "browser"} <= set(host["askTools"])
+    assert "browser" in host["askTools"]
     assert "browser" not in host["alwaysAskTools"]
 
 
@@ -168,6 +169,19 @@ def test_the_values_check_wants_the_token_and_the_grant():
     assert "OPENCLAW_UI_ADULT1 BROWSERLESS_TOKEN; do" in script
     assert "key=identity-scopes.json reason=empty" in script
     assert "key=identity-scopes.json reason=form" in script
+
+
+def test_the_values_check_names_a_key_of_the_gateway_for_each_agent():
+    """values-check finds each hash by its metadata line in the config of the
+    gateway. A line that is not there stops the start of the pod, so a pull
+    request that takes a key off a route must fail here first."""
+    script = container("values-check")["command"][2]
+    checks = dict(re.findall(r"check_hash (MCP_KEY_[A-Z]+) '([^']+)'", script))
+    assert set(checks) == {"MCP_KEY_COORDINATOR", "MCP_KEY_FINANCE", "MCP_KEY_HEALTH"}
+    lines = (ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml").read_text().splitlines()
+    for key, metadata in checks.items():
+        (i,) = [i for i, line in enumerate(lines) if metadata in line]
+        assert re.search(r'keyHash: "sha256:[0-9a-f]{64}"', lines[i - 1]), key
 
 
 def test_the_agent_reaches_browserless_on_its_port_only():

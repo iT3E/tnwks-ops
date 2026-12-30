@@ -10,9 +10,10 @@
 # line. Quote a scalar that looks like a number, a date or a yes.
 targets:
   # The dummy target of the build checks. Its value is a random marker with no
-  # use, and nothing applies its file.
+  # use, and nothing applies its file. It has a domain of its own, so each call
+  # for it waits for a card of the owner, as for a target of another domain.
   - name: dummy-marker
-    domain: infra
+    domain: test
     kind: typed
     copies:
       - path: kubernetes/apps/ai/agents/infra/seal-dummy/secret.sops.yaml

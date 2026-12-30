@@ -148,22 +148,39 @@ about 2,000 Jobs.
 
 ## The tier file
 
-`.github/merge-tiers.toml` follows Appendix A of the design, with the schema of
-the README. A pattern that matches no file of main is an error, which sends
-each head to the owner, so the prompt file names of Appendix A that this
-repository does not have yet (`CLAUDE.md`, `SOUL.md`, `USER.md`, `MEMORY.md`,
-`TOOLS.md`, `HEARTBEAT.md`, `BOOTSTRAP.md`, a `skills/` folder) are not in it;
-each joins by a change of the tier file. `build_success_workflow` is
-`.github/workflows/ci.yaml`, and the exception of the class lists names its
-generator, `kubernetes/apps/flux-system/admission/classlist.py`.
-The step file and the domain file of the state move,
-`.github/ci/state-move.toml` and `.github/ci/domains.toml`, have the exception
-`state_move`: a change that only adds one move step of a root that has not
-moved, adds the handoff record of one root, or moves one Terraform backend
-between `local`, `move` and `state-admin` goes to the model. Any other change of
-them stays in the hard tier.
-The identity module of AWS and the Terraform bootstrap roots are hard paths with
-no exception.
+`.github/merge-tiers.toml` has the schema of the README of the workflow agents. On
+2026-12-30 the owner narrowed the hard tier to the controls themselves:
+
+- what decides a merge: the workflows with their actions and scripts, the choice
+  of the checks (`.github/ci/domains.toml`), what Renovate merges by itself, the
+  secret and privacy scans, the workflow agents with the merge check and their
+  sandbox gateway, and the tier file;
+- what an agent may do: its config files, the write guards, the GitHub MCP
+  servers, the MCP gateway, and the admission policies of the agent namespaces;
+- who gets into GitHub and AWS: the GitHub Terraform root, the identity module
+  and the bootstrap roots;
+- a SOPS file that the seal proof does not cover.
+
+Each other change goes to the model. Among them are the agent instruction files,
+the Flux admission policy (but not the part for the Flux MCP server of infra),
+the map of the observability tests, the config of the workflow linters, and the
+step file of the state move, whose writes wait for the approval of a GitHub
+environment. The content rule `path_out_of_folder` is off: a path that leaves the folder
+of its app is for the model too. When the first review sets a flag, the model reviews
+the head a second time, and the owner sees it only when the second review says
+that he must decide or that data is deleted.
+
+A pattern that matches no file of main is an error, which sends each head to the
+owner. Two exceptions take a hard file to the model:
+
+- `setting_keys` (release 0.14.0 of the workflow agents): the agent config changes
+  only in single settings that are no permission (a voice, a schedule, the name of
+  a model) and in its number limits. The list is `SETTING_KEYS` of the image.
+- `state_move`: `.github/ci/domains.toml` changes only the backend of one
+  Terraform group between `local`, `move` and `state-admin`.
+
+An unknown proof is an error too, so the tier file and the pin of an image that
+has the proof move in one pull request.
 
 ## Sealed files
 
