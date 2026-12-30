@@ -856,10 +856,15 @@ def test_only_the_copy_back_has_the_shares_and_only_the_seed_is_in_the_corpus_of
     spec = yaml.safe_load(text)["spec"]["template"]["spec"]
     claims = {v["persistentVolumeClaim"]["claimName"] for v in spec["volumes"] if "persistentVolumeClaim" in v}
     assert claims == {"agent-state"} | {f"workspace-share-{i}-ro" for i in IDS}, claims
-    for i in IDS:
-        paths = [p["path"] for p in entry(c, i).get("memory", {}).get("search", {}).get("extraPaths", [])]
-        assert paths == (["/home/node/data/vault-finance"] if i == "finance" else []), i
-    assert "extraPaths" not in c["memory"]["search"]
+    # evergreen: without it OpenClaw lowers the rank of a note by the age of
+    # its file (tnwks-ops 3423).
+    seed = {"path": "/home/node/data/vault-finance", "pattern": "**/*.md", "evergreen": True}
+    for name in ("openclaw.json", "openclaw-port.json"):
+        c = json.loads((AGENTS / "household/agent/config" / name).read_text())
+        for i in IDS:
+            paths = entry(c, i).get("memory", {}).get("search", {}).get("extraPaths", [])
+            assert paths == ([seed] if i == "finance" else []), (name, i)
+        assert "extraPaths" not in c["memory"]["search"]
 
 
 # The family calendar of the coordinator (tnwks-coe effort 0014, task 3.2).

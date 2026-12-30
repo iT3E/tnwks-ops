@@ -881,7 +881,8 @@
             "extraPaths": [
               {
                 "path": "/home/node/data/vault-finance",
-                "pattern": "**/*.md"
+                "pattern": "**/*.md",
+                "evergreen": true
               }
             ]
           }
