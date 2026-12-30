@@ -1221,7 +1221,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:7fcea323650eab22a531531aa42f399055a888c49761aa577bc605a6eeb8f587"
+          "expectedHash": "sha256:05de92af1c2c14bbe0d9a4dffb20f46846ff10d0d8bb37d2c5095e59631c5309"
         }
       }
     }
