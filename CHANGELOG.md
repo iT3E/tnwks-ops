@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.776.0 - 2026-12-30
+
+### Changed
+
+* Renovate may have 25 pull requests open instead of 12, and our own images have no limit, so pull requests that wait for a review no longer block the queue
+
 ## v2.775.0 - 2026-12-29
 
 ### Changed
