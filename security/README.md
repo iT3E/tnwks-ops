@@ -619,7 +619,7 @@ check that the tool does not have.
 
 | File | Release | Made from |
 | --- | --- | --- |
-| `catalog/prowler.json` | Prowler 5.49.0 | The check directories of the AWS, Cloudflare and GitHub providers |
+| `catalog/prowler.json` | Prowler 5.55.0 | The check directories of the AWS, Cloudflare and GitHub providers |
 | `catalog/trivy.json` | Trivy Operator 0.36.1 | The controls of the compliance report `k8s-cis-1.23` that have an automated check |
 | `catalog/wazuh.json` | Wazuh v5.0.0-rc2, the tags from v4.14.10 | The check IDs of the SCA policies for Windows 11 and Ubuntu 24.04, and the `cis_csc_v8` tag of each |
 
