@@ -1,0 +1,3 @@
+kind: Added
+body: 'Terraform: the root prod/source-copies for a locked bucket that holds copies of outside sources, with its policy, versions, lock and lifecycle. CI plans it, and only the owner applies it (effort 0023)'
+time: 2026-12-28T10:00:00.000000000Z

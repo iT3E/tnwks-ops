@@ -1,0 +1,42 @@
+# The plan gate of this root (docs/operations/ci.md, "The plan gate"): the bucket
+# for copies of outside sources (effort 0023). The change after the apply of the
+# owner deletes this file.
+[[residual]]
+address = "module.source_copies.aws_s3_bucket.copies"
+action = "create"
+reason = "The bucket"
+
+[[residual]]
+address = "module.source_copies.aws_s3_bucket_lifecycle_configuration.copies"
+action = "create"
+reason = "Its lifecycle"
+
+[[residual]]
+address = "module.source_copies.aws_s3_bucket_object_lock_configuration.copies"
+action = "create"
+reason = "Its lock"
+
+[[residual]]
+address = "module.source_copies.aws_s3_bucket_ownership_controls.copies"
+action = "create"
+reason = "Its object ownership"
+
+[[residual]]
+address = "module.source_copies.aws_s3_bucket_policy.copies"
+action = "create"
+reason = "Its policy"
+
+[[residual]]
+address = "module.source_copies.aws_s3_bucket_public_access_block.copies"
+action = "create"
+reason = "No public access"
+
+[[residual]]
+address = "module.source_copies.aws_s3_bucket_server_side_encryption_configuration.copies"
+action = "create"
+reason = "Its encryption"
+
+[[residual]]
+address = "module.source_copies.aws_s3_bucket_versioning.copies"
+action = "create"
+reason = "Its versions"

@@ -62,6 +62,8 @@ jobs:
   # (backend = "move") or that state-move.yaml applies (backend =
   # "state-admin") gets no job here, so none of them starts a job in prod
   # (effort 0018). matrix is not allowed in a job-level if, hence this list.
+  # apply is the same list without the roots that only the owner applies
+  # (owner_applied, effort 0023): they plan here and have no apply role.
   roots:
     name: Roots
     runs-on: ubuntu-slim
@@ -69,6 +71,7 @@ jobs:
     permissions: {}
     outputs:
       local: ${{ steps.local.outputs.roots }}
+      apply: ${{ steps.local.outputs.apply }}
     steps:
       - name: Roots with backend local
         id: local
@@ -77,6 +80,9 @@ jobs:
         run: |
           roots="$(jq -c 'map(select(.backend == "local"))' <<<"$ROOTS")"
           echo "roots=$roots" >> "$GITHUB_OUTPUT"
+          apply="$(jq -c 'map(select(.owner_applied != true))' <<<"$roots")"
+          echo "apply=$apply" >> "$GITHUB_OUTPUT"
+          jq -r 'map(select(.owner_applied == true)) | .[] | "Plan only: \(.root), the owner applies it"' <<<"$roots"
           jq -r 'map(select(.backend != "local")) | .[] | "Skipped: \(.root), backend \(.backend)"' <<<"$ROOTS"
 
   plan:
@@ -265,7 +271,7 @@ jobs:
   # can't run from any other ref.
   apply:
     needs: roots
-    if: inputs.mode == 'apply' && needs.roots.outputs.local != '[]'
+    if: inputs.mode == 'apply' && needs.roots.outputs.apply != '[]'
     name: Apply ${{ matrix.title }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -274,7 +280,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.roots.outputs.local) }}
+        include: ${{ fromJSON(needs.roots.outputs.apply) }}
     # Strictly one at a time per root, in merge order, never cancelled.
     concurrency:
       group: ${{ matrix.lock || format('terraform-apply-{0}', matrix.name) }}
