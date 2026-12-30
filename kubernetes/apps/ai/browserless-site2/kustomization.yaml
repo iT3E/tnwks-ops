@@ -1,0 +1,11 @@
+---
+# The browser of the agents at site 2 (docs/apps/browserless.md, "The move to
+# site 2"), listed by the app list of site 2 only
+# (kubernetes/clusters/wsl-02/apps). Site 1 lists ./service/ks.yaml only: the
+# global Service exists on both sites.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./service/ks.yaml
+  - ./fetch-proxies/ks.yaml
+  - ./browser/ks.yaml

@@ -70,11 +70,51 @@ connection.
 | --- | --- |
 | App | HelmRelease `browserless` in `ai`, port 3000 |
 | Service | `browserless`, local to homelab-wsl |
+| Copy at site 2 | `browserless-site2`, not used yet (The move to site 2, below) |
 | Ingress | None |
 | Secret | `browserless-secret` (`TOKEN`), and the same value as `BROWSERLESS_TOKEN` in `agent-secret` of infra; both set by the owner with sops |
 | Admin grant | Secret `agent-identity-scopes` in `agents-infra`, key `identity-scopes.json`: `{"<email of the UI user>": ["operator.admin"]}` |
 | Agent config | `browser` in `plugins.allow` and in `tools.deny`; `browser.profiles.cluster` attaches to `ws://browserless.ai.svc.cluster.local:3000`; `gateway.auth.identityScopes` includes the grant |
 | Test | `observability/tests/test_infra_native_browser.py` (the rails); the labs of phase 4 are a file each, `test_infra_native_browser_{lock,port,first_rollout,crash}.py`, with their helpers in `infra_native_browser_lab.py` |
+
+## The move to site 2
+
+homelab-wsl (site 1) is short of memory, so the browser moves to
+homelab-wsl-02 (site 2). The gateways and the fetch proxies stay at site 1.
+Each step is one pull request, and the browser of site 1 runs until the last.
+
+1. **A second browser** (this step). `browserless-site2` runs in `ai` at site
+   2 with the settings of the first one, and no profile names it. Manifests:
+   `kubernetes/apps/ai/browserless-site2`.
+2. **The switch.** In `openclaw.json` and `openclaw-port.json` of infra and of
+   household, the host in `cdpUrl` and in `ssrfPolicy.allowedHostnames`
+   becomes `browserless-site2.ai.svc.cluster.local`. The rest of the URL
+   stays: the launch argument already names the fetch proxies by names that
+   work at both sites. Each gateway restarts once, since its config is part of
+   its pod template. The constant `SERVICE` of the two browser tests changes
+   with it.
+3. **The end of the first one.** Its manifests and the rules that name it go.
+   The encrypted file is shared, so it moves to the folder of site 2 first.
+
+How the parts meet over Cluster Mesh:
+
+| Call | Way |
+| --- | --- |
+| Gateway to browser | The Service `browserless-site2` exists on both sites, marked global. Only the pod of site 2 has its label, so site 1 has no local endpoint |
+| Browser to fetch proxy | `fetch-proxy` in `agents-infra` and `agents-household` is global at site 1. Site 2 has the same names with no endpoint and `shared: "false"`, so it never offers one to site 1 |
+| Rules | Each side names the other cluster (`io.cilium.k8s.policy.cluster`). A rule with no cluster means the local one only |
+
+The namespace `agents-household` exists at site 2 for the name of that proxy,
+with its default deny. No pod of the household runs there.
+
+Before step 2, check from site 2 that the pod is Ready, and that both names
+of the fetch proxies lead to site 1. A page needs the link between the sites
+from step 2 on: when it is down, the browser tool and the panel fail, and the
+agents work on without them.
+
+**The way back.** Step 1: revert it; no agent uses it. Step 2: revert it, and
+the gateways restart onto the browser of site 1, which still runs. After step
+3, revert step 3 first, wait for that pod, then revert step 2.
 
 ## The rails
 

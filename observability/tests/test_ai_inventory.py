@@ -26,6 +26,8 @@ CHARTS = {"openshell": ("statefulset", "openshell"), "agent-sandbox": ("deployme
           "litellm": ("deployment", "litellm"), "playwright-mcp": ("deployment", "playwright-mcp"),
           # The native browser spike (docs/apps/browserless.md).
           "browserless": ("deployment", "browserless"),
+          # Its copy at site 2 (kubernetes/apps/ai/browserless-site2).
+          "browserless-site2": ("deployment", "browserless-site2"),
           # HA-MCP of the household (docs/apps/home-assistant.md, "HA-MCP route").
           "ha-mcp": ("deployment", "ha-mcp"),
           # The Mealie server of the household (effort 0021).

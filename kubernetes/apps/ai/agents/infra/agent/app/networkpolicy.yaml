@@ -118,6 +118,17 @@ spec:
         - ports:
             - port: "3000"
               protocol: TCP
+    # The same browser at site 2, the other cluster (docs/apps/browserless.md,
+    # "The move to site 2"). No profile names it yet.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: ai
+            app.kubernetes.io/name: browserless-site2
+            io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
     # The database cluster of the gateway (effort 0017, phase 4 of infra,
     # owner ruling R17): the steps of the gateway pod that run OpenClaw with
     # the connection reach its pods on 5432.

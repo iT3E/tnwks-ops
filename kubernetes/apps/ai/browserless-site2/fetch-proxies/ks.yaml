@@ -1,0 +1,17 @@
+---
+# The names of the two fetch proxies of site 1, at site 2 only (./app).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: browserless-site2-fetch-proxies
+  namespace: flux-system
+spec:
+  path: ./kubernetes/apps/ai/browserless-site2/fetch-proxies/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m
