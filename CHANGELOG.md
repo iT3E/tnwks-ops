@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.782.0 - 2026-12-30
+
+### Changed
+
+* Terraform providers: cloudflare 5.30.0, and aws 6.75.0 in prod/aws
+
 ## v2.781.4 - 2026-12-30
 
 ### Fixed
