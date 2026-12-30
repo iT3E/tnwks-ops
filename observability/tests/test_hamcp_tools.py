@@ -681,7 +681,8 @@ for name, (route, client, body) in cases.items():
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             text = r.read().decode()
-            out[name] = [r.status, text[:20000] + (f" ... {len(text)}" if len(text) > 20000 else "")]
+            # Of a long answer the start, the end and the length.
+            out[name] = [r.status, text if len(text) <= 20000 else f"{text[:20000]} ... {text[-300:]} {len(text)}"]
     except urllib.error.HTTPError as e:
         out[name] = [e.code, e.read().decode(errors="replace")[:2000]]
 print(json.dumps(out))

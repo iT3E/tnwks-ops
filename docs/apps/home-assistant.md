@@ -1214,6 +1214,9 @@ picture.
   sees it. A Home Assistant user that is no administrator would take most of this away.
 - **The pod.** Puppet starts Chromium with `--no-sandbox`. So the pod holds it: no root,
   no capability, a read-only root file system, no service account token.
+- **The picture** comes back as an event stream, the default of HA-MCP. Do not set
+  `HAMCP_HTTP_JSON_RESPONSE`: the gateway fails on a large picture in a plain
+  JSON answer.
 - **The theme.** `theme` and `dark_mode` stay in the profile of `agent-household` after
   the screenshot. The home agent leaves them out.
 - **The wall display** is 720 by 1280. Its tabs are in the hash of the address,
