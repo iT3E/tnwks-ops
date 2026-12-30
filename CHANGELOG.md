@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.789.0 - 2026-12-30
+
+### Changed
+
+* CI: the observability tests parse YAML with the C loader, a test file that the test map does not know runs on every pull request, and a new app no longer makes the map stale. The four longest test files have a runner of their own
+
 ## v2.788.0 - 2026-12-30
 
 ### Changed
