@@ -180,6 +180,20 @@ def test_the_agent_reaches_browserless_on_its_port_only():
     }]
 
 
+def test_the_agent_reaches_the_browser_of_site_2_on_its_port_only():
+    """Beside the rule above, and by the name of the other cluster
+    (docs/apps/browserless.md, "The move to site 2")."""
+    egress = doc(AGENT_POLICY)["spec"]["egress"]
+    rules = [r for r in egress if any(p.get("app.kubernetes.io/name") == "browserless-site2"
+                                      for p in peers(r, "toEndpoints"))]
+    assert rules == [{
+        "toEndpoints": [{"matchLabels": {"io.kubernetes.pod.namespace": "ai",
+                                         "app.kubernetes.io/name": "browserless-site2",
+                                         "io.cilium.k8s.policy.cluster": "${PEER_CLUSTER_NAME}"}}],
+        "toPorts": [{"ports": [{"port": "3000", "protocol": "TCP"}]}],
+    }]
+
+
 def test_the_release_needs_the_token_and_sets_no_timer():
     release = doc(APP / "browserless.yaml")
     app = release["spec"]["values"]["controllers"]["browserless"]["containers"]["app"]

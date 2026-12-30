@@ -45,6 +45,7 @@ BROWSER = ROOT / "kubernetes/apps/ai/playwright-mcp/app"
 BROWSER_NAMESPACE = ("agents-household" if "fetch-proxy.agents-household." in (BROWSER / "helmrelease.yaml").read_text()
                      else "agents-main")
 CLUSTER = "${CLUSTER_NAME}"
+PEER = "${PEER_CLUSTER_NAME}"
 
 
 def load() -> dict:
@@ -84,9 +85,9 @@ def browser_args(release: dict) -> list[str]:
     return container["args"]
 
 
-def peer(namespace: str, name: str) -> dict:
+def peer(namespace: str, name: str, cluster: str = CLUSTER) -> dict:
     return {"matchLabels": {"io.kubernetes.pod.namespace": namespace, "app.kubernetes.io/name": name,
-                            "io.cilium.k8s.policy.cluster": CLUSTER}}
+                            "io.cilium.k8s.policy.cluster": cluster}}
 
 
 # The checks. Each takes the files of load() and raises AssertionError when
@@ -132,7 +133,10 @@ def lets_in_the_household_agent_and_the_browser_only(h):
     spec = h["policy"]["spec"]
     assert spec["endpointSelector"] == {"matchLabels": {"app.kubernetes.io/name": "fetch-proxy"}}
     sources = [r.get("fromEndpoints") or r.get("fromEntities") for r in spec["ingress"]]
-    assert sources == [[peer(NAMESPACE, "agent"), peer("ai", "playwright-mcp"), peer("ai", "browserless")], ["host"]]
+    # Browserless of this site, and its copy at site 2 by the name of that
+    # cluster (test_browserless_site2.py).
+    assert sources == [[peer(NAMESPACE, "agent"), peer("ai", "playwright-mcp"), peer("ai", "browserless"),
+                        peer("ai", "browserless-site2", PEER)], ["host"]]
     assert "ingressDeny" not in spec
 
 
@@ -214,9 +218,9 @@ def _log_field(name, value):
     return change
 
 
-def _ingress_from(namespace, name):
+def _ingress_from(namespace, name, cluster=CLUSTER):
     def change(h):
-        h["policy"]["spec"]["ingress"][0]["fromEndpoints"].append(peer(namespace, name))
+        h["policy"]["spec"]["ingress"][0]["fromEndpoints"].append(peer(namespace, name, cluster))
     return change
 
 
@@ -269,6 +273,8 @@ BREAKS = [
      _ingress_from(NAMESPACE, "openshell-sandbox")),
     ("a pod of finance lets in", lets_in_the_household_agent_and_the_browser_only,
      _ingress_from("agents-finance", "agent")),
+    ("an agent pod of site 2 lets in", lets_in_the_household_agent_and_the_browser_only,
+     _ingress_from(NAMESPACE, "agent", PEER)),
     ("the whole cluster lets in", lets_in_the_household_agent_and_the_browser_only,
      lambda h: h["policy"]["spec"]["ingress"].append({"fromEntities": ["cluster"]})),
     ("the home network let out", lets_out_443_of_a_public_address_only, _egress_except_drop("192.168.0.0/16")),

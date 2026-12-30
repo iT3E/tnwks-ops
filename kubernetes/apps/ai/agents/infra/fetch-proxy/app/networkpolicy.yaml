@@ -26,6 +26,11 @@ spec:
             io.kubernetes.pod.namespace: ai
             app.kubernetes.io/name: browserless
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        # The same browser at site 2, the other cluster.
+        - matchLabels:
+            io.kubernetes.pod.namespace: ai
+            app.kubernetes.io/name: browserless-site2
+            io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
       toPorts:
         - ports:
             - port: "8080"

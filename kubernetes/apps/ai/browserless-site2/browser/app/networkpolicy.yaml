@@ -1,0 +1,62 @@
+---
+# The wall of the browser at site 2 (docs/apps/browserless.md): the wall of
+# ../../../playwright-mcp/app/browserless-networkpolicy.yaml, with the agents
+# and the fetch proxies in the other cluster (site 1), which each rule names.
+# In from the Gateways of the infra and household agents and the kubelet
+# here, out to the fetch proxies of those two trust domains and DNS here.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: browserless-site2
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: browserless-site2
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: agent
+            io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-household
+            app.kubernetes.io/name: agent
+            io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
+    # The kubelet's TCP probes.
+    - fromEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: fetch-proxy
+            io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-household
+            app.kubernetes.io/name: fetch-proxy
+            io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchName: fetch-proxy.agents-infra.svc.cluster.local
+              - matchName: fetch-proxy.agents-household.svc.cluster.local

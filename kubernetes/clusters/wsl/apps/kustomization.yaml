@@ -33,6 +33,9 @@ resources:
   # The MCP gateway of the agent platform, shared by its trust domains.
   # This cluster only, for the same reason.
   - ../../../apps/ai/mcp-gateway/ks.yaml
+  # The global Service of the browser at site 2, not the browser
+  # (docs/apps/browserless.md, "The move to site 2").
+  - ../../../apps/ai/browserless-site2/service/ks.yaml
   - ../../../apps/auth
   - ../../../apps/cache
   - ../../../apps/cert-manager

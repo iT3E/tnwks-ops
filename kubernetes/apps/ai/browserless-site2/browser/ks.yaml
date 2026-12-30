@@ -1,0 +1,20 @@
+---
+# The browser itself, at site 2 only (./app).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: browserless-site2
+  namespace: flux-system
+spec:
+  path: ./kubernetes/apps/ai/browserless-site2/browser/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  dependsOn:
+    - name: browserless-site2-service
+    - name: browserless-site2-fetch-proxies
+  wait: false
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

@@ -183,6 +183,9 @@ AI_PARTS = [
     # The native browser spike, beside it (docs/apps/browserless.md).
     {"trust_domain": "shared", "part": "Browser spike (Browserless)", "namespace": "ai", "kind": "deployment",
      "workload": "browserless"},
+    # Its copy at site 2, which takes over from it (docs/apps/browserless.md, "The move to site 2").
+    {"trust_domain": "shared", "part": "Browser at site 2 (Browserless)", "namespace": "ai", "kind": "deployment",
+     "workload": "browserless-site2", "clusters": ["homelab-wsl-02"]},
 ]
 # Each CronJob of the domain, and the longest time since its last good run:
 # a day and two hours for a daily check, two runs and slack for the others.
