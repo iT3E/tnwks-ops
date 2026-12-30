@@ -386,7 +386,7 @@ def matches(pattern, path):
     anywhere = pattern.startswith("**/")
     body = pattern[3:] if anywhere else pattern
     folder = body.endswith("/")
-    parts = ["[^/]+" if p == "*" else re.escape(p) for p in body.rstrip("/").split("/")]
+    parts = ["[^/]*".join(re.escape(x) for x in p.split("*")) for p in body.rstrip("/").split("/")]
     regex = ("(?:.*/)?" if anywhere else "") + "/".join(parts) + ("/.*" if folder else "")
     return re.fullmatch(regex, path) is not None
 
@@ -399,8 +399,6 @@ def test_the_tier_file_names_files_of_this_branch():
     assert tiers["sealed"] == {"targets": "kubernetes/apps/ai/agents/infra/agent/config/seal-targets.yaml"}
     assert tiers["sealed"]["targets"] in files
     assert any(matches(p, tiers["sealed"]["targets"]) for p in tiers["hard"]["paths"])
-    assert tiers["build_success_workflow"] == ".github/workflows/ci.yaml"
-    assert "Build Success" in (ROOT / tiers["build_success_workflow"]).read_text()
     for pattern in tiers["hard"]["paths"]:
         assert any(matches(pattern, f) for f in files), pattern
     for block in tiers["hard"]["blocks"]:
@@ -412,6 +410,36 @@ def test_the_tier_file_names_files_of_this_branch():
         assert any(matches(exception["path"], f) for f in files), exception
         if exception["proof"] == "classlist":
             assert exception["script"] in files
+
+
+def test_the_controls_are_hard_and_the_rest_goes_to_the_model():
+    """The list of the owner of 2026-12-30: what decides a merge, what an agent
+    may do, and who gets into GitHub and AWS stay with him."""
+    patterns = tomllib.loads((ROOT / ".github/merge-tiers.toml").read_text())["hard"]["paths"]
+    agents = "kubernetes/apps/ai/agents/"
+    for path in (
+        ".github/workflows/new.yaml",
+        ".github/scripts/owner-label-check.py",
+        ".github/merge-tiers.toml",
+        ".github/renovate/autoMerge.json5",
+        agents + "workflows/run-receiver/app/agents.yaml",
+        agents + "workflows/run-receiver/admission/admissionpolicy.yaml",
+        agents + "infra/write-guard/app/guard.py",
+        agents + "infra/agent/config/openclaw.json",
+        agents + "infra/agent/config/policy.jsonc",
+        agents + "household/agent/config/sandbox-policy.yaml",
+        "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml",
+        "infrastructure/terraform/environments/prod/github/main.tf",
+    ):
+        assert any(matches(p, path) for p in patterns), path
+    for path in (
+        ".github/labels.yaml",
+        "AGENTS.md",
+        agents + "infra/agent/config/read-guidance.md",
+        agents + "monitoring/app/prometheusrule.yaml",
+        "kubernetes/apps/flux-system/admission/app/policy.yaml",
+    ):
+        assert not any(matches(p, path) for p in patterns), path
 
 
 def test_the_identity_module_and_the_bootstrap_roots_are_hard():

@@ -1,0 +1,3 @@
+kind: Changed
+body: The owner merges fewer pull requests. The tier file of the merge check keeps the controls only (what decides a merge, what an agent may do, GitHub and AWS identity, unproven SOPS files); the model reviews the rest, and a flag gets a second review
+time: 2026-12-30T06:00:00.000000000Z
