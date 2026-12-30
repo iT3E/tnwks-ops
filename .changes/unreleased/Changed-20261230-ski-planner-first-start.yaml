@@ -1,0 +1,3 @@
+kind: Changed
+body: A lost database of the ski planner is restored from its backup. The patch that made an empty one at the first start is removed
+time: 2026-12-30T22:00:00.000000000Z
