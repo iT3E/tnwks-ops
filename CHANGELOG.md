@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.779.1 - 2026-12-30
+
+### Fixed
+
+* household agent: the start check reads the hash of the coordinator key from the route coordinator-vault, since its key on household-browser is gone
+
 ## v2.779.0 - 2026-12-30
 
 ### Removed

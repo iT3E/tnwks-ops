@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'household agent: the start check reads the hash of the coordinator key from the route coordinator-vault, since its key on household-browser is gone'
-time: 2026-12-30T05:55:00.000000000Z
