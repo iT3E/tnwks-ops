@@ -115,7 +115,7 @@ spec:
             - port: "3000"
               protocol: TCP
     # The same browser at site 2, the other cluster (docs/apps/browserless.md,
-    # "The move to site 2"). No profile names it yet.
+    # "The move to site 2"): the one that the profile names.
     - toEndpoints:
         - matchLabels:
             io.kubernetes.pod.namespace: ai

@@ -70,7 +70,7 @@ connection.
 | --- | --- |
 | App | HelmRelease `browserless` in `ai`, port 3000 |
 | Service | `browserless`, local to homelab-wsl |
-| Copy at site 2 | `browserless-site2`, the browser of infra; household still uses the one of site 1 (The move to site 2, below) |
+| Copy at site 2 | `browserless-site2`, the browser of infra and household; the one of site 1 runs until step 3 (The move to site 2, below) |
 | Ingress | None |
 | Secret | `browserless-secret` (`TOKEN`), and the same value as `BROWSERLESS_TOKEN` in `agent-secret` of infra; both set by the owner with sops |
 | Admin grant | Secret `agent-identity-scopes` in `agents-infra`, key `identity-scopes.json`: `{"<email of the UI user>": ["operator.admin"]}` |
@@ -86,7 +86,7 @@ Each step is one pull request, and the browser of site 1 runs until the last.
 1. **A second browser** (done). `browserless-site2` runs in `ai` at site
    2 with the settings of the first one. Manifests:
    `kubernetes/apps/ai/browserless-site2`.
-2. **The switch**, infra first (done) and household after infra has loaded
+2. **The switch** (done), infra first and household after infra had loaded
    pages through it, each in its own pull request. In `openclaw.json` and `openclaw-port.json` of infra and of
    household, the host in `cdpUrl` and in `ssrfPolicy.allowedHostnames`
    becomes `browserless-site2.ai.svc.cluster.local`. The rest of the URL
@@ -187,7 +187,7 @@ browser, revert this and keep the Playwright server.
 The household gateway has the same browser, for the coordinator only (owner
 2026-12-06):
 
-- **One profile, `household`.** It attaches to the same Browserless Service
+- **One profile, `household`.** It attaches to the same Service, browserless-site2,
   with the same token (BROWSERLESS_TOKEN in the household agent-secret), and
   its launch argument sends each page through the household fetch proxy
   (fetch-proxy.agents-household), so the walls of that trust domain hold.
