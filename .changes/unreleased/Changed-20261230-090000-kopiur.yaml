@@ -1,0 +1,3 @@
+kind: Changed
+body: 'kopiur 0.11.7, and its CRDs now move with the chart on an upgrade'
+time: 2026-12-30T09:00:00.000000000Z
