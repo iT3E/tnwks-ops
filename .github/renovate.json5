@@ -42,7 +42,7 @@
   // Cap the volume during the modernization sweep so reviews stay tractable.
   // Tighten further (or remove) once the bulk catch-up settles.
   "prHourlyLimit": 4,
-  "prConcurrentLimit": 12,
+  "prConcurrentLimit": 25,
   "packageRules": [
     {
       // HA-MCP: the server image (agents-household ha-mcp) and its Home
