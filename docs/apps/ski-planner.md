@@ -1,9 +1,9 @@
 # Ski planner
 
 A private page that helps a small group to choose a ski day. It has no public
-name yet. Today it is the platform only: a namespace, a database and a
-router. The web service and the collector come later, from the private
-repository `tnwks-ski-planner`.
+name yet. Today it is a database that nothing uses, a router, and a test
+version of the page on the home network. The code is in the private repository
+`tnwks-ski-planner`.
 
 Manifests: `kubernetes/apps/ski-planner/`. It runs on homelab-wsl-02. The
 standby of its database is on homelab-wsl.
@@ -13,7 +13,41 @@ standby of its database is on homelab-wsl.
 | Namespace `ski-planner` | `restricted` Pod Security, deny by default | `namespace.yaml` |
 | Database `ski-planner-pg` | CloudNativePG, 5 GiB, 1 GiB of memory at most | `ks.yaml`, `db/` |
 | Router | [Valhalla](https://github.com/valhalla/valhalla), upstream image pinned by digest | `router/` |
+| Test version | One pod, the page and its collector | `app-ks.yaml`, `app/` |
 | Data build | CronJob `router-data` | `router/app/scripts/build.sh` |
+
+## The test version
+
+`https://ski.internal.tnwks.us`, on the home network and the VPN only: the
+internal ingress of homelab-wsl-02 and a record of the router
+(`wsl02_ski` in `dns-sites.tf`). It has no login, so it shows nothing about a
+person. No probe watches it (`UNPROBED` in `observability/inventory.py`).
+
+One pod has two containers of the same image, and a volume between them:
+
+- `collector` (command `poc`) reads the forecasts and the stations at its start
+  and every 6 hours, and writes `results.json`.
+- `web` (command `serve`) reads that file and serves the page on port 8080.
+
+The volume is empty after a new pod, until the first read ends. There is no
+database and no Secret.
+
+The pod reaches DNS, the router, `api.open-meteo.com` and
+`wcc.sc.egov.usda.gov`, by the policy `ski-planner` in `networkpolicy.yaml`. A
+new source needs its host there first.
+
+The image is `ghcr.io/it3e/tnwks-ski-planner`. The clusters hold no pull
+Secret, so the package must be public, as the ones of our other private
+repositories, and the image must stay free of data. GitHub makes a new
+package of a private repository private. The owner changes it one time by hand,
+in the settings of the package
+([github.md](../operations/github.md)). Until then `Image exists` in the CI
+fails.
+
+```bash
+kubectl -n ski-planner get pod -l app.kubernetes.io/name=ski-planner
+kubectl -n ski-planner logs deploy/ski-planner -c collector
+```
 
 ## The database
 
