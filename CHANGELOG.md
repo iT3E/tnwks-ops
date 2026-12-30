@@ -3,6 +3,13 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.794.0 - 2026-12-30
+
+### Changed
+
+* kopiur 0.11.7, and its CRDs now move with the chart on an upgrade
+* Edge proxy lab at site 2: each test pod stays 30 minutes after its end, so the logs of its containers can be read
+
 ## v2.793.0 - 2026-12-30
 
 ### Changed

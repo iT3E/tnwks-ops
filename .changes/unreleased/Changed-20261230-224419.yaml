@@ -1,3 +1,0 @@
-kind: Changed
-body: 'Edge proxy lab at site 2: each test pod stays 30 minutes after its end, so the logs of its containers can be read'
-time: 2026-12-30T22:44:19.000000000Z
