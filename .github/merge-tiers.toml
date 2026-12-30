@@ -65,6 +65,19 @@ path = "kubernetes/apps/ai/litellm/app/configmap.yaml"
 begin = "# BEGIN merge-check model name"
 end = "# END merge-check model name"
 
+# The image of the live agents, and with it their OpenClaw version. The owner
+# decides when a new version goes live (2026-12-30). The rest of these files
+# goes to the model.
+[[hard.blocks]]
+path = "kubernetes/apps/ai/agents/infra/agent/app/deployment.yaml"
+begin = "# BEGIN live agent image"
+end = "# END live agent image"
+
+[[hard.blocks]]
+path = "kubernetes/apps/ai/agents/household/agent/app/deployment.yaml"
+begin = "# BEGIN live agent image"
+end = "# END live agent image"
+
 [hard.content]
 rules = ["sops", "link_or_submodule", "unparsed_yaml"]
 
