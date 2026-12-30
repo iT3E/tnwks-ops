@@ -9,7 +9,9 @@ For the coordinator only; other agents ignore this section.
   `dashboard_path`, Monitoring and the pages of Home Assistant that are no
   dashboard are refused.
 - The wall display is 720 by 1280: `width` 720, `height` 1280. For a phone use
-  `viewport_presets` `["mobile"]`, for a whole long page `height` `"auto"`.
+  `viewport_presets` `["mobile"]`. For a whole long page give a tall
+  `height`, such as 2400, and not `"auto"`: with that, the camera cards below
+  the first screen stay blank.
 - A card is blank or half there: ask again with `wait_ms` 8000. Only then
   look for a fault in the card.
 - Of the wall display you see the Home tab only: its other tabs have no

@@ -177,11 +177,11 @@ jobs:
           docker run --rm -v "$RUNNER_TEMP/screenshots/pictures:/out:ro" --entrypoint python3 "$IMAGE" -I -c '
           import base64, io
           from PIL import Image
-          for n in ("wall", "home", "alerts", "security"):
+          for n in ("alerts", "home", "wall"):
               im = Image.open(f"/out/{n}.png").convert("RGB")
-              im.thumbnail((440, 1300))
+              im.thumbnail((420, 760))
               b = io.BytesIO()
-              im.save(b, "WEBP", quality=38)
+              im.save(b, "JPEG", quality=42, optimize=True)
               s = base64.b64encode(b.getvalue()).decode()
               for i in range(0, len(s), 1500):
                   print("PIC", n, i // 1500, -(-len(s) // 1500), s[i:i + 1500])

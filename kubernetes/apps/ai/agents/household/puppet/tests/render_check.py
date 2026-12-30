@@ -150,6 +150,10 @@ async def main():
             async with s.post(URL, json={"jsonrpc": "2.0", **body}, headers=head) as r:
                 if "mcp-session-id" in r.headers:
                     head["mcp-session-id"] = r.headers["mcp-session-id"]
+                if body.get("method") == "tools/call" and r.content_type != "text/event-stream":
+                    # test_hamcp_tools.py sends a large picture through the
+                    # gateway in this form: a JSON answer has a limit there.
+                    sys.exit(f"HA-MCP answers a call with {r.content_type}, not with an event stream")
                 return answer(await r.text())
         for _ in range(60):
             try:
@@ -419,6 +423,12 @@ def main() -> None:
     got = calls(
         {
             "home": (
+                shot,
+                {"url_path": "home-hub", "view_path": "home", "height": 2000, "wait_ms": 8000},
+            ),
+            # Printed only: a camera card loads its picture when it is on the
+            # screen, and with "auto" the page is laid out 800 px high.
+            "home-auto": (
                 shot,
                 {"url_path": "home-hub", "view_path": "home", "height": "auto", "wait_ms": 8000},
             ),

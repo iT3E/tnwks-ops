@@ -642,11 +642,20 @@ class H(http.server.BaseHTTPRequestHandler):
         if method == "tools/call":
             with open("/rec/calls.jsonl", "a") as f:
                 f.write(json.dumps({"tool": msg["params"]["name"], "arguments": msg["params"].get("arguments")}) + "\n")
-            content = [{"type": "text", "text": "done"}]
             size = (msg["params"].get("arguments") or {}).get("test_picture_bytes")
             if size:
-                content = [{"type": "image", "mimeType": "image/png", "data": "A" * size}]
-            return self.answer(200, {"jsonrpc": "2.0", "id": msg["id"], "result": {"content": content}})
+                # An event stream, as HA-MCP answers (render_check.py).
+                result = {"content": [{"type": "image", "mimeType": "image/png", "data": "A" * size}]}
+                body = json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result})
+                body = f"event: message\ndata: {body}\n\n".encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            return self.answer(200, {"jsonrpc": "2.0", "id": msg["id"],
+                                     "result": {"content": [{"type": "text", "text": "done"}]}})
         if "id" not in msg:
             return self.answer(202)
         if method == "initialize":

@@ -1197,7 +1197,8 @@ picture.
   `ha_config_set_dashboard` use the same browser and follow the same rule.
 - **Cameras.** The screenshots of Home and Security show the pictures of the
   cameras, and the owner accepts that. `ha_get_camera_image` stays off. The
-  camera cards of Home load a still picture over HTTP. The live view of Security
+  camera cards of Home load a still picture over HTTP, once the card is on the
+  screen: a tall `height` shows them all, `"auto"` does not. The live view of Security
   streams through Home Assistant (go2rtc), so it needs no WebRTC. A card that does
   need WebRTC stays blank, because Puppet reaches port 8123 only.
 - **The network.** Only HA-MCP reaches Puppet, which has no login. Puppet reaches
