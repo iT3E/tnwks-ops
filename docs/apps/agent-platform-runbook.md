@@ -3915,7 +3915,7 @@ and seeds it over the share. Only the start of the pod makes a sandbox again.
    merged and rolled out, and the household gateway started once after that:
    its `sandbox-guard` logged `result=ok mode=mirror`. With no record of that
    start, `copy-in` stops with `no-mirror-record-and-not-done`.
-2. The log of the Job `household-share-check-1` has no `step=clash` and a
+2. The log of the Job `household-share-check-2` has no `step=clash` and a
    whole result for each agent: its last line is
    `household-share-check result=complete`. Read it for `git_at_root=yes` too
    (next paragraph).
@@ -3926,14 +3926,14 @@ and seeds it over the share. Only the start of the pod makes a sandbox again.
    with the same name, and it writes nothing):
 
    ```sh
-   kubectl -n agents-household delete job household-share-check-1 --ignore-not-found
+   kubectl -n agents-household delete job household-share-check-2 --ignore-not-found
    flux reconcile ks agents-household-share-check &
-   until kubectl -n agents-household logs -f job/household-share-check-1 > share-check.log; do :; done
+   until kubectl -n agents-household logs -f job/household-share-check-2 > share-check.log; do :; done
    tail -n 1 share-check.log
    ```
 
    Errors come until the pod runs. When they go on after
-   `kubectl -n agents-household get job household-share-check-1` shows that the
+   `kubectl -n agents-household get job household-share-check-2` shows that the
    Job ended, stop the loop with Ctrl-C and begin again. The file names household files:
    keep it out of git and of a chat, and delete it after the switch. By its
    config the log agent of the cluster also ships this log to Loki, where the
