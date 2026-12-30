@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.785.0 - 2026-12-30
+
+### Added
+
+* A second browser for the agents at homelab-wsl-02 (browserless-site2), beside the one of homelab-wsl. No agent uses it yet
+
 ## v2.784.0 - 2026-12-30
 
 ### Changed
