@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.781.0 - 2026-12-30
+
+### Added
+
+* The home agent can take a screenshot of a house dashboard (ha_get_dashboard_screenshot of HA-MCP) and see whether a change looks right. A new app, Puppet in agents-household, renders the page. Only HA-MCP reaches it, and it reaches Home Assistant only. The gateway refuses Monitoring and each page that is no dashboard. The merge starts the MCP gateway, HA-MCP and the household agent again.
+
 ## v2.780.0 - 2026-12-30
 
 ### Changed
