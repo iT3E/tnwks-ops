@@ -1,0 +1,220 @@
+---
+# Envoy Gateway makes the Deployment of Envoy in the private API, where
+# nothing runs it. The container envoy here runs its command, with the same
+# certificates (from certgen) and the xDS name set to 127.0.0.1.
+- op: replace
+  path: /metadata/name
+  value: edge-lab-envoy-gateway
+- op: replace
+  path: /spec/template/metadata/labels/app.kubernetes.io~1instance
+  value: envoy-gateway
+# Its CRDs are larger than the objects of the other candidates.
+- op: replace
+  path: /spec/template/spec/initContainers/2/resources/limits/memory
+  value: 624Mi
+- op: replace
+  path: /spec/template/spec/initContainers/2/env/1/value
+  value: 540MiB
+- op: add
+  path: /spec/template/spec/volumes/-
+  value:
+    name: envoy-certs
+    emptyDir:
+      sizeLimit: 16Mi
+- op: add
+  path: /spec/template/spec/volumes/-
+  value:
+    name: envoy-sds
+    emptyDir:
+      sizeLimit: 16Mi
+- op: add
+  path: /spec/template/spec/volumes/-
+  value:
+    name: eg-certs
+    emptyDir:
+      sizeLimit: 16Mi
+- op: add
+  path: /spec/template/spec/volumes/-
+  value:
+    name: eg-data
+    emptyDir:
+      sizeLimit: 16Mi
+- op: add
+  path: /spec/template/spec/initContainers/-
+  value:
+    name: certgen
+    image: docker.io/envoyproxy/gateway:v1.10.1@sha256:2a44052a88f02ae07e693543b19f88a8b800e6487433b9ec63d3eefff05cf9fd
+    command: ["/usr/local/bin/envoy-gateway", "certgen", "--disable-topology-injector"]
+    env:
+      - name: KUBECONFIG
+        value: /work/kubeconfig
+      - name: ENVOY_GATEWAY_NAMESPACE
+        value: envoy-gateway-system
+      - name: ENVOY_GATEWAY_SERVICE_ACCOUNT
+        value: envoy-gateway
+      - name: ENVOY_GATEWAY_FULLNAME
+        value: envoy-gateway
+      - name: KUBERNETES_CLUSTER_DOMAIN
+        value: cluster.local
+      # Blank: no way to the API server of the real cluster.
+      - name: KUBERNETES_SERVICE_HOST
+        value: ""
+      - name: KUBERNETES_SERVICE_PORT
+        value: ""
+    resources:
+      requests:
+        cpu: 20m
+        memory: 32Mi
+      limits:
+        memory: 128Mi
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: ["ALL"]
+    volumeMounts:
+      - name: work
+        mountPath: /work
+        readOnly: true
+      - name: tmp
+        mountPath: /tmp
+- op: add
+  path: /spec/template/spec/initContainers/-
+  value:
+    name: eg-certs
+    image: docker.io/library/python:3.15.3-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
+    command: ["python3", "-u", "/scripts/harness.py", "eg-certs"]
+    env:
+      - name: CANDIDATE
+        value: envoy-gateway
+      - name: PYTHONDONTWRITEBYTECODE
+        value: "1"
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 64Mi
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: ["ALL"]
+    volumeMounts:
+      - name: scripts
+        mountPath: /scripts
+        readOnly: true
+      - name: work
+        mountPath: /work
+      - name: envoy-certs
+        mountPath: /envoy-certs
+      - name: eg-certs
+        mountPath: /eg-certs
+- op: add
+  path: /spec/template/spec/initContainers/-
+  value:
+    name: envoy-gateway
+    image: docker.io/envoyproxy/gateway:v1.10.1@sha256:2a44052a88f02ae07e693543b19f88a8b800e6487433b9ec63d3eefff05cf9fd
+    restartPolicy: Always
+    command: ["/usr/local/bin/envoy-gateway", "server", "--config-path=/work/envoy-gateway.yaml"]
+    env:
+      - name: KUBECONFIG
+        value: /work/kubeconfig
+      - name: ENVOY_GATEWAY_NAMESPACE
+        value: envoy-gateway-system
+      - name: ENVOY_GATEWAY_SERVICE_ACCOUNT
+        value: envoy-gateway
+      - name: ENVOY_GATEWAY_FULLNAME
+        value: envoy-gateway
+      - name: KUBERNETES_CLUSTER_DOMAIN
+        value: cluster.local
+      # Blank: no way to the API server of the real cluster.
+      - name: KUBERNETES_SERVICE_HOST
+        value: ""
+      - name: KUBERNETES_SERVICE_PORT
+        value: ""
+    resources:
+      requests:
+        cpu: 50m
+        memory: 96Mi
+      limits:
+        memory: 208Mi
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: ["ALL"]
+    volumeMounts:
+      - name: work
+        mountPath: /work
+        readOnly: true
+      - name: eg-certs
+        mountPath: /certs
+        readOnly: true
+      - name: eg-data
+        mountPath: /var/lib/eg
+      - name: tmp
+        mountPath: /tmp
+- op: add
+  path: /spec/template/spec/initContainers/-
+  value:
+    name: eg-envoy
+    image: docker.io/library/python:3.15.3-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
+    command: ["python3", "-u", "/scripts/harness.py", "eg-envoy"]
+    env:
+      - name: CANDIDATE
+        value: envoy-gateway
+      - name: PYTHONDONTWRITEBYTECODE
+        value: "1"
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 64Mi
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: ["ALL"]
+    volumeMounts:
+      - name: scripts
+        mountPath: /scripts
+        readOnly: true
+      - name: work
+        mountPath: /work
+      - name: envoy-certs
+        mountPath: /envoy-certs
+      - name: envoy-sds
+        mountPath: /envoy-sds
+- op: add
+  path: /spec/template/spec/initContainers/-
+  value:
+    name: envoy
+    # The version that Envoy Gateway v1.10.1 names, in the build with a shell.
+    image: docker.io/envoyproxy/envoy:v1.40.2@sha256:8de97e654644827d62afdbf7e1d3dc9fee01a8690d410dd1c63a30dc6b6cecbb
+    restartPolicy: Always
+    command: ["/bin/sh", "/work/envoy.sh"]
+    resources:
+      requests:
+        cpu: 50m
+        memory: 48Mi
+      limits:
+        memory: 128Mi
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: ["ALL"]
+    volumeMounts:
+      - name: work
+        mountPath: /work
+        readOnly: true
+      - name: envoy-certs
+        mountPath: /certs
+        readOnly: true
+      - name: envoy-sds
+        mountPath: /sds
+        readOnly: true
+      - name: tmp
+        mountPath: /tmp
