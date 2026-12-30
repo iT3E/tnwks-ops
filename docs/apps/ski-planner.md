@@ -20,8 +20,8 @@ standby of its database is on homelab-wsl.
 
 `https://ski.internal.tnwks.us`, on the home network and the VPN only: the
 internal ingress of homelab-wsl-02 and a record of the router
-(`wsl02_ski` in `dns-sites.tf`). It has no login, so it shows nothing about a
-person. No probe watches it (`UNPROBED` in `observability/inventory.py`).
+(`wsl02_ski` in `dns-sites.tf`). It has no login. The start of a person goes to
+the pod for one request, and nothing stores it. No probe watches it (`UNPROBED` in `observability/inventory.py`).
 
 One pod has two containers of the same image, and a volume between them:
 
