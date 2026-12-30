@@ -11,6 +11,7 @@ CHECK_200 = "/"
 CHECK_200_LAB_A = f"{CHECK_200}?allowed_groups=lab-a"
 GATEWAY_GROUP = "gateway.networking.k8s.io"
 ENVOY_GROUP = "gateway.envoyproxy.io"
+TRAEFIK_GROUP = "traefik.io"
 
 # Envoy Gateway only. The check answers 401 without a session, and only a
 # script can put the escaped URL of the request in the redirect.
@@ -108,9 +109,9 @@ def ingress_objects(address):
     ]
 
 
-def route(name, host, path, filters=None):
+def route(name, host, path, filters=None, match="PathPrefix"):
     rule = {
-        "matches": [{"path": {"type": "PathPrefix", "value": path}}],
+        "matches": [{"path": {"type": match, "value": path}}],
         "backendRefs": [{"name": "echo", "port": 9000}],
     }
     if filters:
@@ -181,4 +182,66 @@ def envoy_objects(_address):
         envoy_policy(
             "SecurityPolicy", "closed", {"targetRefs": targets("closed"), "authorization": {"defaultAction": "Deny"}}
         ),
+    ]
+
+
+def crd(plural, kind, group, version):
+    """A CRD that takes any content: enough for a kind that is only watched."""
+    schema = {"type": "object", "x-kubernetes-preserve-unknown-fields": True}
+    names = {"plural": plural, "singular": kind.lower(), "kind": kind, "listKind": f"{kind}List"}
+    served = {"name": version, "served": True, "storage": True, "schema": {"openAPIV3Schema": schema}}
+    spec = {"group": group, "scope": "Namespaced", "names": names, "versions": [served]}
+    item = obj("apiextensions.k8s.io/v1", "CustomResourceDefinition", f"{plural}.{group}", spec=spec)
+    if group == GATEWAY_GROUP:  # The API asks for this on a group of Kubernetes.
+        item["metadata"]["annotations"] = {"api-approved.kubernetes.io": "unapproved, for a test in one pod"}
+    return item
+
+
+def middleware(name, **spec):
+    return obj(f"{TRAEFIK_GROUP}/v1alpha1", "Middleware", name, "lab", spec=spec)
+
+
+def use(name):
+    reference = {"group": TRAEFIK_GROUP, "kind": "Middleware", "name": name}
+    return [{"type": "ExtensionRef", "extensionRef": reference}]
+
+
+def traefik_objects(address):
+    """For Traefik with the Gateway API and its own Middleware objects."""
+
+    def signin(name, path):
+        # The address is a URL and no Service, and this pod has no DNS. Only
+        # the cookie goes to the check, beside the X-Forwarded headers that
+        # Traefik sets itself. "/" of oauth2-proxy starts the sign-in.
+        check = {
+            "address": f"http://{address}:4181{path}",
+            "trustForwardHeader": False,
+            "authRequestHeaders": ["Cookie"],
+            "authResponseHeaders": IDENTITY,
+            "addAuthCookiesToResponse": ["_oauth2_proxy"],
+        }
+        return middleware(name, forwardAuth=check)
+
+    listener = {"name": "http", "protocol": "HTTP", "port": 8888}
+    # Traefik keeps an encoded slash as it is when it picks a route, so the
+    # rule names both forms. It tidies dots, double slashes and letters first.
+    closed = "^(/|%2F)+closed((/|%2F).*)?$"
+    return [
+        obj(
+            f"{GATEWAY_GROUP}/v1",
+            "GatewayClass",
+            "edge",
+            spec={"controllerName": f"{TRAEFIK_GROUP}/gateway-controller"},
+        ),
+        obj(
+            f"{GATEWAY_GROUP}/v1", "Gateway", "edge", "lab", spec={"gatewayClassName": "edge", "listeners": [listener]}
+        ),
+        signin("signin-lab-a", CHECK_200_LAB_A),
+        signin("signin-any", CHECK_200),
+        # An address of the documentation range, so no client has it.
+        middleware("closed", ipAllowList={"sourceRange": ["192.0.2.1/32"]}),
+        route("plain", "plain.lab.test", "/"),
+        route("app", "app.lab.test", "/", use("signin-lab-a")),
+        route("any", "any.lab.test", "/", use("signin-any")),
+        route("closed", "app.lab.test", closed, use("closed"), match="RegularExpression"),
     ]

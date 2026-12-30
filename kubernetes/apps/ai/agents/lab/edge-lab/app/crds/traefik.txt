@@ -1,0 +1,18 @@
+# Kinds that Traefik v3.8.3 watches and that crds.json.xz does not hold. It
+# does not start without them. The harness makes a CRD of each line, with no
+# schema: plural, kind, group, version.
+backendtlspolicies BackendTLSPolicy gateway.networking.k8s.io v1
+grpcroutes GRPCRoute gateway.networking.k8s.io v1
+listenersets ListenerSet gateway.networking.k8s.io v1
+tcproutes TCPRoute gateway.networking.k8s.io v1
+tlsroutes TLSRoute gateway.networking.k8s.io v1
+ingressroutes IngressRoute traefik.io v1alpha1
+ingressroutetcps IngressRouteTCP traefik.io v1alpha1
+ingressrouteudps IngressRouteUDP traefik.io v1alpha1
+middlewares Middleware traefik.io v1alpha1
+middlewaretcps MiddlewareTCP traefik.io v1alpha1
+serverstransports ServersTransport traefik.io v1alpha1
+serverstransporttcps ServersTransportTCP traefik.io v1alpha1
+tlsoptions TLSOption traefik.io v1alpha1
+tlsstores TLSStore traefik.io v1alpha1
+traefikservices TraefikService traefik.io v1alpha1

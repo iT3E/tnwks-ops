@@ -40,6 +40,7 @@ API_PORT = 6443
 COOKIE = "_oauth2_proxy"
 EVIL = "evil@lab.test"
 EG_NAMESPACE = "envoy-gateway-system"
+NATIVE = CANDIDATE == "traefik-native"  # Traefik with the Gateway API.
 CORE, APPS, NET = "api/v1", "apis/apps/v1", "apis/networking.k8s.io/v1"
 GATEWAY, ENVOY = f"apis/{objects.GATEWAY_GROUP}/v1", f"apis/{objects.ENVOY_GROUP}/v1alpha1"
 PATHS = {
@@ -59,6 +60,7 @@ PATHS = {
     "ClientTrafficPolicy": (ENVOY, "clienttrafficpolicies"),
     "SecurityPolicy": (ENVOY, "securitypolicies"),
     "EnvoyExtensionPolicy": (ENVOY, "envoyextensionpolicies"),
+    "Middleware": (f"apis/{objects.TRAEFIK_GROUP}/v1alpha1", "middlewares"),
 }
 
 
@@ -128,7 +130,10 @@ def setup():
     # The settings of kubernetes/apps/auth/oauth2-proxy that matter here. Not
     # the same: the issuer, the cookie store (no redis), the early refresh and
     # api_routes. That one holds for "/" only, with or without a query: no
-    # session gives a 401 there and no redirect (objects.CHECK_200).
+    # session gives a 401 there and no redirect (objects.CHECK_200). Not for
+    # traefik-native: there oauth2-proxy itself has to start the sign-in, and it
+    # compares api_routes with the forwarded address of the app.
+    api_routes = "" if NATIVE else 'api_routes = ["^/([?]|$)"]\n'
     write(
         "oauth2-proxy.cfg",
         f"""
@@ -140,8 +145,7 @@ client_secret_file = "{WORK}/client.secret"
 cookie_secret_file = "{WORK}/cookie.secret"
 redirect_url = "http://oauth2.lab.test/oauth2/callback"
 upstreams = ["static://200"]
-api_routes = ["^/([?]|$)"]
-email_domains = ["*"]
+{api_routes}email_domains = ["*"]
 scope = "openid email profile"
 oidc_groups_claim = "groups"
 pass_access_token = false
@@ -237,15 +241,19 @@ def established(name):
 def load():
     retry(180, "kube-apiserver", lambda: api("GET", "readyz")[0] == 200)
     envoy = CANDIDATE == "envoy-gateway"
-    if envoy:
+    if envoy or NATIVE:
         with lzma.open("/crds/crds.json.xz", "rt", encoding="utf-8") as file:
             crds = [json.loads(line) for line in file]
+        if NATIVE:
+            crds = [crd for crd in crds if crd["spec"]["group"] == objects.GATEWAY_GROUP]
+            with open("/crds/traefik.txt", encoding="utf-8") as file:
+                crds += [objects.crd(*line.split()) for line in file if not line.startswith("#")]
         for crd in crds:
             apply(crd)
         for crd in crds:
             name = crd["metadata"]["name"]
             retry(60, name, lambda name=name: established(name))
-    make = objects.envoy_objects if envoy else objects.ingress_objects
+    make = objects.envoy_objects if envoy else objects.traefik_objects if NATIVE else objects.ingress_objects
     items = [*objects.common(POD_IP), *make(POD_IP)]
     for item in items:
         apply(item)
@@ -373,6 +381,11 @@ def login(user, start="/oauth2/start?rd=http%3A%2F%2Fapp.lab.test%2F"):
     first = Answer(*raw(SIGNIN_PORT, "oauth2.lab.test", start))
     if first.status != 302:
         raise HarnessError(f"the sign-in start of oauth2-proxy answers {first.status}")
+    return sign_in(user, first)
+
+
+def sign_in(user, first):
+    """The rest of a sign-in, after the redirect to the issuer."""
     url = urllib.parse.urlsplit(first.header("location"))
     middle = Answer(*raw(5556, "127.0.0.1", f"{url.path}?{url.query}&login_hint={user}"))
     if middle.status != 302:
@@ -421,6 +434,8 @@ class Tests:
         checks = {objects.CHECK_LAB_A: (202, 403, 401)}
         if CANDIDATE == "envoy-gateway":
             checks[objects.CHECK_200_LAB_A] = (200, 403, 401)
+        if NATIVE:
+            checks[objects.CHECK_200_LAB_A] = (200, 403, 302)
         bad = []
         if raw(5556, "127.0.0.1", "/keys")[0] != 200:
             bad.append("issuer")
@@ -473,6 +488,15 @@ class Tests:
             back = None
             if got.refused(302, 303, 307) and f"http://{url.netloc}{url.path}" == objects.SIGNIN:
                 _, back = login("alice", f"{url.path}?{url.query}")
+            # Here the check itself starts the sign-in: the same redirect as the
+            # one of the sign-in page, with the cookie that belongs to it.
+            elif (
+                NATIVE
+                and got.refused(302, 303, 307)
+                and f"{url.netloc}{url.path}" == "127.0.0.1:5556/authorize"
+                and any("csrf" in cookie for cookie in got.cookies())
+            ):
+                _, back = sign_in("alice", got)
             checks.append((name, back == f"http://app.lab.test{target}", f"{got.brief()} return={back}"))
         self.step("3", checks)
 
@@ -570,7 +594,7 @@ class Tests:
         self.step("8", [(name, *self.closed(path)) for name, path in forms.items()])
 
     def step_8b(self):
-        if CANDIDATE == "envoy-gateway":
+        if CANDIDATE == "envoy-gateway" or NATIVE:
             say("step=8b result=skip detail=for the Ingress candidates only")
         else:
             self.step("8b", [("denylist-of-everyone", *self.closed("/shut"))])
