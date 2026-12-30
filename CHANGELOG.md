@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.781.2 - 2026-12-30
+
+### Fixed
+
+* The dashboard screenshots of the home agent show the local time, and its guidance says how to look at a picture
+
 ## v2.781.1 - 2026-12-30
 
 ### Fixed
