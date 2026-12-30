@@ -1,0 +1,80 @@
+# Ski planner
+
+A private page that helps a small group to choose a ski day. It has no public
+name yet. Today it is the platform only: a namespace, a database and a
+router. The web service and the collector come later, from the private
+repository `tnwks-ski-planner`.
+
+Manifests: `kubernetes/apps/ski-planner/`. It runs on homelab-wsl-02. The
+standby of its database is on homelab-wsl.
+
+| Part | What | Where |
+| --- | --- | --- |
+| Namespace `ski-planner` | `restricted` Pod Security, deny by default | `namespace.yaml` |
+| Database `ski-planner-pg` | CloudNativePG, 5 GiB, 1 GiB of memory at most | `ks.yaml`, `db/` |
+| Router | [Valhalla](https://github.com/valhalla/valhalla), upstream image pinned by digest | `router/` |
+| Data build | CronJob `router-data` | `router/app/scripts/build.sh` |
+
+## The database
+
+It uses `components/cnpg-cluster` and `components/cnpg-standby`, as the
+transcriber does: the primary on homelab-wsl-02, a replica cluster on
+homelab-wsl, WAL and a daily base backup to `cnpg/ski-planner/` in the backup
+bucket ([backups.md](../operations/backups.md)).
+
+A new database has no archive, and the standby can only restore from one. So
+the first start has an order:
+
+1. homelab-wsl-02 makes an empty database (the patch of `ski-planner-db` in
+   `kubernetes/clusters/wsl-02/apps/kustomization.yaml`) and takes a base
+   backup at once.
+2. On homelab-wsl, the Job `ski-planner-db-standby-gate` in `databases` ends
+   when that backup is in the bucket. Until then its Kustomization and
+   `ski-planner-db` are not ready there.
+3. The standby restores and follows.
+
+After step 3, remove the patch of step 1. Without it a lost database is
+restored from the archive of the standby. With it, a new Cluster would start
+empty, and the plugin refuses to archive into a folder that is not empty.
+
+Nothing connects to the database yet, so there is no role Secret:
+CloudNativePG makes a password of its own in `ski-planner-pg-app`. The first
+client needs the Secret `postgres-ski-planner` (SOPS, both sites) in `db/`.
+The app is not in `bin/site-failover-apps.json`: its router is on one site.
+
+## The router
+
+`POST http://router.ski-planner.svc.cluster.local:8002/route`
+([API](https://valhalla.github.io/valhalla/api/turn-by-turn/api-reference/)).
+Only a pod of the namespace with the label `ski-planner/router-client: "true"`
+reaches it. The router calls nothing.
+
+`router-data` looks each hour. It builds when there is no data, when the data
+is 30 days old, or when the version of Valhalla or the list of map files
+changed. A failed build runs again after 6 hours.
+
+1. Download the map files of Washington and Oregon from
+   [Geofabrik](https://download.geofabrik.de/) (596 MB on 2026-12-30) and
+   check their checksums.
+2. Build the borders, the time zones and the road tiles in a scratch volume of
+   20 GiB at most.
+3. Write a new folder under `sets/` on the volume `router-data`, and ask it for
+   one route with a date.
+4. Point the link `current` to it. The liveness probe of the router sees the
+   change and the container restarts, in about two minutes. The set before it
+   stays.
+
+The limit of a build is 4 CPUs and 8 GiB. A build that needs more gets a
+smaller area, not a higher limit.
+
+To go back to the set before, a revert in git is not enough, because the data
+is on the volume. Fix the build, or change `MAP_FILES`, which starts a new one.
+
+```bash
+kubectl -n ski-planner get cronjob,job,pod
+kubectl -n ski-planner logs job/<router-data-...>
+```
+
+The map data is © OpenStreetMap contributors, under the
+[ODbL](https://www.openstreetmap.org/copyright). A page that shows a drive time
+names them.

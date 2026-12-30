@@ -75,7 +75,7 @@ creation_rules:
   # (CLASS_PATHS of kubernetes/apps/flux-system/admission/classlist.py): the
   # Flux class keys of both sites, as the general kubernetes/ rule below.
   # Before the rule of the apps outside the class, which would match them.
-  - path_regex: kubernetes/apps/(default/hajimari|production/frigate|home-automation/zwave-js-ui|media/qbittorrent|home-automation/home-assistant/db|production/(finance-sync|firefly|mealie|packing-api|things-api|transcriber|vaultwarden)/db|selfhosted/plausible/db)/.*\.sops\.ya?ml
+  - path_regex: kubernetes/apps/(default/hajimari|production/frigate|home-automation/zwave-js-ui|media/qbittorrent|home-automation/home-assistant/db|production/(finance-sync|firefly|mealie|packing-api|things-api|transcriber|vaultwarden)/db|selfhosted/plausible/db|ski-planner/db)/.*\.sops\.ya?ml
     encrypted_regex: "^(data|stringData)$"
     age: >-
       age1mzxwncaj0364q8jxfj0y73ptt63czwxucf9lrnn28c7kwyr5wfdsj9gsk2,
@@ -85,7 +85,7 @@ creation_rules:
     kms: 'arn:aws:kms:us-west-2:654654220436:key/mrk-74c4597ebffd41d38a852228e13d76cc+arn:aws:iam::654654220436:role/iam-role-sops'
   # The apps outside the "ask first" class: the Flux apps keys of both sites,
   # and no Flux class key. Before the general kubernetes/ rule.
-  - path_regex: kubernetes/apps/(cache|default|home-automation|media|production|selfhosted)/.*\.sops\.ya?ml
+  - path_regex: kubernetes/apps/(cache|default|home-automation|media|production|selfhosted|ski-planner)/.*\.sops\.ya?ml
     encrypted_regex: "^(data|stringData)$"
     age: >-
       age1mzxwncaj0364q8jxfj0y73ptt63czwxucf9lrnn28c7kwyr5wfdsj9gsk2,

@@ -71,6 +71,10 @@ resources:
   - ../../../apps/kopiur-system/agents-infra-repository/ks.yaml
   # Fence a warm app's Postgres when its site lease names this site.
   - ../../../apps/databases/site-lease-fence/ks.yaml
+  # The standby of the ski planner's database, which runs on homelab-wsl-02,
+  # and the Job that waits for its first base backup (docs/apps/ski-planner.md).
+  - ../../../apps/ski-planner/standby-gate-ks.yaml
+  - ../../../apps/ski-planner/ks.yaml
   - ../../../apps/flux-system
   # What a Flux child outside the "ask first" class may apply
   # (docs/operations/flux-admission.md). Both WSL clusters.
@@ -341,3 +345,16 @@ patches:
       metadata:
         name: cloudnative-pg-cluster
         namespace: flux-system
+  # The ski planner's database here is a standby: it restores from the first
+  # base backup of homelab-wsl-02, so it waits for one.
+  - patch: |-
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        name: ski-planner-db
+        namespace: flux-system
+      spec:
+        dependsOn:
+          - name: cloudnative-pg-plugin-barman-cloud
+          - name: aws-backup-credentials
+          - name: ski-planner-db-standby-gate

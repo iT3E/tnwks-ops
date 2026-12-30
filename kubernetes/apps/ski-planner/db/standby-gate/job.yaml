@@ -1,0 +1,88 @@
+---
+# Ends when the archive of the primary holds a finished base backup. It reads
+# the bucket with the session that the backups of this site use, and writes
+# nothing. A restart reads the session again, so a new one is picked up.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ski-planner-db-standby-gate
+  namespace: databases
+  labels:
+    app.kubernetes.io/name: ski-planner-db-standby-gate
+spec:
+  # Restarts are at most 5 minutes apart, so this is about 8 hours.
+  backoffLimit: 100
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ski-planner-db-standby-gate
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: OnFailure
+      securityContext:
+        runAsUser: 65534
+        runAsGroup: 65534
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: gate
+          image: docker.io/rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
+          command:
+            - /bin/sh
+            - -c
+            - |
+              if rclone cat "s3:$BUCKET/cnpg/ski-planner/homelab-wsl-02/base" --include "*/backup.info" | grep -q "^status=DONE"; then
+                echo "base backup found"
+              else
+                echo "no finished base backup yet"
+                exit 1
+              fi
+          env:
+            - name: BUCKET
+              value: ${BACKUP_S3_BUCKET}
+            - name: HOME
+              value: /tmp
+            - name: RCLONE_CONFIG_S3_TYPE
+              value: s3
+            - name: RCLONE_CONFIG_S3_PROVIDER
+              value: AWS
+            - name: RCLONE_CONFIG_S3_ENV_AUTH
+              value: "true"
+            - name: RCLONE_CONFIG_S3_REGION
+              valueFrom:
+                secretKeyRef:
+                  name: aws-backup-sts
+                  key: AWS_REGION
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: aws-backup-sts
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: aws-backup-sts
+                  key: AWS_SECRET_ACCESS_KEY
+            - name: AWS_SESSION_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: aws-backup-sts
+                  key: AWS_SESSION_TOKEN
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

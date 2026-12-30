@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.787.0 - 2026-12-30
+
+### Added
+
+* Ski planner, the platform only (docs/apps/ski-planner.md): the private repository tnwks-ski-planner, the namespace ski-planner on homelab-wsl-02 with deny by default, its database with a standby on homelab-wsl and a backup, and a Valhalla router with a CronJob that builds its road data each month. No public name and no web service yet.
+
 ## v2.786.0 - 2026-12-30
 
 ### Changed
