@@ -847,7 +847,8 @@ keeping.
   edge proxies with an external sign-in check, on made-up users, groups and
   hosts. It shares only the namespace with the gateway: one Job per proxy
   (`edge-lab-ingress-nginx`, `edge-lab-traefik`, `edge-lab-envoy-gateway`),
-  each with a private etcd and kube-apiserver, oauth2-proxy, a fake issuer,
+  and a second one for Traefik with encoded slashes off
+  (`edge-lab-traefik-no-encoded-slash`), each with a private etcd and kube-apiserver, oauth2-proxy, a fake issuer,
   an echo app and the test in one pod. The pod has no token of the cluster,
   no volume that stays and no network rule of its own. The result is in Loki
   (`{namespace="agents-lab", app="edge-lab"} |= "EDGELAB"`): one line per

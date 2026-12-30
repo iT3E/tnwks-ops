@@ -1,5 +1,5 @@
 ---
-# The three Jobs of the edge proxy lab and their files. A change of a file
+# The Jobs of the edge proxy lab and their files. A change of a file
 # gives its ConfigMap a new name, so Flux makes the Jobs again and they run
 # again (the force annotation in ../base/job.yaml).
 apiVersion: kustomize.config.k8s.io/v1beta1
@@ -8,6 +8,7 @@ namespace: agents-lab
 resources:
   - ../ingress-nginx
   - ../traefik
+  - ../traefik-no-encoded-slash
   - ../envoy-gateway
 configMapGenerator:
   - name: edge-lab-scripts
