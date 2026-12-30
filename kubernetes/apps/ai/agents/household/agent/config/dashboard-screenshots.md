@@ -4,6 +4,11 @@ For the coordinator only; other agents ignore this section.
 
 - After each change of a dashboard or a card, look at it with
   `ha_get_dashboard_screenshot` (`coord_hamcp`) before you say it is done.
+- Code Mode gives the picture back as base64 text, which you can not see. So
+  write that text to `.tmp/shot.b64` in your workspace with `write` and do not
+  print it, make `.tmp/shot.png` of it with `base64 -d` in your sandbox, and open
+  that with `view_image` by its full workspace path. Then delete both files,
+  also when a step failed. One screenshot at a time.
 - Give `url_path` (`kitchen-display`, `home-hub`, `home-security` or a new
   dashboard of the house) and `view_path` for another view than the first.
   `dashboard_path`, Monitoring and the pages of Home Assistant that are no
