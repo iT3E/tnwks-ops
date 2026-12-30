@@ -1035,7 +1035,7 @@ def test_the_probe_of_the_household_opens_its_browser_route_and_is_refused_on_th
     assert env["BROWSER_GATEWAY_URL"] == "http://mcp-gateway.ai.svc.cluster.local:3000/household-browser/mcp"
     refused = [u.strip() for u in env["REFUSED_ROUTES"].split(",")] + [env["OTHER_VAULT_GATEWAY_URL"]]
     names = [u.split("/")[-2] for u in refused]
-    assert set(names) == {"finance", "main-vault", "main-browser", "main-host", "finance-vault"} | INFRA_ROUTES
+    assert set(names) == {"finance", "main-vault", "main-host", "finance-vault"} | INFRA_ROUTES
     for name in names:
         assert name in clients and "household-probe" not in clients[name]
     assert env["TRUST_DOMAIN_NAMESPACES"] == "agents-household"
@@ -1182,7 +1182,7 @@ def test_each_route_of_infra_takes_the_keys_of_infra_only():
 @pytest.mark.parametrize("plant", ["client", "hash", "mode"])
 def test_a_planted_key_of_another_client_on_a_route_of_infra_fails(plant):
     config = yaml.safe_load(GATEWAY_CONFIG.read_text())
-    other = next(k for r in config["routes"] if r["name"] == "household-browser"
+    other = next(k for r in config["routes"] if r["name"] == "household-hass"
                  for k in r["policies"]["apiKey"]["keys"] if k["metadata"]["client"] == "coordinator")
     route = next(r for r in config["routes"] if r["name"] == "infra-flux")
     keys = route["policies"]["apiKey"]["keys"]

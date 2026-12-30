@@ -3,7 +3,8 @@
 A test of the browser plugin of OpenClaw for the infra agent: the Browser
 panel of the Control UI, its live view and **Take control** (sign-ins, 2FA,
 CAPTCHAs), with the browser outside the agent pod. The Playwright server
-([playwright-mcp.md](playwright-mcp.md)) stays as it is beside it.
+([playwright-mcp.md](playwright-mcp.md)) stays beside it for finance and
+health of the household only.
 
 **Live for the infra agent.** The agent drives this browser with its own
 `browser` tool, with no prompt (owner 2026-12-06: as autonomous as the rails
@@ -157,10 +158,11 @@ The household gateway has the same browser, for the coordinator only (owner
   deny `browser` in openclaw.json and in policy.jsonc, and keep their own
   Playwright servers (`fin_browser`, `health_browser`); their bank and
   health sign-ins never share a browser with another agent.
-- **Asks as the Playwright server does.** `browser` is in `askTools` with
-  `coord_browser__*`: no card to start or use a browser session, and a card
-  for each call once finance or health answered in that session (owner
-  2026-12-06; before, it was in `alwaysAskTools` and each call asked). The
+- **The one browser of the coordinator.** Its Playwright server
+  (`coord_browser`) went on 2026-12-30. `browser` is in `askTools`: no card
+  to start or use a browser session, and a card for each call once finance or
+  health answered in that session (owner 2026-12-06; before, it was in
+  `alwaysAskTools` and each call asked). The
   native tool is one name for navigate, click and type, and the approval
   plugin matches the name, so a click or a typed form does not ask either,
   unlike the form tools of the Playwright servers (`*__browser_click` and the

@@ -162,7 +162,7 @@ def route_clients() -> dict[str, set[str]]:
 # 0007, section 4.1.1), and the routes of each. The old clients main and
 # finance stay until their pods are gone.
 NEW_CLIENTS = {
-    "coordinator": {"coordinator-vault", "household-browser", "household-hass", "household-hass-ask",
+    "coordinator": {"coordinator-vault", "household-hass", "household-hass-ask",
                     "household-hamcp", "household-hamcp-ask", "household-calendar", "household-mealie"},
     # From step 9 of the move of finance (WS7): the routes finance and
     # finance-vault, as the finance agent of agents-finance. The stub route
@@ -305,10 +305,8 @@ def test_the_household_routes_are_those_of_main_with_the_household_keys():
         "http://vault-server.agents-main.svc.cluster.local:8080/mcp")
     assert vault["policies"]["mcpAuthorization"] != route("main-vault")["policies"]["mcpAuthorization"]
     assert rule_list("coordinator-vault") == rule_list("main-vault") == rule_list("finance-vault")
-    assert rule_list("household-browser") == rule_list("main-browser")
-    assert browser["backends"] == route("main-browser")["backends"]
     allow = " ".join(browser["policies"]["mcpAuthorization"]["rules"][0]["allow"].split())
-    assert allow.endswith('] && ( apiKey.client == "coordinator" || apiKey.client == "household-finance" || '
+    assert allow.endswith('] && ( apiKey.client == "household-finance" || '
                           'apiKey.client == "health" || '
                           '(apiKey.client == "household-probe" && mcp.methodName == "tools/list") )')
 
@@ -507,7 +505,7 @@ def test_the_gateway_takes_the_agent_and_its_probe_and_reaches_the_mcp_server_on
                    ("agents-main", "flux-mcp"): ["8080"],
                    ("agents-main", "terraform-mcp"): ["8080"],
                    ("agents-main", "github-mcp"): ["8080"],
-                   # The browser of main (test_main_browser.py).
+                   # The browser of finance and health (test_main_browser.py).
                    ("ai", "playwright-mcp"): ["8000"],
                    # The host server of main (test_main_host_server.py).
                    ("agents-main", "host-mcp"): ["8080"],
@@ -547,7 +545,7 @@ def test_the_gateway_takes_the_agent_and_its_probe_and_reaches_the_mcp_server_on
                    ("kube-system", "kube-dns"): ["53"]}
     (dns,) = [r for r in policy["egress"] if peers(r)[0].get("k8s-app") == "kube-dns"]
     names = [d for tp in dns["toPorts"] for d in tp["rules"]["dns"]]
-    # Each name once, in the order of the routes (the browser has two), the
+    # Each name once, in the order of the routes, the
     # external authorization service of a route before its targets.
     targets = dict.fromkeys(
         h for r in config()["routes"]

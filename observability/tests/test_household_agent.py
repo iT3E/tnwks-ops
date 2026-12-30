@@ -61,7 +61,6 @@ GATEWAY_URL = "http://mcp-gateway.ai.svc.cluster.local:3000"
 REMOTE_IMAGE = ("ghcr.io/it3e/tnwks-sandbox-image:0.1.0"
                 "@sha256:260f72bb4d05ff72dfbf5e4187ed9d584555482f446f56ea184389ddc2a3017f")
 SERVERS = {
-    "coord_browser": "household-browser",
     # The Home Assistant server of the coordinator (effort 0013, WS3).
     "coord_hass": "household-hass",
     # The ask route of the coordinator (effort 0013, WS4): each call asks an
@@ -101,7 +100,7 @@ ALLOW = {
     "coordinator": ["memory_search", "memory_get", "web_search", "web_fetch", "message", "progress_card",
                     "sessions_send", "sessions_list", "exec", "automations", "ask_user", "sessions_create",
                     "suggest_task", "dismiss_task", "agents_list", "agents_wait", "skills_search", "skill_library",
-                    "skill_workshop", "pdf", "show_widget", "canvas", "dashboard", "screen", "coord_browser__*", "coord_hass__*",
+                    "skill_workshop", "pdf", "show_widget", "canvas", "dashboard", "screen", "coord_hass__*",
                     "coord_hass_ask__*", "coord_hamcp__*", "coord_hamcp_ask__*", "coord_calendar__*",
                     "coord_mealie__*", "browser"],
     "finance": ["memory_search", "memory_get", "web_search", "web_fetch", "exec", "ask_user", "progress_card",
@@ -144,7 +143,7 @@ CATALOG = {
                     "message", "memory_search", "memory_get", "web_search", "web_fetch", "progress_card",
                     "sessions_send", "sessions_list", "automations", "ask_user", "sessions_create", "suggest_task",
                     "dismiss_task", "agents_list", "agents_wait", "skills_search", "skill_library",
-                    "skill_workshop", "pdf", "show_widget", "canvas", "dashboard", "screen", "coord_browser__*",
+                    "skill_workshop", "pdf", "show_widget", "canvas", "dashboard", "screen",
                     "coord_hass__*", "coord_hass_ask__*", "coord_hamcp__*",
                     "coord_hamcp_ask__*", "coord_calendar__*",
                     "coord_mealie__*", "browser"},
@@ -413,7 +412,7 @@ def control_9(h):
     c = h["config"]
     cfg = c["plugins"]["entries"]["host-approval"]["config"]
     assert cfg["answerAgents"] == ["finance", "health"]
-    assert {"message", "web_fetch", "coord_browser__*"} <= set(cfg["askTools"])
+    assert {"message", "web_fetch", "browser"} <= set(cfg["askTools"])
     # The seven browser form tools ask an adult at each call, with or without
     # an answer in the session (section 4.2.5), on each browser server.
     assert set(ALWAYS_ASK) <= set(cfg["alwaysAskTools"])
@@ -628,7 +627,7 @@ BREAKS = [
     ("an infra server on the coordinator", 1,
      _set((*C, "mcp", "servers", "cluster"), {"url": f"{GATEWAY_URL}/infra-cluster/mcp",
                                               "transport": "streamable-http"})),
-    ("a vault entry on a main route", 1, _set((*C, "mcp", "servers", "coord_browser", "url"),
+    ("a vault entry on a main route", 1, _set((*C, "mcp", "servers", "coord_hass", "url"),
                                               f"{GATEWAY_URL}/main-vault/mcp")),
     ("the coordinator client on an infra route", 1, _gateway_key("infra-cluster", "coordinator")),
     ("the health client on a main route", 1, _gateway_key("main-host", "health")),
@@ -706,7 +705,7 @@ BREAKS = [
     ("a shared embeddings key", 7,
      _set((*C, "memory", "search", "remote"), {"apiKey": {"source": "env", "provider": "default", "id": "K"}})),
     ("the finance key on a coordinator server", 7,
-     _set((*C, "mcp", "servers", "coord_browser", "headers", "Authorization"), "Bearer ${MCP_KEY_FINANCE}")),
+     _set((*C, "mcp", "servers", "coord_hass", "headers", "Authorization"), "Bearer ${MCP_KEY_FINANCE}")),
     ("the health client on the finance route", 7, _gateway_key("finance", "health")),
     ("no sandbox on the coordinator", 8, _set((*E, "coordinator", "sandbox"), {"mode": "off"})),
     ("sandbox for other sessions only", 8, _set((*C, "agents", "defaults", "sandbox", "mode"), "non-main")),
@@ -715,7 +714,7 @@ BREAKS = [
     ("health files outside its workspace", 8, _set((*E, "health", "tools", "fs", "workspaceOnly"), False)),
     ("health answers in any shape", 9, _set((*P, "answerAgents"), ["finance"])),
     ("web fetch after an answer asks no one", 9, _remove((*P, "askTools"), "web_fetch")),
-    ("the browser after an answer asks no one", 9, _remove((*P, "askTools"), "coord_browser__*")),
+    ("the browser after an answer asks no one", 9, _remove((*P, "askTools"), "browser")),
     ("cards outside the session", 9, _set((*C, "approvals", "plugin", "mode"), "targets")),
     ("a browser form tool that does not always ask", 9, _remove((*P, "alwaysAskTools"), "*__browser_fill_form")),
     ("no always-ask list", 9, _drop((*P, "alwaysAskTools"))),

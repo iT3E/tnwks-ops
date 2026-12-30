@@ -2,15 +2,21 @@
 
 The Playwright MCP server of the vendor of the browser engine: an MCP
 server over Streamable HTTP that drives a headless Chromium. It is the
-browser of the main agent, through the route `main-browser` of the central
-MCP gateway ([mcp-gateway.md](mcp-gateway.md)), with the rails of the
-Design Doc of effort 0003, section 4.2.6 ("The browser, its rails").
+browser of the finance and health agents of the household, through the route
+`household-browser` of the central MCP gateway
+([mcp-gateway.md](mcp-gateway.md)). The coordinator and infra have the native
+browser of OpenClaw instead ([browserless.md](browserless.md)).
 
-**Switched on, not live for use.** The config of the main agent has the
-entry `browser` at the route, with the 21 tools of the rule ([the
-switch](#the-switch)). It is live for use when the rows of the owner's test
-pass: two chats keep two pages, the pages go through the fetch proxy, and a
-form tool makes a card.
+**Why it stays beside the native browser.** OpenClaw can not tie a browser
+profile to one agent, so an agent with the native tool can use each profile
+of its Gateway. This server gives each session a browser of its own, which
+keeps the sign-ins of finance and health apart. It can go when OpenClaw binds
+a profile to an agent by config
+([openclaw#195274](https://github.com/openclaw/openclaw/issues/195274)).
+
+It was built for the main agent (effort 0003, section 4.2.6), which was
+removed on 2026-12-09. Its pages still go through the fetch proxy of the main
+trust domain, so that proxy stays.
 
 Manifests: `kubernetes/apps/ai/playwright-mcp/`, image
 `mcr.microsoft.com/playwright/mcp` `v0.0.85`, pinned by digest, in
@@ -30,7 +36,7 @@ Upstream: [GitHub](https://github.com/microsoft/playwright-mcp)
 | App | Deployment `playwright-mcp`, port 8000 (`/mcp`, and the legacy `/sse`) |
 | Service | `playwright-mcp`, local to homelab-wsl (not a global Service of the mesh) |
 | Ingress | None: an agent reaches it through the gateway only |
-| Gateway route | `main-browser`, the key of main only (`kubernetes/apps/ai/mcp-gateway/app/config/config.yaml`) |
+| Gateway route | `household-browser`, the keys of finance and health, and the probe key for a list only (`kubernetes/apps/ai/mcp-gateway/app/config/config.yaml`) |
 | Tool dump | `kubernetes/apps/ai/mcp-gateway/tools/browser.json`, the tools of the release of the pinned image (its npm package and README); the daily probe checks the 21 names against the image |
 | Network policy | CiliumNetworkPolicy `playwright-mcp` (`app/networkpolicy.yaml`) |
 | Data | None: `--isolated` gives each session a fresh browser profile in memory, and `/tmp` and the home directory are `emptyDir` |
@@ -75,8 +81,9 @@ credential (R2).
 
 ## The route
 
-`main-browser` on the central MCP gateway takes the key of main only, like
-the read routes of main, and sends the server no credential. Its rule
+`household-browser` on the central MCP gateway takes the keys of finance and
+health, and the probe key of the household for a list only. It sends the
+server no credential. Its rule
 names, by exact name, the core tools of the dump of the pinned release, with
 five left out:
 
@@ -96,53 +103,19 @@ so this route is `statefulMode: stateful`: the gateway gives the client a
 session ID that holds the ID of the server session, and each call of that
 session reaches the same server session. The session key of the gateway is
 off (`config.session.key: disabled`), so its session ID is that ID in
-base64, with no secret in it; only the key of main reaches the route, and
+base64, with no secret in it; only those keys reach the route, and
 the server makes a random ID for each session.
 
 ## The prompt before a form
 
-The host approval plugin of the main agent asks the approver before each
-browser tool that can send a form (Design Doc, section 4.2.6, "A public
-form"). Its `promptTools` name seven tools by exact name, as the agent
-sees them (`<server>__<tool>`): `browser__browser_click`,
-`browser__browser_drag`, `browser__browser_fill_form`,
-`browser__browser_handle_dialog`, `browser__browser_press_key`,
-`browser__browser_select_option` and `browser__browser_type`. A click can
-send a form, a drag can drop an element on a target that sends, a key can
-be Enter, a type can submit, a select can send a form on change, and a
-dialog can be a confirm. The plugin matches the full tool name, and a call of one of them
-waits for the card in the direct chat of the approver; a no or no answer
-in 10 minutes refuses it. Since agent image 0.5.2 these tools run only in
-a turn of the approver on his channel, with the same requester check as
-the host tools: a turn of the Control UI, of a group or of a job is
-refused before a card. The tools that read a page (`browser_navigate`,
-`browser_snapshot`, `browser_find`, the network reads) and the tools that
-move in the page (`browser_hover`, `browser_tabs`) do not ask. A page can still send data on a load or a hover, as any public page
-can; the egress goes to public sites through the fetch proxy only.
-
-## The switch
-
-The switch turns the browser on when the config of the main agent
-(`agents/main/agent/config/openclaw.json`) has the entry `browser` at
-`http://mcp-gateway.ai.svc.cluster.local:3000/main-browser/mcp`, with
-`Bearer ${MCP_GATEWAY_KEY}` and a `toolFilter` of the 21 tools of the rule,
-and `tools.sandbox.tools.alsoAllow` names each of them as
-`browser__<tool>`, with no wildcard. The browser is live for use when the
-rows of the owner's test then pass. The switch is one small pull request, the
-last of the browser step; it opens after the rows below that a probe can
-prove pass, and the owner's word. Its way back is its revert.
-`observability/tests/test_main_browser.py` holds both states: no entry and
-no browser tool, or the entry with exactly the tools of the rule.
-
-| Row (Design Doc, section 4.2.6) | Before the switch | After the switch |
-| --- | --- | --- |
-| The route and the reach of the gateway to the browser | **The daily gateway probe of main** (item 8 of [the probe](mcp-gateway.md#the-probe)): a session opens through the gateway and the browser | The same |
-| The browser tool rule: no `browser_run_code_unsafe`, `browser_evaluate`, `browser_file_upload`, `browser_drop` or `browser_install` | **The daily gateway probe of main**: the list of the route equals the rule; the tests read the rule against the dump | The owner asks the agent for its browser tools |
-| Browser isolation: two sessions do not see the cookies of each other | The lab of the tests: two sessions through the gateway at its pin keep two pages (a fake browser, `--isolated` in the tests) | The owner's test: a page in one chat is not in the other |
-| The browser egress: a navigation to a cluster service, a house address and a host fails; a public HTTPS site loads | The lab of the fetch proxy refuses each request inside (`test_main_fetch_proxy.py`); the tests read the proxy flag and the policies. No probe drives the browser | The owner asks for a public page, a cluster service and plain HTTP; the fetch proxy log counts the refusals |
-| The prompt before a form | The tests read `promptTools`; the plugin lab of the agent image | The owner asks for a form; a card comes, and a no stops it |
-| A page that registers a WebMCP tool adds no tool | `--no-webmcp` is in the tests | The owner's test with a page that does |
-| A pod that is not the gateway can not reach the browser | The daily gateway probe of each domain (item 7 of [the probe](mcp-gateway.md#the-probe)) | The same |
+The host approval plugin of the household asks an adult before each browser
+tool that can send a form: `browser_click`, `browser_drag`,
+`browser_fill_form`, `browser_handle_dialog`, `browser_press_key`,
+`browser_select_option` and `browser_type` (`alwaysAskTools` in
+`agents/household/agent/config/openclaw.json`, as `*__<tool>`). The tools that
+read a page or move in it do not ask. A page can still send data on a load or
+a hover, as any public page can; the egress goes to public sites through the
+fetch proxy only.
 
 ## Updates
 
@@ -163,8 +136,6 @@ example `KubeDeploymentReplicasMismatch` after 15 minutes.
 
 ## What is left
 
-- **Not live for use** until the rows of the owner's test pass, after
-  [the switch](#the-switch).
 - **No signed-in site.** A signed-in session is a credential in this pod
   (R2); each site would get an account of its own, a Secret and a route of
   its own, on the owner's word.

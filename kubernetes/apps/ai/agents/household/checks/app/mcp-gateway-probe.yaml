@@ -9,7 +9,7 @@
 #   mounted here), and a call is refused at the gateway;
 # - the probe key gets a 401 on the vault route of finance, and a straight
 #   connection to the vault server of finance times out (R6);
-# - the probe key gets a 401 on a route of finance, on the vault, browser and
+# - the probe key gets a 401 on a route of finance, on the vault and
 #   host routes of main, and on each route of infra;
 # - a straight connection to the browser server times out: only the gateway
 #   may reach it. This pod is a pod of the agent's namespace that is not the
@@ -123,7 +123,6 @@ spec:
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-diagram/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-hass/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-host/mcp,
-                    http://mcp-gateway.ai.svc.cluster.local:3000/main-browser/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/main-host/mcp
                 - name: GATEWAY_ONLY_SERVERS
                   value: playwright-mcp.ai.svc.cluster.local:8000,hass-proxy.agents-household.svc.cluster.local:3000,ha-mcp.agents-household.svc.cluster.local:8086,mealie-mcp.agents-household.svc.cluster.local:3000

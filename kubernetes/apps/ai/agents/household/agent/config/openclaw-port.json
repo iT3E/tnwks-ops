@@ -132,7 +132,6 @@
           "canvas",
           "dashboard",
           "screen",
-          "coord_browser__*",
           "coord_hass__*",
           "coord_hass_ask__*",
           "coord_hamcp__*",
@@ -163,13 +162,6 @@
       "sandboxPort": 18790
     },
     "servers": {
-      "coord_browser": {
-        "url": "http://mcp-gateway.ai.svc.cluster.local:3000/household-browser/mcp",
-        "transport": "streamable-http",
-        "headers": {
-          "Authorization": "Bearer ${MCP_KEY_COORDINATOR}"
-        }
-      },
       "coord_hass": {
         "url": "http://mcp-gateway.ai.svc.cluster.local:3000/household-hass/mcp",
         "transport": "streamable-http",
@@ -715,7 +707,6 @@
             "canvas",
             "dashboard",
             "screen",
-            "coord_browser__*",
             "coord_hass__*",
             "coord_hass_ask__*",
             "coord_hamcp__*",
@@ -1128,7 +1119,6 @@
           "askTools": [
             "message",
             "web_fetch",
-            "coord_browser__*",
             "browser"
           ],
           "alwaysAskTools": [
@@ -1231,7 +1221,7 @@
         "config": {
           "enabled": true,
           "path": "/home/node/config/policy.jsonc",
-          "expectedHash": "sha256:7fcea323650eab22a531531aa42f399055a888c49761aa577bc605a6eeb8f587"
+          "expectedHash": "sha256:05de92af1c2c14bbe0d9a4dffb20f46846ff10d0d8bb37d2c5095e59631c5309"
         }
       }
     }
