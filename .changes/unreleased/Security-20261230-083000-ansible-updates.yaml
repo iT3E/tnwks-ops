@@ -1,0 +1,3 @@
+kind: Security
+body: 'Ansible tooling updates in one change: wcmatch 13.0 (security), ansible-lint 26.11.1 and a new digest of the ubuntu build image of the Coral shim'
+time: 2026-12-30T08:30:00.000000000Z
