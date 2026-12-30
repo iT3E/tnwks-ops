@@ -4853,15 +4853,18 @@ kubectl -n agents-household get job \
 | 10 | The restore is not the share, or a side has a path that uid 10001 can not read, or the test proves nothing: the restore is empty or has no note, or no file was compared (`nothing-to-compare`) |
 | 11 | The check could not run or finish: the name of the snapshot, a mount, the memory volume, or a share that dropped out during the check, even for a moment (`share-lost`) |
 | 12 | Only entries below a folder that changed after the snapshot are missing (a folder renamed after it). Run the test again on the next nightly snapshot. A second 12 in a row, on that snapshot, is a fault of the restore |
+| 13 | No fault was found, but too little was compared (`few-compared`): fewer than half of the restored files outside `.openclaw`, or no note, are the same on the share. Run the test again on a newer snapshot, soon after the nightly run |
 | other | A crash of the script or of the pod |
+
+A cache folder tag (`CACHEDIR.TAG`) that is written again after the snapshot can give a false 10; see the infra section.
 
 A Job stopped by its deadline has the reason `DeadlineExceeded`. The reasons
 and the counts are in Loki, `{namespace="agents-household", app="workspace-<agent>-restore-check"}`,
 with the reasons of the table in the infra section and `agent=` in the
 result line. The infra agent can not read the logs of the household in Loki:
-it reads the state of the Job, and the owner reads the counts if they are
-needed. There, read `older=` (the files compared) against `files=`: a pass
-says nothing about the files counted in `newer=`.
+it reads the state of the Job, and that is enough. A pass means that at least
+half of the restored files outside `.openclaw`, and at least one note, are the
+same on the share. It says nothing about the files counted in `newer=`.
 
 **The second change**, after the result is read and recorded, takes the line
 out of `household/kustomization.yaml` and runs `classlist.py write`. Flux
