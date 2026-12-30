@@ -1,0 +1,7 @@
+---
+# The cards of the house. Raise ?v= with every change to a card file: /local is
+# cached for weeks, and the ?v= is what makes a browser fetch the new copy.
+- url: /local/tnwks-kitchen/kitchen-cards.js?v=1.16.0
+  type: module
+- url: /local/tnwks-security/person-alerts-card.js?v=2.0.0
+  type: module

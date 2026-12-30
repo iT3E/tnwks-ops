@@ -244,10 +244,13 @@ depends on `cnpg-app`; `cnpg-cluster-prometheusrules` depends on
 
 ### Home Assistant config
 
-Home Assistant's own YAML (automations, helpers, dashboards) lives in
+Home Assistant's own YAML lives in
 `kubernetes/apps/home-automation/home-assistant/app/config/`, delivered as
 ConfigMaps with Flux substitution off (per-cluster values come in as env vars
-and are read with `!env_var`). Integrations, registries and the HTTP server
+and are read with `!env_var`). The house content there (packages, dashboards but
+Monitoring, our own cards and integrations, each `lovelace/*/house.yaml`) is only
+the source of a one-time copy to the PVC: the household agent changes the live
+files, and an edit in git has no effect. Integrations, registries and the HTTP server
 settings are UI-only and live on the PVC — `docs/apps/home-assistant.md` has the
 ownership split and the one-time setup. `.github/workflows/home-assistant.yaml`
 runs `check_config` against the pinned image on every PR that touches the app.

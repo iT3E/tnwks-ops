@@ -51,16 +51,75 @@ HA can't be fully declared in YAML. Since
 any integration that talks to a device or service is UI-only. Since 2026.8 the
 HTTP server settings are too. So ownership is split:
 
-| Git (`app/config/`, read-only in the UI)                                    | UI (`/config/.storage` on the PVC)                                     |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Core settings: name, location, units, time zone, URLs                       | Integrations: MQTT, Frigate, Telegram bot, Z-Wave JS, …                |
-| Recorder, SSO (`auth_oidc`), dashboard resources                            | HTTP server: proxy trust, IP bans                                      |
-| `packages/`: automations, helpers, templates                                | Entity / device / area / floor / label registries                      |
-| `dashboards/`: YAML-mode dashboards (Security)                              | Users, the Overview dashboard, energy settings                         |
-| Custom integration and card versions (`helmrelease.yaml`)                   | `automations.yaml`, `scripts.yaml`, `scenes.yaml` (the UI editors)     |
+| Git (`app/config/`, infra)                                 | The house content (files on the PVC, the household agent) | UI (`/config/.storage` on the PVC)                                 |
+| ---------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------ |
+| Core settings: name, location, units, time zone, URLs      | `packages/`: automations, helpers, templates              | Integrations: MQTT, Frigate, Telegram bot, Z-Wave JS, …            |
+| Recorder, SSO (`auth_oidc`)                                | `dashboards/`: the YAML dashboards but Monitoring         | HTTP server: proxy trust, IP bans                                  |
+| Third-party cards (`lovelace/resources/infra.yaml`)        | Our own cards: `www/tnwks-kitchen/`, `www/tnwks-security/` | Entity / device / area / floor / label registries                  |
+| The Monitoring dashboard (`dashboards-infra/`)             | Our own integrations: `custom_components/kitchen_lists/`, `pacific_power_credits/` | Users, the Overview dashboard, energy settings |
+| Custom integration and card versions (`helmrelease.yaml`)  | The lists of both: `house.yaml` in `lovelace/resources/` and `lovelace/dashboards/` | `automations.yaml`, `scripts.yaml`, `scenes.yaml` (the UI editors) |
 
-Back up the UI half with HA's own backups (Settings > System > Backups). Git
-can't rebuild it.
+The nightly kopiur snapshot of the volume is the only copy of the UI part and
+of each change of the house content since its copy
+([backups.md](../operations/backups.md)). Git can't rebuild them. Don't restore
+one of HA's own backups in this pod. This is from the code of HA, not tried: it
+first deletes the entries of `/config` one by one, and must fail at a file that
+the pod mounts from git, with the entries before it gone.
+
+### The house content
+
+Since phase 7 of tnwks-coe effort 0013 the house content lives on the volume
+`config-home-assistant-0`, and the household agent changes it there with the
+file tools of HA-MCP ([HA-MCP route](#ha-mcp-route)). **A change of one of these
+files in git has no effect on a running Home Assistant** (it only restarts the
+pod). Git keeps the files until phase 8, as the source of the first copy. Where
+this page names a file of the house content under `config/`, the live file has the
+same path under `/config/`.
+
+`prepare-config.sh` makes the copy in the init container, which mounts the files
+of git at `/house`:
+
+- **No mark** (`/config/.tnwks-house/copied`): it stages all files on the volume,
+  gives each folder its place in one rename, and writes the mark last. A copy
+  that stops halfway runs again at the next start. The app container starts
+  only after the script ends well.
+- **The mark is there:** it changes nothing in these folders, whatever is in git.
+- **An empty folder**, as the old mounts left them, is removed and made again, so
+  the user of Home Assistant (568) owns it.
+- **A folder with other content and no mark** is never deleted: it moves to
+  `/config/.tnwks-house/kept/<time>/`, and the copy of git takes its place. If it
+  can't move, the script stops with an error and Home Assistant does not start.
+
+To take a file of git again before phase 8, remove the mark and restart the pod.
+All house folders then come from git, and the live ones go to `kept/`. Nothing
+empties `kept/`.
+
+`configuration.yaml` merges the files of `lovelace/resources/` (cards) and of
+`lovelace/dashboards/` (dashboards). In each folder `infra.yaml` is from git,
+read-only, and `house.yaml` is of the house. The names give the order, so an entry
+of infra wins over one of the house with the same URL path.
+
+**A restored volume.** The mark is a file on the volume, so it comes back with
+the content.
+
+- From before phase 7 there is no mark, and the house folders are empty or not
+  there: the next start copies them from git, as they were at the merge or as git
+  has them now. After phase 8 git has no copy, so such a snapshot (kopiur keeps
+  monthly ones for 6 months) then needs the files of the last commit before
+  phase 8.
+- From after phase 7 the mark and the live content come back together, and git is
+  not read.
+- The standby site runs Home Assistant at 0 replicas, so no init container runs
+  there: the weekly restore only mirrors the volume, with the mark. At a
+  failover the first start passes the lease gate, then runs the script, and one of
+  the two cases above holds.
+
+**A revert of phase 7.** The mounts of git cover the folders again, and Home
+Assistant shows the content of git: each live change since the merge is out of
+use, a new card and a new dashboard too, but stays on the volume below the
+mounts. A second merge finds the old mark and brings that live content back. A
+change of git from between the two has no effect then, unless you remove the mark
+before the second merge.
 
 Room and device tiles come from HA's built-in Overview dashboard, which is
 built from area assignments. To get them, put devices in areas. They don't need
@@ -71,15 +130,20 @@ YAML.
 ```
 app/
 ├── helmrelease.yaml           # image, versions, env, mounts
-├── kustomization.yaml         # one ConfigMap per directory below
+├── kustomization.yaml         # one ConfigMap per directory below; "copied" = the first copy only
 ├── secrets.sops.yaml          # HASS_LATITUDE / LONGITUDE / ELEVATION
 ├── config/
 │   ├── configuration.yaml     # → /config/configuration.yaml
-│   ├── packages/*.yaml        # → /config/packages/
-│   ├── dashboards/*.yaml      # → /config/dashboards/
-│   ├── www/tnwks-kitchen/     # → /config/www/tnwks-kitchen/ (our own cards, /local/tnwks-kitchen/)
-│   └── www/tnwks-security/    # → /config/www/tnwks-security/ (the alert schedule card)
-└── scripts/prepare-config.sh  # init container: installs custom integrations + cards
+│   ├── dashboards-infra/      # → /config/dashboards-infra/ (Monitoring)
+│   ├── lovelace/*/infra.yaml  # → /config/lovelace/*/infra.yaml (third-party cards, Monitoring)
+│   ├── lovelace/*/house.yaml  # copied to /config/lovelace/*/
+│   ├── packages/*.yaml        # copied to /config/packages/
+│   ├── dashboards/*.yaml      # copied to /config/dashboards/
+│   ├── www/tnwks-kitchen/     # copied to /config/www/tnwks-kitchen/ (our own cards, /local/tnwks-kitchen/)
+│   ├── www/tnwks-security/    # copied to /config/www/tnwks-security/ (the alert schedule card)
+│   └── custom_components/     # copied to /config/custom_components/ (our own integrations)
+├── scripts/prepare-config.sh  # init container: the one-time copy, custom integrations + cards
+└── tests/                     # run in the pinned image by CI
 ```
 
 Flux variable substitution is off for these ConfigMaps, so Jinja is never
@@ -258,7 +322,7 @@ Rooms are the ones made in the Mi Home app, cleaned by segment id
 16 Living room. `packages/robovac.yaml` has `script.robovac_clean_rooms`
 (any of them, `rooms: ["18"]`) and one script per room, which the Clean
 playroom / kitchen / living room buttons on Home run. The map card on Home
-(`custom:xiaomi-vacuum-map-card`, resource in configuration.yaml) selects
+(`custom:xiaomi-vacuum-map-card`, resource in `lovelace/resources/infra.yaml`) selects
 the same rooms; its outlines are the image's `rooms` boxes.
 
 Consumables on the Robovac view are gauges from each part's full life
@@ -335,16 +399,21 @@ statistics are still where energy history lives.
 
 ## Making a change
 
+This is the way for the files of infra. The household agent changes the
+[house content](#the-house-content) on the volume, with no pull request. A pull
+request that edits it in git changes nothing in the house.
+
 1. Edit or add a file under `config/`. A **new** file must also be listed under
    `configMapGenerator` in `kustomization.yaml` (CI checks this).
 2. Open a PR. The `Home Assistant` workflow runs HA's `check_config` against
-   the pinned image and integration versions. The installed integrations are
+   the pinned image and integration versions, on a fresh volume that
+   `prepare-config.sh` fills as in the pod. The installed integrations are
    cached under a key built from those versions and `prepare-config.sh`, so
    only a version bump downloads from GitHub.
 3. After merge, Flux updates the ConfigMap and reloader restarts the pod.
 
 A PR that only edits existing files under `config/` doesn't need a Changie
-fragment, because automation and dashboard tuning doesn't cut a release. A PR
+fragment. A PR
 that touches anything else (including a new config file, since that edits
 `kustomization.yaml`) needs one as usual.
 
@@ -493,7 +562,7 @@ adult's helpers by name and shows: where they are, a **Right now** line
 why), and the three rules, each with a one-line summary in plain words, an
 on/off switch or the away choice, day buttons and native From/To pickers.
 Every tap calls the helper's own service, so there is nothing to save. Bump the
-`?v=` on its resource in `configuration.yaml` with every change to the file.
+`?v=` on its resource in `lovelace/resources/house.yaml` with every change to the file.
 
 ### Settings survive restarts
 
@@ -512,7 +581,7 @@ The Apolosign display in the kitchen (2160x3840 at 480 dpi, so a 720x1280 CSS
 viewport) runs the **Kitchen** dashboard, `config/dashboards/kitchen.yaml`.
 Its cards are ours, in `config/www/tnwks-kitchen/kitchen-cards.js`: plain
 custom elements, no build step. HA caches `/local` for a long time, so bump
-the `?v=` on its resource in `configuration.yaml` with every change to it.
+the `?v=` on its resource in `lovelace/resources/house.yaml` with every change to it.
 
 Routines (chores) are UI-owned data, so the family can add, change and
 delete them on the display: `+` and `✎` next to each name on the Routines tab,
@@ -953,12 +1022,16 @@ with a Home Assistant admin user of its own, apart from `agent-household`.
   `ha_reload_core` is on: it reloads the YAML of an integration or one
   config entry, the step after an edit, and never restarts Home Assistant.
 - **The house files.** `ha_list_files`, `ha_read_file` and `ha_write_file` reach
-  the house content only (G-F, below), and `ha_delete_file` asks an adult. Git
-  still mounts these folders read-only, so a write fails in Home Assistant
-  until the content moves to the volume (tnwks-coe effort 0013, phase 7).
-  The component refuses a write outside `www/`, `themes/`, `custom_templates/`
-  and `dashboards/` too, until the other folders are in the options of its
-  entry, HA-MCP File & YAML Tools.
+  the house content only (G-F, below), and `ha_delete_file` asks an adult. The
+  files are on the volume ([The house content](#the-house-content)). The
+  component refuses a write outside `www/`, `themes/`, `custom_templates/` and
+  `dashboards/` too, until the other folders are in the options of its entry
+  ([The extra file paths](#the-extra-file-paths)).
+- **What applies when.** The text of a dashboard and the list of cards need no
+  restart. A new dashboard and a change of a Python file need one. A YAML error in
+  a package or in a `lovelace/` list starts Home Assistant in recovery mode, with
+  no custom integration and so with no file tools: run `ha_get_system_health`
+  with `config_check`, and read its warnings, before a restart.
 - **The restart.** `ha_restart` asks an adult. It checks the config first and
   stops at an error. No argument skips the check: `confirm` must be true, and
   `safe_mode` starts Home Assistant with no custom integration and no card.
@@ -1072,6 +1145,20 @@ outside the gateway. The file tools of the entry are on for the house files
 (`HAMCP_ENABLE_FILESYSTEM_TOOLS`, G-F). Its YAML tools stay in the class off,
 and `ENABLE_YAML_CONFIG_EDITING` of the server stays `false`. Setting up the entry installs the pinned `ha-mcp`
 package of its manifest into Home Assistant from PyPI.
+
+#### The extra file paths
+
+Once, by an admin in the app. The list is in `.storage`, not in git:
+
+1. Settings > Devices & services > **HA-MCP — Manage Home Assistant with AI** >
+   the entry **HA-MCP File & YAML Tools** > Configure (the gear). The form has
+   the title **HA-MCP File & YAML Tools**.
+2. In **Extra file paths** add four entries, each as an item of its own, with no
+   slash at the start: `packages`, `lovelace`,
+   `custom_components/kitchen_lists`, `custom_components/pacific_power_credits`.
+   Leave **Extra YAML write keys** as it is.
+3. Submit. It applies at once, with no restart. Open the form again: a path that
+   the component refuses is dropped with no message.
 
 ## Break-glass
 
