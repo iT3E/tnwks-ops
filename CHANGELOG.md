@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.783.0 - 2026-12-30
+
+### Changed
+
+* Prowler 5.55.0, with its check catalogue. The scan lists do not change
+
 ## v2.782.0 - 2026-12-30
 
 ### Changed
