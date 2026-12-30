@@ -1,0 +1,3 @@
+kind: Changed
+body: The browser of the infra agent is the one at homelab-wsl-02 (browserless-site2). Household still uses the one of homelab-wsl
+time: 2026-12-30T18:45:00.000000000Z

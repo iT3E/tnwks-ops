@@ -70,11 +70,11 @@ connection.
 | --- | --- |
 | App | HelmRelease `browserless` in `ai`, port 3000 |
 | Service | `browserless`, local to homelab-wsl |
-| Copy at site 2 | `browserless-site2`, not used yet (The move to site 2, below) |
+| Copy at site 2 | `browserless-site2`, the browser of infra; household still uses the one of site 1 (The move to site 2, below) |
 | Ingress | None |
 | Secret | `browserless-secret` (`TOKEN`), and the same value as `BROWSERLESS_TOKEN` in `agent-secret` of infra; both set by the owner with sops |
 | Admin grant | Secret `agent-identity-scopes` in `agents-infra`, key `identity-scopes.json`: `{"<email of the UI user>": ["operator.admin"]}` |
-| Agent config | `browser` in `plugins.allow` and in `tools.deny`; `browser.profiles.cluster` attaches to `ws://browserless.ai.svc.cluster.local:3000`; `gateway.auth.identityScopes` includes the grant |
+| Agent config | `browser` in `plugins.allow` and in `tools.deny`; `browser.profiles.cluster` attaches to `ws://browserless-site2.ai.svc.cluster.local:3000`; `gateway.auth.identityScopes` includes the grant |
 | Test | `observability/tests/test_infra_native_browser.py` (the rails); the labs of phase 4 are a file each, `test_infra_native_browser_{lock,port,first_rollout,crash}.py`, with their helpers in `infra_native_browser_lab.py` |
 
 ## The move to site 2
@@ -83,10 +83,11 @@ homelab-wsl (site 1) is short of memory, so the browser moves to
 homelab-wsl-02 (site 2). The gateways and the fetch proxies stay at site 1.
 Each step is one pull request, and the browser of site 1 runs until the last.
 
-1. **A second browser** (this step). `browserless-site2` runs in `ai` at site
-   2 with the settings of the first one, and no profile names it. Manifests:
+1. **A second browser** (done). `browserless-site2` runs in `ai` at site
+   2 with the settings of the first one. Manifests:
    `kubernetes/apps/ai/browserless-site2`.
-2. **The switch.** In `openclaw.json` and `openclaw-port.json` of infra and of
+2. **The switch**, infra first (done) and household after infra has loaded
+   pages through it, each in its own pull request. In `openclaw.json` and `openclaw-port.json` of infra and of
    household, the host in `cdpUrl` and in `ssrfPolicy.allowedHostnames`
    becomes `browserless-site2.ai.svc.cluster.local`. The rest of the URL
    stays: the launch argument already names the fetch proxies by names that
@@ -134,7 +135,7 @@ the gateways restart onto the browser of site 1, which still runs. After step
 - **No local browser.** `attachOnly` on the plugin and the profile.
 - **No page script from the agent.** `evaluateEnabled: false`.
 - **SSRF policy**: no private network for a navigation. One exact host is
-  allowed, `browserless.ai.svc.cluster.local`, since the product checks the
+  allowed, `browserless-site2.ai.svc.cluster.local`, since the product checks the
   remote CDP host with the same policy and the Service has a private address;
   without it the panel says "Remote CDP for profile cluster is not
   reachable".
