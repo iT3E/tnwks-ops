@@ -181,6 +181,12 @@ resources:
   - ../../../apps/photo-archive/archive-seed/ks.yaml
   - ../../../apps/photo-archive/archive-extend/ks.yaml
   - ../../../apps/photo-archive/archive-audit/ks.yaml
+  # The ski planner (docs/apps/ski-planner.md): its namespace and policies, its
+  # database (primary here, standby on homelab-wsl) and its router.
+  - ../../../apps/ski-planner/namespace.yaml
+  - ../../../apps/ski-planner/networkpolicy.yaml
+  - ../../../apps/ski-planner/ks.yaml
+  - ../../../apps/ski-planner/router/ks.yaml
   - ../../../apps/monitoring/pushgateway/ks.yaml
   # Trivy Operator (kubernetes/apps/security/trivy-operator/README.md): the
   # checks of this cluster and of its images. Each cluster runs it with the

@@ -186,6 +186,7 @@ spec:
           'flux-system/agents-infra-workspace-share': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-write-guard': ['flux-system/cluster-apps'],
           'flux-system/agents-lab-agent': ['flux-system/cluster-apps-wsl-02'],
+          'flux-system/agents-lab-edge-lab': ['flux-system/cluster-apps-wsl-02'],
           'flux-system/agents-lab-sandbox-gateway': ['flux-system/cluster-apps-wsl-02'],
           'flux-system/agents-main-fetch-proxy': ['flux-system/cluster-apps'],
           'flux-system/agents-main-vault-backup': ['flux-system/cluster-apps'],
@@ -311,6 +312,8 @@ spec:
           'flux-system/security-wazuh-settings': ['flux-system/cluster-apps-wsl-02'],
           'flux-system/site-lease-fence': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/sites-runner': ['flux-system/cluster-apps'],
+          'flux-system/ski-planner-db': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
+          'flux-system/ski-planner-db-standby-gate': ['flux-system/cluster-apps'],
           'flux-system/smokeping-prober': ['flux-system/cluster-apps'],
           'flux-system/snmp-exporter': ['flux-system/cluster-apps'],
           'flux-system/standby-restore': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
@@ -472,7 +475,8 @@ spec:
           'kubernetes/apps/production/things-api/db/',
           'kubernetes/apps/production/transcriber/db/',
           'kubernetes/apps/production/vaultwarden/db/',
-          'kubernetes/apps/selfhosted/plausible/db/'
+          'kubernetes/apps/selfhosted/plausible/db/',
+          'kubernetes/apps/ski-planner/db/'
         ]
     - name: parentObjects
       expression: >-
@@ -523,6 +527,7 @@ spec:
             'CiliumNetworkPolicy/agents-household/allow-dns',
             'CiliumNetworkPolicy/agents-infra/allow-dns',
             'CiliumNetworkPolicy/agents-lab/allow-dns',
+            'CiliumNetworkPolicy/ski-planner/router-data',
             'Namespace//agent-sandbox-system',
             'Namespace//agents-household',
             'Namespace//agents-infra',
@@ -541,13 +546,15 @@ spec:
             'Namespace//production',
             'Namespace//security',
             'Namespace//selfhosted',
+            'Namespace//ski-planner',
             'Namespace//tools',
             'NetworkPolicy/agent-sandbox-system/default-deny',
             'NetworkPolicy/agents-household/default-deny',
             'NetworkPolicy/agents-infra/default-deny',
             'NetworkPolicy/agents-lab/default-deny',
             'NetworkPolicy/photo-archive/default-deny',
-            'NetworkPolicy/security/default-deny'
+            'NetworkPolicy/security/default-deny',
+            'NetworkPolicy/ski-planner/default-deny'
           ]
         }
     # END classlist.py

@@ -3,6 +3,42 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.792.0 - 2026-12-30
+
+### Changed
+
+* The Valheim server has no password; only its allowed client network can join
+
+## v2.791.0 - 2026-12-30
+
+### Added
+
+* Edge proxy lab at site 2: one-shot Jobs that compare edge proxies with an external sign-in check, on made-up data
+
+## v2.790.0 - 2026-12-30
+
+### Changed
+
+* A lost database of the ski planner is restored from its backup. The patch that made an empty one at the first start is removed
+
+## v2.789.0 - 2026-12-30
+
+### Changed
+
+* CI: the observability tests parse YAML with the C loader, a test file that the test map does not know runs on every pull request, and a new app no longer makes the map stale. The four longest test files have a runner of their own
+
+## v2.788.0 - 2026-12-30
+
+### Changed
+
+* The infra agent runs agent image 0.38.1 (OpenClaw 2026.12.22) and uses the browser at homelab-wsl-02 (browserless-site2). Household still uses the one of homelab-wsl
+
+## v2.787.0 - 2026-12-30
+
+### Added
+
+* Ski planner, the platform only (docs/apps/ski-planner.md): the private repository tnwks-ski-planner, the namespace ski-planner on homelab-wsl-02 with deny by default, its database with a standby on homelab-wsl and a backup, and a Valhalla router with a CronJob that builds its road data each month. No public name and no web service yet.
+
 ## v2.786.0 - 2026-12-30
 
 ### Changed

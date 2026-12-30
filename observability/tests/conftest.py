@@ -36,6 +36,7 @@ import uuid
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = Path(__file__).resolve().parent
@@ -43,6 +44,21 @@ _ROOT = str(ROOT)
 _TESTS = str(TESTS) + os.sep
 SKIP = (".git/", "observability/.venv/", ".venv/")
 WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
+
+
+# PyYAML's own loader is pure Python, and the tests that walk a site parse all
+# of kubernetes/ again in each test: that was most of the time of the part
+# "labs". libyaml's loader builds the same objects with the same constructors,
+# about 8 times faster. Only the two functions change, so a test that names a
+# loader keeps it.
+if yaml.__with_libyaml__:
+    def _safe_load(stream):
+        return yaml.load(stream, Loader=yaml.CSafeLoader)
+
+    def _safe_load_all(stream):
+        return yaml.load_all(stream, Loader=yaml.CSafeLoader)
+
+    yaml.safe_load, yaml.safe_load_all = _safe_load, _safe_load_all
 
 _out = os.environ.get("TNWKS_TEST_DEPS_OUT")
 _current: str | None = None

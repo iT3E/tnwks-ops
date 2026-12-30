@@ -79,7 +79,7 @@ jobs:
         run: |
           uv run --project observability python security/generate.py --check
           uv run --project observability ruff check --config observability/pyproject.toml security
-          uv run --project observability pytest security/tests -q -m "not pwsh"
+          uv run --project observability pytest security/tests -q -m "not pwsh" -n auto --dist loadfile
 
   # The tests of observability/tests. They start containers and wait for
   # them: one after the other, in `contracts`, they took 13 minutes. A runner
@@ -91,14 +91,15 @@ jobs:
   # one on each worker: on the runner of `others` they shared the CPUs with
   # the rest, and took 2 to 3 times as long as on a runner of their own.
   # `gateways` is the labs of the agent gateways and their tool servers.
+  # `switches` is the four longest files of what was `others`, one on each
+  # worker.
   # `others` is each file that no other part names: test_ci_parts.py checks
   # that no file is in no part. --durations names the slowest tests of a run.
   tests:
     name: tests (${{ matrix.part }})
     runs-on: ubuntu-26.04
-    # `others` took 12 to 20 minutes on 2026-12-01 with the files of `labs`
-    # and `gateways` in it, and 9 with those of `gateways` only. Split a part
-    # again before it nears 25.
+    # `others` took 15 to 23 minutes on 2026-12-30 with the files of
+    # `switches` in it. Split a part again before it nears 25.
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -122,6 +123,12 @@ jobs:
               observability/tests/test_litellm_key_prune.py
               observability/tests/test_main_agent_backup.py
               observability/tests/test_main_control_ui_user.py
+          - part: switches
+            select: >-
+              observability/tests/test_agent_share_in_place.py
+              observability/tests/test_agent_sandbox_guard_remote.py
+              observability/tests/test_infra_native_browser_port.py
+              observability/tests/test_infra_native_browser_crash.py
           - part: others
             select: >-
               observability/tests
@@ -138,6 +145,10 @@ jobs:
               --ignore=observability/tests/test_litellm_key_prune.py
               --ignore=observability/tests/test_main_agent_backup.py
               --ignore=observability/tests/test_main_control_ui_user.py
+              --ignore=observability/tests/test_agent_share_in_place.py
+              --ignore=observability/tests/test_agent_sandbox_guard_remote.py
+              --ignore=observability/tests/test_infra_native_browser_port.py
+              --ignore=observability/tests/test_infra_native_browser_crash.py
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -199,6 +210,24 @@ jobs:
         with:
           name: test-deps-map
           path: ${{ runner.temp }}/map/observability.json
+          retention-days: 30
+          if-no-files-found: error
+      # The daily refresh reads text, not a zip, and only a small file: the
+      # change of the map as a patch, with the checksum of the new map.
+      - name: Write the change of the map
+        run: |
+          map=.github/ci/test-deps/observability.json
+          cp "$RUNNER_TEMP/map/observability.json" "$map"
+          {
+            echo "sha256 $(sha256sum < "$map" | cut -d ' ' -f 1)"
+            git diff --text -- "$map"
+          } > "$RUNNER_TEMP/test-deps-map.patch.txt"
+          git checkout -q -- "$map"
+      - name: Upload the change of the map
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/test-deps-map.patch.txt
+          archive: false
           retention-days: 30
           if-no-files-found: error
       - name: Check the map of main

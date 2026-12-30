@@ -47,7 +47,8 @@ DEPLOYMENT = AGENT / "app/deployment.yaml"
 AGENT_POLICY = AGENT / "app/networkpolicy.yaml"
 
 
-SERVICE = "browserless.ai.svc.cluster.local"
+# The browser of site 2 (docs/apps/browserless.md, "The move to site 2").
+SERVICE = "browserless-site2.ai.svc.cluster.local"
 
 
 PROXY = "http://fetch-proxy.agents-infra.svc.cluster.local:8080"

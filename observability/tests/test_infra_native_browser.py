@@ -199,7 +199,8 @@ def test_the_release_needs_the_token_and_sets_no_timer():
     app = release["spec"]["values"]["controllers"]["browserless"]["containers"]["app"]
     assert app["image"]["repository"] == "ghcr.io/browserless/chromium"
     assert app["envFrom"] == [{"secretRef": {"name": "browserless-secret"}}]
-    assert app["env"]["EXTERNAL"] == f"ws://{SERVICE}:3000"
+    # The browser of site 1, which household still uses.
+    assert app["env"]["EXTERNAL"] == "ws://browserless.ai.svc.cluster.local:3000"
     # 0 is no timer; -1 timed out each job at once (the limiter of v2.65).
     assert app["env"]["TIMEOUT"] == "0"
     # The time zone of the home address that the sites see, not UTC.

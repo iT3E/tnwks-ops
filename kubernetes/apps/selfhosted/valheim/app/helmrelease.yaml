@@ -21,14 +21,7 @@ spec:
     controllers:
       valheim:
         strategy: Recreate
-        # Restart on a new SERVER_PASS: the env var is read at start.
-        annotations:
-          reloader.stakater.com/auto: "true"
         pod:
-          # Reloader missed the 2026-12-26 password change: the Secret and
-          # its annotation landed together. A new value here restarts the pod.
-          annotations:
-            valheim.home.arpa/server-pass: "2026-12-26"
           automountServiceAccountToken: false
           terminationGracePeriodSeconds: 120
           nodeSelector:
@@ -98,11 +91,10 @@ spec:
               PUID: "1000"
               PGID: "1000"
               BACKUPS_MAX_COUNT: "12"
-              SERVER_PASS:
-                valueFrom:
-                  secretKeyRef:
-                    name: valheim-secret
-                    key: SERVER_PASS
+              # Set but empty: no password. If it is unset, the image uses its
+              # own default password. The game accepts an empty one only while
+              # SERVER_PUBLIC is false. VALHEIM_CLIENT_CIDR limits who can join.
+              SERVER_PASS: ""
             securityContext:
               allowPrivilegeEscalation: false
             probes:

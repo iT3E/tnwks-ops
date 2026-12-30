@@ -16,9 +16,16 @@ each of those read. A directory that was listed with every directory under
 it becomes <dir>/** (a walk), one listed alone <dir>/* (a new file in it
 can change the test), and a directory a command used <dir>/**.
 
+A test that opened more than TREE_FILES single files of one top folder
+follows that folder (a walk by the references in the files lists no
+directory): its entry is <folder>/**, or each new app would be a read that
+the map does not cover.
+
 check is the alarm of the map: the run of main records, and a read that the
 map of main does not cover means a pull request could have skipped a test
-that this commit can fail. It also fails on a test file with no entry.
+that this commit can fail. A test file with no entry is a warning only: it
+runs on every pull request (bin/ci-changes), so none can skip it, but it
+costs time until the map is built again.
 
 Stdlib only, as bin/ci-changes.
 """
@@ -36,6 +43,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG = ROOT / ".github/ci/domains.toml"
+TREE_FILES = 100
 
 
 def ci_changes():
@@ -124,6 +132,16 @@ def patterns(files: set[str], dirs: set[str], trees: set[str],
     return sorted(out)
 
 
+def widen(globs: list[str]) -> list[str]:
+    """More than TREE_FILES single files of one top folder become <folder>/**."""
+    count: dict[str, int] = {}
+    for g in globs:
+        if "/" in g and "*" not in g:
+            count[g.split("/", 1)[0]] = count.get(g.split("/", 1)[0], 0) + 1
+    tops = {top for top, n in count.items() if n > TREE_FILES}
+    return sorted({g for g in globs if g.split("/", 1)[0] not in tops} | {f"{top}/**" for top in tops})
+
+
 def git_files() -> list[str]:
     result = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True)
     return [f for f in result.stdout.decode().split("\0") if f]
@@ -148,7 +166,7 @@ def build(reads: dict, tests_glob: str, files: list[str]) -> dict[str, list[str]
         for owner in owners:
             for kind, paths in reads.get(owner, {}).items():
                 got[kind] |= set(paths)
-        out[test] = patterns(got["files"], got["dirs"], got["trees"], children)
+        out[test] = widen(patterns(got["files"], got["dirs"], got["trees"], children))
     return out
 
 
@@ -192,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
     problems = []
     for test, got in fresh.items():
         if test not in committed:
-            problems.append(f"{test}: no entry")
+            print(f"::warning::map {path.relative_to(ROOT)} has no entry for {test}: it runs on every pull request")
             continue
         for p in uncovered(committed[test], got):
             problems.append(f"{test}: read {p}")

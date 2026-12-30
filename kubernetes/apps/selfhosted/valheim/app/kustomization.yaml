@@ -6,5 +6,4 @@ resources:
   - archive-staging.yaml
   - helmrelease.yaml
   - networkpolicy.yaml
-  - secret.sops.yaml
   - service.yaml

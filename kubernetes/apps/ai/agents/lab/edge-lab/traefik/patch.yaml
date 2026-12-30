@@ -1,0 +1,47 @@
+---
+- op: replace
+  path: /metadata/name
+  value: edge-lab-traefik
+- op: replace
+  path: /spec/template/metadata/labels/app.kubernetes.io~1instance
+  value: traefik
+- op: add
+  path: /spec/template/spec/initContainers/-
+  value:
+    name: traefik
+    image: docker.io/library/traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09
+    restartPolicy: Always
+    args:
+      - --global.checknewversion=false
+      - --global.sendanonymoususage=false
+      - --log.level=INFO
+      - --entrypoints.web.address=:8888
+      # Not the default (keep): drops a name such as X_Auth_Request_Email.
+      - --entrypoints.web.http.aliasheadersstrategy=delete
+      - --providers.kubernetesingressnginx=true
+      - --providers.kubernetesingressnginx.httpentrypoint=web
+    env:
+      - name: KUBECONFIG
+        value: /work/kubeconfig
+      # Blank: no way to the API server of the real cluster.
+      - name: KUBERNETES_SERVICE_HOST
+        value: ""
+      - name: KUBERNETES_SERVICE_PORT
+        value: ""
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: ["ALL"]
+    volumeMounts:
+      - name: work
+        mountPath: /work
+        readOnly: true
+      - name: tmp
+        mountPath: /tmp
