@@ -1,0 +1,3 @@
+kind: Changed
+body: "CI: the observability tests parse YAML with the C loader, a test file that the test map does not know runs on every pull request, and a new app no longer makes the map stale. The four longest test files have a runner of their own"
+time: 2026-12-30T20:30:00.000000000Z

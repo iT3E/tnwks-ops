@@ -89,7 +89,8 @@ tests that read the files of LiteLLM.
   so one file's cache does not hide the next file's reads.
 - **The choice.** `bin/ci-changes --select` (pull requests only) writes
   `observability_tests`: the JSON array of the test files whose entry matches
-  a changed file, plus any new test file. It is `all` with no `--select`
+  a changed file, plus every test file with no entry: what that one reads is
+  not known yet, so it runs on each pull request until the map has it. It is `all` with no `--select`
   (pushes to main, schedules, dispatches), with no map, or when a file of an
   `always` list changed (`.github/ci/**`, `bin/ci-changes`, the conftest,
   `observability/pyproject.toml`, `observability/uv.lock`). The conftest
@@ -98,7 +99,10 @@ tests that read the files of LiteLLM.
 - **The alarm.** Main runs every test of a domain that is on, records, and
   runs `bin/ci-test-deps check` against the map of main: a read that the map
   does not cover means a pull request could have skipped a test this commit
-  can fail, and the check fails, naming the test and the read. The reads are
+  can fail, and the check fails, naming the test and the read. A test file
+  with no entry is a warning: no pull request can skip it. A test that opens
+  more than 100 single files of one top folder gets `<folder>/**`, so a new
+  app does not make its entry stale. The reads are
   the run's artifact; rebuild the map from them. A failure of main that the
   pull request did not run is the same signal.
 - **Trust.** The map is in `.github/ci`, so a pull request of anyone but the

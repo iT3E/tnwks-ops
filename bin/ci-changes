@@ -64,19 +64,22 @@ def matches(files: list[str], patterns: list[str]) -> bool:
     return any(glob_regex(p).match(f) for f in files for p in patterns)
 
 
-def select_tests(spec: dict, files: list[str], test_map: dict | None) -> str | list[str]:
+def select_tests(spec: dict, files: list[str], test_map: dict | None,
+                 tree: list[str] | None = None) -> str | list[str]:
     """The test files of one selection that a change needs, or "all".
 
     "all" when there is no map or a file of the selection's `always` changed.
     A test file is chosen when a changed file matches a glob of its map
-    entry, or when the test file itself changed and has no entry (new).
+    entry, or when it has no entry: what it reads is not known yet, so it
+    runs on every pull request until the map has it. tree is the files of
+    the head commit.
     """
     if test_map is None or matches(files, spec.get("always", [])):
         return "all"
     entries = test_map["tests"]
     chosen = {test for test, globs in entries.items() if matches(files, globs)}
     tests = glob_regex(spec["tests"])
-    chosen |= {f for f in files if tests.match(f) and f not in entries}
+    chosen |= {f for f in [*files, *(tree or [])] if tests.match(f) and f not in entries}
     return sorted(chosen)
 
 
@@ -86,7 +89,8 @@ def load_map(config_dir: Path, spec: dict) -> dict | None:
 
 
 def evaluate(config: dict, files: list[str] | None, ignore_always: bool = False,
-             select: bool = False, config_dir: Path = DEFAULT_CONFIG.parent) -> dict[str, object]:
+             select: bool = False, config_dir: Path = DEFAULT_CONFIG.parent,
+             tree: list[str] | None = None) -> dict[str, object]:
     """files=None means everything changed."""
     everything = files is None or (not ignore_always and matches(files, config.get("always", [])))
     out: dict[str, object] = {}
@@ -104,7 +108,7 @@ def evaluate(config: dict, files: list[str] | None, ignore_always: bool = False,
         elif everything or not select:
             out[name] = "all"
         else:
-            out[name] = select_tests(spec, files, load_map(config_dir, spec))
+            out[name] = select_tests(spec, files, load_map(config_dir, spec), tree)
     return out
 
 
@@ -120,6 +124,16 @@ def changed_files(base: str | None, head: str) -> list[str] | None:
         print(f"::warning::git diff {base}...{head} failed ({result.stderr.strip()}); running every domain", file=sys.stderr)
         return None
     return [line for line in result.stdout.splitlines() if line]
+
+
+def head_files(head: str) -> list[str] | None:
+    """The files of the head commit (names only, so a clone without blobs will do)."""
+    result = subprocess.run(["git", "ls-tree", "-r", "-z", "--name-only", "--full-tree", head],
+                            capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        print(f"::warning::git ls-tree {head} failed ({result.stderr.strip()}); no test selection", file=sys.stderr)
+        return None
+    return [f for f in result.stdout.split("\0") if f]
 
 
 def render(out: dict[str, object], files: list[str] | None) -> list[str]:
@@ -149,7 +163,11 @@ def main(argv: list[str] | None = None) -> int:
     else:
         files = changed_files(args.base, args.head)
 
-    out = evaluate(config, files, args.ignore_always, args.select, args.config.resolve().parent)
+    # Without the files of the head, a test file with no entry would go
+    # unseen: then every test runs.
+    tree = head_files(args.head) if args.select else None
+    out = evaluate(config, files, args.ignore_always, args.select and tree is not None,
+                   args.config.resolve().parent, tree)
     print("\n".join(render(out, files)))
     selections = set(config.get("selections", {}))
     on = [k if v is True else f"{k} (all)" if k in selections and v == "all"
