@@ -39,7 +39,7 @@ spec:
           app:
             image:
               repository: ghcr.io/plausible/community-edition
-              tag: v3.2.1
+              tag: v3.2.2
             # Upstream compose entrypoint: create the Postgres + ClickHouse
             # databases (incl. plausible_events_db), run migrations, then boot.
             # `createdb`/`migrate` are idempotent, so this is safe on restart.
