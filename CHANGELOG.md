@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.792.0 - 2026-12-30
+
+### Changed
+
+* The Valheim server has no password; only its allowed client network can join
+
 ## v2.791.0 - 2026-12-30
 
 ### Added
