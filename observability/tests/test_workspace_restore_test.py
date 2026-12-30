@@ -580,12 +580,12 @@ def test_a_wrong_snapshot_name_stops_first(base, snapshot):
 
 
 # The restore test of the household notes (task 6.5 of effort 0017;
-# household/workspace-backup/restore-test/): the same test for the coordinator
-# and finance, with one script for both.
+# household/workspace-backup/restore-test/): the same test for the coordinator,
+# finance and health, with one script for all.
 
 HOUSEHOLD = ROOT / "kubernetes/apps/ai/agents/household"
 NOTES = HOUSEHOLD / "workspace-backup/restore-test"
-AGENTS = ("coordinator", "finance")
+AGENTS = ("coordinator", "finance", "health")
 # What the household script changes in the script of infra, and nothing else.
 SCRIPT_EDITS = [
     ('cd "$L"\n',
@@ -701,7 +701,7 @@ def test_the_notes_check_reads_its_two_claims_and_leaves_its_verdict_in_the_job(
     assert container["image"] == image
 
 
-def test_the_notes_checks_run_after_both_restores():
+def test_the_notes_checks_run_after_all_restores():
     spec = {d["metadata"]["name"]: d["spec"] for d in docs(NOTES / "ks.yaml")}
     first = spec["agents-household-workspace-restore-test"]
     second = spec["agents-household-workspace-restore-check"]
@@ -795,11 +795,12 @@ def test_a_name_that_is_no_snapshot_of_the_agent_ends_with_11(base, name):
     assert reasons(out) == {"snapshot-name"}
 
 
-def test_an_empty_restore_of_the_notes_is_no_pass(base):
+@pytest.mark.parametrize("agent", ["finance", "health"])
+def test_an_empty_restore_of_the_notes_is_no_pass(base, agent):
     path, snapshot = base
     shutil.rmtree(path / "restored")
     (path / "restored").mkdir()
-    code, out = run_notes(path, "finance", of("finance", snapshot))
+    code, out = run_notes(path, agent, of(agent, snapshot))
     assert code == 10, out
     assert {"empty", "no-notes"} <= reasons(out)
 

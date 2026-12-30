@@ -4777,24 +4777,31 @@ taught the check the rule (`cache-dirs=`).
 ## The restore test of the household notes
 
 The proof that a nightly snapshot of the share of the coordinator
-(`/vault-main`) and of finance (`/vault-finance`) comes back whole (effort
-0017, task 6.5): `kubernetes/apps/ai/agents/household/workspace-backup/restore-test/`,
+(`/vault-main`), of finance (`/vault-finance`) and of health
+(`/agents-household-health`) comes back whole (effort 0017, task 6.5): `kubernetes/apps/ai/agents/household/workspace-backup/restore-test/`,
 in the form of [The restore test of the infra workspace share](#the-restore-test-of-the-infra-workspace-share).
-Both agents run in one change. Three pull requests, in the same order as
-there: the run, the cleanup, then the placeholders.
+The three agents run in one change. Three pull requests, in the same order as
+there: the run, the cleanup, then the placeholders. The run of 2026-12-28 was
+before the switch, for the coordinator and finance only, and passed.
 
-**The names of the snapshots.** They are `workspace-coordinator-` and
-`workspace-finance-` with 14 digits, the time in UTC. The infra agent can not
+**The names of the snapshots.** They are `workspace-coordinator-`,
+`workspace-finance-` and `workspace-health-` with 14 digits, the time in UTC. The infra agent can not
 list the snapshots of this namespace. The log of the controller of kopiur
 names each one:
 
 ```sh
-kubectl -n kopiur-system logs deploy/kopiur-controller --since=3h | grep -E 'name=workspace-(coordinator|finance)-[0-9]{14}'
+kubectl -n kopiur-system logs deploy/kopiur-controller --since=3h | grep -E 'name=workspace-(coordinator|finance|health)-[0-9]{14}'
 ```
 
 `created mover Job for backup` is the start and `what="run finished"` the end
 of a run. The log does not say that the run succeeded. The Restore does: a
 snapshot that is not there or failed never gives a `Completed` Restore.
+
+**The days of a snapshot.** The policies keep 7 daily snapshots
+(`workspace-backup/app/backup.yaml`). The nightly run on the seventh day after
+a snapshot deletes it, unless it is also the weekly or the monthly one. Read
+the result before that run. Sooner is better: a file that an agent changes
+after the snapshot is not compared.
 
 **The first change** lists `./workspace-backup/restore-test/ks.yaml` in
 `household/kustomization.yaml`, with the name of each snapshot in
@@ -4805,10 +4812,14 @@ the listed test while a name is a placeholder. Then Flux:
 1. Makes the scratch claims `workspace-<agent>-restore-test` (2 GiB each), and
    a Restore of the same name fills each one, as uid 10001. It reads the
    repository `agents-household` only.
-2. When both Restores are `Completed`, runs the Jobs
+2. When all Restores are `Completed`, runs the Jobs
    `workspace-<agent>-restore-check`. Each mounts its scratch claim and its
    live share (`workspace-share-<agent>-ro`), both read only, with no network,
    no token and no Secret. If one Restore fails, no check runs.
+
+The scratch claims are of the default class `local-path`, in `/var` of the
+worker, not on drive E: (`local-path-bulk`). The class does not enforce the 2
+GiB. The cleanup deletes the claims and their folders.
 
 Do not paste the status or the mover log of a failed Restore anywhere: kopiur
 copies the end of the error output of kopia into `status.logTail`, and that
@@ -4830,7 +4841,8 @@ is counted (`newer=`, `only-restored=`), not failed.
 **The verdict** is in the state of the Job, which stays until the cleanup:
 
 ```sh
-kubectl -n agents-household get job workspace-coordinator-restore-check workspace-finance-restore-check \
+kubectl -n agents-household get job \
+  workspace-coordinator-restore-check workspace-finance-restore-check workspace-health-restore-check \
   -o custom-columns='NAME:.metadata.name,STATE:.status.conditions[*].type,WHY:.status.conditions[*].message'
 ```
 

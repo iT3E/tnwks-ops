@@ -1,0 +1,3 @@
+kind: Added
+body: 'agents: a restore test of the shares of the coordinator, finance and health, listed for one run on the first nightly snapshots after the switch (effort 0017). It restores each snapshot into a scratch volume and compares it with the live share, read only. The state of each check Job holds the verdict.'
+time: 2026-12-30T10:55:56.000000000Z
