@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.778.0 - 2026-12-30
+
+### Changed
+
+* The house content of Home Assistant (packages, dashboards but Monitoring, our own cards and integrations, and the lists of them) lives on its volume, where the household agent changes it. The init container copies it from git one time, and from then on a change of these files in git has no effect. Third-party cards and the Monitoring dashboard stay in git, in lovelace/*/infra.yaml and dashboards-infra/. The merge restarts Home Assistant.
+
 ## v2.777.0 - 2026-12-30
 
 ### Added
