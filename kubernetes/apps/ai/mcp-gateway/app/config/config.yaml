@@ -1321,7 +1321,8 @@ routes:
         request:
           replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
       # The probe key lists the tools of the rule and calls ha_call_service
-      # only, in the forms that G-C refuses (platform_checks.py
+      # only, in the forms that G-C refuses, and sends ha_write_file, which
+      # the rule does not give it, to find G-F (platform_checks.py
       # hamcp_household).
       mcpAuthorization:
         rules:
@@ -1361,8 +1362,10 @@ routes:
                 "ha_get_system_health",
                 "ha_get_todo",
                 "ha_get_zone",
+                "ha_list_files",
                 "ha_list_floors_areas",
                 "ha_list_services",
+                "ha_read_file",
                 "ha_reload_core",
                 "ha_remove_todo_item",
                 "ha_search",
@@ -1370,22 +1373,26 @@ routes:
                 "ha_set_device",
                 "ha_set_entity",
                 "ha_set_todo_item",
-                "ha_set_zone"
+                "ha_set_zone",
+                "ha_write_file"
               ] && (apiKey.client == "coordinator" || (
                 apiKey.client == "household-probe" &&
                 (mcp.methodName == "tools/list" || mcp.tool.name == "ha_call_service")
               ))
-      # G-C, G-D and G-E (python3 hamcp_tools.py guards): G-C on ha_call_service
-      # refuses a WebSocket command, a domain or service that is not lower
+      # G-C to G-F (python3 hamcp_tools.py guards household-hamcp): G-C on
+      # ha_call_service refuses a WebSocket command, a domain or service that is not lower
       # case, the domains of REFUSED_DOMAINS, and each service of the domain
       # homeassistant but turn_on, turn_off, toggle, update_entity and
       # reload_<name>; G-D on ha_get_logs refuses the logs of the Supervisor and
       # the host; G-E on ha_set_entity refuses a new entity ID and a change
-      # of what Assist sees, as G-A does on household-hass. Then the probe
-      # guard: the probe key reaches no tool of the server, so a G-C that let a call through would still restart
-      # nothing. It holds only the tools of the rule above, so the probe row
-      # of a tool off sees the refusal of the gateway. An error of a
-      # condition refuses.
+      # of what Assist sees, as G-A does on household-hass; G-F on the file
+      # tools refuses each path that is not of the house content. Then the
+      # probe guard: the probe key reaches no tool of the server, so a G-C or a
+      # G-F that let a call through would still restart and write nothing. It
+      # holds only the tools of the rule above, so the probe row of a tool off
+      # sees the refusal of the gateway. The guardrails run before the rule, so
+      # the probe finds G-F with no right to ha_write_file in the rule. An
+      # error of a condition refuses.
       mcpGuardrails:
         processors:
           - kind: expression
@@ -1406,6 +1413,11 @@ routes:
           - kind: expression
             methods: {"tools/call": request}
             condition: >-
+              (mcp.params.name in ['ha_read_file', 'ha_write_file'] && (!has(mcp.params.arguments.path) || mcp.params.arguments.path == null || !mcp.params.arguments.path.matches('^(?:(?:packages|dashboards|www/tnwks-kitchen|www/tnwks-security|custom_components/kitchen_lists|custom_components/pacific_power_credits)(?:/[.]{0,2}[A-Za-z0-9_-][A-Za-z0-9_.-]*)+|lovelace/resources/house[.]yaml|lovelace/dashboards/house[.]yaml)$'))) || (mcp.params.name == 'ha_list_files' && (!has(mcp.params.arguments.path) || mcp.params.arguments.path == null || !mcp.params.arguments.path.matches('^(?:(?:packages|dashboards|www/tnwks-kitchen|www/tnwks-security|custom_components/kitchen_lists|custom_components/pacific_power_credits)(?:/[.]{0,2}[A-Za-z0-9_-][A-Za-z0-9_.-]*)*|lovelace/resources|lovelace/dashboards)/?$')))
+            reject: "household-hamcp: G-F, a path that is not of the house content"
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
               apiKey.client == 'household-probe' &&
               mcp.params.name in [
                 'ha_bulk_control', 'ha_call_service', 'ha_config_get_automation',
@@ -1413,15 +1425,16 @@ routes:
                 'ha_config_get_dashboard', 'ha_config_get_label', 'ha_config_get_scene',
                 'ha_config_get_script', 'ha_config_list_dashboard_resources',
                 'ha_config_list_groups', 'ha_config_list_helpers', 'ha_config_set_automation',
-                'ha_config_set_calendar_event', 'ha_config_set_category', 'ha_config_set_dashboard',
-                'ha_config_set_group', 'ha_config_set_helper', 'ha_config_set_label',
-                'ha_config_set_scene', 'ha_config_set_script', 'ha_get_automation_traces',
-                'ha_get_device', 'ha_get_entity', 'ha_get_history', 'ha_get_integration',
-                'ha_get_logs', 'ha_get_operation_status', 'ha_get_overview', 'ha_get_skill_guide',
-                'ha_get_state', 'ha_get_system_health', 'ha_get_todo', 'ha_get_zone',
-                'ha_list_floors_areas', 'ha_list_services', 'ha_reload_core', 'ha_remove_todo_item',
-                'ha_search', 'ha_set_area_or_floor', 'ha_set_device', 'ha_set_entity',
-                'ha_set_todo_item', 'ha_set_zone']
+                'ha_config_set_calendar_event', 'ha_config_set_category',
+                'ha_config_set_dashboard', 'ha_config_set_group', 'ha_config_set_helper',
+                'ha_config_set_label', 'ha_config_set_scene', 'ha_config_set_script',
+                'ha_get_automation_traces', 'ha_get_device', 'ha_get_entity', 'ha_get_history',
+                'ha_get_integration', 'ha_get_logs', 'ha_get_operation_status', 'ha_get_overview',
+                'ha_get_skill_guide', 'ha_get_state', 'ha_get_system_health', 'ha_get_todo',
+                'ha_get_zone', 'ha_list_files', 'ha_list_floors_areas', 'ha_list_services',
+                'ha_read_file', 'ha_reload_core', 'ha_remove_todo_item', 'ha_search',
+                'ha_set_area_or_floor', 'ha_set_device', 'ha_set_entity', 'ha_set_todo_item',
+                'ha_set_zone', 'ha_write_file']
             reject: "household-hamcp: the tests of the probe only"
     backends:
       - mcp:
@@ -1438,12 +1451,14 @@ routes:
                 http:
                   requestTimeout: 60s
 
-  # The writes of HA-MCP that need a person: each remove and delete, and
-  # ha_set_integration (python3 hamcp_tools.py rule household-hamcp-ask). The
+  # The writes of HA-MCP that need a person: each remove and delete,
+  # ha_set_integration and ha_restart, which checks the config first and has no
+  # argument that skips the check (python3 hamcp_tools.py rule
+  # household-hamcp-ask). The
   # household approval plugin holds each call of the server entry
   # coord_hamcp_ask (alwaysAskTools coord_hamcp_ask__*) until an adult says
-  # yes on a card. The key of the coordinator only: no probe key and no
-  # guardrail, since the card is the check.
+  # yes on a card. The key of the coordinator only, no probe key. The card is
+  # the check, and G-F bounds the path of ha_delete_file.
   - name: household-hamcp-ask
     gateways: mcp
     matches:
@@ -1477,13 +1492,24 @@ routes:
                 "ha_config_remove_label",
                 "ha_config_remove_scene",
                 "ha_config_remove_script",
+                "ha_delete_file",
                 "ha_remove_area_or_floor",
                 "ha_remove_device",
                 "ha_remove_entity",
                 "ha_remove_helpers_integrations",
                 "ha_remove_zone",
+                "ha_restart",
                 "ha_set_integration"
               ] && apiKey.client == "coordinator"
+      # G-F (python3 hamcp_tools.py guards household-hamcp-ask): a delete of a
+      # file that is not of the house content is refused, also after a yes.
+      mcpGuardrails:
+        processors:
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
+              mcp.params.name == 'ha_delete_file' && (!has(mcp.params.arguments.path) || mcp.params.arguments.path == null || !mcp.params.arguments.path.matches('^(?:(?:packages|dashboards|www/tnwks-kitchen|www/tnwks-security|custom_components/kitchen_lists|custom_components/pacific_power_credits)(?:/[.]{0,2}[A-Za-z0-9_-][A-Za-z0-9_.-]*)+|lovelace/resources/house[.]yaml|lovelace/dashboards/house[.]yaml)$'))
+            reject: "household-hamcp-ask: G-F, a path that is not of the house content"
     backends:
       - mcp:
           statefulMode: stateless

@@ -1097,6 +1097,53 @@ def test_the_household_hass_route_passes_only_with_its_guards_and_no_sensitive_e
     assert checks.failures == fails
 
 
+# The HA-MCP route of the household (household-hamcp): the probe key lists the
+# tools of the rule, G-C and G-F refuse their test calls, and the restart, a
+# delete, a remove and a tool off are refused at the gateway.
+@pytest.mark.parametrize(("fault", "fails"), [
+    (None, 0),
+    # G-F is gone: only the probe guard refuses its two test calls.
+    ("G-F", 2),
+    # The restart is on the free route.
+    ("restart", 1),
+])
+def test_the_household_hamcp_route_passes_only_with_its_guards_and_writes_nothing(checks, monkeypatch, capsys,
+                                                                                  fault, fails):
+    url = "http://gw/household-hamcp/mcp"
+    monkeypatch.setattr(checks, "GATEWAY_CONFIG", str(GATEWAY_CONFIG))
+    monkeypatch.setattr(checks, "HAMCP_HOUSEHOLD_ROUTE", f"household-hamcp={url}")
+    want = checks.rule_tools("household-hamcp")
+    assert len(want) == 47
+    monkeypatch.setattr(checks, "listed", lambda key, url="": "refused: HTTP 401")
+    monkeypatch.setattr(checks, "listed_names", lambda key, url="": want)
+    monkeypatch.setattr(checks, "failures", 0)
+    writes = []
+
+    def answer(text):
+        return 200, {"result": {"isError": True, "content": [{"type": "text", "text": text}]}}
+
+    def request(key, method, params, extra=None, url=""):
+        name, arguments = params["name"], params["arguments"]
+        if name == "ha_restart" and fault == "restart":
+            return answer("Restart not confirmed")
+        if name in checks.HAMCP_HOUSEHOLD_REFUSED:
+            assert arguments == {}, name
+            return 400, {"error": {"message": "unknown resource"}}
+        if name == "ha_write_file":
+            writes.append(arguments)
+            if fault != "G-F":
+                return answer("household-hamcp: G-F, a path that is not of the house content")
+        return answer("household-hamcp: the tests of the probe only")
+
+    monkeypatch.setattr(checks, "mcp_request", request)
+    checks.hamcp_household("mcp-gateway", "probe")
+    got = rows(capsys)
+    assert got["household-hamcp: probe key: lists the 47 tools of the rule"]["ok"] is True
+    assert got["household-hamcp: probe key: G-F: a path with .. (ha_write_file)"]["ok"] is (fault != "G-F")
+    assert len(writes) == 2 and all(set(a) == {"path"} for a in writes)
+    assert checks.failures == fails
+
+
 # The routes of infra in the gateway config, and the clients of the infra
 # domain: the agent, its probe and the host approval plugin.
 INFRA_ROUTES = {r["name"] for r in yaml.safe_load(GATEWAY_CONFIG.read_text())["routes"]

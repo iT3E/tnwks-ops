@@ -1,6 +1,6 @@
 """HA-MCP for the household coordinator (docs/apps/home-assistant.md, "HA-MCP
 route"): the class of each tool of the pinned image, the two routes of the
-gateway, the guardrails G-C, G-D and G-E, the server, its network rule, the
+gateway, the guardrails G-C to G-F, the server, its network rule, the
 coordinator and the probe.
 
 The container tests at the end send a table of calls through the pinned
@@ -35,7 +35,7 @@ from test_mcp_gateway import config
 SPEC = hamcp_tools.classes()
 DUMP = hamcp_tools.dump()
 ROUTE, ASK = hamcp_tools.ROUTE, hamcp_tools.ASK_ROUTE
-ROUTES = {ROUTE: 44, ASK: 14}
+ROUTES = {ROUTE: 47, ASK: 16}
 APP = ROOT / "kubernetes/apps/ai/agents/household/ha-mcp"
 GATEWAY_CONFIG = ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml"
 HOUSEHOLD_AGENT = ROOT / "kubernetes/apps/ai/agents/household/agent/config/openclaw.json"
@@ -46,10 +46,14 @@ SERVER = "http://ha-mcp.agents-household.svc.cluster.local:8086/mcp"
 # The tools that the owner turned off: none is on a route, and the server
 # disables each (DISABLED_TOOLS).
 MUST_BE_OFF = ["ha_call_delete_tool", "ha_call_event", "ha_call_read_tool", "ha_call_write_tool",
-               "ha_config_set_yaml", "ha_delete_file", "ha_dev_manage_server", "ha_dev_manage_settings",
-               "ha_eval_template", "ha_get_app", "ha_list_files", "ha_manage_app", "ha_manage_backup",
+               "ha_config_get_yaml", "ha_config_set_yaml", "ha_dev_manage_server", "ha_dev_manage_settings",
+               "ha_eval_template", "ha_get_app", "ha_manage_app", "ha_manage_backup",
                "ha_manage_custom_tool", "ha_manage_hacs", "ha_manage_security_policy", "ha_manage_updates",
-               "ha_read_file", "ha_report_issue", "ha_restart", "ha_search_tools", "ha_write_file"]
+               "ha_report_issue", "ha_search_tools"]
+# The file tools of the house content (G-F), and the two calls that a person
+# confirms on a card.
+FREE_FILE_TOOLS = ["ha_list_files", "ha_read_file", "ha_write_file"]
+ASK_FILE_AND_RESTART = ["ha_delete_file", "ha_restart"]
 # A remove that stays on the free route: an item of a to do list, as
 # todo__HassListRemoveItem on household-hass.
 FREE_REMOVES = {"ha_remove_todo_item"}
@@ -85,10 +89,10 @@ def test_a_new_tool_of_the_server_fails_until_it_has_a_class():
 
 def test_a_tool_in_two_classes_and_a_route_with_the_class_off_fail():
     spec = copy.deepcopy(SPEC)
-    spec["classes"]["device-control"]["tools"].append("ha_restart")
+    spec["classes"]["device-control"]["tools"].append("ha_eval_template")
     spec["routes"][ASK]["classes"].append("off")
     found = hamcp_tools.problems(spec, DUMP["tools"])
-    assert "ha_restart is in the classes device-control and off" in found
+    assert "ha_eval_template is in the classes device-control and off" in found
     assert f"route {ASK} has the class off" in found
 
 
@@ -106,6 +110,12 @@ def test_each_route_has_its_count_of_tools(name):
 def test_the_tools_the_owner_turned_off_are_off():
     owner = hamcp_tools.class_of(SPEC)
     assert [n for n in MUST_BE_OFF if owner.get(n) != "off"] == []
+
+
+def test_the_file_tools_are_free_and_a_delete_and_the_restart_ask_a_person():
+    assert SPEC["classes"]["house-files"]["tools"] == FREE_FILE_TOOLS
+    assert set(FREE_FILE_TOOLS) <= set(names(ROUTE)) and not set(FREE_FILE_TOOLS) & set(names(ASK))
+    assert set(ASK_FILE_AND_RESTART) <= set(names(ASK)) and not set(ASK_FILE_AND_RESTART) & set(names(ROUTE))
 
 
 def test_each_remove_and_delete_asks_a_person_or_is_off():
@@ -133,7 +143,6 @@ def test_the_coordinator_and_the_probe_open_the_free_route_and_the_coordinator_a
 
     assert clients(ROUTE) == ["coordinator", "household-probe"]
     assert clients(ASK) == ["coordinator"]
-    assert "mcpGuardrails" not in route(ASK)["policies"]
     assert route_text(ASK).count('] && apiKey.client == "coordinator"') == 1
 
 
@@ -142,12 +151,27 @@ def test_the_guardrails_run_on_the_free_route_then_the_probe_guard():
     assert [p["condition"] for p in processors[:-1]] == list(hamcp_tools.GUARDS.values())
     assert [p["reject"] for p in processors[:-1]] == [hamcp_tools.REJECTS[g] for g in hamcp_tools.GUARDS]
     assert all(p["methods"] == {"tools/call": "request"} for p in processors)
-    for condition in hamcp_tools.GUARDS.values():
-        (tool,) = re.findall(r"^mcp\.params\.name == '(\w+)'", condition)
-        assert tool in names(ROUTE), tool
+    for guard, condition in hamcp_tools.GUARDS.items():
+        tools = re.findall(r"'(ha_\w+)'", condition)
+        assert tools and set(tools) <= set(names(ROUTE)), guard
     probe = processors[-1]["condition"]
     assert probe.startswith("apiKey.client == 'household-probe' &&")
     assert sorted(re.findall(r"'(ha_\w+)'", probe)) == names(ROUTE)
+
+
+def test_the_ask_route_checks_the_path_of_a_delete():
+    (processor,) = route(ASK)["policies"]["mcpGuardrails"]["processors"]
+    assert processor == {"kind": "expression", "methods": {"tools/call": "request"},
+                         "condition": hamcp_tools.ASK_GUARDS["G-F"], "reject": hamcp_tools.ASK_REJECTS["G-F"]}
+    assert re.findall(r"'(ha_\w+)'", processor["condition"]) == ["ha_delete_file"]
+
+
+def test_the_rule_gives_the_probe_no_file_tool():
+    """The guardrails of the gateway run before the rule, so the probe finds
+    G-F with no right to a file tool."""
+    text = route_text(ROUTE)
+    (own,) = re.findall(r'apiKey\.client == "household-probe" &&\s*\((.*?)\)', text, re.DOTALL)
+    assert re.findall(r'mcp\.tool\.name == "(\w+)"', own) == ["ha_call_service"]
 
 
 # The optional arguments of ha_call_service and ha_set_entity as a client sends
@@ -158,6 +182,68 @@ CALL_SERVICE_NULLS = {
     "result_fields": None, "result_attribute_keys": None, "ws_command": None,
 }
 SET_ENTITY_NULLS = {"entity_id_parts": None, "expose_new_entities": None, "expose_to": None, "new_entity_id": None}
+
+
+# The paths of G-F. A read, a write and a delete take a file of the house
+# content, a list takes a folder of it.
+HOUSE_FILES = [
+    "packages/lights.yaml", "packages/rooms/kitchen.yaml", "packages/..a.yaml", "dashboards/house.yaml",
+    "www/tnwks-kitchen/kitchen-cards.js", "www/tnwks-security/person-alerts-card.js",
+    "custom_components/kitchen_lists/__init__.py", "custom_components/pacific_power_credits/translations/en.json",
+    "lovelace/resources/house.yaml", "lovelace/dashboards/house.yaml",
+]
+HOUSE_FOLDERS = [
+    "packages", "packages/", "dashboards/", "www/tnwks-kitchen", "www/tnwks-security/",
+    "custom_components/kitchen_lists/", "custom_components/pacific_power_credits",
+    "lovelace/resources", "lovelace/resources/", "lovelace/dashboards", "lovelace/dashboards/",
+]
+# G-F reads the name only: for a read, a write or a delete, a folder below a
+# house folder has the form of a file, and the server refuses it.
+HOUSE_SUBFOLDERS = ["packages/rooms", "packages/rooms/", "custom_components/pacific_power_credits/translations"]
+# Refused by each file tool.
+OTHER_PATHS = [
+    "", ".", "..", "/", "configuration.yaml", "secrets.yaml", ".storage/auth", "home-assistant.log",
+    "/config/packages/lights.yaml", "/packages/lights.yaml", "/share/x", "./packages/lights.yaml",
+    "../packages/lights.yaml", "packages/..", "packages/../configuration.yaml", "packages/./lights.yaml",
+    "packages/a/../../configuration.yaml", "packages/lights.yaml/..", "packages//lights.yaml", "packages//",
+    "packages\\lights.yaml", "packages/..\\configuration.yaml", "packages/%2e%2e/configuration.yaml",
+    "packages/%2E%2E%2Fconfiguration.yaml", "packages/lights.yaml%00", "packages/lights.yaml\n", "packages/a b.yaml",
+    " packages/lights.yaml", "Packages/lights.yaml", "packages2/lights.yaml", "packages2", "packages.yaml",
+    "x/packages/lights.yaml", "dashboards2/house.yaml", "www", "www/", "www/other.js", "www/tnwks-kitchen2/x.js",
+    "www/tnwks-kitchen/../other.js", "custom_components", "custom_components/ha_mcp_tools/__init__.py",
+    "custom_components/kitchen_lists2/x.py", "lovelace", "lovelace/", "lovelace/resources/infra.yaml",
+    "lovelace/dashboards/infra.yaml", "lovelace/resources/house_yaml", "lovelace/resources/house.yaml.bak",
+    "lovelace/resources/house.yaml/x", "themes/x.yaml", "custom_templates/x.jinja", "blueprints/x.yaml",
+    None, 5, True, ["packages/lights.yaml"], {"path": "packages/lights.yaml"},
+]
+
+
+def file_calls(tool: str) -> list[tuple]:
+    """The calls of a file tool with each path, good and bad, and none."""
+    more = {"ha_write_file": {"content": "x"}, "ha_delete_file": {"confirm": True}}.get(tool, {})
+    good, other = ([*HOUSE_FOLDERS, *HOUSE_SUBFOLDERS], []) if tool == "ha_list_files" else (HOUSE_FILES, HOUSE_FOLDERS)
+    return [
+        *((tool, {**more, "path": p}, None) for p in good),
+        *((tool, {**more, "path": p}, "G-F") for p in [*other, *OTHER_PATHS]),
+        (tool, more, "G-F"),
+        (tool, {**more, "Path": "packages/lights.yaml"}, "G-F"),
+    ]
+
+
+FILE_CALLS = [c for tool in ("ha_list_files", "ha_read_file", "ha_write_file") for c in file_calls(tool)] + [
+    ("ha_list_files", {"path": "packages/", "pattern": "*.yaml"}, None),
+    ("ha_list_files", {"path": "packages/", "pattern": None}, None),
+    ("ha_read_file", {"path": "packages/lights.yaml", "tail_lines": None, "yaml_path": None}, None),
+    ("ha_write_file", {"path": "dashboards/house.yaml", "content": None, "overwrite": False, "create_dirs": True,
+                       "edits": [{"old": "a", "new": "b"}]}, None),
+]
+# The calls of the ask route (after the card): G-F on a delete, and no
+# guardrail on the restart or a remove.
+ASK_CALLS = [
+    *file_calls("ha_delete_file"),
+    ("ha_restart", {"confirm": True}, None),
+    ("ha_config_remove_automation", {"identifier": "automation.x"}, None),
+]
 
 
 # Each call of the table: the tool, its arguments, and the guardrail that
@@ -233,7 +319,11 @@ CALLS = [
 ]
 
 
-@pytest.mark.parametrize(("name", "arguments", "guard"), CALLS, ids=[f"{i}-{c[0]}" for i, c in enumerate(CALLS)])
+ALL_CALLS = [*CALLS, *FILE_CALLS, *ASK_CALLS]
+
+
+@pytest.mark.parametrize(("name", "arguments", "guard"), ALL_CALLS,
+                         ids=[f"{i}-{c[0]}" for i, c in enumerate(ALL_CALLS)])
 def test_the_guardrails_refuse_the_calls_of_the_table(name, arguments, guard):
     assert hamcp_tools.refused_by(name, arguments) == guard
 
@@ -263,9 +353,16 @@ def test_the_server_runs_with_the_token_of_its_own_user_and_disables_the_class_o
     assert env["HOMEASSISTANT_URL"]["value"] == "http://home-assistant.home-automation.svc.cluster.local:8123"
     assert env["MCP_PORT"]["value"] == "8086"
     assert env["DISABLED_TOOLS"]["value"] == hamcp_tools.disabled(SPEC)
-    for flag in ("ENABLE_TOOL_SEARCH", "ENABLE_CODE_MODE", "HAMCP_ENABLE_FILESYSTEM_TOOLS", "HAMCP_ENABLE_DEV_MODE",
-                 "ENABLE_YAML_CONFIG_EDITING", "ENABLE_SECURITY_POLICY_TOOL"):
+    # The file tools need their flag and the master flag of the beta features,
+    # and each other beta flag is false by name. ENABLE_YAML_EDIT_CONFIRM, a
+    # confirmation of the YAML tool, keeps its default true.
+    for flag in ("ENABLE_BETA_FEATURES", "HAMCP_ENABLE_FILESYSTEM_TOOLS"):
+        assert env[flag]["value"] == "true", flag
+    for flag in ("ENABLE_TOOL_SEARCH", "ENABLE_CODE_MODE", "HAMCP_ENABLE_DEV_MODE", "ENABLE_YAML_CONFIG_EDITING",
+                 "ENABLE_YAML_PACKAGES_AUTOMATION", "ENABLE_YAML_PACKAGES_SCRIPT", "ENABLE_YAML_PACKAGES_SCENE",
+                 "ENABLE_LITE_DOCSTRINGS", "HAMCP_ENABLE_DASHBOARD_SCREENSHOT", "ENABLE_SECURITY_POLICY_TOOL"):
         assert env[flag]["value"] == "false", flag
+    assert "ENABLE_YAML_EDIT_CONFIRM" not in env
     assert env["HA_MCP_DISABLE_SETTINGS_UI"]["value"] == "true"
     assert "# renovate: datasource=docker depName=ghcr.io/homeassistant-ai/ha-mcp" in (
         APP / "app/helmrelease.yaml").read_text()
@@ -355,6 +452,17 @@ def test_the_probe_finds_the_restart_refused_by_the_gateway_and_by_the_guard():
     for _, arguments in checks.HAMCP_GUARD_TESTS:
         assert hamcp_tools.refused_by("ha_call_service", arguments) == "G-C", arguments
     assert hamcp_tools.refused_by("ha_call_service", checks.HAMCP_PROBE_GUARD_TEST) is None
+
+
+def test_the_probe_finds_g_f_with_calls_that_can_write_nothing():
+    checks = SimpleNamespace(**probe_constants())
+    paths = [arguments["path"] for _, arguments in checks.HAMCP_FILE_TESTS]
+    assert "configuration.yaml" in paths and any("/../" in p for p in paths)
+    for _, arguments in checks.HAMCP_FILE_TESTS:
+        # With no content and no edits the server refuses the call itself.
+        assert set(arguments) == {"path"}
+        assert hamcp_tools.refused_by("ha_write_file", arguments) == "G-F", arguments
+    assert "ha_delete_file" in checks.HAMCP_HOUSEHOLD_REFUSED
 
 
 # The container tests: the pinned gateway with this config (the key hashes of
@@ -492,15 +600,17 @@ def recorded(rec: Path) -> list[dict]:
     return [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
 
 
-def test_the_pinned_gateway_lets_through_only_the_calls_that_the_guardrails_let_through(hamcp_lab):
+@pytest.mark.parametrize(("on", "calls"), [(ROUTE, CALLS), (ROUTE, FILE_CALLS), (ASK, ASK_CALLS)],
+                         ids=["calls", "files", "ask"])
+def test_the_pinned_gateway_lets_through_only_the_calls_that_the_guardrails_let_through(hamcp_lab, on, calls):
     before = len(recorded(hamcp_lab["rec"]))
-    cases = {f"{i}-{name}": [ROUTE, "coordinator", call(name, arguments, i + 1)]
-             for i, (name, arguments, _) in enumerate(CALLS)}
+    cases = {f"{i}-{name}": [on, "coordinator", call(name, arguments, i + 1)]
+             for i, (name, arguments, _) in enumerate(calls)}
     got = hamcp_lab["client"](cases)
     reached = [(c["tool"], json.dumps(c["arguments"], sort_keys=True)) for c in recorded(hamcp_lab["rec"])[before:]]
-    want = [(name, json.dumps(arguments, sort_keys=True)) for name, arguments, guard in CALLS if guard is None]
+    want = [(name, json.dumps(arguments, sort_keys=True)) for name, arguments, guard in calls if guard is None]
     assert reached == want, (reached, got)
-    for (key, (status, body)), (_, _, guard) in zip(got.items(), CALLS, strict=True):
+    for (key, (status, body)), (_, _, guard) in zip(got.items(), calls, strict=True):
         if guard is None:
             assert status == 200 and "done" in body, (key, status, body)
         else:
@@ -517,6 +627,9 @@ def test_the_probe_key_and_the_ask_route_reach_only_what_they_should(hamcp_lab):
         "probe:let-through-by-g-c": [ROUTE, "household-probe",
                                      call("ha_call_service", {"domain": "light", "service": "turn_on"})],
         "probe:a-read": [ROUTE, "household-probe", call("ha_get_state", {"entity_id": "light.x"})],
+        "probe:g-f": [ROUTE, "household-probe", call("ha_write_file", {"path": "configuration.yaml"})],
+        "probe:a-write-that-g-f-lets-through": [
+            ROUTE, "household-probe", call("ha_write_file", {"path": "packages/x.yaml", "content": "x"})],
         "probe:ask-route": [ASK, "household-probe", call("ha_config_remove_automation", {"identifier": "x"})],
         "random:list": [ROUTE, "random", tools_list],
         "coordinator:off": [ROUTE, "coordinator", call("ha_restart", {})],
@@ -524,13 +637,16 @@ def test_the_probe_key_and_the_ask_route_reach_only_what_they_should(hamcp_lab):
                                                  call("ha_config_remove_automation", {"identifier": "x"})],
         "ask:list": [ASK, "coordinator", tools_list],
         "ask:remove": [ASK, "coordinator", call("ha_config_remove_automation", {"identifier": "automation.x"})],
-        "ask:off": [ASK, "coordinator", call("ha_restart", {})],
+        "ask:off": [ASK, "coordinator", call("ha_eval_template", {"template": "x"})],
         "ask:a-free-tool": [ASK, "coordinator", call("ha_call_service", restart)],
     }
     got = hamcp_lab["client"](cases)
     reached = [c["tool"] for c in recorded(hamcp_lab["rec"])[before:]]
     assert reached == ["ha_config_remove_automation"], (reached, got)
     assert got["probe:ask-route"][0] == 401
+    # The probe row wants the reject text of G-F, not of the probe guard.
+    assert hamcp_tools.REJECTS["G-F"] in got["probe:g-f"][1], got["probe:g-f"]
+    assert "the tests of the probe only" in got["probe:a-write-that-g-f-lets-through"][1]
     assert got["random:list"][0] == 401
     for key, want in (("probe:list", names(ROUTE)), ("ask:list", names(ASK))):
         assert sorted(set(re.findall(r'"name":\s*"(ha_\w+)"', got[key][1]))) == want, key

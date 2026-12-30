@@ -401,9 +401,10 @@ def test_the_log_adds_the_client_and_nothing_of_a_call():
     # (test_hass_tools.py).
     guardrails = [r["name"] for r in cfg["routes"] if "mcpGuardrails" in r["policies"]]
     # And G-1 to G-4 of the calendar route of the household
-    # (test_calendar_mcp.py).
-    assert guardrails == ["main-github", "household-hass", "household-hamcp", "household-calendar", "infra-flux",
-                          "infra-flux-site2", "infra-grafana"]
+    # (test_calendar_mcp.py), and G-C to G-F of the HA-MCP routes
+    # (test_hamcp_tools.py).
+    assert guardrails == ["main-github", "household-hass", "household-hamcp", "household-hamcp-ask",
+                          "household-calendar", "infra-flux", "infra-flux-site2", "infra-grafana"]
     text = text.replace("mcp.params.arguments", "")
     for word in ("arguments", "result", "request.body", "response.body", "unredacted"):
         assert word not in re.sub(r"(?m)^\s*#.*$", "", text), word

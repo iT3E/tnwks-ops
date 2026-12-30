@@ -303,8 +303,10 @@
             "ha_get_system_health",
             "ha_get_todo",
             "ha_get_zone",
+            "ha_list_files",
             "ha_list_floors_areas",
             "ha_list_services",
+            "ha_read_file",
             "ha_reload_core",
             "ha_remove_todo_item",
             "ha_search",
@@ -312,7 +314,8 @@
             "ha_set_device",
             "ha_set_entity",
             "ha_set_todo_item",
-            "ha_set_zone"
+            "ha_set_zone",
+            "ha_write_file"
           ]
         }
       },
@@ -332,11 +335,13 @@
             "ha_config_remove_label",
             "ha_config_remove_scene",
             "ha_config_remove_script",
+            "ha_delete_file",
             "ha_remove_area_or_floor",
             "ha_remove_device",
             "ha_remove_entity",
             "ha_remove_helpers_integrations",
             "ha_remove_zone",
+            "ha_restart",
             "ha_set_integration"
           ]
         }
