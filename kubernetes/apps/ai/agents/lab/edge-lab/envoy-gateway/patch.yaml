@@ -18,12 +18,6 @@
 - op: add
   path: /spec/template/spec/volumes/-
   value:
-    name: envoy-certs
-    emptyDir:
-      sizeLimit: 16Mi
-- op: add
-  path: /spec/template/spec/volumes/-
-  value:
     name: envoy-sds
     emptyDir:
       sizeLimit: 16Mi
@@ -81,35 +75,46 @@
 - op: add
   path: /spec/template/spec/initContainers/-
   value:
-    name: eg-certs
-    image: docker.io/library/python:3.15.3-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
-    command: ["python3", "-u", "/scripts/harness.py", "eg-certs"]
+    name: certgen-files
+    image: docker.io/envoyproxy/gateway:v1.10.1@sha256:2a44052a88f02ae07e693543b19f88a8b800e6487433b9ec63d3eefff05cf9fd
+    command: ["/usr/local/bin/envoy-gateway", "certgen", "--local", "--config-home=/eg-certs"]
+    # The same command writes the files that the two programs mount.
     env:
-      - name: CANDIDATE
+      - name: HOME
+        value: /tmp
+      - name: USER
+        value: lab
+      - name: KUBECONFIG
+        value: /work/kubeconfig
+      - name: ENVOY_GATEWAY_NAMESPACE
+        value: envoy-gateway-system
+      - name: ENVOY_GATEWAY_SERVICE_ACCOUNT
         value: envoy-gateway
-      - name: PYTHONDONTWRITEBYTECODE
-        value: "1"
+      - name: ENVOY_GATEWAY_FULLNAME
+        value: envoy-gateway
+      - name: KUBERNETES_CLUSTER_DOMAIN
+        value: cluster.local
+      # Blank: no way to the API server of the real cluster.
+      - name: KUBERNETES_SERVICE_HOST
+        value: ""
+      - name: KUBERNETES_SERVICE_PORT
+        value: ""
     resources:
       requests:
-        cpu: 10m
+        cpu: 20m
         memory: 32Mi
       limits:
-        memory: 64Mi
+        memory: 128Mi
     securityContext:
       allowPrivilegeEscalation: false
       readOnlyRootFilesystem: true
       capabilities:
         drop: ["ALL"]
     volumeMounts:
-      - name: scripts
-        mountPath: /scripts
-        readOnly: true
-      - name: work
-        mountPath: /work
-      - name: envoy-certs
-        mountPath: /envoy-certs
       - name: eg-certs
         mountPath: /eg-certs
+      - name: tmp
+        mountPath: /tmp
 - op: add
   path: /spec/template/spec/initContainers/-
   value:
@@ -150,6 +155,7 @@
         readOnly: true
       - name: eg-certs
         mountPath: /certs
+        subPath: certs/envoy-gateway
         readOnly: true
       - name: eg-data
         mountPath: /var/lib/eg
@@ -183,8 +189,6 @@
         readOnly: true
       - name: work
         mountPath: /work
-      - name: envoy-certs
-        mountPath: /envoy-certs
       - name: envoy-sds
         mountPath: /envoy-sds
 - op: add
@@ -210,8 +214,9 @@
       - name: work
         mountPath: /work
         readOnly: true
-      - name: envoy-certs
+      - name: eg-certs
         mountPath: /certs
+        subPath: certs/envoy
         readOnly: true
       - name: envoy-sds
         mountPath: /sds

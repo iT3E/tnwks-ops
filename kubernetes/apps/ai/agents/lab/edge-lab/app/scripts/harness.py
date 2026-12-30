@@ -3,7 +3,6 @@ Each command is one container of the Job:
 
   setup     keys, certificate and configuration, made at run time
   load      the objects of the candidate, into the private API server
-  eg-certs  Envoy Gateway only: its certificates, from the private API
   eg-envoy  Envoy Gateway only: the arguments of Envoy, from the private API
   test      the test steps
 
@@ -45,7 +44,6 @@ PATHS = {
     "Service": (CORE, "services"),
     "Pod": (CORE, "pods"),
     "ConfigMap": (CORE, "configmaps"),
-    "Secret": (CORE, "secrets"),
     "Deployment": (APPS, "deployments"),
     "EndpointSlice": ("apis/discovery.k8s.io/v1", "endpointslices"),
     "Ingress": (NET, "ingresses"),
@@ -252,13 +250,6 @@ def load():
 # Envoy Gateway
 
 
-def eg_certs():
-    for name, folder in (("envoy-gateway", "/eg-certs"), ("envoy", "/envoy-certs")):
-        secret = retry(60, f"Secret/{name}", lambda name=name: get("Secret", name, EG_NAMESPACE))
-        for key, value in secret["data"].items():
-            write(f"{folder}/{key}", base64.b64decode(value).decode())
-
-
 def eg_envoy():
     """Nothing runs the Deployment that Envoy Gateway makes: write its Envoy
     command for the envoy container of this pod."""
@@ -401,6 +392,7 @@ class Tests:
     INFO = ("8b",)  # Logged, but no part of the verdict.
 
     def __init__(self):
+        retry(30, "the issuer", lambda: raw(5556, "127.0.0.1", "/keys")[0] == 200)
         retry(90, "oauth2-proxy", lambda: raw(SIGNIN_PORT, "oauth2.lab.test", "/ping")[0] == 200)
         self.failed = []
         self.alice, self.bob, self.carol = (login(user)[0] for user in ("alice", "bob", "carol"))
@@ -583,7 +575,7 @@ def stop(number, _frame):
 
 
 def main():
-    commands = {"setup": setup, "load": load, "eg-certs": eg_certs, "eg-envoy": eg_envoy, "test": lambda: Tests().run()}
+    commands = {"setup": setup, "load": load, "eg-envoy": eg_envoy, "test": lambda: Tests().run()}
     name = sys.argv[1]
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGALRM, stop)
