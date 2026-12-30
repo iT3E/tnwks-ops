@@ -103,7 +103,7 @@ spec:
         # /tmp: OpenClaw refuses a /tmp that is writable by all and has no
         # sticky bit, as the root of an emptyDir is.
         - name: values-check
-          image: &image ghcr.io/it3e/tnwks-agent-image:0.37.1@sha256:80d4eec7b4cb9654e94e8039af3e054d480b9eb4faf35f610bf05794ca694404
+          image: &image ghcr.io/it3e/tnwks-agent-image:0.38.1@sha256:679cf10242498a7228398c72a24990f707aba69b7869e2f0113cb02a9577d020
           imagePullPolicy: IfNotPresent
           command:
             - sh
