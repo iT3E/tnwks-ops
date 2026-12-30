@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.790.0 - 2026-12-30
+
+### Changed
+
+* A lost database of the ski planner is restored from its backup. The patch that made an empty one at the first start is removed
+
 ## v2.789.0 - 2026-12-30
 
 ### Changed
