@@ -288,7 +288,7 @@ patches:
               # The resident memory of the same root cgroup, for
               # NodeContainerRssNearLimit: a floor of what the kernel can
               # not take back. The list is the chart's default
-              # (cAdvisorMetricRelabelings of kube-prometheus-stack 93.2.2)
+              # (cAdvisorMetricRelabelings of kube-prometheus-stack 93.11.1)
               # but for its last rule, which drops each cgroup with no pod:
               # it now spares container_memory_rss of the root cgroup
               # (id "/"), one series for each node.
