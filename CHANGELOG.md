@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.788.0 - 2026-12-30
+
+### Changed
+
+* The infra agent runs agent image 0.38.1 (OpenClaw 2026.12.22) and uses the browser at homelab-wsl-02 (browserless-site2). Household still uses the one of homelab-wsl
+
 ## v2.787.0 - 2026-12-30
 
 ### Added
