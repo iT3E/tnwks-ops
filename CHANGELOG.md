@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.777.0 - 2026-12-30
+
+### Added
+
+* The household agent can list, read and write the files of the house content through HA-MCP (guardrail G-F, an allow list of paths), and it can delete such a file or restart Home Assistant after an adult says yes on a card. Git still mounts these files read-only, so a write works only after the content moves to the volume.
+
 ## v2.776.0 - 2026-12-30
 
 ### Changed
