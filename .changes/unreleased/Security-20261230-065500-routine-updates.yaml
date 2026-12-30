@@ -1,0 +1,3 @@
+kind: Security
+body: 'Routine updates in one change: wcmatch 13.0 (security), cloudflared 2026.12.2, reflector 10.0.81, playwright 1.66.1, ruff 0.17.8, ansible-lint 26.11.1, and new digests of the python, ubuntu and actions-runner images. The storage check Job gets a new name, since a finished Job can not take a new image'
+time: 2026-12-30T06:55:00.000000000Z
