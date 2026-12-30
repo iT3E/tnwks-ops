@@ -171,6 +171,19 @@ def test_the_values_check_wants_the_token_and_the_grant():
     assert "key=identity-scopes.json reason=form" in script
 
 
+def test_the_values_check_names_a_key_of_the_gateway_for_each_agent():
+    """values-check finds each hash by its metadata line in the config of the
+    gateway. A line that is not there stops the start of the pod, so a pull
+    request that takes a key off a route must fail here first."""
+    script = container("values-check")["command"][2]
+    checks = dict(re.findall(r"check_hash (MCP_KEY_[A-Z]+) '([^']+)'", script))
+    assert set(checks) == {"MCP_KEY_COORDINATOR", "MCP_KEY_FINANCE", "MCP_KEY_HEALTH"}
+    lines = (ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml").read_text().splitlines()
+    for key, metadata in checks.items():
+        (i,) = [i for i, line in enumerate(lines) if metadata in line]
+        assert re.search(r'keyHash: "sha256:[0-9a-f]{64}"', lines[i - 1]), key
+
+
 def test_the_agent_reaches_browserless_on_its_port_only():
     egress = doc(AGENT_POLICY)["spec"]["egress"]
     rules = [r for r in egress if any(p.get("app.kubernetes.io/name") == "browserless"
