@@ -90,7 +90,7 @@ spec:
           gluetun:
             image:
               repository: ghcr.io/qdm12/gluetun
-              tag: v3.41.3
+              tag: v3.41.4
             securityContext:
               # gluetun manages iptables + creates the wg0 interface; needs to
               # run as root with NET_ADMIN. The pod-level securityContext
