@@ -101,7 +101,9 @@ def ingress_objects(address):
         ingress("plain", "plain.lab.test", "/", {}),
         ingress("app", "app.lab.test", "/", signin(CHECK_LAB_A)),
         ingress("any", "any.lab.test", "/", signin(CHECK)),
-        ingress("closed", "app.lab.test", "/closed", {"allowlist-source-range": "255.255.255.255/32"}),
+        # An address of the documentation range, so no client has it. nginx takes
+        # 255.255.255.255 for an address that it can not read.
+        ingress("closed", "app.lab.test", "/closed", {"allowlist-source-range": "192.0.2.1/32"}),
         ingress("shut", "app.lab.test", "/shut", {"denylist-source-range": "0.0.0.0/0,::/0"}),
     ]
 
