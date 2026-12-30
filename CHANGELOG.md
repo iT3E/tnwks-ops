@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.781.4 - 2026-12-30
+
+### Fixed
+
+* Python 3.15.3 in the check, backup and helper pods. The share check Job of the household gets a new name, since a finished Job can not take a new image
+
 ## v2.781.3 - 2026-12-30
 
 ### Fixed
