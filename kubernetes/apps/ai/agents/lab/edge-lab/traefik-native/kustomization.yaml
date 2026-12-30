@@ -1,0 +1,12 @@
+---
+# Traefik as in ../traefik, but with the Gateway API and its own Middleware
+# objects in place of the annotations of ingress-nginx.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../traefik
+patches:
+  - path: ./patch.yaml
+    target:
+      kind: Job
+      name: edge-lab-traefik

@@ -1,25 +1,26 @@
 ---
 # The Jobs of the edge proxy lab and their files. A change of a file
 # gives its ConfigMap a new name, so Flux makes the Jobs again and they run
-# again (the force annotation in ../base/job.yaml).
+# again (the force annotation in ../base/job.yaml). The list holds the Jobs of
+# this run only. ../traefik, ../traefik-no-encoded-slash and ../envoy-gateway
+# have run and are not in it.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: agents-lab
 resources:
   - ../ingress-nginx
-  - ../traefik
-  - ../traefik-no-encoded-slash
-  - ../envoy-gateway
+  - ../traefik-native
 configMapGenerator:
   - name: edge-lab-scripts
     files:
       - ./scripts/harness.py
       - ./scripts/objects.py
       - ./scripts/services.py
-  # Made by crds/build.py from the release of Envoy Gateway.
+  # The first is made by crds/build.py from the release of Envoy Gateway.
   - name: edge-lab-crds
     files:
       - ./crds/crds.json.xz
+      - ./crds/traefik.txt
 generatorOptions:
   annotations:
     kustomize.toolkit.fluxcd.io/substitute: disabled
