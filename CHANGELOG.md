@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.779.0 - 2026-12-30
+
+### Removed
+
+* playwright-mcp: the household coordinator uses the native browser only, and the unused route main-browser is gone; finance and health keep the Playwright browser
+
 ## v2.778.0 - 2026-12-30
 
 ### Changed
