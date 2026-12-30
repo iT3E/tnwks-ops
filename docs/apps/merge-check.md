@@ -153,15 +153,20 @@ about 2,000 Jobs.
 
 - what decides a merge: the workflows with their actions and scripts, the choice
   of the checks (`.github/ci/domains.toml`), what Renovate merges by itself, the
-  scans, the run receiver with the merge check, and the tier file;
+  secret and privacy scans, the workflow agents with the merge check and their
+  sandbox gateway, and the tier file;
 - what an agent may do: its config files, the write guards, the GitHub MCP
   servers, the MCP gateway, and the admission policies of the agent namespaces;
 - who gets into GitHub and AWS: the GitHub Terraform root, the identity module
   and the bootstrap roots;
 - a SOPS file that the seal proof does not cover.
 
-Each other change goes to the model, the agent instruction files and the Flux
-admission policy among them. When the first review sets a flag, the model reviews
+Each other change goes to the model. Among them are the agent instruction files,
+the Flux admission policy (but not the part for the Flux MCP server of infra),
+the map of the observability tests, the config of the workflow linters, and the
+step file of the state move, whose writes wait for the approval of a GitHub
+environment. The content rule `path_out_of_folder` is off: a path that leaves the folder
+of its app is for the model too. When the first review sets a flag, the model reviews
 the head a second time, and the owner sees it only when the second review says
 that he must decide or that data is deleted.
 

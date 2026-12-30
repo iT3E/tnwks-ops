@@ -15,9 +15,10 @@ paths = [
   ".github/workflows/",
   ".github/actions/",
   ".github/scripts/",
+  ".github/flate/",
   ".github/ci/domains.toml",
   ".github/renovate.json5",
-  ".github/renovate/autoMerge.json5",
+  ".github/renovate/",
   ".github/merge-tiers.toml",
   # What the scans see: the diff filters of git, the secret scan, the privacy
   # exceptions, and the keys that decrypt the secrets.
@@ -26,8 +27,9 @@ paths = [
   ".github/privacy-allow",
   ".sops.yaml",
   # The merge check itself: the run receiver, its admission policy, the agent
-  # list with the Job template, the providers and the sandbox policies.
-  "kubernetes/apps/ai/agents/workflows/run-receiver/",
+  # list with the Job template, the providers, the sandbox policies, the
+  # sandbox gateway that holds the App token, and the files that load them.
+  "kubernetes/apps/ai/agents/workflows/",
   # What an agent may do: its config (not the texts beside it), the write
   # guards, the GitHub MCP servers, the MCP gateway, and the admission
   # policies of the agent namespaces and of the Flux MCP server of infra.
@@ -40,6 +42,8 @@ paths = [
   "kubernetes/apps/ai/mcp-gateway/",
   "kubernetes/apps/ai/agents/admission/",
   "kubernetes/apps/flux-system/admission/app/infra-flux-mcp.yaml",
+  "kubernetes/apps/flux-system/admission/app/kustomization.yaml",
+  "kubernetes/apps/flux-system/admission/ks.yaml",
   # The GitHub Terraform root (App permissions, rulesets, repository
   # settings), the identity module (the SOPS key and roles, Identity Center)
   # and the bootstrap roots (the state bucket, the CI roles of Terraform).

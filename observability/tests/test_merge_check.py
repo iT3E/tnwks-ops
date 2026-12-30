@@ -422,6 +422,14 @@ def test_the_controls_are_hard_and_the_rest_goes_to_the_model():
         ".github/scripts/owner-label-check.py",
         ".github/merge-tiers.toml",
         ".github/renovate/autoMerge.json5",
+        ".github/renovate/groups.json5",
+        ".github/flate/supply.sh",
+        agents + "workflows/kustomization.yaml",
+        agents + "workflows/namespace.yaml",
+        agents + "workflows/sandbox-gateway/ks.yaml",
+        "kubernetes/apps/flux-system/admission/app/infra-flux-mcp.yaml",
+        "kubernetes/apps/flux-system/admission/app/kustomization.yaml",
+        "kubernetes/apps/flux-system/admission/ks.yaml",
         agents + "workflows/run-receiver/app/agents.yaml",
         agents + "workflows/run-receiver/admission/admissionpolicy.yaml",
         agents + "infra/write-guard/app/guard.py",
@@ -440,6 +448,15 @@ def test_the_controls_are_hard_and_the_rest_goes_to_the_model():
         "kubernetes/apps/flux-system/admission/app/policy.yaml",
     ):
         assert not any(matches(p, path) for p in patterns), path
+
+
+def test_each_file_of_an_agent_config_is_hard_or_a_text():
+    """The patterns name file types, so a new type or a subfolder must not drop out in silence."""
+    patterns = tomllib.loads((ROOT / ".github/merge-tiers.toml").read_text())["hard"]["paths"]
+    files = [f for f in git_files() if re.match(r"kubernetes/apps/ai/agents/[^/]+/agent/config/", f)]
+    assert files
+    for f in files:
+        assert f.endswith(".md") or any(matches(p, f) for p in patterns), f
 
 
 def test_the_identity_module_and_the_bootstrap_roots_are_hard():
