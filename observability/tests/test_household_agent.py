@@ -87,7 +87,7 @@ KEY_ENV = {"coordinator": "MCP_KEY_COORDINATOR", "finance": "MCP_KEY_FINANCE", "
 # routes since the switch of effort 0017; they stay for a way back, until the
 # vault servers are retired (WS10).
 CLIENT_ROUTES = {
-    "coordinator": {"coordinator-vault", "household-browser", "household-hass", "household-hass-ask",
+    "coordinator": {"coordinator-vault", "household-hass", "household-hass-ask",
                     "household-hamcp", "household-hamcp-ask", "household-calendar",
                     # The Mealie route (effort 0021).
                     "household-mealie"},
