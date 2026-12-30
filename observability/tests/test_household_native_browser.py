@@ -101,17 +101,18 @@ def test_the_coordinator_alone_has_the_browser():
         assert "browser" in entries[i]["tools"]["deny"], i
         assert "browser" in scopes[i]["tools"]["denyTools"], i
         assert "browser" not in scopes[i]["tools"]["alsoAllow"]["expected"], i
-    # Each agent keeps its own Playwright server.
-    assert {"coord_browser", "fin_browser", "health_browser"} <= set(c["mcp"]["servers"])
+    # Finance and health keep a Playwright server of their own; the
+    # coordinator has the native browser only.
+    assert {n for n in c["mcp"]["servers"] if n.endswith("_browser")} == {"fin_browser", "health_browser"}
     # A sandboxed session may use the browser of the Gateway; no sandbox
     # browser of its own (OpenShell has none).
     assert c["agents"]["defaults"]["sandbox"]["browser"] == {"enabled": False, "allowHostControl": True}
 
 
-def test_the_browser_asks_as_the_playwright_server_does():
+def test_the_browser_asks_after_an_answer_only():
     host = config()["plugins"]["entries"]["host-approval"]["config"]
     assert host["mode"] == "household"
-    assert {"coord_browser__*", "browser"} <= set(host["askTools"])
+    assert "browser" in host["askTools"]
     assert "browser" not in host["alwaysAskTools"]
 
 

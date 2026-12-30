@@ -5321,23 +5321,19 @@ the config with no plugin. The host server goes first
 
 ### The browser of main
 
-The route `main-browser`, the flags and the pin of the browser, the rule of
-the fetch proxy for it, the policies and the prompt before a form
-([playwright-mcp.md](playwright-mcp.md)). The agent has its browser tools
-since [the switch](playwright-mcp.md#the-switch), and they are not live for
-use until the owner's test rows pass.
+The main agent and its route `main-browser` are gone. The server stays for
+finance and health, on the route `household-browser`
+([playwright-mcp.md](playwright-mcp.md)).
 
 **After the merge:**
 
 | Read | Pass rule |
 | --- | --- |
 | `kubectl -n ai get deploy playwright-mcp` | 1 of 1 ready, the image with the digest of git |
-| `kubectl -n ai logs deploy/mcp-gateway --since=24h \| grep '"route":"default/main-browser"' \| grep -c '"client":"main"'` | 0 before the switch; after it, a count for each browser call of the agent |
-| The next run of `platform-check-mcp-gateway-probe` in `agents-main` and in `agents-finance` | The line `playwright-mcp in ai, direct from a pod that is not the gateway` with `"ok": true` |
-| The next run of `platform-check-mcp-gateway-probe` in `agents-main` | The four lines that start with `browser:` with `"ok": true`, among them `browser: probe key: lists the 21 tools of the rule` with `"got": "same"` |
+| The next run of `platform-check-mcp-gateway-probe` in `agents-household` | The line `playwright-mcp in ai, direct from a pod that is not the gateway` with `"ok": true` |
+| The next run of `platform-check-mcp-gateway-probe` in `agents-household` | The four lines that start with `browser:` with `"ok": true`, among them `browser: probe key: lists the 21 tools of the rule` with `"got": "same"` |
 
-**The way back** is one revert of the squash commit. The switch, when it
-is in, is reverted first.
+**The way back** is one revert of the squash commit.
 
 ### The way back of the main agent
 

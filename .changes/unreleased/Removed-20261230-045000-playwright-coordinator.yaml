@@ -1,0 +1,3 @@
+kind: Removed
+body: 'playwright-mcp: the household coordinator uses the native browser only, and the unused route main-browser is gone; finance and health keep the Playwright browser'
+time: 2026-12-30T04:50:00.000000000Z

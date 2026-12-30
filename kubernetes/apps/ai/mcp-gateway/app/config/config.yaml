@@ -729,92 +729,6 @@ routes:
                 http:
                   requestTimeout: 30s
 
-  # The browser of the main agent (Design Doc of effort 0003, section 4.2.6,
-  # "The browser, its rails"; docs/apps/playwright-mcp.md). The key of main,
-  # as its other routes, and the probe key of main for a list only.
-  # Deployed, not live for use: the config of the agent names no server at
-  # this route until its switch.
-  - name: main-browser
-    gateways: mcp
-    matches:
-      - path:
-          pathPrefix: /main-browser/
-    policies:
-      apiKey:
-        mode: strict
-        location:
-          header:
-            name: Authorization
-            prefix: "Bearer "
-        keys:
-          - keyHash: "sha256:029318ab625d6972ab74a74f98eb8c0595fe0c15d3b082629a828a83c16b96b9"
-            metadata: {client: main, route: main-browser}
-          # The gateway probe of main (agents-main/checks): it opens a
-          # session and lists the tools, and calls none. The key of
-          # main-vault (PROBE_KEY of agents/main/checks/app).
-          - keyHash: "sha256:d6d0510b450b0fdd8d331a267d9b0a1f00709bc4a3661e2c7b4a82bd015a7456"
-            metadata: {client: main-probe, route: main-browser}
-      # A page can take long to load: 30 s, as for the read servers.
-      timeout:
-        requestTimeout: 30s
-      transformations:
-        request:
-          replace: 'request.headers.filterKeys(k, k in ["accept", "content-type", "mcp-protocol-version", "mcp-session-id", "last-event-id"])'
-      # The core tools of the pinned release by exact name, from its dump
-      # (../../tools/browser.json), with five left out: browser_run_code_unsafe
-      # and browser_evaluate run code, browser_file_upload and browser_drop
-      # send a file of the server pod to a page, and browser_install (not in
-      # this release) installs a browser. A tool of a later release, or of a
-      # capability flag, is refused here until a PR names it.
-      mcpAuthorization:
-        rules:
-          - allow: |
-              mcp.tool.name in [
-                "browser_click",
-                "browser_close",
-                "browser_console_messages",
-                "browser_drag",
-                "browser_emulate_media",
-                "browser_fill_form",
-                "browser_find",
-                "browser_handle_dialog",
-                "browser_hover",
-                "browser_navigate",
-                "browser_navigate_back",
-                "browser_network_request",
-                "browser_network_requests",
-                "browser_press_key",
-                "browser_resize",
-                "browser_select_option",
-                "browser_snapshot",
-                "browser_tabs",
-                "browser_take_screenshot",
-                "browser_type",
-                "browser_wait_for"
-              ] && (
-                apiKey.client == "main" ||
-                (apiKey.client == "main-probe" && mcp.methodName == "tools/list")
-              )
-    backends:
-      - mcp:
-          # Stateful, unlike the other routes: the browser keeps a page for
-          # each session (--isolated, a context of its own for each client
-          # session), so the calls of one session must reach the same
-          # server session. A stateless route opens a new server session,
-          # and so a new empty page, for each call.
-          statefulMode: stateful
-          prefixMode: conditional
-          failureMode: failClosed
-          targets:
-            # The server takes no credential from the gateway: no
-            # backendAuth.
-            - name: browser
-              mcp:
-                host: http://playwright-mcp.ai.svc.cluster.local:8000/mcp
-              policies:
-                http:
-                  requestTimeout: 30s
-
   # The host server of main at site 1 (Design Doc of effort 0003, section
   # 4.2.6, "The host server"; docs/apps/host-mcp.md). The key of its own of
   # the host approval plugin of the main agent (MCP_HOST_KEY of the agent
@@ -888,8 +802,7 @@ routes:
   # goes (WS8, step 8.7) the target is the vault server of main, the one
   # writer of /vault-main: a second server on the claims of
   # agents-household/vault-share would be a second writer. At step 8.7 the
-  # target moves to agents-household/vault-server, as household-browser
-  # takes the server of main-browser until then.
+  # target moves to agents-household/vault-server.
   - name: coordinator-vault
     gateways: mcp
     matches:
@@ -954,11 +867,12 @@ routes:
                 http:
                   requestTimeout: 60s
 
-  # The browser of the household agents (the browser server of main-browser,
-  # whose proxy becomes the household fetch proxy with the household domain):
-  # one key for each of the three agents, so the access log names the agent
-  # of each page, and the probe key of the household for a list only. Each MCP session gets a browser context of
-  # its own (--isolated), so one agent never sees the page of another.
+  # The browser of finance and health (docs/apps/playwright-mcp.md): one key
+  # for each agent, so the access log names the agent of each page, and the
+  # probe key of the household for a list only. Each MCP session gets a
+  # browser context of its own (--isolated), so one agent never sees the page
+  # of another. The coordinator has no key here: it has the native browser
+  # (docs/apps/browserless.md).
   - name: household-browser
     gateways: mcp
     matches:
@@ -972,10 +886,8 @@ routes:
             name: Authorization
             prefix: "Bearer "
         keys:
-          # The three agents of the household, each with its own key: the
-          # key of each agent on its other routes.
-          - keyHash: "sha256:c7d238daf8620b2bd203332b08893bdaf1ae3abf5f0c2ef057c2b42b5fd1a32f"
-            metadata: {client: coordinator, route: household-browser}
+          # Finance and health, each with its own key: the key of the agent
+          # on its other routes.
           - keyHash: "sha256:6e2b6ca95355481d714c117dd3c75757518bc07439b9cc66c08a13239449cdca"
             metadata: {client: household-finance, route: household-browser}
           - keyHash: "sha256:ede81d80a374e99eb34de550a466c9262e20590af7376f2d1023152350ab83d8"
@@ -1023,7 +935,6 @@ routes:
                 "browser_type",
                 "browser_wait_for"
               ] && (
-                apiKey.client == "coordinator" ||
                 apiKey.client == "household-finance" ||
                 apiKey.client == "health" ||
                 (apiKey.client == "household-probe" && mcp.methodName == "tools/list")

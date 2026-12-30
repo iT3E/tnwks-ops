@@ -31,8 +31,8 @@ A CronJob in each agents-<name> namespace runs one of:
       MCP server and the proxy, and a tool off the rule is refused at the
       gateway. The key with no tool lists nothing and is refused. A pod that
       is not the gateway can not reach the MCP server, and can not reach
-      the servers of GATEWAY_ONLY_SERVERS (the read servers and the browser
-      of main). On the browser route of main, the probe key lists exactly
+      the servers of GATEWAY_ONLY_SERVERS (the read servers and the
+      browser). On the browser route of the household, the probe key lists exactly
       the tools of its rule in a session of its own, and calls none. On
       HIDDEN_ROUTE (infra-grafana) it counts the Prometheus series and Loki
       lines of each namespace that the server hides, and passes only on an
@@ -786,13 +786,13 @@ OTHER_VAULT_GATEWAY_URL = os.environ.get("OTHER_VAULT_GATEWAY_URL", "")
 OTHER_VAULT_SERVER = os.environ.get("OTHER_VAULT_SERVER", "")
 GATEWAY_ONLY_SERVERS = [s.strip() for s in os.environ.get("GATEWAY_ONLY_SERVERS", "").split(",")
                         if s.strip()]
-# BROWSER_GATEWAY_URL is the browser route of main (Design Doc, section
-# 4.2.6, "The browser, its rails"; docs/apps/playwright-mcp.md), and
+# BROWSER_GATEWAY_URL is the browser route of the household
+# (docs/apps/playwright-mcp.md), and
 # BROWSER_ROUTE its name in the config. The route is stateful, so the probe
 # opens a session (initialize), lists the tools in it and closes it. Its key
 # may list and call nothing: the probe never drives the browser.
 BROWSER_GATEWAY_URL = os.environ.get("BROWSER_GATEWAY_URL", "")
-BROWSER_ROUTE = os.environ.get("BROWSER_ROUTE", "main-browser")
+BROWSER_ROUTE = os.environ.get("BROWSER_ROUTE", "household-browser")
 # READ_ROUTES are routes where the probe key may list the tools and call
 # none (the read routes of infra, SPK-08 of effort 0007): "route=URL" pairs,
 # split by commas. REFUSED_ROUTES are URLs of routes that are not the
