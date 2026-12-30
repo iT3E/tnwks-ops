@@ -22,7 +22,7 @@ metadata:
     kustomize.toolkit.fluxcd.io/force: enabled
 spec:
   backoffLimit: 0
-  activeDeadlineSeconds: 1200
+  activeDeadlineSeconds: 3000
   template:
     metadata:
       labels:
@@ -54,6 +54,9 @@ spec:
                   fieldPath: status.podIP
             - name: PYTHONDONTWRITEBYTECODE
               value: "1"
+            # The pod stays this long after the end, so its logs can be read.
+            - name: LAB_HOLD
+              value: "1800"
           resources: &small
             requests:
               cpu: 10m

@@ -170,6 +170,8 @@
     env:
       - name: CANDIDATE
         value: envoy-gateway
+      - name: LAB_HOLD
+        value: "1800"
       - name: PYTHONDONTWRITEBYTECODE
         value: "1"
     resources:
