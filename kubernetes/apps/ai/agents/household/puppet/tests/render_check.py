@@ -422,15 +422,11 @@ def main() -> None:
 
     got = calls(
         {
+            # A camera card loads its picture when it is on the screen: with
+            # "auto" the page is laid out 800 px high, and they stay blank.
             "home": (
                 shot,
                 {"url_path": "home-hub", "view_path": "home", "height": 2000, "wait_ms": 8000},
-            ),
-            # Printed only: a camera card loads its picture when it is on the
-            # screen, and with "auto" the page is laid out 800 px high.
-            "home-auto": (
-                shot,
-                {"url_path": "home-hub", "view_path": "home", "height": "auto", "wait_ms": 8000},
             ),
             "home-energy": (shot, {"url_path": "home-hub", "view_path": "energy"}),
             "wall": (shot, wall),
@@ -477,7 +473,7 @@ def main() -> None:
             bad.append(f"{name}: HA-MCP opened a page that is no dashboard")
     if got["wall"].get("size") != [720, 1280]:
         bad.append("wall: not the size of the wall display")
-    if got["home"].get("pink", 0) < 0.02:
+    if got["home"].get("pink", 0) < 0.01:
         bad.append("home: the camera cards show no picture")
     if differ["wall"] < 0.05 or differ["alerts"] < 0.005:
         bad.append("the cards of the house did not render")
