@@ -5,7 +5,8 @@ name: "Home Assistant"
 # custom-integration versions the cluster will run. Runs on any PR touching the
 # app, so a Renovate bump of the image or an integration is checked against
 # this config before merge (HA routinely renames trigger/condition keys and
-# drops YAML options between releases).
+# drops YAML options between releases). It renders the dashboards too, so it also
+# runs on a change of HA-MCP or Puppet of the household.
 
 on:
   # Called by ci.yaml when its domain in .github/ci/domains.toml changed.
@@ -21,7 +22,7 @@ jobs:
   check-config:
     name: check-config
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -160,3 +161,12 @@ jobs:
               cd /src
               PYTHONPATH=/src /tmp/test-env/bin/python -m unittest discover -s /tests -v
             '
+
+      # The pinned Home Assistant, HA-MCP and Puppet render the dashboards as
+      # the home agent asks for them (docs/apps/home-assistant.md, "Dashboard
+      # screenshots").
+      - name: Dashboard screenshots
+        run: |
+          mkdir "$RUNNER_TEMP/screenshots"
+          python3 -u kubernetes/apps/ai/agents/household/puppet/tests/render_check.py \
+            "$RUNNER_TEMP/config" "$IMAGE" "$RUNNER_TEMP/screenshots"

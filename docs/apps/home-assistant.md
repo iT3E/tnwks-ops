@@ -857,6 +857,10 @@ below).
   Assistant user `agent-household` (the SOPS Secret `hass-proxy-token` of
   that namespace) and has the same network policy as the infra proxy. Finance
   and health have no Home Assistant server.
+- **The user.** `agent-household` is an administrator, for the local network
+  only. Its token has two readers: this proxy, and Puppet, the browser of the
+  [dashboard screenshots](#dashboard-screenshots). Nobody uses this login for a
+  screen: Puppet can change the theme in its profile.
 - **The tools.** The 62 tools of the household row of the class file
   (`python3 hass_tools.py rule household-hass`): the infra reads, device
   control through Assist (exposed entities only), the to do lists, the house
@@ -891,6 +895,8 @@ The `household-hass` rows of the household gateway probe:
 
 To stop or rotate the household, take the steps below with
 `agent-household` and the files under `kubernetes/apps/ai/agents/household/hass-proxy/`.
+Both stop when the user is turned off or the token is deleted: `household-hass`
+with its ask route, and the dashboard screenshots. HA-MCP itself has a user of its own and goes on.
 
 ### The ask route
 
@@ -950,7 +956,11 @@ change a Home Assistant user or token.
    says `hass-proxy: config written`, then run the probe once
    (`kubectl -n agents-infra create job --from=cronjob/platform-check-mcp-gateway-probe hass-check`)
    and read its `infra-hass` rows.
-5. Delete the old token in the same profile.
+5. For `agent-household`, Puppet reads the same Secret, and Reloader starts it again
+   too. Check that `kubectl -n agents-household logs deploy/puppet -c render`
+   says `puppet: options written`, and ask the home agent for a screenshot of
+   the wall display. The daily probe does not see a token that Home Assistant refuses there.
+6. Delete the old token in the same profile, after both readers have the new one.
 
 ### Read the probe
 
@@ -988,7 +998,8 @@ with a Home Assistant admin user of its own, apart from `agent-household`.
   REST API and the WebSocket API of the Service `home-assistant`.
 - **The network.** Only the gateway reaches the server. The server reaches
   port 8123 of Home Assistant, where a Cilium L7 rule passes the paths under
-  `/api/` only (`/api/websocket` included), and DNS for that one name: no
+  `/api/` only (`/api/websocket` included), port 10000 of Puppet
+  ([dashboard screenshots](#dashboard-screenshots)), and DNS for these two names: no
   update check and no other address. Home Assistant has no network policy of
   its own, so nothing opens on its side.
 - **The tools.** `kubernetes/apps/ai/mcp-gateway/tools/ha-mcp.json` lists the
@@ -1005,19 +1016,19 @@ with a Home Assistant admin user of its own, apart from `agent-household`.
 | Automations, scripts and scenes | `ha_config_get_automation`, `ha_config_get_scene`, `ha_config_get_script`, `ha_config_set_automation`, `ha_config_set_scene`, `ha_config_set_script`, `ha_reload_core` | Yes | No |
 | Helpers and groups | `ha_config_list_groups`, `ha_config_list_helpers`, `ha_config_set_group`, `ha_config_set_helper` | Yes | No |
 | Registry writes | `ha_config_set_category`, `ha_config_set_label`, `ha_set_area_or_floor`, `ha_set_device`, `ha_set_entity`, `ha_set_zone` | Yes | No |
-| Dashboards | `ha_config_get_dashboard`, `ha_config_list_dashboard_resources`, `ha_config_set_dashboard` | Yes | No |
+| Dashboards (G-G on each screenshot) | `ha_config_get_dashboard`, `ha_config_list_dashboard_resources`, `ha_config_set_dashboard`, `ha_get_dashboard_screenshot` | Yes | No |
 | House files (G-F on each) | `ha_list_files`, `ha_read_file`, `ha_write_file` | Yes | No |
 | To do lists and calendars | `ha_config_get_calendar_events`, `ha_config_set_calendar_event`, `ha_get_todo`, `ha_remove_todo_item`, `ha_set_todo_item` | Yes | No |
 | Device control (G-C on ha_call_service) | `ha_bulk_control`, `ha_call_service` | Yes | No |
 | Writes that need a person (G-F on ha_delete_file) | `ha_config_delete_dashboard`, `ha_config_remove_automation`, `ha_config_remove_calendar_event`, `ha_config_remove_category`, `ha_config_remove_group`, `ha_config_remove_label`, `ha_config_remove_scene`, `ha_config_remove_script`, `ha_delete_file`, `ha_remove_area_or_floor`, `ha_remove_device`, `ha_remove_entity`, `ha_remove_helpers_integrations`, `ha_remove_zone`, `ha_restart`, `ha_set_integration` | No | Yes |
-| Off on every route (and DISABLED_TOOLS of the server) | `ha_call_delete_tool`, `ha_call_event`, `ha_call_read_tool`, `ha_call_write_tool`, `ha_config_delete_dashboard_resource`, `ha_config_get_yaml`, `ha_config_set_dashboard_resource`, `ha_config_set_yaml`, `ha_dev_manage_server`, `ha_dev_manage_settings`, `ha_eval_template`, `ha_get_app`, `ha_get_camera_image`, `ha_get_dashboard_screenshot`, `ha_get_hacs_info`, `ha_manage_app`, `ha_manage_backup`, `ha_manage_blueprints`, `ha_manage_custom_tool`, `ha_manage_energy_prefs`, `ha_manage_hacs`, `ha_manage_logs`, `ha_manage_pipeline`, `ha_manage_radio`, `ha_manage_security_policy`, `ha_manage_theme`, `ha_manage_updates`, `ha_report_issue`, `ha_search_tools` | No | No |
+| Off on every route (and DISABLED_TOOLS of the server) | `ha_call_delete_tool`, `ha_call_event`, `ha_call_read_tool`, `ha_call_write_tool`, `ha_config_delete_dashboard_resource`, `ha_config_get_yaml`, `ha_config_set_dashboard_resource`, `ha_config_set_yaml`, `ha_dev_manage_server`, `ha_dev_manage_settings`, `ha_eval_template`, `ha_get_app`, `ha_get_camera_image`, `ha_get_hacs_info`, `ha_manage_app`, `ha_manage_backup`, `ha_manage_blueprints`, `ha_manage_custom_tool`, `ha_manage_energy_prefs`, `ha_manage_hacs`, `ha_manage_logs`, `ha_manage_pipeline`, `ha_manage_radio`, `ha_manage_security_policy`, `ha_manage_theme`, `ha_manage_updates`, `ha_report_issue`, `ha_search_tools` | No | No |
 
 - **Off.** The class off is on no route, and the server disables it too
   (`DISABLED_TOOLS`, `python3 hamcp_tools.py disabled`); its flags turn off
   the tool search and its call proxies, code mode, the YAML, dev and
-  security policy tools, and the settings page. The file tools are a beta
-  feature, so the master flag `ENABLE_BETA_FEATURES` is `true`, and each other
-  beta flag is `false` by name. `ha_config_get_yaml` is off:
+  security policy tools, and the settings page. The file tools and the
+  dashboard screenshots are beta features, so the master flag
+  `ENABLE_BETA_FEATURES` is `true`, and each other beta flag is `false` by name. `ha_config_get_yaml` is off:
   it reads any key of any config file by a glob, and the config is in git.
   `ha_reload_core` is on: it reloads the YAML of an integration or one
   config entry, the step after an edit, and never restarts Home Assistant.
@@ -1042,7 +1053,7 @@ with a Home Assistant admin user of its own, apart from `agent-household`.
   until an adult says yes on a card. `ha_remove_todo_item` stays on the free
   route: it is an edit of a list, as `todo__HassListRemoveItem` on
   `household-hass`.
-- **The guardrails.** Four reject conditions of the gateway on
+- **The guardrails.** Five reject conditions of the gateway on
   `household-hamcp`, and G-F on `household-hamcp-ask` too (`python3
   hamcp_tools.py guards ROUTE`). An error of a condition refuses the call.
   - G-C, `ha_call_service`: refuses a WebSocket command (`ws_command`), a
@@ -1068,13 +1079,17 @@ with a Home Assistant admin user of its own, apart from `agent-household`.
     of a path has letters, digits, `_`, `-` and `.` only, so a space, a
     backslash, a percent sign, a double slash, `.`, `..` and an absolute path
     are refused, as is a call with no path.
+  - G-G, the screenshots: a dashboard of the house only
+    ([dashboard screenshots](#dashboard-screenshots)).
 - **The probe.** The household gateway probe (`HAMCP_HOUSEHOLD_ROUTE`) checks
   that no key and a random key get a 401, that the probe key lists exactly
   the tools of the rule, that G-C refuses `homeassistant.restart`, its upper
   case form, `hassio.host_reboot` and a WebSocket command, that the probe
   guard refuses a call that G-C lets through, that G-F refuses a write to
   `configuration.yaml` and a path with `..` (calls with no content, so they
-  could write nothing), and that `ha_restart`, `ha_delete_file`,
+  could write nothing), that G-G refuses a screenshot of Monitoring, of the
+  settings, of the developer tools and of a raw path and lets a house dashboard
+  through to the probe guard, that Puppet can not be reached, and that `ha_restart`, `ha_delete_file`,
   `ha_manage_backup` and `ha_config_remove_automation` are refused at the
   gateway (`refused: gateway`).
 
@@ -1126,8 +1141,8 @@ run `python3 kubernetes/apps/ai/mcp-gateway/tools/hamcp_tools.py dump <clone>/sr
 give each new tool a class, and put the tools of its route in the gateway
 rule, the probe guard and the `toolFilter` of the coordinator (the tests
 name each list that differs). Read the release notes for a new argument of
-`ha_call_service`, `ha_get_logs`, `ha_set_entity`, `ha_restart` or a file
-tool, and for a new beta flag: the master flag is on, so name it as `false`.
+`ha_call_service`, `ha_get_logs`, `ha_set_entity`, `ha_restart`, a file
+tool or a screenshot, and for a new beta flag: the master flag is on, so name it as `false`.
 
 #### The component ha_mcp_tools
 
@@ -1159,6 +1174,61 @@ Once, by an admin in the app. The list is in `.storage`, not in git:
    Leave **Extra YAML write keys** as it is.
 3. Submit. It applies at once, with no restart. Open the form again: a path that
    the component refuses is dropped with no message.
+
+#### Dashboard screenshots
+
+The home agent looks at a dashboard with `ha_get_dashboard_screenshot` on
+`household-hamcp` after it changes one. Its own browser stays closed to Home
+Assistant. HA-MCP asks **Puppet** (`kubernetes/apps/ai/agents/household/puppet/`,
+from balloob/home-assistant-addons, pinned by digest: the project has the tag
+`latest` only), a headless Chromium that opens the page and answers with a
+picture.
+
+- **Which pages (G-G).** Each dashboard of the house, all its views, also one
+  that the home agent makes later, with no pull request: the call gives its `url_path`, and
+  `view_path` for a view. Refused are the dashboards of
+  `lovelace/dashboards/infra.yaml` (Monitoring), each page that is no dashboard, and any
+  `dashboard_path`. The rule rests on the names: Home Assistant takes a
+  dashboard only with a hyphen in its URL path, and its own pages have none but the four
+  of `PAGES_WITH_A_HYPHEN` in `hamcp_tools.py`. HA-MCP refuses a page that is no
+  dashboard too. A new dashboard in `infra.yaml` must go into
+  `INFRA_DASHBOARDS` there: `test_hamcp_tools.py` fails until it does.
+  `include_screenshot` of `ha_config_get_dashboard` and `return_screenshot` of
+  `ha_config_set_dashboard` use the same browser and follow the same rule.
+- **Cameras.** The screenshots of Home and Security show the pictures of the
+  cameras, and the owner accepts that. `ha_get_camera_image` stays off. The
+  camera cards of Home load a still picture over HTTP, once the card is on the
+  screen: a tall `height` shows them all, `"auto"` does not. The live view of Security
+  streams through Home Assistant (go2rtc), so it needs no WebRTC. A card that does
+  need WebRTC stays blank, because Puppet reaches port 8123 only.
+- **The network.** Only HA-MCP reaches Puppet, which has no login. Puppet reaches
+  Home Assistant on port 8123 and DNS for that one name, with no internet, so
+  a frame or a picture from another address (Mealie, Grafana) stays blank.
+- **The user.** Puppet runs with the token of `agent-household`, an
+  administrator ([the household route](#the-household-route)). Its init container
+  writes the options file into memory, mode 0400.
+- **What this opens.** Puppet runs the JavaScript of the cards, and the home agent
+  writes those cards. So code in a card can do, during a screenshot, what an
+  administrator can do in the app: past G-C, past G-G and past the cards of the
+  ask route, with no person there. Neither the gateway nor the network rule
+  sees it. A Home Assistant user that is no administrator would take most of this away.
+- **The pod.** Puppet starts Chromium with `--no-sandbox`. So the pod holds it: no root,
+  no capability, a read-only root file system, no service account token.
+- **The picture** comes back as an event stream, the default of HA-MCP. Do not set
+  `HAMCP_HTTP_JSON_RESPONSE`: the gateway fails on a large picture in a plain
+  JSON answer.
+- **The theme.** `theme` and `dark_mode` stay in the profile of `agent-household` after
+  the screenshot. The home agent leaves them out.
+- **The wall display** is 720 by 1280. Its tabs are in the hash of the address,
+  which HA-MCP does not take, so a screenshot shows its Home tab only.
+
+The usage note of the agent is `dashboard-screenshots.md` of the household agent (the
+Agent Guidance plugin). CI renders the real dashboards and cards with the pinned
+Home Assistant, HA-MCP and Puppet (`puppet/tests/render_check.py`), so an update of
+one of the three is checked before the merge.
+
+To stop the screenshots alone, set `HAMCP_ENABLE_DASHBOARD_SCREENSHOT` to `false` in
+`ha-mcp/app/helmrelease.yaml`.
 
 ## Break-glass
 

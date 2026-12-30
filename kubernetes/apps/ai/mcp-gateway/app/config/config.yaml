@@ -1261,6 +1261,7 @@ routes:
                 "ha_config_set_scene",
                 "ha_config_set_script",
                 "ha_get_automation_traces",
+                "ha_get_dashboard_screenshot",
                 "ha_get_device",
                 "ha_get_entity",
                 "ha_get_history",
@@ -1290,14 +1291,16 @@ routes:
                 apiKey.client == "household-probe" &&
                 (mcp.methodName == "tools/list" || mcp.tool.name == "ha_call_service")
               ))
-      # G-C to G-F (python3 hamcp_tools.py guards household-hamcp): G-C on
+      # G-C to G-G (python3 hamcp_tools.py guards household-hamcp): G-C on
       # ha_call_service refuses a WebSocket command, a domain or service that is not lower
       # case, the domains of REFUSED_DOMAINS, and each service of the domain
       # homeassistant but turn_on, turn_off, toggle, update_entity and
       # reload_<name>; G-D on ha_get_logs refuses the logs of the Supervisor and
       # the host; G-E on ha_set_entity refuses a new entity ID and a change
       # of what Assist sees, as G-A does on household-hass; G-F on the file
-      # tools refuses each path that is not of the house content. Then the
+      # tools refuses each path that is not of the house content; G-G on the
+      # screenshots passes a dashboard of the house only, by its url_path: no
+      # dashboard of infra and no other page of Home Assistant. Then the
       # probe guard: the probe key reaches no tool of the server, so a G-C or a
       # G-F that let a call through would still restart and write nothing. It
       # holds only the tools of the rule above, so the probe row of a tool off
@@ -1329,6 +1332,11 @@ routes:
           - kind: expression
             methods: {"tools/call": request}
             condition: >-
+              (mcp.params.name == 'ha_get_dashboard_screenshot' && ((has(mcp.params.arguments.dashboard_path) && mcp.params.arguments.dashboard_path != null) || (!has(mcp.params.arguments.url_path) || mcp.params.arguments.url_path == null || !mcp.params.arguments.url_path.matches('^[a-z0-9]+(?:-[a-z0-9]+)+$') || mcp.params.arguments.url_path in ['home-monitoring', 'developer-tools', 'media-browser', 'shopping-list', 'voice-satellite'] || ((has(mcp.params.arguments.view_path) && mcp.params.arguments.view_path != null) && !mcp.params.arguments.view_path.matches('^[A-Za-z0-9_-]+$'))))) || (mcp.params.name == 'ha_config_get_dashboard' && (has(mcp.params.arguments.include_screenshot) && mcp.params.arguments.include_screenshot != null) && mcp.params.arguments.include_screenshot != false && (!has(mcp.params.arguments.url_path) || mcp.params.arguments.url_path == null || !mcp.params.arguments.url_path.matches('^[a-z0-9]+(?:-[a-z0-9]+)+$') || mcp.params.arguments.url_path in ['home-monitoring', 'developer-tools', 'media-browser', 'shopping-list', 'voice-satellite'] || ((has(mcp.params.arguments.view_path) && mcp.params.arguments.view_path != null) && !mcp.params.arguments.view_path.matches('^[A-Za-z0-9_-]+$')))) || (mcp.params.name == 'ha_config_set_dashboard' && (has(mcp.params.arguments.return_screenshot) && mcp.params.arguments.return_screenshot != null) && mcp.params.arguments.return_screenshot != false && (!has(mcp.params.arguments.url_path) || mcp.params.arguments.url_path == null || !mcp.params.arguments.url_path.matches('^[a-z0-9]+(?:-[a-z0-9]+)+$') || mcp.params.arguments.url_path in ['home-monitoring', 'developer-tools', 'media-browser', 'shopping-list', 'voice-satellite'] || ((has(mcp.params.arguments.view_path) && mcp.params.arguments.view_path != null) && !mcp.params.arguments.view_path.matches('^[A-Za-z0-9_-]+$'))))
+            reject: "household-hamcp: G-G, a screenshot takes the url_path of a house dashboard only"
+          - kind: expression
+            methods: {"tools/call": request}
+            condition: >-
               apiKey.client == 'household-probe' &&
               mcp.params.name in [
                 'ha_bulk_control', 'ha_call_service', 'ha_config_get_automation',
@@ -1339,7 +1347,8 @@ routes:
                 'ha_config_set_calendar_event', 'ha_config_set_category',
                 'ha_config_set_dashboard', 'ha_config_set_group', 'ha_config_set_helper',
                 'ha_config_set_label', 'ha_config_set_scene', 'ha_config_set_script',
-                'ha_get_automation_traces', 'ha_get_device', 'ha_get_entity', 'ha_get_history',
+                'ha_get_automation_traces', 'ha_get_dashboard_screenshot', 'ha_get_device',
+                'ha_get_entity', 'ha_get_history',
                 'ha_get_integration', 'ha_get_logs', 'ha_get_operation_status', 'ha_get_overview',
                 'ha_get_skill_guide', 'ha_get_state', 'ha_get_system_health', 'ha_get_todo',
                 'ha_get_zone', 'ha_list_files', 'ha_list_floors_areas', 'ha_list_services',

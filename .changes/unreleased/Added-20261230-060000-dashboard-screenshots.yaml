@@ -1,0 +1,3 @@
+kind: Added
+body: The home agent can take a screenshot of a house dashboard (ha_get_dashboard_screenshot of HA-MCP) and see whether a change looks right. A new app, Puppet in agents-household, renders the page. Only HA-MCP reaches it, and it reaches Home Assistant only. The gateway refuses Monitoring and each page that is no dashboard. The merge starts the MCP gateway, HA-MCP and the household agent again.
+time: 2026-12-30T06:00:00.000000000Z

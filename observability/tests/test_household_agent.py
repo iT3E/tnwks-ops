@@ -902,7 +902,7 @@ def test_the_calendar_guidance_reaches_the_coordinator():
     c = load()["config"]
     assert c["plugins"]["entries"]["agent-guidance"]["config"] == {
         "directory": "/home/node/guidance", "agents": ["finance", "coordinator"],
-        "append": ["read-guidance.md", "calendar.md"]}
+        "append": ["read-guidance.md", "calendar.md", "dashboard-screenshots.md"]}
     text = (CONFIG_DIR / "calendar.md").read_text()
     assert text.splitlines()[2] == "For the coordinator only; other agents ignore this section."
     for words in ("list_calendars", "by its", "primary", "get_event", "list_events", "update_event",
@@ -912,10 +912,15 @@ def test_the_calendar_guidance_reaches_the_coordinator():
     assert "finance agent" in (CONFIG_DIR / "read-guidance.md").read_text().split("\n\n")[1]
     kustomization = yaml.safe_load((AGENTS / "household/agent/app/kustomization.yaml").read_text())
     (generator,) = [g for g in kustomization["configMapGenerator"] if g["name"] == "agent-guidance"]
-    assert generator["files"] == ["read-guidance.md=../config/read-guidance.md", "calendar.md=../config/calendar.md"]
+    assert generator["files"] == ["read-guidance.md=../config/read-guidance.md", "calendar.md=../config/calendar.md",
+                                  "dashboard-screenshots.md=../config/dashboard-screenshots.md"]
+    text = (CONFIG_DIR / "dashboard-screenshots.md").read_text()
+    assert text.splitlines()[2] == "For the coordinator only; other agents ignore this section."
+    for words in ("ha_get_dashboard_screenshot", "url_path", "kitchen-display", "720", "1280", "wait_ms", "After each change"):
+        assert words in text, words
     (prepare,) = [x for x in household_deployment()["spec"]["template"]["spec"]["initContainers"]
                   if x["name"] == "prepare"]
-    assert 'for f in read-guidance.md calendar.md; do' in prepare["command"][-1]
+    assert 'for f in read-guidance.md calendar.md dashboard-screenshots.md; do' in prepare["command"][-1]
 
 
 def test_the_coordinator_has_each_mealie_tool():

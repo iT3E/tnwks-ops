@@ -283,6 +283,7 @@
             "ha_config_set_scene",
             "ha_config_set_script",
             "ha_get_automation_traces",
+            "ha_get_dashboard_screenshot",
             "ha_get_device",
             "ha_get_entity",
             "ha_get_history",
@@ -1188,7 +1189,8 @@
           ],
           "append": [
             "read-guidance.md",
-            "calendar.md"
+            "calendar.md",
+            "dashboard-screenshots.md"
           ]
         }
       },

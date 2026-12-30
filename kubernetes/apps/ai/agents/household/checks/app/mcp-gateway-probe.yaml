@@ -22,9 +22,10 @@
 #   exposed entities are counted by domain, and an entity of a sensitive
 #   domain fails the run; a straight connection to the proxy times out.
 # - on household-hamcp (HA-MCP): no key and a random key get a 401 each; the
-#   probe key lists exactly the tools of the rule; G-C and G-F refuse their
-#   test calls, which could change nothing; the restart, a delete, a remove
-#   and a tool off are refused at the gateway.
+#   probe key lists exactly the tools of the rule; G-C, G-F and G-G refuse
+#   their test calls, which could change nothing; the restart, a delete, a
+#   remove and a tool off are refused at the gateway; a straight connection to
+#   the server, and one to Puppet, the browser of its screenshots, time out.
 # - on household-calendar (effort 0014): list_events with the literal
 #   placeholder of the family calendar ID is refused by G-1, so the gateway
 #   runs with the ID in the rule; the line calendar-placeholder result=...
@@ -61,9 +62,9 @@ spec:
       # A finished Job goes after 26 hours, also a failed one
       # (docs/apps/agent-platform.md, "A failed Job").
       ttlSecondsAfterFinished: 93600
-      # The worst case, in seconds: three straight connections of 5 each
-      # (15), then forty-three MCP requests of 30 each (1290): twenty-four,
-      # and nineteen on household-hass. That is 1305. The rows of
+      # The worst case, in seconds: five straight connections of 5 each
+      # (25), then forty-three MCP requests of 30 each (1290): twenty-four,
+      # and nineteen on household-hass. That is 1315. The rows of
       # household-hamcp, household-calendar and household-mealie come on top:
       # a run in which each of them times out too meets the deadline, and
       # fails. The deadline only stops a Job that hangs.
@@ -125,7 +126,7 @@ spec:
                     http://mcp-gateway.ai.svc.cluster.local:3000/infra-host/mcp,
                     http://mcp-gateway.ai.svc.cluster.local:3000/main-host/mcp
                 - name: GATEWAY_ONLY_SERVERS
-                  value: playwright-mcp.ai.svc.cluster.local:8000,hass-proxy.agents-household.svc.cluster.local:3000,ha-mcp.agents-household.svc.cluster.local:8086,mealie-mcp.agents-household.svc.cluster.local:3000
+                  value: playwright-mcp.ai.svc.cluster.local:8000,hass-proxy.agents-household.svc.cluster.local:3000,ha-mcp.agents-household.svc.cluster.local:8086,puppet.agents-household.svc.cluster.local:10000,mealie-mcp.agents-household.svc.cluster.local:3000
                 # The Home Assistant route of the household, route=URL
                 # (effort 0013).
                 - name: HASS_HOUSEHOLD_ROUTE
@@ -242,6 +243,16 @@ spec:
       toPorts:
         - ports:
             - port: "3000"
+              protocol: TCP
+    # Puppet, the browser of the dashboard screenshots: only HA-MCP may reach it.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-household
+            app.kubernetes.io/name: puppet
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "10000"
               protocol: TCP
     # The Home Assistant proxy of the household: only the gateway may reach
     # it.

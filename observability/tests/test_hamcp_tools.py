@@ -35,19 +35,22 @@ from test_mcp_gateway import config
 SPEC = hamcp_tools.classes()
 DUMP = hamcp_tools.dump()
 ROUTE, ASK = hamcp_tools.ROUTE, hamcp_tools.ASK_ROUTE
-ROUTES = {ROUTE: 47, ASK: 16}
+ROUTES = {ROUTE: 48, ASK: 16}
 APP = ROOT / "kubernetes/apps/ai/agents/household/ha-mcp"
+PUPPET = ROOT / "kubernetes/apps/ai/agents/household/puppet"
+LOVELACE = ROOT / "kubernetes/apps/home-automation/home-assistant/app/config/lovelace/dashboards"
 GATEWAY_CONFIG = ROOT / "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml"
 HOUSEHOLD_AGENT = ROOT / "kubernetes/apps/ai/agents/household/agent/config/openclaw.json"
 HOUSEHOLD_POLICY = ROOT / "kubernetes/apps/ai/agents/household/agent/config/policy.jsonc"
 PLATFORM_CHECKS = ROOT / "kubernetes/apps/ai/agents/checks/app/scripts/platform_checks.py"
 SERVER = "http://ha-mcp.agents-household.svc.cluster.local:8086/mcp"
+PUPPET_URL = "http://puppet.agents-household.svc.cluster.local:10000"
 
 # The tools that the owner turned off: none is on a route, and the server
 # disables each (DISABLED_TOOLS).
 MUST_BE_OFF = ["ha_call_delete_tool", "ha_call_event", "ha_call_read_tool", "ha_call_write_tool",
                "ha_config_get_yaml", "ha_config_set_yaml", "ha_dev_manage_server", "ha_dev_manage_settings",
-               "ha_eval_template", "ha_get_app", "ha_manage_app", "ha_manage_backup",
+               "ha_eval_template", "ha_get_app", "ha_get_camera_image", "ha_manage_app", "ha_manage_backup",
                "ha_manage_custom_tool", "ha_manage_hacs", "ha_manage_security_policy", "ha_manage_updates",
                "ha_report_issue", "ha_search_tools"]
 # The file tools of the house content (G-F), and the two calls that a person
@@ -230,6 +233,52 @@ def file_calls(tool: str) -> list[tuple]:
     ]
 
 
+# The calls of G-G. The three dashboards of the house and a name that is not
+# in git pass, with each view.
+SHOT = "ha_get_dashboard_screenshot"
+SHOT_NULLS = {"dashboard_path": None, "view_path": None, "viewport_presets": None, "orientation": None, "theme": None,
+              "language": None, "dark_mode": False, "full_page": False}
+HOUSE_DASHBOARDS = ["kitchen-display", "home-hub", "home-security", "garden-plan", "new-2027-board"]
+OTHER_PAGES = [
+    "home-monitoring", "developer-tools", "media-browser", "voice-satellite", "shopping-list", "config", "profile",
+    "history", "logbook", "energy", "map", "todo", "calendar", "hacs", "lovelace", "default", "home", "security", "0",
+    "", " ", "-", "a-", "-a", "a--b", "Home-Hub", "HOME-MONITORING", "home_hub", " home-hub", "home-hub ", "home-hub\n",
+    "/home-hub", "home-hub/", "home-hub/home", "home-hub/../config", "../config", "home-hub#x", "home-hub?x=1",
+    "home%2Dhub", "home-hub%2f..%2fconfig", "%63onfig-x", "config/tools", "home-hub\\config", "höme-hub",
+    "home‐hub", "http://home-hub", None, 0, 1, True, ["home-hub"], {"a": "home-hub"},
+]
+VIEWS = ["home", "robovac", "energy", "0", "3", "a_b-C1"]
+OTHER_VIEWS = ["", "..", ".", "../config", "home/..", "/config", "home/x", "home#calendar", "home?x", "%2e%2e", "a b",
+               "home\n", 0, True, ["home"]]
+SCREENSHOT_CALLS = [
+    *((SHOT, {"url_path": u}, None) for u in HOUSE_DASHBOARDS),
+    *((SHOT, {**SHOT_NULLS, "url_path": u}, None) for u in HOUSE_DASHBOARDS),
+    *((SHOT, {"url_path": "home-hub", "view_path": v}, None) for v in VIEWS),
+    *((SHOT, {"url_path": u}, "G-G") for u in OTHER_PAGES),
+    *((SHOT, {"url_path": "home-hub", "view_path": v}, "G-G") for v in OTHER_VIEWS),
+    (SHOT, {}, "G-G"),
+    (SHOT, SHOT_NULLS, "G-G"),
+    (SHOT, {"view_path": "home"}, "G-G"),
+    (SHOT, {"Url_path": "home-hub"}, "G-G"),
+    # A raw path, also of a house dashboard, and next to a good url_path.
+    *((SHOT, {"dashboard_path": p}, "G-G") for p in ("home-hub", "home-hub/home", "config", "lovelace/0", "", 0)),
+    (SHOT, {"url_path": "home-hub", "dashboard_path": "config"}, "G-G"),
+    # The two options that use the same browser.
+    *((tool, {option: True, "url_path": u}, None) for tool, option in hamcp_tools.SCREENSHOT_OPTIONS.items()
+      for u in HOUSE_DASHBOARDS),
+    *((tool, {option: on, "url_path": u}, "G-G") for tool, option in hamcp_tools.SCREENSHOT_OPTIONS.items()
+      for on in (True, "true", "True", 1) for u in ("home-monitoring", "developer-tools", "config", None)),
+    *((tool, {option: True, "url_path": "home-hub", "view_path": "../config"}, "G-G")
+      for tool, option in hamcp_tools.SCREENSHOT_OPTIONS.items()),
+    *((tool, {option: True}, "G-G") for tool, option in hamcp_tools.SCREENSHOT_OPTIONS.items()),
+    # With no screenshot the config of each dashboard stays free, as before.
+    *((tool, {option: off, "url_path": "home-monitoring"}, None)
+      for tool, option in hamcp_tools.SCREENSHOT_OPTIONS.items() for off in (False, None)),
+    ("ha_config_get_dashboard", {"list_only": True}, None),
+    ("ha_config_get_dashboard", {"url_path": "lovelace"}, None),
+]
+
+
 FILE_CALLS = [c for tool in ("ha_list_files", "ha_read_file", "ha_write_file") for c in file_calls(tool)] + [
     ("ha_list_files", {"path": "packages/", "pattern": "*.yaml"}, None),
     ("ha_list_files", {"path": "packages/", "pattern": None}, None),
@@ -319,7 +368,7 @@ CALLS = [
 ]
 
 
-ALL_CALLS = [*CALLS, *FILE_CALLS, *ASK_CALLS]
+ALL_CALLS = [*CALLS, *FILE_CALLS, *SCREENSHOT_CALLS, *ASK_CALLS]
 
 
 @pytest.mark.parametrize(("name", "arguments", "guard"), ALL_CALLS,
@@ -356,13 +405,14 @@ def test_the_server_runs_with_the_token_of_its_own_user_and_disables_the_class_o
     # The file tools need their flag and the master flag of the beta features,
     # and each other beta flag is false by name. ENABLE_YAML_EDIT_CONFIRM, a
     # confirmation of the YAML tool, keeps its default true.
-    for flag in ("ENABLE_BETA_FEATURES", "HAMCP_ENABLE_FILESYSTEM_TOOLS"):
+    for flag in ("ENABLE_BETA_FEATURES", "HAMCP_ENABLE_FILESYSTEM_TOOLS", "HAMCP_ENABLE_DASHBOARD_SCREENSHOT"):
         assert env[flag]["value"] == "true", flag
     for flag in ("ENABLE_TOOL_SEARCH", "ENABLE_CODE_MODE", "HAMCP_ENABLE_DEV_MODE", "ENABLE_YAML_CONFIG_EDITING",
                  "ENABLE_YAML_PACKAGES_AUTOMATION", "ENABLE_YAML_PACKAGES_SCRIPT", "ENABLE_YAML_PACKAGES_SCENE",
-                 "ENABLE_LITE_DOCSTRINGS", "HAMCP_ENABLE_DASHBOARD_SCREENSHOT", "ENABLE_SECURITY_POLICY_TOOL"):
+                 "ENABLE_LITE_DOCSTRINGS", "ENABLE_SECURITY_POLICY_TOOL"):
         assert env[flag]["value"] == "false", flag
     assert "ENABLE_YAML_EDIT_CONFIRM" not in env
+    assert env["HAMCP_DASHBOARD_SCREENSHOT_ENGINE_URL"]["value"] == PUPPET_URL
     assert env["HA_MCP_DISABLE_SETTINGS_UI"]["value"] == "true"
     assert "# renovate: datasource=docker depName=ghcr.io/homeassistant-ai/ha-mcp" in (
         APP / "app/helmrelease.yaml").read_text()
@@ -399,15 +449,102 @@ def test_only_the_gateway_reaches_the_server_and_the_server_only_the_api_of_home
     assert peer["matchLabels"]["io.kubernetes.pod.namespace"] == "ai"
     assert peer["matchLabels"]["app.kubernetes.io/name"] == "mcp-gateway"
     assert rule["toPorts"] == [{"ports": [{"port": "8086", "protocol": "TCP"}]}]
-    home_assistant, dns = spec["egress"]
+    home_assistant, puppet, dns = spec["egress"]
     (peer,) = home_assistant["toEndpoints"]
     assert peer["matchLabels"]["io.kubernetes.pod.namespace"] == "home-automation"
     assert peer["matchLabels"]["app.kubernetes.io/name"] == "home-assistant"
     assert home_assistant["toPorts"] == [
         {"ports": [{"port": "8123", "protocol": "TCP"}], "rules": {"http": [{"path": "/api/.*"}]}}]
-    assert dns["toPorts"][0]["rules"] == {"dns": [{"matchName": "home-assistant.home-automation.svc.cluster.local"}]}
+    (peer,) = puppet["toEndpoints"]
+    assert peer["matchLabels"]["io.kubernetes.pod.namespace"] == "agents-household"
+    assert peer["matchLabels"]["app.kubernetes.io/name"] == "puppet"
+    assert puppet["toPorts"] == [{"ports": [{"port": "10000", "protocol": "TCP"}]}]
+    assert dns["toPorts"][0]["rules"] == {"dns": [
+        {"matchName": "home-assistant.home-automation.svc.cluster.local"},
+        {"matchName": "puppet.agents-household.svc.cluster.local"}]}
     for r in spec["egress"]:
         assert not set(r) & {"toCIDR", "toCIDRSet", "toFQDNs", "toEntities", "toServices"}, r
+
+
+def puppet_docs() -> dict:
+    return {d["kind"]: d for name in ("deployment", "networkpolicy") for d in docs(PUPPET / f"app/{name}.yaml")}
+
+
+def test_only_ha_mcp_reaches_puppet_and_puppet_only_home_assistant():
+    spec = puppet_docs()["CiliumNetworkPolicy"]["spec"]
+    assert spec["endpointSelector"] == {"matchLabels": {"app.kubernetes.io/name": "puppet"}}
+    (rule,) = spec["ingress"]
+    assert rule == {
+        "fromEndpoints": [{"matchLabels": {
+            "io.kubernetes.pod.namespace": "agents-household", "app.kubernetes.io/name": "ha-mcp",
+            "io.cilium.k8s.policy.cluster": "${CLUSTER_NAME}"}}],
+        "toPorts": [{"ports": [{"port": "10000", "protocol": "TCP"}]}]}
+    home_assistant, dns = spec["egress"]
+    (peer,) = home_assistant["toEndpoints"]
+    assert peer["matchLabels"]["io.kubernetes.pod.namespace"] == "home-automation"
+    assert peer["matchLabels"]["app.kubernetes.io/name"] == "home-assistant"
+    assert home_assistant["toPorts"] == [{"ports": [{"port": "8123", "protocol": "TCP"}]}]
+    assert dns["toPorts"][0]["rules"] == {"dns": [{"matchName": "home-assistant.home-automation.svc.cluster.local"}]}
+    for r in spec["egress"]:
+        assert set(r) == {"toEndpoints", "toPorts"}, r
+
+
+def test_puppet_reads_the_token_of_the_proxy_and_runs_with_no_rights():
+    found = puppet_docs()
+    deployment = found["Deployment"]
+    assert deployment["metadata"]["annotations"] == {"reloader.stakater.com/auto": "true"}
+    pod = deployment["spec"]["template"]["spec"]
+    assert pod["automountServiceAccountToken"] is False and pod["enableServiceLinks"] is False
+    assert pod["securityContext"]["runAsNonRoot"] is True and pod["securityContext"]["runAsUser"] == 1000
+    (render,), (app,) = pod["initContainers"], pod["containers"]
+    for c in (render, app):
+        assert c["securityContext"] == {"allowPrivilegeEscalation": False, "readOnlyRootFilesystem": True,
+                                        "capabilities": {"drop": ["ALL"]}}
+        assert c["resources"]["limits"]["memory"]
+        assert re.search(r"@sha256:[0-9a-f]{64}$", c["image"])
+    # The token is in the init container and in the volume in memory, not in
+    # the env of the browser.
+    env = {e["name"]: e for e in render["env"]}
+    assert env["HASS_TOKEN"]["valueFrom"] == {"secretKeyRef": {"name": "hass-proxy-token", "key": "HASS_TOKEN"}}
+    assert env["HASS_URL"]["value"] == "http://home-assistant.home-automation.svc.cluster.local:8123"
+    assert app["env"] == [{"name": "HOME", "value": "/tmp"}]
+    for probe in ("readinessProbe", "livenessProbe"):
+        assert all(isinstance(x, str) for x in app[probe]["exec"]["command"]), probe
+    assert {v["name"]: v for v in pod["volumes"]}["options"]["emptyDir"]["medium"] == "Memory"
+    assert {"name": "options", "mountPath": "/data", "readOnly": True} in app["volumeMounts"]
+    assert [p["port"] for p in found["Service"]["spec"]["ports"]] == [10000]
+    # The Secret belongs to the Home Assistant proxy: no copy here.
+    assert not list(PUPPET.rglob("*.sops.yaml"))
+    (ks,) = docs(PUPPET / "ks.yaml")
+    assert ks["spec"]["dependsOn"] == [{"name": "agents-household-hass-proxy"}]
+    (household,) = docs(APP.parent / "kustomization.yaml")
+    assert "./puppet/ks.yaml" in household["resources"]
+
+
+@pytest.mark.parametrize(("token", "code"), [("a.b-1.c_2", 0), ("", 1), ("a.b", 1), ('a.b.c"', 1), ("a.b.c\nx", 1)])
+def test_the_options_of_puppet_hold_a_token_only_and_are_for_its_user_only(tmp_path, token, code):
+    script = tmp_path / "render.py"
+    options = tmp_path / "options.json"
+    script.write_text((PUPPET / "app/config/render.py").read_text().replace("/data/options.json", str(options)))
+    for _ in range(2):
+        got = subprocess.run([sys.executable, "-I", str(script)], capture_output=True, text=True, check=False,
+                             env={"HASS_TOKEN": token, "HASS_URL": "http://ha:8123"})
+        assert got.returncode == code
+        assert not token or token not in got.stdout + got.stderr
+    assert options.exists() == (code == 0)
+    if code == 0:
+        assert options.stat().st_mode & 0o777 == 0o400
+        assert json.loads(options.read_text()) == {
+            "access_token": token, "home_assistant_url": "http://ha:8123", "keep_browser_open": False}
+
+
+def test_the_refuse_list_of_the_screenshots_has_each_dashboard_of_infra():
+    """A new dashboard of infra fails here until G-G refuses it. The ones of
+    the house pass, and so does each name that Home Assistant takes."""
+    infra = yaml.safe_load((LOVELACE / "infra.yaml").read_text())
+    assert sorted(infra) == sorted(hamcp_tools.INFRA_DASHBOARDS)
+    for name in yaml.safe_load((LOVELACE / "house.yaml").read_text()):
+        assert hamcp_tools.refused_by("ha_get_dashboard_screenshot", {"url_path": name}) is None, name
 
 
 def test_the_coordinator_has_both_routes_and_asks_for_each_call_of_the_ask_route():
@@ -454,6 +591,20 @@ def test_the_probe_finds_the_restart_refused_by_the_gateway_and_by_the_guard():
     assert hamcp_tools.refused_by("ha_call_service", checks.HAMCP_PROBE_GUARD_TEST) is None
 
 
+def test_the_probe_finds_g_g_with_calls_that_open_no_page():
+    checks = SimpleNamespace(**probe_constants())
+    tool = "ha_get_dashboard_screenshot"
+    refused = [arguments for _, arguments in checks.HAMCP_SCREENSHOT_REFUSED]
+    assert {"url_path": "home-monitoring"} in refused and {"url_path": "config"} in refused
+    assert {"url_path": "developer-tools"} in refused
+    assert [hamcp_tools.refused_by(tool, a) for a in refused] == ["G-G"] * len(refused)
+    through = [arguments for _, arguments in checks.HAMCP_SCREENSHOT_LET_THROUGH]
+    assert {"url_path": "home-security"} in through
+    house = yaml.safe_load((LOVELACE / "house.yaml").read_text())
+    assert any(a["url_path"] not in house for a in through)
+    assert [hamcp_tools.refused_by(tool, a) for a in through] == [None] * len(through)
+
+
 def test_the_probe_finds_g_f_with_calls_that_can_write_nothing():
     checks = SimpleNamespace(**probe_constants())
     paths = [arguments["path"] for _, arguments in checks.HAMCP_FILE_TESTS]
@@ -491,6 +642,18 @@ class H(http.server.BaseHTTPRequestHandler):
         if method == "tools/call":
             with open("/rec/calls.jsonl", "a") as f:
                 f.write(json.dumps({"tool": msg["params"]["name"], "arguments": msg["params"].get("arguments")}) + "\n")
+            size = (msg["params"].get("arguments") or {}).get("test_picture_bytes")
+            if size:
+                # An event stream, as HA-MCP answers (render_check.py).
+                result = {"content": [{"type": "image", "mimeType": "image/png", "data": "A" * size}]}
+                body = json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result})
+                body = f"event: message\ndata: {body}\n\n".encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             return self.answer(200, {"jsonrpc": "2.0", "id": msg["id"],
                                      "result": {"content": [{"type": "text", "text": "done"}]}})
         if "id" not in msg:
@@ -517,7 +680,9 @@ for name, (route, client, body) in cases.items():
                                           "Accept": "application/json, text/event-stream"})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
-            out[name] = [r.status, r.read().decode()[:20000]]
+            text = r.read().decode()
+            # Of a long answer the start, the end and the length.
+            out[name] = [r.status, text if len(text) <= 20000 else f"{text[:20000]} ... {text[-300:]} {len(text)}"]
     except urllib.error.HTTPError as e:
         out[name] = [e.code, e.read().decode(errors="replace")[:2000]]
 print(json.dumps(out))
@@ -600,8 +765,8 @@ def recorded(rec: Path) -> list[dict]:
     return [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
 
 
-@pytest.mark.parametrize(("on", "calls"), [(ROUTE, CALLS), (ROUTE, FILE_CALLS), (ASK, ASK_CALLS)],
-                         ids=["calls", "files", "ask"])
+@pytest.mark.parametrize(("on", "calls"), [(ROUTE, CALLS), (ROUTE, FILE_CALLS), (ROUTE, SCREENSHOT_CALLS), (ASK, ASK_CALLS)],
+                         ids=["calls", "files", "screenshots", "ask"])
 def test_the_pinned_gateway_lets_through_only_the_calls_that_the_guardrails_let_through(hamcp_lab, on, calls):
     before = len(recorded(hamcp_lab["rec"]))
     cases = {f"{i}-{name}": [on, "coordinator", call(name, arguments, i + 1)]
@@ -615,6 +780,16 @@ def test_the_pinned_gateway_lets_through_only_the_calls_that_the_guardrails_let_
             assert status == 200 and "done" in body, (key, status, body)
         else:
             assert "done" not in body, (key, status, body)
+
+
+def test_the_pinned_gateway_passes_the_picture_of_a_screenshot(hamcp_lab):
+    """An image block of 8 MiB, far more than a screenshot of a dashboard has
+    (render_check.py prints the sizes), comes through whole."""
+    size = 8 * 1024 * 1024
+    status, body = hamcp_lab["client"]({"big": [ROUTE, "coordinator", call(
+        SHOT, {"url_path": "home-hub", "test_picture_bytes": size})]})["big"]
+    assert status == 200 and '"image/png"' in body, (status, body[:300])
+    assert int(body.rsplit(" ", 1)[1]) > size
 
 
 def test_the_probe_key_and_the_ask_route_reach_only_what_they_should(hamcp_lab):

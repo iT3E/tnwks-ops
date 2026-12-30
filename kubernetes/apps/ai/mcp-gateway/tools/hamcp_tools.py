@@ -132,6 +132,27 @@ HOUSE_LIST = (
     + ")/?$"
 )
 
+# G-G, on the screenshots of a dashboard: ha_get_dashboard_screenshot, and the
+# options of SCREENSHOT_OPTIONS, which use the same browser. The browser has
+# the token of an administrator, so it could open each page of Home Assistant.
+# A house dashboard passes, also one that the home agent makes later: Home
+# Assistant takes a dashboard only with a URL path of lower-case letters,
+# digits and at least one hyphen (_validate_url_slug of its component
+# lovelace), and no page of its own has such a name but PAGES_WITH_A_HYPHEN
+# (a new one is not a dashboard, so HA-MCP refuses it too). INFRA_DASHBOARDS are
+# the dashboards of lovelace/dashboards/infra.yaml: test_hamcp_tools.py fails
+# when the two differ. dashboard_path, a raw path of the frontend, is
+# refused: url_path with view_path names the same dashboards.
+INFRA_DASHBOARDS = ["home-monitoring"]
+PAGES_WITH_A_HYPHEN = ["developer-tools", "media-browser", "shopping-list", "voice-satellite"]
+DASHBOARD = "^[a-z0-9]+(?:-[a-z0-9]+)+$"
+VIEW = "^[A-Za-z0-9_-]+$"
+SCREENSHOT = "ha_get_dashboard_screenshot"
+SCREENSHOT_OPTIONS = {
+    "ha_config_get_dashboard": "include_screenshot",
+    "ha_config_set_dashboard": "return_screenshot",
+}
+
 _A = "mcp.params.arguments"
 
 
@@ -146,6 +167,14 @@ def _set(field: str) -> str:
     ws_command: null and new_entity_id: null, and G-C and G-E refused them
     all. A null field counts as absent."""
     return f"(has({_A}.{field}) && {_A}.{field} != null)"
+
+
+def _no_house_dashboard() -> str:
+    return (
+        f"(!has({_A}.url_path) || {_A}.url_path == null || !{_A}.url_path.matches('{DASHBOARD}') ||"
+        f" {_A}.url_path in [{_quoted(INFRA_DASHBOARDS + PAGES_WITH_A_HYPHEN)}] ||"
+        f" ({_set('view_path')} && !{_A}.view_path.matches('{VIEW}')))"
+    )
 
 
 def _outside(regex: str) -> str:
@@ -175,6 +204,16 @@ GUARDS = {
         f" {_outside(HOUSE_FILE)}) ||"
         f" (mcp.params.name == 'ha_list_files' && {_outside(HOUSE_LIST)})"
     ),
+    # An option is on with each value but null and false.
+    "G-G": (
+        f"(mcp.params.name == '{SCREENSHOT}' &&"
+        f" ({_set('dashboard_path')} || {_no_house_dashboard()}))"
+        + "".join(
+            f" || (mcp.params.name == '{tool}' && {_set(option)} &&"
+            f" {_A}.{option} != false && {_no_house_dashboard()})"
+            for tool, option in SCREENSHOT_OPTIONS.items()
+        )
+    ),
 }
 ASK_GUARDS = {
     "G-F": f"mcp.params.name == 'ha_delete_file' && {_outside(HOUSE_FILE)}",
@@ -185,6 +224,7 @@ REJECTS = {
     "G-D": f"{ROUTE}: G-D, a log of the Supervisor or the host",
     "G-E": f"{ROUTE}: G-E, a new entity ID or a change of what Assist sees",
     "G-F": f"{ROUTE}: G-F, a path that is not of the house content",
+    "G-G": f"{ROUTE}: G-G, a screenshot takes the url_path of a house dashboard only",
 }
 ASK_REJECTS = {
     "G-F": f"{ASK_ROUTE}: G-F, a path that is not of the house content",
@@ -228,6 +268,17 @@ def refused_by(name: str, arguments: dict) -> str | None:
         allowed = HOUSE_LIST if name == "ha_list_files" else HOUSE_FILE
         if not isinstance(path, str) or not re.fullmatch(allowed[1:-1], path):
             return "G-F"
+    option = SCREENSHOT_OPTIONS.get(name)
+    if name == SCREENSHOT or (option and arguments.get(option) not in (None, False)):
+        url, view = arguments.get("url_path"), arguments.get("view_path")
+        if (
+            (name == SCREENSHOT and arguments.get("dashboard_path") is not None)
+            or not isinstance(url, str)
+            or not re.fullmatch(DASHBOARD[1:-1], url)
+            or url in INFRA_DASHBOARDS + PAGES_WITH_A_HYPHEN
+            or not (view is None or (isinstance(view, str) and re.fullmatch(VIEW[1:-1], view)))
+        ):
+            return "G-G"
     return None
 
 

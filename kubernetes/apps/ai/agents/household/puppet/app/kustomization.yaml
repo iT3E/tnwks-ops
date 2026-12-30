@@ -1,0 +1,14 @@
+---
+# Puppet: the browser of the dashboard screenshots. Its token is the Secret
+# hass-proxy-token of ../../hass-proxy, which owns it: no copy here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./deployment.yaml
+  - ./networkpolicy.yaml
+configMapGenerator:
+  # The step that writes the options file. The name has a hash, so a change
+  # rolls the pod.
+  - name: puppet-config
+    files:
+      - render.py=./config/render.py
