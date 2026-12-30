@@ -1,0 +1,12 @@
+---
+# The control: the ingress controller that this repository runs, in its
+# version. It shows that the tests are right.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+patches:
+  - path: ./patch.yaml
+    target:
+      kind: Job
+      name: edge-lab
