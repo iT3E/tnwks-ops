@@ -16,7 +16,7 @@ dependencies = [
 
 [dependency-groups]
 lint = [
-  "ansible-lint==26.11.0",
+  "ansible-lint==26.11.1",
 ]
 
 [tool.uv]
