@@ -59,14 +59,16 @@ components:
 configMapGenerator:
   # The guidance files of the Agent Guidance plugin, which adds each to each
   # prompt of finance and the coordinator (plugins.entries.agent-guidance of
-  # openclaw.json): the read guidance (../config/read-guidance.md) and the
+  # openclaw.json): the read guidance (../config/read-guidance.md), the
   # calendar guidance of the coordinator (../config/calendar.md, tnwks-coe
-  # effort 0014, task 3.2). The prepare step copies them to the guidance
-  # volume.
+  # effort 0014, task 3.2) and its note on the dashboard screenshots
+  # (../config/dashboard-screenshots.md, effort 0013). The prepare step copies
+  # them to the guidance volume.
   - name: agent-guidance
     files:
       - read-guidance.md=../config/read-guidance.md
       - calendar.md=../config/calendar.md
+      - dashboard-screenshots.md=../config/dashboard-screenshots.md
     options:
       annotations:
         kustomize.toolkit.fluxcd.io/substitute: disabled

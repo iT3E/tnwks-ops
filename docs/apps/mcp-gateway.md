@@ -300,7 +300,7 @@ rule drops the key of the client.
 
 | Route | Keys | Tools | Guardrails |
 | --- | --- | --- | --- |
-| `household-hamcp` | `coordinator`, `household-probe` | The 47 tools of its classes in `tools/ha-mcp-classes.json`, by name | G-C (`ha_call_service`), G-D (`ha_get_logs`), G-E (`ha_set_entity`), G-F (`ha_list_files`, `ha_read_file`, `ha_write_file`: the house files only), then the probe guard |
+| `household-hamcp` | `coordinator`, `household-probe` | The 48 tools of its classes in `tools/ha-mcp-classes.json`, by name | G-C (`ha_call_service`), G-D (`ha_get_logs`), G-E (`ha_set_entity`), G-F (`ha_list_files`, `ha_read_file`, `ha_write_file`: the house files only), G-G (`ha_get_dashboard_screenshot`, `include_screenshot`, `return_screenshot`: the house dashboards only), then the probe guard |
 | `household-hamcp-ask` | `coordinator` | 16 tools: the removes and deletes, `ha_set_integration` and `ha_restart` | G-F (`ha_delete_file`). Each call waits for an adult on a card (`alwaysAskTools` `coord_hamcp_ask__*`) |
 
 ### Calendar of the household
@@ -328,8 +328,9 @@ sends each write with `sendUpdates=none`.
 
 The probe key lists the tools of `household-hamcp` and may call only
 `ha_call_service`, and the probe guard refuses each such call, so the probe
-changes nothing. Its `ha_write_file` calls find G-F, which runs before the rule;
-the rule does not give it the tool, and the calls carry no content. `tools/hamcp_tools.py` prints the rule of each route, the
+changes nothing. Its `ha_write_file` and `ha_get_dashboard_screenshot` calls find G-F
+and G-G, which run before the rule; the rule gives it neither tool, and the
+writes carry no content. `tools/hamcp_tools.py` prints the rule of each route, the
 conditions and the value of `DISABLED_TOOLS`; `observability/tests/test_hamcp_tools.py`
 holds the config to it and, in CI, sends a table of calls through the pinned
 gateway to a fake server. The egress rule of the gateway names port 8086 of

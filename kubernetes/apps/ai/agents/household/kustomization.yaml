@@ -40,6 +40,7 @@ resources:
   # gateway (route household-hass, docs/apps/home-assistant.md).
   - ./hass-proxy/ks.yaml
   - ./ha-mcp/ks.yaml
+  - ./puppet/ks.yaml
   # The calendar proxy of the household (calendar-mcp/ks.yaml, effort 0014):
   # the token of the dedicated Google account and the 5 tools of the route
   # household-calendar, behind the central MCP gateway.

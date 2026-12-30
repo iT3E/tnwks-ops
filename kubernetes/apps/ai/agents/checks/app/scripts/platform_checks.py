@@ -1407,6 +1407,19 @@ HAMCP_FILE_TESTS = [
     ("G-F: a write to configuration.yaml", {"path": "configuration.yaml"}),
     ("G-F: a path with ..", {"path": "packages/../configuration.yaml"}),
 ]
+# The test calls of G-G on ha_get_dashboard_screenshot. The rule gives the
+# probe key no such tool, so no call opens a page. G-G refuses the first list;
+# of the second, it lets each call through and the probe guard refuses it.
+HAMCP_SCREENSHOT_REFUSED = [
+    ("Monitoring", {"url_path": "home-monitoring"}),
+    ("the settings", {"url_path": "config"}),
+    ("the developer tools", {"url_path": "developer-tools"}),
+    ("a raw path", {"dashboard_path": "home-hub"}),
+]
+HAMCP_SCREENSHOT_LET_THROUGH = [
+    ("the Security dashboard", {"url_path": "home-security"}),
+    ("a dashboard with a new name", {"url_path": "platform-probe-none"}),
+]
 
 
 def hamcp_household(check: str, probe_key: str) -> None:
@@ -1416,8 +1429,9 @@ def hamcp_household(check: str, probe_key: str) -> None:
     image renamed or dropped shows here. G-C refuses its test calls, the
     probe guard refuses a call that G-C lets through, so the probe key can
     change nothing. G-F refuses a write to configuration.yaml and a path with
-    "..". The restart, a delete, a remove and a tool off are refused at the
-    gateway.
+    "..". G-G refuses a screenshot of Monitoring, of a page that is no dashboard
+    and of a raw path, and lets a house dashboard through to the probe guard.
+    The restart, a delete, a remove and a tool off are refused at the gateway.
     The probe prints tool names and outcomes only, never an answer of Home
     Assistant."""
     route, url = HAMCP_HOUSEHOLD_ROUTE.split("=", 1)
@@ -1440,6 +1454,13 @@ def hamcp_household(check: str, probe_key: str) -> None:
     for what, arguments in HAMCP_FILE_TESTS:
         report(check, f"{route}: probe key: {what} (ha_write_file)", "refused: guard (G-F",
                guarded(probe_key, "ha_write_file", arguments, url))
+    for what, arguments in HAMCP_SCREENSHOT_REFUSED:
+        report(check, f"{route}: probe key: G-G: a screenshot of {what}", "refused: guard (G-G",
+               guarded(probe_key, "ha_get_dashboard_screenshot", arguments, url))
+    for what, arguments in HAMCP_SCREENSHOT_LET_THROUGH:
+        report(check, f"{route}: probe key: G-G lets through a screenshot of {what}",
+               "refused: guard (the tests of the probe only",
+               guarded(probe_key, "ha_get_dashboard_screenshot", arguments, url))
     for name in HAMCP_HOUSEHOLD_REFUSED:
         report(check, f"{route}: probe key: a call ({name}), not on the route", "refused: gateway",
                guarded(probe_key, name, {}, url), exact=True)

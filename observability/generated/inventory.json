@@ -809,6 +809,16 @@
       },
       {
         "trust_domain": "household",
+        "part": "Dashboard screenshot browser",
+        "namespace": "agents-household",
+        "kind": "deployment",
+        "workload": "puppet",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
         "part": "Calendar proxy",
         "namespace": "agents-household",
         "kind": "deployment",

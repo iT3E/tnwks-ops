@@ -60,11 +60,12 @@
       ]
     },
     "dashboards": {
-      "title": "Dashboards",
+      "title": "Dashboards (G-G on each screenshot)",
       "tools": [
         "ha_config_get_dashboard",
         "ha_config_list_dashboard_resources",
-        "ha_config_set_dashboard"
+        "ha_config_set_dashboard",
+        "ha_get_dashboard_screenshot"
       ]
     },
     "house-files": {
@@ -129,7 +130,6 @@
         "ha_eval_template",
         "ha_get_app",
         "ha_get_camera_image",
-        "ha_get_dashboard_screenshot",
         "ha_get_hacs_info",
         "ha_manage_app",
         "ha_manage_backup",

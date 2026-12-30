@@ -110,6 +110,10 @@ AI_PARTS = [
     # gateway.
     {"trust_domain": "household", "part": "HA-MCP", "namespace": "agents-household",
      "kind": "deployment", "workload": "ha-mcp"},
+    # The browser of the dashboard screenshots of HA-MCP (docs/apps/home-assistant.md,
+    # "Dashboard screenshots"): holds the token of the HA user agent-household.
+    {"trust_domain": "household", "part": "Dashboard screenshot browser", "namespace": "agents-household",
+     "kind": "deployment", "workload": "puppet"},
     # The calendar proxy of the household (tnwks-coe effort 0014): holds the
     # token of the dedicated Google account behind the MCP gateway.
     {"trust_domain": "household", "part": "Calendar proxy", "namespace": "agents-household",

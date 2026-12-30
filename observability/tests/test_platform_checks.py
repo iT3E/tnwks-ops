@@ -1027,6 +1027,8 @@ def test_the_probe_of_the_household_opens_its_browser_route_and_is_refused_on_th
     assert tuple(env["HAMCP_HOUSEHOLD_ROUTE"].split("=", 1)) == (
         "household-hamcp", "http://mcp-gateway.ai.svc.cluster.local:3000/household-hamcp/mcp")
     assert "ha-mcp.agents-household.svc.cluster.local:8086" in env["GATEWAY_ONLY_SERVERS"].split(",")
+    # Puppet, the browser of its screenshots, which only HA-MCP may reach.
+    assert "puppet.agents-household.svc.cluster.local:10000" in env["GATEWAY_ONLY_SERVERS"].split(",")
     assert tuple(env["CALENDAR_HOUSEHOLD_ROUTE"].split("=", 1)) == (
         "household-calendar", "http://mcp-gateway.ai.svc.cluster.local:3000/household-calendar/mcp")
     assert tuple(env["MEALIE_HOUSEHOLD_ROUTE"].split("=", 1)) == (
@@ -1104,6 +1106,10 @@ def test_the_household_hass_route_passes_only_with_its_guards_and_no_sensitive_e
     (None, 0),
     # G-F is gone: only the probe guard refuses its two test calls.
     ("G-F", 2),
+    # G-G is gone: only the probe guard refuses its four test calls.
+    ("G-G", 4),
+    # G-G refuses each dashboard: the two of the house do not pass it.
+    ("G-G closed", 2),
     # The restart is on the free route.
     ("restart", 1),
 ])
@@ -1113,7 +1119,7 @@ def test_the_household_hamcp_route_passes_only_with_its_guards_and_writes_nothin
     monkeypatch.setattr(checks, "GATEWAY_CONFIG", str(GATEWAY_CONFIG))
     monkeypatch.setattr(checks, "HAMCP_HOUSEHOLD_ROUTE", f"household-hamcp={url}")
     want = checks.rule_tools("household-hamcp")
-    assert len(want) == 47
+    assert len(want) == 48
     monkeypatch.setattr(checks, "listed", lambda key, url="": "refused: HTTP 401")
     monkeypatch.setattr(checks, "listed_names", lambda key, url="": want)
     monkeypatch.setattr(checks, "failures", 0)
@@ -1133,12 +1139,15 @@ def test_the_household_hamcp_route_passes_only_with_its_guards_and_writes_nothin
             writes.append(arguments)
             if fault != "G-F":
                 return answer("household-hamcp: G-F, a path that is not of the house content")
+        if name == "ha_get_dashboard_screenshot" and (
+                fault == "G-G closed" or (fault != "G-G" and arguments in [a for _, a in checks.HAMCP_SCREENSHOT_REFUSED])):
+            return answer("household-hamcp: G-G, a screenshot takes the url_path of a house dashboard only")
         return answer("household-hamcp: the tests of the probe only")
 
     monkeypatch.setattr(checks, "mcp_request", request)
     checks.hamcp_household("mcp-gateway", "probe")
     got = rows(capsys)
-    assert got["household-hamcp: probe key: lists the 47 tools of the rule"]["ok"] is True
+    assert got["household-hamcp: probe key: lists the 48 tools of the rule"]["ok"] is True
     assert got["household-hamcp: probe key: G-F: a path with .. (ha_write_file)"]["ok"] is (fault != "G-F")
     assert len(writes) == 2 and all(set(a) == {"path"} for a in writes)
     assert checks.failures == fails

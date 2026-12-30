@@ -224,7 +224,7 @@ spec:
               chmod 0600 /home/node/.config/openshell/gateways/https___openshell.agents-household.svc.cluster.local_8080/mtls/*
               # The guidance of the Agent Guidance plugin: a copy, as the
               # plugin takes a regular file only (a ConfigMap file is a link).
-              for f in read-guidance.md calendar.md; do
+              for f in read-guidance.md calendar.md dashboard-screenshots.md; do
                 cp "/guidance-src/$f" "/guidance/$f"
                 chmod 0444 "/guidance/$f"
               done
