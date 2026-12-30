@@ -89,6 +89,9 @@ spec:
             # The profile and the caches of Chromium.
             - name: HOME
               value: /tmp
+            # The dashboards show times in the time zone of the browser.
+            - name: TZ
+              value: ${TIMEZONE}
           ports:
             - name: http
               containerPort: 10000
