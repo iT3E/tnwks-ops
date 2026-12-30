@@ -95,7 +95,9 @@ spec:
         # is writable by all and has no sticky bit, as the root of an emptyDir
         # is.
         - name: values-check
+          # BEGIN live agent image
           image: &image ghcr.io/it3e/tnwks-agent-image:0.37.1@sha256:80d4eec7b4cb9654e94e8039af3e054d480b9eb4faf35f610bf05794ca694404
+          # END live agent image
           imagePullPolicy: IfNotPresent
           command:
             - sh

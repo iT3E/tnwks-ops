@@ -159,7 +159,9 @@ about 2,000 Jobs.
   servers, the MCP gateway, and the admission policies of the agent namespaces;
 - who gets into GitHub and AWS: the GitHub Terraform root, the identity module
   and the bootstrap roots;
-- a SOPS file that the seal proof does not cover.
+- a SOPS file that the seal proof does not cover;
+- the image of the live agents, and with it their OpenClaw version: the marked
+  line in `deployment.yaml` of the infra and the household gateway.
 
 Each other change goes to the model. Among them are the agent instruction files,
 the Flux admission policy (but not the part for the Flux MCP server of infra),
