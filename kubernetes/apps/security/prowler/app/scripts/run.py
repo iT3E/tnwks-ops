@@ -149,7 +149,7 @@ def accepted_checks(path: Path, system: str, today: datetime.date) -> tuple[dict
 def mutelist_key(check: str) -> str:
     """The key of one check in the mutelist, which matches that check only.
 
-    Prowler 5.49.0 (prowler/lib/mutelist/mutelist.py, is_muted_in_check and
+    Prowler 5.55.0 (prowler/lib/mutelist/mutelist.py, is_muted_in_check and
     is_item_matched) mutes a check when a key is "*", equals the check, or
     re.search(key, check) finds it, after each "*" of the key becomes ".*". So a
     bare check ID also mutes each longer check that holds it
@@ -196,7 +196,7 @@ def make_dir(path: Path) -> None:
 
 
 def service(check: str) -> str:
-    """The service of a check: the first word of its ID, as Prowler 5.49.0 reads it
+    """The service of a check: the first word of its ID, as Prowler 5.55.0 reads it
     (prowler/lib/check/check.py, execute_checks)."""
     return check.split("_", 1)[0]
 
@@ -270,7 +270,7 @@ def append_records(produced: Path, joined, records: bool) -> bool:
     whether the array has records now. In chunks: the run never holds a file in
     memory.
 
-    Prowler 5.49.0 writes the array as `[`, the records with a comma between them,
+    Prowler 5.55.0 writes the array as `[`, the records with a comma between them,
     and `]` (prowler/lib/outputs/ocsf/ocsf.py, batch_write_data_to_file). The script
     checks the brackets at the two ends only; the converter reads each record."""
     size = produced.stat().st_size

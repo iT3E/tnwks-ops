@@ -3,7 +3,7 @@
 # (../../namespace.yaml): DNS, and the API endpoints of AWS on 443. Nothing
 # calls it, and it calls no API server. No host of the vendor of Prowler: the
 # runs have no --push-to-cloud and no version check. The names are the ones
-# that the AWS SDK of Prowler 5.49.0 resolves for the clients of the checks of
+# that the AWS SDK of Prowler 5.55.0 resolves for the clients of the checks of
 # config/checks-aws.json (../README.md, "What a run can reach"). One `*` is
 # one label of the name.
 apiVersion: cilium.io/v2
