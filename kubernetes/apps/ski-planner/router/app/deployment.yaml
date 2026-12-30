@@ -1,0 +1,113 @@
+---
+# Valhalla, the router: POST /route on the Service router, port 8002.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: router
+  labels:
+    app.kubernetes.io/name: router
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  # One volume, on one node.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: router
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: router
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 65534
+        runAsGroup: 65534
+        runAsNonRoot: true
+        fsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Until the first build ends there is nothing to serve.
+        - name: wait-for-data
+          image: ghcr.io/valhalla/valhalla:3.9.3@sha256:cf618ccafdead96829282acc81a70aa00947c2f28ddcf118f0194acf2fbc7e9d
+          command:
+            - /bin/bash
+            - -c
+            - until [ -s /data/current/valhalla.json ]; do echo "no data yet"; sleep 30; done
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+              readOnly: true
+      containers:
+        - name: valhalla
+          image: ghcr.io/valhalla/valhalla:3.9.3@sha256:cf618ccafdead96829282acc81a70aa00947c2f28ddcf118f0194acf2fbc7e9d
+          command:
+            - /bin/bash
+            - -c
+            - |
+              readlink /data/current > /tmp/set
+              exec valhalla_service "/data/$(cat /tmp/set)/valhalla.json" 2
+          ports:
+            - name: http
+              containerPort: 8002
+          startupProbe:
+            httpGet:
+              path: /status
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /status
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+          # Fails when a build switched the data, so the kubelet restarts the
+          # container on the new set.
+          livenessProbe:
+            exec:
+              command:
+                - /bin/bash
+                - -c
+                - test "$(readlink /data/current)" = "$(cat /tmp/set)"
+            periodSeconds: 60
+            timeoutSeconds: 5
+            failureThreshold: 2
+          resources:
+            requests:
+              cpu: 100m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: router-data
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi

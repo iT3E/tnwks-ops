@@ -1,0 +1,13 @@
+---
+# The data sets of the router, the one in use and the one before it. Not in a
+# backup: the CronJob builds them again from public files.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: router-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: ${STORAGE_CLASS_DEFAULT}
+  resources:
+    requests:
+      storage: 5Gi

@@ -1,0 +1,38 @@
+---
+# What the data build of the router may reach: DNS through Cilium's DNS proxy,
+# the map files, and the time zone file that valhalla_build_timezones
+# downloads. Nothing calls it. The parent of the apps applies this file: the
+# Flux account of an app outside the class may not write a Cilium policy
+# (docs/operations/flux-lockdown.md).
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: router-data
+  namespace: ski-planner
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: router-data
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+            # Both WSL clusters are one Cilium Cluster Mesh: name this cluster.
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchName: download.geofabrik.de
+        # A release file of GitHub: the first host sends to the second.
+        - matchName: github.com
+        - matchName: release-assets.githubusercontent.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
