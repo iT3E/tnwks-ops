@@ -131,7 +131,7 @@ The mover roles of kopiur give `get` and `patch` on each ConfigMap of the
 namespace where a mover runs. In a trust domain that reaches the config and
 the scripts of the agent pod: the kubelet updates a mounted ConfigMap in the
 running pod, and each later start of the pod reads it.
-At kopiur 0.10.20 a mover writes a ConfigMap only for the result of a
+At kopiur 0.11.7 a mover writes a ConfigMap only for the result of a
 repository bootstrap or discovery run, and those runs go in `kopiur-system`.
 A snapshot or a restore writes none.
 
