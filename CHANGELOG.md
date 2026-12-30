@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.781.1 - 2026-12-30
+
+### Fixed
+
+* Routine updates in one change: cloudflared 2026.12.2, reflector 10.0.81, playwright 1.66.1, ruff 0.17.8, and new digests of the python and actions-runner images. The storage check Job gets a new name, since a finished Job can not take a new image
+
 ## v2.781.0 - 2026-12-30
 
 ### Added
