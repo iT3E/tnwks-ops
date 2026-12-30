@@ -627,6 +627,15 @@ def stop(number, _frame):
     raise HarnessError(f"stopped by signal {number} before the end")
 
 
+def hold(code):
+    """Keep the pod after the end: its logs go with it, and the log of each
+    other container says why a run ended in ERROR."""
+    signal.signal(signal.SIGTERM, lambda *_: os._exit(code))
+    signal.signal(signal.SIGALRM, lambda *_: os._exit(code))
+    signal.alarm(int(os.environ.get("LAB_HOLD", "0")) or 1)
+    signal.pause()
+
+
 def main():
     commands = {"setup": setup, "load": load, "eg-envoy": eg_envoy, "test": lambda: Tests().run()}
     name = sys.argv[1]
@@ -638,7 +647,9 @@ def main():
     except Exception as error:  # noqa: BLE001 - each failure here is one of the harness.
         text = " ".join(str(error).split())[:600]
         say(f"result=ERROR detail={name}: {type(error).__name__}: {text}")
-        sys.exit(1)
+        hold(1)
+    if name == "test":
+        hold(0)
 
 
 if __name__ == "__main__":
