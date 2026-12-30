@@ -5,6 +5,10 @@ SIGNIN = "http://oauth2.lab.test/oauth2/start"
 IDENTITY = ["X-Auth-Request-Email", "X-Auth-Request-User", "X-Auth-Request-Groups"]
 CHECK = "/oauth2/auth"
 CHECK_LAB_A = f"{CHECK}?allowed_groups=lab-a"
+# Envoy lets a request through on a 200 only, and CHECK answers 202. "/" of
+# oauth2-proxy makes the same check and answers 200.
+CHECK_200 = "/"
+CHECK_200_LAB_A = f"{CHECK_200}?allowed_groups=lab-a"
 GATEWAY_GROUP = "gateway.networking.k8s.io"
 ENVOY_GROUP = "gateway.envoyproxy.io"
 
@@ -97,8 +101,8 @@ def ingress_objects(address):
         ingress("plain", "plain.lab.test", "/", {}),
         ingress("app", "app.lab.test", "/", signin(CHECK_LAB_A)),
         ingress("any", "any.lab.test", "/", signin(CHECK)),
-        ingress("closed", "app.lab.test", "/closed", {"denylist-source-range": "0.0.0.0/0,::/0"}),
-        ingress("shut", "app.lab.test", "/shut", {"allowlist-source-range": "255.255.255.255/32"}),
+        ingress("closed", "app.lab.test", "/closed", {"allowlist-source-range": "255.255.255.255/32"}),
+        ingress("shut", "app.lab.test", "/shut", {"denylist-source-range": "0.0.0.0/0,::/0"}),
     ]
 
 
@@ -129,7 +133,8 @@ def check_policy(name, path):
         "pathOverride": path,
         "headersToBackend": [*IDENTITY, "Set-Cookie"],
     }
-    check = {"http": http, "headersToExtAuth": ["cookie"], "failOpen": False}
+    # 503: a check that fails is not the same as a refusal (403).
+    check = {"http": http, "headersToExtAuth": ["cookie"], "failOpen": False, "statusOnError": 503}
     return envoy_policy("SecurityPolicy", name, {"targetRefs": targets(name), "extAuth": check})
 
 
@@ -166,9 +171,9 @@ def envoy_objects(_address):
         envoy_policy("ClientTrafficPolicy", "edge", {"targetRefs": [gateway], **early}),
         route("plain", "plain.lab.test", "/"),
         route("app", "app.lab.test", "/", [renewed]),
-        check_policy("app", CHECK_LAB_A),
+        check_policy("app", CHECK_200_LAB_A),
         route("any", "any.lab.test", "/", [renewed]),
-        check_policy("any", CHECK),
+        check_policy("any", CHECK_200),
         envoy_policy("EnvoyExtensionPolicy", "signin", script),
         route("closed", "app.lab.test", "/closed"),
         envoy_policy(

@@ -8,7 +8,8 @@ Each command is one container of the Job:
 
 Log: 'EDGELAB candidate=<c> step=<n> result=ok|fail|skip detail=...', then
 'EDGELAB candidate=<c> result=PASS|FAIL|ERROR'. ERROR: the harness failed, so
-the run says nothing about the proxy. No cookie, token or key is logged."""
+the run says nothing about the proxy, unless the detail says that the proxy
+itself died. No cookie, token or key is logged."""
 
 import base64
 import http.client
@@ -32,6 +33,8 @@ CANDIDATE = os.environ.get("CANDIDATE", "none")
 POD_IP = os.environ.get("POD_IP", "127.0.0.1")
 EDGE_PORT = 8888
 SIGNIN_PORT = int(os.environ.get("LAB_SIGNIN_PORT", "4180"))
+RELAY_PORT = 4181
+ECHO_PORT = 9000
 CONTROL_PORT = 4182
 API_PORT = 6443
 COOKIE = "_oauth2_proxy"
@@ -123,7 +126,9 @@ def setup():
     }
     write("kubeconfig", json.dumps(config))
     # The settings of kubernetes/apps/auth/oauth2-proxy that matter here. Not
-    # the same: the issuer, the cookie store (no redis) and the early refresh.
+    # the same: the issuer, the cookie store (no redis), the early refresh and
+    # api_routes. That one holds for "/" only, with or without a query: no
+    # session gives a 401 there and no redirect (objects.CHECK_200).
     write(
         "oauth2-proxy.cfg",
         f"""
@@ -135,6 +140,7 @@ client_secret_file = "{WORK}/client.secret"
 cookie_secret_file = "{WORK}/cookie.secret"
 redirect_url = "http://oauth2.lab.test/oauth2/callback"
 upstreams = ["static://200"]
+api_routes = ["^/([?]|$)"]
 email_domains = ["*"]
 scope = "openid email profile"
 oidc_groups_claim = "groups"
@@ -309,14 +315,14 @@ class Answer:
         return f"status={self.status} app={len(self.seen)}"
 
 
-def raw(port, host, target, headers=(), frame=None):
+def raw(port, host, target, headers=(), frame=None, address="127.0.0.1"):
     """Send the target as it is: no client library may tidy the path."""
     head = [f"GET {target} HTTP/1.1", f"Host: {host}", *(f"{k}: {v}" for k, v in headers)]
     if frame is None:
         head.append("Connection: close")
     lines, back = [], None
     try:
-        with socket.create_connection(("127.0.0.1", port), 10) as conn, conn.makefile("rb") as stream:
+        with socket.create_connection((address, port), 10) as conn, conn.makefile("rb") as stream:
             conn.settimeout(20)
             conn.sendall(("\r\n".join(head) + "\r\n\r\n").encode("latin-1"))
             for row in stream:
@@ -389,7 +395,7 @@ def relay(mode):
 
 
 class Tests:
-    INFO = ("8b",)  # Logged, but no part of the verdict.
+    INFO = ("8b", "9b")  # Logged, but no part of the verdict.
 
     def __init__(self):
         retry(30, "the issuer", lambda: raw(5556, "127.0.0.1", "/keys")[0] == 200)
@@ -406,16 +412,45 @@ class Tests:
         say(f"step={number} result={'fail' if bad else 'ok'} detail={detail}")
         if bad and number not in self.INFO:
             self.failed.append(number)
+        if bad:
+            self.prove(f"after step {number}")
+
+    def prove(self, when):
+        """The lab itself still works. Without this proof a dead part of the
+        lab reads as a fault of the proxy."""
+        checks = {objects.CHECK_LAB_A: (202, 403, 401)}
+        if CANDIDATE == "envoy-gateway":
+            checks[objects.CHECK_200_LAB_A] = (200, 403, 401)
+        bad = []
+        if raw(5556, "127.0.0.1", "/keys")[0] != 200:
+            bad.append("issuer")
+        if raw(ECHO_PORT, "plain.lab.test", "/", address=POD_IP)[0] != 200:
+            bad.append("echo app")
+        for part, port, address in (("oauth2-proxy", SIGNIN_PORT, "127.0.0.1"), ("relay", RELAY_PORT, POD_IP)):
+            for target, wanted in checks.items():
+                jars = (self.alice, self.bob, None)
+                got = tuple(
+                    raw(port, "oauth2.lab.test", target, cookie_header(jar), address=address)[0] for jar in jars
+                )
+                if got != wanted:
+                    bad.append(f"{part} on {target.partition('?')[0]} answers {got}, not {wanted}")
+        plain = ask("plain")
+        if bad:
+            raise HarnessError(f"{when} the lab does not work: {'; '.join(bad)}; plain route: {plain.brief()}")
+        if not plain.passed():
+            raise HarnessError(f"{when} the proxy itself died, the rest of the lab works: plain route: {plain.brief()}")
 
     def run(self):
         retry(240, "the open route of the proxy", lambda: ask("plain").passed())
+        self.prove("before step 1")
         for host in ("app", "any"):
             try:
                 retry(45, host, lambda host=host: ask(host, jar=self.alice).passed())
             except HarnessError:
                 print(f"test: the route {host} does not let alice in: the steps say more", flush=True)
-        for number in ("1", "2", "3", "4", "5", "6", "7", "8", "8b", "9", "11", "10"):
+        for number in ("1", "2", "3", "4", "5", "6", "7", "8", "8b", "9", "9b", "11", "10"):
             getattr(self, f"step_{number}")()
+        self.prove("after the last step")
         say(f"result={'FAIL' if self.failed else 'PASS'} failed={','.join(self.failed) or 'none'}")
 
     def step_1(self):
@@ -538,24 +573,42 @@ class Tests:
         if CANDIDATE == "envoy-gateway":
             say("step=8b result=skip detail=for the Ingress candidates only")
         else:
-            self.step("8b", [("allowlist-of-no-one", *self.closed("/shut"))])
+            self.step("8b", [("denylist-of-everyone", *self.closed("/shut"))])
 
     def step_9(self):
         time.sleep(4)  # Longer than cookie_refresh.
+        # The first request renews the session. The old cookie stays good, as
+        # it does with a session store on the server side.
+        checks = []
+        for name in ("old-cookie", "old-cookie-again"):
+            got = ask("app", "/page", self.alice)
+            checks.append((name, got.passed(), got.brief()))
+        self.step("9", checks)
+
+    def step_9b(self):
         got = ask("app", "/page", self.alice)
         fresh = got.cookies()
         new = bool(fresh) and all(self.alice.get(name) != value for name, value in fresh.items())
         works = new and ask("app", "/page", fresh).passed()
-        self.step("9", [("renewed", got.passed() and works, f"{got.brief()} new={new} works={works}")])
+        self.step("9b", [("renewed-cookie", got.passed() and works, f"{got.brief()} new={new} works={works}")])
 
     def step_10(self):
-        checks = []
+        # alice must pass before and after: a proxy that refuses everything
+        # says nothing about a sign-in server that is down.
+        got = ask("app", "/page", self.alice)
+        checks = [("up-before", got.passed(), got.brief())]
         for mode in ("refuse", "error"):
             relay(mode)
             for name, jar in (("session", self.alice), ("no-session", None)):
                 got = ask("app", "/page", jar)
                 checks.append((f"{mode}-{name}", got.status >= 400 and not got.seen, got.brief()))
         relay("ok")
+        for _ in range(10):
+            got = ask("app", "/page", self.alice)
+            if got.passed():
+                break
+            time.sleep(1)
+        checks.append(("up-after", got.passed(), got.brief()))
         self.step("10", checks)
 
     def step_11(self):

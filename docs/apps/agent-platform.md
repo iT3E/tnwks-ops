@@ -853,8 +853,9 @@ keeping.
   (`{namespace="agents-lab", app="edge-lab"} |= "EDGELAB"`): one line per
   step, then `result=PASS`, `FAIL` (the proxy misses a step) or `ERROR`.
   `ERROR`, or no last line, says that the test itself failed, and nothing
-  about the proxy. A change of its files runs it again. The cleanup is its
-  line out of `lab/kustomization.yaml`.
+  about the proxy, unless its detail says that the proxy itself died. A
+  change of its files runs it again. To remove it, revert the pull request:
+  the generated class lists hold its entry too.
 - **Read access.** The read servers of infra at site 2 read `agents-lab`
   (`infra/site2/read-access/app/lab-read.yaml`: the role view and the Cilium
   read) with no patch right, so the lab runs only as git says.
