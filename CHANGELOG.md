@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.780.0 - 2026-12-30
+
+### Changed
+
+* The owner merges fewer pull requests. The tier file of the merge check keeps the controls only (what decides a merge, what an agent may do, GitHub and AWS identity, unproven SOPS files); the model reviews the rest, and a flag gets a second review
+
 ## v2.779.1 - 2026-12-30
 
 ### Fixed
