@@ -103,8 +103,13 @@ tests that read the files of LiteLLM.
   with no entry is a warning: no pull request can skip it. A test that opens
   more than 100 single files of one top folder gets `<folder>/**`, so a new
   app does not make its entry stale. The reads are
-  the run's artifact; rebuild the map from them. A failure of main that the
-  pull request did not run is the same signal.
+  the run's artifact. A failure of main that the pull request did not run is
+  the same signal.
+- **The refresh.** Nobody edits the map with a new test. The run of main
+  uploads the change of the map as a patch (`test-deps-map.patch.txt`, with
+  the sha256 of the new map on its first line), and a daily job of the infra
+  agent opens a pull request with it when the map is stale or has no entry for
+  a test file.
 - **Trust.** The map is in `.github/ci`, so a pull request of anyone but the
   owner or Renovate alone is chosen by the map of main, as the domains are:
   a branch cannot edit the map to skip a test.
