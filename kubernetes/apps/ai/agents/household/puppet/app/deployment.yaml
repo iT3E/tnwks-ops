@@ -100,7 +100,7 @@ spec:
               command:
                 - node
                 - -e
-                - fetch("http://127.0.0.1:10000/tailwind.css").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))
+                - 'fetch("http://127.0.0.1:10000/tailwind.css").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))'
             initialDelaySeconds: 2
             periodSeconds: 30
             timeoutSeconds: 10

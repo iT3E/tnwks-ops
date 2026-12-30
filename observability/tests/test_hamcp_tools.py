@@ -508,6 +508,8 @@ def test_puppet_reads_the_token_of_the_proxy_and_runs_with_no_rights():
     assert env["HASS_TOKEN"]["valueFrom"] == {"secretKeyRef": {"name": "hass-proxy-token", "key": "HASS_TOKEN"}}
     assert env["HASS_URL"]["value"] == "http://home-assistant.home-automation.svc.cluster.local:8123"
     assert app["env"] == [{"name": "HOME", "value": "/tmp"}]
+    for probe in ("readinessProbe", "livenessProbe"):
+        assert all(isinstance(x, str) for x in app[probe]["exec"]["command"]), probe
     assert {v["name"]: v for v in pod["volumes"]}["options"]["emptyDir"]["medium"] == "Memory"
     assert {"name": "options", "mountPath": "/data", "readOnly": True} in app["volumeMounts"]
     assert [p["port"] for p in found["Service"]["spec"]["ports"]] == [10000]

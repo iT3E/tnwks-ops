@@ -168,19 +168,21 @@ jobs:
       - name: Dashboard screenshots
         run: |
           mkdir "$RUNNER_TEMP/screenshots"
-          python3 kubernetes/apps/ai/agents/household/puppet/tests/render_check.py \
+          python3 -u kubernetes/apps/ai/agents/household/puppet/tests/render_check.py \
             "$RUNNER_TEMP/config" "$IMAGE" "$RUNNER_TEMP/screenshots"
 
       - name: Show the pictures (temporary)
         if: always()
         run: |
           docker run --rm -v "$RUNNER_TEMP/screenshots/pictures:/out:ro" --entrypoint python3 "$IMAGE" -I -c '
-          import base64, glob, io, os
+          import base64, io
           from PIL import Image
-          for p in sorted(glob.glob("/out/*.png")):
-              im = Image.open(p).convert("RGB")
-              im.thumbnail((520, 1100))
+          for n in ("wall", "home", "alerts", "security"):
+              im = Image.open(f"/out/{n}.png").convert("RGB")
+              im.thumbnail((440, 1300))
               b = io.BytesIO()
-              im.save(b, "JPEG", quality=50)
-              print("PIC", os.path.basename(p), base64.b64encode(b.getvalue()).decode())
+              im.save(b, "WEBP", quality=38)
+              s = base64.b64encode(b.getvalue()).decode()
+              for i in range(0, len(s), 1500):
+                  print("PIC", n, i // 1500, -(-len(s) // 1500), s[i:i + 1500])
           '
