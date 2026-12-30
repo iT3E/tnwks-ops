@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.781.3 - 2026-12-30
+
+### Fixed
+
+* Routine updates in one change: kube-prometheus-stack 93.11.1 and rclone 1.76.1
+
 ## v2.781.2 - 2026-12-30
 
 ### Fixed
