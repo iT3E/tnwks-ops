@@ -82,18 +82,35 @@ spec:
                 value: "false"
               - name: ENABLE_CODE_MODE
                 value: "false"
+              # The file tools (house files, G-F of the gateway). They are a beta
+              # feature: the server turns each beta flag off unless the master
+              # flag is on, so each other beta flag is named below as false.
+              # ENABLE_YAML_EDIT_CONFIRM stays at its default true: it is a
+              # confirmation of the YAML tool, which is off.
+              - name: ENABLE_BETA_FEATURES
+                value: "true"
               - name: HAMCP_ENABLE_FILESYSTEM_TOOLS
-                value: "false"
+                value: "true"
               - name: HAMCP_ENABLE_DEV_MODE
                 value: "false"
               - name: ENABLE_YAML_CONFIG_EDITING
+                value: "false"
+              - name: ENABLE_YAML_PACKAGES_AUTOMATION
+                value: "false"
+              - name: ENABLE_YAML_PACKAGES_SCRIPT
+                value: "false"
+              - name: ENABLE_YAML_PACKAGES_SCENE
+                value: "false"
+              - name: ENABLE_LITE_DOCSTRINGS
+                value: "false"
+              - name: HAMCP_ENABLE_DASHBOARD_SCREENSHOT
                 value: "false"
               - name: ENABLE_SECURITY_POLICY_TOOL
                 value: "false"
               # The class off of ha-mcp-classes.json (hamcp_tools.py
               # disabled): the server disables them too, behind the rule.
               - name: DISABLED_TOOLS
-                value: ha_call_delete_tool,ha_call_event,ha_call_read_tool,ha_call_write_tool,ha_config_delete_dashboard_resource,ha_config_get_yaml,ha_config_set_dashboard_resource,ha_config_set_yaml,ha_delete_file,ha_dev_manage_server,ha_dev_manage_settings,ha_eval_template,ha_get_app,ha_get_camera_image,ha_get_dashboard_screenshot,ha_get_hacs_info,ha_list_files,ha_manage_app,ha_manage_backup,ha_manage_blueprints,ha_manage_custom_tool,ha_manage_energy_prefs,ha_manage_hacs,ha_manage_logs,ha_manage_pipeline,ha_manage_radio,ha_manage_security_policy,ha_manage_theme,ha_manage_updates,ha_read_file,ha_report_issue,ha_restart,ha_search_tools,ha_write_file
+                value: ha_call_delete_tool,ha_call_event,ha_call_read_tool,ha_call_write_tool,ha_config_delete_dashboard_resource,ha_config_get_yaml,ha_config_set_dashboard_resource,ha_config_set_yaml,ha_dev_manage_server,ha_dev_manage_settings,ha_eval_template,ha_get_app,ha_get_camera_image,ha_get_dashboard_screenshot,ha_get_hacs_info,ha_manage_app,ha_manage_backup,ha_manage_blueprints,ha_manage_custom_tool,ha_manage_energy_prefs,ha_manage_hacs,ha_manage_logs,ha_manage_pipeline,ha_manage_radio,ha_manage_security_policy,ha_manage_theme,ha_manage_updates,ha_report_issue,ha_search_tools
             probes:
               # /healthz shares the port of /mcp, so the probe asks it from
               # inside the pod: no rule lets the node reach the MCP port.

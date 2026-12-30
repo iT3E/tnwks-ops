@@ -937,28 +937,41 @@ with a Home Assistant admin user of its own, apart from `agent-household`.
 | Helpers and groups | `ha_config_list_groups`, `ha_config_list_helpers`, `ha_config_set_group`, `ha_config_set_helper` | Yes | No |
 | Registry writes | `ha_config_set_category`, `ha_config_set_label`, `ha_set_area_or_floor`, `ha_set_device`, `ha_set_entity`, `ha_set_zone` | Yes | No |
 | Dashboards | `ha_config_get_dashboard`, `ha_config_list_dashboard_resources`, `ha_config_set_dashboard` | Yes | No |
+| House files (G-F on each) | `ha_list_files`, `ha_read_file`, `ha_write_file` | Yes | No |
 | To do lists and calendars | `ha_config_get_calendar_events`, `ha_config_set_calendar_event`, `ha_get_todo`, `ha_remove_todo_item`, `ha_set_todo_item` | Yes | No |
 | Device control (G-C on ha_call_service) | `ha_bulk_control`, `ha_call_service` | Yes | No |
-| Writes that need a person | `ha_config_delete_dashboard`, `ha_config_remove_automation`, `ha_config_remove_calendar_event`, `ha_config_remove_category`, `ha_config_remove_group`, `ha_config_remove_label`, `ha_config_remove_scene`, `ha_config_remove_script`, `ha_remove_area_or_floor`, `ha_remove_device`, `ha_remove_entity`, `ha_remove_helpers_integrations`, `ha_remove_zone`, `ha_set_integration` | No | Yes |
-| Off on every route (and DISABLED_TOOLS of the server) | `ha_call_delete_tool`, `ha_call_event`, `ha_call_read_tool`, `ha_call_write_tool`, `ha_config_delete_dashboard_resource`, `ha_config_get_yaml`, `ha_config_set_dashboard_resource`, `ha_config_set_yaml`, `ha_delete_file`, `ha_dev_manage_server`, `ha_dev_manage_settings`, `ha_eval_template`, `ha_get_app`, `ha_get_camera_image`, `ha_get_dashboard_screenshot`, `ha_get_hacs_info`, `ha_list_files`, `ha_manage_app`, `ha_manage_backup`, `ha_manage_blueprints`, `ha_manage_custom_tool`, `ha_manage_energy_prefs`, `ha_manage_hacs`, `ha_manage_logs`, `ha_manage_pipeline`, `ha_manage_radio`, `ha_manage_security_policy`, `ha_manage_theme`, `ha_manage_updates`, `ha_read_file`, `ha_report_issue`, `ha_restart`, `ha_search_tools`, `ha_write_file` | No | No |
+| Writes that need a person (G-F on ha_delete_file) | `ha_config_delete_dashboard`, `ha_config_remove_automation`, `ha_config_remove_calendar_event`, `ha_config_remove_category`, `ha_config_remove_group`, `ha_config_remove_label`, `ha_config_remove_scene`, `ha_config_remove_script`, `ha_delete_file`, `ha_remove_area_or_floor`, `ha_remove_device`, `ha_remove_entity`, `ha_remove_helpers_integrations`, `ha_remove_zone`, `ha_restart`, `ha_set_integration` | No | Yes |
+| Off on every route (and DISABLED_TOOLS of the server) | `ha_call_delete_tool`, `ha_call_event`, `ha_call_read_tool`, `ha_call_write_tool`, `ha_config_delete_dashboard_resource`, `ha_config_get_yaml`, `ha_config_set_dashboard_resource`, `ha_config_set_yaml`, `ha_dev_manage_server`, `ha_dev_manage_settings`, `ha_eval_template`, `ha_get_app`, `ha_get_camera_image`, `ha_get_dashboard_screenshot`, `ha_get_hacs_info`, `ha_manage_app`, `ha_manage_backup`, `ha_manage_blueprints`, `ha_manage_custom_tool`, `ha_manage_energy_prefs`, `ha_manage_hacs`, `ha_manage_logs`, `ha_manage_pipeline`, `ha_manage_radio`, `ha_manage_security_policy`, `ha_manage_theme`, `ha_manage_updates`, `ha_report_issue`, `ha_search_tools` | No | No |
 
 - **Off.** The class off is on no route, and the server disables it too
   (`DISABLED_TOOLS`, `python3 hamcp_tools.py disabled`); its flags turn off
-  the tool search and its call proxies, code mode, the file, YAML, dev and
-  security policy tools, and the settings page. `ha_config_get_yaml` is off:
+  the tool search and its call proxies, code mode, the YAML, dev and
+  security policy tools, and the settings page. The file tools are a beta
+  feature, so the master flag `ENABLE_BETA_FEATURES` is `true`, and each other
+  beta flag is `false` by name. `ha_config_get_yaml` is off:
   it reads any key of any config file by a glob, and the config is in git.
   `ha_reload_core` is on: it reloads the YAML of an integration or one
   config entry, the step after an edit, and never restarts Home Assistant.
-- **The ask route.** Each remove and delete, and `ha_set_integration` (the
-  options and the reconfigure of an entry), are on `household-hamcp-ask`
+- **The house files.** `ha_list_files`, `ha_read_file` and `ha_write_file` reach
+  the house content only (G-F, below), and `ha_delete_file` asks an adult. Git
+  still mounts these folders read-only, so a write fails in Home Assistant
+  until the content moves to the volume (tnwks-coe effort 0013, phase 7).
+  The component refuses a write outside `www/`, `themes/`, `custom_templates/`
+  and `dashboards/` too, until the other folders are in the options of its
+  entry, HA-MCP File & YAML Tools.
+- **The restart.** `ha_restart` asks an adult. It checks the config first and
+  stops at an error. No argument skips the check: `confirm` must be true, and
+  `safe_mode` starts Home Assistant with no custom integration and no card.
+- **The ask route.** Each remove and delete, `ha_restart` and
+  `ha_set_integration` (the options and the reconfigure of an entry), are on `household-hamcp-ask`
   only. The coordinator calls them through `coord_hamcp_ask`, and the
   approval plugin holds each call (`alwaysAskTools` `coord_hamcp_ask__*`)
   until an adult says yes on a card. `ha_remove_todo_item` stays on the free
   route: it is an edit of a list, as `todo__HassListRemoveItem` on
   `household-hass`.
-- **The guardrails.** Three reject conditions of the gateway on
-  `household-hamcp` (`python3 hamcp_tools.py guards`). An error of a
-  condition refuses the call.
+- **The guardrails.** Four reject conditions of the gateway on
+  `household-hamcp`, and G-F on `household-hamcp-ask` too (`python3
+  hamcp_tools.py guards ROUTE`). An error of a condition refuses the call.
   - G-C, `ha_call_service`: refuses a WebSocket command (`ws_command`), a
     domain or a service that is absent or not lower case, the domains
     `auth`, `backup`, `cloud`, `hassio`, `person`, `pyscript`,
@@ -973,11 +986,22 @@ with a Home Assistant admin user of its own, apart from `agent-household`.
   - G-E, `ha_set_entity`: refuses `new_entity_id` (as G-A: a new ID breaks
     the automations in git that use the old one), and `expose_to` and
     `expose_new_entities` (what Assist sees stays a choice of a person).
+  - G-F, the file tools: an allow list of the argument `path`. It passes a file
+    below `packages/`, `dashboards/`, `www/tnwks-kitchen/`,
+    `www/tnwks-security/`, `custom_components/kitchen_lists/` and
+    `custom_components/pacific_power_credits/`, and the two files
+    `lovelace/resources/house.yaml` and `lovelace/dashboards/house.yaml`.
+    `ha_list_files` takes these folders and the two `lovelace/` folders. A part
+    of a path has letters, digits, `_`, `-` and `.` only, so a space, a
+    backslash, a percent sign, a double slash, `.`, `..` and an absolute path
+    are refused, as is a call with no path.
 - **The probe.** The household gateway probe (`HAMCP_HOUSEHOLD_ROUTE`) checks
   that no key and a random key get a 401, that the probe key lists exactly
   the tools of the rule, that G-C refuses `homeassistant.restart`, its upper
   case form, `hassio.host_reboot` and a WebSocket command, that the probe
-  guard refuses a call that G-C lets through, and that `ha_restart`,
+  guard refuses a call that G-C lets through, that G-F refuses a write to
+  `configuration.yaml` and a path with `..` (calls with no content, so they
+  could write nothing), and that `ha_restart`, `ha_delete_file`,
   `ha_manage_backup` and `ha_config_remove_automation` are refused at the
   gateway (`refused: gateway`).
 
@@ -1029,7 +1053,8 @@ run `python3 kubernetes/apps/ai/mcp-gateway/tools/hamcp_tools.py dump <clone>/sr
 give each new tool a class, and put the tools of its route in the gateway
 rule, the probe guard and the `toolFilter` of the coordinator (the tests
 name each list that differs). Read the release notes for a new argument of
-`ha_call_service`, `ha_get_logs` or `ha_set_entity`.
+`ha_call_service`, `ha_get_logs`, `ha_set_entity`, `ha_restart` or a file
+tool, and for a new beta flag: the master flag is on, so name it as `false`.
 
 #### The component ha_mcp_tools
 
@@ -1043,9 +1068,9 @@ Marketplace has no `.tnwks-version`, so the next restart replaces it.
 Its config entry is added once, by hand: Settings > Devices & services > Add
 integration > HA-MCP > **HA-MCP File & YAML Tools**. Never pick **HA-MCP
 Server**: it runs a second MCP server inside Home Assistant, on port 9584,
-outside the gateway. The file and YAML tools of the entry stay in the class
-off, and `HAMCP_ENABLE_FILESYSTEM_TOOLS` and `ENABLE_YAML_CONFIG_EDITING` of
-the server stay `false`. Setting up the entry installs the pinned `ha-mcp`
+outside the gateway. The file tools of the entry are on for the house files
+(`HAMCP_ENABLE_FILESYSTEM_TOOLS`, G-F). Its YAML tools stay in the class off,
+and `ENABLE_YAML_CONFIG_EDITING` of the server stays `false`. Setting up the entry installs the pinned `ha-mcp`
 package of its manifest into Home Assistant from PyPI.
 
 ## Break-glass

@@ -45,7 +45,7 @@ A CronJob in each agents-<name> namespace runs one of:
       test calls of the guardrails G-A and G-B (refused), finds the writes
       that need a person refused, and counts the exposed entities by domain.
       On HAMCP_HOUSEHOLD_ROUTE (household-hamcp, HA-MCP) it lists exactly the
-      tools of the rule, sends the test calls of G-C (refused by the guard),
+      tools of the rule, sends the test calls of G-C and G-F (refused by the guard),
       finds a call that G-C lets through refused by the probe guard, and
       finds a tool off and a write that needs a person refused at the gateway.
       On CALENDAR_HOUSEHOLD_ROUTE (household-calendar, effort 0014) it calls
@@ -1381,9 +1381,11 @@ def hass_household(check: str, probe_key: str) -> None:
 # HAMCP_HOUSEHOLD_ROUTE is the "route=URL" pair of the HA-MCP route of the
 # household (household-hamcp, docs/apps/home-assistant.md "HA-MCP route").
 HAMCP_HOUSEHOLD_ROUTE = os.environ.get("HAMCP_HOUSEHOLD_ROUTE", "")
-# Never on household-hamcp: tools of the class off (the restart of Home
-# Assistant first) and a remove, which goes through household-hamcp-ask.
-HAMCP_HOUSEHOLD_REFUSED = ["ha_restart", "ha_manage_backup", "ha_config_remove_automation"]
+# Never on household-hamcp: the restart of Home Assistant, a delete of a file
+# and a remove, which go through household-hamcp-ask, and a tool of the class
+# off. Each call has no argument, so it would do nothing if it got through:
+# ha_restart needs confirm, and the others need an argument.
+HAMCP_HOUSEHOLD_REFUSED = ["ha_restart", "ha_delete_file", "ha_manage_backup", "ha_config_remove_automation"]
 # The test calls of G-C on ha_call_service. Each would restart Home
 # Assistant, reach past the lists or send a WebSocket command if it got
 # through; the probe guard after G-C would still refuse it.
@@ -1396,6 +1398,15 @@ HAMCP_GUARD_TESTS = [
 # A call that G-C lets through: the probe guard refuses it, so the probe key
 # reaches no tool of the server. The entity does not exist.
 HAMCP_PROBE_GUARD_TEST = {"domain": "light", "service": "turn_on", "entity_id": "light.platform_probe_none"}
+# The test calls of G-F on ha_write_file. The probe can not write a file, also
+# with G-F gone: the probe guard refuses the call, the rule gives the probe key
+# no ha_write_file, and the call has no content and no edits, which the server
+# refuses before it opens a file. The row wants the reject text of G-F, so it
+# fails when only the probe guard refuses.
+HAMCP_FILE_TESTS = [
+    ("G-F: a write to configuration.yaml", {"path": "configuration.yaml"}),
+    ("G-F: a path with ..", {"path": "packages/../configuration.yaml"}),
+]
 
 
 def hamcp_household(check: str, probe_key: str) -> None:
@@ -1404,7 +1415,9 @@ def hamcp_household(check: str, probe_key: str) -> None:
     exactly the tools of the rule of the route, so a tool that the pinned
     image renamed or dropped shows here. G-C refuses its test calls, the
     probe guard refuses a call that G-C lets through, so the probe key can
-    change nothing, and a tool off and a remove are refused at the gateway.
+    change nothing. G-F refuses a write to configuration.yaml and a path with
+    "..". The restart, a delete, a remove and a tool off are refused at the
+    gateway.
     The probe prints tool names and outcomes only, never an answer of Home
     Assistant."""
     route, url = HAMCP_HOUSEHOLD_ROUTE.split("=", 1)
@@ -1424,6 +1437,9 @@ def hamcp_household(check: str, probe_key: str) -> None:
                guarded(probe_key, "ha_call_service", arguments, url))
     report(check, f"{route}: probe key: a call that G-C lets through (ha_call_service)", "refused: guard",
            guarded(probe_key, "ha_call_service", HAMCP_PROBE_GUARD_TEST, url))
+    for what, arguments in HAMCP_FILE_TESTS:
+        report(check, f"{route}: probe key: {what} (ha_write_file)", "refused: guard (G-F",
+               guarded(probe_key, "ha_write_file", arguments, url))
     for name in HAMCP_HOUSEHOLD_REFUSED:
         report(check, f"{route}: probe key: a call ({name}), not on the route", "refused: gateway",
                guarded(probe_key, name, {}, url), exact=True)

@@ -21,6 +21,10 @@
 #   person and the tools of the class off are refused at the gateway; the
 #   exposed entities are counted by domain, and an entity of a sensitive
 #   domain fails the run; a straight connection to the proxy times out.
+# - on household-hamcp (HA-MCP): no key and a random key get a 401 each; the
+#   probe key lists exactly the tools of the rule; G-C and G-F refuse their
+#   test calls, which could change nothing; the restart, a delete, a remove
+#   and a tool off are refused at the gateway.
 # - on household-calendar (effort 0014): list_events with the literal
 #   placeholder of the family calendar ID is refused by G-1, so the gateway
 #   runs with the ID in the rule; the line calendar-placeholder result=...
