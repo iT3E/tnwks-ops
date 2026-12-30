@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.783.1 - 2026-12-30
+
+### Fixed
+
+* UniFi Network Application 10.6.111
+
 ## v2.783.0 - 2026-12-30
 
 ### Changed
