@@ -1,0 +1,3 @@
+kind: Changed
+body: The household agent runs agent image 0.38.1 (OpenClaw 2026.12.22) and uses the browser at homelab-wsl-02 (browserless-site2). No agent uses the browser of homelab-wsl now
+time: 2026-12-30T22:14:38.000000000Z
