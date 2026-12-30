@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.796.0 - 2026-12-30
+
+### Changed
+
+* Edge proxy lab at site 2: one more form of an edge proxy, Traefik with the Gateway API, on made-up data
+
 ## v2.795.0 - 2026-12-30
 
 ### Changed
