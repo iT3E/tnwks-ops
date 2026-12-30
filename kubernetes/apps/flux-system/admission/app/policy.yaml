@@ -186,7 +186,6 @@ spec:
           'flux-system/agents-infra-workspace-share': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-write-guard': ['flux-system/cluster-apps'],
           'flux-system/agents-lab-agent': ['flux-system/cluster-apps-wsl-02'],
-          'flux-system/agents-lab-edge-lab': ['flux-system/cluster-apps-wsl-02'],
           'flux-system/agents-lab-sandbox-gateway': ['flux-system/cluster-apps-wsl-02'],
           'flux-system/agents-main-fetch-proxy': ['flux-system/cluster-apps'],
           'flux-system/agents-main-vault-backup': ['flux-system/cluster-apps'],
