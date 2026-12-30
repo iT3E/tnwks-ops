@@ -421,6 +421,13 @@
       "source": "plausible-db"
     },
     {
+      "name": "ski-planner-pg",
+      "app": "ski-planner",
+      "namespace": "databases",
+      "cluster": "homelab-wsl",
+      "source": "ski-planner-db"
+    },
+    {
       "name": "things-api-pg",
       "app": "things-api",
       "namespace": "databases",
@@ -482,6 +489,13 @@
       "namespace": "databases",
       "cluster": "homelab-wsl-02",
       "source": "plausible-db"
+    },
+    {
+      "name": "ski-planner-pg",
+      "app": "ski-planner",
+      "namespace": "databases",
+      "cluster": "homelab-wsl-02",
+      "source": "ski-planner-db"
     },
     {
       "name": "transcriber-pg",

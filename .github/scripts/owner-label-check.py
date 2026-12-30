@@ -160,6 +160,7 @@ ASK_FIRST = (
     "kubernetes/apps/production/transcriber/db/",
     "kubernetes/apps/production/vaultwarden/db/",
     "kubernetes/apps/selfhosted/plausible/db/",
+    "kubernetes/apps/ski-planner/db/",
     "security/",
     "observability/",
     ".taskfiles/",

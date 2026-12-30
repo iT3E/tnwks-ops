@@ -1,0 +1,41 @@
+---
+# The ski planner's own Postgres (kubernetes/components/cnpg-cluster), on both
+# sites: the primary on homelab-wsl-02, a replica cluster on homelab-wsl. The
+# overlay of each site patches what differs at the first start
+# (docs/apps/ski-planner.md, "The database").
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: ski-planner-db
+  namespace: flux-system
+spec:
+  path: ./kubernetes/apps/ski-planner/db
+  components:
+    - ../../../components/cnpg-cluster
+    - ../../../components/cnpg-standby
+  dependsOn:
+    - name: cloudnative-pg-plugin-barman-cloud
+    - name: aws-backup-credentials
+  prune: true
+  # kstatus alone calls a Cluster with no status yet Current
+  # (components/cnpg-cluster/README.md).
+  wait: true
+  healthCheckExprs:
+    - apiVersion: postgresql.cnpg.io/v1
+      kind: Cluster
+      current: status.conditions.exists(e, e.type == 'Ready' && e.status == 'True')
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  interval: 30m
+  retryInterval: 1m
+  timeout: 15m
+  postBuild:
+    substitute:
+      CNPG_APP: ski-planner
+      CNPG_USER: ski_planner
+      CNPG_SIZE: 5Gi
+      CNPG_CPU_REQUEST: 100m
+      CNPG_MEMORY_REQUEST: 512Mi
+      CNPG_MEMORY_LIMIT: 1Gi
+      CNPG_SHARED_BUFFERS: 128MB

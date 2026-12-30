@@ -679,6 +679,13 @@ locals {
       has_wiki   = false
     }
 
+    tnwks-ski-planner = {
+      visibility  = "private"
+      description = "Private ski day planner (container image)"
+      has_wiki    = false
+      auto_init   = true
+    }
+
     tnwks-transcriber = {
       visibility  = "private"
       description = "Frigate speech to diarized transcripts (WhisperX on CPU) in Postgres"
