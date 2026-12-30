@@ -104,6 +104,8 @@ spec:
               # runs in the pod network, and a switchover brings this same config
               # to the other site. 10.46: homelab-wsl after its move to Cilium.
               HTTP_TRUSTED_PROXIES: "10.42.0.0/16,10.44.0.0/16,10.46.0.0/16"
+              # The house content of git, for the one-time copy to the volume.
+              HOUSE_SOURCE: /house
               # renovate: datasource=github-releases depName=christiaangoossens/hass-oidc-auth
               HASS_OIDC_AUTH_VERSION: v1.2.1
               # renovate: datasource=github-releases depName=blakeblackshear/frigate-hass-integration
@@ -329,21 +331,59 @@ spec:
               - path: /config/configuration.yaml
                 subPath: configuration.yaml
                 readOnly: true
+      # The house content of git, at /house of the init container only: it
+      # copies it to the volume one time (prepare-config.sh). The app reads the
+      # volume, so a change of these files in git has no effect.
       packages:
         type: configMap
         name: home-assistant-packages
         advancedMounts:
           home-assistant:
-            app:
-              - path: /config/packages
+            prepare-config:
+              - path: /house/packages
                 readOnly: true
       dashboards:
         type: configMap
         name: home-assistant-dashboards
         advancedMounts:
           home-assistant:
+            prepare-config:
+              - path: /house/dashboards
+                readOnly: true
+      # The two lovelace/ folders: infra.yaml from git for the app, read-only,
+      # and house.yaml for the one-time copy.
+      lovelace-resources:
+        type: configMap
+        name: home-assistant-lovelace-resources
+        advancedMounts:
+          home-assistant:
+            prepare-config:
+              - path: /house/lovelace/resources
+                readOnly: true
             app:
-              - path: /config/dashboards
+              - path: /config/lovelace/resources/infra.yaml
+                subPath: infra.yaml
+                readOnly: true
+      lovelace-dashboards:
+        type: configMap
+        name: home-assistant-lovelace-dashboards
+        advancedMounts:
+          home-assistant:
+            prepare-config:
+              - path: /house/lovelace/dashboards
+                readOnly: true
+            app:
+              - path: /config/lovelace/dashboards/infra.yaml
+                subPath: infra.yaml
+                readOnly: true
+      # The Monitoring dashboard, outside dashboards/, which is the house's.
+      dashboards-infra:
+        type: configMap
+        name: home-assistant-dashboards-infra
+        advancedMounts:
+          home-assistant:
+            app:
+              - path: /config/dashboards-infra
                 readOnly: true
       # Our own frontend cards (the kitchen display's), served as
       # /local/tnwks-kitchen/. Third-party cards are installed onto the PVC by
@@ -353,8 +393,8 @@ spec:
         name: home-assistant-www-kitchen
         advancedMounts:
           home-assistant:
-            app:
-              - path: /config/www/tnwks-kitchen
+            prepare-config:
+              - path: /house/www/tnwks-kitchen
                 readOnly: true
       # The Security dashboard's own cards, /local/tnwks-security/.
       www-security:
@@ -362,8 +402,8 @@ spec:
         name: home-assistant-www-security
         advancedMounts:
           home-assistant:
-            app:
-              - path: /config/www/tnwks-security
+            prepare-config:
+              - path: /house/www/tnwks-security
                 readOnly: true
       scripts:
         type: configMap
@@ -379,8 +419,8 @@ spec:
         name: home-assistant-kitchen-lists
         advancedMounts:
           home-assistant:
-            app:
-              - path: /config/custom_components/kitchen_lists
+            prepare-config:
+              - path: /house/custom_components/kitchen_lists
                 readOnly: true
       pacific-power-credits:
         type: configMap
@@ -397,6 +437,6 @@ spec:
           - { key: en.json, path: translations/en.json }
         advancedMounts:
           home-assistant:
-            app:
-              - path: /config/custom_components/pacific_power_credits
+            prepare-config:
+              - path: /house/custom_components/pacific_power_credits
                 readOnly: true
