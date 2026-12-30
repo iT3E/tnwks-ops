@@ -124,7 +124,7 @@ spec:
                   echo "values-check result=failed key=$1 reason=hash"; exit 1
                 fi
               }
-              check_hash MCP_KEY_COORDINATOR 'metadata: {client: coordinator, route: household-browser}'
+              check_hash MCP_KEY_COORDINATOR 'metadata: {client: coordinator, route: coordinator-vault}'
               check_hash MCP_KEY_FINANCE 'metadata: {client: household-finance, route: finance}'
               check_hash MCP_KEY_HEALTH 'metadata: {client: health, route: household-browser}'
               case "$TELEGRAM_ADULT1" in
