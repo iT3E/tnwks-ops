@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.784.0 - 2026-12-30
+
+### Changed
+
+* Diagram render server of the infra agent: image tnwks-diagram-mcp 0.4.0, with the current coe-diagram kit of tnwks-coe.
+
 ## v2.783.1 - 2026-12-30
 
 ### Fixed
