@@ -114,6 +114,7 @@ class World:
         for name in ("controller-a", "controller-b"):
             self.controller(name)
         self.leader, self.replicas, self.born = "controller-a", 2, 0
+        self.lease_reads, self.at_the_delete = 0, None
         for n in (2, 3):
             self.proxy(f"proxy-{n}", f"127.0.0.{n}", lambda _t: GOOD, 0)
         self.pods["a-stranger"] = self.pod("a-stranger", {"app": "other"}, "127.0.0.9")
@@ -161,21 +162,33 @@ class World:
                 action()
         threading.Timer(seconds, run).start()
 
+    def controllers(self):
+        """The pods of the controller that nobody deletes."""
+        return sorted(n for n, p in self.pods.items()
+                      if n.startswith("controller") and "deletionTimestamp" not in p["metadata"])
+
+    def stop_pod(self, name):
+        """A pod stays in deletion for a time, and it still works in it."""
+        self.pods[name]["metadata"]["deletionTimestamp"] = "2026-12-31T00:00:00Z"
+        stays = self.faults.get("stays", 0.3)
+        if stays is not None:
+            self.later(stays, lambda: self.pods.pop(name, None))
+
     def scale(self, replicas):
         self.replicas = replicas
-        names = sorted(n for n in self.pods if n.startswith("controller"))
+        names = self.controllers()
         if len(names) > replicas:
             costs = {n: int(self.pods[n]["metadata"]["annotations"].get(COST, 0)) for n in names}
             gone = min(names, key=lambda n: (costs[n], n))
             if self.faults.get("wrong_pod"):
                 gone = max(names, key=lambda n: (costs[n], n))
-            del self.pods[gone]
-            if gone == self.leader and not self.faults.get("lease_stays"):
+            self.stop_pod(gone)
+            if gone == self.leader and not {"lease_stays", "lease_late"} & set(self.faults):
                 (rest,) = set(names) - {gone}
                 self.later(0.4, lambda: setattr(self, "leader", rest))
             if self.faults.get("stop"):
                 threading.Timer(0.2, os.kill, (os.getpid(), signal.SIGTERM)).start()
-        while len([n for n in self.pods if n.startswith("controller")]) < replicas:
+        while len(self.controllers()) < replicas:
             self.born += 1
             self.controller(f"controller-new-{self.born}")
 
@@ -183,8 +196,16 @@ class World:
         del self.pods[name]
         if name in self.proxies:
             self.proxies.pop(name).close()
-            self.later(0.2, lambda: self.proxy("proxy-new", "127.0.0.4", self.faults.get("answers", lambda _t: GOOD),
-                                               self.faults.get("opens", 0.4)))
+            self.at_the_delete = sorted(n for n in self.pods if n.startswith("controller"))
+            self.later(0.2, self.new_proxy)
+            if self.faults.get("lease_late"):
+                self.later(1.0, lambda: setattr(self, "leader", "controller-b"))
+
+    def new_proxy(self):
+        opens = self.faults.get("opens", 0.4)
+        if self.faults.get("stayed_is_deaf") and "controller-a" not in self.pods:
+            opens = None  # No pod is left that gives the proxy its config.
+        self.proxy("proxy-new", "127.0.0.4", self.faults.get("answers", lambda _t: GOOD), opens)
 
     def accept(self, name):
         if name in self.routes and not self.faults.get("no_status"):
@@ -212,6 +233,12 @@ class World:
         if method != "GET":
             self.writes.append((verb, resource, name, copy.deepcopy(body)))
         if resource == "leases":
+            self.lease_reads += 1
+            # The first read is for the start. The next ones are for the log only.
+            if self.lease_reads in self.faults.get("lease_fails", ()):
+                return 500, {"message": "no lease now"}
+            if self.lease_reads > 2 and "lease_waits" in self.faults:
+                self.faults["lease_waits"].wait(1)
             return 200, {"spec": {"holderIdentity": f"{self.leader}_an-id"}}
         if resource == "deployments/scale":
             self.scale(body["spec"]["replicas"])
@@ -248,7 +275,7 @@ class World:
 def run(certificate, tmp_path, monkeypatch, capsys):
     """Runs the program in a world, and returns its code, its log and the world."""
     (tmp_path / "token").write_text("a stand-in")
-    for name, value in {"ACCOUNT": str(tmp_path), "READY": 5, "GONE": 5, "OPENS": 3, "HOLDS": 0.6, "LEADS": 2,
+    for name, value in {"ACCOUNT": str(tmp_path), "READY": 5, "GONE": 5, "STARTS": 5, "OPENS": 3, "HOLDS": 0.6, "LEADS": 2,
                         "STATUS": 2, "PAUSE": 0.02, "POLL": 0.05}.items():
         monkeypatch.setattr(program, name, value)
     for name, value in {**job_env(), "POD_NAME": "a-stranger", "JOB_NAME": "edge-test-9", "JOB_UID": "an-id",
@@ -299,7 +326,7 @@ def run(certificate, tmp_path, monkeypatch, capsys):
 
 def clean(world):
     """Two pods of the controller with no deletion cost, and no new route."""
-    left = [p for n, p in world.pods.items() if n.startswith("controller")]
+    left = [world.pods[n] for n in world.controllers()]
     return (world.replicas == 2 and len(left) == 2 and not any(COST in p["metadata"]["annotations"] for p in left)
             and "networking/edge-test-9" not in world.routes)
 
@@ -317,8 +344,48 @@ def test_a_good_run_passes(run):
     assert made["spec"]["hostnames"] == [REFUSED]
     assert made["spec"]["rules"] == [{"matches": [{"path": {"type": "PathPrefix", "value": "/edge-test-9"}}]}]
     assert made["metadata"]["ownerReferences"][0]["uid"] == "an-id"
+    assert world.at_the_delete == ["controller-b"]
     # The host names stay out of the log.
     assert not re.search(r"edge\.test", "\n".join(log))
+
+
+def lease_lines(log):
+    return [line.split(": ", 1)[1] for line in log if line.startswith("edge-test-9 lease: at ")]
+
+
+@pytest.mark.parametrize(("faults", "first"), [
+    ({"stays": 1.0}, "controller-b, the pod that stayed"),
+    ({"lease_late": True}, "controller-a, a pod that is gone"),
+], ids=["a new leader", "no leader"])
+def test_the_log_says_who_led(run, faults, first):
+    """Both cases pass, and the log tells which one ran."""
+    code, log, world = run(**faults)
+    assert (code, log[-1]) == (program.PASS, "PASS"), log
+    assert world.at_the_delete == ["controller-b"]
+    lines = lease_lines(log)
+    assert lines[0] == f"at the delete of the proxy it names {first}"
+    assert sorted(line.split(" it names ")[0] for line in lines[1:]) == [
+        "at the first right answer of the route with a sign-in", "at the first right answer of the test route"]
+
+
+def test_a_lease_that_can_not_be_read_for_the_log_changes_no_result(run):
+    code, log, _ = run(lease_fails=(2, 3, 4))
+    assert (code, log[-1]) == (program.PASS, "PASS"), log
+    assert [line.endswith("it can not be read (500 no lease now)") for line in lease_lines(log)] == [True] * 3, log
+
+
+def test_the_requests_go_on_in_a_slow_read_of_the_lease(run):
+    """The API server gives the lease only after the app was reached."""
+    reached = threading.Event()
+
+    def answers(seconds):
+        if not 0.15 < seconds < 0.5:
+            return GOOD
+        reached.set()
+        return {**GOOD, REFUSED: (200, None)}
+    code, log, world = run(answers=answers, lease_waits=reached)
+    assert code == program.FAIL and "test route gave 200" in log[-1], log
+    assert clean(world)
 
 
 def test_a_second_try_starts_with_the_way_back(run):
@@ -347,6 +414,8 @@ FAULTS = {
         {"answers": lambda _t: {**GOOD, SIGN_IN: (302, "/login")}}, "sign-in gave 302 to /login"),
     "the new proxy has no route with a sign-in": (
         {"answers": lambda _t: {**GOOD, SIGN_IN: (404, None)}}, "sign-in gave 404"),
+    # The pod that led works until it is gone, and the other one never does.
+    "only the pod that stops can serve": ({"stays": 1.5, "stayed_is_deaf": True}, "did not answer in"),
     "the port stays closed": ({"opens": None}, "did not answer in"),
     "the new route gets no status": ({"no_status": True}, "the status of the new route: not in"),
 }
@@ -378,10 +447,22 @@ def test_no_admission_rule_changes_nothing(run):
     ({"wrong_pod": True}, "controller-a stayed, and not controller-b"),
     ({"stop": True}, "the pod of the test was stopped"),
     ({"opens": 0}, "the port of the new proxy was open at the first request"),
+    ({"stays": None, "stayed_is_deaf": True}, "controller-a is gone and controller-b is the only pod: not in 5 s"),
 ])
 def test_a_run_that_can_not_tell_has_no_result(run, fault, reason):
     code, log, world = run(**fault)
     assert (code, log[-1]) == (program.NO_RESULT, f"NO RESULT: {reason}"), log
+    assert clean(world)
+
+
+def test_a_pod_that_stops_from_before_the_test_has_no_result(run):
+    """A pod of an earlier try can still serve too."""
+    def old_pod(world):
+        world.controller("controller-old")
+        world.pods["controller-old"]["metadata"]["deletionTimestamp"] = "2026-12-31T00:00:00Z"
+    code, log, world = run(prepare=old_pod)
+    assert code == program.NO_RESULT and "controller-b is the only pod: not in" in log[-1], log
+    assert world.at_the_delete is None
     assert clean(world)
 
 

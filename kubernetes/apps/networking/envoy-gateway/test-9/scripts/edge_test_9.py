@@ -8,10 +8,15 @@ The Job edge-test-9 runs this once, on the live pods of the public Gateway:
             that runs answers 403 on the test route, and sends a request with
             no session to the sign-in.
   one       The pod that leads gets the lowest deletion cost, and the
-            controller goes to 1 pod. So the pod that leads goes.
+            controller goes to 1 pod. So the pod that leads goes. A pod that
+            stops can still serve a proxy, so the test waits until it does
+            not exist.
   proxy     One proxy pod is deleted. The new one gets requests from before
             its port opens. Its first answer, and each later one, is the 403
             of the test route and the redirect of the route with a sign-in.
+            The log says which pod the lease names at the delete and at the
+            first right answer of each host. That is no rule: a new leader
+            and no leader are both valid.
   lease     The lease names the pod that stayed.
   route     A new route gets its status, which only the pod that leads writes.
   end       The controller goes back to 2 pods, and the new route goes away.
@@ -33,6 +38,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 API = "https://kubernetes.default.svc"
 ACCOUNT = "/var/run/secrets/kubernetes.io/serviceaccount"
@@ -45,7 +51,8 @@ ROUTES = "/apis/gateway.networking.k8s.io/v1/namespaces/{}/httproutes"
 PASS, FAIL, NO_RESULT = 0, 10, 11  # job.yaml: no second try after a FAIL.
 
 READY = 180  # Seconds until 2 pods are ready.
-GONE = 90  # Until the pod that leads is gone, and until a new pod has an address.
+GONE = 180  # Until the pod that led does not exist: 10 s of grace (the chart), then the clean-up of the node.
+STARTS = 90  # Until a new proxy pod has an address.
 OPENS = 120  # Until the new proxy answers both hosts.
 HOLDS = 10  # The new proxy keeps the right answers for this long.
 LEADS = 60  # Until the lease names the other pod: it has to expire first.
@@ -118,14 +125,25 @@ def wait(seconds, what, look, error=Fail):
         time.sleep(POLL)
 
 
-def pods(selector):
-    """The pods that nobody deletes, by name."""
+def pods(selector, stopping=False):
+    """The pods that nobody deletes, by name. With stopping, the pods in
+    deletion too."""
     items = api("GET", f"{PODS}?labelSelector={urllib.parse.quote(selector)}")["items"]
-    return {p["metadata"]["name"]: p for p in items if not p["metadata"].get("deletionTimestamp")}
+    return {p["metadata"]["name"]: p for p in items if stopping or not p["metadata"].get("deletionTimestamp")}
 
 
-def controllers():
-    return pods("control-plane=envoy-gateway")
+def controllers(stopping=False):
+    return pods("control-plane=envoy-gateway", stopping)
+
+
+def exists(name):
+    try:
+        api("GET", f"{PODS}/{name}")
+    except Refused as problem:
+        if problem.status != 404:
+            raise
+        return False
+    return True
 
 
 def proxies():
@@ -150,6 +168,17 @@ def holder():
     """The pod that leads: the identity is <pod>_<id>."""
     lease = api("GET", f"/apis/coordination.k8s.io/v1/namespaces/{NAMESPACE}/leases/{LEASE}")
     return (lease["spec"].get("holderIdentity") or "").split("_")[0]
+
+
+def note(when, stayed):
+    """Which pod the lease names now, for the log only."""
+    try:
+        name = holder()
+        text = f"names {name or 'nobody'}" + (
+            ", the pod that stayed" if name == stayed else ", a pod that is gone" if name else "")
+    except (OSError, ValueError, http.client.HTTPException, Refused) as problem:
+        text = f"can not be read ({problem})"
+    say("lease", f"at {when} it {text}")
 
 
 def scale(replicas):
@@ -202,9 +231,10 @@ def shown(status, detail):
     return f"{status} to {urllib.parse.urlsplit(detail).path}" if detail else str(status)
 
 
-def watch(address, port, hosts):
+def watch(address, port, hosts, first):
     """Ask the new proxy from before its port opens, until each host has had
-    its right answer for some time. The first wrong answer is a FAIL."""
+    its right answer for some time. The first wrong answer is a FAIL. It calls
+    first at the first right answer of a host, and first must not wait."""
     begin, closed, seen, last = time.monotonic(), 0, {}, {}
     while True:
         for kind, host in hosts.items():
@@ -221,8 +251,9 @@ def watch(address, port, hosts):
                 raise NoResult("the port of the new proxy was open at the first request")
             elif not right(kind, status, detail):
                 raise Fail(f"the {kind} gave {shown(status, detail)} on the new proxy")
-            else:
-                seen.setdefault(kind, now)
+            elif kind not in seen:
+                seen[kind] = now
+                first(kind)
         if len(seen) == len(hosts) and now - max(seen.values()) > HOLDS:
             return closed, max(seen.values())
         if len(seen) < len(hosts) and now > OPENS:
@@ -313,30 +344,35 @@ def test():
 
     api("PATCH", f"{PODS}/{leader}", {"metadata": {"annotations": {COST: "-1000"}}})
     scale(1)
-    wait(GONE, "one pod of the controller", lambda: len(controllers()) == 1, NoResult)
+    wait(GONE, "the controller goes to 1 pod", lambda: len(controllers()) == 1, NoResult)
     (stayed,) = controllers()
     if stayed != other:
         raise NoResult(f"{stayed} stayed, and not {other}")
+    alone = f"{leader} is gone and {other} is the only pod"
+    wait(GONE, alone, lambda: not exists(leader) and set(controllers(stopping=True)) == {other}, NoResult)
     starts = restarts(other)
-    say("one", f"{leader} is gone, and {other} is the only pod")
+    say("one", alone)
 
+    note("the delete of the proxy", other)
     api("DELETE", f"{PODS}/{old}")
 
     def fresh():
         return next(((n, p["status"]["podIP"]) for n, p in proxies().items()
                      if n not in before and p["status"].get("podIP")), None)
-    name, address = wait(GONE, "a new proxy pod with an address", fresh)
+    name, address = wait(STARTS, "a new proxy pod with an address", fresh)
     say("proxy", f"{old} is deleted, and {name} is new")
-    closed, opened = watch(address, port, hosts)
-    say("proxy", f"{closed} requests to the closed port, then the right answers from {opened:.1f} s on. "
-                 f"The lease names {holder()}")
+    # The lease is read beside the requests: a slow read must not hide a wrong answer.
+    with ThreadPoolExecutor() as beside:
+        closed, opened = watch(address, port, hosts, lambda kind: beside.submit(
+            note, f"the first right answer of the {kind}", other))
+    say("proxy", f"{closed} requests to the closed port, then the right answers from {opened:.1f} s on")
 
     wait(LEADS, "the lease names the pod that stayed", lambda: holder() == other)
     say("lease", f"it names {other}")
     api("POST", ROUTES.format(NAMESPACE), new_route(model))
     wait(STATUS, "the status of the new route", accepted)
     say("route", "the new route is Accepted")
-    if set(controllers()) != {other} or restarts(other) != starts:
+    if set(controllers(stopping=True)) != {other} or restarts(other) != starts:
         raise NoResult("another pod of the controller ran in the time of the test")
 
 
