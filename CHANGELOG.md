@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.808.0 - 2026-12-31
+
+### Changed
+
+* The infra agent and its workspace-backup restore-test check move to tnwks-agent-image 0.39.0, OpenClaw 2026.12.24
+
 ## v2.807.0 - 2026-12-31
 
 ### Added
