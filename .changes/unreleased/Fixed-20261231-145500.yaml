@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'ci: a running privacy check of a pull request is not cancelled by an edit of its title or text, so no cancelled check stays on the commit and stops an automatic merge'
-time: 2026-12-31T14:55:00.000000000Z

@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.832.1 - 2026-12-31
+
+### Fixed
+
+* ci: a running privacy check of a pull request is not cancelled by an edit of its title or text, so no cancelled check stays on the commit and stops an automatic merge
+
 ## v2.832.0 - 2026-12-31
 
 ### Added
