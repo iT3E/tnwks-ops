@@ -323,7 +323,7 @@ def public_names() -> set[str]:
     """The names under the apex with a public path: the hosts of the public
     Ingresses of both sites (the tunnel sends the apex and its wildcard to the
     public controller), and the records of the Cloudflare root."""
-    names = {host for site in SITES.values() for host in ingress_hosts(site, PUBLIC_CLASS)}
+    names = public_ingress_hosts()
     for tf in sorted(CLOUDFLARE.glob("*.tf")):
         for name in re.findall(r'^\s+name\s+= "([^"$]+)"', tf.read_text(), re.MULTILINE):
             names.add(name if name.endswith(APEX) else f"{name}.{APEX}")
@@ -464,6 +464,18 @@ def check_3_no_lan_only_name_is_public(apps: dict, public: set[str]) -> list[str
     """Check 3: no LAN-only name is a tunnel host or a public record."""
     return [f"{app}.{APEX} is LAN-only and has a public path"
             for app, entry in sorted(apps.items()) if entry["lan_only"] and f"{app}.{APEX}" in public]
+
+
+def public_ingress_hosts() -> set[str]:
+    """The hosts of the public Ingresses of both sites."""
+    return {host for site in SITES.values() for host in ingress_hosts(site, PUBLIC_CLASS)}
+
+
+def check_3_each_other_name_has_a_public_ingress(apps: dict, public_hosts: set[str]) -> list[str]:
+    """Check 3, the other way: a name that is not LAN-only is the host of a
+    public Ingress. Without one it is LAN-only, and needs its dummy AAAA."""
+    return [f"{app}.{APEX} is not LAN-only and has no public Ingress"
+            for app, entry in sorted(apps.items()) if not entry["lan_only"] and f"{app}.{APEX}" not in public_hosts]
 
 
 def covered_by_a_wildcard(names) -> list[str]:
@@ -637,12 +649,16 @@ def test_check_3_no_lan_only_name_is_public():
     public = public_names()
     assert any(apex_label(name) for name in public), "the parse found no public name"
     assert check_3_no_lan_only_name_is_public(apex_apps(), public) == []
+    assert check_3_each_other_name_has_a_public_ingress(apex_apps(), public_ingress_hosts()) == []
 
 
 def test_check_3_fails_on_purpose():
     apps = {"lan-app": entry("10.10.95.10"), "public": entry("10.10.95.10", lan_only=False)}
     public = {f"lan-app.{APEX}", f"public.{APEX}"}
     assert check_3_no_lan_only_name_is_public(apps, public) == [f"lan-app.{APEX} is LAN-only and has a public path"]
+    assert check_3_each_other_name_has_a_public_ingress(apps, public) == []
+    assert check_3_each_other_name_has_a_public_ingress(apps, {f"lan-app.{APEX}", f"public.{INTERNAL}"}) == [
+        f"public.{APEX} is not LAN-only and has no public Ingress"]
 
 
 def test_check_4_the_certificates_of_the_internal_controller_name_only_the_apex():

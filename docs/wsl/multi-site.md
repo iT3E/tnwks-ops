@@ -531,7 +531,7 @@ sites, each with a test case that fails on purpose:
    entry fails there.
 2. Each LAN-only entry has its dummy AAAA.
 3. No LAN-only entry is a host of a public Ingress or a record of the
-   Cloudflare root.
+   Cloudflare root. Each other entry is a host of a public Ingress.
 4. The default certificate of the internal controller names only the apex and
    its wildcard, and no internal Ingress asks cert-manager for its own. Until
    the clean-up, the internal subdomain and its wildcard are allowed too.
