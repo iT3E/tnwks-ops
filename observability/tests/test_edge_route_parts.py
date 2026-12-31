@@ -6,6 +6,7 @@ route, one rule part, the public part last, and the shared headers on each
 rule. No message names a host.
 """
 
+import importlib.util
 import os
 import shutil
 import subprocess
@@ -16,6 +17,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 PARTS = ROOT / "kubernetes/components/edge-route"
+LAB = ROOT / "kubernetes/apps/ai/agents/lab/edge-lab/app/scripts/objects.py"
 RULES = ("open", "closed", "signed-in", "group")
 FOLDERS = sorted(p.parent for p in (ROOT / "kubernetes/apps").rglob("routes/*/kustomization.yaml"))
 LABEL, GROUP = "edge.home.arpa/gateway", "edge.home.arpa/group"
@@ -83,6 +85,16 @@ def test_a_part_gives_the_route_its_rule(tmp_path, part, rule):
     kinds = [f["type"] for f in docs["HTTPRoute"]["spec"]["rules"][0]["filters"]]
     assert kinds == ["ResponseHeaderModifier"] * session + ["RequestHeaderModifier"]
     assert all(d["metadata"]["labels"] == {LABEL: "public"} for d in docs.values())
+
+
+def test_the_script_is_the_one_of_the_edge_lab():
+    spec = importlib.util.spec_from_file_location("edge_lab_objects", LAB)
+    lab = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lab)
+    tested = lab.LUA.lstrip("\n").replace('"lab.signin"', '"edge.signin"')
+    tested = tested.replace(lab.SIGNIN, "https://oauth2.${SECRET_DOMAIN}/oauth2/start")
+    policy = yaml.safe_load((PARTS / "signed-in/sign-in.yaml").read_text(encoding="utf-8"))
+    assert [s["inline"] for s in policy["spec"]["lua"]] == [tested]
 
 
 def test_a_group_route_with_no_group_does_not_build(tmp_path):
