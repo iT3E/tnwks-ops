@@ -44,8 +44,8 @@ One pod has two containers of the same image, and a volume between them:
 - `collector` (command `poc`) reads the forecasts, the stations and the resort reports at its start
   and every 6 hours, and writes `results.json`.
 - `web` (command `serve`) reads that file and serves the page on port 8080. The
-  new look is at `/next/`, beside the old page at `/`, until it has all
-  resorts. Only Crystal Mountain has a 3D map so far.
+  new look is at `/next/`, beside the old page at `/`. It lists all resorts.
+  Only Crystal Mountain has a 3D map so far.
 
 The volume is empty after a new pod, until the first read ends. There is no
 database and no Secret.
