@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.818.0 - 2026-12-31
+
+### Changed
+
+* Ski planner 0.9.0: the new page at /next/ lists all resorts with their forecasts and drives
+
 ## v2.817.0 - 2026-12-31
 
 ### Changed
