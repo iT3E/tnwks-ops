@@ -1,7 +1,7 @@
 # Immich
 
-Self-hosted photo library at `https://immich.internal.tnwks.us` (LAN and
-admin VPN only, `nginx-internal`). Its first job is holding the photos the
+Self-hosted photo library at `https://immich.internal.tnwks.us` and
+`https://immich.tnwks.us` (LAN and admin VPN only, `nginx-internal`). Its first job is holding the photos the
 kitchen screensaver shows: an hourly job mirrors the Google Photos shared
 albums listed in Home Assistant into Immich, and
 [ImmichFrame](immichframe.md), the kitchen display's Android screensaver,
