@@ -226,7 +226,7 @@ spec:
           app:
             image:
               repository: ghcr.io/it3e/tnwks-transcriber-web
-              tag: 0.2.0@sha256:100874c50222485441abc56d0092e1bd1986bac76ac385195d7cf641a92da2db
+              tag: 0.3.0@sha256:cd02de3982061e22b3072947d8fef09dd24b2128765df9d1eb7c3207cb93db41
             securityContext: *securityContext
             probes:
               liveness: &frontendProbe

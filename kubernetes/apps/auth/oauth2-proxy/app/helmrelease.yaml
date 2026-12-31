@@ -115,8 +115,8 @@ spec:
         nginx.ingress.kubernetes.io/proxy-buffer-size: "16k"
         nginx.ingress.kubernetes.io/proxy-buffers-number: "8"
       # Both entry hosts, with the default certificate of the controller. The
-      # router answers the second one on the LAN (apex_apps in dns-sites.tf);
-      # ingress-public.yaml has the same host for clients off the LAN.
+      # second one is for the LAN, from its router record on (apex_apps in
+      # dns-sites.tf); ingress-public.yaml has the same host.
       hosts:
         - oauth2.${INTERNAL_DOMAIN}
         - oauth2.${SECRET_DOMAIN}

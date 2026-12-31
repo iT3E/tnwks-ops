@@ -1,6 +1,5 @@
 kind: Added
 body: >-
-  The sign-in server answers at its host under the apex on the LAN too, on the
-  internal controller, with a router record on its own VIP. The internal host
-  stays.
+  On the LAN, the router leads the host of the sign-in server under the apex to
+  its own VIP on the internal controller. The internal host stays.
 time: 2026-12-31T21:00:00.000000000Z

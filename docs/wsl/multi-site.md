@@ -533,8 +533,9 @@ same server, sessions and cookie domain, so a session counts on both paths.
 sites, each with a test case that fails on purpose:
 
 1. Each apex host of an internal Ingress has an entry. `OPTION_2` lists the
-   apps with a public path that keep their LAN path through the tunnel. It is
-   empty.
+   apps with a public path that keep their LAN path through the tunnel. A name
+   leaves the list in the pull request that adds its entry, and a name with an
+   entry fails there.
 2. Each LAN-only entry has its dummy AAAA.
 3. No LAN-only entry is a host of a public Ingress or a record of the
    Cloudflare root.
@@ -546,18 +547,25 @@ sites, each with a test case that fails on purpose:
    site 1 for the test name. An app with a VIP local reads its address from it.
 6. An entry with no Ingress is on `NO_INGRESS`: `mqtt`, `wazuh-agents`,
    `valheim` and the test name.
-7. A CNAME under the apex points at a LAN-only entry.
-8. Each internal Ingress of an app of the map has both names of the app, with the
+7. Each internal Ingress of an app of the map has both names of the app, with the
    same paths, so a path that is refused is refused under both.
 
-To move an app: add the apex host to its internal Ingress and the entry to the
-map in one pull request (checks 1 and 6 hold them together), with a
-`plan-gate.toml` in the MikroTik root for the new record and the order of the
-records. Read the plan of the root there: additions under `apex_` keys and that
-order only. The merge starts Flux and the apply of the root at the same time, so
-the name can answer 404 on the LAN until Flux has the Ingress ready. After the
-apply, a second pull request adds the app to `APEX_PROBES` in
-`observability/inventory.py`, so its probe asks the apex name.
+To move an app with a public path, the host comes first and the record after:
+
+1. A pull request adds the apex host to its internal Ingress and the app to
+   `OPTION_2`. The LAN still takes the public path.
+2. When Flux shows the Ingress ready on each site that serves it, a second pull
+   request adds the entry to the map and takes the app off `OPTION_2`.
+
+A LAN-only app has its host and its entry in one pull request (check 1). Its
+apex name can answer 404 until Flux has the Ingress ready, and its internal name
+answers all the time.
+
+The pull request with the entry has a `plan-gate.toml` in the MikroTik root for
+the new records and the order of the records. Read the plan of the root there:
+additions under `apex_` keys and that order only. After the apply, another pull
+request adds the app to `APEX_PROBES` in `observability/inventory.py`, so its
+probe asks the apex name.
 
 The default certificate of the internal controller (WS4) has the name set of
 option A of the Design Doc of effort 0016 (section 5.1.1) on both sites. The
