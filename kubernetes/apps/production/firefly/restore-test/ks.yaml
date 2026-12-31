@@ -3,7 +3,7 @@
 # A restore test of Firefly's database (docs/apps/firefly.md, "Restore the
 # database"), used for a rehearsal. A scratch Cluster, firefly-pg-restore-test,
 # recovers from the archive of firefly-pg to the latest WAL; then a Job runs
-# Firefly own clean-up on it and logs what it changes (check/job.yaml).
+# Firefly own clean-up on it and logs what it changes (../db/restore-test/check/job.yaml).
 # homelab-wsl only (kubernetes/clusters/wsl/apps/
 # production/kustomization.yaml). firefly-pg, its archive and its backups stay
 # as they are: the scratch Cluster has no plugins section, so it never
@@ -19,7 +19,7 @@ metadata:
   name: firefly-restore-test
   namespace: flux-system
 spec:
-  path: ./kubernetes/apps/production/firefly/db/restore-test
+  path: ./kubernetes/apps/production/firefly/db/restore-test/copy
   prune: true
   sourceRef:
     kind: GitRepository
@@ -31,7 +31,7 @@ spec:
   # no status yet Current (kubernetes/components/cnpg-cluster/README.md).
   # The backup plugin restarts the instance once after the bootstrap, and
   # that can come after Ready: the Job waits for a stable server
-  # (check/scripts/ready.sh).
+  # (../db/restore-test/check/scripts/ready.sh).
   wait: true
   healthCheckExprs:
     - apiVersion: postgresql.cnpg.io/v1
@@ -54,7 +54,7 @@ metadata:
   labels:
     substitution.flux.home.arpa/disabled: "true"
 spec:
-  path: ./kubernetes/apps/production/firefly/restore-test/check
+  path: ./kubernetes/apps/production/firefly/db/restore-test/check
   prune: true
   sourceRef:
     kind: GitRepository

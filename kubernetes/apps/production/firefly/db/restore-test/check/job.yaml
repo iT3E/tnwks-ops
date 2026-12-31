@@ -33,7 +33,7 @@ spec:
   template:
     metadata:
       labels:
-        # ../../db/restore-test/networkpolicy.yaml lets this label reach the copy
+        # ../copy/networkpolicy.yaml lets this label reach the copy
         # and DNS, and nothing else.
         app.kubernetes.io/name: firefly-cleanup-rehearsal
     spec:
@@ -41,7 +41,7 @@ spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
       securityContext:
-        # As the live app (../../app/helmrelease.yaml).
+        # As the live app (../../../app/helmrelease.yaml).
         runAsNonRoot: true
         runAsUser: 33
         runAsGroup: 33
@@ -127,7 +127,7 @@ spec:
           resources: *small
           volumeMounts: *pgmounts
         - name: firefly
-          # The version of the live app (../../app/helmrelease.yaml).
+          # The version of the live app (../../../app/helmrelease.yaml).
           image: docker.io/fireflyiii/core:version-6.7.23@sha256:7dcdf25e2cbed5370c4e42ddd641835f04e30fd11818befc88a3831b08214613
           command: ["bash", "/scripts/firefly.sh"]
           env:

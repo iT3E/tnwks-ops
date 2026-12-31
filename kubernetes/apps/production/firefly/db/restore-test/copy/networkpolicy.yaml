@@ -36,7 +36,7 @@ spec:
 ---
 # The rehearsal Job holds the login of the live database, and it writes. This
 # lets it reach the scratch copy and DNS only, so not firefly-pg. The Job also
-# tests that before its first write (../../restore-test/check/scripts/ready.sh).
+# tests that before its first write (../check/scripts/ready.sh).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
