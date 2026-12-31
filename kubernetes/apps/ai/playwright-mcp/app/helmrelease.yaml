@@ -45,7 +45,7 @@ spec:
             # at each update (docs/apps/playwright-mcp.md, "Updates").
             image:
               repository: mcr.microsoft.com/playwright/mcp
-              tag: v0.0.85@sha256:8ca417ff2a3660b770d7dd4a293bd179d0f3c29d0d5fb5bc43d3be617b1566a2
+              tag: v0.0.88@sha256:e2b408bd18452f9fcdbdda0d00c8377c430aaa6525cdc647e06557e4ec240fd3
             # The flags of the design (Design Doc of effort 0003, section
             # 4.2.6, "The browser, its rails"), each in the README of this
             # release.
