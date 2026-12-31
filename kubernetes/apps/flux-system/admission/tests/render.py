@@ -96,7 +96,10 @@ def sops_secrets(child: classlist.Child) -> list[dict]:
 def operator_crd(group: str, version: str, kind: str, plural: str) -> dict:
     return {
         "apiVersion": "apiextensions.k8s.io/v1", "kind": "CustomResourceDefinition",
-        "metadata": {"name": f"{plural}.{group}"},
+        # The API server refuses a CRD of a group under k8s.io without this
+        # annotation (the Gateway API).
+        "metadata": {"name": f"{plural}.{group}",
+                     "annotations": {"api-approved.kubernetes.io": "unapproved, a stand-in of the test"}},
         "spec": {"group": group, "scope": "Namespaced",
                  "names": {"kind": kind, "plural": plural, "singular": kind.lower(), "listKind": kind + "List"},
                  "versions": [{"name": version, "served": True, "storage": True, "schema": {"openAPIV3Schema": {
