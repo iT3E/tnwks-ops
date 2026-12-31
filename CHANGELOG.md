@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.832.0 - 2026-12-31
+
+### Added
+
+* The board AI Usage shows what the agents use, by trust domain, conversation, tool and workflow run, with two alerts, for a plan week on pace to pass its limit and for tool calls that fail
+
 ## v2.831.0 - 2026-12-31
 
 ### Added

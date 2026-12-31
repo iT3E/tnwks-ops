@@ -1,3 +1,0 @@
-kind: Added
-body: The board AI Usage shows what the agents use, by trust domain, conversation, tool and workflow run, with two alerts, for a plan week on pace to pass its limit and for tool calls that fail
-time: 2026-12-31T09:40:00.000000Z
