@@ -73,9 +73,10 @@ what the seal can write: for each target the paths, the Kubernetes Secret, the
 data key and the recipients. The agent names a target and nothing else. The
 file is in the hard tier of the merge check, so the owner merges each change.
 
-`observability/tests/test_seal_targets.py` compares the recipients of each target
-with the first rule of `.sops.yaml` that matches its paths, and fails on any
-difference. A change of a recipient in `.sops.yaml` changes the list in the same
+`observability/tests/test_seal_targets.py` compares the recipients of each copy
+with the first rule of `.sops.yaml` that matches its path, and fails on any
+difference. The recipients stand at the target, or at each copy when the copies
+fall under different rules. A change of a recipient in `.sops.yaml` changes the list in the same
 pull request.
 
 | Target | Value | Copies |
@@ -85,6 +86,7 @@ pull request.
 | `govee2mqtt-api-key` | The key of the Govee cloud API, typed by the owner | One: govee2mqtt |
 | `govee2mqtt-mqtt-password` | The password of the user `govee` at the MQTT broker, made by the seal: 64 hex characters | Two: govee2mqtt and mosquitto |
 | `openai-cost-admin-key` | The admin key of the OpenAI organization, typed by the owner | One: the job `openai-cost` |
+| `postgres-ski-planner` | The login of the ski planner at its database: the role `ski_planner` and a password made by the seal, 64 hex characters | Two: the namespaces `databases` and `ski-planner` |
 
 A target needs a file of its own for each copy, because a seal writes the whole
 file. So a value that shares a file with others, such as the model key of an
@@ -99,6 +101,23 @@ for them waits for a card of the owner, a `rotate` too. Their recipients are the
 Flux apps keys, not the Flux class keys. A `rotate` of
 `govee2mqtt-mqtt-password` restarts govee2mqtt and mosquitto after the merge, and
 the other MQTT clients connect again.
+
+### A database login
+
+A made target with a `username` gives a Secret of the type
+`kubernetes.io/basic-auth` with the keys `username` and `password`, as
+CloudNativePG reads it. The username is in the list and is public. The seal makes
+the password, the same in all copies. The seal plugin of the agent image must
+know the field. An older image refuses the whole list, and with it each seal, so
+the image goes live first.
+
+`postgres-ski-planner` is of the domain `ski-planner`: each call for it waits for a
+card of the owner, a `rotate` too. The copy in `databases` has the Flux class keys and
+the copy of the app has the Flux apps keys. Both hold the same password, so each
+of these keys opens it. The seal writes no label, so the `kustomization.yaml` of
+`db/` adds `cnpg.io/reload`. After the merge of a `rotate`, CloudNativePG sets the new
+password, and the app needs a restart to read it. Between the two a new
+connection can fail.
 
 ## The way of a seal
 
