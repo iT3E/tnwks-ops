@@ -188,8 +188,9 @@ spec:
       enabled: true
       interval: 1m
 
+    # The operator only; its scan jobs run on SECURITY_NODE, beside their cache.
     nodeSelector:
-      kubernetes.io/hostname: ${SECURITY_NODE}
+      kubernetes.io/hostname: ${TRIVY_OPERATOR_NODE:=${SECURITY_NODE}}
     podSecurityContext:
       runAsNonRoot: true
       seccompProfile:

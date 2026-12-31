@@ -3,6 +3,217 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.814.0 - 2026-12-31
+
+### Changed
+
+* Alertmanager 0.35.1, tuppr 0.5.18, local-path-provisioner 0.0.39 and cel-go 0.33.5
+
+## v2.813.0 - 2026-12-31
+
+### Changed
+
+* The merge check covers tnwks-ski-planner: an agent merge there needs a green Merge gate, and no longer a review on each pull request
+
+## v2.812.0 - 2026-12-31
+
+### Changed
+
+* The household agent and its restore-test checks move to tnwks-agent-image 0.39.0, OpenClaw 2026.12.24
+
+## v2.811.0 - 2026-12-31
+
+### Changed
+
+* Ski planner 0.3.0: a new page at /next/ with a 3D map of Crystal Mountain, beside the old page
+
+## v2.810.0 - 2026-12-31
+
+### Changed
+
+* Ski planner 0.2.0: snow in inches, the snow reports of Mt. Bachelor and Mt. Spokane (two new hosts in its network policy) and a new pick rule
+
+## v2.809.1 - 2026-12-31
+
+### Security
+
+* Secret scanning and push protection are on for the public repository tnwks-ski-planner
+
+## v2.809.0 - 2026-12-31
+
+### Changed
+
+* The repository tnwks-ski-planner is public (docs/apps/ski-planner.md), so its Actions run on the free minutes of public repositories
+
+## v2.808.0 - 2026-12-31
+
+### Changed
+
+* The infra agent and its workspace-backup restore-test check move to tnwks-agent-image 0.39.0, OpenClaw 2026.12.24
+
+## v2.807.0 - 2026-12-31
+
+### Added
+
+* Edge proxy lab at site 2: steps for a refusal by default, 18 listeners, rewrites with regular expressions, body limits and leader election
+
+## v2.806.0 - 2026-12-31
+
+### Changed
+
+* Mealie runs on homelab-wsl-02, to free memory on a homelab-wsl worker: homelab-wsl keeps it at 0, its database a replica.
+
+## v2.805.2 - 2026-12-31
+
+### Fixed
+
+* Firefly: the Passport keys are writable files, so its data clean-up runs to the end at each start; the rehearsal on a copy is removed
+
+## v2.805.1 - 2026-12-31
+
+### Fixed
+
+* Household agent: its Mealie tools follow Mealie to either WSL site
+
+## v2.805.0 - 2026-12-31
+
+### Added
+
+* Firefly: a rehearsal of its own data clean-up on a scratch copy of the database, removed again when the result is read
+
+## v2.804.0 - 2026-12-31
+
+### Added
+
+* Edge proxy lab at site 2: one-shot Jobs that test an edge proxy with an external sign-in check, on made-up data
+
+## v2.803.1 - 2026-12-31
+
+### Security
+
+* Ansible tooling updates in one change: wcmatch 13.0 (security), ansible-lint 26.11.1 and a new digest of the ubuntu build image of the Coral shim
+
+## v2.803.0 - 2026-12-31
+
+### Changed
+
+* Updates of the platform apps in one change: Python 3.15.3 in the last five manifests, workflow agents 0.15.0, git gate 0.9.0 and Mealie MCP 0.2.0
+
+## v2.802.0 - 2026-12-31
+
+### Changed
+
+* Move the model bridge and the Trivy operator of homelab-wsl to worker 1, to free memory on worker 2.
+
+## v2.801.0 - 2026-12-31
+
+### Removed
+
+* MikroTik Terraform: the plan gate file of the ski planner router record is gone; the record is applied
+
+## v2.800.0 - 2026-12-31
+
+### Removed
+
+* Remove the browser of homelab-wsl. The infra and household agents use the one on homelab-wsl-02.
+
+## v2.799.0 - 2026-12-31
+
+### Added
+
+* Ski planner, a test version on the home network (docs/apps/ski-planner.md): one pod on homelab-wsl-02 reads the forecasts and serves the page at ski.internal.tnwks.us. No public name, no login, no database and no Secret.
+
+## v2.798.0 - 2026-12-31
+
+### Removed
+
+* Edge proxy lab at site 2: the one-shot Jobs that compared edge proxies on made-up data have finished and are removed
+
+## v2.797.0 - 2026-12-31
+
+### Changed
+
+* Edge proxy lab at site 2: one more run that logs how each edge proxy reads more forms of a path, on made-up data
+
+## v2.796.0 - 2026-12-30
+
+### Changed
+
+* Edge proxy lab at site 2: one more form of an edge proxy, Traefik with the Gateway API, on made-up data
+
+## v2.795.0 - 2026-12-30
+
+### Changed
+
+* Edge proxy lab at site 2: a valid address for the closed path, and a second run of Traefik with encoded slashes off
+
+## v2.794.0 - 2026-12-30
+
+### Changed
+
+* kopiur 0.11.7, and its CRDs now move with the chart on an upgrade
+* Edge proxy lab at site 2: each test pod stays 30 minutes after its end, so the logs of its containers can be read
+
+## v2.793.0 - 2026-12-30
+
+### Changed
+
+* The household agent runs agent image 0.38.1 (OpenClaw 2026.12.22) and uses the browser at homelab-wsl-02 (browserless-site2). No agent uses the browser of homelab-wsl now
+
+## v2.792.0 - 2026-12-30
+
+### Changed
+
+* The Valheim server has no password; only its allowed client network can join
+
+## v2.791.0 - 2026-12-30
+
+### Added
+
+* Edge proxy lab at site 2: one-shot Jobs that compare edge proxies with an external sign-in check, on made-up data
+
+## v2.790.0 - 2026-12-30
+
+### Changed
+
+* A lost database of the ski planner is restored from its backup. The patch that made an empty one at the first start is removed
+
+## v2.789.0 - 2026-12-30
+
+### Changed
+
+* CI: the observability tests parse YAML with the C loader, a test file that the test map does not know runs on every pull request, and a new app no longer makes the map stale. The four longest test files have a runner of their own
+
+## v2.788.0 - 2026-12-30
+
+### Changed
+
+* The infra agent runs agent image 0.38.1 (OpenClaw 2026.12.22) and uses the browser at homelab-wsl-02 (browserless-site2). Household still uses the one of homelab-wsl
+
+## v2.787.0 - 2026-12-30
+
+### Added
+
+* Ski planner, the platform only (docs/apps/ski-planner.md): the private repository tnwks-ski-planner, the namespace ski-planner on homelab-wsl-02 with deny by default, its database with a standby on homelab-wsl and a backup, and a Valhalla router with a CronJob that builds its road data each month. No public name and no web service yet.
+
+## v2.786.0 - 2026-12-30
+
+### Changed
+
+* Merge check: a new image of the live agents, and with it a new OpenClaw version, waits for the owner
+
+## v2.785.0 - 2026-12-30
+
+### Added
+
+* A second browser for the agents at homelab-wsl-02 (browserless-site2), beside the one of homelab-wsl. No agent uses it yet
+
+## v2.784.0 - 2026-12-30
+
+### Changed
+
+* Diagram render server of the infra agent: image tnwks-diagram-mcp 0.4.0, with the current coe-diagram kit of tnwks-coe.
+
 ## v2.783.1 - 2026-12-30
 
 ### Fixed

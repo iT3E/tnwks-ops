@@ -66,8 +66,10 @@ def lets_in_the_infra_agent_only(h):
     assert spec["endpointSelector"] == {"matchLabels": {"app.kubernetes.io/name": "fetch-proxy"}}
     sources = [r.get("fromEndpoints") or r.get("fromEntities") for r in spec["ingress"]]
     # The agent pod, and the pages of the Browserless spike
-    # (test_infra_native_browser.py).
-    assert sources == [[household.peer("agents-infra", "agent"), household.peer("ai", "browserless")], ["host"]]
+    # (test_infra_native_browser.py), of its copy at site 2 too, by the name
+    # of that cluster (test_browserless_site2.py).
+    assert sources == [[household.peer("agents-infra", "agent"),
+                        household.peer("ai", "browserless-site2", household.PEER)], ["host"]]
     for rule in spec["ingress"]:
         assert rule["toPorts"] == [{"ports": [{"port": "8080", "protocol": "TCP"}]}]
     assert "ingressDeny" not in spec
@@ -100,9 +102,9 @@ def test_the_check_holds_in_git(check):
     check(load())
 
 
-def _ingress_from(namespace, name):
+def _ingress_from(namespace, name, cluster=household.CLUSTER):
     def change(h):
-        h["policy"]["spec"]["ingress"][0]["fromEndpoints"].append(household.peer(namespace, name))
+        h["policy"]["spec"]["ingress"][0]["fromEndpoints"].append(household.peer(namespace, name, cluster))
     return change
 
 
@@ -117,6 +119,8 @@ BREAKS = [b for b in household.BREAKS if b[1] in HOUSEHOLD_CHECKS] + [
     ("the browser lets in", lets_in_the_infra_agent_only, _ingress_from("ai", "playwright-mcp")),
     ("a household pod lets in", lets_in_the_infra_agent_only, _ingress_from("agents-household", "agent")),
     ("the sandbox of infra lets in", lets_in_the_infra_agent_only, _ingress_from("agents-infra", "openshell-sandbox")),
+    ("an agent pod of site 2 lets in", lets_in_the_infra_agent_only,
+     _ingress_from("agents-infra", "agent", household.PEER)),
     ("the whole cluster lets in", lets_in_the_infra_agent_only,
      lambda h: h["policy"]["spec"]["ingress"].append({"fromEntities": ["cluster"]})),
     ("the agent reaches the web direct", the_agent_reaches_the_proxy_and_no_web_site,

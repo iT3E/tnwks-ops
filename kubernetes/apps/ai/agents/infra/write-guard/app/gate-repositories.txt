@@ -6,3 +6,4 @@
 # remove the line.
 iT3E/tnwks-ops
 iT3E/tnwks-agent-image
+iT3E/tnwks-ski-planner

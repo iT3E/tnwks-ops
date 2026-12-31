@@ -1,0 +1,18 @@
+---
+# The router of the ski planner: Valhalla and the CronJob that builds its data.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: ski-planner-router
+  namespace: flux-system
+spec:
+  path: ./kubernetes/apps/ski-planner/router/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  # No flux ks dependents, and the pod waits for the first data build.
+  wait: false
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

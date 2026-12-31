@@ -39,6 +39,19 @@ spec:
         # (kubernetes/apps/monitoring/vector/agent-platform/config/vector.yaml).
         logs.home.arpa/ship: "true"
     spec:
+      # Worker 1 if it can: worker 2 also runs the infra agent and Frigate, and
+      # on 2026-12-31 its node container sat at its 17 GiB limit and re-read
+      # files from the shared disk. Preferred only, so the pod still starts
+      # when worker 1 is away.
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: ["homelab-wsl-worker-1"]
       automountServiceAccountToken: false
       enableServiceLinks: false
       # The preStop sleep (5 s), the drain of the bridge (BRIDGE_DRAIN_SECONDS,
@@ -54,7 +67,7 @@ spec:
       containers:
         - name: model-bridge
           # A release, by digest: what runs only changes through git.
-          image: ghcr.io/it3e/tnwks-model-bridge:0.6.5@sha256:3e81717cf4a3c28d6826a8c4b1abb6173e1db418b49596a02a61b9ef3755ff71
+          image: ghcr.io/it3e/tnwks-model-bridge:0.7.0@sha256:cca342e2a317058a89220cfd8c7fdf9c18e36fa89d95f122c3db4fb071440d60
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

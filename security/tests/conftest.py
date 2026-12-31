@@ -9,7 +9,8 @@ A run of the `pwsh` tests alone (`-m pwsh`, as that job runs them) uses one
 pytest-xdist worker for each CPU, unless the command line gives `-n` itself
 (`-n 0` runs them in one process). Each of these tests keeps its files under
 its own `tmp_path`, and each Ansible run of them has its own ANSIBLE_HOME. No
-other run changes: no config file of pytest applies to `pytest security/tests`
+other run changes by itself (the `contracts` job gives `-n auto --dist
+loadfile` on its command line): no config file of pytest applies to `pytest security/tests`
 (the root of the repository has none), and a run of the other tests, or of
 both marks, stays in one process. When the switch turns the parallel run on,
 it prints one line, so the log of a run shows which way it ran.

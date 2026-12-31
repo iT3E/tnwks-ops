@@ -51,7 +51,7 @@ agents:
                 type: RuntimeDefault
             containers:
               - name: run-job
-                image: &image ghcr.io/it3e/tnwks-workflow-agents:0.14.0@sha256:0a83df3b3246003997d67b275ae9bb89f17700cc733405345ef32952aaefb1cc
+                image: &image ghcr.io/it3e/tnwks-workflow-agents:0.16.0@sha256:38864efeb99c729c762fd43ca41849c27a9f765d1afd9ada3b7f6535d6439182
                 imagePullPolicy: IfNotPresent
                 args: ["run-job"]
                 env:
@@ -206,7 +206,7 @@ agents:
                   # time, each with its tier file on main). The GitHub provider
                   # allows the calls of the merge check on these only.
                   - name: AGENT_ENV_MERGE_CHECK_REPOSITORIES
-                    value: iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate,iT3E/tnwks-mealie-mcp
+                    value: iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate,iT3E/tnwks-mealie-mcp,iT3E/tnwks-ski-planner
                   # The pull requests it checks: those of the infra agent App.
                   - name: AGENT_ENV_MERGE_CHECK_AGENT_APPS
                     value: tnwks-infra-agent[bot]

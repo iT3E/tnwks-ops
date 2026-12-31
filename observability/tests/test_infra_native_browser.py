@@ -141,14 +141,14 @@ def test_the_values_check_wants_the_token_and_the_grant():
 
 
 def test_the_wall_lets_in_the_two_agents_only_and_out_to_their_fetch_proxies_only():
-    spec = doc(APP / "browserless-networkpolicy.yaml")["spec"]
-    assert spec["endpointSelector"] == {"matchLabels": {"app.kubernetes.io/name": "browserless"}}
+    spec = doc(APP / "networkpolicy.yaml")["spec"]
+    assert spec["endpointSelector"] == {"matchLabels": {"app.kubernetes.io/name": "browserless-site2"}}
     ingress = spec["ingress"]
     assert [peers(r, "fromEndpoints") or r["fromEntities"] for r in ingress] == [
         [{"io.kubernetes.pod.namespace": "agents-infra", "app.kubernetes.io/name": "agent",
-          "io.cilium.k8s.policy.cluster": CLUSTER},
+          "io.cilium.k8s.policy.cluster": "${PEER_CLUSTER_NAME}"},
          {"io.kubernetes.pod.namespace": "agents-household", "app.kubernetes.io/name": "agent",
-          "io.cilium.k8s.policy.cluster": CLUSTER}],
+          "io.cilium.k8s.policy.cluster": "${PEER_CLUSTER_NAME}"}],
         ["host"],
     ]
     for r in ingress:
@@ -156,9 +156,9 @@ def test_the_wall_lets_in_the_two_agents_only_and_out_to_their_fetch_proxies_onl
     egress = spec["egress"]
     assert [peers(r, "toEndpoints") for r in egress] == [
         [{"io.kubernetes.pod.namespace": "agents-infra", "app.kubernetes.io/name": "fetch-proxy",
-          "io.cilium.k8s.policy.cluster": CLUSTER},
+          "io.cilium.k8s.policy.cluster": "${PEER_CLUSTER_NAME}"},
          {"io.kubernetes.pod.namespace": "agents-household", "app.kubernetes.io/name": "fetch-proxy",
-          "io.cilium.k8s.policy.cluster": CLUSTER}],
+          "io.cilium.k8s.policy.cluster": "${PEER_CLUSTER_NAME}"}],
         [{"io.kubernetes.pod.namespace": "kube-system", "k8s-app": "kube-dns",
           "io.cilium.k8s.policy.cluster": CLUSTER}],
     ]
@@ -168,24 +168,26 @@ def test_the_wall_lets_in_the_two_agents_only_and_out_to_their_fetch_proxies_onl
         assert not {"toCIDR", "toCIDRSet", "toEntities", "toFQDNs", "toServices"} & set(r), r
 
 
-def test_the_agent_reaches_browserless_on_its_port_only():
+def test_the_agent_reaches_the_browser_of_site_2_on_its_port_only():
+    """By the name of the other cluster (docs/apps/browserless.md, "Two
+    sites"), and no rule for a browser at this site."""
     egress = doc(AGENT_POLICY)["spec"]["egress"]
-    rules = [r for r in egress if any(p.get("app.kubernetes.io/name") == "browserless"
+    rules = [r for r in egress if any(p.get("app.kubernetes.io/name", "").startswith("browserless")
                                       for p in peers(r, "toEndpoints"))]
     assert rules == [{
         "toEndpoints": [{"matchLabels": {"io.kubernetes.pod.namespace": "ai",
-                                         "app.kubernetes.io/name": "browserless",
-                                         "io.cilium.k8s.policy.cluster": CLUSTER}}],
+                                         "app.kubernetes.io/name": "browserless-site2",
+                                         "io.cilium.k8s.policy.cluster": "${PEER_CLUSTER_NAME}"}}],
         "toPorts": [{"ports": [{"port": "3000", "protocol": "TCP"}]}],
     }]
 
 
 def test_the_release_needs_the_token_and_sets_no_timer():
     release = doc(APP / "browserless.yaml")
-    app = release["spec"]["values"]["controllers"]["browserless"]["containers"]["app"]
+    app = release["spec"]["values"]["controllers"]["browserless-site2"]["containers"]["app"]
     assert app["image"]["repository"] == "ghcr.io/browserless/chromium"
     assert app["envFrom"] == [{"secretRef": {"name": "browserless-secret"}}]
-    assert app["env"]["EXTERNAL"] == f"ws://{SERVICE}:3000"
+    assert app["env"]["EXTERNAL"] == "ws://browserless-site2.ai.svc.cluster.local:3000"
     # 0 is no timer; -1 timed out each job at once (the limiter of v2.65).
     assert app["env"]["TIMEOUT"] == "0"
     # The time zone of the home address that the sites see, not UTC.

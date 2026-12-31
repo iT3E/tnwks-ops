@@ -91,6 +91,10 @@ metadata:
   name: fetch-proxy
   labels:
     app.kubernetes.io/name: fetch-proxy
+  annotations:
+    # The browser at site 2 reaches this proxy over Cluster Mesh by the same
+    # name (kubernetes/apps/ai/browserless-site2/fetch-proxies).
+    service.cilium.io/global: "true"
 spec:
   selector:
     app.kubernetes.io/name: fetch-proxy

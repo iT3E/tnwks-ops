@@ -1,15 +1,10 @@
 ---
-# The browser of the native browser spike (docs/apps/browserless.md): a
-# headless Chromium that the infra agent's Gateway attaches to over CDP, so
-# the Browser panel of the Control UI (live view, Take control) can be tested
-# with the browser outside the agent pod. The rails of the Playwright server
-# hold: its own pod, the network policy as the wall, every page through the
-# fetch proxy of the infra agent. The agent's own browser tool stays denied
-# in the spike (agents/infra/agent/config/openclaw.json, tools.deny).
+# The browser of the infra and household agents (docs/apps/browserless.md). It
+# runs at site 2 only; its Service is not of this release (../../service).
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
-  name: &app browserless
+  name: &app browserless-site2
 spec:
   chart:
     spec:
@@ -32,14 +27,23 @@ spec:
   uninstall:
     keepHistory: false
   values:
+    defaultPodOptions:
+      # The worker of site 2 whose pods used less memory (2026-12-30).
+      # Preferred only, so the pod still starts when that worker is away.
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: ["homelab-wsl-02-worker-2"]
     controllers:
-      browserless:
-        # homelab-wsl only, beside the MCP gateway, like
-        # the Playwright server (docs/apps/playwright-mcp.md). It does not
-        # move between the sites.
+      browserless-site2:
+        # homelab-wsl-02 only. It does not move between the sites.
         replicas: 1
-        # One pod at a time (the profiles volume, browserless-pvc.yaml, is
-        # kept but not mounted: docs/apps/browserless.md).
+        # One pod at a time. No profiles volume.
         strategy: Recreate
         annotations:
           reloader.stakater.com/auto: "true"
@@ -66,7 +70,7 @@ spec:
             env:
               # The Service name, so /json/version hands out a WebSocket URL
               # that the Gateway can reach.
-              EXTERNAL: ws://browserless.ai.svc.cluster.local:3000
+              EXTERNAL: ws://browserless-site2.ai.svc.cluster.local:3000
               # Two trust domains (infra and household) share it: one browser
               # for each and one spare for each. Each Chromium holds a few
               # hundred MiB, so the limit below is 4Gi.
@@ -130,18 +134,10 @@ spec:
               runAsNonRoot: true
               runAsUser: 999 # blessuser of the image
               runAsGroup: 999
-    service:
-      app:
-        controller: browserless
-        # Local to this cluster: its only caller, the infra agent, runs here.
-        # No ingress (browserless-networkpolicy.yaml).
-        ports:
-          http:
-            port: 3000
     persistence:
       tmp:
         type: emptyDir
         advancedMounts:
-          browserless:
+          browserless-site2:
             app:
               - path: /tmp

@@ -141,6 +141,8 @@ data:
 
   # The node of the security platform's pods (kubernetes/apps/security/README.md).
   SECURITY_NODE: "homelab-wsl-worker-2"
+  # The Trivy Operator without its scan jobs (kubernetes/apps/security/README.md).
+  TRIVY_OPERATOR_NODE: "homelab-wsl-worker-1"
 
   # ServiceMonitor / PodMonitor toggle. Set to "false" until
   # kube-prometheus-stack has reconciled and installed the
@@ -241,4 +243,9 @@ data:
   # database a replica of wsl-02's, the app at 0).
   PLAUSIBLE_REPLICAS: "0"
   PLAUSIBLE_PG_PRIMARY: "homelab-wsl-02"
+  # Mealie: on homelab-wsl-02 since 2026-12-31; here its standby (the
+  # database a replica of wsl-02's, the app at 0).
+  MEALIE_REPLICAS: "0"
+  MEALIE_PG_PRIMARY: "homelab-wsl-02"
+  MEALIE_BACKUP_SUSPEND: "true"
   UNIFI_BACKUP_SUSPEND: "true"

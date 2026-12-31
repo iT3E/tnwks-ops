@@ -36,10 +36,13 @@ resources:
   # Restarts workloads annotated reloader.stakater.com/auto when their
   # ConfigMaps or Secrets change (the evidence collector, mosquitto, Grafana).
   - ../../../apps/kube-system/reloader/ks.yaml
-  # The ai namespace stays, empty: the browser tool (playwright-mcp) runs at
-  # homelab-wsl only (docs/apps/playwright-mcp.md), and Flux does not prune
-  # this namespace (prune: disabled).
+  # The ai namespace: the browser of the agents (docs/apps/browserless.md) and
+  # the names of the fetch proxies that it calls.
   - ../../../apps/ai/namespace.yaml
+  - ../../../apps/ai/browserless-site2
+  # The household namespace with its default deny, for the name of its fetch
+  # proxy only. No other part of agents-household runs here.
+  - ../../../apps/ai/agents/household/namespace.yaml
   # The same copies for the infra trust domain (effort 0007), in
   # agents-infra here, on the routes infra-cluster-site2 and
   # infra-flux-site2. No other part of agents-infra runs here.
@@ -177,6 +180,14 @@ resources:
   - ../../../apps/photo-archive/archive-seed/ks.yaml
   - ../../../apps/photo-archive/archive-extend/ks.yaml
   - ../../../apps/photo-archive/archive-audit/ks.yaml
+  # The ski planner (docs/apps/ski-planner.md): its namespace and policies, its
+  # database (primary here, standby on homelab-wsl), its router and its test
+  # version.
+  - ../../../apps/ski-planner/namespace.yaml
+  - ../../../apps/ski-planner/networkpolicy.yaml
+  - ../../../apps/ski-planner/ks.yaml
+  - ../../../apps/ski-planner/router/ks.yaml
+  - ../../../apps/ski-planner/app-ks.yaml
   - ../../../apps/monitoring/pushgateway/ks.yaml
   # Trivy Operator (kubernetes/apps/security/trivy-operator/README.md): the
   # checks of this cluster and of its images. Each cluster runs it with the

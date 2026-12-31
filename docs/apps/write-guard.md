@@ -180,6 +180,13 @@ On 2026-12-21 the seven other public repositories left the list the same way:
 the approval of the reviewer App on a model yes is the control, so a change
 there can reach tnwks-ops by the automerge of its image. The owner accepted
 this on 2026-12-21. Only the private repositories stay on the list.
+`tnwks-ski-planner` left the list on 2026-12-31. It is public but has no
+review ruleset yet, because its release job still pushes to `main` with the
+job token, which can not bypass a ruleset. The gate list is the control
+there: a merge of infra needs a green `Merge gate`, and the merge check sends
+the owner-only paths of its tier file to the owner. The guard binds infra
+only, so this is less than a ruleset. `GATED` in the test names it, and the
+test fails when it is not on the gate list.
 
 - `observability/tests/test_write_guard_ask_list.py` derives the list from
   `.github/renovate/autoMerge.json5`, the `ghcr.io/it3e/*` images that the

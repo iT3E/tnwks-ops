@@ -205,9 +205,11 @@ The plugin key `readTools` names the six read tools of the route. A call of
 one of them runs with no card when it carries only the arguments of its tool
 and, for `read-command`, `sftp-list` and `sftp-download`, names the
 profile `agent`. Another profile, no profile or another argument takes the
-card. `read-command` still runs only the readers of the server, minus its
-denylist, and the rights of the host user bound what a read reaches. Each
-write keeps its card, and a host call is still for a turn of the owner on
+card. A `host_call` of such a read with an argument that the tool does not
+have, or with no profile, is refused with the right form and shows no card
+(tnwks-agent-image 0.38.1). `read-command` still runs only the readers of
+the server, minus its denylist, and the rights of the host user bound what a
+read reaches. Each write keeps its card, and a host call is still for a turn of the owner on
 his channel only.
 
 The plugin key `watcherTools` names the read tools that a condition watcher

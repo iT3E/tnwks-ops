@@ -53,6 +53,12 @@ nodeSelector:
 A Job, a CronJob and the pods a controller makes (the scan jobs of Trivy
 Operator) carry the selector too. A chart takes it through its values.
 
+One exception: the pod of Trivy Operator itself runs on
+`TRIVY_OPERATOR_NODE`, or on `SECURITY_NODE` where a cluster does not set it.
+On homelab-wsl it is `homelab-wsl-worker-1` since
+2026-12-31, because worker 2 was at the limit of its node container. Its scan
+jobs stay on `SECURITY_NODE`, where the volume of their cache is.
+
 ## Memory
 
 The limit of each part. A part does not go over its line without a change

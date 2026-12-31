@@ -32,7 +32,7 @@ it in the sandbox as `<NAME>`.
 | `MODEL_GATEWAY_URL` | `http://litellm-app.ai.svc.cluster.local:4000` |
 | `MODEL_ID` | `agents-workflows`: the Claude plan through the model bridge. The code refuses any other name; a move to Bedrock is a change of that name in LiteLLM, by a person |
 | `MERGE_CHECK_EFFORT` | `high` |
-| `MERGE_CHECK_REPOSITORIES` | `iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate,iT3E/tnwks-mealie-mcp` |
+| `MERGE_CHECK_REPOSITORIES` | `iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate,iT3E/tnwks-mealie-mcp,iT3E/tnwks-ski-planner` |
 | `MERGE_CHECK_AGENT_APPS` | `tnwks-infra-agent[bot]` |
 | `MERGE_CHECK_OWNER_ID` | `26583558`, the user account whose `/approve-merge <full head SHA>` comment is an owner command |
 | `MERGE_CHECK_APP_ID` | `5740538`, the reviewer App |
@@ -159,7 +159,9 @@ about 2,000 Jobs.
   servers, the MCP gateway, and the admission policies of the agent namespaces;
 - who gets into GitHub and AWS: the GitHub Terraform root, the identity module
   and the bootstrap roots;
-- a SOPS file that the seal proof does not cover.
+- a SOPS file that the seal proof does not cover;
+- the image of the live agents, and with it their OpenClaw version: the marked
+  line in `deployment.yaml` of the infra and the household gateway.
 
 Each other change goes to the model. Among them are the agent instruction files,
 the Flux admission policy (but not the part for the Flux MCP server of infra),

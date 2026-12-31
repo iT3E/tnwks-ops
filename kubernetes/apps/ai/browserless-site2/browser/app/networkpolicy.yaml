@@ -1,28 +1,29 @@
 ---
-# The wall of the Browserless spike (docs/apps/browserless.md), as for the
-# Playwright server (networkpolicy.yaml): in from the Gateways of the infra
-# and household agents only, out to the fetch proxies of those two trust
-# domains only. So a page loads HTTPS of a public site only, and a CDP client
-# other than those two Gateways can not reach the browser. Each profile names
-# the proxy of its own trust domain (the launch argument of its cdpUrl).
+# The wall of the browser at site 2 (docs/apps/browserless.md). The agents and
+# the fetch proxies are in the other cluster (site 1), which each rule names.
+# In from the Gateways of the infra and household agents and the kubelet
+# here, out to the fetch proxies of those two trust domains and DNS here. So a
+# page loads HTTPS of a public site only, and no other CDP client reaches the
+# browser. Each profile names the proxy of its own trust domain (the launch
+# argument of its cdpUrl).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
-  name: browserless
+  name: browserless-site2
 spec:
   endpointSelector:
     matchLabels:
-      app.kubernetes.io/name: browserless
+      app.kubernetes.io/name: browserless-site2
   ingress:
     - fromEndpoints:
         - matchLabels:
             io.kubernetes.pod.namespace: agents-infra
             app.kubernetes.io/name: agent
-            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+            io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
         - matchLabels:
             io.kubernetes.pod.namespace: agents-household
             app.kubernetes.io/name: agent
-            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+            io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
       toPorts:
         - ports:
             - port: "3000"
@@ -39,11 +40,11 @@ spec:
         - matchLabels:
             io.kubernetes.pod.namespace: agents-infra
             app.kubernetes.io/name: fetch-proxy
-            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+            io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
         - matchLabels:
             io.kubernetes.pod.namespace: agents-household
             app.kubernetes.io/name: fetch-proxy
-            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+            io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
       toPorts:
         - ports:
             - port: "8080"
