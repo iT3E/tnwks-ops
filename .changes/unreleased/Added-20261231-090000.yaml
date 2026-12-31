@@ -1,0 +1,6 @@
+kind: Added
+body: >-
+  A list of the access rule of each route of both sites
+  (kubernetes/apps/networking/envoy-gateway/rules.yaml), and a test that
+  compares it with the routes in git.
+time: 2026-12-31T09:00:00.000000000Z
