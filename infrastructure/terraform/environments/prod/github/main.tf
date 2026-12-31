@@ -679,14 +679,13 @@ locals {
       has_wiki   = false
     }
 
-    # Public since 2026-12-31. Secret scanning comes in the next change: the
-    # provider sends security_and_analysis before the visibility, and GitHub
-    # refuses it while the repository is still private.
+    # Public since 2026-12-31.
     tnwks-ski-planner = {
-      visibility  = "public"
-      description = "Ski day planner for a small group (container image)"
-      has_wiki    = false
-      auto_init   = true
+      visibility            = "public"
+      description           = "Ski day planner for a small group (container image)"
+      has_wiki              = false
+      auto_init             = true
+      security_and_analysis = local.scanning_on
     }
 
     tnwks-transcriber = {
