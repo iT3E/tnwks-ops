@@ -1,0 +1,6 @@
+kind: Changed
+body: >-
+  The sign-in checks of homelab-wsl-02 ask the sign-in server through its
+  global Service, as those of homelab-wsl do. The setting OAUTH2_PROXY_URL of
+  that site is gone.
+time: 2026-12-31T22:30:00.000000000Z

@@ -31,7 +31,7 @@ come back.
 The UI is behind tnwks-auth (Cognito) through oauth2-proxy, members of
 `admins` only (`auth-url ...?allowed_groups=admins`). changedetection's own
 password is off, so oauth2-proxy is the only gate on the UI. homelab-wsl-02 has
-no oauth2-proxy of its own and asks homelab-wsl's (`OAUTH2_PROXY_URL`), the same
+no oauth2-proxy pod and asks homelab-wsl's (the global Service), the same
 as transcriber and UniFi.
 
 `/api/v1` is a separate Ingress without oauth2-proxy, because scripts and the

@@ -486,8 +486,8 @@ Measured: failover 0 failed requests, failback 5.6 s.
 
 For an internal ingress app on both sites, deploy it at 0 on the standby, make the
 Service global, add `service-upstream` to its internal Ingress, use
-`${OAUTH2_PROXY_URL:=…}` for an oauth2-proxy `auth-url` (homelab-wsl-02 has
-none of its own), then a site record for its name on the VIP of the site that
+`${OAUTH2_PROXY_URL:=…}` for an oauth2-proxy `auth-url` (its default is the
+global Service `auth/oauth2-proxy`, and no site sets it), then a site record for its name on the VIP of the site that
 runs it. `observability/tests/test_internal_dns_records.py` holds each host
 of an internal Ingress of homelab-wsl to a record in `dns-sites.tf`, except the
 site-local UIs that reach it through the wildcard on purpose (below). A

@@ -52,16 +52,17 @@ spec:
         - ports:
             - port: "8080"
               protocol: TCP
-    # The sign-in server, for the check of the container ui-proxy
-    # (OAUTH2_PROXY_URL; site 2 has no oauth2-proxy of its own). By address,
-    # its VIP at site 1 (docs/wsl/multi-site.md): nginx looks the name up only
-    # when it starts, and a toFQDNs rule stops matching when that DNS answer
-    # expires, so the page hung on the sign-in check.
-    - toCIDR:
-        - 10.10.95.12/32
+    # The sign-in server, for the check of the container ui-proxy. Its pod runs
+    # at site 1, behind the global Service auth/oauth2-proxy.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: auth
+            app.kubernetes.io/name: oauth2-proxy
+            app.kubernetes.io/instance: oauth2-proxy
+            io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
       toPorts:
         - ports:
-            - port: "443"
+            - port: "4180"
               protocol: TCP
     # DNS for those two names only (agents.home.arpa/dns keeps the pod out of
     # allow-dns of the namespace).
@@ -77,4 +78,4 @@ spec:
           rules:
             dns:
               - matchName: openshell.agents-lab.svc.cluster.local
-              - matchName: oauth2.${INTERNAL_DOMAIN}
+              - matchName: oauth2-proxy.auth.svc.cluster.local

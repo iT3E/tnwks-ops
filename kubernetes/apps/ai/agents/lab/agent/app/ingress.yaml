@@ -2,8 +2,8 @@
 # The Control UI of the lab, for the owner only, like the infra agent
 # (../../../infra/agent/app/ingress.yaml): the sign-in check of this Ingress
 # lets in the group admins and sends the user to the sign-in page. Site 2
-# has no oauth2-proxy of its own: OAUTH2_PROXY_URL of its cluster-settings
-# names the one of site 1. The backend is the container ui-proxy of the
+# has no oauth2-proxy pod: the global Service auth/oauth2-proxy leads to the
+# one of site 1. The backend is the container ui-proxy of the
 # agent pod, which asks the sign-in server again and sets the user header
 # for the gateway. TLS: the default wildcard certificate of the internal
 # controller, as each internal Ingress. The name resolves on the router

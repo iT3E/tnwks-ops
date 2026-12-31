@@ -191,11 +191,11 @@ data:
   # Home Assistant runs on homelab-wsl: apps here reach it by name.
   HOME_ASSISTANT_URL: "https://hass.internal.tnwks.us"
   # What stays on homelab-wsl, over its LAN bridge (docs/wsl/lan-exposure.md):
-  # Frigate's go2rtc restream and LiteLLM (admitted only from WSL-02), MQTT,
-  # and oauth2-proxy (its sessions live in that site's Valkey).
+  # Frigate's go2rtc restream, LiteLLM (admitted only from WSL-02) and MQTT.
+  # oauth2-proxy stays there too (its sessions live in that site's Valkey), and
+  # apps here ask it through the global Service auth/oauth2-proxy.
   FRIGATE_RTSP_URL: "rtsp://10.10.91.142:8554"
   MQTT_BROKER_HOST: "10.10.91.142"
   LITELLM_URL: "http://10.10.91.142:4000"
   # The realtime endpoint of the same gateway, for Talk (a WebSocket URL).
   LITELLM_REALTIME_URL: "ws://10.10.91.142:4000/v1/realtime"
-  OAUTH2_PROXY_URL: "https://oauth2.internal.tnwks.us"

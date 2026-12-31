@@ -8,9 +8,9 @@ and tnwks-transcriber-web (`ghcr.io/it3e/tnwks-transcriber[-web]`, public and fr
 Runs on homelab-wsl-02 since 2026-11-05; homelab-wsl keeps a standby (its
 database a CNPG replica, the app at 0). What it reads stays on homelab-wsl and
 is reached over that site's LAN bridge (`docs/wsl/lan-exposure.md`): Frigate's
-go2rtc restream (8554, admitted only from WSL-02), MQTT, LiteLLM (4000, same)
-and oauth2-proxy. The per-site values are in each `cluster-settings`
-(`FRIGATE_RTSP_URL`, `MQTT_BROKER_HOST`, `LITELLM_URL`, `OAUTH2_PROXY_URL`).
+go2rtc restream (8554, admitted only from WSL-02), MQTT and LiteLLM (4000,
+same). The per-site values are in each `cluster-settings` (`FRIGATE_RTSP_URL`,
+`MQTT_BROKER_HOST`, `LITELLM_URL`). oauth2-proxy answers on its global Service.
 Moving it again: `task failover APP=transcriber TO=<site>`
 (`docs/wsl/multi-site.md`), which copies the clip audio and leaves the models
 to download again.
