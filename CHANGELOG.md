@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.837.0 - 2026-12-31
+
+### Changed
+
+* ski-preview: the page shows release 0.19.0 of the ski planner in place of a branch
+
 ## v2.836.0 - 2026-12-31
 
 ### Added
