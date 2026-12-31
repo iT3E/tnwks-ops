@@ -3,6 +3,40 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.848.0 - 2026-12-31
+
+### Added
+
+* On the LAN, the router leads the host of the sign-in server under the apex to its own VIP on the internal controller. The internal host stays.
+
+## v2.847.0 - 2026-12-31
+
+### Added
+
+* A name under the apex for the LAN-only apps of site 2, next to the internal one: ImmichFrame, the kitchen screensaver, Prowlarr, qBittorrent, Radarr, the ski planner and Sonarr.
+
+### Removed
+
+* The CNAME test record under the apex of the router, with its check in the record test.
+
+## v2.846.0 - 2026-12-31
+
+### Added
+
+* The internal Ingresses of the sign-in server, Jellyfin, Home Assistant and the household UI also have the hosts under the apex. The internal hosts stay.
+
+## v2.845.0 - 2026-12-31
+
+### Changed
+
+* The ski planner and its preview site run 0.22.0: the daily score of the forecasts starts with two public reference towns
+
+## v2.844.0 - 2026-12-31
+
+### Removed
+
+* aws and cloudflare: the plan gate files of changes that are applied
+
 ## v2.843.0 - 2026-12-31
 
 ### Added

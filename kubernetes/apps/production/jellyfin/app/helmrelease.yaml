@@ -114,9 +114,11 @@ spec:
           nginx.ingress.kubernetes.io/service-upstream: "true"
         hosts:
           - host: &internalHost "jellyfin.${INTERNAL_DOMAIN}"
-            paths:
+            paths: &internalPaths
               - path: /
                 pathType: Prefix
                 service:
                   identifier: app
                   port: http
+          - host: *host
+            paths: *internalPaths

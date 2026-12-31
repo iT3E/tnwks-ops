@@ -1,65 +1,14 @@
 # The plan gate of this root (docs/operations/ci.md, "The plan gate"): the
-# records under the apex of the LAN-only apps of site 1 (docs/wsl/multi-site.md,
-# "Names under the apex"). An A record and a dummy AAAA for each app, and the
-# order of the static records that takes them in. Remove this file in the pull
+# router record of the sign-in server under the apex, on its own VIP
+# (docs/wsl/multi-site.md, "Names under the apex"). The new record, and the
+# order of the static records that takes it in. Remove this file in the pull
 # request after the apply.
 [[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_alertmanager\"]"
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_oauth2\"]"
 action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_alertmanager_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_blackbox_exporter\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_blackbox_exporter_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_grafana_embed\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_grafana_embed_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_hajimari\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_hajimari_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_mealie_embed\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_mealie_embed_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_obsidian_couchdb\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_obsidian_couchdb_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_prometheus\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_prometheus_aaaa\"]"
-action = "create"
+reason = "The router record of the sign-in server under the apex"
 
 [[residual]]
 address = "module.mikrotik.routeros_move_items.dns_static"
 action = "update"
-reason = "The order of the static records, with the new ones"
+reason = "The order of the static records, with the new record"
