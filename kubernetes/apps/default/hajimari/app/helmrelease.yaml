@@ -52,12 +52,15 @@ spec:
           hajimari.io/enable: "false"
         hosts:
           - host: &host "hajimari.${INTERNAL_DOMAIN}"
-            paths:
+            paths: &paths
               - path: /
                 pathType: Prefix
+          - host: &apexHost "hajimari.${SECRET_DOMAIN}"
+            paths: *paths
         tls:
           - hosts:
               - *host
+              - *apexHost
     podAnnotations:
       configmap.reloader.stakater.com/reload: hajimari-settings
     persistence:
