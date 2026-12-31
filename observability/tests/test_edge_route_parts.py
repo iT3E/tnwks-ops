@@ -8,6 +8,7 @@ rule. No message names a host.
 
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -18,6 +19,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 PARTS = ROOT / "kubernetes/components/edge-route"
 LAB = ROOT / "kubernetes/apps/ai/agents/lab/edge-lab/app/scripts/objects.py"
+ADMISSION = ROOT / "kubernetes/apps/networking/envoy-gateway/admission/policy.yaml"
 RULES = ("open", "closed", "signed-in", "group")
 FOLDERS = sorted(p.parent for p in (ROOT / "kubernetes/apps").rglob("routes/*/kustomization.yaml"))
 LABEL, GROUP = "edge.home.arpa/gateway", "edge.home.arpa/group"
@@ -95,6 +97,17 @@ def test_the_script_is_the_one_of_the_edge_lab():
     tested = tested.replace(lab.SIGNIN, "https://oauth2.${SECRET_DOMAIN}/oauth2/start")
     policy = yaml.safe_load((PARTS / "signed-in/sign-in.yaml").read_text(encoding="utf-8"))
     assert [s["inline"] for s in policy["spec"]["lua"]] == [tested]
+
+
+def test_the_script_is_the_one_that_the_admission_policy_permits():
+    (policy,) = [d for d in yaml.safe_load_all(ADMISSION.read_text(encoding="utf-8"))
+                 if d and d["kind"] == "ValidatingAdmissionPolicy" and d["metadata"]["name"] == "edge-extension-policies"]
+    variables = {v["name"]: v["expression"] for v in policy["spec"]["variables"]}
+    script = re.fullmatch(r"r'''(.*)'''\s*", variables["script"], re.DOTALL)[1]
+    address = "https://oauth2.${SECRET_DOMAIN}/oauth2/start"
+    assert f"'{address}'" in variables["scripts"] and "@SIGNIN@" in script
+    sign_in = yaml.safe_load((PARTS / "signed-in/sign-in.yaml").read_text(encoding="utf-8"))
+    assert [s["inline"].encode() for s in sign_in["spec"]["lua"]] == [script.replace("@SIGNIN@", address).encode()]
 
 
 def test_a_group_route_with_no_group_does_not_build(tmp_path):
