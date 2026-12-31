@@ -5,10 +5,11 @@
 # cloudflared tunnel. Its DNS record is the key "agents" in
 # tunnel_public_hosts (infrastructure/terraform/environments/prod/cloudflare/main.tf).
 # The same sign-in check and group as the internal Ingress (household only,
-# not admins), to the same sign-in check in agents-household (ui-proxy). Only
-# the sign-in page differs: the public oauth2.${SECRET_DOMAIN}
-# (kubernetes/apps/auth/oauth2-proxy/app/ingress-public.yaml), since a
-# browser off the home network cannot reach oauth2.${INTERNAL_DOMAIN}. The
+# not admins), to the same sign-in check in agents-household (ui-proxy), and
+# the same sign-in page, oauth2.${SECRET_DOMAIN}
+# (kubernetes/apps/auth/oauth2-proxy/app/ingress-public.yaml), which a
+# browser reaches on and off the home network. The internal Ingress has this
+# host too, for a browser on the home network. The
 # session cookie is on .${SECRET_DOMAIN} (cookie_domains of oauth2-proxy),
 # so one sign-in serves both hosts. The gateway admits this origin too
 # (OPENCLAW_UI_PUBLIC_ORIGIN in ./kustomization.yaml).

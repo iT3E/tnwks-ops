@@ -145,7 +145,7 @@ def test_each_internal_host_of_site_1_has_a_record():
 
 def test_the_control_ui_of_the_household_has_the_record_of_the_shared_vip_of_site_1():
     ingress = yaml.safe_load((ROOT / "kubernetes/apps/ai/agents/household/agent/app/ingress.yaml").read_text())
-    (rule,) = ingress["spec"]["rules"]
+    rule, _ = ingress["spec"]["rules"]
     host = substitute(rule["host"])
     match = re.search(r"^\s*vip_agents = \{(.*?)^\s*\}", DNS.read_text(), re.MULTILINE | re.DOTALL)
     assert match, "no record vip_agents"
