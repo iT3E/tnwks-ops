@@ -39,9 +39,61 @@ spec:
             - port: "443"
               protocol: TCP
 ---
-# What the test version of the ski planner may reach: DNS, the router, and the
-# hosts that its collector reads (the hosts in the code of tnwks-ski-planner:
-# HOST in open_meteo.py and snotel.py). A new source adds its host here first.
+# What the collector of the ski planner may reach: DNS, the router, its database,
+# and the hosts that it reads (the hosts in the code of tnwks-ski-planner: HOST
+# in open_meteo.py and snotel.py). A new source adds its host here first.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: ski-planner-collector
+  namespace: ski-planner
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: ski-planner-collector
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: ski-planner
+            app.kubernetes.io/name: router
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8002"
+              protocol: TCP
+    - toFQDNs:
+        - matchName: api.mtbachelor.com
+        - matchName: api.open-meteo.com
+        - matchName: wcc.sc.egov.usda.gov
+        - matchName: www.mtspokane.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: databases
+            cnpg.io/cluster: ski-planner-pg
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP
+---
+# What the page of the ski planner may reach: DNS, the router and its database.
+# It reads no source, so it reaches no host outside.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -73,12 +125,12 @@ spec:
         - ports:
             - port: "8002"
               protocol: TCP
-    - toFQDNs:
-        - matchName: api.mtbachelor.com
-        - matchName: api.open-meteo.com
-        - matchName: wcc.sc.egov.usda.gov
-        - matchName: www.mtspokane.com
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: databases
+            cnpg.io/cluster: ski-planner-pg
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:
         - ports:
-            - port: "443"
+            - port: "5432"
               protocol: TCP

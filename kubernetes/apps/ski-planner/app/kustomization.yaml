@@ -4,6 +4,7 @@ kind: Kustomization
 namespace: ski-planner
 resources:
   - ./networkpolicy.yaml
+  - ./collector.yaml
   - ./deployment.yaml
   - ./service.yaml
   - ./ingress.yaml
