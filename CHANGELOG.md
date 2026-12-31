@@ -3,6 +3,16 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.833.0 - 2026-12-31
+
+### Changed
+
+* The workflow agents run tnwks-workflow-agents 0.17.0, so each run writes its model calls and tokens for the AI Usage board
+
+### Fixed
+
+* ci: the inventory of outside sources names the three GitHub addresses that came to main while its pull request was open (the CRD program of the edge lab and the terrain check of the ski planner), as sources without a copy, so the check outside_sources passes again (effort 0023, WS1)
+
 ## v2.832.1 - 2026-12-31
 
 ### Fixed

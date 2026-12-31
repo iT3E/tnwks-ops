@@ -268,6 +268,22 @@ not_copied:
     addresses:
       - bjw-s-labs.github.io/helm-charts/other/**
 
+  - id: edge-lab-crds
+    reason: The CRD files that this program makes are in this repository, so the lab still runs, but nobody can make them again from a new release.
+    files:
+      - kubernetes/apps/ai/agents/lab/edge-lab/app/crds/build.py
+    addresses:
+      - github.com/envoyproxy/gateway
+
+  - id: terrain-check
+    reason: The terrain check is a test for one run, and the ski planner does not use its result. Only that test cannot run without GitHub.
+    files:
+      - kubernetes/apps/ski-planner/networkpolicy.yaml
+      - kubernetes/apps/ski-planner/terrain-check/app/scripts/fetch.py
+    addresses:
+      - jrosiene.github.io
+      - codeload.github.com/{repository}/tar.gz/{commit}
+
 # Addresses that are no source of the clusters. Each needs a reason. Keep one
 # as narrow as possible: exact addresses, and the files that hold them.
 exclusions:
