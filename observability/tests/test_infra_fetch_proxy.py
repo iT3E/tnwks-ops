@@ -100,7 +100,9 @@ def the_agent_reaches_the_proxy_and_no_web_site(h):
 # The one site inside (docs/apps/browserless.md): the exact name of the ski
 # planner, over plain HTTP, to its pod at site 2.
 SKI = "ski.internal.tnwks.us"
-SKI_ROUTE = {"match": {"prefix": "/", "headers": [{"name": ":authority", "string_match": {"exact": SKI}}]},
+# With the port: Chrome turns http with no port into https, which stays refused.
+SKI_SITE = f"{SKI}:8080"
+SKI_ROUTE = {"match": {"prefix": "/", "headers": [{"name": ":authority", "string_match": {"exact": SKI_SITE}}]},
              "route": {"cluster": "ski-planner"}}
 SKI_CLUSTER = {
     "name": "ski-planner", "connect_timeout": "10s", "type": "STRICT_DNS", "dns_lookup_family": "V4_ONLY",
@@ -395,8 +397,9 @@ def test_the_real_proxy_opens_the_ski_planner_and_refuses_the_rest_inside(tmp_pa
         proxy = envoy("proxy", "-p", "127.0.0.1::8080")
         port = int(docker("port", proxy, "8080/tcp").splitlines()[0].rsplit(":", 1)[1])
         # The workers may need a moment more than their log line.
-        assert any(ask(port, get(SKI)) == "200 ski" for _ in range(50))
-        for name in ("ha.internal.tnwks.us", f"x.{SKI}", f"{SKI}.example.com", "192.168.1.1",
+        assert any(ask(port, get(SKI_SITE)) == "200 ski" for _ in range(50))
+        for name in ("ha.internal.tnwks.us", "ha.internal.tnwks.us:8080", SKI, f"{SKI}:80", f"x.{SKI_SITE}",
+                     f"{SKI}.example.com:8080", "192.168.1.1", "192.168.1.1:8080",
                      "ski-planner.ski-planner.svc.cluster.local:8080"):
             assert ask(port, get(name)) == "403", name
         assert ask(port, connect("ha.internal.tnwks.us:443")) == "503"
