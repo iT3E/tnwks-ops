@@ -15,21 +15,21 @@ standby of its database is on homelab-wsl.
 | Router | [Valhalla](https://github.com/valhalla/valhalla), upstream image pinned by digest | `router/` |
 | Test version | One pod, the page and its collector | `app-ks.yaml`, `app/` |
 | Data build | CronJob `router-data` | `router/app/scripts/build.sh` |
-| Terrain check | Job `terrain-check`, one run | `terrain-check/` |
+| Terrain check | CronJob `terrain-check`, suspended | `terrain-check/` |
 
 ## The terrain check
 
-The Job `terrain-check` runs both versions of an open terrain model on one
+The CronJob `terrain-check` runs both versions of an open terrain model on one
 square of 10 km near Mt. Hood and compares them with a public map. The code, the
 frozen settings and the licenses are in tnwks-ski-planner
 (`tools/terrain_model`, `docs/terrain-model.md`). The app does not use the result.
 
-It uses 8 GiB of memory and 4 cores at most, and stops after 12 hours. It starts
-when its pull request merges, and once more when the Job changes. Read the
-result, then remove `terrain-check/`, its policy and its line in the overlay:
+It uses 8 GiB of memory and 4 cores at most, and stops after 12 hours. It is
+suspended. For one run, set `schedule` to a minute of that day and `suspend` to
+false in one pull request. Read the result, then remove `terrain-check/`, its policy and its line in the overlay:
 
 ```sh
-kubectl -n ski-planner logs job/terrain-check | grep -E 'v[23]:|RESULT'
+kubectl -n ski-planner logs -l app.kubernetes.io/name=terrain-check --tail=-1 | grep -E 'v[23]:|RESULT'
 ```
 
 ## The test version

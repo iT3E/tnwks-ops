@@ -1,0 +1,90 @@
+---
+# Both versions of the terrain model on one square near Mt. Hood, against a
+# public map. The code and its frozen settings are in tnwks-ski-planner
+# (tools/terrain_model), at the commit below. The log has counts and a pass or
+# a fail, and no class of a place.
+#
+# It is suspended, so a merge starts nothing. To run it one time, set the
+# schedule to a minute of that day and suspend to false in one pull request.
+# A CronJob and not a Job: the Flux account of an app may not write a Job
+# (docs/operations/flux-lockdown.md).
+#
+# The exit code is 0 for a pass and for a fail of the check, and 1 when the run
+# itself broke.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: terrain-check
+  labels:
+    app.kubernetes.io/name: terrain-check
+spec:
+  suspend: true
+  schedule: "0 10 1 1 *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      # The time of version 2.0 is not known: its flow step is plain Python.
+      activeDeadlineSeconds: 43200
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: terrain-check
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsUser: 65534
+            runAsGroup: 65534
+            runAsNonRoot: true
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: check
+              image: docker.io/mambaorg/micromamba:2.3.0-debian12-slim@sha256:d008b2611d604c4e0c8e3652c7f9dca7cd65a103d68a2db30112702078a45c7a
+              command: ["/bin/bash", "/scripts/check.sh"]
+              env:
+                - name: PLANNER_COMMIT
+                  value: 31276f80bab7e24a07514588c561d33f86c4c396
+                - name: HOME
+                  value: /work
+                - name: MAMBA_ROOT_PREFIX
+                  value: /work/mamba
+                - name: MPLCONFIGDIR
+                  value: /tmp/matplotlib
+                - name: NUMBA_CACHE_DIR
+                  value: /tmp/numba
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 4Gi
+                limits:
+                  cpu: "4"
+                  memory: 8Gi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: work
+                  mountPath: /work
+                - name: tmp
+                  mountPath: /tmp
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: work
+              emptyDir:
+                sizeLimit: 20Gi
+            - name: tmp
+              emptyDir:
+                sizeLimit: 2Gi
+            - name: scripts
+              configMap:
+                name: terrain-check-scripts

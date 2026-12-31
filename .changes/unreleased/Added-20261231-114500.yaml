@@ -1,3 +1,3 @@
 kind: Added
-body: 'ski-planner: a Job that runs the open terrain model once on one square near Mt. Hood and compares it with a public map (effort 0024, phase 4). Site 2 only, at most 8 GiB of memory and 12 hours. The app does not use the result.'
+body: 'ski-planner: a suspended CronJob that can run the open terrain model on one square near Mt. Hood and compares it with a public map (effort 0024, phase 4). Site 2 only, at most 8 GiB of memory and 12 hours. The app does not use the result.'
 time: 2026-12-31T11:45:00.000000000Z
