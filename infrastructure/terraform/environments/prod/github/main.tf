@@ -686,6 +686,17 @@ locals {
       has_wiki              = false
       auto_init             = true
       security_and_analysis = local.scanning_on
+      variables             = local.release_app_variables
+      # No review ruleset: the merge of an agent needs a green Merge gate
+      # (docs/apps/write-guard.md, the gate list).
+      rulesets = { main = local.privacy_pr_ruleset }
+      # The environment release holds the key of the release job
+      # (local.release_environment).
+      environments = { release = local.release_environment }
+      # The privacy standard (modules/github/variables.tf): the environment
+      # privacy and the tag ruleset release-tags.
+      privacy_environment  = true
+      privacy_release_tags = true
     }
 
     tnwks-transcriber = {
