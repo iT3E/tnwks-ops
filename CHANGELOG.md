@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.827.0 - 2026-12-31
+
+### Added
+
+* A preview site of the ski planner at http://ski-preview.home.arpa, with samples only and no egress
+
 ## v2.826.0 - 2026-12-31
 
 ### Changed
