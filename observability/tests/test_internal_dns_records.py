@@ -137,7 +137,7 @@ def test_the_names_of_the_records_are_those_of_the_file():
 
 
 def test_each_internal_host_of_site_1_has_a_record():
-    missing = internal_hosts() - record_names() - {f"{app}.{APEX}" for app in apex_apps()}
+    missing = internal_hosts() - record_names() - {f"{app}.{APEX}" for app in apex_apps().keys() | OPTION_2}
     assert missing == WILDCARD_ONLY, (
         f"no record in {DNS.relative_to(ROOT)} for {sorted(missing - WILDCARD_ONLY)}; "
         f"a record now for {sorted(WILDCARD_ONLY - missing)}: take it off WILDCARD_ONLY")
@@ -145,7 +145,7 @@ def test_each_internal_host_of_site_1_has_a_record():
 
 def test_the_control_ui_of_the_household_has_the_record_of_the_shared_vip_of_site_1():
     ingress = yaml.safe_load((ROOT / "kubernetes/apps/ai/agents/household/agent/app/ingress.yaml").read_text())
-    (rule,) = ingress["spec"]["rules"]
+    rule, _ = ingress["spec"]["rules"]
     host = substitute(rule["host"])
     match = re.search(r"^\s*vip_agents = \{(.*?)^\s*\}", DNS.read_text(), re.MULTILINE | re.DOTALL)
     assert match, "no record vip_agents"
@@ -200,12 +200,11 @@ TEST_NAME = "apex-test"
 # fails too.
 NO_INGRESS = {"mqtt", "wazuh-agents", "valheim", TEST_NAME}
 # Check 1 skips these apps: the apps with a public path that keep their LAN
-# path through the tunnel (option 2 of the ECH question of effort 0016).
-# Empty unless that option is chosen.
-OPTION_2: set[str] = set()
+# path through the tunnel. Their internal Ingress has the apex host already.
+# Each leaves the list when its router record comes (its entry in apex_apps).
+OPTION_2: set[str] = {"agents", "agents-sandbox", "hass", "jellyfin", "oauth2"}
 ENTRY = re.compile(r"^    ([a-z0-9-]+) += \{ address = (.+), lan_only = (true|false) \}$")
-# The loops of local.apex_app_records: the two that apex_records() writes, and
-# the CNAMEs of local.apex_cnames (check 7).
+# The loops of local.apex_app_records, which apex_records() writes.
 APEX_APP_RECORDS = '''merge(
     { for app, a in local.apex_apps : "apex_${replace(app, "-", "_")}" => {
       name            = "${app}.${local.apex}"
@@ -223,14 +222,6 @@ APEX_APP_RECORDS = '''merge(
       match_subdomain = false
       comment         = "dummy AAAA: no NXDOMAIN for a LAN-only name"
     } if a.lan_only },
-    { for name, target in local.apex_cnames : "apex_${replace(name, "-", "_")}_cname" => {
-      name            = "${name}.${local.apex}"
-      cname           = "${target}.${local.apex}"
-      type            = "CNAME"
-      ttl             = "5m"
-      match_subdomain = false
-      comment         = "CNAME to a LAN-only name under the apex"
-    } },
   )'''
 
 
@@ -568,8 +559,8 @@ def ingresses_by_host(site: str) -> tuple[tuple[str, dict, frozenset[str]], ...]
     return tuple(found)
 
 
-def check_8_both_names_of_an_app_are_on_each_ingress(ingresses, apps: dict) -> list[str]:
-    """Check 8: each Ingress with the internal host of an app of the map has its
+def check_7_both_names_of_an_app_are_on_each_ingress(ingresses, apps) -> list[str]:
+    """Check 7: each Ingress with the internal host of an app of the map has its
     apex host too, with the same paths and the same place in the TLS block. So a
     refused path is refused under both names."""
     problems = []
@@ -618,6 +609,13 @@ def test_the_parse_reads_the_addresses_of_today():
 
 def test_check_1_each_apex_host_of_an_internal_ingress_has_an_entry():
     assert check_1_each_apex_host_has_an_entry(hosts_of_both_sites(), apex_apps(), OPTION_2) == []
+
+
+def test_each_app_with_no_entry_yet_has_both_paths_and_leaves_the_list_with_its_entry():
+    assert not OPTION_2 & apex_apps().keys(), "has an entry in apex_apps: take it off OPTION_2"
+    hosts = {f"{app}.{APEX}" for app in OPTION_2}
+    assert hosts <= internal_hosts("wsl"), "a stale name on OPTION_2"
+    assert hosts <= ingress_hosts("wsl", PUBLIC_CLASS), "no public path: the name needs its entry"
 
 
 def test_check_1_fails_on_purpose():
@@ -714,18 +712,19 @@ def test_check_6_fails_on_purpose():
 
 
 @pytest.mark.parametrize("site", SITES.values())
-def test_check_8_both_names_of_an_app_are_on_each_ingress(site):
-    assert check_8_both_names_of_an_app_are_on_each_ingress(ingresses_by_host(site), apex_apps()) == []
+def test_check_7_both_names_of_an_app_are_on_each_ingress(site):
+    apps = apex_apps().keys() | OPTION_2
+    assert check_7_both_names_of_an_app_are_on_each_ingress(ingresses_by_host(site), apps) == []
     # The walk sees the same hosts as the other checks.
     assert {host for _, hosts, _ in ingresses_by_host(site) for host in hosts} == internal_hosts(site)
 
 
-def test_check_8_fails_on_purpose():
+def test_check_7_fails_on_purpose():
     apps = {"grafana-embed": entry("10.10.95.10")}
     internal, apex = f"grafana-embed.{INTERNAL}", f"grafana-embed.{APEX}"
     page, login = {"paths": ["/"]}, {"paths": ["/login"]}
     both = ("a", {internal: page, apex: page}, frozenset({internal, apex}))
-    check = check_8_both_names_of_an_app_are_on_each_ingress
+    check = check_7_both_names_of_an_app_are_on_each_ingress
     assert check([both], apps) == []
     assert check([both, ("b", {internal: login}, frozenset())], apps) == [f"b: {internal} and no {apex}"]
     assert check([("c", {internal: login, apex: page}, frozenset())], apps) == [f"c: other paths for {apex}"]
@@ -823,73 +822,3 @@ def test_the_common_name_is_one_of_the_names():
     for site in SITES.values():
         for source, (common, names) in {**default_certificates(site), **shared_certificates(site)}.items():
             assert common is None or common in names, (site, source, common, names)
-
-
-# Check 7: the static CNAMEs under the apex (local.apex_cnames, WS3 of effort
-# 0016). The probe of the first one names no app and has no Ingress.
-CNAME_PROBE = "cname-probe"
-CNAME_ENTRY = re.compile(r'^    ([a-z0-9-]+) += "([a-z0-9-]+)"$')
-
-
-def apex_cnames(text: str | None = None) -> dict[str, str]:
-    """The entries of local.apex_cnames, one on each line: name -> target."""
-    text = DNS.read_text() if text is None else text
-    cnames = {}
-    for line in block(text, "apex_cnames").splitlines()[1:]:
-        if not line.strip() or line.strip().startswith("#"):
-            continue
-        entry = CNAME_ENTRY.match(line)
-        assert entry, f"an entry of apex_cnames is not on one line: {line!r}"
-        cnames[entry[1]] = entry[2]
-    return cnames
-
-
-def check_7_each_cname_points_at_a_lan_only_entry(cnames: dict, apps: dict, public: set[str]) -> list[str]:
-    """Check 7: the target of each CNAME is a LAN-only entry of apex_apps with
-    no public record, so a query of any type at the name ends on the LAN. The
-    name of a CNAME is no entry of apex_apps (a CNAME is the only record of its
-    name), and no target is a CNAME itself."""
-    problems = []
-    for name, target in sorted(cnames.items()):
-        if name in apps:
-            problems.append(f"{name} is a CNAME and an entry of apex_apps")
-        if target in cnames:
-            problems.append(f"{name}: its target {target} is a CNAME too")
-        elif target not in apps:
-            problems.append(f"{name}: its target {target} is no entry of apex_apps")
-        elif not apps[target]["lan_only"]:
-            problems.append(f"{name}: its target {target} is not LAN-only")
-        if f"{target}.{APEX}" in public:
-            problems.append(f"{name}: its target {target} has a public record")
-    return problems
-
-
-def test_check_7_each_cname_points_at_a_lan_only_entry():
-    assert check_7_each_cname_points_at_a_lan_only_entry(apex_cnames(), apex_apps(), public_names()) == []
-
-
-def test_check_7_fails_on_purpose():
-    apps = {TEST_NAME: entry("10.10.95.10"), "grafana": entry("10.10.95.10"),
-            "jellyfin": entry("10.10.95.10", lan_only=False)}
-    cnames = {"a": "missing", "b": "jellyfin", "c": "a", "grafana": TEST_NAME}
-    assert check_7_each_cname_points_at_a_lan_only_entry(cnames, apps, set()) == [
-        "a: its target missing is no entry of apex_apps",
-        "b: its target jellyfin is not LAN-only",
-        "c: its target a is a CNAME too",
-        "grafana is a CNAME and an entry of apex_apps",
-    ]
-    assert check_7_each_cname_points_at_a_lan_only_entry({"d": TEST_NAME}, apps, {f"{TEST_NAME}.{APEX}"}) == [
-        "d: its target apex-test has a public record"]
-    assert check_7_each_cname_points_at_a_lan_only_entry({"d": TEST_NAME}, apps, set()) == []
-
-
-def test_the_cname_probe_points_at_the_test_name_and_is_lan_only():
-    """WS3 of effort 0016: cname-probe is a static CNAME to the test name on the
-    router of site 1. It has no entry of its own, no public record and no
-    Ingress, and the loop of apex_app_records writes it as a CNAME."""
-    assert apex_cnames() == {CNAME_PROBE: TEST_NAME}
-    assert CNAME_PROBE not in apex_apps()
-    assert f"{CNAME_PROBE}.{APEX}" not in public_names()
-    assert all(not host.startswith(f"{CNAME_PROBE}.") for hosts in hosts_of_both_sites().values() for host in hosts)
-    assert apex_apps()[TEST_NAME]["lan_only"]
-    assert CNAME_PROBE not in inventory.APEX_PROBES

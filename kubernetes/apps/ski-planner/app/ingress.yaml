@@ -13,9 +13,10 @@ spec:
   tls:
     - hosts:
         - &host ski.${INTERNAL_DOMAIN}
+        - &apexHost ski.${SECRET_DOMAIN}
   rules:
     - host: *host
-      http:
+      http: &http
         paths:
           - path: /
             pathType: Prefix
@@ -24,3 +25,5 @@ spec:
                 name: ski-planner
                 port:
                   name: http
+    - host: *apexHost
+      http: *http

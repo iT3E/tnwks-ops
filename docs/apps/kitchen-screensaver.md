@@ -2,8 +2,8 @@
 
 The page the kitchen display shows as its screensaver: photos from Immich's
 **Kitchen screensaver** album with a box of household info over them, at
-`https://kitchen-screensaver.internal.tnwks.us` (LAN and admin VPN only,
-`nginx-internal`). The display opens it in the ImmichFrame Android app's
+`https://kitchen-screensaver.internal.tnwks.us` and the same name under the
+apex (LAN and admin VPN only, `nginx-internal`). The display opens it in the ImmichFrame Android app's
 screensaver (a "dream"), which starts after 5 idle minutes; a tap goes back
 to the Home Assistant dashboard. The [ImmichFrame server](immichframe.md)
 stays deployed as the fallback.
