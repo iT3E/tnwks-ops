@@ -1,0 +1,74 @@
+---
+# One run that measures the local models for the summary of the ski planner
+# (docs/apps/ski-planner.md, "The test of the local models"). It reads and
+# writes nothing of the app. It is suspended for good, so its schedule never
+# starts it: a person makes the one Job from it. It is a CronJob because the
+# Flux account of this app may apply no Job.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ski-planner-summary-test
+spec:
+  suspend: true
+  schedule: "0 0 1 1 *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      # 5 minutes for the key, then 33 calls of 2 minutes at most.
+      activeDeadlineSeconds: 4500
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: ski-planner-summary-test
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 10001
+            runAsNonRoot: true
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: test
+              image: ghcr.io/it3e/tnwks-ski-planner:0.7.0@sha256:38820252fc137bb8a380277bb067c85d18b470f75a5cdf79a4fca9713add7a62
+              command: ["python3", "/scripts/run.py"]
+              env:
+                - name: SUMMARY_MODEL_URL
+                  value: ${LITELLM_URL}
+                # A cold model loads first. The test itself still wants 30 seconds
+                # for each answer that counts.
+                - name: SUMMARY_MODEL_SECONDS
+                  value: "120"
+                - name: SUMMARY_MODEL_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: ski-planner-model-key
+                      key: SUMMARY_MODEL_KEY
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: scripts
+              configMap:
+                name: ski-planner-summary-test
+            - name: tmp
+              emptyDir:
+                sizeLimit: 16Mi

@@ -4,6 +4,8 @@ kind: Kustomization
 namespace: ski-planner
 resources:
   - ./networkpolicy.yaml
+  # The key of the app at the model gateway. Only the summary test reads it.
+  - ./secret-model-key.sops.yaml
   - ./deployment.yaml
   - ./service.yaml
   - ./ingress.yaml

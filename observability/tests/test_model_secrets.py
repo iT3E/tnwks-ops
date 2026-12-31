@@ -21,7 +21,8 @@ LITELLM = ROOT / "kubernetes/apps/ai/litellm/app"
 BRIDGE = ROOT / "kubernetes/apps/ai/model-bridge/app"
 DOMAINS = ("main", "finance", "workflows", "health", "infra")
 ALIASES = ("agents-coordinator", "agents-finance", "agents-health", "agents-household-finance", "agents-infra",
-           "agents-lab", "agents-main", "agents-pilot", "agents-workflows", "transcriber")
+           "agents-lab", "agents-main", "agents-pilot", "agents-workflows", "ski-planner",
+           "transcriber")
 
 # Each file: (app folder, file, Secret, data key).
 COPIES = (
@@ -73,7 +74,7 @@ def key_files(projected) -> dict[str, tuple[str, str]]:
 
 def test_the_list_has_one_path_and_one_secret_for_each_value():
     paths, names = {(app, file) for app, file, _, _ in COPIES}, {name for _, _, name, _ in COPIES}
-    assert len(paths) == len(names) == len(COPIES) == 25
+    assert len(paths) == len(names) == len(COPIES) == 26
 
 
 @pytest.mark.parametrize("app", [LITELLM, BRIDGE], ids=["litellm", "model-bridge"])

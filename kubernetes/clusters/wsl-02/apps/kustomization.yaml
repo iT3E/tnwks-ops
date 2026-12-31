@@ -188,6 +188,8 @@ resources:
   - ../../../apps/ski-planner/ks.yaml
   - ../../../apps/ski-planner/router/ks.yaml
   - ../../../apps/ski-planner/app-ks.yaml
+  # One run that measures the local models for its summary. Out after the test.
+  - ../../../apps/ski-planner/summary-test/ks.yaml
   - ../../../apps/monitoring/pushgateway/ks.yaml
   # Trivy Operator (kubernetes/apps/security/trivy-operator/README.md): the
   # checks of this cluster and of its images. Each cluster runs it with the

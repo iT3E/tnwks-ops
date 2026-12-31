@@ -32,7 +32,7 @@ One pod has two containers of the same image, and a volume between them:
   resorts. Only Crystal Mountain has a 3D map so far.
 
 The volume is empty after a new pod, until the first read ends. There is no
-database and no Secret.
+database, and the pod reads no Secret.
 
 The pod reaches DNS, the router, `api.open-meteo.com`, `wcc.sc.egov.usda.gov`
 and the reports of two resorts (`api.mtbachelor.com`, `www.mtspokane.com`), by
@@ -81,6 +81,34 @@ Nothing connects to the database yet, so there is no role Secret:
 CloudNativePG makes a password of its own in `ski-planner-pg-app`. The first
 client needs the Secret `postgres-ski-planner` (SOPS, both sites) in `db/`.
 The app is not in `bin/site-failover-apps.json`: its router is on one site.
+
+## The test of the local models
+
+The app writes a short summary with fixed rules. A local model can select the facts
+in their place when it passes a test. The app does not ask a model today.
+
+The CronJob `ski-planner-summary-test` (`summary-test/`) holds that test, for the three
+local models in turn: ten made-up cases for each, and it changes nothing in the app. It is
+suspended, so it never starts by itself. The run stops before the first question when the
+key lists any name but those three.
+
+| Part | Where |
+| --- | --- |
+| The key at the gateway | Alias `ski-planner`: Secret `litellm-key-ski-planner` in `ai`, data key `key` |
+| The same value for the app | Secret `ski-planner-model-key` in `ski-planner`, data key `SUMMARY_MODEL_KEY` |
+| The way to the gateway | The policy `ski-planner-summary-test` in `networkpolicy.yaml`, for the pod of this test only |
+
+The value starts with `sk-`: LiteLLM refuses any other. A new value restarts LiteLLM.
+
+```bash
+kubectl -n ski-planner create job summary-test-1 --from=cronjob/ski-planner-summary-test
+kubectl -n ski-planner logs -f job/summary-test-1
+```
+
+The log has the result of each model, then the summaries for the blind reading, and
+the keys to them at the end. A model passes with nine of ten accepted answers, no
+missed conflict and 30 seconds or less for each answer. After the test, take
+`summary-test/` and its policy out again. When no model passes, take the key out too.
 
 ## The router
 

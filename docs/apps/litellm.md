@@ -365,6 +365,7 @@ Keys are declared, not created by hand:
 | Alias | Models | Used by |
 | --- | --- | --- |
 | `transcriber` | `claude-sonnet` | the transcriber's daily summaries (`docs/apps/transcriber.md`) |
+| `ski-planner` | `gemma3:12b`, `llama3.1:8b`, `qwen3:8b` | the test of the local models for the summary of the ski planner (`docs/apps/ski-planner.md`). Local names only: no hosted model may serve that app |
 | `metrics-scrape` | `["no-default-models"]`, routes `["/metrics"]` | the scrape of the metrics by Prometheus, and its daily check ([Metrics](#metrics)) |
 
 To add one: add the alias and its models to `DECLARED`, generate a value
