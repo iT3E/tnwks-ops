@@ -1,5 +1,0 @@
-kind: Added
-body: >-
-  Admission policies for Envoy Gateway on both WSL clusters: one permitted Lua
-  script, and no check with failOpen.
-time: 2026-12-31T09:50:00.000000000Z

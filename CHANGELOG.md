@@ -3,6 +3,16 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.824.0 - 2026-12-31
+
+### Added
+
+* Admission policies for Envoy Gateway on both WSL clusters: one permitted Lua script, and no check with failOpen.
+
+### Removed
+
+* The public Ingress objects of seven apps on homelab-wsl-02, where no controller serves their class. The apps keep their public routes on homelab-wsl and their internal routes on both sites.
+
 ## v2.823.0 - 2026-12-31
 
 ### Added
