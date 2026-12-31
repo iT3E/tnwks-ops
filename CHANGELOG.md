@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.821.1 - 2026-12-31
+
+### Fixed
+
+* The metrics of the personal agents keep the name of the agent, the tool and the reason of a failed tool call, which all read other before
+
 ## v2.821.0 - 2026-12-31
 
 ### Changed
