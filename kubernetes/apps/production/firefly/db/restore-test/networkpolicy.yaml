@@ -1,0 +1,74 @@
+---
+# Nothing reaches the scratch copy but the rehearsal Job (5432) and the operator,
+# which reads each instance's status on 8000 (CloudNativePG 1.30, docs
+# "Security", "Network Policies"). The namespace has no other policy, so
+# without this one any pod in the cluster could connect. Egress stays open:
+# the recovery reads the archive.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: firefly-pg-restore-test
+  namespace: databases
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: firefly-pg-restore-test
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: production
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: firefly-cleanup-rehearsal
+      ports:
+        - protocol: TCP
+          port: 5432
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: cloudnative-pg
+      ports:
+        - protocol: TCP
+          port: 8000
+---
+# The rehearsal Job holds the login of the live database, and it writes. This
+# lets it reach the scratch copy and DNS only, so not firefly-pg. The Job also
+# tests that before its first write (../../restore-test/check/scripts/ready.sh).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: firefly-cleanup-rehearsal
+  namespace: production
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: firefly-cleanup-rehearsal
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: databases
+          podSelector:
+            matchLabels:
+              cnpg.io/cluster: firefly-pg-restore-test
+      ports:
+        - protocol: TCP
+          port: 5432
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
