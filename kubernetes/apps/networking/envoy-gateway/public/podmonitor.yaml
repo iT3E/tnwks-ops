@@ -1,0 +1,20 @@
+---
+# The proxy pods. The scrape keeps the series that an alert or a check reads.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: edge-public
+  namespace: networking
+spec:
+  selector:
+    matchLabels:
+      gateway.envoyproxy.io/owning-gateway-name: public
+      gateway.envoyproxy.io/owning-gateway-namespace: networking
+  podMetricsEndpoints:
+    - port: metrics
+      path: /stats/prometheus
+      interval: 60s
+      metricRelabelings:
+        - sourceLabels: [__name__]
+          regex: envoy_http_downstream_(rq_xx|cx_active)|envoy_server_(live|memory_allocated)
+          action: keep

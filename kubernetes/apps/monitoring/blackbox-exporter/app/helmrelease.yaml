@@ -48,6 +48,20 @@ spec:
             valid_http_versions: ["HTTP/1.1", "HTTP/2.0"]
             follow_redirects: true
             preferred_ip_protocol: "ip4"
+        # The test route of the public Gateway (networking/envoy-gateway/public):
+        # only a 403 passes. The target is a Service, so the module names the host.
+        edge_refusal:
+          prober: http
+          timeout: 5s
+          http:
+            valid_status_codes: [403]
+            follow_redirects: false
+            fail_if_not_ssl: true
+            preferred_ip_protocol: "ip4"
+            headers:
+              Host: "edge-test.${SECRET_DOMAIN}"
+            tls_config:
+              server_name: "edge-test.${SECRET_DOMAIN}"
         icmp:
           prober: icmp
           timeout: 30s
@@ -143,8 +157,9 @@ spec:
         # Not the job lan-bridge-probe: LanServiceUnreachable
         # (kube-prometheus-stack/app/peer-rules.yaml) alerts on it, and
         # holds back the probes of a site whose host is away.
+        # Not the jobs edge-refusal-*: EdgeRefusalFailed (networking/envoy-gateway).
         - alert: BlackboxProbeFailed
-          expr: probe_success{job!="lan-bridge-probe"} == 0
+          expr: probe_success{job!~"lan-bridge-probe|edge-refusal-.*"} == 0
           for: 15m
           labels:
             severity: critical

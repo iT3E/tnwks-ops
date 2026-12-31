@@ -19,6 +19,7 @@ resources:
   - ../../../../apps/networking/cloudflared/ks.yaml
   - ../../../../apps/networking/ingress-nginx/ks.yaml
   - ../../../../apps/networking/ingress-nginx-internal/ks.yaml
+  - ../../../../apps/networking/envoy-gateway/ks.yaml
   # The internal ingress on the shared VIPs 10.10.95.10 and .200 (BGP).
   - ../../../../apps/networking/ingress-nginx-internal/shared-vip-ks.yaml
   - ./app-vips.yaml

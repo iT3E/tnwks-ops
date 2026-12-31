@@ -1,0 +1,9 @@
+---
+# The class of each Gateway of this repository. A Gateway names its own
+# EnvoyProxy, so the class has no parameters.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: edge
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
