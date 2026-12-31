@@ -298,17 +298,18 @@ class Domains(unittest.TestCase):
         """Effort 0018, task 2.7: no root has drift on until task 7.1 puts
         it back, root by root, after its second plan shows no changes. The
         change that puts a root back adds it to back."""
-        back = set()
+        back = {"cloudflare", "github", "healthchecks", "mikrotik", "unifi"}
         for name, spec in CONFIG["groups"]["terraform"].items():
             if name not in back:
                 self.assertIsNot(spec.get("drift"), True, f"{name}: drift is on")
-        self.assertIs(CONFIG["groups"]["terraform"]["github"].get("drift"), False)
+        for name in back:
+            self.assertIs(CONFIG["groups"]["terraform"][name].get("drift"), True, name)
 
     def test_drift_field_reaches_the_matrix(self):
         out = ci_changes.evaluate(CONFIG, None)
         drift = sorted(m["name"] for m in out["terraform"] if m.get("drift") is True)
         github = next(m for m in out["terraform"] if m["name"] == "github")
-        self.assertIs(github["drift"], False)
+        self.assertIs(github["drift"], True)
         self.assertEqual(drift, sorted(n for n, s in CONFIG["groups"]["terraform"].items() if s.get("drift")))
 
     def test_roots_with_import_ids_from_sops_mask_them(self):
