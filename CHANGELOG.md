@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.800.0 - 2026-12-31
+
+### Removed
+
+* Remove the browser of homelab-wsl. The infra and household agents use the one on homelab-wsl-02.
+
 ## v2.799.0 - 2026-12-31
 
 ### Added
