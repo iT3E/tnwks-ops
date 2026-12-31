@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.820.0 - 2026-12-31
+
+### Added
+
+* A list of the access rule of each route of both sites (kubernetes/apps/networking/envoy-gateway/rules.yaml), and a test that compares it with the routes in git.
+
 ## v2.819.0 - 2026-12-31
 
 ### Changed
