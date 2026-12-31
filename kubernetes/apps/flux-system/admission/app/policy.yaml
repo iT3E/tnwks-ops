@@ -551,6 +551,7 @@ spec:
             'Namespace//security',
             'Namespace//selfhosted',
             'Namespace//ski-planner',
+            'Namespace//ski-preview',
             'Namespace//tools',
             'NetworkPolicy/agent-sandbox-system/default-deny',
             'NetworkPolicy/agents-household/default-deny',
@@ -558,7 +559,9 @@ spec:
             'NetworkPolicy/agents-lab/default-deny',
             'NetworkPolicy/photo-archive/default-deny',
             'NetworkPolicy/security/default-deny',
-            'NetworkPolicy/ski-planner/default-deny'
+            'NetworkPolicy/ski-planner/default-deny',
+            'NetworkPolicy/ski-preview/default-deny',
+            'ResourceQuota/ski-preview/ski-preview'
           ]
         }
     # END classlist.py

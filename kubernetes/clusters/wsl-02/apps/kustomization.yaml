@@ -191,6 +191,10 @@ resources:
   - ../../../apps/ski-planner/router/ks.yaml
   - ../../../apps/ski-planner/app-ks.yaml
   - ../../../apps/ski-planner/terrain-check/ks.yaml
+  # Its preview site: unreviewed work, samples only, no egress
+  # (docs/apps/ski-preview.md).
+  - ../../../apps/ski-preview/namespace.yaml
+  - ../../../apps/ski-preview/ks.yaml
   - ../../../apps/monitoring/pushgateway/ks.yaml
   # Trivy Operator (kubernetes/apps/security/trivy-operator/README.md): the
   # checks of this cluster and of its images. Each cluster runs it with the
