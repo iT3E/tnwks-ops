@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.822.0 - 2026-12-31
+
+### Changed
+
+* The model bridge keeps up to 24 live conversations, not 16, so fewer of them end early and send their whole context again
+
 ## v2.821.1 - 2026-12-31
 
 ### Fixed
