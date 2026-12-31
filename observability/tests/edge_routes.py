@@ -3,8 +3,8 @@
 A helper of test_edge_routes.py. It builds each Flux Kustomization of a site
 the way Flux does (the walk of
 kubernetes/apps/flux-system/admission/classlist.py, then a kustomize build
-with the patches, the components and the namespace of the Kustomization), and
-reads the route objects of the result:
+with the patches, the components and the namespace of the Kustomization, the
+patches as its parent gives them), and reads the route objects of the result:
 
 - each Ingress and each HTTPRoute that is a manifest;
 - each Ingress and each HTTPRoute that the values of a HelmRelease turn on,
@@ -132,10 +132,30 @@ def flux_build(child: classlist.Child, values: dict[str, str]) -> list[dict]:
     return docs
 
 
+def parent_patches(site: str) -> dict[str, list]:
+    """The patches that the parent of the apps (apps.yaml of the site) gives a
+    child, by its name. Its list replaces the one of the child, which the walk
+    of classlist.py does not read."""
+    path = ROOT / f"kubernetes/clusters/{site}/apps.yaml"
+    (parent,) = [d for d in classlist.load(path) if d["kind"] == "Kustomization"]
+    out = {}
+    for patch in parent["spec"].get("patches") or []:
+        body, target = yaml.safe_load(patch["patch"]), patch.get("target") or {}
+        if isinstance(body, dict) and "patches" in (body.get("spec") or {}):
+            if not re.fullmatch(r"[a-z0-9-]+", target.get("name", "")):
+                raise Unread(f"{site}: patches of the parent for more than one child")
+            out[target["name"]] = body["spec"]["patches"]
+    return out
+
+
 @cache
 def objects(site: str) -> tuple[dict, ...]:
     values = settings(site)
-    children = classlist.walk(site).values()
+    children, given = list(classlist.walk(site).values()), parent_patches(site)
+    for child in children:
+        name = child.doc["metadata"]["name"]
+        if name in given:
+            child.doc["spec"]["patches"] = given[name]
     with ThreadPoolExecutor(4) as pool:
         return tuple(d for docs in pool.map(lambda c: flux_build(c, values), children) for d in docs)
 

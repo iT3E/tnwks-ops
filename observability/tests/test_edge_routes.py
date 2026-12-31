@@ -137,6 +137,13 @@ def test_a_list_with_a_second_row_or_another_rule_fails(text):
         edge_routes.rows(text)
 
 
+def test_the_patches_of_the_parent_are_the_ones_that_count(monkeypatch):
+    patch = {"target": {"kind": "HelmRelease"}, "patch": "- {op: remove, path: /spec/values/ingress}"}
+    monkeypatch.setattr(edge_routes, "parent_patches", lambda site: {"grafana": [patch]})
+    docs = edge_routes.objects.__wrapped__("wsl")
+    assert "monitoring/grafana: a row, and no route" in check("wsl", docs)
+
+
 def test_an_ingress_of_a_class_that_nobody_serves_is_no_route():
     docs = planted(*GRAFANA, lambda d: d["spec"]["values"]["ingress"].update(ingressClassName="other"))
     found = edge_routes.read(docs, edge_routes.sign_in_servers("wsl"))
