@@ -1,0 +1,23 @@
+---
+# A copy of the route things-api (production), with the test program as its app.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: edge-checks-shop
+spec:
+  hostnames:
+    - "edge-test.${SECRET_DOMAIN}"
+  rules:
+    - matches:
+        - path:
+            type: RegularExpression
+            value: (?i)/things/api(?:/(.*))?$
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: edge-checks-shop
+      backendRefs:
+        - name: edge-route-checks
+          port: 8081

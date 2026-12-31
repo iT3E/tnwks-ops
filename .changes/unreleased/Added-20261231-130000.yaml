@@ -1,0 +1,7 @@
+kind: Added
+body: >-
+  A Job that asks each public route of site 1 from inside the cluster and
+  compares the answers with the rule list
+  (kubernetes/apps/networking/envoy-gateway/route-checks/). It only reads, it has
+  test routes of its own, and it goes away after its run.
+time: 2026-12-31T13:00:00.000000000Z

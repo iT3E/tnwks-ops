@@ -1,0 +1,13 @@
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: edge-checks-shop-admin
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: edge-checks-shop-admin
+  mergeType: StrategicMerge
+  requestBuffer:
+    limit: 12Mi

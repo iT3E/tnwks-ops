@@ -1,0 +1,23 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./rbac.yaml
+  - ./service.yaml
+  - ./job.yaml
+  - ./routes
+configMapGenerator:
+  # The program, with what it shares: the module of test 9, the forms, the
+  # requests and the app of the edge lab, and the rule list.
+  - name: edge-route-checks
+    namespace: networking
+    files:
+      - ./scripts/edge_route_checks.py
+      - ../test-9/scripts/edge_test_9.py
+      - ../../../ai/agents/lab/edge-lab/app/scripts/harness.py
+      - ../../../ai/agents/lab/edge-lab/app/scripts/objects.py
+      - ../../../ai/agents/lab/edge-lab/app/scripts/services.py
+      - ../rules.yaml
+generatorOptions:
+  annotations:
+    kustomize.toolkit.fluxcd.io/substitute: disabled

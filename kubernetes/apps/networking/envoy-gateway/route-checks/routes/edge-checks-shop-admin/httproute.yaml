@@ -1,0 +1,25 @@
+---
+# A copy of the route things-api-admin (production), with the test program as
+# its app and with no sign-in: a request that it gets is one for the sign-in on
+# the route that it copies.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: edge-checks-shop-admin
+spec:
+  hostnames:
+    - "edge-test.${SECRET_DOMAIN}"
+  rules:
+    - matches:
+        - path:
+            type: RegularExpression
+            value: (?i)/things/api/admin(?:/(.*))?$
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: edge-checks-shop-admin
+      backendRefs:
+        - name: edge-route-checks
+          port: 8082
