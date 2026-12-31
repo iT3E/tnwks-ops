@@ -1,3 +1,0 @@
-kind: Added
-body: 'Terraform CI: a root can have a plan role and no apply role (owner_applied), so CI plans it and only the owner applies it. The state root makes such a role for prod/source-copies (effort 0023)'
-time: 2026-12-28T09:00:00.000000000Z

@@ -3,6 +3,16 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.831.0 - 2026-12-31
+
+### Added
+
+* Terraform CI: a root can have a plan role and no apply role (owner_applied), so CI plans it and only the owner applies it. The state root makes such a role for prod/source-copies (effort 0023)
+
+### Changed
+
+* ski-planner: the build of the router data has a memory limit of 4 GiB in place of 8 GiB; monitoring: NodeContainerMemoryNearLimit also covers worker 2 of homelab-wsl-02, past 95% of its 13 GiB
+
 ## v2.830.0 - 2026-12-31
 
 ### Added
