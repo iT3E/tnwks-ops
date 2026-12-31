@@ -1124,8 +1124,8 @@
      "of": "s2-apps"
     }
    },
-   "text": "monitoring, Jellyfin, Mealie",
-   "originalText": "monitoring, Jellyfin, Mealie",
+   "text": "monitoring, Jellyfin, agents",
+   "originalText": "monitoring, Jellyfin, agents",
    "fontSize": 13,
    "fontFamily": 5,
    "textAlign": "left",

@@ -243,4 +243,9 @@ data:
   # database a replica of wsl-02's, the app at 0).
   PLAUSIBLE_REPLICAS: "0"
   PLAUSIBLE_PG_PRIMARY: "homelab-wsl-02"
+  # Mealie: on homelab-wsl-02 since 2026-12-31; here its standby (the
+  # database a replica of wsl-02's, the app at 0).
+  MEALIE_REPLICAS: "0"
+  MEALIE_PG_PRIMARY: "homelab-wsl-02"
+  MEALIE_BACKUP_SUSPEND: "true"
   UNIFI_BACKUP_SUSPEND: "true"

@@ -151,9 +151,9 @@ data:
   PEER_KOPIUR_PREFIX: "kopiur/"
   # Warm standbys: deployed here at 0, their databases replicas of homelab-wsl's.
   # Failover scales them up (docs/wsl/multi-site.md).
-  MEALIE_REPLICAS: "0"
-  MEALIE_BACKUP_SUSPEND: "true"
-  MEALIE_HELM_DISABLE_WAIT: "true"
+  # Mealie runs here since 2026-12-31 (bin/site-failover, then this
+  # setting); homelab-wsl keeps its standby.
+  MEALIE_PG_PRIMARY: "homelab-wsl-02"
   # The transcriber runs here since 2026-11-05 (bin/site-failover, then this
   # setting); homelab-wsl keeps its standby.
   TRANSCRIBER_PG_PRIMARY: "homelab-wsl-02"
