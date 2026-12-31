@@ -53,6 +53,9 @@ A new page starts beside the old one, and gets visitors when it has results
 (`/readyz`). The two images can differ, but keep them the same unless there is a
 reason. Both log in with the Secret `postgres-ski-planner`.
 
+The browser of the infra agent may open the page too, through its fetch proxy
+([browserless.md](browserless.md), "The one site inside").
+
 The collector reaches DNS, the router, the database, `api.open-meteo.com`,
 `wcc.sc.egov.usda.gov` and the reports of two resorts (`api.mtbachelor.com`,
 `www.mtspokane.com`). The page reaches DNS, the router and the database only.

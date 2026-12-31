@@ -1008,7 +1008,7 @@
     "enabled": true,
     "evaluateEnabled": false,
     "attachOnly": true,
-    "ssrfPolicy": {"allowedHostnames": ["browserless-site2.ai.svc.cluster.local"]},
+    "ssrfPolicy": {"allowedHostnames": ["browserless-site2.ai.svc.cluster.local", "ski.internal.tnwks.us"]},
     "defaultProfile": "cluster",
     "profiles": {
       "cluster": {
