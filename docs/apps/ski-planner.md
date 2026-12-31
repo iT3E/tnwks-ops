@@ -30,7 +30,7 @@ Two Deployments run the same image, and the database is between them:
 - `ski-planner` (command `serve`) reads the newest results from the database each
   minute and serves the page on port 8080. It keeps the last good results in its
   memory, so a new read or a lost database does not stop the page. The new look is
-  at `/next/`, beside the old page at `/`, until it has all resorts. Only Crystal
+  at `/next/`, beside the old page at `/`. It lists all resorts. Only Crystal
   Mountain has a 3D map so far.
 
 A new page starts beside the old one, and gets visitors when it has results
