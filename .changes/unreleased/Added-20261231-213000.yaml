@@ -1,6 +1,0 @@
-kind: Added
-body: >-
-  The Cognito app client of Immich also holds its callbacks and its logout URL
-  under the apex, and the client of the sign-in server the landing page of
-  Grafana there. The internal URLs stay.
-time: 2026-12-31T21:30:00.000000000Z

@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.843.0 - 2026-12-31
+
+### Added
+
+* The Cognito app client of Immich also holds its callbacks and its logout URL under the apex, and the client of the sign-in server the landing page of Grafana there. The internal URLs stay.
+
 ## v2.842.0 - 2026-12-31
 
 ### Added
