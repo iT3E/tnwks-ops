@@ -87,17 +87,27 @@ no Loki and the app has no metrics. So they do not need the pod or a log line.
 | --- | --- | --- |
 | `SkiPlannerResultsLate` | No complete run was stored for 9 hours: the next run is 3 hours late. Also when the counters are gone for 15 minutes | The page shows the last results |
 | `SkiPlannerResultsTooOld` | No complete run was stored for 24 hours | The page gives no call. Only a run that failed at its migration can still have stored the page |
-| `SkiPlannerRunFails` | The storage fails again and again, for about 30 to 60 minutes | New results can be missing or not complete. The log tells which part failed |
+| `SkiPlannerRunFails` | Database work fails again and again, for about 30 to 90 minutes. The cause is a run of the collector or statements of the page | New results can be missing or not complete. The two logs tell which part failed |
 
 A run that can not reach the database writes nothing, so only the first two
 alerts see it. A run that fails and then is stored at a later try gives no alert.
-A complete run writes more than 1,000 rows, and the limit is 100. If a later
-version writes much less, change the limit.
+Four releases in 90 minutes give a false `SkiPlannerRunFails`.
+
+A complete run writes more than 1,000 rows, and the limit is 500. PostgreSQL also
+counts the rows of a transaction that it takes back, so failed tries add rows.
+The limit holds for 3 rows at each try for a day, and for 9 rows at each try for
+9 hours. If a later version writes much less in a run, or much more in a failed
+try, change the limit.
+
+The rules load at homelab-wsl-02 only. After a move of the app to homelab-wsl no
+rule watches it. A new or restored database starts its counters again, so
+`SkiPlannerResultsLate` can fire until the next complete run.
 
 First read the log, then the state of the pod and of the database:
 
 ```bash
 kubectl -n ski-planner logs deploy/ski-planner-collector | grep -E 'storage stopped|"command"'
+kubectl -n ski-planner logs deploy/ski-planner --tail=100
 kubectl -n ski-planner get deploy,pod
 kubectl -n databases get cluster ski-planner-pg
 ```

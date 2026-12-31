@@ -10,9 +10,11 @@ metadata:
 # The log of the collector goes to no Loki (site 2 ships the logs of Job pods
 # only), and the app has no metrics. So these alerts read the counters of its
 # database, which CloudNativePG gives already. Only the collector writes there.
-# A run writes 1,189 rows or more (2026-12-31), also when no forecast changed,
-# and between two runs the counters stand still. A run that stops at the
-# migration writes one row at most. The limit of 100 rows is between the two.
+# The four runs of 2026-12-31 wrote 1,191 to 3,767 rows, also when no forecast
+# changed, and between two runs the counters stood still. PostgreSQL also counts
+# the rows of a transaction that it takes back. So a run that stops at the
+# migration adds a few rows at each try, and the page adds one row. The limit of
+# 500 rows is between a good run and a day of failed tries.
 # Cases in observability/rule-tests/ski-planner.yaml.
 spec:
   groups:
@@ -26,7 +28,7 @@ spec:
           expr: >-
             sum(increase(cnpg_pg_stat_database_tup_inserted{namespace="databases", datname="ski_planner"}[8h45m]))
             + sum(increase(cnpg_pg_stat_database_tup_updated{namespace="databases", datname="ski_planner"}[8h45m]))
-            < 100
+            < 500
             or sum(absent(cnpg_pg_stat_database_tup_inserted{namespace="databases", datname="ski_planner"}))
           for: 15m
           labels:
@@ -41,7 +43,7 @@ spec:
           expr: >-
             sum(increase(cnpg_pg_stat_database_tup_inserted{namespace="databases", datname="ski_planner"}[23h45m]))
             + sum(increase(cnpg_pg_stat_database_tup_updated{namespace="databases", datname="ski_planner"}[23h45m]))
-            < 100
+            < 500
           for: 15m
           labels:
             severity: warning
@@ -50,23 +52,26 @@ spec:
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/ski-planner.md#the-alerts"
             summary: "The ski planner had no complete run for 24 hours."
             description: "The page gives no call when its newest results are more than 24 hours old. Only a run that failed at its migration can still have stored the page. Check the pod and the log of deploy/ski-planner-collector in the namespace ski-planner."
-        # A run that ends as failed tries its storage again every 10 minutes.
+        # A run that ends as failed tries its storage again 10 minutes later.
         # An error in the database counts as a rollback at each try. An error
-        # in the code of the app comes after the forecasts, so each try writes
-        # the same rows again: writes in 6 of the last 9 steps of 10 minutes. A
-        # good run writes in 1 or 2 steps. 11m, because increase() over 10m
-        # does not see a change between two windows.
+        # in the code of the app comes after the forecasts, so each try updates
+        # the same rows again. With a slow router the tries are about 20 minutes
+        # apart, and that is 4 of the last 9 steps of 10 minutes. The rule reads
+        # updated rows only: a good run updates them in one step, and can store
+        # its calls (new rows) in the next step. So 4 releases in 90 minutes
+        # give a false alarm, and 3 do not. 11m, because increase() over 10m
+        # does not see a change between two windows. The page can cause a
+        # rollback too: it reads the same database.
         - alert: SkiPlannerRunFails
           expr: >-
             sum(increase(cnpg_pg_stat_database_xact_rollback{namespace="databases", datname="ski_planner"}[1h])) >= 3
             or count_over_time((
-            sum(increase(cnpg_pg_stat_database_tup_inserted{namespace="databases", datname="ski_planner"}[11m]))
-            + sum(increase(cnpg_pg_stat_database_tup_updated{namespace="databases", datname="ski_planner"}[11m]))
-            > 100)[90m:10m]) >= 6
+            sum(increase(cnpg_pg_stat_database_tup_updated{namespace="databases", datname="ski_planner"}[11m]))
+            > 500)[90m:10m]) >= 4
           labels:
             severity: warning
           annotations:
             dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-apps?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/ski-planner.md#the-alerts"
-            summary: "A run of the ski planner fails again and again."
-            description: "The collector tries to store its results every 10 minutes and does not finish. Look for 'storage stopped' in the log of deploy/ski-planner-collector in the namespace ski-planner."
+            summary: "The database work of the ski planner fails again and again."
+            description: "Either a run of the collector can not store its results and tries again, or statements of the page fail. Four releases in 90 minutes look the same. Look for 'storage stopped' in the log of deploy/ski-planner-collector, and then read the log of deploy/ski-planner, both in the namespace ski-planner."
