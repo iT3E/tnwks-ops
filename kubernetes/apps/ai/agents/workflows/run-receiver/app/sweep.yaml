@@ -52,7 +52,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: sweep
-              image: ghcr.io/it3e/tnwks-workflow-agents:0.16.0@sha256:38864efeb99c729c762fd43ca41849c27a9f765d1afd9ada3b7f6535d6439182
+              image: ghcr.io/it3e/tnwks-workflow-agents:0.17.0@sha256:7a31bb80670d17d1157d099b10b36b8142254583734ebbb468647d8f3b1e8501
               imagePullPolicy: IfNotPresent
               args: ["sweep"]
               env:
