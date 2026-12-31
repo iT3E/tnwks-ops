@@ -139,6 +139,7 @@ MUST_FAIL = [
 
 # The sources that stay without a copy, each in a file that uses it.
 NOT_COPIED = {
+    "github-cli": (".github/workflows/deploy.yaml", '          curl -fsSL -o gh.tar.gz "https://github.com/cli/cli/releases/download/@{GH_CLI_VERSION}/gh_@{GH_CLI_VERSION#v}_linux_amd64.tar.gz"\n'),
     "flux-install-manifests": ("kubernetes/bootstrap/kustomization.yaml", "  - github.com/fluxcd/flux2/manifests/install?ref=v2.22.2\n"),
     "router-block-lists": ("infrastructure/terraform/environments/prod/mikrotik/locals.tf", '      "https://raw.githubusercontent.com/VeleSila/yhosts/master/hosts",\n'),
     "dashboard-sdk": ("observability/pyproject.toml", '  "sdk @ git+https://github.com/grafana/grafana-foundation-sdk@0a1b#subdirectory=python",\n'),
