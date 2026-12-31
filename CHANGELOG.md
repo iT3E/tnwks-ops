@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.812.0 - 2026-12-31
+
+### Changed
+
+* The household agent and its restore-test checks move to tnwks-agent-image 0.39.0, OpenClaw 2026.12.24
+
 ## v2.811.0 - 2026-12-31
 
 ### Changed
