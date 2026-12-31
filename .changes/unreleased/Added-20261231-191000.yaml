@@ -1,0 +1,7 @@
+kind: Added
+body: >-
+  A name under the apex for the LAN-only apps of site 1, next to the internal
+  one: Alertmanager, blackbox-exporter, the Grafana kiosk host, Hajimari, the Mealie
+  kiosk host, the Obsidian database and Prometheus.
+  A check of the record test holds both names of an app to the same Ingresses
+  and paths.

@@ -137,7 +137,7 @@ def test_the_names_of_the_records_are_those_of_the_file():
 
 
 def test_each_internal_host_of_site_1_has_a_record():
-    missing = internal_hosts() - record_names()
+    missing = internal_hosts() - record_names() - {f"{app}.{APEX}" for app in apex_apps()}
     assert missing == WILDCARD_ONLY, (
         f"no record in {DNS.relative_to(ROOT)} for {sorted(missing - WILDCARD_ONLY)}; "
         f"a record now for {sorted(WILDCARD_ONLY - missing)}: take it off WILDCARD_ONLY")
@@ -532,6 +532,61 @@ def check_6_each_entry_with_no_ingress_is_listed(apps: dict, hosts: dict, no_ing
             + [f"{app} is on NO_INGRESS and has an Ingress" for app in sorted(no_ingress & served)])
 
 
+def chart_ingresses(node):
+    """Each ingress of the class in chart values, in the forms of chart_hosts."""
+    if isinstance(node, dict):
+        if CLASS in (node.get("className"), node.get("ingressClassName")) and isinstance(node.get("hosts"), list):
+            yield node
+        for value in node.values():
+            yield from chart_ingresses(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from chart_ingresses(value)
+
+
+@functools.cache
+def ingresses_by_host(site: str) -> tuple[tuple[str, dict, frozenset[str]], ...]:
+    """Each internal Ingress of a site: a label, its hosts with what each one
+    serves, and the hosts that its TLS block lists."""
+    found = []
+
+    def add(label: str, rules: list, tls: list, release: str = "") -> None:
+        def name(host) -> str:
+            return substitute(str(host), site).replace("{{ .Release.Name }}", release)
+        hosts = {name(r["host"] if isinstance(r, dict) else r): r.get("http", r.get("paths")) if isinstance(r, dict) else None
+                 for r in rules}
+        found.append((label, hosts, frozenset(name(h) for part in tls for h in part.get("hosts", []))))
+
+    for namespace, doc in walk(ROOT / "kubernetes/clusters" / site / "apps"):
+        label = f"{namespace}/{doc.get('metadata', {}).get('name')}"
+        if doc.get("kind") == "Ingress" and doc["spec"].get("ingressClassName") == CLASS:
+            add(label, doc["spec"]["rules"], doc["spec"].get("tls") or [])
+        elif doc.get("kind") == "HelmRelease":
+            release = doc["spec"].get("releaseName") or doc["metadata"]["name"]
+            for part in chart_ingresses(doc["spec"].get("values") or {}):
+                add(label, part["hosts"], part.get("tls") or [], release)
+    return tuple(found)
+
+
+def check_8_both_names_of_an_app_are_on_each_ingress(ingresses, apps: dict) -> list[str]:
+    """Check 8: each Ingress with the internal host of an app of the map has its
+    apex host too, with the same paths and the same place in the TLS block. So a
+    refused path is refused under both names."""
+    problems = []
+    for label, hosts, tls in ingresses:
+        for app in sorted(apps):
+            internal, apex = f"{app}.{INTERNAL}", f"{app}.{APEX}"
+            if internal not in hosts:
+                continue
+            if apex not in hosts:
+                problems.append(f"{label}: {internal} and no {apex}")
+            elif hosts[internal] != hosts[apex]:
+                problems.append(f"{label}: other paths for {apex}")
+            elif (internal in tls) != (apex in tls):
+                problems.append(f"{label}: one of the names of {app} is not in its TLS block")
+    return problems
+
+
 def entry(address: str, lan_only: bool = True, expr: str | None = None) -> dict:
     return {"expr": expr or f'"{address}"', "address": address, "lan_only": lan_only}
 
@@ -656,6 +711,28 @@ def test_check_6_fails_on_purpose():
         "nothing has no Ingress and is not on NO_INGRESS"]
     assert check_6_each_entry_with_no_ingress_is_listed({}, hosts, {"grafana"}) == [
         "grafana is on NO_INGRESS and has an Ingress"]
+
+
+@pytest.mark.parametrize("site", SITES.values())
+def test_check_8_both_names_of_an_app_are_on_each_ingress(site):
+    assert check_8_both_names_of_an_app_are_on_each_ingress(ingresses_by_host(site), apex_apps()) == []
+    # The walk sees the same hosts as the other checks.
+    assert {host for _, hosts, _ in ingresses_by_host(site) for host in hosts} == internal_hosts(site)
+
+
+def test_check_8_fails_on_purpose():
+    apps = {"grafana-embed": entry("10.10.95.10")}
+    internal, apex = f"grafana-embed.{INTERNAL}", f"grafana-embed.{APEX}"
+    page, login = {"paths": ["/"]}, {"paths": ["/login"]}
+    both = ("a", {internal: page, apex: page}, frozenset({internal, apex}))
+    check = check_8_both_names_of_an_app_are_on_each_ingress
+    assert check([both], apps) == []
+    assert check([both, ("b", {internal: login}, frozenset())], apps) == [f"b: {internal} and no {apex}"]
+    assert check([("c", {internal: login, apex: page}, frozenset())], apps) == [f"c: other paths for {apex}"]
+    assert check([("d", {internal: page, apex: page}, frozenset({internal}))], apps) == [
+        "d: one of the names of grafana-embed is not in its TLS block"]
+    # An app that is not in the map keeps its internal name alone.
+    assert check([("e", {internal: page}, frozenset())], {}) == []
 
 
 def test_an_app_on_the_apex_probe_list_is_probed_under_the_apex(monkeypatch):
