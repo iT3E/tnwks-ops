@@ -542,8 +542,7 @@ sites, each with a test case that fails on purpose:
    site 1 for the test name. An app with a VIP local reads its address from it.
 6. An entry with no Ingress is on `NO_INGRESS`: `mqtt`, `wazuh-agents`,
    `valheim` and the test name.
-7. A CNAME under the apex points at a LAN-only entry.
-8. Each internal Ingress of an app of the map has both names of the app, with the
+7. Each internal Ingress of an app of the map has both names of the app, with the
    same paths, so a path that is refused is refused under both.
 
 To move an app: add the apex host to its internal Ingress. When Flux shows the

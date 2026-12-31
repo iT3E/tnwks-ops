@@ -34,10 +34,11 @@ kubectl -n ski-planner logs -l app.kubernetes.io/name=terrain-check --tail=-1 | 
 
 ## The test version
 
-`https://ski.internal.tnwks.us`, on the home network and the VPN only: the
-internal ingress of homelab-wsl-02 and a record of the router
-(`wsl02_ski` in `dns-sites.tf`). It has no login. The start of a person goes to
-the pod for one request, and nothing stores it. No probe watches it (`UNPROBED` in `observability/inventory.py`).
+`https://ski.internal.tnwks.us` and the same name under the apex, on the home
+network and the VPN only: the internal ingress of homelab-wsl-02 and a record of
+the router for each name (`wsl02_ski` and `apex_apps` in `dns-sites.tf`). It has
+no login. The start of a person goes to the pod for one request, and nothing
+stores it. No probe watches it (`UNPROBED` in `observability/inventory.py`).
 
 Two Deployments run the same image, and the database is between them:
 

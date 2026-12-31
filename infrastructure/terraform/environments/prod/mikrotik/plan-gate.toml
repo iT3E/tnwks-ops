@@ -1,63 +1,68 @@
 # The plan gate of this root (docs/operations/ci.md, "The plan gate"): the
-# records under the apex of the LAN-only apps of site 1 (docs/wsl/multi-site.md,
-# "Names under the apex"). An A record and a dummy AAAA for each app, and the
-# order of the static records that takes them in. Remove this file in the pull
-# request after the apply.
+# records under the apex of the LAN-only apps of site 2 (docs/wsl/multi-site.md,
+# "Names under the apex"). An A record and a dummy AAAA for each app, the
+# removal of the CNAME test record, and the order of the static records. Remove
+# this file in the pull request after the apply.
 [[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_alertmanager\"]"
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_immichframe\"]"
 action = "create"
 
 [[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_alertmanager_aaaa\"]"
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_immichframe_aaaa\"]"
 action = "create"
 
 [[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_blackbox_exporter\"]"
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_kitchen_screensaver\"]"
 action = "create"
 
 [[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_blackbox_exporter_aaaa\"]"
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_kitchen_screensaver_aaaa\"]"
 action = "create"
 
 [[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_grafana_embed\"]"
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_prowlarr\"]"
 action = "create"
 
 [[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_grafana_embed_aaaa\"]"
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_prowlarr_aaaa\"]"
 action = "create"
 
 [[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_hajimari\"]"
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_qbittorrent\"]"
 action = "create"
 
 [[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_hajimari_aaaa\"]"
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_qbittorrent_aaaa\"]"
 action = "create"
 
 [[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_mealie_embed\"]"
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_radarr\"]"
 action = "create"
 
 [[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_mealie_embed_aaaa\"]"
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_radarr_aaaa\"]"
 action = "create"
 
 [[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_obsidian_couchdb\"]"
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_ski\"]"
 action = "create"
 
 [[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_obsidian_couchdb_aaaa\"]"
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_ski_aaaa\"]"
 action = "create"
 
 [[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_prometheus\"]"
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_sonarr\"]"
 action = "create"
 
 [[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_prometheus_aaaa\"]"
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_sonarr_aaaa\"]"
 action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_cname_probe_cname\"]"
+action = "delete"
+reason = "The CNAME test record, which names no app"
 
 [[residual]]
 address = "module.mikrotik.routeros_move_items.dns_static"
