@@ -734,6 +734,9 @@ turns two kinds of line into series:
   whole context was written to the cache again. A rebuild is the most
   expensive kind of call. The source `mode_zero` holds these series at 0;
   they are at most 48 more.
+- **The board AI Usage** shows the use by trust domain, tool, conversation and
+  run; the board AI shows the health. The id of a conversation is only in the
+  log lines, never a metric label, so those panels read Loki.
 - **One plan, so no domain on the plan series.** The newest `plan_limit`
   line of any trust domain sets the value of its window. The domain of the
   line stays in Loki.

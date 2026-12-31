@@ -1,0 +1,447 @@
+---
+# The outside sources of this repository: what it takes from GitHub, in 13
+# classes, and how a copy of each class is made. The CI check
+# .github/scripts/outside-sources.py fails when a file of this repository names
+# a GitHub address that is not here. README.md in this folder tells how to add
+# a source, and in which short form an address is written.
+#
+# In a pattern, `*` stays between two slashes, `**` crosses them, and a last
+# `/**` also covers the address before it. Case does not matter. When two
+# patterns cover an address, the one with the longest text before its first
+# wildcard wins.
+version: 1
+
+methods:
+  git-bundle: A Git bundle of the repository, with each branch and tag.
+  image: The image by digest, for each platform in use, as an OCI image layout.
+  oci-chart: The chart at the version that Git pins, from its OCI registry.
+  http-chart: The chart at the version that Git pins, from the index of its HTTP repository.
+  provider-mirror: The provider at the version of the lock file, as terraform providers mirror writes it.
+  module-source: The source of the module at one exact version, as terraform get writes it to .terraform/modules. The record of the copy holds that version.
+  file: The file at the version that Git pins. When Git holds a checksum, the copy must match it.
+
+classes:
+  - id: repos
+    name: Repos
+    note: Each repository of the owner, private ones included, also when no file names it.
+    copies:
+      - method: git-bundle
+        addresses:
+          - github.com/iT3E/*
+
+  - id: ghcr-images
+    name: Images on GHCR
+    note: >-
+      One pattern for each image, because the copy takes the image names from
+      Git and from the running containers. A chart on GHCR starts with oci://
+      and is not in this pattern.
+    copies:
+      - method: image
+        addresses:
+          - ghcr.io/**
+
+  - id: ghcr-charts
+    name: Charts on GHCR
+    copies:
+      - method: oci-chart
+        addresses:
+          - oci://ghcr.io/actions/actions-runner-controller-charts
+          - oci://ghcr.io/bjw-s/helm
+          - oci://ghcr.io/home-operations/charts
+          - oci://ghcr.io/prometheus-community/charts
+          - oci://ghcr.io/weaveworks/charts
+
+  - id: pages-charts
+    name: Charts on GitHub Pages
+    note: The last three have a domain of their own, and DNS points it to GitHub Pages.
+    copies:
+      - method: http-chart
+        addresses:
+          - angelnu.github.io/helm-charts
+          - aquasecurity.github.io/helm-charts
+          - cloudnative-pg.github.io/charts
+          - emberstack.github.io/helm-charts
+          - flannel-io.github.io/flannel
+          - grafana-community.github.io/helm-charts
+          - grafana.github.io/helm-charts
+          - kubernetes-sigs.github.io/descheduler
+          - kubernetes-sigs.github.io/metrics-server
+          - kubernetes-sigs.github.io/node-feature-discovery/charts
+          - kubernetes.github.io/ingress-nginx
+          - metallb.github.io/metallb
+          - oauth2-proxy.github.io/manifests
+          - stakater.github.io/stakater-charts
+          - hajimari.io
+          - helm.cilium.io
+          - k8s-at-home.com/charts
+
+  - id: terraform-providers
+    name: Terraform providers and modules
+    note: >-
+      The Terraform registry sends the download of these to GitHub. The lock
+      file pins the exact version of a provider, and it does not pin a module.
+      For a module, the files name only a range of versions. The copy runs
+      terraform get in the root and reads the exact version from
+      .terraform/modules/modules.json. Terraform takes the newest version in
+      the range, so this is the version that a new checkout gets on that day.
+    copies:
+      - method: provider-mirror
+        addresses:
+          - registry.terraform.io/carlpett/sops
+          - registry.terraform.io/cloudflare/cloudflare
+          - registry.terraform.io/integrations/github
+          - registry.terraform.io/kristofferahl/healthchecksio
+          - registry.terraform.io/mastercard/restapi
+          - registry.terraform.io/terraform-routeros/routeros
+          - registry.terraform.io/ubiquiti-community/unifi
+      - method: module-source
+        addresses:
+          - registry.terraform.io/terraform-aws-modules/iam/aws
+          - registry.terraform.io/terraform-aws-modules/kms/aws
+
+  - id: rebuild-tools
+    name: Rebuild tools
+    note: >-
+      talosctl, flux, sops, age, uv and task, and immich-go, which a restore of
+      the photo archive needs. The Taskfile installs flux and task from
+      Homebrew taps.
+    copies:
+      - method: file
+        addresses:
+          - github.com/astral-sh/uv/releases/**
+          - github.com/FiloSottile/age/releases/**
+          - github.com/fluxcd/flux2/releases/**
+          - github.com/fluxcd/homebrew-tap
+          - github.com/getsops/sops/releases/**
+          - github.com/go-task/homebrew-tap
+          - github.com/go-task/task/releases/**
+          - github.com/siderolabs/talos/releases/**
+          - github.com/simulot/immich-go/releases/**
+
+  - id: node-images
+    name: Node images
+    copies:
+      - method: image
+        addresses:
+          - ghcr.io/siderolabs/installer
+          - ghcr.io/siderolabs/kubelet
+          - ghcr.io/siderolabs/talos
+
+  - id: other-flux-sources
+    name: Other Flux sources
+    note: Two CronJobs of the agent checks download the OpenShell CLI at each start.
+    copies:
+      - method: git-bundle
+        addresses:
+          - github.com/kubernetes-sigs/agent-sandbox
+          - github.com/rancher/local-path-provisioner
+      - method: oci-chart
+        addresses:
+          - oci://ghcr.io/home-operations/charts/kopiur
+          - oci://ghcr.io/nvidia/openshell/helm-chart
+      - method: file
+        addresses:
+          - github.com/NVIDIA/OpenShell/releases/**
+
+  - id: ansible-collections
+    name: Ansible collections
+    copies:
+      - method: git-bundle
+        addresses:
+          - github.com/ansible-collections/ansible.posix
+          - github.com/ansible-collections/ansible.windows
+          - github.com/ansible-collections/community.docker
+          - github.com/ansible-collections/community.general
+          - github.com/ansible-collections/community.library_inventory_filtering
+          - github.com/ansible-collections/community.sops
+
+  - id: windows-files
+    name: Files for the Windows hosts
+    copies:
+      - method: file
+        addresses:
+          - github.com/dorssel/usbipd-win/releases/**
+          - github.com/google-coral/libedgetpu/releases/**
+          - github.com/google-coral/pycoral/releases/**
+          - github.com/google-coral/test_data/raw/**
+          - github.com/libusb/libusb/releases/**
+          - github.com/microsoft/WSL/releases/**
+          - github.com/prometheus-community/smartctl_exporter/releases/**
+          - github.com/prometheus-community/windows_exporter/releases/**
+          - github.com/smartmontools/smartmontools/releases/**
+          - github.com/winsw/winsw/releases/**
+
+  - id: home-assistant-addons
+    name: Home Assistant add-ons
+    copies:
+      - method: file
+        addresses:
+          - github.com/blakeblackshear/frigate-hass-integration/archive/**
+          - github.com/christiaangoossens/hass-oidc-auth/releases/**
+          - github.com/dermotduffy/advanced-camera-card/releases/**
+          - github.com/homeassistant-ai/ha-mcp/archive/**
+          - github.com/jxlarrea/voice-satellite-card-integration/releases/**
+          - github.com/NemesisRE/kiosk-mode/releases/**
+          - github.com/nkcx/ha-pacific-power/archive/**
+          - github.com/PiotrMachowski/Home-Assistant-custom-components-Xiaomi-Cloud-Map-Extractor/releases/**
+          - github.com/PiotrMachowski/lovelace-xiaomi-vacuum-map-card/releases/**
+
+  - id: flux-folders
+    name: Two Flux folders
+    note: The Thanos dashboards and the Pyrra CRDs. The Pyrra CRDs are files of this repository now.
+    copies:
+      - method: file
+        addresses:
+          - raw.githubusercontent.com/monitoring-mixins/website/master/assets/thanos/dashboards/**
+          - raw.githubusercontent.com/pyrra-dev/pyrra/**
+
+  - id: kit-software
+    name: Software of the kit
+    note: The registry and the Git server of the recovery kit. No file names them before the kit is here.
+    copies:
+      - method: image
+        addresses:
+          - ghcr.io/charmbracelet/soft-serve
+          - ghcr.io/project-zot/zot-linux-amd64
+
+# Sources that stay without a copy. This is a decision, and each reason says what
+# stops, or does not stop, without GitHub. An entry holds only for its files. A
+# source that a cluster, a rebuild or a restore needs belongs in a class.
+not_copied:
+  - id: flux-install-manifests
+    reason: >-
+      Nothing applies the folder kubernetes/bootstrap today, so nothing stops.
+      The Flux manifests that a cluster runs are in its flux-system folder.
+    files:
+      - kubernetes/bootstrap/kustomization.yaml
+    addresses:
+      - github.com/fluxcd/flux2/manifests/install
+
+  - id: router-block-lists
+    reason: >-
+      The lists only block names, so a name still resolves without them. The
+      documentation of RouterOS (read on 2026-12-28) says that the router keeps
+      a copy of each list on its storage and checks the lists every 4 hours. It
+      does not say what happens to a loaded list when its address cannot be
+      read, or after a restart of the router, so this is not known.
+    files:
+      - infrastructure/terraform/environments/prod/mikrotik/locals.tf
+    addresses:
+      - paulgb.github.io/BarbBlock/blacklists/hosts-file.txt
+      - raw.githubusercontent.com/anudeepND/blacklist/master/**
+      - raw.githubusercontent.com/AssoEchap/stalkerware-indicators/master/**
+      - raw.githubusercontent.com/bigdargon/hostsVN/master/**
+      - raw.githubusercontent.com/crazy-max/WindowsSpyBlocker/master/**
+      - raw.githubusercontent.com/DandelionSprout/adfilt/master/**
+      - raw.githubusercontent.com/FadeMind/hosts.extras/master/**
+      - raw.githubusercontent.com/hagezi/dns-blocklists-legacy/main/**
+      - raw.githubusercontent.com/jdlingyu/ad-wars/master/**
+      - raw.githubusercontent.com/matomo-org/referrer-spam-blacklist/master/**
+      - raw.githubusercontent.com/Perflyst/PiHoleBlocklist/master/**
+      - raw.githubusercontent.com/PolishFiltersTeam/KADhosts/master/**
+      - raw.githubusercontent.com/RooneyMcNibNug/pihole-stuff/master/**
+      - raw.githubusercontent.com/Spam404/lists/master/**
+      - raw.githubusercontent.com/VeleSila/yhosts/master/**
+
+  - id: dashboard-sdk
+    reason: The generated dashboards are in this repository, so no dashboard stops, but a new environment cannot run their generator.
+    files:
+      - observability/pyproject.toml
+      - observability/uv.lock
+    addresses:
+      - github.com/grafana/grafana-foundation-sdk
+
+  - id: workstation-tools
+    reason: No cluster, rebuild or restore uses the betterleaks hook, cloudflared or gitops of a workstation, but a new workstation cannot install them.
+    files:
+      - .pre-commit-config.yaml
+      - Taskfile.yml
+    addresses:
+      - github.com/betterleaks/betterleaks
+      - github.com/cloudflare/homebrew-cloudflare
+      - github.com/weaveworks/homebrew-tap
+
+  - id: ci-chart
+    reason: Only a test on GitHub Actions downloads this chart, and that test does not run without GitHub.
+    files:
+      - .github/workflows/observability.yaml
+    addresses:
+      - bjw-s-labs.github.io/helm-charts/other/**
+
+  - id: edge-lab-crds
+    reason: The CRD files that this program makes are in this repository, so the lab still runs, but nobody can make them again from a new release.
+    files:
+      - kubernetes/apps/ai/agents/lab/edge-lab/app/crds/build.py
+    addresses:
+      - github.com/envoyproxy/gateway
+
+  - id: terrain-check
+    reason: The terrain check is a test for one run, and the ski planner does not use its result. Only that test cannot run without GitHub.
+    files:
+      - kubernetes/apps/ski-planner/networkpolicy.yaml
+      - kubernetes/apps/ski-planner/terrain-check/app/scripts/fetch.py
+    addresses:
+      - jrosiene.github.io
+      - codeload.github.com/{repository}/tar.gz/{commit}
+
+# Addresses that are no source of the clusters. Each needs a reason. Keep one
+# as narrow as possible: exact addresses, and the files that hold them.
+exclusions:
+  - id: docs
+    reason: A link in a document is for a reader. Nothing downloads it.
+    files:
+      - "**/*.md"
+      - docs/**
+      - .changes/**
+
+  - id: comments
+    reason: A comment line is for a reader. Text after a value on the same line is not excluded.
+    comments:
+      - prefix: "#"
+        files:
+          - "**/*.yaml"
+          - "**/*.yml"
+          - "**/*.toml"
+          - "**/*.tf"
+          - "**/*.hcl"
+          - "**/*.py"
+          - "**/*.sh"
+          - "**/*.txt"
+          - "**/*.in"
+          - "**/*.env"
+          - "**/*.ps1"
+          - bin/*
+          - infrastructure/configure
+      - prefix: "//"
+        files:
+          - "**/*.json5"
+          - "**/*.js"
+          - "**/*.go"
+
+  - id: actions
+    reason: GitHub runs the actions and the workflows that a workflow calls. They have no use when GitHub is away.
+    addresses:
+      - uses:**
+
+  - id: tests
+    reason: Test data and test programs. Nothing that a cluster runs reads these files.
+    files:
+      - .github/scripts/test_*.py
+      - "**/tests/**"
+      - observability/generated/rule-tests*.yaml
+      - observability/vector-tests/**
+
+  - id: inventory
+    reason: The patterns of this file, and the examples of the check that reads it.
+    files:
+      - .github/scripts/outside-sources.py
+      - infrastructure/outside-sources/inventory.yaml
+
+  - id: update-rules
+    reason: The rules of Renovate name a package to say how to update it. The file that uses the package names it too.
+    files:
+      - .github/renovate.json5
+      - .github/renovate/**
+
+  - id: web-pages
+    reason: Pages for a reader, for example the runbook link of an alert. A raw file is not in these patterns.
+    addresses:
+      - github.com/*/*/actions/runs/**
+      - github.com/*/*/blob/**
+      - github.com/*/*/issues/*
+      - github.com/*/*/pull/*
+      - github.com/settings/tokens/new
+
+  - id: provenance
+    reason: The origin of a file that is in this repository. No cluster downloads it again.
+    files:
+      - kubernetes/apps/monitoring/grafana/upstream/catalogue.json
+      - security/catalog/prowler.json
+      - security/catalog/wazuh.json
+    addresses:
+      - github.com/kubernetes/ingress-nginx/tree/**
+      - github.com/prometheus-operator/kube-prometheus
+      - github.com/prowler-cloud/prowler/tree/**
+      - github.com/unpoller/dashboards
+      - github.com/wazuh/wazuh/tree/**
+      - oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack
+      - raw.githubusercontent.com/kubernetes/ingress-nginx/*/deploy/grafana/dashboards/nginx.json
+
+  - id: credits
+    reason: A label, a credit or a message that names a project.
+    files:
+      - infrastructure/ansible/playbooks/01-talos-bootstrap.yml
+      - infrastructure/configure
+      - kubernetes/apps/selfhosted/immich/sync/scripts/gphotos.py
+    addresses:
+      - github.com/eyalgal/album_slideshow
+      - github.com/mikefarah/yq
+      - github.com/mozilla/sops
+      - github.com/siderolabs/talos
+
+  - id: own-page
+    reason: The home page field of this repository on GitHub.
+    files:
+      - infrastructure/terraform/environments/prod/github/main.tf
+    addresses:
+      - it3e.github.io/tnwks-ops
+
+  - id: names
+    reason: These look like a host and are a name. They are API groups, the issuer of the CI login and a mail domain.
+    addresses:
+      - actions.github.com/**
+      - aquasecurity.github.io
+      - token.actions.githubusercontent.com/**
+      - users.noreply.github.com
+
+  - id: api
+    reason: The GitHub API is a service, and a copy of it is not possible. A path that downloads code is not in these patterns.
+    addresses:
+      - api.github.com
+      - api.github.com/repos/*/actions/**
+      - api.github.com/repos/*/pulls/*
+
+  - id: hosts
+    reason: A host with no path in a network policy, a proxy setting or a Git setting. It allows a connection and names no source.
+    files:
+      - .github/workflows/state-move.yaml
+      - kubernetes/apps/**/networkpolicy.yaml
+      - kubernetes/apps/ai/agents/infra/git-gate/app/deployment.yaml
+      - kubernetes/apps/ai/agents/workflows/run-receiver/app/policies/merge-check.yaml
+    addresses:
+      - codeload.github.com
+      - github.com
+      - github.com/.extraheader=AUTHORIZATION
+      - objects.githubusercontent.com
+      - pkg-containers.githubusercontent.com
+      - raw.githubusercontent.com
+      - release-assets.githubusercontent.com
+
+  - id: compatibility-report
+    reason: A weekly report reads these pages to compare versions. It installs nothing.
+    files:
+      - .github/dependency-compatibility.json
+    addresses:
+      - api.github.com/repos/google-coral/libedgetpu/releases
+      - api.github.com/repos/google-coral/pycoral/releases
+      - raw.githubusercontent.com/linuxserver/docker-unifi-network-application/master/README.md
+
+  - id: go-modules
+    reason: Go downloads a module from proxy.golang.org, which keeps its own copy.
+    files:
+      - "**/go.mod"
+      - "**/go.sum"
+
+  - id: hashicorp-providers
+    reason: HashiCorp serves its own providers from releases.hashicorp.com.
+    addresses:
+      - registry.terraform.io/hashicorp/*
+
+  - id: other-chart-hosts
+    reason: Chart repositories that are not on GitHub Pages. A DNS lookup of each of these five hosts on 2026-12-28 showed no address of GitHub Pages and no name on github.io.
+    addresses:
+      - ananace.gitlab.io/charts
+      - charts.jetstack.io
+      - charts.rook.io/release
+      - oci://codeberg.org/k8s-gateway/charts
+      - oci://registry-1.docker.io/bitnamicharts

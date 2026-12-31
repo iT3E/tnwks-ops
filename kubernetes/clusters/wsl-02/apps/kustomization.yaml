@@ -103,6 +103,8 @@ resources:
   - ../../../apps/networking/ingress-nginx-internal/ks.yaml
   # The internal ingress on the shared VIPs 10.10.95.10 and .200 (BGP).
   - ../../../apps/networking/ingress-nginx-internal/shared-vip-ks.yaml
+  # What a policy of Envoy Gateway may hold.
+  - ../../../apps/networking/envoy-gateway/ks.yaml
   # UniFi controller and the VIP that follows its active pod.
   - ../../../apps/networking/unifi/ks.yaml
   - ../../../apps/networking/unifi/inform-vip-ks.yaml
@@ -189,6 +191,10 @@ resources:
   - ../../../apps/ski-planner/router/ks.yaml
   - ../../../apps/ski-planner/app-ks.yaml
   - ../../../apps/ski-planner/terrain-check/ks.yaml
+  # Its preview site: unreviewed work, samples only, no egress
+  # (docs/apps/ski-preview.md).
+  - ../../../apps/ski-preview/namespace.yaml
+  - ../../../apps/ski-preview/ks.yaml
   - ../../../apps/monitoring/pushgateway/ks.yaml
   # Trivy Operator (kubernetes/apps/security/trivy-operator/README.md): the
   # checks of this cluster and of its images. Each cluster runs it with the
@@ -611,6 +617,92 @@ patches:
       metadata:
         name: ingress-nginx
         namespace: flux-system
+  # The public routes of these apps are on homelab-wsl only. No controller
+  # here serves the class nginx (ingress-nginx is deleted above), so the
+  # objects of that class go. The internal routes stay, under their names of
+  # today: the chart leaves the key out of the name when one route is left, so
+  # Jellyfin names its own (observability/tests/test_site2_routes.py).
+  - target:
+      kind: Kustomization
+      name: "mealie|wizarr"
+    patch: |-
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        name: not-used
+      spec:
+        patches:
+          - target:
+              kind: HelmRelease
+            patch: |-
+              - op: remove
+                path: /spec/values/ingress/app
+  - patch: |-
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        name: jellyfin
+        namespace: flux-system
+      spec:
+        patches:
+          - target:
+              kind: HelmRelease
+              name: jellyfin
+            patch: |-
+              - op: remove
+                path: /spec/values/ingress/app
+              - op: add
+                path: /spec/values/ingress/internal/nameOverride
+                value: internal
+  - patch: |-
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        name: home-assistant
+        namespace: flux-system
+      spec:
+        patches:
+          - target:
+              kind: HelmRelease
+              name: home-assistant
+            patch: |-
+              - op: remove
+                path: /spec/values/ingress/app
+              - op: remove
+                path: /spec/values/ingress/mcp-refused
+  - patch: |-
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        name: ombi
+        namespace: flux-system
+      spec:
+        patches:
+          - target:
+              kind: HelmRelease
+              name: ombi
+            patch: |-
+              - op: replace
+                path: /spec/values/ingress/main/enabled
+                value: false
+              - op: replace
+                path: /spec/values/ingress/redirect/enabled
+                value: false
+  - patch: |-
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        name: ombi-f
+        namespace: flux-system
+      spec:
+        patches:
+          - target:
+              kind: HelmRelease
+              name: ombi-f
+            patch: |-
+              - op: replace
+                path: /spec/values/ingress/main/enabled
+                value: false
   # Plausible is reached through cloudflared on homelab-wsl, whose ingress has
   # oauth2-proxy; this site has no oauth2-proxy to wait for.
   - patch: |-
@@ -622,6 +714,21 @@ patches:
       spec:
         dependsOn:
           - name: plausible-db
+        patches:
+          - patch: |-
+              $patch: delete
+              apiVersion: networking.k8s.io/v1
+              kind: Ingress
+              metadata:
+                name: plausible
+                namespace: selfhosted
+          - patch: |-
+              $patch: delete
+              apiVersion: networking.k8s.io/v1
+              kind: Ingress
+              metadata:
+                name: plausible-tracking
+                namespace: selfhosted
   - patch: |-
       $patch: delete
       apiVersion: kustomize.toolkit.fluxcd.io/v1
