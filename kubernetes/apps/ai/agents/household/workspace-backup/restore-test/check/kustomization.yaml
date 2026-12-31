@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - ./coordinator.yaml
   - ./finance.yaml
+  - ./health.yaml
 configMapGenerator:
   - name: workspace-restore-check
     files:
