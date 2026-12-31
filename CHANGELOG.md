@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.834.0 - 2026-12-31
+
+### Removed
+
+* mikrotik: the plan gate file of the router record of the ski preview, which is applied
+
 ## v2.833.0 - 2026-12-31
 
 ### Changed
