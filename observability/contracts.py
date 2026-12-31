@@ -44,6 +44,7 @@ PRODUCERS = {
     "kopiur_": "Kopiur controller (PVC backups and restores)",
     "agentgateway_": "MCP gateway (agentgateway) PodMonitor; board queries only, no rule",
     "litellm_": "model gateway (LiteLLM) Prometheus callback, its keep list and ServiceMonitor",
+    "loki:": "log lines in Loki (kubernetes/apps/monitoring/loki), by the label app",
     "openclaw_": "OpenTelemetry metrics of the personal agents, through the keep list of Alloy (agent_metrics) to the OTLP path of Prometheus",
     "apiserver_": "Kubernetes API server metrics (kept series only)",
     "plausible_": "Plausible exporter (its stats and health API)",
@@ -98,7 +99,8 @@ def panel_contracts():
             for panel in panels:
                 runbook = runbook_path(board.domain, panel.title)
                 assert (ROOT / runbook).is_file(), runbook
-                inputs = metric_names(panel.expr)
+                inputs = (sorted({f"loki:{app}" for app in re.findall(r'app="([^"]+)"', panel.expr)}) if panel.logs
+                          else metric_names(panel.expr))
                 assert inputs, (board.uid, panel.title)
                 sources = sorted(set().union(*(resolve(name) for name in inputs)))
                 result.append({

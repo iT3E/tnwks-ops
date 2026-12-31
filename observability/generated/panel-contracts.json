@@ -5482,7 +5482,7 @@
     "dashboard": "tnwks-ai",
     "tab": "Parts",
     "panel": "AI alerts firing",
-    "query": "label_replace(max by (cluster, alertname, severity) (ALERTS{cluster=~\"$cluster\",alertstate=\"firing\",alertname=~\"AgentAutomationsSyncFailed|AgentBackupMoverConfigMapDenied|AgentBackupRepositoryNotReady|AgentChannelFailing|AgentDailyArchiveFailed|AgentGatewayWriteIopsHigh|AgentHeartbeatCheckStale|AgentHeartbeatMissing|AgentInstructionCheckStale|AgentInstructionFileChanged|AgentMemoryIndexFailed|AgentMetricsUndeclared|AgentPlatformCheckStale|AgentPlatformCronJobFailed|AgentPlatformWorkloadNotReady|AgentPluginRefusingTools|AgentRunSandboxTooOld|AgentSandboxToolsFailing|AgentSessionCheckFailed|AgentSessionCheckStale|AgentTurnNotEnded|AgentWorkflowRunFailed|CalendarRenderFailed|InfraGithubAppDrift|InfraGithubTokenStale|LiteLLMBedrockCertificateExpiring|MainGithubAppDrift|MainGithubTokenStale|MergeCheckStale|ModelBridgeRateLimited|ModelGatewayCallsFailing|ModelPlanNearLimit|WorkflowAppDrift|WorkflowModelUseHigh|WorkflowProvidersStale\"}), \"k8s_cluster\", \"$1\", \"cluster\", \"(.+)\")",
+    "query": "label_replace(max by (cluster, alertname, severity) (ALERTS{cluster=~\"$cluster\",alertstate=\"firing\",alertname=~\"AgentAutomationsSyncFailed|AgentBackupMoverConfigMapDenied|AgentBackupRepositoryNotReady|AgentChannelFailing|AgentDailyArchiveFailed|AgentGatewayWriteIopsHigh|AgentHeartbeatCheckStale|AgentHeartbeatMissing|AgentInstructionCheckStale|AgentInstructionFileChanged|AgentMemoryIndexFailed|AgentMetricsUndeclared|AgentPlatformCheckStale|AgentPlatformCronJobFailed|AgentPlatformWorkloadNotReady|AgentPluginRefusingTools|AgentRunSandboxTooOld|AgentSandboxToolsFailing|AgentSessionCheckFailed|AgentSessionCheckStale|AgentToolCallsFailing|AgentTurnNotEnded|AgentWorkflowRunFailed|CalendarRenderFailed|InfraGithubAppDrift|InfraGithubTokenStale|LiteLLMBedrockCertificateExpiring|MainGithubAppDrift|MainGithubTokenStale|MergeCheckStale|ModelBridgeRateLimited|ModelGatewayCallsFailing|ModelPlanNearLimit|ModelPlanPaceHigh|WorkflowAppDrift|WorkflowModelUseHigh|WorkflowProvidersStale\"}), \"k8s_cluster\", \"$1\", \"cluster\", \"(.+)\")",
     "unit": "short",
     "query_mode": "instant",
     "inputs": [
@@ -6257,71 +6257,6 @@
   {
     "dashboard": "tnwks-ai",
     "tab": "Limits and security",
-    "panel": "Five hour window used",
-    "query": "max(homelab:ai_plan_utilization_ratio{k8s_cluster=~\"$cluster\",window=\"five_hour\"})",
-    "unit": "percentunit",
-    "query_mode": "instant",
-    "inputs": [
-      "homelab:ai_plan_utilization_ratio"
-    ],
-    "sources": [
-      {
-        "metric": "homelab_model_bridge_plan_observed_timestamp_seconds",
-        "producer": "Vector log metrics of the agent platform (kubernetes/apps/monitoring/vector)",
-        "availability": "configured"
-      },
-      {
-        "metric": "homelab_model_bridge_plan_reset_timestamp_seconds",
-        "producer": "Vector log metrics of the agent platform (kubernetes/apps/monitoring/vector)",
-        "availability": "configured"
-      },
-      {
-        "metric": "homelab_model_bridge_plan_utilization_ratio",
-        "producer": "Vector log metrics of the agent platform (kubernetes/apps/monitoring/vector)",
-        "availability": "configured"
-      }
-    ],
-    "observation_budget_seconds": 180,
-    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
-    "scope": "selected sites; explicitly described shared sources may span sites",
-    "missing": "Unknown: no reading. No model call through the bridge in the last 8 days, the window reset after the last call, or the vendor did not give the value",
-    "query_error": "Grafana query error; never a healthy empty response",
-    "runbook": "docs/apps/agent-platform-runbook.md",
-    "owner": "homelab operator"
-  },
-  {
-    "dashboard": "tnwks-ai",
-    "tab": "Limits and security",
-    "panel": "Five hour window resets in",
-    "query": "max(homelab:ai_plan_reset_timestamp_seconds{k8s_cluster=~\"$cluster\",window=\"five_hour\"}) - time()",
-    "unit": "s",
-    "query_mode": "instant",
-    "inputs": [
-      "homelab:ai_plan_reset_timestamp_seconds"
-    ],
-    "sources": [
-      {
-        "metric": "homelab_model_bridge_plan_observed_timestamp_seconds",
-        "producer": "Vector log metrics of the agent platform (kubernetes/apps/monitoring/vector)",
-        "availability": "configured"
-      },
-      {
-        "metric": "homelab_model_bridge_plan_reset_timestamp_seconds",
-        "producer": "Vector log metrics of the agent platform (kubernetes/apps/monitoring/vector)",
-        "availability": "configured"
-      }
-    ],
-    "observation_budget_seconds": 180,
-    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
-    "scope": "selected sites; explicitly described shared sources may span sites",
-    "missing": "Unknown: no reading. No model call through the bridge in the last 8 days, the window reset after the last call, or the vendor did not give the value",
-    "query_error": "Grafana query error; never a healthy empty response",
-    "runbook": "docs/apps/agent-platform-runbook.md",
-    "owner": "homelab operator"
-  },
-  {
-    "dashboard": "tnwks-ai",
-    "tab": "Limits and security",
     "panel": "Week used",
     "query": "max(homelab:ai_plan_utilization_ratio{k8s_cluster=~\"$cluster\",window=\"seven_day\"})",
     "unit": "percentunit",
@@ -6593,6 +6528,722 @@
       {
         "metric": "apiserver_validating_admission_policy_check_total",
         "producer": "Kubernetes API server metrics (kept series only)",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "panel": "Week on pace for",
+    "query": "max(homelab:ai_plan_utilization_ratio{k8s_cluster=~\"$cluster\",window=\"seven_day\"}) / clamp_min(1 - (max(homelab:ai_plan_reset_timestamp_seconds{k8s_cluster=~\"$cluster\",window=\"seven_day\"}) - time()) / 604800, 0.05)",
+    "unit": "percentunit",
+    "query_mode": "instant",
+    "inputs": [
+      "homelab:ai_plan_reset_timestamp_seconds",
+      "homelab:ai_plan_utilization_ratio"
+    ],
+    "sources": [
+      {
+        "metric": "homelab_model_bridge_plan_observed_timestamp_seconds",
+        "producer": "Vector log metrics of the agent platform (kubernetes/apps/monitoring/vector)",
+        "availability": "configured"
+      },
+      {
+        "metric": "homelab_model_bridge_plan_reset_timestamp_seconds",
+        "producer": "Vector log metrics of the agent platform (kubernetes/apps/monitoring/vector)",
+        "availability": "configured"
+      },
+      {
+        "metric": "homelab_model_bridge_plan_utilization_ratio",
+        "producer": "Vector log metrics of the agent platform (kubernetes/apps/monitoring/vector)",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "Unknown: no reading. No model call through the bridge in the last 8 days, the window reset after the last call, or the vendor did not give the value",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "panel": "Input written by rebuilds",
+    "query": "sum(increase(homelab_model_bridge_cache_write_tokens_total{k8s_cluster=~\"$cluster\",mode=\"rebuilt\"}[$__range])) / (sum(increase(homelab_model_bridge_cache_write_tokens_total{k8s_cluster=~\"$cluster\"}[$__range])) > 0)",
+    "unit": "percentunit",
+    "query_mode": "instant",
+    "inputs": [
+      "homelab_model_bridge_cache_write_tokens_total"
+    ],
+    "sources": [
+      {
+        "metric": "homelab_model_bridge_cache_write_tokens_total",
+        "producer": "Vector log metrics of the agent platform (kubernetes/apps/monitoring/vector)",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "panel": "Weighted tokens by trust domain",
+    "query": "sort_desc(1 * sum by (k8s_cluster, trust_domain) (label_replace(increase(homelab_model_bridge_tokens_total{k8s_cluster=~\"$cluster\",token=\"input\"}[$__range]), \"trust_domain\", \"$1\", \"domain\", \"(.+)\")) + 1.25 * sum by (k8s_cluster, trust_domain) (label_replace(increase(homelab_model_bridge_tokens_total{k8s_cluster=~\"$cluster\",token=\"cache_write\"}[$__range]), \"trust_domain\", \"$1\", \"domain\", \"(.+)\")) + 0.1 * sum by (k8s_cluster, trust_domain) (label_replace(increase(homelab_model_bridge_tokens_total{k8s_cluster=~\"$cluster\",token=\"cache_read\"}[$__range]), \"trust_domain\", \"$1\", \"domain\", \"(.+)\")) + 5 * sum by (k8s_cluster, trust_domain) (label_replace(increase(homelab_model_bridge_tokens_total{k8s_cluster=~\"$cluster\",token=\"output\"}[$__range]), \"trust_domain\", \"$1\", \"domain\", \"(.+)\")))",
+    "unit": "short",
+    "query_mode": "instant",
+    "inputs": [
+      "homelab_model_bridge_tokens_total"
+    ],
+    "sources": [
+      {
+        "metric": "homelab_model_bridge_tokens_total",
+        "producer": "Vector log metrics of the agent platform (kubernetes/apps/monitoring/vector)",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "panel": "Model tokens in the range",
+    "query": "sum by (k8s_cluster, trust_domain, token) (label_replace(increase(homelab_model_bridge_tokens_total{k8s_cluster=~\"$cluster\"}[$__range]), \"trust_domain\", \"$1\", \"domain\", \"(.+)\")) > 0",
+    "unit": "short",
+    "query_mode": "instant",
+    "inputs": [
+      "homelab_model_bridge_tokens_total"
+    ],
+    "sources": [
+      {
+        "metric": "homelab_model_bridge_tokens_total",
+        "producer": "Vector log metrics of the agent platform (kubernetes/apps/monitoring/vector)",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "panel": "New context written",
+    "query": "sum by (k8s_cluster, trust_domain) (label_replace(increase(homelab_model_bridge_tokens_total{k8s_cluster=~\"$cluster\",token=~\"input|cache_write\"}[1h]), \"trust_domain\", \"$1\", \"domain\", \"(.+)\"))",
+    "unit": "short",
+    "query_mode": "range",
+    "inputs": [
+      "homelab_model_bridge_tokens_total"
+    ],
+    "sources": [
+      {
+        "metric": "homelab_model_bridge_tokens_total",
+        "producer": "Vector log metrics of the agent platform (kubernetes/apps/monitoring/vector)",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "panel": "Context read again",
+    "query": "sum by (k8s_cluster, trust_domain) (label_replace(increase(homelab_model_bridge_tokens_total{k8s_cluster=~\"$cluster\",token=\"cache_read\"}[1h]), \"trust_domain\", \"$1\", \"domain\", \"(.+)\"))",
+    "unit": "short",
+    "query_mode": "range",
+    "inputs": [
+      "homelab_model_bridge_tokens_total"
+    ],
+    "sources": [
+      {
+        "metric": "homelab_model_bridge_tokens_total",
+        "producer": "Vector log metrics of the agent platform (kubernetes/apps/monitoring/vector)",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "panel": "Output written",
+    "query": "sum by (k8s_cluster, trust_domain) (label_replace(increase(homelab_model_bridge_tokens_total{k8s_cluster=~\"$cluster\",token=\"output\"}[1h]), \"trust_domain\", \"$1\", \"domain\", \"(.+)\"))",
+    "unit": "short",
+    "query_mode": "range",
+    "inputs": [
+      "homelab_model_bridge_tokens_total"
+    ],
+    "sources": [
+      {
+        "metric": "homelab_model_bridge_tokens_total",
+        "producer": "Vector log metrics of the agent platform (kubernetes/apps/monitoring/vector)",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "panel": "Context of a model call",
+    "query": "sum by (k8s_cluster, api_key_alias) (increase(litellm_input_tokens_metric_total{k8s_cluster=~\"$cluster\",api_key_alias!=\"metrics-scrape\"}[1h])) / (sum by (k8s_cluster, api_key_alias) (increase(litellm_proxy_total_requests_metric_total{k8s_cluster=~\"$cluster\",api_key_alias!=\"metrics-scrape\"}[1h])) > 0)",
+    "unit": "short",
+    "query_mode": "range",
+    "inputs": [
+      "litellm_input_tokens_metric_total",
+      "litellm_proxy_total_requests_metric_total"
+    ],
+    "sources": [
+      {
+        "metric": "litellm_input_tokens_metric_total",
+        "producer": "model gateway (LiteLLM) Prometheus callback, its keep list and ServiceMonitor",
+        "availability": "configured"
+      },
+      {
+        "metric": "litellm_proxy_total_requests_metric_total",
+        "producer": "model gateway (LiteLLM) Prometheus callback, its keep list and ServiceMonitor",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "panel": "Calls by conversation mode",
+    "query": "sum by (k8s_cluster, trust_domain, mode) (label_replace(increase(homelab_model_bridge_calls_total{k8s_cluster=~\"$cluster\"}[$__range]), \"trust_domain\", \"$1\", \"domain\", \"(.+)\")) > 0",
+    "unit": "short",
+    "query_mode": "instant",
+    "inputs": [
+      "homelab_model_bridge_calls_total"
+    ],
+    "sources": [
+      {
+        "metric": "homelab_model_bridge_calls_total",
+        "producer": "Vector log metrics of the agent platform (kubernetes/apps/monitoring/vector)",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "panel": "Cache writes by conversation mode",
+    "query": "sum by (k8s_cluster, trust_domain, mode) (label_replace(increase(homelab_model_bridge_cache_write_tokens_total{k8s_cluster=~\"$cluster\"}[1h]), \"trust_domain\", \"$1\", \"domain\", \"(.+)\"))",
+    "unit": "short",
+    "query_mode": "range",
+    "inputs": [
+      "homelab_model_bridge_cache_write_tokens_total"
+    ],
+    "sources": [
+      {
+        "metric": "homelab_model_bridge_cache_write_tokens_total",
+        "producer": "Vector log metrics of the agent platform (kubernetes/apps/monitoring/vector)",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tokens",
+    "panel": "Tokens by agent and channel",
+    "query": "sum by (k8s_cluster, trust_domain, openclaw_agent, openclaw_channel) (label_replace(increase(openclaw_tokens_total{k8s_cluster=~\"$cluster\",openclaw_token=\"total\"}[$__range]), \"trust_domain\", \"$1\", \"job\", \"(?:openclaw-agents-)?(.+)\")) > 0",
+    "unit": "short",
+    "query_mode": "instant",
+    "inputs": [
+      "openclaw_tokens_total"
+    ],
+    "sources": [
+      {
+        "metric": "openclaw_tokens_total",
+        "producer": "OpenTelemetry metrics of the personal agents, through the keep list of Alloy (agent_metrics) to the OTLP path of Prometheus",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Workflow agents",
+    "panel": "Model calls of the workflow agents",
+    "query": "sum(increase(litellm_proxy_total_requests_metric_total{k8s_cluster=~\"$cluster\",api_key_alias=\"agents-workflows\"}[$__range]))",
+    "unit": "short",
+    "query_mode": "instant",
+    "inputs": [
+      "litellm_proxy_total_requests_metric_total"
+    ],
+    "sources": [
+      {
+        "metric": "litellm_proxy_total_requests_metric_total",
+        "producer": "model gateway (LiteLLM) Prometheus callback, its keep list and ServiceMonitor",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Workflow agents",
+    "panel": "Tokens of the workflow agents",
+    "query": "sum(increase(litellm_input_tokens_metric_total{k8s_cluster=~\"$cluster\",api_key_alias=\"agents-workflows\"}[$__range])) + sum(increase(litellm_output_tokens_metric_total{k8s_cluster=~\"$cluster\",api_key_alias=\"agents-workflows\"}[$__range]))",
+    "unit": "short",
+    "query_mode": "instant",
+    "inputs": [
+      "litellm_input_tokens_metric_total",
+      "litellm_output_tokens_metric_total"
+    ],
+    "sources": [
+      {
+        "metric": "litellm_input_tokens_metric_total",
+        "producer": "model gateway (LiteLLM) Prometheus callback, its keep list and ServiceMonitor",
+        "availability": "configured"
+      },
+      {
+        "metric": "litellm_output_tokens_metric_total",
+        "producer": "model gateway (LiteLLM) Prometheus callback, its keep list and ServiceMonitor",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Workflow agents",
+    "panel": "Workflow tokens by agent",
+    "query": "sum by (agent) (sum_over_time({namespace=\"agents-workflows\",app=\"workflow-run\"} |= \"workflow-run-usage: \" | json m=\"message\" | line_format \"{{.m}}\" | pattern \"<_>workflow-run-usage: <u>\" | line_format \"{{.u}}\" | json agent=\"agent\", run=\"run_key\", n=\"total_tokens\" | unwrap n | __error__=\"\" [$__range]))",
+    "unit": "short",
+    "query_mode": "instant",
+    "inputs": [
+      "loki:workflow-run"
+    ],
+    "sources": [
+      {
+        "metric": "loki:workflow-run",
+        "producer": "log lines in Loki (kubernetes/apps/monitoring/loki), by the label app",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "Unknown: no run in the range wrote a usage line. The workflow agents write it from the release after 0.16.0",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Workflow agents",
+    "panel": "Workflow model calls by agent",
+    "query": "sum by (agent) (sum_over_time({namespace=\"agents-workflows\",app=\"workflow-run\"} |= \"workflow-run-usage: \" | json m=\"message\" | line_format \"{{.m}}\" | pattern \"<_>workflow-run-usage: <u>\" | line_format \"{{.u}}\" | json agent=\"agent\", run=\"run_key\", n=\"model_calls\" | unwrap n | __error__=\"\" [$__range]))",
+    "unit": "short",
+    "query_mode": "instant",
+    "inputs": [
+      "loki:workflow-run"
+    ],
+    "sources": [
+      {
+        "metric": "loki:workflow-run",
+        "producer": "log lines in Loki (kubernetes/apps/monitoring/loki), by the label app",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "Unknown: no run in the range wrote a usage line. The workflow agents write it from the release after 0.16.0",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Workflow agents",
+    "panel": "Runs with the most tokens",
+    "query": "topk(15, sum by (agent, run) (sum_over_time({namespace=\"agents-workflows\",app=\"workflow-run\"} |= \"workflow-run-usage: \" | json m=\"message\" | line_format \"{{.m}}\" | pattern \"<_>workflow-run-usage: <u>\" | line_format \"{{.u}}\" | json agent=\"agent\", run=\"run_key\", n=\"total_tokens\" | unwrap n | __error__=\"\" [$__range])))",
+    "unit": "short",
+    "query_mode": "instant",
+    "inputs": [
+      "loki:workflow-run"
+    ],
+    "sources": [
+      {
+        "metric": "loki:workflow-run",
+        "producer": "log lines in Loki (kubernetes/apps/monitoring/loki), by the label app",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "Unknown: no run in the range wrote a usage line. The workflow agents write it from the release after 0.16.0",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Workflow agents",
+    "panel": "Workflow tokens by kind",
+    "query": "sum by (k8s_cluster, token) (increase(homelab_model_bridge_tokens_total{k8s_cluster=~\"$cluster\",domain=\"workflows\"}[$__range])) > 0",
+    "unit": "short",
+    "query_mode": "instant",
+    "inputs": [
+      "homelab_model_bridge_tokens_total"
+    ],
+    "sources": [
+      {
+        "metric": "homelab_model_bridge_tokens_total",
+        "producer": "Vector log metrics of the agent platform (kubernetes/apps/monitoring/vector)",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Workflow agents",
+    "panel": "Workflow tokens per day",
+    "query": "sum by (k8s_cluster, api_key_alias) (increase(litellm_input_tokens_metric_total{k8s_cluster=~\"$cluster\",api_key_alias=\"agents-workflows\"}[1d])) + sum by (k8s_cluster, api_key_alias) (increase(litellm_output_tokens_metric_total{k8s_cluster=~\"$cluster\",api_key_alias=\"agents-workflows\"}[1d]))",
+    "unit": "short",
+    "query_mode": "range",
+    "inputs": [
+      "litellm_input_tokens_metric_total",
+      "litellm_output_tokens_metric_total"
+    ],
+    "sources": [
+      {
+        "metric": "litellm_input_tokens_metric_total",
+        "producer": "model gateway (LiteLLM) Prometheus callback, its keep list and ServiceMonitor",
+        "availability": "configured"
+      },
+      {
+        "metric": "litellm_output_tokens_metric_total",
+        "producer": "model gateway (LiteLLM) Prometheus callback, its keep list and ServiceMonitor",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Workflow agents",
+    "panel": "Slowest kept runs",
+    "query": "topk(10, max by (k8s_cluster, job_name) (kube_job_status_completion_time{k8s_cluster=~\"$cluster\",namespace=\"agents-workflows\",job_name=~\"run-.+\"} - kube_job_status_start_time{k8s_cluster=~\"$cluster\",namespace=\"agents-workflows\",job_name=~\"run-.+\"}))",
+    "unit": "s",
+    "query_mode": "instant",
+    "inputs": [
+      "kube_job_status_completion_time",
+      "kube_job_status_start_time"
+    ],
+    "sources": [
+      {
+        "metric": "kube_job_status_completion_time",
+        "producer": "kube-state-metrics",
+        "availability": "configured"
+      },
+      {
+        "metric": "kube_job_status_start_time",
+        "producer": "kube-state-metrics",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None: no finished run Job is kept",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tool calls",
+    "panel": "Calls by tool",
+    "query": "sum by (k8s_cluster, trust_domain, openclaw_tool) (label_replace(increase(openclaw_tool_calls_total{k8s_cluster=~\"$cluster\"}[$__range]), \"trust_domain\", \"$1\", \"job\", \"(?:openclaw-agents-)?(.+)\")) > 0",
+    "unit": "short",
+    "query_mode": "instant",
+    "inputs": [
+      "openclaw_tool_calls_total"
+    ],
+    "sources": [
+      {
+        "metric": "openclaw_tool_calls_total",
+        "producer": "OpenTelemetry metrics of the personal agents, through the keep list of Alloy (agent_metrics) to the OTLP path of Prometheus",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tool calls",
+    "panel": "Failed calls by tool and reason",
+    "query": "sum by (k8s_cluster, trust_domain, openclaw_tool, openclaw_tool_failure) (label_replace(increase(openclaw_tool_calls_total{k8s_cluster=~\"$cluster\",openclaw_tool_failure!=\"\"}[$__range]), \"trust_domain\", \"$1\", \"job\", \"(?:openclaw-agents-)?(.+)\")) > 0",
+    "unit": "short",
+    "query_mode": "instant",
+    "inputs": [
+      "openclaw_tool_calls_total"
+    ],
+    "sources": [
+      {
+        "metric": "openclaw_tool_calls_total",
+        "producer": "OpenTelemetry metrics of the personal agents, through the keep list of Alloy (agent_metrics) to the OTLP path of Prometheus",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tool calls",
+    "panel": "Tool calls over time",
+    "query": "sum by (k8s_cluster, trust_domain, openclaw_tool) (label_replace(increase(openclaw_tool_calls_total{k8s_cluster=~\"$cluster\"}[1h]), \"trust_domain\", \"$1\", \"job\", \"(?:openclaw-agents-)?(.+)\")) > 0",
+    "unit": "short",
+    "query_mode": "range",
+    "inputs": [
+      "openclaw_tool_calls_total"
+    ],
+    "sources": [
+      {
+        "metric": "openclaw_tool_calls_total",
+        "producer": "OpenTelemetry metrics of the personal agents, through the keep list of Alloy (agent_metrics) to the OTLP path of Prometheus",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tool calls",
+    "panel": "Share of tool calls that failed",
+    "query": "sum by (k8s_cluster, trust_domain, openclaw_tool) (label_replace(increase(openclaw_tool_calls_total{k8s_cluster=~\"$cluster\",openclaw_tool_failure!=\"\"}[1h]), \"trust_domain\", \"$1\", \"job\", \"(?:openclaw-agents-)?(.+)\")) / (sum by (k8s_cluster, trust_domain, openclaw_tool) (label_replace(increase(openclaw_tool_calls_total{k8s_cluster=~\"$cluster\"}[1h]), \"trust_domain\", \"$1\", \"job\", \"(?:openclaw-agents-)?(.+)\")) > 0)",
+    "unit": "percentunit",
+    "query_mode": "range",
+    "inputs": [
+      "openclaw_tool_calls_total"
+    ],
+    "sources": [
+      {
+        "metric": "openclaw_tool_calls_total",
+        "producer": "OpenTelemetry metrics of the personal agents, through the keep list of Alloy (agent_metrics) to the OTLP path of Prometheus",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tool calls",
+    "panel": "Mean time of a tool call",
+    "query": "sum by (k8s_cluster, trust_domain, openclaw_tool) (label_replace(increase(openclaw_tool_time_milliseconds_total{k8s_cluster=~\"$cluster\"}[$__range]), \"trust_domain\", \"$1\", \"job\", \"(?:openclaw-agents-)?(.+)\")) / (sum by (k8s_cluster, trust_domain, openclaw_tool) (label_replace(increase(openclaw_tool_calls_total{k8s_cluster=~\"$cluster\"}[$__range]), \"trust_domain\", \"$1\", \"job\", \"(?:openclaw-agents-)?(.+)\")) > 0)",
+    "unit": "ms",
+    "query_mode": "instant",
+    "inputs": [
+      "openclaw_tool_calls_total",
+      "openclaw_tool_time_milliseconds_total"
+    ],
+    "sources": [
+      {
+        "metric": "openclaw_tool_calls_total",
+        "producer": "OpenTelemetry metrics of the personal agents, through the keep list of Alloy (agent_metrics) to the OTLP path of Prometheus",
+        "availability": "configured"
+      },
+      {
+        "metric": "openclaw_tool_time_milliseconds_total",
+        "producer": "OpenTelemetry metrics of the personal agents, through the keep list of Alloy (agent_metrics) to the OTLP path of Prometheus",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Tool calls",
+    "panel": "Sandbox commands by outcome",
+    "query": "sum by (k8s_cluster, trust_domain, openclaw_exec_target, openclaw_outcome) (label_replace(increase(openclaw_exec_duration_ms_milliseconds_count{k8s_cluster=~\"$cluster\"}[$__range]), \"trust_domain\", \"$1\", \"job\", \"(?:openclaw-agents-)?(.+)\")) > 0",
+    "unit": "short",
+    "query_mode": "instant",
+    "inputs": [
+      "openclaw_exec_duration_ms_milliseconds_count"
+    ],
+    "sources": [
+      {
+        "metric": "openclaw_exec_duration_ms_milliseconds_count",
+        "producer": "OpenTelemetry metrics of the personal agents, through the keep list of Alloy (agent_metrics) to the OTLP path of Prometheus",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Conversations",
+    "panel": "Conversations with the most new context",
+    "query": "topk(15, sum by (domain, conversation) (sum_over_time({namespace=\"ai\",app=\"model-bridge\"} |= \"cache_write_tokens\" | json m=\"message\" | line_format \"{{.m}}\" | json domain=\"domain\", conversation=\"conversation\", n=\"cache_write_tokens\" | unwrap n | __error__=\"\" [$__range])))",
+    "unit": "short",
+    "query_mode": "instant",
+    "inputs": [
+      "loki:model-bridge"
+    ],
+    "sources": [
+      {
+        "metric": "loki:model-bridge",
+        "producer": "log lines in Loki (kubernetes/apps/monitoring/loki), by the label app",
+        "availability": "configured"
+      }
+    ],
+    "observation_budget_seconds": 180,
+    "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
+    "scope": "selected sites; explicitly described shared sources may span sites",
+    "missing": "None in range",
+    "query_error": "Grafana query error; never a healthy empty response",
+    "runbook": "docs/apps/agent-platform-runbook.md",
+    "owner": "homelab operator"
+  },
+  {
+    "dashboard": "tnwks-ai-usage",
+    "tab": "Conversations",
+    "panel": "Conversations with the most output",
+    "query": "topk(15, sum by (domain, conversation) (sum_over_time({namespace=\"ai\",app=\"model-bridge\"} |= \"cache_write_tokens\" | json m=\"message\" | line_format \"{{.m}}\" | json domain=\"domain\", conversation=\"conversation\", n=\"output_tokens\" | unwrap n | __error__=\"\" [$__range])))",
+    "unit": "short",
+    "query_mode": "instant",
+    "inputs": [
+      "loki:model-bridge"
+    ],
+    "sources": [
+      {
+        "metric": "loki:model-bridge",
+        "producer": "log lines in Loki (kubernetes/apps/monitoring/loki), by the label app",
         "availability": "configured"
       }
     ],

@@ -83,8 +83,12 @@ def test_the_series_and_their_bound():
     assert [m["field"] for m in tokens] == ["input", "output", "cache_read", "cache_write"]
     assert all(m["type"] == "counter" and m["increment_by_value"] for m in tokens)
     assert all(set(m["tags"]) == {"domain", "model", "token"} for m in tokens)
-    assert {"plan_metrics", "token_now", "token_zero"} <= set(config["sinks"]["prometheus"]["inputs"])
-    assert config["transforms"]["token_now"]["inputs"] == ["token_metrics"]
+    assert {"plan_metrics", "token_now", "token_zero", "mode_zero"} <= set(config["sinks"]["prometheus"]["inputs"])
+    assert config["transforms"]["token_now"]["inputs"] == ["token_metrics", "mode_metrics"]
+    modes = config["transforms"]["mode_metrics"]["metrics"]
+    assert [(m["name"], m["field"]) for m in modes] == [("model_bridge_calls_total", "calls"),
+                                                        ("model_bridge_cache_write_tokens_total", "cache_write")]
+    assert all(set(m["tags"]) == {"domain", "mode"} and m["increment_by_value"] for m in modes)
     # Each value of each list, and other.
     bound = len(plan) * (len(WINDOWS) + 1) + len(TOKENS) * (len(listed("domain")) + 1) * (len(listed("model")) + 1)
     # 4 x 7 plan series and 4 x 6 x 5 token series (five domains and four
@@ -104,17 +108,19 @@ def lab_config(path: str) -> dict:
     sink = {**config["sinks"]["prometheus"], "address": f"127.0.0.1:{PORT}",
             "flush_period_secs": LAB_FLUSH_SECONDS}
     transforms = {name: config["transforms"][name]
-                  for name in ("platform_gauges", "platform_gauge_route", "plan_metrics", "token_metrics",
+                  for name in ("platform_gauges", "platform_gauge_route", "plan_metrics", "token_metrics", "mode_metrics",
                                "token_now", "bridge_metrics", "instruction_metrics", "agent_channel_count",
                                "agent_channel_metrics") if name in config["transforms"]}
     transforms["as_pod"] = {"type": "remap", "inputs": ["lines"], "source": (
         '.kubernetes.pod_namespace = "ai"\n.kubernetes.container_name = "model-bridge"\n')}
     transforms["platform_gauges"] = {**transforms["platform_gauges"], "inputs": ["as_pod"]}
     sources = {"lines": {"type": "file", "include": [path], "read_from": "beginning"},
-               **{name: config["sources"][name] for name in ("internal_metrics", "token_zero", "agent_channel",
+               **{name: config["sources"][name] for name in ("internal_metrics", "token_zero", "mode_zero", "agent_channel",
                                                              "channel_zero") if name in config["sources"]}}
     if "token_zero" in sources:
         sources["token_zero"] = {**sources["token_zero"], "interval_secs": LAB_ZERO_SECONDS}
+    if "mode_zero" in sources:
+        sources["mode_zero"] = {**sources["mode_zero"], "interval_secs": LAB_ZERO_SECONDS}
     assert set(sink["inputs"]) <= set(sources) | set(transforms), sink["inputs"]
     return {"data_dir": "/tmp", "expire_metrics_secs": config["expire_metrics_secs"],
             "sources": sources, "transforms": transforms, "sinks": {"prometheus": sink}}
@@ -133,6 +139,12 @@ def test_each_declared_token_series_has_a_zero_series():
     assert found == sorted((d, m, t) for d in listed("domain") for m in listed("model") for t in TOKENS)
 
 
+def test_each_declared_mode_has_a_zero_series():
+    found = sorted((m["name"], m["tags"]["domain"], m["tags"]["mode"]) for m in load()["sources"]["mode_zero"]["metrics"])
+    assert found == sorted((name, d, m) for name in ("model_bridge_calls_total", "model_bridge_cache_write_tokens_total")
+                           for d in listed("domain") for m in listed("mode"))
+
+
 def plan(domain, window, status, utilization, resets_at, threshold=None, limiting=True):
     return json.dumps({"event": "plan_limit", "domain": domain, "window": window, "limiting": limiting,
                        "status": status, "utilization": utilization, "resets_at": resets_at,
@@ -140,7 +152,7 @@ def plan(domain, window, status, utilization, resets_at, threshold=None, limitin
 
 
 def call(domain, status=200, **tokens):
-    return json.dumps({"event": "call", "domain": domain, "model": "claude-opus-5-5", "status": status,
+    return json.dumps({"event": "call", "domain": domain, "model": "claude-opus-5-5", "status": status, "mode": "matched",
                        **{f"{kind}_tokens": count for kind, count in tokens.items()}})
 
 
@@ -230,6 +242,10 @@ def test_in_the_pinned_vector_the_newest_line_wins_and_the_token_counter_lives()
         assert all("domain" not in k for k in plan)
         assert [found[token % ("main", t)] for t in TOKENS] == [111, 222, 300, 5]
         assert [found[token % ("finance", t)] for t in TOKENS] == [1, 2, 3, 4]
+        # The call with no answer is not counted.
+        by_mode = 'homelab_model_bridge_%s{domain="%s",mode="matched"}'
+        assert found[by_mode % ("calls_total", "main")] == 2
+        assert found[by_mode % ("cache_write_tokens_total", "finance")] == 4
         for domain in ("workflows", "health", "infra"):
             assert [found[token % (domain, t)] for t in TOKENS] == [0, 0, 0, 0]
         assert len([k for k in found if k.startswith("homelab_model_bridge_tokens_total")]) == (
