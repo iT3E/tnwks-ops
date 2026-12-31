@@ -24,7 +24,7 @@ The CI check [`outside-sources.py`](../../.github/scripts/outside-sources.py) re
 
 Use `not_copied` only for a source that no cluster, rebuild or restore needs. The check prints each entry with its reason on each run.
 
-A new class also needs a case in [`test_outside_sources.py`](../../.github/scripts/test_outside_sources.py) and a change of the copy job.
+A new class also needs a case in [`test_outside_sources.py`](../../.github/scripts/test_outside_sources.py) and a change of the copy job. A new entry of `not_copied` also needs a case there.
 
 ## What the check finds
 
