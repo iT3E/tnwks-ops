@@ -511,6 +511,7 @@ spec:
             'Namespace//production',
             'Namespace//security',
             'Namespace//selfhosted',
+            'Namespace//ski-planner',
             'Namespace//storage',
             'Namespace//system-upgrade',
             'Namespace//tools',
@@ -520,7 +521,8 @@ spec:
             'NetworkPolicy/agents-infra/default-deny',
             'NetworkPolicy/agents-main/default-deny',
             'NetworkPolicy/agents-workflows/default-deny',
-            'NetworkPolicy/security/default-deny'
+            'NetworkPolicy/security/default-deny',
+            'NetworkPolicy/ski-planner/default-deny'
           ],
           'flux-system/cluster-apps-wsl-02': [
             'CiliumNetworkPolicy/agents-household/allow-dns',
@@ -528,6 +530,7 @@ spec:
             'CiliumNetworkPolicy/agents-lab/allow-dns',
             'CiliumNetworkPolicy/ski-planner/router-data',
             'CiliumNetworkPolicy/ski-planner/ski-planner',
+            'CiliumNetworkPolicy/ski-planner/ski-planner-infra-browser',
             'Namespace//agent-sandbox-system',
             'Namespace//agents-household',
             'Namespace//agents-infra',
