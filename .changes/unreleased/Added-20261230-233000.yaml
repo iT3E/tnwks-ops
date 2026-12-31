@@ -1,0 +1,3 @@
+kind: Added
+body: "Ski planner, a test version on the home network (docs/apps/ski-planner.md): one pod on homelab-wsl-02 reads the forecasts and serves the page at ski.internal.tnwks.us. No public name, no login, no database and no Secret."
+time: 2026-12-30T23:30:00Z

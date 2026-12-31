@@ -1,0 +1,26 @@
+---
+# The home network only: the internal ingress of homelab-wsl-02, and a record
+# of the router (dns-sites.tf). No tunnel and no public record. The page has no
+# login, and stores nothing about a person.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ski-planner
+spec:
+  ingressClassName: nginx-internal
+  # The default certificate of the controller covers the host. Listing it makes
+  # nginx send http to https.
+  tls:
+    - hosts:
+        - &host ski.${INTERNAL_DOMAIN}
+  rules:
+    - host: *host
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ski-planner
+                port:
+                  name: http

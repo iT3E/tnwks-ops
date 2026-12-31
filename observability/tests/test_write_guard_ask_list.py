@@ -50,6 +50,7 @@ IMAGE_REPOSITORIES = {
     "tnwks-model-bridge": "tnwks-model-bridge",
     "tnwks-packing-api": "tnwks-packing-api",
     "tnwks-sandbox-image": "tnwks-sandbox-image",
+    "tnwks-ski-planner": "tnwks-ski-planner",
     "tnwks-things-api": "tnwks-things-api",
     "tnwks-transcriber": "tnwks-transcriber",
     "tnwks-transcriber-web": "tnwks-transcriber-web",
@@ -190,10 +191,12 @@ def test_the_derived_list_today():
     """The 11 repositories of the design on 2026-12-01, the diagram server
     of infra since 2026-12-05, and the OpenShell sandbox image of infra
     (openclaw.json) and the git gate of infra since 2026-12-07: the host
-    server of the main agent is reviewed, so not asked."""
+    server of the main agent is reviewed, so not asked. The ski planner,
+    a private repository, since 2026-12-30."""
     names = {e.split("/")[1] for e in derived()}
-    assert len(names) == 5
-    assert {"tnwks-finance-sync", "tnwks-packing-api", "tnwks-transcriber", "tnwks-transcriber-web"} <= names
+    assert len(names) == 6
+    assert {"tnwks-finance-sync", "tnwks-packing-api", "tnwks-ski-planner", "tnwks-transcriber",
+            "tnwks-transcriber-web"} <= names
     assert not names & REVIEWED
     assert "tnwks-agent-image" not in names
     assert "github-workflows" not in names

@@ -527,6 +527,7 @@ spec:
             'CiliumNetworkPolicy/agents-infra/allow-dns',
             'CiliumNetworkPolicy/agents-lab/allow-dns',
             'CiliumNetworkPolicy/ski-planner/router-data',
+            'CiliumNetworkPolicy/ski-planner/ski-planner',
             'Namespace//agent-sandbox-system',
             'Namespace//agents-household',
             'Namespace//agents-infra',
