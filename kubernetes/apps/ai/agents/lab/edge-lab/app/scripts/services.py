@@ -245,6 +245,7 @@ class EchoTls(Echo):
 
     def __init__(self, conn):
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.load_cert_chain(f"{WORK}/echo.crt", f"{WORK}/echo.key")
         try:
             conn.settimeout(10)

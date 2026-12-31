@@ -54,6 +54,7 @@ import http.client
 import itertools
 import json
 import os
+import re
 import secrets
 import shlex
 import signal
@@ -64,7 +65,6 @@ import sys
 import threading
 import time
 import urllib.parse
-import warnings
 
 import objects
 
@@ -162,7 +162,7 @@ def certificate(name, *hosts):
     )
 
 
-def signin_config(address, api_routes, refresh, redis_port, password):
+def signin_config(address, api_routes, refresh, redis_port):
     """The settings of kubernetes/apps/auth/oauth2-proxy that matter here. Not
     the same: the issuer, the early refresh and api_routes. That one holds for
     "/" only, with or without a query: no session gives a 401 there and no
@@ -188,7 +188,6 @@ set_authorization_header = true
 skip_jwt_bearer_tokens = false
 session_store_type = "redis"
 redis_connection_url = "redis://127.0.0.1:{redis_port}"
-redis_password = "{password}"
 reverse_proxy = true
 whitelist_domains = [".lab.test"]
 cookie_domains = [".lab.test"]
@@ -224,18 +223,17 @@ def setup():
         "contexts": [{"name": "lab", "context": {"cluster": "lab", "user": "lab"}}],
     }
     write("kubeconfig", json.dumps(config))
-    password = secrets.token_hex(16)
-    write("redis.secret", password)
+    # On loopback only, so with no password.
     write(
         "valkey.conf",
-        f'bind 127.0.0.1\nport {REDIS_PORT}\nrequirepass {password}\nsave ""\nappendonly no\n'
+        f'bind 127.0.0.1\nport {REDIS_PORT}\nsave ""\nappendonly no\n'
         "maxmemory 32mb\nmaxmemory-policy noeviction\ndir /tmp\n",
     )
-    write("oauth2-proxy.cfg", signin_config(f"127.0.0.1:{SIGNIN_PORT}", True, "3s", REDIS_RELAY_PORT, password))
+    write("oauth2-proxy.cfg", signin_config(f"127.0.0.1:{SIGNIN_PORT}", True, "3s", REDIS_RELAY_PORT))
     # The second server shares the sessions. It is on the address of the pod,
     # with no relay, for the load: a relay in Python would be part of each time.
     # With ingress-nginx it has no api_routes, to compare the two.
-    second = signin_config(f"{POD_IP}:{SECOND_PORT}", ENVOY_GATEWAY, "1h", REDIS_PORT, password)
+    second = signin_config(f"{POD_IP}:{SECOND_PORT}", ENVOY_GATEWAY, "1h", REDIS_PORT)
     write("oauth2-proxy-2.cfg", second)
     # Ports 19000 and 19001 belong to Envoy, which shares this pod.
     kubernetes = {"leaderElection": {"disable": True}, "proxyTopologyInjector": {"disabled": True}}
@@ -455,57 +453,59 @@ def lines_of(name):
 def redis_keys():
     """How many keys redis holds, asked with no relay between."""
     with socket.create_connection(("127.0.0.1", REDIS_PORT), 10) as conn, conn.makefile("rwb") as stream:
-        stream.write(f"AUTH {read('redis.secret')}\r\nDBSIZE\r\n".encode())
+        stream.write(b"DBSIZE\r\n")
         stream.flush()
-        if stream.readline().strip() != b"+OK":
-            raise HarnessError("redis does not take the password")
         return int(stream.readline().strip().lstrip(b":"))
 
 
-def client_tls(version=None):
-    """A client that trusts the certificate of the edge only. With a version, it
-    speaks that one only."""
+def client_tls(version=ssl.TLSVersion.TLSv1_2, highest=ssl.TLSVersion.MAXIMUM_SUPPORTED):
+    """A client that trusts the certificate of the edge only."""
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.minimum_version, context.maximum_version = version, highest
     context.load_verify_locations(f"{WORK}/edge.crt")
-    if version:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")  # The old version is on purpose.
-            context.set_ciphers("ALL:@SECLEVEL=0")
-            context.minimum_version = context.maximum_version = version
     return context
 
 
-def handshake(address, host, version):
-    """The TLS version of one connection, or the name of the error."""
-    try:
-        with (
-            socket.create_connection(address, 10) as conn,
-            client_tls(version).wrap_socket(conn, server_hostname=host) as tls,
-        ):
-            return tls.version()
-    except OSError as error:
-        return type(error).__name__
+OLD_TLS = ("-tls1_1", "-cipher", "ALL:@SECLEVEL=0")
+
+
+def old_tls(port, host):
+    """What the server says to a client that speaks TLS 1.1 only."""
+    run = subprocess.run(
+        ["openssl", "s_client", "-connect", f"127.0.0.1:{port}", "-servername", host, "-brief", *OLD_TLS],
+        input="",
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=20,
+    )
+    text = " ".join((run.stdout + run.stderr).split())
+    if "Protocol version: TLSv1.1" in text:
+        return "accepted"
+    alert = re.search(r"alert [a-z ]+|unexpected eof|Connection refused", text)
+    return f"refused({alert[0].strip() if alert else 'no reason'})"
 
 
 def old_tls_works():
-    """The client here can speak TLS 1.1, shown with a server that takes it."""
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.load_cert_chain(f"{WORK}/edge.crt", f"{WORK}/edge.key")
-    context.set_ciphers("ALL:@SECLEVEL=0")
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        context.minimum_version = ssl.TLSVersion.TLSv1_1
-
-    def once(sock):
-        try:
-            with context.wrap_socket(sock.accept()[0], server_side=True):
-                pass
-        except OSError:
-            pass
-
+    """The client can speak TLS 1.1, shown with a server that takes it."""
     with socket.create_server(("127.0.0.1", 0)) as sock:
-        threading.Thread(target=once, args=(sock,), daemon=True).start()
-        return handshake(sock.getsockname(), "one.tls.lab.test", ssl.TLSVersion.TLSv1_1) == "TLSv1.1"
+        port = sock.getsockname()[1]
+    pair = ("-cert", f"{WORK}/edge.crt", "-key", f"{WORK}/edge.key")
+    server = subprocess.Popen(
+        ["openssl", "s_server", "-accept", f"127.0.0.1:{port}", *pair, "-quiet", *OLD_TLS],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(20):
+            if old_tls(port, "one.tls.lab.test") == "accepted":
+                return True
+            time.sleep(0.5)
+        return False
+    finally:
+        server.kill()
+        server.wait()
 
 
 def cookie_header(jar):
@@ -1087,11 +1087,11 @@ class Tests:
         for name, host in {"one": "one.tls", "two": "two.tls", "wildcard": "some.wild"}.items():
             full = f"{host}.lab.test"
             for label, version in versions.items():
-                got = ask(host, "/page", self.alice, tls=client_tls(version))
+                got = ask(host, "/page", self.alice, tls=client_tls(version, version))
                 proto = got.seen[0]["proto"] if got.seen else "none"
                 checks.append((f"{name}-{label}", got.passed() and proto == "https", f"{got.brief()} proto={proto}"))
-            old = handshake(("127.0.0.1", EDGE_TLS_PORT), full, ssl.TLSVersion.TLSv1_1)
-            checks.append((f"{name}-tls11-refused", not old.startswith("TLSv"), f"handshake={old}"))
+            old = old_tls(EDGE_TLS_PORT, full)
+            checks.append((f"{name}-tls11-refused", old != "accepted", f"handshake={old}"))
             got = ask(host, target, self.alice)
             url = urllib.parse.urlsplit(got.header("location") or "")
             same = (url.scheme, url.hostname, f"{url.path}?{url.query}") == ("https", full, target)
