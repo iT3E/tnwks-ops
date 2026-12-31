@@ -32,8 +32,9 @@ HelmReleases of this repository do, so Renovate finds them.
 | `app/networkpolicy.yaml` | What the operator and a scan job can reach |
 | `app/rbac.yaml` | The Role that lets the operator create and delete Jobs, and read pod logs, in `security` only ("Its roles") |
 
-The operator and its scan jobs run in the namespace `security`, on
-`SECURITY_NODE` (`../README.md`, "Placement").
+The operator and its scan jobs run in the namespace `security`: the scan jobs
+on `SECURITY_NODE`, the operator on `TRIVY_OPERATOR_NODE` (`../README.md`,
+"Placement").
 
 ## The node collector is off
 
@@ -553,7 +554,7 @@ rule, and its Jobs rule has get, list and watch only.
 After a merge, on the cluster, with reads only:
 
 1. `flux get hr -n security trivy-operator` is ready, and the pod
-   `trivy-operator` runs on `SECURITY_NODE`.
+   `trivy-operator` runs on `TRIVY_OPERATOR_NODE`.
 2. No node collector job exists:
    `kubectl -n security get jobs -l node-info.collector` is empty.
 3. A scan job ends: `kubectl get vulnerabilityreports -A` lists reports,
