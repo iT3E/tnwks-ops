@@ -1,0 +1,92 @@
+---
+# What a policy of Envoy Gateway may hold (README.md). The sign-in script is
+# the one that the edge lab runs (kubernetes/apps/ai/agents/lab/edge-lab);
+# observability/tests/test_edge_admission.py compares the two.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: edge-extension-policies
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["gateway.envoyproxy.io"]
+        apiVersions: ["v1alpha1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["envoyextensionpolicies"]
+  variables:
+    - name: script
+      expression: |-
+        r'''function envoy_on_request(handle)
+          local headers = handle:headers()
+          local url = (headers:get("x-forwarded-proto") or "http") .. "://" .. (headers:get(":authority") or "") .. (headers:get(":path") or "/")
+          handle:streamInfo():dynamicMetadata():set("edge.signin", "url", url)
+        end
+
+        function envoy_on_response(handle)
+          if handle:headers():get(":status") ~= "401" then
+            return
+          end
+          local saved = handle:streamInfo():dynamicMetadata():get("edge.signin")
+          if not saved then
+            return
+          end
+          local back = string.gsub(saved["url"] or "", "[^%w%-%._~]", function(c)
+            return string.format("%%%02X", string.byte(c))
+          end)
+          handle:headers():replace(":status", "302")
+          handle:headers():replace("location", "@SIGNIN@?rd=" .. back)
+        end
+        '''
+    # The sign-in address of the internal side and of the public side.
+    - name: scripts
+      expression: >-
+        ['https://oauth2.${INTERNAL_DOMAIN}/oauth2/start',
+        'https://oauth2.${SECRET_DOMAIN}/oauth2/start'].map(address,
+        variables.script.replace('@SIGNIN@', address))
+  validations:
+    - expression: >-
+        object.spec.?lua.orValue([]).all(item,
+        item.type == 'Inline' && item.?inline.orValue('') in variables.scripts)
+      message: >-
+        A Lua script must be the sign-in script of
+        kubernetes/apps/networking/envoy-gateway/admission, inline and unchanged.
+      reason: Forbidden
+    - expression: >-
+        object.spec.?extProc.orValue([]).all(item, !item.?failOpen.orValue(false)) &&
+        object.spec.?wasm.orValue([]).all(item, !item.?failOpen.orValue(false))
+      message: failOpen must not be true.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: edge-extension-policies
+spec:
+  policyName: edge-extension-policies
+  validationActions: ["Deny"]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: edge-security-policies
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["gateway.envoyproxy.io"]
+        apiVersions: ["v1alpha1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["securitypolicies"]
+  validations:
+    - expression: "!object.spec.?extAuth.?failOpen.orValue(false)"
+      message: failOpen must not be true.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: edge-security-policies
+spec:
+  policyName: edge-security-policies
+  validationActions: ["Deny"]

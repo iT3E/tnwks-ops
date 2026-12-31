@@ -29,7 +29,7 @@ each route with its row. It fails when:
   whose names it does not know (`CHARTS` in `edge_routes.py`).
 
 An Ingress of a class that no controller of its site serves is not a route, so
-it has no row. The test names the ones that are permitted.
+it has no row. The test fails for each one.
 
 Run it with:
 
