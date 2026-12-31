@@ -975,6 +975,10 @@ HASS_TOOLS = ROOT / "kubernetes/apps/ai/mcp-gateway/tools"
     ("description", "reached: ok", "refused: gateway", 1),
     # An upgrade of Home Assistant added a tool.
     ("new", "reached: ok", "refused: gateway", 1),
+    # A restart of Home Assistant gave the values of an enum in another order.
+    ("enum order", "reached: ok", "refused: gateway", 0),
+    # An upgrade of Home Assistant added a value to an enum.
+    ("enum value", "reached: ok", "refused: gateway", 1),
     # The call of system health does not reach Home Assistant.
     (None, "refused: gateway", "refused: gateway", 1),
     # The probe key may call another tool.
@@ -991,6 +995,11 @@ def test_the_hass_route_passes_only_on_the_dump_and_its_one_call(checks, monkeyp
         tools[0]["description"] = tools[0].get("description", "") + " More."
     if change == "new":
         tools.append({"name": "new_domain__new_tool", "description": "New.", "inputSchema": {"type": "object"}})
+    if change in ("enum order", "enum value"):
+        volume = next(t for t in tools if t["name"] == "media_player__HassSetVolumeRelative")
+        steps = volume["inputSchema"]["properties"]["volume_step"]["anyOf"][0]
+        assert len(steps["enum"]) == 2
+        steps["enum"] = steps["enum"][::-1] if change == "enum order" else [*steps["enum"], "mute"]
     monkeypatch.setattr(checks, "listed", lambda key, url="": "refused: HTTP 401")
     monkeypatch.setattr(checks, "mcp_request",
                         lambda key, method, params, extra=None, url="": (200, {"result": {"tools": tools}}))
@@ -998,7 +1007,7 @@ def test_the_hass_route_passes_only_on_the_dump_and_its_one_call(checks, monkeyp
                         health if name == "system_health__get_system_info" else other)
     checks.hass("mcp-gateway", "probe")
     got = rows(capsys)
-    assert got["infra-hass: probe key: lists the 73 tools of the dump"]["ok"] is (change is None)
+    assert got["infra-hass: probe key: lists the 73 tools of the dump"]["ok"] is (change in (None, "enum order"))
     assert got["infra-hass: no key: tools/list"]["ok"] is True
     assert checks.failures == fails
 

@@ -3,6 +3,18 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.814.1 - 2026-12-31
+
+### Fixed
+
+* The MCP gateway probe no longer fails when a restart of Home Assistant changes the order of the values of an enum, and a failed run of the Valheim archive job goes after a day
+
+## v2.814.0 - 2026-12-31
+
+### Changed
+
+* Alertmanager 0.35.1, tuppr 0.5.18, local-path-provisioner 0.0.39 and cel-go 0.33.5
+
 ## v2.813.0 - 2026-12-31
 
 ### Changed
