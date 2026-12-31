@@ -202,7 +202,7 @@ NO_INGRESS = {"mqtt", "wazuh-agents", "valheim", TEST_NAME}
 # Check 1 skips these apps: the apps with a public path that keep their LAN
 # path through the tunnel. Their internal Ingress has the apex host already.
 # Each leaves the list when its router record comes (its entry in apex_apps).
-OPTION_2: set[str] = {"agents", "agents-sandbox", "hass", "jellyfin", "oauth2"}
+OPTION_2: set[str] = {"agents", "agents-sandbox", "hass", "jellyfin"}
 ENTRY = re.compile(r"^    ([a-z0-9-]+) += \{ address = (.+), lan_only = (true|false) \}$")
 # The loops of local.apex_app_records, which apex_records() writes.
 APEX_APP_RECORDS = '''merge(
@@ -754,6 +754,19 @@ def test_the_test_name_is_lan_only_on_the_shared_vip_of_site_1():
     assert records == {("A", locals_of(DNS.read_text())["vip_wsl"]), ("AAAA", DUMMY_AAAA)}
     assert TEST_NAME in NO_INGRESS
     assert TEST_NAME not in inventory.APEX_PROBES
+
+
+def test_the_sign_in_server_answers_at_both_entry_hosts():
+    """On the LAN the router leads both entry hosts to the own VIP of the
+    sign-in server, on the internal controller. Off the LAN, the apex host
+    keeps its public Ingress, so the entry is not LAN-only."""
+    both = {f"oauth2.{INTERNAL}", f"oauth2.{APEX}"}
+    assert both <= internal_hosts("wsl")
+    assert f"oauth2.{APEX}" in ingress_hosts("wsl", PUBLIC_CLASS)
+    apps = apex_apps()
+    assert apps["oauth2"]["expr"] == 'local.wsl_app_ingress_vips["oauth2"]'
+    records = [(r["type"], r["address"]) for r in apex_records(apps) if r["name"] == f"oauth2.{APEX}"]
+    assert records == [("A", internal_records()[f"oauth2.{INTERNAL}"])]
 
 
 CERTIFICATE = "internal-tnwks-us-production"
