@@ -25,16 +25,17 @@ the pod for one request, and nothing stores it. No probe watches it (`UNPROBED` 
 
 One pod has two containers of the same image, and a volume between them:
 
-- `collector` (command `poc`) reads the forecasts and the stations at its start
+- `collector` (command `poc`) reads the forecasts, the stations and the resort reports at its start
   and every 6 hours, and writes `results.json`.
 - `web` (command `serve`) reads that file and serves the page on port 8080.
 
 The volume is empty after a new pod, until the first read ends. There is no
 database and no Secret.
 
-The pod reaches DNS, the router, `api.open-meteo.com` and
-`wcc.sc.egov.usda.gov`, by the policy `ski-planner` in `networkpolicy.yaml`. A
-new source needs its host there first.
+The pod reaches DNS, the router, `api.open-meteo.com`, `wcc.sc.egov.usda.gov`
+and the reports of two resorts (`api.mtbachelor.com`, `www.mtspokane.com`), by
+the policy `ski-planner` in `networkpolicy.yaml`. A new source needs its host
+there first.
 
 The image is `ghcr.io/it3e/tnwks-ski-planner`. The clusters hold no pull
 Secret, so the package must be public. The repository, its history and its
