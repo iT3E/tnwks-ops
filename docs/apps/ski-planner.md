@@ -1,8 +1,8 @@
 # Ski planner
 
 A private page that helps a small group to choose a ski day. It has no public
-name yet. Today it is a database that nothing uses, a router, and a test
-version of the page on the home network. The code is in the public repository
+name yet. Today it is a database, a router, and a test version of the page on
+the home network. The code is in the public repository
 `tnwks-ski-planner`.
 
 Manifests: `kubernetes/apps/ski-planner/`. It runs on homelab-wsl-02. The
@@ -13,7 +13,7 @@ standby of its database is on homelab-wsl.
 | Namespace `ski-planner` | `restricted` Pod Security, deny by default | `namespace.yaml` |
 | Database `ski-planner-pg` | CloudNativePG, 5 GiB, 1 GiB of memory at most | `ks.yaml`, `db/` |
 | Router | [Valhalla](https://github.com/valhalla/valhalla), upstream image pinned by digest | `router/` |
-| Test version | One pod, the page and its collector | `app-ks.yaml`, `app/` |
+| Test version | Two pods of one image: the page, and its collector | `app-ks.yaml`, `app/` |
 | Data build | CronJob `router-data` | `router/app/scripts/build.sh` |
 | Terrain check | CronJob `terrain-check`, suspended | `terrain-check/` |
 
@@ -39,24 +39,27 @@ internal ingress of homelab-wsl-02 and a record of the router
 (`wsl02_ski` in `dns-sites.tf`). It has no login. The start of a person goes to
 the pod for one request, and nothing stores it. No probe watches it (`UNPROBED` in `observability/inventory.py`).
 
-One pod has two containers of the same image, and a volume between them:
+Two Deployments run the same image, and the database is between them:
 
-- `collector` (command `poc`) reads the forecasts, the stations and the resort reports at its start
-  and every 6 hours, and writes `results.json`.
-- `web` (command `serve`) reads that file and serves the page on port 8080. The
-  new look is at `/next/`, beside the old page at `/`. It lists all resorts.
-  Only Crystal Mountain has a 3D map so far.
+- `ski-planner-collector` (command `poc`) reads the forecasts, the stations and the
+  resort reports at its start and every 6 hours, and stores the results.
+- `ski-planner` (command `serve`) reads the newest results from the database each
+  minute and serves the page on port 8080. It keeps the last good results in its
+  memory, so a new read or a lost database does not stop the page. The new look is
+  at `/next/`, beside the old page at `/`. It lists all resorts. Only Crystal
+  Mountain has a 3D map so far.
+
+A new page starts beside the old one, and gets visitors when it has results
+(`/readyz`). The two images can differ, but keep them the same unless there is a
+reason. Both log in with the Secret `postgres-ski-planner`.
 
 The browser of the infra agent may open the page too, through its fetch proxy
 ([browserless.md](browserless.md), "The one site inside").
 
-The volume is empty after a new pod, until the first read ends. There is no
-database, and the pod reads no Secret.
-
-The pod reaches DNS, the router, `api.open-meteo.com`, `wcc.sc.egov.usda.gov`
-and the reports of two resorts (`api.mtbachelor.com`, `www.mtspokane.com`), by
-the policy `ski-planner` in `networkpolicy.yaml`. A new source needs its host
-there first.
+The collector reaches DNS, the router, the database, `api.open-meteo.com`,
+`wcc.sc.egov.usda.gov` and the reports of two resorts (`api.mtbachelor.com`,
+`www.mtspokane.com`). The page reaches DNS, the router and the database only.
+Both policies are in `networkpolicy.yaml`. A new source needs its host there first.
 
 The image is `ghcr.io/it3e/tnwks-ski-planner`. The clusters hold no pull
 Secret, so the package must be public. The repository, its history and its
@@ -69,7 +72,7 @@ fails.
 
 ```bash
 kubectl -n ski-planner get pod -l app.kubernetes.io/name=ski-planner
-kubectl -n ski-planner logs deploy/ski-planner -c collector
+kubectl -n ski-planner logs deploy/ski-planner-collector
 ```
 
 ## The database
@@ -96,9 +99,16 @@ Without it a lost database is restored from the archive of the standby. With
 it, a new Cluster would start empty, and the plugin refuses to archive into a
 folder that is not empty.
 
-Nothing connects to the database yet, so there is no role Secret:
-CloudNativePG makes a password of its own in `ski-planner-pg-app`. The first
-client needs the Secret `postgres-ski-planner` (SOPS, both sites) in `db/`.
+The login is the role `ski_planner` and a password that the seal makes. The Secret
+`postgres-ski-planner` is in `databases` on both sites, for CloudNativePG
+(`db/secret-ski-planner-role.sops.yaml`), and in `ski-planner`, for the page and the
+collector (`app/secret-database.sops.yaml`). Both read `username` and `password`
+from it, and `networkpolicy.yaml` lets them reach port 5432 of `ski-planner-pg`.
+
+The table `page_results` keeps each run of the season, and nothing deletes a row.
+One run is about 220 KB before PostgreSQL packs it. Four runs a day until 30 April
+2027 are about 480 rows and 110 MB at most, of the 5 GiB of the volume.
+
 The app is not in `bin/site-failover-apps.json`: its router is on one site.
 
 ## The test of the local models
