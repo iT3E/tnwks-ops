@@ -530,6 +530,7 @@ spec:
             'CiliumNetworkPolicy/agents-lab/allow-dns',
             'CiliumNetworkPolicy/ski-planner/router-data',
             'CiliumNetworkPolicy/ski-planner/ski-planner',
+            'CiliumNetworkPolicy/ski-planner/terrain-check',
             'Namespace//agent-sandbox-system',
             'Namespace//agents-household',
             'Namespace//agents-infra',

@@ -188,6 +188,7 @@ resources:
   - ../../../apps/ski-planner/ks.yaml
   - ../../../apps/ski-planner/router/ks.yaml
   - ../../../apps/ski-planner/app-ks.yaml
+  - ../../../apps/ski-planner/terrain-check/ks.yaml
   # Its preview site: unreviewed work, samples only, no egress
   # (docs/apps/ski-preview.md).
   - ../../../apps/ski-preview/namespace.yaml
