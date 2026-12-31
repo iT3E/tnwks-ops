@@ -22,7 +22,7 @@ import subprocess
 import sys
 
 OWNER = "iT3E"
-SECRET = "PRIVACY_TERMS"
+COPY_NAME = "PRIVACY_TERMS"  # the name of the Actions secret, not a value
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
@@ -51,16 +51,16 @@ def seed(gh: str, name: str, terms: str) -> str | None:
         return f"can't read the repository ({status(repo)})"
     if repo.stdout.strip() != "[false,false]":
         return "the repository is private or archived"
-    has = run(["api", f"repos/{OWNER}/{name}/actions/secrets/{SECRET}", "--jq", ".name"])
+    has = run(["api", f"repos/{OWNER}/{name}/actions/secrets/{COPY_NAME}", "--jq", ".name"])
     if has.returncode == 0:
-        print(f"{name}: has {SECRET}, left alone")
+        print(f"{name}: has {COPY_NAME}, left alone")
         return None
     if status(has) != "HTTP 404":
-        return f"can't tell whether it has {SECRET} ({status(has)})"
-    put = run(["secret", "set", SECRET, "--repo", f"{OWNER}/{name}"], terms)
+        return f"can't tell whether it has {COPY_NAME} ({status(has)})"
+    put = run(["secret", "set", COPY_NAME, "--repo", f"{OWNER}/{name}"], terms)
     if put.returncode != 0:
-        return f"can't set {SECRET} ({status(put)}): the token needs Secrets write"
-    print(f"{name}: {SECRET} set")
+        return f"can't set {COPY_NAME} ({status(put)}): the token needs Secrets write"
+    print(f"{name}: {COPY_NAME} set")
     return None
 
 
@@ -69,9 +69,9 @@ def main() -> int:
     parser.add_argument("--gh", required=True)
     parser.add_argument("--repos", required=True)
     args = parser.parse_args()
-    terms = os.environ.pop(SECRET, "")
+    terms = os.environ.pop(COPY_NAME, "")
     if not terms.strip() or not os.environ.get("GH_TOKEN"):
-        print(f"::error::{SECRET} or GH_TOKEN is empty")
+        print(f"::error::{COPY_NAME} or GH_TOKEN is empty")
         return 1
     with open(args.repos, encoding="utf-8") as f:
         try:
