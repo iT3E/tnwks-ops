@@ -159,15 +159,16 @@ the gateway too.
 ## The one site inside
 
 The browser of infra may open one site of the home network, the ski planner, so
-the agent can check a release of it: `http://ski.internal.tnwks.us`, with
-`http`. Each other site inside stays closed, since a public page can carry
-instructions for the agent, and some sites inside have no login. Household has
-no such site.
+the agent can check a release of it: `http://ski.internal.tnwks.us:8080`, with
+`http` and the port. Without the port Chrome asks for `https`, which the proxy
+refuses, and the page ends with `ERR_BLOCKED_BY_CLIENT`. Each other site inside
+stays closed, since a public page can carry instructions for the agent, and some
+sites inside have no login. Household has no such site.
 
 - The policy of the product allows the exact name (SSRF policy, above).
-- The fetch proxy of infra sends a plain request to that exact name to the
-  Service `ski-planner`. `https` to the name is refused, as for each private
-  address.
+- The fetch proxy of infra sends a plain request to that exact name and port to
+  the Service `ski-planner`. `https` to the name is refused, as for each
+  private address.
 - The network policy of the proxy lets it reach the pod of the ski planner on
   port 8080, and the policy of that pod lets the proxy in. No address range of
   the home network opens.
@@ -186,7 +187,7 @@ setting. It needs each of the parts above, and the owner merges it.
 | The panel opens | Infra Control UI, a chat, side panel **+**, Browser: the `cluster` profile, no admin error |
 | Pages go through the proxy | Open a public site; the fetch proxy log of infra has its host |
 | A private address is refused | Open `http://192.168.1.1`: blocked |
-| One site inside opens | Open `http://ski.internal.tnwks.us`: the page of the ski planner |
+| One site inside opens | Open `http://ski.internal.tnwks.us:8080`: the page of the ski planner |
 | Live view | The panel streams the page, not screenshots only |
 | Take control | **Take control** shows; a click and typing reach the page; **Release control** hands back |
 | The agent drives it | Ask the agent to open a public site: the panel shows its tab, and Take control works on it |

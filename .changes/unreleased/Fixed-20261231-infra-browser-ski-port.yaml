@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'The infra browser opens the ski planner with its port, since Chrome turns plain http with no port into https (docs/apps/browserless.md)'
+time: 2026-12-31T16:55:00.000000000Z
