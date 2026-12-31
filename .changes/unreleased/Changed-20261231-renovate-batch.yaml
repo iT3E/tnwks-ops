@@ -1,0 +1,3 @@
+kind: Changed
+body: 'Alertmanager 0.35.1, tuppr 0.5.18, local-path-provisioner 0.0.39 and cel-go 0.33.5'
+time: 2026-12-31T08:50:00.000000000Z
