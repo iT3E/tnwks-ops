@@ -519,9 +519,7 @@ off it. The router holds the LAN answer: the map `apex_apps` in
 `lan_only`. The root makes an A record for each entry, and a dummy AAAA
 (`::ffff`) for a LAN-only one, so a LAN-only name gets no NXDOMAIN for AAAA.
 The records are plain names, not `match_subdomain`, so each answers its own
-name only. The first entry is the test name `apex-test` (WS2): LAN-only, on
-the shared VIP of site 1, with no Ingress and no probe. It goes when the
-checks below pass (task 2.8 of the plan). The internal records above stay
+name only. The internal records above stay
 until the clean-up of the effort.
 
 The entry `oauth2` is the sign-in server: on its own VIP, and not
@@ -538,15 +536,15 @@ sites, each with a test case that fails on purpose:
    entry fails there.
 2. Each LAN-only entry has its dummy AAAA.
 3. No LAN-only entry is a host of a public Ingress or a record of the
-   Cloudflare root.
+   Cloudflare root. Each other entry is a host of a public Ingress.
 4. The default certificate of the internal controller names only the apex and
    its wildcard, and no internal Ingress asks cert-manager for its own. Until
    the clean-up, the internal subdomain and its wildcard are allowed too.
 5. An entry holds the address of the internal record of its app, or the site 1
-   address of the internal wildcard for a UI of site 1, or the shared VIP of
-   site 1 for the test name. An app with a VIP local reads its address from it.
-6. An entry with no Ingress is on `NO_INGRESS`: `mqtt`, `wazuh-agents`,
-   `valheim` and the test name.
+   address of the internal wildcard for a UI of site 1. An app with a VIP local
+   reads its address from it.
+6. An entry with no Ingress is on `NO_INGRESS`: `mqtt`, `wazuh-agents` and
+   `valheim`.
 7. Each internal Ingress of an app of the map has both names of the app, with the
    same paths, so a path that is refused is refused under both.
 
@@ -589,10 +587,10 @@ covers. The checks after a change of the names:
 # Site 1 keeps its revision (5): its spec did not change when the patch went.
 kubectl -n networking get certificate internal-tnwks-us-production \
   -o jsonpath='{.status.conditions[?(@.type=="Ready")].status} {.status.revision}{"\n"}'
-# From a LAN host, the test name on the shared VIP of a site (site 1 10.10.95.10,
+# From a LAN host, an apex name on the shared VIP of a site (site 1 10.10.95.10,
 # site 2 10.10.95.200): the subject is the apex, and the SAN lists exactly the
 # apex, its wildcard and the internal wildcard.
-openssl s_client -connect 10.10.95.200:443 -servername apex-test.tnwks.us </dev/null 2>/dev/null \
+openssl s_client -connect 10.10.95.200:443 -servername grafana.tnwks.us </dev/null 2>/dev/null \
   | openssl x509 -noout -subject -ext subjectAltName
 # An internal name still verifies: Verify return code: 0 (ok).
 openssl s_client -connect 10.10.95.200:443 -servername lan-probe.internal.tnwks.us -verify_return_error </dev/null 2>&1 \
@@ -615,43 +613,6 @@ same names, so site 1 keeps its certificate.
    then forwards the name upstream, as before the entry. If the app is on
    `APEX_PROBES`, take it off in the same pull request.
 3. Read the plan of the MikroTik root after the apply: it shows no change.
-
-#### Runbook: the checks of the test name
-
-The owner runs these on a Windows host of the LAN (VLAN 910), whose DNS
-server is the router (`10.10.91.1`). Each step ends on its checks: they pass,
-or the entry goes back out. There is no waiting period.
-
-Before the merge (OQ-001):
-
-```powershell
-ipconfig /all   # DNS Servers: 10.10.91.1
-Resolve-DnsName grafana.internal.tnwks.us -Type A -Server 10.10.91.1
-Resolve-DnsName grafana.internal.tnwks.us -Type AAAA -Server 10.10.91.1
-Resolve-DnsName <an app name with a public path> -Type A -Server 10.10.91.1
-Resolve-DnsName apex-test.tnwks.us -Type AAAA -Server 10.10.91.1   # NXDOMAIN
-```
-
-Then ask the same four against a public resolver (`-Server <public resolver>`).
-
-After the apply:
-
-```powershell
-Resolve-DnsName apex-test.tnwks.us -Type A -Server 10.10.91.1      # 10.10.95.10
-Resolve-DnsName apex-test.tnwks.us -Type AAAA -Server 10.10.91.1   # ::ffff, no NXDOMAIN
-Test-NetConnection apex-test.tnwks.us -Port 443                    # TcpTestSucceeded True, 10.10.95.10
-Resolve-DnsName apex-test.tnwks.us -Type HTTPS -Server 10.10.91.1  # NXDOMAIN from upstream
-Resolve-DnsName <an app name with a public path> -Type HTTPS -Server 10.10.91.1
-```
-
-`-Type 65` asks the same when this Windows does not know the name HTTPS. The
-last answer shows whether the public HTTPS record of the app carries an ECH
-key.
-
-Then open `https://apex-test.tnwks.us` in Chrome on a laptop and on a
-household phone. The internal controller answers with a certificate warning,
-which is expected until the apex is in its default certificate. A DNS error
-stops the phase: revert the entry and apply, as in the runbook above.
 
 ## Cluster Mesh
 

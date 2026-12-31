@@ -1,14 +1,116 @@
 # The plan gate of this root (docs/operations/ci.md, "The plan gate"): the
-# router record of the sign-in server under the apex, on its own VIP
-# (docs/wsl/multi-site.md, "Names under the apex"). The new record, and the
-# order of the static records that takes it in. Remove this file in the pull
-# request after the apply.
+# records under the apex of the apps with sign-in and of the apps with a public
+# path (docs/wsl/multi-site.md, "Names under the apex"). An A record for each app,
+# a dummy AAAA for a LAN-only one, the removal of the two test records, and the
+# order of the static records. Remove this file in the pull request after the
+# apply.
 [[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_oauth2\"]"
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_firefly\"]"
 action = "create"
-reason = "The router record of the sign-in server under the apex"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_firefly_aaaa\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_frigate\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_frigate_aaaa\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_grafana\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_grafana_aaaa\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_pyrra\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_pyrra_aaaa\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_zwave\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_zwave_aaaa\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_changedetection\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_changedetection_aaaa\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_immich\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_immich_aaaa\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_transcriber\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_transcriber_aaaa\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_unifi\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_unifi_aaaa\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_wazuh\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_wazuh_aaaa\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_agents\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_agents_sandbox\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_hass\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_jellyfin\"]"
+action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_apex_test\"]"
+action = "delete"
+reason = "The test record, which names no app"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_apex_test_aaaa\"]"
+action = "delete"
+reason = "The test record, which names no app"
 
 [[residual]]
 address = "module.mikrotik.routeros_move_items.dns_static"
 action = "update"
-reason = "The order of the static records, with the new record"
+reason = "The order of the static records, with the new ones"

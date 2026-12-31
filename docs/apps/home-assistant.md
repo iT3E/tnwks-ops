@@ -11,13 +11,12 @@ oauth2-proxy gate:
 
 | URL | Path | Reachable from |
 |---|---|---|
-| `https://hass.tnwks.us` | Cloudflare → tunnel → public ingress-nginx | anywhere |
+| `https://hass.tnwks.us` | Off the LAN: Cloudflare → tunnel → public ingress-nginx. On the LAN: the router's record → shared VIP → nginx-internal | anywhere |
 | `https://hass.internal.tnwks.us` | The router's record → shared VIP → nginx-internal | the LAN |
 
-`hass.tnwks.us` is public DNS (Cloudflare, in Terraform:
-`infrastructure/terraform/environments/prod/cloudflare/public-dns.tf`), resolved for the LAN
-by the MikroTik. The internal Ingress has this host too. LAN clients use it
-from the router record of the name on ([Names under the
+Off the LAN, `hass.tnwks.us` is public DNS (Cloudflare, in Terraform:
+`infrastructure/terraform/environments/prod/cloudflare/public-dns.tf`). On the
+LAN the MikroTik answers the name itself ([Names under the
 apex](../wsl/multi-site.md#names-under-the-apex)).
 
 **New public hostnames and the MikroTik's cache:** the MikroTik caches "no such

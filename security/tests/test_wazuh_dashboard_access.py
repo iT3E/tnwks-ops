@@ -33,7 +33,10 @@ def test_internal_ingress_requires_the_same_group_as_the_indexer():
     annotations = ingress["metadata"]["annotations"]
     spec = ingress["spec"]
     assert spec["ingressClassName"] == "nginx-internal"
-    assert spec["tls"][0]["hosts"] == [spec["rules"][0]["host"]]
+    hosts = ["wazuh.${INTERNAL_DOMAIN}", "wazuh.${SECRET_DOMAIN}"]
+    assert spec["tls"] == [{"hosts": hosts}]
+    assert [rule["host"] for rule in spec["rules"]] == hosts
+    assert spec["rules"][0]["http"] == spec["rules"][1]["http"]
     group = parse_qs(annotations["nginx.ingress.kubernetes.io/auth-url"].split("?", 1)[1])["allowed_groups"]
     role = json.loads(ROLES.read_text())["roles"]["tnwks-dashboard-reader"]
     assert group == role["backend_roles"] == ["wazuh-readers"]
@@ -48,12 +51,12 @@ def test_internal_ingress_requires_the_same_group_as_the_indexer():
     assert logout["metadata"]["annotations"] == {k: v for k, v in annotations.items() if k != protocol}
     assert logout["spec"]["ingressClassName"] == "nginx-internal"
     assert logout["spec"]["tls"] == spec["tls"]
-    (rule,) = logout["spec"]["rules"]
-    assert rule["host"] == spec["rules"][0]["host"]
-    assert rule["http"]["paths"] == [{
-        "path": "/auth/logout", "pathType": "Exact",
-        "backend": {"service": {"name": "wazuh-logout-proxy", "port": {"name": "http"}}},
-    }]
+    assert [rule["host"] for rule in logout["spec"]["rules"]] == hosts
+    for rule in logout["spec"]["rules"]:
+        assert rule["http"]["paths"] == [{
+            "path": "/auth/logout", "pathType": "Exact",
+            "backend": {"service": {"name": "wazuh-logout-proxy", "port": {"name": "http"}}},
+        }]
     assert role["tenant_permissions"] == [
         {"tenant_patterns": ["global_tenant"], "allowed_actions": ["kibana_all_read"]}
     ]
