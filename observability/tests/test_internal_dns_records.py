@@ -137,7 +137,7 @@ def test_the_names_of_the_records_are_those_of_the_file():
 
 
 def test_each_internal_host_of_site_1_has_a_record():
-    missing = internal_hosts() - record_names()
+    missing = internal_hosts() - record_names() - {f"{app}.{APEX}" for app in apex_apps()}
     assert missing == WILDCARD_ONLY, (
         f"no record in {DNS.relative_to(ROOT)} for {sorted(missing - WILDCARD_ONLY)}; "
         f"a record now for {sorted(WILDCARD_ONLY - missing)}: take it off WILDCARD_ONLY")
@@ -678,6 +678,19 @@ def test_the_test_name_is_lan_only_on_the_shared_vip_of_site_1():
     assert records == {("A", locals_of(DNS.read_text())["vip_wsl"]), ("AAAA", DUMMY_AAAA)}
     assert TEST_NAME in NO_INGRESS
     assert TEST_NAME not in inventory.APEX_PROBES
+
+
+def test_the_sign_in_server_answers_at_both_entry_hosts():
+    """On the LAN the router leads both entry hosts to the own VIP of the
+    sign-in server, on the internal controller. Off the LAN, the apex host
+    keeps its public Ingress, so the entry is not LAN-only."""
+    both = {f"oauth2.{INTERNAL}", f"oauth2.{APEX}"}
+    assert both <= internal_hosts("wsl")
+    assert f"oauth2.{APEX}" in ingress_hosts("wsl", PUBLIC_CLASS)
+    apps = apex_apps()
+    assert apps["oauth2"]["expr"] == 'local.wsl_app_ingress_vips["oauth2"]'
+    records = [(r["type"], r["address"]) for r in apex_records(apps) if r["name"] == f"oauth2.{APEX}"]
+    assert records == [("A", internal_records()[f"oauth2.{INTERNAL}"])]
 
 
 CERTIFICATE = "internal-tnwks-us-production"

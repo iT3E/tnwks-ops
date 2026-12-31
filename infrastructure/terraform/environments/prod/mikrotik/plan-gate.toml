@@ -1,0 +1,14 @@
+# The plan gate of this root (docs/operations/ci.md, "The plan gate"): the
+# router record of the sign-in server under the apex, on its own VIP
+# (docs/wsl/multi-site.md, "Names under the apex"). The new record, and the
+# order of the static records that takes it in. Remove this file in the pull
+# request after the apply.
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_oauth2\"]"
+action = "create"
+reason = "The router record of the sign-in server under the apex"
+
+[[residual]]
+address = "module.mikrotik.routeros_move_items.dns_static"
+action = "update"
+reason = "The order of the static records, with the new record"

@@ -114,11 +114,16 @@ spec:
         # buffer and surface as 502 to the browser. Bump both.
         nginx.ingress.kubernetes.io/proxy-buffer-size: "16k"
         nginx.ingress.kubernetes.io/proxy-buffers-number: "8"
+      # Both entry hosts, with the default certificate of the controller. The
+      # router answers the second one on the LAN (apex_apps in dns-sites.tf);
+      # ingress-public.yaml has the same host for clients off the LAN.
       hosts:
         - oauth2.${INTERNAL_DOMAIN}
+        - oauth2.${SECRET_DOMAIN}
       tls:
         - hosts:
             - oauth2.${INTERNAL_DOMAIN}
+            - oauth2.${SECRET_DOMAIN}
     resources:
       requests:
         cpu: 10m

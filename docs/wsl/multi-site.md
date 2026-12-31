@@ -524,6 +524,11 @@ the shared VIP of site 1, with no Ingress and no probe. It goes when the
 checks below pass (task 2.8 of the plan). The internal records above stay
 until the clean-up of the effort.
 
+The second entry is `oauth2`, the sign-in server: on its own VIP, and not
+LAN-only, because it has a public path too. On the LAN the internal controller
+of site 1 answers it, and off the LAN the public one does. Both lead to the
+same server, sessions and cookie domain, so a session counts on both paths.
+
 `observability/tests/test_internal_dns_records.py` holds six checks on both
 sites, each with a test case that fails on purpose:
 
@@ -542,9 +547,12 @@ sites, each with a test case that fails on purpose:
 6. An entry with no Ingress is on `NO_INGRESS`: `mqtt`, `wazuh-agents`,
    `valheim` and the test name.
 
-To move an app: add the apex host to its internal Ingress. When Flux shows the
-Ingress ready on each site that serves it, add the entry, read the plan of the
-MikroTik root (additions under `apex_` keys only), then apply. After the
+To move an app: add the apex host to its internal Ingress and the entry to the
+map in one pull request (checks 1 and 6 hold them together), with a
+`plan-gate.toml` in the MikroTik root for the new record and the order of the
+records. Read the plan of the root there: additions under `apex_` keys and that
+order only. The merge starts Flux and the apply of the root at the same time, so
+the name can answer 404 on the LAN until Flux has the Ingress ready. After the
 apply, a second pull request adds the app to `APEX_PROBES` in
 `observability/inventory.py`, so its probe asks the apex name.
 
