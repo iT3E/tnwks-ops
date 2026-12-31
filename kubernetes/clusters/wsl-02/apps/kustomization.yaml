@@ -36,9 +36,8 @@ resources:
   # Restarts workloads annotated reloader.stakater.com/auto when their
   # ConfigMaps or Secrets change (the evidence collector, mosquitto, Grafana).
   - ../../../apps/kube-system/reloader/ks.yaml
-  # The ai namespace: the browser of the agents at site 2, beside the one of
-  # site 1 until the agents move to it (docs/apps/browserless.md, "The move
-  # to site 2"), and the names of the fetch proxies that it calls.
+  # The ai namespace: the browser of the agents (docs/apps/browserless.md) and
+  # the names of the fetch proxies that it calls.
   - ../../../apps/ai/namespace.yaml
   - ../../../apps/ai/browserless-site2
   # The household namespace with its default deny, for the name of its fetch
@@ -182,11 +181,13 @@ resources:
   - ../../../apps/photo-archive/archive-extend/ks.yaml
   - ../../../apps/photo-archive/archive-audit/ks.yaml
   # The ski planner (docs/apps/ski-planner.md): its namespace and policies, its
-  # database (primary here, standby on homelab-wsl) and its router.
+  # database (primary here, standby on homelab-wsl), its router and its test
+  # version.
   - ../../../apps/ski-planner/namespace.yaml
   - ../../../apps/ski-planner/networkpolicy.yaml
   - ../../../apps/ski-planner/ks.yaml
   - ../../../apps/ski-planner/router/ks.yaml
+  - ../../../apps/ski-planner/app-ks.yaml
   - ../../../apps/monitoring/pushgateway/ks.yaml
   # Trivy Operator (kubernetes/apps/security/trivy-operator/README.md): the
   # checks of this cluster and of its images. Each cluster runs it with the

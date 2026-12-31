@@ -131,7 +131,7 @@ The mover roles of kopiur give `get` and `patch` on each ConfigMap of the
 namespace where a mover runs. In a trust domain that reaches the config and
 the scripts of the agent pod: the kubelet updates a mounted ConfigMap in the
 running pod, and each later start of the pod reads it.
-At kopiur 0.10.20 a mover writes a ConfigMap only for the result of a
+At kopiur 0.11.7 a mover writes a ConfigMap only for the result of a
 repository bootstrap or discovery run, and those runs go in `kopiur-system`.
 A snapshot or a restore writes none.
 
@@ -843,18 +843,22 @@ keeping.
   `OPENCLAW_UI_ALLOW_USER` and `identity-scopes.json` (that email with
   `["operator.admin"]`). The init container `values-check` stops the pod
   while a value is empty or `pending`.
-- **The edge proxy lab.** `lab/edge-lab/` is a one-shot test that compares
-  edge proxies with an external sign-in check, on made-up users, groups and
-  hosts. It shares only the namespace with the gateway: one Job per proxy
-  (`edge-lab-ingress-nginx`, `edge-lab-traefik`, `edge-lab-envoy-gateway`),
-  each with a private etcd and kube-apiserver, oauth2-proxy, a fake issuer,
-  an echo app and the test in one pod. The pod has no token of the cluster,
-  no volume that stays and no network rule of its own. The result is in Loki
+- **The edge proxy lab.** `lab/edge-lab/` is a one-shot test of an edge proxy
+  with an external sign-in check, on made-up users, groups and hosts. It shares
+  only the namespace with the gateway: one Job per proxy
+  (`edge-lab-envoy-gateway`, and `edge-lab-ingress-nginx` as the control), each
+  with a private etcd and kube-apiserver, oauth2-proxy with its sessions in
+  Valkey, a fake issuer, an echo app and the test in one pod. The steps and
+  their pass rules are at the top of `app/scripts/harness.py`. The pod has no
+  token of the cluster, no volume that stays and no network rule of its own.
+  Its containers share their processes, so that the test can read their memory
+  and stop two of them. The result is in Loki
   (`{namespace="agents-lab", app="edge-lab"} |= "EDGELAB"`): one line per
   step, then `result=PASS`, `FAIL` (the proxy misses a step) or `ERROR`.
   `ERROR`, or no last line, says that the test itself failed, and nothing
-  about the proxy, unless its detail says that the proxy itself died. A
-  change of its files runs it again. To remove it, revert the pull request:
+  about the proxy, unless its detail says that the proxy itself died. The
+  pod stays 30 minutes after the end, for the logs of its other containers.
+  A change of its files runs it again. To remove it, revert the pull request:
   the generated class lists hold its entry too.
 - **Read access.** The read servers of infra at site 2 read `agents-lab`
   (`infra/site2/read-access/app/lab-read.yaml`: the role view and the Cilium

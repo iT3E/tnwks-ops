@@ -1,5 +1,5 @@
 """The in-pod services of the edge proxy lab: a fake OIDC issuer, an echo app
-and a relay in front of the sign-in server. Python standard library only.
+and a relay in front of the sign-in server and of redis. Python standard library only.
 All users, groups and names are made up, and each key is made at run time."""
 
 import base64
@@ -7,8 +7,11 @@ import hashlib
 import http.server
 import json
 import os
+import posixpath
+import re
 import secrets
 import socket
+import ssl
 import subprocess
 import threading
 import time
@@ -18,7 +21,10 @@ WORK = os.environ.get("LAB_WORK", "/work")
 HOST = os.environ.get("POD_IP", "127.0.0.1")
 ISSUER_PORT = 5556
 ECHO_PORT = 9000
+ECHO_TLS_PORT = 9443
 RELAY_PORT = 4181
+REDIS_PORT = 6379
+REDIS_RELAY_PORT = 6380
 CONTROL_PORT = 4182
 SIGNIN_PORT = int(os.environ.get("LAB_SIGNIN_PORT", "4180"))
 ISSUER = f"http://127.0.0.1:{ISSUER_PORT}"
@@ -110,6 +116,8 @@ class Issuer(http.server.BaseHTTPRequestHandler):
             user, nonce = CODES.pop(form.get("code"), (None, None))
         elif form.get("grant_type") == "refresh_token":
             user = REFRESH.get(form.get("refresh_token"))
+            with open(f"{WORK}/issuer.log", "a", encoding="utf-8") as log:
+                log.write("refresh\n")  # The test counts the lines.
         if not user:
             self.reply(400, {"error": "invalid_grant"})
             return
@@ -154,6 +162,14 @@ def read_head(stream):
     return line.decode("latin-1").split(), headers
 
 
+def clean_path(target):
+    """The path as a Go app with a ServeMux reads it: decoded once, then with no
+    dot segments and no double slashes, and with the slash at the end kept."""
+    path = "/" + urllib.parse.unquote(target.partition("?")[0])
+    clean = posixpath.normpath(re.sub("/+", "/", path))
+    return clean + "/" if path.endswith("/") and clean != "/" else clean
+
+
 def is_identity(name):
     """True for X-Auth-Request-* and for a name that an app may read as it."""
     return "auth-request" in name.lower().replace("_", "-").replace(".", "-")
@@ -164,6 +180,7 @@ class Echo:
     id and the identity headers, never a cookie."""
 
     lock = threading.Lock()
+    tls = False
 
     def __init__(self, conn):
         try:
@@ -181,6 +198,11 @@ class Echo:
         record = {
             "id": plain.get("x-lab-id", ""),
             "target": start[1],
+            "clean": clean_path(start[1]),
+            "authorization": "authorization" in plain,  # That it is there, not its value.
+            "host": plain.get("host", ""),
+            "proto": plain.get("x-forwarded-proto", ""),
+            "tls": self.tls,
             "identity": [[name, value] for name, value in headers if is_identity(name)],
         }
         with self.lock, open(f"{WORK}/echo.log", "a", encoding="utf-8") as log:
@@ -191,6 +213,10 @@ class Echo:
         if plain.get("upgrade", "").lower() == "websocket":
             self.websocket(stream, plain.get("sec-websocket-key", ""))
             return False
+        url = urllib.parse.urlsplit(start[1])
+        if url.path == "/slow":
+            seconds = int(dict(urllib.parse.parse_qsl(url.query)).get("s", "0"))
+            threading.Event().wait(min(seconds, 110))
         stream.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\n\r\necho\n")
         stream.flush()
         return True
@@ -203,14 +229,31 @@ class Echo:
             b"Sec-WebSocket-Accept: " + accept + b"\r\n\r\n"
         )
         stream.flush()
-        head = stream.read(2)
-        if len(head) < 2:
+        for head in iter(lambda: stream.read(2), b""):  # Short masked text frames.
+            if len(head) < 2 or head[0] & 0x0F != 1:
+                return
+            mask = stream.read(4)
+            data = bytes(byte ^ mask[i % 4] for i, byte in enumerate(stream.read(head[1] & 0x7F)))
+            stream.write(bytes([0x81, len(data)]) + data)
+            stream.flush()
+
+
+class EchoTls(Echo):
+    """The app behind HTTPS, with a certificate that it signed itself."""
+
+    tls = True
+
+    def __init__(self, conn):
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        context.load_cert_chain(f"{WORK}/echo.crt", f"{WORK}/echo.key")
+        try:
+            conn.settimeout(10)
+            conn = context.wrap_socket(conn, server_side=True)
+        except OSError:
+            conn.close()
             return
-        size = head[1] & 0x7F  # The test sends one short masked text frame.
-        mask = stream.read(4)
-        data = bytes(byte ^ mask[i % 4] for i, byte in enumerate(stream.read(size)))
-        stream.write(bytes([0x81, len(data)]) + data)
-        stream.flush()
+        super().__init__(conn)
 
 
 def shut(sock):
@@ -226,7 +269,7 @@ def serve(host, port, handler):
     sock = socket.socket()
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     sock.bind((host, port))
-    sock.listen(64)
+    sock.listen(256)
 
     def accept():
         try:
@@ -240,21 +283,23 @@ def serve(host, port, handler):
 
 
 class Relay:
-    """A TCP relay to oauth2-proxy. One line on the control port sets its
-    mode, and the answer comes when the mode is in force: ok, refuse (the
-    port is closed) or error (each request gets a 500)."""
+    """A TCP relay to oauth2-proxy or to redis. One line on the control port
+    sets the mode of one relay, and the answer comes when the mode is in force:
+    ok, refuse (the port is closed) or error (each request gets a 500)."""
 
-    def __init__(self):
+    def __init__(self, host, port, target):
+        self.host, self.port, self.target = host, port, target
         self.sock = None
         self.conns = set()
         self.lock = threading.Lock()
         self.set("ok")
 
-    def control(self, conn):
+    @staticmethod
+    def control(relays, conn):
         with conn, conn.makefile("rw", encoding="utf-8") as stream:
-            mode = stream.readline().strip()
-            if mode in ("ok", "refuse", "error"):
-                self.set(mode)
+            name, _, mode = stream.readline().strip().partition(" ")
+            if name in relays and mode in ("ok", "refuse", "error"):
+                relays[name].set(mode)
                 stream.write(f"{mode}\n")
 
     def set(self, mode):
@@ -267,7 +312,7 @@ class Relay:
                 shut(conn)
             self.conns.clear()
         if mode != "refuse":
-            self.sock = serve(HOST, RELAY_PORT, self.fail if mode == "error" else self.forward)
+            self.sock = serve(self.host, self.port, self.fail if mode == "error" else self.forward)
 
     @staticmethod
     def fail(conn):
@@ -277,7 +322,7 @@ class Relay:
 
     def forward(self, conn):
         try:
-            back = socket.create_connection(("127.0.0.1", SIGNIN_PORT), 5)
+            back = socket.create_connection(("127.0.0.1", self.target), 5)
         except OSError:
             conn.close()
             return
@@ -305,7 +350,12 @@ class Relay:
 
 def main():
     serve(HOST, ECHO_PORT, Echo)
-    serve("127.0.0.1", CONTROL_PORT, Relay().control)
+    serve(HOST, ECHO_TLS_PORT, EchoTls)
+    relays = {
+        "signin": Relay(HOST, RELAY_PORT, SIGNIN_PORT),
+        "redis": Relay("127.0.0.1", REDIS_RELAY_PORT, REDIS_PORT),
+    }
+    serve("127.0.0.1", CONTROL_PORT, lambda conn: Relay.control(relays, conn))
     print("services: the echo app and the relay are up", flush=True)
     http.server.ThreadingHTTPServer(("127.0.0.1", ISSUER_PORT), Issuer).serve_forever()
 

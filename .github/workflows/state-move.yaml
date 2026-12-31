@@ -147,7 +147,7 @@ jobs:
       - name: Log in to AWS
         id: aws
         if: matrix.step == 'move' || matrix.step == 'admin-apply'
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           aws-region: us-west-2
           role-to-assume: arn:aws:iam::${{ secrets.AWS_MANAGEMENT_ACCOUNT_ID }}:role/${{ matrix.plan_role }}
@@ -158,7 +158,7 @@ jobs:
 
       - name: Log in to the prod account
         if: (matrix.step == 'move' || matrix.step == 'admin-apply') && matrix.prod_role
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         env:
           AWS_PROFILE: tnwks-root
         with:
@@ -343,7 +343,7 @@ jobs:
       - name: Log in to AWS
         id: aws
         if: matrix.step == 'move'
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           aws-region: us-west-2
           role-to-assume: arn:aws:iam::${{ secrets.AWS_MANAGEMENT_ACCOUNT_ID }}:role/${{ matrix.apply_role }}
@@ -354,7 +354,7 @@ jobs:
 
       - name: Log in to the prod account
         if: (matrix.step == 'move') && matrix.prod_role
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         env:
           AWS_PROFILE: tnwks-root
         with:
@@ -432,7 +432,7 @@ jobs:
       # policy with the new apply role of bootstrap/state.
       - name: Log in with the temporary role
         if: matrix.step == 'step0'
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           aws-region: us-west-2
           role-to-assume: arn:aws:iam::${{ secrets.AWS_MANAGEMENT_ACCOUNT_ID }}:role/${{ matrix.temporary_role }}
@@ -522,7 +522,7 @@ jobs:
 
       - name: Log in with the apply role of bootstrap/state
         if: startsWith(matrix.step, 'step0')
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           aws-region: us-west-2
           role-to-assume: arn:aws:iam::${{ secrets.AWS_MANAGEMENT_ACCOUNT_ID }}:role/${{ matrix.apply_role }}
@@ -628,7 +628,7 @@ jobs:
       # terraform.yaml. The role ARNs come from the repository secrets.
       - name: Log in to AWS
         id: aws
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           aws-region: us-west-2
           role-to-assume: arn:aws:iam::${{ secrets.AWS_MANAGEMENT_ACCOUNT_ID }}:role/${{ matrix.apply_role }}
@@ -639,7 +639,7 @@ jobs:
 
       - name: Log in to the prod account
         if: (true) && matrix.prod_role
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         env:
           AWS_PROFILE: tnwks-root
         with:
@@ -832,7 +832,7 @@ jobs:
           aws --version
 
       - name: Log in to AWS
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           aws-region: us-west-2
           role-to-assume: arn:aws:iam::${{ secrets.AWS_MANAGEMENT_ACCOUNT_ID }}:role/${{ matrix.plan_role }}
@@ -934,7 +934,7 @@ jobs:
 
       - name: Log in to AWS
         if: env.HANDOFFS != ''
-        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           aws-region: us-west-2
           role-to-assume: arn:aws:iam::${{ secrets.AWS_MANAGEMENT_ACCOUNT_ID }}:role/${{ matrix.plan_role }}

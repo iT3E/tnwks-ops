@@ -180,10 +180,7 @@ AI_PARTS = [
     # Beside the MCP gateway and the fetch proxy (docs/apps/playwright-mcp.md).
     {"trust_domain": "shared", "part": "Browser tool server", "namespace": "ai", "kind": "deployment",
      "workload": "playwright-mcp"},
-    # The native browser spike, beside it (docs/apps/browserless.md).
-    {"trust_domain": "shared", "part": "Browser spike (Browserless)", "namespace": "ai", "kind": "deployment",
-     "workload": "browserless"},
-    # Its copy at site 2, which takes over from it (docs/apps/browserless.md, "The move to site 2").
+    # The browser of the agents, at site 2 only (docs/apps/browserless.md).
     {"trust_domain": "shared", "part": "Browser at site 2 (Browserless)", "namespace": "ai", "kind": "deployment",
      "workload": "browserless-site2", "clusters": ["homelab-wsl-02"]},
 ]
@@ -322,8 +319,9 @@ INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "agents": ["homelab-wsl"], "age
                     "qbittorrent": ["homelab-wsl-02"]}
 # Names on a shared VIP that are never probed, so they raise no uptime alert and
 # use no error budget: the lab (agents-lab) is started and stopped by hand, so
-# down is a normal state for it. The router record stays.
-UNPROBED = {"lab-agents"}
+# down is a normal state for it. The router record stays. The test version of
+# the ski planner (docs/apps/ski-planner.md) too, until its first release.
+UNPROBED = {"lab-agents", "ski"}
 
 
 # The apps whose probe asks the name under the apex (apex_apps in dns-sites.tf,

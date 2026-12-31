@@ -1,5 +1,5 @@
 ---
-# The three Jobs of the edge proxy lab and their files. A change of a file
+# The Jobs of the edge proxy lab and their files. A change of a file
 # gives its ConfigMap a new name, so Flux makes the Jobs again and they run
 # again (the force annotation in ../base/job.yaml).
 apiVersion: kustomize.config.k8s.io/v1beta1
@@ -7,7 +7,6 @@ kind: Kustomization
 namespace: agents-lab
 resources:
   - ../ingress-nginx
-  - ../traefik
   - ../envoy-gateway
 configMapGenerator:
   - name: edge-lab-scripts
@@ -18,7 +17,15 @@ configMapGenerator:
   # Made by crds/build.py from the release of Envoy Gateway.
   - name: edge-lab-crds
     files:
-      - ./crds/crds.json.xz
+      - ./crds/backendtlspolicies.json
+      - ./crds/clienttrafficpolicies.json
+      - ./crds/envoyextensionpolicies.json
+      - ./crds/envoyproxies.json
+      - ./crds/gatewayclasses.json
+      - ./crds/gateways.json
+      - ./crds/httproutes.json
+      - ./crds/referencegrants.json
+      - ./crds/securitypolicies.json
 generatorOptions:
   annotations:
     kustomize.toolkit.fluxcd.io/substitute: disabled

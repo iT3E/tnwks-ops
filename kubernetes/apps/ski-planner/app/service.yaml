@@ -1,0 +1,14 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ski-planner
+  labels:
+    app.kubernetes.io/name: ski-planner
+spec:
+  selector:
+    app.kubernetes.io/name: ski-planner
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

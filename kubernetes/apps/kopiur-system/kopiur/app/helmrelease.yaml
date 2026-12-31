@@ -11,10 +11,13 @@ spec:
     name: kopiur
   interval: 1h
   install:
+    crds: CreateReplace
     remediation:
       retries: 3
   upgrade:
     cleanupOnFail: true
+    # The chart has its CRDs in crds/, and Helm skips those on an upgrade.
+    crds: CreateReplace
     remediation:
       retries: 3
   values:

@@ -48,6 +48,36 @@ spec:
         # Which site runs it (docs/wsl/multi-site.md, "Switching an app").
         replicas: ${FIREFLY_REPLICAS:=1}
         initContainers:
+          passport-keys:
+            # Copies the Passport keypair from the Secret to a memory volume
+            # that www-data owns: Firefly needs to chmod the files
+            # (persistence.passport-keys below). A missing or empty key stops
+            # the start, or the image would generate a new pair and every API
+            # token would get a 401.
+            image:
+              repository: docker.io/library/busybox
+              tag: 1.38@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
+            command: ["sh", "-c"]
+            args:
+              - |
+                set -eu
+                umask 077
+                for k in oauth-private.key oauth-public.key; do
+                  [ -s "/keys-secret/$k" ] || { echo "$k is missing or empty"; exit 1; }
+                  cat "/keys-secret/$k" > "/keys/$k"
+                done
+                echo "passport keys copied"
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop: ["ALL"]
+            resources:
+              requests:
+                cpu: 5m
+                memory: 8Mi
+              limits:
+                memory: 32Mi
           site-lease-gate:
             # Fencing (docs/wsl/multi-site.md): wait while this site is fenced from
             # writing Firefly and finance-sync (firefly.lease.tnwks.local names it), or
@@ -94,7 +124,7 @@ spec:
               # recreated since 2026-04-05, which is how its Passport keypair
               # ended up unmanaged in a container writable layer.
               # Bump this only as its own PR, never alongside a platform change.
-              tag: version-6.7.12@sha256:99319a6ce1370eba9e85f78e4d506e76267af0e7acc40fb4189b34d5fe83c874
+              tag: version-6.7.23@sha256:7dcdf25e2cbed5370c4e42ddd641835f04e30fd11818befc88a3831b08214613
             securityContext:
               allowPrivilegeEscalation: false
               capabilities:
@@ -323,12 +353,30 @@ spec:
       #
       # subPath mounts, so they land as files without masking the rest of
       # storage/, which Firefly writes to.
+      #
+      # The files must be writable and owned by www-data. The entrypoint and
+      # Firefly's correction:restore-oauth-keys run chmod on them; on a
+      # read-only Secret mount that failed, and firefly-iii:correct-database
+      # stopped at its first step at each start. So the init container
+      # passport-keys copies them from the Secret to this memory volume.
       passport-keys:
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 1Mi
+        advancedMounts:
+          firefly:
+            passport-keys:
+              - path: /keys
+            app:
+              - path: /var/www/html/storage/oauth-private.key
+                subPath: oauth-private.key
+              - path: /var/www/html/storage/oauth-public.key
+                subPath: oauth-public.key
+      # Only the init container mounts the Secret. fsGroup makes the files
+      # group-readable by www-data.
+      passport-keys-secret:
         type: secret
         name: firefly-secret
-        # Read-only and group-readable by www-data via fsGroup. The image's
-        # entrypoint runs `chmod 600` on these paths; on a read-only mount
-        # that prints an error and carries on (the entrypoint has no errexit).
         defaultMode: 0440
         items:
           - key: oauth-private.key
@@ -337,12 +385,8 @@ spec:
             path: oauth-public.key
         advancedMounts:
           firefly:
-            app:
-              - path: /var/www/html/storage/oauth-private.key
-                subPath: oauth-private.key
-                readOnly: true
-              - path: /var/www/html/storage/oauth-public.key
-                subPath: oauth-public.key
+            passport-keys:
+              - path: /keys-secret
                 readOnly: true
 
     ingress:

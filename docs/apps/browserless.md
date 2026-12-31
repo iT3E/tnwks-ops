@@ -20,12 +20,11 @@ The first version of the spike was on the main agent, which runs no pod
 Control UI the owner uses. Household has it too, for the coordinator only
 (see Household below).
 
-Manifests: `kubernetes/apps/ai/playwright-mcp/app/browserless*.yaml`, in the
-Flux Kustomization of the Playwright server, so homelab-wsl only, the cluster
-of the infra agent. Image `ghcr.io/browserless/chromium` `v2.65.0`
-(Renovate pins the digest). Upstream:
-[GitHub](https://github.com/browserless/browserless), SSPL-1.0 or a
-commercial licence; this non-commercial self-hosted use is under the SSPL.
+Manifests: `kubernetes/apps/ai/browserless-site2`. The browser runs on
+homelab-wsl-02, the agents on homelab-wsl (Two sites, below). Image
+`ghcr.io/browserless/chromium` `v2.65.0` (Renovate pins the digest). Upstream:
+[GitHub](https://github.com/browserless/browserless), SSPL-1.0 or a commercial
+licence; this non-commercial self-hosted use is under the SSPL.
 
 ## Why Browserless
 
@@ -68,34 +67,19 @@ connection.
 
 | Piece | Where |
 | --- | --- |
-| App | HelmRelease `browserless` in `ai`, port 3000 |
-| Service | `browserless`, local to homelab-wsl |
-| Copy at site 2 | `browserless-site2`, the browser of infra; household still uses the one of site 1 (The move to site 2, below) |
+| App | HelmRelease `browserless-site2` in `ai` of homelab-wsl-02, port 3000 |
+| Service | `browserless-site2`, global, on both sites (Two sites, below) |
 | Ingress | None |
 | Secret | `browserless-secret` (`TOKEN`), and the same value as `BROWSERLESS_TOKEN` in `agent-secret` of infra; both set by the owner with sops |
 | Admin grant | Secret `agent-identity-scopes` in `agents-infra`, key `identity-scopes.json`: `{"<email of the UI user>": ["operator.admin"]}` |
 | Agent config | `browser` in `plugins.allow` and in `tools.deny`; `browser.profiles.cluster` attaches to `ws://browserless-site2.ai.svc.cluster.local:3000`; `gateway.auth.identityScopes` includes the grant |
 | Test | `observability/tests/test_infra_native_browser.py` (the rails); the labs of phase 4 are a file each, `test_infra_native_browser_{lock,port,first_rollout,crash}.py`, with their helpers in `infra_native_browser_lab.py` |
 
-## The move to site 2
+## Two sites
 
-homelab-wsl (site 1) is short of memory, so the browser moves to
-homelab-wsl-02 (site 2). The gateways and the fetch proxies stay at site 1.
-Each step is one pull request, and the browser of site 1 runs until the last.
-
-1. **A second browser** (done). `browserless-site2` runs in `ai` at site
-   2 with the settings of the first one. Manifests:
-   `kubernetes/apps/ai/browserless-site2`.
-2. **The switch**, infra first (done) and household after infra has loaded
-   pages through it, each in its own pull request. In `openclaw.json` and `openclaw-port.json` of infra and of
-   household, the host in `cdpUrl` and in `ssrfPolicy.allowedHostnames`
-   becomes `browserless-site2.ai.svc.cluster.local`. The rest of the URL
-   stays: the launch argument already names the fetch proxies by names that
-   work at both sites. Each gateway restarts once, since its config is part of
-   its pod template. The constant `SERVICE` of the two browser tests changes
-   with it.
-3. **The end of the first one.** Its manifests and the rules that name it go.
-   The encrypted file is shared, so it moves to the folder of site 2 first.
+homelab-wsl (site 1) is short of memory, so the browser moved to
+homelab-wsl-02 (site 2) on 2026-12-30, and the one of site 1 is gone. The
+gateways and the fetch proxies stay at site 1.
 
 How the parts meet over Cluster Mesh:
 
@@ -108,14 +92,22 @@ How the parts meet over Cluster Mesh:
 The namespace `agents-household` exists at site 2 for the name of that proxy,
 with its default deny. No pod of the household runs there.
 
-Before step 2, check from site 2 that the pod is Ready, and that both names
-of the fetch proxies lead to site 1. A page needs the link between the sites
-from step 2 on: when it is down, the browser tool and the panel fail, and the
-agents work on without them.
+A page needs the link between the sites: when it is down, the browser tool
+and the panel fail, and the agents work on without them.
 
-**The way back.** Step 1: revert it; no agent uses it. Step 2: revert it, and
-the gateways restart onto the browser of site 1, which still runs. After step
-3, revert step 3 first, wait for that pod, then revert step 2.
+**After a restart of site 2, reconnect by hand.** The gateway keeps one CDP
+connection for each profile. When site 2 goes away at once, that connection
+stays as if it were open: `status` and `doctor` of the browser tool say ready,
+and each page load times out (2026-12-30, not healed after 12 minutes). The
+`stop` action of the browser tool, then `start`, makes a new connection. The
+product has no setting for this as of 2026.12.24.
+
+**The way back.** Revert the pull request that removed the browser of site 1
+and wait for its pod. Then set the host in `cdpUrl` and in
+`ssrfPolicy.allowedHostnames` (`openclaw.json` and `openclaw-port.json` of infra
+and household) back to `browserless.ai.svc.cluster.local`. Each gateway restarts
+once. Do not revert the switch pull requests for this: they hold the image of
+the gateway too.
 
 ## The rails
 
@@ -187,7 +179,7 @@ browser, revert this and keep the Playwright server.
 The household gateway has the same browser, for the coordinator only (owner
 2026-12-06):
 
-- **One profile, `household`.** It attaches to the same Browserless Service
+- **One profile, `household`.** It attaches to the same Service, browserless-site2,
   with the same token (BROWSERLESS_TOKEN in the household agent-secret), and
   its launch argument sends each page through the household fetch proxy
   (fetch-proxy.agents-household), so the walls of that trust domain hold.

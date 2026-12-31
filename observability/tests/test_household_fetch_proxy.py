@@ -135,7 +135,7 @@ def lets_in_the_household_agent_and_the_browser_only(h):
     sources = [r.get("fromEndpoints") or r.get("fromEntities") for r in spec["ingress"]]
     # Browserless of this site, and its copy at site 2 by the name of that
     # cluster (test_browserless_site2.py).
-    assert sources == [[peer(NAMESPACE, "agent"), peer("ai", "playwright-mcp"), peer("ai", "browserless"),
+    assert sources == [[peer(NAMESPACE, "agent"), peer("ai", "playwright-mcp"),
                         peer("ai", "browserless-site2", PEER)], ["host"]]
     assert "ingressDeny" not in spec
 

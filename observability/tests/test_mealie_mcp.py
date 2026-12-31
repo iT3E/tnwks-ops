@@ -120,7 +120,11 @@ def test_the_network_rules_of_the_server_and_of_the_gateway():
     assert source["matchLabels"]["app.kubernetes.io/name"] == "mcp-gateway"
     assert inward["toPorts"] == [{"ports": [{"port": "3000", "protocol": "TCP"}]}]
     mealie, dns = rule["spec"]["egress"]
-    assert mealie["toEndpoints"][0]["matchLabels"]["io.kubernetes.pod.namespace"] == "production"
+    # Mealie moves between the two sites, so the rule names both clusters.
+    assert [t["matchLabels"] for t in mealie["toEndpoints"]] == [
+        {"io.kubernetes.pod.namespace": "production", "app.kubernetes.io/name": "mealie",
+         "app.kubernetes.io/instance": "mealie", "io.cilium.k8s.policy.cluster": cluster}
+        for cluster in ("${CLUSTER_NAME}", "${PEER_CLUSTER_NAME}")]
     assert mealie["toPorts"] == [{"ports": [{"port": "9000", "protocol": "TCP"}],
                                   "rules": {"http": [{"path": "/api/.*"}]}}]
     assert dns["toPorts"][0]["rules"] == {"dns": [{"matchName": MEALIE}]}

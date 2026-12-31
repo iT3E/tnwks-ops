@@ -471,7 +471,7 @@ time (9 s, or immediately after a clean FRR stop):
 | `10.10.95.10` | homelab-wsl | `hass`, `firefly`, `grafana`, `grafana-embed`, `mealie-embed`, and on site 1 only `agents` (the Control UI of the household agent), `agents-sandbox`, `infra-agents`, `infra-agents-sandbox` |
 | `10.10.95.11` | homelab-wsl | `mqtt` (Mosquitto) |
 | `10.10.95.12–17` | homelab-wsl today | `oauth2`, `frigate`, `zwave`, `obsidian-couchdb`, `blackbox-exporter`, `hajimari` (in that order) |
-| `10.10.95.200` | homelab-wsl-02 | `transcriber`, `changedetection`, `immich`, `immichframe`, `kitchen-screensaver`, `qbittorrent`, `jellyfin`, `wazuh`, `unifi`, `prowlarr`, `radarr`, `sonarr` |
+| `10.10.95.200` | homelab-wsl-02 | `transcriber`, `changedetection`, `immich`, `immichframe`, `kitchen-screensaver`, `qbittorrent`, `jellyfin`, `wazuh`, `unifi`, `prowlarr`, `radarr`, `sonarr`, and on site 2 only `ski` |
 | `10.10.95.201` | homelab-wsl-02 only | `wazuh-agents` (TCP 1517) |
 | `10.10.95.202` | homelab-wsl-02 only | `valheim` (UDP 2456–2457) |
 | `10.10.95.203` | active UniFi controller | `unifi` for AP inform and STUN (VLAN 900) |

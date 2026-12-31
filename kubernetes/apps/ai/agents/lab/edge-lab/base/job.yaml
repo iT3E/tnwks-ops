@@ -22,7 +22,7 @@ metadata:
     kustomize.toolkit.fluxcd.io/force: enabled
 spec:
   backoffLimit: 0
-  activeDeadlineSeconds: 1200
+  activeDeadlineSeconds: 4200
   template:
     metadata:
       labels:
@@ -32,6 +32,9 @@ spec:
       restartPolicy: Never
       automountServiceAccountToken: false
       enableServiceLinks: false
+      # The test reads the memory and the processor time of each part, and stops
+      # two of them near its end. All of them belong to the lab.
+      shareProcessNamespace: true
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
@@ -54,6 +57,9 @@ spec:
                   fieldPath: status.podIP
             - name: PYTHONDONTWRITEBYTECODE
               value: "1"
+            # The pod stays this long after the end, so its logs can be read.
+            - name: LAB_HOLD
+              value: "1800"
           resources: &small
             requests:
               cpu: 10m
@@ -142,13 +148,18 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
-        # The fake issuer, the echo app and the relay to oauth2-proxy.
+        # The fake issuer, the echo app and the relays to oauth2-proxy and redis.
         - name: services
           image: *python
           restartPolicy: Always
           command: ["python3", "-u", "/scripts/services.py"]
           env: *env
-          resources: *small
+          resources: &busy
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 160Mi
           securityContext: *locked
           volumeMounts: *mounts
         - name: load
@@ -168,28 +179,46 @@ spec:
             - name: crds
               mountPath: /crds
               readOnly: true
-        # The version of kubernetes/apps/auth/oauth2-proxy.
-        - name: oauth2-proxy
-          image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048
+        # The session store, in the version of kubernetes/apps/cache/valkey.
+        - name: valkey
+          image: docker.io/valkey/valkey:9.1.3-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
           restartPolicy: Always
-          args: ["--config=/work/oauth2-proxy.cfg"]
-          resources:
+          command: ["valkey-server", "/work/valkey.conf"]
+          resources: &signin
             requests:
               cpu: 10m
               memory: 24Mi
             limits:
-              memory: 48Mi
+              memory: 64Mi
           securityContext: *locked
-          volumeMounts:
+          volumeMounts: &signin-mounts
             - name: work
               mountPath: /work
               readOnly: true
+            - name: tmp
+              mountPath: /tmp
+        # The version of kubernetes/apps/auth/oauth2-proxy.
+        - name: oauth2-proxy
+          image: &oauth2-proxy quay.io/oauth2-proxy/oauth2-proxy:v7.15.6@sha256:c3415e8660af553f5e18f5d90db050614c02493c0ac6260ac59442f6d9b12048
+          restartPolicy: Always
+          args: ["--config=/work/oauth2-proxy.cfg"]
+          resources: *signin
+          securityContext: *locked
+          volumeMounts: *signin-mounts
+        # A second one with the same sessions (setup in scripts/harness.py).
+        - name: oauth2-proxy-2
+          image: *oauth2-proxy
+          restartPolicy: Always
+          args: ["--config=/work/oauth2-proxy-2.cfg"]
+          resources: *signin
+          securityContext: *locked
+          volumeMounts: *signin-mounts
       containers:
         - name: test
           image: *python
           command: ["python3", "-u", "/scripts/harness.py", "test"]
           env: *env
-          resources: *small
+          resources: *busy
           securityContext: *locked
           volumeMounts: *mounts
       volumes:

@@ -3,6 +3,109 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.806.0 - 2026-12-31
+
+### Changed
+
+* Mealie runs on homelab-wsl-02, to free memory on a homelab-wsl worker: homelab-wsl keeps it at 0, its database a replica.
+
+## v2.805.2 - 2026-12-31
+
+### Fixed
+
+* Firefly: the Passport keys are writable files, so its data clean-up runs to the end at each start; the rehearsal on a copy is removed
+
+## v2.805.1 - 2026-12-31
+
+### Fixed
+
+* Household agent: its Mealie tools follow Mealie to either WSL site
+
+## v2.805.0 - 2026-12-31
+
+### Added
+
+* Firefly: a rehearsal of its own data clean-up on a scratch copy of the database, removed again when the result is read
+
+## v2.804.0 - 2026-12-31
+
+### Added
+
+* Edge proxy lab at site 2: one-shot Jobs that test an edge proxy with an external sign-in check, on made-up data
+
+## v2.803.1 - 2026-12-31
+
+### Security
+
+* Ansible tooling updates in one change: wcmatch 13.0 (security), ansible-lint 26.11.1 and a new digest of the ubuntu build image of the Coral shim
+
+## v2.803.0 - 2026-12-31
+
+### Changed
+
+* Updates of the platform apps in one change: Python 3.15.3 in the last five manifests, workflow agents 0.15.0, git gate 0.9.0 and Mealie MCP 0.2.0
+
+## v2.802.0 - 2026-12-31
+
+### Changed
+
+* Move the model bridge and the Trivy operator of homelab-wsl to worker 1, to free memory on worker 2.
+
+## v2.801.0 - 2026-12-31
+
+### Removed
+
+* MikroTik Terraform: the plan gate file of the ski planner router record is gone; the record is applied
+
+## v2.800.0 - 2026-12-31
+
+### Removed
+
+* Remove the browser of homelab-wsl. The infra and household agents use the one on homelab-wsl-02.
+
+## v2.799.0 - 2026-12-31
+
+### Added
+
+* Ski planner, a test version on the home network (docs/apps/ski-planner.md): one pod on homelab-wsl-02 reads the forecasts and serves the page at ski.internal.tnwks.us. No public name, no login, no database and no Secret.
+
+## v2.798.0 - 2026-12-31
+
+### Removed
+
+* Edge proxy lab at site 2: the one-shot Jobs that compared edge proxies on made-up data have finished and are removed
+
+## v2.797.0 - 2026-12-31
+
+### Changed
+
+* Edge proxy lab at site 2: one more run that logs how each edge proxy reads more forms of a path, on made-up data
+
+## v2.796.0 - 2026-12-30
+
+### Changed
+
+* Edge proxy lab at site 2: one more form of an edge proxy, Traefik with the Gateway API, on made-up data
+
+## v2.795.0 - 2026-12-30
+
+### Changed
+
+* Edge proxy lab at site 2: a valid address for the closed path, and a second run of Traefik with encoded slashes off
+
+## v2.794.0 - 2026-12-30
+
+### Changed
+
+* kopiur 0.11.7, and its CRDs now move with the chart on an upgrade
+* Edge proxy lab at site 2: each test pod stays 30 minutes after its end, so the logs of its containers can be read
+
+## v2.793.0 - 2026-12-30
+
+### Changed
+
+* The household agent runs agent image 0.38.1 (OpenClaw 2026.12.22) and uses the browser at homelab-wsl-02 (browserless-site2). No agent uses the browser of homelab-wsl now
+
 ## v2.792.0 - 2026-12-30
 
 ### Changed

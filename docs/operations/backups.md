@@ -440,8 +440,11 @@ standby on the other site holds the same wrong data. After the loss of a site
 or a disk, promote the standby instead
 ([multi-site](../wsl/multi-site.md)).
 
-The steps below are for Mealie on homelab-wsl, an app with a standby
-([`cnpg-standby`](../../kubernetes/components/cnpg-standby/README.md)).
+The steps below are for an app on homelab-wsl with a standby
+([`cnpg-standby`](../../kubernetes/components/cnpg-standby/README.md)), with
+the names of Mealie as the example. Mealie itself runs on homelab-wsl-02 since
+2026-12-31: for it, swap the two sites in each step (the paths `clusters/wsl`
+and `clusters/wsl-02`, and the names `homelab-wsl` and `homelab-wsl-02`).
 
 1. Open a pull request that adds this patch to
    `kubernetes/clusters/wsl/apps/production/kustomization.yaml`:
