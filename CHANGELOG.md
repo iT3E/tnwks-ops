@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.839.0 - 2026-12-31
+
+### Changed
+
+* The page and the collector of the ski planner run in two pods and log in to the database, which holds the results, so a new page stops nothing
+
 ## v2.838.0 - 2026-12-31
 
 ### Changed
