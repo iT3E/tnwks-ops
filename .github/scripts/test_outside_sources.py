@@ -133,6 +133,8 @@ MUST_FAIL = [
     ("kubernetes/apps/a/gitrepository.yaml", "  url: https://github.com/betterleaks/betterleaks\n", "github.com/betterleaks/betterleaks"),
     ("kubernetes/flux/meta/helm/a.yaml", "  url: https://bjw-s-labs.github.io/helm-charts/other/a.tgz\n", "bjw-s-labs.github.io/helm-charts/other/a.tgz"),
     ("kubernetes/apps/a/gitrepository.yaml", "  url: https://github.com/prometheus-operator/kube-prometheus\n", "github.com/prometheus-operator/kube-prometheus"),
+    ("kubernetes/apps/a/gitrepository.yaml", "  url: https://github.com/envoyproxy/gateway\n", "github.com/envoyproxy/gateway"),
+    ("kubernetes/apps/a/networkpolicy.yaml", "        - matchName: jrosiene.github.io\n", "jrosiene.github.io"),
 ]
 
 # The sources that stay without a copy, each in a file that uses it.
@@ -142,6 +144,8 @@ NOT_COPIED = {
     "dashboard-sdk": ("observability/pyproject.toml", '  "sdk @ git+https://github.com/grafana/grafana-foundation-sdk@0a1b#subdirectory=python",\n'),
     "workstation-tools": (".pre-commit-config.yaml", "  - repo: https://github.com/betterleaks/betterleaks\n"),
     "ci-chart": (".github/workflows/observability.yaml", "          curl -fsSL https://bjw-s-labs.github.io/helm-charts/other/app-template-3.7.3.tgz\n"),
+    "edge-lab-crds": ("kubernetes/apps/ai/agents/lab/edge-lab/app/crds/build.py", "  git clone --depth 1 --branch v1.10.1 https://github.com/envoyproxy/gateway.git\n"),
+    "terrain-check": ("kubernetes/apps/ski-planner/terrain-check/app/scripts/fetch.py", '    address = f"https://codeload.github.com/{repository}/tar.gz/{commit}"\n'),
 }
 
 
