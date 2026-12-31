@@ -1,0 +1,3 @@
+kind: Changed
+body: 'The merge check covers tnwks-ski-planner: an agent merge there needs a green Merge gate, and no longer a review on each pull request'
+time: 2026-12-31T07:40:00.000000000Z
