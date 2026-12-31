@@ -1,0 +1,4 @@
+kind: Removed
+body: >-
+  The second path of the Stripe webhook of things-api. The webhook has one
+  path, /things/api/webhooks/stripe.

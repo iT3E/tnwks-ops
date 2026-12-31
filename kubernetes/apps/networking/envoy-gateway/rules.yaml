@@ -55,7 +55,6 @@ wsl:
     sites-private: signed-in
     things-api: open
     things-api-admin: signed-in
-    things-api-old-webhook: open
     transcriber: group transcriber
     vaultwarden: open
     wizarr: open

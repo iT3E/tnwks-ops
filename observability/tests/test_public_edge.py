@@ -22,10 +22,6 @@ DOMAIN = "$" + "{SECRET_DOMAIN}"
 STAND_IN = {"unlisted": "$" + "{SECRET_PREFIX}"}
 GATEWAY = "https://edge-public.networking.svc.cluster.local:443"
 LAST = {"service": "http_status:404"}
-# An Ingress that stays only as the source of a path: a route takes it from
-# there at build time (kubernetes/apps/production/things-api/app). No tunnel
-# rule leads to its controller.
-KEPT = {"production/things-api-old-webhook"}
 
 
 def public_hosts():
@@ -52,7 +48,7 @@ def ingress_faults(docs):
         for name, part, notes in parts:
             kind = part.get("ingressClassName") or part.get("className") or notes.get("kubernetes.io/ingress.class")
             key = f"{doc['metadata'].get('namespace')}/{name}"
-            if kind in (None, "nginx") and key not in KEPT:
+            if kind in (None, "nginx"):
                 found.append(f"{key}: class {kind}")
     return found
 
