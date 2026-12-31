@@ -1,8 +1,8 @@
 # Ski planner
 
 A private page that helps a small group to choose a ski day. It has no public
-name yet. Today it is a database that nothing uses, a router, and a test
-version of the page on the home network. The code is in the public repository
+name yet. Today it is a database, a router, and a test version of the page on
+the home network. The code is in the public repository
 `tnwks-ski-planner`.
 
 Manifests: `kubernetes/apps/ski-planner/`. It runs on homelab-wsl-02. The
@@ -80,9 +80,16 @@ Without it a lost database is restored from the archive of the standby. With
 it, a new Cluster would start empty, and the plugin refuses to archive into a
 folder that is not empty.
 
-Nothing connects to the database yet, so there is no role Secret:
-CloudNativePG makes a password of its own in `ski-planner-pg-app`. The first
-client needs the Secret `postgres-ski-planner` (SOPS, both sites) in `db/`.
+The login is the role `ski_planner` and a password that the seal makes. The Secret
+`postgres-ski-planner` is in `databases` on both sites, for CloudNativePG
+(`db/secret-ski-planner-role.sops.yaml`), and in `ski-planner`, for the page and the
+collector (`app/secret-database.sops.yaml`). Both read `username` and `password`
+from it, and `networkpolicy.yaml` lets them reach port 5432 of `ski-planner-pg`.
+
+The table `page_results` keeps each run of the season, and nothing deletes a row.
+One run is about 220 KB before PostgreSQL packs it. Four runs a day until 30 April
+2027 are about 480 rows and 110 MB at most, of the 5 GiB of the volume.
+
 The app is not in `bin/site-failover-apps.json`: its router is on one site.
 
 ## The router

@@ -4,6 +4,8 @@ kind: Kustomization
 namespace: ski-planner
 resources:
   - ./networkpolicy.yaml
+  # The login of the database, made by the seal (docs/apps/ski-planner.md).
+  - ./secret-database.sops.yaml
   - ./collector.yaml
   - ./deployment.yaml
   - ./service.yaml
