@@ -260,6 +260,26 @@ locals {
   apex = "tnwks.us"
 
   apex_apps = {
+    # The apps with sign-in of site 1. Pyrra is a UI of site 1: its address is the one of the internal wildcard.
+    firefly = { address = local.vip_wsl, lan_only = true }
+    frigate = { address = local.wsl_app_ingress_vips["frigate"], lan_only = true }
+    grafana = { address = local.vip_wsl, lan_only = true }
+    pyrra   = { address = "10.10.91.142", lan_only = true }
+    zwave   = { address = local.wsl_app_ingress_vips["zwave"], lan_only = true }
+
+    # The apps with sign-in of site 2, on its shared VIP.
+    changedetection = { address = local.vip_wsl_02, lan_only = true }
+    immich          = { address = local.vip_wsl_02, lan_only = true }
+    transcriber     = { address = local.vip_wsl_02, lan_only = true }
+    unifi           = { address = local.vip_wsl_02, lan_only = true }
+    wazuh           = { address = local.vip_wsl_02, lan_only = true }
+
+    # The apps with a public path too, so no dummy AAAA.
+    agents         = { address = local.vip_wsl, lan_only = false }
+    agents-sandbox = { address = local.vip_wsl, lan_only = false }
+    hass           = { address = local.vip_wsl, lan_only = false }
+    jellyfin       = { address = local.vip_wsl_02, lan_only = false }
+
     # The LAN-only apps of site 1. Alertmanager and Prometheus are UIs of site 1: their address is the one of the
     # internal wildcard (locals.tf), not a shared VIP.
     alertmanager      = { address = "10.10.91.142", lan_only = true }
@@ -278,10 +298,6 @@ locals {
     radarr              = { address = local.vip_wsl_02, lan_only = true }
     ski                 = { address = local.vip_wsl_02, lan_only = true }
     sonarr              = { address = local.vip_wsl_02, lan_only = true }
-
-    # The test name of WS2 of effort 0016: it names no app and has no Ingress, so it is on NO_INGRESS of the
-    # record test and never on APEX_PROBES. It goes when the checks of the owner pass (task 2.8).
-    apex-test = { address = local.vip_wsl, lan_only = true }
 
     # The sign-in server. It has a public path too, so no dummy AAAA.
     oauth2 = { address = local.wsl_app_ingress_vips["oauth2"], lan_only = false }
