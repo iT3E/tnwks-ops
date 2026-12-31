@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.813.0 - 2026-12-31
+
+### Changed
+
+* The merge check covers tnwks-ski-planner: an agent merge there needs a green Merge gate, and no longer a review on each pull request
+
 ## v2.812.0 - 2026-12-31
 
 ### Changed
