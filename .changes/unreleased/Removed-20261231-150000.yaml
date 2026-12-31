@@ -1,0 +1,4 @@
+kind: Removed
+body: >-
+  The public name of echo-server: its DNS record and its Ingress.
+time: 2026-12-31T15:00:00.000000000Z
