@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.799.0 - 2026-12-31
+
+### Added
+
+* Ski planner, a test version on the home network (docs/apps/ski-planner.md): one pod on homelab-wsl-02 reads the forecasts and serves the page at ski.internal.tnwks.us. No public name, no login, no database and no Secret.
+
 ## v2.798.0 - 2026-12-31
 
 ### Removed
