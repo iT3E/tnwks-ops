@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.804.0 - 2026-12-31
+
+### Added
+
+* Edge proxy lab at site 2: one-shot Jobs that test an edge proxy with an external sign-in check, on made-up data
+
 ## v2.803.1 - 2026-12-31
 
 ### Security
