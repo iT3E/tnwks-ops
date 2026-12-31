@@ -524,7 +524,7 @@ the shared VIP of site 1, with no Ingress and no probe. It goes when the
 checks below pass (task 2.8 of the plan). The internal records above stay
 until the clean-up of the effort.
 
-`observability/tests/test_internal_dns_records.py` holds six checks on both
+`observability/tests/test_internal_dns_records.py` holds these checks on both
 sites, each with a test case that fails on purpose:
 
 1. Each apex host of an internal Ingress has an entry. `OPTION_2` lists the
@@ -541,6 +541,9 @@ sites, each with a test case that fails on purpose:
    site 1 for the test name. An app with a VIP local reads its address from it.
 6. An entry with no Ingress is on `NO_INGRESS`: `mqtt`, `wazuh-agents`,
    `valheim` and the test name.
+7. A CNAME under the apex points at a LAN-only entry.
+8. Each internal Ingress of an app of the map has both names of the app, with the
+   same paths, so a path that is refused is refused under both.
 
 To move an app: add the apex host to its internal Ingress. When Flux shows the
 Ingress ready on each site that serves it, add the entry, read the plan of the

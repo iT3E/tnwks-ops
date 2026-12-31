@@ -260,6 +260,16 @@ locals {
   apex = "tnwks.us"
 
   apex_apps = {
+    # The LAN-only apps of site 1. Alertmanager and Prometheus are UIs of site 1: their address is the one of the
+    # internal wildcard (locals.tf), not a shared VIP.
+    alertmanager      = { address = "10.10.91.142", lan_only = true }
+    blackbox-exporter = { address = local.wsl_app_ingress_vips["blackbox-exporter"], lan_only = true }
+    grafana-embed     = { address = local.vip_wsl, lan_only = true }
+    hajimari          = { address = local.wsl_app_ingress_vips["hajimari"], lan_only = true }
+    mealie-embed      = { address = local.vip_wsl, lan_only = true }
+    obsidian-couchdb  = { address = local.wsl_app_ingress_vips["obsidian-couchdb"], lan_only = true }
+    prometheus        = { address = "10.10.91.142", lan_only = true }
+
     # The test name of WS2 of effort 0016: it names no app and has no Ingress, so it is on NO_INGRESS of the
     # record test and never on APEX_PROBES. It goes when the checks of the owner pass (task 2.8).
     apex-test = { address = local.vip_wsl, lan_only = true }

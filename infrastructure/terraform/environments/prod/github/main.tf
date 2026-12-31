@@ -662,14 +662,16 @@ locals {
       has_wiki   = false
     }
 
+    # Public since 2026-12-31.
     tnwks-finance-sync = {
-      visibility  = "private"
+      visibility  = "public"
       description = "Simplifi to Firefly III sync and Amazon order enrichment jobs (container image)"
       has_wiki    = false
     }
 
+    # Public since 2026-12-31.
     tnwks-packing-api = {
-      visibility  = "private"
+      visibility  = "public"
       description = "Tiny Go API backing the editable, synced Van Trip packing list (sites.tnwks.us)"
       has_wiki    = false
     }
@@ -688,16 +690,30 @@ locals {
       security_and_analysis = local.scanning_on
     }
 
-    tnwks-transcriber = {
-      visibility  = "private"
-      description = "Frigate speech to diarized transcripts (WhisperX on CPU) in Postgres"
-      has_wiki    = false
+    # The storefront backend, in a new repository with one start commit.
+    # auto_init gives it a main branch for its first files.
+    tnwks-things-api = {
+      visibility            = "public"
+      description           = "Small Go storefront API (container image)"
+      has_wiki              = false
+      auto_init             = true
+      security_and_analysis = local.scanning_on
     }
 
+    # Public since 2026-12-31.
+    tnwks-transcriber = {
+      visibility            = "public"
+      description           = "Frigate speech to diarized transcripts (WhisperX on CPU) in Postgres"
+      has_wiki              = false
+      security_and_analysis = local.scanning_on
+    }
+
+    # Public since 2026-12-31.
     tnwks-transcriber-web = {
-      visibility  = "private"
-      description = "Frontend for tnwks-transcriber: transcripts, audio, speaker labeling and summaries"
-      has_wiki    = false
+      visibility            = "public"
+      description           = "Frontend for tnwks-transcriber: transcripts, audio, speaker labeling and summaries"
+      has_wiki              = false
+      security_and_analysis = local.scanning_on
     }
   }
 
