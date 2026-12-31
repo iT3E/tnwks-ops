@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.802.0 - 2026-12-31
+
+### Changed
+
+* Move the model bridge and the Trivy operator of homelab-wsl to worker 1, to free memory on worker 2.
+
 ## v2.801.0 - 2026-12-31
 
 ### Removed
