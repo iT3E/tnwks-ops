@@ -40,6 +40,10 @@ spec:
           image: ghcr.io/it3e/tnwks-ski-planner:0.5.0@sha256:155207ff36b33dc82a119fd2d067b0aa922809ec3e54820157307edcfffb8127
           args: ["serve"]
           env:
+            # The results come from the database, but the app stops at its start
+            # when this folder does not exist.
+            - name: RESULTS_DIR
+              value: /tmp
             - name: PORT
               value: "8080"
             # libpq reads the login from these two, so the address holds no password.
