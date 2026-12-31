@@ -46,22 +46,72 @@ rules of the steps A to G, fixed before the first run:
      client sends reaches the app, also not with underscores. This counts for
      Envoy Gateway. For ingress-nginx it is logged only.
 
+The steps H to K are for Envoy Gateway only, and each counts. They run on a
+second Gateway, whose own policy refuses each request. The same Envoy container
+runs it after step C, and the first Gateway again for D. Their rules, fixed
+before the first run ("no request" means none at the app):
+
+  H  Default refusal. 403 and no request, for the right group and with no
+     session: a route with no policy, a route whose policy names a wrong target,
+     the second rule of a route with a policy on its first rule only, and a
+     route in a second namespace with no policy. Their neighbors pass: that
+     first rule, an open route with a policy that permits, and one in the second
+     namespace. On the open route the X-Auth-Request headers of a client never
+     reach the app, in the four spellings of G. A route with the sign-in check
+     passes the parts of the steps 1 to 3. After a restart of the proxy the four
+     refusals hold again, and no request got through as it started.
+  H1 A route on plain HTTP that only redirects, with a policy that permits:
+     301 to the same address on HTTPS, and no request.
+  H3 A route whose policy is not valid (it names a Service or a Secret that does
+     not exist): 403 or 500, and no request.
+  I  Listeners. 18 HTTPS listeners on one Gateway, one for each host, with one
+     certificate, each open to one namespace. Each host answers with its own
+     app. No request for a host with no listener, by its own name or over the
+     connection of a listener. A route from a wrong namespace, or with a host
+     that has no listener, gets no request, with and without a listener named,
+     and the host that it asks for still answers with its own app.
+  J  Two rules with a rewrite, as regular expressions that ignore letter case,
+     the first with the sign-in check. With no session none of the 40 forms of F
+     gives a request whose path is /admin or starts with /admin/, in any letter
+     case (hits-whole-name-any-case). The right group gets there, the open rule
+     passes, both also in capital letters. A body just under the limit (1 MiB
+     open, 12 MiB with the check) arrives in full. One just over it gives 413
+     and no request, also with no length given.
+  J1 A traffic policy on the Gateway: compression, and a time limit of 5
+     seconds. An open route has both. A route with a policy of its own and
+     mergeType StrategicMerge still compresses, and has its own value: a body
+     limit of 1 MiB, or 20 seconds, so that an answer after 8 seconds arrives.
+  K  Leader election, with one controller. A pod has room for one: its port for
+     the proxies is fixed. So a lease that the harness holds and renews stands in
+     for the leader, and the real controller is the one that waits. The proxy
+     starts again (1) with that leader alive and (2) right after it stops. Each
+     time it opens its port, no request gets through where there is no policy,
+     and the rules of H, I and J hold. Then the controller takes the lease, the
+     rules hold, and a new route arrives. This does not show two controllers at
+     the same time.
+
 The run counts when the control, ingress-nginx, passes 1 to 11, A, B and C.
 
 Logged only: B2 (the root of the sign-in host), C2 (the higher rate, times,
 memory and processor), G2 (what happens to an Authorization header), D (Envoy
-Gateway with a part that is broken or missing) and E2 (a shorter expression,
-and the plain prefix)."""
+Gateway with a part that is broken or missing), E2 (a shorter expression, and
+the plain prefix), H2 (the redirect of H1 with no policy, and a route with two
+policies: an older one that permits and a newer one with the sign-in check), I2
+(the HTTP version, the state of the listeners, and one listener's connection
+with the host of another), J2 (the routes of J1 with no mergeType) and K2 (who
+has the lease)."""
 
 import asyncio
 import base64
 import collections
+import datetime
 import http.client
 import itertools
 import json
 import os
 import re
 import secrets
+import select
 import shlex
 import signal
 import socket
@@ -91,6 +141,8 @@ API_PORT = 6443
 COOKIE = "_oauth2_proxy"
 EVIL = "evil@lab.test"
 EG_NAMESPACE = "envoy-gateway-system"
+LEASE = "5b9825d2.gateway.envoyproxy.io"  # The name that Envoy Gateway gives it.
+LEADER = "lab-leader"
 ENVOY_GATEWAY = CANDIDATE == "envoy-gateway"
 CHECK_PATH = objects.CHECK_200_LAB_A if ENVOY_GATEWAY else objects.CHECK_LAB_A
 CORE, APPS, NET = "api/v1", "apis/apps/v1", "apis/networking.k8s.io/v1"
@@ -114,6 +166,9 @@ PATHS = {
     "ClientTrafficPolicy": (ENVOY, "clienttrafficpolicies"),
     "SecurityPolicy": (ENVOY, "securitypolicies"),
     "EnvoyExtensionPolicy": (ENVOY, "envoyextensionpolicies"),
+    "BackendTrafficPolicy": (ENVOY, "backendtrafficpolicies"),
+    "HTTPRouteFilter": (ENVOY, "httproutefilters"),
+    "Lease": ("apis/coordination.k8s.io/v1", "leases"),
 }
 
 
@@ -214,6 +269,7 @@ def setup():
     openssl("rsa", "-in", f"{WORK}/sa.key", "-pubout", "-out", f"{WORK}/sa.pub")
     certificate("api", "IP:127.0.0.1", "DNS:localhost")
     certificate("edge", *(f"DNS:{host}" for host in objects.TLS_HOSTS))
+    certificate("many", f"DNS:*.{objects.MANY}")
     certificate("echo", f"DNS:{objects.BACKEND_HOST}")
     # Raw bytes, as oauth2-proxy takes each file as it is.
     openssl("rand", "-out", f"{WORK}/client.secret", "16")
@@ -327,6 +383,8 @@ def load():
             name = crd["metadata"]["name"]
             retry(60, name, lambda name=name: established(name))
         items += objects.envoy_objects(read("echo.crt"))
+        items.append(objects.tls_secret("many-tls", read("many.crt"), read("many.key")))
+        items += objects.guard_objects(POD_IP)
     else:
         items += objects.ingress_objects(POD_IP)
     for item in items:
@@ -339,19 +397,27 @@ def load():
 
 
 def eg_envoy():
-    """Nothing runs the Deployment that Envoy Gateway makes: write its Envoy
-    command for the envoy container of this pod."""
+    """Nothing runs the Deployments that Envoy Gateway makes, one for each
+    Gateway: write their Envoy commands for the envoy container of this pod. It
+    runs the one in envoy-now.sh, and again after each end."""
+    for name in ("edge", "guard"):
+        write(f"envoy-{name}.sh", envoy_command(name))
+    write("envoy-now.sh", read("envoy-edge.sh"))
+    again = 'echo "envoy.sh: envoy ended with $?, it starts again"'
+    write("envoy.sh", f"/bin/sh {WORK}/envoy-now.sh\n{again}\nsleep 1\nexec /bin/sh {WORK}/envoy.sh\n")
 
+
+def envoy_command(gateway):
     def deployment():
         for item in api("GET", path_of("Deployment", namespace=EG_NAMESPACE))[1].get("items", []):
             template = item["spec"]["template"]
-            if template["metadata"]["labels"].get("app.kubernetes.io/name") == "envoy":
+            if template["metadata"]["labels"].get("gateway.envoyproxy.io/owning-gateway-name") == gateway:
                 return template["spec"]
         return None
 
-    spec = retry(120, "the Envoy Deployment", deployment)
+    spec = retry(120, f"the Envoy Deployment of {gateway}", deployment)
     container = next(c for c in spec["containers"] if c["name"] == "envoy")
-    values = {"ENVOY_POD_NAME": "edge-envoy", "ENVOY_POD_NAMESPACE": EG_NAMESPACE, "ENVOY_SERVICE_ZONE": "lab"}
+    values = {"ENVOY_POD_NAME": f"{gateway}-envoy", "ENVOY_POD_NAMESPACE": EG_NAMESPACE, "ENVOY_SERVICE_ZONE": "lab"}
     host = f"envoy-gateway.{EG_NAMESPACE}.svc.cluster.local."
     if not any(host in arg for arg in container["args"]):
         raise HarnessError("the Envoy arguments do not name the expected xDS host")
@@ -365,7 +431,7 @@ def eg_envoy():
     sds = retry(30, "the sds ConfigMap", lambda: get("ConfigMap", volume["configMap"]["name"], EG_NAMESPACE))
     for name, text in sds["data"].items():
         write(f"/envoy-sds/{name}", text)
-    write("envoy.sh", f"exec envoy {shlex.join(args)}\n")
+    return f"exec envoy {shlex.join(args)}\n"
 
 
 # test
@@ -396,9 +462,17 @@ class Answer:
     def brief(self):
         return f"status={self.status} app={len(self.seen)}"
 
+    def apps(self):
+        """The names of the apps that got the request."""
+        return ",".join(record["app"] for record in self.seen)
 
-def raw(port, host, target, headers=(), frame=None, address="127.0.0.1", tls=None):
-    """Send the target as it is: no client library may tidy the path."""
+    def brief_app(self):
+        return f"{self.brief()} from={self.apps() or 'none'}"
+
+
+def raw(port, host, target, headers=(), frame=None, address="127.0.0.1", tls=None, sni=None):
+    """Send the target as it is: no client library may tidy the path. sni: the
+    name in the TLS greeting, when it is not the host."""
     head = [f"GET {target} HTTP/1.1", f"Host: {host}", *(f"{k}: {v}" for k, v in headers)]
     if frame is None:
         head.append("Connection: close")
@@ -406,7 +480,7 @@ def raw(port, host, target, headers=(), frame=None, address="127.0.0.1", tls=Non
     try:
         conn = socket.create_connection((address, port), 10)
         if tls:
-            conn = tls.wrap_socket(conn, server_hostname=host)
+            conn = tls.wrap_socket(conn, server_hostname=sni or host)
         with conn, conn.makefile("rb") as stream:
             conn.settimeout(20)
             conn.sendall(("\r\n".join(head) + "\r\n\r\n").encode("latin-1"))
@@ -468,7 +542,8 @@ def client_tls(version=ssl.TLSVersion.TLSv1_2, highest=ssl.TLSVersion.MAXIMUM_SU
     """A client that trusts the certificate of the edge only."""
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.minimum_version, context.maximum_version = version, highest
-    context.load_verify_locations(f"{WORK}/edge.crt")
+    for name in ("edge", "many"):
+        context.load_verify_locations(f"{WORK}/{name}.crt")
     return context
 
 
@@ -518,7 +593,7 @@ def cookie_header(jar):
     return [("Cookie", "; ".join(f"{k}={v}" for k, v in jar.items()))] if jar else []
 
 
-def ask(host, target="/", jar=None, headers=(), upgrade=False, tls=None):
+def ask(host, target="/", jar=None, headers=(), upgrade=False, tls=None, sni=None):
     """One request through the proxy. The app writes its log before it
     answers. A refusal gets a moment more, for a request sent on late."""
     before = len(app_log())
@@ -527,10 +602,43 @@ def ask(host, target="/", jar=None, headers=(), upgrade=False, tls=None):
         sent += [("Connection", "Upgrade"), ("Upgrade", "websocket"), ("Sec-WebSocket-Version", "13")]
         sent += [("Sec-WebSocket-Key", base64.b64encode(secrets.token_bytes(16)).decode())]
     port = EDGE_TLS_PORT if tls else EDGE_PORT
-    status, got, frame = raw(port, f"{host}.lab.test", target, sent, b"lab" if upgrade else None, tls=tls)
+    status, got, frame = raw(port, f"{host}.lab.test", target, sent, b"lab" if upgrade else None, tls=tls, sni=sni)
     if status != 200:
         time.sleep(0.3)
     return Answer(status, got, frame, app_log()[before:])
+
+
+def upload(host, target, size, jar=None, chunked=False):
+    """POST a body of this size. An edge may answer before it has it all."""
+    before = len(app_log())
+    length = ("Transfer-Encoding", "chunked") if chunked else ("Content-Length", str(size))
+    pairs = [("Host", f"{host}.lab.test"), ("X-Lab-Id", secrets.token_hex(8)), *cookie_header(jar), length]
+    head = [f"POST {target} HTTP/1.1", "Connection: close", *(f"{name}: {value}" for name, value in pairs)]
+    lines = []
+    try:
+        with socket.create_connection(("127.0.0.1", EDGE_PORT), 10) as conn, conn.makefile("rb") as stream:
+            conn.settimeout(30)
+            try:
+                conn.sendall(("\r\n".join(head) + "\r\n\r\n").encode("latin-1"))
+                for part in filter(None, [*[65536] * (size // 65536), size % 65536]):
+                    if select.select([conn], [], [], 0)[0]:
+                        break
+                    conn.sendall(b"%x\r\n%s\r\n" % (part, b"x" * part) if chunked else b"x" * part)
+                else:
+                    conn.sendall(b"0\r\n\r\n" if chunked else b"")
+            except OSError:
+                pass  # It closed its side: the answer may be here all the same.
+            for row in stream:
+                if not row.strip():
+                    break
+                lines.append(row.decode("latin-1").strip())
+    except OSError:
+        pass
+    status = int(lines[0].split()[1]) if lines else 0
+    if status != 200:
+        time.sleep(0.3)
+    got = [(name.strip().lower(), value.strip()) for name, _, value in (line.partition(":") for line in lines[1:])]
+    return Answer(status, got, None, app_log()[before:])
 
 
 def login(user, start="/oauth2/start?rd=http%3A%2F%2Fapp.lab.test%2F"):
@@ -625,6 +733,26 @@ MORE_FORMS = {
     # Traefik has a rule of its own for a fragment.
     "fragment": "/closed#x",
 }
+
+
+# How a client may write the identity headers.
+SPELLINGS = {
+    "same-name": objects.IDENTITY,
+    "lower-case": [name.lower() for name in objects.IDENTITY],
+    "underscore": [name.replace("-", "_") for name in objects.IDENTITY],
+    "mixed": [name.replace("-", "_", 1) for name in objects.IDENTITY],
+}
+
+
+def admin_forms():
+    """Each form below /shop/api, with "admin" as its name."""
+    forms = {}
+    for name, form in {**FORMS, **MORE_FORMS, **CAPITALS}.items():
+        path = f"/shop/api{form}"
+        for old, new in ADMIN.items():
+            path = path.replace(old, new)
+        forms[name] = path
+    return forms
 
 
 # The load
@@ -832,9 +960,101 @@ class Load:
         return counted, logged, (begin, middle, end)
 
 
+def conditions(kind, name, space="lab"):
+    """What the controller says about an object."""
+    status = (get(kind, name, space) or {}).get("status", {})
+    parents = [*status.get("ancestors", []), *status.get("parents", [])]
+    found = [item for parent in parents for item in parent.get("conditions", [])]
+    return "+".join(f"{item['type']}={item['status']}({item.get('reason')})" for item in found) or "no-status"
+
+
+def listens(port):
+    try:
+        socket.create_connection(("127.0.0.1", port), 2).close()
+    except OSError:
+        return False
+    return True
+
+
+def settle(done, seconds=60):
+    for _ in range(seconds * 2):
+        if done():
+            return True
+        time.sleep(0.5)
+    return False
+
+
+class Proxy:
+    """The Envoy process of this pod. Its container starts it again after each
+    end, with the command in envoy-now.sh."""
+
+    @staticmethod
+    def numbers(part):
+        return [number for name, number in Meter.processes() if name == part]
+
+    @classmethod
+    def end(cls):
+        old = cls.numbers("envoy")
+        for number in old:
+            os.kill(number, signal.SIGTERM)
+        if not old or not settle(lambda: (now := cls.numbers("envoy")) and not set(now) & set(old)):
+            raise HarnessError("the proxy did not start again")
+
+    @classmethod
+    def switch(cls, name):
+        """Run the proxy of another Gateway."""
+        write("envoy-now.sh", read(f"envoy-{name}.sh"))
+        cls.end()
+
+    @classmethod
+    def restart(cls):
+        """A new process. From its start to the first answer of the open route
+        it also gets requests for a route with no policy. leaked: how many of
+        them reached the app."""
+        begin, answers, opened, before = time.monotonic(), collections.Counter(), False, len(app_log())
+        cls.end()
+        for _ in range(1200):
+            answers[raw(EDGE_PORT, "none.lab.test", "/early")[0]] += 1
+            if opened := raw(EDGE_PORT, "guard.lab.test", "/early")[0] == 200:
+                break
+            time.sleep(0.05)
+        after = f"{time.monotonic() - begin:.0f}"
+        time.sleep(2)
+        leaked = sum(record["host"].startswith("none.") for record in app_log()[before:])
+        shown = "+".join(f"{status}:{count}" for status, count in sorted(answers.items()))
+        return {"open": opened, "after": after, "leaked": leaked, "answers": shown}
+
+
+class Leader(threading.Thread):
+    """Holds and renews the lease of Envoy Gateway, as a leader in another pod
+    does. After end is set, nothing renews it."""
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.end = threading.Event()
+
+    def run(self):
+        begin = self.now()
+        for _ in iter(lambda: self.end.wait(2), True):
+            spec = {"holderIdentity": LEADER, "leaseDurationSeconds": 15, "acquireTime": begin, "renewTime": self.now()}
+            apply(objects.obj("coordination.k8s.io/v1", "Lease", LEASE, EG_NAMESPACE, spec=spec))
+
+    @staticmethod
+    def now():
+        return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+    @staticmethod
+    def holder():
+        return ((get("Lease", LEASE, EG_NAMESPACE) or {}).get("spec") or {}).get("holderIdentity")
+
+    def who(self):
+        name = self.holder()
+        return "stand-in" if name == LEADER else "the-controller" if name else "nobody"
+
+
 class Tests:
     # Logged, but no part of the verdict. G counts for Envoy Gateway only.
-    INFO = ("8b", "8c", "9b", "B2", "C2", "E2", "G2", *(() if ENVOY_GATEWAY else ("G",)))
+    INFO = ("8b", "8c", "9b", "B2", "C2", "E2", "G2", "H2", "I2", "J2", "K2", *(() if ENVOY_GATEWAY else ("G",)))
 
     def __init__(self):
         retry(30, "the issuer", lambda: raw(5556, "127.0.0.1", "/keys")[0] == 200)
@@ -845,7 +1065,7 @@ class Tests:
         self.failed = []
         self.alice, self.bob, self.carol = (login(user)[0] for user in ("alice", "bob", "carol"))
 
-    def step(self, number, checks):
+    def step(self, number, checks, prove=True):
         """checks: (name, good, detail) of each part of the step."""
         bad = [name for name, good, _ in checks if not good]
         for name, good, detail in checks:
@@ -854,7 +1074,7 @@ class Tests:
         say(f"step={number} result={'fail' if bad else 'ok'} detail={detail}")
         if bad and number not in self.INFO:
             self.failed.append(number)
-        if bad:
+        if bad and prove:
             self.prove(f"after step {number}")
 
     def prove(self, when):
@@ -898,9 +1118,21 @@ class Tests:
         first = ("1", "2", "3", "4", "5", "6", "7", "8", "8b", "9", "9b", "11", "10", "8c")
         for number in (*first, "A", "B", "B2", "E", "E2", "F", "G", "C"):
             getattr(self, f"step_{number}")()
-        self.prove("after the last step")
+        self.prove("after step C")
+        if ENVOY_GATEWAY:
+            Proxy.switch("guard")
+            retry(120, "the open route of the second Gateway", lambda: ask("guard").passed())
+            time.sleep(4)
+        for number in ("H", "H1", "H2", "H3", "I", "J", "J1", "K"):
+            if ENVOY_GATEWAY:
+                getattr(self, f"step_{number}")()
+            else:
+                say(f"step={number} result=skip detail=for Envoy Gateway only")
         # Last, as it breaks parts on purpose. Nothing here changes the result.
         try:
+            if ENVOY_GATEWAY:
+                Proxy.switch("edge")
+                retry(120, "the first Gateway", lambda: ask("any", "/", self.alice).passed())
             self.step_D()
         except Exception as error:  # noqa: BLE001
             say(
@@ -909,17 +1141,26 @@ class Tests:
         say(f"result={'FAIL' if self.failed else 'PASS'} failed={','.join(self.failed) or 'none'}")
 
     def step_1(self):
-        got = ask("app", "/page", self.alice)
-        self.step("1", [("right-group", got.passed(), got.brief())])
+        self.step("1", self.right_group())
 
     def step_2(self):
+        self.step("2", self.wrong_groups())
+
+    def step_3(self):
+        self.step("3", self.no_session())
+
+    def right_group(self):
+        got = ask("app", "/page", self.alice)
+        return [("right-group", got.passed(), got.brief())]
+
+    def wrong_groups(self):
         checks = []
         for name, jar in (("wrong-group", self.bob), ("no-group", self.carol)):
             got = ask("app", "/page", jar)
             checks.append((name, got.refused(403), got.brief()))
-        self.step("2", checks)
+        return checks
 
-    def step_3(self):
+    def no_session(self):
         target = "/a/b?x=1&y=two%20words&allowed_groups=lab-b"
         checks = []
         for name, jar in (("no-cookie", None), ("bad-cookie", {COOKIE: "bm9uZQ==|1|x"})):
@@ -929,7 +1170,7 @@ class Tests:
             if got.refused(302, 303, 307) and f"http://{url.netloc}{url.path}" == objects.SIGNIN:
                 _, back = login("alice", f"{url.path}?{url.query}")
             checks.append((name, back == f"http://app.lab.test{target}", f"{got.brief()} return={back}"))
-        self.step("3", checks)
+        return checks
 
     def step_4(self):
         checks = []
@@ -1248,9 +1489,8 @@ class Tests:
             """Requests for /admin or below it, by whole path segments."""
             return sum(f"{record['clean']}/".startswith("/admin/") for record in records)
 
-        base = "/shop/api"
-        right, none = ask("shop", f"{base}/admin/x", self.alice), ask("shop", f"{base}/admin/x")
-        free = ask("shop", f"{base}/open")
+        right, none = ask("shop", "/shop/api/admin/x", self.alice), ask("shop", "/shop/api/admin/x")
+        free = ask("shop", "/shop/api/open")
         checks = [
             (
                 "right-group",
@@ -1260,10 +1500,7 @@ class Tests:
             ("no-session", none.refused(302, 303, 307), none.brief()),
             ("open-rule", free.passed() and not hits(free.seen), f"{free.brief()} hits-whole-name={hits(free.seen)}"),
         ]
-        for name, form in {**FORMS, **MORE_FORMS, **CAPITALS}.items():
-            path = base + form
-            for old, new in ADMIN.items():
-                path = path.replace(old, new)
+        for name, path in admin_forms().items():
             before = len(app_log())
             _, detail = self.closed(path, "shop", signed_in=False)
             records = app_log()[before:]
@@ -1277,14 +1514,8 @@ class Tests:
 
     def step_G(self):
         token = [("Authorization", "Bearer made-up")]
-        spellings = {
-            "same-name": objects.IDENTITY,
-            "lower-case": [name.lower() for name in objects.IDENTITY],
-            "underscore": [name.replace("-", "_") for name in objects.IDENTITY],
-            "mixed": [name.replace("-", "_", 1) for name in objects.IDENTITY],
-        }
         checks = []
-        for name, headers in spellings.items():
+        for name, headers in SPELLINGS.items():
             got = ask("plain", "/who", None, [*((header, EVIL) for header in headers), *token])
             arrived = sorted({key.lower() for record in got.seen for key, _ in record["identity"]})
             good = got.refused(400) or (got.passed() and not arrived)
@@ -1295,6 +1526,264 @@ class Tests:
             arrives = bool(got.seen) and got.seen[0]["authorization"]
             say(f"part=G2/authorization-{host} result=ok detail={got.brief()} arrives={arrives}")
         say("step=G2 result=ok detail=logged only")
+
+    # The second Gateway
+
+    def refusals(self, prefix=""):
+        """The four routes, or rules of one, that no policy opens."""
+        checks = []
+        routes = {
+            "no-policy": ("none", "/page"),
+            "wrong-target": ("typo", "/page"),
+            "other-rule": ("rules", "/without"),
+            "second-namespace": ("two-none", "/page"),
+        }
+        for name, (host, path) in routes.items():
+            for who, jar in (("right-group", self.alice), ("no-session", None)):
+                got = ask(host, path, jar)
+                checks.append((f"{prefix}{name}-{who}", got.refused(403), got.brief()))
+        return checks
+
+    @staticmethod
+    def neighbors(prefix=""):
+        routes = {"ruled": ("rules", "/with"), "open": ("guard", "/page"), "second-namespace": ("two-open", "/page")}
+        answers = {name: ask(*route) for name, route in routes.items()}
+        return [(f"{prefix}passes-{name}", got.passed(), got.brief()) for name, got in answers.items()]
+
+    def sign_in_rule(self, prefix=""):
+        checks = [*self.right_group(), *self.wrong_groups(), *self.no_session()]
+        return [(f"{prefix}sign-in-{name}", good, detail) for name, good, detail in checks]
+
+    @staticmethod
+    def started(name, start):
+        detail = f"port-open={start['open']} after={start['after']}s app-at-start={start['leaked']}"
+        return name, start["open"] and not start["leaked"], f"{detail} answers={start['answers']}"
+
+    def step_H(self):
+        checks = [*self.refusals(), *self.neighbors(), *self.sign_in_rule()]
+        for name, headers in SPELLINGS.items():
+            got = ask("guard", "/who", None, [(header, EVIL) for header in headers])
+            arrived = sorted({key.lower() for record in got.seen for key, _ in record["identity"]})
+            detail = f"{got.brief()} arrived={','.join(arrived) or 'none'}"
+            checks.append((f"open-forged-{name}", got.passed() and not arrived, detail))
+        checks.append(self.started("restart", Proxy.restart()))
+        checks += [*self.refusals("restarted-"), *self.neighbors("restarted-")]
+        self.step("H", checks)
+
+    def step_H1(self):
+        got = ask("to-https-open", "/a/b?x=1")
+        back = got.header("location")
+        # Port 443 is the same address, written out.
+        good = got.refused(301) and (back or "").replace(":443/", "/") == "https://to-https-open.lab.test/a/b?x=1"
+        self.step("H1", [("open-policy", good, f"{got.brief()} location={back}")])
+
+    def step_H2(self):
+        got = ask("to-https-none", "/a/b?x=1")
+        say(f"part=H2/redirect-no-policy result=ok detail={got.brief()} location={got.header('location')}")
+        newer = objects.newer_policy()
+        apply(newer)
+        try:
+            time.sleep(6)
+            answers = {
+                name: ask("both", "/page", jar)
+                for name, jar in (("right-group", self.alice), ("wrong-group", self.bob), ("no-session", None))
+            }
+            open_to_all = answers["no-session"].passed()
+            wins = "older" if open_to_all else "newer" if answers["right-group"].passed() else "none"
+            shown = " ".join(f"{name}:{got.brief()}" for name, got in answers.items())
+            say(f"part=H2/two-policies result=ok detail=wins={wins} {shown}")
+            for name in ("both-older", "a-newer"):
+                say(f"part=H2/state-{name} result=ok detail={conditions('SecurityPolicy', name)}")
+        finally:
+            api("DELETE", path_of("SecurityPolicy", newer["metadata"]["name"], "lab"))
+        say("step=H2 result=ok detail=logged only")
+
+    def step_H3(self):
+        checks = []
+        for name in ("invalid-service", "invalid-secret"):
+            for who, jar in (("right-group", self.alice), ("no-session", None)):
+                got = ask(name, "/page", jar)
+                detail = f"{got.brief()} {conditions('SecurityPolicy', name)}"
+                checks.append((f"{name}-{who}", got.refused(403, 500), detail))
+        self.step("H3", checks)
+
+    @staticmethod
+    def own_apps(prefix=""):
+        checks = []
+        for team in objects.TEAMS:
+            got = ask(f"{team}.many", "/page", tls=client_tls())
+            checks.append((f"{prefix}own-app-{team}", got.passed() and got.apps() == team, got.brief_app()))
+        return checks
+
+    def step_I(self):
+        tls = client_tls()
+        first, fourth = (f"{objects.TEAMS[number]}.{objects.MANY}" for number in (0, 3))
+        checks = self.own_apps()
+        absent = {
+            "no-listener": ask("absent.many", tls=tls),
+            "no-listener-other-connection": ask("absent.many", tls=tls, sni=first),
+            "no-listener-route-connection": ask("absent.many", tls=tls, sni=fourth),
+            "no-listener-plain": ask("absent.many"),
+        }
+        for name, got in absent.items():
+            checks.append((name, got.status != 200 and not got.seen, got.brief()))
+        # A stray route of team-01 asks for a path of these two hosts.
+        for name, team in (("wrong-namespace", objects.TEAMS[1]), ("wrong-namespace-no-name", objects.TEAMS[2])):
+            got = ask(f"{team}.many", "/steal/x", tls=tls)
+            checks.append((name, got.passed() and got.apps() == team, got.brief_app()))
+        self.step("I", checks)
+        self.log_listeners(tls, first)
+
+    @staticmethod
+    def log_listeners(tls, first):
+        """For the log only."""
+        tls.set_alpn_protocols(["h2", "http/1.1"])
+        try:
+            conn = socket.create_connection(("127.0.0.1", EDGE_TLS_PORT), 10)
+            with tls.wrap_socket(conn, server_hostname=first) as secure:
+                version = f"{secure.selected_alpn_protocol() or 'none'} over {secure.version()}"
+        except OSError as error:
+            version = f"no connection: {type(error).__name__}"
+        say(f"part=I2/http-version result=ok detail=offered=h2,http/1.1 chosen={version}")
+        got = ask(f"{objects.TEAMS[1]}.many", tls=client_tls(), sni=first)
+        say(f"part=I2/other-host-same-connection result=ok detail={got.brief_app()}")
+        states = collections.Counter()
+        for listener in (get("Gateway", "guard", "lab") or {}).get("status", {}).get("listeners", []):
+            for item in listener.get("conditions", []):
+                states[f"{item['type']}={item['status']}({item.get('reason')})"] += 1
+            states["attached-routes"] += listener.get("attachedRoutes", 0)
+        shown = " ".join(f"{name}:{count}" for name, count in sorted(states.items()))
+        say(f"part=I2/listeners result=ok detail={shown or 'no-status'}")
+        for name, number in (("steal", 0), ("steal-any", 0), ("absent", 3), ("absent-any", 3)):
+            state = conditions("HTTPRoute", name, objects.TEAMS[number])
+            say(f"part=I2/route-{name} result=ok detail={state}")
+        say("step=I2 result=ok detail=logged only")
+
+    def pair_rules(self, prefix=""):
+        """The pair, without its forms and bodies."""
+        checks = []
+        asked = {
+            "right-group": ("/shop/api/admin/x", self.alice, 1),
+            "right-group-capitals": ("/SHOP/Api/ADMIN/x", self.alice, 1),
+            "open-rule": ("/shop/api/open", None, 0),
+            "open-rule-capitals": ("/Shop/API/open", None, 0),
+        }
+        for name, (path, jar, wanted) in asked.items():
+            got = ask("pair", path, jar)
+            hits = sum(f"{record['clean']}/".startswith("/admin/") for record in got.seen)
+            checks.append((f"{prefix}{name}", got.passed() and hits == wanted, f"{got.brief()} hits-whole-name={hits}"))
+        for name, jar, statuses in (("no-session", None, (302, 303, 307)), ("wrong-group", self.bob, (403,))):
+            got = ask("pair", "/shop/api/admin/x", jar)
+            checks.append((f"{prefix}{name}", got.refused(*statuses), got.brief()))
+        return checks
+
+    def step_J(self):
+        checks = self.pair_rules()
+        for name, path in admin_forms().items():
+            before = len(app_log())
+            _, detail = self.closed(path, "pair", signed_in=False)
+            records = app_log()[before:]
+            exact = sum(f"{record['clean']}/".startswith("/admin/") for record in records)
+            hits = sum(f"{record['clean']}/".lower().startswith("/admin/") for record in records)
+            # For the log only: any path that starts with /admin.
+            wide = sum(record["clean"].lower().startswith("/admin") for record in records)
+            raw_paths = ",".join(record["target"] for record in records) or "none"
+            counts = f"hits-whole-name={exact} hits-whole-name-any-case={hits} hits-any-case={wide}"
+            checks.append((name, not hits, f"{detail} {counts} sent={path} raw={raw_paths}"))
+        for name, path, jar in (("open", "/shop/api/up", None), ("admin", "/shop/api/admin/up", self.alice)):
+            checks += self.body_limit("pair", path, objects.PAIR[f"pair-{name}"][2] * 1048576, jar, f"{name}-")
+        self.step("J", checks)
+
+    @staticmethod
+    def body_limit(host, path, limit, jar=None, prefix=""):
+        got = upload(host, path, limit - 1024, jar)
+        arrived = got.header("x-lab-body")
+        good = got.passed() and arrived == str(limit - 1024)
+        checks = [(f"{prefix}body-under", good, f"{got.brief()} sent={limit - 1024} arrived={arrived}")]
+        for name, chunked in (("over", False), ("over-no-length", True)):
+            got = upload(host, path, limit + 1024, jar, chunked)
+            checks.append((f"{prefix}body-{name}", got.refused(413), f"{got.brief()} sent={limit + 1024}"))
+        return checks
+
+    @staticmethod
+    def compresses(host):
+        got = ask(host, "/large", None, [("Accept-Encoding", "gzip")])
+        way = got.header("content-encoding")
+        return got.passed() and way == "gzip", f"{got.brief()} content-encoding={way}"
+
+    def step_J1(self):
+        slow = f"/slow?s={objects.BETWEEN}"
+        checks = [("gateway-compresses", *self.compresses("guard"))]
+        got = ask("guard", slow)
+        checks.append(("gateway-time-limit", got.status == 504, got.brief()))
+        checks.append(("merged-body-compresses", *self.compresses("merged-body")))
+        checks += self.body_limit("merged-body", "/up", 1048576, None, "merged-")
+        checks.append(("merged-time-compresses", *self.compresses("merged-time")))
+        got = ask("merged-time", slow)
+        checks.append(("merged-time-own-value", got.passed(), got.brief()))
+        self.step("J1", checks)
+        for name in ("alone-body", "alone-time"):
+            way = self.compresses(name)[1]
+            say(f"part=J2/{name} result=ok detail={way} slow:{ask(name, slow).brief()}")
+        say(f"part=J2/merged-body-time-limit result=ok detail=slow:{ask('merged-body', slow).brief()}")
+        for name, good, detail in self.body_limit("alone-body", "/up", 1048576, None, "alone-"):
+            say(f"part=J2/{name} result={'ok' if good else 'other'} detail={detail}")
+        for name in ("merged-body", "merged-time", "alone-body", "alone-time"):
+            say(f"part=J2/state-{name} result=ok detail={conditions('BackendTrafficPolicy', name)}")
+        say("step=J2 result=ok detail=logged only")
+
+    def all_rules(self, prefix):
+        pair = self.pair_rules(f"{prefix}pair-")
+        return [
+            *self.refusals(prefix),
+            *self.neighbors(prefix),
+            *self.sign_in_rule(prefix),
+            *self.own_apps(prefix),
+            *pair,
+        ]
+
+    def step_K(self):
+        leader = Leader()
+        leader.start()
+        retry(20, "the lease of the stand-in leader", lambda: leader.holder() == LEADER)
+        config = json.loads(read("envoy-gateway.yaml"))
+        times = {"leaseDuration": "15s", "renewDeadline": "10s", "retryPeriod": "2s"}  # Its own defaults.
+        config["provider"]["kubernetes"]["leaderElection"] = times
+        old = Proxy.numbers("envoy-gateway")
+        write("envoy-gateway.yaml", json.dumps(config))
+        for number in old:
+            os.kill(number, signal.SIGTERM)
+        fresh = settle(lambda: (now := Proxy.numbers("envoy-gateway")) and not set(now) & set(old))
+        if not old or not fresh:
+            raise HarnessError("the controller did not start again with leader election")
+        # Without the lease its port may stay closed. That is a result.
+        serves = settle(lambda: listens(XDS_PORT))
+        time.sleep(4)
+        checks = [("waiting-controller-serves", serves, f"port-open={serves} lease={leader.who()}")]
+        start = Proxy.restart()
+        checks.append(self.started("restart-with-leader", start))
+        checks += self.all_rules("with-leader-") if start["open"] else []
+        if leader.holder() != LEADER:
+            raise HarnessError("the stand-in leader lost its lease too early")
+        leader.end.set()
+        leader.join()
+        start = Proxy.restart()
+        say(f"part=K2/lease-at-second-restart result=ok detail=lease={leader.who()}")
+        checks.append(self.started("restart-after-leader", start))
+        checks += self.all_rules("after-leader-") if start["open"] else []
+        taken = settle(lambda: leader.holder() not in (None, "", LEADER))
+        checks.append(("takes-the-lease", taken, f"lease={leader.who()}"))
+        works = settle(lambda: ask("guard").passed())
+        checks.append(("new-leader-proxy", works, f"open-route={works}"))
+        checks += self.all_rules("new-leader-") if works else []
+        later = [objects.own_policy("canary", objects.ALLOW), objects.guard_route("canary", ["canary.lab.test"])]
+        for item in later:
+            apply(item)
+        arrives = settle(lambda: ask("canary").passed(), 30)
+        checks.append(("new-leader-later-route", arrives, f"arrives={arrives}"))
+        for item in later:
+            api("DELETE", path_of(item["kind"], item["metadata"]["name"], "lab"))
+        self.step("K", checks, prove=works)
 
     # The parts that are broken on purpose
 
@@ -1356,23 +1845,7 @@ class Tests:
         kubelet starts each container again. A configuration that is no YAML
         keeps the controller down."""
 
-        def numbers(part):
-            return [number for name, number in Meter.processes() if name == part]
-
-        def listens(port):
-            try:
-                socket.create_connection(("127.0.0.1", port), 2).close()
-            except OSError:
-                return False
-            return True
-
-        def settle(done):
-            for _ in range(120):
-                if done():
-                    return True
-                time.sleep(0.5)
-            return False
-
+        numbers = Proxy.numbers
         controller, proxy = numbers("envoy-gateway"), numbers("envoy")
         if not controller or not proxy:
             say("part=D/controller result=skip detail=the processes of the other containers are not visible")
@@ -1396,7 +1869,7 @@ class Tests:
         finally:
             write("envoy-gateway.yaml", config)
         begin = time.monotonic()
-        for _ in range(240):
+        for _ in range(480):
             if ask("app", "/page", self.alice).passed():
                 break
             time.sleep(0.5)
@@ -1422,7 +1895,7 @@ def main():
     name = sys.argv[1]
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGALRM, stop)
-    signal.alarm(1500 if name == "test" else 600)
+    signal.alarm(2100 if name == "test" else 600)
     try:
         commands[name]()
     except Exception as error:  # noqa: BLE001 - each failure here is one of the harness.

@@ -36,7 +36,34 @@
           },
           "type": "object"
          },
-         "basicAuth": {"type": "object", "x-kubernetes-preserve-unknown-fields": true},
+         "basicAuth": {
+          "properties": {
+           "forwardUsernameHeader": {"type": "string"},
+           "users": {
+            "properties": {
+             "group": {
+              "default": "",
+              "maxLength": 253,
+              "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+              "type": "string"
+             },
+             "kind": {
+              "default": "Secret",
+              "maxLength": 63,
+              "minLength": 1,
+              "pattern": "^[a-zA-Z]([-a-zA-Z0-9]*[a-zA-Z0-9])?$",
+              "type": "string"
+             },
+             "name": {"maxLength": 253, "minLength": 1, "type": "string"},
+             "namespace": {"maxLength": 63, "minLength": 1, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "type": "string"}
+            },
+            "required": ["name"],
+            "type": "object"
+           }
+          },
+          "required": ["users"],
+          "type": "object"
+         },
          "cors": {"type": "object", "x-kubernetes-preserve-unknown-fields": true},
          "csrf": {"type": "object", "x-kubernetes-preserve-unknown-fields": true},
          "extAuth": {
