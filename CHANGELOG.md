@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.810.0 - 2026-12-31
+
+### Changed
+
+* Ski planner 0.2.0: snow in inches, the snow reports of Mt. Bachelor and Mt. Spokane (two new hosts in its network policy) and a new pick rule
+
 ## v2.809.1 - 2026-12-31
 
 ### Security
