@@ -1,65 +1,19 @@
-# The plan gate of this root (docs/operations/ci.md, "The plan gate"): the
-# records under the apex of the LAN-only apps of site 1 (docs/wsl/multi-site.md,
-# "Names under the apex"). An A record and a dummy AAAA for each app, and the
-# order of the static records that takes them in. Remove this file in the pull
-# request after the apply.
+# The plan gate of this root (docs/operations/ci.md, "The plan gate"): the dev
+# site of the ski planner gets the name ski-dev.home.arpa in place of
+# ski-preview.home.arpa (docs/apps/ski-dev.md). One record goes, one comes, and
+# the order of the static records follows. Remove this file in the pull request
+# after the apply.
 [[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_alertmanager\"]"
+address = "module.mikrotik.routeros_ip_dns_record.static[\"wsl02_ski_dev\"]"
 action = "create"
+reason = "The router record of the ski dev site"
 
 [[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_alertmanager_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_blackbox_exporter\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_blackbox_exporter_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_grafana_embed\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_grafana_embed_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_hajimari\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_hajimari_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_mealie_embed\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_mealie_embed_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_obsidian_couchdb\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_obsidian_couchdb_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_prometheus\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_prometheus_aaaa\"]"
-action = "create"
+address = "module.mikrotik.routeros_ip_dns_record.static[\"wsl02_ski_preview\"]"
+action = "delete"
+reason = "The old name of the ski dev site"
 
 [[residual]]
 address = "module.mikrotik.routeros_move_items.dns_static"
 action = "update"
-reason = "The order of the static records, with the new ones"
+reason = "The order of the static records, with the new record and without the old one"

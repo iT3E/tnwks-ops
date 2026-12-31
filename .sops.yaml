@@ -85,7 +85,7 @@ creation_rules:
     kms: 'arn:aws:kms:us-west-2:654654220436:key/mrk-74c4597ebffd41d38a852228e13d76cc+arn:aws:iam::654654220436:role/iam-role-sops'
   # The apps outside the "ask first" class: the Flux apps keys of both sites,
   # and no Flux class key. Before the general kubernetes/ rule.
-  - path_regex: kubernetes/apps/(cache|default|home-automation|media|production|selfhosted|ski-planner|ski-preview)/.*\.sops\.ya?ml
+  - path_regex: kubernetes/apps/(cache|default|home-automation|media|production|selfhosted|ski-planner|ski-dev)/.*\.sops\.ya?ml
     encrypted_regex: "^(data|stringData)$"
     age: >-
       age1mzxwncaj0364q8jxfj0y73ptt63czwxucf9lrnn28c7kwyr5wfdsj9gsk2,

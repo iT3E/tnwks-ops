@@ -1,12 +1,13 @@
 ---
-# The preview site of the ski planner (docs/apps/ski-preview.md). Its code can be
-# work that nobody has reviewed, so it has a namespace of its own, with no way out.
+# The namespace that the dev site of the ski planner left (docs/apps/ski-dev.md,
+# "The old name"). It keeps its deny and its quota until Flux has pruned the old
+# site here. It has no prune label, so the pull request that removes this file
+# deletes the namespace.
 apiVersion: v1
 kind: Namespace
 metadata:
   name: ski-preview
   labels:
-    kustomize.toolkit.fluxcd.io/prune: disabled
     pod-security.kubernetes.io/enforce: restricted
     pod-security.kubernetes.io/enforce-version: latest
 ---
