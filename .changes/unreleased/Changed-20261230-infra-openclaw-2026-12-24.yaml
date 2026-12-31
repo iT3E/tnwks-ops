@@ -1,0 +1,3 @@
+kind: Changed
+body: 'The infra agent and its workspace-backup restore-test check move to tnwks-agent-image 0.39.0, OpenClaw 2026.12.24'
+time: 2026-12-30T20:30:00.000000000Z
