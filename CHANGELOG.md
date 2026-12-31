@@ -3,6 +3,16 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.847.0 - 2026-12-31
+
+### Added
+
+* A name under the apex for the LAN-only apps of site 2, next to the internal one: ImmichFrame, the kitchen screensaver, Prowlarr, qBittorrent, Radarr, the ski planner and Sonarr.
+
+### Removed
+
+* The CNAME test record under the apex of the router, with its check in the record test.
+
 ## v2.846.0 - 2026-12-31
 
 ### Added

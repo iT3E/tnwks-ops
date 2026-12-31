@@ -1,4 +1,0 @@
-kind: Removed
-body: >-
-  The CNAME test record under the apex of the router, with its check in the record
-  test.
