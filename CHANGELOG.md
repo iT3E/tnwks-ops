@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.826.0 - 2026-12-31
+
+### Changed
+
+* ski-planner: the terrain check is suspended again. Its run on 31 December 2026 broke and gave no result
+
 ## v2.825.0 - 2026-12-31
 
 ### Changed
