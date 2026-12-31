@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.806.0 - 2026-12-31
+
+### Changed
+
+* Mealie runs on homelab-wsl-02, to free memory on a homelab-wsl worker: homelab-wsl keeps it at 0, its database a replica.
+
 ## v2.805.2 - 2026-12-31
 
 ### Fixed
