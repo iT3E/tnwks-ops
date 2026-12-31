@@ -1,3 +1,0 @@
-kind: Changed
-body: The workflow agents run tnwks-workflow-agents 0.17.0, so each run writes its model calls and tokens for the AI Usage board
-time: 2026-12-31T15:30:00.000000Z
