@@ -87,7 +87,7 @@ pull request.
 | `govee2mqtt-mqtt-password` | The password of the user `govee` at the MQTT broker, made by the seal: 64 hex characters | Two: govee2mqtt and mosquitto |
 | `openai-cost-admin-key` | The admin key of the OpenAI organization, typed by the owner | One: the job `openai-cost` |
 | `postgres-ski-planner` | The login of the ski planner at its database: the role `ski_planner` and a password made by the seal, 64 hex characters | Two: the namespaces `databases` and `ski-planner` |
-| `model-key-ski-planner` | The key of the ski planner at LiteLLM, typed by the owner. It must start with `sk-` | Two: LiteLLM and the ski planner |
+| `model-key-ski-planner` | The key of the ski planner at LiteLLM, made by the seal: 64 hex characters, with no prefix | Two: LiteLLM and the ski planner |
 
 A target needs a file of its own for each copy, because a seal writes the whole
 file. So a value that shares a file with others, such as the model key of an
@@ -123,16 +123,13 @@ connection can fail.
 ### The model key of the ski planner
 
 `model-key-ski-planner` is of the domain `ski-planner`: each call for it waits for a
-card of the owner. The owner types one value, and the seal writes it into both
-files. The copy of LiteLLM has the Flux class keys and the copy of the app has the
-Flux apps keys, so each of these keys opens the value.
+card, a `rotate` too. The seal makes one value and writes it into both files. The copy
+of LiteLLM has the Flux class keys and the copy of the app has the Flux apps keys, so
+each of these keys opens the value.
 
-The value must start with `sk-`. The seal does not check that: it refuses only an
-empty value and one over 64 KiB. LiteLLM refuses a key with another start, and the
-container `ensure-keys` then writes a line with `ERROR` and
-`LiteLLM Virtual Key must start with 'sk-'`. That line shows the first four and the
-last four characters of the refused value, so type a new value, not the same one
-with the prefix in front.
+LiteLLM takes only a key that starts with `sk-`, and the made value has no prefix. So
+the key is `sk-ski-planner-` and then the value. The files hold the value only. Each
+side puts the same prefix in front when it reads its file.
 
 ## The way of a seal
 
