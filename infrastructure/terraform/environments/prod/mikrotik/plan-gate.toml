@@ -1,8 +1,9 @@
 # The plan gate of this root (docs/operations/ci.md, "The plan gate"): the
 # records under the apex of the apps with sign-in and of the apps with a public
 # path (docs/wsl/multi-site.md, "Names under the apex"). An A record for each app,
-# a dummy AAAA for a LAN-only one, and the order of the static records. Remove
-# this file in the pull request after the apply.
+# a dummy AAAA for a LAN-only one, the removal of the two test records, and the
+# order of the static records. Remove this file in the pull request after the
+# apply.
 [[residual]]
 address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_firefly\"]"
 action = "create"
@@ -98,6 +99,16 @@ action = "create"
 [[residual]]
 address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_jellyfin\"]"
 action = "create"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_apex_test\"]"
+action = "delete"
+reason = "The test record, which names no app"
+
+[[residual]]
+address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_apex_test_aaaa\"]"
+action = "delete"
+reason = "The test record, which names no app"
 
 [[residual]]
 address = "module.mikrotik.routeros_move_items.dns_static"

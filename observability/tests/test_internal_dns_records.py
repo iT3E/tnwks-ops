@@ -193,12 +193,9 @@ LOCALS = DNS.parent / "locals.tf"
 CLOUDFLARE = ROOT / "infrastructure/terraform/environments/prod/cloudflare"
 PUBLIC_CLASS = "nginx"
 DUMMY_AAAA = "::ffff"
-# The test name of the first entry: it names no app and has no Ingress.
-TEST_NAME = "apex-test"
 # Check 6: the entries with no Ingress, by name: the services that are not
-# HTTP, and the test name. The list is exact: a name on it with an Ingress
-# fails too.
-NO_INGRESS = {"mqtt", "wazuh-agents", "valheim", TEST_NAME}
+# HTTP. The list is exact: a name on it with an Ingress fails too.
+NO_INGRESS = {"mqtt", "wazuh-agents", "valheim"}
 # Check 1 skips these apps: the apps with a public path that keep their LAN
 # path through the tunnel. Their internal Ingress has the apex host already.
 # Each leaves the list when its router record comes (its entry in apex_apps).
@@ -490,11 +487,10 @@ def check_4_certificates_name_only_the_apex(certificates: dict, allowed: set[str
 
 
 def check_5_each_entry_keeps_the_address_of_today(apps: dict, records: dict, site_1_uis: frozenset[str],
-                                                  wildcard: str, vip_site_1: str, vip_apps: set[str]) -> list[str]:
+                                                  wildcard: str, vip_apps: set[str]) -> list[str]:
     """Check 5: an entry holds the address of the internal record of its app,
-    or the site 1 address of the internal wildcard for a UI of site 1, or the
-    shared VIP of site 1 for the test name, which has no internal record. An
-    app with a VIP local reads its address from that local."""
+    or the site 1 address of the internal wildcard for a UI of site 1. An app
+    with a VIP local reads its address from that local."""
     problems = []
     for app, entry in sorted(apps.items()):
         internal = f"{app}.{INTERNAL}"
@@ -502,8 +498,6 @@ def check_5_each_entry_keeps_the_address_of_today(apps: dict, records: dict, sit
             expected = records[internal]
         elif internal in site_1_uis:
             expected = wildcard
-        elif app == TEST_NAME:
-            expected = vip_site_1
         else:
             problems.append(f"{app}: no internal record and no UI of site 1 to compare with")
             continue
@@ -676,7 +670,7 @@ def check_5_on(apps: dict) -> list[str]:
     text = DNS.read_text()
     records = internal_records(text)
     return check_5_each_entry_keeps_the_address_of_today(
-        apps, records, internal_hosts() - set(records), wildcard_address(), locals_of(text)["vip_wsl"],
+        apps, records, internal_hosts() - set(records), wildcard_address(),
         set(generated_vips(text)))
 
 
@@ -688,8 +682,7 @@ def test_check_5_fails_on_purpose():
     vips = locals_of(DNS.read_text())
     good = {"grafana": entry(vips["vip_wsl"], False, "local.vip_wsl"),
             "radarr": entry(vips["vip_wsl_02"], expr="local.vip_wsl_02"),
-            "prometheus": entry(wildcard_address()),
-            TEST_NAME: entry(vips["vip_wsl"], expr="local.vip_wsl")}
+            "prometheus": entry(wildcard_address())}
     assert check_5_on(good) == []
     zwave = app_vips(DNS.read_text())["zwave"]
     assert check_5_on({"grafana": entry(vips["vip_wsl_02"]), "zwave": entry(zwave), "nothing": entry("10.10.95.10")}) == [
@@ -742,18 +735,6 @@ def test_an_app_on_the_apex_probe_list_is_probed_under_the_apex(monkeypatch):
 
 def test_each_app_on_the_apex_probe_list_has_an_entry_with_an_ingress():
     assert inventory.APEX_PROBES <= set(apex_apps()) - NO_INGRESS
-
-
-def test_the_test_name_is_lan_only_on_the_shared_vip_of_site_1():
-    """WS2 of effort 0016: the test name answers A with the shared VIP of site 1
-    and AAAA with the dummy address. It has no Ingress, so it is never probed."""
-    apps = apex_apps()
-    assert apps[TEST_NAME]["expr"] == "local.vip_wsl"
-    assert apps[TEST_NAME]["lan_only"]
-    records = {(r["type"], r["address"]) for r in apex_records(apps) if r["name"] == f"{TEST_NAME}.{APEX}"}
-    assert records == {("A", locals_of(DNS.read_text())["vip_wsl"]), ("AAAA", DUMMY_AAAA)}
-    assert TEST_NAME in NO_INGRESS
-    assert TEST_NAME not in inventory.APEX_PROBES
 
 
 CERTIFICATE = "internal-tnwks-us-production"

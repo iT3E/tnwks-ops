@@ -298,10 +298,6 @@ locals {
     radarr              = { address = local.vip_wsl_02, lan_only = true }
     ski                 = { address = local.vip_wsl_02, lan_only = true }
     sonarr              = { address = local.vip_wsl_02, lan_only = true }
-
-    # The test name of WS2 of effort 0016: it names no app and has no Ingress, so it is on NO_INGRESS of the
-    # record test and never on APEX_PROBES. It goes when the checks of the owner pass (task 2.8).
-    apex-test = { address = local.vip_wsl, lan_only = true }
   }
 
   apex_app_records = merge(
