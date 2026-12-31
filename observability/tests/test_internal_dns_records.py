@@ -137,7 +137,7 @@ def test_the_names_of_the_records_are_those_of_the_file():
 
 
 def test_each_internal_host_of_site_1_has_a_record():
-    missing = internal_hosts() - record_names()
+    missing = internal_hosts() - record_names() - {f"{app}.{APEX}" for app in apex_apps()}
     assert missing == WILDCARD_ONLY, (
         f"no record in {DNS.relative_to(ROOT)} for {sorted(missing - WILDCARD_ONLY)}; "
         f"a record now for {sorted(WILDCARD_ONLY - missing)}: take it off WILDCARD_ONLY")

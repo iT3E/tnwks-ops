@@ -263,6 +263,15 @@ locals {
     # The test name of WS2 of effort 0016: it names no app and has no Ingress, so it is on NO_INGRESS of the
     # record test and never on APEX_PROBES. It goes when the checks of the owner pass (task 2.8).
     apex-test = { address = local.vip_wsl, lan_only = true }
+
+    # The LAN-only apps of site 2, on its shared VIP.
+    immichframe         = { address = local.vip_wsl_02, lan_only = true }
+    kitchen-screensaver = { address = local.vip_wsl_02, lan_only = true }
+    prowlarr            = { address = local.vip_wsl_02, lan_only = true }
+    qbittorrent         = { address = local.vip_wsl_02, lan_only = true }
+    radarr              = { address = local.vip_wsl_02, lan_only = true }
+    ski                 = { address = local.vip_wsl_02, lan_only = true }
+    sonarr              = { address = local.vip_wsl_02, lan_only = true }
   }
 
   # Static CNAMEs under the apex (WS3 of effort 0016): name = "<a LAN-only entry of apex_apps>", one on each line.
