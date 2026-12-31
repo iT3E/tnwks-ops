@@ -47,3 +47,8 @@ rules:
   - apiGroups: ["helm.toolkit.fluxcd.io"]
     resources: ["helmreleases"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # The other parts of a route of the Gateway API: its timeouts and limits,
+  # the redirect to the sign-in, and a rewrite of the path.
+  - apiGroups: ["gateway.envoyproxy.io"]
+    resources: ["backendtrafficpolicies", "envoyextensionpolicies", "httproutefilters"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]

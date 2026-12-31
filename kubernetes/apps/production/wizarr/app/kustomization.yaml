@@ -4,6 +4,7 @@ kind: Kustomization
 namespace: production
 resources:
   - ./helmrelease.yaml
+  - ./routes/wizarr
 labels:
   - pairs:
       app.kubernetes.io/name: wizarr

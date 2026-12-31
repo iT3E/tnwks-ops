@@ -6,6 +6,7 @@ resources:
   - ./helmrelease.yaml
   - ./networkpolicy.yaml
   - ./trace-filter-check.yaml
+  - ./routes/alloy
 configMapGenerator:
   # The test span of the agent trace receiver (trace-filter-check.yaml).
   - name: trace-filter-check

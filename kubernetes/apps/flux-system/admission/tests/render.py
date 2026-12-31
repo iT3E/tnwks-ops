@@ -67,6 +67,9 @@ OPERATOR_KINDS = (
 # The kinds with a CRD in the builds of the children outside the class
 # (owned.json).
 OWNED_KINDS = (
+    ("gateway.envoyproxy.io", "v1alpha1", "BackendTrafficPolicy", "backendtrafficpolicies"),
+    ("gateway.envoyproxy.io", "v1alpha1", "EnvoyExtensionPolicy", "envoyextensionpolicies"),
+    ("gateway.envoyproxy.io", "v1alpha1", "HTTPRouteFilter", "httproutefilters"),
     ("monitoring.coreos.com", "v1", "PrometheusRule", "prometheusrules"),
     ("monitoring.coreos.com", "v1", "ServiceMonitor", "servicemonitors"),
     ("gateway.networking.k8s.io", "v1", "HTTPRoute", "httproutes"),

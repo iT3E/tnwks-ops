@@ -1,0 +1,24 @@
+---
+# The routes with a sign-in ask this server from their own namespace
+# (kubernetes/components/edge-route/signed-in). A namespace that is not here
+# gets no check, and its route then refuses each request.
+apiVersion: gateway.networking.k8s.io/v1
+kind: ReferenceGrant
+metadata:
+  name: oauth2-proxy
+  namespace: auth
+spec:
+  from:
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: agents-household
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: production
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
+      namespace: selfhosted
+  to:
+    - group: ""
+      kind: Service
+      name: oauth2-proxy

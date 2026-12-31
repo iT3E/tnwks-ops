@@ -6,3 +6,4 @@ resources:
   - ./secret.sops.yaml
   - ./helmrelease.yaml
   - ./networkpolicy.yaml
+  - ./routes/weave-gitops
