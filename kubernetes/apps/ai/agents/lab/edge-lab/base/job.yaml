@@ -1,6 +1,6 @@
 ---
-# One run of the edge proxy lab: the parts that each candidate shares. The
-# folder of a candidate sets the names and adds its proxy to the end of
+# One run of the edge proxy lab: the parts around the proxy. The folder
+# ../envoy-gateway sets the names and adds the proxy to the end of
 # initContainers. A container there with restartPolicy Always runs on beside
 # the test, and the kubelet starts them in this order.
 #
@@ -47,10 +47,6 @@ spec:
           image: &python docker.io/library/python:3.15.3-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
           command: ["python3", "-u", "/scripts/harness.py", "setup"]
           env: &env
-            - name: CANDIDATE
-              valueFrom:
-                fieldRef:
-                  fieldPath: metadata.labels['app.kubernetes.io/instance']
             - name: POD_IP
               valueFrom:
                 fieldRef:
@@ -127,13 +123,13 @@ spec:
                 fieldRef:
                   fieldPath: status.podIP
             - name: GOMEMLIMIT
-              value: 380MiB
+              value: 540MiB
           resources:
             requests:
               cpu: 100m
               memory: 256Mi
             limits:
-              memory: 448Mi
+              memory: 624Mi
           # The program file has the capability net_bind_service, and the
           # kernel does not start it when the container may not have it.
           securityContext:
