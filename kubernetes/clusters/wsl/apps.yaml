@@ -204,6 +204,17 @@ spec:
         metadata:
           name: not-used
         spec:
+          serviceAccountName: flux-child-firefly-cleanup-rehearsal
+      target:
+        group: kustomize.toolkit.fluxcd.io
+        kind: Kustomization
+        name: firefly-cleanup-rehearsal
+    - patch: |-
+        apiVersion: kustomize.toolkit.fluxcd.io/v1
+        kind: Kustomization
+        metadata:
+          name: not-used
+        spec:
           serviceAccountName: flux-child-govee2mqtt
           patches:
           - patch: |-
