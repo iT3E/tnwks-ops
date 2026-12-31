@@ -289,6 +289,22 @@ endpoints:
       - allow: { method: GET, path: "/repos/iT3E/tnwks-mealie-mcp/pulls/*/reviews" }
       - allow: { method: POST, path: "/repos/iT3E/tnwks-mealie-mcp/pulls/*/reviews" }
       - allow: { method: PUT, path: "/repos/iT3E/tnwks-mealie-mcp/pulls/*/reviews/*/dismissals" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-ski-planner" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-ski-planner/pulls" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-ski-planner/pulls/*/files" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-ski-planner/pulls/*/commits" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-ski-planner/issues/*/comments" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-ski-planner/issues/*/events" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-ski-planner/commits/*/check-runs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-ski-planner/check-suites/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-ski-planner/actions/workflows/*/runs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-ski-planner/actions/runs/*/jobs" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-ski-planner/commits/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-ski-planner/contents/**" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-ski-planner/git/trees/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-ski-planner/compare/*" }
+      - allow: { method: GET, path: "/repos/iT3E/tnwks-ski-planner/activity" }
+      - allow: { method: POST, path: "/repos/iT3E/tnwks-ski-planner/check-runs" }
 binaries:
   - /usr/local/bin/python3.13
   - /usr/local/bin/python3

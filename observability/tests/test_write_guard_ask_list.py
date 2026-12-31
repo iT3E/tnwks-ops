@@ -77,6 +77,9 @@ BY_THE_DESIGN = {"app-repo-template"}
 # tnwks-mealie-mcp (effort 0021) is public with the same ruleset and a
 # CODEOWNERS file since its first release.
 REVIEWED = {"github-workflows", "tnwks-agent-image", "app-repo-template", "tnwks-diagram-mcp", "tnwks-git-gate", "tnwks-mealie-mcp", "tnwks-model-bridge", "tnwks-sandbox-image", "tnwks-vault-mcp", "tnwks-workflow-agents"}
+# A public repository with no review ruleset yet: the gate list of the write
+# guard asks for a green Merge gate on each merge of infra there.
+GATED = {"tnwks-ski-planner"}
 # The conditions of a Renovate rule other than the package and the
 # datasource: a rule with one of them holds for some updates only.
 CONDITIONS = ("matchUpdateTypes", "matchFileNames", "matchCurrentVersion", "matchManagers", "matchDepTypes",
@@ -156,7 +159,7 @@ def derived() -> set[str]:
     assert not missing, f"an automerged image with no source repository in IMAGE_REPOSITORIES: {sorted(missing)}"
     actions = {a for a in our_actions() if automerged(rules, f"{OWNER}/{a}", "github-tags")}
     asked = {IMAGE_REPOSITORIES[i] for i in images} | actions | BY_THE_DESIGN
-    return {f"{OWNER}/{r}" for r in asked - REVIEWED}
+    return {f"{OWNER}/{r}" for r in asked - REVIEWED - GATED}
 
 
 def repository_blocks() -> dict[str, str]:
@@ -180,6 +183,11 @@ def test_the_ask_list_is_the_derived_list():
     assert sorted(in_git()) == sorted(derived())
 
 
+def test_a_gated_repository_is_on_the_gate_list():
+    gate = ASK.with_name("gate-repositories.txt").read_text().splitlines()
+    assert {f"{OWNER}/{r}" for r in GATED} <= set(gate)
+
+
 def test_the_ask_list_is_sorted_with_one_entry_a_line():
     entries = in_git()
     assert entries == sorted(set(entries), key=str.lower)
@@ -191,13 +199,13 @@ def test_the_derived_list_today():
     """The 11 repositories of the design on 2026-12-01, the diagram server
     of infra since 2026-12-05, and the OpenShell sandbox image of infra
     (openclaw.json) and the git gate of infra since 2026-12-07: the host
-    server of the main agent is reviewed, so not asked. The ski planner,
-    a private repository, since 2026-12-30."""
+    server of the main agent is reviewed, so not asked. The ski planner
+    was on it from 2026-12-30 to 2026-12-31 (GATED)."""
     names = {e.split("/")[1] for e in derived()}
-    assert len(names) == 6
-    assert {"tnwks-finance-sync", "tnwks-packing-api", "tnwks-ski-planner", "tnwks-transcriber",
+    assert len(names) == 5
+    assert {"tnwks-finance-sync", "tnwks-packing-api", "tnwks-things-api", "tnwks-transcriber",
             "tnwks-transcriber-web"} <= names
-    assert not names & REVIEWED
+    assert not names & (REVIEWED | GATED)
     assert "tnwks-agent-image" not in names
     assert "github-workflows" not in names
     assert "tnwks-host-mcp" not in names
