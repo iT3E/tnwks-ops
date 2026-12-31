@@ -193,6 +193,9 @@ spec:
               - *apexHost
 
       prometheusSpec:
+        # The graph links of the alerts. The chart would take the first host of
+        # the Ingress.
+        externalUrl: "https://prometheus.${SECRET_DOMAIN}/"
         additionalAlertManagerConfigs:
           - static_configs:
               - targets:

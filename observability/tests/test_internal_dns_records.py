@@ -93,6 +93,22 @@ def internal_hosts(site: str = "wsl") -> frozenset[str]:
     return ingress_hosts(site, CLASS)
 
 
+def switched_off_hosts(site: str) -> set[str]:
+    """The hosts of the HelmReleases whose Ingress a patch of the site switches
+    off (/spec/values/ingress/enabled): walk gives the apps without them."""
+    overlay = yaml.safe_load((ROOT / "kubernetes/clusters" / site / "apps/kustomization.yaml").read_text())
+    off = set()
+    for patch in overlay["patches"]:
+        body = yaml.safe_load(patch["patch"])
+        for inner in body.get("spec", {}).get("patches", []) if isinstance(body, dict) else []:
+            ops = yaml.safe_load(inner["patch"])
+            if isinstance(ops, list) and {"op": "replace", "path": "/spec/values/ingress/enabled", "value": False} in ops:
+                off.add(inner["target"]["name"])
+    return {substitute(str(host), site) for _, doc in walk(ROOT / "kubernetes/clusters" / site / "apps")
+            if doc.get("kind") == "HelmRelease" and doc["metadata"]["name"] in off
+            for host in chart_hosts(doc["spec"].get("values") or {})}
+
+
 def block(text: str, name: str) -> str:
     """The body of a local of the file, from its line to its closing line
     (two spaces in, as terraform fmt writes them)."""
@@ -169,7 +185,7 @@ def test_each_name_on_a_shared_vip_is_probed_at_the_sites_that_serve_it():
     (docs/wsl/multi-site.md). So a name is probed at the sites whose apps
     have an internal Ingress of that host (INGRESS_CLUSTERS in
     observability/inventory.py), or the other site answers 404."""
-    hosts = {cluster: internal_hosts(site) for cluster, site in SITES.items()}
+    hosts = {cluster: internal_hosts(site) - switched_off_hosts(site) for cluster, site in SITES.items()}
     names = json.loads(INVENTORY.read_text())["ingress"]
     assert "agents.internal.tnwks.us" in {name["host"] for name in names}
     for name in names:
@@ -751,6 +767,20 @@ def test_an_app_on_the_apex_probe_list_is_probed_under_the_apex(monkeypatch):
 
 def test_each_app_on_the_apex_probe_list_has_an_entry_with_an_ingress():
     assert inventory.APEX_PROBES <= set(apex_apps()) - NO_INGRESS
+
+
+def test_each_app_on_the_apex_probe_list_is_probed_at_the_address_of_its_entry():
+    names = {name["name"]: name for name in json.loads(INVENTORY.read_text())["ingress"]}
+    for app in inventory.APEX_PROBES:
+        assert (names[app]["host"], names[app]["vip"]) == (f"{app}.{APEX}", apex_apps()[app]["address"])
+
+
+def test_an_app_on_a_vip_of_its_own_is_probed_only_when_it_is_on_the_list(monkeypatch):
+    monkeypatch.setattr(inventory, "APEX_PROBES", {"zwave"})
+    _, names = inventory.shared_vips()
+    own = set(app_vips(DNS.read_text()))
+    assert [name for name in names if name["name"] in own] == [
+        {"name": "zwave", "host": f"zwave.{APEX}", "vip": app_vips(DNS.read_text())["zwave"], "clusters": ["homelab-wsl"]}]
 
 
 def test_the_sign_in_server_answers_at_both_entry_hosts():
