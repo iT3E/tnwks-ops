@@ -528,8 +528,9 @@ until the clean-up of the effort.
 sites, each with a test case that fails on purpose:
 
 1. Each apex host of an internal Ingress has an entry. `OPTION_2` lists the
-   apps with a public path that keep their LAN path through the tunnel. It is
-   empty.
+   apps with a public path that keep their LAN path through the tunnel. A name
+   leaves the list in the pull request that adds its entry, and a name with an
+   entry fails there.
 2. Each LAN-only entry has its dummy AAAA.
 3. No LAN-only entry is a host of a public Ingress or a record of the
    Cloudflare root.

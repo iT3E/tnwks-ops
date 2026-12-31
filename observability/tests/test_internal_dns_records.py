@@ -137,7 +137,7 @@ def test_the_names_of_the_records_are_those_of_the_file():
 
 
 def test_each_internal_host_of_site_1_has_a_record():
-    missing = internal_hosts() - record_names() - {f"{app}.{APEX}" for app in apex_apps()}
+    missing = internal_hosts() - record_names() - {f"{app}.{APEX}" for app in apex_apps().keys() | OPTION_2}
     assert missing == WILDCARD_ONLY, (
         f"no record in {DNS.relative_to(ROOT)} for {sorted(missing - WILDCARD_ONLY)}; "
         f"a record now for {sorted(WILDCARD_ONLY - missing)}: take it off WILDCARD_ONLY")
@@ -145,7 +145,7 @@ def test_each_internal_host_of_site_1_has_a_record():
 
 def test_the_control_ui_of_the_household_has_the_record_of_the_shared_vip_of_site_1():
     ingress = yaml.safe_load((ROOT / "kubernetes/apps/ai/agents/household/agent/app/ingress.yaml").read_text())
-    (rule,) = ingress["spec"]["rules"]
+    rule, _ = ingress["spec"]["rules"]
     host = substitute(rule["host"])
     match = re.search(r"^\s*vip_agents = \{(.*?)^\s*\}", DNS.read_text(), re.MULTILINE | re.DOTALL)
     assert match, "no record vip_agents"
@@ -200,9 +200,9 @@ TEST_NAME = "apex-test"
 # fails too.
 NO_INGRESS = {"mqtt", "wazuh-agents", "valheim", TEST_NAME}
 # Check 1 skips these apps: the apps with a public path that keep their LAN
-# path through the tunnel (option 2 of the ECH question of effort 0016).
-# Empty unless that option is chosen.
-OPTION_2: set[str] = set()
+# path through the tunnel. Their internal Ingress has the apex host already.
+# Each leaves the list when its router record comes (its entry in apex_apps).
+OPTION_2: set[str] = {"agents", "agents-sandbox", "hass", "jellyfin", "oauth2"}
 ENTRY = re.compile(r"^    ([a-z0-9-]+) += \{ address = (.+), lan_only = (true|false) \}$")
 # The loops of local.apex_app_records, which apex_records() writes.
 APEX_APP_RECORDS = '''merge(
@@ -559,7 +559,7 @@ def ingresses_by_host(site: str) -> tuple[tuple[str, dict, frozenset[str]], ...]
     return tuple(found)
 
 
-def check_7_both_names_of_an_app_are_on_each_ingress(ingresses, apps: dict) -> list[str]:
+def check_7_both_names_of_an_app_are_on_each_ingress(ingresses, apps) -> list[str]:
     """Check 7: each Ingress with the internal host of an app of the map has its
     apex host too, with the same paths and the same place in the TLS block. So a
     refused path is refused under both names."""
@@ -609,6 +609,13 @@ def test_the_parse_reads_the_addresses_of_today():
 
 def test_check_1_each_apex_host_of_an_internal_ingress_has_an_entry():
     assert check_1_each_apex_host_has_an_entry(hosts_of_both_sites(), apex_apps(), OPTION_2) == []
+
+
+def test_each_app_with_no_entry_yet_has_both_paths_and_leaves_the_list_with_its_entry():
+    assert not OPTION_2 & apex_apps().keys(), "has an entry in apex_apps: take it off OPTION_2"
+    hosts = {f"{app}.{APEX}" for app in OPTION_2}
+    assert hosts <= internal_hosts("wsl"), "a stale name on OPTION_2"
+    assert hosts <= ingress_hosts("wsl", PUBLIC_CLASS), "no public path: the name needs its entry"
 
 
 def test_check_1_fails_on_purpose():
@@ -706,7 +713,8 @@ def test_check_6_fails_on_purpose():
 
 @pytest.mark.parametrize("site", SITES.values())
 def test_check_7_both_names_of_an_app_are_on_each_ingress(site):
-    assert check_7_both_names_of_an_app_are_on_each_ingress(ingresses_by_host(site), apex_apps()) == []
+    apps = apex_apps().keys() | OPTION_2
+    assert check_7_both_names_of_an_app_are_on_each_ingress(ingresses_by_host(site), apps) == []
     # The walk sees the same hosts as the other checks.
     assert {host for _, hosts, _ in ingresses_by_host(site) for host in hosts} == internal_hosts(site)
 
