@@ -557,6 +557,14 @@
     {
       "address": "10.10.95.200",
       "preferred": "homelab-wsl-02"
+    },
+    {
+      "address": "10.10.95.18",
+      "preferred": "homelab-wsl"
+    },
+    {
+      "address": "10.10.95.204",
+      "preferred": "homelab-wsl-02"
     }
   ],
   "ingress": [

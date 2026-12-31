@@ -105,6 +105,10 @@ resources:
   - ../../../apps/networking/ingress-nginx-internal/shared-vip-ks.yaml
   # What a policy of Envoy Gateway may hold.
   - ../../../apps/networking/envoy-gateway/ks.yaml
+  # Envoy Gateway and its internal Gateway. The public Gateway is on
+  # homelab-wsl only (its patch is below).
+  - ../../../apps/networking/envoy-gateway/gateway-ks.yaml
+  - ../../../apps/networking/envoy-gateway/internal-ks.yaml
   # UniFi controller and the VIP that follows its active pod.
   - ../../../apps/networking/unifi/ks.yaml
   - ../../../apps/networking/unifi/inform-vip-ks.yaml
@@ -553,8 +557,9 @@ patches:
         namespace: flux-system
       spec:
         path: ./kubernetes/clusters/wsl-02/apps/monitoring-addons
-  # The blackbox exporter here only serves the job lan-bridge-probe of this
-  # site's Prometheus. Its UI and the WAN ping stay on homelab-wsl: an
+  # The blackbox exporter here serves the jobs lan-bridge-probe and
+  # edge-refusal-internal of this site's Prometheus. Its UI and the WAN ping
+  # stay on homelab-wsl: an
   # ingress here would duplicate that name, and a second ping of the same
   # WAN would page twice for one outage.
   - patch: |-
@@ -725,6 +730,13 @@ patches:
               metadata:
                 name: plausible-tracking
                 namespace: selfhosted
+  - patch: |-
+      $patch: delete
+      apiVersion: kustomize.toolkit.fluxcd.io/v1
+      kind: Kustomization
+      metadata:
+        name: envoy-gateway-public
+        namespace: flux-system
   - patch: |-
       $patch: delete
       apiVersion: kustomize.toolkit.fluxcd.io/v1

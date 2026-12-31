@@ -297,6 +297,14 @@ tests:
       value: 0
     - labels: homelab:shared_vip_route{k8s_cluster="homelab-wsl-02",vip="10.10.95.200"}
       value: 1
+    - labels: homelab:shared_vip_route{k8s_cluster="homelab-wsl",vip="10.10.95.18"}
+      value: 0
+    - labels: homelab:shared_vip_route{k8s_cluster="homelab-wsl-02",vip="10.10.95.18"}
+      value: 1
+    - labels: homelab:shared_vip_route{k8s_cluster="homelab-wsl",vip="10.10.95.204"}
+      value: 0
+    - labels: homelab:shared_vip_route{k8s_cluster="homelab-wsl-02",vip="10.10.95.204"}
+      value: 1
 - name: 'shared VIPs: a site whose session is up but sends no prefixes carries nothing'
   interval: 1m
   input_series:
@@ -321,6 +329,14 @@ tests:
     - labels: homelab:shared_vip_route{k8s_cluster="homelab-wsl",vip="10.10.95.200"}
       value: 1
     - labels: homelab:shared_vip_route{k8s_cluster="homelab-wsl-02",vip="10.10.95.200"}
+      value: 0
+    - labels: homelab:shared_vip_route{k8s_cluster="homelab-wsl",vip="10.10.95.18"}
+      value: 1
+    - labels: homelab:shared_vip_route{k8s_cluster="homelab-wsl-02",vip="10.10.95.18"}
+      value: 0
+    - labels: homelab:shared_vip_route{k8s_cluster="homelab-wsl",vip="10.10.95.204"}
+      value: 1
+    - labels: homelab:shared_vip_route{k8s_cluster="homelab-wsl-02",vip="10.10.95.204"}
       value: 0
 - name: 'ingress names: passing, failing, unobserved'
   interval: 1m

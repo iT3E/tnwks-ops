@@ -1,0 +1,21 @@
+---
+# The test route on the Service of the proxies and on each shared address, from
+# inside the cluster. The module accepts a 403 only (monitoring/blackbox-exporter).
+# Cilium sends a shared address to the proxies of the same site.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: edge-refusal-internal
+  namespace: networking
+spec:
+  jobName: edge-refusal-internal
+  interval: 60s
+  module: edge_refusal
+  prober:
+    url: blackbox-exporter.monitoring.svc.cluster.local:9115
+  targets:
+    staticConfig:
+      static:
+        - https://edge-internal.networking.svc.cluster.local/
+        - https://10.10.95.18/
+        - https://10.10.95.204/
