@@ -3,6 +3,16 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.828.0 - 2026-12-31
+
+### Added
+
+* Seal targets for the database login and the model key of the ski planner, with recipients for each copy
+
+### Changed
+
+* The infra gateway runs agent image 0.41.0, whose seal plugin makes database logins
+
 ## v2.827.0 - 2026-12-31
 
 ### Added

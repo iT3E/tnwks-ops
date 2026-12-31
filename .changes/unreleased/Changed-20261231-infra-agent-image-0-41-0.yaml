@@ -1,3 +1,0 @@
-kind: Changed
-body: "The infra gateway runs agent image 0.41.0, whose seal plugin makes database logins"
-time: 2026-12-31T08:40:00.000000000Z
