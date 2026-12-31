@@ -8,3 +8,13 @@ resources:
   # TOKEN, set by the owner with sops; its recipients include the class key of
   # site 2.
   - ./browserless-secret.sops.yaml
+# A policy file of the browser: the one name that it does not turn into https
+# (docs/apps/browserless.md, "The one site inside"). The name has no hash, since
+# the release mounts the ConfigMap by its name. Each session starts a browser of
+# its own, which reads the file.
+configMapGenerator:
+  - name: browserless-site2-policy
+    files:
+      - policy/http-allowlist.json
+generatorOptions:
+  disableNameSuffixHash: true

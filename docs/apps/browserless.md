@@ -168,6 +168,11 @@ no such site.
 - The fetch proxy of infra sends a plain request to that exact name to the
   Service `ski-planner`. `https` to the name is refused, as for each private
   address.
+- Chromium turns an `http` address into `https` by itself, and blocks the page
+  when `https` fails. Its policy `HttpAllowlist` takes this one name out of
+  that. The file is `policy/http-allowlist.json` beside the release, mounted in
+  the policy folder of the browser. Household shares the pod and so the file,
+  but its proxy still refuses the name.
 - The network policy of the proxy lets it reach the pod of the ski planner on
   port 8080, and the policy of that pod lets the proxy in. No address range of
   the home network opens.

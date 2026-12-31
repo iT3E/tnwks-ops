@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'The browser of the infra agent opens the ski planner over plain http: a policy file of the browser takes that one name out of the change to https (docs/apps/browserless.md)'
+time: 2026-12-31T17:10:00.000000000Z

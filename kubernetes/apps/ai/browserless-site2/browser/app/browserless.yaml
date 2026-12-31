@@ -141,3 +141,13 @@ spec:
           browserless-site2:
             app:
               - path: /tmp
+      # The managed policies of Chrome for Testing, the build in the image. A
+      # plain Chromium reads another folder (test_browser_http_site.py).
+      policy:
+        type: configMap
+        name: browserless-site2-policy
+        advancedMounts:
+          browserless-site2:
+            app:
+              - path: /etc/opt/chrome_for_testing/policies/managed
+                readOnly: true
