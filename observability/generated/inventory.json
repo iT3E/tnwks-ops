@@ -577,6 +577,14 @@
       ]
     },
     {
+      "name": "blackbox-exporter",
+      "host": "blackbox-exporter.tnwks.us",
+      "vip": "10.10.95.16",
+      "clusters": [
+        "homelab-wsl"
+      ]
+    },
+    {
       "name": "changedetection",
       "host": "changedetection.internal.tnwks.us",
       "vip": "10.10.95.200"
@@ -595,6 +603,14 @@
       "name": "grafana-embed",
       "host": "grafana-embed.tnwks.us",
       "vip": "10.10.95.10"
+    },
+    {
+      "name": "hajimari",
+      "host": "hajimari.tnwks.us",
+      "vip": "10.10.95.17",
+      "clusters": [
+        "homelab-wsl"
+      ]
     },
     {
       "name": "hass",
@@ -641,6 +657,22 @@
       "name": "mealie-embed",
       "host": "mealie-embed.tnwks.us",
       "vip": "10.10.95.10"
+    },
+    {
+      "name": "oauth2",
+      "host": "oauth2.tnwks.us",
+      "vip": "10.10.95.12",
+      "clusters": [
+        "homelab-wsl"
+      ]
+    },
+    {
+      "name": "obsidian-couchdb",
+      "host": "obsidian-couchdb.tnwks.us",
+      "vip": "10.10.95.15",
+      "clusters": [
+        "homelab-wsl"
+      ]
     },
     {
       "name": "prowlarr",

@@ -760,6 +760,20 @@ def test_each_app_on_the_apex_probe_list_has_an_entry_with_an_ingress():
     assert inventory.APEX_PROBES <= set(apex_apps()) - NO_INGRESS
 
 
+def test_each_app_on_the_apex_probe_list_is_probed_at_the_address_of_its_entry():
+    names = {name["name"]: name for name in json.loads(INVENTORY.read_text())["ingress"]}
+    for app in inventory.APEX_PROBES:
+        assert (names[app]["host"], names[app]["vip"]) == (f"{app}.{APEX}", apex_apps()[app]["address"])
+
+
+def test_an_app_on_a_vip_of_its_own_is_probed_only_when_it_is_on_the_list(monkeypatch):
+    monkeypatch.setattr(inventory, "APEX_PROBES", {"zwave"})
+    _, names = inventory.shared_vips()
+    own = set(app_vips(DNS.read_text()))
+    assert [name for name in names if name["name"] in own] == [
+        {"name": "zwave", "host": f"zwave.{APEX}", "vip": app_vips(DNS.read_text())["zwave"], "clusters": ["homelab-wsl"]}]
+
+
 def test_the_test_name_is_lan_only_on_the_shared_vip_of_site_1():
     """WS2 of effort 0016: the test name answers A with the shared VIP of site 1
     and AAAA with the dummy address. It has no Ingress, so it is never probed."""
