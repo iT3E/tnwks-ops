@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.803.1 - 2026-12-31
+
+### Security
+
+* Ansible tooling updates in one change: wcmatch 13.0 (security), ansible-lint 26.11.1 and a new digest of the ubuntu build image of the Coral shim
+
 ## v2.803.0 - 2026-12-31
 
 ### Changed
