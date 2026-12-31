@@ -1,0 +1,6 @@
+kind: Changed
+body: >-
+  The sign-in server answers 401 at the path "/" when a request has no session,
+  so that Envoy Gateway can ask it for a session. Each other path answers as
+  before.
+time: 2026-12-31T10:00:00.000000000Z
