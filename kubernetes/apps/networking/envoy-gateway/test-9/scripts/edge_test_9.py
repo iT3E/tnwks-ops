@@ -74,13 +74,21 @@ def say(step, text):
     print(f"edge-test-9 {step}: {text}", flush=True)
 
 
+def trust(cafile=None):
+    """TLS 1.2 or 1.3, with a certificate that a public authority or cafile
+    signed."""
+    context = ssl.create_default_context(cafile=cafile)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    return context
+
+
 def api(method, path, body=None):
     request = urllib.request.Request(API + path, method=method,
                                      data=None if body is None else json.dumps(body).encode())
     with open(f"{ACCOUNT}/token", encoding="utf-8") as token:
         request.add_header("Authorization", "Bearer " + token.read().strip())
     request.add_header("Content-Type", "application/merge-patch+json" if method == "PATCH" else "application/json")
-    context = ssl.create_default_context(cafile=f"{ACCOUNT}/ca.crt") if API.startswith("https:") else None
+    context = trust(f"{ACCOUNT}/ca.crt") if API.startswith("https:") else None
     try:
         with urllib.request.urlopen(request, context=context, timeout=10) as answer:
             return json.load(answer)
@@ -166,7 +174,7 @@ def ask(address, port, host):
     except OSError as problem:
         return None, f"closed ({type(problem).__name__})"
     try:
-        with ssl.create_default_context().wrap_socket(plain, server_hostname=host) as secure:
+        with trust().wrap_socket(plain, server_hostname=host) as secure:
             secure.settimeout(5)
             client = http.client.HTTPConnection(address, port)
             client.sock = secure
