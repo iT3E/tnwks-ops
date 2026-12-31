@@ -1,5 +1,5 @@
-"""The test addresses and the test routes of the internal Gateway: each state of
-the test, and that they touch no address, name or app in use."""
+"""The test addresses of the internal Gateway: each state of the test, and that
+they touch no address in use."""
 
 import re
 import subprocess
@@ -133,46 +133,11 @@ def test_no_test_address_is_in_use():
         assert not pattern.search(path.read_text(errors="ignore")), f"{name} names a test address"
 
 
-def test_the_routes_answer_by_themselves_on_the_test_host():
-    docs = build(EDGE / "sign-in-tests", "site-2")
-    routes = {d["metadata"]["name"]: d for d in docs if d["kind"] == "HTTPRoute"}
-    assert set(routes) == {"edge-test-right-group", "edge-test-wrong-group"}
-    for name, route in routes.items():
-        spec = route["spec"]
-        assert [(p["name"], p["namespace"]) for p in spec["parentRefs"]] == [("internal", "networking")]
-        assert [h.split(".")[0] for h in spec["hostnames"]] == ["edge-test"]
-        [rule] = spec["rules"]
-        assert "backendRefs" not in rule
-        assert rule["matches"] == [{"path": {
-            "type": "PathPrefix", "value": f"/sign-in-test/{name.removeprefix('edge-test-')}"}}]
-        assert [f["extensionRef"]["name"] for f in rule["filters"] if f["type"] == "ExtensionRef"] == [
-            "edge-test-signed-in"]
-    assert [d["metadata"]["name"] for d in docs if d["kind"] == "HTTPRouteFilter"] == ["edge-test-signed-in"]
-
-
-def test_no_user_can_have_the_wrong_group():
-    group = yaml.safe_load((EDGE / "sign-in-tests/wrong-group/httproute.yaml").read_text())[
-        "metadata"]["annotations"]["edge.home.arpa/group"]
-    found = subprocess.run(["git", "grep", "-lF", group, "--", "kubernetes", "infrastructure"],
-                           cwd=edge_routes.ROOT, check=True, capture_output=True, text=True).stdout.split()
-    assert {str((edge_routes.ROOT / f).relative_to(EDGE)) for f in found} == {
-        "rules.yaml", "sign-in-tests/wrong-group/httproute.yaml"}
-
-
 @pytest.mark.parametrize("cluster", edge_routes.SITES)
 def test_each_site_lists_its_own_part(cluster):
     names = set(edge_routes.classlist.walk(cluster))
-    mine = {n for n in names if re.search(r"/envoy-gateway-(address|sign-in)-tests", n)}
+    mine = {n for n in names if re.search(r"/envoy-gateway-address-tests", n)}
     assert mine == {
         "wsl": {"flux-system/envoy-gateway-address-tests-site-1"},
-        "wsl-02": {"flux-system/envoy-gateway-address-tests-site-2", "flux-system/envoy-gateway-sign-in-tests"},
+        "wsl-02": {"flux-system/envoy-gateway-address-tests-site-2"},
     }[cluster]
-
-
-def test_site_2_has_the_shared_service_of_the_sign_in_server():
-    """The two routes ask auth/oauth2-proxy, which runs on homelab-wsl. So
-    homelab-wsl-02 needs that Service too, shared between the sites."""
-    [service] = [d for child in edge_routes.classlist.walk("wsl-02").values() for d in child.build.docs
-                 if d["kind"] == "Service" and d["metadata"].get("namespace") == "auth"
-                 and d["metadata"]["name"] == "oauth2-proxy"]
-    assert service["metadata"]["annotations"]["service.cilium.io/global"] == "true"

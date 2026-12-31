@@ -86,8 +86,6 @@ wsl-02:
     "kube-prometheus-stack-prometheus": open
     pyrra: signed-in
   networking:
-    edge-test-right-group: group admins
-    edge-test-wrong-group: group edge-test-nobody
     unifi: signed-in
   production:
     changedetection: group admins

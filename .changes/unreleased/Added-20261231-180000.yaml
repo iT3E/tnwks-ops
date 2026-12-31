@@ -1,6 +1,5 @@
 kind: Added
 body: >-
   Test Services on four test addresses for the internal Gateway of Envoy
-  Gateway, and two test routes with a sign-in on homelab-wsl-02. No name leads
-  to them, and no app is behind them.
+  Gateway. No name leads to them, and no app is behind them.
 time: 2026-12-31T18:00:00.000000000Z

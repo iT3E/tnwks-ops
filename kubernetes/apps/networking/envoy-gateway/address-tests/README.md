@@ -22,9 +22,5 @@ A request for the test host `edge-test` shows which one answers: 404 from
 ingress-nginx, which has no route for it, and 403 from the Gateway. The header
 `X-Homelab-Site` of the answer names the site.
 
-`sign-in-tests/` has two routes on homelab-wsl-02 that answer by themselves
-after a sign-in: `/sign-in-test/right-group` for the group `admins`, and
-`/sign-in-test/wrong-group` for a group that no user has.
-
 `observability/tests/test_edge_address_tests.py` builds each state. To remove
 all of it, revert the pull request that added it.
