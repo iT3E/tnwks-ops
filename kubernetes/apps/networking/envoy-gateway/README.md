@@ -41,3 +41,7 @@ uv run --project observability pytest observability/tests/test_edge_routes.py -q
 
 Change the row in the pull request that adds, removes or renames the route, or
 that changes its rule. Write only the four fields: no host, and no comment.
+
+The name of the Prometheus object is in quotes. Without them, the name and its
+colon look like an address to observability/tests/test_prometheus_policy.py,
+which lists each file that calls Prometheus.

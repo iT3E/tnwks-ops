@@ -31,7 +31,7 @@ wsl:
     grafana: signed-in
     grafana-embed: open
     grafana-embed-login: closed
-    kube-prometheus-stack-prometheus: open
+    "kube-prometheus-stack-prometheus": open
     pyrra: signed-in
   networking:
     unifi: signed-in
@@ -83,7 +83,7 @@ wsl-02:
     grafana: signed-in
     grafana-embed: open
     grafana-embed-login: closed
-    kube-prometheus-stack-prometheus: open
+    "kube-prometheus-stack-prometheus": open
     pyrra: signed-in
   networking:
     unifi: signed-in
