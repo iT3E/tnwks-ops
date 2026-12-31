@@ -1,0 +1,20 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
+# What a policy of Envoy Gateway may hold (admission/README.md), on both
+# sites. Its objects are cluster-scoped, so it sets no targetNamespace. They
+# need no CRD: they match nothing until the kinds exist.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: envoy-gateway-admission
+  namespace: flux-system
+spec:
+  path: ./kubernetes/apps/networking/envoy-gateway/admission
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: true
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m
