@@ -85,13 +85,20 @@ no Loki and the app has no metrics. So they do not need the pod or a log line.
 
 | Alert | It fires when | What a person sees |
 | --- | --- | --- |
-| `SkiPlannerResultsLate` | No complete run was stored for 9 hours: the next run is 3 hours late. Also when the counters are gone for 15 minutes | The page shows the last results |
-| `SkiPlannerResultsTooOld` | No complete run was stored for 24 hours | The page gives no call. Only a run that failed at its migration can still have stored the page |
-| `SkiPlannerRunFails` | Database work fails again and again, for about 30 to 90 minutes. The cause is a run of the collector or statements of the page | New results can be missing or not complete. The two logs tell which part failed |
+| `SkiPlannerResultsLate` | No complete run was stored for 9 hours: the next run is 3 hours late. Also when Open-Meteo gives no forecasts, although the runs are stored, and when the counters are gone for 15 minutes | The page shows the last results. With no forecasts from Open-Meteo it shows new results without them |
+| `SkiPlannerResultsTooOld` | No complete run was stored for 24 hours | The page gives no call. A run that failed at its migration, or a run with no forecasts, can still have stored the page |
+| `SkiPlannerRunFails` | Database work fails again and again, for about 30 to 100 minutes. The cause is a run of the collector or statements of the page | New results can be missing or not complete. The two logs tell which part failed |
 
 A run that can not reach the database writes nothing, so only the first two
 alerts see it. A run that fails and then is stored at a later try gives no alert.
-Four releases in 90 minutes give a false `SkiPlannerRunFails`.
+Four releases in 90 minutes give a false `SkiPlannerRunFails`. With a slow router the
+tries are further apart, and the alert can take up to about 100 minutes. It never
+fires when the tries are 31 minutes or more apart.
+
+A run with no forecasts from Open-Meteo writes about 150 to 200 rows (an estimate), so
+it does not count as complete. `SkiPlannerResultsLate` then fires after 9 hours.
+`SkiPlannerResultsTooOld` can stay quiet, because the runs of a day can write more than
+500 rows together.
 
 A complete run writes more than 1,000 rows, and the limit is 500. PostgreSQL also
 counts the rows of a transaction that it takes back, so failed tries add rows.
