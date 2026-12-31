@@ -329,13 +329,15 @@ UNPROBED = {"lab-agents", "ski", "ski-preview"}
 # docs/wsl/multi-site.md "Names under the apex"). An app joins in a pull request
 # after the apply of its router record, so a probe never asks for a name that
 # the router does not hold yet. Its internal record stays for clients. An entry
-# with no Ingress (the services that are not HTTP) never joins.
-APEX_PROBES: set[str] = set()
+# with no Ingress (the services that are not HTTP) never joins. An app on a VIP
+# of its own (wsl_app_ingress_vips) has no probe before it joins.
+APEX_PROBES: set[str] = {"oauth2"}
 
 
 def shared_vips():
     """The shared ingress VIPs, each with the site the router prefers, and every
-    name on them, from the router's site records (dns-sites.tf)."""
+    name on them, from the router's site records (dns-sites.tf). The names of
+    APEX_PROBES on a VIP of their own come with them."""
     text = SITE_RECORDS.read_text()
     vips = {}
     for local, cluster in (("vip_wsl", "homelab-wsl"), ("vip_wsl_02", "homelab-wsl-02")):
@@ -352,6 +354,11 @@ def shared_vips():
         if name["name"] in APEX_PROBES:
             name["host"] = f"{name['name']}.{apex}"
     assert {n["vip"] for n in names} == {v["address"] for v in vips.values()}, "a shared VIP has no names"
+    # homelab-wsl alone announces the VIPs of single apps (app-vips.yaml of that site).
+    own = re.search(r"^  wsl_app_ingress_vips = \{\n(.*?)^  \}", text, re.MULTILINE | re.DOTALL)[1]
+    names += [{"name": app, "host": f"{app}.{apex}", "vip": address, "clusters": ["homelab-wsl"]}
+              for app, address in re.findall(r'^\s*([a-z0-9-]+)\s*= "([0-9.]+)"', own, re.MULTILINE)
+              if app in APEX_PROBES]
     return list(vips.values()), sorted(names, key=lambda n: n["name"])
 
 

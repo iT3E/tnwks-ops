@@ -643,6 +643,14 @@
       "vip": "10.10.95.10"
     },
     {
+      "name": "oauth2",
+      "host": "oauth2.tnwks.us",
+      "vip": "10.10.95.12",
+      "clusters": [
+        "homelab-wsl"
+      ]
+    },
+    {
       "name": "qbittorrent",
       "host": "qbittorrent.internal.tnwks.us",
       "vip": "10.10.95.200",
