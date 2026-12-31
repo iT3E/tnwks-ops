@@ -27,6 +27,9 @@ The name does not exist on the internet: `home.arpa` is reserved for home networ
 
 ## Show other work
 
+The page can show a release, which Renovate moves together with the live site, or
+a branch, which stays until a pull request changes it. To show a branch:
+
 1. The workflow `preview.yaml` of `tnwks-ski-planner` pushes an image
    `preview-<sha>` for each pull request of an `agent/*` branch there.
 2. Change the image of the container `web` in `app/deployment.yaml`, with its

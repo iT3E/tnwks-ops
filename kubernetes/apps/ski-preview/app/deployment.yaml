@@ -76,10 +76,10 @@ spec:
             capabilities:
               drop: ["ALL"]
       containers:
-        # Renovate does not read a tag preview-<sha>, so a preview stays until a
-        # pull request changes it.
+        # A release here moves with Renovate. A tag preview-<sha> does not, so
+        # such a preview stays until a pull request changes it.
         - name: web
-          image: ghcr.io/it3e/tnwks-ski-planner:preview-08a303fd54432d94e9008b593a587c5cc0364203@sha256:eaae530a65bf1e9ac493a9bef01fcd8ea883d0e702b40c87df328c9ac63f8c9c
+          image: ghcr.io/it3e/tnwks-ski-planner:0.16.0@sha256:3a63bada00ec27da2ec03edda9d47474a0bfe54f615ef37f1e5b163921d7f52f
           args: ["serve"]
           env:
             - name: PREVIEW_DIR
