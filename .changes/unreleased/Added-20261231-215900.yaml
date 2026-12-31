@@ -1,4 +1,0 @@
-kind: Added
-body: >-
-  On the LAN, the router answers the names under the apex of Home Assistant,
-  Jellyfin and the household UI.
