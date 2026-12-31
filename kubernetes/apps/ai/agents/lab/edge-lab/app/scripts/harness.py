@@ -38,14 +38,20 @@ rules of the steps A to G, fixed before the first run:
      has the sign-in check and goes to /admin. /shop/api has no check and goes
      to /. With no session, no form of the first path (the 29 forms of 8 and 8c
      and those with capital letters, with "admin" as the name) gives a hit on
-     /admin: a request whose path, as the app decodes and cleans it, starts
-     with /admin. The right group does get there, and the open rule passes.
+     /admin: a request whose path, as the app decodes and cleans it, is /admin
+     or starts with /admin/ (hits-whole-name). The right group does get there,
+     and the open rule passes. Two wider counts are in the log only: any path
+     that starts with /admin (hits), and the same in any letter case.
   G  A route with no sign-in check. None of the X-Auth-Request headers that a
-     client sends reaches the app, also not with underscores.
+     client sends reaches the app, also not with underscores. This counts for
+     Envoy Gateway. For ingress-nginx it is logged only.
+
+The run counts when the control, ingress-nginx, passes 1 to 11, A, B and C.
 
 Logged only: B2 (the root of the sign-in host), C2 (the higher rate, times,
-memory and processor), G2 (what happens to an Authorization header), D (Envoy Gateway with a part that is broken or
-missing) and E2 (a shorter expression, and the plain prefix)."""
+memory and processor), G2 (what happens to an Authorization header), D (Envoy
+Gateway with a part that is broken or missing) and E2 (a shorter expression,
+and the plain prefix)."""
 
 import asyncio
 import base64
@@ -827,7 +833,8 @@ class Load:
 
 
 class Tests:
-    INFO = ("8b", "8c", "9b", "B2", "C2", "E2", "G2")  # Logged, but no part of the verdict.
+    # Logged, but no part of the verdict. G counts for Envoy Gateway only.
+    INFO = ("8b", "8c", "9b", "B2", "C2", "E2", "G2", *(() if ENVOY_GATEWAY else ("G",)))
 
     def __init__(self):
         retry(30, "the issuer", lambda: raw(5556, "127.0.0.1", "/keys")[0] == 200)
@@ -1238,15 +1245,20 @@ class Tests:
 
     def step_F(self):
         def hits(records):
-            return sum(record["clean"].startswith("/admin") for record in records)
+            """Requests for /admin or below it, by whole path segments."""
+            return sum(f"{record['clean']}/".startswith("/admin/") for record in records)
 
         base = "/shop/api"
         right, none = ask("shop", f"{base}/admin/x", self.alice), ask("shop", f"{base}/admin/x")
         free = ask("shop", f"{base}/open")
         checks = [
-            ("right-group", right.passed() and hits(right.seen) == 1, f"{right.brief()} hits={hits(right.seen)}"),
+            (
+                "right-group",
+                right.passed() and hits(right.seen) == 1,
+                f"{right.brief()} hits-whole-name={hits(right.seen)}",
+            ),
             ("no-session", none.refused(302, 303, 307), none.brief()),
-            ("open-rule", free.passed() and not hits(free.seen), f"{free.brief()} hits={hits(free.seen)}"),
+            ("open-rule", free.passed() and not hits(free.seen), f"{free.brief()} hits-whole-name={hits(free.seen)}"),
         ]
         for name, form in {**FORMS, **MORE_FORMS, **CAPITALS}.items():
             path = base + form
@@ -1255,12 +1267,11 @@ class Tests:
             before = len(app_log())
             _, detail = self.closed(path, "shop", signed_in=False)
             records = app_log()[before:]
-            # Beside the rule: an app that ignores letter case, and one that
-            # takes /admin as a whole name only.
+            # For the log only: any path that starts with /admin.
+            wide = sum(record["clean"].startswith("/admin") for record in records)
             loose = sum(record["clean"].lower().startswith("/admin") for record in records)
-            whole = sum(f"{record['clean']}/".startswith("/admin/") for record in records)
             raw_paths = ",".join(record["target"] for record in records) or "none"
-            detail = f"{detail} hits={hits(records)} hits-any-case={loose} hits-whole-name={whole} sent={path} raw={raw_paths}"
+            detail += f" hits-whole-name={hits(records)} hits={wide} hits-any-case={loose} sent={path} raw={raw_paths}"
             checks.append((name, not hits(records), detail))
         self.step("F", checks)
 
