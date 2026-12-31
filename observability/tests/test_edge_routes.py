@@ -11,25 +11,6 @@ import edge_routes
 import pytest
 from edge_routes import RULES, SITES, Unread
 
-# The Ingress objects of site 2 of the class of the public controller, which
-# runs on site 1 only: no controller serves them, so they are no routes. The
-# list can only get shorter.
-UNSERVED = {
-    "wsl": set(),
-    "wsl-02": {
-        "home-automation/home-assistant-app",
-        "home-automation/home-assistant-mcp-refused",
-        "production/jellyfin-app",
-        "production/mealie",
-        "production/ombi",
-        "production/ombi-f",
-        "production/ombi-redirect",
-        "production/wizarr",
-        "selfhosted/plausible",
-        "selfhosted/plausible-tracking",
-    },
-}
-
 
 def listed(site):
     return edge_routes.rows(RULES.read_text(encoding="utf-8"))[site]
@@ -50,12 +31,9 @@ def test_each_route_has_the_rule_of_the_list(site):
 
 
 @pytest.mark.parametrize("site", SITES)
-def test_each_other_ingress_is_a_known_one(site):
-    found = set(edge_routes.read(edge_routes.objects(site), edge_routes.sign_in_servers(site)).unserved)
-    assert found <= UNSERVED[site]
-    # These two go together.
-    if "home-automation/home-assistant-app" in found:
-        assert "home-automation/home-assistant-mcp-refused" in found
+def test_each_ingress_has_a_controller(site):
+    found = edge_routes.read(edge_routes.objects(site), edge_routes.sign_in_servers(site))
+    assert found.unserved == {}
 
 
 @pytest.mark.parametrize("site", SITES)
