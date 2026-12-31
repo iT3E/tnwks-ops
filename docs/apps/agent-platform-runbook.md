@@ -4780,9 +4780,14 @@ The proof that a nightly snapshot of the share of the coordinator
 (`/vault-main`), of finance (`/vault-finance`) and of health
 (`/agents-household-health`) comes back whole (effort 0017, task 6.5): `kubernetes/apps/ai/agents/household/workspace-backup/restore-test/`,
 in the form of [The restore test of the infra workspace share](#the-restore-test-of-the-infra-workspace-share).
-The three agents run in one change. Three pull requests, in the same order as
-there: the run, the cleanup, then the placeholders. The run of 2026-12-28 was
-before the switch, for the coordinator and finance only, and passed.
+The three agents run in one change. Two pull requests: the run, then the
+cleanup. There is no third one for placeholders, as there is for infra.
+
+**The runs.** 2026-12-28, before the switch: the coordinator and finance passed.
+2026-12-31, after the switch, on the nightly snapshots of 2026-12-30: the
+coordinator, finance and health all passed. In the second run a pass means that
+no compared file was different, and that at least half of the restored files
+outside `.openclaw` and at least one note were the same on the share.
 
 **The names of the snapshots.** They are `workspace-coordinator-`,
 `workspace-finance-` and `workspace-health-` with 14 digits, the time in UTC. The infra agent can not
@@ -4806,8 +4811,9 @@ after the snapshot is not compared.
 **The first change** lists `./workspace-backup/restore-test/ks.yaml` in
 `household/kustomization.yaml`, with the name of each snapshot in
 `restore/<agent>.yaml` and as `SNAPSHOT` in `check/<agent>.yaml`, and adds the
-two Kustomizations to the class lists (`classlist.py write`). A test refuses
-the listed test while a name is a placeholder. Then Flux:
+two Kustomizations to the class lists (`classlist.py write`). The files still
+hold the names of the last run: replace all six. No test sees an old name. Then
+Flux:
 
 1. Makes the scratch claims `workspace-<agent>-restore-test` (2 GiB each), and
    a Restore of the same name fills each one, as uid 10001. It reads the
@@ -4867,13 +4873,12 @@ half of the restored files outside `.openclaw`, and at least one note, are the
 same on the share. It says nothing about the files counted in `newer=`.
 
 **The second change**, after the result is read and recorded, takes the line
-out of `household/kustomization.yaml` and runs `classlist.py write`. Flux
+out of `household/kustomization.yaml` and runs `classlist.py write`. It changes
+nothing in `restore/` and `check/`: the names of the snapshots stay there until
+the next run replaces them. Flux
 prunes the Restores, the Jobs and the scratch claims, and the restored notes
 go with them. Check: `kubectl -n agents-household get restore,job,pvc` shows
 no `restore-test` and no `restore-check` of a workspace.
-
-**The third change**, only after that check, sets the names back to
-`workspace-<agent>-SET-ME`, for the reason in the finance section.
 
 ## The cutover of the main agent
 
