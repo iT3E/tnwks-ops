@@ -1,7 +1,7 @@
 ---
 # yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
-# The edge proxy lab (docs/apps/agent-platform.md, "The lab"): one Job per
-# edge proxy, which runs once on made-up data. No wait: a Job that ends with
+# The edge proxy lab (docs/apps/agent-platform.md, "The lab"): one Job,
+# which runs once on made-up data. No wait: a Job that ends with
 # an error is a result to read, not a fault of the cluster.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization

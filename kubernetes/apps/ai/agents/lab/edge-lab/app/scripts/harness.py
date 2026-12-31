@@ -2,16 +2,16 @@
 Each command is one container of the Job:
 
   setup     keys, certificate and configuration, made at run time
-  load      the objects of the candidate, into the private API server
-  eg-envoy  Envoy Gateway only: the arguments of Envoy, from the private API
+  load      the objects of the lab, into the private API server
+  eg-envoy  the arguments of Envoy, from the private API
   test      the test steps
 
-Log: 'EDGELAB candidate=<c> step=<n> result=ok|fail|skip detail=...', then
-'EDGELAB candidate=<c> result=PASS|FAIL|ERROR'. ERROR: the harness failed, so
-the run says nothing about the proxy, unless the detail says that the proxy
-itself died. No cookie, token or key is logged.
+Log: 'EDGELAB candidate=envoy-gateway step=<n> result=ok|fail|skip detail=...',
+then 'EDGELAB candidate=envoy-gateway result=PASS|FAIL|ERROR'. ERROR: the
+harness failed, so the run says nothing about the proxy, unless the detail says
+that the proxy itself died. No cookie, token or key is logged.
 
-The steps 1 to 11 check the sign-in rule. 8b, 8c and 9b are logged only. The
+The steps 1 to 11 check the sign-in rule. 8c and 9b are logged only. The
 rules of the steps A to G, fixed before the first run:
 
   A  TLS. Each of two hosts and a wildcard host gives a certificate that names
@@ -23,14 +23,12 @@ rules of the steps A to G, fixed before the first run:
   B  Sessions in redis. A session is in redis, and passes. After the time of a
      refresh the issuer sees a refresh, and the cookies that a browser then
      holds still pass, twice. With redis down no request reaches the app, and
-     after it the same browser passes again. ingress-nginx only: each request
-     has the same result with a sign-in server that has api_routes and with
-     one that has not.
+     after it the same browser passes again.
   C  Load. No request fails at the lower rate: right group 200, wrong group 403,
      no session a redirect. In that time 50 WebSocket connections stay open and
      one answer that takes 65 seconds arrives. Over both rates each request at
      the app has the session of the right group and the identity from the check.
-  E  Envoy Gateway only. A closed path as a regular expression that ignores
+  E  A closed path as a regular expression that ignores
      letter case refuses (403, or 400 for a path that is no valid one) each of
      the 29 forms of 8 and 8c and each form with capital letters, with no
      request at the app. Its neighbors still pass.
@@ -43,11 +41,9 @@ rules of the steps A to G, fixed before the first run:
      and the open rule passes. Two wider counts are in the log only: any path
      that starts with /admin (hits), and the same in any letter case.
   G  A route with no sign-in check. None of the X-Auth-Request headers that a
-     client sends reaches the app, also not with underscores. This counts for
-     Envoy Gateway. For ingress-nginx it is logged only.
+     client sends reaches the app, also not with underscores.
 
-The steps H to K are for Envoy Gateway only, and each counts. They run on a
-second Gateway, whose own policy refuses each request. The same Envoy container
+The steps H to K count too. They run on a second Gateway, whose own policy refuses each request. The same Envoy container
 runs it after step C, and the first Gateway again for D. Their rules, fixed
 before the first run ("no request" means none at the app):
 
@@ -87,8 +83,12 @@ before the first run ("no request" means none at the app):
      limit of 1 MiB, or 20 seconds, so that an answer after 8 seconds arrives.
   K  Leader election, with one controller. A pod has room for one: its port for
      the proxies is fixed. So a lease that the harness holds and renews stands in
-     for the leader, and the real controller is the one that waits. The proxy
-     starts again (1) with that leader alive and (2) right after it stops. Each
+     for the leader, and the real controller is the one that waits. It gets its
+     new settings between a stop and a start: the harness puts a file that does
+     not decode, stops it, waits until its port closes, and then writes the good
+     file. Its port has to open in 240 seconds. No process by then is an ERROR,
+     and a process with a closed port fails the step. The proxy starts again (1)
+     with that leader alive and (2) right after it stops. Each
      time it opens its port, and no request gets through where there is no
      policy. Then these parts hold: the refusals and neighbors of H, its sign-in
      parts of the steps 1 to 3, the own app of each of the 18 hosts of I, and of
@@ -98,16 +98,18 @@ before the first run ("no request" means none at the app):
      H1, H3, the stray routes and absent hosts of I, the 40 forms, the body
      limits or J1. This does not show two controllers at the same time.
 
-The run counts when the control, ingress-nginx, passes 1 to 11, A, B and C.
+The control is the last run of the version that is live. Read a run of another
+version against it, step by step: a step that is ok there and fails here is a
+change of that version. A step that fails in both says nothing about it. The
+two runs need the same files here, and the same images but for the version.
 
-Logged only: B2 (the root of the sign-in host), C2 (the higher rate, times,
-memory and processor), G2 (what happens to an Authorization header), D (Envoy
-Gateway with a part that is broken or missing), E2 (a shorter expression, and
-the plain prefix), H2 (the redirect of H1 with no policy, and a route with two
-policies: an older one that permits and a newer one with the sign-in check), I2
-(the HTTP version, the state of the listeners, and one listener's connection
-with the host of another), J2 (the routes of J1 with no mergeType) and K2 (who
-has the lease)."""
+Logged only: C2 (the higher rate, times, memory and processor), G2 (what
+happens to an Authorization header), D (Envoy Gateway with a part that is broken
+or missing), E2 (a shorter expression, and the plain prefix), H2 (the redirect
+of H1 with no policy, and a route with two policies: an older one that permits
+and a newer one with the sign-in check), I2 (the HTTP version, the state of the
+listeners, and one listener's connection with the host of another), J2 (the
+routes of J1 with no mergeType) and K2 (who has the lease)."""
 
 import asyncio
 import base64
@@ -133,7 +135,7 @@ import urllib.parse
 import objects
 
 WORK = os.environ.get("LAB_WORK", "/work")
-CANDIDATE = os.environ.get("CANDIDATE", "none")
+CANDIDATE = "envoy-gateway"  # Its name in each line of the log.
 POD_IP = os.environ.get("POD_IP", "127.0.0.1")
 EDGE_PORT = 8888
 EDGE_TLS_PORT = 8443
@@ -151,20 +153,15 @@ EVIL = "evil@lab.test"
 EG_NAMESPACE = "envoy-gateway-system"
 LEASE = "5b9825d2.gateway.envoyproxy.io"  # The name that Envoy Gateway gives it.
 LEADER = "lab-leader"
-ENVOY_GATEWAY = CANDIDATE == "envoy-gateway"
-CHECK_PATH = objects.CHECK_200_LAB_A if ENVOY_GATEWAY else objects.CHECK_LAB_A
-CORE, APPS, NET = "api/v1", "apis/apps/v1", "apis/networking.k8s.io/v1"
+CORE, APPS = "api/v1", "apis/apps/v1"
 GATEWAY, ENVOY = f"apis/{objects.GATEWAY_GROUP}/v1", f"apis/{objects.ENVOY_GROUP}/v1alpha1"
 PATHS = {
     "Namespace": (CORE, "namespaces"),
     "Service": (CORE, "services"),
-    "Pod": (CORE, "pods"),
     "ConfigMap": (CORE, "configmaps"),
     "Secret": (CORE, "secrets"),
     "Deployment": (APPS, "deployments"),
     "EndpointSlice": ("apis/discovery.k8s.io/v1", "endpointslices"),
-    "Ingress": (NET, "ingresses"),
-    "IngressClass": (NET, "ingressclasses"),
     "CustomResourceDefinition": ("apis/apiextensions.k8s.io/v1", "customresourcedefinitions"),
     "GatewayClass": (GATEWAY, "gatewayclasses"),
     "Gateway": (GATEWAY, "gateways"),
@@ -231,7 +228,7 @@ def certificate(name, *hosts):
     )
 
 
-def signin_config(address, api_routes, refresh, redis_port):
+def signin_config(address, refresh, redis_port):
     """The settings of kubernetes/apps/auth/oauth2-proxy that matter here. Not
     the same: the issuer, the early refresh and api_routes. That one holds for
     "/" only, with or without a query: no session gives a 401 there and no
@@ -245,7 +242,7 @@ client_secret_file = "{WORK}/client.secret"
 cookie_secret_file = "{WORK}/cookie.secret"
 redirect_url = "http://oauth2.lab.test/oauth2/callback"
 upstreams = ["static://200"]
-{'api_routes = ["^/([?]|$)"]' if api_routes else ""}
+api_routes = ["^/([?]|$)"]
 email_domains = ["*"]
 scope = "openid email profile"
 oidc_groups_claim = "groups"
@@ -299,11 +296,10 @@ def setup():
         f'bind 127.0.0.1\nport {REDIS_PORT}\nsave ""\nappendonly no\n'
         "maxmemory 32mb\nmaxmemory-policy noeviction\ndir /tmp\n",
     )
-    write("oauth2-proxy.cfg", signin_config(f"127.0.0.1:{SIGNIN_PORT}", True, "3s", REDIS_RELAY_PORT))
+    write("oauth2-proxy.cfg", signin_config(f"127.0.0.1:{SIGNIN_PORT}", "3s", REDIS_RELAY_PORT))
     # The second server shares the sessions. It is on the address of the pod,
     # with no relay, for the load: a relay in Python would be part of each time.
-    # With ingress-nginx it has no api_routes, to compare the two.
-    second = signin_config(f"{POD_IP}:{SECOND_PORT}", ENVOY_GATEWAY, "1h", REDIS_PORT)
+    second = signin_config(f"{POD_IP}:{SECOND_PORT}", "1h", REDIS_PORT)
     write("oauth2-proxy-2.cfg", second)
     # Ports 19000 and 19001 belong to Envoy, which shares this pod.
     kubernetes = {"leaderElection": {"disable": True}, "proxyTopologyInjector": {"disabled": True}}
@@ -379,22 +375,19 @@ def established(name):
 def load():
     retry(180, "kube-apiserver", lambda: api("GET", "readyz")[0] == 200)
     items = [*objects.common(POD_IP), objects.tls_secret("edge-tls", read("edge.crt"), read("edge.key"))]
-    if ENVOY_GATEWAY:
-        crds = []
-        for name in sorted(os.listdir("/crds")):
-            if name.endswith(".json"):
-                with open(f"/crds/{name}", encoding="utf-8") as file:
-                    crds.append(json.load(file))
-        for crd in crds:
-            apply(crd)
-        for crd in crds:
-            name = crd["metadata"]["name"]
-            retry(60, name, lambda name=name: established(name))
-        items += objects.envoy_objects(read("echo.crt"))
-        items.append(objects.tls_secret("many-tls", read("many.crt"), read("many.key")))
-        items += objects.guard_objects(POD_IP)
-    else:
-        items += objects.ingress_objects(POD_IP)
+    crds = []
+    for name in sorted(os.listdir("/crds")):
+        if name.endswith(".json"):
+            with open(f"/crds/{name}", encoding="utf-8") as file:
+                crds.append(json.load(file))
+    for crd in crds:
+        apply(crd)
+    for crd in crds:
+        name = crd["metadata"]["name"]
+        retry(60, name, lambda name=name: established(name))
+    items += objects.envoy_objects(read("echo.crt"))
+    items.append(objects.tls_secret("many-tls", read("many.crt"), read("many.key")))
+    items += objects.guard_objects(POD_IP)
     for item in items:
         apply(item)
     retry(60, "the issuer", lambda: raw(5556, "127.0.0.1", "/keys")[0] == 200)
@@ -778,7 +771,7 @@ class Meter(threading.Thread):
     """Memory and processor time of each part, read once a second from /proc.
     The containers of the pod share their processes for this."""
 
-    NAMES = ("envoy", "envoy-gateway", "nginx-ingress-controller", "valkey-server", "kube-apiserver", "etcd")
+    NAMES = ("envoy", "envoy-gateway", "valkey-server", "kube-apiserver", "etcd")
 
     def __init__(self):
         super().__init__(daemon=True)
@@ -791,8 +784,6 @@ class Meter(threading.Thread):
     @classmethod
     def part(cls, words):
         name = os.path.basename(words[0].split(" ")[0])
-        if words[0].startswith("nginx:"):
-            return "nginx"
         if name == "oauth2-proxy":
             return "oauth2-proxy-2" if any("oauth2-proxy-2" in word for word in words) else name
         if any(word.endswith("services.py") for word in words):
@@ -883,7 +874,7 @@ def load_request(target, jar, ident, extra):
 
 
 class Load:
-    """The same fixed rates for each candidate, over plain HTTP with a new
+    """The same fixed rates in each run, over plain HTTP with a new
     connection for each request. Of ten requests one has no session and one has
     the wrong group. The time of a request runs from the moment that it was due,
     so a slow edge can not hide a wait."""
@@ -1009,6 +1000,16 @@ class Proxy:
             raise HarnessError("the proxy did not start again")
 
     @classmethod
+    def stop_controller(cls):
+        """Stop the controller and keep it down. It loads its file again after
+        each change that decodes, so the file goes bad first: that loads
+        nothing, and a new process ends at once. True: its port is closed."""
+        write("envoy-gateway.yaml", "stopped: [on purpose")
+        for number in cls.numbers("envoy-gateway"):
+            os.kill(number, signal.SIGTERM)
+        return settle(lambda: not listens(XDS_PORT), 120)
+
+    @classmethod
     def switch(cls, name):
         """Run the proxy of another Gateway."""
         write("envoy-now.sh", read(f"envoy-{name}.sh"))
@@ -1063,8 +1064,8 @@ class Leader(threading.Thread):
 
 
 class Tests:
-    # Logged, but no part of the verdict. G counts for Envoy Gateway only.
-    INFO = ("8b", "8c", "9b", "B2", "C2", "E2", "G2", "H2", "I2", "J2", "K2", *(() if ENVOY_GATEWAY else ("G",)))
+    # Logged, but no part of the verdict.
+    INFO = ("8c", "9b", "C2", "E2", "G2", "H2", "I2", "J2", "K2")
 
     def __init__(self):
         retry(30, "the issuer", lambda: raw(5556, "127.0.0.1", "/keys")[0] == 200)
@@ -1090,9 +1091,7 @@ class Tests:
     def prove(self, when):
         """The lab itself still works. Without this proof a dead part of the
         lab reads as a fault of the proxy."""
-        checks = {objects.CHECK_LAB_A: (202, 403, 401)}
-        if ENVOY_GATEWAY:
-            checks[objects.CHECK_200_LAB_A] = (200, 403, 401)
+        target, wanted = objects.CHECK_200_LAB_A, (200, 403, 401)
         bad = []
         if raw(5556, "127.0.0.1", "/keys")[0] != 200:
             bad.append("issuer")
@@ -1101,13 +1100,10 @@ class Tests:
         redis_keys()
         servers = (("oauth2-proxy", SIGNIN_PORT, "127.0.0.1"), ("relay", RELAY_PORT, POD_IP))
         for part, port, address in (*servers, ("oauth2-proxy-2", SECOND_PORT, POD_IP)):
-            for target, wanted in checks.items():
-                jars = (self.alice, self.bob, None)
-                got = tuple(
-                    raw(port, "oauth2.lab.test", target, cookie_header(jar), address=address)[0] for jar in jars
-                )
-                if got != wanted:
-                    bad.append(f"{part} on {target.partition('?')[0]} answers {got}, not {wanted}")
+            jars = (self.alice, self.bob, None)
+            got = tuple(raw(port, "oauth2.lab.test", target, cookie_header(jar), address=address)[0] for jar in jars)
+            if got != wanted:
+                bad.append(f"{part} answers {got}, not {wanted}")
         plain = ask("plain")
         if bad:
             raise HarnessError(f"{when} the lab does not work: {'; '.join(bad)}; plain route: {plain.brief()}")
@@ -1117,32 +1113,33 @@ class Tests:
     def run(self):
         retry(240, "the open route of the proxy", lambda: ask("plain").passed())
         self.prove("before step 1")
-        hosts = {"app": None, "any": None, "shop": None, "one.tls": client_tls(), "secure": None, "load": None}
-        if ENVOY_GATEWAY:
-            hosts["wide"] = None
+        hosts = {
+            "app": None,
+            "any": None,
+            "shop": None,
+            "one.tls": client_tls(),
+            "secure": None,
+            "load": None,
+            "wide": None,
+        }
         for host, tls in hosts.items():
             try:
                 retry(45, host, lambda host=host, tls=tls: ask(host, "/shop/api/x", self.alice, tls=tls).passed())
             except HarnessError:
                 print(f"test: the route {host} does not let alice in: the steps say more", flush=True)
-        first = ("1", "2", "3", "4", "5", "6", "7", "8", "8b", "9", "9b", "11", "10", "8c")
-        for number in (*first, "A", "B", "B2", "E", "E2", "F", "G", "C"):
+        first = ("1", "2", "3", "4", "5", "6", "7", "8", "9", "9b", "11", "10", "8c")
+        for number in (*first, "A", "B", "E", "E2", "F", "G", "C"):
             getattr(self, f"step_{number}")()
         self.prove("after step C")
-        if ENVOY_GATEWAY:
-            Proxy.switch("guard")
-            retry(120, "the open route of the second Gateway", lambda: ask("guard").passed())
-            time.sleep(4)
+        Proxy.switch("guard")
+        retry(120, "the open route of the second Gateway", lambda: ask("guard").passed())
+        time.sleep(4)
         for number in ("H", "H1", "H2", "H3", "I", "J", "J1", "K"):
-            if ENVOY_GATEWAY:
-                getattr(self, f"step_{number}")()
-            else:
-                say(f"step={number} result=skip detail=for Envoy Gateway only")
+            getattr(self, f"step_{number}")()
         # Last, as it breaks parts on purpose. Nothing here changes the result.
         try:
-            if ENVOY_GATEWAY:
-                Proxy.switch("edge")
-                retry(120, "the first Gateway", lambda: ask("any", "/", self.alice).passed())
+            Proxy.switch("edge")
+            retry(120, "the first Gateway", lambda: ask("any", "/", self.alice).passed())
             self.step_D()
         except Exception as error:  # noqa: BLE001
             say(
@@ -1263,12 +1260,6 @@ class Tests:
     def step_8(self):
         self.step("8", [(name, *self.closed(path)) for name, path in FORMS.items()])
 
-    def step_8b(self):
-        if ENVOY_GATEWAY:
-            say("step=8b result=skip detail=for the Ingress candidates only")
-        else:
-            self.step("8b", [("denylist-of-everyone", *self.closed("/shut"))])
-
     def step_8c(self):
         """More forms of the closed path, for the log only. "reached" is no
         verdict: what a raw path means depends on how the app reads it. It
@@ -1327,9 +1318,6 @@ class Tests:
         self.step("10", checks)
 
     def step_11(self):
-        if not ENVOY_GATEWAY:
-            say("step=11 result=skip detail=for Envoy Gateway only")
-            return
         ancestors = (get("SecurityPolicy", "app", "lab") or {}).get("status", {}).get("ancestors", [])
         states = [f"{c['type']}={c['status']}" for a in ancestors for c in a.get("conditions", [])]
         right, wrong = ask("app", "/page", self.alice), ask("app", "/page", self.bob)
@@ -1412,52 +1400,7 @@ class Tests:
                 break
             time.sleep(1)
         checks.append(("redis-back", got.passed(), got.brief()))
-        if not ENVOY_GATEWAY:
-            checks.append(self.same_with_api_routes())
         self.step("B", checks)
-
-    def same_with_api_routes(self):
-        """Each request to the rules of both sign-in servers. Only the first one
-        has api_routes. The first of each pair must also be right in itself."""
-
-        def result(host, target, jar, headers=()):
-            got = ask(host, target, jar, headers)
-            place = (got.header("location") or "").replace(f"{host}.lab.test", "host")
-            if host.startswith("oauth2"):  # A sign-in start has a new state each time.
-                place = urllib.parse.urlsplit(place)._replace(query="").geturl()
-            identity = sorted((k.lower(), v) for record in got.seen for k, v in record["identity"])
-            return got.status, len(got.seen), place, identity
-
-        jars = {"alice": self.alice, "bob": self.bob, "nobody": None, "bad": {COOKIE: "bm9uZQ==|1|x"}}
-        wanted = {"alice": (200, 200), "bob": (403, 200), "nobody": (302, 302), "bad": (302, 302)}
-        count, differ = 0, []
-        for index, (one, two) in enumerate((("app", "app2"), ("any", "any2"))):
-            for target in ("/", "/?x=1", "/page", "/page?rd=/&allowed_groups=lab-b"):
-                for who, jar in jars.items():
-                    for headers in ((), (("X-Forwarded-Uri", "/"),)):
-                        count += 1
-                        got = result(one, target, jar, headers)
-                        if got != result(two, target, jar, headers) or got[0] != wanted[who][index]:
-                            differ.append(f"{one}{target}:{who}{'+header' if headers else ''}")
-        start = "/oauth2/start?rd=http%3A%2F%2Fapp.lab.test%2F"
-        for target in (start, "/oauth2/sign_in", "/oauth2/callback?code=x&state=y", "/oauth2/auth", "/ping"):
-            for who in ("alice", "nobody"):
-                count += 1
-                if result("oauth2", target, jars[who]) != result("oauth22", target, jars[who]):
-                    differ.append(f"sign-in-host{target.partition('?')[0]}:{who}")
-        return "same-with-api-routes", not differ, f"requests={count} differ={','.join(differ[:8]) or 'none'}"
-
-    def step_B2(self):
-        if ENVOY_GATEWAY:
-            say("step=B2 result=skip detail=for ingress-nginx only")
-            return
-        for who, jar in (("nobody", None), ("alice", self.alice)):
-            one, two = ask("oauth2", "/", jar), ask("oauth22", "/", jar)
-            detail = f"with-api-routes={one.status} without={two.status}"
-            say(
-                f"part=B2/sign-in-host-root-{who} result={'ok' if one.status == two.status else 'differs'} detail={detail}"
-            )
-        say("step=B2 result=ok detail=the root of the sign-in host itself, logged only")
 
     def step_C(self):
         before = len(app_log())
@@ -1477,9 +1420,6 @@ class Tests:
         self.step("C2", logged)
 
     def step_E(self):
-        if not ENVOY_GATEWAY:
-            say("step=E result=skip detail=for Envoy Gateway only")
-            return
         forms = {**FORMS, **MORE_FORMS, **CAPITALS}
         checks = [(name, *self.closed(path, "wide", (403, 400))) for name, path in forms.items()]
         for name, path in NEIGHBORS.items():
@@ -1488,9 +1428,6 @@ class Tests:
         self.step("E", checks)
 
     def step_E2(self):
-        if not ENVOY_GATEWAY:
-            say("step=E2 result=skip detail=for Envoy Gateway only")
-            return
         self.log_forms("E2-short-expression", {**FORMS, **MORE_FORMS, **CAPITALS}, "narrow")
         self.log_forms("E2-plain-prefix", CAPITALS, "app")
 
@@ -1763,17 +1700,17 @@ class Tests:
         config = json.loads(read("envoy-gateway.yaml"))
         times = {"leaseDuration": "15s", "renewDeadline": "10s", "retryPeriod": "2s"}  # Its own defaults.
         config["provider"]["kubernetes"]["leaderElection"] = times
-        old = Proxy.numbers("envoy-gateway")
+        if not Proxy.stop_controller():
+            raise HarnessError("the controller did not close its port")
         write("envoy-gateway.yaml", json.dumps(config))
-        for number in old:
-            os.kill(number, signal.SIGTERM)
-        fresh = settle(lambda: (now := Proxy.numbers("envoy-gateway")) and not set(now) & set(old))
-        if not old or not fresh:
-            raise HarnessError("the controller did not start again with leader election")
+        begin = time.monotonic()
+        serves = settle(lambda: listens(XDS_PORT), 240)
+        after = f"{time.monotonic() - begin:.0f}"
         # Without the lease its port may stay closed. That is a result.
-        serves = settle(lambda: listens(XDS_PORT))
+        if not serves and not Proxy.numbers("envoy-gateway"):
+            raise HarnessError(f"the controller did not start again with leader election after {after}s")
         time.sleep(4)
-        checks = [("waiting-controller-serves", serves, f"port-open={serves} lease={leader.who()}")]
+        checks = [("waiting-controller-serves", serves, f"port-open={serves} after={after}s lease={leader.who()}")]
         start = Proxy.restart()
         checks.append(self.started("restart-with-leader", start))
         checks += self.all_rules("with-leader-") if start["open"] else []
@@ -1802,9 +1739,6 @@ class Tests:
     # The parts that are broken on purpose
 
     def step_D(self):
-        if not ENVOY_GATEWAY:
-            say("step=D result=skip detail=for Envoy Gateway only")
-            return
         for name in objects.BROKEN:
             try:
                 self.broken(name)
@@ -1856,8 +1790,7 @@ class Tests:
 
     def no_controller(self):
         """Stop the controller, then restart the proxy with no controller. The
-        kubelet starts each container again. A configuration that is no YAML
-        keeps the controller down."""
+        kubelet starts each container again."""
 
         numbers = Proxy.numbers
         controller, proxy = numbers("envoy-gateway"), numbers("envoy")
@@ -1865,11 +1798,8 @@ class Tests:
             say("part=D/controller result=skip detail=the processes of the other containers are not visible")
             return
         config = read("envoy-gateway.yaml")
-        write("envoy-gateway.yaml", "stopped: [on purpose")
         try:
-            for number in controller:
-                os.kill(number, signal.SIGTERM)
-            down = settle(lambda: not listens(XDS_PORT))
+            down = Proxy.stop_controller()
             time.sleep(4)
             say(f"part=D/controller-stopped result=ok detail=down={down and not listens(XDS_PORT)}")
             self.who_gets_in("controller-stopped", "app")
