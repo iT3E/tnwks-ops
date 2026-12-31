@@ -212,6 +212,8 @@ not_copied:
     reason: >-
       The Deploy job uses it only to set a secret on GitHub. Without GitHub
       there is nothing to set.
+    files:
+      - .github/workflows/deploy.yaml
     addresses:
       - github.com/cli/cli/releases/**
 
