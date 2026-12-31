@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.798.0 - 2026-12-31
+
+### Removed
+
+* Edge proxy lab at site 2: the one-shot Jobs that compared edge proxies on made-up data have finished and are removed
+
 ## v2.797.0 - 2026-12-31
 
 ### Changed
