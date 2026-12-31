@@ -522,6 +522,11 @@ The records are plain names, not `match_subdomain`, so each answers its own
 name only. The internal records above stay
 until the clean-up of the effort.
 
+The entry `oauth2` is the sign-in server: on its own VIP, and not
+LAN-only, because it has a public path too. On the LAN the internal controller
+of site 1 answers it, and off the LAN the public one does. Both lead to the
+same server, sessions and cookie domain, so a session counts on both paths.
+
 `observability/tests/test_internal_dns_records.py` holds these checks on both
 sites, each with a test case that fails on purpose:
 
@@ -543,11 +548,22 @@ sites, each with a test case that fails on purpose:
 7. Each internal Ingress of an app of the map has both names of the app, with the
    same paths, so a path that is refused is refused under both.
 
-To move an app: add the apex host to its internal Ingress. When Flux shows the
-Ingress ready on each site that serves it, add the entry, read the plan of the
-MikroTik root (additions under `apex_` keys only), then apply. After the
-apply, a second pull request adds the app to `APEX_PROBES` in
-`observability/inventory.py`, so its probe asks the apex name.
+To move an app with a public path, the host comes first and the record after:
+
+1. A pull request adds the apex host to its internal Ingress and the app to
+   `OPTION_2`. The LAN still takes the public path.
+2. When Flux shows the Ingress ready on each site that serves it, a second pull
+   request adds the entry to the map and takes the app off `OPTION_2`.
+
+A LAN-only app has its host and its entry in one pull request (check 1). Its
+apex name can answer 404 until Flux has the Ingress ready, and its internal name
+answers all the time.
+
+The pull request with the entry has a `plan-gate.toml` in the MikroTik root for
+the new records and the order of the records. Read the plan of the root there:
+additions under `apex_` keys and that order only. After the apply, another pull
+request adds the app to `APEX_PROBES` in `observability/inventory.py`, so its
+probe asks the apex name.
 
 The default certificate of the internal controller (WS4) has the name set of
 option A of the Design Doc of effort 0016 (section 5.1.1) on both sites. The

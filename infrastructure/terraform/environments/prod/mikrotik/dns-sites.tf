@@ -298,6 +298,9 @@ locals {
     radarr              = { address = local.vip_wsl_02, lan_only = true }
     ski                 = { address = local.vip_wsl_02, lan_only = true }
     sonarr              = { address = local.vip_wsl_02, lan_only = true }
+
+    # The sign-in server. It has a public path too, so no dummy AAAA.
+    oauth2 = { address = local.wsl_app_ingress_vips["oauth2"], lan_only = false }
   }
 
   apex_app_records = merge(
