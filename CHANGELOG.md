@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.815.0 - 2026-12-31
+
+### Changed
+
+* Edge proxy lab at site 2: one Job is now the upgrade test of Envoy Gateway, and the last run of the live version is its control
+
 ## v2.814.1 - 2026-12-31
 
 ### Fixed
