@@ -112,7 +112,7 @@ def test_the_list_holds_these_targets_only():
     """A new target changes this test, so that no target comes in by accident."""
     assert [t["name"] for t in targets()] == [
         "dummy-marker", "bridge-key-infra", "govee2mqtt-api-key", "govee2mqtt-mqtt-password",
-        "openai-cost-admin-key", "postgres-ski-planner"]
+        "openai-cost-admin-key", "postgres-ski-planner", "model-key-ski-planner"]
 
 
 def test_the_dummy_target_reaches_no_pod():
@@ -229,6 +229,24 @@ def test_the_login_of_the_ski_planner():
     for copy in (db, app):
         path = ROOT / copy["path"]
         listed = yaml.safe_load((path.parent / "kustomization.yaml").read_text()).get("resources", [])
+        # A listed file that is not there stops the whole Kustomization.
+        assert path.is_file() or f"./{path.name}" not in listed, path
+
+
+def test_the_model_key_of_the_ski_planner():
+    """The files come with the first create, so this test does not need them."""
+    target = named("model-key-ski-planner")
+    # Typed: LiteLLM takes only a key that starts with sk-, and a made value has
+    # no prefix. A domain that is not infra: each call waits for a card.
+    assert (target["domain"], target["kind"], target["card"]) == ("ski-planner", "typed", True)
+    assert [(c["path"], c["secret"], c["namespace"], c["key"]) for c in target["copies"]] == [
+        ("kubernetes/apps/ai/litellm/app/secret-key-ski-planner.sops.yaml",
+         "litellm-key-ski-planner", "ai", "key"),
+        ("kubernetes/apps/ski-planner/app/secret-model-key.sops.yaml",
+         "ski-planner-model-key", "ski-planner", "SUMMARY_MODEL_KEY")]
+    for copy in target["copies"]:
+        path = ROOT / copy["path"]
+        listed = yaml.safe_load((path.parent / "kustomization.yaml").read_text())["resources"]
         # A listed file that is not there stops the whole Kustomization.
         assert path.is_file() or f"./{path.name}" not in listed, path
 
