@@ -1,0 +1,3 @@
+kind: Changed
+body: 'The repositories tnwks-finance-sync and tnwks-packing-api are public, things-api gets the new public repository tnwks-things-api, and the two transcriber repositories have secret scanning (docs/operations/github.md)'
+time: 2026-12-31T18:55:00.000000000Z
