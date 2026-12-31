@@ -209,8 +209,8 @@ data "aws_iam_policy_document" "state_bucket" {
   }
 
   # The keys of each root: only the roles of that root and the SSO admin
-  # role, even with a fault in the IAM policy of another role. A root that
-  # only the owner applies has no CI role.
+  # role, even with a fault in the IAM policy of another role. A root with
+  # owner_applied has its plan role only, which cannot write the key.
   dynamic "statement" {
     for_each = local.state_keys
     content {
