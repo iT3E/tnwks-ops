@@ -39,11 +39,12 @@ spec:
               tag: v0.35.1
             # The image's own two arguments, plus the URL people reach it on:
             # notifications link back to it, and telegram.tmpl derives
-            # Grafana's address from it for alerts without a dashboard_url.
+            # Grafana's address from its domain for alerts without a
+            # dashboard_url.
             args:
               - --config.file=/etc/alertmanager/alertmanager.yml
               - --storage.path=/alertmanager
-              - --web.external-url=https://alertmanager.${INTERNAL_DOMAIN}
+              - --web.external-url=https://alertmanager.${SECRET_DOMAIN}
             resources:
               requests:
                 cpu: 11m

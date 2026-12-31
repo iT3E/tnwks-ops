@@ -93,6 +93,22 @@ def internal_hosts(site: str = "wsl") -> frozenset[str]:
     return ingress_hosts(site, CLASS)
 
 
+def switched_off_hosts(site: str) -> set[str]:
+    """The hosts of the HelmReleases whose Ingress a patch of the site switches
+    off (/spec/values/ingress/enabled): walk gives the apps without them."""
+    overlay = yaml.safe_load((ROOT / "kubernetes/clusters" / site / "apps/kustomization.yaml").read_text())
+    off = set()
+    for patch in overlay["patches"]:
+        body = yaml.safe_load(patch["patch"])
+        for inner in body.get("spec", {}).get("patches", []) if isinstance(body, dict) else []:
+            ops = yaml.safe_load(inner["patch"])
+            if isinstance(ops, list) and {"op": "replace", "path": "/spec/values/ingress/enabled", "value": False} in ops:
+                off.add(inner["target"]["name"])
+    return {substitute(str(host), site) for _, doc in walk(ROOT / "kubernetes/clusters" / site / "apps")
+            if doc.get("kind") == "HelmRelease" and doc["metadata"]["name"] in off
+            for host in chart_hosts(doc["spec"].get("values") or {})}
+
+
 def block(text: str, name: str) -> str:
     """The body of a local of the file, from its line to its closing line
     (two spaces in, as terraform fmt writes them)."""
@@ -169,7 +185,7 @@ def test_each_name_on_a_shared_vip_is_probed_at_the_sites_that_serve_it():
     (docs/wsl/multi-site.md). So a name is probed at the sites whose apps
     have an internal Ingress of that host (INGRESS_CLUSTERS in
     observability/inventory.py), or the other site answers 404."""
-    hosts = {cluster: internal_hosts(site) for cluster, site in SITES.items()}
+    hosts = {cluster: internal_hosts(site) - switched_off_hosts(site) for cluster, site in SITES.items()}
     names = json.loads(INVENTORY.read_text())["ingress"]
     assert "agents.internal.tnwks.us" in {name["host"] for name in names}
     for name in names:

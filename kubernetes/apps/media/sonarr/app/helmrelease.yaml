@@ -38,7 +38,7 @@ spec:
             env:
               SONARR__INSTANCE_NAME: Sonarr
               SONARR__PORT: &port 8989
-              SONARR__APPLICATION_URL: "https://sonarr.${INTERNAL_DOMAIN}"
+              SONARR__APPLICATION_URL: "https://sonarr.${SECRET_DOMAIN}"
               SONARR__LOG_LEVEL: info
               SONARR__API_KEY:
                 valueFrom:

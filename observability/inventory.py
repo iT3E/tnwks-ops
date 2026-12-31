@@ -316,7 +316,8 @@ SITE_RECORDS = ROOT / "infrastructure/terraform/environments/prod/mikrotik/dns-s
 # the media apps on homelab-wsl-02 only.
 INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "agents": ["homelab-wsl"], "agents-sandbox": ["homelab-wsl"],
                     "infra-agents": ["homelab-wsl"], "infra-agents-sandbox": ["homelab-wsl"],
-                    "qbittorrent": ["homelab-wsl-02"]}
+                    "qbittorrent": ["homelab-wsl-02"], "prowlarr": ["homelab-wsl-02"],
+                    "radarr": ["homelab-wsl-02"], "sonarr": ["homelab-wsl-02"]}
 # Names on a shared VIP that are never probed, so they raise no uptime alert and
 # use no error budget: the lab (agents-lab) is started and stopped by hand, so
 # down is a normal state for it. The router record stays. The test version of
@@ -330,7 +331,8 @@ UNPROBED = {"lab-agents", "ski", "ski-preview"}
 # after the apply of its router record, so a probe never asks for a name that
 # the router does not hold yet. Its internal record stays for clients. An entry
 # with no Ingress (the services that are not HTTP) never joins.
-APEX_PROBES: set[str] = set()
+APEX_PROBES: set[str] = {"blackbox-exporter", "grafana-embed", "hajimari", "immichframe", "kitchen-screensaver",
+                         "mealie-embed", "obsidian-couchdb", "prowlarr", "qbittorrent", "radarr", "sonarr"}
 
 
 def shared_vips():
@@ -345,6 +347,10 @@ def shared_vips():
              for host, local in re.findall(
                  r'name\s*=\s*"([^"]+)"\s*\n\s*address\s*=\s*local\.(vip_wsl(?:_02)?)\b', text)
              if host.split(".")[0] not in UNPROBED]
+    # The apps of the loop over app names have no probe before they join APEX_PROBES.
+    names += [{"name": app, "host": f"{app}.internal", "vip": vips[local]["address"]}
+              for app, local in re.findall(r"^\s*([a-z0-9-]+)\s*= local\.(vip_wsl(?:_02)?)$", text, re.MULTILINE)
+              if app in APEX_PROBES]
     apex = re.search(r'^  apex\s*=\s*"([^"]+)"', text, re.MULTILINE)[1]
     for name in names:
         if name["name"] in INGRESS_CLUSTERS:
