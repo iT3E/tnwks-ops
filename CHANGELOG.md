@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.805.0 - 2026-12-31
+
+### Added
+
+* Firefly: a rehearsal of its own data clean-up on a scratch copy of the database, removed again when the result is read
+
 ## v2.804.0 - 2026-12-31
 
 ### Added
