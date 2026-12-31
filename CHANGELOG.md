@@ -3,6 +3,16 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.830.0 - 2026-12-31
+
+### Added
+
+* ci: an inventory of outside sources (infrastructure/outside-sources/inventory.yaml) lists what this repository takes from GitHub, in 13 classes with their method of copy, and the CI check outside_sources fails when a file names a GitHub address that it does not cover (effort 0023, WS1). The inventory also names 5 sources that stay without a copy, each with its reason
+
+### Changed
+
+* Terraform drift: the nightly check is on again for prod/cloudflare, prod/github, prod/healthchecks, prod/mikrotik and prod/unifi after their state moves (effort 0018, task 7.1).
+
 ## v2.829.0 - 2026-12-31
 
 ### Changed
