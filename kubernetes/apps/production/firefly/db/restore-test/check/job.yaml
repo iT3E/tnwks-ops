@@ -1,0 +1,224 @@
+---
+# A rehearsal of Firefly's own clean-up (artisan firefly-iii:correct-database)
+# on a scratch copy of its database. On the live app that command stops at its
+# first step, correction:restore-oauth-keys: it runs chmod on the Passport key
+# files, and their mount is read-only. This Job gives the command a writable
+# copy of the keys, as the fix will, runs it on firefly-pg-restore-test and
+# logs what it changes, before the live database sees it.
+#
+# In this order (scripts/):
+# 1. keys: copies the key pair to a memory volume.
+# 2. ready: passes when the copy is stable and firefly-pg can't be reached
+#    from this pod. The kubelet repeats it until then.
+# 3. snapshot: copies each table to the schema "before".
+# 4. firefly: runs the command two times. A step that changes data on each
+#    start shows in the second run.
+# 5. compare: public against "before", for each table.
+#
+# It logs counts, column names, row IDs, and message texts with each number,
+# quoted text and address taken out. It never logs an amount, a name or a
+# description. Loki: {namespace="production", app="firefly-cleanup-rehearsal"}.
+# result=ok says that the rehearsal ran to its end, not that the changes are
+# wanted: read the lines above it.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  # One name for each run: a Job cannot run again.
+  name: firefly-cleanup-rehearsal
+  namespace: production
+spec:
+  # The restarts of the step ready count here.
+  backoffLimit: 10
+  activeDeadlineSeconds: 3600
+  template:
+    metadata:
+      labels:
+        # ../copy/networkpolicy.yaml lets this label reach the copy
+        # and DNS, and nothing else.
+        app.kubernetes.io/name: firefly-cleanup-rehearsal
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        # As the live app (../../../app/helmrelease.yaml).
+        runAsNonRoot: true
+        runAsUser: 33
+        runAsGroup: 33
+        fsGroup: 33
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: keys
+          image: docker.io/library/busybox:1.38@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -eu
+              umask 077
+              for k in oauth-private.key oauth-public.key; do
+                [ -s "/keys-secret/$k" ]
+                cat "/keys-secret/$k" > "/keys/$k"
+              done
+              echo "rehearsal step=keys copied=2"
+          securityContext: &locked
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources: &small
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: keys-secret
+              mountPath: /keys-secret
+              readOnly: true
+            - name: keys
+              mountPath: /keys
+        - name: ready
+          # The image of firefly-pg: psql of the same major version.
+          image: &postgres ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:348997438269fddc0e2825e00594367ad61751adb08a7698a0a14f793b0dc2ce
+          command: ["bash", "/scripts/ready.sh"]
+          env: &pg
+            - name: LIVE_HOST
+              value: firefly-pg-rw.databases.svc.cluster.local
+            - name: WORK
+              value: /work
+            - name: PGHOST
+              value: firefly-pg-restore-test-rw.databases.svc.cluster.local
+            - name: PGPORT
+              value: "5432"
+            - name: PGDATABASE
+              value: firefly
+            - name: PGSSLMODE
+              value: require
+            - name: PGCONNECT_TIMEOUT
+              value: "10"
+            - name: PGUSER
+              valueFrom: &dbuser
+                secretKeyRef:
+                  name: firefly-secret
+                  key: DB_USERNAME
+            - name: PGPASSWORD
+              valueFrom: &dbpass
+                secretKeyRef:
+                  name: firefly-secret
+                  key: DB_PASSWORD
+            - name: HOME
+              value: /tmp
+          securityContext: *locked
+          resources: *small
+          volumeMounts: &pgmounts
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: work
+              mountPath: /work
+            - name: tmp
+              mountPath: /tmp
+        - name: snapshot
+          image: *postgres
+          command: ["bash", "/scripts/snapshot.sh"]
+          env: *pg
+          securityContext: *locked
+          resources: *small
+          volumeMounts: *pgmounts
+        - name: firefly
+          # The version of the live app (../../../app/helmrelease.yaml).
+          image: docker.io/fireflyiii/core:version-6.7.23@sha256:7dcdf25e2cbed5370c4e42ddd641835f04e30fd11818befc88a3831b08214613
+          command: ["bash", "/scripts/firefly.sh"]
+          env:
+            - name: APP_DIR
+              value: /var/www/html
+            - name: WORK
+              value: /work
+            - name: TZ
+              value: America/Los_Angeles
+            - name: APP_ENV
+              value: local
+            - name: APP_DEBUG
+              value: "false"
+            - name: APP_LOG_LEVEL
+              value: notice
+            - name: PHP_MEMORY_LIMIT
+              value: 256M
+            - name: MAIL_MAILER
+              value: log
+            - name: SEND_TELEMETRY
+              value: "false"
+            - name: DB_CONNECTION
+              value: pgsql
+            - name: DB_HOST
+              value: firefly-pg-restore-test-rw.databases.svc.cluster.local
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_DATABASE
+              value: firefly
+            - name: DB_USERNAME
+              valueFrom: *dbuser
+            - name: DB_PASSWORD
+              valueFrom: *dbpass
+            - name: APP_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: firefly-secret
+                  key: APP_KEY
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: work
+              mountPath: /work
+            - name: keys-secret
+              mountPath: /keys-secret
+              readOnly: true
+            - name: keys
+              mountPath: /var/www/html/storage/oauth-private.key
+              subPath: oauth-private.key
+            - name: keys
+              mountPath: /var/www/html/storage/oauth-public.key
+              subPath: oauth-public.key
+      containers:
+        - name: compare
+          image: *postgres
+          command: ["bash", "/scripts/compare.sh"]
+          env: *pg
+          securityContext: *locked
+          resources: *small
+          volumeMounts: *pgmounts
+      volumes:
+        - name: scripts
+          configMap:
+            name: firefly-cleanup-rehearsal
+        - name: keys-secret
+          secret:
+            secretName: firefly-secret
+            defaultMode: 0440
+            items:
+              - key: oauth-private.key
+                path: oauth-private.key
+              - key: oauth-public.key
+                path: oauth-public.key
+        - name: keys
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: work
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
