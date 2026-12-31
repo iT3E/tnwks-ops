@@ -883,8 +883,12 @@ class FluxAdmission(unittest.TestCase):
         # path, lets each case through and warns on the ones it would refuse.
         try:
             apply_policy(["Audit", "Warn"])
-            deny = next(c for c in cases() if c[3] == "deny")
-            wait_for("audit and warn", lambda: send(deny)[0] in (200, 201))
+            # One case of each policy: the API server can take up the change of
+            # one binding before that of the other.
+            denied = [c for c in cases() if c[3] == "deny"]
+            scope = next(c for c in denied if c[0] != "pod-account")
+            pods = next(c for c in denied if c[0] == "pod-account")
+            wait_for("audit and warn", lambda: all(send(c)[0] in (200, 201) for c in (scope, pods)))
             for case in cases():
                 status, _, warnings = send(case)
                 warned = any(m in w for w in warnings for m in MARKERS)
