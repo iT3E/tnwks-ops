@@ -16,6 +16,7 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 import yaml
@@ -234,6 +235,105 @@ def test_no_child_outside_the_class_applies_a_secret_that_helm_or_an_account_use
     assert not found, found
     policy = (ROOT / "kubernetes/apps/flux-system/admission/app/policy.yaml").read_text()
     assert all(f"'{t}'" in policy for t in HELM_AND_TOKEN_TYPES)
+
+
+def strings(value):
+    """Each string in a document, at any depth (keys and values)."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            yield from strings(k)
+            yield from strings(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from strings(v)
+
+
+def helm_storage_prefix():
+    """The prefix of the storage of a Helm release, as the policy has it."""
+    (scope,) = [d for d in yaml.safe_load_all((ADMISSION / "app/policy.yaml").read_text())
+                if d and d["kind"] == "ValidatingAdmissionPolicy" and d["metadata"]["name"] == "flux-child-scope"]
+    variables = {v["name"]: v["expression"] for v in scope["spec"]["variables"]}
+    assert variables["helmStorage"] == "'sh.helm.release.v1.'"
+    return "sh.helm.release.v1."
+
+
+@pytest.mark.parametrize("site", classlist.SITES)
+def test_no_child_outside_the_class_names_a_secret_of_the_class(site):
+    """The rules class-secret, class-secret-values and class-secret-monitor
+    refuse a pod spec, a valuesFrom or a scrape endpoint of a child outside
+    the class that names a Secret of the class of its namespace or the
+    storage of a Helm release (and a bearerTokenFile). So no document of the
+    build of such a child in git holds the name of one, or the key
+    bearerTokenFile, in any field: its pod specs and monitors, and the
+    values of its HelmReleases, which a chart turns into both."""
+    secrets = classlist.lists()["classSecrets"]
+    assert secrets, "no Secret of the class outside the namespaces of the class"
+    prefix = helm_storage_prefix()
+    found = []
+    for child in classlist.walk(site).values():
+        if classlist.is_class_path(child.path):
+            continue
+        for doc in child.build.docs:
+            names = set(secrets.get(classlist.namespace_of(doc, child), []))
+            for value in strings(doc):
+                if value in names or value.startswith(prefix) or value == "bearerTokenFile":
+                    found.append((child.key, doc.get("kind"), doc.get("metadata", {}).get("name"), value))
+    assert not found, found
+
+
+@pytest.mark.parametrize("site", classlist.SITES)
+def test_no_build_of_the_class_makes_a_secret_with_a_generator(site):
+    """classSecrets holds the Secrets of the manifests and the SOPS files of
+    the class. A secretGenerator makes a Secret with a hash in its name,
+    which the list would miss, so no build of the class has one."""
+    found = []
+    for child in classlist.walk(site).values():
+        if not classlist.is_class_path(child.path):
+            continue
+        for path in child.build.files:
+            if Path(path).name in classlist.KUSTOMIZE_FILES:
+                (kz,) = classlist.load(ROOT / path)[:1] or [{}]
+                if kz.get("secretGenerator"):
+                    found.append((child.key, path))
+    assert not found, found
+
+
+def test_the_secrets_of_a_child_are_its_manifests_and_its_sops_files(tmp_path, monkeypatch):
+    """secrets_of reads a Secret of a manifest, and the name of a Secret of
+    a SOPS file in the namespace that kustomize gives it: the one of the
+    outermost kustomization.yaml that sets one, else its own, else the
+    targetNamespace of the child. It reads no value."""
+    def write(path, docs):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(yaml.safe_dump_all(docs))
+
+    def secret(name, namespace=None, encrypted=False):
+        meta = {"name": name, **({"namespace": namespace} if namespace else {})}
+        doc = {"apiVersion": "v1", "kind": "Secret", "metadata": meta, "stringData": {"a": "b"}}
+        if encrypted:
+            doc["stringData"] = {"a": "ENC[placeholder]"}
+            doc["sops"] = {"encrypted_regex": "^(data|stringData)$"}
+        return doc
+
+    app = tmp_path / "app"
+    write(app / "kustomization.yaml", [{"apiVersion": "kustomize.config.k8s.io/v1beta1", "kind": "Kustomization",
+                                        "resources": ["plain.yaml", "own.sops.yaml", "nested"]}])
+    write(app / "plain.yaml", [secret("plain", "one"), {"apiVersion": "v1", "kind": "ConfigMap",
+                                                        "metadata": {"name": "c", "namespace": "one"}}])
+    write(app / "own.sops.yaml", [secret("own", "two", encrypted=True)])
+    write(app / "nested/kustomization.yaml", [{"apiVersion": "kustomize.config.k8s.io/v1beta1",
+                                               "kind": "Kustomization", "namespace": "three",
+                                               "resources": ["inner.sops.yaml"]}])
+    write(app / "nested/inner.sops.yaml", [secret("inner", "four", encrypted=True),
+                                           {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {"name": "c"}}])
+    monkeypatch.setattr(classlist, "ROOT", tmp_path)
+    doc = {"metadata": {"name": "app", "namespace": "flux-system"}, "spec": {"path": "app"}}
+    child = classlist.Child("flux-system/app", "flux-system/flux-system", "app", doc, classlist.build(app))
+    assert classlist.secrets_of(child) == {("one", "plain"), ("two", "own"), ("three", "inner")}
+    doc["spec"]["targetNamespace"] = "five"
+    assert classlist.secrets_of(child) == {("five", "plain"), ("five", "own"), ("five", "inner")}
 
 
 def test_the_live_check_sends_the_count_of_its_doc():
