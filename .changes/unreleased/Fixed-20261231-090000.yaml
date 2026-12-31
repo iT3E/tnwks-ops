@@ -1,3 +1,0 @@
-kind: Fixed
-body: The MCP gateway probe no longer fails when a restart of Home Assistant changes the order of the values of an enum, and a failed run of the Valheim archive job goes after a day
-time: 2026-12-31T09:00:00.000000000Z
