@@ -1,5 +1,0 @@
-kind: Added
-body: >-
-  The collector of homelab-wsl probes the sign-in server at its host under the
-  apex, on its own VIP, as a client of the LAN uses it.
-time: 2026-12-31T22:00:00.000000000Z
