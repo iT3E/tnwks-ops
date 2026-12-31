@@ -1,0 +1,3 @@
+kind: Changed
+body: 'The repositories tnwks-transcriber and tnwks-transcriber-web are public (docs/apps/transcriber.md), so their Actions run as those of the other public repositories'
+time: 2026-12-31T18:25:00.000000000Z

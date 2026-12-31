@@ -688,14 +688,16 @@ locals {
       security_and_analysis = local.scanning_on
     }
 
+    # Public since 2026-12-31.
     tnwks-transcriber = {
-      visibility  = "private"
+      visibility  = "public"
       description = "Frigate speech to diarized transcripts (WhisperX on CPU) in Postgres"
       has_wiki    = false
     }
 
+    # Public since 2026-12-31.
     tnwks-transcriber-web = {
-      visibility  = "private"
+      visibility  = "public"
       description = "Frontend for tnwks-transcriber: transcripts, audio, speaker labeling and summaries"
       has_wiki    = false
     }
