@@ -1,7 +1,7 @@
 ---
-# Not listed: ../../kustomization.yaml lists this file for one run only, for the
-# restore test of the notes of the coordinator and of finance (task 6.5 of
-# effort 0017; docs/apps/agent-platform-runbook.md, "The restore test of the
+# LISTED for one run: ../../kustomization.yaml lists this file, for the
+# restore test of the shares of the coordinator, finance and health (effort
+# 0017; docs/apps/agent-platform-runbook.md, "The restore test of the
 # household notes"). The form is ../../../infra/workspace-backup/restore-test/.
 # The cleanup is two changes. First the line out of that list, and the class
 # lists: Flux deletes the Restores, the scratch volumes and the check Jobs.
@@ -9,12 +9,12 @@
 # placeholders. Not both in one change: Flux applies the placeholder to the
 # Restore while it prunes, and the deletion then waits for the health check.
 #
-# It writes into two scratch volumes only. The shares, their claims, the
+# It writes into three scratch volumes only. The shares, their claims, the
 # sandboxes and the gateway stay as they are and keep running.
 #
-# Two steps, in this order: the two Restores fill the scratch volumes, then
+# Two steps, in this order: the three Restores fill the scratch volumes, then
 # one check Job for each agent compares its volume with the live share.
-# dependsOn holds the checks until both Restores are Completed, so a check
+# dependsOn holds the checks until all Restores are Completed, so a check
 # never reads a volume that is still being written.
 # yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kustomize.toolkit.fluxcd.io/kustomization_v1.json
 apiVersion: kustomize.toolkit.fluxcd.io/v1
@@ -32,7 +32,7 @@ spec:
   dependsOn:
     - name: kopiur-agents-household-repository
     - name: agents-household-workspace-backup
-  # Ready only when both Restores are Completed.
+  # Ready only when all Restores are Completed.
   wait: true
   healthCheckExprs:
     - apiVersion: kopiur.home-operations.com/v1alpha1

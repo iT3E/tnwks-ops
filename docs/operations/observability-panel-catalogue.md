@@ -228,7 +228,7 @@ Each row names the source metrics, observation budget and operator runbook. Proj
 | tnwks-ai-usage / Workflow agents / Runs with the most tokens | `loki:workflow-run` | 180s | Unknown: no run in the range wrote a usage line. The workflow agents write it from the release after 0.16.0 | [Runbook](../../docs/apps/agent-platform-runbook.md) |
 | tnwks-ai-usage / Workflow agents / Workflow tokens by kind | `homelab_model_bridge_tokens_total` | 180s | None in range | [Runbook](../../docs/apps/agent-platform-runbook.md) |
 | tnwks-ai-usage / Workflow agents / Workflow tokens per day | `litellm_input_tokens_metric_total`<br>`litellm_output_tokens_metric_total` | 180s | None in range | [Runbook](../../docs/apps/agent-platform-runbook.md) |
-| tnwks-ai-usage / Workflow agents / Slowest kept runs | `kube_job_status_completion_time`<br>`kube_job_status_start_time` | 180s | None: no finished run Job is kept | [Runbook](../../docs/apps/agent-platform-runbook.md) |
+| tnwks-ai-usage / Workflow agents / Slowest kept runs | `kube_job_status_completion_time`<br>`kube_job_status_start_time` | 180s | None in range | [Runbook](../../docs/apps/agent-platform-runbook.md) |
 | tnwks-ai-usage / Tool calls / Calls by tool | `openclaw_tool_calls_total` | 180s | None in range | [Runbook](../../docs/apps/agent-platform-runbook.md) |
 | tnwks-ai-usage / Tool calls / Failed calls by tool and reason | `openclaw_tool_calls_total` | 180s | None in range | [Runbook](../../docs/apps/agent-platform-runbook.md) |
 | tnwks-ai-usage / Tool calls / Tool calls over time | `openclaw_tool_calls_total` | 180s | None in range | [Runbook](../../docs/apps/agent-platform-runbook.md) |

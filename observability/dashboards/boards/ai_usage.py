@@ -157,7 +157,7 @@ def board() -> Board:
                 p("Slowest kept runs",
                   f'topk(10, max by (k8s_cluster, job_name) ({selector("kube_job_status_completion_time", RUN_JOBS)} - {selector("kube_job_status_start_time", RUN_JOBS)}))',
                   "s", "The longest run Jobs that Kubernetes still keeps, from start to end.",
-                  "table", column="Time", empty="None: no finished run Job is kept", sort="desc"),
+                  "table", column="Time", empty=NO_EVENTS, sort="desc"),
             ],
             "Tool calls": [
                 p("Calls by tool", product(TOOL_CALLS, "$__range", "openclaw_tool") + " > 0", "short",

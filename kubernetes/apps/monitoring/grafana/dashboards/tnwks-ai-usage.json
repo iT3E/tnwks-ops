@@ -2887,7 +2887,7 @@
               },
               "fieldConfig": {
                 "defaults": {
-                  "noValue": "None: no finished run Job is kept",
+                  "noValue": "None in range",
                   "custom": {
                     "align": "auto",
                     "inspect": false,

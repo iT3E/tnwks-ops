@@ -7044,7 +7044,7 @@
     "observation_budget_seconds": 180,
     "freshness_policy": "Interpret current state only with observations within 180s; range plots retain historical observations. Operational backup/restore objectives are separate from scrape freshness.",
     "scope": "selected sites; explicitly described shared sources may span sites",
-    "missing": "None: no finished run Job is kept",
+    "missing": "None in range",
     "query_error": "Grafana query error; never a healthy empty response",
     "runbook": "docs/apps/agent-platform-runbook.md",
     "owner": "homelab operator"
