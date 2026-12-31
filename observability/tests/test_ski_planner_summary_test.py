@@ -7,6 +7,7 @@
 """
 
 import json
+import re
 import sys
 import urllib.error
 from importlib.machinery import SourceFileLoader
@@ -45,6 +46,98 @@ def cronjob():
 
 def policies():
     return [d for d in yaml.safe_load_all((SKI / "networkpolicy.yaml").read_text()) if d]
+
+
+KEYS = ROOT / "kubernetes/apps/ai/litellm/app/scripts/ensure_keys.py"
+TARGETS = ROOT / "kubernetes/apps/ai/agents/infra/agent/config/seal-targets.yaml"
+MADE = "0123456789abcdef" * 4  # the form of the made value, and no key
+
+
+def target():
+    listed = yaml.safe_load(TARGETS.read_text())["targets"]
+    (found,) = [t for t in listed if t["name"] == "model-key-ski-planner"]
+    return found
+
+
+def key_folder(folder, keys, **values):
+    """A key folder with one file for each alias, as the sidecar has it."""
+    for alias in keys.DECLARED:
+        (folder / alias).write_text(values.get(alias.replace("-", "_"), "other-value"))
+    entries, errors = keys.folder_entries(str(folder))
+    return {e["alias"]: e["key"] for e in entries}, errors
+
+
+def container_env(secrets):
+    """The env of the test container as Kubernetes builds it: in the order of the
+    list, and $(NAME) only for a name that stands before it."""
+    out = {}
+    (container,) = cronjob()["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"]
+    for item in container["env"]:
+        if "value" in item:
+            out[item["name"]] = re.sub(r"\$\((\w+)\)", lambda m: out.get(m[1], m[0]), item["value"])
+        else:
+            ref = item["valueFrom"]["secretKeyRef"]
+            assert not ref.get("optional")
+            out[item["name"]] = secrets[ref["name"], ref["key"]]
+    return out
+
+
+def test_both_sides_build_the_same_key(monkeypatch, tmp_path):
+    """The seal writes one value into two files. LiteLLM takes only a key that starts
+    with sk-, so each side puts the same text in front."""
+    monkeypatch.setenv("LITELLM_MASTER_KEY", "sk-test-master-not-a-key")
+    keys = load(KEYS, "ensure_keys_same")
+    gateway, app = target()["copies"]
+    # The file of the first copy is the file of the alias in the key folder.
+    values = yaml.safe_load((ROOT / "kubernetes/apps/ai/litellm/app/helmrelease.yaml").read_text())
+    sources = values["spec"]["values"]["persistence"]["keys"]["volumeSpec"]["projected"]["sources"]
+    (source,) = [s["secret"] for s in sources if s["secret"]["name"] == gateway["secret"]]
+    assert source["items"] == [{"key": gateway["key"], "path": "ski-planner"}]
+    found, errors = key_folder(tmp_path, keys, ski_planner=MADE)
+    env = container_env({(app["secret"], app["key"]): MADE})
+    assert not errors
+    assert found["ski-planner"] == env["SUMMARY_MODEL_KEY"] == "sk-ski-planner-" + MADE
+
+
+def test_the_files_are_those_of_the_seal_target():
+    for copy in target()["copies"]:
+        path = ROOT / copy["path"]
+        assert f"./{path.name}" in yaml.safe_load((path.parent / "kustomization.yaml").read_text())["resources"]
+
+
+def test_no_other_alias_gets_the_prefix(monkeypatch, tmp_path):
+    """LiteLLM still refuses a wrong value of any other alias."""
+    monkeypatch.setenv("LITELLM_MASTER_KEY", "sk-test-master-not-a-key")
+    keys = load(KEYS, "ensure_keys_other")
+    found, _ = key_folder(tmp_path, keys)
+    assert {a for a, key in found.items() if key != "other-value"} == {"ski-planner"}
+    # An empty file is still no key: the prefix alone must never be one.
+    for empty in ("", " \n"):
+        found, errors = key_folder(tmp_path, keys, ski_planner=empty)
+        assert "ski-planner" not in found
+        assert errors == ["ski-planner: refused, the key file is empty"]
+
+
+@pytest.mark.parametrize("status", [200, 400])
+def test_no_log_line_of_the_sidecar_has_the_value(monkeypatch, tmp_path, capsys, status):
+    monkeypatch.setenv("LITELLM_MASTER_KEY", "sk-test-master-not-a-key")
+    monkeypatch.setenv("KEYS_DIR", str(tmp_path))
+    keys = load(KEYS, "ensure_keys_log")
+    key_folder(tmp_path, keys, ski_planner=MADE)
+    sent = []
+
+    def call(method, path, body=None):
+        if path == "/key/generate":
+            sent.append(body["key"])
+            return status, {"detail": f"refused. Received: {body['key'][:4]}****{body['key'][-4:]}"}
+        return (200, {"keys": []}) if path.startswith("/key/list") else (404, {})
+
+    monkeypatch.setattr(keys, "call", call)
+    keys.run_once()
+    out = capsys.readouterr().out
+    assert "sk-ski-planner-" + MADE in sent
+    assert "ski-planner: " in out
+    assert MADE[-4:] not in out and MADE[:8] not in out
 
 
 def test_the_key_lists_the_local_models_only(run, monkeypatch):

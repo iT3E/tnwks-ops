@@ -160,7 +160,9 @@ def test_the_sidecar_makes_each_key_of_the_folder(ensure_keys, monkeypatch, tmp_
     assert set(sent) == set(ensure_keys.DECLARED)
     for alias, fields in ensure_keys.DECLARED.items():
         assert fields["models"], "an empty list lets the key call each model"
-        assert sent[alias] == {"key": f"sk-test-{alias}-0000", "key_alias": alias,
+        # Only the alias with a made value gets a prefix.
+        front = "sk-ski-planner-" if alias == "ski-planner" else ""
+        assert sent[alias] == {"key": f"{front}sk-test-{alias}-0000", "key_alias": alias,
                                "metadata": {"managed_by": "tnwks-ops"}, **fields}
     assert "sk-test" not in capsys.readouterr().out
 

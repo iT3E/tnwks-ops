@@ -123,6 +123,11 @@ DECLARED = {
     "ski-planner": {"models": ["gemma3:12b", "llama3.1:8b", "qwen3:8b"]},
     "transcriber": {"models": ["claude-sonnet"]},
 }
+# The value of these aliases is made by the seal and has no "sk-", and LiteLLM takes
+# only a key that starts with it. So the text here goes in front, and the app puts the
+# same text in front of its copy (a test compares them). For no other alias: LiteLLM
+# must still refuse a wrong value of it.
+PREFIXES = {"ski-planner": "sk-ski-planner-"}
 
 
 def call(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
@@ -182,6 +187,8 @@ def ensure(entry: dict) -> str:
         verb = "created"
     if status != 200:
         detail = str(body.get("error") or body.get("detail") or body)[:200]
+        if alias in PREFIXES:  # an answer of LiteLLM can quote a part of the key
+            detail = "its answer is not shown"
         raise RuntimeError(f"{alias}: {verb[:-1]} failed ({status}): {detail}")
     budget = ""
     if "max_budget" in entry:
@@ -233,7 +240,7 @@ def folder_entries(folder: str) -> tuple[list[dict], list[str]]:
             errors.append(f"{alias}: the key file can not be read ({type(e).__name__})")
             continue
         if key:
-            entries.append({"alias": alias, "key": key, **fields})
+            entries.append({"alias": alias, "key": PREFIXES.get(alias, "") + key, **fields})
         else:
             errors.append(f"{alias}: refused, the key file is empty")
     return entries, errors

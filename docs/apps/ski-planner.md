@@ -113,11 +113,15 @@ key lists any name but those three.
 
 | Part | Where |
 | --- | --- |
-| The key at the gateway | Alias `ski-planner`: Secret `litellm-key-ski-planner` in `ai`, data key `key` |
+| The value at the gateway | Alias `ski-planner`: Secret `litellm-key-ski-planner` in `ai`, data key `key` |
 | The same value for the app | Secret `ski-planner-model-key` in `ski-planner`, data key `SUMMARY_MODEL_KEY` |
 | The way to the gateway | The policy `ski-planner-summary-test` in `networkpolicy.yaml`, for the pod of this test only |
 
-The value starts with `sk-`: LiteLLM refuses any other. A new value restarts LiteLLM.
+The seal makes the value, as the target `model-key-ski-planner` ([seal.md](seal.md)). It
+has no prefix, and LiteLLM takes only a key that starts with `sk-`. So both sides put
+`sk-ski-planner-` in front: `ensure_keys.py` at the gateway, and the env of the container
+here. A new value restarts LiteLLM, and then the old key must be deleted by hand
+([litellm.md](litellm.md)).
 
 ```bash
 kubectl -n ski-planner create job summary-test-1 --from=cronjob/ski-planner-summary-test

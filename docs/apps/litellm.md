@@ -368,6 +368,17 @@ Keys are declared, not created by hand:
 | `ski-planner` | `gemma3:12b`, `llama3.1:8b`, `qwen3:8b` | the test of the local models for the summary of the ski planner (`docs/apps/ski-planner.md`). Local names only: no hosted model may serve that app |
 | `metrics-scrape` | `["no-default-models"]`, routes `["/metrics"]` | the scrape of the metrics by Prometheus, and its daily check ([Metrics](#metrics)) |
 
+The value of `ski-planner` is made by the seal (`model-key-ski-planner` in
+[seal.md](seal.md)) and has no `sk-`. So the key is `sk-ski-planner-` and then the value:
+`PREFIXES` in `ensure_keys.py` puts it in front at the gateway, and the manifest of the app
+at the app. No other alias has that, so LiteLLM still refuses a value of theirs with no
+`sk-`. For this alias the sidecar logs the status of a refusal and not its text, which can
+quote a part of the key.
+
+The alias is not in `AGENT_KEYS`, so the sidecar deletes no old key of it, and LiteLLM
+refuses a second key with the same alias. After the merge of a `rotate`, delete the old key
+in the admin UI. Until then the new key does not work. The sidecar tries again each minute.
+
 To add one: add the alias and its models to `DECLARED`, generate a value
 (`sk-<app>-` and random hex), put it in a new `app/secret-key-<alias>.sops.yaml`,
 name that file in `app/kustomization.yaml` and in the volume `keys` of

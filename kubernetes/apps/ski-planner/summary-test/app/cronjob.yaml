@@ -43,11 +43,16 @@ spec:
                 # for each answer that counts.
                 - name: SUMMARY_MODEL_SECONDS
                   value: "120"
-                - name: SUMMARY_MODEL_KEY
+                # The made value has no prefix, and LiteLLM takes only a key that
+                # starts with sk-. Kubernetes puts it in front here, as
+                # PREFIXES of ensure_keys.py does at the gateway.
+                - name: MODEL_KEY_VALUE
                   valueFrom:
                     secretKeyRef:
                       name: ski-planner-model-key
                       key: SUMMARY_MODEL_KEY
+                - name: SUMMARY_MODEL_KEY
+                  value: sk-ski-planner-$(MODEL_KEY_VALUE)
               resources:
                 requests:
                   cpu: 50m
