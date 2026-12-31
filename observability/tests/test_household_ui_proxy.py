@@ -36,7 +36,6 @@ NAMESPACE = "agents-household"
 LABEL = "ui-proxy"
 AUTH_URL = ("${OAUTH2_PROXY_URL:=http://oauth2-proxy.auth.svc.cluster.local:80}"
             "/oauth2/auth?allowed_groups=household")
-PUBLIC_SIGNIN = "https://oauth2.${SECRET_DOMAIN}/oauth2/start?rd=$scheme://$host$escaped_request_uri"
 CLOUDFLARE = ROOT / "infrastructure/terraform/environments/prod/cloudflare/main.tf"
 
 
@@ -157,39 +156,30 @@ def test_the_sandbox_origin_is_its_own_host_behind_the_same_check():
     assert "./sandbox-ingress.yaml" in yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
     # OpenClaw takes one sandbox origin: the public host, which a browser
     # on and off the home network reaches, for both UI hosts.
-    public = one(APP / "sandbox-ingress-public.yaml", "Ingress")
-    assert public["metadata"]["annotations"] == {
-        "nginx.ingress.kubernetes.io/auth-url": AUTH_URL, "nginx.ingress.kubernetes.io/auth-signin": PUBLIC_SIGNIN}
-    assert public["spec"]["ingressClassName"] == "nginx"
-    (public_rule,) = public["spec"]["rules"]
-    assert public_rule["host"] == "agents-sandbox.${SECRET_DOMAIN}"
-    (public_route,) = public_rule["http"]["paths"]
-    assert public_route["backend"]["service"] == {"name": LABEL, "port": {"name": "sandbox"}}
+    public = one(APP / "routes/openclaw-sandbox-public/httproute.yaml", "HTTPRoute")["spec"]
+    assert public["hostnames"] == ["agents-sandbox.${SECRET_DOMAIN}"]
+    (public_rule,) = public["rules"]
+    assert [(b["name"], b["port"]) for b in public_rule["backendRefs"]] == [(LABEL, 8082)]
     origin = ui_settings()["OPENCLAW_UI_SANDBOX_ORIGIN"]
-    assert origin == f"https://{public_rule['host']}"
+    assert origin == f"https://{public['hostnames'][0]}"
     assert origin not in (ui_settings()["OPENCLAW_UI_ORIGIN"], ui_settings()["OPENCLAW_UI_PUBLIC_ORIGIN"])
-    assert "./sandbox-ingress-public.yaml" in yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
+    assert "./routes/openclaw-sandbox-public" in yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
     assert '"agents-sandbox",' in CLOUDFLARE.read_text()
 
 
-def test_the_public_ingress_has_the_check_of_the_internal_one():
-    """The public host of the UI, on the public controller behind the
-    cloudflared tunnel: the same check, group, user header and timeouts as
-    the internal Ingress, only the sign-in page is the public one. Its origin
-    is in the gateway config and its DNS key in the cloudflare root."""
-    internal = one(APP / "ingress.yaml", "Ingress")
-    public = one(APP / "ingress-public.yaml", "Ingress")
-    signin = "nginx.ingress.kubernetes.io/auth-signin"
-    annotations = dict(public["metadata"]["annotations"])
-    assert annotations.pop(signin) == PUBLIC_SIGNIN
-    expected = dict(internal["metadata"]["annotations"])
-    expected.pop(signin)
-    assert annotations == expected
-    assert public["spec"]["ingressClassName"] == "nginx"
-    (rule,) = public["spec"]["rules"]
-    assert rule["host"] == "agents.${SECRET_DOMAIN}"
-    (route,) = rule["http"]["paths"]
-    assert route["backend"]["service"] == {"name": LABEL, "port": {"name": "ui"}}
-    assert ui_settings()["OPENCLAW_UI_PUBLIC_ORIGIN"] == f"https://{rule['host']}"
-    assert "./ingress-public.yaml" in yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
+def test_the_public_route_has_the_origin_and_the_time_limit_of_the_ui():
+    """The public host of the UI, on the public Gateway behind the cloudflared
+    tunnel. Its rule is in the rule list (test_edge_routes.py), its origin in
+    the gateway config, and its DNS key in the cloudflare root."""
+    folder = APP / "routes/openclaw-public"
+    public = one(folder / "httproute.yaml", "HTTPRoute")["spec"]
+    assert public["hostnames"] == ["agents.${SECRET_DOMAIN}"]
+    (rule,) = public["rules"]
+    assert [(b["name"], b["port"]) for b in rule["backendRefs"]] == [(LABEL, 8080)]
+    assert ui_settings()["OPENCLAW_UI_PUBLIC_ORIGIN"] == f"https://{public['hostnames'][0]}"
+    # The UI holds one live connection, as on the internal Ingress.
+    notes = one(APP / "ingress.yaml", "Ingress")["metadata"]["annotations"]
+    traffic = one(folder / "traffic.yaml", "BackendTrafficPolicy")["spec"]
+    assert traffic["timeout"]["http"]["streamIdleTimeout"] == f"{notes['nginx.ingress.kubernetes.io/proxy-read-timeout']}s"
+    assert "./routes/openclaw-public" in yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
     assert '"agents",' in CLOUDFLARE.read_text()

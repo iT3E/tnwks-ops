@@ -1,0 +1,6 @@
+kind: Removed
+body: >-
+  The Ingress objects of the public hosts and the two shared rules of the
+  tunnel. Each public host has a tunnel rule of its own to the public Gateway,
+  and a test compares the rules with the public names
+  (observability/tests/test_public_edge.py).

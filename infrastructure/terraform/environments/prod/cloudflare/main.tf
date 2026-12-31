@@ -17,7 +17,7 @@ module "cf_domain_1" {
   tunnel_id = data.sops_file.secrets.data["cf_domain_1_tunnel_id"]
   tunnel_public_hosts = [
     # The household Control UI and the sandbox origin of its widgets
-    # (kubernetes/apps/ai/agents/household/agent/app/ingress-public.yaml).
+    # (kubernetes/apps/ai/agents/household/agent/app/routes/openclaw-public).
     "agents",
     "agents-sandbox",
     "analytics",

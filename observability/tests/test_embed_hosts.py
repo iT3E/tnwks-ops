@@ -163,17 +163,17 @@ def test_the_kiosk_login_pod_reaches_nothing_and_takes_the_internal_controller_o
 
 
 def test_the_old_ombi_name_redirects_with_no_snippet():
-    ingress = yaml.safe_load(OMBI.read_text())["spec"]["values"]["ingress"]
-    assert set(ingress) == {"main", "redirect"}
-    # Helm updates the Ingresses in the order of their keys, so main gives
-    # up the old name before redirect takes it.
-    assert sorted(ingress) == ["main", "redirect"]
-    for value in ingress.values():
-        assert not any(key.endswith("-snippet") for key in value["annotations"])
-    assert [h["host"] for h in ingress["main"]["hosts"]] == ["requests.${SECRET_DOMAIN}"]
-    assert [h["host"] for h in ingress["redirect"]["hosts"]] == ["request.${SECRET_DOMAIN}"]
-    assert ingress["redirect"]["annotations"] == {A + "permanent-redirect": "https://requests.${SECRET_DOMAIN}"}
-    assert ingress["redirect"]["ingressClassName"] == ingress["main"]["ingressClassName"] == "nginx"
+    assert "ingress" not in yaml.safe_load(OMBI.read_text())["spec"]["values"]
+    routes = OMBI.parent / "routes"
+    main = yaml.safe_load((routes / "ombi/httproute.yaml").read_text())["spec"]
+    old = yaml.safe_load((routes / "ombi-redirect/httproute.yaml").read_text())["spec"]
+    assert main["hostnames"] == ["requests.${SECRET_DOMAIN}"]
+    assert old["hostnames"] == ["request.${SECRET_DOMAIN}"]
+    (rule,) = old["rules"]
+    assert "backendRefs" not in rule
+    assert rule["filters"] == [{"type": "RequestRedirect", "requestRedirect": {
+        "scheme": "https", "hostname": main["hostnames"][0], "statusCode": 301,
+        "path": {"type": "ReplaceFullPath", "replaceFullPath": "/"}}}]
 
 
 # The lab of the kiosk-login pod

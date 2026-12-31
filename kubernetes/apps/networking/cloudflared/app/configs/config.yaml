@@ -6,13 +6,11 @@
 # Remember, these rules route traffic from cloudflared to a local service. To route traffic
 # from the internet to cloudflared, run `cloudflared tunnel route dns <tunnel> <hostname>`.
 # E.g. `cloudflared tunnel route dns example-tunnel tunnel.example.com`.
+#
+# Each public host has a rule of its own, which names the host twice: for the
+# match and for the TLS name of its listener on the public Gateway
+# (kubernetes/apps/networking/envoy-gateway/public). A host with no rule gets
+# the 404 of the last one. Its DNS record is a key in tunnel_public_hosts
+# (infrastructure/terraform/environments/prod/cloudflare/main.tf).
 ingress:
-  - hostname: "${SECRET_DOMAIN}"
-    service: https://ingress-nginx-controller.networking.svc.cluster.local:443
-    originRequest:
-      originServerName: "ingress.${SECRET_DOMAIN}"
-  - hostname: "*.${SECRET_DOMAIN}"
-    service: https://ingress-nginx-controller.networking.svc.cluster.local:443
-    originRequest:
-      originServerName: "ingress.${SECRET_DOMAIN}"
   - service: http_status:404

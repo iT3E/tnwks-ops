@@ -290,22 +290,6 @@ spec:
         limits:
           memory: 512Mi
 
-    # PUBLIC ingress for the Faro port. Browser JS on sites.${SECRET_DOMAIN}
-    # POSTs telemetry here, so it must be reachable from the LAN/internet, not
-    # just internally — hence the `nginx` (external, cloudflared-fronted) class
-    # and the public ${SECRET_DOMAIN}, matching the sites it serves. The chart
-    # points this Ingress at faroPort automatically.
-    ingress:
-      enabled: true
-      ingressClassName: nginx
-      faroPort: 12347
-      hosts:
-        - faro.${SECRET_DOMAIN}
-      path: /
-      pathType: Prefix
-      tls:
-        - hosts:
-            - faro.${SECRET_DOMAIN}
 
     serviceMonitor:
       enabled: ${SERVICE_MONITOR_ENABLED}

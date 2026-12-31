@@ -6,7 +6,6 @@ resources:
   - ./certificate.yaml
   - ./deployment.yaml
   - ./service.yaml
-  - ./ingress.yaml
 configMapGenerator:
   - name: onboard-static
     files:

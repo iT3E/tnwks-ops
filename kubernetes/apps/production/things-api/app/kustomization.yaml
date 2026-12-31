@@ -6,6 +6,4 @@ resources:
   - ./secrets.sops.yaml
   - ./deployment.yaml
   - ./service.yaml
-  - ./ingress-things-api.yaml
-  - ./ingress-things-api-admin.yaml
   - ./ingress-old-webhook.yaml
