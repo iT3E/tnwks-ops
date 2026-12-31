@@ -1,0 +1,3 @@
+kind: Changed
+body: Move the model bridge and the Trivy operator of homelab-wsl to worker 1, to free memory on worker 2.
+time: 2026-12-31T02:01:13Z
