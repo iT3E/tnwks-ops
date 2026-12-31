@@ -1,0 +1,43 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# The app speaks HTTPS, and the Gateway checks its certificate against a CA
+# (../internal/README.md). The route names the Secret with the CA in the
+# annotation edge.home.arpa/backend-ca, and the name in the certificate in
+# edge.home.arpa/backend-host. The build fails when one is missing.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - ./policy.yaml
+replacements:
+  - source:
+      kind: HTTPRoute
+      fieldPath: metadata.name
+    targets:
+      - select:
+          kind: BackendTLSPolicy
+        fieldPaths:
+          - metadata.name
+  - source:
+      kind: HTTPRoute
+      fieldPath: spec.rules.0.backendRefs.0.name
+    targets:
+      - select:
+          kind: BackendTLSPolicy
+        fieldPaths:
+          - spec.targetRefs.0.name
+  - source:
+      kind: HTTPRoute
+      fieldPath: metadata.annotations.[edge.home.arpa/backend-ca]
+    targets:
+      - select:
+          kind: BackendTLSPolicy
+        fieldPaths:
+          - spec.validation.caCertificateRefs.0.name
+  - source:
+      kind: HTTPRoute
+      fieldPath: metadata.annotations.[edge.home.arpa/backend-host]
+    targets:
+      - select:
+          kind: BackendTLSPolicy
+        fieldPaths:
+          - spec.validation.hostname

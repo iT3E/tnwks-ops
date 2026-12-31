@@ -1,0 +1,51 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# The part that each route of the internal Gateway shares (README.md). A
+# route lists it after its rule part, so the label reaches the policies too.
+#
+# The name of the Gateway is here, and in the network policies of the apps
+# that admit its pods.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+components:
+  - ../headers
+labels:
+  - pairs:
+      edge.home.arpa/gateway: internal
+patches:
+  # The HTTPS listener only: the HTTP listener has the redirect.
+  - target:
+      kind: HTTPRoute
+    patch: |-
+      - op: add
+        path: /spec/parentRefs
+        value:
+          - group: gateway.networking.k8s.io
+            kind: Gateway
+            name: internal
+            namespace: networking
+            sectionName: https
+  - target:
+      kind: HTTPRoute
+    patch: |-
+      apiVersion: gateway.networking.k8s.io/v1
+      kind: HTTPRoute
+      metadata:
+        name: any
+        annotations:
+          edge.home.arpa/sign-in: https://oauth2.${INTERNAL_DOMAIN}/oauth2/start?rd=
+replacements:
+  # The sign-in of the internal hosts, in the script of ../signed-in. It is
+  # the text between quotation marks 39 and 40 of the script. The test of the
+  # parts compares the whole script.
+  - source:
+      kind: HTTPRoute
+      fieldPath: metadata.annotations.[edge.home.arpa/sign-in]
+    targets:
+      - select:
+          kind: EnvoyExtensionPolicy
+        fieldPaths:
+          - spec.lua.0.inline
+        options:
+          delimiter: '"'
+          index: 39

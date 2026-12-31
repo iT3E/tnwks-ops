@@ -1,0 +1,24 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# The headers that each route of a Gateway sets for its app. The part of a
+# Gateway lists this one, a route does not.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      kind: HTTPRoute
+    patch: |-
+      # One client address, as the Gateway reads it, and the host that the
+      # client asked for.
+      - op: add
+        path: /spec/rules/0/filters/-
+        value:
+          type: RequestHeaderModifier
+          requestHeaderModifier:
+            set:
+              - name: X-Real-IP
+                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+              - name: X-Forwarded-For
+                value: "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+              - name: X-Forwarded-Host
+                value: "%REQ(:authority)%"
