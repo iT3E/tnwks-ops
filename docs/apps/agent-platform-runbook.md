@@ -1121,6 +1121,42 @@ When the limit stops calls, see
 that fires often on the week window is a sign that the plan is too small
 for the work: that is a decision of the owner.
 
+### ModelPlanPaceHigh
+
+**What it means.** At the speed of its use since the week window of the Claude
+plan started, the window passes 100% before it resets. Nothing fails yet. It
+can not fire in the first two days of a window or under half of the limit.
+
+**First checks.** Read only.
+
+1. The board AI Usage, tab "Tokens": which trust domain uses the plan
+   ("Weighted tokens by trust domain"), and the share of rebuilt conversations
+   ("Input written by rebuilds").
+2. The tab "Conversations": the conversations with the most new context and the
+   most output.
+3. The tab "Workflow agents": a workflow agent that asks the model on each run.
+
+**Fix.** Stop or shorten the work that uses it, or accept that the calls stop
+until the reset. The alert resolves when the use falls under the pace.
+
+### AgentToolCallsFailing
+
+**What it means.** More than a quarter of the tool calls of one agent failed in
+the last hour, and more than 20 of them. The label `job` names the agent.
+
+**First checks.** Read only.
+
+1. The board AI Usage, tab "Tool calls": the tool and the reason.
+   `tool_result_error` is an error that the tool answered,
+   `tool_preparation` a call that never started, and `other` a call that was
+   stopped or refused by an approval.
+2. The failed spans in Tempo, with the text of the error:
+   `{resource.service.name="openclaw-agents-<name>" && name="openclaw.tool.execution" && status=error}`.
+3. When one MCP server fails, its pod and its log.
+
+**Fix.** Repair the tool or its server. The alert resolves when the share of an
+hour is under a quarter.
+
 ### AgentTurnNotEnded
 
 **What it means.** A personal agent took a message on a channel (the label
