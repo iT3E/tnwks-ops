@@ -1,7 +1,8 @@
 # changedetection.io
 
 Watches web pages and sends an alert when they change, at
-`https://changedetection.internal.tnwks.us` (LAN and admin VPN only,
+`https://changedetection.internal.tnwks.us` and
+`https://changedetection.tnwks.us` (LAN and admin VPN only,
 `nginx-internal`). Today it watches the AI labs' misalignment-report pages.
 An alert posts the new entry titles straight to the War Room on Telegram, with
 no LLM in the path.

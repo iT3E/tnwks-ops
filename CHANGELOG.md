@@ -3,6 +3,32 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.850.0 - 2026-12-31
+
+### Added
+
+* Pyrra: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Z-Wave JS UI: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Frigate: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Firefly III: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Grafana: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* changedetection: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Transcriber: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* UniFi: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* The Wazuh dashboard: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Immich: a name under the apex next to the internal one.
+* On the LAN, the router answers the names under the apex of Home Assistant, Jellyfin and the household UI.
+
+### Removed
+
+* The test name under the apex of the router, with its lines in the record test and its runbook.
+
+## v2.849.0 - 2026-12-31
+
+### Added
+
+* Alerts for the collector of the ski planner, when a run is 3 hours late, when no run was stored for 24 hours, and when its storage fails again and again.
+
 ## v2.848.0 - 2026-12-31
 
 ### Added
