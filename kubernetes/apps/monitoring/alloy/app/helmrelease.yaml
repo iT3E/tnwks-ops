@@ -130,12 +130,54 @@ spec:
               ]
             }
 
+            // Tool use by name: two counters made from the histogram of the tool
+            // calls, before its labels are cut. The histogram keeps its short list
+            // (AgentSandboxToolsFailing reads it); a name for each tool on it costs
+            // 18 series, on a counter one.
+            metric_statements {
+              context    = "metric"
+              statements = [
+                `extract_count_metric(true) where metric.name == "openclaw.tool.execution.duration_ms"`,
+                `extract_sum_metric(true) where metric.name == "openclaw.tool.execution.duration_ms"`,
+              ]
+            }
+
+            metric_statements {
+              context    = "metric"
+              statements = [
+                `set(metric.name, "openclaw.tool.calls") where metric.name == "openclaw.tool.execution.duration_ms_count"`,
+                `set(metric.name, "openclaw.tool.time") where metric.name == "openclaw.tool.execution.duration_ms_sum"`,
+              ]
+            }
+
             // The labels that each instrument keeps (the table of the
             // design), then the declared values of each label. The site is
             // set here, as the scrape class does for each scrape.
             metric_statements {
               context    = "datapoint"
               statements = [
+                `set(attributes["openclaw.tool"], attributes["openclaw.toolName"]) where metric.name == "openclaw.tool.calls" or metric.name == "openclaw.tool.time"`,
+                `set(attributes["openclaw.tool.failure"], attributes["openclaw.errorCategory"]) where metric.name == "openclaw.tool.calls"`,
+                `set(attributes["openclaw.tool"], "github") where attributes["openclaw.tool"] != nil and IsMatch(attributes["openclaw.tool"], "^github__")`,
+                `set(attributes["openclaw.tool"], "github_write") where attributes["openclaw.tool"] != nil and IsMatch(attributes["openclaw.tool"], "^github_(write|edit)__")`,
+                `set(attributes["openclaw.tool"], "github_ask") where attributes["openclaw.tool"] != nil and IsMatch(attributes["openclaw.tool"], "^github_ask__")`,
+                `set(attributes["openclaw.tool"], "flux") where attributes["openclaw.tool"] != nil and IsMatch(attributes["openclaw.tool"], "^flux2?__")`,
+                `set(attributes["openclaw.tool"], "cluster") where attributes["openclaw.tool"] != nil and IsMatch(attributes["openclaw.tool"], "^cluster2?__")`,
+                `set(attributes["openclaw.tool"], "grafana") where attributes["openclaw.tool"] != nil and IsMatch(attributes["openclaw.tool"], "^grafana__")`,
+                `set(attributes["openclaw.tool"], "diagram") where attributes["openclaw.tool"] != nil and IsMatch(attributes["openclaw.tool"], "^diagram__")`,
+                `set(attributes["openclaw.tool"], "terraform") where attributes["openclaw.tool"] != nil and IsMatch(attributes["openclaw.tool"], "^terraform__")`,
+                `set(attributes["openclaw.tool"], "host") where attributes["openclaw.tool"] != nil and IsMatch(attributes["openclaw.tool"], "^host(__|_call$)")`,
+                `set(attributes["openclaw.tool"], "home_assistant") where attributes["openclaw.tool"] != nil and IsMatch(attributes["openclaw.tool"], "^(coord_hamcp|hass)__")`,
+                `set(attributes["openclaw.tool"], "recipes") where attributes["openclaw.tool"] != nil and IsMatch(attributes["openclaw.tool"], "^coord_mealie__")`,
+                `set(attributes["openclaw.tool"], "vault") where attributes["openclaw.tool"] != nil and IsMatch(attributes["openclaw.tool"], "^vault__")`,
+                `set(attributes["openclaw.tool"], "mcp_other") where attributes["openclaw.tool"] != nil and IsMatch(attributes["openclaw.tool"], "^[A-Za-z0-9_-]+__")`,
+                `set(attributes["openclaw.tool"], "sessions") where attributes["openclaw.tool"] != nil and IsMatch(attributes["openclaw.tool"], "^(sessions|sessions_.+|subagents|agents_.+)$")`,
+                `set(attributes["openclaw.tool"], "memory") where attributes["openclaw.tool"] != nil and IsMatch(attributes["openclaw.tool"], "^memory_")`,
+                `set(attributes["openclaw.tool"], "skills") where attributes["openclaw.tool"] != nil and IsMatch(attributes["openclaw.tool"], "^skills?_")`,
+                `set(attributes["openclaw.tool"], "web") where attributes["openclaw.tool"] != nil and IsMatch(attributes["openclaw.tool"], "^web_(fetch|search)$")`,
+                `set(attributes["openclaw.tool"], "files") where attributes["openclaw.tool"] != nil and IsMatch(attributes["openclaw.tool"], "^(read|write|edit|ls|apply_patch)$")`,
+                `keep_keys(attributes, ["openclaw.tool", "openclaw.tool.failure"]) where metric.name == "openclaw.tool.calls"`,
+                `keep_keys(attributes, ["openclaw.tool"]) where metric.name == "openclaw.tool.time"`,
                 `keep_keys(attributes, ["openclaw.channel", "openclaw.source"]) where metric.name == "openclaw.message.received"`,
                 `keep_keys(attributes, ["openclaw.channel", "openclaw.outcome"]) where metric.name == "openclaw.message.processed"`,
                 `keep_keys(attributes, ["openclaw.channel", "openclaw.delivery.kind"]) where metric.name == "openclaw.message.delivery.started"`,
@@ -148,21 +190,23 @@ spec:
                 `keep_keys(attributes, ["openclaw.exec.target", "openclaw.outcome"]) where metric.name == "openclaw.exec.duration_ms"`,
                 // A failed tool call keeps only that it failed: its class reads other.
                 `set(attributes["openclaw.errorCategory"], "other") where metric.name == "openclaw.tool.execution.duration_ms" and attributes["openclaw.errorCategory"] != nil`,
-                `set(attributes["openclaw.channel"], "other") where attributes["openclaw.channel"] != nil and not IsMatch(attributes["openclaw.channel"], "^(telegram|signal|webchat|unknown)$")`,
+                `set(attributes["openclaw.channel"], "other") where attributes["openclaw.channel"] != nil and not IsMatch(attributes["openclaw.channel"], "^(telegram|signal|webchat|http|cron|unknown)$")`,
                 `set(attributes["openclaw.source"], "other") where attributes["openclaw.source"] != nil and not IsMatch(attributes["openclaw.source"], "^(dispatchInboundMessage|message|missing|unknown)$")`,
                 `set(attributes["openclaw.outcome"], "other") where attributes["openclaw.outcome"] != nil and not IsMatch(attributes["openclaw.outcome"], "^(completed|skipped|error|unknown)$")`,
                 `set(attributes["openclaw.delivery.kind"], "other") where attributes["openclaw.delivery.kind"] != nil and not IsMatch(attributes["openclaw.delivery.kind"], "^(text|media|other)$")`,
                 `set(attributes["openclaw.errorCategory"], "other") where attributes["openclaw.errorCategory"] != nil and not IsMatch(attributes["openclaw.errorCategory"], "^(Error|TypeError|RangeError|AggregateError|unknown)$")`,
-                `set(attributes["openclaw.agent"], "other") where attributes["openclaw.agent"] != nil and not IsMatch(attributes["openclaw.agent"], "^(main|unknown)$")`,
+                `set(attributes["openclaw.agent"], "other") where attributes["openclaw.agent"] != nil and not IsMatch(attributes["openclaw.agent"], "^(infra|coordinator|finance|health|main|unknown)$")`,
                 `set(attributes["openclaw.provider"], "other") where attributes["openclaw.provider"] != nil and not IsMatch(attributes["openclaw.provider"], "^(litellm|unknown)$")`,
                 `set(attributes["openclaw.failover.to_provider"], "other") where attributes["openclaw.failover.to_provider"] != nil and not IsMatch(attributes["openclaw.failover.to_provider"], "^(litellm|unknown)$")`,
                 `set(attributes["openclaw.model"], "other") where attributes["openclaw.model"] != nil and not IsMatch(attributes["openclaw.model"], "^(agents-infra|agents-infra-bedrock|claude-haiku-bridge-infra|claude-sonnet-bridge-infra|agents-infra-haiku-bedrock|agents-infra-sonnet-bedrock|agents-coordinator|agents-finance|agents-health|claude-haiku-bridge-main|claude-sonnet-bridge-main|agents-household-haiku-bedrock|agents-household-sonnet-bedrock|unknown)$")`,
                 `set(attributes["openclaw.failover.to_model"], "other") where attributes["openclaw.failover.to_model"] != nil and not IsMatch(attributes["openclaw.failover.to_model"], "^(agents-infra|agents-infra-bedrock|claude-haiku-bridge-infra|claude-sonnet-bridge-infra|agents-infra-haiku-bedrock|agents-infra-sonnet-bedrock|agents-coordinator|agents-finance|agents-health|claude-haiku-bridge-main|claude-sonnet-bridge-main|agents-household-haiku-bedrock|agents-household-sonnet-bedrock|unknown)$")`,
                 `set(attributes["openclaw.token"], "other") where attributes["openclaw.token"] != nil and not IsMatch(attributes["openclaw.token"], "^(input|output|cache_read|cache_write|prompt|total)$")`,
-                `set(attributes["openclaw.trigger"], "other") where attributes["openclaw.trigger"] != nil and not IsMatch(attributes["openclaw.trigger"], "^(user|heartbeat|event|cron|unknown)$")`,
+                `set(attributes["openclaw.trigger"], "other") where attributes["openclaw.trigger"] != nil and not IsMatch(attributes["openclaw.trigger"], "^(user|heartbeat|event|cron|manual|memory|unknown)$")`,
                 `set(attributes["openclaw.state"], "other") where attributes["openclaw.state"] != nil and not IsMatch(attributes["openclaw.state"], "^(idle|processing|waiting|unknown)$")`,
                 `set(attributes["openclaw.toolName"], "other") where attributes["openclaw.toolName"] != nil and not IsMatch(attributes["openclaw.toolName"], "^(exec|skills_read|unknown)$")`,
                 `set(attributes["openclaw.exec.target"], "other") where attributes["openclaw.exec.target"] != nil and not IsMatch(attributes["openclaw.exec.target"], "^(sandbox|unknown)$")`,
+                `set(attributes["openclaw.tool"], "other") where attributes["openclaw.tool"] != nil and not IsMatch(attributes["openclaw.tool"], "^(github|github_write|github_ask|flux|cluster|grafana|diagram|terraform|host|home_assistant|recipes|vault|mcp_other|sessions|memory|skills|web|files|exec|pause|process|browser|automations|unknown)$")`,
+                `set(attributes["openclaw.tool.failure"], "other") where attributes["openclaw.tool.failure"] != nil and not IsMatch(attributes["openclaw.tool.failure"], "^(tool_result_error|tool_preparation|Error|unknown)$")`,
                 `set(attributes["k8s_cluster"], "${CLUSTER_NAME}")`,
               ]
             }

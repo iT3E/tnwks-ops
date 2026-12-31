@@ -8,13 +8,6 @@
 - op: replace
   path: /spec/template/metadata/labels/app.kubernetes.io~1instance
   value: envoy-gateway
-# Its CRDs are larger than the objects of the other candidates.
-- op: replace
-  path: /spec/template/spec/initContainers/2/resources/limits/memory
-  value: 624Mi
-- op: replace
-  path: /spec/template/spec/initContainers/2/env/1/value
-  value: 540MiB
 - op: add
   path: /spec/template/spec/volumes/-
   value:
@@ -168,8 +161,6 @@
     image: docker.io/library/python:3.15.3-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
     command: ["python3", "-u", "/scripts/harness.py", "eg-envoy"]
     env:
-      - name: CANDIDATE
-        value: envoy-gateway
       - name: LAB_HOLD
         value: "1800"
       - name: PYTHONDONTWRITEBYTECODE

@@ -2198,7 +2198,7 @@ tests:
   - extract_from: platform_gauges
     conditions:
     - type: vrl
-      source: 'assert_eq!(., {"gauge": "tokens", "domain": "main", "model": "claude-opus-5-5", "input": 11, "output": 22, "cache_read": 0, "cache_write": 5})
+      source: 'assert_eq!(., {"gauge": "tokens", "domain": "main", "model": "claude-opus-5-5", "input": 11, "output": 22, "cache_read": 0, "cache_write": 5, "mode": "new", "calls": 1})
 
         '
 - name: 'tokens: an unknown domain or model is other, and a count that is not a whole number is 0'
@@ -2213,7 +2213,7 @@ tests:
   - extract_from: platform_gauges
     conditions:
     - type: vrl
-      source: 'assert_eq!(., {"gauge": "tokens", "domain": "other", "model": "other", "input": 0, "output": 0, "cache_read": 0, "cache_write": 7})
+      source: 'assert_eq!(., {"gauge": "tokens", "domain": "other", "model": "other", "input": 0, "output": 0, "cache_read": 0, "cache_write": 7, "mode": "other", "calls": 1})
 
         '
 - name: 'tokens: a call line with no answer, or no count in range, gives no sample'
@@ -2257,6 +2257,31 @@ tests:
         assert_eq!(.tags.domain, "finance")
 
         assert_eq!(.tags.model, "claude-opus-5-5")
+
+        '
+- name: 'mode: the two counters have only domain and mode'
+  inputs:
+  - insert_at: platform_gauges
+    type: log
+    log_fields:
+      message: '{"event":"call","domain":"infra","model":"claude-opus-5-5","conversation":"abc123","mode":"rebuilt","input_tokens":11,"output_tokens":22,"cache_read_tokens":33,"cache_write_tokens":44}'
+      kubernetes.container_name: model-bridge
+      kubernetes.pod_namespace: ai
+  outputs:
+  - extract_from: mode_metrics
+    conditions:
+    - type: vrl
+      source: 'assert!(includes(["model_bridge_calls_total", "model_bridge_cache_write_tokens_total"], .name))
+
+        assert_eq!(.namespace, "homelab")
+
+        assert_eq!(.kind, "incremental")
+
+        assert_eq!(keys(object!(.tags)), ["domain", "mode"])
+
+        assert_eq!(.tags.domain, "infra")
+
+        assert_eq!(.tags.mode, "rebuilt")
 
         '
 - name: 'plan: a plan line of another container is not counted'
