@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.809.1 - 2026-12-31
+
+### Security
+
+* Secret scanning and push protection are on for the public repository tnwks-ski-planner
+
 ## v2.809.0 - 2026-12-31
 
 ### Changed
