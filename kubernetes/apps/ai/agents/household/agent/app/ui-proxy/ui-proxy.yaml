@@ -145,7 +145,7 @@ spec:
 ---
 # The sign-in check of the Control UI. In: the internal and the public
 # ingress controllers (../ingress.yaml, ../ingress-public.yaml and their
-# sandbox twins) on the UI port (8080) and the sandbox port of the widgets
+# sandbox twins) and the public Gateway (../routes) on the UI port (8080) and the sandbox port of the widgets
 # (8082), and the kubelet on the node on the health port (8081) only. Out: the sign-in
 # server, the gateway and sandbox ports of the agent, and DNS for those two
 # names only. The namespace's default deny holds the rest
