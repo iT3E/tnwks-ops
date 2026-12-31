@@ -3,6 +3,40 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.843.0 - 2026-12-31
+
+### Added
+
+* The Cognito app client of Immich also holds its callbacks and its logout URL under the apex, and the client of the sign-in server the landing page of Grafana there. The internal URLs stay.
+
+## v2.842.0 - 2026-12-31
+
+### Added
+
+* A name under the apex for the LAN-only apps of site 1, next to the internal one: Alertmanager, blackbox-exporter, the Grafana kiosk host, Hajimari, the Mealie kiosk host, the Obsidian database and Prometheus. A check of the record test holds both names of an app to the same Ingresses and paths.
+
+### Changed
+
+* Encrypted Client Hello is off for the main zone, and the Cloudflare module takes settings for one zone (zone_settings).
+
+## v2.841.0 - 2026-12-31
+
+### Changed
+
+* The repositories tnwks-finance-sync and tnwks-packing-api are public, things-api gets the new public repository tnwks-things-api, and the two transcriber repositories have secret scanning (docs/operations/github.md)
+
+## v2.840.0 - 2026-12-31
+
+### Changed
+
+* The repositories tnwks-transcriber and tnwks-transcriber-web are public (docs/apps/transcriber.md), so their Actions run as those of the other public repositories
+
+## v2.839.0 - 2026-12-31
+
+### Changed
+
+* The page and the collector of the ski planner run in two pods and log in to the database, which holds the results, so a new page stops nothing
+
 ## v2.838.0 - 2026-12-31
 
 ### Changed
