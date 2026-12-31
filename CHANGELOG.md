@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.829.0 - 2026-12-31
+
+### Changed
+
+* PyYAML 6.0.5 and AWS provider 6.75.0 in the locks of the two bootstrap roots
+
 ## v2.828.0 - 2026-12-31
 
 ### Added
