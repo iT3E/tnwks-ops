@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.840.0 - 2026-12-31
+
+### Changed
+
+* The repositories tnwks-transcriber and tnwks-transcriber-web are public (docs/apps/transcriber.md), so their Actions run as those of the other public repositories
+
 ## v2.839.0 - 2026-12-31
 
 ### Changed
