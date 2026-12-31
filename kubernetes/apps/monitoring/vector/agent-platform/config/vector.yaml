@@ -160,6 +160,44 @@ sources:
       - {name: model_bridge_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: infra, model: claude-sonnet-5-5, token: cache_read}}
       - {name: model_bridge_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: infra, model: claude-sonnet-5-5, token: cache_write}}
 
+  # The calls of each trust domain by the way the bridge served them, at 0, as
+  # token_zero does for the tokens.
+  mode_zero:
+    type: static_metrics
+    namespace: homelab
+    interval_secs: 30
+    metrics:
+      - {name: model_bridge_calls_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: main, mode: new}}
+      - {name: model_bridge_calls_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: main, mode: matched}}
+      - {name: model_bridge_calls_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: main, mode: rebuilt}}
+      - {name: model_bridge_calls_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: finance, mode: new}}
+      - {name: model_bridge_calls_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: finance, mode: matched}}
+      - {name: model_bridge_calls_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: finance, mode: rebuilt}}
+      - {name: model_bridge_calls_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: workflows, mode: new}}
+      - {name: model_bridge_calls_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: workflows, mode: matched}}
+      - {name: model_bridge_calls_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: workflows, mode: rebuilt}}
+      - {name: model_bridge_calls_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: health, mode: new}}
+      - {name: model_bridge_calls_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: health, mode: matched}}
+      - {name: model_bridge_calls_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: health, mode: rebuilt}}
+      - {name: model_bridge_calls_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: infra, mode: new}}
+      - {name: model_bridge_calls_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: infra, mode: matched}}
+      - {name: model_bridge_calls_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: infra, mode: rebuilt}}
+      - {name: model_bridge_cache_write_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: main, mode: new}}
+      - {name: model_bridge_cache_write_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: main, mode: matched}}
+      - {name: model_bridge_cache_write_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: main, mode: rebuilt}}
+      - {name: model_bridge_cache_write_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: finance, mode: new}}
+      - {name: model_bridge_cache_write_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: finance, mode: matched}}
+      - {name: model_bridge_cache_write_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: finance, mode: rebuilt}}
+      - {name: model_bridge_cache_write_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: workflows, mode: new}}
+      - {name: model_bridge_cache_write_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: workflows, mode: matched}}
+      - {name: model_bridge_cache_write_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: workflows, mode: rebuilt}}
+      - {name: model_bridge_cache_write_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: health, mode: new}}
+      - {name: model_bridge_cache_write_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: health, mode: matched}}
+      - {name: model_bridge_cache_write_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: health, mode: rebuilt}}
+      - {name: model_bridge_cache_write_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: infra, mode: new}}
+      - {name: model_bridge_cache_write_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: infra, mode: matched}}
+      - {name: model_bridge_cache_write_tokens_total, kind: incremental, value: {counter: {value: 0}}, tags: {domain: infra, mode: rebuilt}}
+
   # The counter of each agent and pattern of agent_channel_count, at 0 from the
   # start of the pod and again every 30 seconds, as token_zero: increase()
   # then sees the first line, and the series lives while no line comes.
@@ -393,6 +431,8 @@ transforms:
           if !includes(["main", "finance", "workflows", "health", "infra"], domain) { domain = "other" }
           model = string(line.model) ?? ""
           if !includes(["claude-opus-5-5", "claude-opus-5-6", "claude-haiku-5-5", "claude-sonnet-5-5"], model) { model = "other" }
+          mode = string(line.mode) ?? ""
+          if !includes(["new", "matched", "rebuilt"], mode) { mode = "other" }
           # A count is a whole number from 0 to 100 million, or it is not counted.
           input = int(line.input_tokens) ?? -1
           if input > 100000000 { input = -1 }
@@ -409,7 +449,7 @@ transforms:
           if cache_read < 0 { cache_read = 0 }
           if cache_write < 0 { cache_write = 0 }
           . = {"gauge": "tokens", "domain": domain, "model": model, "input": input, "output": output,
-               "cache_read": cache_read, "cache_write": cache_write}
+               "cache_read": cache_read, "cache_write": cache_write, "mode": mode, "calls": 1}
         } else {
           abort
         }
@@ -648,10 +688,35 @@ transforms:
           model: "{{ model }}"
           token: cache_write
 
+  # How the bridge served each call: matched (it went on in a live
+  # conversation), new, or rebuilt (the live one was gone or did not fit, so
+  # the whole context was written to the cache again).
+  mode_metrics:
+    type: log_to_metric
+    inputs:
+      - platform_gauge_route.tokens
+    metrics:
+      - type: counter
+        increment_by_value: true
+        field: calls
+        namespace: homelab
+        name: model_bridge_calls_total
+        tags:
+          domain: "{{ domain }}"
+          mode: "{{ mode }}"
+      - type: counter
+        increment_by_value: true
+        field: cache_write
+        namespace: homelab
+        name: model_bridge_cache_write_tokens_total
+        tags:
+          domain: "{{ domain }}"
+          mode: "{{ mode }}"
   token_now:
     type: remap
     inputs:
       - token_metrics
+      - mode_metrics
     source: |
       .timestamp = now()
 
@@ -697,6 +762,7 @@ sinks:
       - bridge_metrics
       - plan_metrics
       - token_now
+      - mode_zero
       - token_zero
       - agent_channel_metrics
       - channel_zero

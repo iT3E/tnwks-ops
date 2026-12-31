@@ -5,6 +5,7 @@ from __future__ import annotations
 from ..model import Board
 from . import (
     ai,
+    ai_usage,
     alerts,
     apps,
     cloud_cost,
@@ -25,8 +26,8 @@ from . import (
     wifi_clients,
 )
 
-ORDER = (homelab, sites, data, network, internet, wan_clients, wifi, wifi_clients, kubernetes, apps, ai, home, hosts,
-         host, observability, cloud_cost, security, alerts, house)
+ORDER = (homelab, sites, data, network, internet, wan_clients, wifi, wifi_clients, kubernetes, apps, ai, ai_usage, home,
+         hosts, host, observability, cloud_cost, security, alerts, house)
 
 
 def catalogue() -> list[Board]:

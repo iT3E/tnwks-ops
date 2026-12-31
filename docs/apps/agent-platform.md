@@ -690,7 +690,7 @@ homelab-wsl lists it next to `agents/`.
   DNS proxy.
 - **Pod:** one replica, the `restricted` settings, a read-only root file
   system with an `emptyDir` on `/tmp`, a memory request of 1.5 GiB, and a
-  memory limit of 4 GiB for at most 16 live conversations
+  memory limit of 4 GiB for at most 24 live conversations
   (`BRIDGE_MAX_CONVERSATIONS`).
 - **Secrets**, one for each value: `model-bridge-oauth` with
   `CLAUDE_CODE_OAUTH_TOKEN` (the token of `claude setup-token`; it lives one
@@ -726,6 +726,17 @@ turns two kinds of line into series:
 | `plan_limit`, one for each window | `homelab_model_bridge_plan_utilization_ratio` (the share used, 1 is the limit), `homelab_model_bridge_plan_reset_timestamp_seconds`, `homelab_model_bridge_plan_status` (0 `allowed`, 1 `allowed_warning`, 2 `rejected`), `homelab_model_bridge_plan_observed_timestamp_seconds` (the time of the line) | `window` |
 | `call` with an answer | `homelab_model_bridge_tokens_total`, a counter | `domain`, `model`, `token` (`input`, `output`, `cache_read`, `cache_write`) |
 
+- **How each call was served.** The label `mode` of
+  `homelab_model_bridge_calls_total` and
+  `homelab_model_bridge_cache_write_tokens_total` (labels `domain` and
+  `mode`) is `matched` (the call went on in a live conversation), `new`,
+  or `rebuilt`: the live conversation was gone or no longer fitted, so the
+  whole context was written to the cache again. A rebuild is the most
+  expensive kind of call. The source `mode_zero` holds these series at 0;
+  they are at most 48 more.
+- **The board AI Usage** shows the use by trust domain, tool, conversation and
+  run; the board AI shows the health. The id of a conversation is only in the
+  log lines, never a metric label, so those panels read Loki.
 - **One plan, so no domain on the plan series.** The newest `plan_limit`
   line of any trust domain sets the value of its window. The domain of the
   line stays in Loki.

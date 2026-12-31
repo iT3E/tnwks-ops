@@ -3,6 +3,124 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.832.1 - 2026-12-31
+
+### Fixed
+
+* ci: a running privacy check of a pull request is not cancelled by an edit of its title or text, so no cancelled check stays on the commit and stops an automatic merge
+
+## v2.832.0 - 2026-12-31
+
+### Added
+
+* The board AI Usage shows what the agents use, by trust domain, conversation, tool and workflow run, with two alerts, for a plan week on pace to pass its limit and for tool calls that fail
+
+## v2.831.0 - 2026-12-31
+
+### Added
+
+* Terraform CI: a root can have a plan role and no apply role (owner_applied), so CI plans it and only the owner applies it. The state root makes such a role for prod/source-copies (effort 0023)
+
+### Changed
+
+* ski-planner: the build of the router data has a memory limit of 4 GiB in place of 8 GiB; monitoring: NodeContainerMemoryNearLimit also covers worker 2 of homelab-wsl-02, past 95% of its 13 GiB
+
+## v2.830.0 - 2026-12-31
+
+### Added
+
+* ci: an inventory of outside sources (infrastructure/outside-sources/inventory.yaml) lists what this repository takes from GitHub, in 13 classes with their method of copy, and the CI check outside_sources fails when a file names a GitHub address that it does not cover (effort 0023, WS1). The inventory also names 5 sources that stay without a copy, each with its reason
+
+### Changed
+
+* Terraform drift: the nightly check is on again for prod/cloudflare, prod/github, prod/healthchecks, prod/mikrotik and prod/unifi after their state moves (effort 0018, task 7.1).
+
+## v2.829.0 - 2026-12-31
+
+### Changed
+
+* PyYAML 6.0.5 and AWS provider 6.75.0 in the locks of the two bootstrap roots
+
+## v2.828.0 - 2026-12-31
+
+### Added
+
+* Seal targets for the database login and the model key of the ski planner, with recipients for each copy
+
+### Changed
+
+* The infra gateway runs agent image 0.41.0, whose seal plugin makes database logins
+
+## v2.827.0 - 2026-12-31
+
+### Added
+
+* A preview site of the ski planner at http://ski-preview.home.arpa, with samples only and no egress
+
+## v2.826.0 - 2026-12-31
+
+### Changed
+
+* ski-planner: the terrain check is suspended again. Its run on 31 December 2026 broke and gave no result
+
+## v2.825.0 - 2026-12-31
+
+### Changed
+
+* ski-planner: the terrain check runs one time, on 31 December 2026 at 14:07 UTC
+
+## v2.824.0 - 2026-12-31
+
+### Added
+
+* Admission policies for Envoy Gateway on both WSL clusters: one permitted Lua script, and no check with failOpen.
+
+### Removed
+
+* The public Ingress objects of seven apps on homelab-wsl-02, where no controller serves their class. The apps keep their public routes on homelab-wsl and their internal routes on both sites.
+
+## v2.823.0 - 2026-12-31
+
+### Added
+
+* ski-planner: a suspended CronJob that can run the open terrain model on one square near Mt. Hood and compares it with a public map (effort 0024, phase 4). Site 2 only, at most 8 GiB of memory and 12 hours. The app does not use the result.
+
+## v2.822.0 - 2026-12-31
+
+### Changed
+
+* The model bridge keeps up to 24 live conversations, not 16, so fewer of them end early and send their whole context again
+
+## v2.821.1 - 2026-12-31
+
+### Fixed
+
+* The metrics of the personal agents keep the name of the agent, the tool and the reason of a failed tool call, which all read other before
+
+## v2.821.0 - 2026-12-31
+
+### Changed
+
+* The sign-in server answers 401 at the path "/" when a request has no session, so that Envoy Gateway can ask it for a session. Each other path answers as before.
+
+## v2.820.0 - 2026-12-31
+
+### Added
+
+* A list of the access rule of each route of both sites (kubernetes/apps/networking/envoy-gateway/rules.yaml), and a test that compares it with the routes in git.
+
+## v2.819.0 - 2026-12-31
+
+### Changed
+
+* Cilium 1.20.6 on homelab-wsl
+
+## v2.818.0 - 2026-12-31
+
+### Changed
+
+* Ski planner 0.9.0: the new page at /next/ lists all resorts with their forecasts and drives
+
 ## v2.817.0 - 2026-12-31
 
 ### Changed

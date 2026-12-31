@@ -5,6 +5,7 @@
 #
 # The recipients of a target are those of the first rule of .sops.yaml that
 # matches its paths. observability/tests/test_seal_targets.py compares them.
+# They stand at the target, or at each copy when the rules of the copies differ.
 #
 # The guard reads a small part of YAML: block maps and lists, one scalar in one
 # line. Quote a scalar that looks like a number, a date or a yes.
@@ -121,4 +122,76 @@ targets:
         - age1g7c0eg586wlen6s0dgprcvtahx0cqq3zl35xdg64vdr8wpg0n3cqcgp967
       kms:
         - 'arn:aws:kms:us-west-2:654654220436:key/mrk-74c4597ebffd41d38a852228e13d76cc+arn:aws:iam::654654220436:role/iam-role-sops'
+    card: true
+  # The login of the ski planner at its database: the role ski_planner and one
+  # made password, in the namespace of the databases and in that of the app.
+  # The first copy is of the "ask first" class and the second is not, so each
+  # has recipients of its own. With a username the seal makes a Secret of the
+  # type kubernetes.io/basic-auth (docs/apps/seal.md, "A database login"; an
+  # older agent image refuses the whole list). Made: 64 hex characters, so no
+  # character of it has a meaning in a connection string.
+  - name: postgres-ski-planner
+    domain: ski-planner
+    kind: made
+    length: 64
+    alphabet: '0123456789abcdef'
+    username: ski_planner
+    copies:
+      - path: kubernetes/apps/ski-planner/db/secret-ski-planner-role.sops.yaml
+        secret: postgres-ski-planner
+        namespace: databases
+        key: password
+        recipients:
+          age:
+            - age1mzxwncaj0364q8jxfj0y73ptt63czwxucf9lrnn28c7kwyr5wfdsj9gsk2
+            - age12uckcdwv9p2s75ae3h20wgn70taatdzzl44n9x6vr8h9qurzkaqqkhphz7
+            - age1lpt37nvkct4l296q7wtueg79msn5x2ul0pcwaclzx2slyv2pnecs4nm6g6
+            - age1g7c0eg586wlen6s0dgprcvtahx0cqq3zl35xdg64vdr8wpg0n3cqcgp967
+          kms:
+            - 'arn:aws:kms:us-west-2:654654220436:key/mrk-74c4597ebffd41d38a852228e13d76cc+arn:aws:iam::654654220436:role/iam-role-sops'
+      - path: kubernetes/apps/ski-planner/app/secret-database.sops.yaml
+        secret: postgres-ski-planner
+        namespace: ski-planner
+        key: password
+        recipients:
+          age:
+            - age1mzxwncaj0364q8jxfj0y73ptt63czwxucf9lrnn28c7kwyr5wfdsj9gsk2
+            - age12uckcdwv9p2s75ae3h20wgn70taatdzzl44n9x6vr8h9qurzkaqqkhphz7
+            - age184eetlfw0vdmxy9ydz532rnar54qt9f39l8xy0jx6w7pp4qksecqqexgpm
+            - age1whse4sy99860h8kne626effqnrmsjny7vshpql60ealvwh7mh5vqv7ukhx
+          kms:
+            - 'arn:aws:kms:us-west-2:654654220436:key/mrk-74c4597ebffd41d38a852228e13d76cc+arn:aws:iam::654654220436:role/iam-role-sops'
+    card: true
+  # The key of the ski planner at LiteLLM, typed by the owner: one value for
+  # LiteLLM and for the app. It is typed because LiteLLM takes only a key that
+  # starts with sk-, and a made value has no prefix. The first copy falls under
+  # the general rule of .sops.yaml, the second one under the rule of the apps.
+  - name: model-key-ski-planner
+    domain: ski-planner
+    kind: typed
+    copies:
+      - path: kubernetes/apps/ai/litellm/app/secret-key-ski-planner.sops.yaml
+        secret: litellm-key-ski-planner
+        namespace: ai
+        key: key
+        recipients:
+          age:
+            - age1mzxwncaj0364q8jxfj0y73ptt63czwxucf9lrnn28c7kwyr5wfdsj9gsk2
+            - age12uckcdwv9p2s75ae3h20wgn70taatdzzl44n9x6vr8h9qurzkaqqkhphz7
+            - age1lpt37nvkct4l296q7wtueg79msn5x2ul0pcwaclzx2slyv2pnecs4nm6g6
+            - age1g7c0eg586wlen6s0dgprcvtahx0cqq3zl35xdg64vdr8wpg0n3cqcgp967
+          kms:
+            - 'arn:aws:kms:us-west-2:654654220436:key/mrk-74c4597ebffd41d38a852228e13d76cc+arn:aws:iam::654654220436:role/iam-role-sops'
+      - path: kubernetes/apps/ski-planner/app/secret-model-key.sops.yaml
+        secret: ski-planner-model-key
+        namespace: ski-planner
+        key: SUMMARY_MODEL_KEY
+        recipients:
+          age:
+            - age1mzxwncaj0364q8jxfj0y73ptt63czwxucf9lrnn28c7kwyr5wfdsj9gsk2
+            - age12uckcdwv9p2s75ae3h20wgn70taatdzzl44n9x6vr8h9qurzkaqqkhphz7
+            - age184eetlfw0vdmxy9ydz532rnar54qt9f39l8xy0jx6w7pp4qksecqqexgpm
+            - age1whse4sy99860h8kne626effqnrmsjny7vshpql60ealvwh7mh5vqv7ukhx
+          kms:
+            - 'arn:aws:kms:us-west-2:654654220436:key/mrk-74c4597ebffd41d38a852228e13d76cc+arn:aws:iam::654654220436:role/iam-role-sops'
     card: true

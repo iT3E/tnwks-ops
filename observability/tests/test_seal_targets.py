@@ -1,8 +1,8 @@
 """The target list of the seal and its wiring (docs/apps/seal.md; effort 0012
 of tnwks-coe, task 4.4, contract C2).
 
-The recipients of a target are the public recipients of the first rule of
-.sops.yaml that matches the path of each copy, as sops picks it. So the seal
+The recipients of a copy are the public recipients of the first rule of
+.sops.yaml that matches its path, as sops picks it. So the seal
 never encrypts to a recipient that .sops.yaml does not name, and leaves none
 out. This file reads no encrypted file.
 """
@@ -25,6 +25,7 @@ CLUSTER = "${CLUSTER_NAME}"
 # As parseTargets of plugins/seal/lib.js in tnwks-agent-image.
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 PATH = re.compile(r"kubernetes(?:/[A-Za-z0-9_][A-Za-z0-9._-]*)+\.sops\.yaml")
+USERNAME = re.compile(r"[a-z_][a-z0-9_-]{0,62}")
 FIELDS = {"name", "domain", "kind", "copies", "recipients", "card"}
 
 
@@ -55,11 +56,21 @@ def recipients(rule: dict) -> dict[str, list[str]]:
     return {kind: sorted(r.strip() for r in rule.get(kind, "").split(",") if r.strip()) for kind in ("age", "kms")}
 
 
+def own_recipients(target: dict) -> bool:
+    """Each copy names its recipients, and the target names none."""
+    return "recipients" not in target
+
+
+def of_copies(target: dict) -> list[dict]:
+    """The recipients of each copy, in the order of the copies."""
+    return [(c if own_recipients(target) else target)["recipients"] for c in target["copies"]]
+
+
 def faults(target: dict, rules: list[dict]) -> list[str]:
     """What differs between a target and the first rule of each of its paths."""
     out = []
-    have = {kind: sorted(target["recipients"].get(kind, [])) for kind in ("age", "kms")}
-    for copy in target["copies"]:
+    for copy, given in zip(target["copies"], of_copies(target), strict=True):
+        have = {kind: sorted(given.get(kind, [])) for kind in ("age", "kms")}
         rule = first_rule(copy["path"], rules)
         if have != recipients(rule):
             out.append(f"recipients of {copy['path']}")
@@ -87,6 +98,11 @@ def test_a_planted_difference_is_found():
     for change in ({"age": age[1:], "kms": kms}, {"age": [*age, "age1other"], "kms": kms}, {"age": age},
                    {"age": age, "kms": [kms[0].split("+")[0]]}):
         assert faults({**target, "recipients": change}, rules()), change
+    # The recipients of one copy at the other one: both copies differ.
+    login = named("postgres-ski-planner")
+    one, two = login["copies"]
+    swapped = [{**one, "recipients": two["recipients"]}, {**two, "recipients": one["recipients"]}]
+    assert len(faults({**login, "copies": swapped}, rules())) == 2
     # An earlier rule that matches the path wins over the one of today.
     before = [{"path_regex": "kubernetes/apps/ai/.*", "age": age[0]}, *rules()]
     assert len(faults(target, before)) == 2
@@ -96,7 +112,7 @@ def test_the_list_holds_these_targets_only():
     """A new target changes this test, so that no target comes in by accident."""
     assert [t["name"] for t in targets()] == [
         "dummy-marker", "bridge-key-infra", "govee2mqtt-api-key", "govee2mqtt-mqtt-password",
-        "openai-cost-admin-key"]
+        "openai-cost-admin-key", "postgres-ski-planner", "model-key-ski-planner"]
 
 
 def test_the_dummy_target_reaches_no_pod():
@@ -115,11 +131,16 @@ def test_the_dummy_target_reaches_no_pod():
 @pytest.mark.parametrize("target", targets(), ids=lambda t: t["name"])
 def test_the_form_is_the_one_of_the_plugin(target):
     made = {"length", "alphabet"} if target["kind"] == "made" else set()
-    assert set(target) == FIELDS | made
+    own = {"recipients"} if own_recipients(target) else set()
+    login = {"username"} & set(target)
+    assert set(target) == (FIELDS - own) | made | login
+    if login:
+        assert made and USERNAME.fullmatch(target["username"])
+        assert {c["key"] for c in target["copies"]} == {"password"}
     assert target["kind"] in ("typed", "made") and isinstance(target["card"], bool)
     assert NAME.fullmatch(target["name"]) and NAME.fullmatch(target["domain"])
     for copy in target["copies"]:
-        assert set(copy) == {"path", "secret", "namespace", "key"}
+        assert set(copy) == {"path", "secret", "namespace", "key"} | own
         assert PATH.fullmatch(copy["path"]) and ".." not in copy["path"]
 
 
@@ -186,6 +207,48 @@ def test_the_target_of_the_openai_cost_job():
     assert f"./{path.name}" in yaml.safe_load((path.parent / "kustomization.yaml").read_text())["resources"]
     # A seal writes the whole file, so nothing reads another key of it.
     assert {key for name, key, _ in readers() if name == copy["secret"]} == {copy["key"]}
+
+
+def test_the_login_of_the_ski_planner():
+    """The files come with the first create, so this test does not need them."""
+    target = named("postgres-ski-planner")
+    # A domain that is not infra: each call waits for a card of the owner.
+    assert (target["domain"], target["kind"], target["card"]) == ("ski-planner", "made", True)
+    assert target["length"] * math.log2(len(set(target["alphabet"]))) >= 128 and target["alphabet"].isalnum()
+    db, app = target["copies"]
+    assert [c["namespace"] for c in (db, app)] == ["databases", "ski-planner"]
+    # The role and the Secret that components/cnpg-cluster reads.
+    folder = ROOT / "kubernetes/apps/ski-planner"
+    (cluster,) = [d for d in docs(folder / "ks.yaml") if d["metadata"]["name"] == "ski-planner-db"]
+    values = cluster["spec"]["postBuild"]["substitute"]
+    assert target["username"] == values["CNPG_USER"]
+    assert "CNPG_USER_SECRET" not in values
+    assert {c["secret"] for c in (db, app)} == {f"postgres-{values['CNPG_APP']}"}
+    # The folders that the Kustomizations of the database and of the app apply.
+    assert [(ROOT / c["path"]).parent for c in (db, app)] == [folder / "db", folder / "app"]
+    for copy in (db, app):
+        path = ROOT / copy["path"]
+        listed = yaml.safe_load((path.parent / "kustomization.yaml").read_text()).get("resources", [])
+        # A listed file that is not there stops the whole Kustomization.
+        assert path.is_file() or f"./{path.name}" not in listed, path
+
+
+def test_the_model_key_of_the_ski_planner():
+    """The files come with the first create, so this test does not need them."""
+    target = named("model-key-ski-planner")
+    # Typed: LiteLLM takes only a key that starts with sk-, and a made value has
+    # no prefix. A domain that is not infra: each call waits for a card.
+    assert (target["domain"], target["kind"], target["card"]) == ("ski-planner", "typed", True)
+    assert [(c["path"], c["secret"], c["namespace"], c["key"]) for c in target["copies"]] == [
+        ("kubernetes/apps/ai/litellm/app/secret-key-ski-planner.sops.yaml",
+         "litellm-key-ski-planner", "ai", "key"),
+        ("kubernetes/apps/ski-planner/app/secret-model-key.sops.yaml",
+         "ski-planner-model-key", "ski-planner", "SUMMARY_MODEL_KEY")]
+    for copy in target["copies"]:
+        path = ROOT / copy["path"]
+        listed = yaml.safe_load((path.parent / "kustomization.yaml").read_text())["resources"]
+        # A listed file that is not there stops the whole Kustomization.
+        assert path.is_file() or f"./{path.name}" not in listed, path
 
 
 def test_no_two_targets_share_a_name_or_a_path():
@@ -264,5 +327,5 @@ def test_only_the_gateway_pod_reaches_the_seal_port():
 def test_the_gateway_pod_reaches_the_kms_endpoint_of_the_key():
     (agent,) = docs(INFRA / "agent/app/networkpolicy.yaml")
     names = {n["matchName"] for r in agent["spec"]["egress"] for n in r.get("toFQDNs", [])}
-    regions = {k.split(":")[3] for t in targets() for k in t["recipients"].get("kms", [])}
+    regions = {k.split(":")[3] for t in targets() for r in of_copies(t) for k in r.get("kms", [])}
     assert {f"kms.{r}.amazonaws.com" for r in regions} <= names

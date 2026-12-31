@@ -15,6 +15,22 @@ standby of its database is on homelab-wsl.
 | Router | [Valhalla](https://github.com/valhalla/valhalla), upstream image pinned by digest | `router/` |
 | Test version | One pod, the page and its collector | `app-ks.yaml`, `app/` |
 | Data build | CronJob `router-data` | `router/app/scripts/build.sh` |
+| Terrain check | CronJob `terrain-check`, suspended | `terrain-check/` |
+
+## The terrain check
+
+The CronJob `terrain-check` runs both versions of an open terrain model on one
+square of 10 km near Mt. Hood and compares them with a public map. The code, the
+frozen settings and the licenses are in tnwks-ski-planner
+(`tools/terrain_model`, `docs/terrain-model.md`). The app does not use the result.
+
+It uses 8 GiB of memory and 4 cores at most, and stops after 12 hours. It is
+suspended. For one run, set `schedule` to a minute of that day and `suspend` to
+false in one pull request. Read the result, then remove `terrain-check/`, its policy and its line in the overlay:
+
+```sh
+kubectl -n ski-planner logs -l app.kubernetes.io/name=terrain-check --tail=-1 | grep -E 'v[23]:|RESULT'
+```
 
 ## The test version
 
@@ -28,8 +44,8 @@ One pod has two containers of the same image, and a volume between them:
 - `collector` (command `poc`) reads the forecasts, the stations and the resort reports at its start
   and every 6 hours, and writes `results.json`.
 - `web` (command `serve`) reads that file and serves the page on port 8080. The
-  new look is at `/next/`, beside the old page at `/`, until it has all
-  resorts. Only Crystal Mountain has a 3D map so far.
+  new look is at `/next/`, beside the old page at `/`. It lists all resorts.
+  Only Crystal Mountain has a 3D map so far.
 
 The volume is empty after a new pod, until the first read ends. There is no
 database and no Secret.
@@ -104,8 +120,8 @@ changed. A failed build runs again after 6 hours.
    change and the container restarts, in about two minutes. The set before it
    stays.
 
-The limit of a build is 4 CPUs and 8 GiB. A build that needs more gets a
-smaller area, not a higher limit.
+The limit of a build is 4 CPUs and 4 GiB. The build of 2026-12-30 used 3.2 GiB
+at its peak. A build that needs more gets a smaller area, not a higher limit.
 
 To go back to the set before, a revert in git is not enough, because the data
 is on the volume. Fix the build, or change `MAP_FILES`, which starts a new one.
