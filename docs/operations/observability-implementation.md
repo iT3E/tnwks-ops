@@ -901,8 +901,8 @@ into Tempo, which could hide a missed heartbeat.
   supervisors of `agents-workflows` (label `openshell.ai/boundary-role:
   supervisor`: the supervisor opens each connection that the sandbox policy
   of a run approves), and the daily test span (`trace-filter-check`).
-- **12347, the Faro receiver.** The public ingress (`ingress-nginx`, class
-  `nginx`), for the browsers of the sites.
+- **12347, the Faro receiver.** The proxies of the public Gateway
+  (`edge-public`), for the browsers of the sites.
 - **12345, the HTTP server.** Prometheus of the same site (the scrape), and
   the kubelet probes from the local host. The config reloader and a `kubectl
   port-forward` enter on the loopback of the pod.

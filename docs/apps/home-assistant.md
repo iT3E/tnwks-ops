@@ -11,7 +11,7 @@ oauth2-proxy gate:
 
 | URL | Path | Reachable from |
 |---|---|---|
-| `https://hass.tnwks.us` | Cloudflare → tunnel → public ingress-nginx | anywhere |
+| `https://hass.tnwks.us` | Cloudflare → tunnel → public Gateway | anywhere |
 | `https://hass.internal.tnwks.us` | MikroTik's `*.internal.tnwks.us` record → Windows portproxy → nginx-internal | the LAN |
 
 The two hostnames are distinct, so there's no split-horizon DNS.
@@ -39,7 +39,7 @@ What follows from being internet-facing:
 - **No automatic IP bans.** HA's default enables banning but sets *Login
   attempts before ban* to unlimited, so nothing is ever banned. Keep it that
   way. Public clients now arrive with their real IP: the
-  public ingress-nginx trusts cloudflared's `X-Forwarded-For` from the pod
+  public Gateway trusts cloudflared's `X-Forwarded-For` from the pod
   network. But every LAN client arrives as the Windows `netsh portproxy`, so a
   ban triggered from the LAN would lock out the whole LAN. Cognito handles the
   main login's brute-force protection.

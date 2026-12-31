@@ -14,8 +14,8 @@
 #     (run-receiver/app/policies/renovate-reviewer.yaml; the supervisor opens
 #     each connection that the sandbox policy approves); the daily test span
 #     (trace-filter-check.yaml).
-#   12347, the Faro receiver: the public ingress (class nginx, the Ingress
-#     of helmrelease.yaml), for the browsers of the sites.
+#   12347, the Faro receiver: the proxies of the public Gateway
+#     (routes/alloy), for the browsers of the sites.
 #   12345, the HTTP server (metrics, readiness): Prometheus of this site
 #     (the ServiceMonitor of the chart), and the kubelet probes from the
 #     local host. The config reloader calls Alloy on the loopback of the pod,
@@ -68,12 +68,13 @@ spec:
         - ports:
             - port: "4318"
               protocol: TCP
-    # The Faro receiver, through the public ingress.
+    # The Faro receiver, through the public Gateway.
     - fromEndpoints:
+        # The proxies of the public Gateway (routes/alloy).
         - matchLabels:
             io.kubernetes.pod.namespace: networking
-            app.kubernetes.io/name: ingress-nginx
-            app.kubernetes.io/instance: ingress-nginx
+            app.kubernetes.io/name: envoy
+            gateway.envoyproxy.io/owning-gateway-name: public
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:
         - ports:

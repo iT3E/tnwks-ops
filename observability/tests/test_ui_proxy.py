@@ -153,16 +153,19 @@ def test_only_the_proxy_reaches_the_gateway_port():
             assert str(gateway["port"] + 1) not in json.dumps(doc.get("spec", {}).get("ingress", [])), path
 
 
-def test_the_proxy_policy_lets_in_the_two_controllers_and_out_two_servers():
+def test_the_proxy_policy_lets_in_the_edge_and_out_two_servers():
     policy = one(PROXY, "CiliumNetworkPolicy")
     assert policy["spec"]["endpointSelector"] == {"matchLabels": {"app.kubernetes.io/name": LABEL}}
     (controller, kubelet) = policy["spec"]["ingress"]
-    # The internal controller, and the public one for the public hosts
-    # (ingress-public.yaml, sandbox-ingress-public.yaml).
+    # The internal controller, and the proxies of the public Gateway for the
+    # public hosts (routes).
     assert [e["matchLabels"] for e in controller["fromEndpoints"]] == [{
         "io.kubernetes.pod.namespace": "networking", "io.cilium.k8s.policy.cluster": "${CLUSTER_NAME}",
-        "app.kubernetes.io/name": "ingress-nginx", "app.kubernetes.io/instance": instance,
-        "app.kubernetes.io/component": "controller"} for instance in ("ingress-nginx-internal", "ingress-nginx")]
+        "app.kubernetes.io/name": "ingress-nginx", "app.kubernetes.io/instance": "ingress-nginx-internal",
+        "app.kubernetes.io/component": "controller"}, {
+        "io.kubernetes.pod.namespace": "networking", "io.cilium.k8s.policy.cluster": "${CLUSTER_NAME}",
+        "app.kubernetes.io/name": "envoy", "app.kubernetes.io/component": "proxy",
+        "gateway.envoyproxy.io/owning-gateway-name": "public"}]
     assert controller["toPorts"] == [{"ports": [{"port": "8080", "protocol": "TCP"}, {"port": "8082", "protocol": "TCP"}]}]
     assert kubelet == {"fromEntities": ["host"], "toPorts": [{"ports": [{"port": "8081", "protocol": "TCP"}]}]}
     out = {rule["toEndpoints"][0]["matchLabels"]["io.kubernetes.pod.namespace"]:
@@ -206,7 +209,6 @@ def test_no_other_manifest_makes_a_pod_with_the_label_of_the_proxy():
 
 
 def test_the_controllers_take_no_external_name_backend():
-    # Both controllers reach the proxy: the public one for the public hosts.
     for controller in (CONTROLLER, PUBLIC_CONTROLLER):
         release = yaml.safe_load(controller.read_text())
         assert release["spec"]["values"]["controller"]["extraArgs"]["disable-svc-external-name"] == "true", controller

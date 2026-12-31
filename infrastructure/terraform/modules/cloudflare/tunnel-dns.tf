@@ -1,7 +1,8 @@
 ## ---------------------------------------------------------------------------------------------------------------------
 ## Public app names behind the cloudflared tunnel: each one a proxied CNAME to ingress.<domain>, and that one a CNAME
-## to the tunnel (cloudflared then sends *.<domain> to ingress-nginx). Terraform owns these since 2026-11; before, the
-## clusters' external-dns made them from Ingress annotations. Adding a public app is one key in tunnel_public_hosts.
+## to the tunnel (cloudflared then has a rule for each name). Terraform owns these since 2026-11; before, the
+## clusters' external-dns made them from Ingress annotations. Adding a public app is one key in tunnel_public_hosts,
+## one rule in the config of cloudflared and one listener on the public Gateway.
 ## ---------------------------------------------------------------------------------------------------------------------
 
 resource "cloudflare_dns_record" "tunnel_ingress" {

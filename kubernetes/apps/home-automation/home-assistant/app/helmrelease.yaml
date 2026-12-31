@@ -237,32 +237,11 @@ spec:
               credentials:
                 name: home-assistant-prometheus
                 key: token
-    # Public + LAN, like jellyfin. No oauth2-proxy gate on either: HA does
+    # The LAN host. The public one is a route of the public Gateway
+    # (routes/home-assistant-app). No oauth2-proxy gate on either: HA does
     # its own OIDC (auth_oidc), and the Companion app's native API, websocket
     # and webhook calls can't carry an oauth2-proxy session.
     ingress:
-      app:
-        className: nginx
-        annotations:
-          hajimari.io/icon: mdi:home-assistant
-          # The frontend holds one long-lived websocket; don't let nginx's
-          # 60s default idle timeout cut it.
-          nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
-          nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
-          # Through the Service's ClusterIP, not the pod endpoints: on the site
-          # where the app is at 0, only Cilium knows the other site's backends. (Public: cloudflared is on homelab-wsl.)
-          nginx.ingress.kubernetes.io/service-upstream: "true"
-        hosts:
-          - host: &host hass.${SECRET_DOMAIN}
-            paths:
-              - path: /
-                pathType: Prefix
-                service:
-                  identifier: app
-                  port: http
-        tls:
-          - hosts:
-              - *host
       internal:
         className: nginx-internal
         annotations:
@@ -285,27 +264,12 @@ spec:
       # /api/mcp, the MCP server of HA, answers no client of either host
       # (rule N5 of effort 0013): the agents reach it through the MCP gateway
       # and the hass-proxy of their trust domain only, inside the cluster.
-      # One Ingress per host for that path admits no address, so nginx
+      # One Ingress for that path admits no address, so nginx
       # answers 403 and HA never sees the request. Prefix also covers
       # /api/mcp/...
       # Standard annotations only (test_ingress_snippets.py) and no
       # use-regex, which the controller would apply to every path of the
       # host (see mealie-embed-refused).
-      mcp-refused:
-        className: nginx
-        annotations:
-          nginx.ingress.kubernetes.io/denylist-source-range: "0.0.0.0/0,::/0"
-        hosts:
-          - host: *host
-            paths:
-              - path: /api/mcp
-                pathType: Prefix
-                service:
-                  identifier: app
-                  port: http
-        tls:
-          - hosts:
-              - *host
       mcp-refused-internal:
         className: nginx-internal
         annotations:

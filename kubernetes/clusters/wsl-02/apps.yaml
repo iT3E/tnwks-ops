@@ -189,14 +189,6 @@ spec:
         spec:
           serviceAccountName: flux-child-home-assistant
           patches:
-          - target:
-              kind: HelmRelease
-              name: home-assistant
-            patch: |-
-              - op: remove
-                path: /spec/values/ingress/app
-              - op: remove
-                path: /spec/values/ingress/mcp-refused
           - patch: |-
               - op: add
                 path: /spec/serviceAccountName
@@ -268,15 +260,6 @@ spec:
         spec:
           serviceAccountName: flux-child-jellyfin
           patches:
-          - target:
-              kind: HelmRelease
-              name: jellyfin
-            patch: |-
-              - op: remove
-                path: /spec/values/ingress/app
-              - op: add
-                path: /spec/values/ingress/internal/nameOverride
-                value: internal
           - patch: |-
               - op: add
                 path: /spec/serviceAccountName
@@ -317,11 +300,6 @@ spec:
         spec:
           serviceAccountName: flux-child-mealie
           patches:
-          - target:
-              kind: HelmRelease
-            patch: |-
-              - op: remove
-                path: /spec/values/ingress/app
           - patch: |-
               - op: add
                 path: /spec/serviceAccountName
@@ -373,16 +351,6 @@ spec:
         spec:
           serviceAccountName: flux-child-ombi
           patches:
-          - target:
-              kind: HelmRelease
-              name: ombi
-            patch: |-
-              - op: replace
-                path: /spec/values/ingress/main/enabled
-                value: false
-              - op: replace
-                path: /spec/values/ingress/redirect/enabled
-                value: false
           - patch: |-
               - op: add
                 path: /spec/serviceAccountName
@@ -403,13 +371,6 @@ spec:
         spec:
           serviceAccountName: flux-child-ombi-f
           patches:
-          - target:
-              kind: HelmRelease
-              name: ombi-f
-            patch: |-
-              - op: replace
-                path: /spec/values/ingress/main/enabled
-                value: false
           - patch: |-
               - op: add
                 path: /spec/serviceAccountName
@@ -430,20 +391,6 @@ spec:
         spec:
           serviceAccountName: flux-child-plausible
           patches:
-          - patch: |-
-              $patch: delete
-              apiVersion: networking.k8s.io/v1
-              kind: Ingress
-              metadata:
-                name: plausible
-                namespace: selfhosted
-          - patch: |-
-              $patch: delete
-              apiVersion: networking.k8s.io/v1
-              kind: Ingress
-              metadata:
-                name: plausible-tracking
-                namespace: selfhosted
           - patch: |-
               - op: add
                 path: /spec/serviceAccountName
@@ -672,11 +619,6 @@ spec:
         spec:
           serviceAccountName: flux-child-wizarr
           patches:
-          - target:
-              kind: HelmRelease
-            patch: |-
-              - op: remove
-                path: /spec/values/ingress/app
           - patch: |-
               - op: add
                 path: /spec/serviceAccountName

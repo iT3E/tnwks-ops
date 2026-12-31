@@ -54,8 +54,8 @@ SUPERVISOR = pod("agents-workflows", **{"openshell.ai/boundary-role": "superviso
 TEST_SPAN = pod("monitoring", **{"app.kubernetes.io/name": "trace-filter-check"})
 PROMETHEUS = pod("monitoring", **{"app.kubernetes.io/name": "prometheus",
                                   "operator.prometheus.io/name": "kube-prometheus-stack-prometheus"})
-INGRESS = pod("networking", **{"app.kubernetes.io/name": "ingress-nginx",
-                               "app.kubernetes.io/instance": "ingress-nginx"})
+GATEWAY = pod("networking", **{"app.kubernetes.io/name": "envoy",
+                               "gateway.envoyproxy.io/owning-gateway-name": "public"})
 
 
 def test_the_rule_selects_the_pod_of_alloy_and_is_listed():
@@ -69,7 +69,7 @@ def test_each_sender_has_its_port_and_no_other():
         **{agent: {"4318"} for agent in AGENT.values()},
         SUPERVISOR: {"4318"},
         TEST_SPAN: {"4318"},
-        INGRESS: {"12347"},
+        GATEWAY: {"12347"},
         PROMETHEUS: {"12345"},
         ("entity", "host"): {"12345"},
     }
@@ -79,7 +79,8 @@ def test_the_ports_are_the_ports_of_alloy():
     values = yaml.safe_load((APP / "helmrelease.yaml").read_text())["spec"]["values"]
     extra = {str(p["port"]) for p in values["alloy"]["extraPorts"]}
     assert extra == {"4318", "12347"}
-    assert values["ingress"]["faroPort"] == 12347 and values["ingress"]["ingressClassName"] == "nginx"
+    # The browsers come through the public Gateway (routes/alloy).
+    assert "ingress" not in values
     content = values["alloy"]["configMap"]["content"]
     assert 'endpoint = "0.0.0.0:4318"' in content and "listen_port              = 12347" in content
 
