@@ -14,6 +14,7 @@ changes ──┬─ kubernetes ──────────────┐
           ├─ ansible ─────────────────┼─ Build Success
           ├─ security_regressions ────┤
           ├─ dependency_compatibility ┤
+          ├─ outside_sources ─────────┤
           ├─ workflows ───────────────┤
           └─ terraform (per root) ────┘
 ```
@@ -59,6 +60,7 @@ them before it decides anything.
 | `ansible` | [`ansible.yaml`](../../.github/workflows/ansible.yaml) | Playbook syntax and ansible-lint on the pinned controller. The Talos files under `talos/`: each file parses, each directory is a cluster of `talos_clusters`, and each YAML file of a cluster is in its patch lists or is named as no patch or as a live node's file, and homelab-wsl's two forms hold the same settings. The pinned `talosctl` builds each Docker cluster's machine configs from its lists, with throwaway secrets, and validates them for container mode |
 | `security_regressions` | [`security-regressions.yaml`](../../.github/workflows/security-regressions.yaml) | Router output, service and OAuth callback regression tests |
 | `dependency_compatibility` | [`dependency-compatibility.yaml`](../../.github/workflows/dependency-compatibility.yaml) | The compatibility gates' own tests. Its weekly report runs on its own schedule |
+| `outside_sources` | [`outside-sources.yaml`](../../.github/workflows/outside-sources.yaml) | Each GitHub address that a file names is in the [inventory of outside sources](../../infrastructure/outside-sources/README.md) |
 | `workflows` | [`actionlint.yaml`](../../.github/workflows/actionlint.yaml) | actionlint and zizmor on the workflows and local actions, and the conventions below (github-workflows' `workflow-conformance` action, plus `workflow-conformance.py` for `ci.yaml`) |
 
 Each domain workflow is `on: workflow_call` and has no concurrency of its

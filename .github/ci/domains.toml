@@ -145,6 +145,24 @@ paths = [
   ".github/renovate.json5",
 ]
 
+# Each file that can name a GitHub address. The documents are not here, because
+# the check does not read them (infrastructure/outside-sources/inventory.yaml).
+[domains.outside_sources]
+paths = [
+  ".*",
+  ".github/**",
+  ".taskfiles/**",
+  ".vscode/**",
+  "Taskfile.yml",
+  "bin/**",
+  "infrastructure/**",
+  "kubernetes/**",
+  "observability/**",
+  "security/**",
+  "talos/**",
+  "talosconfig",
+]
+
 [domains.workflows]
 paths = [
   ".github/workflows/**",
@@ -161,6 +179,8 @@ paths = [
   # Tested in test_terraform_state_compare.py too (effort 0018, step 0).
   "bin/terraform-boundary-check",
   "bin/terraform-state-copy",
+  # Tested in actionlint.yaml (.github/scripts/test_outside_sources.py).
+  "infrastructure/outside-sources/inventory.yaml",
 ]
 
 # Groups list which of their members changed, as a JSON array of objects for

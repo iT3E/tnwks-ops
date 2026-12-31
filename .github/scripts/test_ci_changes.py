@@ -70,9 +70,9 @@ class Glob(unittest.TestCase):
 
 
 class Domains(unittest.TestCase):
-    def test_media_bump_is_kubernetes_and_observability_contracts_only(self):
+    def test_media_bump_is_kubernetes_observability_contracts_and_outside_sources_only(self):
         domains, groups = on(["kubernetes/apps/media/sonarr/app/helmrelease.yaml"])
-        self.assertEqual(domains, {"kubernetes", "observability"})
+        self.assertEqual(domains, {"kubernetes", "observability", "outside_sources"})
         self.assertEqual(groups["terraform"], [])
 
     def test_manifest_change_skips_the_long_tests(self):
@@ -111,17 +111,33 @@ class Domains(unittest.TestCase):
         domains, _ = on(["kubernetes/apps/monitoring/grafana/app/helmrelease.yaml"])
         self.assertIn("observability_rehearsals", domains)
 
+    def test_a_file_that_can_name_a_source_runs_the_inventory_check(self):
+        for path in ["Taskfile.yml",
+                     ".pre-commit-config.yaml",
+                     ".github/workflows/actionlint.yaml",
+                     "infrastructure/ansible/requirements.yml",
+                     "infrastructure/outside-sources/inventory.yaml",
+                     "infrastructure/terraform/environments/prod/unifi/.terraform.lock.hcl",
+                     "kubernetes/flux/meta/helm/cilium.yaml",
+                     "talos/ms-01/controlplane.yaml"]:
+            domains, _ = on([path])
+            self.assertIn("outside_sources", domains, path)
+
+    def test_the_inventory_runs_its_tests(self):
+        domains, _ = on(["infrastructure/outside-sources/inventory.yaml"])
+        self.assertEqual(domains, {"outside_sources", "workflows"})
+
     def test_home_assistant(self):
         domains, _ = on(["kubernetes/apps/home-automation/home-assistant/app/config/automations.yaml"])
-        self.assertEqual(domains, {"kubernetes", "observability", "home_assistant"})
+        self.assertEqual(domains, {"kubernetes", "observability", "home_assistant", "outside_sources"})
 
     def test_talos_patch_runs_ansible(self):
         domains, _ = on(["talos/wsl/patches/talos-api-access.yaml"])
-        self.assertEqual(domains, {"ansible"})
+        self.assertEqual(domains, {"ansible", "outside_sources"})
 
     def test_audit_policy_runs_its_rule_tests(self):
         domains, _ = on(["talos/wsl-02/patches/audit-policy.yaml"])
-        self.assertEqual(domains, {"ansible", "observability"})
+        self.assertEqual(domains, {"ansible", "observability", "outside_sources"})
 
     def test_docs_only_runs_nothing(self):
         domains, groups = on(["docs/operations/ci.md", "README.md", ".changes/unreleased/x.yaml"])
