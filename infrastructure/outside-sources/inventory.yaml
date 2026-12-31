@@ -208,6 +208,13 @@ classes:
 # stops, or does not stop, without GitHub. An entry holds only for its files. A
 # source that a cluster, a rebuild or a restore needs belongs in a class.
 not_copied:
+  - id: github-cli
+    reason: >-
+      The Deploy job uses it only to set a secret on GitHub. Without GitHub
+      there is nothing to set.
+    addresses:
+      - github.com/cli/cli/releases/**
+
   - id: flux-install-manifests
     reason: >-
       Nothing applies the folder kubernetes/bootstrap today, so nothing stops.
