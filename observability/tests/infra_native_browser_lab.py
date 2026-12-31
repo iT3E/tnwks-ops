@@ -26,7 +26,7 @@ from test_hand_written_rules import docker, scratch
 ROOT = Path(__file__).resolve().parents[2]
 
 
-APP = ROOT / "kubernetes/apps/ai/playwright-mcp/app"
+APP = ROOT / "kubernetes/apps/ai/browserless-site2/browser/app"
 
 
 AGENT = ROOT / "kubernetes/apps/ai/agents/infra/agent"
@@ -47,7 +47,7 @@ DEPLOYMENT = AGENT / "app/deployment.yaml"
 AGENT_POLICY = AGENT / "app/networkpolicy.yaml"
 
 
-# The browser of site 2 (docs/apps/browserless.md, "The move to site 2").
+# The browser of site 2 (docs/apps/browserless.md, "Two sites").
 SERVICE = "browserless-site2.ai.svc.cluster.local"
 
 

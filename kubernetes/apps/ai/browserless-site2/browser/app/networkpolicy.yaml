@@ -1,9 +1,11 @@
 ---
-# The wall of the browser at site 2 (docs/apps/browserless.md): the wall of
-# ../../../playwright-mcp/app/browserless-networkpolicy.yaml, with the agents
-# and the fetch proxies in the other cluster (site 1), which each rule names.
+# The wall of the browser at site 2 (docs/apps/browserless.md). The agents and
+# the fetch proxies are in the other cluster (site 1), which each rule names.
 # In from the Gateways of the infra and household agents and the kubelet
-# here, out to the fetch proxies of those two trust domains and DNS here.
+# here, out to the fetch proxies of those two trust domains and DNS here. So a
+# page loads HTTPS of a public site only, and no other CDP client reaches the
+# browser. Each profile names the proxy of its own trust domain (the launch
+# argument of its cdpUrl).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

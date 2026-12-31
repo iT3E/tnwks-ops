@@ -36,9 +36,8 @@ resources:
   # Restarts workloads annotated reloader.stakater.com/auto when their
   # ConfigMaps or Secrets change (the evidence collector, mosquitto, Grafana).
   - ../../../apps/kube-system/reloader/ks.yaml
-  # The ai namespace: the browser of the agents at site 2, beside the one of
-  # site 1 until the agents move to it (docs/apps/browserless.md, "The move
-  # to site 2"), and the names of the fetch proxies that it calls.
+  # The ai namespace: the browser of the agents (docs/apps/browserless.md) and
+  # the names of the fetch proxies that it calls.
   - ../../../apps/ai/namespace.yaml
   - ../../../apps/ai/browserless-site2
   # The household namespace with its default deny, for the name of its fetch

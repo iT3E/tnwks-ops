@@ -5,6 +5,6 @@ namespace: ai
 resources:
   - ./browserless.yaml
   - ./networkpolicy.yaml
-  # The same encrypted file as at site 1 (TOKEN); its recipients include the
-  # class key of site 2.
-  - ../../../playwright-mcp/app/browserless-secret.sops.yaml
+  # TOKEN, set by the owner with sops; its recipients include the class key of
+  # site 2.
+  - ./browserless-secret.sops.yaml

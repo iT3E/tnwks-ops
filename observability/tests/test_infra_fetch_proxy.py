@@ -68,7 +68,7 @@ def lets_in_the_infra_agent_only(h):
     # The agent pod, and the pages of the Browserless spike
     # (test_infra_native_browser.py), of its copy at site 2 too, by the name
     # of that cluster (test_browserless_site2.py).
-    assert sources == [[household.peer("agents-infra", "agent"), household.peer("ai", "browserless"),
+    assert sources == [[household.peer("agents-infra", "agent"),
                         household.peer("ai", "browserless-site2", household.PEER)], ["host"]]
     for rule in spec["ingress"]:
         assert rule["toPorts"] == [{"ports": [{"port": "8080", "protocol": "TCP"}]}]

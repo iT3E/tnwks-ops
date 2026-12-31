@@ -1,0 +1,3 @@
+kind: Removed
+body: Remove the browser of homelab-wsl. The infra and household agents use the one on homelab-wsl-02.
+time: 2026-12-31T01:07:34Z
