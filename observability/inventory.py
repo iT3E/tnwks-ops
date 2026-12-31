@@ -180,10 +180,7 @@ AI_PARTS = [
     # Beside the MCP gateway and the fetch proxy (docs/apps/playwright-mcp.md).
     {"trust_domain": "shared", "part": "Browser tool server", "namespace": "ai", "kind": "deployment",
      "workload": "playwright-mcp"},
-    # The native browser spike, beside it (docs/apps/browserless.md).
-    {"trust_domain": "shared", "part": "Browser spike (Browserless)", "namespace": "ai", "kind": "deployment",
-     "workload": "browserless"},
-    # Its copy at site 2, which takes over from it (docs/apps/browserless.md, "The move to site 2").
+    # The browser of the agents, at site 2 only (docs/apps/browserless.md).
     {"trust_domain": "shared", "part": "Browser at site 2 (Browserless)", "namespace": "ai", "kind": "deployment",
      "workload": "browserless-site2", "clusters": ["homelab-wsl-02"]},
 ]

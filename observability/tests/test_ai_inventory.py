@@ -24,9 +24,7 @@ AI = ROOT / "kubernetes/apps/ai"
 # The workload that each chart of the domain makes.
 CHARTS = {"openshell": ("statefulset", "openshell"), "agent-sandbox": ("deployment", "agent-sandbox-controller"),
           "litellm": ("deployment", "litellm"), "playwright-mcp": ("deployment", "playwright-mcp"),
-          # The native browser spike (docs/apps/browserless.md).
-          "browserless": ("deployment", "browserless"),
-          # Its copy at site 2 (kubernetes/apps/ai/browserless-site2).
+          # The browser of the agents, at site 2 (docs/apps/browserless.md).
           "browserless-site2": ("deployment", "browserless-site2"),
           # HA-MCP of the household (docs/apps/home-assistant.md, "HA-MCP route").
           "ha-mcp": ("deployment", "ha-mcp"),

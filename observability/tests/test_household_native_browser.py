@@ -40,7 +40,7 @@ import yaml
 from test_hand_written_rules import docker, scratch
 
 ROOT = Path(__file__).resolve().parents[2]
-APP = ROOT / "kubernetes/apps/ai/playwright-mcp/app"
+APP = ROOT / "kubernetes/apps/ai/browserless-site2/browser/app"
 AGENT = ROOT / "kubernetes/apps/ai/agents/household/agent"
 CONFIG_DIR = AGENT / "config"
 CONFIG = CONFIG_DIR / "openclaw.json"
@@ -184,23 +184,11 @@ def test_the_values_check_names_a_key_of_the_gateway_for_each_agent():
         assert re.search(r'keyHash: "sha256:[0-9a-f]{64}"', lines[i - 1]), key
 
 
-def test_the_agent_reaches_browserless_on_its_port_only():
-    egress = doc(AGENT_POLICY)["spec"]["egress"]
-    rules = [r for r in egress if any(p.get("app.kubernetes.io/name") == "browserless"
-                                      for p in peers(r, "toEndpoints"))]
-    assert rules == [{
-        "toEndpoints": [{"matchLabels": {"io.kubernetes.pod.namespace": "ai",
-                                         "app.kubernetes.io/name": "browserless",
-                                         "io.cilium.k8s.policy.cluster": CLUSTER}}],
-        "toPorts": [{"ports": [{"port": "3000", "protocol": "TCP"}]}],
-    }]
-
-
 def test_the_agent_reaches_the_browser_of_site_2_on_its_port_only():
-    """Beside the rule above, and by the name of the other cluster
-    (docs/apps/browserless.md, "The move to site 2")."""
+    """By the name of the other cluster (docs/apps/browserless.md, "Two
+    sites"), and no rule for a browser at this site."""
     egress = doc(AGENT_POLICY)["spec"]["egress"]
-    rules = [r for r in egress if any(p.get("app.kubernetes.io/name") == "browserless-site2"
+    rules = [r for r in egress if any(p.get("app.kubernetes.io/name", "").startswith("browserless")
                                       for p in peers(r, "toEndpoints"))]
     assert rules == [{
         "toEndpoints": [{"matchLabels": {"io.kubernetes.pod.namespace": "ai",
@@ -212,13 +200,13 @@ def test_the_agent_reaches_the_browser_of_site_2_on_its_port_only():
 
 def test_browserless_holds_a_browser_for_each_trust_domain():
     release = doc(APP / "browserless.yaml")
-    app = release["spec"]["values"]["controllers"]["browserless"]["containers"]["app"]
+    app = release["spec"]["values"]["controllers"]["browserless-site2"]["containers"]["app"]
     assert app["env"]["CONCURRENT"] == "4"
 
 
 def test_browserless_gives_a_headed_browser_a_full_screen_and_no_shared_profile():
     values = doc(APP / "browserless.yaml")["spec"]["values"]
-    controller = values["controllers"]["browserless"]
+    controller = values["controllers"]["browserless-site2"]
     script = controller["containers"]["app"]["command"][2]
     # The screen of the headed browser: start.sh starts none with DISPLAY set.
     assert "Xvfb :99 -noreset -screen 0 1920x1080x24" in script

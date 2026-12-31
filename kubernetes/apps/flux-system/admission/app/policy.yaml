@@ -348,7 +348,6 @@ spec:
           'agents-infra/openshell',
           'agents-lab/openshell',
           'agents-workflows/openshell',
-          'ai/browserless',
           'ai/browserless-site2',
           'ai/litellm',
           'ai/playwright-mcp',

@@ -21,12 +21,8 @@ spec:
             app.kubernetes.io/name: agent
             # Both WSL clusters are one Cilium Cluster Mesh: name this cluster.
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
-        # The Browserless spike (docs/apps/browserless.md): its pages too.
-        - matchLabels:
-            io.kubernetes.pod.namespace: ai
-            app.kubernetes.io/name: browserless
-            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
-        # The same browser at site 2, the other cluster.
+        # The browser of the agent (docs/apps/browserless.md): its pages too.
+        # It runs at site 2, the other cluster.
         - matchLabels:
             io.kubernetes.pod.namespace: ai
             app.kubernetes.io/name: browserless-site2

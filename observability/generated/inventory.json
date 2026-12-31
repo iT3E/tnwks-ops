@@ -1074,16 +1074,6 @@
       },
       {
         "trust_domain": "shared",
-        "part": "Browser spike (Browserless)",
-        "namespace": "ai",
-        "kind": "deployment",
-        "workload": "browserless",
-        "clusters": [
-          "homelab-wsl"
-        ]
-      },
-      {
-        "trust_domain": "shared",
         "part": "Browser at site 2 (Browserless)",
         "namespace": "ai",
         "kind": "deployment",
