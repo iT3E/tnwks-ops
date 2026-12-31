@@ -74,8 +74,10 @@ spec:
             - port: "8002"
               protocol: TCP
     - toFQDNs:
+        - matchName: api.mtbachelor.com
         - matchName: api.open-meteo.com
         - matchName: wcc.sc.egov.usda.gov
+        - matchName: www.mtspokane.com
       toPorts:
         - ports:
             - port: "443"
