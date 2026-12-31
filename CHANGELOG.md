@@ -3,6 +3,16 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.842.0 - 2026-12-31
+
+### Added
+
+* A name under the apex for the LAN-only apps of site 1, next to the internal one: Alertmanager, blackbox-exporter, the Grafana kiosk host, Hajimari, the Mealie kiosk host, the Obsidian database and Prometheus. A check of the record test holds both names of an app to the same Ingresses and paths.
+
+### Changed
+
+* Encrypted Client Hello is off for the main zone, and the Cloudflare module takes settings for one zone (zone_settings).
+
 ## v2.841.0 - 2026-12-31
 
 ### Changed

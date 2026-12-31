@@ -1,4 +1,0 @@
-kind: Changed
-body: >-
-  Encrypted Client Hello is off for the main zone, and the Cloudflare module
-  takes settings for one zone (zone_settings).
