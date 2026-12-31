@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.805.2 - 2026-12-31
+
+### Fixed
+
+* Firefly: the Passport keys are writable files, so its data clean-up runs to the end at each start; the rehearsal on a copy is removed
+
 ## v2.805.1 - 2026-12-31
 
 ### Fixed
