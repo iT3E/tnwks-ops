@@ -12,7 +12,7 @@ oauth2-proxy gate:
 | URL | Path | Reachable from |
 |---|---|---|
 | `https://hass.tnwks.us` | Off the LAN: Cloudflare → tunnel → public ingress-nginx. On the LAN: the router's record → shared VIP → nginx-internal | anywhere |
-| `https://hass.internal.tnwks.us` | MikroTik's `*.internal.tnwks.us` record → Windows portproxy → nginx-internal | the LAN |
+| `https://hass.internal.tnwks.us` | The router's record → shared VIP → nginx-internal | the LAN |
 
 Off the LAN, `hass.tnwks.us` is public DNS (Cloudflare, in Terraform:
 `infrastructure/terraform/environments/prod/cloudflare/public-dns.tf`). On the
@@ -40,8 +40,8 @@ What follows from being internet-facing:
   attempts before ban* to unlimited, so nothing is ever banned. Keep it that
   way. Public clients now arrive with their real IP: the
   public ingress-nginx trusts cloudflared's `X-Forwarded-For` from the pod
-  network. But every LAN client arrives as the Windows `netsh portproxy`, so a
-  ban triggered from the LAN would lock out the whole LAN. Cognito handles the
+  network. But LAN clients can arrive with one shared address of the cluster, so
+  a ban triggered from the LAN could lock out the whole LAN. Cognito handles the
   main login's brute-force protection.
 
 ## What's in git and what isn't
@@ -843,7 +843,7 @@ below).
   writes the proxy config (`python3 hass_tools.py proxy infra-hass`), and
   `test_hass_tools.py` holds the three lists to the class file.
 - **From outside.** Neither Ingress passes `/api/mcp`: the path gets the 403
-  of nginx on `hass.tnwks.us` and `hass.internal.tnwks.us`.
+  of nginx on `hass.tnwks.us` and `hass.internal.tnwks.us`, on and off the LAN.
 - **The checks.** The infra gateway probe (`platform-check-mcp-gateway-probe`
   in `agents-infra`, daily at 11:41 UTC) and the egress check of the proxy
   (`hass-proxy-egress-check`, daily at 11:53 UTC). A failed run of either
