@@ -3,6 +3,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: ski-planner
 resources:
+  - ./secret-database.sops.yaml
   - ./networkpolicy.yaml
   - ./deployment.yaml
   - ./service.yaml

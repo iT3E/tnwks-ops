@@ -29,8 +29,8 @@ One pod has two containers of the same image, and a volume between them:
   and every 6 hours, and writes `results.json`.
 - `web` (command `serve`) reads that file and serves the page on port 8080.
 
-The volume is empty after a new pod, until the first read ends. There is no
-database and no Secret.
+The volume is empty after a new pod, until the first read ends. The pod does not
+use the database yet.
 
 The pod reaches DNS, the router, `api.open-meteo.com` and
 `wcc.sc.egov.usda.gov`, by the policy `ski-planner` in `networkpolicy.yaml`. A
@@ -73,9 +73,13 @@ Without it a lost database is restored from the archive of the standby. With
 it, a new Cluster would start empty, and the plugin refuses to archive into a
 folder that is not empty.
 
-Nothing connects to the database yet, so there is no role Secret:
-CloudNativePG makes a password of its own in `ski-planner-pg-app`. The first
-client needs the Secret `postgres-ski-planner` (SOPS, both sites) in `db/`.
+The login is the role `ski_planner` and a password that the seal makes
+([seal.md](seal.md#a-database-login), target `postgres-ski-planner`). The Secret
+`postgres-ski-planner` is in `databases` on both sites, for CloudNativePG, and in
+`ski-planner`, for the app. Nothing connects yet: the first client reads `username`
+and `password` from the Secret, and needs an egress rule to port 5432 of
+`ski-planner-pg` in `networkpolicy.yaml`.
+
 The app is not in `bin/site-failover-apps.json`: its router is on one site.
 
 ## The router

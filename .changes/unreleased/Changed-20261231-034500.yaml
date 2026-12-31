@@ -1,0 +1,3 @@
+kind: Changed
+body: "The database of the ski planner takes the password of its role from a sealed Secret, and the app namespace has the same login"
+time: 2026-12-31T03:45:00.000000000Z
