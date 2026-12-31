@@ -1,6 +1,7 @@
 ---
 # A request with no session: the 401 of the check becomes a redirect to the
-# sign-in, which brings the browser back to the URL it asked for.
+# sign-in, which brings the browser back to the URL it asked for. The script is
+# the one of the edge lab (kubernetes/apps/ai/agents/lab/edge-lab), word for word.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: EnvoyExtensionPolicy
 metadata:
@@ -15,7 +16,7 @@ spec:
       inline: |
         function envoy_on_request(handle)
           local headers = handle:headers()
-          local url = (headers:get("x-forwarded-proto") or "https") .. "://" .. (headers:get(":authority") or "") .. (headers:get(":path") or "/")
+          local url = (headers:get("x-forwarded-proto") or "http") .. "://" .. (headers:get(":authority") or "") .. (headers:get(":path") or "/")
           handle:streamInfo():dynamicMetadata():set("edge.signin", "url", url)
         end
 
