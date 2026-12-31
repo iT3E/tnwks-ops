@@ -63,6 +63,9 @@ EVERYONE = "0.0.0.0/0,::/0"
 # The sign-in server, and its check of a session.
 SIGN_IN = ("http", "oauth2-proxy.auth.svc.cluster.local", 80)
 CHECK = "/oauth2/auth"
+# The same check for a route of the Gateway API, which needs the answer 200:
+# CHECK answers 202.
+CHECK_200 = "/"
 # The controller itself: it says yes to each request, so this is no sign-in.
 ALWAYS_YES = "http://127.0.0.1:10246/healthz"
 
@@ -262,8 +265,8 @@ def helm_routes(doc: dict):
 # --- the rule of an Ingress
 
 
-def session_rule(where: str, path: str, query: str) -> str:
-    if path != CHECK:
+def session_rule(where: str, path: str, query: str, check: str) -> str:
+    if path != check:
         raise Unread(f"{where}: the path of the check")
     if not query:
         return SIGNED_IN
@@ -295,7 +298,7 @@ def ingress_rule(where: str, annotations: dict, sign_in: set) -> str:
         return OPEN
     if server(url) not in sign_in:
         raise Unread(f"{where}: auth-url of another server")
-    return session_rule(where, urlsplit(url).path, urlsplit(url).query)
+    return session_rule(where, urlsplit(url).path, urlsplit(url).query, CHECK)
 
 
 # --- the rule of a route of the Gateway API
@@ -317,7 +320,7 @@ def policy_rule(where: str, spec: dict) -> str:
                 ("Service", "oauth2-proxy", "auth")]:
             raise Unread(f"{where}: a check of another server")
         path, _, query = (check["http"].get("pathOverride") or "").partition("?")
-        return session_rule(where, path, query)
+        return session_rule(where, path, query, CHECK_200)
     raise Unread(f"{where}: a form of a rule that is not one of the four")
 
 

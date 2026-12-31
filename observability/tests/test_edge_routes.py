@@ -159,7 +159,7 @@ OPEN = {"authorization": {"defaultAction": "Allow"}}
 DENY = {"authorization": {"defaultAction": "Deny"}}
 
 
-def session(path="/oauth2/auth", server="oauth2-proxy", **more):
+def session(path="/", server="oauth2-proxy", **more):
     http = {"backendRefs": [{"name": server, "namespace": "auth", "port": 80}], "pathOverride": path}
     return {"extAuth": {"http": http, "headersToExtAuth": ["cookie"], "failOpen": False, **more}}
 
@@ -181,7 +181,7 @@ def gateway_objects():
         **{f"route {name}": made("HTTPRoute", name, **edge) for name in ROWS},
         "policy open": policy("app/open", OPEN), "policy closed": policy("app/closed", DENY),
         "policy any": policy("app/any", session()),
-        "policy team": policy("app/team", session("/oauth2/auth?allowed_groups=admins")),
+        "policy team": policy("app/team", session("/?allowed_groups=admins")),
     }
 
 
@@ -205,6 +205,7 @@ def test_the_rules_of_the_gateway_api_are_read():
      "SecurityPolicy app/any: targets that are not whole objects by name"),
     ({"policy any": policy("app/any", session(failOpen=True))},
      "SecurityPolicy app/any: a check that lets each request in when it fails"),
+    ({"policy any": policy("app/any", session("/oauth2/auth"))}, "SecurityPolicy app/any: the path of the check"),
     ({"policy any": policy("app/any", session(server="other"))}, "SecurityPolicy app/any: a check of another server"),
     ({"policy any": policy("app/any", session() | {"mergeType": "StrategicMerge"})},
      "SecurityPolicy app/any: a form of a rule that is not one of the four"),
