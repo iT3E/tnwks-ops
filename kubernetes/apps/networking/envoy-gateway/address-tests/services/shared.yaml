@@ -1,0 +1,26 @@
+---
+# In the form of the shared addresses (../../../ingress-nginx-internal/shared-vip).
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge-test-shared
+  namespace: networking
+  labels:
+    tnwks.us/shared-vip: "true"
+spec:
+  type: LoadBalancer
+  loadBalancerIP: 10.10.95.20
+  externalTrafficPolicy: Cluster
+  selector:
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: ingress-nginx-internal
+    app.kubernetes.io/name: ingress-nginx
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+    - name: https
+      port: 443
+      targetPort: https
+      protocol: TCP

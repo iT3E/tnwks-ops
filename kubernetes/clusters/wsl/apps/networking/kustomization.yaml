@@ -23,6 +23,8 @@ resources:
   - ../../../../apps/networking/ingress-nginx-internal/shared-vip-ks.yaml
   # What a policy of Envoy Gateway may hold.
   - ../../../../apps/networking/envoy-gateway/ks.yaml
+  # The test addresses of the internal Gateway.
+  - ../../../../apps/networking/envoy-gateway/address-tests-site-1-ks.yaml
   - ./app-vips.yaml
   - ../../../../apps/networking/k8s-gateway/ks.yaml
   # UniFi has one active controller across the WSL sites.

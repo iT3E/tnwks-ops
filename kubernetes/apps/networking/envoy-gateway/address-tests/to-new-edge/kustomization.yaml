@@ -1,0 +1,21 @@
+---
+# The Services of the addresses select the proxies of the internal Gateway. The
+# pods do not name their ports, so the target ports change too.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      kind: Service
+      name: edge-test-(shared|own)
+    patch: |-
+      - op: replace
+        path: /spec/selector
+        value:
+          gateway.envoyproxy.io/owning-gateway-name: internal
+          gateway.envoyproxy.io/owning-gateway-namespace: networking
+      - op: replace
+        path: /spec/ports/0/targetPort
+        value: 10080
+      - op: replace
+        path: /spec/ports/1/targetPort
+        value: 10443

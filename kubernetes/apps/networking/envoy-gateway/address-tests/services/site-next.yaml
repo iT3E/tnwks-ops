@@ -1,0 +1,23 @@
+---
+# Asks for the address of site.yaml, and gets it when that Service is gone.
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge-test-site-next
+  namespace: networking
+spec:
+  type: LoadBalancer
+  loadBalancerIP: "${EDGE_TEST_SITE_ADDR}"
+  externalTrafficPolicy: ${LB_EXTERNAL_TRAFFIC_POLICY:=Local}
+  selector:
+    gateway.envoyproxy.io/owning-gateway-name: internal
+    gateway.envoyproxy.io/owning-gateway-namespace: networking
+  ports:
+    - name: http
+      port: 80
+      targetPort: 10080
+      protocol: TCP
+    - name: https
+      port: 443
+      targetPort: 10443
+      protocol: TCP

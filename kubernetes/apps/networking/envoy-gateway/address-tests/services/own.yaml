@@ -1,0 +1,29 @@
+---
+# In the form of the address of one app (../../../ingress-nginx-internal/app-vip).
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge-test-own
+  namespace: networking
+  labels:
+    tnwks.us/shared-vip: "true"
+  annotations:
+    lbipam.cilium.io/ips: "10.10.95.21"
+spec:
+  type: LoadBalancer
+  loadBalancerClass: io.cilium/bgp-control-plane
+  allocateLoadBalancerNodePorts: false
+  externalTrafficPolicy: Local
+  selector:
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: ingress-nginx-internal
+    app.kubernetes.io/name: ingress-nginx
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+    - name: https
+      port: 443
+      targetPort: https
+      protocol: TCP
