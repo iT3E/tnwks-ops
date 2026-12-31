@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.852.0 - 2026-12-31
+
+### Changed
+
+* ski-dev: the preview site of the ski planner is now the dev site, at ski-dev.home.arpa; ski-preview.home.arpa stops. A release reaches dev on its own, and the live site by a pull request that waits for a merge by hand
+
 ## v2.851.0 - 2026-12-31
 
 ### Changed
