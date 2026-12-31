@@ -425,6 +425,48 @@ subjects:
 apiVersion: v1
 kind: ServiceAccount
 metadata:
+  name: flux-child-ski-planner-terrain-check
+  namespace: flux-system
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: flux-child-ski-planner-terrain-check
+  namespace: ski-planner
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: flux-child
+subjects:
+- kind: ServiceAccount
+  name: flux-child-ski-planner-terrain-check
+  namespace: flux-system
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: flux-child-ski-preview
+  namespace: flux-system
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: flux-child-ski-preview
+  namespace: ski-preview
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: flux-child
+subjects:
+- kind: ServiceAccount
+  name: flux-child-ski-preview
+  namespace: flux-system
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
   name: flux-child-sonarr
   namespace: flux-system
 automountServiceAccountToken: false

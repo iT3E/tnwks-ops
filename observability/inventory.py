@@ -320,8 +320,9 @@ INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "agents": ["homelab-wsl"], "age
 # Names on a shared VIP that are never probed, so they raise no uptime alert and
 # use no error budget: the lab (agents-lab) is started and stopped by hand, so
 # down is a normal state for it. The router record stays. The test version of
-# the ski planner (docs/apps/ski-planner.md) too, until its first release.
-UNPROBED = {"lab-agents", "ski"}
+# the ski planner (docs/apps/ski-planner.md) too, until its first release, and
+# its preview site (docs/apps/ski-preview.md), which can show broken work.
+UNPROBED = {"lab-agents", "ski", "ski-preview"}
 
 
 # The apps whose probe asks the name under the apex (apex_apps in dns-sites.tf,

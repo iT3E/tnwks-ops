@@ -88,5 +88,8 @@ jobs:
       - name: Test the gates of agent branches
         run: python3 -m unittest discover -s .github/scripts -p test_ci_gates.py
 
+      - name: Test the inventory of outside sources
+        run: python3 -m unittest discover -s .github/scripts -p test_outside_sources.py
+
       - name: Test the call step of the platform review
         run: python3 -m unittest discover -s .github/scripts -p test_renovate_review_call.py

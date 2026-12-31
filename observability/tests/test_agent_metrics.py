@@ -68,7 +68,13 @@ KEEP = {
     # an exec call of its own and passes when the command in it fails, so the
     # passed calls of the tool metric can not tell that the sandbox works.
     "openclaw.exec.duration_ms": ["openclaw.exec.target", "openclaw.outcome"],
+    # Tool use by name, made in Alloy from the histogram of the tool calls: a
+    # counter of the calls with the reason of a failure, and one of their time.
+    "openclaw.tool.calls": ["openclaw.tool", "openclaw.tool.failure"],
+    "openclaw.tool.time": ["openclaw.tool"],
 }
+# The instruments that Alloy makes: no product sends them, so the filter drops them.
+MADE = ("openclaw.tool.calls", "openclaw.tool.time")
 
 
 def config_text() -> str:
@@ -103,7 +109,7 @@ def test_the_filter_keeps_the_10_instruments_of_the_design():
     (condition,) = re.findall(r"`([^`]+)`", block('otelcol.processor.filter "agent_metrics"'))
     pattern = re.fullmatch(r'not IsMatch\(name, "(.+)"\)', condition).group(1).replace("\\\\", "\\")
     for name in KEEP:
-        assert re.fullmatch(pattern, name), name
+        assert bool(re.fullmatch(pattern, name)) == (name not in MADE), name
     for name in ("openclaw.message.queued", "openclaw.cost.usd", "openclaw.skill.used", "gen_ai.client.token.usage",
                  "openclaw.tokensx", "xopenclaw.tokens", "openclaw.session.state",
                  "openclaw.tool.execution.blocked", "openclaw.exec.duration_msx"):
@@ -200,6 +206,9 @@ def estimate() -> int:
                   + real("openclaw.state") + real("openclaw.model")
                   # A failed tool call reads other: absent or other.
                   + (real("openclaw.toolName") + 1) * 2 * HISTOGRAM_SERIES
+                  # Each tool with each reason, and with none; then its time.
+                  + (real("openclaw.tool") + 1) * (real("openclaw.tool.failure") + 2)
+                  + real("openclaw.tool") + 1
                   + (real("openclaw.exec.target") + 1) * real("openclaw.outcome") * HISTOGRAM_SERIES)
     return total
 
@@ -353,7 +362,7 @@ def lab():
             assert all(s == "healthy" for s in states.values()), states
             return states
         eventually(components)
-        good = [sum_metric(name, [ALL]) for name in KEEP if not name.endswith(".duration_ms")]
+        good = [sum_metric(name, [ALL]) for name in KEEP if not name.endswith(".duration_ms") and name not in MADE]
         good.append(histogram("openclaw.message.delivery.duration_ms", [{**ALL, "openclaw.outcome": "error"}]))
         good.append(histogram("openclaw.tool.execution.duration_ms", [ALL]))
         good.append(histogram("openclaw.exec.duration_ms", [ALL]))
@@ -420,7 +429,8 @@ def test_each_kept_instrument_has_its_labels_and_no_other(lab):
                      "openclaw_tool_execution_duration_ms_milliseconds_sum",
                      "openclaw_exec_duration_ms_milliseconds_bucket",
                      "openclaw_exec_duration_ms_milliseconds_count",
-                     "openclaw_exec_duration_ms_milliseconds_sum"}, names
+                     "openclaw_exec_duration_ms_milliseconds_sum",
+                     "openclaw_tool_calls_total", "openclaw_tool_time_milliseconds_total"}, names
     for s in pilot:
         base = re.sub(r"(_milliseconds)?_(total|bucket|count|sum)$", "", s["__name__"])
         instrument = next(n for n in KEEP if n.replace(".", "_") == base)

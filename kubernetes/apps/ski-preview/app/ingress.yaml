@@ -1,0 +1,27 @@
+---
+# The home network only: the internal ingress and a record of the router
+# (dns-sites.tf). The name is outside tnwks.us on purpose. The cookie of the
+# sign-in proxy is on .tnwks.us, and a browser would send it to this unreviewed
+# code. So never move this host to a name under tnwks.us.
+#
+# No tls: no issuer here covers the name, and without it nginx sends no redirect
+# to https.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ski-preview
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+spec:
+  ingressClassName: nginx-internal
+  rules:
+    - host: ski-preview.home.arpa
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ski-preview
+                port:
+                  name: http
