@@ -33,8 +33,6 @@ spec:
           type: RuntimeDefault
       containers:
         - name: collector
-          # PLACEHOLDER: release 0.1.0 is not published yet. Put its digest in
-          # place of the zeros before the merge. Both containers use this line.
           image: &image ghcr.io/it3e/tnwks-ski-planner:0.1.0@sha256:df877ecbb42af751a01b224b18290376c5e51d21059ccf8714dd8b0ed765bae9
           args: ["poc"]
           env:
