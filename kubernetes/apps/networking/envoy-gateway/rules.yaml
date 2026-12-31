@@ -1,0 +1,108 @@
+---
+# The access rule of each route (README.md): site, namespace, object, rule.
+wsl:
+  agents-household:
+    openclaw: group household
+    openclaw-public: group household
+    openclaw-sandbox: group household
+    openclaw-sandbox-public: group household
+  agents-infra:
+    openclaw: group admins
+    openclaw-sandbox: group admins
+  auth:
+    oauth2-proxy: open
+    oauth2-proxy-public: open
+    onboard: open
+  default:
+    hajimari: open
+  flux-system:
+    flux-webhook: open
+    weave-gitops: open
+  home-automation:
+    home-assistant-app: open
+    home-assistant-internal: open
+    home-assistant-mcp-refused: closed
+    home-assistant-mcp-refused-internal: closed
+    zwave-js-ui: signed-in
+  monitoring:
+    alertmanager: open
+    alloy: open
+    blackbox-exporter: open
+    grafana: signed-in
+    grafana-embed: open
+    grafana-embed-login: closed
+    kube-prometheus-stack-prometheus: open
+    pyrra: signed-in
+  networking:
+    unifi: signed-in
+  production:
+    changedetection: group admins
+    changedetection-api: open
+    firefly: group admins
+    firefly-api: open
+    frigate: signed-in
+    jellyfin-app: open
+    jellyfin-internal: open
+    mealie: open
+    mealie-embed: open
+    mealie-embed-kiosk-login: open
+    mealie-embed-refused: closed
+    ombi: open
+    ombi-f: open
+    ombi-redirect: open
+    packing-api: signed-in
+    sites: open
+    sites-private: signed-in
+    things-api: open
+    things-api-admin: signed-in
+    things-api-old-webhook: open
+    transcriber: group transcriber
+    vaultwarden: open
+    wizarr: open
+  selfhosted:
+    echo-server: open
+    immich: open
+    immichframe: open
+    kitchen-screensaver: open
+    obsidian-couchdb: open
+    plausible: signed-in
+    plausible-tracking: open
+wsl-02:
+  agents-lab:
+    openclaw: group admins
+  home-automation:
+    home-assistant-internal: open
+    home-assistant-mcp-refused-internal: closed
+  media:
+    prowlarr: open
+    qbittorrent: open
+    radarr: open
+    sonarr: open
+  monitoring:
+    alertmanager: open
+    grafana: signed-in
+    grafana-embed: open
+    grafana-embed-login: closed
+    kube-prometheus-stack-prometheus: open
+    pyrra: signed-in
+  networking:
+    unifi: signed-in
+  production:
+    changedetection: group admins
+    changedetection-api: open
+    firefly: group admins
+    firefly-api: open
+    jellyfin-internal: open
+    mealie-embed: open
+    mealie-embed-kiosk-login: open
+    mealie-embed-refused: closed
+    transcriber: group transcriber
+  security:
+    wazuh-dashboard: group wazuh-readers
+    wazuh-dashboard-logout: group wazuh-readers
+  selfhosted:
+    immich: open
+    immichframe: open
+    kitchen-screensaver: open
+  ski-planner:
+    ski-planner: open
