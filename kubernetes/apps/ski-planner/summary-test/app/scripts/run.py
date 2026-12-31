@@ -1,9 +1,10 @@
-"""Measure the local models for the summary of the ski planner, one time.
+"""Measure four models for the summary of the ski planner, one time.
 
 Runs in the image of the app. It waits until the gateway knows the key, checks
-that the key lists the three local names and nothing else, and then runs the test
-set of the app (docs/summary.md in tnwks-ski-planner) for each model in turn: they
-share one GPU. The cases are made up, so the log holds no data of a person.
+that the key lists the four names of MODELS and nothing else, and then runs the test
+set of the app (docs/summary.md in tnwks-ski-planner) for each model in turn: the
+three local ones share one GPU. The last one is Claude Sonnet on the model bridge.
+The cases are made up, so no data of a person goes to it or into the log.
 
 Exit code 0 means that each model was measured, passed or not. Read the log.
 """
@@ -17,7 +18,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-MODELS = ("gemma3:12b", "qwen3:8b", "llama3.1:8b")
+# The hosted name is here only while the app has one user. Take it out here and off
+# the key (DECLARED in ensure_keys.py) before a second person uses the app.
+MODELS = ("gemma3:12b", "qwen3:8b", "llama3.1:8b", "claude-sonnet-bridge-infra")
 WAIT_S = 5 * 60
 STEP_S = 30
 OUT = Path("/tmp/readings")
@@ -51,7 +54,7 @@ def main() -> int:
     if names is None:
         return 1
     if names != set(MODELS):
-        # Never the names: a hosted one here means a wrong key, so nothing is asked.
+        # Never the names: any other list means a wrong key, so nothing is asked.
         print(f"summary-test result=failed reason=other-models count={len(names)}", flush=True)
         return 1
     codes = {}

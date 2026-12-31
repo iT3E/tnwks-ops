@@ -111,15 +111,30 @@ One run is about 220 KB before PostgreSQL packs it. Four runs a day until 30 Apr
 
 The app is not in `bin/site-failover-apps.json`: its router is on one site.
 
-## The test of the local models
+## The test of the models
 
 The app writes a short summary with fixed rules. A local model can select the facts
 in their place when it passes a test. The app does not ask a model today.
 
 The CronJob `ski-planner-summary-test` (`summary-test/`) holds that test, for the three
-local models in turn: ten made-up cases for each, and it changes nothing in the app. It is
-suspended, so it never starts by itself. The run stops before the first question when the
-key lists any name but those three.
+local models and then `claude-sonnet-bridge-infra` (Claude Sonnet on the model bridge):
+ten made-up cases for each, and it changes nothing in the app. It is suspended, so it
+never starts by itself. The run stops before the first question when the key lists any
+other set of names.
+
+**The condition for Sonnet.** The key lists this one hosted name only while the app has
+one user. Before a second person uses the app, take the name out of `DECLARED` in
+`ensure_keys.py` and out of `MODELS` in `summary-test/app/scripts/run.py`. The gateway
+then takes it off the key at its next start. No other hosted name goes on this key, and
+no Bedrock name.
+
+- **Not yet.** The app takes the names of `LOCAL_MODELS` in its code only. With the image
+  of today the Sonnet part ends with `SUMMARY_MODEL is not a local model` and asks
+  nothing. It needs a release of the app that takes the name.
+- **The plan.** Sonnet uses the same Claude plan as the agents. One run is 11 requests:
+  one to warm up and one for each case. At the usage limit each of them gets a 429, and
+  nothing tries again: not the test, not the gateway
+  ([One attempt to the bridge](litellm.md#one-attempt-to-the-bridge)) and not the bridge.
 
 | Part | Where |
 | --- | --- |

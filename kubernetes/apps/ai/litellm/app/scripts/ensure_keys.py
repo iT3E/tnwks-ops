@@ -119,8 +119,10 @@ DECLARED = {
     "agents-workflows": {"models": ["agents-workflows"]},
     "agents-pilot": {"models": ["agents-pilot", "agents-pilot-embeddings"]},
     "agents-lab": {"models": ["agents-lab", "gpt-realtime-2.1"], "max_budget": 10, "budget_duration": "30d"},
-    # The local models only: no text of the ski planner goes to a hosted one.
-    "ski-planner": {"models": ["gemma3:12b", "llama3.1:8b", "qwen3:8b"]},
+    # The local models, and one hosted name: Claude Sonnet on the model bridge.
+    # That name is here only while the app has one user. Take it off this list
+    # before a second person uses the app. No other hosted name, and no Bedrock one.
+    "ski-planner": {"models": ["claude-sonnet-bridge-infra", "gemma3:12b", "llama3.1:8b", "qwen3:8b"]},
     "transcriber": {"models": ["claude-sonnet"]},
 }
 # The value of these aliases is made by the seal and has no "sk-", and LiteLLM takes

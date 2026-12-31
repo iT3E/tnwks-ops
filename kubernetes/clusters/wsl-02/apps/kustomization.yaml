@@ -191,7 +191,7 @@ resources:
   - ../../../apps/ski-planner/router/ks.yaml
   - ../../../apps/ski-planner/app-ks.yaml
   - ../../../apps/ski-planner/terrain-check/ks.yaml
-  # One run that measures the local models for its summary. Out after the test.
+  # One run that measures the models for its summary. Out after the test.
   - ../../../apps/ski-planner/summary-test/ks.yaml
   # Its preview site: unreviewed work, samples only, no egress
   # (docs/apps/ski-preview.md).

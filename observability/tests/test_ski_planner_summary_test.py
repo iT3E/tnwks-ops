@@ -1,7 +1,8 @@
-"""The one run that measures the local models for the ski planner
-(docs/apps/ski-planner.md, "The test of the local models").
+"""The one run that measures the models for the ski planner
+(docs/apps/ski-planner.md, "The test of the models").
 
-- Its key lists the local names only, and the script refuses any other list.
+- Its key lists the local names and one hosted name, and the script refuses any
+  other list.
 - Only its pod reaches the gateway, at the address of the cluster-settings.
 - It never starts by itself.
 """
@@ -22,6 +23,9 @@ SKI = ROOT / "kubernetes/apps/ski-planner"
 APP = SKI / "summary-test/app"
 NAME = "ski-planner-summary-test"
 LOCAL = {"gemma3:12b", "llama3.1:8b", "qwen3:8b"}
+# Only while the app has one user. It goes out before a second person uses the app.
+HOSTED = "claude-sonnet-bridge-infra"
+LISTED = LOCAL | {HOSTED}
 
 
 def load(path, name):
@@ -140,15 +144,19 @@ def test_no_log_line_of_the_sidecar_has_the_value(monkeypatch, tmp_path, capsys,
     assert MADE[-4:] not in out and MADE[:8] not in out
 
 
-def test_the_key_lists_the_local_models_only(run, monkeypatch):
+def test_the_key_lists_the_local_models_and_one_hosted_name(run, monkeypatch):
     monkeypatch.setenv("LITELLM_MASTER_KEY", "sk-test-master-not-a-key")
     keys = load(ROOT / "kubernetes/apps/ai/litellm/app/scripts/ensure_keys.py", "ensure_keys_ski")
-    assert keys.DECLARED["ski-planner"] == {"models": sorted(LOCAL)}
-    assert set(run.MODELS) == LOCAL
+    assert keys.DECLARED["ski-planner"] == {"models": sorted(LISTED)}
+    assert len(run.MODELS) == len(LISTED) and set(run.MODELS) == LISTED
     config = yaml.safe_load((ROOT / "kubernetes/apps/ai/litellm/app/configmap.yaml").read_text())
     entries = yaml.safe_load(config["data"]["config.yaml"])["model_list"]
-    backend = {e["model_name"]: e["litellm_params"] for e in entries if e["model_name"] in LOCAL}
-    assert set(backend) == LOCAL
+    backend = {e["model_name"]: e["litellm_params"] for e in entries if e["model_name"] in LISTED}
+    assert set(backend) == LISTED
+    hosted = backend.pop(HOSTED)
+    assert hosted["api_base"] == "http://model-bridge.ai.svc.cluster.local:8080"
+    # At the usage limit of the plan the gateway sends no second request.
+    assert hosted["num_retries"] == 0
     for params in backend.values():
         assert params["model"].startswith("ollama_chat/") and params["api_base"] == "$" + "{OLLAMA_BASE_URL}"
 
@@ -172,8 +180,12 @@ def test_only_its_pod_reaches_the_gateway():
     }
 
 
-def test_a_key_with_another_model_asks_nothing(run, monkeypatch, capsys):
-    monkeypatch.setattr(run, "names_of_the_key", lambda url, key: LOCAL | {"claude-sonnet"})
+@pytest.mark.parametrize("names", [
+    LISTED | {"claude-sonnet"}, LISTED | {"agents-infra-sonnet-bedrock"},
+    LISTED | {"claude-haiku-bridge-infra"}, LOCAL, LOCAL | {"claude-opus-bridge-infra"}, set(),
+])
+def test_a_key_with_any_other_list_asks_nothing(run, monkeypatch, capsys, names):
+    monkeypatch.setattr(run, "names_of_the_key", lambda url, key: names)
     monkeypatch.setattr(run.subprocess, "run", lambda *a, **k: pytest.fail("a model was asked"))
     assert run.main() == 1
     assert "reason=other-models" in capsys.readouterr().out
@@ -191,7 +203,7 @@ def test_no_key_ends_and_says_nothing_secret(run, monkeypatch, capsys):
     assert "test-value" not in out and "gateway" not in out
 
 
-@pytest.mark.parametrize(("codes", "expect"), [((0, 1, 1), 0), ((0, 2, 0), 1)])
+@pytest.mark.parametrize(("codes", "expect"), [((0, 1, 1, 0), 0), ((0, 2, 0, 0), 1), ((0, 1, 1, 2), 1)])
 def test_each_model_runs_and_the_keys_come_last(run, monkeypatch, capsys, codes, expect):
     asked = []
 
@@ -204,7 +216,7 @@ def test_each_model_runs_and_the_keys_come_last(run, monkeypatch, capsys, codes,
         assert command[:3] == [sys.executable, "-m", "ski_planner.summary_eval"]
         return type("Done", (), {"returncode": codes[len(asked) - 1]})
 
-    monkeypatch.setattr(run, "names_of_the_key", lambda url, key: LOCAL)
+    monkeypatch.setattr(run, "names_of_the_key", lambda url, key: LISTED)
     monkeypatch.setattr(run.subprocess, "run", fake)
     assert run.main() == expect
     out = capsys.readouterr().out

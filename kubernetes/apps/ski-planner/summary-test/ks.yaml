@@ -1,6 +1,6 @@
 ---
-# homelab-wsl-02 only: the one run that measures the local models for the
-# summary (docs/apps/ski-planner.md). It applies a suspended CronJob, so a merge
+# homelab-wsl-02 only: the one run that measures three local models and Claude
+# Sonnet for the summary (docs/apps/ski-planner.md). It applies a suspended CronJob, so a merge
 # starts nothing. A later pull request takes it out of the overlay, and Flux then
 # deletes it.
 apiVersion: kustomize.toolkit.fluxcd.io/v1
