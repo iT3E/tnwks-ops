@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.848.0 - 2026-12-31
+
+### Added
+
+* On the LAN, the router leads the host of the sign-in server under the apex to its own VIP on the internal controller. The internal host stays.
+
 ## v2.847.0 - 2026-12-31
 
 ### Added
