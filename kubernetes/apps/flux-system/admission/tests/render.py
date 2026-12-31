@@ -14,6 +14,8 @@ the Python of the repository (observability), writes:
   Kustomization that applies it and the user that it applies as, with the
   account that the patches of its parent give it (lockdown.py), after the
   substitution of the settings of the site;
+- edge_test_9.json: the role and the admission rule of the failover test of
+  the edge (networking/envoy-gateway/test-9);
 - owned.json: each other object of a child outside the class that names
   its own account (step 2c), with that account as the user: the objects of
   its build, and each Secret of its SOPS files by its name, namespace and
@@ -173,6 +175,9 @@ def main(out: Path) -> None:
     (out / "policy.json").write_text(json.dumps(policy))
     infra_flux = [d for d in yaml.safe_load_all((HERE.parent / "app/infra-flux-mcp.yaml").read_text()) if d]
     (out / "infra_flux_policy.json").write_text(json.dumps(infra_flux))
+    test_9 = classlist.build(ROOT / "kubernetes/apps/networking/envoy-gateway/test-9").docs
+    (out / "edge_test_9.json").write_text(json.dumps(
+        [d for d in test_9 if d["kind"] not in ("Job", "ServiceAccount")]))
     (out / "crds.json").write_text(json.dumps(crds))
     (out / "kustomizations.json").write_text(json.dumps(kustomizations))
     (out / "helmreleases.json").write_text(json.dumps(helmreleases))

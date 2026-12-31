@@ -1,0 +1,85 @@
+---
+# One run of the test (scripts/edge_test_9.py). No time limit removes it: Flux
+# would make it again, and run it again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: edge-test-9
+  namespace: networking
+  annotations:
+    # A Job can not change: a new script or a new setting makes a new one.
+    kustomize.toolkit.fluxcd.io/force: enabled
+spec:
+  # A second try after a lost pod or a run with no result. It starts with the
+  # scale back to 2. A FAIL (exit code 10) is a result, so it gets none.
+  backoffLimit: 1
+  podFailurePolicy:
+    rules:
+      - action: FailJob
+        onExitCodes:
+          operator: In
+          values: [10]
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: edge-test-9
+    spec:
+      restartPolicy: Never
+      serviceAccountName: edge-test-9
+      automountServiceAccountToken: true
+      enableServiceLinks: false
+      # Time for the scale back after a stop.
+      terminationGracePeriodSeconds: 300
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: test
+          image: docker.io/library/python:3.15.3-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
+          command: ["python3", "-u", "/scripts/edge_test_9.py"]
+          env:
+            # The objects of the test. rbac.yaml and admission.yaml name them too.
+            - name: CONTROLLER
+              value: envoy-gateway
+            - name: GATEWAY
+              value: public
+            - name: SERVICE
+              value: edge-public
+            - name: TEST_ROUTE
+              value: networking/edge-test-public
+            - name: SIGN_IN_ROUTE
+              value: selfhosted/plausible
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: JOB_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['batch.kubernetes.io/job-name']
+            - name: JOB_UID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.labels['batch.kubernetes.io/controller-uid']
+          resources:
+            requests:
+              cpu: 50m
+              memory: 48Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        - name: scripts
+          configMap:
+            name: edge-test-9
