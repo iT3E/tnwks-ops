@@ -89,13 +89,14 @@ static_resources:
                         # The one site inside: the ski planner, by its exact
                         # name over plain HTTP (docs/apps/browserless.md, "The
                         # one site inside"). It goes to the pod of the app, not
-                        # to an address of the home network.
+                        # to an address of the home network. With the port:
+                        # Chrome turns http with no port into https.
                         - match:
                             prefix: "/"
                             headers:
                               - name: ":authority"
                                 string_match:
-                                  exact: ski.internal.tnwks.us
+                                  exact: ski.internal.tnwks.us:8080
                           route:
                             cluster: ski-planner
                         # Any other request that is not CONNECT.
