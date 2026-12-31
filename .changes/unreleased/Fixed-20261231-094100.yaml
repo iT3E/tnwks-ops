@@ -1,0 +1,3 @@
+kind: Fixed
+body: The metrics of the personal agents keep the name of the agent, the tool and the reason of a failed tool call, which all read other before
+time: 2026-12-31T09:41:00.000000Z
