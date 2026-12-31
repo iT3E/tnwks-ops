@@ -23,6 +23,9 @@ components:
   - ../../../../../../components/edge-route/internal
 ```
 
+The parts change the first rule of the HTTPRoute. A second rule writes the three
+headers itself, and removes `Authorization` itself where the first one does.
+
 ## An app that speaks HTTPS
 
 The HTTPRoute has two annotations, and the build fails without one of them:

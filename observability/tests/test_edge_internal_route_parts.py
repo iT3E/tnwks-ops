@@ -29,6 +29,9 @@ NOTES = {"edge.home.arpa/group": "team-a", "edge.home.arpa/backend-ca": "app-ca"
          "edge.home.arpa/backend-host": "app.sample.svc"}
 PARENT = {"group": "gateway.networking.k8s.io", "kind": "Gateway", "name": "internal", "namespace": "networking"}
 PUBLIC_SIGN_IN = "https://oauth2.${SECRET_DOMAIN}/oauth2/start"
+ADDRESS = "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
+HEADERS = [{"name": "X-Real-IP", "value": ADDRESS}, {"name": "X-Forwarded-For", "value": ADDRESS},
+           {"name": "X-Forwarded-Host", "value": "%REQ(:authority)%"}]
 SIGN_IN = "https://oauth2.${INTERNAL_DOMAIN}/oauth2/start"
 
 
@@ -48,12 +51,14 @@ def objects(folder):
     return {d["kind"]: d for d in yaml.safe_load_all(out.stdout) if d}
 
 
-def sample(tmp_path, *parts, notes=None):
+def sample(tmp_path, *parts, notes=None, second=None):
     here = tmp_path.resolve() / "sample"
     here.mkdir()
     route = {"apiVersion": "gateway.networking.k8s.io/v1", "kind": "HTTPRoute",
              "metadata": {"name": "sample", "annotations": NOTES if notes is None else notes},
              "spec": {"rules": [{"filters": [], "backendRefs": [{"name": "app", "port": 443}]}]}}
+    if second is not None:
+        route["spec"]["rules"].append({"filters": second, "backendRefs": [{"name": "app", "port": 443}]})
     (here / "route.yaml").write_text(yaml.safe_dump(route), encoding="utf-8")
     (here / "kustomization.yaml").write_text(yaml.safe_dump({
         "resources": ["route.yaml"], "components": [os.path.relpath(PARTS / p, here) for p in parts]}), encoding="utf-8")
@@ -63,6 +68,10 @@ def sample(tmp_path, *parts, notes=None):
 def parts_of(folder):
     doc = yaml.safe_load((folder / "kustomization.yaml").read_text(encoding="utf-8"))
     return [p.name for p in ((folder / c).resolve() for c in doc.get("components", [])) if p.parent == PARTS]
+
+
+def modifiers(rule):
+    return [f["requestHeaderModifier"] for f in rule.get("filters", []) if f["type"] == "RequestHeaderModifier"]
 
 
 def faults(folder):
@@ -79,6 +88,10 @@ def faults(folder):
     found += [f"kind {k}" for k in sorted(set(docs) - KINDS)]
     found += [f"name of {k}" for k, d in docs.items() if d["metadata"]["name"] != folder.name]
     found += [f"label of {k}" for k, d in docs.items() if d["metadata"].get("labels", {}).get(LABEL) != "internal"]
+    # The parts reach the first rule. A route writes the headers of another one.
+    want = {"set": HEADERS} | ({"remove": ["Authorization"]} if "drop-authorization" in after else {})
+    rules = docs["HTTPRoute"]["spec"]["rules"] if "HTTPRoute" in docs else []
+    found += [f"headers of rule {n}" for n, one in enumerate(rules, 1) if modifiers(one) != [want]]
     return found
 
 
@@ -87,8 +100,7 @@ FOLDERS = sorted(p.parent for p in (ROOT / "kubernetes/apps").rglob("routes/*/ku
 
 
 def headers(route):
-    return [f["requestHeaderModifier"] for f in route["spec"]["rules"][0]["filters"]
-            if f["type"] == "RequestHeaderModifier"]
+    return modifiers(route["spec"]["rules"][0])
 
 
 @pytest.mark.parametrize("rule", sorted(RULES))
@@ -105,7 +117,7 @@ def test_both_gateways_give_an_app_the_same_headers(tmp_path):
     internal = headers(objects(sample(tmp_path, "open", "internal"))["HTTPRoute"])
     public = headers(objects(sample(tmp_path / "a", "open", "public"))["HTTPRoute"])
     assert internal == public
-    assert [h["name"] for h in internal[0]["set"]] == ["X-Real-IP", "X-Forwarded-For", "X-Forwarded-Host"]
+    assert internal == [{"set": HEADERS}]
 
 
 @pytest.mark.parametrize("rule", sorted(SESSION))
@@ -136,7 +148,7 @@ def test_authorization_is_removed(tmp_path):
     folder = sample(tmp_path, "open", "internal", "drop-authorization")
     assert faults(folder) == []
     (both,) = headers(objects(folder)["HTTPRoute"])
-    assert both["remove"] == ["Authorization"] and len(both["set"]) == 3
+    assert both == {"set": HEADERS, "remove": ["Authorization"]}
 
 
 @pytest.mark.parametrize("rule", sorted(SESSION))
@@ -178,6 +190,19 @@ def test_a_folder_with_a_fault_is_refused(tmp_path, monkeypatch, parts, fault):
     if parts[1:2] == ("closed",) or parts == ("internal",):
         monkeypatch.setitem(globals(), "objects", lambda _: {})
     assert fault in faults(sample(tmp_path, *parts))
+
+
+@pytest.mark.parametrize(("parts", "second", "good"), [
+    ((), {"set": HEADERS}, True),
+    ((), {"set": HEADERS[:2]}, False),
+    ((), None, False),
+    (("drop-authorization",), {"set": HEADERS, "remove": ["Authorization"]}, True),
+    (("drop-authorization",), {"set": HEADERS}, False),
+])
+def test_the_second_rule_of_a_route(tmp_path, parts, second, good):
+    filters = [] if second is None else [{"type": "RequestHeaderModifier", "requestHeaderModifier": second}]
+    folder = sample(tmp_path, "open", "internal", *parts, second=filters)
+    assert faults(folder) == ([] if good else ["headers of rule 2"])
 
 
 @pytest.mark.parametrize("folder", FOLDERS, ids=lambda f: f.name)
