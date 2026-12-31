@@ -1,0 +1,5 @@
+kind: Added
+body: >-
+  The internal Ingresses of the sign-in server, Jellyfin, Home Assistant and the
+  household UI also have the hosts under the apex. The internal hosts stay.
+time: 2026-12-31T23:30:00.000000000Z
