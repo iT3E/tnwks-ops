@@ -353,7 +353,8 @@ client. The coordinator has it as the server entry `coord_mealie` of its
   Mealie too, but no tool calls it. The way back of a wrong delete is the
   point-in-time restore of `mealie-pg`.
 - **The network.** Only the gateway reaches the server. The server reaches
-  Mealie of this site on port 9000 under `/api/`, and DNS for that one name.
+  Mealie on port 9000 under `/api/`, on either WSL site, and DNS for that one
+  name.
 - **The privacy.** The Mealie group and household are private. Three tools can
   set a recipe or a cookbook public, and Mealie still answers 404 on its
   explore routes without a login (ADR-094). The CronJob
