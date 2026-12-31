@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.803.0 - 2026-12-31
+
+### Changed
+
+* Updates of the platform apps in one change: Python 3.15.3 in the last five manifests, workflow agents 0.15.0, git gate 0.9.0 and Mealie MCP 0.2.0
+
 ## v2.802.0 - 2026-12-31
 
 ### Changed
