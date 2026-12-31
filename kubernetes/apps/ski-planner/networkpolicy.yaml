@@ -83,6 +83,70 @@ spec:
             - port: "443"
               protocol: TCP
 ---
+# What the terrain check may reach: DNS, the packages, the code of the model,
+# and its map data (terrain-check/). Nothing calls it.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: terrain-check
+  namespace: ski-planner
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: terrain-check
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+            # Both WSL clusters are one Cilium Cluster Mesh: name this cluster.
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchName: conda.anaconda.org
+        - matchName: files.pythonhosted.org
+        - matchName: codeload.github.com
+        - matchName: prd-tnm.s3.amazonaws.com
+        - matchName: opentopography.s3.sdsc.edu
+        - matchName: imagery.geoplatform.gov
+        # The public map to compare with.
+        - matchName: jrosiene.github.io
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+# Who else may open the page: the fetch proxy of the infra agent, which runs at
+# site 1. The browser of the agent opens the page to check a release
+# (docs/apps/browserless.md, "The one site inside"). A Cilium policy, since only
+# that names the other cluster, and here, since the account of ./app may not
+# apply one.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: ski-planner-infra-browser
+  namespace: ski-planner
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: ski-planner
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: fetch-proxy
+            io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+---
 # What the one run of the summary test may reach: the model gateway of site 1,
 # as LITELLM_URL of the cluster-settings has it, and nothing else. No DNS: the
 # address is an IP. The app itself has no such rule. Take this out together with

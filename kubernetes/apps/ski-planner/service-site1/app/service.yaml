@@ -1,0 +1,19 @@
+---
+# The Service of the ski planner at site 1. The app runs at site 2 only, so
+# this one has no local endpoint, and Cluster Mesh sends the fetch proxy of the
+# infra agent to site 2. Keep it the same as ../../app/service.yaml.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ski-planner
+  labels:
+    app.kubernetes.io/name: ski-planner
+  annotations:
+    service.cilium.io/global: "true"
+spec:
+  selector:
+    app.kubernetes.io/name: ski-planner
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

@@ -60,3 +60,14 @@ spec:
         - ports:
             - port: "443"
               protocol: TCP
+    # The one site inside: the pod of the ski planner at site 2, the other
+    # cluster (docs/apps/browserless.md, "The one site inside").
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: ski-planner
+            app.kubernetes.io/name: ski-planner
+            io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
