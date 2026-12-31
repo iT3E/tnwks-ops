@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.821.0 - 2026-12-31
+
+### Changed
+
+* The sign-in server answers 401 at the path "/" when a request has no session, so that Envoy Gateway can ask it for a session. Each other path answers as before.
+
 ## v2.820.0 - 2026-12-31
 
 ### Added
