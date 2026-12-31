@@ -849,8 +849,9 @@ keeping.
   form of a proxy, each with a private etcd and kube-apiserver, oauth2-proxy,
   a fake issuer, an echo app and the test in one pod. The list in
   `lab/edge-lab/app/kustomization.yaml` says which Jobs run: now
-  `edge-lab-ingress-nginx` and `edge-lab-traefik-native` (Traefik with the
-  Gateway API and its own Middleware). The pod has no token of the cluster,
+  `edge-lab-ingress-nginx`, `edge-lab-envoy-gateway` and
+  `edge-lab-traefik-native` (Traefik with the Gateway API and its own
+  Middleware). The pod has no token of the cluster,
   no volume that stays and no network rule of its own. The result is in Loki
   (`{namespace="agents-lab", app="edge-lab"} |= "EDGELAB"`): one line per
   step, then `result=PASS`, `FAIL` (the proxy misses a step) or `ERROR`.

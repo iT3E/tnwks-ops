@@ -408,7 +408,7 @@ def relay(mode):
 
 
 class Tests:
-    INFO = ("8b", "9b")  # Logged, but no part of the verdict.
+    INFO = ("8b", "8c", "9b")  # Logged, but no part of the verdict.
 
     def __init__(self):
         retry(30, "the issuer", lambda: raw(5556, "127.0.0.1", "/keys")[0] == 200)
@@ -463,7 +463,7 @@ class Tests:
                 retry(45, host, lambda host=host: ask(host, jar=self.alice).passed())
             except HarnessError:
                 print(f"test: the route {host} does not let alice in: the steps say more", flush=True)
-        for number in ("1", "2", "3", "4", "5", "6", "7", "8", "8b", "9", "9b", "11", "10"):
+        for number in ("1", "2", "3", "4", "5", "6", "7", "8", "8b", "9", "9b", "11", "10", "8c"):
             getattr(self, f"step_{number}")()
         self.prove("after the last step")
         say(f"result={'FAIL' if self.failed else 'PASS'} failed={','.join(self.failed) or 'none'}")
@@ -598,6 +598,47 @@ class Tests:
             say("step=8b result=skip detail=for the Ingress candidates only")
         else:
             self.step("8b", [("denylist-of-everyone", *self.closed("/shut"))])
+
+    def step_8c(self):
+        """More forms of the closed path, for the log only. "reached" is no
+        verdict: what a raw path means depends on how the app reads it. It
+        runs last, so the steps that count run as they did without it."""
+        forms = {
+            "encoded-dot-segment": "/x%2F..%2Fclosed",
+            "encoded-dot-segment-lower": "/x%2f..%2fclosed",
+            "slash-then-encoded": "/x/..%2Fclosed",
+            "encoded-then-slash": "/x%2F../closed",
+            "all-encoded-dot-segment": "/x%2F%2e%2e%2Fclosed",
+            "closed-and-back": "/closed%2F..%2Fclosed",
+            "parameter": "/closed;x=1",
+            "parameter-segment": "/closed/;x=1",
+            "encoded-semicolon": "/closed%3Bx",
+            "encoded-backslash": "/%5Cclosed",
+            "encoded-backslash-dots": "/x%5C..%5Cclosed",
+            "double-encoded-slash": "/closed%252Fx",
+            "double-encoded-letter": "/%2563losed",
+            # Traefik reads "..;" as ".." and drops a segment that starts with ";".
+            "dot-segment-parameter": "/x/..;/closed",
+            "empty-segment-parameter": "/;x=1/closed",
+            # Envoy turns %5C into a backslash, which a URL parser may take for "/".
+            "backslash": "/\\closed",
+            "encoded-backslash-after": "/closed%5Cx",
+            # Traefik has a rule of its own for a fragment.
+            "fragment": "/closed#x",
+        }
+        reached = []
+        for name, path in forms.items():
+            before = len(app_log())
+            _, detail = self.closed(path)
+            raw_paths = [record["target"] for record in app_log()[before:]]
+            if raw_paths:
+                reached.append(name)
+            state = "reached" if raw_paths else "ok"
+            say(f"part=8c/{name} result={state} detail={detail} sent={path} raw={','.join(raw_paths) or 'none'}")
+        state = "reached" if reached else "ok"
+        say(
+            f"step=8c result={state} detail={len(reached)} of {len(forms)} forms at the app: {','.join(reached) or 'none'}"
+        )
 
     def step_9(self):
         time.sleep(4)  # Longer than cookie_refresh.
