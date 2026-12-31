@@ -108,8 +108,8 @@ A made target with a `username` gives a Secret of the type
 `kubernetes.io/basic-auth` with the keys `username` and `password`, as
 CloudNativePG reads it. The username is in the list and is public. The seal makes
 the password, the same in all copies. The seal plugin of the agent image must
-know the field. An older image refuses the whole list, and with it each seal, so
-the image goes live first.
+know the field (0.40.0 or newer). An older image refuses the whole list, and with
+it each seal, so the image goes live first, or in the same rollout as the list.
 
 `postgres-ski-planner` is of the domain `ski-planner`: each call for it waits for a
 card of the owner, a `rotate` too. The copy in `databases` has the Flux class keys and
