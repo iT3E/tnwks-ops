@@ -1,0 +1,271 @@
+{
+ "apiVersion": "apiextensions.k8s.io/v1",
+ "kind": "CustomResourceDefinition",
+ "metadata": {
+  "annotations": {
+   "api-approved.kubernetes.io": "https://github.com/kubernetes-sigs/gateway-api/pull/4530",
+   "gateway.networking.k8s.io/bundle-version": "v1.6.1",
+   "gateway.networking.k8s.io/channel": "standard"
+  },
+  "name": "httproutes.gateway.networking.k8s.io"
+ },
+ "spec": {
+  "group": "gateway.networking.k8s.io",
+  "names": {
+   "categories": ["gateway-api"],
+   "kind": "HTTPRoute",
+   "listKind": "HTTPRouteList",
+   "plural": "httproutes",
+   "singular": "httproute"
+  },
+  "scope": "Namespaced",
+  "versions": [
+   {
+    "additionalPrinterColumns": [
+     {"jsonPath": ".spec.hostnames", "name": "Hostnames", "type": "string"},
+     {"jsonPath": ".metadata.creationTimestamp", "name": "Age", "type": "date"}
+    ],
+    "name": "v1",
+    "schema": {
+     "openAPIV3Schema": {
+      "properties": {
+       "apiVersion": {"type": "string"},
+       "kind": {"type": "string"},
+       "metadata": {"type": "object"},
+       "spec": {
+        "properties": {
+         "hostnames": {
+          "items": {
+           "maxLength": 253,
+           "minLength": 1,
+           "pattern": "^(\\*\\.)?[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+           "type": "string"
+          },
+          "maxItems": 16,
+          "type": "array",
+          "x-kubernetes-list-type": "atomic"
+         },
+         "parentRefs": {
+          "items": {
+           "properties": {
+            "group": {
+             "default": "gateway.networking.k8s.io",
+             "maxLength": 253,
+             "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+             "type": "string"
+            },
+            "kind": {
+             "default": "Gateway",
+             "maxLength": 63,
+             "minLength": 1,
+             "pattern": "^[a-zA-Z]([-a-zA-Z0-9]*[a-zA-Z0-9])?$",
+             "type": "string"
+            },
+            "name": {"maxLength": 253, "minLength": 1, "type": "string"},
+            "namespace": {"maxLength": 63, "minLength": 1, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "type": "string"},
+            "port": {"format": "int32", "maximum": 65535, "minimum": 1, "type": "integer"},
+            "sectionName": {
+             "maxLength": 253,
+             "minLength": 1,
+             "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+             "type": "string"
+            }
+           },
+           "required": ["name"],
+           "type": "object"
+          },
+          "maxItems": 32,
+          "type": "array",
+          "x-kubernetes-list-type": "atomic"
+         },
+         "rules": {
+          "default": [{"matches": [{"path": {"type": "PathPrefix", "value": "/"}}]}],
+          "items": {
+           "properties": {
+            "backendRefs": {
+             "items": {
+              "properties": {
+               "filters": {"items": {"type": "object", "x-kubernetes-preserve-unknown-fields": true}, "type": "array"},
+               "group": {
+                "default": "",
+                "maxLength": 253,
+                "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+                "type": "string"
+               },
+               "kind": {
+                "default": "Service",
+                "maxLength": 63,
+                "minLength": 1,
+                "pattern": "^[a-zA-Z]([-a-zA-Z0-9]*[a-zA-Z0-9])?$",
+                "type": "string"
+               },
+               "name": {"maxLength": 253, "minLength": 1, "type": "string"},
+               "namespace": {"maxLength": 63, "minLength": 1, "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "type": "string"},
+               "port": {"format": "int32", "maximum": 65535, "minimum": 1, "type": "integer"},
+               "weight": {"default": 1, "format": "int32", "maximum": 1000000, "minimum": 0, "type": "integer"}
+              },
+              "required": ["name"],
+              "type": "object"
+             },
+             "maxItems": 16,
+             "type": "array",
+             "x-kubernetes-list-type": "atomic"
+            },
+            "filters": {
+             "items": {
+              "properties": {
+               "cors": {"type": "object", "x-kubernetes-preserve-unknown-fields": true},
+               "extensionRef": {"type": "object", "x-kubernetes-preserve-unknown-fields": true},
+               "requestHeaderModifier": {"type": "object", "x-kubernetes-preserve-unknown-fields": true},
+               "requestMirror": {"type": "object", "x-kubernetes-preserve-unknown-fields": true},
+               "requestRedirect": {
+                "properties": {
+                 "hostname": {
+                  "maxLength": 253,
+                  "minLength": 1,
+                  "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+                  "type": "string"
+                 },
+                 "path": {
+                  "properties": {
+                   "replaceFullPath": {"maxLength": 1024, "type": "string"},
+                   "replacePrefixMatch": {"maxLength": 1024, "type": "string"},
+                   "type": {"enum": ["ReplaceFullPath", "ReplacePrefixMatch"], "type": "string"}
+                  },
+                  "required": ["type"],
+                  "type": "object"
+                 },
+                 "port": {"format": "int32", "maximum": 65535, "minimum": 1, "type": "integer"},
+                 "scheme": {"enum": ["http", "https"], "type": "string"},
+                 "statusCode": {"default": 302, "enum": [301, 302, 303, 307, 308], "type": "integer"}
+                },
+                "type": "object"
+               },
+               "responseHeaderModifier": {
+                "properties": {
+                 "add": {
+                  "items": {
+                   "properties": {
+                    "name": {
+                     "maxLength": 256,
+                     "minLength": 1,
+                     "pattern": "^[A-Za-z0-9!#$%&'*+\\-.^_\\x60|~]+$",
+                     "type": "string"
+                    },
+                    "value": {"maxLength": 4096, "minLength": 1, "type": "string"}
+                   },
+                   "required": ["name", "value"],
+                   "type": "object"
+                  },
+                  "maxItems": 16,
+                  "type": "array",
+                  "x-kubernetes-list-map-keys": ["name"],
+                  "x-kubernetes-list-type": "map"
+                 },
+                 "remove": {"items": {"type": "string"}, "maxItems": 16, "type": "array", "x-kubernetes-list-type": "set"},
+                 "set": {"items": {"type": "object", "x-kubernetes-preserve-unknown-fields": true}, "type": "array"}
+                },
+                "type": "object"
+               },
+               "type": {
+                "enum": [
+                 "RequestHeaderModifier",
+                 "ResponseHeaderModifier",
+                 "RequestMirror",
+                 "RequestRedirect",
+                 "URLRewrite",
+                 "ExtensionRef",
+                 "CORS"
+                ],
+                "type": "string"
+               },
+               "urlRewrite": {
+                "properties": {
+                 "hostname": {
+                  "maxLength": 253,
+                  "minLength": 1,
+                  "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+                  "type": "string"
+                 },
+                 "path": {
+                  "properties": {
+                   "replaceFullPath": {"maxLength": 1024, "type": "string"},
+                   "replacePrefixMatch": {"maxLength": 1024, "type": "string"},
+                   "type": {"enum": ["ReplaceFullPath", "ReplacePrefixMatch"], "type": "string"}
+                  },
+                  "required": ["type"],
+                  "type": "object"
+                 }
+                },
+                "type": "object"
+               }
+              },
+              "required": ["type"],
+              "type": "object"
+             },
+             "maxItems": 16,
+             "type": "array",
+             "x-kubernetes-list-type": "atomic"
+            },
+            "matches": {
+             "default": [{"path": {"type": "PathPrefix", "value": "/"}}],
+             "items": {
+              "properties": {
+               "headers": {"items": {"type": "object", "x-kubernetes-preserve-unknown-fields": true}, "type": "array"},
+               "method": {
+                "enum": ["GET", "HEAD", "POST", "PUT", "DELETE", "CONNECT", "OPTIONS", "TRACE", "PATCH"],
+                "type": "string"
+               },
+               "path": {
+                "default": {"type": "PathPrefix", "value": "/"},
+                "properties": {
+                 "type": {"default": "PathPrefix", "enum": ["Exact", "PathPrefix", "RegularExpression"], "type": "string"},
+                 "value": {"default": "/", "maxLength": 1024, "type": "string"}
+                },
+                "type": "object"
+               },
+               "queryParams": {"items": {"type": "object", "x-kubernetes-preserve-unknown-fields": true}, "type": "array"}
+              },
+              "type": "object"
+             },
+             "maxItems": 64,
+             "type": "array",
+             "x-kubernetes-list-type": "atomic"
+            },
+            "name": {
+             "maxLength": 253,
+             "minLength": 1,
+             "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+             "type": "string"
+            },
+            "timeouts": {
+             "properties": {
+              "backendRequest": {"pattern": "^([0-9]{1,5}(h|m|s|ms)){1,4}$", "type": "string"},
+              "request": {"pattern": "^([0-9]{1,5}(h|m|s|ms)){1,4}$", "type": "string"}
+             },
+             "type": "object"
+            }
+           },
+           "type": "object"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "type": "array",
+          "x-kubernetes-list-type": "atomic"
+         }
+        },
+        "type": "object"
+       },
+       "status": {"type": "object", "x-kubernetes-preserve-unknown-fields": true}
+      },
+      "required": ["spec"],
+      "type": "object"
+     }
+    },
+    "served": true,
+    "storage": true,
+    "subresources": {"status": {}}
+   }
+  ]
+ }
+}
