@@ -2,7 +2,7 @@
 
 A private page that helps a small group to choose a ski day. It has no public
 name yet. Today it is a database that nothing uses, a router, and a test
-version of the page on the home network. The code is in the private repository
+version of the page on the home network. The code is in the public repository
 `tnwks-ski-planner`.
 
 Manifests: `kubernetes/apps/ski-planner/`. It runs on homelab-wsl-02. The
@@ -37,8 +37,9 @@ The pod reaches DNS, the router, `api.open-meteo.com` and
 new source needs its host there first.
 
 The image is `ghcr.io/it3e/tnwks-ski-planner`. The clusters hold no pull
-Secret, so the package must be public, as the ones of our other private
-repositories, and the image must stay free of data. GitHub makes a new
+Secret, so the package must be public. The repository, its history and its
+Actions logs are public too, so all of them must stay free of personal data:
+no names, no start points, no planned places. GitHub makes a new
 package of a private repository private. The owner changes it one time by hand,
 in the settings of the package
 ([github.md](../operations/github.md)). Until then `Image exists` in the CI
