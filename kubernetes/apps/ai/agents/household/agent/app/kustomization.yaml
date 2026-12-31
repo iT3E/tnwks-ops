@@ -59,14 +59,16 @@ components:
 configMapGenerator:
   # The guidance files of the Agent Guidance plugin, which adds each to each
   # prompt of finance and the coordinator (plugins.entries.agent-guidance of
-  # openclaw.json): the read guidance (../config/read-guidance.md) and the
+  # openclaw.json): the read guidance (../config/read-guidance.md), the
   # calendar guidance of the coordinator (../config/calendar.md, tnwks-coe
-  # effort 0014, task 3.2). The prepare step copies them to the guidance
-  # volume.
+  # effort 0014, task 3.2) and its note on the dashboard screenshots
+  # (../config/dashboard-screenshots.md, effort 0013). The prepare step copies
+  # them to the guidance volume.
   - name: agent-guidance
     files:
       - read-guidance.md=../config/read-guidance.md
       - calendar.md=../config/calendar.md
+      - dashboard-screenshots.md=../config/dashboard-screenshots.md
     options:
       annotations:
         kustomize.toolkit.fluxcd.io/substitute: disabled
@@ -139,7 +141,10 @@ configMapGenerator:
       - automations-sync.sh=../../../shared/scripts/automations-sync.sh
       - daily-backup.sh=../../../shared/scripts/daily-backup.sh
       - recover-lock.sh=../../../shared/scripts/recover-lock.sh
+      - sandbox-guard.sh=../../../shared/scripts/sandbox-guard.sh
+      - sandbox-reset.sh=../../../shared/scripts/sandbox-reset.sh
       - sandbox-start.sh=../../../shared/scripts/sandbox-start.sh
+      - share-move.sh=../../../shared/scripts/share-move.sh
     # The sandbox gateway of this trust domain, for sandbox-start.sh (the
     # same address as the openshell entry of openclaw.json).
     literals:

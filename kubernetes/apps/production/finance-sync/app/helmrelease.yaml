@@ -126,7 +126,7 @@ spec:
             dependsOn: site-lease-gate
             image:
               repository: ghcr.io/it3e/tnwks-finance-sync
-              tag: 0.2.3@sha256:5b6eb117f39f7cb4739f4d19449241479538a5d09c3f4d82fca824cbfa62d750
+              tag: 0.3.0@sha256:e85952eb21e388e7d2c91350ee393b6dd2337a57a0eb44a26c212887b38ae985
             args:
             - selfcheck
             envFrom:
@@ -150,7 +150,7 @@ spec:
           app:
             image:
               repository: ghcr.io/it3e/tnwks-finance-sync
-              tag: 0.2.3@sha256:5b6eb117f39f7cb4739f4d19449241479538a5d09c3f4d82fca824cbfa62d750
+              tag: 0.3.0@sha256:e85952eb21e388e7d2c91350ee393b6dd2337a57a0eb44a26c212887b38ae985
             args:
             - sync
             envFrom:
@@ -231,7 +231,7 @@ spec:
             dependsOn: site-lease-gate
             image:
               repository: ghcr.io/it3e/tnwks-finance-sync
-              tag: 0.2.3@sha256:5b6eb117f39f7cb4739f4d19449241479538a5d09c3f4d82fca824cbfa62d750
+              tag: 0.3.0@sha256:e85952eb21e388e7d2c91350ee393b6dd2337a57a0eb44a26c212887b38ae985
             args:
             - selfcheck
             envFrom:
@@ -255,7 +255,7 @@ spec:
           app:
             image:
               repository: ghcr.io/it3e/tnwks-finance-sync
-              tag: 0.2.3@sha256:5b6eb117f39f7cb4739f4d19449241479538a5d09c3f4d82fca824cbfa62d750
+              tag: 0.3.0@sha256:e85952eb21e388e7d2c91350ee393b6dd2337a57a0eb44a26c212887b38ae985
             args:
             - amazon-enrich
             envFrom:

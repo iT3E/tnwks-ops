@@ -11,10 +11,8 @@
 # clusters are one Cilium Cluster Mesh, so each peer names this cluster: a
 # pod of the other cluster with the same labels does not match.
 #
-# The route main-browser of the gateway, the proxy flag of the browser and
-# the rule of the fetch proxy for the browser come together. The browser is
-# deployed, not live for use, until the config of the main agent names the
-# route (docs/apps/playwright-mcp.md, "The switch").
+# The one route to it is household-browser of the gateway, for finance and
+# health (docs/apps/playwright-mcp.md).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:

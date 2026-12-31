@@ -43,18 +43,13 @@ keys. The job reads it as OPENAI_ADMIN_KEY from the Secret
 Anyone who can read the Secrets of `monitoring` can read it, so keep it
 read-only.
 
-To rotate it, give the file a new data key first ([sops.md](sops.md), "A new
-value"). Then read the new key from a file, so the value never appears in
-the shell history or in an argument:
+The key starts with `sk-admin-`. A normal API key gets HTTP 403, whatever its
+project permissions are.
 
-```sh
-f=kubernetes/apps/monitoring/openai-cost/app/secret.sops.yaml
-bin/sops --rotate --in-place "$f"
-tr -d '\r\n ' < file | jq -Rs . | bin/sops set --value-stdin "$f" '["stringData"]["OPENAI_ADMIN_KEY"]'
-```
-
-Then delete the file and merge the change. Revoke the old key in OpenAI
-after the next run succeeds.
+To rotate it, create a new admin key and seal it: the target
+`openai-cost-admin-key` of [the seal](../apps/seal.md) writes the file, so the
+value never appears in a chat, a shell or a file. The next run reads the new
+key. Revoke the old key in OpenAI after that run succeeds.
 
 ## Realtime voice cost by agent
 

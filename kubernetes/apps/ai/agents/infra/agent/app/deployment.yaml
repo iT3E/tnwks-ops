@@ -98,15 +98,22 @@ spec:
         # config of the host approval plugin does not pass the checks of the
         # plugin.
         # It prints the key name and the reason only, never a value. The
-        # policy check (the Component in app/kustomization.yaml) runs next.
+        # policy check (the Component in app/kustomization.yaml) runs next. This
+        # step makes the private directory that the policy check has as its
+        # /tmp: OpenClaw refuses a /tmp that is writable by all and has no
+        # sticky bit, as the root of an emptyDir is.
         - name: values-check
-          image: &image ghcr.io/it3e/tnwks-agent-image:0.37.0@sha256:4ca7316d17a8d0bc5e4d1d7e0c83e3447706c1ba11505ca41565816eab1ae224
+          # BEGIN live agent image
+          image: &image ghcr.io/it3e/tnwks-agent-image:0.38.1@sha256:679cf10242498a7228398c72a24990f707aba69b7869e2f0113cb02a9577d020
+          # END live agent image
           imagePullPolicy: IfNotPresent
           command:
             - sh
             - -c
             - |
               set -eu
+              mkdir -p /scratch/tmp
+              chmod 0700 /scratch/tmp
               for k in OPENCLAW_GATEWAY_TOKEN LITELLM_KEY_INFRA TELEGRAM_BOT_TOKEN TELEGRAM_ALLOW_FROM MCP_KEY_INFRA MCP_HOST_KEY \
                 OPENCLAW_UI_ALLOW_USER BRAVE_API_KEY BROWSERLESS_TOKEN; do
                 v=$(printenv "$k" || true)
@@ -176,6 +183,8 @@ spec:
             - name: mcp-gateway-config
               mountPath: /gateway
               readOnly: true
+            - name: policy-check-tmp
+              mountPath: /scratch
           securityContext: &containerSecurity
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

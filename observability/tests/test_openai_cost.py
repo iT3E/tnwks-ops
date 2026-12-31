@@ -151,6 +151,20 @@ class Main(unittest.TestCase):
             self.main(mock.Mock(), {**self.ENV, "OPENAI_ADMIN_KEY": ""})
         self.assertIn("OPENAI_ADMIN_KEY", str(raised.exception.code))
 
+    def test_a_403_names_the_missing_scopes_and_nothing_else_of_the_body(self):
+        def urlopen(request, timeout=None):
+            body = f"No permission. Missing scopes: api.usage.read, api.management.read. Key {KEY}"
+            raise HTTPError(request.full_url, 403, "Forbidden", {}, io.BytesIO(body.encode()))
+
+        for key, hint in (("sk-proj-x", True), ("sk-admin-x", False)):
+            with self.subTest(key=key), self.assertRaises(SystemExit) as raised:
+                self.main(urlopen, {**self.ENV, "OPENAI_ADMIN_KEY": key})
+            message = str(raised.exception.code)
+            self.assertIn("Missing scopes: api.usage.read, api.management.read.", message)
+            self.assertEqual("isn't an admin key" in message, hint)
+            self.assertNotIn(KEY, message)
+            self.assertNotIn(key, message)
+
     def test_http_error_names_the_status_not_the_key_and_pushes_nothing(self):
         calls = []
 

@@ -78,8 +78,27 @@ with the first rule of `.sops.yaml` that matches its paths, and fails on any
 difference. A change of a recipient in `.sops.yaml` changes the list in the same
 pull request.
 
-The list holds one dummy target, `dummy-marker`, for the build checks of the
-effort. No kustomization applies its file.
+| Target | Value | Copies |
+| --- | --- | --- |
+| `dummy-marker` | A random marker for the build checks, of the domain `test`: each call for it waits for a card of the owner. No kustomization applies its file | One |
+| `bridge-key-infra` | The key of infra at the model bridge, made by the seal: 64 hex characters | Two: LiteLLM and the model bridge |
+| `govee2mqtt-api-key` | The key of the Govee cloud API, typed by the owner | One: govee2mqtt |
+| `govee2mqtt-mqtt-password` | The password of the user `govee` at the MQTT broker, made by the seal: 64 hex characters | Two: govee2mqtt and mosquitto |
+| `openai-cost-admin-key` | The admin key of the OpenAI organization, typed by the owner | One: the job `openai-cost` |
+
+A target needs a file of its own for each copy, because a seal writes the whole
+file. So a value that shares a file with others, such as the model key of an
+agent, gets a file of its own first.
+
+A `rotate` of `bridge-key-infra` writes both files in one commit. After the
+merge LiteLLM and the model bridge restart, and between the two restarts a model
+call of infra can fail. To go back, revert the commit.
+
+The two targets of govee2mqtt are of the domain `home-automation`, so each call
+for them waits for a card of the owner, a `rotate` too. Their recipients are the
+Flux apps keys, not the Flux class keys. A `rotate` of
+`govee2mqtt-mqtt-password` restarts govee2mqtt and mosquitto after the merge, and
+the other MQTT clients connect again.
 
 ## The way of a seal
 
@@ -102,6 +121,29 @@ turn of the agent. The agent then calls `seal` with that entry. After a good
 seal the plugin deletes the entry.
 
 Only the infra agent has the tool. A subagent does not get it.
+
+### The rewrite of the store table
+
+The purge of OpenClaw removes the row of a deleted entry. The CronJob
+`store-rewrite` in `agents-infra`
+(`kubernetes/apps/ai/agents/infra/db/store-rewrite`) then runs `VACUUM FULL` on
+the table `secret_store_entries`, so the table gets new files with its live rows
+only. It runs each day at 01:10 UTC, before the base backup of 01:30.
+
+The table is locked while it is written. The job waits at most 2 seconds for the
+lock, and each statement ends after 20 seconds at most. The Job tries again up to
+three times.
+
+| Line in the log | Meaning |
+| --- | --- |
+| `store-rewrite result=ok tables=1` | The table has new files |
+| `reason=lock-timeout` | Another session held the table |
+| `reason=statement-timeout` | The rewrite took more than 20 seconds |
+| `reason=dead-rows` | An older transaction still needs a deleted row, so the new files hold it too |
+| `reason=no-table` | The database has no such table, or another role owns it |
+| `reason=psql-exit-2` | No connection to the database |
+
+A failed Job fires `AgentPlatformCronJobFailed`. The next run is on the next day.
 
 ### The bearer
 
@@ -137,3 +179,56 @@ list on the default branch first. For the dummy target:
    Telegram turn. It offers allow once and deny, for 10 minutes. A web card needs
    a connected Control UI. A scheduled run gets no card, and the call fails.
 4. After the approval, the agent opens a pull request with the file.
+
+## The drill with the owner keys
+
+The owner runs it once a year at the workstation, and after each use of the
+owner keys in an emergency. It uses the bridge key of `infra`: one value, two
+files, and one consumer. No step prints a value.
+
+1. The age key alone opens the file.
+2. The AWS key alone opens the file.
+3. A new value goes in the two files. After the merge, LiteLLM and the model
+   bridge restart by themselves, and a model call of the infra agent passes.
+   To go back, revert the commit.
+
+```bash
+(
+  set +x -euo pipefail
+  cd "$(git rev-parse --show-toplevel)"
+  A=kubernetes/apps/ai/litellm/app/secret-bridge-key-infra.sops.yaml
+  B=kubernetes/apps/ai/model-bridge/app/secret-key-infra.sops.yaml
+  K=${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt}
+  T=$(mktemp -d)
+  trap 'rm -rf "$T"' EXIT
+  SOPS_AGE_KEY_FILE=$K TNWKS_SOPS_AWS_PROFILE=none bin/sops decrypt "$A" > /dev/null
+  echo "step 1 ok: the age key alone opens the file"
+  env -u SOPS_AGE_KEY -u SOPS_AGE_KEY_FILE -u SOPS_AGE_KEY_CMD XDG_CONFIG_HOME="$T" \
+    bin/sops decrypt "$A" > /dev/null
+  echo "step 2 ok: the AWS key alone opens the file"
+  V=$(openssl rand -hex 32)
+  [[ $V =~ ^[0-9a-f]{64}$ ]]
+  seal() {
+    printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: %s\n  namespace: ai\ntype: Opaque\nstringData:\n  BRIDGE_KEY_INFRA: "%s"\n' "$2" "$V" |
+      bin/sops encrypt --filename-override "$1" --input-type yaml --output-type yaml > "$T/$2.yaml"
+    grep -q '^ *BRIDGE_KEY_INFRA: ENC\[' "$T/$2.yaml"
+    [[ $(bin/sops decrypt --extract '["stringData"]["BRIDGE_KEY_INFRA"]' "$T/$2.yaml") == "$V" ]]
+  }
+  seal "$A" litellm-bridge-key-infra
+  seal "$B" model-bridge-key-infra
+  mv "$T/litellm-bridge-key-infra.yaml" "$A"
+  mv "$T/model-bridge-key-infra.yaml" "$B"
+  echo "step 3 ok: 2 files, one new value, both encrypted"
+)
+```
+
+### Results
+
+| Date | Step | Result |
+| --- | --- | --- |
+| 2026-12-28 | The age key alone | ok |
+| 2026-12-28 | The AWS key alone | ok |
+| 2026-12-28 | A new value in both copies | ok |
+| 2026-12-28 | LiteLLM and the model bridge on the new key | ok |
+
+The first rotation through the seal, of `bridge-key-infra`, passed on the same day.

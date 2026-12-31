@@ -1,0 +1,114 @@
+---
+# The check of the old workspaces and the shares of the three household
+# agents (effort 0017), before the switch: files, bytes, free space, .git,
+# reserved names, and each clash by path (share_check.py). It writes nothing:
+# each volume is read only in the claim source and in the mount.
+#
+# agent-state is ReadWriteOnce, which binds a volume to one node and not to
+# one pod: this pod runs on the node of the agent pod, beside it, as the
+# backup mover does each night and the seed of the vault did. The volume is
+# mounted at its root, with no subPath (talos/wsl/README.md).
+#
+# The log names files of the household, so the pod does not have the label
+# logs.home.arpa/ship. By its config the other log agent, the one of all Job
+# pods (VECTOR_AGENT_POD_SELECTOR), still ships it to Loki.
+# The cluster deletes the pod within seconds after the end, so kubectl logs
+# works only while the Job runs. To read the log, delete the Job, start
+#   flux reconcile ks agents-household-share-check
+# in the background, and repeat
+#   kubectl -n agents-household logs -f job/household-share-check-2
+# until it succeeds (docs/apps/agent-platform-runbook.md, "The switch of the
+# household onto its shares", condition 2).
+# A clash is a result, not a failure. The Job fails only when it can not read
+# all of it. A finished Job can not change: an edit of it needs a new name.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: household-share-check-2
+spec:
+  backoffLimit: 0
+  # At this deadline the Job controller deletes the pod, and its log goes too.
+  # So the script ends itself before it, 45 minutes after its start, with a
+  # partial result (LIMIT in share_check.py). The 15 minutes between are for
+  # the start of the pod, which waits for the mounts when the NFS server
+  # restarts. A longer wait still ends here: a Job with the reason
+  # DeadlineExceeded has no whole result: run it again, as above.
+  activeDeadlineSeconds: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: household-share-check
+        # Out of the DNS rule of the namespace: no egress at all.
+        agents.home.arpa/dns: none
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # The node of the agent pod (../../agent/app/deployment.yaml), where
+      # the state volume is.
+      nodeSelector:
+        kubernetes.io/hostname: homelab-wsl-worker-2
+      # The owner of the files of the state volume. The exports squash each
+      # client to their own uid. No fsGroup: nothing changes owner.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: check
+          image: docker.io/library/python:3.15.3-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
+          command: ["python3", "-I", "/scripts/share_check.py"]
+          env:
+            - name: STATE
+              value: /state/state
+            - name: SHARES
+              value: /shares
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: state
+              mountPath: /state
+              readOnly: true
+            - name: coordinator
+              mountPath: /shares/coordinator
+              readOnly: true
+            - name: finance
+              mountPath: /shares/finance
+              readOnly: true
+            - name: health
+              mountPath: /shares/health
+              readOnly: true
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: agent-state
+            readOnly: true
+        - name: coordinator
+          persistentVolumeClaim:
+            claimName: workspace-share-coordinator-ro
+            readOnly: true
+        - name: finance
+          persistentVolumeClaim:
+            claimName: workspace-share-finance-ro
+            readOnly: true
+        - name: health
+          persistentVolumeClaim:
+            claimName: workspace-share-health-ro
+            readOnly: true
+        - name: scripts
+          configMap:
+            name: household-share-check

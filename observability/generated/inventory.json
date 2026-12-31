@@ -421,6 +421,13 @@
       "source": "plausible-db"
     },
     {
+      "name": "ski-planner-pg",
+      "app": "ski-planner",
+      "namespace": "databases",
+      "cluster": "homelab-wsl",
+      "source": "ski-planner-db"
+    },
+    {
       "name": "things-api-pg",
       "app": "things-api",
       "namespace": "databases",
@@ -482,6 +489,13 @@
       "namespace": "databases",
       "cluster": "homelab-wsl-02",
       "source": "plausible-db"
+    },
+    {
+      "name": "ski-planner-pg",
+      "app": "ski-planner",
+      "namespace": "databases",
+      "cluster": "homelab-wsl-02",
+      "source": "ski-planner-db"
     },
     {
       "name": "transcriber-pg",
@@ -809,6 +823,16 @@
       },
       {
         "trust_domain": "household",
+        "part": "Dashboard screenshot browser",
+        "namespace": "agents-household",
+        "kind": "deployment",
+        "workload": "puppet",
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
         "part": "Calendar proxy",
         "namespace": "agents-household",
         "kind": "deployment",
@@ -1050,12 +1074,12 @@
       },
       {
         "trust_domain": "shared",
-        "part": "Browser spike (Browserless)",
+        "part": "Browser at site 2 (Browserless)",
         "namespace": "ai",
         "kind": "deployment",
-        "workload": "browserless",
+        "workload": "browserless-site2",
         "clusters": [
-          "homelab-wsl"
+          "homelab-wsl-02"
         ]
       }
     ],
@@ -1189,6 +1213,33 @@
       {
         "trust_domain": "household",
         "namespace": "agents-household",
+        "cronjob": "workspace-link-check-coordinator",
+        "within": 93600,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
+        "namespace": "agents-household",
+        "cronjob": "workspace-link-check-finance",
+        "within": 93600,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
+        "namespace": "agents-household",
+        "cronjob": "workspace-link-check-health",
+        "within": 93600,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "household",
+        "namespace": "agents-household",
         "cronjob": "hass-proxy-egress-check",
         "within": 93600,
         "clusters": [
@@ -1200,6 +1251,15 @@
         "namespace": "agents-infra",
         "cronjob": "seal-session",
         "within": 2100,
+        "clusters": [
+          "homelab-wsl"
+        ]
+      },
+      {
+        "trust_domain": "infra",
+        "namespace": "agents-infra",
+        "cronjob": "store-rewrite",
+        "within": 93600,
         "clusters": [
           "homelab-wsl"
         ]
@@ -1327,6 +1387,33 @@
         "trust_domain": "household",
         "namespace": "agents-household",
         "policy": "agent-state",
+        "clusters": [
+          "homelab-wsl"
+        ],
+        "within": 108000
+      },
+      {
+        "trust_domain": "household",
+        "namespace": "agents-household",
+        "policy": "workspace-coordinator",
+        "clusters": [
+          "homelab-wsl"
+        ],
+        "within": 108000
+      },
+      {
+        "trust_domain": "household",
+        "namespace": "agents-household",
+        "policy": "workspace-finance",
+        "clusters": [
+          "homelab-wsl"
+        ],
+        "within": 108000
+      },
+      {
+        "trust_domain": "household",
+        "namespace": "agents-household",
+        "policy": "workspace-health",
         "clusters": [
           "homelab-wsl"
         ],

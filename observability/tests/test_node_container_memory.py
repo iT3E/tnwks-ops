@@ -179,7 +179,7 @@ def test_the_guard_reads_each_node_with_the_selector_of_the_resident_memory_aler
 
 
 # The cAdvisor relabel list of kube-prometheus-stack (values.yaml,
-# kubelet.serviceMonitor.cAdvisorMetricRelabelings), copied from 93.2.2,
+# kubelet.serviceMonitor.cAdvisorMetricRelabelings), copied from 93.11.1,
 # which is also the list of the live ServiceMonitor of site 1 on
 # 2026-11-23. Site 1 replaces it with a copy that spares one series.
 # test_the_copy_is_the_list_of_the_chart_that_the_helmrelease_installs

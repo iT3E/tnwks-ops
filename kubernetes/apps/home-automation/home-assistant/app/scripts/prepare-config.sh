@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Prepares a Home Assistant config directory: makes sure the UI-owned include
-# files exist, and installs the pinned custom integrations and frontend cards.
+# files exist, copies the house content from git one time, and installs the
+# pinned custom integrations and frontend cards.
 #
 # Runs as the home-assistant init container against the /config PVC, and in
 # .github/workflows/home-assistant.yaml against a scratch copy of config/ so
@@ -18,6 +19,9 @@
 #
 # Each install records its version in a .tnwks-version file and is skipped
 # when that already matches, so a plain restart needs no network.
+#
+# HOUSE_SOURCE: the folder with the house content of git, for the one-time copy
+# below.
 #
 # HTTP_TRUSTED_PROXIES (comma-separated CIDRs): the reverse proxies HA trusts
 # for X-Forwarded-For. Since 2026.x HA keeps its HTTP settings in
@@ -68,6 +72,104 @@ os.replace(tmp, path)
 print("trusted proxies: " + "; ".join(changed))
 EOF
 fi
+
+# The house content: dashboards, packages, our own cards and integrations, and
+# the lists of the house cards and dashboards. It lives on the volume and the
+# household agent changes it there (docs/apps/home-assistant.md, "The house
+# content"). Git gives the first copy only: the copy ends with a mark, and a
+# start that finds the mark does not touch these folders.
+#
+# A copy that stops halfway is safe to run again. Everything is staged on the
+# volume first, each folder gets its place in one rename, and the mark comes
+# last. Home Assistant starts only after this script ends well, so it never
+# sees half a folder.
+#
+# Nothing is deleted but an empty folder (the old mounts from git left those)
+# and this script's own staging. A folder with other content and no mark, for
+# example from an old backup, moves to .tnwks-house/kept/<time>/.
+house_folders=(
+    packages
+    dashboards
+    www/tnwks-kitchen
+    www/tnwks-security
+    custom_components/kitchen_lists
+    custom_components/pacific_power_credits
+)
+house_files=(
+    lovelace/resources/house.yaml
+    lovelace/dashboards/house.yaml
+)
+house_state="${config}/.tnwks-house"
+
+house_fail() {
+    echo "house content: $1. Nothing was deleted, and Home Assistant does not start." >&2
+    exit 1
+}
+
+copy_house_content() {
+    local source="${HOUSE_SOURCE:-}" mark="${house_state}/copied" staged="${house_state}/staged"
+    local path target kept
+    if [[ -f "${mark}" ]]; then
+        echo "house content: on the volume since $(cat "${mark}"), git is not read"
+        return
+    fi
+    # The ConfigMaps of a merge arrive before the new pod spec, so one start can
+    # run this script with the old mounts. That start must not fail: a pod that
+    # is not ready blocks the update of the StatefulSet.
+    if [[ -z "${source}" ]]; then
+        echo "house content: HOUSE_SOURCE is not set, nothing copied"
+        return
+    fi
+
+    kept="${house_state}/kept/$(date -u +%Y%m%dT%H%M%SZ)"
+    rm -rf "${staged}"
+    mkdir -p "${staged}"
+    for path in "${house_folders[@]}"; do
+        [[ -d "${source}/${path}" ]] || house_fail "${source}/${path} is not there"
+        mkdir -p "${staged}/${path}"
+        # A ConfigMap volume shows each file as a link into ..data. The glob
+        # skips ..data itself, and -L copies the files behind the links.
+        cp -rL "${source}/${path}"/* "${staged}/${path}/" || house_fail "${path} did not copy"
+    done
+    for path in "${house_files[@]}"; do
+        mkdir -p "$(dirname "${staged}/${path}")"
+        cp -L "${source}/${path}" "${staged}/${path}" || house_fail "${path} did not copy"
+    done
+    chmod -R u=rwX,go=rX "${staged}"
+
+    for path in "${house_folders[@]}" "${house_files[@]}"; do
+        target="${config}/${path}"
+        # rmdir removes an empty folder only, whoever owns it: the right to do
+        # so comes from the folder above.
+        if [[ -d "${target}" ]] && rmdir "${target}" 2>/dev/null; then
+            echo "house content: ${path}: removed the empty folder"
+        fi
+        if [[ -e "${target}" || -L "${target}" ]]; then
+            if diff -r "${staged}/${path}" "${target}" >/dev/null 2>&1; then
+                echo "house content: ${path}: already copied"
+                continue
+            fi
+            mkdir -p "$(dirname "${kept}/${path}")"
+            mv "${target}" "${kept}/${path}" ||
+                house_fail "${path} has content that is not from git, and it can not move to ${kept}"
+            echo "house content: ${path}: had other content, kept in ${kept}/${path}"
+        fi
+        mkdir -p "$(dirname "${target}")"
+        mv "${staged}/${path}" "${target}" || house_fail "${path} did not get its place"
+        echo "house content: ${path}: copied from git"
+    done
+
+    rm -rf "${staged}"
+    sync -f "${config}" 2>/dev/null || sync
+    date -u +%Y-%m-%dT%H:%M:%SZ >"${mark}.new"
+    mv "${mark}.new" "${mark}"
+    echo "house content: the copy is complete"
+}
+copy_house_content
+
+# The folders that infra mounts into (helmrelease.yaml). The kubelet would make
+# them as root, and the household agent could then not write next to infra.yaml.
+mkdir -p "${config}/lovelace/resources" "${config}/lovelace/dashboards" "${config}/dashboards-infra"
 
 # install <name> <version> <destination dir> <url> <subpath in archive>
 # Downloads <url> (.zip or .tar.gz), and replaces <destination dir> with the

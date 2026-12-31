@@ -471,7 +471,7 @@ time (9 s, or immediately after a clean FRR stop):
 | `10.10.95.10` | homelab-wsl | `hass`, `firefly`, `grafana`, `grafana-embed`, `mealie-embed`, and on site 1 only `agents` (the Control UI of the household agent), `agents-sandbox`, `infra-agents`, `infra-agents-sandbox` |
 | `10.10.95.11` | homelab-wsl | `mqtt` (Mosquitto) |
 | `10.10.95.12–17` | homelab-wsl today | `oauth2`, `frigate`, `zwave`, `obsidian-couchdb`, `blackbox-exporter`, `hajimari` (in that order) |
-| `10.10.95.200` | homelab-wsl-02 | `transcriber`, `changedetection`, `immich`, `immichframe`, `kitchen-screensaver`, `qbittorrent`, `jellyfin`, `wazuh`, `unifi`, `prowlarr`, `radarr`, `sonarr` |
+| `10.10.95.200` | homelab-wsl-02 | `transcriber`, `changedetection`, `immich`, `immichframe`, `kitchen-screensaver`, `qbittorrent`, `jellyfin`, `wazuh`, `unifi`, `prowlarr`, `radarr`, `sonarr`, and on site 2 only `ski` |
 | `10.10.95.201` | homelab-wsl-02 only | `wazuh-agents` (TCP 1517) |
 | `10.10.95.202` | homelab-wsl-02 only | `valheim` (UDP 2456–2457) |
 | `10.10.95.203` | active UniFi controller | `unifi` for AP inform and STUN (VLAN 900) |
@@ -692,6 +692,7 @@ cluster with `io.cilium.k8s.policy.cluster`.
 | Stateless | sites | scale up there, down here |
 | Cold | Immich | stays down until its home site is back |
 | Site 2 only | media stack (prowlarr, qbittorrent, radarr, recyclarr, sonarr) | does not move: down while wsl-02 is down. `bin/site-failover` refuses it (`sites` in `bin/site-failover-apps.json`) |
+| Site 2 only, database standby at site 1 | ski planner ([ski-planner.md](../apps/ski-planner.md)) | does not move: down while wsl-02 is down |
 | Pinned | zwave-js-ui (Z-Stick) | down while wsl-01 is down. Home Assistant runs without Z-Wave on wsl-02; accepted |
 | Not placed | monitoring (Prometheus, Thanos, Alertmanager), the OpenClaw gateway, the browser tool (playwright-mcp, beside the MCP gateway and the fetch proxy of the main agent) | each site runs its own monitoring and watches the other |
 

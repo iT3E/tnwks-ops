@@ -110,6 +110,9 @@ paths = [
 [domains.home_assistant]
 paths = [
   "kubernetes/apps/home-automation/home-assistant/**",
+  # The screenshots of its dashboards (puppet/tests/render_check.py).
+  "kubernetes/apps/ai/agents/household/ha-mcp/**",
+  "kubernetes/apps/ai/agents/household/puppet/**",
   ".github/workflows/home-assistant.yaml",
 ]
 

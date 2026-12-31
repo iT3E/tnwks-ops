@@ -105,11 +105,12 @@ spec:
     # Browserless (docs/apps/browserless.md): the browser plugin of the
     # gateway attaches to that browser over CDP, for the browser tool of the
     # coordinator and the Browser panel of the Control UI.
+    # It runs at site 2, the other cluster.
     - toEndpoints:
         - matchLabels:
             io.kubernetes.pod.namespace: ai
-            app.kubernetes.io/name: browserless
-            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+            app.kubernetes.io/name: browserless-site2
+            io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
       toPorts:
         - ports:
             - port: "3000"

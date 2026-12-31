@@ -92,12 +92,10 @@ the MCP server and checks the headers that arrive.
 | `/main-flux-site2/` | `main` | the eight kept reads of the Flux server, at site 2 | the eight kept reads of the Flux server, at site 2 |
 | `/main-terraform/` | `main` | the nine tools of the registry | the nine tools of the registry |
 | `/main-github/` | `main` | the 17 kept reads of the code host server | the 17 kept reads, for the ops repository only |
-| `/main-browser/` | `main` | the 21 kept tools of the browser | the 21 kept tools of the browser |
-| `/main-browser/` | `main-probe` | the 21 kept tools of the browser | nothing |
 | `/main-host/` | `main-host` (the host approval plugin of main) | the six read tools of the host server | the six read tools of the host server |
 | `/coordinator-vault/` | `coordinator` | the ten tools of the vault | the ten tools of the vault |
 | `/coordinator-vault/` | `household-probe` | the ten tools of the vault | `get_file_info` only |
-| `/household-browser/` | `coordinator`, `household-finance`, `health` | the 21 kept tools of the browser | the 21 kept tools of the browser |
+| `/household-browser/` | `household-finance`, `health` | the 21 kept tools of the browser | the 21 kept tools of the browser |
 | `/household-browser/` | `household-probe` | the 21 kept tools of the browser | nothing |
 | `/infra-cluster/`, `/infra-cluster-site2/`, `/infra-terraform/` | `infra` | the kept reads of the route of main of the same server | the same |
 | `/infra-flux/`, `/infra-flux-site2/` | `infra` | the kept reads of the route of main, and the reconcile, the suspend, the resume and the patch of the Flux server in write mode | the same; the patch guard of the route admits the patch only as the restart of a workload ([agent-platform.md](agent-platform.md), "The Flux operations") |
@@ -126,7 +124,7 @@ the clients `coordinator`, `household-finance` and `health`. The finance
 agent of the household has its key on `finance` and `finance-vault`,
 beside the old client `finance`, since the move of finance. Until the move
 its key was on a stub route only, with a stub server of the 15 write tools
-of `finance` and synthetic answers; step 13 of the move took both out. The three agents share one browser route with three keys, so the
+of `finance` and synthetic answers; step 13 of the move took both out. Finance and health share one browser route with two keys, so the
 access log names the agent of each page. The infra agent has the key of
 `infra` on each `infra-*` read route, and its host approval plugin a key of
 its own on `infra-host`. Each `infra-*` route is the route of main of the
@@ -264,15 +262,14 @@ later, with its read credential):
   4 and 5 need the key of main, which only the agent holds, so they need a
   question of the owner to the agent.
 
-- `/main-browser/`: the browser of main (`kubernetes/apps/ai/playwright-mcp`,
+- `/household-browser/`: the browser of finance and health
+  (`kubernetes/apps/ai/playwright-mcp`,
   [playwright-mcp.md](playwright-mcp.md)), the Playwright MCP server of
   the vendor at a pinned digest, with no credential. The rule keeps 21 of
   its 25 tools by exact name and leaves out the tools that run code or send
   a file of the server pod. The one stateful route: the browser keeps a
   page for each session, so each call of a session reaches the same server
-  session. The config of the agent has its entry `browser`
-  ([the switch](playwright-mcp.md#the-switch)); it is not live for use
-  until the rows of the owner's test pass.
+  session.
   `tools/browser.json` is the dump.
 
 **The read step.** The config of the main agent
@@ -300,8 +297,8 @@ rule drops the key of the client.
 
 | Route | Keys | Tools | Guardrails |
 | --- | --- | --- | --- |
-| `household-hamcp` | `coordinator`, `household-probe` | The 44 tools of its classes in `tools/ha-mcp-classes.json`, by name | G-C (`ha_call_service`), G-D (`ha_get_logs`), G-E (`ha_set_entity`), then the probe guard |
-| `household-hamcp-ask` | `coordinator` | The 14 removes and deletes, and `ha_set_integration` | None: each call waits for an adult on a card (`alwaysAskTools` `coord_hamcp_ask__*`) |
+| `household-hamcp` | `coordinator`, `household-probe` | The 48 tools of its classes in `tools/ha-mcp-classes.json`, by name | G-C (`ha_call_service`), G-D (`ha_get_logs`), G-E (`ha_set_entity`), G-F (`ha_list_files`, `ha_read_file`, `ha_write_file`: the house files only), G-G (`ha_get_dashboard_screenshot`, `include_screenshot`, `return_screenshot`: the house dashboards only), then the probe guard |
+| `household-hamcp-ask` | `coordinator` | 16 tools: the removes and deletes, `ha_set_integration` and `ha_restart` | G-F (`ha_delete_file`). Each call waits for an adult on a card (`alwaysAskTools` `coord_hamcp_ask__*`) |
 
 ### Calendar of the household
 
@@ -328,7 +325,9 @@ sends each write with `sendUpdates=none`.
 
 The probe key lists the tools of `household-hamcp` and may call only
 `ha_call_service`, and the probe guard refuses each such call, so the probe
-changes nothing. `tools/hamcp_tools.py` prints the rule of each route, the
+changes nothing. Its `ha_write_file` and `ha_get_dashboard_screenshot` calls find G-F
+and G-G, which run before the rule; the rule gives it neither tool, and the
+writes carry no content. `tools/hamcp_tools.py` prints the rule of each route, the
 conditions and the value of `DISABLED_TOOLS`; `observability/tests/test_hamcp_tools.py`
 holds the config to it and, in CI, sends a table of calls through the pinned
 gateway to a fake server. The egress rule of the gateway names port 8086 of
@@ -354,7 +353,8 @@ client. The coordinator has it as the server entry `coord_mealie` of its
   Mealie too, but no tool calls it. The way back of a wrong delete is the
   point-in-time restore of `mealie-pg`.
 - **The network.** Only the gateway reaches the server. The server reaches
-  Mealie of this site on port 9000 under `/api/`, and DNS for that one name.
+  Mealie on port 9000 under `/api/`, on either WSL site, and DNS for that one
+  name.
 - **The privacy.** The Mealie group and household are private. Three tools can
   set a recipe or a cookbook public, and Mealie still answers 404 on its
   explore routes without a login (ADR-094). The CronJob
@@ -512,8 +512,8 @@ its place for the container tests.
 | `finance` | `MCP_GATEWAY_KEY` of `agent-secret` (`agents/finance/agent/app/secret.sops.yaml`, for the agent pod only) | `config.yaml`, routes `finance` and `finance-vault` (the same hash) |
 | `finance-probe` | `PROBE_KEY` of `agents/finance/checks/app/secret-mcp-gateway-probe.sops.yaml` | `config.yaml`, routes `finance` and `finance-vault` (the same hash) |
 | `no-tools` | `NO_TOOLS_KEY` of the same file | `config.yaml`, route `finance` |
-| `main` | `MCP_GATEWAY_KEY` of `agent-secret` of main (`agents/main/agent/app/secret.sops.yaml`, for the agent pod only) | `config.yaml`, each route of main: `main-vault`, `main-cluster`, `main-flux`, `main-cluster-site2`, `main-flux-site2`, `main-terraform`, `main-github` and `main-browser` (the same hash; `metadata: {client: main, route: <the route>}`) |
-| `main-probe` | `PROBE_KEY` of `agents/main/checks/app/secret-mcp-gateway-probe.sops.yaml`, made on 2026-11-20 and listed in that `kustomization.yaml` | `config.yaml`, routes `main-vault` and `main-browser` (the same hash) |
+| `main` | `MCP_GATEWAY_KEY` of `agent-secret` of main (`agents/main/agent/app/secret.sops.yaml`, for the agent pod only) | `config.yaml`, each route of main: `main-vault`, `main-cluster`, `main-flux`, `main-cluster-site2`, `main-flux-site2`, `main-terraform` and `main-github` (the same hash; `metadata: {client: main, route: <the route>}`) |
+| `main-probe` | `PROBE_KEY` of `agents/main/checks/app/secret-mcp-gateway-probe.sops.yaml`, made on 2026-11-20 and listed in that `kustomization.yaml` | `config.yaml`, route `main-vault` |
 | `main-host` | `MCP_HOST_KEY` of `agent-secret` of main, a key of its own for the host approval plugin, made by `host-mcp-store.py gateway-key` of the lead | `config.yaml`, route `main-host` (`metadata: {client: main-host, route: main-host}`) ([host-mcp.md](host-mcp.md#the-go-live)) |
 | `coordinator`, `household-finance`, `health` | `MCP_KEY_COORDINATOR`, `MCP_KEY_FINANCE` and `MCP_KEY_HEALTH` of the Secret of the household agent, for the agent pod only | `config.yaml`, each route of the client (`metadata: {client: <client>, route: <the route>}`) |
 | `household-probe` | `PROBE_KEY` of the gateway probe of the household | `config.yaml`, routes `coordinator-vault`, `household-browser` and `household-hass` |
@@ -694,8 +694,8 @@ agent does, with two keys of its own and none of the agent's:
    a policy drop in this cluster is silent. A refusal fails, since a
    Service with no ready pod refuses at once and so proves nothing; an
    answer and a name that does not resolve fail too.
-8. The browser route of main (`BROWSER_GATEWAY_URL`, the probe of main
-   only): no key and a random key get a 401 on `initialize`. The probe key
+8. The browser route of the household (`BROWSER_GATEWAY_URL`, the probe of
+   the household only): no key and a random key get a 401 on `initialize`. The probe key
    opens a session, lists exactly the tools of the rule (through the
    gateway and the browser, so the reach of the gateway to the browser is
    proved too), and its call of `browser_snapshot` is refused at the

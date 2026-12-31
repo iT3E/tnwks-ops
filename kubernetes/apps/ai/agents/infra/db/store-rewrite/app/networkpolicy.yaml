@@ -1,0 +1,20 @@
+---
+# The job: out to the database on 5432, and DNS through allow-dns of the
+# namespace. Nothing comes in.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: store-rewrite
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: store-rewrite
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            cnpg.io/cluster: openclaw-infra-pg
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "5432"
+              protocol: TCP

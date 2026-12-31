@@ -78,7 +78,7 @@ backup (2026-11-07 01:00 UTC) and WAL stay under `cnpg/homelab-wsl/`.
 
 | App | PVC | Why |
 | --- | --- | --- |
-| Home Assistant | `home-automation/config-home-assistant-0` | `.storage` (integrations, device and entity registries, auth), dashboards, custom components. Recorder history is in Postgres; `configuration.yaml` and packages are also in git |
+| Home Assistant | `home-automation/config-home-assistant-0` | `.storage` (integrations, device and entity registries, auth), and the house content: packages, dashboards, our own cards and integrations, which are live on the volume only (git has the state of their first copy). Recorder history is in Postgres; `configuration.yaml` is in git |
 | Mealie | `production/mealie-config` | Recipe images and the app's secrets. Recipes are in Postgres |
 | UniFi | `networking/config-unifi-0` | Includes the controller's `.unf` auto-backups. The MongoDB PVC is skipped: a `.unf` restore is the supported path |
 | changedetection | `production/config-changedetection-0` | Watch list and history |
@@ -440,8 +440,11 @@ standby on the other site holds the same wrong data. After the loss of a site
 or a disk, promote the standby instead
 ([multi-site](../wsl/multi-site.md)).
 
-The steps below are for Mealie on homelab-wsl, an app with a standby
-([`cnpg-standby`](../../kubernetes/components/cnpg-standby/README.md)).
+The steps below are for an app on homelab-wsl with a standby
+([`cnpg-standby`](../../kubernetes/components/cnpg-standby/README.md)), with
+the names of Mealie as the example. Mealie itself runs on homelab-wsl-02 since
+2026-12-31: for it, swap the two sites in each step (the paths `clusters/wsl`
+and `clusters/wsl-02`, and the names `homelab-wsl` and `homelab-wsl-02`).
 
 1. Open a pull request that adds this patch to
    `kubernetes/clusters/wsl/apps/production/kustomization.yaml`:

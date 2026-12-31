@@ -223,7 +223,8 @@ def test_the_job_template_sets_the_owner_decisions():
     job, container, env = env_of("merge-check")
     want = {
         "AGENT_NAME": "merge-check",
-        "SANDBOX_PROVIDERS": "model-gateway,github-merge-check",
+        "SANDBOX_PROVIDERS": "model-gateway,github-merge-check,seal-records",
+        "AGENT_ENV_MERGE_CHECK_SEAL_URL": "http://write-guard.agents-infra.svc.cluster.local:8082/seals",
         "AGENT_ENV_MODEL_ID": "agents-workflows",
         "AGENT_ENV_MODEL_GATEWAY_URL": "http://litellm-app.ai.svc.cluster.local:4000",
         "AGENT_ENV_MERGE_CHECK_REPOSITORIES": "iT3E/tnwks-ops,iT3E/tnwks-agent-image,iT3E/github-workflows,iT3E/app-repo-template,iT3E/tnwks-model-bridge,iT3E/tnwks-workflow-agents,iT3E/tnwks-host-mcp,iT3E/tnwks-vault-mcp,iT3E/tnwks-diagram-mcp,iT3E/tnwks-calendar-mcp,iT3E/tnwks-sandbox-image,iT3E/tnwks-git-gate,iT3E/tnwks-mealie-mcp",
@@ -277,6 +278,38 @@ def test_each_image_of_the_workflow_agents_is_the_same_release():
         images |= set(IMAGE.findall(path.read_text()))
         assert "tnwks-workflow-agents:0.3" not in path.read_text(), path
     assert len(images) == 1, images
+
+
+def test_the_image_has_the_provider_of_the_seal_records():
+    # The image makes the provider seal-records from release 0.13.0 on.
+    [version] = {m.split(":")[1].split("@")[0] for m in IMAGE.findall((APP / "providers.yaml").read_text())}
+    assert tuple(int(n) for n in version.split(".")) >= (0, 13, 0), "needs the image with the provider seal-records"
+
+
+def test_the_bearer_of_the_seal_records_is_in_the_providers_job_only():
+    cron = one(APP / "providers.yaml", "CronJob", "workflow-providers")
+    [container] = cron["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"]
+    [entry] = [e for e in container["env"] if e["name"] == "SEAL_RECORDS_KEY"]
+    # Optional: without the Secret the job still renews the tokens.
+    assert entry["valueFrom"] == {"secretKeyRef": {
+        "name": "workflow-seal-read-token", "key": "SEAL_READ_TOKEN", "optional": True}}
+    for path in APP.glob("*.yaml"):
+        if path.name != "providers.yaml" and not path.name.endswith(".sops.yaml"):
+            assert "workflow-seal-read-token" not in path.read_text(), path
+    _, _, reviewer = env_of("renovate-reviewer")
+    assert "seal-records" not in reviewer["SANDBOX_PROVIDERS"]["value"]
+    profile = yaml.safe_load((APP / "providers/workflow-seal-records.yaml").read_text())
+    assert profile["id"] == "workflow-seal-records"
+    [credential] = profile["credentials"]
+    assert credential["env_vars"] == ["SEAL_RECORDS_KEY"]
+    [endpoint] = profile["endpoints"]
+    _, _, env = env_of("merge-check")
+    assert env["AGENT_ENV_MERGE_CHECK_SEAL_URL"]["value"] == f"http://{endpoint['host']}:{endpoint['port']}/seals"
+    assert endpoint["enforcement"] == "enforce"
+    assert endpoint["rules"] == [{"allow": {"method": "GET", "path": "/seals"}}]
+    kustomization = (APP / "kustomization.yaml").read_text()
+    assert "workflow-seal-records.yaml=./providers/workflow-seal-records.yaml" in kustomization
+    assert "./secret-seal-read-token.sops.yaml" in kustomization
 
 
 def test_the_providers_job_asks_for_the_list_of_the_merge_check():
@@ -353,17 +386,19 @@ def matches(pattern, path):
     anywhere = pattern.startswith("**/")
     body = pattern[3:] if anywhere else pattern
     folder = body.endswith("/")
-    parts = ["[^/]+" if p == "*" else re.escape(p) for p in body.rstrip("/").split("/")]
+    parts = ["[^/]*".join(re.escape(x) for x in p.split("*")) for p in body.rstrip("/").split("/")]
     regex = ("(?:.*/)?" if anywhere else "") + "/".join(parts) + ("/.*" if folder else "")
     return re.fullmatch(regex, path) is not None
 
 
 def test_the_tier_file_names_files_of_this_branch():
     tiers = tomllib.loads((ROOT / ".github/merge-tiers.toml").read_text())
-    assert set(tiers) <= {"hard", "exceptions", "build_success_workflow"}
+    assert set(tiers) <= {"hard", "exceptions", "build_success_workflow", "sealed"}
     files = git_files() | {".github/merge-tiers.toml"}
-    assert tiers["build_success_workflow"] == ".github/workflows/ci.yaml"
-    assert "Build Success" in (ROOT / tiers["build_success_workflow"]).read_text()
+    # The proof of a sealed file (effort 0012) trusts this list, so the list is a hard path.
+    assert tiers["sealed"] == {"targets": "kubernetes/apps/ai/agents/infra/agent/config/seal-targets.yaml"}
+    assert tiers["sealed"]["targets"] in files
+    assert any(matches(p, tiers["sealed"]["targets"]) for p in tiers["hard"]["paths"])
     for pattern in tiers["hard"]["paths"]:
         assert any(matches(pattern, f) for f in files), pattern
     for block in tiers["hard"]["blocks"]:
@@ -375,6 +410,53 @@ def test_the_tier_file_names_files_of_this_branch():
         assert any(matches(exception["path"], f) for f in files), exception
         if exception["proof"] == "classlist":
             assert exception["script"] in files
+
+
+def test_the_controls_are_hard_and_the_rest_goes_to_the_model():
+    """The list of the owner of 2026-12-30: what decides a merge, what an agent
+    may do, and who gets into GitHub and AWS stay with him."""
+    patterns = tomllib.loads((ROOT / ".github/merge-tiers.toml").read_text())["hard"]["paths"]
+    agents = "kubernetes/apps/ai/agents/"
+    for path in (
+        ".github/workflows/new.yaml",
+        ".github/scripts/owner-label-check.py",
+        ".github/merge-tiers.toml",
+        ".github/renovate/autoMerge.json5",
+        ".github/renovate/groups.json5",
+        ".github/flate/supply.sh",
+        agents + "workflows/kustomization.yaml",
+        agents + "workflows/namespace.yaml",
+        agents + "workflows/sandbox-gateway/ks.yaml",
+        "kubernetes/apps/flux-system/admission/app/infra-flux-mcp.yaml",
+        "kubernetes/apps/flux-system/admission/app/kustomization.yaml",
+        "kubernetes/apps/flux-system/admission/ks.yaml",
+        agents + "workflows/run-receiver/app/agents.yaml",
+        agents + "workflows/run-receiver/admission/admissionpolicy.yaml",
+        agents + "infra/write-guard/app/guard.py",
+        agents + "infra/agent/config/openclaw.json",
+        agents + "infra/agent/config/policy.jsonc",
+        agents + "household/agent/config/sandbox-policy.yaml",
+        "kubernetes/apps/ai/mcp-gateway/app/config/config.yaml",
+        "infrastructure/terraform/environments/prod/github/main.tf",
+    ):
+        assert any(matches(p, path) for p in patterns), path
+    for path in (
+        ".github/labels.yaml",
+        "AGENTS.md",
+        agents + "infra/agent/config/read-guidance.md",
+        agents + "monitoring/app/prometheusrule.yaml",
+        "kubernetes/apps/flux-system/admission/app/policy.yaml",
+    ):
+        assert not any(matches(p, path) for p in patterns), path
+
+
+def test_each_file_of_an_agent_config_is_hard_or_a_text():
+    """The patterns name file types, so a new type or a subfolder must not drop out in silence."""
+    patterns = tomllib.loads((ROOT / ".github/merge-tiers.toml").read_text())["hard"]["paths"]
+    files = [f for f in git_files() if re.match(r"kubernetes/apps/ai/agents/[^/]+/agent/config/", f)]
+    assert files
+    for f in files:
+        assert f.endswith(".md") or any(matches(p, f) for p in patterns), f
 
 
 def test_the_identity_module_and_the_bootstrap_roots_are_hard():

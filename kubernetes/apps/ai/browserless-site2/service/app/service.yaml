@@ -1,0 +1,22 @@
+---
+# The Service of the browser at site 2, on both sites and marked global, as
+# the read servers of infra (../../../agents/infra/site2/services). It selects
+# a label that only the pod of site 2 carries, so at site 1 it has no local
+# endpoint and Cluster Mesh sends the Gateways of the agents to site 2.
+# It is not in the release of site 2, since site 1 needs it too.
+apiVersion: v1
+kind: Service
+metadata:
+  name: browserless-site2
+  labels:
+    app.kubernetes.io/name: browserless-site2
+  annotations:
+    service.cilium.io/global: "true"
+spec:
+  selector:
+    app.kubernetes.io/name: browserless-site2
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+      protocol: TCP

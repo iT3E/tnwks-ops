@@ -42,6 +42,10 @@ locals {
   # works as before. The checks of the main ruleset still bind it.
   renovate_app_id = 2740
 
+  # GitHub App ID of tnwks-infra-agent, the App of the infra agent
+  # (docs/apps/github-token.md). It pushes the agent/* branches.
+  infra_agent_app_id = 6002650
+
   # Design 0011 v1.3 (tnwks-coe, section 4.5), the review ruleset of a public
   # repository: a pull request to main needs one approving review on its last
   # push, and a change of an owner-only path (.github/CODEOWNERS, the hard
@@ -251,6 +255,21 @@ locals {
               "Owner label" = local.github_actions_app_id
             }
           }
+        }
+
+        # Only the App of the infra agent, the release App (the branches
+        # agent/handoff-* of state-move.yaml) and admins create or update an
+        # agent/ branch. Deletion stays open, so a merge still removes its
+        # branch. **/* matches at each depth: GitHub reads a last ** as *.
+        agent-branches = {
+          include = ["refs/heads/agent/**/*"]
+          bypass_actors = [
+            { actor_type = "RepositoryRole", actor_id = 5 },
+            { actor_type = "Integration", actor_id = local.bypass_app_id },
+            { actor_type = "Integration", actor_id = local.infra_agent_app_id },
+          ]
+          creation = true
+          update   = true
         }
       }
     }
@@ -658,6 +677,13 @@ locals {
     tnwks-sites = {
       visibility = "private"
       has_wiki   = false
+    }
+
+    tnwks-ski-planner = {
+      visibility  = "private"
+      description = "Private ski day planner (container image)"
+      has_wiki    = false
+      auto_init   = true
     }
 
     tnwks-transcriber = {

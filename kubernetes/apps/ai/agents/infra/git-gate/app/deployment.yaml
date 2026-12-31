@@ -60,7 +60,7 @@ spec:
           # the fetch, a disk watch during it), and does not start without
           # terms. New in v0.5.0: an exact rename adds no line to the denylist
           # check; the path check still sees both paths.
-          image: ghcr.io/it3e/tnwks-git-gate:0.7.0@sha256:2fc25b5752a4a4421d28aea1c880d9e365cc23b2714ebda76d2c71c7f80494fc
+          image: ghcr.io/it3e/tnwks-git-gate:0.9.0@sha256:5f610bcfba2d98b7e57f452681240f6358aed1260b2243de4d7602ddf37a39fc
           imagePullPolicy: IfNotPresent
           env:
             - name: HOME

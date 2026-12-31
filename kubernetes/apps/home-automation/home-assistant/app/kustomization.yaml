@@ -6,9 +6,12 @@ resources:
   - ./secrets.sops.yaml
   - ./prometheus.sops.yaml
   - ./helmrelease.yaml
-# Home Assistant's own configuration, one ConfigMap per directory it mounts
-# into (ConfigMaps are flat). New files under config/packages/ or
-# config/dashboards/ (or config/www/) must be listed here too.
+# Home Assistant's own configuration, one ConfigMap per directory (ConfigMaps
+# are flat). Each file under config/ must be listed here too.
+# packages, dashboards, www-*, kitchen-lists, pacific-power-credits and
+# house.yaml of the two lovelace ones are the house content: only the init
+# container mounts them, for its one-time copy to the volume. A change of one
+# has no effect on a volume that has the copy.
 configMapGenerator:
   - name: home-assistant-config
     files:
@@ -27,8 +30,18 @@ configMapGenerator:
     files:
       - config/dashboards/house.yaml
       - config/dashboards/kitchen.yaml
-      - config/dashboards/monitoring.yaml
       - config/dashboards/security.yaml
+  - name: home-assistant-dashboards-infra
+    files:
+      - config/dashboards-infra/monitoring.yaml
+  - name: home-assistant-lovelace-resources
+    files:
+      - config/lovelace/resources/house.yaml
+      - config/lovelace/resources/infra.yaml
+  - name: home-assistant-lovelace-dashboards
+    files:
+      - config/lovelace/dashboards/house.yaml
+      - config/lovelace/dashboards/infra.yaml
   - name: home-assistant-www-kitchen
     files:
       - config/www/tnwks-kitchen/kitchen-cards.js

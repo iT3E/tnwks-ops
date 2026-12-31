@@ -14,6 +14,8 @@
 #   observability/tests/test_write_guard_config.py fails when they differ.
 # - expected-checks.txt: the workflow of each check of GitHub Actions that
 #   a ruleset requires (rule 3).
+# - ../seal-records: the store of the seal records and their read by the merge
+#   check.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -21,6 +23,8 @@ resources:
   - ./secret-seal-token.sops.yaml
   - ./deployment.yaml
   - ./networkpolicy.yaml
+components:
+  - ../seal-records
 configMapGenerator:
   - name: write-guard
     files:

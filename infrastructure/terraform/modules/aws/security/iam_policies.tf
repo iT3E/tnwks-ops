@@ -11,7 +11,7 @@ locals {
   }
 
   # Prowler's additions to those two (permissions/prowler-additions-policy.json
-  # of Prowler 5.49.0, the release that security/catalog/prowler.json follows),
+  # of Prowler 5.55.0, the release that security/catalog/prowler.json follows),
   # less its one action that writes: securityhub:BatchImportFindings. Move this
   # list with the catalogue when Prowler moves, and keep it read-only.
   audit_additions_actions = [

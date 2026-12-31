@@ -1,0 +1,188 @@
+---
+# The share of a household sandbox (tnwks-coe effort 0017;
+# docs/apps/agent-platform.md, "The household shares"). agents-household has
+# three agents in one namespace, so the claim comes from the pod name AND the
+# image of the workload:
+#
+# - the image of mode remote (ghcr.io/it3e/tnwks-sandbox-image at the one
+#   digest below) and the pod name of one of the three agents: the claim of
+#   that agent;
+# - that image and any other pod name: refused;
+# - the repository of that image at any other digest, or with a tag only:
+#   refused, so a new digest with the old policy still live fails closed;
+# - any other image, as python:3.13-slim of mode mirror: left as it is, and
+#   refused when it names a claim of a share.
+#
+# Mode mirror empties the workspace of a sandbox before its upload (OBS-066),
+# so a sandbox of that mode must never get a share. The image stands for the
+# mode: OpenClaw sets both in one plugin config, and
+# observability/tests/test_household_shares.py holds them together. A policy
+# acts when a pod is made. It does not see a gateway in mode mirror that
+# finds a running sandbox on a share: the init container sandbox-guard of the
+# household gateway (shared/scripts/sandbox-guard.sh) covers that case.
+# A new digest goes here and in both gateway configs in one pull request.
+#
+# Both bindings select the namespace by its name, so no label has to come in
+# time. The policies of workspace-share.yaml (infra) do not act here:
+# agents-household does not have their label.
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata:
+  name: agents-household-workspace-share
+spec:
+  failurePolicy: Fail
+  reinvocationPolicy: Never
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  matchConditions:
+    - name: is-a-workload-pod
+      expression: >-
+        has(object.metadata.labels) && 'openshell.ai/boundary-role' in object.metadata.labels &&
+        object.metadata.labels['openshell.ai/boundary-role'] == 'workload'
+    - name: has-a-workspace-claim
+      expression: >-
+        object.spec.?volumes.orValue([]).exists(v, v.name == 'workspace' && has(v.persistentVolumeClaim))
+    # Each container, and each init container that mounts the workspace.
+    - name: has-the-sandbox-image
+      expression: >-
+        object.spec.containers.all(c, c.?image.orValue('').matches('^ghcr[.]io/it3e/tnwks-sandbox-image(:[0-9A-Za-z._-]+)?@sha256:260f72bb4d05ff72dfbf5e4187ed9d584555482f446f56ea184389ddc2a3017f$')) &&
+        object.spec.?initContainers.orValue([]).all(c,
+        !c.?volumeMounts.orValue([]).exists(m, m.name == 'workspace') ||
+        c.?image.orValue('').matches('^ghcr[.]io/it3e/tnwks-sandbox-image(:[0-9A-Za-z._-]+)?@sha256:260f72bb4d05ff72dfbf5e4187ed9d584555482f446f56ea184389ddc2a3017f$'))
+    - name: is-a-household-agent
+      expression: >-
+        object.metadata.?name.orValue('') in [
+          'default--oc-1mby7fbturlgxujj', 'default--oc-5acepqz0eukpja2x', 'default--oc-25avgnm0dieobjqf'
+        ]
+  variables:
+    - name: claims
+      expression: >-
+        {
+          'default--oc-1mby7fbturlgxujj': 'workspace-share-coordinator',
+          'default--oc-5acepqz0eukpja2x': 'workspace-share-finance',
+          'default--oc-25avgnm0dieobjqf': 'workspace-share-health'
+        }
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: >-
+          Object{
+            spec: Object.spec{
+              volumes: [Object.spec.volumes{
+                name: "workspace",
+                persistentVolumeClaim: Object.spec.volumes.persistentVolumeClaim{
+                  claimName: variables.claims[object.metadata.name]
+                }
+              }]
+            }
+          }
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicyBinding
+metadata:
+  name: agents-household-workspace-share
+spec:
+  policyName: agents-household-workspace-share
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: agents-household
+---
+# The guard of the policy above. The mutation runs first, so a pod of the
+# sandbox image reaches the guard with the claim of its agent. The guard sees
+# each workload pod, also one with no volume workspace.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: agents-household-workspace-guard
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  matchConditions:
+    - name: is-a-workload-pod
+      expression: >-
+        has(object.metadata.labels) && 'openshell.ai/boundary-role' in object.metadata.labels &&
+        object.metadata.labels['openshell.ai/boundary-role'] == 'workload'
+  variables:
+    - name: claims
+      expression: >-
+        {
+          'default--oc-1mby7fbturlgxujj': 'workspace-share-coordinator',
+          'default--oc-5acepqz0eukpja2x': 'workspace-share-finance',
+          'default--oc-25avgnm0dieobjqf': 'workspace-share-health'
+        }
+    - name: podName
+      expression: object.metadata.?name.orValue('')
+    - name: sandboxImage
+      expression: >-
+        object.spec.containers.all(c, c.?image.orValue('').matches('^ghcr[.]io/it3e/tnwks-sandbox-image(:[0-9A-Za-z._-]+)?@sha256:260f72bb4d05ff72dfbf5e4187ed9d584555482f446f56ea184389ddc2a3017f$')) &&
+        object.spec.?initContainers.orValue([]).all(c,
+        !c.?volumeMounts.orValue([]).exists(m, m.name == 'workspace') ||
+        c.?image.orValue('').matches('^ghcr[.]io/it3e/tnwks-sandbox-image(:[0-9A-Za-z._-]+)?@sha256:260f72bb4d05ff72dfbf5e4187ed9d584555482f446f56ea184389ddc2a3017f$'))
+    # An image of the repository in any container, at any digest or tag.
+    - name: images
+      expression: >-
+        object.spec.containers.map(c, c.?image.orValue('')) +
+        object.spec.?initContainers.orValue([]).map(c, c.?image.orValue(''))
+    - name: someSandboxImage
+      expression: "variables.images.exists(i, i.matches('^ghcr[.]io/it3e/tnwks-sandbox-image([:@].*)?$'))"
+    - name: otherDigest
+      expression: "variables.images.exists(i, i.matches('^ghcr[.]io/it3e/tnwks-sandbox-image([:@].*)?$') && !i.matches('^ghcr[.]io/it3e/tnwks-sandbox-image(:[0-9A-Za-z._-]+)?@sha256:260f72bb4d05ff72dfbf5e4187ed9d584555482f446f56ea184389ddc2a3017f$'))"
+    # The claims of the exports of the agents that this pod names, the claims
+    # of the vault share too: they are on the export of the coordinator.
+    - name: shareClaims
+      expression: >-
+        object.spec.?volumes.orValue([]).filter(v, has(v.persistentVolumeClaim) &&
+        (v.persistentVolumeClaim.claimName.startsWith('workspace-share') ||
+        v.persistentVolumeClaim.claimName in ['vault-rw', 'vault-ro'])).map(v, v.persistentVolumeClaim.claimName)
+  validations:
+    - expression: "variables.sandboxImage || variables.shareClaims.size() == 0"
+      message: >-
+        Only a sandbox of the image tnwks-sandbox-image gets the share of an
+        agent: mode mirror empties its workspace.
+      reason: Forbidden
+    - expression: "!variables.otherDigest"
+      message: >-
+        The image tnwks-sandbox-image has another digest than the policy
+        (kubernetes/apps/ai/agents/admission/app/household-share.yaml).
+      reason: Forbidden
+    - expression: "variables.sandboxImage || !variables.someSandboxImage"
+      message: >-
+        Each container of a household sandbox, and each init container that
+        mounts the workspace, must have the image tnwks-sandbox-image, or none.
+      reason: Forbidden
+    - expression: "!variables.sandboxImage || variables.podName in variables.claims"
+      messageExpression: >-
+        'No share for this household sandbox: ' + variables.podName
+      reason: Forbidden
+    - expression: >-
+        !variables.sandboxImage || !(variables.podName in variables.claims) ||
+        (object.spec.?volumes.orValue([]).exists(v, v.name == 'workspace' &&
+        has(v.persistentVolumeClaim) &&
+        v.persistentVolumeClaim.claimName == variables.claims[variables.podName]) &&
+        variables.shareClaims.all(c, c == variables.claims[variables.podName]))
+      messageExpression: >-
+        'The volume workspace of a household sandbox must be the share of its agent, and no other share: ' +
+        variables.podName
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: agents-household-workspace-guard
+spec:
+  policyName: agents-household-workspace-guard
+  validationActions: ["Deny"]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: agents-household

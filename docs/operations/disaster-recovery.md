@@ -21,7 +21,7 @@ desktop means no Home Assistant and no dashboards, but the house stays online.
 
 | What | If it fails | Mitigation |
 | --- | --- | --- |
-| The desktop (the whole WSL cluster, local-path PVCs, the UniFi controller) | Tier 2 and 3 down | Off-site backups (S3, Drive); rebuild from git. Warm standbys on WSL-02 (homelab-wsl-02) for Mealie; the transcriber runs there with its standby here (see "Moving an app between the sites") |
+| The desktop (the whole WSL cluster, local-path PVCs, the UniFi controller) | Tier 2 and 3 down | Off-site backups (S3, Drive); rebuild from git. Mealie and the transcriber run on WSL-02 (homelab-wsl-02), with their standbys here (see "Moving an app between the sites") |
 | MikroTik RB5009 | No internet, DNS, DHCP, VPN | Config in Terraform; break-glass sheet in Drive `Backup/tnwks-ops-router-break-glass.txt`. The old VyOS box and EdgeRouter are kept powered off as a fallback |
 | Aruba SW03 | Wired LAN and the APs down | Config in Drive `Backup/aruba` |
 | An AP | One room without Wi-Fi | Replace, add it to `environments/prod/unifi`, adopt ([`../network/unifi.md`](../network/unifi.md)) |

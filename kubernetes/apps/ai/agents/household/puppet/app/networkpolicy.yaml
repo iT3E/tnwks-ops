@@ -1,0 +1,53 @@
+---
+# Puppet of the household (docs/apps/home-assistant.md, "Dashboard
+# screenshots"). In: HA-MCP only, since Puppet has no login; the probes run
+# inside the pod. Out: Home Assistant of this site on port 8123, each path (the
+# frontend, the cards and the camera pictures), and DNS for the name of
+# its Service only. No internet: a card that loads a picture or a frame from
+# another address stays blank in a screenshot. The namespace's default deny
+# holds the rest.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: puppet
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: puppet
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-household
+            app.kubernetes.io/name: ha-mcp
+            # Both WSL clusters are one Cilium Cluster Mesh: name this cluster.
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "10000"
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: home-automation
+            app.kubernetes.io/name: home-assistant
+            app.kubernetes.io/instance: home-assistant
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8123"
+              protocol: TCP
+    # DNS for the name of the Service of Home Assistant, and no other name:
+    # DNS would be a way out too. ndots is 1 in the pod, so the full name is
+    # asked as it is.
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: ANY
+          rules:
+            dns:
+              - matchName: home-assistant.home-automation.svc.cluster.local

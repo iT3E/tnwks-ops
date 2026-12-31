@@ -1,0 +1,86 @@
+---
+# Builds the data of the router (scripts/build.sh). It looks each hour, and
+# builds only when there is no data, when the data is 30 days old, or when the
+# version of Valhalla or the list of map files changed. So the first build
+# starts within an hour of the merge, and a failed one runs again.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: router-data
+  labels:
+    app.kubernetes.io/name: router-data
+spec:
+  schedule: "23 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 10800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: router-data
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: Never
+          securityContext:
+            runAsUser: 65534
+            runAsGroup: 65534
+            runAsNonRoot: true
+            fsGroup: 65534
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: build
+              image: ghcr.io/valhalla/valhalla:3.9.3@sha256:cf618ccafdead96829282acc81a70aa00947c2f28ddcf118f0194acf2fbc7e9d
+              command: ["/bin/bash", "/scripts/build.sh"]
+              env:
+                # Paths under https://download.geofabrik.de/, one per state.
+                - name: MAP_FILES
+                  value: north-america/us/oregon north-america/us/washington
+                - name: MAX_AGE_DAYS
+                  value: "30"
+                - name: THREADS
+                  value: "4"
+                - name: HOME
+                  value: /work
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 1Gi
+                # A build that needs more gets a smaller area, not a higher
+                # limit.
+                limits:
+                  cpu: "4"
+                  memory: 8Gi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: data
+                  mountPath: /data
+                - name: work
+                  mountPath: /work
+                - name: tmp
+                  mountPath: /tmp
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: router-data
+            - name: work
+              emptyDir:
+                sizeLimit: 20Gi
+            - name: tmp
+              emptyDir:
+                sizeLimit: 1Gi
+            - name: scripts
+              configMap:
+                name: router-data-scripts

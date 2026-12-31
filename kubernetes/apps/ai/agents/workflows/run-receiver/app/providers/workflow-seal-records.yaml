@@ -1,0 +1,31 @@
+---
+# The provider profile of the seal records for the merge check (from
+# examples/providers/ of iT3E/tnwks-workflow-agents). In a sandbox,
+# SEAL_RECORDS_KEY holds a placeholder; the proxy of the sandbox puts the bearer
+# in the Authorization header of GET /seals of the write guard, and of no other
+# call. That port takes no write (docs/apps/write-guard.md, "The read of the
+# records"). Only the merge check gets the provider (SANDBOX_PROVIDERS).
+id: workflow-seal-records
+display_name: Seal records of the write guard
+description: Read the digests of the recent seals, and nothing else
+category: other
+credentials:
+  - name: api_key
+    description: The bearer of the read of the seal records
+    env_vars: [SEAL_RECORDS_KEY]
+    required: true
+    auth_style: bearer
+    header_name: authorization
+discovery:
+  credentials: [api_key]
+endpoints:
+  - host: write-guard.agents-infra.svc.cluster.local
+    port: 8082
+    protocol: rest
+    tls: ""
+    enforcement: enforce
+    rules:
+      - allow: { method: GET, path: "/seals" }
+binaries:
+  - /usr/local/bin/python3.13
+  - /usr/local/bin/python3

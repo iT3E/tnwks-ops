@@ -60,11 +60,20 @@
       ]
     },
     "dashboards": {
-      "title": "Dashboards",
+      "title": "Dashboards (G-G on each screenshot)",
       "tools": [
         "ha_config_get_dashboard",
         "ha_config_list_dashboard_resources",
-        "ha_config_set_dashboard"
+        "ha_config_set_dashboard",
+        "ha_get_dashboard_screenshot"
+      ]
+    },
+    "house-files": {
+      "title": "House files (G-F on each)",
+      "tools": [
+        "ha_list_files",
+        "ha_read_file",
+        "ha_write_file"
       ]
     },
     "lists-and-calendars": {
@@ -85,7 +94,7 @@
       ]
     },
     "writes-that-need-a-person": {
-      "title": "Writes that need a person",
+      "title": "Writes that need a person (G-F on ha_delete_file)",
       "tools": [
         "ha_config_delete_dashboard",
         "ha_config_remove_automation",
@@ -95,11 +104,13 @@
         "ha_config_remove_label",
         "ha_config_remove_scene",
         "ha_config_remove_script",
+        "ha_delete_file",
         "ha_remove_area_or_floor",
         "ha_remove_device",
         "ha_remove_entity",
         "ha_remove_helpers_integrations",
         "ha_remove_zone",
+        "ha_restart",
         "ha_set_integration"
       ]
     },
@@ -114,15 +125,12 @@
         "ha_config_get_yaml",
         "ha_config_set_dashboard_resource",
         "ha_config_set_yaml",
-        "ha_delete_file",
         "ha_dev_manage_server",
         "ha_dev_manage_settings",
         "ha_eval_template",
         "ha_get_app",
         "ha_get_camera_image",
-        "ha_get_dashboard_screenshot",
         "ha_get_hacs_info",
-        "ha_list_files",
         "ha_manage_app",
         "ha_manage_backup",
         "ha_manage_blueprints",
@@ -135,11 +143,8 @@
         "ha_manage_security_policy",
         "ha_manage_theme",
         "ha_manage_updates",
-        "ha_read_file",
         "ha_report_issue",
-        "ha_restart",
-        "ha_search_tools",
-        "ha_write_file"
+        "ha_search_tools"
       ]
     }
   },
@@ -152,6 +157,7 @@
         "helpers-and-groups",
         "registry-writes",
         "dashboards",
+        "house-files",
         "lists-and-calendars",
         "device-control"
       ]

@@ -1,0 +1,104 @@
+---
+# Compares the restored notes of coordinator with the live share, both read only
+# (check.sh). It logs flags and counts only, never a name or a word of a
+# file, because the log goes to Loki.
+#
+# The verdict is in the state of this Job, so nobody has to catch the log or
+# the pod: Complete is a pass, and on a failure podFailurePolicy puts the exit
+# code into the message of the condition Failed (runbook, "The restore test
+# of the household notes").
+apiVersion: batch/v1
+kind: Job
+metadata:
+  # One name for each run: a Job cannot run again.
+  name: workspace-coordinator-restore-check
+spec:
+  # No ttlSecondsAfterFinished: the Job holds the verdict until the cleanup,
+  # and Flux would run a deleted Job again.
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  podFailurePolicy:
+    rules:
+      - action: FailJob
+        onExitCodes:
+          containerName: check
+          operator: NotIn
+          values: [0]
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: workspace-coordinator-restore-check
+        # Out of the DNS rule of the namespace: no egress at all.
+        agents.home.arpa/dns: none
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # No nodeSelector: the scheduler follows the node of the scratch volume,
+      # and the share mounts on each node of the site.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: check
+          # The image of the household gateway, the same release and digest as
+          # ../../../agent/app/deployment.yaml: GNU find, sort, comm, xargs
+          # and sha256sum.
+          image: ghcr.io/it3e/tnwks-agent-image:0.38.1@sha256:679cf10242498a7228398c72a24990f707aba69b7869e2f0113cb02a9577d020
+          command: ["sh", "/scripts/check.sh"]
+          env:
+            - name: AGENT
+              value: coordinator
+            # The snapshot of ../restore/coordinator.yaml (the same name). Its name
+            # holds its time (workspace-coordinator-YYYYMMDDHHMMSS, UTC).
+            - name: SNAPSHOT
+              value: workspace-coordinator-SET-ME
+            # The root file system is read only: sort writes its temporary
+            # files to the memory volume.
+            - name: TMPDIR
+              value: /work
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: restored
+              mountPath: /restored
+              readOnly: true
+            - name: live
+              mountPath: /live
+              readOnly: true
+            - name: script
+              mountPath: /scripts
+              readOnly: true
+            - name: work
+              mountPath: /work
+      volumes:
+        - name: restored
+          persistentVolumeClaim:
+            claimName: workspace-coordinator-restore-test
+            readOnly: true
+        # The live share, read only.
+        - name: live
+          persistentVolumeClaim:
+            claimName: workspace-share-coordinator-ro
+            readOnly: true
+        - name: script
+          configMap:
+            name: workspace-restore-check
+        # The lists of the comparison, in memory only.
+        - name: work
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi

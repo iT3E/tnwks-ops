@@ -6,6 +6,11 @@ resources:
   - ./deployment.yaml
   - ./service.yaml
   - ./networkpolicy.yaml
-  # Secret model-bridge-secret: the sign-in of the plan and one bridge key
-  # for each trust domain (docs/apps/agent-platform.md, "The model bridge").
-  - ./secret.sops.yaml
+  # One Secret for each value: the sign-in of the plan and the bridge key of
+  # each trust domain (docs/apps/agent-platform.md, "The model bridge").
+  - ./secret-oauth.sops.yaml
+  - ./secret-key-main.sops.yaml
+  - ./secret-key-finance.sops.yaml
+  - ./secret-key-workflows.sops.yaml
+  - ./secret-key-health.sops.yaml
+  - ./secret-key-infra.sops.yaml

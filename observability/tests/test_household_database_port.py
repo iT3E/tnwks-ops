@@ -215,13 +215,16 @@ def test_recover_lock_reads_the_port_key_until_the_marker():
     assert values(step)["OPENCLAW_CONFIG_PATH"] == GATEWAY_KEY
 
 
-def test_the_backup_checks_the_anchors_of_the_three_agents_and_keeps_the_workspaces():
+def test_the_backup_checks_the_anchors_of_the_three_agents_and_leaves_out_the_workspaces():
     script = container("backup")["command"][2]
     last = script.strip().splitlines()[-1]
     assert f"PORTED={PORTED} PROGRESS={PROGRESS} " in last
     agents = re.search(r"BACKUP_AGENTS=('[^']*'|\S+)", last)[1].strip("'").split()
     assert agents == sorted(config("openclaw.json")["agents"]["entries"])
-    assert "BACKUP_NO_WORKSPACE" not in script
+    # The workspaces are shares, with a SnapshotPolicy each (effort 0017).
+    assert " BACKUP_NO_WORKSPACE=1 " in " " + last
+    skip = "ARCHIVE_SKIP=" + " ".join(f"workspace-{a}" for a in agents)
+    assert container("archive")["command"] == ["env", skip, "sh", "/scripts/archive-state.sh"]
     assert "INSTRUCTION_WORKSPACES=" in last
     # The scratch of the export on the state volume, emptied at each start.
     assert "s=/home/node/data/archives/scratch" in script

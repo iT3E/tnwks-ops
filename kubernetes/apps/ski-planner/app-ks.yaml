@@ -1,0 +1,20 @@
+---
+# The test version of the ski planner: one pod that reads the forecasts and
+# serves the page on the home network (docs/apps/ski-planner.md, "The test
+# version"). homelab-wsl-02 only, so it is not in ks.yaml, which both sites
+# build.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: ski-planner-app
+  namespace: flux-system
+spec:
+  path: ./kubernetes/apps/ski-planner/app
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: false # no flux ks dependents
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

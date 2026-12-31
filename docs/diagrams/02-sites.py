@@ -31,7 +31,7 @@ k1, d1, in1 = site(1, 150, "homelab-wsl", "pods 10.46/16", "bridge 10.5.0.0/24",
 host1 = v.container("host1", "Site 1  [Windows host]", around=in1, glyph="monitor")
 
 k2, d2, in2 = site(2, 150 + SITE, "homelab-wsl-02", "pods 10.44/16", "bridge 10.6.0.0/24", "Platform and media",
-                   "monitoring, Jellyfin, Mealie")
+                   "monitoring, Jellyfin, agents")
 host2 = v.container("host2", "Site 2  [Windows host]", around=in2, glyph="monitor")
 
 main = main_repo(v, at=(host1.right + (host2.left - host1.right) / 2 - 110, 110), w=220, h=100)

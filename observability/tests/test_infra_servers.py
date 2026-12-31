@@ -194,8 +194,9 @@ def test_the_read_accounts_have_view_in_agents_household_and_no_more():
     as ai): the role view for both read accounts and the Cilium read for the
     cluster server, by two RoleBindings in agents-household, in a file of its
     own. rbac.yaml binds no view there, so the patch right of
-    flux-operate.yaml, which follows rbac.yaml, does not reach it. Site 2 has
-    no agents-household namespace, so no file there."""
+    flux-operate.yaml, which follows rbac.yaml, does not reach it. At site
+    2 agents-household holds one Service only (browserless-site2), and no
+    view is bound there, so no file there."""
     _, _, accounts, _ = READ_ACCESS["read-access"]
     docs = [d for d in yaml.safe_load_all((INFRA / "read-access/app/household-read.yaml").read_text()) if d]
     readers = [{"kind": "ServiceAccount", "name": a, "namespace": "agents-infra"} for a in accounts]

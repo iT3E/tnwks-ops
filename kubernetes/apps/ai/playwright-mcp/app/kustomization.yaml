@@ -5,10 +5,6 @@ namespace: ai
 resources:
   - ./helmrelease.yaml
   - ./networkpolicy.yaml
-  # The native browser spike (docs/apps/browserless.md). The secret holds
-  # TOKEN, set by the owner with sops.
-  - ./browserless.yaml
-  - ./browserless-networkpolicy.yaml
-  - ./browserless-secret.sops.yaml
-  # The persistent Chrome profiles of Browserless.
+  # The Chrome profile of the household browser as of 2026-12-06, not mounted
+  # by any pod. The browser itself runs at site 2 (docs/apps/browserless.md).
   - ./browserless-pvc.yaml

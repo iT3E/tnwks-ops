@@ -42,7 +42,7 @@
   // Cap the volume during the modernization sweep so reviews stay tractable.
   // Tighten further (or remove) once the bulk catch-up settles.
   "prHourlyLimit": 4,
-  "prConcurrentLimit": 12,
+  "prConcurrentLimit": 25,
   "packageRules": [
     {
       // HA-MCP: the server image (agents-household ha-mcp) and its Home
@@ -291,7 +291,7 @@
       "customType": "regex",
       "description": "Bump ?v= on Home Assistant Lovelace resources with their card version",
       "managerFilePatterns": [
-        "/kubernetes/apps/home-automation/home-assistant/app/config/configuration\\.yaml$/"
+        "/kubernetes/apps/home-automation/home-assistant/app/config/lovelace/resources/infra\\.yaml$/"
       ],
       "matchStrings": [
         "datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) cache-bust\\n\\s*- url: \\S+\\?v=(?<currentValue>[^\\s\"']+)\\n"

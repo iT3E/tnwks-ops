@@ -39,6 +39,7 @@ servers are.
 | `iT3E/tnwks-packing-api` | Go | `ghcr.io/it3e/tnwks-packing-api` | `:<version>@sha256` (`kubernetes/apps/production/packing-api`) |
 | the storefront API | Go | `ghcr.io/it3e/<repo>` | `:<version>@sha256` (`kubernetes/apps/production/things-api`) |
 | `iT3E/tnwks-finance-sync` | Python | `ghcr.io/it3e/tnwks-finance-sync` | `:<version>@sha256` (`kubernetes/apps/production/finance-sync`) |
+| `iT3E/tnwks-ski-planner` | Python | `ghcr.io/it3e/tnwks-ski-planner` | `:<version>@sha256` (`kubernetes/apps/ski-planner/app`) |
 | `iT3E/tnwks-transcriber` | Python | `ghcr.io/it3e/tnwks-transcriber` | `:<version>@sha256` (`kubernetes/apps/production/transcriber`) |
 | `iT3E/tnwks-transcriber-web` | Node (Angular) | `ghcr.io/it3e/tnwks-transcriber-web` | `:<version>@sha256` (`kubernetes/apps/production/transcriber`) |
 | `iT3E/tnwks-model-bridge` | Node | `ghcr.io/it3e/tnwks-model-bridge` | `:<version>@sha256` (`kubernetes/apps/ai/model-bridge`) |

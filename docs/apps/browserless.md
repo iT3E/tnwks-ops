@@ -3,7 +3,8 @@
 A test of the browser plugin of OpenClaw for the infra agent: the Browser
 panel of the Control UI, its live view and **Take control** (sign-ins, 2FA,
 CAPTCHAs), with the browser outside the agent pod. The Playwright server
-([playwright-mcp.md](playwright-mcp.md)) stays as it is beside it.
+([playwright-mcp.md](playwright-mcp.md)) stays beside it for finance and
+health of the household only.
 
 **Live for the infra agent.** The agent drives this browser with its own
 `browser` tool, with no prompt (owner 2026-12-06: as autonomous as the rails
@@ -19,12 +20,11 @@ The first version of the spike was on the main agent, which runs no pod
 Control UI the owner uses. Household has it too, for the coordinator only
 (see Household below).
 
-Manifests: `kubernetes/apps/ai/playwright-mcp/app/browserless*.yaml`, in the
-Flux Kustomization of the Playwright server, so homelab-wsl only, the cluster
-of the infra agent. Image `ghcr.io/browserless/chromium` `v2.65.0`
-(Renovate pins the digest). Upstream:
-[GitHub](https://github.com/browserless/browserless), SSPL-1.0 or a
-commercial licence; this non-commercial self-hosted use is under the SSPL.
+Manifests: `kubernetes/apps/ai/browserless-site2`. The browser runs on
+homelab-wsl-02, the agents on homelab-wsl (Two sites, below). Image
+`ghcr.io/browserless/chromium` `v2.65.0` (Renovate pins the digest). Upstream:
+[GitHub](https://github.com/browserless/browserless), SSPL-1.0 or a commercial
+licence; this non-commercial self-hosted use is under the SSPL.
 
 ## Why Browserless
 
@@ -67,13 +67,47 @@ connection.
 
 | Piece | Where |
 | --- | --- |
-| App | HelmRelease `browserless` in `ai`, port 3000 |
-| Service | `browserless`, local to homelab-wsl |
+| App | HelmRelease `browserless-site2` in `ai` of homelab-wsl-02, port 3000 |
+| Service | `browserless-site2`, global, on both sites (Two sites, below) |
 | Ingress | None |
 | Secret | `browserless-secret` (`TOKEN`), and the same value as `BROWSERLESS_TOKEN` in `agent-secret` of infra; both set by the owner with sops |
 | Admin grant | Secret `agent-identity-scopes` in `agents-infra`, key `identity-scopes.json`: `{"<email of the UI user>": ["operator.admin"]}` |
-| Agent config | `browser` in `plugins.allow` and in `tools.deny`; `browser.profiles.cluster` attaches to `ws://browserless.ai.svc.cluster.local:3000`; `gateway.auth.identityScopes` includes the grant |
+| Agent config | `browser` in `plugins.allow` and in `tools.deny`; `browser.profiles.cluster` attaches to `ws://browserless-site2.ai.svc.cluster.local:3000`; `gateway.auth.identityScopes` includes the grant |
 | Test | `observability/tests/test_infra_native_browser.py` (the rails); the labs of phase 4 are a file each, `test_infra_native_browser_{lock,port,first_rollout,crash}.py`, with their helpers in `infra_native_browser_lab.py` |
+
+## Two sites
+
+homelab-wsl (site 1) is short of memory, so the browser moved to
+homelab-wsl-02 (site 2) on 2026-12-30, and the one of site 1 is gone. The
+gateways and the fetch proxies stay at site 1.
+
+How the parts meet over Cluster Mesh:
+
+| Call | Way |
+| --- | --- |
+| Gateway to browser | The Service `browserless-site2` exists on both sites, marked global. Only the pod of site 2 has its label, so site 1 has no local endpoint |
+| Browser to fetch proxy | `fetch-proxy` in `agents-infra` and `agents-household` is global at site 1. Site 2 has the same names with no endpoint and `shared: "false"`, so it never offers one to site 1 |
+| Rules | Each side names the other cluster (`io.cilium.k8s.policy.cluster`). A rule with no cluster means the local one only |
+
+The namespace `agents-household` exists at site 2 for the name of that proxy,
+with its default deny. No pod of the household runs there.
+
+A page needs the link between the sites: when it is down, the browser tool
+and the panel fail, and the agents work on without them.
+
+**After a restart of site 2, reconnect by hand.** The gateway keeps one CDP
+connection for each profile. When site 2 goes away at once, that connection
+stays as if it were open: `status` and `doctor` of the browser tool say ready,
+and each page load times out (2026-12-30, not healed after 12 minutes). The
+`stop` action of the browser tool, then `start`, makes a new connection. The
+product has no setting for this as of 2026.12.24.
+
+**The way back.** Revert the pull request that removed the browser of site 1
+and wait for its pod. Then set the host in `cdpUrl` and in
+`ssrfPolicy.allowedHostnames` (`openclaw.json` and `openclaw-port.json` of infra
+and household) back to `browserless.ai.svc.cluster.local`. Each gateway restarts
+once. Do not revert the switch pull requests for this: they hold the image of
+the gateway too.
 
 ## The rails
 
@@ -93,7 +127,7 @@ connection.
 - **No local browser.** `attachOnly` on the plugin and the profile.
 - **No page script from the agent.** `evaluateEnabled: false`.
 - **SSRF policy**: no private network for a navigation. One exact host is
-  allowed, `browserless.ai.svc.cluster.local`, since the product checks the
+  allowed, `browserless-site2.ai.svc.cluster.local`, since the product checks the
   remote CDP host with the same policy and the Service has a private address;
   without it the panel says "Remote CDP for profile cluster is not
   reachable".
@@ -145,7 +179,7 @@ browser, revert this and keep the Playwright server.
 The household gateway has the same browser, for the coordinator only (owner
 2026-12-06):
 
-- **One profile, `household`.** It attaches to the same Browserless Service
+- **One profile, `household`.** It attaches to the same Service, browserless-site2,
   with the same token (BROWSERLESS_TOKEN in the household agent-secret), and
   its launch argument sends each page through the household fetch proxy
   (fetch-proxy.agents-household), so the walls of that trust domain hold.
@@ -157,10 +191,11 @@ The household gateway has the same browser, for the coordinator only (owner
   deny `browser` in openclaw.json and in policy.jsonc, and keep their own
   Playwright servers (`fin_browser`, `health_browser`); their bank and
   health sign-ins never share a browser with another agent.
-- **Asks as the Playwright server does.** `browser` is in `askTools` with
-  `coord_browser__*`: no card to start or use a browser session, and a card
-  for each call once finance or health answered in that session (owner
-  2026-12-06; before, it was in `alwaysAskTools` and each call asked). The
+- **The one browser of the coordinator.** Its Playwright server
+  (`coord_browser`) went on 2026-12-30. `browser` is in `askTools`: no card
+  to start or use a browser session, and a card for each call once finance or
+  health answered in that session (owner 2026-12-06; before, it was in
+  `alwaysAskTools` and each call asked). The
   native tool is one name for navigate, click and type, and the approval
   plugin matches the name, so a click or a typed form does not ask either,
   unlike the form tools of the Playwright servers (`*__browser_click` and the

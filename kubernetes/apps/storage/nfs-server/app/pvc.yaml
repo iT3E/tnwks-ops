@@ -40,6 +40,12 @@ kind: PersistentVolumeClaim
 metadata:
   name: nfs-vault-main
   namespace: storage
+  annotations:
+    # Flux never deletes this claim, nor the four after it: local-path would
+    # delete the folder with the files of the agents. A person removes a
+    # claim that is retired (docs/apps/agent-platform-runbook.md, "The claims
+    # of the retired vaults").
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   accessModes:
     - ReadWriteOnce
@@ -53,6 +59,8 @@ kind: PersistentVolumeClaim
 metadata:
   name: nfs-vault-finance
   namespace: storage
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   accessModes:
     - ReadWriteOnce
@@ -66,6 +74,8 @@ kind: PersistentVolumeClaim
 metadata:
   name: nfs-vault-infra
   namespace: storage
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   accessModes:
     - ReadWriteOnce
@@ -83,6 +93,8 @@ kind: PersistentVolumeClaim
 metadata:
   name: nfs-agents-infra
   namespace: storage
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   accessModes:
     - ReadWriteOnce
@@ -90,3 +102,25 @@ spec:
   resources:
     requests:
       storage: 10Gi
+---
+# The share of the health agent of the household (effort 0017): its
+# workspace, exported as /agents-household-health (configmap.yaml), in the
+# form of nfs-agents-infra.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nfs-agents-household-health
+  namespace: storage
+  annotations:
+    # Flux never deletes this claim, also when a revert takes it out of this
+    # file: local-path would delete the folder with the notes of health.
+    # The runbook says how a person removes it (docs/apps/
+    # agent-platform-runbook.md, "The way back of the storage").
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: "${STORAGE_CLASS_DEFAULT}"
+  resources:
+    requests:
+      storage: 2Gi

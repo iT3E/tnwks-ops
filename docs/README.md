@@ -79,7 +79,8 @@ Talos access and break-glass: [`../talos/wsl/README.md`](../talos/wsl/README.md)
 | [`apps/browserless.md`](apps/browserless.md) | The native browser spike: Browserless for the Browser panel of the main agent's Control UI, its wall and the owner's test |
 | [`apps/litellm.md`](apps/litellm.md) | LiteLLM: local models and Claude on Bedrock, the Roles Anywhere credentials, per-app keys |
 | [`apps/mcp-gateway.md`](apps/mcp-gateway.md) | The MCP gateway of the agent platform: the keys of the agents, the tool rule of each trust domain, its probe |
-| [`apps/playwright-mcp.md`](apps/playwright-mcp.md) | The browser tool: the Playwright MCP server, its network policy and what is left before an agent uses it |
+| [`apps/playwright-mcp.md`](apps/playwright-mcp.md) | The browser tool: the Playwright MCP server, for finance and health of the household, and its network policy |
+| [`apps/ski-planner.md`](apps/ski-planner.md) | Ski planner: the test version on the home network, its database, its router (Valhalla) and the monthly build of the road data |
 | [`apps/transcriber.md`](apps/transcriber.md) | Transcriber: camera speech transcribed and diarized, the web UI, speakers, daily summaries |
 
 ## Other

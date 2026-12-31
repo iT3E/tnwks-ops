@@ -4,8 +4,9 @@
 # only, on the MCP port; the probes run inside the pod. Out: Home Assistant
 # of this site on port 8123, where the L7 rule lets through the paths under
 # /api/ only (the REST API and the WebSocket API /api/websocket, which
-# HA-MCP uses; not the frontend, not /auth), and DNS for the name of its
-# Service only. No other address: no update check, no other way out. The
+# HA-MCP uses; not the frontend, not /auth), Puppet on port 10000 for the
+# dashboard screenshots, and DNS for the names of these two
+# Services only. No other address: no update check, no other way out. The
 # namespace's default deny holds the rest. Home Assistant runs on site 1
 # only, and has no network rule of its own to open.
 apiVersion: cilium.io/v2
@@ -42,9 +43,19 @@ spec:
           rules:
             http:
               - path: "/api/.*"
-    # DNS for the name of the Service of Home Assistant, and no other name:
-    # DNS would be a way out too. ndots is 1 in the pods, so the full name
-    # is asked as it is.
+    # The browser of the dashboard screenshots (../../puppet).
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-household
+            app.kubernetes.io/name: puppet
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "10000"
+              protocol: TCP
+    # DNS for the names of the Services of Home Assistant and Puppet, and no
+    # other name: DNS would be a way out too. ndots is 1 in the pods, so the
+    # full name is asked as it is.
     - toEndpoints:
         - matchLabels:
             io.kubernetes.pod.namespace: kube-system
@@ -57,3 +68,4 @@ spec:
           rules:
             dns:
               - matchName: home-assistant.home-automation.svc.cluster.local
+              - matchName: puppet.agents-household.svc.cluster.local

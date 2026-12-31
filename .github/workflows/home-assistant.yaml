@@ -5,7 +5,8 @@ name: "Home Assistant"
 # custom-integration versions the cluster will run. Runs on any PR touching the
 # app, so a Renovate bump of the image or an integration is checked against
 # this config before merge (HA routinely renames trigger/condition keys and
-# drops YAML options between releases).
+# drops YAML options between releases). It renders the dashboards too, so it also
+# runs on a change of HA-MCP or Puppet of the household.
 
 on:
   # Called by ci.yaml when its domain in .github/ci/domains.toml changed.
@@ -21,7 +22,7 @@ jobs:
   check-config:
     name: check-config
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,10 +51,9 @@ jobs:
           # Cache key: the pinned versions and the script that installs them.
           echo "key=$({ yq "$init.env" "$APP/helmrelease.yaml"; cat "$APP/scripts/prepare-config.sh"; } | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
 
-      - name: Copy config
-        run: |
-          mkdir -p "$RUNNER_TEMP/config"
-          cp -r "$APP/config/." "$RUNNER_TEMP/config/"
+      # An empty folder, as a fresh volume.
+      - name: Make the config volume
+        run: mkdir -p "$RUNNER_TEMP/config"
 
       # prepare-config.sh skips an integration whose .tnwks-version already
       # matches, so with the cache restored it downloads nothing. GitHub
@@ -73,15 +73,27 @@ jobs:
             ${{ runner.temp }}/config/www/kiosk-mode
             ${{ runner.temp }}/config/www/xiaomi-vacuum-map-card
 
+      # HOUSE_SOURCE is /house, as in the pod: the script copies the house
+      # content from there to the fresh volume.
       - name: Prepare config directory
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -e HASS_OIDC_AUTH_VERSION -e FRIGATE_INTEGRATION_VERSION -e ADVANCED_CAMERA_CARD_VERSION -e KIOSK_MODE_VERSION \
             -e XIAOMI_MAP_EXTRACTOR_VERSION -e XIAOMI_VACUUM_MAP_CARD_VERSION -e PACIFIC_POWER_VERSION \
-            -e HA_MCP_TOOLS_VERSION -e VOICE_SATELLITE_VERSION \
+            -e HA_MCP_TOOLS_VERSION -e VOICE_SATELLITE_VERSION -e HOUSE_SOURCE \
             -v "$RUNNER_TEMP/config:/config" \
+            -v "$PWD/$APP/config:$HOUSE_SOURCE:ro" \
             -v "$PWD/$APP/scripts/prepare-config.sh:/scripts/prepare-config.sh:ro" \
             --entrypoint /bin/bash "$IMAGE" /scripts/prepare-config.sh /config
+
+      # The files that the pod mounts from git into the volume.
+      - name: Add the mounts of infra
+        run: |
+          cp "$APP/config/configuration.yaml" "$RUNNER_TEMP/config/"
+          cp "$APP/config/dashboards-infra/monitoring.yaml" "$RUNNER_TEMP/config/dashboards-infra/"
+          for folder in resources dashboards; do
+            cp "$APP/config/lovelace/$folder/infra.yaml" "$RUNNER_TEMP/config/lovelace/$folder/"
+          done
 
       - name: Save integrations
         if: steps.integrations.outputs.cache-hit != 'true'
@@ -132,11 +144,16 @@ jobs:
             exit 1
           fi
 
-      - name: Custom integration tests (solar credits, kitchen lists)
+      - name: Tests (the one-time copy, solar credits, kitchen lists)
         run: |
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$PWD/$APP/config/custom_components:/src/custom_components:ro" \
             -v "$PWD/$APP/tests:/tests:ro" \
+            -v "$PWD/$APP/scripts:/scripts:ro" \
+            -v "$PWD/$APP/config:/config:ro" \
+            -v "$PWD/$APP/helmrelease.yaml:/helmrelease.yaml:ro" \
+            -v "$PWD/$APP/kustomization.yaml:/kustomization.yaml:ro" \
+            -v "$PWD/.github/renovate.json5:/.github/renovate.json5:ro" \
             --entrypoint /bin/bash "$IMAGE" -c '
               set -euo pipefail
               python3 -m venv --system-site-packages /tmp/test-env
@@ -144,3 +161,12 @@ jobs:
               cd /src
               PYTHONPATH=/src /tmp/test-env/bin/python -m unittest discover -s /tests -v
             '
+
+      # The pinned Home Assistant, HA-MCP and Puppet render the dashboards as
+      # the home agent asks for them (docs/apps/home-assistant.md, "Dashboard
+      # screenshots").
+      - name: Dashboard screenshots
+        run: |
+          mkdir "$RUNNER_TEMP/screenshots"
+          python3 -u kubernetes/apps/ai/agents/household/puppet/tests/render_check.py \
+            "$RUNNER_TEMP/config" "$IMAGE" "$RUNNER_TEMP/screenshots"

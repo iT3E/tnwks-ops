@@ -14,7 +14,7 @@ metadata:
   labels:
     app.kubernetes.io/name: model-bridge
   annotations:
-    # Roll the pod when model-bridge-secret changes.
+    # Roll the pod when one of its Secrets changes.
     reloader.stakater.com/auto: "true"
 spec:
   # One replica: the conversations live in the memory of one pod.
@@ -39,6 +39,19 @@ spec:
         # (kubernetes/apps/monitoring/vector/agent-platform/config/vector.yaml).
         logs.home.arpa/ship: "true"
     spec:
+      # Worker 1 if it can: worker 2 also runs the infra agent and Frigate, and
+      # on 2026-12-31 its node container sat at its 17 GiB limit and re-read
+      # files from the shared disk. Preferred only, so the pod still starts
+      # when worker 1 is away.
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: ["homelab-wsl-worker-1"]
       automountServiceAccountToken: false
       enableServiceLinks: false
       # The preStop sleep (5 s), the drain of the bridge (BRIDGE_DRAIN_SECONDS,
@@ -54,7 +67,7 @@ spec:
       containers:
         - name: model-bridge
           # A release, by digest: what runs only changes through git.
-          image: ghcr.io/it3e/tnwks-model-bridge:0.5.0@sha256:a3d3586dfc34969ae8afea137477ec3e8fd05e5bcb1fc552bb891e6b3f751f5a
+          image: ghcr.io/it3e/tnwks-model-bridge:0.7.0@sha256:cca342e2a317058a89220cfd8c7fdf9c18e36fa89d95f122c3db4fb071440d60
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -85,13 +98,39 @@ spec:
             # caller retries.
             - name: BRIDGE_DRAIN_SECONDS
               value: "75"
-          # CLAUDE_CODE_OAUTH_TOKEN, and the bridge key of each of the five
-          # trust domains: BRIDGE_KEY_MAIN, BRIDGE_KEY_FINANCE,
-          # BRIDGE_KEY_WORKFLOWS, BRIDGE_KEY_HEALTH and BRIDGE_KEY_INFRA. The
-          # bridge does not start when two of them are the same.
-          envFrom:
-            - secretRef:
-                name: model-bridge-secret
+            # The sign-in of the plan, and the bridge key of each of the five
+            # trust domains, each from a Secret of its own. The bridge does not
+            # start when two of the keys are the same.
+            - name: CLAUDE_CODE_OAUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: model-bridge-oauth
+                  key: CLAUDE_CODE_OAUTH_TOKEN
+            - name: BRIDGE_KEY_MAIN
+              valueFrom:
+                secretKeyRef:
+                  name: model-bridge-key-main
+                  key: BRIDGE_KEY_MAIN
+            - name: BRIDGE_KEY_FINANCE
+              valueFrom:
+                secretKeyRef:
+                  name: model-bridge-key-finance
+                  key: BRIDGE_KEY_FINANCE
+            - name: BRIDGE_KEY_WORKFLOWS
+              valueFrom:
+                secretKeyRef:
+                  name: model-bridge-key-workflows
+                  key: BRIDGE_KEY_WORKFLOWS
+            - name: BRIDGE_KEY_HEALTH
+              valueFrom:
+                secretKeyRef:
+                  name: model-bridge-key-health
+                  key: BRIDGE_KEY_HEALTH
+            - name: BRIDGE_KEY_INFRA
+              valueFrom:
+                secretKeyRef:
+                  name: model-bridge-key-infra
+                  key: BRIDGE_KEY_INFRA
           lifecycle:
             # Time for the endpoint removal to reach the model gateway before
             # SIGTERM, so no new call comes to a pod that drains.

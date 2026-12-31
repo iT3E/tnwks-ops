@@ -1,10 +1,14 @@
 ---
 # Home Assistant configuration — the git-owned half.
 #
-# Mounted read-only from the home-assistant-config ConfigMap; packages/ and
-# dashboards/ sit next to it from their own ConfigMaps. Any change here rolls
-# the pod (reloader), and .github/workflows/home-assistant.yaml runs
+# Mounted read-only from the home-assistant-config ConfigMap. Any change here
+# rolls the pod (reloader), and .github/workflows/home-assistant.yaml runs
 # check_config against the pinned image on every PR.
+#
+# The house content is not read from git: packages/, dashboards/, our own
+# cards and integrations, and house.yaml in each lovelace/ folder live on the
+# volume, and the household agent changes them there. prepare-config.sh copied
+# them from git one time (docs/apps/home-assistant.md, "The house content").
 #
 # Everything ADR-0010 makes UI-only — integrations that talk to a device or
 # service (MQTT broker, Frigate, Telegram, Z-Wave JS), the entity/device/area
@@ -96,56 +100,14 @@ auth_oidc:
     include_groups_scope: false
 
 lovelace:
-  # Frontend resources are git-owned too; the card files themselves are
-  # installed by scripts/prepare-config.sh.
+  # The third-party card files are installed by scripts/prepare-config.sh.
   resource_mode: yaml
-  # /local is cached for weeks: the ?v= is what makes browsers (and the
-  # kitchen display) fetch a new copy. Without it a display keeps the old
-  # entry file, which then asks for chunk files the new version renamed
-  # ("Failed to fetch dynamically imported module").
-  resources:
-    # Cards installed by prepare-config.sh: the comment lets Renovate bump
-    # ?v= in the same PR as the version in helmrelease.yaml
-    # (.github/renovate.json5, the cache-bust manager).
-    # renovate: datasource=github-releases depName=dermotduffy/advanced-camera-card cache-bust
-    - url: /local/advanced-camera-card/advanced-camera-card.js?v=8.2.0
-      type: module
-    # renovate: datasource=github-releases depName=NemesisRE/kiosk-mode cache-bust
-    - url: /local/kiosk-mode/kiosk-mode.js?v=16.0.0
-      type: module
-    # The robot vacuum's map card (rooms, zones, go-to).
-    # renovate: datasource=github-releases depName=PiotrMachowski/lovelace-xiaomi-vacuum-map-card cache-bust
-    - url: /local/xiaomi-vacuum-map-card/xiaomi-vacuum-map-card.js?v=2.4.1
-      type: module
-    # Our own cards: bump ?v= with every change to the file.
-    - url: /local/tnwks-kitchen/kitchen-cards.js?v=1.16.0
-      type: module
-    - url: /local/tnwks-security/person-alerts-card.js?v=2.0.0
-      type: module
-  dashboards:
-    home-security:
-      mode: yaml
-      filename: dashboards/security.yaml
-      title: Security
-      icon: mdi:cctv
-    home-hub:
-      mode: yaml
-      filename: dashboards/house.yaml
-      title: Home
-      icon: mdi:home
-    home-monitoring:
-      mode: yaml
-      filename: dashboards/monitoring.yaml
-      title: Monitoring
-      # The operator Grafana, whose viewer can query every datasource: admins
-      # only. The household sees House systems on Home (house_systems.yaml).
-      require_admin: true
-      icon: mdi:chart-timeline-variant
-    kitchen-display:
-      mode: yaml
-      filename: dashboards/kitchen.yaml
-      title: Wall display
-      icon: mdi:tablet-dashboard
+  # Two files in each folder: infra.yaml from git (third-party cards, the
+  # Monitoring dashboard), mounted read-only, and house.yaml on the volume,
+  # which the household agent changes. Home Assistant merges them in the order
+  # of the names, so an entry of infra wins over one of the house.
+  resources: !include_dir_merge_list lovelace/resources
+  dashboards: !include_dir_merge_named lovelace/dashboards
 
 # Sonos has no manual-host config flow, and discovery doesn't reach the pod.
 # Its two speakers by address (DHCP leases on frontend 910).
@@ -162,8 +124,8 @@ sonos:
 kitchen_lists:
 
 # Automations, scripts and scenes are split by owner: the ones under
-# packages/ are git-owned (read-only in the UI), and these three files on
-# the PVC are what the UI editors write to.
+# packages/ are files of the household agent (read-only in the UI), and these
+# three files are what the UI editors write to. All are on the PVC.
 automation ui: !include automations.yaml
 script ui: !include scripts.yaml
 scene ui: !include scenes.yaml

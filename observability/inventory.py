@@ -110,6 +110,10 @@ AI_PARTS = [
     # gateway.
     {"trust_domain": "household", "part": "HA-MCP", "namespace": "agents-household",
      "kind": "deployment", "workload": "ha-mcp"},
+    # The browser of the dashboard screenshots of HA-MCP (docs/apps/home-assistant.md,
+    # "Dashboard screenshots"): holds the token of the HA user agent-household.
+    {"trust_domain": "household", "part": "Dashboard screenshot browser", "namespace": "agents-household",
+     "kind": "deployment", "workload": "puppet"},
     # The calendar proxy of the household (tnwks-coe effort 0014): holds the
     # token of the dedicated Google account behind the MCP gateway.
     {"trust_domain": "household", "part": "Calendar proxy", "namespace": "agents-household",
@@ -176,9 +180,9 @@ AI_PARTS = [
     # Beside the MCP gateway and the fetch proxy (docs/apps/playwright-mcp.md).
     {"trust_domain": "shared", "part": "Browser tool server", "namespace": "ai", "kind": "deployment",
      "workload": "playwright-mcp"},
-    # The native browser spike, beside it (docs/apps/browserless.md).
-    {"trust_domain": "shared", "part": "Browser spike (Browserless)", "namespace": "ai", "kind": "deployment",
-     "workload": "browserless"},
+    # The browser of the agents, at site 2 only (docs/apps/browserless.md).
+    {"trust_domain": "shared", "part": "Browser at site 2 (Browserless)", "namespace": "ai", "kind": "deployment",
+     "workload": "browserless-site2", "clusters": ["homelab-wsl-02"]},
 ]
 # Each CronJob of the domain, and the longest time since its last good run:
 # a day and two hours for a daily check, two runs and slack for the others.
@@ -202,6 +206,9 @@ AI_SCHEDULES = [
     # The nightly link check of the share of infra (effort
     # 0017, Design Doc section 4.1.4).
     {"trust_domain": "infra", "namespace": "agents-infra", "cronjob": "workspace-link-check", "within": DAILY},
+    # The link checks of the shares of the three household agents.
+    *[{"trust_domain": "household", "namespace": "agents-household", "cronjob": f"workspace-link-check-{agent}",
+       "within": DAILY} for agent in ("coordinator", "finance", "health")],
     # The egress check of the Home Assistant proxy of the household (effort
     # 0013).
     {"trust_domain": "household", "namespace": "agents-household", "cronjob": "hass-proxy-egress-check",
@@ -209,6 +216,8 @@ AI_SCHEDULES = [
     # The session of the seal, each 15 minutes (docs/apps/seal.md, effort 0012).
     # Suspended until its certificate exists.
     {"trust_domain": "infra", "namespace": "agents-infra", "cronjob": "seal-session", "within": 35 * 60},
+    # The rewrite of the store table of the infra gateway (docs/apps/seal.md, effort 0012).
+    {"trust_domain": "infra", "namespace": "agents-infra", "cronjob": "store-rewrite", "within": DAILY},
     # The egress check of the calendar proxy of the household (effort 0014).
     {"trust_domain": "household", "namespace": "agents-household", "cronjob": "calendar-mcp-egress-check",
      "within": DAILY},
@@ -257,6 +266,9 @@ AI_BACKUPS = [
     # The state of the household agent (effort 0007). Its vault policy comes
     # with the vault server of the coordinator.
     {"trust_domain": "household", "namespace": "agents-household", "policy": "agent-state"},
+    # The shares of the three household agents, their workspaces (effort 0017).
+    *[{"trust_domain": "household", "namespace": "agents-household", "policy": f"workspace-{agent}"}
+      for agent in ("coordinator", "finance", "health")],
 ]
 # The checks of the restore tests. A result line lives 5 minutes in
 # Prometheus, so a recording rule keeps the time of the newest one.
@@ -307,8 +319,9 @@ INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "agents": ["homelab-wsl"], "age
                     "qbittorrent": ["homelab-wsl-02"]}
 # Names on a shared VIP that are never probed, so they raise no uptime alert and
 # use no error budget: the lab (agents-lab) is started and stopped by hand, so
-# down is a normal state for it. The router record stays.
-UNPROBED = {"lab-agents"}
+# down is a normal state for it. The router record stays. The test version of
+# the ski planner (docs/apps/ski-planner.md) too, until its first release.
+UNPROBED = {"lab-agents", "ski"}
 
 
 # The apps whose probe asks the name under the apex (apex_apps in dns-sites.tf,

@@ -64,9 +64,13 @@ login) keeps working.
 The image generates a new pair on boot when the files are missing. On the old
 Compose stack they existed only in the container's writable layer, so any
 container recreate would have silently broken every API client. Here they are
-mounted from the SOPS secret (read-only, `0440`, group `www-data` through
-`fsGroup: 33`). The image's entrypoint runs `chmod 600` on them, which fails
-on the read-only mount and is harmless: the entrypoint has no `errexit`.
+copied at each start from the SOPS secret to a memory volume, by the init
+container `passport-keys`, and mounted from there. The start stops when a key is
+missing or empty. The files are writable and owned by `www-data`, because the
+entrypoint and Firefly's own `correction:restore-oauth-keys` run `chmod` on
+them. Until this copy existed they were mounted read-only from the secret, the
+`chmod` failed, and `firefly-iii:correct-database` stopped at its first step at
+each start, so its other steps never ran.
 
 Consequences:
 
@@ -125,22 +129,24 @@ new Cluster; it never changes a running one (CloudNativePG 1.30, docs
 keep the live database, and read the old values from a copy.
 
 1. Note the time just before the wrong write, in UTC.
-2. Bring back `kubernetes/apps/production/firefly/restore-test/` from git
-   history: the cleanup deletes it after each test. Take the last version,
-   from the parent of the commit that removed it
-   (`C=$(git log -1 --format=%H --diff-filter=D -- kubernetes/apps/production/firefly/restore-test/ks.yaml)`,
-   then `git checkout "$C^" -- kubernetes/apps/production/firefly/restore-test`),
-   and uncomment its wiring line in
+2. Bring back the copy from git history; the cleanup deletes it after each use:
+   `git checkout 302bcd30f -- kubernetes/apps/production/firefly/restore-test kubernetes/apps/production/firefly/db/restore-test`.
+   That version also has a Job that runs Firefly's data clean-up on the copy.
+   To read old values you don't want it: delete `db/restore-test/check` and the
+   Kustomization `firefly-cleanup-rehearsal` in `restore-test/ks.yaml`.
+   Uncomment the wiring line in
    `kubernetes/clusters/wsl/apps/production/kustomization.yaml` (the cleanup
-   keeps it as a comment). In `restore/cluster.yaml`, set
+   keeps it as a comment). In `db/restore-test/copy/cluster.yaml`, set
    `bootstrap.recovery.recoveryTarget.targetTime` to that time (docs
-   "Recovery", "PITR from an object store" and "Recovery targets"), give the
-   check Job a new name, and merge. Flux builds
-   `databases/firefly-pg-restore-test` at that time.
+   "Recovery", "PITR from an object store" and "Recovery targets"). Run
+   `kubernetes/apps/flux-system/lockdown/accounts.py write` and
+   `kubernetes/apps/flux-system/admission/classlist.py write`, and merge. Flux
+   builds `databases/firefly-pg-restore-test` at that time.
 3. Read the old values from the copy, read-only (`kubectl exec` into
    `firefly-pg-restore-test-1`, as in "Looking at the data directly"), and
    write them back through the API, so the IDs stay.
-4. Comment out the wiring line again, remove the directory, and merge.
+4. Comment out the wiring line again, remove both directories, run the two
+   scripts again, and merge.
    Flux deletes the copy, its volume and the Job.
 
 **The whole database** (it is lost, or wrong from a point on): stop the app,
@@ -153,8 +159,10 @@ merge. Every write after the target is lost. The replica on homelab-wsl-02
 follows the old archive folder, so it must be built again from the new one
 (`docs/wsl/multi-site.md`). This path has not been run for `firefly-pg`.
 
-**The restore test** (`kubernetes/apps/production/firefly/restore-test/`,
-wired on homelab-wsl only, removed after each run):
+**The restore test** (`kubernetes/apps/production/firefly/restore-test/` in
+commit `1ad1539c7`, wired on homelab-wsl only, removed after the run). A one-off
+Job must now live under `firefly/db`, so move its check Job there before a new
+run:
 
 - A Cluster `firefly-pg-restore-test` in `databases` recovers from the
   archive folder `homelab-wsl` of the ObjectStore `firefly-pg` to the latest
@@ -177,7 +185,14 @@ wired on homelab-wsl only, removed after each run):
   the WAL of less than a day. The 2026-11-02 drill recovered nine databases
   in 80 seconds, so expect a few minutes, most of it the start of the pod.
 
-What a passing run proves: the archive of `firefly-pg` on homelab-wsl holds a
+**The clean-up rehearsal** (commit `302bcd30f`, run on 2026-12-31): the same
+copy, then a Job that ran Firefly's start-up clean-up on it twice with writable
+keys and compared every table. 79 of 81 tables stayed the same. `tags` got a
+time zone in `date_tz` (33 of 319 rows) and `user_groups` a new `title` (2 of 2
+rows). No row was added or removed, and no account balance changed. Each run
+took 2 seconds.
+
+What a passing restore test proves: the archive of `firefly-pg` on homelab-wsl holds a
 base backup and WAL that the operator recovers into a working database with
 a complete schema and rows in its main tables. What it does not prove: that
 the copy equals the live database row for row, a recovery to a point in time

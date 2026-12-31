@@ -43,7 +43,7 @@ spec:
       containers:
         - name: server
           # A release by digest: the first release of iT3E/tnwks-diagram-mcp.
-          image: ghcr.io/it3e/tnwks-diagram-mcp:0.1.0@sha256:fb820e5cb0f96790264b770d5bd749d67d33fea5545885f2b21dab2fc11b94af
+          image: ghcr.io/it3e/tnwks-diagram-mcp:0.4.0@sha256:45e4ef55fe1557a4e30ba5f8e64f15c2d33a236cdff6e7988ad2f3c46099acd3
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

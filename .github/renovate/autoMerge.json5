@@ -364,6 +364,9 @@
       matchPackageNames: ["/^ghcr\\.io\\/it3e\\//"],
       automerge: true,
       schedule: ["at any time"],
+      // 0 is no limit: PRs that wait for a review must not hold these back.
+      prConcurrentLimit: 0,
+      prHourlyLimit: 0,
     },
     // ------------------------------------------------- the host server of main
     {

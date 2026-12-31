@@ -150,13 +150,19 @@ spec:
           'flux-system/agents-household-ha-mcp': ['flux-system/cluster-apps'],
           'flux-system/agents-household-hass-proxy': ['flux-system/cluster-apps'],
           'flux-system/agents-household-mealie-mcp': ['flux-system/cluster-apps'],
+          'flux-system/agents-household-puppet': ['flux-system/cluster-apps'],
           'flux-system/agents-household-sandbox-gateway': ['flux-system/cluster-apps'],
+          'flux-system/agents-household-share-check': ['flux-system/cluster-apps'],
           'flux-system/agents-household-vault-share': ['flux-system/cluster-apps'],
+          'flux-system/agents-household-workspace-backup': ['flux-system/cluster-apps'],
+          'flux-system/agents-household-workspace-share': ['flux-system/cluster-apps'],
+          'flux-system/agents-household-workspace-snapshots': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-agent': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-checks': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-cluster-mcp': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-cluster-mcp-site2': ['flux-system/cluster-apps-wsl-02'],
           'flux-system/agents-infra-db': ['flux-system/cluster-apps'],
+          'flux-system/agents-infra-db-store-rewrite': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-diagram-server': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-fetch-proxy': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-flux-mcp': ['flux-system/cluster-apps'],
@@ -180,6 +186,7 @@ spec:
           'flux-system/agents-infra-workspace-share': ['flux-system/cluster-apps'],
           'flux-system/agents-infra-write-guard': ['flux-system/cluster-apps'],
           'flux-system/agents-lab-agent': ['flux-system/cluster-apps-wsl-02'],
+          'flux-system/agents-lab-edge-lab': ['flux-system/cluster-apps-wsl-02'],
           'flux-system/agents-lab-sandbox-gateway': ['flux-system/cluster-apps-wsl-02'],
           'flux-system/agents-main-fetch-proxy': ['flux-system/cluster-apps'],
           'flux-system/agents-main-vault-backup': ['flux-system/cluster-apps'],
@@ -195,6 +202,9 @@ spec:
           'flux-system/aws-backup-credentials': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/blackbox-exporter': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/blackbox-exporter-ingress-vip': ['flux-system/cluster-apps'],
+          'flux-system/browserless-site2': ['flux-system/cluster-apps-wsl-02'],
+          'flux-system/browserless-site2-fetch-proxies': ['flux-system/cluster-apps-wsl-02'],
+          'flux-system/browserless-site2-service': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/cert-manager': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/cert-manager-issuers': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/cert-manager-prometheusrules': ['flux-system/cluster-apps'],
@@ -302,6 +312,8 @@ spec:
           'flux-system/security-wazuh-settings': ['flux-system/cluster-apps-wsl-02'],
           'flux-system/site-lease-fence': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
           'flux-system/sites-runner': ['flux-system/cluster-apps'],
+          'flux-system/ski-planner-db': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
+          'flux-system/ski-planner-db-standby-gate': ['flux-system/cluster-apps'],
           'flux-system/smokeping-prober': ['flux-system/cluster-apps'],
           'flux-system/snmp-exporter': ['flux-system/cluster-apps'],
           'flux-system/standby-restore': ['flux-system/cluster-apps', 'flux-system/cluster-apps-wsl-02'],
@@ -337,7 +349,7 @@ spec:
           'agents-infra/openshell',
           'agents-lab/openshell',
           'agents-workflows/openshell',
-          'ai/browserless',
+          'ai/browserless-site2',
           'ai/litellm',
           'ai/playwright-mcp',
           'auth/oauth2-proxy',
@@ -462,7 +474,8 @@ spec:
           'kubernetes/apps/production/things-api/db/',
           'kubernetes/apps/production/transcriber/db/',
           'kubernetes/apps/production/vaultwarden/db/',
-          'kubernetes/apps/selfhosted/plausible/db/'
+          'kubernetes/apps/selfhosted/plausible/db/',
+          'kubernetes/apps/ski-planner/db/'
         ]
     - name: parentObjects
       expression: >-
@@ -510,9 +523,13 @@ spec:
             'NetworkPolicy/security/default-deny'
           ],
           'flux-system/cluster-apps-wsl-02': [
+            'CiliumNetworkPolicy/agents-household/allow-dns',
             'CiliumNetworkPolicy/agents-infra/allow-dns',
             'CiliumNetworkPolicy/agents-lab/allow-dns',
+            'CiliumNetworkPolicy/ski-planner/router-data',
+            'CiliumNetworkPolicy/ski-planner/ski-planner',
             'Namespace//agent-sandbox-system',
+            'Namespace//agents-household',
             'Namespace//agents-infra',
             'Namespace//agents-lab',
             'Namespace//ai',
@@ -529,12 +546,15 @@ spec:
             'Namespace//production',
             'Namespace//security',
             'Namespace//selfhosted',
+            'Namespace//ski-planner',
             'Namespace//tools',
             'NetworkPolicy/agent-sandbox-system/default-deny',
+            'NetworkPolicy/agents-household/default-deny',
             'NetworkPolicy/agents-infra/default-deny',
             'NetworkPolicy/agents-lab/default-deny',
             'NetworkPolicy/photo-archive/default-deny',
-            'NetworkPolicy/security/default-deny'
+            'NetworkPolicy/security/default-deny',
+            'NetworkPolicy/ski-planner/default-deny'
           ]
         }
     # END classlist.py

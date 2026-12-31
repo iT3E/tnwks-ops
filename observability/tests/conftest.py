@@ -30,11 +30,13 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import sys
 import uuid
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 TESTS = Path(__file__).resolve().parent
@@ -42,6 +44,21 @@ _ROOT = str(ROOT)
 _TESTS = str(TESTS) + os.sep
 SKIP = (".git/", "observability/.venv/", ".venv/")
 WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
+
+
+# PyYAML's own loader is pure Python, and the tests that walk a site parse all
+# of kubernetes/ again in each test: that was most of the time of the part
+# "labs". libyaml's loader builds the same objects with the same constructors,
+# about 8 times faster. Only the two functions change, so a test that names a
+# loader keeps it.
+if yaml.__with_libyaml__:
+    def _safe_load(stream):
+        return yaml.load(stream, Loader=yaml.CSafeLoader)
+
+    def _safe_load_all(stream):
+        return yaml.load_all(stream, Loader=yaml.CSafeLoader)
+
+    yaml.safe_load, yaml.safe_load_all = _safe_load, _safe_load_all
 
 _out = os.environ.get("TNWKS_TEST_DEPS_OUT")
 _current: str | None = None
@@ -116,6 +133,18 @@ def _command_paths(argv, cwd) -> None:
                 _add("files", r)
 
 
+def _is_rmtree() -> bool:
+    """True when shutil.rmtree made the open that _hook got.
+
+    It opens each folder by its bare name, relative to the open parent, and the
+    event does not say so: a temporary folder would look like a path in the
+    root of the repository. A name that is new in each run then makes the map
+    stale for ever. What a test deletes is no input of it.
+    """
+    code = sys._getframe(2).f_code
+    return code.co_filename == shutil.__file__ and code.co_name.startswith("_rmtree")
+
+
 def _hook(event: str, args: tuple) -> None:
     if event == "open":
         path, mode, flags = args
@@ -124,6 +153,8 @@ def _hook(event: str, args: tuple) -> None:
         if mode is not None and any(c in str(mode) for c in "wax+"):
             return
         if mode is None and isinstance(flags, int) and flags & WRITE_FLAGS:
+            return
+        if _is_rmtree():
             return
         r = rel(path)
         if r:

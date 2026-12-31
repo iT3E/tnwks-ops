@@ -21,6 +21,7 @@
 # v1.3). The private repositories stay: GitHub Free gives them no rulesets.
 iT3E/tnwks-finance-sync
 iT3E/tnwks-packing-api
+iT3E/tnwks-ski-planner
 iT3E/tnwks-things-api
 iT3E/tnwks-transcriber
 iT3E/tnwks-transcriber-web

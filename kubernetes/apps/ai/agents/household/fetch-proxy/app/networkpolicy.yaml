@@ -33,10 +33,11 @@ spec:
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
         # Browserless: the pages of the household profile come through here
         # (the launch proxy of that profile in ../../agent/config/openclaw.json).
+        # It runs at site 2, the other cluster.
         - matchLabels:
             io.kubernetes.pod.namespace: ai
-            app.kubernetes.io/name: browserless
-            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+            app.kubernetes.io/name: browserless-site2
+            io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
       toPorts:
         - ports:
             - port: "8080"

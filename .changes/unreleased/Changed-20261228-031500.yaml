@@ -1,3 +1,0 @@
-kind: Changed
-body: "Mealie runs on homelab-wsl-02, to free memory on a homelab-wsl worker: homelab-wsl keeps it at 0, its database a replica."
-time: 2026-12-28T03:15:00.000000000Z

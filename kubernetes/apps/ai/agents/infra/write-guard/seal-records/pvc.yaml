@@ -1,0 +1,18 @@
+---
+# The records of the recent seals: one file of at most 1 MiB, with digests and
+# no sealed content. Only the write guard mounts it. The volume is made on the
+# node of the first pod (local-path), so the guard then runs on that node.
+# No backup: with an empty store each sealed file needs a new seal, and an old
+# copy of the store must not come back (docs/apps/write-guard.md).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: write-guard-seals
+  labels:
+    app.kubernetes.io/name: write-guard
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: ${STORAGE_CLASS_DEFAULT}
+  resources:
+    requests:
+      storage: 64Mi

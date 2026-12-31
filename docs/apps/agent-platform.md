@@ -131,7 +131,7 @@ The mover roles of kopiur give `get` and `patch` on each ConfigMap of the
 namespace where a mover runs. In a trust domain that reaches the config and
 the scripts of the agent pod: the kubelet updates a mounted ConfigMap in the
 running pod, and each later start of the pod reads it.
-At kopiur 0.10.20 a mover writes a ConfigMap only for the result of a
+At kopiur 0.11.7 a mover writes a ConfigMap only for the result of a
 repository bootstrap or discovery run, and those runs go in `kopiur-system`.
 A snapshot or a restore writes none.
 
@@ -167,7 +167,35 @@ Effort 0017 moves the workspace of each agent onto its NFS share. Two cluster-wi
 - MutatingAdmissionPolicy `agents-sandbox-workspace-share`: a pod with the label `openshell.ai/boundary-role: workload` whose volume `workspace` is a claim gets the claim `workspace-share` of its namespace in that volume, which OpenShell mounts at /sandbox.
 - ValidatingAdmissionPolicy `agents-sandbox-workspace-guard`: refuses such a pod when its volume `workspace` is anything else, so a sandbox never starts on a new, empty claim. Both policies fail closed.
 
-Both bindings select the namespaces with the label `agents.home.arpa/workspace-share: "true"`. Only `agents-infra` has it, since phase 3 ([The move of infra onto its share](#the-move-of-infra-onto-its-share)); each other agent gets it in its own phase, and removing it is the way back. The policies act on a pod CREATE only, so a running sandbox keeps its volume, and the next sandbox pod that is made gets the share. household has three agents in one namespace and needs a match by pod name before it gets the label. A workload pod with no volume `workspace` passes both policies. OpenShell still makes the claim of each sandbox (`workspace-default--<sandbox>`): once the share is mounted no pod uses that claim, so it stays empty, and Pending, as local-path binds a claim at its first pod. `observability/tests/test_agent_workspace_admission.py` pins the policies and runs their cases on a throwaway API server in Docker (`kubernetes/apps/ai/agents/admission/tests/run.sh`): the mutation; the refusal of a workspace that is not a claim, and of any workspace when the mutation is gone; and a pod that is not a workload pod, or is in a namespace with no label, left alone.
+Both bindings select the namespaces with the label `agents.home.arpa/workspace-share: "true"`. Only `agents-infra` has it, since phase 3 ([The move of infra onto its share](#the-move-of-infra-onto-its-share)); each other agent gets it in its own phase, and removing it is the way back. The policies act on a pod CREATE only, so a running sandbox keeps its volume, and the next sandbox pod that is made gets the share. agents-household has three agents in one namespace and policies of its own ([The household shares](#the-household-shares)), so it never gets the label. A workload pod with no volume `workspace` passes both policies. OpenShell still makes the claim of each sandbox (`workspace-default--<sandbox>`): once the share is mounted no pod uses that claim, so it stays empty, and Pending, as local-path binds a claim at its first pod. `observability/tests/test_agent_workspace_admission.py` pins the policies and runs their cases on a throwaway API server in Docker (`kubernetes/apps/ai/agents/admission/tests/run.sh`): the mutation; the refusal of a workspace that is not a claim, and of any workspace when the mutation is gone; and a pod that is not a workload pod, or is in a namespace with no label, left alone.
+
+## The household shares
+
+The three household agents get one share each (effort 0017): the coordinator `/vault-main` and finance `/vault-finance`, both in place, and health `/agents-household-health`. The claims in `agents-household` are `workspace-share-<agent>` to write and `workspace-share-<agent>-ro` to read (`household/workspace-share/`). Since the switch each share is the workspace of its agent: the sandbox has it at `/sandbox`, and the gateway at `/home/node/data/state/workspace-<agent>`. The notes are in the workspace, so the agents have no vault tools, and the memory search of each has one entry, the root of its workspace.
+
+Mode mirror of OpenShell empties the workspace of a sandbox before its upload. So the policies in `admission/app/household-share.yaml` pick the claim by the pod name and the image of the workload pod:
+
+| Image of the pod | Name of the pod | Result |
+| --- | --- | --- |
+| `ghcr.io/it3e/tnwks-sandbox-image` at the digest of the policy (mode remote) | One of the three agents | The volume `workspace` is the share of that agent |
+| The same image and digest | Any other | Refused |
+| The same image at any other digest, or with a tag only | Any | Refused, so a new digest with the old policy still live fails closed |
+| Any other image, as `python:3.13-slim` (mode mirror) | Any | Left as it is. Refused when it names a claim of a share |
+
+- The image counts in each container, and in each init container that mounts the workspace: a mix is refused. A pod of the sandbox image with no volume `workspace` is refused too.
+- The bindings select the namespace by its name, so no label has to come in time. The policies of infra do not change.
+- The policies see the image, not the mode. `observability/tests/test_household_shares.py` holds the two together in each gateway config, with the digest of the policy.
+- The policies act when a pod is made. A gateway in mode mirror that finds a running sandbox on a share uses it again, and would empty the share. The init container `sandbox-guard` (`shared/scripts/sandbox-guard.sh`) covers this at each start of the household gateway. In mode mirror it deletes each of the three sandboxes that is not proved to come from the image of the config, and waits until it is gone. The proof is the annotation `openclaw.ai/creation-source`.
+- The guard stops the start when it can not read a sandbox, when a delete is not confirmed, or when it can not write its record. So the household gateway now needs its sandbox gateway to start: the guard has one deadline of 5 minutes for all of its work, then the kubelet runs it again. After the deadline it deletes nothing more. The log line is `sandbox-guard result=failed reason=<reason>`, and at the deadline `reason=deadline seconds=300 step=<step>`.
+- After each start in mode mirror the guard writes the UTC time to `/home/node/data/.tnwks-mirror-start`. The move to the shares needs it, so the guard must have passed once before the switch.
+- Mode mirror never meets a share at a workspace path of the gateway container: `observability/tests/test_agent_sandbox_guard.py` checks the rendered manifest and both configs.
+- In mode remote `copy-in` (`share-move.sh in-place`) runs first and copies the old workspaces beside the notes, once. Then the guard proves for each agent that the mount is the export of that agent, and that its sandbox comes from the image of the config and is on that share: it writes a random word to the share through its own mount and reads it through the sandbox. It starts a stopped sandbox and makes a missing one. It never deletes a sandbox that can hold work because of a wrong or a missing answer. The gateway starts only with three proved sandboxes. The states and the steps for a person are in the runbook ("The switch of the household onto its shares").
+- The household pod needs the NFS server to start and to run. A gateway that is down for one agent is down for all three.
+- The sandbox image `ghcr.io/it3e/tnwks-sandbox-image:0.1.0` has the same base as the image of mode mirror, by digest. It adds git, ca-certificates, pytest, PyYAML, ruff, kustomize and kubeconform. The sandbox policy of the household does not change and has no network rule, so none of them reaches a host.
+- The two routes `coordinator-vault` and `finance-vault` keep the keys of the household for a way back, until the vault servers are retired.
+- The guard runs at a start only. A sandbox that a person makes again by hand while the gateway runs is not covered.
+- Each share has a link check (`workspace-link-check-<agent>`) and a nightly snapshot (SnapshotPolicy `workspace-<agent>`, `household/workspace-backup/`) to the repository `agents-household`.
+- The Job `household-share-check-2` (`household/share-check/`) compares each old workspace with its share once, and writes nothing. Its log names files. The cluster deletes its pod within seconds after the end, so the log must be followed while the Job runs: the commands are in the runbook ("The switch of the household onto its shares", condition 2). A clash is a line `step=clash`, not a failure. After 45 minutes the script ends itself and says which agents it did not finish (`reason=time-limit`). A Job with the reason `DeadlineExceeded` has no whole result: run it again with the same commands.
 
 ## The move of infra onto its share
 
@@ -208,7 +236,7 @@ only) list what is allowed:
 | Rule | What it lets in |
 | --- | --- |
 | `nfs-pod-volumes` | A pod with an NFS volume only for a listed namespace, server and exact path: the sites (`production`) and the sites runner (`tools`) on `/export`, and the copy of the network backups (`networking`) on `/gdrive-sync`. The pseudo root, the path of a vault, a variant of a path and another name of the server are not listed |
-| `nfs-persistent-volumes` | A PersistentVolume with an NFS source only as a listed volume of a share, with its server, path, read-only flag and the one claim it binds to. Two for each share: read and write for its vault server, read only for its agent and its backup mover |
+| `nfs-persistent-volumes` | A PersistentVolume with an NFS source only as a listed volume of a share, with its server, path, read-only flag and the one claim it binds to. Two for each share: read and write for its vault server, read only for its agent and its backup mover. A volume that is being deleted may lose finalizers with no row, and nothing else may change |
 
 For now the bindings are `Audit` and `Warn`: a pod or a volume off the list
 is let in, with an audit annotation and a warning. A later change turns them
@@ -220,7 +248,8 @@ clients of each export is the other control.
 A new user of an NFS export goes on the list in the same pull request:
 `observability/tests/test_nfs_admission.py` fails until it is. The rules run
 on a throwaway API server in `admission/tests/run.sh`
-(`uv run --project observability kubernetes/apps/storage/nfs-server/admission/tests/run.sh`).
+(`uv run --project observability kubernetes/apps/storage/nfs-server/admission/tests/run.sh`),
+and the same test file starts it in CI.
 
 **Where a refusal shows.** The API server writes the annotation
 `validation.policy.admission.k8s.io/validation_failure` into the audit line
@@ -584,7 +613,7 @@ took each one as it is (`TAKE`). Until the seed, the coordinator listed the
 six read tools of `coord_vault` only, so no note of an agent stopped the
 seed (`share-not-empty`). It ran once on 2026-12-06 with `result=ok`
 (434 files, 177 notes, four findings taken) and is not listed now; the
-coordinator calls the nine tools of the vault, and since 2026-12-06 `read_media_file`, the read of an image such as a screenshot (the finance agent of the household too, on `fin_vault`). The vault server behind the route is still the one of
+coordinator calls the nine tools of the vault, and since 2026-12-06 `read_media_file`, the read of an image such as a screenshot (the finance agent of the household too, on `fin_vault`). Since the switch of effort 0017 neither agent calls a vault tool ("The household shares"). The vault server behind the route is still the one of
 `agents-main`; it moves to the household with the removal of `agents-main`.
 The steps are in the runbook
 ([The seed of the share of the coordinator](agent-platform-runbook.md#the-seed-of-the-share-of-the-coordinator)).
@@ -636,7 +665,7 @@ agent (key agents-<name>) -> model gateway, name agents-<name>
   switch to (`docs/apps/litellm.md`, "The recall models of the infra agent").
 - **Keys:** the agent's copy of its key is `LITELLM_API_KEY` in the Secret
   `agent-secret` of its namespace, which the agent config reads by an env
-  SecretRef (`{"source": "env", "provider": "default", "id": "LITELLM_API_KEY"}`); the gateway's copy is in `keys.json`
+  SecretRef (`{"source": "env", "provider": "default", "id": "LITELLM_API_KEY"}`); the gateway's copy is in `litellm-key-<alias>`
   (`docs/apps/litellm.md`, "Keys of the agent platform"). No spend limit
   until the pilot has measured the use.
 
@@ -663,14 +692,14 @@ homelab-wsl lists it next to `agents/`.
   system with an `emptyDir` on `/tmp`, a memory request of 1.5 GiB, and a
   memory limit of 4 GiB for at most 16 live conversations
   (`BRIDGE_MAX_CONVERSATIONS`).
-- **Secret** `model-bridge-secret` (`secret.sops.yaml`):
+- **Secrets**, one for each value: `model-bridge-oauth` with
   `CLAUDE_CODE_OAUTH_TOKEN` (the token of `claude setup-token`; it lives one
-  year), and `BRIDGE_KEY_MAIN`, `BRIDGE_KEY_FINANCE`,
+  year), and `model-bridge-key-<domain>` with `BRIDGE_KEY_MAIN`, `BRIDGE_KEY_FINANCE`,
   `BRIDGE_KEY_WORKFLOWS`, `BRIDGE_KEY_HEALTH` and `BRIDGE_KEY_INFRA` (32
   characters or more each, one for each trust domain, not starting with
   `sk-ant-`). The bridge does not start when two trust domains share a key.
   The model gateway gets the same keys for its entries, in
-  `litellm-secret`: the keys of `health` and `infra` with the entries of the
+  `litellm-bridge-key-<domain>`: the keys of `health` and `infra` with the entries of the
   household and infra agents.
 - **Stop:** a `preStop` sleep of 5 s, then SIGTERM. The bridge drains:
   `/health` answers 503, a new call gets a 503 that the
@@ -814,6 +843,23 @@ keeping.
   `OPENCLAW_UI_ALLOW_USER` and `identity-scopes.json` (that email with
   `["operator.admin"]`). The init container `values-check` stops the pod
   while a value is empty or `pending`.
+- **The edge proxy lab.** `lab/edge-lab/` is a one-shot test of an edge proxy
+  with an external sign-in check, on made-up users, groups and hosts. It shares
+  only the namespace with the gateway: one Job per proxy
+  (`edge-lab-envoy-gateway`, and `edge-lab-ingress-nginx` as the control), each
+  with a private etcd and kube-apiserver, oauth2-proxy with its sessions in
+  Valkey, a fake issuer, an echo app and the test in one pod. The steps and
+  their pass rules are at the top of `app/scripts/harness.py`. The pod has no
+  token of the cluster, no volume that stays and no network rule of its own.
+  Its containers share their processes, so that the test can read their memory
+  and stop two of them. The result is in Loki
+  (`{namespace="agents-lab", app="edge-lab"} |= "EDGELAB"`): one line per
+  step, then `result=PASS`, `FAIL` (the proxy misses a step) or `ERROR`.
+  `ERROR`, or no last line, says that the test itself failed, and nothing
+  about the proxy, unless its detail says that the proxy itself died. The
+  pod stays 30 minutes after the end, for the logs of its other containers.
+  A change of its files runs it again. To remove it, revert the pull request:
+  the generated class lists hold its entry too.
 - **Read access.** The read servers of infra at site 2 read `agents-lab`
   (`infra/site2/read-access/app/lab-read.yaml`: the role view and the Cilium
   read) with no patch right, so the lab runs only as git says.

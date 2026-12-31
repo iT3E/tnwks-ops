@@ -1,0 +1,45 @@
+---
+# The names of the fetch proxies of infra and household at site 2, for the
+# browser there: its launch argument names them. The proxies run at site 1
+# only. A name resolves at site 2 only when the Service exists there, so each
+# has a Service of the same name and namespace here with no local endpoint,
+# marked global on both sites, and Cluster Mesh sends the call to site 1.
+# shared "false": site 2 never offers an endpoint of its own to site 1, so no
+# pod here can take a call of an agent of site 1 to its proxy.
+apiVersion: v1
+kind: Service
+metadata:
+  name: fetch-proxy
+  namespace: agents-infra
+  labels:
+    app.kubernetes.io/name: fetch-proxy
+  annotations:
+    service.cilium.io/global: "true"
+    service.cilium.io/shared: "false"
+spec:
+  selector:
+    app.kubernetes.io/name: fetch-proxy
+  ports:
+    - name: proxy
+      port: 8080
+      targetPort: proxy
+      protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fetch-proxy
+  namespace: agents-household
+  labels:
+    app.kubernetes.io/name: fetch-proxy
+  annotations:
+    service.cilium.io/global: "true"
+    service.cilium.io/shared: "false"
+spec:
+  selector:
+    app.kubernetes.io/name: fetch-proxy
+  ports:
+    - name: proxy
+      port: 8080
+      targetPort: proxy
+      protocol: TCP

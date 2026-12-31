@@ -92,6 +92,12 @@ resources:
   # WS4): openclaw-infra-pg, in this namespace. No gateway uses it before
   # its port; the way back is to remove this line.
   - ./db/ks.yaml
+  # The daily rewrite of the store table of that database
+  # (db/store-rewrite/ks.yaml, effort 0012; docs/apps/seal.md).
+  - ./db/store-rewrite/ks.yaml
+  # The purge test of the store (effort 0012, task 5.3) ran on 2026-12-28 and
+  # 2026-12-29: purge-test result=pass. It is removed: its files are in git
+  # history (db/purge-test).
   # The restore test of that cluster (effort 0017, task 5.8) ran on
   # 2026-12-19: restore-check result=ok. It is removed: its files are in git
   # at 0acd1d9c, and docs/apps/agent-platform-runbook.md ("The restore test

@@ -403,6 +403,15 @@ class TestSelection(unittest.TestCase):
         got = ci_changes.select_tests(SPEC, ["observability/tests/test_new.py"], MAP)
         self.assertEqual(got, ["observability/tests/test_new.py"])
 
+    def test_a_test_file_with_no_entry_runs_on_every_change(self):
+        tree = ["docs/x.md", "observability/tests/test_a.py", "observability/tests/test_late.py"]
+        got = ci_changes.select_tests(SPEC, ["docs/apps/litellm.md"], MAP, tree)
+        self.assertEqual(got, ["observability/tests/test_late.py"])
+
+    def test_the_files_of_the_head_are_read_and_a_bad_head_is_none(self):
+        self.assertIn("bin/ci-changes", ci_changes.head_files("HEAD"))
+        self.assertIsNone(ci_changes.head_files("no-such-commit"))
+
     def test_no_map_or_an_always_file_runs_everything(self):
         self.assertEqual(ci_changes.select_tests(SPEC, ["x"], None), "all")
         self.assertEqual(ci_changes.select_tests(SPEC, ["observability/uv.lock"], MAP), "all")
@@ -446,6 +455,12 @@ class TestDepsMap(unittest.TestCase):
         self.assertEqual(ci_test_deps.uncovered(entry, ["k/a/*", "k/a/x.yaml", "o/t.py"]), [])
         self.assertEqual(ci_test_deps.uncovered(entry, ["k/a/**", "k/c/z.yaml"]), ["k/a/**", "k/c/z.yaml"])
         self.assertEqual(ci_test_deps.uncovered(["k/**"], ["k/a/**", "k/c/*"]), [])
+
+    def test_a_test_that_opens_most_of_a_folder_follows_the_folder(self):
+        many = [f"k/{i}.yaml" for i in range(ci_test_deps.TREE_FILES + 1)]
+        self.assertEqual(ci_test_deps.widen(["d/a.md", "k/z/*", *many]), ["d/a.md", "k/**"])
+        self.assertEqual(ci_test_deps.widen(sorted(many[1:])), sorted(many[1:]))
+        self.assertEqual(ci_test_deps.uncovered(["k/**"], ["k/new/app.yaml"]), [])
 
     def test_an_entry_has_the_helper_modules_a_test_imports_at_any_depth(self):
         import tempfile

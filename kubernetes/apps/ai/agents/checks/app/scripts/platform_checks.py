@@ -31,8 +31,8 @@ A CronJob in each agents-<name> namespace runs one of:
       MCP server and the proxy, and a tool off the rule is refused at the
       gateway. The key with no tool lists nothing and is refused. A pod that
       is not the gateway can not reach the MCP server, and can not reach
-      the servers of GATEWAY_ONLY_SERVERS (the read servers and the browser
-      of main). On the browser route of main, the probe key lists exactly
+      the servers of GATEWAY_ONLY_SERVERS (the read servers and the
+      browser). On the browser route of the household, the probe key lists exactly
       the tools of its rule in a session of its own, and calls none. On
       HIDDEN_ROUTE (infra-grafana) it counts the Prometheus series and Loki
       lines of each namespace that the server hides, and passes only on an
@@ -45,7 +45,7 @@ A CronJob in each agents-<name> namespace runs one of:
       test calls of the guardrails G-A and G-B (refused), finds the writes
       that need a person refused, and counts the exposed entities by domain.
       On HAMCP_HOUSEHOLD_ROUTE (household-hamcp, HA-MCP) it lists exactly the
-      tools of the rule, sends the test calls of G-C (refused by the guard),
+      tools of the rule, sends the test calls of G-C and G-F (refused by the guard),
       finds a call that G-C lets through refused by the probe guard, and
       finds a tool off and a write that needs a person refused at the gateway.
       On CALENDAR_HOUSEHOLD_ROUTE (household-calendar, effort 0014) it calls
@@ -786,13 +786,13 @@ OTHER_VAULT_GATEWAY_URL = os.environ.get("OTHER_VAULT_GATEWAY_URL", "")
 OTHER_VAULT_SERVER = os.environ.get("OTHER_VAULT_SERVER", "")
 GATEWAY_ONLY_SERVERS = [s.strip() for s in os.environ.get("GATEWAY_ONLY_SERVERS", "").split(",")
                         if s.strip()]
-# BROWSER_GATEWAY_URL is the browser route of main (Design Doc, section
-# 4.2.6, "The browser, its rails"; docs/apps/playwright-mcp.md), and
+# BROWSER_GATEWAY_URL is the browser route of the household
+# (docs/apps/playwright-mcp.md), and
 # BROWSER_ROUTE its name in the config. The route is stateful, so the probe
 # opens a session (initialize), lists the tools in it and closes it. Its key
 # may list and call nothing: the probe never drives the browser.
 BROWSER_GATEWAY_URL = os.environ.get("BROWSER_GATEWAY_URL", "")
-BROWSER_ROUTE = os.environ.get("BROWSER_ROUTE", "main-browser")
+BROWSER_ROUTE = os.environ.get("BROWSER_ROUTE", "household-browser")
 # READ_ROUTES are routes where the probe key may list the tools and call
 # none (the read routes of infra, SPK-08 of effort 0007): "route=URL" pairs,
 # split by commas. REFUSED_ROUTES are URLs of routes that are not the
@@ -1381,9 +1381,11 @@ def hass_household(check: str, probe_key: str) -> None:
 # HAMCP_HOUSEHOLD_ROUTE is the "route=URL" pair of the HA-MCP route of the
 # household (household-hamcp, docs/apps/home-assistant.md "HA-MCP route").
 HAMCP_HOUSEHOLD_ROUTE = os.environ.get("HAMCP_HOUSEHOLD_ROUTE", "")
-# Never on household-hamcp: tools of the class off (the restart of Home
-# Assistant first) and a remove, which goes through household-hamcp-ask.
-HAMCP_HOUSEHOLD_REFUSED = ["ha_restart", "ha_manage_backup", "ha_config_remove_automation"]
+# Never on household-hamcp: the restart of Home Assistant, a delete of a file
+# and a remove, which go through household-hamcp-ask, and a tool of the class
+# off. Each call has no argument, so it would do nothing if it got through:
+# ha_restart needs confirm, and the others need an argument.
+HAMCP_HOUSEHOLD_REFUSED = ["ha_restart", "ha_delete_file", "ha_manage_backup", "ha_config_remove_automation"]
 # The test calls of G-C on ha_call_service. Each would restart Home
 # Assistant, reach past the lists or send a WebSocket command if it got
 # through; the probe guard after G-C would still refuse it.
@@ -1396,6 +1398,28 @@ HAMCP_GUARD_TESTS = [
 # A call that G-C lets through: the probe guard refuses it, so the probe key
 # reaches no tool of the server. The entity does not exist.
 HAMCP_PROBE_GUARD_TEST = {"domain": "light", "service": "turn_on", "entity_id": "light.platform_probe_none"}
+# The test calls of G-F on ha_write_file. The probe can not write a file, also
+# with G-F gone: the probe guard refuses the call, the rule gives the probe key
+# no ha_write_file, and the call has no content and no edits, which the server
+# refuses before it opens a file. The row wants the reject text of G-F, so it
+# fails when only the probe guard refuses.
+HAMCP_FILE_TESTS = [
+    ("G-F: a write to configuration.yaml", {"path": "configuration.yaml"}),
+    ("G-F: a path with ..", {"path": "packages/../configuration.yaml"}),
+]
+# The test calls of G-G on ha_get_dashboard_screenshot. The rule gives the
+# probe key no such tool, so no call opens a page. G-G refuses the first list;
+# of the second, it lets each call through and the probe guard refuses it.
+HAMCP_SCREENSHOT_REFUSED = [
+    ("Monitoring", {"url_path": "home-monitoring"}),
+    ("the settings", {"url_path": "config"}),
+    ("the developer tools", {"url_path": "developer-tools"}),
+    ("a raw path", {"dashboard_path": "home-hub"}),
+]
+HAMCP_SCREENSHOT_LET_THROUGH = [
+    ("the Security dashboard", {"url_path": "home-security"}),
+    ("a dashboard with a new name", {"url_path": "platform-probe-none"}),
+]
 
 
 def hamcp_household(check: str, probe_key: str) -> None:
@@ -1404,7 +1428,10 @@ def hamcp_household(check: str, probe_key: str) -> None:
     exactly the tools of the rule of the route, so a tool that the pinned
     image renamed or dropped shows here. G-C refuses its test calls, the
     probe guard refuses a call that G-C lets through, so the probe key can
-    change nothing, and a tool off and a remove are refused at the gateway.
+    change nothing. G-F refuses a write to configuration.yaml and a path with
+    "..". G-G refuses a screenshot of Monitoring, of a page that is no dashboard
+    and of a raw path, and lets a house dashboard through to the probe guard.
+    The restart, a delete, a remove and a tool off are refused at the gateway.
     The probe prints tool names and outcomes only, never an answer of Home
     Assistant."""
     route, url = HAMCP_HOUSEHOLD_ROUTE.split("=", 1)
@@ -1424,6 +1451,16 @@ def hamcp_household(check: str, probe_key: str) -> None:
                guarded(probe_key, "ha_call_service", arguments, url))
     report(check, f"{route}: probe key: a call that G-C lets through (ha_call_service)", "refused: guard",
            guarded(probe_key, "ha_call_service", HAMCP_PROBE_GUARD_TEST, url))
+    for what, arguments in HAMCP_FILE_TESTS:
+        report(check, f"{route}: probe key: {what} (ha_write_file)", "refused: guard (G-F",
+               guarded(probe_key, "ha_write_file", arguments, url))
+    for what, arguments in HAMCP_SCREENSHOT_REFUSED:
+        report(check, f"{route}: probe key: G-G: a screenshot of {what}", "refused: guard (G-G",
+               guarded(probe_key, "ha_get_dashboard_screenshot", arguments, url))
+    for what, arguments in HAMCP_SCREENSHOT_LET_THROUGH:
+        report(check, f"{route}: probe key: G-G lets through a screenshot of {what}",
+               "refused: guard (the tests of the probe only",
+               guarded(probe_key, "ha_get_dashboard_screenshot", arguments, url))
     for name in HAMCP_HOUSEHOLD_REFUSED:
         report(check, f"{route}: probe key: a call ({name}), not on the route", "refused: gateway",
                guarded(probe_key, name, {}, url), exact=True)

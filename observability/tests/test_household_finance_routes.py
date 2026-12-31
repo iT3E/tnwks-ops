@@ -6,7 +6,7 @@ finance entry of the household calls the real routes.
   opens the routes finance and finance-vault, and no other route whose
   target is the real finance app or the finance vault server, under any
   client name. Planted breaks add one.
-- The finance entry calls fin_firefly and fin_vault, with the tool filters
+- The finance entry calls fin_firefly, with the tool filters
   of the finance agent of agents-finance, and the values check finds the key
   hash on the route finance-vault. The stub server of the build tests and
   its route went at step 13.
@@ -102,16 +102,14 @@ def test_the_finance_entry_calls_the_real_routes():
     servers = cfg["mcp"]["servers"]
     base = "http://mcp-gateway.ai.svc.cluster.local:3000"
     assert servers["fin_firefly"]["url"] == f"{base}/finance/mcp"
-    assert servers["fin_vault"]["url"] == f"{base}/finance-vault/mcp"
-    # The read of an image (read_media_file, 2026-12-06); the filters of the
-    # two entries: test_firefly_proxy.py and test_vault_server.py.
-    assert "read_media_file" in servers["fin_vault"]["toolFilter"]["include"]
-    for name in ("fin_firefly", "fin_vault"):
-        assert servers[name]["headers"] == {"Authorization": "Bearer ${MCP_KEY_FINANCE}"}, name
+    # The filter of the entry: test_firefly_proxy.py. The vault is the share
+    # of finance since the switch of effort 0017, so no entry calls its server.
+    assert "fin_vault" not in servers
+    assert servers["fin_firefly"]["headers"] == {"Authorization": "Bearer ${MCP_KEY_FINANCE}"}
     for name, server in servers.items():
         assert "/household-finance-stub/" not in server["url"], name
     deployment = (AGENT / "app/deployment.yaml").read_text()
-    assert f"check_hash MCP_KEY_FINANCE 'metadata: {{client: {CLIENT}, route: finance-vault}}'" in deployment
+    assert f"check_hash MCP_KEY_FINANCE 'metadata: {{client: {CLIENT}, route: finance}}'" in deployment
 
 
 def test_no_route_and_no_pod_of_the_stub_is_left():

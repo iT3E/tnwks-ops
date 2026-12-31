@@ -3,6 +3,441 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.805.2 - 2026-12-31
+
+### Fixed
+
+* Firefly: the Passport keys are writable files, so its data clean-up runs to the end at each start; the rehearsal on a copy is removed
+
+## v2.805.1 - 2026-12-31
+
+### Fixed
+
+* Household agent: its Mealie tools follow Mealie to either WSL site
+
+## v2.805.0 - 2026-12-31
+
+### Added
+
+* Firefly: a rehearsal of its own data clean-up on a scratch copy of the database, removed again when the result is read
+
+## v2.804.0 - 2026-12-31
+
+### Added
+
+* Edge proxy lab at site 2: one-shot Jobs that test an edge proxy with an external sign-in check, on made-up data
+
+## v2.803.1 - 2026-12-31
+
+### Security
+
+* Ansible tooling updates in one change: wcmatch 13.0 (security), ansible-lint 26.11.1 and a new digest of the ubuntu build image of the Coral shim
+
+## v2.803.0 - 2026-12-31
+
+### Changed
+
+* Updates of the platform apps in one change: Python 3.15.3 in the last five manifests, workflow agents 0.15.0, git gate 0.9.0 and Mealie MCP 0.2.0
+
+## v2.802.0 - 2026-12-31
+
+### Changed
+
+* Move the model bridge and the Trivy operator of homelab-wsl to worker 1, to free memory on worker 2.
+
+## v2.801.0 - 2026-12-31
+
+### Removed
+
+* MikroTik Terraform: the plan gate file of the ski planner router record is gone; the record is applied
+
+## v2.800.0 - 2026-12-31
+
+### Removed
+
+* Remove the browser of homelab-wsl. The infra and household agents use the one on homelab-wsl-02.
+
+## v2.799.0 - 2026-12-31
+
+### Added
+
+* Ski planner, a test version on the home network (docs/apps/ski-planner.md): one pod on homelab-wsl-02 reads the forecasts and serves the page at ski.internal.tnwks.us. No public name, no login, no database and no Secret.
+
+## v2.798.0 - 2026-12-31
+
+### Removed
+
+* Edge proxy lab at site 2: the one-shot Jobs that compared edge proxies on made-up data have finished and are removed
+
+## v2.797.0 - 2026-12-31
+
+### Changed
+
+* Edge proxy lab at site 2: one more run that logs how each edge proxy reads more forms of a path, on made-up data
+
+## v2.796.0 - 2026-12-30
+
+### Changed
+
+* Edge proxy lab at site 2: one more form of an edge proxy, Traefik with the Gateway API, on made-up data
+
+## v2.795.0 - 2026-12-30
+
+### Changed
+
+* Edge proxy lab at site 2: a valid address for the closed path, and a second run of Traefik with encoded slashes off
+
+## v2.794.0 - 2026-12-30
+
+### Changed
+
+* kopiur 0.11.7, and its CRDs now move with the chart on an upgrade
+* Edge proxy lab at site 2: each test pod stays 30 minutes after its end, so the logs of its containers can be read
+
+## v2.793.0 - 2026-12-30
+
+### Changed
+
+* The household agent runs agent image 0.38.1 (OpenClaw 2026.12.22) and uses the browser at homelab-wsl-02 (browserless-site2). No agent uses the browser of homelab-wsl now
+
+## v2.792.0 - 2026-12-30
+
+### Changed
+
+* The Valheim server has no password; only its allowed client network can join
+
+## v2.791.0 - 2026-12-30
+
+### Added
+
+* Edge proxy lab at site 2: one-shot Jobs that compare edge proxies with an external sign-in check, on made-up data
+
+## v2.790.0 - 2026-12-30
+
+### Changed
+
+* A lost database of the ski planner is restored from its backup. The patch that made an empty one at the first start is removed
+
+## v2.789.0 - 2026-12-30
+
+### Changed
+
+* CI: the observability tests parse YAML with the C loader, a test file that the test map does not know runs on every pull request, and a new app no longer makes the map stale. The four longest test files have a runner of their own
+
+## v2.788.0 - 2026-12-30
+
+### Changed
+
+* The infra agent runs agent image 0.38.1 (OpenClaw 2026.12.22) and uses the browser at homelab-wsl-02 (browserless-site2). Household still uses the one of homelab-wsl
+
+## v2.787.0 - 2026-12-30
+
+### Added
+
+* Ski planner, the platform only (docs/apps/ski-planner.md): the private repository tnwks-ski-planner, the namespace ski-planner on homelab-wsl-02 with deny by default, its database with a standby on homelab-wsl and a backup, and a Valhalla router with a CronJob that builds its road data each month. No public name and no web service yet.
+
+## v2.786.0 - 2026-12-30
+
+### Changed
+
+* Merge check: a new image of the live agents, and with it a new OpenClaw version, waits for the owner
+
+## v2.785.0 - 2026-12-30
+
+### Added
+
+* A second browser for the agents at homelab-wsl-02 (browserless-site2), beside the one of homelab-wsl. No agent uses it yet
+
+## v2.784.0 - 2026-12-30
+
+### Changed
+
+* Diagram render server of the infra agent: image tnwks-diagram-mcp 0.4.0, with the current coe-diagram kit of tnwks-coe.
+
+## v2.783.1 - 2026-12-30
+
+### Fixed
+
+* UniFi Network Application 10.6.111
+
+## v2.783.0 - 2026-12-30
+
+### Changed
+
+* Prowler 5.55.0, with its check catalogue. The scan lists do not change
+
+## v2.782.0 - 2026-12-30
+
+### Changed
+
+* Terraform providers: cloudflare 5.30.0, and aws 6.75.0 in prod/aws
+
+## v2.781.4 - 2026-12-30
+
+### Fixed
+
+* Python 3.15.3 in the check, backup and helper pods. The share check Job of the household gets a new name, since a finished Job can not take a new image
+
+## v2.781.3 - 2026-12-30
+
+### Fixed
+
+* Routine updates in one change: kube-prometheus-stack 93.11.1 and rclone 1.76.1
+
+## v2.781.2 - 2026-12-30
+
+### Fixed
+
+* The dashboard screenshots of the home agent show the local time, and its guidance says how to look at a picture
+
+## v2.781.1 - 2026-12-30
+
+### Fixed
+
+* Routine updates in one change: cloudflared 2026.12.2, reflector 10.0.81, playwright 1.66.1, ruff 0.17.8, and new digests of the python and actions-runner images. The storage check Job gets a new name, since a finished Job can not take a new image
+
+## v2.781.0 - 2026-12-30
+
+### Added
+
+* The home agent can take a screenshot of a house dashboard (ha_get_dashboard_screenshot of HA-MCP) and see whether a change looks right. A new app, Puppet in agents-household, renders the page. Only HA-MCP reaches it, and it reaches Home Assistant only. The gateway refuses Monitoring and each page that is no dashboard. The merge starts the MCP gateway, HA-MCP and the household agent again.
+
+## v2.780.0 - 2026-12-30
+
+### Changed
+
+* The owner merges fewer pull requests. The tier file of the merge check keeps the controls only (what decides a merge, what an agent may do, GitHub and AWS identity, unproven SOPS files); the model reviews the rest, and a flag gets a second review
+
+## v2.779.1 - 2026-12-30
+
+### Fixed
+
+* household agent: the start check reads the hash of the coordinator key from the route coordinator-vault, since its key on household-browser is gone
+
+## v2.779.0 - 2026-12-30
+
+### Removed
+
+* playwright-mcp: the household coordinator uses the native browser only, and the unused route main-browser is gone; finance and health keep the Playwright browser
+
+## v2.778.0 - 2026-12-30
+
+### Changed
+
+* The house content of Home Assistant (packages, dashboards but Monitoring, our own cards and integrations, and the lists of them) lives on its volume, where the household agent changes it. The init container copies it from git one time, and from then on a change of these files in git has no effect. Third-party cards and the Monitoring dashboard stay in git, in lovelace/*/infra.yaml and dashboards-infra/. The merge restarts Home Assistant.
+
+## v2.777.0 - 2026-12-30
+
+### Added
+
+* The household agent can list, read and write the files of the house content through HA-MCP (guardrail G-F, an allow list of paths), and it can delete such a file or restart Home Assistant after an adult says yes on a card. Git still mounts these files read-only, so a write works only after the content moves to the volume.
+
+## v2.776.0 - 2026-12-30
+
+### Changed
+
+* Renovate may have 25 pull requests open instead of 12, and our own images have no limit, so pull requests that wait for a review no longer block the queue
+
+## v2.775.0 - 2026-12-29
+
+### Changed
+
+* The dummy target of the seal has a domain of its own (test) and holds the file before the last one, for the last build check of sealed files (effort 0012, task 7.2)
+
+## v2.774.1 - 2026-12-29
+
+### Fixed
+
+* household: the memory search of the three agents no longer lowers the rank of a workspace note by the age of its file (evergreen on the root entry).
+
+## v2.774.0 - 2026-12-29
+
+### Added
+
+* seal: the target openai-cost-admin-key, so the admin key of the OpenAI cost job is typed in the masked prompt.
+
+## v2.773.2 - 2026-12-29
+
+### Fixed
+
+* The daily check of the model keys leaves out a name that points at a model the key lists (agents-lab for the key of infra)
+
+## v2.773.1 - 2026-12-29
+
+### Fixed
+
+* observability: the OpenAI cost job names the missing scopes of an HTTP 403, and says when its key is not an admin key.
+
+## v2.773.0 - 2026-12-29
+
+### Changed
+
+* agents: the coordinator, finance and health move to mode remote of OpenShell in one step, each with its share as its workspace (effort 0017). The start of the pod copies the old workspaces beside the notes, makes the three sandboxes again on the shares with the sandbox image, and proves each one before the gateway starts. The vault tools of the coordinator and of finance go away, as the notes are in the workspace, and the daily backup leaves the workspaces to the snapshots of the shares. The household pod now needs the NFS server to start
+
+## v2.772.0 - 2026-12-29
+
+### Added
+
+* agents-household: one pinned snapshot of each workspace share and of the state volume agent-state before the switch of the three agents (effort 0017)
+
+### Removed
+
+* The purge test of the secret store of the infra agent, after its run passed (effort 0012, task 5.3)
+
+## v2.771.0 - 2026-12-29
+
+### Removed
+
+* ai: the three shared Secrets of LiteLLM and the model bridge. Each value has a file of its own, and each reader uses it.
+
+## v2.770.1 - 2026-12-29
+
+### Fixed
+
+* Both homelab-wsl workers get a memory limit of 17 GiB: at 15 GiB worker 2 sat at its limit, swapped and stalled the site
+
+## v2.770.0 - 2026-12-29
+
+### Added
+
+* **govee2mqtt**: bridge the Govee outdoor lights into Home Assistant over MQTT, through the Govee cloud API (homelab-wsl only). The init container of mosquitto adds its MQTT user.
+
+## v2.769.0 - 2026-12-29
+
+### Changed
+
+* agents: the restore test of the household notes is a template again, with a placeholder for the name of each snapshot.
+
+## v2.768.0 - 2026-12-29
+
+### Changed
+
+* agents: the restore test of the household notes is out of the list after its pass on 2026-12-28, and its check has the image of the gateway (0.37.1).
+
+## v2.767.0 - 2026-12-29
+
+### Added
+
+* agents: two targets of the seal for govee2mqtt, the key of the Govee cloud API (govee2mqtt-api-key) and the password of its MQTT user (govee2mqtt-mqtt-password, two copies).
+
+## v2.766.1 - 2026-12-28
+
+### Fixed
+
+* The household agent and its restore-test check move to tnwks-agent-image 0.37.1, still on OpenClaw 2026.12.21. The mute button of web Talk now keeps a muted microphone muted when the voice changes during a call, and it also mutes split Talk. The infra agent already runs this image.
+
+## v2.766.0 - 2026-12-28
+
+### Added
+
+* agents: a restore test of the notes of the coordinator and of finance, listed for one run (effort 0017). It restores one nightly snapshot of each share into a scratch volume and compares it with the live share, read only. The state of each check Job holds the verdict.
+
+## v2.765.0 - 2026-12-28
+
+### Added
+
+* merge check: a file that the seal made leaves the hard tier on the proof of its record in the write guard; any other SOPS file still goes to the owner.
+
+## v2.764.0 - 2026-12-28
+
+### Added
+
+* agents: the first real target of the seal, the key of infra at the model bridge (bridge-key-infra), with its two copies.
+
+## v2.763.0 - 2026-12-28
+
+### Added
+
+* docs: the yearly drill with the owner keys, on the bridge key of infra.
+
+## v2.762.0 - 2026-12-28
+
+### Added
+
+* agents: a daily job rewrites the store table of the infra gateway (VACUUM FULL), before the base backup of its database.
+
+## v2.761.0 - 2026-12-28
+
+### Added
+
+* write-guard, merge check: the store of the seal records is on, and the merge check gets their read through the provider seal-records. Each sealed file still goes to the owner.
+
+## v2.760.0 - 2026-12-28
+
+### Changed
+
+* LiteLLM and the model bridge read one Secret for each value (docs/apps/litellm.md, "Secrets"). The ensure-keys sidecar and the daily key check read a folder with one key file for each alias, and the models and limits of each alias are in plain git (DECLARED in ensure_keys.py). bin/split-model-secrets makes the files from the older ones and compares each value.
+
+## v2.759.1 - 2026-12-28
+
+### Fixed
+
+* agents-infra: the purge test waits for its database before its first step.
+
+## v2.759.0 - 2026-12-28
+
+### Added
+
+* agents-infra: a purge test of the store of the gateway for one run (effort 0012, task 5.3): a new empty database cluster with a retention of one day, a test gateway and a Job, with dummy values only.
+
+## v2.758.0 - 2026-12-28
+
+### Changed
+
+* LiteLLM rolls with RollingUpdate: the new pod is ready before the old one stops. It was Recreate, the default of the chart, so each rollout had a short time with no gateway. The change itself restarts no pod.
+
+## v2.757.0 - 2026-12-28
+
+### Removed
+
+* github: the plan gate file of the agent/ branch ruleset, which is applied
+
+## v2.756.2 - 2026-12-28
+
+### Fixed
+
+* ci: the recorder of the test map leaves out the temporary folders that a test deletes, so the map is not stale after each run
+
+## v2.756.1 - 2026-12-28
+
+### Fixed
+
+* The infra agent and its workspace-backup restore-test check move to tnwks-agent-image 0.37.1, still on OpenClaw 2026.12.21. The mute button of web Talk now keeps a muted microphone muted when the voice changes during a call, and it also mutes split Talk. The household agent follows in a separate change.
+
+### Security
+
+* github: a ruleset on the agent/ branches of tnwks-ops, so only the App of the infra agent, the release App and admins create or update one
+
+## v2.756.0 - 2026-12-28
+
+### Added
+
+* write-guard: a store for the seal records of effort 0012 that a restart keeps, and a read of the records for the merge check, on a port of its own with a bearer of its own. Both are off: the Component seal-records turns them on.
+
+## v2.755.0 - 2026-12-28
+
+### Added
+
+* agents-household: the storage of the workspace shares of the coordinator, finance and health (effort 0017): the NFS export /agents-household-health, volumes, claims, link checks and nightly snapshots, the admission policies that pick the claim by pod name and image, and a one-shot read only check Job that ends itself with a partial result after 45 minutes. The init container sandbox-guard of the household gateway deletes a sandbox that is not proved to come from the image of the config, before mode mirror can use it, with one deadline of 5 minutes. Flux never deletes the claim of the health share, nor nfs-agents-infra, nfs-vault-main, nfs-vault-finance and nfs-vault-infra: a person deletes a retired claim by hand. A volume that is being deleted can lose its finalizers with no row in the NFS rule, and CI now runs the cases of that rule on a throwaway API server. No sandbox uses a share yet. The NFS server and the household gateway restart
+
+## v2.754.0 - 2026-12-28
+
+### Changed
+
+* agents: `share-move.sh in-place` and `share-back.sh` move the workspaces of more than one agent onto shares that hold notes, and back (effort 0017, scripts only; no agent runs them yet). Neither goes through a link, also not at a name that the scripts keep for themselves, and both check names and special files on both sides before the first write. `sandbox-reset.sh` sets the creation source that OpenClaw checks, refuses a bare delete of each protected sandbox, and has a read only `check`. The runbook says to leave the sandbox of an agent on a share as it is and to ask the owner. The merge restarts the infra gateway once, as its ConfigMap of scripts changes; its move is done, so both steps skip
+
+## v2.753.1 - 2026-12-28
+
+### Fixed
+
+* The policy check of the infra agent has a private /tmp, so a check that runs again in the same pod does not stop the start.
+
+## v2.753.0 - 2026-12-28
+
+### Changed
+
+* github: the plan gate of prod/github is back to its default (no change, no import). plan-gate.toml listed the 2 deletes of the openai-cost environment, which Deploy 52214429403 applied.
+
 ## v2.752.0 - 2026-12-28
 
 ### Changed
