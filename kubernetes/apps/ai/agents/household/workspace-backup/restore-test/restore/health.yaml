@@ -1,0 +1,69 @@
+---
+# The scratch volume of the restore test of the notes of health. An empty
+# claim of the default class (local-path: it binds on the node of its first
+# pod, the restore mover). Flux owns it, so the cleanup deletes it, and the
+# reclaim policy Delete of the class wipes its directory on the node. The
+# restored notes are private: they must not stay behind.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: workspace-health-restore-test
+  labels:
+    app.kubernetes.io/name: workspace-health-restore-test
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: ${STORAGE_CLASS_DEFAULT}
+  resources:
+    requests:
+      # As the scratch claims of the tests of finance and infra.
+      storage: 2Gi
+---
+# Restore one snapshot of the policy workspace-health into the scratch
+# volume. Reads the repository only; writes only the scratch volume, never
+# the share. The mover gets the label app.kubernetes.io/managed-by: kopiur,
+# so ../../../backup-mover.yaml gives it the S3 endpoint of the repository.
+apiVersion: kopiur.home-operations.com/v1alpha1
+kind: Restore
+metadata:
+  name: workspace-health-restore-test
+spec:
+  source:
+    snapshotRef:
+      # A Succeeded snapshot of the policy workspace-health, by
+      # name. The same name is SNAPSHOT in ../check/health.yaml.
+      name: workspace-health-20261230104000
+  target:
+    pvcRef:
+      name: workspace-health-restore-test
+  # The mover gets the credentials of the repository for the run; the copy
+  # is owned by the Restore and goes with it.
+  credentialProjection:
+    enabled: true
+  mover:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        memory: 512Mi
+    # uid 10001, as the mover of ../../app/backup.yaml: the owner of each
+    # file of the share. fsGroup makes a new volume writable for it.
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      runAsGroup: 10001
+      fsGroup: 10001
+      seccompProfile:
+        type: RuntimeDefault
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 10001
+      runAsGroup: 10001
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["ALL"]
+      seccompProfile:
+        type: RuntimeDefault
+  failurePolicy:
+    # A stuck restore fails here, and KopiurRestoreFailed fires after.
+    activeDeadlineSeconds: 1800

@@ -580,12 +580,12 @@ def test_a_wrong_snapshot_name_stops_first(base, snapshot):
 
 
 # The restore test of the household notes (task 6.5 of effort 0017;
-# household/workspace-backup/restore-test/): the same test for the coordinator
-# and finance, with one script for both.
+# household/workspace-backup/restore-test/): the same test for the coordinator,
+# finance and health, with one script for all.
 
 HOUSEHOLD = ROOT / "kubernetes/apps/ai/agents/household"
 NOTES = HOUSEHOLD / "workspace-backup/restore-test"
-AGENTS = ("coordinator", "finance")
+AGENTS = ("coordinator", "finance", "health")
 # What the household script changes in the script of infra, and nothing else.
 SCRIPT_EDITS = [
     ('cd "$L"\n',
@@ -618,8 +618,8 @@ SCRIPT_EDITS = [
      "tr ' ' ',') agent=$AGENT files="),
     ('bytes=$rb"\n  exit 1\n',
      'bytes=$rb"\n  exit "$code"\n'),
-    ('result=ok files=',
-     'result=ok agent=$AGENT files='),
+    ('echo "workspace-restore-check result=ok files=',
+     '# A pass says something: at least half of the restored files, and one note,\n# are the same on the share. Not .openclaw: OpenClaw writes its copy of the\n# skills there again and again. Each step writes a file of its own, with no\n# pipe, so a full memory volume is never a pass and never few-compared. grep\n# ends with 1 when it selects no line, and with 2 on an error.\nown() { grep -v \'^[^ ]*  \\./\\.openclaw/\' "$1" || [ $? -eq 1 ]; }\ncomm -12 "$W/live.sums" "$W/restored.sums" > "$W/both" || fail work-full\nown "$W/both" > "$W/same" || fail work-full\nown "$W/restored.sums" > "$W/all" || fail work-full\nsame=$(wc -l < "$W/same")\nif [ "$same" -eq 0 ] || [ $((2 * same)) -lt "$(wc -l < "$W/all")" ] || ! grep -q \'\\.md$\' "$W/same"; then\n  echo "workspace-restore-check result=failed reason=few-compared agent=$AGENT files=$rf notes=$rn bytes=$rb"\n  exit 13\nfi\necho "workspace-restore-check result=ok agent=$AGENT files='),
 ]
 
 
@@ -701,7 +701,7 @@ def test_the_notes_check_reads_its_two_claims_and_leaves_its_verdict_in_the_job(
     assert container["image"] == image
 
 
-def test_the_notes_checks_run_after_both_restores():
+def test_the_notes_checks_run_after_all_restores():
     spec = {d["metadata"]["name"]: d["spec"] for d in docs(NOTES / "ks.yaml")}
     first = spec["agents-household-workspace-restore-test"]
     second = spec["agents-household-workspace-restore-check"]
@@ -795,11 +795,12 @@ def test_a_name_that_is_no_snapshot_of_the_agent_ends_with_11(base, name):
     assert reasons(out) == {"snapshot-name"}
 
 
-def test_an_empty_restore_of_the_notes_is_no_pass(base):
+@pytest.mark.parametrize("agent", ["finance", "health"])
+def test_an_empty_restore_of_the_notes_is_no_pass(base, agent):
     path, snapshot = base
     shutil.rmtree(path / "restored")
     (path / "restored").mkdir()
-    code, out = run_notes(path, "finance", of("finance", snapshot))
+    code, out = run_notes(path, agent, of(agent, snapshot))
     assert code == 10, out
     assert {"empty", "no-notes"} <= reasons(out)
 
@@ -919,3 +920,84 @@ rm data/blob.bin
                           "-e", "PATH=/stub:/usr/local/bin:/usr/bin:/bin", live="rw")
     assert code == 0, out
     assert "missing=0 changed=2" in out
+
+
+def busy(path: Path, extra: list[str], keep: list[str]) -> str:
+    """The extra files on both sides, then a snapshot, then a change of each
+    file of the share that is not in keep. The restore of a changed file is
+    bad: the check does not compare it."""
+    for side in ("restored", "live"):
+        for name in extra:
+            file = path / side / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(f"text of {name}\\n")
+    snapshot = later()
+    for name in {*NAMES, *extra} - {*keep}:
+        (path / "live" / name).write_text("new words\\n")
+        (path / "restored" / name).write_text("bad\\n")
+    return snapshot
+
+
+FILLERS = [f"filler/{i}.md" for i in range(20)]
+SKILLS = [f".openclaw/skills/{i}/SKILL.md" for i in range(20)]
+BLOBS = [f"filler/{i}.bin" for i in range(20)]
+
+
+@pytest.mark.parametrize("extra,keep", [
+    (FILLERS, ["AGENTS.md"]),
+    (SKILLS, SKILLS),
+    (BLOBS, [*BLOBS, "data/blob.bin"]),
+], ids=["one-of-many", "only-openclaw", "no-note"])
+def test_a_check_that_compared_too_little_ends_with_13(base, extra, keep):
+    path, _snapshot = base
+    snapshot = busy(path, extra, keep)
+    code, out = run_notes(path, "health", of("health", snapshot))
+    assert code == 13, out
+    assert reasons(out) == {"few-compared"}
+
+
+def test_a_normal_day_of_edits_passes(base):
+    path, _snapshot = base
+    snapshot = busy(path, [*FILLERS, *SKILLS], [*FILLERS, *NAMES[2:]])
+    (path / "live/New Note.md").write_text("text of a new note\\n")
+    (path / "live/data/blob.bin").unlink()
+    code, out = run_notes(path, "health", of("health", snapshot))
+    assert code == 0, out
+    assert result(out)["result"] == "ok"
+
+
+@pytest.mark.parametrize("kind,want", [("fault", 10), ("lost", 11), ("renamed", 12)])
+def test_a_fault_a_lost_share_and_a_rename_come_before_too_little_compared(base, kind, want):
+    path, _snapshot = base
+    snapshot = busy(path, FILLERS, ["AGENTS.md", "skills/s/SKILL.md"])
+    stub = path / "stub"
+    stub.mkdir()
+    if kind == "fault":
+        (path / "restored/skills/s/SKILL.md").write_text("bad\\n")
+    if kind == "lost":
+        (stub / "sha256sum").write_text(DROP_HASH)
+        (stub / "sha256sum").chmod(0o755)
+    if kind == "renamed":
+        (path / "live/skills").rename(path / "live/tools")
+    code, out = run_notes(path, "finance", of("finance", snapshot), "-v", f"{stub}:/stub:ro",
+                          "-e", "PATH=/stub:/usr/local/bin:/usr/bin:/bin", "-e", "DROP=./AGENTS.md", live="rw")
+    assert code == want, out
+
+
+@pytest.mark.parametrize("full", ["both", "same", "all"])
+def test_a_full_work_volume_at_the_last_lists_ends_with_11(base, full):
+    path, snapshot = base
+    stub = path / "stub"
+    stub.mkdir()
+    # The list goes to /dev/full: each write to it finds no space.
+    (stub / "comm").write_text("""#!/bin/sh
+[ "$1" = -12 ] || exec /usr/bin/comm "$@"
+[ "$FULL" != both ] || exec /usr/bin/comm "$@" > /dev/full
+ln -s /dev/full "/work/$FULL"
+exec /usr/bin/comm "$@"
+""")
+    (stub / "comm").chmod(0o755)
+    code, out = run_notes(path, "health", of("health", snapshot), "-v", f"{stub}:/stub:ro",
+                          "-e", "PATH=/stub:/usr/local/bin:/usr/bin:/bin", "-e", f"FULL={full}")
+    assert code == 11, out
+    assert reasons(out) == {"work-full"}

@@ -3,6 +3,18 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.817.0 - 2026-12-31
+
+### Changed
+
+* Cilium 1.20.6 on homelab-wsl-02
+
+## v2.816.0 - 2026-12-31
+
+### Added
+
+* agents: a restore test of the shares of the coordinator, finance and health, listed for one run on the first nightly snapshots after the switch (effort 0017). It restores each snapshot into a scratch volume and compares it with the live share, read only. The state of each check Job holds the verdict.
+
 ## v2.815.0 - 2026-12-31
 
 ### Changed
