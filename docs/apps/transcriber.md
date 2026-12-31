@@ -90,7 +90,8 @@ SELECT started_at, camera, speaker, text FROM transcript
 
 ## The UI
 
-`https://transcriber.internal.tnwks.us` (internal only), behind oauth2-proxy
+`https://transcriber.internal.tnwks.us` and
+`https://transcriber.tnwks.us` (both internal only), behind oauth2-proxy
 and limited to the Cognito group `transcriber`, which only the admin is in
 (`infrastructure/terraform/modules/aws/cognito.tf`). A session from before
 the group existed has no groups yet: sign out of the SSO and in again.
