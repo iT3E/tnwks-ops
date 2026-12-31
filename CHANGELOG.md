@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.841.0 - 2026-12-31
+
+### Changed
+
+* The repositories tnwks-finance-sync and tnwks-packing-api are public, things-api gets the new public repository tnwks-things-api, and the two transcriber repositories have secret scanning (docs/operations/github.md)
+
 ## v2.840.0 - 2026-12-31
 
 ### Changed
