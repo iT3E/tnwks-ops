@@ -9,4 +9,3 @@ resources:
   - ./namespace.yaml
   - ./sandbox-gateway/ks.yaml
   - ./agent/ks.yaml
-  - ./edge-lab/ks.yaml
