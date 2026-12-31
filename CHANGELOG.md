@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.849.0 - 2026-12-31
+
+### Added
+
+* Alerts for the collector of the ski planner, when a run is 3 hours late, when no run was stored for 24 hours, and when its storage fails again and again.
+
 ## v2.848.0 - 2026-12-31
 
 ### Added
