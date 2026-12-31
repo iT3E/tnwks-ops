@@ -10,8 +10,8 @@ Its code can be work that nobody has reviewed, so the site treats it as hostile:
   container `no-egress` tries DNS, the API server and the internet, and the page
   starts only when each one fails.
 - **Nothing to take.** No Secret, no database, no service account token. The page
-  shows sample results, and fixed drive times from public towns. It never asks the
-  router of the live site.
+  shows sample results, and fixed drive times from public towns, both from
+  `/app/examples` in its image. It never asks the router of the live site.
 - **Small.** A quota and limits, because the live site is on the same node.
 - **A name outside `tnwks.us`.** The cookie of the sign-in proxy is on
   `.tnwks.us`. A browser would send it to a preview with a name there.
@@ -30,7 +30,8 @@ The name does not exist on the internet: `home.arpa` is reserved for home networ
 1. The workflow `preview.yaml` of `tnwks-ski-planner` pushes an image
    `preview-<sha>` for each pull request of an `agent/*` branch there.
 2. Change the image of the container `web` in `app/deployment.yaml`, with its
-   digest. Leave the image of `no-egress`: it stays a release.
+   digest. The branch must hold `examples/` in its Dockerfile (release 0.6.0 or
+   later). Leave the image of `no-egress`: it stays a release.
 3. After the merge, look at the two parts:
 
 ```bash

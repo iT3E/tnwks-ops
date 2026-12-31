@@ -79,11 +79,14 @@ spec:
         # Renovate does not read a tag preview-<sha>, so a preview stays until a
         # pull request changes it.
         - name: web
-          image: ghcr.io/it3e/tnwks-ski-planner:0.5.0@sha256:155207ff36b33dc82a119fd2d067b0aa922809ec3e54820157307edcfffb8127
+          image: ghcr.io/it3e/tnwks-ski-planner:preview-08a303fd54432d94e9008b593a587c5cc0364203@sha256:eaae530a65bf1e9ac493a9bef01fcd8ea883d0e702b40c87df328c9ac63f8c9c
           args: ["serve"]
           env:
             - name: PREVIEW_DIR
-              value: /samples
+              value: /app/examples
+            # The app stops at its start when this folder does not exist.
+            - name: RESULTS_DIR
+              value: /tmp
             - name: PORT
               value: "8080"
           ports:
@@ -120,15 +123,9 @@ spec:
             capabilities:
               drop: ["ALL"]
           volumeMounts:
-            - name: samples
-              mountPath: /samples
-              readOnly: true
             - name: tmp
               mountPath: /tmp
       volumes:
-        - name: samples
-          configMap:
-            name: ski-preview-samples
         - name: tmp
           emptyDir:
             sizeLimit: 16Mi
