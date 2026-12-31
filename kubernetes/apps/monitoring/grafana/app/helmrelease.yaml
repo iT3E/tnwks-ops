@@ -455,7 +455,7 @@ spec:
         nginx.ingress.kubernetes.io/auth-url: "${OAUTH2_PROXY_URL:=http://oauth2-proxy.auth.svc.cluster.local:80}/oauth2/auth"
         # Through the Service, not EndpointSlices, which have no remote backends.
         nginx.ingress.kubernetes.io/service-upstream: "true"
-        nginx.ingress.kubernetes.io/auth-signin: "https://oauth2.${INTERNAL_DOMAIN}/oauth2/start?rd=$scheme://$host$escaped_request_uri"
+        nginx.ingress.kubernetes.io/auth-signin: "https://oauth2.${SECRET_DOMAIN}/oauth2/start?rd=$scheme://$host$escaped_request_uri"
         nginx.ingress.kubernetes.io/auth-response-headers: "X-Auth-Request-User,X-Auth-Request-Groups,X-Auth-Request-Email"
         # Cognito-backed sessions are split across multiple cookies; the
         # subrequest header chunk overflows nginx's default 4k buffer.
@@ -463,9 +463,11 @@ spec:
         nginx.ingress.kubernetes.io/proxy-buffers-number: "8"
       hosts:
         - &host "grafana.${INTERNAL_DOMAIN}"
+        - &apexHost "grafana.${SECRET_DOMAIN}"
       tls:
         - hosts:
             - *host
+            - *apexHost
     extraConfigmapMounts:
       - name: kiosk-jwks
         mountPath: /etc/grafana/kiosk-jwks
