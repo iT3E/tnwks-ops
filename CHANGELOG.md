@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.807.0 - 2026-12-31
+
+### Added
+
+* Edge proxy lab at site 2: steps for a refusal by default, 18 listeners, rewrites with regular expressions, body limits and leader election
+
 ## v2.806.0 - 2026-12-31
 
 ### Changed
