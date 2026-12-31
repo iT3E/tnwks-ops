@@ -5,10 +5,8 @@ import base64
 
 SIGNIN = "http://oauth2.lab.test/oauth2/start"
 IDENTITY = ["X-Auth-Request-Email", "X-Auth-Request-User", "X-Auth-Request-Groups"]
-CHECK = "/oauth2/auth"
-CHECK_LAB_A = f"{CHECK}?allowed_groups=lab-a"
-# Envoy lets a request through on a 200 only, and CHECK answers 202. "/" of
-# oauth2-proxy makes the same check and answers 200.
+# Envoy lets a request through on a 200 only, and /oauth2/auth answers 202. "/"
+# of oauth2-proxy makes the same check and answers 200.
 CHECK_200 = "/"
 CHECK_200_LAB_A = f"{CHECK_200}?allowed_groups=lab-a"
 GATEWAY_GROUP = "gateway.networking.k8s.io"
@@ -24,8 +22,8 @@ CLOSED_NARROW = "(?i)/closed(/.*)?"
 # only a parameter, and any path with an encoded percent sign.
 CLOSED_WIDE = "(?i)(/;[^/]*)*/closed([/;%].*)?|.*%25.*"
 
-# Envoy Gateway only. The check answers 401 without a session, and only a
-# script can put the escaped URL of the request in the redirect.
+# The check answers 401 without a session, and only a script can put the
+# escaped URL of the request in the redirect.
 LUA = """
 function envoy_on_request(handle)
   local headers = handle:headers()
@@ -91,78 +89,6 @@ def tls_secret(name, certificate, key):
     data = {"tls.crt": base64.b64encode(certificate.encode()).decode()}
     data["tls.key"] = base64.b64encode(key.encode()).decode()
     return obj("v1", "Secret", name, "lab", type="kubernetes.io/tls", data=data)
-
-
-def ingress(name, host, path, annotations, to="echo", secret=None, kind="Prefix"):
-    hosts = [host] if isinstance(host, str) else host
-    backend = {"service": {"name": to, "port": {"name": "http"}}}
-    http = {"paths": [{"path": path, "pathType": kind, "backend": backend}]}
-    spec = {"ingressClassName": "nginx", "rules": [{"host": each, "http": http} for each in hosts]}
-    if secret:
-        spec["tls"] = [{"hosts": hosts, "secretName": secret}]
-    item = obj("networking.k8s.io/v1", "Ingress", name, "lab", spec=spec)
-    item["metadata"]["annotations"] = {f"nginx.ingress.kubernetes.io/{key}": val for key, val in annotations.items()}
-    return item
-
-
-def ingress_objects(address):
-    """For ingress-nginx."""
-
-    def signin(check, port=4181):
-        return {
-            "auth-url": f"http://{address}:{port}{check}",
-            "auth-signin": f"{SIGNIN}?rd=$scheme://$host$escaped_request_uri",
-            "auth-response-headers": ",".join(IDENTITY),
-            "proxy-buffer-size": "16k",
-            "proxy-buffers-number": "8",
-        }
-
-    controller = {"controller": "k8s.io/ingress-nginx"}
-    pod = {"containers": [{"name": "controller", "image": "lab.invalid/none"}]}
-    settings = {"worker-processes": "1", "use-forwarded-headers": "true", "proxy-real-ip-cidr": "10.0.0.0/8"}
-    settings |= {"allow-snippet-annotations": "false", "annotations-risk-level": "High"}
-    return [
-        obj("networking.k8s.io/v1", "IngressClass", "nginx", spec=controller),
-        # ingress-nginx reads its own Pod object and its ConfigMap.
-        obj("v1", "Pod", "edge", "lab", spec=pod),
-        obj("v1", "ConfigMap", "edge", "lab", data=settings),
-        ingress("plain", "plain.lab.test", "/", {}),
-        ingress("app", "app.lab.test", "/", signin(CHECK_LAB_A)),
-        ingress("any", "any.lab.test", "/", signin(CHECK)),
-        # An address of the documentation range, so no client has it. nginx takes
-        # 255.255.255.255 for an address that it can not read.
-        ingress("closed", "app.lab.test", "/closed", {"allowlist-source-range": "192.0.2.1/32"}),
-        ingress("shut", "app.lab.test", "/shut", {"denylist-source-range": "0.0.0.0/0,::/0"}),
-        ingress("tls", TLS_HOSTS, "/", signin(CHECK_LAB_A), secret="edge-tls"),
-        ingress("secure", "secure.lab.test", "/", {"backend-protocol": "HTTPS"}, to="echo-tls"),
-        # The same rules with the second sign-in server, which has no api_routes.
-        ingress("app2", "app2.lab.test", "/", signin(CHECK_LAB_A, 4184)),
-        ingress("any2", "any2.lab.test", "/", signin(CHECK, 4184)),
-        ingress("signin", "oauth2.lab.test", "/", {}, to="signin"),
-        ingress("signin2", "oauth22.lab.test", "/", {}, to="signin2"),
-        ingress(
-            "load",
-            "load.lab.test",
-            "/",
-            signin(CHECK_LAB_A, 4184) | {"proxy-read-timeout": str(SLOW), "proxy-send-timeout": str(SLOW)},
-        ),
-        # One host with two rules and a rewrite. The longest expression comes
-        # first. Only the first rule has the sign-in check.
-        ingress(
-            "shop-admin",
-            "shop.lab.test",
-            "/shop/api/admin(/|$)(.*)",
-            signin(CHECK_LAB_A) | {"use-regex": "true", "rewrite-target": "/admin/$2"},
-            kind="ImplementationSpecific",
-        ),
-        ingress(
-            "shop",
-            "shop.lab.test",
-            "/shop/api(/|$)(.*)",
-            {"use-regex": "true", "rewrite-target": "/$2"},
-            kind="ImplementationSpecific",
-        ),
-    ]
 
 
 def route(name, host, path, filters=None, match="PathPrefix", listener="http", to=("echo", 9000), **rest):
@@ -254,8 +180,8 @@ def broken(name):
 
 
 def envoy_objects(ca):
-    """For Envoy Gateway: the same rules, written its own way. ca: the
-    self-signed certificate of the HTTPS backend."""
+    """The first Gateway, "edge", for the steps 1 to G. ca: the self-signed
+    certificate of the HTTPS backend."""
     renewed = RENEWED
     parameters = {"group": ENVOY_GROUP, "kind": "EnvoyProxy", "name": "edge", "namespace": "envoy-gateway-system"}
     secret = {"mode": "Terminate", "certificateRefs": [{"kind": "Secret", "name": "edge-tls"}]}
