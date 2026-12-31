@@ -34,7 +34,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: collector
-          image: ghcr.io/it3e/tnwks-ski-planner:0.20.0@sha256:6e3a7146fd01f3f67a06d74a4b41db4be3c16c3df64d2158e83e8215034d5412
+          image: ghcr.io/it3e/tnwks-ski-planner:0.21.0@sha256:bd09bd5f5b5dfd62d2ce6ead2be07343a0d20112ef030df4a9e5b1b848a38c99
           args: ["poc"]
           env:
             - name: RESULTS_DIR
