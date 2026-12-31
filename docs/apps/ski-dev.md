@@ -25,10 +25,32 @@ The name does not exist on the internet: `home.arpa` is reserved for home networ
 `tnwks.us` into the cluster. No probe watches the site (`UNPROBED` in
 `observability/inventory.py`).
 
-## Show other work
+## From a change to the live site
 
-The page can show a release, which Renovate moves together with the live site, or
-a branch, which stays until a pull request changes it. To show a branch:
+1. A pull request is merged on `main` of `tnwks-ski-planner`. Its changelog
+   fragment makes a release there within minutes. A merge with no fragment makes no
+   release, so it does not show on dev. It comes along with the next release. Only
+   the updates of Renovate there need no fragment.
+2. Renovate opens a pull request here for dev. It merges on its own when
+   `Build Success` is green, and dev shows the release.
+3. Renovate opens a second one for the live site, with `(live site)` at the end of
+   its title. It moves the page and the collector together, and it never merges on
+   its own. The infra agent or a person merges it, after a look at dev.
+
+Before that merge, compare the version in the pull request with the one that dev
+shows. The pull request stays open and always moves to the newest release, so it
+can be ahead of what was looked at:
+
+```bash
+kubectl -n ski-dev get deploy ski-dev -o jsonpath='{.spec.template.spec.containers[0].image}'
+```
+
+The rule for the live site is the last one in `.github/renovate/autoMerge.json5`.
+
+## Show an open pull request
+
+Dev can also show the branch of an open pull request, which stays until a pull
+request here changes it. Meanwhile dev shows no release. To show a branch:
 
 1. The workflow `preview.yaml` of `tnwks-ski-planner` pushes an image
    `preview-<sha>` for each pull request of an `agent/*` branch there.
@@ -42,8 +64,7 @@ kubectl -n ski-dev get pod
 kubectl -n ski-dev logs deploy/ski-dev -c no-egress
 ```
 
-The page does not follow `main` of `tnwks-ski-planner` by itself: no image is
-built for a commit on `main` there, only for a pull request and for a release.
+To go back, set the image of `web` to the release that `no-egress` has.
 
 ## The old name
 

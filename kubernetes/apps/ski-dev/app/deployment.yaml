@@ -76,8 +76,9 @@ spec:
             capabilities:
               drop: ["ALL"]
       containers:
-        # A release here moves with Renovate. A tag preview-<sha> does not, so
-        # such a preview stays until a pull request changes it.
+        # A release here moves with Renovate, before the live site does
+        # (docs/apps/ski-dev.md). A tag preview-<sha> does not move, so such a
+        # preview stays until a pull request changes it.
         - name: web
           image: ghcr.io/it3e/tnwks-ski-planner:0.21.0@sha256:bd09bd5f5b5dfd62d2ce6ead2be07343a0d20112ef030df4a9e5b1b848a38c99
           args: ["serve"]
