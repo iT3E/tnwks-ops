@@ -3,6 +3,24 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.820.0 - 2026-12-31
+
+### Added
+
+* A list of the access rule of each route of both sites (kubernetes/apps/networking/envoy-gateway/rules.yaml), and a test that compares it with the routes in git.
+
+## v2.819.0 - 2026-12-31
+
+### Changed
+
+* Cilium 1.20.6 on homelab-wsl
+
+## v2.818.0 - 2026-12-31
+
+### Changed
+
+* Ski planner 0.9.0: the new page at /next/ lists all resorts with their forecasts and drives
+
 ## v2.817.0 - 2026-12-31
 
 ### Changed
