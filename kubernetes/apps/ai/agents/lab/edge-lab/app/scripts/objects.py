@@ -329,6 +329,7 @@ SECOND_SPACE = "lab-two"
 TEAMS = [f"team-{number:02d}" for number in range(1, 19)]
 TEAM_PORT = 9100  # The app of team-01 has the next port, and so on.
 MANY = "many.lab.test"
+CLOSED_TEAM = TEAMS[4]  # Its HTTPS listener also has a route with no policy.
 ALLOW = {"authorization": {"defaultAction": "Allow"}}
 REFUSE = {"authorization": {"defaultAction": "Deny"}}
 # Two rules with a rewrite, as regular expressions that ignore letter case.
@@ -373,7 +374,8 @@ def pair_objects():
         if name == "pair-admin":
             filters.append(RENEWED)
         rule = guard_rule(pattern, match="RegularExpression", filters=filters)
-        buffer = {"targetRefs": targets(name), "requestBuffer": {"limit": f"{limit}Mi"}}
+        merge = {"targetRefs": targets(name), "mergeType": "StrategicMerge"}
+        buffer = {**merge, "requestBuffer": {"limit": f"{limit}Mi"}}
         items += [
             envoy_policy("HTTPRouteFilter", name, {"urlRewrite": {"path": change}}),
             envoy_policy("BackendTrafficPolicy", name, buffer),
@@ -458,6 +460,8 @@ def team_objects(address):
         rule = guard_rule("/" if host == "absent" else "/steal")
         items.append(guard_route(name, [f"{host}.{MANY}"], rule, listener=listener, space=space))
         items.append(own_policy(name, ALLOW, space))
+    closed = guard_rule("/none")
+    items.append(guard_route("none", [f"{CLOSED_TEAM}.{MANY}"], closed, listener=CLOSED_TEAM, space=CLOSED_TEAM))
     return items
 
 

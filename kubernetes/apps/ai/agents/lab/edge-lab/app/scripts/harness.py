@@ -53,13 +53,16 @@ before the first run ("no request" means none at the app):
 
   H  Default refusal. 403 and no request, for the right group and with no
      session: a route with no policy, a route whose policy names a wrong target,
-     the second rule of a route with a policy on its first rule only, and a
-     route in a second namespace with no policy. Their neighbors pass: that
+     the second rule of a route with a policy on its first rule only, a route in
+     a second namespace with no policy, and a route with no policy on an HTTPS
+     listener (the others are on plain HTTP). Their neighbors pass: that
      first rule, an open route with a policy that permits, and one in the second
      namespace. On the open route the X-Auth-Request headers of a client never
      reach the app, in the four spellings of G. A route with the sign-in check
-     passes the parts of the steps 1 to 3. After a restart of the proxy the four
-     refusals hold again, and no request got through as it started.
+     passes the parts of the steps 1 to 3. After a restart of the proxy these
+     refusals hold again. As it starts, and for 2 seconds after the open route
+     answers, a route with no policy gets 403 at least once and no request gets
+     through.
   H1 A route on plain HTTP that only redirects, with a policy that permits:
      301 to the same address on HTTPS, and no request.
   H3 A route whose policy is not valid (it names a Service or a Secret that does
@@ -76,7 +79,8 @@ before the first run ("no request" means none at the app):
      case (hits-whole-name-any-case). The right group gets there, the open rule
      passes, both also in capital letters. A body just under the limit (1 MiB
      open, 12 MiB with the check) arrives in full. One just over it gives 413
-     and no request, also with no length given.
+     and no request, also with no length given. The policy of each limit has
+     mergeType StrategicMerge, under the traffic policy of the Gateway (J1).
   J1 A traffic policy on the Gateway: compression, and a time limit of 5
      seconds. An open route has both. A route with a policy of its own and
      mergeType StrategicMerge still compresses, and has its own value: a body
@@ -85,10 +89,14 @@ before the first run ("no request" means none at the app):
      the proxies is fixed. So a lease that the harness holds and renews stands in
      for the leader, and the real controller is the one that waits. The proxy
      starts again (1) with that leader alive and (2) right after it stops. Each
-     time it opens its port, no request gets through where there is no policy,
-     and the rules of H, I and J hold. Then the controller takes the lease, the
-     rules hold, and a new route arrives. This does not show two controllers at
-     the same time.
+     time it opens its port, and no request gets through where there is no
+     policy. Then these parts hold: the refusals and neighbors of H, its sign-in
+     parts of the steps 1 to 3, the own app of each of the 18 hosts of I, and of
+     J the right group and the open rule, both also in capital letters, no
+     session and a wrong group. Then the controller takes the lease, the same
+     parts hold, and a new route arrives. K does not repeat the forged headers,
+     H1, H3, the stray routes and absent hosts of I, the 40 forms, the body
+     limits or J1. This does not show two controllers at the same time.
 
 The run counts when the control, ingress-nginx, passes 1 to 11, A, B and C.
 
@@ -1008,21 +1016,23 @@ class Proxy:
 
     @classmethod
     def restart(cls):
-        """A new process. From its start to the first answer of the open route
-        it also gets requests for a route with no policy. leaked: how many of
-        them reached the app."""
-        begin, answers, opened, before = time.monotonic(), collections.Counter(), False, len(app_log())
+        """A new process. From its start until 2 seconds after the first 200 of
+        the open route it also gets requests for a route with no policy.
+        refused: how many of them got a 403. leaked: how many reached the app."""
+        begin, answers, opened, before = time.monotonic(), collections.Counter(), None, len(app_log())
         cls.end()
         for _ in range(1200):
             answers[raw(EDGE_PORT, "none.lab.test", "/early")[0]] += 1
-            if opened := raw(EDGE_PORT, "guard.lab.test", "/early")[0] == 200:
+            if opened is None and raw(EDGE_PORT, "guard.lab.test", "/early")[0] == 200:
+                opened = time.monotonic()
+            if opened and time.monotonic() - opened > 2:
                 break
             time.sleep(0.05)
-        after = f"{time.monotonic() - begin:.0f}"
+        after = f"{(opened or time.monotonic()) - begin:.0f}"
         time.sleep(2)
         leaked = sum(record["host"].startswith("none.") for record in app_log()[before:])
         shown = "+".join(f"{status}:{count}" for status, count in sorted(answers.items()))
-        return {"open": opened, "after": after, "leaked": leaked, "answers": shown}
+        return {"open": bool(opened), "after": after, "refused": answers[403], "leaked": leaked, "answers": shown}
 
 
 class Leader(threading.Thread):
@@ -1530,7 +1540,7 @@ class Tests:
     # The second Gateway
 
     def refusals(self, prefix=""):
-        """The four routes, or rules of one, that no policy opens."""
+        """The routes, or rules of one, that no policy opens."""
         checks = []
         routes = {
             "no-policy": ("none", "/page"),
@@ -1542,6 +1552,9 @@ class Tests:
             for who, jar in (("right-group", self.alice), ("no-session", None)):
                 got = ask(host, path, jar)
                 checks.append((f"{prefix}{name}-{who}", got.refused(403), got.brief()))
+        for who, jar in (("right-group", self.alice), ("no-session", None)):
+            got = ask(f"{objects.CLOSED_TEAM}.many", "/none/x", jar, tls=client_tls())
+            checks.append((f"{prefix}https-no-policy-{who}", got.refused(403), got.brief()))
         return checks
 
     @staticmethod
@@ -1556,8 +1569,9 @@ class Tests:
 
     @staticmethod
     def started(name, start):
-        detail = f"port-open={start['open']} after={start['after']}s app-at-start={start['leaked']}"
-        return name, start["open"] and not start["leaked"], f"{detail} answers={start['answers']}"
+        good = start["open"] and start["refused"] > 0 and not start["leaked"]
+        detail = f"port-open={start['open']} after={start['after']}s refused={start['refused']}"
+        return name, good, f"{detail} app-at-start={start['leaked']} answers={start['answers']}"
 
     def step_H(self):
         checks = [*self.refusals(), *self.neighbors(), *self.sign_in_rule()]
