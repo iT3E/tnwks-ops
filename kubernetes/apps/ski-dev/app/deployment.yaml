@@ -2,9 +2,9 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: ski-preview
+  name: ski-dev
   labels:
-    app.kubernetes.io/name: ski-preview
+    app.kubernetes.io/name: ski-dev
 spec:
   replicas: 1
   revisionHistoryLimit: 2
@@ -15,11 +15,11 @@ spec:
       maxUnavailable: 0
   selector:
     matchLabels:
-      app.kubernetes.io/name: ski-preview
+      app.kubernetes.io/name: ski-dev
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: ski-preview
+        app.kubernetes.io/name: ski-dev
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -76,8 +76,9 @@ spec:
             capabilities:
               drop: ["ALL"]
       containers:
-        # A release here moves with Renovate. A tag preview-<sha> does not, so
-        # such a preview stays until a pull request changes it.
+        # A release here moves with Renovate, before the live site does
+        # (docs/apps/ski-dev.md). A tag preview-<sha> does not move, so such a
+        # preview stays until a pull request changes it.
         - name: web
           image: ghcr.io/it3e/tnwks-ski-planner:0.23.0@sha256:8e2a333cc06d9a267baab62687b065bbf2c4c6705f6534deb4b022eb07ce6174
           args: ["serve"]

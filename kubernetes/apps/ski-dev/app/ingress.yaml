@@ -9,19 +9,19 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: ski-preview
+  name: ski-dev
   annotations:
     nginx.ingress.kubernetes.io/ssl-redirect: "false"
 spec:
   ingressClassName: nginx-internal
   rules:
-    - host: ski-preview.home.arpa
+    - host: ski-dev.home.arpa
       http:
         paths:
           - path: /
             pathType: Prefix
             backend:
               service:
-                name: ski-preview
+                name: ski-dev
                 port:
                   name: http

@@ -1,116 +1,19 @@
-# The plan gate of this root (docs/operations/ci.md, "The plan gate"): the
-# records under the apex of the apps with sign-in and of the apps with a public
-# path (docs/wsl/multi-site.md, "Names under the apex"). An A record for each app,
-# a dummy AAAA for a LAN-only one, the removal of the two test records, and the
-# order of the static records. Remove this file in the pull request after the
-# apply.
+# The plan gate of this root (docs/operations/ci.md, "The plan gate"): the dev
+# site of the ski planner gets the name ski-dev.home.arpa in place of
+# ski-preview.home.arpa (docs/apps/ski-dev.md). One record goes, one comes, and
+# the order of the static records follows. Remove this file in the pull request
+# after the apply.
 [[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_firefly\"]"
+address = "module.mikrotik.routeros_ip_dns_record.static[\"wsl02_ski_dev\"]"
 action = "create"
+reason = "The router record of the ski dev site"
 
 [[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_firefly_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_frigate\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_frigate_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_grafana\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_grafana_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_pyrra\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_pyrra_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_zwave\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_zwave_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_changedetection\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_changedetection_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_immich\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_immich_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_transcriber\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_transcriber_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_unifi\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_unifi_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_wazuh\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_wazuh_aaaa\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_agents\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_agents_sandbox\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_hass\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_jellyfin\"]"
-action = "create"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_apex_test\"]"
+address = "module.mikrotik.routeros_ip_dns_record.static[\"wsl02_ski_preview\"]"
 action = "delete"
-reason = "The test record, which names no app"
-
-[[residual]]
-address = "module.mikrotik.routeros_ip_dns_record.static[\"apex_apex_test_aaaa\"]"
-action = "delete"
-reason = "The test record, which names no app"
+reason = "The old name of the ski dev site"
 
 [[residual]]
 address = "module.mikrotik.routeros_move_items.dns_static"
 action = "update"
-reason = "The order of the static records, with the new ones"
+reason = "The order of the static records, with the new record and without the old one"

@@ -554,6 +554,7 @@ spec:
             'Namespace//production',
             'Namespace//security',
             'Namespace//selfhosted',
+            'Namespace//ski-dev',
             'Namespace//ski-planner',
             'Namespace//ski-preview',
             'Namespace//tools',
@@ -563,8 +564,10 @@ spec:
             'NetworkPolicy/agents-lab/default-deny',
             'NetworkPolicy/photo-archive/default-deny',
             'NetworkPolicy/security/default-deny',
+            'NetworkPolicy/ski-dev/default-deny',
             'NetworkPolicy/ski-planner/default-deny',
             'NetworkPolicy/ski-preview/default-deny',
+            'ResourceQuota/ski-dev/ski-dev',
             'ResourceQuota/ski-preview/ski-preview'
           ]
         }

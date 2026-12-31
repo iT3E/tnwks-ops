@@ -82,7 +82,7 @@ Talos access and break-glass: [`../talos/wsl/README.md`](../talos/wsl/README.md)
 | [`apps/mcp-gateway.md`](apps/mcp-gateway.md) | The MCP gateway of the agent platform: the keys of the agents, the tool rule of each trust domain, its probe |
 | [`apps/playwright-mcp.md`](apps/playwright-mcp.md) | The browser tool: the Playwright MCP server, for finance and health of the household, and its network policy |
 | [`apps/ski-planner.md`](apps/ski-planner.md) | Ski planner: the test version on the home network, its database, its router (Valhalla) and the monthly build of the road data |
-| [`apps/ski-preview.md`](apps/ski-preview.md) | Ski preview: a second site of the ski planner for work before its release, with samples only and no way out |
+| [`apps/ski-dev.md`](apps/ski-dev.md) | Ski dev: a second site of the ski planner for work before its release, with samples only and no way out |
 | [`apps/transcriber.md`](apps/transcriber.md) | Transcriber: camera speech transcribed and diarized, the web UI, speakers, daily summaries |
 
 ## Other

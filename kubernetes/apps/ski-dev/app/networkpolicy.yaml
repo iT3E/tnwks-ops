@@ -4,11 +4,11 @@
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: ski-preview
+  name: ski-dev
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: ski-preview
+      app.kubernetes.io/name: ski-dev
   policyTypes: ["Ingress"]
   ingress:
     - from:

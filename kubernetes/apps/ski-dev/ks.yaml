@@ -1,12 +1,14 @@
 ---
-# homelab-wsl-02 only, as the live site (docs/apps/ski-preview.md).
+# homelab-wsl-02 only, as the live site (docs/apps/ski-dev.md).
+# The object keeps its first name, ski-preview: with a new name, Flux would delete it
+# and its account at the same time, and the old site could stay (the same doc).
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
   name: ski-preview
   namespace: flux-system
 spec:
-  path: ./kubernetes/apps/ski-preview/app
+  path: ./kubernetes/apps/ski-dev/app
   prune: true
   sourceRef:
     kind: GitRepository
