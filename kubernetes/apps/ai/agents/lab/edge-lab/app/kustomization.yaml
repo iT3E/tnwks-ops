@@ -18,11 +18,13 @@ configMapGenerator:
   - name: edge-lab-crds
     files:
       - ./crds/backendtlspolicies.json
+      - ./crds/backendtrafficpolicies.json
       - ./crds/clienttrafficpolicies.json
       - ./crds/envoyextensionpolicies.json
       - ./crds/envoyproxies.json
       - ./crds/gatewayclasses.json
       - ./crds/gateways.json
+      - ./crds/httproutefilters.json
       - ./crds/httproutes.json
       - ./crds/referencegrants.json
       - ./crds/securitypolicies.json

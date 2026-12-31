@@ -3,6 +3,78 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.813.0 - 2026-12-31
+
+### Changed
+
+* The merge check covers tnwks-ski-planner: an agent merge there needs a green Merge gate, and no longer a review on each pull request
+
+## v2.812.0 - 2026-12-31
+
+### Changed
+
+* The household agent and its restore-test checks move to tnwks-agent-image 0.39.0, OpenClaw 2026.12.24
+
+## v2.811.0 - 2026-12-31
+
+### Changed
+
+* Ski planner 0.3.0: a new page at /next/ with a 3D map of Crystal Mountain, beside the old page
+
+## v2.810.0 - 2026-12-31
+
+### Changed
+
+* Ski planner 0.2.0: snow in inches, the snow reports of Mt. Bachelor and Mt. Spokane (two new hosts in its network policy) and a new pick rule
+
+## v2.809.1 - 2026-12-31
+
+### Security
+
+* Secret scanning and push protection are on for the public repository tnwks-ski-planner
+
+## v2.809.0 - 2026-12-31
+
+### Changed
+
+* The repository tnwks-ski-planner is public (docs/apps/ski-planner.md), so its Actions run on the free minutes of public repositories
+
+## v2.808.0 - 2026-12-31
+
+### Changed
+
+* The infra agent and its workspace-backup restore-test check move to tnwks-agent-image 0.39.0, OpenClaw 2026.12.24
+
+## v2.807.0 - 2026-12-31
+
+### Added
+
+* Edge proxy lab at site 2: steps for a refusal by default, 18 listeners, rewrites with regular expressions, body limits and leader election
+
+## v2.806.0 - 2026-12-31
+
+### Changed
+
+* Mealie runs on homelab-wsl-02, to free memory on a homelab-wsl worker: homelab-wsl keeps it at 0, its database a replica.
+
+## v2.805.2 - 2026-12-31
+
+### Fixed
+
+* Firefly: the Passport keys are writable files, so its data clean-up runs to the end at each start; the rehearsal on a copy is removed
+
+## v2.805.1 - 2026-12-31
+
+### Fixed
+
+* Household agent: its Mealie tools follow Mealie to either WSL site
+
+## v2.805.0 - 2026-12-31
+
+### Added
+
+* Firefly: a rehearsal of its own data clean-up on a scratch copy of the database, removed again when the result is read
+
 ## v2.804.0 - 2026-12-31
 
 ### Added

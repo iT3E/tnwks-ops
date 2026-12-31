@@ -2,7 +2,7 @@
 
 A private page that helps a small group to choose a ski day. It has no public
 name yet. Today it is a database that nothing uses, a router, and a test
-version of the page on the home network. The code is in the private repository
+version of the page on the home network. The code is in the public repository
 `tnwks-ski-planner`.
 
 Manifests: `kubernetes/apps/ski-planner/`. It runs on homelab-wsl-02. The
@@ -25,20 +25,24 @@ the pod for one request, and nothing stores it. No probe watches it (`UNPROBED` 
 
 One pod has two containers of the same image, and a volume between them:
 
-- `collector` (command `poc`) reads the forecasts and the stations at its start
+- `collector` (command `poc`) reads the forecasts, the stations and the resort reports at its start
   and every 6 hours, and writes `results.json`.
-- `web` (command `serve`) reads that file and serves the page on port 8080.
+- `web` (command `serve`) reads that file and serves the page on port 8080. The
+  new look is at `/next/`, beside the old page at `/`, until it has all
+  resorts. Only Crystal Mountain has a 3D map so far.
 
 The volume is empty after a new pod, until the first read ends. There is no
 database and no Secret.
 
-The pod reaches DNS, the router, `api.open-meteo.com` and
-`wcc.sc.egov.usda.gov`, by the policy `ski-planner` in `networkpolicy.yaml`. A
-new source needs its host there first.
+The pod reaches DNS, the router, `api.open-meteo.com`, `wcc.sc.egov.usda.gov`
+and the reports of two resorts (`api.mtbachelor.com`, `www.mtspokane.com`), by
+the policy `ski-planner` in `networkpolicy.yaml`. A new source needs its host
+there first.
 
 The image is `ghcr.io/it3e/tnwks-ski-planner`. The clusters hold no pull
-Secret, so the package must be public, as the ones of our other private
-repositories, and the image must stay free of data. GitHub makes a new
+Secret, so the package must be public. The repository, its history and its
+Actions logs are public too, so all of them must stay free of personal data:
+no names, no start points, no planned places. GitHub makes a new
 package of a private repository private. The owner changes it one time by hand,
 in the settings of the package
 ([github.md](../operations/github.md)). Until then `Image exists` in the CI

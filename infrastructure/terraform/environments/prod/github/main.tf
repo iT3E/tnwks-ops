@@ -679,11 +679,13 @@ locals {
       has_wiki   = false
     }
 
+    # Public since 2026-12-31.
     tnwks-ski-planner = {
-      visibility  = "private"
-      description = "Private ski day planner (container image)"
-      has_wiki    = false
-      auto_init   = true
+      visibility            = "public"
+      description           = "Ski day planner for a small group (container image)"
+      has_wiki              = false
+      auto_init             = true
+      security_and_analysis = local.scanning_on
     }
 
     tnwks-transcriber = {

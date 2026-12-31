@@ -2,10 +2,11 @@
 # The Mealie server of the household (tnwks-coe effort 0021, Design Doc 4.1
 # and 4.2). In: the MCP gateway only, on the MCP port, because the server adds
 # its token to each call that reaches it; the probes run inside the pod. Out:
-# Mealie of this site on port 9000, where the L7 rule lets through the paths
-# under /api/ only, and DNS for the name of its Service only. No other
-# address. The namespace's default deny holds the rest. While Mealie runs on
-# the other site, the tools fail: the rule names this cluster.
+# Mealie on port 9000, where the L7 rule lets through the paths under /api/
+# only, and DNS for the name of its Service only. No other address. The
+# namespace's default deny holds the rest. Mealie runs on one of the two sites
+# (docs/wsl/multi-site.md) and its Service is global, so the rule names both
+# clusters: the tools follow Mealie to either site.
 #
 # The rule selects the name label only, so the pod of the egress check
 # (egress-check.yaml) runs under it too and shows what a taken server pod
@@ -37,6 +38,12 @@ spec:
             app.kubernetes.io/name: mealie
             app.kubernetes.io/instance: mealie
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        # The same Mealie while it runs on the other site.
+        - matchLabels:
+            io.kubernetes.pod.namespace: production
+            app.kubernetes.io/name: mealie
+            app.kubernetes.io/instance: mealie
+            io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
       toPorts:
         - ports:
             - port: "9000"
