@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.817.0 - 2026-12-31
+
+### Changed
+
+* Cilium 1.20.6 on homelab-wsl-02
+
 ## v2.816.0 - 2026-12-31
 
 ### Added
