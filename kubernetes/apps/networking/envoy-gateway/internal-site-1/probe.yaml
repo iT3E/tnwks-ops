@@ -1,0 +1,18 @@
+---
+# The test route on the address. It has the job of ../internal/probe.yaml, so
+# EdgeRefusalFailed reads both.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: edge-refusal-internal-site-1
+  namespace: networking
+spec:
+  jobName: edge-refusal-internal
+  interval: 60s
+  module: edge_refusal
+  prober:
+    url: blackbox-exporter.monitoring.svc.cluster.local:9115
+  targets:
+    staticConfig:
+      static:
+        - https://10.10.95.19/

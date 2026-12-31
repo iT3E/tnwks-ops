@@ -1,0 +1,29 @@
+---
+# The internal Gateway of homelab-wsl on an address that this site alone
+# announces (docs/wsl/multi-site.md), for apps with a copy at each site.
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge-internal-site-1
+  namespace: networking
+  labels:
+    tnwks.us/shared-vip: "true"
+spec:
+  type: LoadBalancer
+  loadBalancerIP: 10.10.95.19
+  # Any node may receive it (BGP ECMP across the nodes), so forward to a
+  # proxy pod wherever it runs.
+  externalTrafficPolicy: Cluster
+  selector:
+    gateway.envoyproxy.io/owning-gateway-name: internal
+    gateway.envoyproxy.io/owning-gateway-namespace: networking
+  # The proxy pods do not name these ports.
+  ports:
+    - name: http
+      port: 80
+      targetPort: 10080
+      protocol: TCP
+    - name: https
+      port: 443
+      targetPort: 10443
+      protocol: TCP
