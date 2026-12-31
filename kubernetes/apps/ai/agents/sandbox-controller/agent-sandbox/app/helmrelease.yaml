@@ -36,7 +36,7 @@ spec:
     image:
       repository: registry.k8s.io/agent-sandbox/agent-sandbox-controller
       # The same release as the GitRepository tag (the chart and the CRDs).
-      tag: v1.0.11@sha256:73cb162407cddf73f4cd063b02bdee2dac86aa342bbc40bd99a9f023e69b31ed
+      tag: v1.0.15@sha256:31481ec7aaa0f41dfa051be08dd1229c33b2e81eb2c5cc6229ede91bd1f3a6f0
     # The `restricted` level of the namespace. The image runs as a non-root
     # user (distroless nonroot).
     podSecurityContext:
