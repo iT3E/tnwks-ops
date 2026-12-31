@@ -120,8 +120,8 @@ changed. A failed build runs again after 6 hours.
    change and the container restarts, in about two minutes. The set before it
    stays.
 
-The limit of a build is 4 CPUs and 8 GiB. A build that needs more gets a
-smaller area, not a higher limit.
+The limit of a build is 4 CPUs and 4 GiB. The build of 2026-12-30 used 3.2 GiB
+at its peak. A build that needs more gets a smaller area, not a higher limit.
 
 To go back to the set before, a revert in git is not enough, because the data
 is on the volume. Fix the build, or change `MAP_FILES`, which starts a new one.

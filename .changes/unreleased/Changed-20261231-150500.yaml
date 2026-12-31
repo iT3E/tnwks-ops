@@ -1,0 +1,3 @@
+kind: Changed
+body: 'ski-planner: the build of the router data has a memory limit of 4 GiB in place of 8 GiB; monitoring: NodeContainerMemoryNearLimit also covers worker 2 of homelab-wsl-02, past 95% of its 13 GiB'
+time: 2026-12-31T15:05:00.000000000Z
