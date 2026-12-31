@@ -1,0 +1,3 @@
+kind: Changed
+body: The model bridge keeps up to 24 live conversations, not 16, so fewer of them end early and send their whole context again
+time: 2026-12-31T10:30:00.000000Z

@@ -690,7 +690,7 @@ homelab-wsl lists it next to `agents/`.
   DNS proxy.
 - **Pod:** one replica, the `restricted` settings, a read-only root file
   system with an `emptyDir` on `/tmp`, a memory request of 1.5 GiB, and a
-  memory limit of 4 GiB for at most 16 live conversations
+  memory limit of 4 GiB for at most 24 live conversations
   (`BRIDGE_MAX_CONVERSATIONS`).
 - **Secrets**, one for each value: `model-bridge-oauth` with
   `CLAUDE_CODE_OAUTH_TOKEN` (the token of `claude setup-token`; it lives one
