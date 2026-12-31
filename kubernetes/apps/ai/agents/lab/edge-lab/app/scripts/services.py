@@ -17,6 +17,8 @@ import threading
 import time
 import urllib.parse
 
+import objects
+
 WORK = os.environ.get("LAB_WORK", "/work")
 HOST = os.environ.get("POD_IP", "127.0.0.1")
 ISSUER_PORT = 5556
@@ -181,6 +183,7 @@ class Echo:
 
     lock = threading.Lock()
     tls = False
+    name = "echo"
 
     def __init__(self, conn):
         try:
@@ -203,13 +206,14 @@ class Echo:
             "host": plain.get("host", ""),
             "proto": plain.get("x-forwarded-proto", ""),
             "tls": self.tls,
+            "app": self.name,
             "identity": [[name, value] for name, value in headers if is_identity(name)],
         }
         with self.lock, open(f"{WORK}/echo.log", "a", encoding="utf-8") as log:
             log.write(json.dumps(record) + "\n")
-        size = int(plain.get("content-length") or 0)
-        if size:
-            stream.read(size)
+        size, came = int(plain.get("content-length") or 0), 0
+        for part in filter(None, [*[65536] * (size // 65536), size % 65536]):
+            came += len(stream.read(part))
         if plain.get("upgrade", "").lower() == "websocket":
             self.websocket(stream, plain.get("sec-websocket-key", ""))
             return False
@@ -217,7 +221,10 @@ class Echo:
         if url.path == "/slow":
             seconds = int(dict(urllib.parse.parse_qsl(url.query)).get("s", "0"))
             threading.Event().wait(min(seconds, 110))
-        stream.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\n\r\necho\n")
+        body = b"echo\n" * (1000 if url.path == "/large" else 1)
+        # X-Lab-Body: how much of a request body came here.
+        head = ["HTTP/1.1 200 OK", "Content-Type: text/plain", f"X-Lab-Body: {came}", f"Content-Length: {len(body)}"]
+        stream.write(("\r\n".join(head) + "\r\n\r\n").encode() + body)
         stream.flush()
         return True
 
@@ -351,6 +358,8 @@ class Relay:
 def main():
     serve(HOST, ECHO_PORT, Echo)
     serve(HOST, ECHO_TLS_PORT, EchoTls)
+    for number, team in enumerate(objects.TEAMS, 1):
+        serve(HOST, objects.TEAM_PORT + number, type("EchoTeam", (Echo,), {"name": team}))
     relays = {
         "signin": Relay(HOST, RELAY_PORT, SIGNIN_PORT),
         "redis": Relay("127.0.0.1", REDIS_RELAY_PORT, REDIS_PORT),

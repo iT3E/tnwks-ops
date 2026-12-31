@@ -25,7 +25,14 @@ import objects
 
 WANTED = {
     "gateway.networking.k8s.io": ("gatewayclasses", "gateways", "httproutes", "referencegrants", "backendtlspolicies"),
-    "gateway.envoyproxy.io": ("clienttrafficpolicies", "envoyextensionpolicies", "envoyproxies", "securitypolicies"),
+    "gateway.envoyproxy.io": (
+        "backendtrafficpolicies",
+        "clienttrafficpolicies",
+        "envoyextensionpolicies",
+        "envoyproxies",
+        "httproutefilters",
+        "securitypolicies",
+    ),
 }
 OPEN = "x-kubernetes-preserve-unknown-fields"
 LARGE = 300  # Characters of JSON.
@@ -119,6 +126,7 @@ def show(node, depth=0):
 def main():
     folder = pathlib.Path(sys.argv[1]) / "charts/gateway-crds-helm/templates"
     used = objects.envoy_objects("a certificate") + [item for name in objects.BROKEN for item in objects.broken(name)]
+    used += [*objects.guard_objects("192.0.2.1"), objects.newer_policy()]
     texts, wrong = {}, []
     for path in [folder / "standard-gatewayapi-crds.yaml", *sorted(folder.glob("generated/*.yaml"))]:
         text = "\n".join(row for row in path.read_text().splitlines() if not row.lstrip().startswith("{{"))

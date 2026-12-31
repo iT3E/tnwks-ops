@@ -852,7 +852,9 @@ keeping.
   their pass rules are at the top of `app/scripts/harness.py`. The pod has no
   token of the cluster, no volume that stays and no network rule of its own.
   Its containers share their processes, so that the test can read their memory
-  and stop two of them. The result is in Loki
+  and stop two of them. Envoy Gateway gets two Gateways there: the one Envoy
+  container runs the first, and then the second, whose own policy refuses each
+  request that no route policy lets in. The result is in Loki
   (`{namespace="agents-lab", app="edge-lab"} |= "EDGELAB"`): one line per
   step, then `result=PASS`, `FAIL` (the proxy misses a step) or `ERROR`.
   `ERROR`, or no last line, says that the test itself failed, and nothing
