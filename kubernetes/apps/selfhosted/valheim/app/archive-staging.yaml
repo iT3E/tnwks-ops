@@ -12,6 +12,9 @@ spec:
   failedJobsHistoryLimit: 1
   jobTemplate:
     spec:
+      # A finished Job goes after a day. Without it one failed run keeps
+      # KubeJobFailed on until the next failure, however many runs pass.
+      ttlSecondsAfterFinished: 86400
       activeDeadlineSeconds: 240
       backoffLimit: 1
       template:

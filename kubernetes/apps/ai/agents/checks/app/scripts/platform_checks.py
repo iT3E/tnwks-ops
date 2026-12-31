@@ -1248,11 +1248,24 @@ def browser(check: str, probe_key: str) -> None:
                 pass
 
 
+def enums_sorted(node):
+    """A copy of a schema with the values of each enum in one order. Home
+    Assistant merges the texts of a choice through a set, so their order
+    changes with each start of its process and says nothing about the tool."""
+    if isinstance(node, dict):
+        return {k: sorted(v, key=json.dumps) if k == "enum" and isinstance(v, list) else enums_sorted(v)
+                for k, v in node.items()}
+    if isinstance(node, list):
+        return [enums_sorted(v) for v in node]
+    return node
+
+
 def hass(check: str, probe_key: str) -> None:
     """The Home Assistant route of infra (effort 0013, Design Doc 4.1.7): no
     key and a random key get a 401. The probe key lists each tool that the
     proxy lists, and that list, after the scrub of hass_tools.py, must be
-    the dump in git: the same names, descriptions and schemas. So an upgrade
+    the dump in git: the same names, descriptions and schemas (the order of
+    the values of an enum does not count, enums_sorted). So an upgrade
     of Home Assistant that adds, drops or changes a tool fails here until a
     pull request takes the new dump, and a new tool stays off until then (the
     rules name each tool). A call of system health goes through the proxy to
@@ -1271,7 +1284,8 @@ def hass(check: str, probe_key: str) -> None:
     hass_tools = importlib.import_module("hass_tools")
 
     def shape(tools: list[dict]) -> dict[str, list]:
-        return {t["name"]: [t.get("description"), t.get("inputSchema")] for t in hass_tools.scrub(tools)}
+        return {t["name"]: [t.get("description"), enums_sorted(t.get("inputSchema"))]
+                for t in hass_tools.scrub(tools)}
 
     want = shape(hass_tools.dump()["tools"])
     try:
