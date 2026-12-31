@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.836.0 - 2026-12-31
+
+### Added
+
+* The browser of the infra agent may open one site inside, the ski planner, by its exact name and to its pod only (docs/apps/browserless.md)
+
 ## v2.835.0 - 2026-12-31
 
 ### Changed
