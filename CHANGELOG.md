@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.837.1 - 2026-12-31
+
+### Fixed
+
+* The infra browser opens the ski planner with its port, since Chrome turns plain http with no port into https (docs/apps/browserless.md)
+
 ## v2.837.0 - 2026-12-31
 
 ### Changed
