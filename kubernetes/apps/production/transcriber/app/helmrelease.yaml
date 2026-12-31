@@ -130,7 +130,7 @@ spec:
             dependsOn: site-lease-gate
             image: &image
               repository: ghcr.io/it3e/tnwks-transcriber
-              tag: 0.3.12@sha256:040dde2696ea79f8f1d24fe8f4caca2ea9f74c2c41140cc9243a81975a72aa21
+              tag: 0.4.0@sha256:71143f2caddc6a9781f8f89c8c23b91194783408b2c594e361cabbd43f8ea014
             args:
               - selfcheck
             envFrom: &envFrom
