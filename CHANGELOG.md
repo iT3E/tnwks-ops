@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.835.0 - 2026-12-31
+
+### Changed
+
+* The seal makes the model key of the ski planner, so nobody types it
+
 ## v2.834.0 - 2026-12-31
 
 ### Removed
