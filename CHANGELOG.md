@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.809.0 - 2026-12-31
+
+### Changed
+
+* The repository tnwks-ski-planner is public (docs/apps/ski-planner.md), so its Actions run on the free minutes of public repositories
+
 ## v2.808.0 - 2026-12-31
 
 ### Changed
