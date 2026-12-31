@@ -1,7 +1,8 @@
 ---
 # The ski planner (docs/apps/ski-planner.md): its router now, its web service
-# and collector later. homelab-wsl-02 only; the standby of its database is in
-# the namespace databases of homelab-wsl. Pods meet the `restricted` Pod
+# and collector later. Its pods run on homelab-wsl-02 only; homelab-wsl has the
+# namespace for one global Service (service-site1), and the standby of the
+# database in the namespace databases. Pods meet the `restricted` Pod
 # Security level, and the network policy below denies by default: each part
 # brings the policy for what it needs.
 apiVersion: v1

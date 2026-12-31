@@ -121,3 +121,28 @@ spec:
         - ports:
             - port: "443"
               protocol: TCP
+---
+# Who else may open the page: the fetch proxy of the infra agent, which runs at
+# site 1. The browser of the agent opens the page to check a release
+# (docs/apps/browserless.md, "The one site inside"). A Cilium policy, since only
+# that names the other cluster, and here, since the account of ./app may not
+# apply one.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: ski-planner-infra-browser
+  namespace: ski-planner
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: ski-planner
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: agents-infra
+            app.kubernetes.io/name: fetch-proxy
+            io.cilium.k8s.policy.cluster: ${PEER_CLUSTER_NAME}
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP

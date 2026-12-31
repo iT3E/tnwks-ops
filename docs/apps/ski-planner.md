@@ -47,6 +47,9 @@ One pod has two containers of the same image, and a volume between them:
   new look is at `/next/`, beside the old page at `/`. It lists all resorts.
   Only Crystal Mountain has a 3D map so far.
 
+The browser of the infra agent may open the page too, through its fetch proxy
+([browserless.md](browserless.md), "The one site inside").
+
 The volume is empty after a new pod, until the first read ends. There is no
 database and no Secret.
 
