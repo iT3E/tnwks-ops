@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.844.0 - 2026-12-31
+
+### Removed
+
+* aws and cloudflare: the plan gate files of changes that are applied
+
 ## v2.843.0 - 2026-12-31
 
 ### Added
