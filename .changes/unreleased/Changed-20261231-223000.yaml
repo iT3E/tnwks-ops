@@ -1,6 +1,0 @@
-kind: Changed
-body: >-
-  The uptime probes ask eleven LAN-only apps and the sign-in server for their
-  names under the apex, seven of them for the first time. The links of
-  Alertmanager, Prometheus and Sonarr use those names too.
-time: 2026-12-31T22:30:00.000000000Z

@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.851.0 - 2026-12-31
+
+### Changed
+
+* The uptime probes ask eleven LAN-only apps and the sign-in server for their names under the apex, seven of them for the first time. The links of Alertmanager, Prometheus and Sonarr use those names too.
+
 ## v2.850.0 - 2026-12-31
 
 ### Added
