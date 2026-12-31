@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.811.0 - 2026-12-31
+
+### Changed
+
+* Ski planner 0.3.0: a new page at /next/ with a 3D map of Crystal Mountain, beside the old page
+
 ## v2.810.0 - 2026-12-31
 
 ### Changed
