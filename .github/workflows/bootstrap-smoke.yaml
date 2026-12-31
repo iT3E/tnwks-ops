@@ -95,7 +95,7 @@ jobs:
           EOF
 
       - name: Talos cluster
-        uses: home-operations/talosctl-cluster-action@fb6a31bf5de43218acc80d2e23958a16eee7380c # v0.2.2
+        uses: home-operations/talosctl-cluster-action@fe7c82d97fc211d75b249f0d09f20fe999997d35 # v0.2.4
         with:
           config: ${{ runner.temp }}/talos-smoke.yaml
 
