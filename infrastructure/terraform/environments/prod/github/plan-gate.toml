@@ -1,0 +1,6 @@
+# The plan gate of this root (docs/operations/ci.md, "The plan gate"): the
+# repository of the ski planner becomes public (docs/apps/ski-planner.md). The
+# change after the apply deletes this file.
+[[residual]]
+address = 'module.github.github_repository.this["tnwks-ski-planner"]'
+action = "update"
