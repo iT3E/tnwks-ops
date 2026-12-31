@@ -34,12 +34,26 @@ APPS = {
 }
 
 
+def patches(site, child):
+    """The patches of a Kustomization as Flux gets it. The parent of the apps
+    (kubernetes/clusters/<site>/apps.yaml) replaces the whole list, so a patch
+    of the overlay counts only when accounts.py has copied it there."""
+    found = child.doc["spec"].get("patches") or []
+    text = (ROOT / f"kubernetes/clusters/{site}/apps.yaml").read_text(encoding="utf-8")
+    (parent,) = [d for d in yaml.safe_load_all(text) if d["kind"] == "Kustomization"]
+    for patch in parent["spec"]["patches"]:
+        body = yaml.safe_load(patch["patch"])
+        if patch.get("target", {}).get("name") == child.doc["metadata"]["name"] and isinstance(body, dict):
+            found = body["spec"].get("patches", found)
+    return found
+
+
 def objects(site, app, patched=True):
     """The objects of the Kustomization of an app, with its patches of the
     site: the JSON patches of a HelmRelease, and the deletes."""
     child = walk(site)[f"flux-system/{app}"]
     docs = copy.deepcopy(child.build.docs)
-    for patch in (child.doc["spec"].get("patches") or []) if patched else []:
+    for patch in patches(site, child) if patched else []:
         body = yaml.safe_load(patch["patch"])
         if isinstance(body, list):
             for doc in docs:
