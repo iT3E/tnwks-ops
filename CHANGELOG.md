@@ -3,6 +3,30 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.823.0 - 2026-12-31
+
+### Added
+
+* ski-planner: a suspended CronJob that can run the open terrain model on one square near Mt. Hood and compares it with a public map (effort 0024, phase 4). Site 2 only, at most 8 GiB of memory and 12 hours. The app does not use the result.
+
+## v2.822.0 - 2026-12-31
+
+### Changed
+
+* The model bridge keeps up to 24 live conversations, not 16, so fewer of them end early and send their whole context again
+
+## v2.821.1 - 2026-12-31
+
+### Fixed
+
+* The metrics of the personal agents keep the name of the agent, the tool and the reason of a failed tool call, which all read other before
+
+## v2.821.0 - 2026-12-31
+
+### Changed
+
+* The sign-in server answers 401 at the path "/" when a request has no session, so that Envoy Gateway can ask it for a session. Each other path answers as before.
+
 ## v2.820.0 - 2026-12-31
 
 ### Added

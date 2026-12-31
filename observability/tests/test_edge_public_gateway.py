@@ -1,11 +1,16 @@
 """The public Gateway: its listeners, and the names that its parts share."""
 
 import re
+import sys
 from pathlib import Path
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "kubernetes/apps/flux-system/admission"))
+
+import classlist
+
 EDGE = ROOT / "kubernetes/apps/networking/envoy-gateway"
 TUNNEL_HOSTS = ROOT / "infrastructure/terraform/environments/prod/cloudflare/main.tf"
 BLACKBOX = ROOT / "kubernetes/apps/monitoring/blackbox-exporter/app/helmrelease.yaml"
@@ -88,3 +93,8 @@ def test_the_controller_leaves_the_crds_alone_and_restarts_on_a_new_config():
     assert release["values"]["crds"] == {"enabled": False}
     assert release["values"]["deployment"]["annotations"] == {"reloader.stakater.com/auto": "true"}
     assert release["values"]["deployment"]["replicas"] == 2
+
+
+def test_site_1_alone_runs_the_controller_and_the_gateway():
+    entries = {"flux-system/envoy-gateway", "flux-system/envoy-gateway-public"}
+    assert {site: entries & set(classlist.walk(site)) for site in classlist.SITES} == {"wsl": entries, "wsl-02": set()}
