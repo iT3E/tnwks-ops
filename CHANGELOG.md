@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.805.1 - 2026-12-31
+
+### Fixed
+
+* Household agent: its Mealie tools follow Mealie to either WSL site
+
 ## v2.805.0 - 2026-12-31
 
 ### Added
