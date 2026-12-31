@@ -2,14 +2,15 @@
 # The Jobs of the edge proxy lab and their files. A change of a file
 # gives its ConfigMap a new name, so Flux makes the Jobs again and they run
 # again (the force annotation in ../base/job.yaml). The list holds the Jobs of
-# this run only. ../traefik, ../traefik-no-encoded-slash and ../envoy-gateway
-# have run and are not in it.
+# this run only. ../traefik and ../traefik-no-encoded-slash have run and are
+# not in it.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: agents-lab
 resources:
   - ../ingress-nginx
   - ../traefik-native
+  - ../envoy-gateway
 configMapGenerator:
   - name: edge-lab-scripts
     files:
