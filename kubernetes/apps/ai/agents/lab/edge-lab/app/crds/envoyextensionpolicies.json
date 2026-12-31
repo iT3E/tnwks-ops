@@ -1,0 +1,88 @@
+{
+ "apiVersion": "apiextensions.k8s.io/v1",
+ "kind": "CustomResourceDefinition",
+ "metadata": {
+  "annotations": {"controller-gen.kubebuilder.io/version": "v0.20.1"},
+  "name": "envoyextensionpolicies.gateway.envoyproxy.io"
+ },
+ "spec": {
+  "group": "gateway.envoyproxy.io",
+  "names": {
+   "kind": "EnvoyExtensionPolicy",
+   "listKind": "EnvoyExtensionPolicyList",
+   "plural": "envoyextensionpolicies",
+   "shortNames": ["eep"],
+   "singular": "envoyextensionpolicy"
+  },
+  "scope": "Namespaced",
+  "versions": [
+   {
+    "additionalPrinterColumns": [{"jsonPath": ".metadata.creationTimestamp", "name": "Age", "type": "date"}],
+    "name": "v1alpha1",
+    "schema": {
+     "openAPIV3Schema": {
+      "properties": {
+       "apiVersion": {"type": "string"},
+       "kind": {"type": "string"},
+       "metadata": {"type": "object"},
+       "spec": {
+        "properties": {
+         "backends": {"items": {"type": "object", "x-kubernetes-preserve-unknown-fields": true}, "type": "array"},
+         "dynamicModule": {"items": {"type": "object", "x-kubernetes-preserve-unknown-fields": true}, "type": "array"},
+         "extProc": {"items": {"type": "object", "x-kubernetes-preserve-unknown-fields": true}, "type": "array"},
+         "lua": {
+          "items": {
+           "properties": {
+            "filterContext": {"x-kubernetes-preserve-unknown-fields": true},
+            "inline": {"type": "string"},
+            "type": {"default": "Inline", "enum": ["Inline", "ValueRef"], "type": "string"},
+            "valueRef": {"type": "object", "x-kubernetes-preserve-unknown-fields": true}
+           },
+           "required": ["type"],
+           "type": "object"
+          },
+          "maxItems": 16,
+          "type": "array"
+         },
+         "mergeType": {"type": "string"},
+         "targetRef": {"type": "object", "x-kubernetes-preserve-unknown-fields": true},
+         "targetRefs": {
+          "items": {
+           "properties": {
+            "group": {
+             "maxLength": 253,
+             "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+             "type": "string"
+            },
+            "kind": {"maxLength": 63, "minLength": 1, "pattern": "^[a-zA-Z]([-a-zA-Z0-9]*[a-zA-Z0-9])?$", "type": "string"},
+            "name": {"maxLength": 253, "minLength": 1, "type": "string"},
+            "sectionName": {
+             "maxLength": 253,
+             "minLength": 1,
+             "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+             "type": "string"
+            }
+           },
+           "required": ["group", "kind", "name"],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "targetSelectors": {"items": {"type": "object", "x-kubernetes-preserve-unknown-fields": true}, "type": "array"},
+         "wasm": {"items": {"type": "object", "x-kubernetes-preserve-unknown-fields": true}, "type": "array"}
+        },
+        "type": "object"
+       },
+       "status": {"type": "object", "x-kubernetes-preserve-unknown-fields": true}
+      },
+      "required": ["spec"],
+      "type": "object"
+     }
+    },
+    "served": true,
+    "storage": true,
+    "subresources": {"status": {}}
+   }
+  ]
+ }
+}

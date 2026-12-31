@@ -1,0 +1,185 @@
+{
+ "apiVersion": "apiextensions.k8s.io/v1",
+ "kind": "CustomResourceDefinition",
+ "metadata": {
+  "annotations": {"controller-gen.kubebuilder.io/version": "v0.20.1"},
+  "name": "clienttrafficpolicies.gateway.envoyproxy.io"
+ },
+ "spec": {
+  "group": "gateway.envoyproxy.io",
+  "names": {
+   "categories": ["envoy-gateway"],
+   "kind": "ClientTrafficPolicy",
+   "listKind": "ClientTrafficPolicyList",
+   "plural": "clienttrafficpolicies",
+   "shortNames": ["ctp"],
+   "singular": "clienttrafficpolicy"
+  },
+  "scope": "Namespaced",
+  "versions": [
+   {
+    "additionalPrinterColumns": [{"jsonPath": ".metadata.creationTimestamp", "name": "Age", "type": "date"}],
+    "name": "v1alpha1",
+    "schema": {
+     "openAPIV3Schema": {
+      "properties": {
+       "apiVersion": {"type": "string"},
+       "kind": {"type": "string"},
+       "metadata": {"type": "object"},
+       "spec": {
+        "properties": {
+         "clientIPDetection": {"type": "object", "x-kubernetes-preserve-unknown-fields": true},
+         "connection": {"type": "object", "x-kubernetes-preserve-unknown-fields": true},
+         "enableProxyProtocol": {"type": "boolean"},
+         "grpc": {"properties": {"enableWeb": {"type": "boolean"}}, "type": "object"},
+         "headers": {
+          "properties": {
+           "disableRateLimitHeaders": {"type": "boolean"},
+           "disableRetryAfterHeader": {"type": "boolean"},
+           "earlyRequestHeaders": {
+            "properties": {
+             "add": {"items": {"type": "object", "x-kubernetes-preserve-unknown-fields": true}, "type": "array"},
+             "addIfAbsent": {"items": {"type": "object", "x-kubernetes-preserve-unknown-fields": true}, "type": "array"},
+             "mutations": {"items": {"type": "object", "x-kubernetes-preserve-unknown-fields": true}, "type": "array"},
+             "remove": {
+              "items": {"type": "string"},
+              "maxItems": 64,
+              "minItems": 1,
+              "type": "array",
+              "x-kubernetes-list-type": "set"
+             },
+             "removeOnMatch": {
+              "items": {
+               "properties": {
+                "type": {"default": "Exact", "enum": ["Exact", "Prefix", "Suffix", "RegularExpression"], "type": "string"},
+                "value": {"maxLength": 1024, "minLength": 1, "type": "string"}
+               },
+               "required": ["value"],
+               "type": "object"
+              },
+              "maxItems": 64,
+              "minItems": 1,
+              "type": "array"
+             },
+             "set": {"items": {"type": "object", "x-kubernetes-preserve-unknown-fields": true}, "type": "array"}
+            },
+            "type": "object"
+           },
+           "enableEnvoyHeaders": {"type": "boolean"},
+           "host": {"properties": {"stripTrailingHostDot": {"type": "boolean"}}, "type": "object"},
+           "lateResponseHeaders": {"type": "object", "x-kubernetes-preserve-unknown-fields": true},
+           "maxRequestHeaderLimit": {
+            "allOf": [
+             {
+              "pattern": "^(\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))(([KMGTPE]i)|[numkMGTPE]|([eE](\\+|-)?(([0-9]+(\\.[0-9]*)?)|(\\.[0-9]+))))?$"
+             },
+             {"pattern": "^[1-9]+[0-9]*([EPTGMK]i|[EPTGMk])?$"}
+            ],
+            "anyOf": [{"type": "integer"}, {"type": "string"}],
+            "x-kubernetes-int-or-string": true
+           },
+           "preserveXRequestID": {"type": "boolean"},
+           "requestID": {"enum": ["PreserveOrGenerate", "Preserve", "Generate", "Disable"], "type": "string"},
+           "withUnderscoresAction": {"enum": ["Allow", "RejectRequest", "DropHeader"], "type": "string"},
+           "xForwardedClientCert": {
+            "properties": {
+             "certDetailsToAdd": {
+              "items": {"enum": ["Subject", "Cert", "Chain", "DNS", "URI", "Issuer"], "type": "string"},
+              "maxItems": 6,
+              "type": "array"
+             },
+             "mode": {
+              "enum": ["Sanitize", "ForwardOnly", "AppendForward", "SanitizeSet", "AlwaysForwardOnly"],
+              "type": "string"
+             }
+            },
+            "type": "object"
+           }
+          },
+          "type": "object"
+         },
+         "healthCheck": {
+          "properties": {"path": {"maxLength": 1024, "minLength": 1, "type": "string"}},
+          "required": ["path"],
+          "type": "object"
+         },
+         "http1": {"type": "object", "x-kubernetes-preserve-unknown-fields": true},
+         "http2": {"type": "object", "x-kubernetes-preserve-unknown-fields": true},
+         "http3": {"properties": {"advertisedPort": {"format": "int32", "type": "integer"}}, "type": "object"},
+         "path": {
+          "properties": {
+           "disableMergeSlashes": {"type": "boolean"},
+           "escapedSlashesAction": {"enum": ["KeepUnchanged", "RejectRequest", "UnescapeAndForward", "UnescapeAndRedirect"], "type": "string"}
+          },
+          "type": "object"
+         },
+         "proxyProtocol": {"type": "object", "x-kubernetes-preserve-unknown-fields": true},
+         "scheme": {"enum": ["Preserve", "MatchBackend"], "type": "string"},
+         "targetRef": {"type": "object", "x-kubernetes-preserve-unknown-fields": true},
+         "targetRefs": {
+          "items": {
+           "properties": {
+            "group": {
+             "maxLength": 253,
+             "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+             "type": "string"
+            },
+            "kind": {"maxLength": 63, "minLength": 1, "pattern": "^[a-zA-Z]([-a-zA-Z0-9]*[a-zA-Z0-9])?$", "type": "string"},
+            "name": {"maxLength": 253, "minLength": 1, "type": "string"},
+            "sectionName": {
+             "maxLength": 253,
+             "minLength": 1,
+             "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$",
+             "type": "string"
+            }
+           },
+           "required": ["group", "kind", "name"],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "targetSelectors": {"items": {"type": "object", "x-kubernetes-preserve-unknown-fields": true}, "type": "array"},
+         "tcpKeepalive": {
+          "properties": {
+           "idleTime": {"pattern": "^([0-9]{1,5}(h|m|s|ms)){1,4}$", "type": "string"},
+           "interval": {"pattern": "^([0-9]{1,5}(h|m|s|ms)){1,4}$", "type": "string"},
+           "probes": {"format": "int32", "type": "integer"}
+          },
+          "type": "object"
+         },
+         "timeout": {"type": "object", "x-kubernetes-preserve-unknown-fields": true},
+         "tls": {
+          "properties": {
+           "alpnProtocols": {"items": {"type": "string"}, "type": "array"},
+           "ciphers": {"items": {"type": "string"}, "type": "array"},
+           "clientValidation": {"type": "object", "x-kubernetes-preserve-unknown-fields": true},
+           "ecdhCurves": {"items": {"type": "string"}, "type": "array"},
+           "fingerprints": {"items": {"enum": ["JA3", "JA4"], "type": "string"}, "type": "array"},
+           "maxVersion": {"enum": ["Auto", "1.0", "1.1", "1.2", "1.3"], "type": "string"},
+           "minVersion": {"enum": ["Auto", "1.0", "1.1", "1.2", "1.3"], "type": "string"},
+           "session": {
+            "properties": {
+             "resumption": {"properties": {"stateful": {"type": "object"}, "stateless": {"type": "object"}}, "type": "object"}
+            },
+            "type": "object"
+           },
+           "signatureAlgorithms": {"items": {"type": "string"}, "type": "array"}
+          },
+          "type": "object"
+         }
+        },
+        "type": "object"
+       },
+       "status": {"type": "object", "x-kubernetes-preserve-unknown-fields": true}
+      },
+      "required": ["spec"],
+      "type": "object"
+     }
+    },
+    "served": true,
+    "storage": true,
+    "subresources": {"status": {}}
+   }
+  ]
+ }
+}
