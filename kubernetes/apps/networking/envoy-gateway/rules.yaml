@@ -34,6 +34,8 @@ wsl:
     "kube-prometheus-stack-prometheus": open
     pyrra: signed-in
   networking:
+    edge-redirect: open
+    edge-test-internal: refused
     edge-test-public: refused
     unifi: signed-in
   production:

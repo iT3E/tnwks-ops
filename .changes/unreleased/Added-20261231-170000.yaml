@@ -1,0 +1,5 @@
+kind: Added
+body: >-
+  The internal Gateway of Envoy Gateway on homelab-wsl, with an address that
+  this site alone announces. No name leads to it.
+time: 2026-12-31T17:00:00.000000000Z
