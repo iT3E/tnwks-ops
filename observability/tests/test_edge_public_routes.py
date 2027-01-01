@@ -63,3 +63,15 @@ def test_site_1_has_each_public_route(tmp_path):
 
 def test_site_2_has_no_public_route(tmp_path):
     assert public_objects("wsl-02", tmp_path) == []
+
+
+def test_the_parent_of_the_apps_of_site_2_changes_no_components(tmp_path):
+    # The part no-public comes by spec.components, which a patch of the
+    # parent (clusters/wsl-02/apps.yaml) can replace or empty.
+    children = classlist.walk("wsl-02")
+    parent = classlist.APPS_PARENT["wsl-02"]
+    own = {c.doc["metadata"]["name"]: c.doc["spec"].get("components") for c in children.values() if c.parent == parent}
+    applied = {d["metadata"]["name"]: d["spec"].get("components") for d in flux_build(children[parent], tmp_path)
+               if classlist.is_kind(d, "kustomize.toolkit.fluxcd.io", "Kustomization")}
+    assert any(own.values())
+    assert applied == own
