@@ -16,6 +16,7 @@ standby of its database is on homelab-wsl.
 | Test version | Two pods of one image: the page, and its collector | `app-ks.yaml`, `app/` |
 | Data build | CronJob `router-data` | `router/app/scripts/build.sh` |
 | Terrain check | CronJob `terrain-check`, suspended | `terrain-check/` |
+| Test of the models | CronJob `ski-planner-summary-test`, suspended | `summary-test/` |
 
 ## The terrain check
 
@@ -172,12 +173,11 @@ one user. Before a second person uses the app, take the name out of `DECLARED` i
 then takes it off the key at its next start. No other hosted name goes on this key, and
 no Bedrock name.
 
-- **Not yet.** The app takes the names of `LOCAL_MODELS` in its code only. With the image
-  of today the Sonnet part ends with `SUMMARY_MODEL is not a local model` and asks
-  nothing. It needs a release of the app that takes the name.
-- **The plan.** Sonnet uses the same Claude plan as the agents. One run is 11 requests:
-  one to warm up and one for each case. At the usage limit each of them gets a 429, and
-  nothing tries again: not the test, not the gateway
+- **The image.** The test has its own image tag, apart from the page and the collector. It
+  needs release 0.24.0 or later: an older one does not take the name of Sonnet.
+- **The plan.** Sonnet uses the same Claude plan as the agents. One run is 11 requests at
+  most: one to warm up and one for each case. At the usage limit the first 429 ends the
+  part of that model, and nothing tries again: not the test, not the gateway
   ([One attempt to the bridge](litellm.md#one-attempt-to-the-bridge)) and not the bridge.
 
 | Part | Where |
@@ -192,15 +192,47 @@ has no prefix, and LiteLLM takes only a key that starts with `sk-`. So both side
 here. A new value restarts LiteLLM, and then the old key must be deleted by hand
 ([litellm.md](litellm.md)).
 
+### One run
+
+In git the CronJob is suspended. There are two ways to start one run:
+
+1. **By hand**, by a person with rights on the cluster. The CronJob stays suspended. The
+   API refuses a second Job with the same name while the first one is there.
+
+   ```bash
+   kubectl -n ski-planner create job summary-test-1 --from=cronjob/ski-planner-summary-test
+   ```
+
+2. **By git**, when no person is at hand. One pull request changes three values in
+   `summary-test/app/cronjob.yaml`: `suspend: false`, `schedule` to one minute of that day
+   in UTC (`7 14 31 1 *`), and `RUN_DAY` to the same day (`"2027-01-31"`). Choose a minute at
+   least an hour after the merge. A start that is missed by more than 10 minutes does not
+   happen. After the run, a second pull request sets `suspend: true` again. Without it the
+   schedule comes back a year later, and `RUN_DAY` then stops the run before the first
+   question. A test in CI refuses any other form of schedule.
+
+Use one of them, not both. A failed run does not start again. It ends after 95 minutes at
+the latest.
+
 ```bash
-kubectl -n ski-planner create job summary-test-1 --from=cronjob/ski-planner-summary-test
-kubectl -n ski-planner logs -f job/summary-test-1
+kubectl -n ski-planner logs -l app.kubernetes.io/name=ski-planner-summary-test --tail=-1
 ```
 
 The log has the result of each model, then the summaries for the blind reading, and
-the keys to them at the end. A model passes with nine of ten accepted answers, no
-missed conflict and 30 seconds or less for each answer. After the test, take
-`summary-test/` and its policy out again. When no model passes, take the key out too.
+the keys to them after that. The last line has one word for each model:
+
+| Word | Meaning |
+| --- | --- |
+| `passed` | Nine of ten accepted answers or more, no missed conflict, and 30 seconds or less for each answer |
+| `not-passed` | It was measured, and it did not pass |
+| `limit-reached` | The gateway answered 429. It was not measured, so this says nothing about the model |
+| `did-not-run` | Wrong settings or a fault of the test. The Job fails |
+
+The Job also fails, and asks no model, when the gateway does not know the key, when the key
+lists other names, and on a day that is not `RUN_DAY`. The log then ends with the reason.
+
+After the test, take `summary-test/` and its policy out again. When no model passes, take
+the key out too.
 
 ## The router
 
