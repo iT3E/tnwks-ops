@@ -299,8 +299,9 @@ print(urllib.request.urlopen(req, timeout=10).status)
 def test_the_key_folder_keeps_each_key_of_keys_json_on_the_pinned_litellm(lab, monkeypatch):
     """The move from keys.json to the key folder with the same values: each
     key is updated, none is deleted or made new, and each one still works."""
-    declared = load(monkeypatch).DECLARED
-    values = {alias: "sk-" + secrets.token_hex(20) for alias in declared}
+    module = load(monkeypatch)
+    declared, prefixes = module.DECLARED, module.PREFIXES
+    values = {alias: prefixes.get(alias, "sk-") + secrets.token_hex(20) for alias in declared}
     # The test above leaves a key with this alias.
     lab["sh"]("exec", lab["app"], "python3", "-c", r'''
 import json, sys, urllib.request
@@ -315,7 +316,8 @@ urllib.request.urlopen(req, timeout=10)
     folder.mkdir()
     folder.chmod(0o755)
     for alias, value in values.items():
-        (folder / alias).write_text(value)
+        # The file of a made value has no prefix: the script puts it in front.
+        (folder / alias).write_text(value.removeprefix(prefixes.get(alias, "")))
         (folder / alias).chmod(0o644)
     second = lab["sh"]("exec", "-e", f"LITELLM_MASTER_KEY={lab['master']}", "-e", "KEYS_DIR=/keys/folder",
                        lab["app"], "python3", "-c", ONE_PASS, check=False)
@@ -324,7 +326,7 @@ urllib.request.urlopen(req, timeout=10)
     assert "created" not in second.stdout
     assert "deleted" not in second.stdout
     for alias, value in values.items():
-        assert value not in second.stdout + second.stderr
+        assert value.removeprefix(prefixes.get(alias, "")) not in second.stdout + second.stderr
         # The key of the scrape may call /metrics only.
         if alias != "metrics-scrape":
             assert status(lab, "/key/info", value) == "200", alias

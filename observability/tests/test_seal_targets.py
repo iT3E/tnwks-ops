@@ -236,9 +236,11 @@ def test_the_login_of_the_ski_planner():
 def test_the_model_key_of_the_ski_planner():
     """The files come with the first create, so this test does not need them."""
     target = named("model-key-ski-planner")
-    # Typed: LiteLLM takes only a key that starts with sk-, and a made value has
-    # no prefix. A domain that is not infra: each call waits for a card.
-    assert (target["domain"], target["kind"], target["card"]) == ("ski-planner", "typed", True)
+    # A domain that is not infra: each call waits for a card.
+    assert (target["domain"], target["kind"], target["card"]) == ("ski-planner", "made", True)
+    assert (target["length"], target["alphabet"]) == (64, "0123456789abcdef")
+    # Not a login: with a username, the data key of each copy must be password.
+    assert "username" not in target
     assert [(c["path"], c["secret"], c["namespace"], c["key"]) for c in target["copies"]] == [
         ("kubernetes/apps/ai/litellm/app/secret-key-ski-planner.sops.yaml",
          "litellm-key-ski-planner", "ai", "key"),

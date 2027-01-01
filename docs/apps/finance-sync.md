@@ -9,9 +9,11 @@ The two scheduled jobs that feed [Firefly III](firefly.md), run as CronJobs in
 | `finance-sync-amazon` | Mondays 07:00 | Scrapes Amazon order history and enriches the matching Firefly transactions with items and categories |
 
 Manifests: `kubernetes/apps/production/finance-sync/`. Code and image:
-[`iT3E/tnwks-finance-sync`](https://github.com/iT3E/tnwks-finance-sync) (private
-repo), image `ghcr.io/it3e/tnwks-finance-sync` (public, and must stay free of
-data: its CI fails the build if a state file is in the image). WSL-only.
+[`iT3E/tnwks-finance-sync`](https://github.com/iT3E/tnwks-finance-sync) (public
+repo), image `ghcr.io/it3e/tnwks-finance-sync` (public too). Both, with the
+history, pull requests and Actions logs of the repo, must stay free of data: its
+CI fails the build if a state file is in the image, and its tests use made-up
+accounts. WSL-only.
 
 ## Singleton: never run two copies
 

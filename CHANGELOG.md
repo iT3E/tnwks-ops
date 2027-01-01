@@ -3,6 +3,248 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.867.0 - 2027-01-01
+
+### Changed
+
+* ski-planner: the live site and its collector run release 0.34.0
+
+## v2.866.0 - 2027-01-01
+
+### Changed
+
+* ski-dev: the dev site runs release 0.34.0 of the ski planner
+
+## v2.865.0 - 2027-01-01
+
+### Removed
+
+* The empty namespace ski-preview, which the dev site of the ski planner left, with its read rights and its LEAVING entry
+
+## v2.864.0 - 2027-01-01
+
+### Changed
+
+* ski-planner: the test of the models is suspended again after its one run
+
+## v2.863.0 - 2027-01-01
+
+### Changed
+
+* Each config that called the internal host of an app with a name under the apex uses that name now: the links of the alerts, the addresses that Grafana, Immich and Home Assistant give out, and the sign-out and sign-in addresses. The internal hosts stay.
+
+## v2.862.0 - 2027-01-01
+
+### Added
+
+* GitHub: the rulesets, the environments and the release App variable of the public repository tnwks-ski-planner
+
+## v2.861.0 - 2027-01-01
+
+### Changed
+
+* ski-planner: the live site and its collector run release 0.25.2
+
+## v2.860.0 - 2027-01-01
+
+### Changed
+
+* things-api: the storefront backend runs release 0.3.0, the first one built from the new public repository. It brings stripe-go 87.3.0, go-mail 0.8.2, x/image 0.49.0 and pgx 5.14.1. There is no database migration in it.
+
+## v2.859.0 - 2027-01-01
+
+### Changed
+
+* ski-planner: the test of the models runs one time, on 1 January 2027 at 10:07 UTC
+
+## v2.858.0 - 2027-01-01
+
+### Changed
+
+* ski-planner: the suspended test of the models uses release 0.24.1, tells a reached limit of the plan from a model that did not pass, and can be started for one day only
+
+## v2.857.0 - 2027-01-01
+
+### Changed
+
+* The live ski planner runs 0.24.1: clearer avalanche wording and a model step, both still off
+
+## v2.856.0 - 2027-01-01
+
+### Changed
+
+* The uptime probes ask seven more apps for their names under the apex. The probes of Alertmanager, Prometheus and Pyrra are new, and run from homelab-wsl-02.
+
+## v2.855.0 - 2027-01-01
+
+### Added
+
+* A suspended test of three local models and Claude Sonnet on the model bridge for the summary of the ski planner, with a gateway key of its own that lists only these four. The Sonnet name comes off the key before the app gets a second user
+
+## v2.854.0 - 2027-01-01
+
+### Added
+
+* The Deploy workflow gives a new public repository its first copy of the privacy denylist (docs/operations/github.md)
+
+### Changed
+
+* The public repositories tnwks-finance-sync and tnwks-packing-api have secret scanning (docs/operations/github.md)
+
+## v2.853.1 - 2027-01-01
+
+### Fixed
+
+* The live ski planner runs 0.23.1: corrections of the daily score of the forecasts
+
+## v2.853.0 - 2027-01-01
+
+### Changed
+
+* The uptime probes ask nine more apps for their names under the apex, two of them (Frigate and Z-Wave JS UI) for the first time. An alert message with no dashboard link of its own links to Grafana at its name under the apex.
+
+## v2.852.0 - 2026-12-31
+
+### Changed
+
+* ski-dev: the preview site of the ski planner is now the dev site, at ski-dev.home.arpa; ski-preview.home.arpa stops. A release reaches dev on its own, and the live site by a pull request that waits for a merge by hand
+
+## v2.851.0 - 2026-12-31
+
+### Changed
+
+* The uptime probes ask eleven LAN-only apps and the sign-in server for their names under the apex, seven of them for the first time. The links of Alertmanager, Prometheus and Sonarr use those names too.
+
+## v2.850.0 - 2026-12-31
+
+### Added
+
+* Pyrra: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Z-Wave JS UI: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Frigate: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Firefly III: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Grafana: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* changedetection: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Transcriber: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* UniFi: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* The Wazuh dashboard: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Immich: a name under the apex next to the internal one.
+* On the LAN, the router answers the names under the apex of Home Assistant, Jellyfin and the household UI.
+
+### Removed
+
+* The test name under the apex of the router, with its lines in the record test and its runbook.
+
+## v2.849.0 - 2026-12-31
+
+### Added
+
+* Alerts for the collector of the ski planner, when a run is 3 hours late, when no run was stored for 24 hours, and when its storage fails again and again.
+
+## v2.848.0 - 2026-12-31
+
+### Added
+
+* On the LAN, the router leads the host of the sign-in server under the apex to its own VIP on the internal controller. The internal host stays.
+
+## v2.847.0 - 2026-12-31
+
+### Added
+
+* A name under the apex for the LAN-only apps of site 2, next to the internal one: ImmichFrame, the kitchen screensaver, Prowlarr, qBittorrent, Radarr, the ski planner and Sonarr.
+
+### Removed
+
+* The CNAME test record under the apex of the router, with its check in the record test.
+
+## v2.846.0 - 2026-12-31
+
+### Added
+
+* The internal Ingresses of the sign-in server, Jellyfin, Home Assistant and the household UI also have the hosts under the apex. The internal hosts stay.
+
+## v2.845.0 - 2026-12-31
+
+### Changed
+
+* The ski planner and its preview site run 0.22.0: the daily score of the forecasts starts with two public reference towns
+
+## v2.844.0 - 2026-12-31
+
+### Removed
+
+* aws and cloudflare: the plan gate files of changes that are applied
+
+## v2.843.0 - 2026-12-31
+
+### Added
+
+* The Cognito app client of Immich also holds its callbacks and its logout URL under the apex, and the client of the sign-in server the landing page of Grafana there. The internal URLs stay.
+
+## v2.842.0 - 2026-12-31
+
+### Added
+
+* A name under the apex for the LAN-only apps of site 1, next to the internal one: Alertmanager, blackbox-exporter, the Grafana kiosk host, Hajimari, the Mealie kiosk host, the Obsidian database and Prometheus. A check of the record test holds both names of an app to the same Ingresses and paths.
+
+### Changed
+
+* Encrypted Client Hello is off for the main zone, and the Cloudflare module takes settings for one zone (zone_settings).
+
+## v2.841.0 - 2026-12-31
+
+### Changed
+
+* The repositories tnwks-finance-sync and tnwks-packing-api are public, things-api gets the new public repository tnwks-things-api, and the two transcriber repositories have secret scanning (docs/operations/github.md)
+
+## v2.840.0 - 2026-12-31
+
+### Changed
+
+* The repositories tnwks-transcriber and tnwks-transcriber-web are public (docs/apps/transcriber.md), so their Actions run as those of the other public repositories
+
+## v2.839.0 - 2026-12-31
+
+### Changed
+
+* The page and the collector of the ski planner run in two pods and log in to the database, which holds the results, so a new page stops nothing
+
+## v2.838.0 - 2026-12-31
+
+### Changed
+
+* ski-planner: the live site runs release 0.19.0
+
+## v2.837.1 - 2026-12-31
+
+### Fixed
+
+* The infra browser opens the ski planner with its port, since Chrome turns plain http with no port into https (docs/apps/browserless.md)
+
+## v2.837.0 - 2026-12-31
+
+### Changed
+
+* ski-preview: the page shows release 0.19.0 of the ski planner in place of a branch
+
+## v2.836.0 - 2026-12-31
+
+### Added
+
+* The browser of the infra agent may open one site inside, the ski planner, by its exact name and to its pod only (docs/apps/browserless.md)
+
+## v2.835.0 - 2026-12-31
+
+### Changed
+
+* The seal makes the model key of the ski planner, so nobody types it
+
+## v2.834.0 - 2026-12-31
+
+### Removed
+
+* mikrotik: the plan gate file of the router record of the ski preview, which is applied
+
 ## v2.833.0 - 2026-12-31
 
 ### Changed

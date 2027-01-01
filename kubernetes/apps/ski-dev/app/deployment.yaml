@@ -2,9 +2,9 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: ski-preview
+  name: ski-dev
   labels:
-    app.kubernetes.io/name: ski-preview
+    app.kubernetes.io/name: ski-dev
 spec:
   replicas: 1
   revisionHistoryLimit: 2
@@ -15,11 +15,11 @@ spec:
       maxUnavailable: 0
   selector:
     matchLabels:
-      app.kubernetes.io/name: ski-preview
+      app.kubernetes.io/name: ski-dev
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: ski-preview
+        app.kubernetes.io/name: ski-dev
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
@@ -33,7 +33,7 @@ spec:
         # The page starts only when the network lets nothing out. Its image is a
         # release and never a preview, because a preview could lie here.
         - name: no-egress
-          image: ghcr.io/it3e/tnwks-ski-planner:0.5.0@sha256:155207ff36b33dc82a119fd2d067b0aa922809ec3e54820157307edcfffb8127
+          image: ghcr.io/it3e/tnwks-ski-planner:0.35.0@sha256:70fe4487cc9b4e52633ec3bb6ce039350e2292aa676399001c3cf8113febb238
           command: ["python3", "-c"]
           args:
             - |
@@ -76,10 +76,11 @@ spec:
             capabilities:
               drop: ["ALL"]
       containers:
-        # Renovate does not read a tag preview-<sha>, so a preview stays until a
-        # pull request changes it.
+        # A release here moves with Renovate, before the live site does
+        # (docs/apps/ski-dev.md). A tag preview-<sha> does not move, so such a
+        # preview stays until a pull request changes it.
         - name: web
-          image: ghcr.io/it3e/tnwks-ski-planner:preview-08a303fd54432d94e9008b593a587c5cc0364203@sha256:eaae530a65bf1e9ac493a9bef01fcd8ea883d0e702b40c87df328c9ac63f8c9c
+          image: ghcr.io/it3e/tnwks-ski-planner:0.35.0@sha256:70fe4487cc9b4e52633ec3bb6ce039350e2292aa676399001c3cf8113febb238
           args: ["serve"]
           env:
             - name: PREVIEW_DIR

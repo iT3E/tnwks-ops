@@ -24,7 +24,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-data?var-cluster={{ $externalLabels.cluster }}"
             summary: "The disk of the NFS server is {{ $value | humanizePercentage }} full."
             description: >-
               /var on homelab-wsl-worker-1 holds each claim of the NFS server
@@ -41,7 +41,7 @@ spec:
           labels:
             severity: critical
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-data?var-cluster={{ $externalLabels.cluster }}"
             summary: "The disk of the NFS server is {{ $value | humanizePercentage }} full."
             description: >-
               /var on homelab-wsl-worker-1 holds each claim of the NFS server

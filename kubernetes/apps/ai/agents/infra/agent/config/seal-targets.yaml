@@ -162,13 +162,16 @@ targets:
           kms:
             - 'arn:aws:kms:us-west-2:654654220436:key/mrk-74c4597ebffd41d38a852228e13d76cc+arn:aws:iam::654654220436:role/iam-role-sops'
     card: true
-  # The key of the ski planner at LiteLLM, typed by the owner: one value for
-  # LiteLLM and for the app. It is typed because LiteLLM takes only a key that
-  # starts with sk-, and a made value has no prefix. The first copy falls under
-  # the general rule of .sops.yaml, the second one under the rule of the apps.
+  # The key of the ski planner at LiteLLM: one made value for LiteLLM and for the
+  # app. LiteLLM takes only a key that starts with sk-, and a made value has no
+  # prefix, so each side puts sk-ski-planner- in front when it reads the value.
+  # The first copy falls under the general rule of .sops.yaml, the second one
+  # under the rule of the apps.
   - name: model-key-ski-planner
     domain: ski-planner
-    kind: typed
+    kind: made
+    length: 64
+    alphabet: '0123456789abcdef'
     copies:
       - path: kubernetes/apps/ai/litellm/app/secret-key-ski-planner.sops.yaml
         secret: litellm-key-ski-planner

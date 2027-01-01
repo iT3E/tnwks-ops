@@ -189,7 +189,7 @@ in `infrastructure/terraform/environments/prod/aws/main.tf` and merge.
 ## The drill
 
 A drill restores one prefix and imports it into a **test user** of the
-Immich of site 2 (`https://immich.internal.tnwks.us`), never into a real
+Immich of site 2 (`https://immich.tnwks.us`), never into a real
 user. It spans two days: S3 restores an object from Deep Archive in 12 hours
 at most at Standard, 48 at Bulk. A drill of the pilot costs cents.
 

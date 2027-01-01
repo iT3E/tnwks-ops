@@ -316,26 +316,33 @@ SITE_RECORDS = ROOT / "infrastructure/terraform/environments/prod/mikrotik/dns-s
 # the media apps on homelab-wsl-02 only.
 INGRESS_CLUSTERS = {"wazuh": ["homelab-wsl-02"], "agents": ["homelab-wsl"], "agents-sandbox": ["homelab-wsl"],
                     "infra-agents": ["homelab-wsl"], "infra-agents-sandbox": ["homelab-wsl"],
-                    "qbittorrent": ["homelab-wsl-02"]}
+                    "qbittorrent": ["homelab-wsl-02"], "prowlarr": ["homelab-wsl-02"],
+                    "radarr": ["homelab-wsl-02"], "sonarr": ["homelab-wsl-02"]}
 # Names on a shared VIP that are never probed, so they raise no uptime alert and
 # use no error budget: the lab (agents-lab) is started and stopped by hand, so
 # down is a normal state for it. The router record stays. The test version of
 # the ski planner (docs/apps/ski-planner.md) too, until its first release, and
-# its preview site (docs/apps/ski-preview.md), which can show broken work.
-UNPROBED = {"lab-agents", "ski", "ski-preview"}
+# its dev site (docs/apps/ski-dev.md), which can show broken work.
+UNPROBED = {"lab-agents", "ski", "ski-dev"}
 
 
 # The apps whose probe asks the name under the apex (apex_apps in dns-sites.tf,
 # docs/wsl/multi-site.md "Names under the apex"). An app joins in a pull request
 # after the apply of its router record, so a probe never asks for a name that
 # the router does not hold yet. Its internal record stays for clients. An entry
-# with no Ingress (the services that are not HTTP) never joins.
-APEX_PROBES: set[str] = set()
+# with no Ingress (the services that are not HTTP) never joins. An app on a VIP
+# of its own (wsl_app_ingress_vips) has no probe before it joins.
+APEX_PROBES: set[str] = {"agents", "agents-sandbox", "alertmanager", "blackbox-exporter", "changedetection",
+                         "firefly", "frigate", "grafana", "grafana-embed", "hajimari", "hass", "immich",
+                         "immichframe", "jellyfin", "kitchen-screensaver", "mealie-embed", "oauth2",
+                         "obsidian-couchdb", "prometheus", "prowlarr", "pyrra", "qbittorrent", "radarr", "sonarr",
+                         "transcriber", "unifi", "wazuh", "zwave"}
 
 
 def shared_vips():
     """The shared ingress VIPs, each with the site the router prefers, and every
-    name on them, from the router's site records (dns-sites.tf)."""
+    name on them, from the router's site records (dns-sites.tf). The names of
+    APEX_PROBES on a VIP of their own come with them."""
     text = SITE_RECORDS.read_text()
     vips = {}
     for local, cluster in (("vip_wsl", "homelab-wsl"), ("vip_wsl_02", "homelab-wsl-02")):
@@ -345,6 +352,10 @@ def shared_vips():
              for host, local in re.findall(
                  r'name\s*=\s*"([^"]+)"\s*\n\s*address\s*=\s*local\.(vip_wsl(?:_02)?)\b', text)
              if host.split(".")[0] not in UNPROBED]
+    # The apps of the loop over app names have no probe before they join APEX_PROBES.
+    names += [{"name": app, "host": f"{app}.internal", "vip": vips[local]["address"]}
+              for app, local in re.findall(r"^\s*([a-z0-9-]+)\s*= local\.(vip_wsl(?:_02)?)$", text, re.MULTILINE)
+              if app in APEX_PROBES]
     apex = re.search(r'^  apex\s*=\s*"([^"]+)"', text, re.MULTILINE)[1]
     for name in names:
         if name["name"] in INGRESS_CLUSTERS:
@@ -352,6 +363,17 @@ def shared_vips():
         if name["name"] in APEX_PROBES:
             name["host"] = f"{name['name']}.{apex}"
     assert {n["vip"] for n in names} == {v["address"] for v in vips.values()}, "a shared VIP has no names"
+    # homelab-wsl alone announces the VIPs of single apps (app-vips.yaml of that site).
+    own = re.search(r"^  wsl_app_ingress_vips = \{\n(.*?)^  \}", text, re.MULTILINE | re.DOTALL)[1]
+    names += [{"name": app, "host": f"{app}.{apex}", "vip": address, "clusters": ["homelab-wsl"]}
+              for app, address in re.findall(r'^\s*([a-z0-9-]+)\s*= "([0-9.]+)"', own, re.MULTILINE)
+              if app in APEX_PROBES]
+    # A name whose record holds the address of the Windows host of homelab-wsl is
+    # on no VIP. homelab-wsl-02 alone probes it, from the LAN like any client, as
+    # the job lan-bridge-probe does (docs/wsl/lan-exposure.md).
+    names += [{"name": app, "host": f"{app}.{apex}", "vip": address, "clusters": ["homelab-wsl-02"]}
+              for app, address in re.findall(r'^ {4}([a-z0-9-]+)\s*= \{ address = "([0-9.]+)"', text, re.MULTILINE)
+              if app in APEX_PROBES]
     return list(vips.values()), sorted(names, key=lambda n: n["name"])
 
 

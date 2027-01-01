@@ -240,6 +240,31 @@ inhibit_rules:
     target_matchers:
       - alertname = "PeerSiteUnreachable"
     equal: ["k8s_cluster"]
+  # homelab-wsl-02 probes three names on the address of the Windows host of
+  # homelab-wsl (observability/inventory.py). While that site is away, each of
+  # them fails for the same cause. One rule for each name: the inhibit tests
+  # read `=` matchers only.
+  - source_matchers:
+      - alertname = "PeerSiteUnreachable"
+      - k8s_cluster = "homelab-wsl"
+    target_matchers:
+      - alertname = "ObservabilityIngressNameFailing"
+      - name = "alertmanager"
+      - k8s_cluster = "homelab-wsl-02"
+  - source_matchers:
+      - alertname = "PeerSiteUnreachable"
+      - k8s_cluster = "homelab-wsl"
+    target_matchers:
+      - alertname = "ObservabilityIngressNameFailing"
+      - name = "prometheus"
+      - k8s_cluster = "homelab-wsl-02"
+  - source_matchers:
+      - alertname = "PeerSiteUnreachable"
+      - k8s_cluster = "homelab-wsl"
+    target_matchers:
+      - alertname = "ObservabilityIngressNameFailing"
+      - name = "pyrra"
+      - k8s_cluster = "homelab-wsl-02"
   # The security converter can not read the Wazuh indexer
   # (SecurityWazuhReadFailing, observability/rules.py): it serves no time of
   # the source wazuh, so each system that lists it is late for the same cause.

@@ -1,6 +1,45 @@
-# The plan gate of this root (docs/operations/ci.md, "The plan gate"): the
-# repository of the ski planner gets secret scanning and push protection. The
-# next change of this root after the apply deletes this file.
+# The plan gate of this root (.github/scripts/terraform-plan-gate.py): the
+# apply of the public repository standard of tnwks-ski-planner (tnwks-coe
+# effort 0024), after the release App was installed on it, may create these
+# 8 resources, nothing else. The next change of this root after the apply
+# removes this file.
+
 [[residual]]
-address = 'module.github.github_repository.this["tnwks-ski-planner"]'
-action = "update"
+address = "module.github.github_actions_variable.this[\"tnwks-ski-planner/RELEASE_APP_CLIENT_ID\"]"
+action  = "create"
+reason  = "The release App variable (local.release_app_variables)"
+
+[[residual]]
+address = "module.github.github_repository_ruleset.this[\"tnwks-ski-planner/main\"]"
+action  = "create"
+reason  = "The pull request ruleset (local.privacy_pr_ruleset)"
+
+[[residual]]
+address = "module.github.github_repository_ruleset.this[\"tnwks-ski-planner/release-tags\"]"
+action  = "create"
+reason  = "The tag ruleset of the privacy standard (privacy_release_tags)"
+
+[[residual]]
+address = "module.github.github_repository_environment.this[\"tnwks-ski-planner/release\"]"
+action  = "create"
+reason  = "The environment of the release job (local.release_environment)"
+
+[[residual]]
+address = "module.github.github_repository_environment.this[\"tnwks-ski-planner/privacy\"]"
+action  = "create"
+reason  = "The environment of the privacy standard (privacy_environment)"
+
+[[residual]]
+address = "module.github.github_repository_environment_deployment_policy.this[\"tnwks-ski-planner/release/main\"]"
+action  = "create"
+reason  = "The main branch pattern of release"
+
+[[residual]]
+address = "module.github.github_repository_environment_deployment_policy.this[\"tnwks-ski-planner/privacy/main\"]"
+action  = "create"
+reason  = "The main branch pattern of privacy"
+
+[[residual]]
+address = "module.github.github_repository_environment_deployment_policy.tag[\"tnwks-ski-planner/privacy/v*\"]"
+action  = "create"
+reason  = "The v* tag pattern of privacy"

@@ -1,10 +1,10 @@
 ---
-# The preview site of the ski planner (docs/apps/ski-preview.md). Its code can be
+# The dev site of the ski planner (docs/apps/ski-dev.md). Its code can be
 # work that nobody has reviewed, so it has a namespace of its own, with no way out.
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: ski-preview
+  name: ski-dev
   labels:
     kustomize.toolkit.fluxcd.io/prune: disabled
     pod-security.kubernetes.io/enforce: restricted
@@ -16,18 +16,18 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: default-deny
-  namespace: ski-preview
+  namespace: ski-dev
 spec:
   podSelector: {}
   policyTypes: ["Ingress", "Egress"]
 ---
 # Room for one pod and the one that takes its place. The live site shares the
-# node, so a busy preview must stay small.
+# node, so a busy dev site must stay small.
 apiVersion: v1
 kind: ResourceQuota
 metadata:
-  name: ski-preview
-  namespace: ski-preview
+  name: ski-dev
+  namespace: ski-dev
 spec:
   hard:
     pods: "2"

@@ -7,7 +7,7 @@ and its configuration (site settings, the WLAN, each AP) is Terraform in
 
 | What | Where |
 | --- | --- |
-| Controller UI | `https://unifi.internal.tnwks.us`: Cognito login (oauth2-proxy), then the controller's local login (`admin_username` in SOPS) |
+| Controller UI | `https://unifi.internal.tnwks.us` and `https://unifi.tnwks.us` (LAN only): Cognito login (oauth2-proxy), then the controller's local login (`admin_username` in SOPS) |
 | Controller API | `https://10.5.0.206:8443` (VIP, desktop only) for local Terraform; `unifi.networking.svc.cluster.local:8443` for CI and unpoller |
 | Inform URL the APs use | `http://unifi:8080/inform` (router record `unifi` -> `10.10.95.203`, advertised by the active controller's site) |
 | Configuration | `environments/prod/unifi` + `modules/unifi`: planned on the PR and applied on merge by `terraform.yaml` (root `unifi`) on the self-hosted runner ([`ci.md`](ci.md)). State in TFC workspace `tnwks-unifi-prod`. `task unifi:*` for bootstrap and break-glass |

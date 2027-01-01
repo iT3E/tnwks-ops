@@ -1,0 +1,89 @@
+---
+# Reads the sources at its start and each 6 hours, and stores the results in the
+# database. A Deployment and not a CronJob: a new version reads at once, so a
+# page with a new schema has results in a minute. One at a time (Recreate).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ski-planner-collector
+  labels:
+    app.kubernetes.io/name: ski-planner-collector
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  # Never two collectors at a time: the forecast service has a daily limit.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ski-planner-collector
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ski-planner-collector
+        ski-planner/router-client: "true"
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: collector
+          image: ghcr.io/it3e/tnwks-ski-planner:0.34.0@sha256:d666c98e0561c10a16dd9e5f6c5b3bec6ea870d3577f7b1a0f291f5cac89eab0
+          args: ["poc"]
+          env:
+            - name: RESULTS_DIR
+              value: /results
+            # A forecast model has a new run every 6 hours.
+            - name: INTERVAL_MINUTES
+              value: "360"
+            - name: ROUTER_URL
+              value: http://router.ski-planner.svc.cluster.local:8002/route
+            - name: DEPART_AT
+              value: "06:00"
+            # libpq reads the login from these two, so the address holds no password.
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-ski-planner
+                  key: username
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-ski-planner
+                  key: password
+            - name: DATABASE_URI
+              value: postgresql://ski-planner-pg-rw.databases.svc.cluster.local:5432/ski_planner?sslmode=require
+          # Measured with no database: 34 MiB at most in a run (max_rss_mib in its log,
+          # 2026-12-31). Look at that number after the first runs with the database,
+          # and raise the limit when it is above 128. The design permits 1 GiB.
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: results
+              mountPath: /results
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        # The program writes its file before it stores it. Nobody else reads it.
+        - name: results
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
