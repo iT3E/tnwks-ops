@@ -447,10 +447,11 @@ exclusions:
       - registry.terraform.io/hashicorp/*
 
   - id: other-chart-hosts
-    reason: Chart repositories that are not on GitHub Pages. A DNS lookup of each of these five hosts on 2026-12-28 showed no address of GitHub Pages and no name on github.io.
+    reason: Chart repositories that are not on GitHub Pages. A DNS lookup of five of these hosts on 2026-12-28 showed no address of GitHub Pages and no name on github.io. The sixth, docker.io, is Docker Hub, as registry-1.docker.io is.
     addresses:
       - ananace.gitlab.io/charts
       - charts.jetstack.io
       - charts.rook.io/release
       - oci://codeberg.org/k8s-gateway/charts
+      - oci://docker.io/envoyproxy
       - oci://registry-1.docker.io/bitnamicharts

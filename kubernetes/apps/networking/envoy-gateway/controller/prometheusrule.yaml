@@ -10,7 +10,7 @@ spec:
       rules:
         - alert: EnvoyGatewayPodsLow
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-kubernetes?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-kubernetes?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/envoy-gateway.md#envoygatewaypodslow"
             summary: Envoy Gateway has fewer than 2 ready controller pods
             description: >-
@@ -28,7 +28,7 @@ spec:
         # of the whole machine: the lowest node, and not the sum.
         - alert: EdgeSiteMemoryLow
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-hosts?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-hosts?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/envoy-gateway.md#edgesitememorylow"
             summary: 'The site has {{ $value | humanize1024 }}B of memory available'
             description: >-
@@ -44,7 +44,7 @@ spec:
         # upgrade to a new minor version changes the date.
         - alert: EnvoyGatewaySupportEnds
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-kubernetes?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-kubernetes?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/envoy-gateway.md#envoygatewaysupportends"
             summary: The support of Envoy Gateway v1.10 ends on 2027-05-05
             description: >-
