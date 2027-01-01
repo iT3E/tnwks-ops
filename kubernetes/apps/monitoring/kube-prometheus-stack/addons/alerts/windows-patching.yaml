@@ -73,7 +73,7 @@ spec:
           labels:
             severity: critical
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-hosts?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-hosts?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/windows-patching.md#when-windowshostrestarted-fires"
             summary: "Windows host restarted"
             description: >-
@@ -139,7 +139,7 @@ spec:
           labels:
             severity: critical
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-hosts?var-cluster={{ $labels.k8s_cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-hosts?var-cluster={{ $labels.k8s_cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/windows-patching.md#windowspatchwindowfailed"
             summary: "A patch window ended {{ $labels.state }}"
             description: >-
@@ -163,7 +163,7 @@ spec:
           labels:
             severity: critical
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-hosts?var-cluster={{ $labels.k8s_cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-hosts?var-cluster={{ $labels.k8s_cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/windows-patching.md#windowspatchwindowlong"
             summary: "A patch window is open for more than 4 hours"
             description: >-
@@ -185,7 +185,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-hosts?var-cluster={{ $labels.k8s_cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-hosts?var-cluster={{ $labels.k8s_cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/windows-patching.md#windowspatchunapprovedinstall"
             summary: "An update installed with no approval"
             description: >-
@@ -225,7 +225,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-hosts?var-cluster={{ $labels.k8s_cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-hosts?var-cluster={{ $labels.k8s_cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/windows-patching.md#windowswslchangedoutsidewindow"
             summary: "WSL changed outside a patch window"
             description: >-
@@ -257,7 +257,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-hosts?var-cluster={{ $labels.k8s_cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-hosts?var-cluster={{ $labels.k8s_cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/windows-patching.md#windowsrebootpendingoutsidewindow"
             summary: "A restart is pending outside a patch window"
             description: >-

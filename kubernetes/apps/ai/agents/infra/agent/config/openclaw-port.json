@@ -1034,7 +1034,8 @@
     "attachOnly": true,
     "ssrfPolicy": {
       "allowedHostnames": [
-        "browserless-site2.ai.svc.cluster.local"
+        "browserless-site2.ai.svc.cluster.local",
+        "ski.internal.tnwks.us"
       ]
     },
     "defaultProfile": "cluster",

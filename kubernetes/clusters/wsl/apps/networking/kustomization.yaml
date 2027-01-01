@@ -21,6 +21,8 @@ resources:
   - ../../../../apps/networking/ingress-nginx-internal/ks.yaml
   # The internal ingress on the shared VIPs 10.10.95.10 and .200 (BGP).
   - ../../../../apps/networking/ingress-nginx-internal/shared-vip-ks.yaml
+  # What a policy of Envoy Gateway may hold.
+  - ../../../../apps/networking/envoy-gateway/ks.yaml
   - ./app-vips.yaml
   - ../../../../apps/networking/k8s-gateway/ks.yaml
   # The failover test of the edge. It goes away after its run.

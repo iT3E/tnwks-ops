@@ -1,8 +1,8 @@
 # Firefly III
 
 The household ledger: accounts, transactions, budgets and categories, at
-`https://firefly.internal.tnwks.us` (LAN and admin VPN only,
-`nginx-internal`, no public hostname). It is API-first: almost nothing is
+`https://firefly.internal.tnwks.us` and `https://firefly.tnwks.us` (LAN and
+admin VPN only, `nginx-internal`, no public hostname). It is API-first: almost nothing is
 entered through the UI. A bank-sync job writes transactions in through the
 API, and the finance agent reads and writes it through the API, never with a
 delete: in the cluster through its MCP server and a proxy that holds its

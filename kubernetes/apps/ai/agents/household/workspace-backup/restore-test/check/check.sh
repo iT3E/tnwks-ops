@@ -1,15 +1,18 @@
 # The check of the restore test of the household notes, for one agent
 # (AGENT). It is the script of ../../../../infra/workspace-backup/restore-test/check/job.yaml
-# with six changes: the name of the snapshot holds the agent, the exit code
+# with seven changes: the name of the snapshot holds the agent, the exit code
 # tells the kind of failure, nothing goes to stderr, a run in which every
 # file changed is no pass, a share that drops out during the check, even for a
-# moment, is no pass, and names are bytes (LC_ALL=C). observability/tests/test_workspace_restore_test.py
+# moment, is no pass, names are bytes (LC_ALL=C), and a run that compared too
+# little is no pass. observability/tests/test_workspace_restore_test.py
 # holds the two together: change both.
 #
 # Exit codes: 0 pass; 10 the restore is not the share, or is empty, or no
 # file was compared; 11 the check could not run or finish, or the share dropped
 # out; 12 only entries below a folder that changed after the snapshot are
-# missing, so run the test again on the next nightly snapshot.
+# missing, so run the test again on the next nightly snapshot; 13 no fault
+# found, but too little compared, so run the test again on a newer snapshot,
+# soon after the nightly run.
 # Any other code is a crash of the script or of the pod.
 set -eu
 # Bytes, not characters: a file name can be no valid UTF-8.
@@ -218,5 +221,19 @@ if [ -n "$bad" ]; then
   fi
   echo "workspace-restore-check result=failed reason=$(echo $bad | tr ' ' ',') agent=$AGENT files=$rf notes=$rn bytes=$rb"
   exit "$code"
+fi
+# A pass says something: at least half of the restored files, and one note,
+# are the same on the share. Not .openclaw: OpenClaw writes its copy of the
+# skills there again and again. Each step writes a file of its own, with no
+# pipe, so a full memory volume is never a pass and never few-compared. grep
+# ends with 1 when it selects no line, and with 2 on an error.
+own() { grep -v '^[^ ]*  \./\.openclaw/' "$1" || [ $? -eq 1 ]; }
+comm -12 "$W/live.sums" "$W/restored.sums" > "$W/both" || fail work-full
+own "$W/both" > "$W/same" || fail work-full
+own "$W/restored.sums" > "$W/all" || fail work-full
+same=$(wc -l < "$W/same")
+if [ "$same" -eq 0 ] || [ $((2 * same)) -lt "$(wc -l < "$W/all")" ] || ! grep -q '\.md$' "$W/same"; then
+  echo "workspace-restore-check result=failed reason=few-compared agent=$AGENT files=$rf notes=$rn bytes=$rb"
+  exit 13
 fi
 echo "workspace-restore-check result=ok agent=$AGENT files=$rf notes=$rn bytes=$rb"

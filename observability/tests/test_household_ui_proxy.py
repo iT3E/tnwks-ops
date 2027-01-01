@@ -15,7 +15,8 @@ agents-household and the group household.
   and the public Ingress.
 - The public Ingresses (the UI and the widget sandbox, through the
   cloudflared tunnel) have the same check and group as the internal ones,
-  with the public sign-in page, and a DNS key in the cloudflare root.
+  with the same sign-in page, and a DNS key in the cloudflare root. The
+  internal Ingresses have the public hosts too, for the home network.
 
 The pieces of the sign-in check, and its lab (a fake sign-in server and
 gateway in Docker), are in test_ui_proxy.py, on the household proxy.
@@ -66,9 +67,14 @@ def test_the_ingress_lets_in_the_group_household_and_sends_the_ui_to_the_proxy()
     assert annotations["nginx.ingress.kubernetes.io/auth-url"] == AUTH_URL
     assert annotations["nginx.ingress.kubernetes.io/auth-response-headers"] == "X-Auth-Request-Email"
     assert ingress["spec"]["ingressClassName"] == "nginx-internal"
-    (rule,) = ingress["spec"]["rules"]
-    # The web app of the household is agents.<internal domain>.
+    # The web app of the household is agents.<internal domain>, and on the
+    # home network the public host too, with the same paths.
+    rule, apex = ingress["spec"]["rules"]
     assert rule["host"] == "agents.${INTERNAL_DOMAIN}"
+    assert apex == {**rule, "host": "agents.${SECRET_DOMAIN}"}
+    assert ingress["spec"]["tls"] == [{"hosts": [rule["host"], apex["host"]]}]
+    # One sign-in page for both hosts.
+    assert annotations["nginx.ingress.kubernetes.io/auth-signin"] == PUBLIC_SIGNIN
     (route,) = rule["http"]["paths"]
     assert route["backend"]["service"] == {"name": LABEL, "port": {"name": "ui"}}
     # The origin of the UI is the host of the Ingress.
@@ -150,8 +156,11 @@ def test_the_sandbox_origin_is_its_own_host_behind_the_same_check():
     ingress = one(APP / "sandbox-ingress.yaml", "Ingress")
     assert ingress["metadata"]["annotations"]["nginx.ingress.kubernetes.io/auth-url"] == AUTH_URL
     assert ingress["spec"]["ingressClassName"] == "nginx-internal"
-    (rule,) = ingress["spec"]["rules"]
+    assert ingress["metadata"]["annotations"]["nginx.ingress.kubernetes.io/auth-signin"] == PUBLIC_SIGNIN
+    rule, apex = ingress["spec"]["rules"]
     assert rule["host"] == "agents-sandbox.${INTERNAL_DOMAIN}"
+    assert apex == {**rule, "host": "agents-sandbox.${SECRET_DOMAIN}"}
+    assert ingress["spec"]["tls"] == [{"hosts": [rule["host"], apex["host"]]}]
     (route,) = rule["http"]["paths"]
     assert route["backend"]["service"] == {"name": LABEL, "port": {"name": "sandbox"}}
     assert "./sandbox-ingress.yaml" in yaml.safe_load((APP / "kustomization.yaml").read_text())["resources"]
@@ -174,17 +183,14 @@ def test_the_sandbox_origin_is_its_own_host_behind_the_same_check():
 
 def test_the_public_ingress_has_the_check_of_the_internal_one():
     """The public host of the UI, on the public controller behind the
-    cloudflared tunnel: the same check, group, user header and timeouts as
-    the internal Ingress, only the sign-in page is the public one. Its origin
-    is in the gateway config and its DNS key in the cloudflare root."""
+    cloudflared tunnel: the same check, group, sign-in page, user header and
+    timeouts as the internal Ingress. Its origin is in the gateway config and
+    its DNS key in the cloudflare root."""
     internal = one(APP / "ingress.yaml", "Ingress")
     public = one(APP / "ingress-public.yaml", "Ingress")
-    signin = "nginx.ingress.kubernetes.io/auth-signin"
-    annotations = dict(public["metadata"]["annotations"])
-    assert annotations.pop(signin) == PUBLIC_SIGNIN
-    expected = dict(internal["metadata"]["annotations"])
-    expected.pop(signin)
-    assert annotations == expected
+    annotations = public["metadata"]["annotations"]
+    assert annotations["nginx.ingress.kubernetes.io/auth-signin"] == PUBLIC_SIGNIN
+    assert annotations == internal["metadata"]["annotations"]
     assert public["spec"]["ingressClassName"] == "nginx"
     (rule,) = public["spec"]["rules"]
     assert rule["host"] == "agents.${SECRET_DOMAIN}"

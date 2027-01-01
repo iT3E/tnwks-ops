@@ -75,7 +75,7 @@ data:
   # 02-cni-bootstrap.yml and the Cilium HelmRelease.
   CNI: "cilium"
   # renovate: datasource=helm depName=cilium registryUrl=https://helm.cilium.io
-  CILIUM_VERSION: "1.20.5"
+  CILIUM_VERSION: "1.20.6"
   CILIUM_L2_ANNOUNCEMENTS_ENABLED: "true"
   # L2 announcements ignore externalTrafficPolicy, so ingress and
   # k8s-gateway use Cluster here (any node forwards to a pod).
@@ -189,7 +189,7 @@ data:
   # The UniFi controller (and unpoller) run here since 2026-11-06
   # (bin/site-failover, then this setting); homelab-wsl keeps them at 0.
   # Home Assistant runs on homelab-wsl: apps here reach it by name.
-  HOME_ASSISTANT_URL: "https://hass.internal.tnwks.us"
+  HOME_ASSISTANT_URL: "https://hass.tnwks.us"
   # What stays on homelab-wsl, over its LAN bridge (docs/wsl/lan-exposure.md):
   # Frigate's go2rtc restream and LiteLLM (admitted only from WSL-02), MQTT,
   # and oauth2-proxy (its sessions live in that site's Valkey).
