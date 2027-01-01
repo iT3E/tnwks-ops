@@ -38,14 +38,15 @@ def listeners(objects) -> dict[str, dict]:
             for listener in d["spec"]["listeners"]}
 
 
-def route_spaces(objects, host: str) -> set[str]:
-    """The namespaces with a route of this host on the public Gateway."""
+def route_spaces(objects, hosts: set[str]) -> set[str]:
+    """The namespaces with a route of one of these names on the public Gateway."""
     return {d["metadata"]["namespace"] for d in objects
-            if d["kind"] == "HTTPRoute" and host in (d["spec"].get("hostnames") or [])
+            if d["kind"] == "HTTPRoute" and hosts & set(d["spec"].get("hostnames") or [])
             and any((p.get("namespace"), p["name"]) == GATEWAY for p in d["spec"].get("parentRefs") or [])}
 
 
-def faults(config: dict, objects, public: set[str], domain: str) -> set[str]:
+def faults(config: dict, objects, public: set[str], domain: str, whole: str = "") -> set[str]:
+    """`whole` is the domain in a folder where Flux replaces no variable."""
     rules, found = config["ingress"], set()
     if "noTLSVerify" in yaml.safe_dump(config):
         found.add("noTLSVerify")
@@ -68,7 +69,7 @@ def faults(config: dict, objects, public: set[str], domain: str) -> set[str]:
         if not listener or (listener["protocol"], listener["port"]) != ("HTTPS", 443):
             found.add(f"{name}: no HTTPS listener")
         elif listener["allowedRoutes"]["namespaces"]["selector"]["matchLabels"][SPACE] \
-                not in route_spaces(objects, host):
+                not in route_spaces(objects, {host, f"{host.removesuffix(domain)}{whole or domain}"}):
             found.add(f"{name}: no route that its listener admits")
     return found
 
@@ -79,7 +80,10 @@ def test_each_host_with_a_rule_of_its_own_is_on_the_public_gateway():
     block = re.search(r"tunnel_public_hosts = \[(.*?)\]", PUBLIC_HOSTS.read_text(encoding="utf-8"), re.DOTALL)[1]
     public = set(re.findall(r'^\s*"([a-z0-9-]+)",', block, re.MULTILINE))
     assert public
-    assert faults(config, edge_routes.objects(SITE), public, values["SECRET_DOMAIN"]) == set()
+    # The key that stands for a name that is a variable in git.
+    public = {"$" + "{SECRET_PREFIX}" if key == "unlisted" else key for key in public}
+    whole = values["INTERNAL_DOMAIN"].removeprefix("internal.")
+    assert faults(config, edge_routes.objects(SITE), public, values["SECRET_DOMAIN"], whole) == set()
 
 
 # --- planted faults
@@ -153,3 +157,10 @@ def test_a_planted_fault_is_found(plant, fault):
     made_up = copy.deepcopy(GOOD)
     plant(made_up)
     assert faults(**made_up, domain="example.test") == {fault}
+
+
+def test_a_route_with_the_whole_name_counts():
+    d = copy.deepcopy(GOOD)
+    spec(d, 1).update(hostnames=["app.whole.test"])
+    assert faults(**d, domain="example.test", whole="whole.test") == set()
+    assert faults(**d, domain="example.test") == {"app: no route that its listener admits"}
