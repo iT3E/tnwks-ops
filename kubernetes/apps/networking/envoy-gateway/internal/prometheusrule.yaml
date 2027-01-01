@@ -11,7 +11,7 @@ spec:
         # The absent part: a probe that does not run proves nothing.
         - alert: EdgeRefusalFailed
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-network?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-network?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/envoy-gateway.md#edgerefusalfailed"
             summary: The test route of the internal Gateway does not answer 403 on {{ $labels.instance }}
             description: >-
@@ -28,7 +28,7 @@ spec:
 
         - alert: EdgeProxyPodsLow
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-kubernetes?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-kubernetes?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/envoy-gateway.md#edgeproxypodslow"
             summary: The internal Gateway has fewer than 2 ready proxy pods
             description: >-
@@ -46,7 +46,7 @@ spec:
         # request on a quiet day raises nothing.
         - alert: EdgeServerErrorsHigh
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-network?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-network?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/operations/envoy-gateway.md#edgeservererrorshigh"
             summary: '{{ $value | humanizePercentage }} of the answers of the internal Gateway are 5xx'
             description: >-
