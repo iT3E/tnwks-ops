@@ -56,6 +56,8 @@ PROMETHEUS = pod("monitoring", **{"app.kubernetes.io/name": "prometheus",
                                   "operator.prometheus.io/name": "kube-prometheus-stack-prometheus"})
 INGRESS = pod("networking", **{"app.kubernetes.io/name": "ingress-nginx",
                                "app.kubernetes.io/instance": "ingress-nginx"})
+GATEWAY = pod("networking", **{"app.kubernetes.io/name": "envoy",
+                               "gateway.envoyproxy.io/owning-gateway-name": "public"})
 
 
 def test_the_rule_selects_the_pod_of_alloy_and_is_listed():
@@ -70,6 +72,7 @@ def test_each_sender_has_its_port_and_no_other():
         SUPERVISOR: {"4318"},
         TEST_SPAN: {"4318"},
         INGRESS: {"12347"},
+        GATEWAY: {"12347"},
         PROMETHEUS: {"12345"},
         ("entity", "host"): {"12345"},
     }

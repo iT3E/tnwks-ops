@@ -75,6 +75,12 @@ spec:
             app.kubernetes.io/name: ingress-nginx
             app.kubernetes.io/instance: ingress-nginx
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        # The proxies of the public Gateway (routes/alloy).
+        - matchLabels:
+            io.kubernetes.pod.namespace: networking
+            app.kubernetes.io/name: envoy
+            gateway.envoyproxy.io/owning-gateway-name: public
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:
         - ports:
             - port: "12347"

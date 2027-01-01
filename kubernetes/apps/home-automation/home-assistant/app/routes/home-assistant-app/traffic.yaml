@@ -1,0 +1,16 @@
+---
+# Added to the policy of the Gateway (mergeType), which keeps its other
+# settings on this route.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: home-assistant-app
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: home-assistant-app
+  mergeType: StrategicMerge
+  timeout:
+    http:
+      streamIdleTimeout: 3600s

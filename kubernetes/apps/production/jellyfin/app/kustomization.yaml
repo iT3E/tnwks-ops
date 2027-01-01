@@ -5,3 +5,4 @@ namespace: production
 resources:
   - ./helmrelease.yaml
   - ./cephfs-pvc.yaml
+  - ./routes/jellyfin-app

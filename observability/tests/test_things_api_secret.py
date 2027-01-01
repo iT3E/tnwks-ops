@@ -21,8 +21,10 @@ APP = ROOT / "kubernetes/apps/production/things-api/app"
 
 
 def resources(app: Path) -> list[Path]:
+    """The files of a kustomization, with those of each folder it lists."""
     kustomization = yaml.safe_load((app / "kustomization.yaml").read_text())
-    return [app / r for r in kustomization["resources"]]
+    paths = [app / r for r in kustomization["resources"]]
+    return [f for p in paths for f in (resources(p) if p.is_dir() else [p])]
 
 
 def shipped_secrets(app: Path) -> set[str]:
