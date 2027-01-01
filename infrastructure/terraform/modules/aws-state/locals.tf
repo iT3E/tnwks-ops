@@ -20,9 +20,10 @@ locals {
   }
 
   # C2: two roles for each CI root, named <prefix>-<root path with - for />-<kind>.
+  # A root with owner_applied has the plan role only.
   roles = merge([
     for root, cfg in var.ci_roots : {
-      for kind in ["plan", "apply"] : "${root}:${kind}" => {
+      for kind in concat(["plan"], cfg.owner_applied ? [] : ["apply"]) : "${root}:${kind}" => {
         root               = root
         kind               = kind
         name               = "${var.role_name_prefix}-${replace(root, "/", "-")}-${kind}"
@@ -38,8 +39,8 @@ locals {
     }
   ]...)
 
-  # The CI roles of each root, by key of local.roles. Empty for a root that
-  # only the owner applies.
+  # The CI roles of each root, by key of local.roles. Empty for a root of
+  # hand_roots, and the plan role alone for a root with owner_applied.
   root_roles = {
     for root in keys(local.state_keys) : root => [
       for key, role in local.roles : key if role.root == root

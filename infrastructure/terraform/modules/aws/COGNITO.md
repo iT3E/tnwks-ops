@@ -25,8 +25,8 @@ pool that backs authentication for `*.internal.tnwks.us` services
     `viewers` → user
   - `immich` — authorization_code, confidential (with secret), callbacks
     `https://immich.internal.tnwks.us/auth/login`, `/user-settings` and
-    `/api/oauth/mobile-redirect`, logout URL `/auth/login`, scopes
-    `openid email profile`. Used by Immich's built-in OAuth; auto-register
+    `/api/oauth/mobile-redirect`, logout URL `/auth/login`, and the same four
+    on `https://immich.tnwks.us`, scopes `openid email profile`. Used by Immich's built-in OAuth; auto-register
     is off, so only people with an Immich account (matched by email) get in
   - `agent-ori` — client_credentials, scopes `tnwks-api/read`,
     `tnwks-api/write`, with secret

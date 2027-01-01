@@ -67,7 +67,6 @@ PLAN_USED = "homelab:ai_plan_utilization_ratio"
 PLAN_RESET = "homelab:ai_plan_reset_timestamp_seconds"
 PLAN_STATE = "homelab:ai_plan_state"
 PLAN_SEEN = "homelab:ai_plan_observed_timestamp_seconds"
-FIVE_HOUR = 'window="five_hour"'
 WEEK = 'window="seven_day"'
 PLAN_WORDS = (("0", "Not given"), ("1", "Allowed"), ("2", "Near the limit"), ("3", "At the limit"))
 NO_READING = ("Unknown: no reading. No model call through the bridge in the last 8 days, the window "
@@ -184,7 +183,7 @@ def board() -> Board:
                   f'histogram_quantile(0.95, {call_rate(CALL_TIME, "k8s_cluster, api_key_alias, le")})', "s",
                   "The 95th percentile of the time of a call that passed, from the request to the end of the answer, by key. A turn of an agent with tools makes many calls."),
                 p("Tokens per day", tokens("1d", "k8s_cluster, api_key_alias, requested_model"), "short",
-                  "The input and output tokens of the 24 hours before each point, by key and the name it asked for. The plan is one budget that only the owner sees, so no panel shows a share of the limit or money."),
+                  "The input and output tokens of the 24 hours before each point, by key and the name it asked for. The plan is one budget that only the owner sees, so no panel shows a share of the limit or money. It counts context read again from the cache like new input; the board AI Usage splits them.", link="tnwks-ai-usage"),
                 p("Tokens in the range", tokens("$__range", "k8s_cluster, api_key_alias, requested_model, api_provider"),
                   "short",
                   "The input and output tokens in the selected range, by key, name and provider.",
@@ -261,14 +260,6 @@ def board() -> Board:
                   "table"),
             ],
             "Limits and security": [
-                p("Five hour window used", f"max({selector(PLAN_USED, FIVE_HOUR)})", "percentunit",
-                  "How much of the five hour window of the Claude plan is used, from the newest reading of the model "
-                  "bridge. At 100% the calls of each trust domain stop until the window resets. The bridge reads the "
-                  "plan on each answer, and logs a reading when the use moves by a whole percent, so the share can "
-                  "be up to one percent low.", "stat", empty=NO_READING),
-                p("Five hour window resets in", f"max({selector(PLAN_RESET, FIVE_HOUR)}) - time()", "s",
-                  "The time until the five hour window starts again at 0%. The window starts with the first call "
-                  "after the last reset.", "stat", empty=NO_READING),
                 p("Week used", f"max({selector(PLAN_USED, WEEK)})", "percentunit",
                   "How much of the weekly window of the Claude plan is used, from the newest reading of the model "
                   "bridge. At 100% the calls of each trust domain stop until the week resets.",
@@ -279,7 +270,8 @@ def board() -> Board:
                   "One row for each window of the plan that the bridge read: Allowed, Near the limit (the warning "
                   "of the vendor, which also sends the alert ModelPlanNearLimit to the chat), or At the limit (calls "
                   "stop). Not given: the vendor sent the use of the window but no status, as it does for a window "
-                  "that does not limit now. A row goes when its window resets. "
+                  "that does not limit now. A row goes when its window resets, or when the vendor sends no value: "
+                  "it sent none for the five hour window since 2026-12-19. "
                   "five_hour is the five hour window, seven_day the week; seven_day_opus and seven_day_sonnet are "
                   "week windows of one model family, and the overage rows are extra use, not a limit.",
                   "table", empty=NO_READING, states=PLAN_WORDS),

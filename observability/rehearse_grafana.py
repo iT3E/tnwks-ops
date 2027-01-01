@@ -71,6 +71,9 @@ def main():
             for title, uid in [("Global", "prometheus-global"), ("Local", "prometheus-local"),
                                ("Site 1", "prometheus-wsl"), ("Site 2", "prometheus-wsl-02"),
                                ("Prometheus", "PBFA97CFB590B2093")]]}
+        # No Loki here: its panels must load and show an error of the query, not of the panel.
+        sources["datasources"].append({"name": "Loki", "uid": "loki", "type": "loki", "access": "proxy",
+                                       "editable": False, "url": "http://127.0.0.1:13402"})
         (provisioning / "datasources/prometheus.yaml").write_text(yaml.safe_dump(sources))
         env = {"GF_SERVER_HTTP_ADDR": "127.0.0.1", "GF_SERVER_HTTP_PORT": "13401",
             "GF_SERVER_ROOT_URL": url + "/",
@@ -124,7 +127,7 @@ def main():
                     assert len(obj["spec"]["layout"]["spec"]["tabs"]) == len(board.tabs)
 
             eventually(verify)
-            assert len(json.loads(get(url + "/api/datasources"))) == 5
+            assert len(json.loads(get(url + "/api/datasources"))) == 6
             flags = urllib.request.Request(
                 url + "/apis/features.grafana.app/v0alpha1/namespaces/default/ofrep/v1/evaluate/flags",
                 data=b'{"context":{}}', method="POST", headers={"Content-Type": "application/json",
@@ -153,7 +156,7 @@ def main():
                     raise AssertionError("deleted file remains provisioned")
 
             eventually(verify_prune)
-            print(f"PASS: Grafana v2 UIDs, tab layouts, folders, five datasources, {len(references)} pinned reference dashboards, file deletion and preview toggles {toggles}")
+            print(f"PASS: Grafana v2 UIDs, tab layouts, folders, six datasources, {len(references)} pinned reference dashboards, file deletion and preview toggles {toggles}")
         finally:
             subprocess.run(["docker", "rm", "-f", name], check=False, capture_output=True)
             subprocess.run(["docker", "rm", "-f", renderer], check=False, capture_output=True)

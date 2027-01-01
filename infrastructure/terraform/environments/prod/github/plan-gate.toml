@@ -1,6 +1,9 @@
-# The plan gate of this root (docs/operations/ci.md, "The plan gate"): the
-# repository of the ski planner gets secret scanning and push protection. The
-# next change of this root after the apply deletes this file.
+# The plan gate of this root (docs/operations/ci.md, "The plan gate"): the two
+# app repositories that became public before this change get secret scanning.
 [[residual]]
-address = 'module.github.github_repository.this["tnwks-ski-planner"]'
+address = 'module.github.github_repository.this["tnwks-finance-sync"]'
+action = "update"
+
+[[residual]]
+address = 'module.github.github_repository.this["tnwks-packing-api"]'
 action = "update"

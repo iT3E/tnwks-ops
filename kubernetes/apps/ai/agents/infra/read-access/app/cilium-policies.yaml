@@ -261,6 +261,20 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: agents-infra-read-cilium-policies
+  namespace: ski-planner
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: agents-infra-read-cilium-policies
+subjects:
+  - kind: ServiceAccount
+    name: cluster-mcp
+    namespace: agents-infra
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: agents-infra-read-cilium-policies
   namespace: storage
 roleRef:
   apiGroup: rbac.authorization.k8s.io

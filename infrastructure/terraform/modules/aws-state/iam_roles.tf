@@ -1,7 +1,7 @@
 ## ---------------------------------------------------------------------------------------------------------------------
 ## IAM: THE CI ROLES
 ## Two roles for each CI root (C2): a plan role for a pull request and the drift run, and an
-## apply role for the apply job on main. Each trusts the GitHub OIDC provider of this account
+## apply role for the apply job on main. A root with owner_applied has the plan role only. Each trusts the GitHub OIDC provider of this account
 ## with the audience, the repository ID and the subject, as the budget reader role does
 ## (modules/aws/billing/reader.tf). Each carries the permissions boundary (iam_boundary.tf), so
 ## each is made after it.

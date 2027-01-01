@@ -56,7 +56,10 @@ variable "admin_permission_set_name" {
 variable "ci_roots" {
   description = <<-EOT
     The roots that CI plans and applies, keyed by their path under
-    environments/. Each gets a plan role and an apply role. chain_role_name
+    environments/. Each gets a plan role and an apply role. owner_applied
+    marks a root that CI plans and only the owner applies, from his desktop:
+    it gets a plan role and no apply role, so no CI job can write its key.
+    chain_role_name
     names a role in an account of this organization that both roles may
     assume (prod/aws: its providers chain into the prod account). management
     lists the objects of this account that the root manages: the plan role
@@ -69,6 +72,7 @@ variable "ci_roots" {
     the apply role only.
   EOT
   type = map(object({
+    owner_applied      = optional(bool, false)
     chain_role_name    = optional(string)
     admin              = optional(bool, false)
     apply_environments = optional(list(string))
@@ -88,10 +92,19 @@ variable "ci_roots" {
       resources = list(string)
     })), [])
   }))
+
+  validation {
+    condition = alltrue([
+      for cfg in values(var.ci_roots) :
+      !cfg.admin && cfg.apply_environments == null && length(cfg.apply_statements) == 0
+      if cfg.owner_applied
+    ])
+    error_message = "A root with owner_applied has no apply role: it takes no admin, no apply_environments and no apply_statements."
+  }
 }
 
 variable "hand_roots" {
-  description = "The roots that only the owner applies, by path under environments/. Only the SSO admin role reads or writes their keys. Since Design Doc v0.6 of effort 0018 each root is a CI root, so the list is empty."
+  description = "The roots with no CI role at all, by path under environments/: CI neither plans nor applies them. Only the SSO admin role reads or writes their keys. A root that CI plans and the owner applies is a ci_roots entry with owner_applied. Since Design Doc v0.6 of effort 0018 each root is a CI root, so the list is empty."
   type        = list(string)
   default     = []
 }
@@ -103,6 +116,11 @@ variable "state_root" {
   validation {
     condition     = contains(keys(var.ci_roots), var.state_root)
     error_message = "state_root must be a key of ci_roots."
+  }
+
+  validation {
+    condition     = !try(var.ci_roots[var.state_root].owner_applied, false)
+    error_message = "state_root needs its apply role, so it cannot be a root with owner_applied."
   }
 }
 

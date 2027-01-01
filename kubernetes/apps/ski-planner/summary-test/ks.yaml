@@ -1,0 +1,23 @@
+---
+# homelab-wsl-02 only: the one run that measures three local models and Claude
+# Sonnet for the summary (docs/apps/ski-planner.md). It applies a suspended CronJob, so a merge
+# starts nothing. A later pull request takes it out of the overlay, and Flux then
+# deletes it.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: ski-planner-summary-test
+  namespace: flux-system
+spec:
+  path: ./kubernetes/apps/ski-planner/summary-test/app
+  prune: true
+  dependsOn:
+    # The Secret with the key.
+    - name: ski-planner-app
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: false
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

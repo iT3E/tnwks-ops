@@ -35,7 +35,8 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     contracts = panel_contracts()
-    sources = {source["metric"]: source for panel in contracts for source in panel["sources"]}
+    sources = {source["metric"]: source for panel in contracts for source in panel["sources"]
+               if not source["metric"].startswith("loki:")}  # log lines: no PromQL to count
 
     def inspect(name):
         # ALERTS has the external observer site, normalized by the dashboard's

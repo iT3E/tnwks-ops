@@ -53,3 +53,9 @@ variable "tunnel_host_names" {
   default     = {}
   sensitive   = true
 }
+
+variable "zone_settings" {
+  description = "Zone settings of this zone only (setting id -> value), merged over the list in zone-settings.tf."
+  type        = map(string)
+  default     = {}
+}

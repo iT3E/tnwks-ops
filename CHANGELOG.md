@@ -3,6 +3,258 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.857.0 - 2027-01-01
+
+### Changed
+
+* The live ski planner runs 0.24.1: clearer avalanche wording and a model step, both still off
+
+## v2.856.0 - 2027-01-01
+
+### Changed
+
+* The uptime probes ask seven more apps for their names under the apex. The probes of Alertmanager, Prometheus and Pyrra are new, and run from homelab-wsl-02.
+
+## v2.855.0 - 2027-01-01
+
+### Added
+
+* A suspended test of three local models and Claude Sonnet on the model bridge for the summary of the ski planner, with a gateway key of its own that lists only these four. The Sonnet name comes off the key before the app gets a second user
+
+## v2.854.0 - 2027-01-01
+
+### Added
+
+* The Deploy workflow gives a new public repository its first copy of the privacy denylist (docs/operations/github.md)
+
+### Changed
+
+* The public repositories tnwks-finance-sync and tnwks-packing-api have secret scanning (docs/operations/github.md)
+
+## v2.853.1 - 2027-01-01
+
+### Fixed
+
+* The live ski planner runs 0.23.1: corrections of the daily score of the forecasts
+
+## v2.853.0 - 2027-01-01
+
+### Changed
+
+* The uptime probes ask nine more apps for their names under the apex, two of them (Frigate and Z-Wave JS UI) for the first time. An alert message with no dashboard link of its own links to Grafana at its name under the apex.
+
+## v2.852.0 - 2026-12-31
+
+### Changed
+
+* ski-dev: the preview site of the ski planner is now the dev site, at ski-dev.home.arpa; ski-preview.home.arpa stops. A release reaches dev on its own, and the live site by a pull request that waits for a merge by hand
+
+## v2.851.0 - 2026-12-31
+
+### Changed
+
+* The uptime probes ask eleven LAN-only apps and the sign-in server for their names under the apex, seven of them for the first time. The links of Alertmanager, Prometheus and Sonarr use those names too.
+
+## v2.850.0 - 2026-12-31
+
+### Added
+
+* Pyrra: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Z-Wave JS UI: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Frigate: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Firefly III: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Grafana: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* changedetection: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Transcriber: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* UniFi: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* The Wazuh dashboard: a name under the apex next to the internal one, with the sign-in at the entry host under the apex.
+* Immich: a name under the apex next to the internal one.
+* On the LAN, the router answers the names under the apex of Home Assistant, Jellyfin and the household UI.
+
+### Removed
+
+* The test name under the apex of the router, with its lines in the record test and its runbook.
+
+## v2.849.0 - 2026-12-31
+
+### Added
+
+* Alerts for the collector of the ski planner, when a run is 3 hours late, when no run was stored for 24 hours, and when its storage fails again and again.
+
+## v2.848.0 - 2026-12-31
+
+### Added
+
+* On the LAN, the router leads the host of the sign-in server under the apex to its own VIP on the internal controller. The internal host stays.
+
+## v2.847.0 - 2026-12-31
+
+### Added
+
+* A name under the apex for the LAN-only apps of site 2, next to the internal one: ImmichFrame, the kitchen screensaver, Prowlarr, qBittorrent, Radarr, the ski planner and Sonarr.
+
+### Removed
+
+* The CNAME test record under the apex of the router, with its check in the record test.
+
+## v2.846.0 - 2026-12-31
+
+### Added
+
+* The internal Ingresses of the sign-in server, Jellyfin, Home Assistant and the household UI also have the hosts under the apex. The internal hosts stay.
+
+## v2.845.0 - 2026-12-31
+
+### Changed
+
+* The ski planner and its preview site run 0.22.0: the daily score of the forecasts starts with two public reference towns
+
+## v2.844.0 - 2026-12-31
+
+### Removed
+
+* aws and cloudflare: the plan gate files of changes that are applied
+
+## v2.843.0 - 2026-12-31
+
+### Added
+
+* The Cognito app client of Immich also holds its callbacks and its logout URL under the apex, and the client of the sign-in server the landing page of Grafana there. The internal URLs stay.
+
+## v2.842.0 - 2026-12-31
+
+### Added
+
+* A name under the apex for the LAN-only apps of site 1, next to the internal one: Alertmanager, blackbox-exporter, the Grafana kiosk host, Hajimari, the Mealie kiosk host, the Obsidian database and Prometheus. A check of the record test holds both names of an app to the same Ingresses and paths.
+
+### Changed
+
+* Encrypted Client Hello is off for the main zone, and the Cloudflare module takes settings for one zone (zone_settings).
+
+## v2.841.0 - 2026-12-31
+
+### Changed
+
+* The repositories tnwks-finance-sync and tnwks-packing-api are public, things-api gets the new public repository tnwks-things-api, and the two transcriber repositories have secret scanning (docs/operations/github.md)
+
+## v2.840.0 - 2026-12-31
+
+### Changed
+
+* The repositories tnwks-transcriber and tnwks-transcriber-web are public (docs/apps/transcriber.md), so their Actions run as those of the other public repositories
+
+## v2.839.0 - 2026-12-31
+
+### Changed
+
+* The page and the collector of the ski planner run in two pods and log in to the database, which holds the results, so a new page stops nothing
+
+## v2.838.0 - 2026-12-31
+
+### Changed
+
+* ski-planner: the live site runs release 0.19.0
+
+## v2.837.1 - 2026-12-31
+
+### Fixed
+
+* The infra browser opens the ski planner with its port, since Chrome turns plain http with no port into https (docs/apps/browserless.md)
+
+## v2.837.0 - 2026-12-31
+
+### Changed
+
+* ski-preview: the page shows release 0.19.0 of the ski planner in place of a branch
+
+## v2.836.0 - 2026-12-31
+
+### Added
+
+* The browser of the infra agent may open one site inside, the ski planner, by its exact name and to its pod only (docs/apps/browserless.md)
+
+## v2.835.0 - 2026-12-31
+
+### Changed
+
+* The seal makes the model key of the ski planner, so nobody types it
+
+## v2.834.0 - 2026-12-31
+
+### Removed
+
+* mikrotik: the plan gate file of the router record of the ski preview, which is applied
+
+## v2.833.0 - 2026-12-31
+
+### Changed
+
+* The workflow agents run tnwks-workflow-agents 0.17.0, so each run writes its model calls and tokens for the AI Usage board
+
+### Fixed
+
+* ci: the inventory of outside sources names the three GitHub addresses that came to main while its pull request was open (the CRD program of the edge lab and the terrain check of the ski planner), as sources without a copy, so the check outside_sources passes again (effort 0023, WS1)
+
+## v2.832.1 - 2026-12-31
+
+### Fixed
+
+* ci: a running privacy check of a pull request is not cancelled by an edit of its title or text, so no cancelled check stays on the commit and stops an automatic merge
+
+## v2.832.0 - 2026-12-31
+
+### Added
+
+* The board AI Usage shows what the agents use, by trust domain, conversation, tool and workflow run, with two alerts, for a plan week on pace to pass its limit and for tool calls that fail
+
+## v2.831.0 - 2026-12-31
+
+### Added
+
+* Terraform CI: a root can have a plan role and no apply role (owner_applied), so CI plans it and only the owner applies it. The state root makes such a role for prod/source-copies (effort 0023)
+
+### Changed
+
+* ski-planner: the build of the router data has a memory limit of 4 GiB in place of 8 GiB; monitoring: NodeContainerMemoryNearLimit also covers worker 2 of homelab-wsl-02, past 95% of its 13 GiB
+
+## v2.830.0 - 2026-12-31
+
+### Added
+
+* ci: an inventory of outside sources (infrastructure/outside-sources/inventory.yaml) lists what this repository takes from GitHub, in 13 classes with their method of copy, and the CI check outside_sources fails when a file names a GitHub address that it does not cover (effort 0023, WS1). The inventory also names 5 sources that stay without a copy, each with its reason
+
+### Changed
+
+* Terraform drift: the nightly check is on again for prod/cloudflare, prod/github, prod/healthchecks, prod/mikrotik and prod/unifi after their state moves (effort 0018, task 7.1).
+
+## v2.829.0 - 2026-12-31
+
+### Changed
+
+* PyYAML 6.0.5 and AWS provider 6.75.0 in the locks of the two bootstrap roots
+
+## v2.828.0 - 2026-12-31
+
+### Added
+
+* Seal targets for the database login and the model key of the ski planner, with recipients for each copy
+
+### Changed
+
+* The infra gateway runs agent image 0.41.0, whose seal plugin makes database logins
+
+## v2.827.0 - 2026-12-31
+
+### Added
+
+* A preview site of the ski planner at http://ski-preview.home.arpa, with samples only and no egress
+
+## v2.826.0 - 2026-12-31
+
+### Changed
+
+* ski-planner: the terrain check is suspended again. Its run on 31 December 2026 broke and gave no result
+
 ## v2.825.0 - 2026-12-31
 
 ### Changed

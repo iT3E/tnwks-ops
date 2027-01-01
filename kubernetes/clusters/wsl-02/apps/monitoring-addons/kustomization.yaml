@@ -19,6 +19,8 @@ resources:
   - ../../../../apps/monitoring/kube-prometheus-stack/addons/alerts/pod-capacity.yaml
   - ../../../../apps/monitoring/kube-prometheus-stack/addons/alerts/resource-pressure.yaml
   - ../../../../apps/monitoring/kube-prometheus-stack/addons/alerts/site-overrides.yaml
+  # The ski planner runs at this site only.
+  - ../../../../apps/monitoring/kube-prometheus-stack/addons/alerts/ski-planner.yaml
   - ../../../../apps/monitoring/kube-prometheus-stack/addons/alerts/windows-patching.yaml
   - ../../../../apps/monitoring/kube-prometheus-stack/addons/servicemonitors/alertmanager.yaml
   - ../../../../apps/monitoring/kube-prometheus-stack/addons/servicemonitors/flux-controllers.yaml
