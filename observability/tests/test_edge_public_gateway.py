@@ -110,7 +110,7 @@ def test_the_chart_makes_the_controller_with_the_settings_of_the_release(tmp_pat
     run = subprocess.run(
         ["helm", "template", name, f"{yaml.safe_load(CHARTS.read_text())['spec']['url']}/{chart['chart']}",
          "--version", chart["version"], "--namespace", namespace, "--include-crds", "--values", str(values)],
-        capture_output=True, text=True, timeout=180)
+        capture_output=True, text=True, check=False, timeout=180)
     assert run.returncode == 0, run.stderr[-500:]
     objects = {(o["kind"], o["metadata"]["name"]): o for o in yaml.safe_load_all(run.stdout) if o}
     # The CRDs have an entry of their own. An autoscaler would own the number
