@@ -3,6 +3,16 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.854.0 - 2027-01-01
+
+### Added
+
+* The Deploy workflow gives a new public repository its first copy of the privacy denylist (docs/operations/github.md)
+
+### Changed
+
+* The public repositories tnwks-finance-sync and tnwks-packing-api have secret scanning (docs/operations/github.md)
+
 ## v2.853.1 - 2027-01-01
 
 ### Fixed
