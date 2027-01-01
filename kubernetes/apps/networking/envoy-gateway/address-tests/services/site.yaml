@@ -1,0 +1,25 @@
+---
+# In the form of the site address (the Service of the chart of
+# ingress-nginx-internal). EDGE_TEST_SITE_ADDR is in the Flux entry of the site.
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge-test-site
+  namespace: networking
+spec:
+  type: LoadBalancer
+  loadBalancerIP: "${EDGE_TEST_SITE_ADDR}"
+  externalTrafficPolicy: ${LB_EXTERNAL_TRAFFIC_POLICY:=Local}
+  selector:
+    app.kubernetes.io/component: controller
+    app.kubernetes.io/instance: ingress-nginx-internal
+    app.kubernetes.io/name: ingress-nginx
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+    - name: https
+      port: 443
+      targetPort: https
+      protocol: TCP

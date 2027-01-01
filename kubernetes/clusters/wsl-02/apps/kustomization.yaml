@@ -105,6 +105,8 @@ resources:
   - ../../../apps/networking/ingress-nginx-internal/shared-vip-ks.yaml
   # What a policy of Envoy Gateway may hold.
   - ../../../apps/networking/envoy-gateway/ks.yaml
+  # The test addresses of the internal Gateway.
+  - ../../../apps/networking/envoy-gateway/address-tests-site-2-ks.yaml
   # UniFi controller and the VIP that follows its active pod.
   - ../../../apps/networking/unifi/ks.yaml
   - ../../../apps/networking/unifi/inform-vip-ks.yaml
