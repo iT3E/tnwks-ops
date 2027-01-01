@@ -1,0 +1,3 @@
+kind: Changed
+body: 'Ansible site routing: the router public keys of the 2 WSL site tunnels follow the WireGuard key rotation of prod/mikrotik (effort 0018, issue 3071).'
+time: 2026-12-15T06:00:00.000000+00:00
