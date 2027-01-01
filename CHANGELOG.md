@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.857.0 - 2027-01-01
+
+### Changed
+
+* The live ski planner runs 0.24.1: clearer avalanche wording and a model step, both still off
+
 ## v2.856.0 - 2027-01-01
 
 ### Changed
