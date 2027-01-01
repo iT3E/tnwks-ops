@@ -7,6 +7,8 @@ resources:
   # The login of the database, made by the seal (docs/apps/ski-planner.md).
   - ./secret-database.sops.yaml
   - ./collector.yaml
+  # The key of the app at the model gateway. Only the summary test reads it.
+  - ./secret-model-key.sops.yaml
   - ./deployment.yaml
   - ./service.yaml
   - ./ingress.yaml

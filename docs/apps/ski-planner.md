@@ -155,6 +155,53 @@ One run is about 220 KB before PostgreSQL packs it. Four runs a day until 30 Apr
 
 The app is not in `bin/site-failover-apps.json`: its router is on one site.
 
+## The test of the models
+
+The app writes a short summary with fixed rules. A local model can select the facts
+in their place when it passes a test. The app does not ask a model today.
+
+The CronJob `ski-planner-summary-test` (`summary-test/`) holds that test, for the three
+local models and then `claude-sonnet-bridge-infra` (Claude Sonnet on the model bridge):
+ten made-up cases for each, and it changes nothing in the app. It is suspended, so it
+never starts by itself. The run stops before the first question when the key lists any
+other set of names.
+
+**The condition for Sonnet.** The key lists this one hosted name only while the app has
+one user. Before a second person uses the app, take the name out of `DECLARED` in
+`ensure_keys.py` and out of `MODELS` in `summary-test/app/scripts/run.py`. The gateway
+then takes it off the key at its next start. No other hosted name goes on this key, and
+no Bedrock name.
+
+- **Not yet.** The app takes the names of `LOCAL_MODELS` in its code only. With the image
+  of today the Sonnet part ends with `SUMMARY_MODEL is not a local model` and asks
+  nothing. It needs a release of the app that takes the name.
+- **The plan.** Sonnet uses the same Claude plan as the agents. One run is 11 requests:
+  one to warm up and one for each case. At the usage limit each of them gets a 429, and
+  nothing tries again: not the test, not the gateway
+  ([One attempt to the bridge](litellm.md#one-attempt-to-the-bridge)) and not the bridge.
+
+| Part | Where |
+| --- | --- |
+| The value at the gateway | Alias `ski-planner`: Secret `litellm-key-ski-planner` in `ai`, data key `key` |
+| The same value for the app | Secret `ski-planner-model-key` in `ski-planner`, data key `SUMMARY_MODEL_KEY` |
+| The way to the gateway | The policy `ski-planner-summary-test` in `networkpolicy.yaml`, for the pod of this test only |
+
+The seal makes the value, as the target `model-key-ski-planner` ([seal.md](seal.md)). It
+has no prefix, and LiteLLM takes only a key that starts with `sk-`. So both sides put
+`sk-ski-planner-` in front: `ensure_keys.py` at the gateway, and the env of the container
+here. A new value restarts LiteLLM, and then the old key must be deleted by hand
+([litellm.md](litellm.md)).
+
+```bash
+kubectl -n ski-planner create job summary-test-1 --from=cronjob/ski-planner-summary-test
+kubectl -n ski-planner logs -f job/summary-test-1
+```
+
+The log has the result of each model, then the summaries for the blind reading, and
+the keys to them at the end. A model passes with nine of ten accepted answers, no
+missed conflict and 30 seconds or less for each answer. After the test, take
+`summary-test/` and its policy out again. When no model passes, take the key out too.
+
 ## The router
 
 `POST http://router.ski-planner.svc.cluster.local:8002/route`

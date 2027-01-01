@@ -198,3 +198,24 @@ spec:
         - ports:
             - port: "8080"
               protocol: TCP
+---
+# What the one run of the summary test may reach: the model gateway of site 1,
+# as LITELLM_URL of the cluster-settings has it, and nothing else. No DNS: the
+# address is an IP. The app itself has no such rule. Take this out together with
+# summary-test/.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: ski-planner-summary-test
+  namespace: ski-planner
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: ski-planner-summary-test
+  egress:
+    - toCIDR:
+        - 10.10.91.142/32
+      toPorts:
+        - ports:
+            - port: "4000"
+              protocol: TCP

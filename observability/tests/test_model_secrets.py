@@ -21,7 +21,8 @@ LITELLM = ROOT / "kubernetes/apps/ai/litellm/app"
 BRIDGE = ROOT / "kubernetes/apps/ai/model-bridge/app"
 DOMAINS = ("main", "finance", "workflows", "health", "infra")
 ALIASES = ("agents-coordinator", "agents-finance", "agents-health", "agents-household-finance", "agents-infra",
-           "agents-lab", "agents-main", "agents-pilot", "agents-workflows", "transcriber")
+           "agents-lab", "agents-main", "agents-pilot", "agents-workflows", "ski-planner",
+           "transcriber")
 
 # Each file: (app folder, file, Secret, data key).
 COPIES = (
@@ -73,7 +74,7 @@ def key_files(projected) -> dict[str, tuple[str, str]]:
 
 def test_the_list_has_one_path_and_one_secret_for_each_value():
     paths, names = {(app, file) for app, file, _, _ in COPIES}, {name for _, _, name, _ in COPIES}
-    assert len(paths) == len(names) == len(COPIES) == 25
+    assert len(paths) == len(names) == len(COPIES) == 26
 
 
 @pytest.mark.parametrize("app", [LITELLM, BRIDGE], ids=["litellm", "model-bridge"])
@@ -159,7 +160,9 @@ def test_the_sidecar_makes_each_key_of_the_folder(ensure_keys, monkeypatch, tmp_
     assert set(sent) == set(ensure_keys.DECLARED)
     for alias, fields in ensure_keys.DECLARED.items():
         assert fields["models"], "an empty list lets the key call each model"
-        assert sent[alias] == {"key": f"sk-test-{alias}-0000", "key_alias": alias,
+        # Only the alias with a made value gets a prefix.
+        front = "sk-ski-planner-" if alias == "ski-planner" else ""
+        assert sent[alias] == {"key": f"{front}sk-test-{alias}-0000", "key_alias": alias,
                                "metadata": {"managed_by": "tnwks-ops"}, **fields}
     assert "sk-test" not in capsys.readouterr().out
 
