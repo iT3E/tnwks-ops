@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.870.0 - 2027-01-01
+
+### Changed
+
+* The restore test of the household shares is off the list again: all three passed on 2026-12-31
+
 ## v2.869.0 - 2027-01-01
 
 ### Changed
