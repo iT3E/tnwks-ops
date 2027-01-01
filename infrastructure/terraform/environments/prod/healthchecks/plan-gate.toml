@@ -1,0 +1,18 @@
+# The residual list of the rotation change of prod/healthchecks for the plan
+# gate (effort 0018 of the CoE, contract C3), with no mode: the gate allows
+# only the changes below. replace lists the exact addresses that the plan
+# job and the apply job pass as -replace (contract C4). The change after the
+# apply removes this file, or each later plan of the root replaces again.
+
+replace = [
+  'module.healthchecks.healthchecksio_check.this["homelab-wsl"]',
+  'module.healthchecks.healthchecksio_check.this["alert-delivery"]',
+  'module.healthchecks.healthchecksio_check.this["homelab-wsl-02"]',
+  'module.healthchecks.healthchecksio_check.this["alert-delivery-wsl-02"]',
+  'module.healthchecks.healthchecksio_check.this["sce-rtr01"]',
+]
+
+[[residual]]
+address = 'module.healthchecks.healthchecksio_check.this[*]'
+action  = "replace"
+reason  = "Row 4 of the rotation table: the apply replaces the 5 checks, each with a new UUID ping URL; the slug URLs the pingers use stay the same"
