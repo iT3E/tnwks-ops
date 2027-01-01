@@ -98,6 +98,7 @@ resources:
   - ../../../apps/cert-manager/namespace.yaml
   - ../../../apps/cert-manager/cert-manager/ks.yaml
   - ../../../apps/networking/namespace.yaml
+  - ../../../apps/networking/envoy-gateway/crds/ks.yaml
   - ../../../apps/networking/ingress-nginx/ks.yaml
   # *.internal.tnwks.us on ${INGRESS_INTERNAL_ADDR} (10.6.0.200).
   - ../../../apps/networking/ingress-nginx-internal/ks.yaml

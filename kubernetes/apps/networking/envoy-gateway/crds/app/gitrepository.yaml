@@ -1,0 +1,44 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/source.toolkit.fluxcd.io/gitrepository_v1.json
+# The two CRD charts of Envoy Gateway, from one commit of its repository.
+#
+# The published charts do not fit. gateway-helm holds the controller too, and
+# gateway-crds-helm holds each channel, which is more than the 1 MiB that Helm
+# can store for one release. ignore leaves only the files that are used.
+#
+# An upgrade changes three things together: the commit, the branch when the
+# minor version changes, and the pins in
+# observability/tests/test_edge_gateway_crds.py. That test reads the CRDs of
+# the commit and measures both releases.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: envoy-gateway-crds
+  namespace: networking
+spec:
+  # A commit does not move, and Flux clones the branch again at each interval.
+  interval: 24h
+  timeout: 5m
+  url: https://github.com/envoyproxy/gateway
+  ref:
+    branch: release/v1.10
+    # The commit of the release in the next line.
+    # renovate: datasource=github-releases depName=envoyproxy/gateway
+    # v1.10.1
+    commit: e2c83b25ec870dfaec99f116ef971ddc08c8b075
+  ignore: |
+    /*
+    !/charts
+    /charts/*
+    !/charts/gateway-crds-helm
+    /charts/gateway-crds-helm/README.md
+    /charts/gateway-crds-helm/templates/*
+    !/charts/gateway-crds-helm/templates/standard-gatewayapi-crds.yaml
+    !/charts/gateway-helm
+    /charts/gateway-helm/*
+    !/charts/gateway-helm/charts
+    /charts/gateway-helm/charts/*
+    !/charts/gateway-helm/charts/crds
+    /charts/gateway-helm/charts/crds/templates
+    /charts/gateway-helm/charts/crds/crds/*
+    !/charts/gateway-helm/charts/crds/crds/generated

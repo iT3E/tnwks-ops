@@ -1,0 +1,29 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/helm.toolkit.fluxcd.io/helmrelease_v2.json
+# The 8 CRDs of Envoy Gateway, from the crds/ folder of the chart. Flux
+# creates and updates the CRDs of that folder and never deletes one. The
+# release itself holds no object.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: envoy-gateway-crds
+  namespace: networking
+spec:
+  interval: 30m
+  chart:
+    spec:
+      chart: ./charts/gateway-helm/charts/crds
+      # The version of the chart is always 0.0.0: follow the commit.
+      reconcileStrategy: Revision
+      sourceRef:
+        kind: GitRepository
+        name: envoy-gateway-crds
+  maxHistory: 2
+  install:
+    crds: CreateReplace
+    strategy:
+      name: RetryOnFailure
+  upgrade:
+    crds: CreateReplace
+    strategy:
+      name: RetryOnFailure
