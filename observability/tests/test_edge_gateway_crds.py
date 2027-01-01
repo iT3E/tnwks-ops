@@ -2,21 +2,28 @@
 (kubernetes/apps/networking/envoy-gateway/crds).
 
 The first tests read git only: the pins, the entry of each site, and that no
-setting can delete a CRD. The tests of the chart fetch the pinned commit, drop
-what the source ignores, render both releases, and compare the CRDs with
-CRDS. Each check has faults that it must find.
+setting can delete a CRD. The tests of the charts pull both charts by digest,
+drop what the sources ignore, load and render them as Helm does, and compare
+the CRDs with CRDS and with those of the commit of the release. Each check has
+faults that it must find.
 
-An upgrade changes TAG, COMMIT and, where the release changes them, CRDS.
+With no registry in reach, a run outside CI packs the charts from the commit.
+
+An upgrade changes TAG, COMMIT, the digests in CHARTS and, where the release
+changes them, CRDS.
 """
 
 import base64
 import copy
 import gzip
+import hashlib
+import io
 import json
 import os
-import re
 import subprocess
 import sys
+import tarfile
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -31,6 +38,14 @@ CRD_DIR = ROOT / "kubernetes/apps/networking/envoy-gateway/crds"
 URL = "https://github.com/envoyproxy/gateway"
 TAG = "v1.10.1"
 COMMIT = "e2c83b25ec870dfaec99f116ef971ddc08c8b075"
+# The chart of each release, and the digest of its manifest in the registry.
+CHARTS = {
+    "gateway-api-crds": (
+        "gateway-crds-helm", "sha256:731e9ac1052f7b7fd59b3a580344f2b805301f7a1ba152dedef0fb10902fff99"),
+    "envoy-gateway-crds": (
+        "gateway-helm", "sha256:5f9c690878489c3560d841a73a9d1228ed6616bbb4e40844aee9a853e0fdee9a"),
+}
+LAYER = "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
 KEEP = "helm.sh/resource-policy"
 CRD = "CustomResourceDefinition"
 # Helm stores a release in one Secret, and a Secret holds 1 MiB. The rest is
@@ -64,7 +79,6 @@ def read_git() -> dict:
     docs = [d for p in sorted((CRD_DIR / "app").glob("*.yaml")) for d in yaml.safe_load_all(p.read_text())]
     return {
         "entry": yaml.safe_load((CRD_DIR / "ks.yaml").read_text()),
-        "source_text": (CRD_DIR / "app/gitrepository.yaml").read_text(),
         **{(d["kind"], d["metadata"]["name"]): d for d in docs if "metadata" in d},
     }
 
@@ -88,20 +102,19 @@ def check_entry(git: dict) -> None:
 
 def check_objects(git: dict) -> None:
     assert {key for key in git if isinstance(key, tuple)} == {
-        ("GitRepository", "envoy-gateway-crds"), *(("HelmRelease", name) for name in CRDS)}
+        (kind, name) for name in CRDS for kind in ("OCIRepository", "HelmRelease")}
 
 
 def check_pins(git: dict) -> None:
-    spec = git["GitRepository", "envoy-gateway-crds"]["spec"]
-    assert spec["url"] == URL
-    assert spec["ref"] == {"branch": f"release/{TAG.rpartition('.')[0]}", "commit": COMMIT}
-    # The comment that Renovate reads, with the release of the commit.
-    found = re.findall(r"datasource=(\S+) depName=(\S+)\n.*?([^\"'\s]+)\n", git["source_text"])
-    assert found == [("github-releases", "envoyproxy/gateway", TAG)]
-    for name in CRDS:
-        chart = release(git, name)["chart"]["spec"]
-        assert chart["sourceRef"] == {"kind": "GitRepository", "name": "envoy-gateway-crds"}
-        assert chart["reconcileStrategy"] == "Revision"
+    for name, (chart, digest) in CHARTS.items():
+        spec = git["OCIRepository", name]["spec"]
+        assert spec["url"] == f"oci://docker.io/envoyproxy/{chart}", name
+        # Renovate changes the two together. Flux pulls the digest.
+        assert spec["ref"] == {"tag": TAG, "digest": digest}, name
+        # Flux reads ignore only when it extracts the layer.
+        assert spec["layerSelector"] == {"mediaType": LAYER, "operation": "extract"}, name
+        assert release(git, name)["chartRef"] == {"kind": "OCIRepository", "name": name}
+        assert "chart" not in release(git, name), name
 
 
 def check_no_delete(git: dict) -> None:
@@ -138,7 +151,7 @@ def at(*path, value):
 
 API = ("HelmRelease", "gateway-api-crds")
 ENVOY = ("HelmRelease", "envoy-gateway-crds")
-SOURCE = ("GitRepository", "envoy-gateway-crds")
+SOURCE = ("OCIRepository", "gateway-api-crds")
 
 
 @pytest.mark.parametrize(("check", "fault"), [
@@ -148,11 +161,12 @@ SOURCE = ("GitRepository", "envoy-gateway-crds")
     (check_entry, at("entry", "spec", "path", value="./kubernetes/apps/networking")),
     (check_entry, at("entry", "spec", "sourceRef", "name", value="other")),
     (check_objects, at(("ConfigMap", "more"), value={})),
-    (check_pins, at(SOURCE, "spec", "ref", "commit", value="0" * 40)),
+    (check_pins, at(SOURCE, "spec", "ref", "digest", value="sha256:" + "0" * 64)),
     (check_pins, at(SOURCE, "spec", "ref", value={"tag": TAG})),
-    (check_pins, at(SOURCE, "spec", "url", value="https://github.com/example/gateway")),
-    (check_pins, at("source_text", value="")),
-    (check_pins, at(API, "spec", "chart", "spec", "reconcileStrategy", value="ChartVersion")),
+    (check_pins, at(SOURCE, "spec", "ref", "tag", value="v1.10.0")),
+    (check_pins, at(SOURCE, "spec", "url", value="oci://registry.example.org/gateway-crds-helm")),
+    (check_pins, at(SOURCE, "spec", "layerSelector", "operation", value="copy")),
+    (check_pins, at(API, "spec", "chartRef", "name", value="envoy-gateway-crds")),
     (check_no_delete, at(API, "spec", "install", value={"remediation": {"retries": 3}})),
     (check_no_delete, at(API, "spec", "install", "remediation", value={"remediateLastFailure": True})),
     (check_no_delete, at(API, "spec", "upgrade", "strategy", "name", value="RemediateOnFailure")),
@@ -178,28 +192,109 @@ def test_each_site_has_the_entry(site):
 # ---------------------------------------------------------------- the charts
 
 
+def get(url: str, **headers) -> bytes:
+    request = urllib.request.Request(url)
+    for key, value in headers.items():
+        # The registry sends a blob to another host, which must not get the token.
+        request.add_unredirected_header(key, value)
+    with urllib.request.urlopen(request, timeout=60) as answer:
+        return answer.read()
+
+
+def pull(chart: str, digest: str) -> dict[str, bytes]:
+    """The files of a published chart. Each part must have its digest."""
+    scope = f"repository:envoyproxy/{chart}:pull"
+    token = json.loads(get(f"https://auth.docker.io/token?service=registry.docker.io&scope={scope}"))["token"]
+
+    def part(kind: str, want: str, accept: str) -> bytes:
+        data = get(f"https://registry-1.docker.io/v2/envoyproxy/{chart}/{kind}/{want}",
+                   Authorization=f"Bearer {token}", Accept=accept)
+        assert "sha256:" + hashlib.sha256(data).hexdigest() == want
+        return data
+    manifest = json.loads(part("manifests", digest, "application/vnd.oci.image.manifest.v1+json"))
+    (layer,) = [la["digest"] for la in manifest["layers"] if la["mediaType"] == LAYER]
+    with tarfile.open(fileobj=io.BytesIO(part("blobs", layer, LAYER))) as tar:
+        return {m.name: tar.extractfile(m).read() for m in tar.getmembers() if m.isfile()}
+
+
+def git_run(path: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True, check=True,
+                          timeout=300).stdout
+
+
 @pytest.fixture(scope="module")
-def upstream(tmp_path_factory) -> Path:
-    """The files of the pinned commit."""
+def packed(tmp_path_factory) -> dict[str, dict[str, bytes]]:
+    """The files of both charts from the commit of the release."""
     path = tmp_path_factory.mktemp("upstream")
-    for args in (["init", "-q"], ["fetch", "-q", "--depth", "1", URL + ".git", COMMIT],
-                 ["checkout", "-q", "FETCH_HEAD"]):
-        done = subprocess.run(["git", "-C", str(path), *args], check=False, capture_output=True,
-                              text=True, timeout=300)
-        if done.returncode and not os.environ.get("CI"):
-            pytest.skip(f"no fetch of the commit: {done.stderr[-200:]}")
-        assert done.returncode == 0, done.stderr
-    return path
+    try:
+        git_run(path, "init", "-q")
+        git_run(path, "fetch", "-q", "--depth", "1", URL + ".git", COMMIT)
+        git_run(path, "checkout", "-q", "FETCH_HEAD")
+    except subprocess.CalledProcessError as error:
+        if os.environ.get("CI"):
+            raise
+        pytest.skip(f"no fetch of the commit: {error.stderr[-200:]}")
+    return {name: {str(f.relative_to(path / "charts")): f.read_bytes()
+                   for f in sorted((path / "charts" / chart).rglob("*")) if f.is_file()}
+            for name, (chart, _) in CHARTS.items()}
 
 
-def artifact(git: dict, upstream: Path, tmp_path: Path) -> list[str]:
+@pytest.fixture(scope="module")
+def published() -> dict[str, dict[str, bytes]] | None:
+    """The files of both charts from the registry, or None with no registry in
+    reach. In CI that is an error."""
+    try:
+        return {name: pull(chart, digest) for name, (chart, digest) in CHARTS.items()}
+    except OSError:
+        if os.environ.get("CI"):
+            raise
+        return None
+
+
+@pytest.fixture(scope="module")
+def charts(published, packed, tmp_path_factory) -> dict[str, Path]:
+    """A folder for each release with the files of its chart, in the index of
+    a Git repository, so that Git can read the ignore rules."""
+    out = {}
+    for name, files in (published or packed).items():
+        out[name] = tmp_path_factory.mktemp(name)
+        for path, data in files.items():
+            (out[name] / path).parent.mkdir(parents=True, exist_ok=True)
+            (out[name] / path).write_bytes(data)
+        git_run(out[name], "init", "-q")
+        git_run(out[name], "add", "-f", "-A")
+    return out
+
+
+def artifact(git: dict, folder: Path, name: str, tmp_path: Path) -> dict[str, str]:
     """The files that the source leaves in the artifact."""
     rules = tmp_path / "ignore"
-    rules.write_text(git["GitRepository", "envoy-gateway-crds"]["spec"]["ignore"])
+    rules.write_text(git["OCIRepository", name]["spec"]["ignore"])
+
     def files(*args):
-        return set(subprocess.run(["git", "-C", str(upstream), "ls-files", "-c", *args],
-                                  capture_output=True, text=True, check=True).stdout.split("\n")) - {""}
-    return sorted(files() - files("-i", "-X", str(rules)))
+        return set(git_run(folder, "ls-files", "-c", *args).split("\n")) - {""}
+    return {path: (folder / path).read_text() for path in sorted(files() - files("-i", "-X", str(rules)))}
+
+
+def load(files: dict[str, str], name: str) -> list[dict[str, str]]:
+    """The chart and its subcharts, as Helm loads an archive: one top folder,
+    and a Chart.yaml in each chart."""
+    assert len({path.split("/")[0] for path in files}) == 1, name
+
+    def one(chart: dict[str, str]) -> list[dict[str, str]]:
+        assert "Chart.yaml" in chart, f"{name}: a chart with no Chart.yaml"
+        own, below = {}, {}
+        for path, text in chart.items():
+            if path.startswith("charts/"):
+                _, sub, rest = path.split("/", 2)
+                below.setdefault(sub, {})[rest] = text
+            else:
+                own[path] = text
+        # Helm takes a chart with a missing subchart too, and then has no CRD of it.
+        needs = {d["name"] for d in yaml.safe_load(own["Chart.yaml"]).get("dependencies") or []}
+        assert needs == set(below), f"{name}: the subcharts"
+        return [own, *(c for sub in below.values() for c in one(sub))]
+    return one({path.split("/", 1)[1]: text for path, text in files.items()})
 
 
 def post_render(spec: dict, docs: list[dict]) -> list[dict]:
@@ -216,16 +311,14 @@ def post_render(spec: dict, docs: list[dict]) -> list[dict]:
     return docs
 
 
-def render(git: dict, upstream: Path, files: list[str], name: str) -> dict:
-    """What Helm makes of one release: the objects of its crds/ folder, the
+def render(git: dict, folder: Path, name: str, tmp_path: Path) -> dict:
+    """What Helm makes of one release: the objects of its crds/ folders, the
     objects of its templates, and the size of its record."""
     spec = release(git, name)
-    root = spec["chart"]["spec"]["chart"].removeprefix("./") + "/"
-    chart = {f.removeprefix(root): (upstream / f).read_text() for f in files if f.startswith(root)}
-    assert "Chart.yaml" in chart, name
-    values = yaml.safe_load(chart["values.yaml"])
+    loaded = load(artifact(git, folder, name, tmp_path), name)
+    values = yaml.safe_load(loaded[0].get("values.yaml", "{}"))
     crds, objects = [], []
-    for path, text in chart.items():
+    for path, text in [item for chart in loaded for item in chart.items()]:
         if path.startswith("crds/"):
             crds += [d for d in yaml.load_all(text, Loader=yaml.CSafeLoader) if d]
         elif path.startswith("templates/"):
@@ -241,13 +334,14 @@ def render(git: dict, upstream: Path, files: list[str], name: str) -> dict:
                 objects += [d for d in yaml.load_all(body, Loader=yaml.CSafeLoader) if d]
     objects = post_render(spec, objects)
     manifest = "---\n".join(yaml.dump(d, Dumper=yaml.CSafeDumper) for d in objects)
-    return {"crds": crds, "objects": objects, "size": record_size(chart, values, spec, manifest)}
+    return {"crds": crds, "objects": objects, "version": yaml.safe_load(loaded[0]["Chart.yaml"])["version"],
+            "size": record_size(loaded[0], values, spec, manifest)}
 
 
 def record_size(chart: dict, values: dict, spec: dict, manifest: str) -> int:
     """The size of the release in its Secret: the JSON of the release, with
     each file of the chart in base64, then gzip, then base64 (encodeRelease in
-    the release storage of Helm)."""
+    the release storage of Helm). It does not hold the subcharts."""
     def entry(path):
         return {"name": path, "data": base64.b64encode(chart[path].encode()).decode(),
                 "modtime": "2026-12-31T00:00:00.000000000Z"}
@@ -259,11 +353,10 @@ def record_size(chart: dict, values: dict, spec: dict, manifest: str) -> int:
     return len(base64.b64encode(gzip.compress(json.dumps(record).encode(), 9)))
 
 
-def check_charts(git: dict, upstream: Path, tmp_path: Path) -> dict[str, int]:
-    files = artifact(git, upstream, tmp_path)
-    sizes = {}
+def check_charts(git: dict, charts: dict[str, Path], tmp_path: Path) -> dict[str, dict]:
+    out = {}
     for name, want in CRDS.items():
-        made = render(git, upstream, files, name)
+        made = out[name] = render(git, charts[name], name, tmp_path)
         for doc in made["crds"] + made["objects"]:
             assert doc["kind"] == CRD, f"{name}: {doc['kind']} {doc['metadata']['name']}"
         got = {d["metadata"]["name"]: {v["name"] for v in d["spec"]["versions"]}
@@ -271,20 +364,35 @@ def check_charts(git: dict, upstream: Path, tmp_path: Path) -> dict[str, int]:
         assert got == want, name
         for doc in made["objects"]:
             assert doc["metadata"]["annotations"].get(KEEP) == "keep", doc["metadata"]["name"]
-        sizes[name] = made["size"]
         assert made["size"] < ROOM * SECRET_LIMIT, (name, made["size"])
-    assert not render(git, upstream, files, "envoy-gateway-crds")["objects"]
-    return sizes
+    assert not out["envoy-gateway-crds"]["objects"]
+    return out
 
 
-def test_the_charts_hold_the_crds_and_nothing_else(upstream, tmp_path):
-    print(check_charts(read_git(), upstream, tmp_path))
+def test_the_charts_hold_the_crds_and_nothing_else(charts, tmp_path):
+    made = check_charts(read_git(), charts, tmp_path)
+    print({name: one["size"] for name, one in made.items()})
 
 
-def ignore_less(line: str):
-    """A fault: the source ignores one path less."""
+def test_the_published_charts_have_the_crds_of_the_commit(published, packed, charts, tmp_path):
+    if not published:
+        pytest.skip("no registry in reach")
+    made = check_charts(read_git(), charts, tmp_path)
+    source = {
+        "gateway-api-crds": ["gateway-crds-helm/templates/standard-gatewayapi-crds.yaml"],
+        "envoy-gateway-crds": [p for p in packed["envoy-gateway-crds"] if "/crds/crds/generated/" in p],
+    }
+    for name, paths in source.items():
+        assert made[name]["version"] == TAG, name
+        assert paths, name
+        for path in paths:
+            assert published[name][path] == packed[name][path], path
+
+
+def ignore_less(name: str, line: str):
+    """A fault: a source has one of its ignore rules less."""
     def fault(git: dict) -> None:
-        spec = git["GitRepository", "envoy-gateway-crds"]["spec"]
+        spec = git["OCIRepository", name]["spec"]
         assert line + "\n" in spec["ignore"]
         spec["ignore"] = spec["ignore"].replace(line + "\n", "", 1)
     return fault
@@ -299,22 +407,27 @@ def patch_less(index: int):
 
 @pytest.mark.parametrize("fault", [
     patch_less(0), patch_less(1), patch_less(2),
-    ignore_less("/charts/gateway-crds-helm/templates/*"),
-    ignore_less("/charts/gateway-helm/charts/crds/templates"),
-    ignore_less("/charts/gateway-helm/charts/crds/crds/*"),
-    ignore_less("!/charts/gateway-helm/charts/crds/crds/generated"),
+    ignore_less("gateway-api-crds", "/gateway-crds-helm/templates/*"),
+    ignore_less("gateway-api-crds", "!/gateway-crds-helm/Chart.yaml"),
+    ignore_less("envoy-gateway-crds", "/gateway-helm/*"),
+    ignore_less("envoy-gateway-crds", "!/gateway-helm/charts"),
+    ignore_less("envoy-gateway-crds", "/gateway-helm/charts/crds/*"),
+    ignore_less("envoy-gateway-crds", "!/gateway-helm/charts/crds/Chart.yaml"),
+    ignore_less("envoy-gateway-crds", "/gateway-helm/charts/crds/crds/*"),
+    ignore_less("envoy-gateway-crds", "!/gateway-helm/charts/crds/crds/generated"),
     at(API, "spec", "values", "crds", "gatewayAPI", "channel", value="experimental"),
     at(API, "spec", "values", "crds", "gatewayAPI", "enabled", value=False),
-], ids=["no keep", "with the policy", "with its binding", "each channel", "the template of the subchart",
+], ids=["no keep", "with the policy", "with its binding", "each channel", "no Chart.yaml",
+        "the controller", "no subchart", "the template of the subchart", "no Chart.yaml of the subchart",
         "the other CRD file", "no CRD of Envoy Gateway", "another channel", "off"])
-def test_the_charts_find_a_fault(fault, upstream, tmp_path):
+def test_the_charts_find_a_fault(fault, charts, tmp_path):
     git = copy.deepcopy(read_git())
     fault(git)
     with pytest.raises(AssertionError):
-        check_charts(git, upstream, tmp_path)
+        check_charts(git, charts, tmp_path)
 
 
-def test_a_release_over_the_limit_is_found(upstream, tmp_path, monkeypatch):
+def test_a_release_over_the_limit_is_found(charts, tmp_path, monkeypatch):
     monkeypatch.setattr(sys.modules[__name__], "ROOM", 0.5)
     with pytest.raises(AssertionError):
-        check_charts(read_git(), upstream, tmp_path)
+        check_charts(read_git(), charts, tmp_path)

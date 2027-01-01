@@ -10,14 +10,9 @@ metadata:
   namespace: networking
 spec:
   interval: 30m
-  chart:
-    spec:
-      chart: ./charts/gateway-helm/charts/crds
-      # The version of the chart is always 0.0.0: follow the commit.
-      reconcileStrategy: Revision
-      sourceRef:
-        kind: GitRepository
-        name: envoy-gateway-crds
+  chartRef:
+    kind: OCIRepository
+    name: envoy-gateway-crds
   maxHistory: 2
   install:
     crds: CreateReplace

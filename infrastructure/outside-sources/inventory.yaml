@@ -135,12 +135,6 @@ classes:
         addresses:
           - github.com/kubernetes-sigs/agent-sandbox
           - github.com/rancher/local-path-provisioner
-      # The CRDs of the Gateway API and of Envoy Gateway, for this file only.
-      - method: git-bundle
-        files:
-          - kubernetes/apps/networking/envoy-gateway/crds/app/gitrepository.yaml
-        addresses:
-          - github.com/envoyproxy/gateway
       - method: oci-chart
         addresses:
           - oci://ghcr.io/home-operations/charts/kopiur
