@@ -1,0 +1,3 @@
+kind: Added
+body: The dev site of the ski planner has a suspended job that will measure one public elevation tile against known survey marks. It waits for a way out of its namespace and for a release of the app, and the app uses nothing of it.
+time: 2027-01-01T21:00:00Z

@@ -2,7 +2,8 @@
 
 A second site of the [ski planner](ski-planner.md) that shows work before its
 release: `http://ski-dev.home.arpa`, on the home network and the VPN only. It runs
-on homelab-wsl-02. Manifests: `kubernetes/apps/ski-dev/`.
+on homelab-wsl-02. Manifests: `kubernetes/apps/ski-dev/`. The suspended job beside it
+is in [ski-elevation.md](ski-elevation.md).
 
 Its code can be work that nobody has reviewed, so the site treats it as hostile:
 

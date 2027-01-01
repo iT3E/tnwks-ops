@@ -1,0 +1,110 @@
+---
+# One elevation tile of the USGS, from degrees to UTM metres, and how far it misses
+# known survey marks (docs/apps/ski-elevation.md). The app uses nothing of it.
+#
+# It is suspended, and it can not work yet:
+# - default-deny (../../namespace.yaml) lets no pod out, so the first step stops at
+#   the name of the host. That rule is not changed here.
+# - the last step needs a release of the app that has elevation_file.py.
+#
+# A CronJob and not a Job: the Flux account of an app may not write a Job
+# (docs/operations/flux-lockdown.md).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ski-elevation-try
+  labels:
+    app.kubernetes.io/name: ski-elevation-try
+spec:
+  suspend: true
+  # Not a plan. For one run, set a minute of that day.
+  schedule: "7 12 31 12 *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: ski-elevation-try
+        spec:
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          restartPolicy: Never
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 10001
+            runAsNonRoot: true
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          # Each step has the room that the quota leaves beside the page.
+          initContainers:
+            - name: fetch
+              image: ghcr.io/it3e/tnwks-ski-planner:0.26.1@sha256:e9a28d86a96c455a4698611608ea13195261486159f7d49b11fa16190be49315
+              command: ["python3", "/scripts/fetch.py", "/work/tile.tif"]
+              env: &tile
+                # A dated file, so it stays the same. The size and the ETag are of its store.
+                - name: TILE_URL
+                  value: https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/historical/n38w120/USGS_13_n38w120_20250514.tif
+                - name: TILE_SIZE
+                  value: "451129925"
+                - name: TILE_ETAG
+                  value: 951230e8ff59a05ae1b3a94eaebe19e7-87
+              resources: &room
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: 500m
+                  memory: 256Mi
+              securityContext: &closed
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts: &mounts
+                - name: work
+                  mountPath: /work
+                - name: tmp
+                  mountPath: /tmp
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+            - name: convert
+              image: ghcr.io/osgeo/gdal:alpine-small-3.13.4@sha256:5a17c490fec60341b8c560265e0df28328bee270f1e545cd751c305cf4204c18
+              command: ["/bin/sh", "/scripts/convert.sh"]
+              env:
+                # NAD 83 (2011) in degrees, and the same in UTM zone 11.
+                - name: SOURCE_CRS
+                  value: EPSG:6318
+                - name: TARGET_CRS
+                  value: EPSG:6340
+                - name: HOME
+                  value: /tmp
+              resources: *room
+              securityContext: *closed
+              volumeMounts: *mounts
+          containers:
+            - name: measure
+              image: ghcr.io/it3e/tnwks-ski-planner:0.26.1@sha256:e9a28d86a96c455a4698611608ea13195261486159f7d49b11fa16190be49315
+              command: ["python3", "/scripts/measure.py"]
+              env: *tile
+              resources: *room
+              securityContext: *closed
+              volumeMounts: *mounts
+          volumes:
+            # The tile has 0.45 GB. The new file has 0.4 GB with no packing.
+            - name: work
+              emptyDir:
+                sizeLimit: 2Gi
+            - name: tmp
+              emptyDir:
+                sizeLimit: 64Mi
+            - name: scripts
+              configMap:
+                name: ski-elevation-try
