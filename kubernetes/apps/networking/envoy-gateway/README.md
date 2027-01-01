@@ -45,3 +45,22 @@ that changes its rule. Write only the four fields: no host, and no comment.
 The name of the Prometheus object is in quotes. Without them, the name and its
 colon look like an address to observability/tests/test_prometheus_policy.py,
 which lists each file that calls Prometheus.
+
+## The internal Gateway
+
+`internal/` holds the Gateway of the LAN hosts. It uses the files of `public/`,
+and its patches hold each difference: the names, the client address (the one of
+the connection) and the header `X-Homelab-Site`.
+
+- **Listeners.** One for HTTPS and one for HTTP, each with no host name. A route
+  names its hosts. On HTTP, a host with no route of its own gets a redirect to
+  HTTPS.
+- **Addresses.** The Service `edge-internal` has an address of the cluster only.
+  The Services in `shared-vip.yaml` hold the shared addresses, which both sites
+  announce (docs/wsl/multi-site.md).
+- **Check.** The test route answers 403 on each address, with the name of the
+  site in `X-Homelab-Site`:
+
+```sh
+curl -sS -o /dev/null -D - --connect-to "<test host>:443:10.10.95.204:443" "https://<test host>/"
+```

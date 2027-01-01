@@ -1,0 +1,5 @@
+kind: Added
+body: >-
+  Envoy Gateway on homelab-wsl-02, with an internal Gateway on two new shared
+  addresses. No name leads to them.
+time: 2026-12-31T16:00:00.000000000Z
