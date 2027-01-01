@@ -1,6 +1,0 @@
-kind: Changed
-body: >-
-  The uptime probes ask seven more apps for their names under the apex. The
-  probes of Alertmanager, Prometheus and Pyrra are new, and run from
-  homelab-wsl-02.
-time: 2027-01-01T01:00:00.000000000Z

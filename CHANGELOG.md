@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.856.0 - 2027-01-01
+
+### Changed
+
+* The uptime probes ask seven more apps for their names under the apex. The probes of Alertmanager, Prometheus and Pyrra are new, and run from homelab-wsl-02.
+
 ## v2.855.0 - 2027-01-01
 
 ### Added
