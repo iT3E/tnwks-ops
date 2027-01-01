@@ -72,7 +72,7 @@ spec:
             # both ends of the Vector protocol are one release.
             image:
               repository: timberio/vector
-              tag: 0.61.0-distroless-libc@sha256:1a3451978644d5cd4b99a0b28c990791e2f7e1efbea4184122f1c59a56448143
+              tag: 0.64.0-distroless-libc@sha256:f75f686abdee401e65ea3c09f8d7cb404ee26b06716ff205b83c2835ceba1ad3
             args:
               - "--config"
               - "/etc/vector/vector.yaml"
