@@ -32,7 +32,8 @@ any time of day (the rule of our own images in
 `.github/renovate/autoMerge.json5`,
 [docs/operations/renovate.md](../operations/renovate.md)). The image of the
 host server of main is the one that a person reviews, as the other MCP
-servers are.
+servers are. The live site of the ski planner waits for a merge by hand, after
+its dev site ([ski-dev.md](../apps/ski-dev.md)).
 
 | Repo | Language | Image | Pinned here as |
 | --- | --- | --- | --- |
@@ -60,8 +61,9 @@ What stays here:
   Actions secret. `task privacy:edit` here copies a changed list to every
   repository of the account that has that secret, found through the API
   (`bin/privacy-terms`); `task privacy:sync` here retries a failed copy. A
-  new repo gets the secret once, by hand, with its own `task privacy:sync`
-  from a tnwks-ops checkout; from then on edits here reach it. Every repo
+  new public repo gets the secret from the Deploy job "Privacy terms" once its
+  name is in `privacy-terms-repos.txt` of the GitHub Terraform root; from then
+  on edits here reach it. Every repo
   must read the secret the same way (one term per line, `#` comments, as
   `bin/privacy-check` does), since they all get the same value.
 - The shared Renovate presets `commitMessage.json5`, `labels.json5` and

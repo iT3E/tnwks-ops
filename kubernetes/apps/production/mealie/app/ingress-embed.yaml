@@ -35,7 +35,7 @@ spec:
   ingressClassName: nginx-internal
   rules:
     - host: &host "mealie-embed.${INTERNAL_DOMAIN}"
-      http:
+      http: &http
         paths:
           - path: /
             pathType: Prefix
@@ -44,9 +44,12 @@ spec:
                 name: mealie
                 port:
                   number: 9000
+    - host: &apexHost "mealie-embed.${SECRET_DOMAIN}"
+      http: *http
   tls:
     - hosts:
         - *host
+        - *apexHost
 ---
 # The password login, the token and OIDC logins and the reverse-proxy login:
 # a 403 from the controller, never proxied (the deny list holds every
@@ -62,7 +65,7 @@ spec:
   ingressClassName: nginx-internal
   rules:
     - host: &host "mealie-embed.${INTERNAL_DOMAIN}"
-      http:
+      http: &http
         paths:
           - path: /(login|api/auth/(token|oauth|reverse-proxy))
             pathType: ImplementationSpecific
@@ -71,9 +74,12 @@ spec:
                 name: mealie
                 port:
                   number: 9000
+    - host: &apexHost "mealie-embed.${SECRET_DOMAIN}"
+      http: *http
   tls:
     - hosts:
         - *host
+        - *apexHost
 ---
 # /kiosk-login: the pod of kiosk-login/ on this site (it holds no state).
 apiVersion: networking.k8s.io/v1
@@ -86,7 +92,7 @@ spec:
   ingressClassName: nginx-internal
   rules:
     - host: &host "mealie-embed.${INTERNAL_DOMAIN}"
-      http:
+      http: &http
         paths:
           - path: /kiosk-login
             pathType: ImplementationSpecific
@@ -95,6 +101,9 @@ spec:
                 name: mealie-kiosk-login
                 port:
                   name: http
+    - host: &apexHost "mealie-embed.${SECRET_DOMAIN}"
+      http: *http
   tls:
     - hosts:
         - *host
+        - *apexHost

@@ -383,12 +383,13 @@ resource "aws_cognito_user_pool_client" "oauth2_proxy" {
   # oauth2-proxy derives the callback per entry host (no static redirect_url in
   # its helmrelease), so BOTH callbacks must be registered here or Cognito
   # rejects the public flow with "redirect_uri mismatch".
-  # The grafana.internal.tnwks.us entry is the post-enrollment landing for the
-  # /passkeys/add managed-login flow.
+  # The two Grafana entries are the post-enrollment landing for the
+  # /passkeys/add managed-login flow, one per host name of Grafana.
   callback_urls = [
     "https://oauth2.internal.tnwks.us/oauth2/callback",
     "https://oauth2.tnwks.us/oauth2/callback",
     "https://grafana.internal.tnwks.us/",
+    "https://grafana.tnwks.us/",
   ]
   logout_urls = [
     "https://oauth2.internal.tnwks.us/oauth2/sign_out",
@@ -829,17 +830,22 @@ resource "aws_cognito_user_pool_client" "immich" {
 
   # Web login (/auth/login), linking an account from the user settings page
   # (/user-settings), and the mobile app through Immich's https redirect
-  # (Cognito can't take the app's app.immich:/// scheme).
+  # (Cognito can't take the app's app.immich:/// scheme). Each on both host
+  # names of Immich.
   callback_urls = [
     "https://immich.internal.tnwks.us/auth/login",
     "https://immich.internal.tnwks.us/user-settings",
     "https://immich.internal.tnwks.us/api/oauth/mobile-redirect",
+    "https://immich.tnwks.us/auth/login",
+    "https://immich.tnwks.us/user-settings",
+    "https://immich.tnwks.us/api/oauth/mobile-redirect",
   ]
 
   # Immich's logout sends the browser to Cognito's /logout, which only
   # redirects to a registered logout_uri.
   logout_urls = [
     "https://immich.internal.tnwks.us/auth/login",
+    "https://immich.tnwks.us/auth/login",
   ]
 
   allowed_oauth_flows                  = ["code"]

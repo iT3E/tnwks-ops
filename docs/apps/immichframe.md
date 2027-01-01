@@ -2,7 +2,8 @@
 
 The kitchen display's screensaver: a slideshow of Immich's **Kitchen
 screensaver** album with a clock and today's family events, at
-`https://immichframe.internal.tnwks.us` (LAN and admin VPN only,
+`https://immichframe.internal.tnwks.us` and the same name under the apex
+(LAN and admin VPN only,
 `nginx-internal`). The display shows it through the ImmichFrame Android app,
 set as the tablet's Android screensaver (a "dream"), so it starts when the
 display has been idle for 5 minutes and a tap goes back to the Home Assistant

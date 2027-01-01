@@ -1,7 +1,7 @@
 # Immich
 
-Self-hosted photo library at `https://immich.internal.tnwks.us` (LAN and
-admin VPN only, `nginx-internal`). Its first job is holding the photos the
+Self-hosted photo library at `https://immich.internal.tnwks.us` and
+`https://immich.tnwks.us` (LAN and admin VPN only, `nginx-internal`). Its first job is holding the photos the
 kitchen screensaver shows: an hourly job mirrors the Google Photos shared
 albums listed in Home Assistant into Immich, and
 [ImmichFrame](immichframe.md), the kitchen display's Android screensaver,
@@ -70,6 +70,9 @@ API keys that a proxy session would block.
   (`autoLaunch: false`), so the password accounts below keep working.
 - Logout goes through Cognito's `/logout` back to `/auth/login` (the
   client's registered `logout_uri`).
+- The client holds the callbacks and the `logout_uri` for two host names,
+  `immich.internal.tnwks.us` and `immich.tnwks.us`. `app/config/immich.yaml`
+  uses the second.
 
 ## Accounts and keys
 

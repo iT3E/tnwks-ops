@@ -183,6 +183,11 @@ later, with its read credential):
   exposed-secret reports, and the gateway refuses each tool that the route
   does not name: no exec, no run, no write, no list across all namespaces,
   no node log. `tools/cluster.json` is the dump.
+  The cluster server of infra (route `/infra-cluster/`) and its copy at
+  site 2 have the same role in the namespaces that
+  `agents/infra/read-access` and `agents/infra/site2/read-access` name.
+  There they also read the Cilium network policies and the Gateway API
+  objects, and they read the cluster-scoped `gatewayclasses`.
 
 - `/main-flux/`: the Flux server of main
   (`kubernetes/apps/ai/agents/main/flux-mcp`), the Flux MCP server of the

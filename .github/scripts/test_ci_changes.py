@@ -7,6 +7,7 @@ from __future__ import annotations
 import importlib.machinery
 import importlib.util
 import json
+import re
 import tomllib
 import unittest
 from pathlib import Path
@@ -19,7 +20,7 @@ loader.exec_module(ci_changes)
 
 CONFIG = tomllib.loads((ROOT / ".github/ci/domains.toml").read_text())
 # The fields documented above [groups.terraform.*] in domains.toml.
-TERRAFORM_FIELDS = {"title", "root", "runner", "backend", "plan_role", "apply_role", "plan_gate", "prod_role", "plan_session_policy", "lock", "tf_vars", "enabled_var", "mask_sops", "drift", "paths"}
+TERRAFORM_FIELDS = {"title", "root", "runner", "backend", "plan_role", "apply_role", "owner_applied", "plan_gate", "prod_role", "plan_session_policy", "lock", "tf_vars", "enabled_var", "mask_sops", "drift", "paths"}
 # The values of backend (effort 0018, task 2.13). local: terraform.yaml plans
 # and applies the root. move: its state moves (state-move.yaml), and
 # terraform.yaml skips it. state-admin: state-move.yaml applies it
@@ -33,6 +34,33 @@ def check_terraform_spec(test, name, spec):
         test.assertIn(field, spec, f"{name} has no {field}")
     test.assertIn(spec["backend"], BACKENDS, f"{name}: unknown backend")
     test.assertLessEqual(set(spec), TERRAFORM_FIELDS, f"{name}: unknown field")
+
+
+def check_roles(test, name, spec):
+    """Contract C2 of effort 0018: the plan role and the apply role that
+    bootstrap/state makes for the root, by name. A root marked
+    owner_applied = true (effort 0023) has the plan role only. Each other root
+    needs both."""
+    base = "tnwks-tf-" + spec["root"].replace("/", "-")
+    test.assertEqual(spec.get("plan_role"), f"{base}-plan", name)
+    roles = [spec["plan_role"]]
+    if "owner_applied" in spec:
+        test.assertIs(spec["owner_applied"], True, f"{name}: owner_applied is true or absent")
+        test.assertNotIn("apply_role", spec, f"{name}: the owner applies it, so it has no apply role")
+        # state-move.yaml applies the other backends.
+        test.assertEqual(spec["backend"], "local", f"{name}: owner_applied is for backend local")
+    else:
+        test.assertEqual(spec.get("apply_role"), f"{base}-apply", name)
+        roles.append(spec["apply_role"])
+    for role in roles:
+        test.assertRegex(role, r"^[A-Za-z0-9+=,.@_-]{1,64}$", name)
+
+
+def state_ci_roots():
+    """root -> the text of its entry in ci_roots of bootstrap/state."""
+    text = (ROOT / "infrastructure/terraform/environments/bootstrap/state/main.tf").read_text()
+    entries = text[text.index("  ci_roots = {"):]
+    return dict(re.findall(r'^    "([a-z0-9/-]+)" *= \{(\}|.*?^    \})', entries, re.M | re.S))
 
 
 # Labels homelab-wsl's ops runner carries: terraform.yaml's drift job runs
@@ -70,9 +98,9 @@ class Glob(unittest.TestCase):
 
 
 class Domains(unittest.TestCase):
-    def test_media_bump_is_kubernetes_and_observability_contracts_only(self):
+    def test_media_bump_is_kubernetes_observability_contracts_and_outside_sources_only(self):
         domains, groups = on(["kubernetes/apps/media/sonarr/app/helmrelease.yaml"])
-        self.assertEqual(domains, {"kubernetes", "observability"})
+        self.assertEqual(domains, {"kubernetes", "observability", "outside_sources"})
         self.assertEqual(groups["terraform"], [])
 
     def test_manifest_change_skips_the_long_tests(self):
@@ -111,17 +139,33 @@ class Domains(unittest.TestCase):
         domains, _ = on(["kubernetes/apps/monitoring/grafana/app/helmrelease.yaml"])
         self.assertIn("observability_rehearsals", domains)
 
+    def test_a_file_that_can_name_a_source_runs_the_inventory_check(self):
+        for path in ["Taskfile.yml",
+                     ".pre-commit-config.yaml",
+                     ".github/workflows/actionlint.yaml",
+                     "infrastructure/ansible/requirements.yml",
+                     "infrastructure/outside-sources/inventory.yaml",
+                     "infrastructure/terraform/environments/prod/unifi/.terraform.lock.hcl",
+                     "kubernetes/flux/meta/helm/cilium.yaml",
+                     "talos/ms-01/controlplane.yaml"]:
+            domains, _ = on([path])
+            self.assertIn("outside_sources", domains, path)
+
+    def test_the_inventory_runs_its_tests(self):
+        domains, _ = on(["infrastructure/outside-sources/inventory.yaml"])
+        self.assertEqual(domains, {"outside_sources", "workflows"})
+
     def test_home_assistant(self):
         domains, _ = on(["kubernetes/apps/home-automation/home-assistant/app/config/automations.yaml"])
-        self.assertEqual(domains, {"kubernetes", "observability", "home_assistant"})
+        self.assertEqual(domains, {"kubernetes", "observability", "home_assistant", "outside_sources"})
 
     def test_talos_patch_runs_ansible(self):
         domains, _ = on(["talos/wsl/patches/talos-api-access.yaml"])
-        self.assertEqual(domains, {"ansible"})
+        self.assertEqual(domains, {"ansible", "outside_sources"})
 
     def test_audit_policy_runs_its_rule_tests(self):
         domains, _ = on(["talos/wsl-02/patches/audit-policy.yaml"])
-        self.assertEqual(domains, {"ansible", "observability"})
+        self.assertEqual(domains, {"ansible", "observability", "outside_sources"})
 
     def test_docs_only_runs_nothing(self):
         domains, groups = on(["docs/operations/ci.md", "README.md", ".changes/unreleased/x.yaml"])
@@ -234,13 +278,43 @@ class Domains(unittest.TestCase):
     def test_roles(self):
         """Contract C2 of effort 0018: each root has the plan role and the
         apply role that bootstrap/state makes for it, by name (never an
-        ARN): tnwks-tf-<root, / as ->-plan and -apply."""
+        ARN): tnwks-tf-<root, / as ->-plan and -apply. A root that the owner
+        applies has the plan role only (check_roles)."""
         for name, spec in CONFIG["groups"]["terraform"].items():
-            base = "tnwks-tf-" + spec["root"].replace("/", "-")
-            self.assertEqual(spec.get("plan_role"), f"{base}-plan", name)
-            self.assertEqual(spec.get("apply_role"), f"{base}-apply", name)
-            for role in (spec["plan_role"], spec["apply_role"]):
-                self.assertRegex(role, r"^[A-Za-z0-9+=,.@_-]{1,64}$", name)
+            check_roles(self, name, spec)
+
+    def test_only_a_marked_root_has_no_apply_role(self):
+        """Effort 0023: a root without an apply role is accepted only with
+        owner_applied = true, and each root without the mark needs both."""
+        both = {"root": "prod/example", "backend": "local",
+                "plan_role": "tnwks-tf-prod-example-plan", "apply_role": "tnwks-tf-prod-example-apply"}
+        plan_only = {k: v for k, v in both.items() if k != "apply_role"}
+        check_roles(self, "both", both)
+        check_roles(self, "marked", {**plan_only, "owner_applied": True})
+        refused = {
+            "no apply role and no mark": plan_only,
+            "no plan role": {k: v for k, v in both.items() if k != "plan_role"},
+            "marked, with an apply role": {**both, "owner_applied": True},
+            "marked, with no plan role": {"root": "prod/example", "backend": "local", "owner_applied": True},
+            "the mark is false": {**plan_only, "owner_applied": False},
+            "the mark is false, with both roles": {**both, "owner_applied": False},
+            "the mark is a string": {**plan_only, "owner_applied": "true"},
+            "marked, applied in the state move": {**plan_only, "owner_applied": True, "backend": "state-admin"},
+            "the plan role of another root": {**plan_only, "owner_applied": True, "plan_role": "tnwks-tf-prod-aws-plan"},
+        }
+        for why, spec in refused.items():
+            with self.subTest(why), self.assertRaises(AssertionError):
+                check_roles(self, why, spec)
+
+    def test_the_state_root_makes_the_same_roles(self):
+        """bootstrap/state marks the same roots as owner_applied, so it makes an
+        apply role for each other root and for no marked one."""
+        made = state_ci_roots()
+        self.assertGreaterEqual(len(made), 8)
+        for name, spec in CONFIG["groups"]["terraform"].items():
+            self.assertIn(spec["root"], made, name)
+            marked = re.search(r"^ +owner_applied += true$", made[spec["root"]], re.M) is not None
+            self.assertEqual(marked, spec.get("owner_applied") is True, name)
 
     def test_prod_role(self):
         """Contract C8: the second session, by role name, only on a
@@ -298,17 +372,18 @@ class Domains(unittest.TestCase):
         """Effort 0018, task 2.7: no root has drift on until task 7.1 puts
         it back, root by root, after its second plan shows no changes. The
         change that puts a root back adds it to back."""
-        back = set()
+        back = {"cloudflare", "github", "healthchecks", "mikrotik", "unifi"}
         for name, spec in CONFIG["groups"]["terraform"].items():
             if name not in back:
                 self.assertIsNot(spec.get("drift"), True, f"{name}: drift is on")
-        self.assertIs(CONFIG["groups"]["terraform"]["github"].get("drift"), False)
+        for name in back:
+            self.assertIs(CONFIG["groups"]["terraform"][name].get("drift"), True, name)
 
     def test_drift_field_reaches_the_matrix(self):
         out = ci_changes.evaluate(CONFIG, None)
         drift = sorted(m["name"] for m in out["terraform"] if m.get("drift") is True)
         github = next(m for m in out["terraform"] if m["name"] == "github")
-        self.assertIs(github["drift"], False)
+        self.assertIs(github["drift"], True)
         self.assertEqual(drift, sorted(n for n, s in CONFIG["groups"]["terraform"].items() if s.get("drift")))
 
     def test_roots_with_import_ids_from_sops_mask_them(self):
@@ -329,6 +404,17 @@ class Domains(unittest.TestCase):
             "infrastructure/terraform/modules/aws/security/main.tf",
         ):
             self.assertEqual(on([f])[1]["terraform"], ["aws"], f)
+
+    def test_source_copies_plans_and_only_the_owner_applies_it(self):
+        """Effort 0023: the bucket root plans for its own module, with the
+        session of the prod account as its provider login, and has no apply
+        role."""
+        for f in ("environments/prod/source-copies/main.tf", "modules/aws/source-copies/s3_copies.tf"):
+            self.assertEqual(on(["infrastructure/terraform/" + f])[1]["terraform"], ["source-copies"], f)
+        spec = CONFIG["groups"]["terraform"]["source-copies"]
+        self.assertIs(spec["owner_applied"], True)
+        self.assertEqual(spec["prod_role"], "tnwks-org-init-role")
+        self.assertEqual(spec["tf_vars"], "TF_VAR_prod_profile=tnwks-prod")
 
     def test_github_masks_its_sops_files(self):
         self.assertEqual(

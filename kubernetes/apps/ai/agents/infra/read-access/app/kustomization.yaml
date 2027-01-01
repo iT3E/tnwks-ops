@@ -5,6 +5,8 @@
 # object names its namespace, so the Flux entry (../ks.yaml) has no
 # targetNamespace. The view and the Cilium read of ai (ai-read.yaml) and of
 # agents-household (household-read.yaml), with no patch right.
+# The read of the Gateway API objects for the cluster server, in the
+# namespaces of its view (gateway-api.yaml).
 # The read of the sandboxes of agents-infra and agents-workflows for the
 # cluster server (sandboxes.yaml).
 apiVersion: kustomize.config.k8s.io/v1beta1
@@ -12,6 +14,7 @@ kind: Kustomization
 resources:
   - ./rbac.yaml
   - ./cilium-policies.yaml
+  - ./gateway-api.yaml
   - ./flux-operate.yaml
   - ./ai-read.yaml
   - ./household-read.yaml

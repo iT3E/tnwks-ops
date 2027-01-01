@@ -19,7 +19,6 @@ FRIGATE = ROOT / "kubernetes/apps/production/frigate/app/helmrelease.yaml"
 HERE, PEER = "homelab-wsl", "homelab-wsl-02"
 GATE = (
     "nginx.ingress.kubernetes.io/auth-url",
-    "nginx.ingress.kubernetes.io/auth-signin",
     "nginx.ingress.kubernetes.io/proxy-buffer-size",
     "nginx.ingress.kubernetes.io/proxy-buffers-number",
 )
@@ -67,12 +66,13 @@ HASS = pod(HERE, "home-automation", name="home-assistant", instance="home-assist
 
 
 def test_the_ingress_has_the_gate_of_frigate():
+    # The sign-in address has its own check, in test_sign_in_hosts.py.
     ingress = values()["ingress"]["app"]
     frigate = values(FRIGATE)["ingress"]["app"]["annotations"]
     assert ingress["className"] == "nginx-internal"
     assert {k: ingress["annotations"][k] for k in GATE} == {k: frigate[k] for k in GATE}
     # https, where the session cookie is sent.
-    assert ingress["tls"] == [{"hosts": [ingress["hosts"][0]["host"]]}]
+    assert ingress["tls"] == [{"hosts": [host["host"] for host in ingress["hosts"]]}]
 
 
 def test_the_rule_selects_the_zwave_js_ui_pod():
