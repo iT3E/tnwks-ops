@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.863.0 - 2027-01-01
+
+### Changed
+
+* Each config that called the internal host of an app with a name under the apex uses that name now: the links of the alerts, the addresses that Grafana, Immich and Home Assistant give out, and the sign-out and sign-in addresses. The internal hosts stay.
+
 ## v2.862.0 - 2027-01-01
 
 ### Added
