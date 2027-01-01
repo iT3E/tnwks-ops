@@ -28,11 +28,10 @@ LABEL = "edge.home.arpa/gateway"
 NOTES = {"edge.home.arpa/group": "team-a", "edge.home.arpa/backend-ca": "app-ca",
          "edge.home.arpa/backend-host": "app.sample.svc"}
 PARENT = {"group": "gateway.networking.k8s.io", "kind": "Gateway", "name": "internal", "namespace": "networking"}
-PUBLIC_SIGN_IN = "https://oauth2.${SECRET_DOMAIN}/oauth2/start"
+SIGN_IN = "https://oauth2.${SECRET_DOMAIN}/oauth2/start"
 ADDRESS = "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
 HEADERS = [{"name": "X-Real-IP", "value": ADDRESS}, {"name": "X-Forwarded-For", "value": ADDRESS},
            {"name": "X-Forwarded-Host", "value": "%REQ(:authority)%"}]
-SIGN_IN = "https://oauth2.${INTERNAL_DOMAIN}/oauth2/start"
 
 
 def build(folder):
@@ -121,12 +120,12 @@ def test_both_gateways_give_an_app_the_same_headers(tmp_path):
 
 
 @pytest.mark.parametrize("rule", sorted(SESSION))
-def test_only_the_address_of_the_sign_in_changes(tmp_path, rule):
+def test_both_gateways_use_one_sign_in(tmp_path, rule):
     policy = yaml.safe_load((PARTS / "signed-in/sign-in.yaml").read_text(encoding="utf-8"))
     script = policy["spec"]["lua"][0]["inline"]
-    assert script.count(PUBLIC_SIGN_IN) == 1
+    assert script.count(SIGN_IN) == 1
     docs = objects(sample(tmp_path, rule, "internal"))
-    assert [s["inline"] for s in docs["EnvoyExtensionPolicy"]["spec"]["lua"]] == [script.replace(PUBLIC_SIGN_IN, SIGN_IN)]
+    assert [s["inline"] for s in docs["EnvoyExtensionPolicy"]["spec"]["lua"]] == [script]
 
 
 def test_an_https_app_is_checked_against_its_ca(tmp_path):
