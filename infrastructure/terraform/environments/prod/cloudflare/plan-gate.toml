@@ -1,0 +1,5 @@
+# The plan gate of this root (docs/operations/ci.md, "The plan gate"): the
+# public DNS record of echo-server goes away.
+[[residual]]
+address = 'module.cf_domain_1.cloudflare_dns_record.tunnel_public["echo-server"]'
+action = "delete"

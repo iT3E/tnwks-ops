@@ -27,7 +27,6 @@ module "cf_domain_1" {
     "agents-sandbox",
     "analytics",
     "bitwarden",
-    "echo-server",
     "faro",
     "flux-webhook",
     "hass",
