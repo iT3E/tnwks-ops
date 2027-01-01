@@ -17,7 +17,6 @@ import classlist
 EDGE = ROOT / "kubernetes/apps/networking/envoy-gateway"
 TUNNEL_HOSTS = ROOT / "infrastructure/terraform/environments/prod/cloudflare/main.tf"
 BLACKBOX = ROOT / "kubernetes/apps/monitoring/blackbox-exporter/app/helmrelease.yaml"
-CHARTS = ROOT / "kubernetes/flux/meta/oci/envoy-gateway.yaml"
 TEST = "test"
 
 
@@ -99,19 +98,34 @@ def test_the_controller_leaves_the_crds_alone_and_restarts_on_a_new_config():
     assert release["values"]["deployment"]["replicas"] == 2
 
 
+def test_the_controller_and_its_crds_have_one_chart():
+    release = docs("controller")["HelmRelease", "envoy-gateway"]["spec"]
+    assert release["chartRef"] == {"kind": "OCIRepository", "name": "envoy-gateway"}
+    chart = docs("controller")["OCIRepository", "envoy-gateway"]["spec"]
+    crds = docs("crds/app")["OCIRepository", "envoy-gateway-crds"]["spec"]
+    assert (chart["url"], chart["ref"]) == (crds["url"], crds["ref"])
+    assert chart["ref"].keys() == {"tag", "digest"}
+
+
 @pytest.mark.skipif(not shutil.which("helm"), reason="helm not installed")
 def test_the_chart_makes_the_controller_with_the_settings_of_the_release(tmp_path):
     """The published chart, so a version that renames a value fails here."""
     release = docs("controller")["HelmRelease", "envoy-gateway"]
     name, namespace = release["metadata"]["name"], release["metadata"]["namespace"]
-    chart = release["spec"]["chart"]["spec"]
+    chart = docs("controller")["OCIRepository", release["spec"]["chartRef"]["name"]]["spec"]
+    tag = chart["ref"]["tag"]
     values = tmp_path / "values.yaml"
     values.write_text(yaml.safe_dump(release["spec"]["values"]))
-    run = subprocess.run(
-        ["helm", "template", name, f"{yaml.safe_load(CHARTS.read_text())['spec']['url']}/{chart['chart']}",
-         "--version", chart["version"], "--namespace", namespace, "--include-crds", "--values", str(values)],
-        capture_output=True, text=True, check=False, timeout=180)
-    assert run.returncode == 0, run.stderr[-500:]
+
+    def helm(*args: str) -> subprocess.CompletedProcess:
+        run = subprocess.run(["helm", *args], capture_output=True, text=True, check=False, timeout=180)
+        assert run.returncode == 0, run.stderr[-500:]
+        return run
+
+    pull = helm("pull", chart["url"], "--version", tag, "--destination", str(tmp_path))
+    assert chart["ref"]["digest"] in pull.stdout + pull.stderr
+    (package,) = tmp_path.glob("*.tgz")
+    run = helm("template", name, str(package), "--namespace", namespace, "--include-crds", "--values", str(values))
     objects = {(o["kind"], o["metadata"]["name"]): o for o in yaml.safe_load_all(run.stdout) if o}
     # The CRDs have an entry of their own. An autoscaler would own the number
     # of pods. The chart makes each of these from a value only.
@@ -128,7 +142,7 @@ def test_the_chart_makes_the_controller_with_the_settings_of_the_release(tmp_pat
     (spread,) = pod["spec"]["topologySpreadConstraints"]
     assert spread["labelSelector"]["matchLabels"] == labels
     (container,) = pod["spec"]["containers"]
-    assert container["image"].rpartition(":")[2].removeprefix("v") == chart["version"]
+    assert container["image"].rpartition(":")[2] == tag
     assert container["resources"] == {"requests": {"cpu": "50m", "memory": "128Mi"}, "limits": {"memory": "512Mi"}}
 
     config = yaml.safe_load(objects["ConfigMap", "envoy-gateway-config"]["data"]["envoy-gateway.yaml"])

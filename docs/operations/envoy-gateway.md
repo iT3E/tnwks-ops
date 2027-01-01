@@ -63,7 +63,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' \
 | A public host: its rule in the tunnel config | Revert the pull request of the rule |
 | The routes of an app | Revert the pull request. First, no tunnel rule may send its host here |
 | A setting or a policy of the Gateway | Revert the pull request. The proxies take the change with no restart |
-| The version of the controller | Revert the pull request. The newer CRDs stay |
+| The version: the chart of the controller and the two of the CRDs | Revert the pull request. The CRDs go back with the controller |
 | The public Gateway or the controller | Revert the pull request, after no host uses it. The CRDs stay |
 
 ## Alerts
