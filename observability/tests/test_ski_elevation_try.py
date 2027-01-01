@@ -130,6 +130,42 @@ def run(measure, monkeypatch, capsys, marks):
 def test_the_rule_for_the_marks_is_as_decided(measure):
     numbers = (measure.MOST_MARKS, measure.LEAST_MARKS, measure.LEAST_QUARTERS)
     assert (*numbers, measure.MOST_RELIEF_M, measure.LEAST_SPREAD_M) == (8, 5, 3, 10.0, 50.0)
+    assert measure.SEEN_SINCE == 2000
+
+
+def test_each_reason_of_the_rule_refuses_a_mark(measure, capsys):
+    """Each mark differs from a good one in one thing only. The heights come from the file."""
+    flat = [100.0] * 9
+    asked = (
+        ("good", {}, flat, None),
+        ("good_and_not_seen_since", {"last_seen": "1999"}, flat, None),
+        ("only_seen_in_2000", {"condition": "MONUMENTED", "last_seen": "2000"}, flat, None),
+        ("only_seen_in_1999", {"condition": "MONUMENTED", "last_seen": "1999"}, flat, "condition"),
+        ("not_found", {"condition": "MARK NOT FOUND"}, flat, "condition"),
+        ("poor", {"condition": "POOR"}, flat, "condition"),
+        ("older_datum", {"datum": "NAD 83(1991)"}, flat, "other datum"),
+        ("no_version_of_the_datum", {"datum": "NAD 83"}, flat, "other datum"),
+        ("structure", {"on_structure": "yes"}, flat, "on a structure"),
+        ("structure_not_known", {"on_structure": ""}, flat, "on a structure"),
+        ("hole", {}, [*flat[:8], -9999.0], "no height in the file"),
+        ("empty_line", {}, ["", *flat[1:]], "no height in the file"),
+        ("relief_10_m", {}, [*flat[:8], 110.0], None),
+        ("relief_10_01_m", {}, [*flat[:8], 110.01], "steep ground"),
+    )
+    good = {"lat": "10.5", "lon": "-19.5", "height_m": "100.0", "datum": "NAD 83(2011)"}
+    good |= {"on_structure": "no", "condition": "GOOD", "last_seen": "2020"}
+    rows = [{"pid": name} | good | change for name, change, *_ in asked]
+    lines = [",".join(rows[0]), *(",".join(row.values()) for row in rows)]
+    measure.MARKS.write_text("\n".join(lines) + "\n")
+    (measure.WORK / "cells").write_text("".join(f"{h}\n" for _, _, cells, _ in asked for h in cells))
+    cells = measure.heights("cells", 9 * len(asked))
+    found = {m["pid"]: measure.why_not(m, cells[9 * i : 9 * i + 9]) for i, m in enumerate(measure.marks())}
+    assert found == {name: reason for name, _, _, reason in asked}
+    # The script asks the same rule. All marks are at one place, so it ends before any miss.
+    assert measure.main() == 0
+    counts = {"condition": 3, "other datum": 2, "on a structure": 2, "no height in the file": 2, "steep ground": 1}
+    out = capsys.readouterr().out
+    assert "14 given, 4 fit the rule" in out and f"not taken: {counts}" in out and "RESULT not known" in out
 
 
 def test_it_prints_the_relief_and_proposes_no_limit(measure, monkeypatch, capsys):
