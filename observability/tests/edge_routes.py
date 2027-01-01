@@ -105,8 +105,8 @@ def substitute(text: str, values: dict[str, str]) -> str:
     return VARIABLE.sub(lambda m: values.get(m[1], m[2] if m[2] is not None else m[0]), text)
 
 
-def flux_build(child: classlist.Child, values: dict[str, str]) -> list[dict]:
-    """The objects that Flux applies for a Kustomization, of the kinds READ."""
+def flux_build(child: classlist.Child, values: dict[str, str], wanted=(*READ, *OTHER_ROUTES)) -> list[dict]:
+    """The objects that Flux applies for a Kustomization, of these kinds."""
     spec = child.doc["spec"]
     folder = ROOT / child.path
     with tempfile.TemporaryDirectory() as tmp:
@@ -130,7 +130,7 @@ def flux_build(child: classlist.Child, values: dict[str, str]) -> list[dict]:
     docs = []
     for text in re.split(r"^---$", out.stdout, flags=re.MULTILINE):
         kinds = KIND.findall(text)
-        if set(kinds) & {*READ, *OTHER_ROUTES}:
+        if set(kinds) & set(wanted):
             docs.append(yaml.safe_load(substitute(text, values)))
     return docs
 

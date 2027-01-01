@@ -21,7 +21,9 @@ PARTS = ROOT / "kubernetes/components/edge-route"
 LAB = ROOT / "kubernetes/apps/ai/agents/lab/edge-lab/app/scripts/objects.py"
 ADMISSION = ROOT / "kubernetes/apps/networking/envoy-gateway/admission/policy.yaml"
 RULES = ("open", "closed", "signed-in", "group")
-FOLDERS = sorted(p.parent for p in (ROOT / "kubernetes/apps").rglob("routes/*/kustomization.yaml"))
+# The routes of the internal Gateway have test_edge_internal_route_parts.py.
+FOLDERS = sorted(p.parent for p in (ROOT / "kubernetes/apps").rglob("routes/*/kustomization.yaml")
+                 if "edge-route/public" in p.read_text(encoding="utf-8"))
 LABEL, GROUP = "edge.home.arpa/gateway", "edge.home.arpa/group"
 ADDRESS = "%DOWNSTREAM_REMOTE_ADDRESS_WITHOUT_PORT%"
 HEADERS = {"X-Real-IP": ADDRESS, "X-Forwarded-For": ADDRESS, "X-Forwarded-Host": "%REQ(:authority)%"}

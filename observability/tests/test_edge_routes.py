@@ -45,9 +45,16 @@ def test_flux_does_not_apply_the_list(site):
 # --- planted faults, in the routes of today
 
 
+def old_edge(docs):
+    """The objects with no route of the internal Gateway. Such a route shares
+    the row of its Ingress, so a fault of the Ingress alone would show both."""
+    return [d for d in docs if (d["metadata"].get("labels") or {}).get("edge.home.arpa/gateway") != "internal"
+            or d["metadata"]["name"].startswith("edge-")]
+
+
 def planted(site, kind, name, change):
     """The objects of a site, with a change of one of them."""
-    docs = copy.deepcopy(list(edge_routes.objects(site)))
+    docs = copy.deepcopy(old_edge(edge_routes.objects(site)))
     (one,) = [d for d in docs if d["kind"] == kind and edge_routes.key(d) == name]
     change(one)
     return docs
@@ -118,7 +125,7 @@ def test_a_list_with_a_second_row_or_another_rule_fails(text):
 def test_the_patches_of_the_parent_are_the_ones_that_count(monkeypatch):
     patch = {"target": {"kind": "HelmRelease"}, "patch": "- {op: remove, path: /spec/values/ingress}"}
     monkeypatch.setattr(edge_routes, "parent_patches", lambda site: {"grafana": [patch]})
-    docs = edge_routes.objects.__wrapped__("wsl")
+    docs = old_edge(edge_routes.objects.__wrapped__("wsl"))
     assert "monitoring/grafana: a row, and no route" in check("wsl", docs)
 
 
@@ -127,6 +134,13 @@ def test_an_ingress_of_a_class_that_nobody_serves_is_no_route():
     found = edge_routes.read(docs, edge_routes.sign_in_servers("wsl"))
     assert set(found.unserved) == {"monitoring/grafana"}
     assert "monitoring/grafana" not in found.routes
+
+
+def test_an_ingress_and_its_route_with_two_rules_fail():
+    docs = copy.deepcopy(list(edge_routes.objects("wsl")))
+    (policy,) = [d for d in docs if d["kind"] == "SecurityPolicy" and edge_routes.key(d) == "default/hajimari"]
+    policy["spec"]["authorization"]["defaultAction"] = "Deny"
+    assert check("wsl", docs) == ["default/hajimari: the list says open, and git says closed, open"]
 
 
 # --- the routes of the Gateway API: made up here, until the first one is in git

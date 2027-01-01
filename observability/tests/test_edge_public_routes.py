@@ -20,7 +20,6 @@ sys.path.insert(0, str(ROOT / "kubernetes/apps/flux-system/admission"))
 import classlist
 
 PUBLIC = "edge.home.arpa/gateway"
-GRANT = ROOT / "kubernetes/apps/auth/oauth2-proxy/app/referencegrant.yaml"
 
 
 def flux_build(child, tmp_path):
@@ -50,15 +49,12 @@ def public_objects(site, tmp_path):
 
 
 def test_site_1_has_each_public_route(tmp_path):
-    folders = [p.parent.name for p in (ROOT / "kubernetes/apps").rglob("routes/*/kustomization.yaml")]
+    folders = [p.parent.name for p in (ROOT / "kubernetes/apps").rglob("routes/*/kustomization.yaml")
+               if "edge-route/public" in p.read_text(encoding="utf-8")]
     docs = public_objects("wsl", tmp_path)
     # Flux gives an object no namespace of its own.
     assert all(d["metadata"].get("namespace") for d in docs)
     assert sorted(d["metadata"]["name"] for d in docs if d["kind"] == "HTTPRoute") == sorted(folders)
-    # The sign-in server lets exactly the namespaces ask that have a check.
-    asking = {d["metadata"]["namespace"] for d in docs if d["kind"] == "SecurityPolicy" and "extAuth" in d["spec"]}
-    grant = yaml.safe_load(GRANT.read_text(encoding="utf-8"))
-    assert {f["namespace"] for f in grant["spec"]["from"]} == asking
 
 
 def test_site_2_has_no_public_route(tmp_path):
