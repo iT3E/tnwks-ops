@@ -5,6 +5,7 @@ namespace: media
 resources:
   - ./helmrelease.yaml
   - ./secrets.sops.yaml
+  - ./routes/radarr
 commonLabels:
   app.kubernetes.io/name: radarr
   app.kubernetes.io/instance: radarr
