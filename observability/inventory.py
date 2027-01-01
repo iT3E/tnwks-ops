@@ -4,6 +4,7 @@ import json
 import re
 import shutil
 import subprocess
+from ipaddress import ip_address, ip_network
 from pathlib import Path
 
 import yaml
@@ -339,6 +340,21 @@ APEX_PROBES: set[str] = {"agents", "agents-sandbox", "alertmanager", "blackbox-e
                          "transcriber", "unifi", "wazuh", "zwave"}
 
 
+EDGE_VIPS = ROOT / "kubernetes/apps/networking/envoy-gateway/internal/shared-vip.yaml"
+SITE_TUNNELS = ROOT / "infrastructure/terraform/environments/prod/mikrotik/site-tunnels.tf"
+
+
+def edge_vips():
+    """The shared VIPs of the internal Gateway (Envoy Gateway), from their
+    Services. The router prefers one site for each half of the pool
+    (site_vip_halves in site-tunnels.tf). A name joins with its router record."""
+    halves = {ip_network(cidr): cluster for cidr, cluster in re.findall(
+        r'^\s*"([0-9./]+)"\s*=\s*"(wsl-site[12])"', SITE_TUNNELS.read_text(), re.MULTILINE)}
+    clusters = {"wsl-site1": "homelab-wsl", "wsl-site2": "homelab-wsl-02"}
+    return [{"address": address, "preferred": clusters[next(c for h, c in halves.items() if ip_address(address) in h)]}
+            for address in (s["spec"]["loadBalancerIP"] for s in yaml.safe_load_all(EDGE_VIPS.read_text()) if s)]
+
+
 def shared_vips():
     """The shared ingress VIPs, each with the site the router prefers, and every
     name on them, from the router's site records (dns-sites.tf). The names of
@@ -374,7 +390,7 @@ def shared_vips():
     names += [{"name": app, "host": f"{app}.{apex}", "vip": address, "clusters": ["homelab-wsl-02"]}
               for app, address in re.findall(r'^ {4}([a-z0-9-]+)\s*= \{ address = "([0-9.]+)"', text, re.MULTILINE)
               if app in APEX_PROBES]
-    return list(vips.values()), sorted(names, key=lambda n: n["name"])
+    return [*vips.values(), *edge_vips()], sorted(names, key=lambda n: n["name"])
 
 
 def inventory():

@@ -1,0 +1,57 @@
+---
+# The internal Gateway on two shared addresses (docs/wsl/multi-site.md). Both
+# sites announce both. The router prefers homelab-wsl for the first and
+# homelab-wsl-02 for the second, and the other site takes over.
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge-internal-vip-wsl
+  namespace: networking
+  labels:
+    tnwks.us/shared-vip: "true"
+spec:
+  type: LoadBalancer
+  loadBalancerIP: 10.10.95.18
+  # Any node may receive it (BGP ECMP across the nodes), so forward to a
+  # proxy pod wherever it runs.
+  externalTrafficPolicy: Cluster
+  selector:
+    gateway.envoyproxy.io/owning-gateway-name: internal
+    gateway.envoyproxy.io/owning-gateway-namespace: networking
+  # The proxy pods do not name these ports.
+  ports:
+    - name: http
+      port: 80
+      targetPort: 10080
+      protocol: TCP
+    - name: https
+      port: 443
+      targetPort: 10443
+      protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge-internal-vip-wsl-02
+  namespace: networking
+  labels:
+    tnwks.us/shared-vip: "true"
+spec:
+  type: LoadBalancer
+  loadBalancerIP: 10.10.95.204
+  # Any node may receive it (BGP ECMP across the nodes), so forward to a
+  # proxy pod wherever it runs.
+  externalTrafficPolicy: Cluster
+  selector:
+    gateway.envoyproxy.io/owning-gateway-name: internal
+    gateway.envoyproxy.io/owning-gateway-namespace: networking
+  # The proxy pods do not name these ports.
+  ports:
+    - name: http
+      port: 80
+      targetPort: 10080
+      protocol: TCP
+    - name: https
+      port: 443
+      targetPort: 10443
+      protocol: TCP

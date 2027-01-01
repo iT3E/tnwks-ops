@@ -1,0 +1,83 @@
+---
+# The internal Gateway. It shares the files of the public Gateway (../public),
+# and the patches hold each difference.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../public/envoyproxy.yaml
+  - ../public/policies.yaml
+  - ../public/test-route.yaml
+  - ../public/podmonitor.yaml
+  - ./gateway.yaml
+  - ./redirect
+  - ./shared-vip.yaml
+  - ./probe.yaml
+  - ./prometheusrule.yaml
+patches:
+  - target:
+      kind: EnvoyProxy
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: internal
+      - op: replace
+        path: /spec/provider/kubernetes/envoyService/name
+        value: edge-internal
+      - op: replace
+        path: /spec/provider/kubernetes/envoyDeployment/name
+        value: edge-internal
+      - op: replace
+        path: /spec/provider/kubernetes/envoyDeployment/pod/topologySpreadConstraints/0/labelSelector/matchLabels/gateway.envoyproxy.io~1owning-gateway-name
+        value: internal
+  - target:
+      group: gateway.envoyproxy.io
+      kind: (SecurityPolicy|ClientTrafficPolicy|BackendTrafficPolicy)
+      name: public
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: internal
+      - op: replace
+        path: /spec/targetRefs/0/name
+        value: internal
+  # The client address is the one of the connection: no proxy is in front.
+  # Each answer names the site that gave it, for the probes of the evidence
+  # collector (docs/operations/observability-implementation.md).
+  - target:
+      kind: ClientTrafficPolicy
+    patch: |-
+      - op: remove
+        path: /spec/clientIPDetection
+      - op: add
+        path: /spec/headers/lateResponseHeaders/set/-
+        value:
+          name: X-Homelab-Site
+          value: "${CLUSTER_NAME}"
+  - target:
+      kind: HTTPRoute
+      name: edge-test-public
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: edge-test-internal
+      - op: replace
+        path: /spec/parentRefs/0/name
+        value: internal
+      - op: replace
+        path: /spec/rules/0/filters/0/extensionRef/name
+        value: edge-test-internal
+  - target:
+      kind: HTTPRouteFilter
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: edge-test-internal
+  - target:
+      kind: PodMonitor
+    patch: |-
+      - op: replace
+        path: /metadata/name
+        value: edge-internal
+      - op: replace
+        path: /spec/selector/matchLabels/gateway.envoyproxy.io~1owning-gateway-name
+        value: internal
