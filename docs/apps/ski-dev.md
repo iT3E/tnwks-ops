@@ -75,27 +75,3 @@ To go back, set the image of `web` to the release that `no-egress` has.
 The site was `ski-preview` until 2026-12-31. The Flux Kustomization keeps that
 name. A new name would make Flux delete the object and its account at the same
 time, and an object with no account can not prune, so the old site could stay.
-
-So the same object moves its site from the namespace `ski-preview` to
-`ski-dev`:
-
-1. Flux makes the namespace `ski-dev`, with its deny and its quota, and the rights
-   of the account there.
-2. The object applies the site in `ski-dev`, then prunes the old Deployment,
-   Service, Ingress and network policy in `ski-preview`.
-3. The router gets the record `ski-dev.home.arpa` and loses the old one. This runs
-   beside 1 and 2, so for some minutes a name can lead to no page.
-
-The namespace `ski-preview` stays until then, empty, with its deny and its quota.
-Check that nothing of the site is left there:
-
-```bash
-kubectl -n ski-preview get deploy,rs,pod,svc,ingress,networkpolicy
-```
-
-Only `default-deny` may be in the list. Then one pull request removes the rest: the
-`LEAVING` entry in `classlist.py` (last day 2027-01-13, see
-[flux-lockdown.md](../operations/flux-lockdown.md)), the folder
-`kubernetes/apps/ski-preview/` with the namespace, the read rights of the agent
-there, `plan-gate.toml` of the router, and this section but for its first
-paragraph.
