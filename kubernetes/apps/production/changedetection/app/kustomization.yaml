@@ -4,6 +4,8 @@ kind: Kustomization
 namespace: production
 resources:
   - ./helmrelease.yaml
+  - ./routes/changedetection
+  - ./routes/changedetection-api
 labels:
   - pairs:
       app.kubernetes.io/name: changedetection

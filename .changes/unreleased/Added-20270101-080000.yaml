@@ -1,0 +1,6 @@
+kind: Added
+body: >-
+  The routes of the internal Gateway for
+  changedetection, Firefly, Frigate, Jellyfin, the Mealie kiosk and the transcriber,
+  next to the Ingresses.
+time: 2027-01-01T08:00:00.000000000Z

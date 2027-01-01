@@ -6,6 +6,7 @@ resources:
   - ./helmrelease.yaml
   - ./networkpolicy.yaml
   - ./secrets.sops.yaml
+  - ./routes/frigate
 configMapGenerator:
   - name: frigate-configmap
     files:

@@ -6,3 +6,4 @@ resources:
   - ./helmrelease.yaml
   - ./cephfs-pvc.yaml
   - ./routes/jellyfin-app
+  - ./routes/jellyfin-internal

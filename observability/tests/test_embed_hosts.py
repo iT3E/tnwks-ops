@@ -140,7 +140,7 @@ def test_mealie_embed_refuses_the_logins_and_sends_kiosk_login_to_its_pod():
         assert not refused_re.match(path), path
 
 
-def test_the_kiosk_login_pod_reaches_nothing_and_takes_the_internal_controller_only():
+def test_the_kiosk_login_pod_reaches_nothing_and_takes_the_internal_edge_only():
     deployment, service, policy = docs(LOGIN / "kiosk-login.yaml")
     pod = deployment["spec"]["template"]["spec"]
     assert pod["automountServiceAccountToken"] is False
@@ -160,7 +160,11 @@ def test_the_kiosk_login_pod_reaches_nothing_and_takes_the_internal_controller_o
         "from": [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "networking"}},
                   "podSelector": {"matchLabels": {
                       "app.kubernetes.io/name": "ingress-nginx", "app.kubernetes.io/instance": "ingress-nginx-internal",
-                      "app.kubernetes.io/component": "controller"}}}],
+                      "app.kubernetes.io/component": "controller"}}},
+                 {"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "networking"}},
+                  "podSelector": {"matchLabels": {
+                      "app.kubernetes.io/name": "envoy", "app.kubernetes.io/component": "proxy",
+                      "gateway.envoyproxy.io/owning-gateway-name": "internal"}}}],
         "ports": [{"port": 8080, "protocol": "TCP"}]}]
     text = (LOGIN / "default.conf").read_text()
     assert "proxy_pass" not in text
