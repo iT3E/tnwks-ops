@@ -93,6 +93,9 @@ resources:
   - ../../../apps/monitoring/vector/ks-audit-reader.yaml
   # Follows the UniFi controller (UNIFI_REPLICAS).
   - ../../../apps/monitoring/unpoller/ks.yaml
+  # The sign-in server runs on homelab-wsl. Here it is a Service with no pod.
+  - ../../../apps/auth/namespace.yaml
+  - ../../../apps/auth/oauth2-proxy/site2/ks.yaml
   # Certificates: cert-manager with the Let's Encrypt DNS-01 issuers, and the
   # wildcard certificates the ingress controllers use (internal and public).
   - ../../../apps/cert-manager/namespace.yaml
@@ -105,6 +108,8 @@ resources:
   - ../../../apps/networking/ingress-nginx-internal/shared-vip-ks.yaml
   # What a policy of Envoy Gateway may hold.
   - ../../../apps/networking/envoy-gateway/ks.yaml
+  # Two test routes with a sign-in on the internal Gateway.
+  - ../../../apps/networking/envoy-gateway/sign-in-tests-ks.yaml
   # UniFi controller and the VIP that follows its active pod.
   - ../../../apps/networking/unifi/ks.yaml
   - ../../../apps/networking/unifi/inform-vip-ks.yaml

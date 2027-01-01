@@ -60,11 +60,13 @@ FLUX_ONLY = ["github-token", "github-mcp"]
 # the MCP gateway, and the test run of main (its agent log can hold chat
 # content); at site 2 the same, and security, the home of the security
 # platform there, read by security-read.yaml with no patch right, photo-archive (its AWS sessions and Drive token), and
-# agents-lab, read by lab-read.yaml with no patch right.
+# agents-lab, read by lab-read.yaml with no patch right, and auth, which holds
+# the Service of the sign-in server and no pod.
 READ_ACCESS = {
     "read-access": ({"agents-finance", "agents-household", "agents-main", "ai"}, namespaces_of_the_cluster,
                     ["cluster-mcp", "flux-mcp"], "agents-infra-read"),
-    "site2/read-access": ({"ai", "security", "photo-archive", "agents-main", "agents-household", "agents-lab"},
+    "site2/read-access": ({"ai", "security", "photo-archive", "agents-main", "agents-household", "agents-lab",
+                           "auth"},
                           namespaces_of_site_2,
                           ["cluster-mcp-site2", "flux-mcp-site2"], "agents-infra-read-site2"),
 }

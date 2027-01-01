@@ -1,0 +1,20 @@
+---
+# Two test routes with a sign-in, on homelab-wsl-02 (sign-in-tests/README.md).
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: envoy-gateway-sign-in-tests
+  namespace: flux-system
+spec:
+  dependsOn:
+    - name: envoy-gateway-internal
+    - name: oauth2-proxy-site2-service
+  path: ./kubernetes/apps/networking/envoy-gateway/sign-in-tests
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  wait: false
+  interval: 30m
+  retryInterval: 1m
+  timeout: 5m

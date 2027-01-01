@@ -1,0 +1,25 @@
+---
+# The sign-in server under its own name at homelab-wsl-02. No pod runs here:
+# the Service is global on both sites, so Cluster Mesh sends the call to
+# homelab-wsl (docs/wsl/multi-site.md, "Global services"). shared "false": this
+# site never offers an endpoint of its own to homelab-wsl. The name of the port
+# is the one of the chart, because Cluster Mesh joins the ports by name.
+apiVersion: v1
+kind: Service
+metadata:
+  name: oauth2-proxy
+  namespace: auth
+  labels:
+    app.kubernetes.io/name: oauth2-proxy
+  annotations:
+    service.cilium.io/global: "true"
+    service.cilium.io/shared: "false"
+spec:
+  selector:
+    app.kubernetes.io/instance: oauth2-proxy
+    app.kubernetes.io/name: oauth2-proxy
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

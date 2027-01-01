@@ -660,6 +660,12 @@ it has none. So when an app scales to 0 on wsl-01 and up on wsl-02,
 everything that addresses it (ingress, Home Assistant reaching Frigate or
 MQTT) follows it without a change.
 
+The sign-in server (`auth/oauth2-proxy`) runs on homelab-wsl only. At
+homelab-wsl-02 it is a Service of the same name with no pod
+(`kubernetes/apps/auth/oauth2-proxy/site2`), global on both sites and with
+`service.cilium.io/shared: "false"` there, so homelab-wsl never sends a sign-in
+to the other site.
+
 Network policy: a selector without a cluster label matches pods in every
 cluster unless `policy-default-local-cluster` is set (check the default for
 the installed Cilium version). Policies for cross-site traffic name the
