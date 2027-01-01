@@ -98,6 +98,7 @@ resources:
   - ../../../apps/cert-manager/namespace.yaml
   - ../../../apps/cert-manager/cert-manager/ks.yaml
   - ../../../apps/networking/namespace.yaml
+  - ../../../apps/networking/envoy-gateway/crds/ks.yaml
   - ../../../apps/networking/ingress-nginx/ks.yaml
   # *.internal.tnwks.us on ${INGRESS_INTERNAL_ADDR} (10.6.0.200).
   - ../../../apps/networking/ingress-nginx-internal/ks.yaml
@@ -199,10 +200,9 @@ resources:
   - ../../../apps/ski-elevation/networkpolicy.yaml
   - ../../../apps/ski-elevation/ks.yaml
   # Its dev site: unreviewed work, samples only, no egress
-  # (docs/apps/ski-dev.md). The namespace ski-preview is the one that it left.
+  # (docs/apps/ski-dev.md).
   - ../../../apps/ski-dev/namespace.yaml
   - ../../../apps/ski-dev/ks.yaml
-  - ../../../apps/ski-preview/namespace.yaml
   - ../../../apps/monitoring/pushgateway/ks.yaml
   # Trivy Operator (kubernetes/apps/security/trivy-operator/README.md): the
   # checks of this cluster and of its images. Each cluster runs it with the

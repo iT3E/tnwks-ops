@@ -17,6 +17,7 @@ kind: Kustomization
 resources:
   - ../../../../apps/networking/namespace.yaml
   - ../../../../apps/networking/cloudflared/ks.yaml
+  - ../../../../apps/networking/envoy-gateway/crds/ks.yaml
   - ../../../../apps/networking/ingress-nginx/ks.yaml
   - ../../../../apps/networking/ingress-nginx-internal/ks.yaml
   # The internal ingress on the shared VIPs 10.10.95.10 and .200 (BGP).
