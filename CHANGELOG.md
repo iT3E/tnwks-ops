@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.853.0 - 2027-01-01
+
+### Changed
+
+* The uptime probes ask nine more apps for their names under the apex, two of them (Frigate and Z-Wave JS UI) for the first time. An alert message with no dashboard link of its own links to Grafana at its name under the apex.
+
 ## v2.852.0 - 2026-12-31
 
 ### Changed

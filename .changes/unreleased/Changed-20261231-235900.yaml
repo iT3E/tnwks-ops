@@ -1,6 +1,0 @@
-kind: Changed
-body: >-
-  The uptime probes ask nine more apps for their names under the apex, two of
-  them (Frigate and Z-Wave JS UI) for the first time. An alert message with no
-  dashboard link of its own links to Grafana at its name under the apex.
-time: 2026-12-31T23:59:00.000000000Z
