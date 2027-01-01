@@ -1,0 +1,5 @@
+kind: Changed
+body: >-
+  The admission rule for the sign-in script of Envoy Gateway admits one sign-in
+  address, the one under the apex.
+time: 2027-01-01T09:00:00.000000000Z

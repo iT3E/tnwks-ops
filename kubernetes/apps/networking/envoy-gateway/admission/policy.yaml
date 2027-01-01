@@ -38,11 +38,10 @@ spec:
           handle:headers():replace("location", "@SIGNIN@?rd=" .. back)
         end
         '''
-    # The sign-in address of the internal side and of the public side.
+    # The one sign-in address of both sides.
     - name: scripts
       expression: >-
-        ['https://oauth2.${INTERNAL_DOMAIN}/oauth2/start',
-        'https://oauth2.${SECRET_DOMAIN}/oauth2/start'].map(address,
+        ['https://oauth2.${SECRET_DOMAIN}/oauth2/start'].map(address,
         variables.script.replace('@SIGNIN@', address))
   validations:
     - expression: >-

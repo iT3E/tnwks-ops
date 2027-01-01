@@ -4,7 +4,7 @@
 
 | Policy | Kind | What it permits |
 | --- | --- | --- |
-| `edge-extension-policies` | EnvoyExtensionPolicy | One Lua script, inline: the sign-in script, with the sign-in address of the internal or of the public side. No `failOpen: true` on an external processor or a Wasm module |
+| `edge-extension-policies` | EnvoyExtensionPolicy | One Lua script, inline: the sign-in script, with the one sign-in address. No `failOpen: true` on an external processor or a Wasm module |
 | `edge-security-policies` | SecurityPolicy | No `failOpen: true` on the external check |
 
 Each other request to create or change such an object gets a 403.

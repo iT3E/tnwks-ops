@@ -30,8 +30,6 @@ EXCEPTIONS = {
         {"oauth2"}, "OAUTH2_PROXY_URL, the address of the sign-in check of homelab-wsl-02"),
     "kubernetes/apps/ai/agents/lab/agent/app/networkpolicy.yaml": (
         {"oauth2"}, "the DNS rule for OAUTH2_PROXY_URL"),
-    "kubernetes/apps/networking/envoy-gateway/admission/policy.yaml": (
-        {"oauth2"}, "the sign-in address of the internal hosts on the new edge"),
     "kubernetes/apps/ai/agents/household/agent/app/kustomization.yaml": (
         {"agents"}, "the allowed origin of the internal host, which still serves the UI"),
     "kubernetes/apps/ai/agents/infra/agent/config/openclaw.json": (
