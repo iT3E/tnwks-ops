@@ -14,6 +14,9 @@ spec:
       namespace: agents-household
     - group: gateway.envoyproxy.io
       kind: SecurityPolicy
+      namespace: home-automation
+    - group: gateway.envoyproxy.io
+      kind: SecurityPolicy
       namespace: monitoring
     - group: gateway.envoyproxy.io
       kind: SecurityPolicy

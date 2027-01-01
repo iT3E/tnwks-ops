@@ -1,0 +1,18 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: home-assistant-mcp-refused-internal
+spec:
+  hostnames:
+    - "hass.${INTERNAL_DOMAIN}"
+    - "hass.${SECRET_DOMAIN}"
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api/mcp
+      filters: []
+      backendRefs:
+        - name: home-assistant
+          port: 8123

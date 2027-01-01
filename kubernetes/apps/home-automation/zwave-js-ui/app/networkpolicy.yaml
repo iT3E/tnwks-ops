@@ -3,9 +3,10 @@
 #
 # The clients, from git:
 #   - port 8091, the UI: the internal ingress of this site (the Ingress of
-#     helmrelease.yaml), and the kubelet probes (GET /health), from the
-#     local host. The Service is not global, so only the ingress of this
-#     site reaches the pod;
+#     helmrelease.yaml) and the proxies of the internal Gateway (the route in
+#     routes/), and the kubelet probes (GET /health), from the
+#     local host. The Service is not global, so only the clients of
+#     this site reach the pod;
 #   - port 3000, the websocket server: Home Assistant, for its Z-Wave JS
 #     integration (docs/apps/home-assistant.md, the setup step of Z-Wave
 #     JS). zwave-js-ui runs on site 1 only (the Z-Stick), so only the pods
@@ -37,6 +38,13 @@ spec:
             app.kubernetes.io/name: ingress-nginx
             app.kubernetes.io/instance: ingress-nginx-internal
             app.kubernetes.io/component: controller
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+        # The proxies of the internal Gateway.
+        - matchLabels:
+            io.kubernetes.pod.namespace: networking
+            app.kubernetes.io/name: envoy
+            app.kubernetes.io/component: proxy
+            gateway.envoyproxy.io/owning-gateway-name: internal
             io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
       toPorts:
         - ports:

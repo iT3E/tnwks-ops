@@ -1,0 +1,6 @@
+kind: Added
+body: >-
+  The routes of the internal Gateway for
+  Home Assistant and Z-Wave JS UI,
+  next to the Ingresses.
+time: 2027-01-01T09:00:00.000000000Z
