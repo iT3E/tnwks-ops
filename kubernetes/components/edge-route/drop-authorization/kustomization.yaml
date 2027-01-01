@@ -1,0 +1,15 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+# The app does not get the Authorization header of the client
+# (../internal/README.md). For a route with the rule `open`, after the part of
+# its Gateway: a rule of a route holds one RequestHeaderModifier only.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      kind: HTTPRoute
+    patch: |-
+      - op: add
+        path: /spec/rules/0/filters/0/requestHeaderModifier/remove
+        value:
+          - Authorization

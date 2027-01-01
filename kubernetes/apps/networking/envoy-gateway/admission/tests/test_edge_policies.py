@@ -65,7 +65,7 @@ def script(address=None):
     """The script of the policy, as an object has it."""
     (policy,) = [d for d in POLICIES if d["kind"] == "ValidatingAdmissionPolicy" and "variables" in d["spec"]]
     text = next(v["expression"] for v in policy["spec"]["variables"] if v["name"] == "script")
-    address = address or f"https://oauth2.{DOMAINS['INTERNAL_DOMAIN']}/oauth2/start"
+    address = address or f"https://oauth2.{DOMAINS['SECRET_DOMAIN']}/oauth2/start"
     return text.removeprefix("r'''").removesuffix("'''").replace("@SIGNIN@", address)
 
 
@@ -96,6 +96,7 @@ GOOD = script()
 CHANGED = {
     "one character": GOOD.replace('"302"', '"303"'),
     "another address": script("https://other.example.test/oauth2/start"),
+    "the address of the internal side": script(f"https://oauth2.{DOMAINS['INTERNAL_DOMAIN']}/oauth2/start"),
     "a line more": GOOD + "-- a comment\n",
     "no last newline": GOOD.removesuffix("\n"),
     "the placeholder": script("@SIGNIN@"),
@@ -152,10 +153,8 @@ class Policies(unittest.TestCase):
             checked = call("GET", path)[1]["status"].get("typeChecking") or {}
             self.assertEqual(checked.get("expressionWarnings") or [], [])
 
-    def test_the_script_is_admitted_with_both_addresses(self):
-        for domain in DOMAINS.values():
-            with self.subTest(domain):
-                self.admitted(create(lua(script(f"https://oauth2.{domain}/oauth2/start"))))
+    def test_the_script_is_admitted(self):
+        self.admitted(create(lua(GOOD)))
 
     def test_a_changed_script_is_refused(self):
         for name, text in CHANGED.items():

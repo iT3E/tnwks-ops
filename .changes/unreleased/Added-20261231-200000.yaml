@@ -1,0 +1,6 @@
+kind: Added
+body: >-
+  The parts for a route of the internal Gateway: its parent and headers,
+  an app that speaks HTTPS with a checked certificate, the
+  Authorization header, and a route on plain HTTP. No route uses them yet.
+time: 2026-12-31T20:00:00.000000000Z
