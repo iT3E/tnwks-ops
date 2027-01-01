@@ -30,7 +30,8 @@ module "state" {
   # The first apply of step 0 holds the policy back (README.md).
   bucket_policy_enabled = var.bucket_policy_enabled
 
-  # The 8 roots that CI plans and applies. prod/aws chains into the prod
+  # The 8 roots that CI plans and applies, and prod/source-copies, which CI
+  # only plans. prod/aws chains into the prod
   # account and manages objects of this account; the 5 network and SaaS roots
   # need AWS only for their state. The 2 bootstrap roots have the reach of an
   # admin of this account: their apply roles run only in the environments
@@ -131,6 +132,14 @@ module "state" {
         budget_names           = ["tnwks-monthly-aws"]
         cloudtrail_trail_names = ["tnwks-organization-trail"]
       }
+    }
+
+    # The bucket for copies of outside sources (effort 0023). CI plans it with
+    # a read-only session of the chained role, and the owner applies it from his
+    # desktop. So it has a plan role and no apply role.
+    "prod/source-copies" = {
+      owner_applied   = true
+      chain_role_name = "tnwks-org-init-role"
     }
 
     "prod/cloudflare"   = {}

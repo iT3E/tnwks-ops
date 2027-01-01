@@ -12,6 +12,11 @@ module "cf_domain_1" {
   domain     = data.sops_file.secrets.data["cf_domain_1"]
   account_id = data.sops_file.secrets.data["cf_account_id"]
 
+  # ECH off: on the LAN the router answers an app name with the address of the
+  # app itself, which holds no ECH key. The HTTPS record of the name still
+  # comes from Cloudflare, so it must not carry one.
+  zone_settings = { ech = "off" }
+
   # Public apps behind the cloudflared tunnel (modules/cloudflare/tunnel-dns.tf).
   # "unlisted" is the one whose name is a secret (SECRET_PREFIX on the clusters).
   tunnel_id = data.sops_file.secrets.data["cf_domain_1_tunnel_id"]

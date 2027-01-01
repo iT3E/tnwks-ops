@@ -39,6 +39,9 @@ class Panel:
     # A row table's order by a label whose values sort as the rows should (a safeguard's
     # line number). The label's column is hidden: it orders, the other columns say.
     order: str = ""
+    # A LogQL metric query on the Loki datasource, not PromQL: for a value that is
+    # in a log line and has too many names for a metric label (a conversation, a run).
+    logs: bool = False
 
 
 @dataclass(frozen=True)
@@ -74,12 +77,12 @@ class Board:
 
 def p(title: str, expr: str, unit: str, explanation: str, kind="timeseries", link=None,
       empty="Unknown — missing evidence", column: str | None = "", words=("Yes", "No"), role="", per_site="",
-      sort="", states=(), order=""):
+      sort="", states=(), order="", logs=False):
     assert sort in ("", "asc", "desc"), (title, sort)
     assert not (sort and order), (title, "one order")
     assert not states or unit == "state", (title, "state words are for a state")
     return Panel(title, expr, unit, explanation, kind, link, empty=empty, column=column, words=words, role=role,
-                 per_site=per_site, sort=sort, states=tuple(states), order=order)
+                 per_site=per_site, sort=sort, states=tuple(states), order=order, logs=logs)
 
 
 def role(panel: Panel) -> str:

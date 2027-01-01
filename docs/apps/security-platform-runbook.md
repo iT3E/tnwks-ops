@@ -475,16 +475,17 @@ plan.
 
 ### NodeContainerMemoryNearLimit
 
-**What it means.** Worker 1 of homelab-wsl-02, where the parts of the
-platform run, is past 90% of the memory limit of its node container for 15
-minutes. The limit is 22 GiB (`memory_nodes` of `talos_clusters` in the
-Ansible inventory, and `CAPACITY_NODE_LIMIT_GIB` in `observability/rules.py`).
+**What it means.** A worker of homelab-wsl-02 is near the memory limit of its
+node container for 15 minutes: worker 1, where the parts of the platform run,
+past 90% of 22 GiB, or worker 2 past 95% of 13 GiB. The limits are
+`memory_nodes` and `memory_workers` of `talos_clusters` in the Ansible
+inventory, and `CAPACITY_NODES` in `observability/rules.py`.
 The scheduler does not see it, because the node reports the memory of the
 whole WSL VM. This alert warns; it stops nothing.
 
 **First reads.** The read-only steps of "Room on site 1" in
 [`docs/operations/observability-operations.md`](../operations/observability-operations.md)
-hold for this node too:
+hold for these nodes too (put in the node that the alert names):
 
 ```sh
 kubectl get --raw /api/v1/nodes/homelab-wsl-02-worker-1/proxy/stats/summary

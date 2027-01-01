@@ -1,7 +1,7 @@
 ---
-# Who may open the page: the internal ingress of this site. What the pod may
-# reach is in ../networkpolicy.yaml. default-deny (../namespace.yaml) denies the
-# rest.
+# Who may open the page: the internal ingress of this site, and the browser of
+# the infra agent (../networkpolicy.yaml, with what the pod may reach).
+# default-deny (../namespace.yaml) denies the rest.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

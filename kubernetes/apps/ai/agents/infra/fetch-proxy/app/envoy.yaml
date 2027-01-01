@@ -18,6 +18,8 @@
 #   TLS that it does not open.
 # The network policy of the pod (networkpolicy.yaml) blocks the same
 # ranges again, and allows only port 443 out.
+# - One exception, for the infra agent only: a plain HTTP request to the exact
+#   name of the ski planner goes to its pod. Nothing else inside opens.
 # No admin interface: nothing in the pod listens but the proxy port.
 # A limit on open connections, so a loop in the agent can not use up the
 # memory of the pod (Envoy warns at the start when there is none).
@@ -84,7 +86,20 @@ static_resources:
                             connect_matcher: {}
                           direct_response:
                             status: 403
-                        # Any request that is not CONNECT.
+                        # The one site inside: the ski planner, by its exact
+                        # name over plain HTTP (docs/apps/browserless.md, "The
+                        # one site inside"). It goes to the pod of the app, not
+                        # to an address of the home network. With the port:
+                        # Chrome turns http with no port into https.
+                        - match:
+                            prefix: "/"
+                            headers:
+                              - name: ":authority"
+                                string_match:
+                                  exact: ski.internal.tnwks.us:8080
+                          route:
+                            cluster: ski-planner
+                        # Any other request that is not CONNECT.
                         - match:
                             prefix: "/"
                           direct_response:
@@ -135,3 +150,18 @@ static_resources:
         typed_config:
           "@type": type.googleapis.com/envoy.extensions.clusters.dynamic_forward_proxy.v3.ClusterConfig
           dns_cache_config: *dns
+    # The global Service of the ski planner. Its pod runs at site 2 only, and
+    # Cluster Mesh sends the connection there.
+    - name: ski-planner
+      connect_timeout: 10s
+      type: STRICT_DNS
+      dns_lookup_family: V4_ONLY
+      load_assignment:
+        cluster_name: ski-planner
+        endpoints:
+          - lb_endpoints:
+              - endpoint:
+                  address:
+                    socket_address:
+                      address: ski-planner.ski-planner.svc.cluster.local
+                      port_value: 8080

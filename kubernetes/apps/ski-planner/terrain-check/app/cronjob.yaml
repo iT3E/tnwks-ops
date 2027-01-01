@@ -18,7 +18,7 @@ metadata:
   labels:
     app.kubernetes.io/name: terrain-check
 spec:
-  suspend: false
+  suspend: true
   # 14:07 UTC on 31 December 2026, one time. After the run it goes back to
   # suspended. The schedule would start it again in a year.
   schedule: "7 14 31 12 *"

@@ -75,6 +75,10 @@ resources:
   # and the Job that waits for its first base backup (docs/apps/ski-planner.md).
   - ../../../apps/ski-planner/standby-gate-ks.yaml
   - ../../../apps/ski-planner/ks.yaml
+  # Its namespace and global Service, not the app, for the browser of the infra
+  # agent (docs/apps/browserless.md, "The one site inside").
+  - ../../../apps/ski-planner/namespace.yaml
+  - ../../../apps/ski-planner/service-site1/ks.yaml
   - ../../../apps/flux-system
   # What a Flux child outside the "ask first" class may apply
   # (docs/operations/flux-admission.md). Both WSL clusters.

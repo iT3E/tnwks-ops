@@ -1628,13 +1628,14 @@ tests:
       value: 0
     - labels: homelab:host_state{k8s_cluster="one",instance="one",resource="WSL I/O stall"}
       value: 0
-- name: a node container past 90% of its memory limit alerts; another node at the same figure does not
+- name: homelab-wsl-02-worker-1 past 90% of its memory limit alerts; a node with no limit here at the same figure
+    does not
   interval: 1m
   input_series:
   - series: node_memory_working_set_bytes{k8s_cluster="homelab-wsl-02",node="homelab-wsl-02-worker-1"}
-    values: 21732534517+0x30
-  - series: node_memory_working_set_bytes{k8s_cluster="homelab-wsl-02",node="homelab-wsl-02-worker-2"}
-    values: 21732534517+0x30
+    values: 21496311316+0x30
+  - series: node_memory_working_set_bytes{k8s_cluster="homelab-wsl-02",node="homelab-wsl-02-controlplane-1"}
+    values: 21496311316+0x30
   alert_rule_test:
   - alertname: NodeContainerMemoryNearLimit
     eval_time: 10m
@@ -1647,17 +1648,56 @@ tests:
         k8s_cluster: homelab-wsl-02
         node: homelab-wsl-02-worker-1
       exp_annotations:
-        summary: homelab-wsl-02-worker-1 is above 90% of the memory limit of its node container
+        summary: homelab-wsl-02-worker-1 is near the memory limit of its node container
         dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-kubernetes?var-cluster=homelab-wsl-02
         runbook_url: https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/security-platform-runbook.md#nodecontainermemorynearlimit
-        description: The node container has a memory limit of 22 GiB. The scheduler does not see it, because the
-          node reports the memory of the whole WSL VM. Find the largest pods of the node, and move or shrink one.
-          The limit is memory_nodes of talos_clusters in the Ansible inventory.
-- name: a node container at 89% of its memory limit does not alert
+        description: 'The node container has a memory limit: 22 GiB on homelab-wsl-02-worker-1 (alert above 90%),
+          13 GiB on homelab-wsl-02-worker-2 (alert above 95%). The scheduler does not see it, because the node reports
+          the memory of the whole WSL VM. Find the largest pods of the node, and move or shrink one. The limits
+          are memory_nodes and memory_workers of talos_clusters in the Ansible inventory.'
+- name: homelab-wsl-02-worker-2 past 95% of its memory limit alerts; a node with no limit here at the same figure
+    does not
+  interval: 1m
+  input_series:
+  - series: node_memory_working_set_bytes{k8s_cluster="homelab-wsl-02",node="homelab-wsl-02-worker-2"}
+    values: 13400297963+0x30
+  - series: node_memory_working_set_bytes{k8s_cluster="homelab-wsl-02",node="homelab-wsl-02-controlplane-1"}
+    values: 13400297963+0x30
+  alert_rule_test:
+  - alertname: NodeContainerMemoryNearLimit
+    eval_time: 10m
+    exp_alerts: []
+  - alertname: NodeContainerMemoryNearLimit
+    eval_time: 20m
+    exp_alerts:
+    - exp_labels:
+        severity: warning
+        k8s_cluster: homelab-wsl-02
+        node: homelab-wsl-02-worker-2
+      exp_annotations:
+        summary: homelab-wsl-02-worker-2 is near the memory limit of its node container
+        dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-kubernetes?var-cluster=homelab-wsl-02
+        runbook_url: https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/security-platform-runbook.md#nodecontainermemorynearlimit
+        description: 'The node container has a memory limit: 22 GiB on homelab-wsl-02-worker-1 (alert above 90%),
+          13 GiB on homelab-wsl-02-worker-2 (alert above 95%). The scheduler does not see it, because the node reports
+          the memory of the whole WSL VM. Find the largest pods of the node, and move or shrink one. The limits
+          are memory_nodes and memory_workers of talos_clusters in the Ansible inventory.'
+- name: node containers just below their share of the memory limit do not alert
   interval: 1m
   input_series:
   - series: node_memory_working_set_bytes{k8s_cluster="homelab-wsl-02",node="homelab-wsl-02-worker-1"}
     values: 21023864913+0x30
+  - series: node_memory_working_set_bytes{k8s_cluster="homelab-wsl-02",node="homelab-wsl-02-worker-2"}
+    values: 13121125089+0x30
+  alert_rule_test:
+  - alertname: NodeContainerMemoryNearLimit
+    eval_time: 20m
+    exp_alerts: []
+- name: 'worker 1 at the limit of worker 2 does not alert: each node has its own limit'
+  interval: 1m
+  input_series:
+  - series: node_memory_working_set_bytes{k8s_cluster="homelab-wsl-02",node="homelab-wsl-02-worker-1"}
+    values: 13958643712+0x30
   alert_rule_test:
   - alertname: NodeContainerMemoryNearLimit
     eval_time: 20m

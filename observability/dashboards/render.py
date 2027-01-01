@@ -30,7 +30,8 @@ def generated() -> dict[Path, str]:
             "labels": {"grafana_house_dashboard" if board.kiosk else "grafana_dashboard": "true"}}})
         for tab_name, panels in board.tabs.items():
             expressions.extend({"dashboard": suffix, "tab": tab_name, "title": p.title,
-                                "expr": p.expr, "unit": p.unit, "kiosk": board.kiosk} for p in panels)
+                                "expr": p.expr, "unit": p.unit, "kiosk": board.kiosk}
+                               | ({"logs": True} if p.logs else {}) for p in panels)
     cm = {"apiVersion": "kustomize.config.k8s.io/v1beta1", "kind": "Kustomization",
           "namespace": "monitoring", "configMapGenerator": generators,
           "generatorOptions": {"disableNameSuffixHash": True}}
