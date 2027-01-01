@@ -161,15 +161,15 @@ def test_the_proxy_policy_lets_in_the_edge_and_out_two_servers():
     assert policy["spec"]["endpointSelector"] == {"matchLabels": {"app.kubernetes.io/name": LABEL}}
     (controller, kubelet) = policy["spec"]["ingress"]
     # The internal controller, and the public one for the public hosts
-    # (ingress-public.yaml, sandbox-ingress-public.yaml). Then the proxies of
-    # the public Gateway, for the routes of the same hosts.
+    # (ingress-public.yaml, sandbox-ingress-public.yaml). After each one, the
+    # proxies of its Gateway, for the routes of the same hosts.
     assert [e["matchLabels"] for e in controller["fromEndpoints"]] == [{
-        "io.kubernetes.pod.namespace": "networking", "io.cilium.k8s.policy.cluster": "${CLUSTER_NAME}",
-        "app.kubernetes.io/name": "ingress-nginx", "app.kubernetes.io/instance": instance,
-        "app.kubernetes.io/component": "controller"} for instance in ("ingress-nginx-internal", "ingress-nginx")] + [{
-        "io.kubernetes.pod.namespace": "networking", "io.cilium.k8s.policy.cluster": "${CLUSTER_NAME}",
-        "app.kubernetes.io/name": "envoy", "app.kubernetes.io/component": "proxy",
-        "gateway.envoyproxy.io/owning-gateway-name": "public"}]
+        "io.kubernetes.pod.namespace": "networking", "io.cilium.k8s.policy.cluster": "${CLUSTER_NAME}", **edge}
+        for instance, gateway in (("ingress-nginx-internal", "internal"), ("ingress-nginx", "public")) for edge in (
+            {"app.kubernetes.io/name": "ingress-nginx", "app.kubernetes.io/instance": instance,
+             "app.kubernetes.io/component": "controller"},
+            {"app.kubernetes.io/name": "envoy", "app.kubernetes.io/component": "proxy",
+             "gateway.envoyproxy.io/owning-gateway-name": gateway})]
     assert controller["toPorts"] == [{"ports": [{"port": "8080", "protocol": "TCP"}, {"port": "8082", "protocol": "TCP"}]}]
     assert kubelet == {"fromEntities": ["host"], "toPorts": [{"ports": [{"port": "8081", "protocol": "TCP"}]}]}
     out = {rule["toEndpoints"][0]["matchLabels"]["io.kubernetes.pod.namespace"]:

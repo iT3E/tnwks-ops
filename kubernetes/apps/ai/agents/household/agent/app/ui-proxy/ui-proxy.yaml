@@ -145,8 +145,9 @@ spec:
 ---
 # The sign-in check of the Control UI. In: the internal and the public
 # ingress controllers (../ingress.yaml, ../ingress-public.yaml and their
-# sandbox twins) and the public Gateway (../routes) on the UI port (8080) and the sandbox port of the widgets
-# (8082), and the kubelet on the node on the health port (8081) only. Out: the sign-in
+# sandbox twins) and the proxies of both Gateways (../routes), on the UI port
+# (8080) and the sandbox port of the widgets (8082), and the kubelet on the
+# node on the health port (8081) only. Out: the sign-in
 # server, the gateway and sandbox ports of the agent, and DNS for those two
 # names only. The namespace's default deny holds the rest
 # (../../../namespace.yaml).
@@ -167,6 +168,13 @@ spec:
             app.kubernetes.io/name: ingress-nginx
             app.kubernetes.io/instance: ingress-nginx-internal
             app.kubernetes.io/component: controller
+        # The proxies of the internal Gateway.
+        - matchLabels:
+            io.kubernetes.pod.namespace: networking
+            io.cilium.k8s.policy.cluster: ${CLUSTER_NAME}
+            app.kubernetes.io/name: envoy
+            app.kubernetes.io/component: proxy
+            gateway.envoyproxy.io/owning-gateway-name: internal
         # The public controller, behind the cloudflared tunnel.
         - matchLabels:
             io.kubernetes.pod.namespace: networking

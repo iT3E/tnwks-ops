@@ -52,6 +52,8 @@ resources:
   - ./ui-proxy
   - ./routes/openclaw-public
   - ./routes/openclaw-sandbox-public
+  - ./routes/openclaw
+  - ./routes/openclaw-sandbox
 components:
   - ../../../../../../components/agent-policy-check
 # The ConfigMaps of the pod. Each name gets a hash of its content, and

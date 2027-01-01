@@ -1,0 +1,18 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./httproute.yaml
+  - ./traffic.yaml
+components:
+  - ../../../../../../../../components/edge-route/group
+  - ../../../../../../../../components/edge-route/internal
+patches:
+  # The app reads the user from the answer of the check.
+  - target:
+      kind: SecurityPolicy
+    patch: |-
+      - op: add
+        path: /spec/extAuth/http/headersToBackend/-
+        value: X-Auth-Request-Email
