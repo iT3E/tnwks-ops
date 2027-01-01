@@ -534,6 +534,7 @@ spec:
             'CiliumNetworkPolicy/agents-household/allow-dns',
             'CiliumNetworkPolicy/agents-infra/allow-dns',
             'CiliumNetworkPolicy/agents-lab/allow-dns',
+            'CiliumNetworkPolicy/ski-elevation/ski-elevation-try',
             'CiliumNetworkPolicy/ski-planner/router-data',
             'CiliumNetworkPolicy/ski-planner/ski-planner',
             'CiliumNetworkPolicy/ski-planner/ski-planner-collector',
@@ -559,6 +560,7 @@ spec:
             'Namespace//security',
             'Namespace//selfhosted',
             'Namespace//ski-dev',
+            'Namespace//ski-elevation',
             'Namespace//ski-planner',
             'Namespace//tools',
             'NetworkPolicy/agent-sandbox-system/default-deny',
@@ -568,8 +570,10 @@ spec:
             'NetworkPolicy/photo-archive/default-deny',
             'NetworkPolicy/security/default-deny',
             'NetworkPolicy/ski-dev/default-deny',
+            'NetworkPolicy/ski-elevation/default-deny',
             'NetworkPolicy/ski-planner/default-deny',
-            'ResourceQuota/ski-dev/ski-dev'
+            'ResourceQuota/ski-dev/ski-dev',
+            'ResourceQuota/ski-elevation/ski-elevation'
           ]
         }
     # END classlist.py
