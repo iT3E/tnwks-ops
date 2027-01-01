@@ -7,3 +7,4 @@ resources:
   - ./ingress-public.yaml
   - ./referencegrant.yaml
   - ./routes/oauth2-proxy-public
+  - ./routes/oauth2-proxy
