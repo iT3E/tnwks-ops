@@ -19,7 +19,9 @@ MARKS = Path("/scripts/marks.csv")
 MOST_MARKS = 8
 LEAST_MARKS = 5
 LEAST_QUARTERS = 3
-MOST_RELIEF_M = 10.0  # between the lowest and the highest of the 3 x 3 cells
+# Between the lowest and the highest of the 3 x 3 cells. With cells of 10 m this takes slopes up to
+# 27 degrees. It was decided before any miss was known.
+MOST_RELIEF_M = 10.0
 # Between the lowest and the highest mark, so that they are not all at one height. This is our
 # own number for this try, with no source.
 LEAST_SPREAD_M = 50.0
@@ -42,6 +44,10 @@ def heights(name: str, count: int) -> list[float]:
     return [math.nan if h == NO_DATA else h for h in found]
 
 
+def relief(cells: list[float]) -> float:
+    return max(cells) - min(cells)
+
+
 def why_not(mark: dict, cells: list[float]) -> str | None:
     """Why the rule does not take a mark. It never looks at the height of the mark."""
     if mark["datum"] != DATUM:
@@ -53,7 +59,7 @@ def why_not(mark: dict, cells: list[float]) -> str | None:
         return "condition"
     if any(map(math.isnan, cells)):
         return "no height in the file"
-    if max(cells) - min(cells) > MOST_RELIEF_M:
+    if relief(cells) > MOST_RELIEF_M:
         return "steep ground"
     return None
 
@@ -127,7 +133,10 @@ def try_reader(taken: list[dict], middle: tuple[float, float]) -> int:
     fault = load(step / 2, 0.135, 0.108).fault  # a square of 24 km
     most = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024
     print(f"reader: 24 km: {fault or 'good'}, {time.monotonic() - start:.0f} s, {most} MiB")
-    print(f"RESULT the reader takes the file with a limit of {step / 2} m, not with less")
+    print(
+        f"RESULT the reader takes the file with a limit of {step / 2} m, not with less. "
+        "This is the largest miss, rounded up. It is no proposal for the limit."
+    )
     return 0
 
 
@@ -140,7 +149,7 @@ def main() -> int:
         if reason:
             out[reason] = out.get(reason, 0) + 1
         else:
-            good.append({**mark, "line": i})
+            good.append({**mark, "line": i, "relief": relief(cells[9 * i : 9 * i + 9])})
     middle = middle_of(os.environ["TILE_URL"])
     taken = pick(good, middle)
     print(f"marks: {len(given)} given, {len(good)} fit the rule, {len(taken)} taken; not taken: {out}")
@@ -148,10 +157,11 @@ def main() -> int:
         print("RESULT not known: too few marks fit the rule")
         return 0
     converted, original = heights("converted", len(given)), heights("original", len(given))
-    print("pid, file minus mark in m: after the conversion, in the tile itself")
+    print("pid, file minus mark in m: after the conversion, in the tile itself; relief of the 3 x 3 cells in m")
     for mark in taken:
         height = float(mark["height_m"])
-        print(f"{mark['pid']} {converted[mark['line']] - height:+.2f} {original[mark['line']] - height:+.2f}")
+        misses = f"{converted[mark['line']] - height:+.2f} {original[mark['line']] - height:+.2f}"
+        print(f"{mark['pid']} {misses} {mark['relief']:.2f}")
     most = max(abs(converted[m["line"]] - float(m["height_m"])) for m in taken)
     print(f"MISS largest {most:.2f} m. No limit is decided, so this is no pass and no fail.", flush=True)
     return try_reader(taken, middle)

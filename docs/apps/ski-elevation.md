@@ -22,10 +22,13 @@ nor the [dev site](ski-dev.md) uses anything of it.
 
 The Flux account `flux-child-ski-elevation` has the shared role `flux-child`, as each app
 outside the class, and only in this namespace. That role could write a Secret or a
-Deployment; the quota refuses both, and the account can not change the quota.
+Deployment; the quota refuses both, and the account can not change the quota. The role could
+also write a network rule, and the quota does not stop that. Rules add up, so one more rule
+could open this namespace. It needs a merged pull request.
 
-The infra agent has the same three bindings here as in each other namespace of the site: it reads
-the log and the policy. It has no right to start or to change the job.
+The infra agent has the same three bindings here as in each other namespace of the site. With two
+of them it reads the log and the policy. The third one could restart an app or pause a Flux object
+here, and there is no such app or object. It has no right to start or to change the job.
 
 ## What it waits for
 
@@ -34,7 +37,8 @@ image in `cronjob.yaml`. Nobody starts the job before. With an older one, `measu
 misses, then `WAITS`, and the run fails.
 
 For one run, set `schedule` to a minute of that day and `suspend` to false in one pull
-request. Read the result, then set `suspend` back:
+request. A test holds `suspend`, so that pull request changes the test too. Read the result, then
+set both back:
 
 ```sh
 kubectl -n ski-elevation logs -l app.kubernetes.io/name=ski-elevation-try --all-containers --tail=-1
@@ -53,8 +57,9 @@ older system, is not in it. The job does not ask the survey, so it needs no seco
 - it is not on a building, a tower or a bridge
 - its condition is good, or it was seen in 2000 or later and is not reported as lost
 - the 3 x 3 cells around it all have a height, with 10 m at most between the lowest and
-  the highest. This keeps out summits and steep ground, where a small error of the
-  position is a large one of the height.
+  the highest. With cells of 10 m this takes slopes up to 27 degrees, so steep ground can be
+  among the marks. There, a small error of the position is a large one of the height. The 10 m
+  were decided before any miss was known, and they stay.
 
 From these it takes 8, in turn from each quarter of the tile, in the order of their ID.
 It needs 5 or more, in 3 quarters or more, with 50 m or more between the lowest and the
@@ -69,11 +74,13 @@ The rule never looks at the height of a mark against the file.
 ## What happens with a miss
 
 - Each miss is printed, with the miss of the tile itself before the change. If only the
-  first one is large, the change is wrong. If both are, the tile or the mark is.
+  first one is large, the change is wrong. If both are, the tile or the mark is. Beside them is
+  the relief, from the lowest to the highest of the 3 x 3 cells, so that a miss on steep ground
+  can be seen as one.
 - Nobody takes out a mark because it misses, and nobody picks an other one for it.
 - The job names no pass and no fail. The limit is not decided, and this try only
   measures. It also prints the smallest limit, in steps of 0.5 m, with which the app takes
-  the file. The app has no limit (`LIMIT_M` is `None`), so the script sets that constant in its own
+  the file. This is the largest miss, rounded up, and no proposal for the limit. The app has no limit (`LIMIT_M` is `None`), so the script sets that constant in its own
   process, as the tests of the app do. Nothing in the app changes.
 - The app can also say `known_points_prove_nothing`: the marks do not see a shift of 5 cells, or a
   wrong unit, with that limit. Then no wider limit helps, and the marks are not good enough.
@@ -104,7 +111,8 @@ GDAL.
 1. Write down the result: the log goes with the namespace.
 2. In one pull request, remove `kubernetes/apps/ski-elevation/`, its three lines in
    `kubernetes/clusters/wsl-02/apps/kustomization.yaml`, its name in `.sops.yaml`, its three bindings in
-   `kubernetes/apps/ai/agents/infra/site2/read-access/app/`, this page and its
+   `kubernetes/apps/ai/agents/infra/site2/read-access/app/`, the test
+   `observability/tests/test_ski_elevation_try.py`, this page and its
    line in `docs/README.md`. Then write the lists and the account again, and commit what changes:
 
    ```sh
