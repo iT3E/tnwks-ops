@@ -194,10 +194,9 @@ resources:
   # One run that measures the models for its summary. Out after the test.
   - ../../../apps/ski-planner/summary-test/ks.yaml
   # Its dev site: unreviewed work, samples only, no egress
-  # (docs/apps/ski-dev.md). The namespace ski-preview is the one that it left.
+  # (docs/apps/ski-dev.md).
   - ../../../apps/ski-dev/namespace.yaml
   - ../../../apps/ski-dev/ks.yaml
-  - ../../../apps/ski-preview/namespace.yaml
   - ../../../apps/monitoring/pushgateway/ks.yaml
   # Trivy Operator (kubernetes/apps/security/trivy-operator/README.md): the
   # checks of this cluster and of its images. Each cluster runs it with the

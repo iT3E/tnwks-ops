@@ -3,6 +3,18 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.865.0 - 2027-01-01
+
+### Removed
+
+* The empty namespace ski-preview, which the dev site of the ski planner left, with its read rights and its LEAVING entry
+
+## v2.864.0 - 2027-01-01
+
+### Changed
+
+* ski-planner: the test of the models is suspended again after its one run
+
 ## v2.863.0 - 2027-01-01
 
 ### Changed
