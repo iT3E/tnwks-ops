@@ -1,5 +1,0 @@
-kind: Added
-body: >-
-  The cluster server of infra can show the state of Gateway API objects on
-  both sites: get, list and watch in the namespaces that it already reads.
-time: 2027-01-01T21:15:00.000000000Z

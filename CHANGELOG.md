@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.871.0 - 2027-01-01
+
+### Added
+
+* The cluster server of infra can show the state of Gateway API objects on both sites: get, list and watch in the namespaces that it already reads.
+
 ## v2.870.0 - 2027-01-01
 
 ### Changed
