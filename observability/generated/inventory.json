@@ -570,7 +570,7 @@
   "ingress": [
     {
       "name": "agents",
-      "host": "agents.internal.tnwks.us",
+      "host": "agents.tnwks.us",
       "vip": "10.10.95.10",
       "clusters": [
         "homelab-wsl"
@@ -578,45 +578,77 @@
     },
     {
       "name": "agents-sandbox",
-      "host": "agents-sandbox.internal.tnwks.us",
+      "host": "agents-sandbox.tnwks.us",
       "vip": "10.10.95.10",
       "clusters": [
         "homelab-wsl"
       ]
     },
     {
+      "name": "alertmanager",
+      "host": "alertmanager.tnwks.us",
+      "vip": "10.10.91.142",
+      "clusters": [
+        "homelab-wsl-02"
+      ]
+    },
+    {
+      "name": "blackbox-exporter",
+      "host": "blackbox-exporter.tnwks.us",
+      "vip": "10.10.95.16",
+      "clusters": [
+        "homelab-wsl"
+      ]
+    },
+    {
       "name": "changedetection",
-      "host": "changedetection.internal.tnwks.us",
+      "host": "changedetection.tnwks.us",
       "vip": "10.10.95.200"
     },
     {
       "name": "firefly",
-      "host": "firefly.internal.tnwks.us",
+      "host": "firefly.tnwks.us",
       "vip": "10.10.95.10"
     },
     {
+      "name": "frigate",
+      "host": "frigate.tnwks.us",
+      "vip": "10.10.95.13",
+      "clusters": [
+        "homelab-wsl"
+      ]
+    },
+    {
       "name": "grafana",
-      "host": "grafana.internal.tnwks.us",
+      "host": "grafana.tnwks.us",
       "vip": "10.10.95.10"
     },
     {
       "name": "grafana-embed",
-      "host": "grafana-embed.internal.tnwks.us",
+      "host": "grafana-embed.tnwks.us",
       "vip": "10.10.95.10"
     },
     {
+      "name": "hajimari",
+      "host": "hajimari.tnwks.us",
+      "vip": "10.10.95.17",
+      "clusters": [
+        "homelab-wsl"
+      ]
+    },
+    {
       "name": "hass",
-      "host": "hass.internal.tnwks.us",
+      "host": "hass.tnwks.us",
       "vip": "10.10.95.10"
     },
     {
       "name": "immich",
-      "host": "immich.internal.tnwks.us",
+      "host": "immich.tnwks.us",
       "vip": "10.10.95.200"
     },
     {
       "name": "immichframe",
-      "host": "immichframe.internal.tnwks.us",
+      "host": "immichframe.tnwks.us",
       "vip": "10.10.95.200"
     },
     {
@@ -637,22 +669,78 @@
     },
     {
       "name": "jellyfin",
-      "host": "jellyfin.internal.tnwks.us",
+      "host": "jellyfin.tnwks.us",
       "vip": "10.10.95.200"
     },
     {
       "name": "kitchen-screensaver",
-      "host": "kitchen-screensaver.internal.tnwks.us",
+      "host": "kitchen-screensaver.tnwks.us",
       "vip": "10.10.95.200"
     },
     {
       "name": "mealie-embed",
-      "host": "mealie-embed.internal.tnwks.us",
+      "host": "mealie-embed.tnwks.us",
       "vip": "10.10.95.10"
     },
     {
+      "name": "oauth2",
+      "host": "oauth2.tnwks.us",
+      "vip": "10.10.95.12",
+      "clusters": [
+        "homelab-wsl"
+      ]
+    },
+    {
+      "name": "obsidian-couchdb",
+      "host": "obsidian-couchdb.tnwks.us",
+      "vip": "10.10.95.15",
+      "clusters": [
+        "homelab-wsl"
+      ]
+    },
+    {
+      "name": "prometheus",
+      "host": "prometheus.tnwks.us",
+      "vip": "10.10.91.142",
+      "clusters": [
+        "homelab-wsl-02"
+      ]
+    },
+    {
+      "name": "prowlarr",
+      "host": "prowlarr.tnwks.us",
+      "vip": "10.10.95.200",
+      "clusters": [
+        "homelab-wsl-02"
+      ]
+    },
+    {
+      "name": "pyrra",
+      "host": "pyrra.tnwks.us",
+      "vip": "10.10.91.142",
+      "clusters": [
+        "homelab-wsl-02"
+      ]
+    },
+    {
       "name": "qbittorrent",
-      "host": "qbittorrent.internal.tnwks.us",
+      "host": "qbittorrent.tnwks.us",
+      "vip": "10.10.95.200",
+      "clusters": [
+        "homelab-wsl-02"
+      ]
+    },
+    {
+      "name": "radarr",
+      "host": "radarr.tnwks.us",
+      "vip": "10.10.95.200",
+      "clusters": [
+        "homelab-wsl-02"
+      ]
+    },
+    {
+      "name": "sonarr",
+      "host": "sonarr.tnwks.us",
       "vip": "10.10.95.200",
       "clusters": [
         "homelab-wsl-02"
@@ -660,20 +748,28 @@
     },
     {
       "name": "transcriber",
-      "host": "transcriber.internal.tnwks.us",
+      "host": "transcriber.tnwks.us",
       "vip": "10.10.95.200"
     },
     {
       "name": "unifi",
-      "host": "unifi.internal.tnwks.us",
+      "host": "unifi.tnwks.us",
       "vip": "10.10.95.200"
     },
     {
       "name": "wazuh",
-      "host": "wazuh.internal.tnwks.us",
+      "host": "wazuh.tnwks.us",
       "vip": "10.10.95.200",
       "clusters": [
         "homelab-wsl-02"
+      ]
+    },
+    {
+      "name": "zwave",
+      "host": "zwave.tnwks.us",
+      "vip": "10.10.95.14",
+      "clusters": [
+        "homelab-wsl"
       ]
     }
   ],

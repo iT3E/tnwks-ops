@@ -229,7 +229,7 @@ spec:
               # just log straight back in. End the Cognito session, which then
               # clears the oauth2-proxy cookie (same as Grafana).
               - name: CUSTOM_LOGOUT_URL
-                value: "https://auth.${SECRET_DOMAIN}/logout?client_id=${OAUTH2_PROXY_CLIENT_ID}&logout_uri=https%3A%2F%2Foauth2.${INTERNAL_DOMAIN}%2Foauth2%2Fsign_out"
+                value: "https://auth.${SECRET_DOMAIN}/logout?client_id=${OAUTH2_PROXY_CLIENT_ID}&logout_uri=https%3A%2F%2Foauth2.${SECRET_DOMAIN}%2Foauth2%2Fsign_out"
               - name: MAIL_MAILER
                 value: "log"
             probes:
@@ -406,7 +406,7 @@ spec:
           # OAUTH2_PROXY_URL: in-cluster on homelab-wsl; homelab-wsl-02 asks
           # homelab-wsl's over the LAN (it has no oauth2-proxy of its own).
           nginx.ingress.kubernetes.io/auth-url: "${OAUTH2_PROXY_URL:=http://oauth2-proxy.auth.svc.cluster.local:80}/oauth2/auth?allowed_groups=admins"
-          nginx.ingress.kubernetes.io/auth-signin: "https://oauth2.${INTERNAL_DOMAIN}/oauth2/start?rd=$scheme://$host$escaped_request_uri"
+          nginx.ingress.kubernetes.io/auth-signin: "https://oauth2.${SECRET_DOMAIN}/oauth2/start?rd=$scheme://$host$escaped_request_uri"
           nginx.ingress.kubernetes.io/auth-response-headers: "X-Auth-Request-Email"
           nginx.ingress.kubernetes.io/proxy-buffer-size: "16k"
           nginx.ingress.kubernetes.io/proxy-buffers-number: "8"
@@ -415,15 +415,18 @@ spec:
           nginx.ingress.kubernetes.io/service-upstream: "true"
         hosts:
           - host: &host "firefly.internal.${SECRET_DOMAIN}"
-            paths:
+            paths: &paths
               - path: /
                 pathType: Prefix
                 service:
                   identifier: app
                   port: http
+          - host: &apexHost "firefly.${SECRET_DOMAIN}"
+            paths: *paths
         tls:
           - hosts:
               - *host
+              - *apexHost
       # /api skips oauth2-proxy: scripts and the finance agent authenticate
       # with Passport personal access tokens and can't do a browser login, and
       # Firefly's own web UI calls /api with its session's laravel_token
@@ -444,12 +447,15 @@ spec:
           nginx.ingress.kubernetes.io/service-upstream: "true"
         hosts:
           - host: *host
-            paths:
+            paths: &apiPaths
               - path: /api
                 pathType: Prefix
                 service:
                   identifier: app
                   port: http
+          - host: *apexHost
+            paths: *apiPaths
         tls:
           - hosts:
               - *host
+              - *apexHost

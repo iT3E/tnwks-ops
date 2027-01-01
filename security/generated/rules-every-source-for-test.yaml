@@ -3783,8 +3783,7 @@ groups:
       summary: A security source is late for {{ $labels.system }}
       description: The newest result of {{ $labels.source }} for {{ $labels.system }} is older than its limit, or
         the source serves no time. The board shows no evidence for it.
-      dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-security?var-cluster={{ $externalLabels.cluster
-        }}
+      dashboard_url: https://grafana.${SECRET_DOMAIN}/d/tnwks-security?var-cluster={{ $externalLabels.cluster }}
       runbook_url: https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/security-platform-runbook.md#securityresultlate
   - alert: SecurityHostUnreachable
     expr: up{job="windows-exporter-security",behind_site!=""} == 0
@@ -3799,8 +3798,7 @@ groups:
         The results of the systems behind {{ $labels.behind_site }} wait, and their late alerts, and PeerSiteUnreachable
         of that site, are held while this fires. It fires for 20 minutes more after the first scrape that passes,
         while those results come back.'
-      dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-security?var-cluster={{ $externalLabels.cluster
-        }}
+      dashboard_url: https://grafana.${SECRET_DOMAIN}/d/tnwks-security?var-cluster={{ $externalLabels.cluster }}
       runbook_url: https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/security-platform-runbook.md#securityhostunreachable
   - alert: SecurityAcceptedFindingExpired
     expr: count by (system) (max by (source, check, system) (last_over_time(homelab_security_accepted_until_timestamp_seconds[10m]))
@@ -3812,6 +3810,5 @@ groups:
       summary: An accepted finding of {{ $labels.system }} has passed its end date
       description: '{{ $labels.system }} has an accepted finding whose end date has passed. Renew it or remove it
         in the encrypted list of accepted findings.'
-      dashboard_url: https://grafana.${INTERNAL_DOMAIN}/d/tnwks-security?var-cluster={{ $externalLabels.cluster
-        }}
+      dashboard_url: https://grafana.${SECRET_DOMAIN}/d/tnwks-security?var-cluster={{ $externalLabels.cluster }}
       runbook_url: https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/security-platform-runbook.md#securityacceptedfindingexpired

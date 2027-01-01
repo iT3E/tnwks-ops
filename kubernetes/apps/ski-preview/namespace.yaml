@@ -1,0 +1,41 @@
+---
+# The namespace that the dev site of the ski planner left (docs/apps/ski-dev.md,
+# "The old name"). It keeps its deny and its quota until Flux has pruned the old
+# site here. It has no prune label, so the pull request that removes this file
+# deletes the namespace.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ski-preview
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+---
+# No policy here allows egress, so a pod reaches nothing: no DNS, no router, no
+# database, no API server. Do not add an egress rule to this namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: ski-preview
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+# Room for one pod and the one that takes its place. The live site shares the
+# node, so a busy preview must stay small.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: ski-preview
+  namespace: ski-preview
+spec:
+  hard:
+    pods: "2"
+    requests.cpu: 100m
+    requests.memory: 256Mi
+    limits.cpu: "1"
+    limits.memory: 512Mi
+    persistentvolumeclaims: "0"
+    services.loadbalancers: "0"
+    services.nodeports: "0"

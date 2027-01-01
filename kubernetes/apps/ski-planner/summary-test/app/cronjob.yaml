@@ -1,0 +1,89 @@
+---
+# One run that measures three local models and Claude Sonnet for the summary of
+# the ski planner (docs/apps/ski-planner.md, "The test of the models"). Sonnet is
+# in it only while the app has one user (scripts/run.py). It reads and
+# writes nothing of the app. It runs one time, on 1 January 2027 at
+# 10:07 UTC. After the run it goes back to suspended, with an empty RUN_DAY. Until
+# then nobody makes a Job from it by hand. The docs have both ways to start one
+# run. It is a CronJob because the Flux account of this app may apply no Job.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ski-planner-summary-test
+spec:
+  suspend: false
+  # No timeZone: the cluster reads it in UTC.
+  schedule: "7 10 1 1 *"
+  concurrencyPolicy: Forbid
+  # A start that is missed by more than 10 minutes does not happen later.
+  startingDeadlineSeconds: 600
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      # 5 minutes for the key, then 44 calls of 2 minutes at most.
+      activeDeadlineSeconds: 5700
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: ski-planner-summary-test
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsUser: 10001
+            runAsGroup: 10001
+            runAsNonRoot: true
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: test
+              image: ghcr.io/it3e/tnwks-ski-planner:0.24.1@sha256:db2ee79d794d82bfd20e37c0c52ed3995b3058266a1cce37e71232c8e5c43624
+              command: ["python3", "/scripts/run.py"]
+              env:
+                # The one day (UTC, as 2027-01-31) on which a run may ask a model.
+                # A schedule has no year, so this stops it a year later. Empty: any
+                # day, for a Job that a person makes.
+                - name: RUN_DAY
+                  value: "2027-01-01"
+                - name: SUMMARY_MODEL_URL
+                  value: ${LITELLM_URL}
+                # A cold model loads first. The test itself still wants 30 seconds
+                # for each answer that counts.
+                - name: SUMMARY_MODEL_SECONDS
+                  value: "120"
+                # The made value has no prefix, and LiteLLM takes only a key that
+                # starts with sk-. Kubernetes puts it in front here, as
+                # PREFIXES of ensure_keys.py does at the gateway.
+                - name: MODEL_KEY_VALUE
+                  valueFrom:
+                    secretKeyRef:
+                      name: ski-planner-model-key
+                      key: SUMMARY_MODEL_KEY
+                - name: SUMMARY_MODEL_KEY
+                  value: sk-ski-planner-$(MODEL_KEY_VALUE)
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: scripts
+              configMap:
+                name: ski-planner-summary-test
+            - name: tmp
+              emptyDir:
+                sizeLimit: 16Mi

@@ -972,7 +972,7 @@ def parser() -> argparse.ArgumentParser:
     common("download")
     for name in ("import", "record"):
         s = common(name)
-        s.add_argument("--server", default=os.environ.get("IMMICH_SERVER", "https://immich.internal.tnwks.us"))
+        s.add_argument("--server", default=os.environ.get("IMMICH_SERVER", "https://immich.tnwks.us"))
         s.add_argument("--api-key-file", help="a file with the API key of the test user (or IMMICH_API_KEY)")
         if name == "import":
             s.add_argument("--dry-run-only", action="store_true")

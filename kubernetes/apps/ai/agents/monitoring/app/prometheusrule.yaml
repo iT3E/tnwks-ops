@@ -50,7 +50,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentplatformworkloadnotready"
             summary: "{{ $labels.namespace }}/{{ $labels.workload }} has {{ $value }} pod(s) less ready than wanted."
             description: "kubectl -n {{ $labels.namespace }} describe pod of {{ $labels.workload }}: an init container that failed (archive, port), a gateway that can not migrate its state (exit code 78) or a lock on the state volume; revert the last image if it came with an update."
@@ -89,7 +89,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentplatformcronjobfailed"
             summary: "The last run of {{ $labels.namespace }}/{{ $labels.cronjob }} failed."
             description: "Read its log in Loki: {namespace=\"{{ $labels.namespace }}\", app=~\"workflow-.+|platform-checks\"}; a result=failed line names the step. For the providers job, fix it within the hour: a run token lives one hour."
@@ -111,7 +111,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#workflowprovidersstale"
             summary: "The providers job of agents-workflows has had no good run in 35 minutes."
             description: "kubectl -n agents-workflows get cronjob,jobs; read the last run in Loki ({namespace=\"agents-workflows\", app=\"workflow-providers\"}); after a fix, run it now with create job --from=cronjob/workflow-providers."
@@ -131,7 +131,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#workflowappdrift"
             summary: "The GitHub App of the reviewer has more permissions than the list in git."
             description: "The detail= of the app-drift line in Loki ({namespace=\"agents-workflows\", app=\"workflow-providers\"} |= \"app-drift\") names each extra one; set the App back in its settings, or change the list in app/providers.yaml by a pull request."
@@ -156,7 +156,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#maingithubtokenstale"
             summary: "The token job of the App of main has had no good run in 35 minutes."
             description: "kubectl -n agents-main get cronjob,jobs -l app.kubernetes.io/name=github-token; read the last run in Loki ({namespace=\"agents-main\", app=\"github-token\"}); after a fix, run it now with create job --from=cronjob/github-token."
@@ -176,7 +176,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#maingithubappdrift"
             summary: "The App of main has more permissions or repositories than the design."
             description: "The what= of the drift line in Loki ({namespace=\"agents-main\", app=\"github-token\"} |= \"result=drift\") names it; set the App back in its settings, or change GITHUB_APP_INSTALLED in github-token/app/cronjob.yaml by a pull request with the word of the owner."
@@ -204,7 +204,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#infragithubtokenstale"
             summary: "The token job of the App of infra has had no good run in 35 minutes."
             description: "kubectl -n agents-infra get cronjob,jobs -l app.kubernetes.io/name=github-token; read the last run in Loki ({namespace=\"agents-infra\", app=\"github-token\"}); after a fix, run it now with create job --from=cronjob/github-token."
@@ -227,7 +227,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#infragithubappdrift"
             summary: "The App of infra has more permissions than its ceiling."
             description: "The what= of the drift line in Loki ({namespace=\"agents-infra\", app=\"github-token\"} |= \"result=drift\") names it; set the App back in its settings, or change GITHUB_APP_INSTALLED in github-token/app/cronjob.yaml by a pull request with the word of the owner."
@@ -253,7 +253,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentplatformcheckstale"
             summary: "{{ $labels.namespace }}/{{ $labels.cronjob }} has not passed in 26 hours."
             description: "kubectl -n {{ $labels.namespace }} get cronjob {{ $labels.cronjob }} (suspended?) and its Jobs; the log of the last run is in Loki ({namespace=\"{{ $labels.namespace }}\", app=~\"platform-checks|litellm-key-check\"})."
@@ -274,7 +274,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentrunsandboxtooold"
             summary: "The run sandbox {{ $labels.sandbox }} is {{ $value | humanizeDuration }} old."
             description: "The sweep did not delete it: check the CronJob workflow-sweep in agents-workflows, then delete the sandbox through the sandbox gateway."
@@ -293,7 +293,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentworkflowrunfailed"
             summary: "The run {{ $labels.job_name }} of a workflow agent failed."
             description: "Its answer is the annotation workflow-agents/result of the Job, and its log is in Loki ({namespace=\"agents-workflows\", app=\"workflow-run\"}); a 502 from the model gateway can be the limit of the Claude plan."
@@ -319,7 +319,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#mergecheckstale"
             summary: "The merge check has had no good run in 15 minutes: an agent head can have no Merge gate."
             description: "kubectl -n agents-workflows get cronjob merge-check-schedule and its jobs; the last result line is in Loki ({namespace=\"agents-workflows\", app=\"workflow-schedule\"} |= \"merge-check-schedule result=\"), and the run in the annotation workflow-agents/result of its run-* Job."
@@ -341,7 +341,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#workflowmodelusehigh"
             summary: "The workflow agents used {{ $value | humanize }} tokens in 24 hours."
             description: "The Model calls tab of the AI board shows the calls of agents-workflows. Read the result lines of the merge check ({namespace=\"agents-workflows\", app=\"workflow-schedule\"}) and the runs of the Renovate reviewer; to stop the merge check, suspend merge-check-schedule."
@@ -362,7 +362,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentdailyarchivefailed"
             summary: "The daily archive of {{ $labels.namespace }}/{{ $labels.pod }} failed, and its backup container started again."
             description: "kubectl -n {{ $labels.namespace }} logs {{ $labels.pod }} -c backup --previous shows the daily-backup line and the error of the backup command."
@@ -389,7 +389,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#calendarrenderfailed"
             summary: "The calendar route household-calendar of the MCP gateway does not hold the family calendar ID: it refuses each call."
             description: "The probe of {{ $labels.namespace }} found the placeholder of the calendar ID in G-1, or no answer of a guard. Loki: {namespace=\"ai\"} |= \"calendar-render\" gives the reason of render; the row household-calendar of the probe gives its answer."
@@ -408,7 +408,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentinstructionfilechanged"
             summary: "An instruction file of the agent in {{ $labels.pod_namespace }} is {{ $labels.result }} since the day before."
             description: "The instruction-check lines in Loki ({namespace=\"{{ $labels.pod_namespace }}\", app=\"agent\"} |= \"instruction-check\") name each file; read the change in the daily archive before the agent runs on it."
@@ -435,7 +435,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentinstructioncheckstale"
             summary: "The instruction check of the agent in {{ $labels.namespace }} has not run in 26 hours."
             description: "kubectl -n {{ $labels.namespace }} logs deploy/agent -c backup shows the last daily-backup and instruction-check lines; a backup that waits on a gateway that is not ready logs nothing."
@@ -476,7 +476,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentmemoryindexfailed"
             summary: "The memory index step of the agent pod in {{ $labels.namespace }} failed at its last start."
             description: "kubectl -n {{ $labels.namespace }} logs deploy/agent -c memory-index shows memory-index result=failed; memory search stays as it was until a start that ends ok. Check the model gateway and the model server of the host, then start the pod again."
@@ -503,7 +503,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentautomationssyncfailed"
             summary: "The scheduled jobs of the agent in {{ $labels.namespace }} are not as in git."
             description: "kubectl -n {{ $labels.namespace }} logs deploy/agent -c automations-sync shows the reason= of the last pass and the key of each failed job. The jobs stay as they were until a pass that ends ok."
@@ -535,7 +535,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentsessioncheckfailed"
             summary: "A live session setting of the agents in {{ $labels.namespace }} is not as in git."
             description: "kubectl -n {{ $labels.namespace }} logs deploy/agent -c automations-sync shows the reason= and agent= of the last session check. The runbook says how to set the session back to git."
@@ -559,7 +559,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentsessioncheckstale"
             summary: "The session check of the agents in {{ $labels.namespace }} has not run in 2 hours."
             description: "kubectl -n {{ $labels.namespace }} logs deploy/agent -c automations-sync shows the last automations-sync and session-check lines. With no line, the container waits on the gateway, or its log does not ship."
@@ -602,7 +602,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentbackupmoverconfigmapdenied"
             summary: "The admission policy refused a ConfigMap write of a backup mover in a trust domain."
             description: "The audit log (security stream k8s-audit) names the namespace, the ConfigMap and the ServiceAccount: an objectRef with resource configmaps, code 422, and the user kopiur-mover, kopiur-snapshot-replication-mover or kopiur-stream-mover of that namespace. Treat it as an attack on the config of an agent until a release of the backup operator explains it."
@@ -621,7 +621,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentbackuprepositorynotready"
             summary: "The backup repository {{ $labels.name }} of the agent trust domains is {{ $labels.phase }} for an hour."
             description: "kubectl get clusterrepository {{ $labels.name }} -o yaml: the Ready condition names the cause. Then the refresher of its session (kubectl -n kopiur-system get cronjob aws-backup-credentials-{{ $labels.name }}) and the discovery Job in kopiur-system."
@@ -636,7 +636,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#modelbridgeratelimited"
             summary: "The limit of the Claude plan stopped a call of the {{ $labels.domain }} trust domain."
             description: "The engine_error lines of the bridge are in Loki ({namespace=\"ai\", app=\"model-bridge\"} |= \"engine_error\"); the calls of that trust domain fail until the limit resets."
@@ -657,10 +657,52 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#modelplannearlimit"
             summary: "The {{ $labels.window }} window of the Claude plan is near its limit."
             description: "The AI board, tab Limits and security, shows the use and the reset time of each window. The plan_limit lines of the bridge are in Loki ({namespace=\"ai\", app=\"model-bridge\"} |= \"plan_limit\")."
+
+        - alert: ModelPlanPaceHigh
+          # The week window of the Claude plan, at the speed of its use since it
+          # started, passes 100% before it resets: the calls of each trust
+          # domain would stop. Not in the first two days of the window, when
+          # one busy evening sets the speed, and not under half of the limit.
+          # At the warning of the vendor ModelPlanNearLimit fires.
+          expr: |
+            (
+              max(homelab:ai_plan_utilization_ratio{window="seven_day"})
+              / (1 - (max(homelab:ai_plan_reset_timestamp_seconds{window="seven_day"}) - time()) / 604800)
+            ) > 1
+            and max(homelab:ai_plan_utilization_ratio{window="seven_day"}) > 0.5
+            and (max(homelab:ai_plan_reset_timestamp_seconds{window="seven_day"}) - time()) > 0
+            and (max(homelab:ai_plan_reset_timestamp_seconds{window="seven_day"}) - time()) < 5 * 86400
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#modelplanpacehigh"
+            summary: "The week window of the Claude plan is on pace for {{ $value | humanizePercentage }} at its reset."
+            description: "The AI Usage board, tab Tokens, shows which trust domain uses it, and the tab Conversations which conversation."
+
+        - alert: AgentToolCallsFailing
+          # More than a quarter of the tool calls of an agent failed in an hour,
+          # and at least 20 of them. The normal share is about 4%. A sandbox
+          # that refuses each command is AgentSandboxToolsFailing.
+          expr: |
+            (
+              sum by (job) (increase(openclaw_tool_calls_total{openclaw_tool_failure!=""}[1h]))
+              / sum by (job) (increase(openclaw_tool_calls_total[1h]))
+            ) > 0.25
+            and sum by (job) (increase(openclaw_tool_calls_total{openclaw_tool_failure!=""}[1h])) > 20
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agenttoolcallsfailing"
+            summary: "{{ $value | humanizePercentage }} of the tool calls of {{ $labels.job }} failed in the last hour."
+            description: "The AI Usage board, tab Tool calls, shows which tool fails and why."
 
         - alert: AgentTurnNotEnded
           # A personal agent took a message and did not end its turn for 30
@@ -702,7 +744,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentturnnotended"
             summary: "{{ $labels.job }} took a message on {{ $labels.openclaw_channel }} and has not ended its turn for 30 minutes (2 hours on webchat)."
             description: "{{ $value }} messages of this agent have no end of their turn. The AI board, tab Messages, row Messages with no end, shows the gap. The chat may get no reply until the channel or the pod starts again."
@@ -735,7 +777,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentsandboxtoolsfailing"
             summary: "{{ $labels.job }} has sandbox tool calls that fail and no sandbox command that completes."
             description: "About {{ $value | humanize }} calls of exec or skills_read failed in 15 minutes, and no command completed in the sandbox. The agent still answers, but it can not run a command or read a skill. The error of each call is on its openclaw.tool.execution span in Tempo."
@@ -757,7 +799,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentmetricsundeclared"
             summary: "An agent sends its metrics under a service name that Alloy does not declare."
             description: "{{ $value }} series read job=undeclared. The AI board lumps them together and the agent alerts on job do not see that agent. Add its service name to the list of Alloy."
@@ -788,7 +830,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentchannelfailing"
             summary: "The Telegram channel of {{ $labels.pod_namespace }} logged {{ $labels.pattern }} lines in the last 30 minutes."
             description: "About {{ $value | humanize }} lines of the pattern {{ $labels.pattern }}. Only the count leaves the node; the runbook says how to read the lines on the pod. The chat may get no reply, or a reply may be lost."
@@ -815,7 +857,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentpluginrefusingtools"
             summary: "The approval plugin of {{ $labels.pod_namespace }} logged that it refuses each tool call, in the last hour."
             description: "The agent chats but has no tool until the plugin loads. Only the count leaves the node; the runbook says how to read the line on the pod and whether the plugin loaded after it. The alert ends one hour after the line, also when the fault is still there."
@@ -842,7 +884,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#agentgatewaywriteiopshigh"
             summary: "The agent gateway of {{ $labels.namespace }} writes about {{ $value | humanize }} times a second, for 30 min. Likely cause: the OpenShell mirror copy of a large workspace; first check the file count of the workspace."
             description: "Each exec and file tool call of the agent waits for the copy of the workspace, so the agent is slow. The runbook says how to count the files in the gateway pod and what to move out of the workspace."

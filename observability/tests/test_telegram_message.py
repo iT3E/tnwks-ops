@@ -80,7 +80,7 @@ def generator_url(expr: str) -> str:
 
 
 def render_annotation(text: str, labels: dict[str, str]) -> str:
-    text = re.sub(r"\$\{INTERNAL_DOMAIN\}", "example.org", text)
+    text = re.sub(r"\$\{(?:INTERNAL|SECRET)_DOMAIN\}", "example.org", text)
     text = re.sub(r"\$\{[A-Z0-9_]+(?::=[^}]*)?\}", "x", text)
     text = re.sub(r"\{\{\s*\$labels\.(\w+)\s*\}\}", lambda match: labels.get(match[1], ""), text)
     text = re.sub(r"\{\{\s*\$externalLabels\.cluster\s*\}\}", labels["cluster"], text)

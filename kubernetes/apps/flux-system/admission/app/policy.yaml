@@ -515,6 +515,7 @@ spec:
             'Namespace//production',
             'Namespace//security',
             'Namespace//selfhosted',
+            'Namespace//ski-planner',
             'Namespace//storage',
             'Namespace//system-upgrade',
             'Namespace//tools',
@@ -524,7 +525,8 @@ spec:
             'NetworkPolicy/agents-infra/default-deny',
             'NetworkPolicy/agents-main/default-deny',
             'NetworkPolicy/agents-workflows/default-deny',
-            'NetworkPolicy/security/default-deny'
+            'NetworkPolicy/security/default-deny',
+            'NetworkPolicy/ski-planner/default-deny'
           ],
           'flux-system/cluster-apps-wsl-02': [
             'CiliumNetworkPolicy/agents-household/allow-dns',
@@ -532,6 +534,9 @@ spec:
             'CiliumNetworkPolicy/agents-lab/allow-dns',
             'CiliumNetworkPolicy/ski-planner/router-data',
             'CiliumNetworkPolicy/ski-planner/ski-planner',
+            'CiliumNetworkPolicy/ski-planner/ski-planner-collector',
+            'CiliumNetworkPolicy/ski-planner/ski-planner-infra-browser',
+            'CiliumNetworkPolicy/ski-planner/ski-planner-summary-test',
             'CiliumNetworkPolicy/ski-planner/terrain-check',
             'Namespace//agent-sandbox-system',
             'Namespace//agents-household',
@@ -551,7 +556,9 @@ spec:
             'Namespace//production',
             'Namespace//security',
             'Namespace//selfhosted',
+            'Namespace//ski-dev',
             'Namespace//ski-planner',
+            'Namespace//ski-preview',
             'Namespace//tools',
             'NetworkPolicy/agent-sandbox-system/default-deny',
             'NetworkPolicy/agents-household/default-deny',
@@ -559,7 +566,11 @@ spec:
             'NetworkPolicy/agents-lab/default-deny',
             'NetworkPolicy/photo-archive/default-deny',
             'NetworkPolicy/security/default-deny',
-            'NetworkPolicy/ski-planner/default-deny'
+            'NetworkPolicy/ski-dev/default-deny',
+            'NetworkPolicy/ski-planner/default-deny',
+            'NetworkPolicy/ski-preview/default-deny',
+            'ResourceQuota/ski-dev/ski-dev',
+            'ResourceQuota/ski-preview/ski-preview'
           ]
         }
     # END classlist.py

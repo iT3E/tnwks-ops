@@ -40,7 +40,7 @@ spec:
   ingressClassName: nginx-internal
   rules:
     - host: &host "grafana-embed.${INTERNAL_DOMAIN}"
-      http:
+      http: &http
         paths:
           - path: /
             pathType: Prefix
@@ -49,9 +49,12 @@ spec:
                 name: grafana
                 port:
                   number: 80
+    - host: &apexHost "grafana-embed.${SECRET_DOMAIN}"
+      http: *http
   tls:
     - hosts:
         - *host
+        - *apexHost
 ---
 # /login and everything under it on grafana-embed: a 403 from the
 # controller, never proxied. The deny list holds every address, and the path
@@ -69,7 +72,7 @@ spec:
   ingressClassName: nginx-internal
   rules:
     - host: &host "grafana-embed.${INTERNAL_DOMAIN}"
-      http:
+      http: &http
         paths:
           - path: /login
             pathType: ImplementationSpecific
@@ -78,6 +81,9 @@ spec:
                 name: grafana
                 port:
                   number: 80
+    - host: &apexHost "grafana-embed.${SECRET_DOMAIN}"
+      http: *http
   tls:
     - hosts:
         - *host
+        - *apexHost

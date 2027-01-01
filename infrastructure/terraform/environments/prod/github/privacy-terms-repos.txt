@@ -1,0 +1,4 @@
+# New public repositories that need their first PRIVACY_TERMS secret, one name
+# per line. The Deploy job "Privacy terms" copies it after this root's apply
+# (docs/operations/github.md, "What stays by hand"). Public names only.
+tnwks-things-api

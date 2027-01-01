@@ -51,11 +51,13 @@ spec:
                 requests:
                   cpu: 100m
                   memory: 1Gi
-                # A build that needs more gets a smaller area, not a higher
-                # limit.
+                # The build of 2026-12-30 used 3.2 GiB (3.4 GiB with file
+                # pages). Its node container has 13 GiB for all pods, which the
+                # scheduler does not see. A build that needs more gets a
+                # smaller area, not a higher limit.
                 limits:
                   cpu: "4"
-                  memory: 8Gi
+                  memory: 4Gi
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true
