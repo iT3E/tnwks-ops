@@ -84,6 +84,7 @@ Talos access and break-glass: [`../talos/wsl/README.md`](../talos/wsl/README.md)
 | [`apps/playwright-mcp.md`](apps/playwright-mcp.md) | The browser tool: the Playwright MCP server, for finance and health of the household, and its network policy |
 | [`apps/ski-planner.md`](apps/ski-planner.md) | Ski planner: the test version on the home network, its database, its router (Valhalla) and the monthly build of the road data |
 | [`apps/ski-dev.md`](apps/ski-dev.md) | Ski dev: a second site of the ski planner for work before its release, with samples only and no way out |
+| [`apps/ski-elevation.md`](apps/ski-elevation.md) | Ski elevation try: one public elevation tile against known survey marks, the rule for the marks, and what a miss means |
 | [`apps/transcriber.md`](apps/transcriber.md) | Transcriber: camera speech transcribed and diarized, the web UI, speakers, daily summaries |
 
 ## Other

@@ -1,13 +1,12 @@
 ---
-# LISTED for one run: ../../kustomization.yaml lists this file, for the
+# Not listed: ../../kustomization.yaml lists this file for one run only, for the
 # restore test of the shares of the coordinator, finance and health (effort
 # 0017; docs/apps/agent-platform-runbook.md, "The restore test of the
 # household notes"). The form is ../../../infra/workspace-backup/restore-test/.
-# The cleanup is two changes. First the line out of that list, and the class
-# lists: Flux deletes the Restores, the scratch volumes and the check Jobs.
-# Then, when they are gone, the names of the snapshots back to their
-# placeholders. Not both in one change: Flux applies the placeholder to the
-# Restore while it prunes, and the deletion then waits for the health check.
+# The cleanup is one change: the line out of that list, and the class lists.
+# Flux deletes the Restores, the scratch volumes and the check Jobs. Nothing in
+# restore/ and check/ changes in it, so Flux applies no new Restore while it
+# prunes. The names of the snapshots stay there, and the next run replaces them.
 #
 # It writes into three scratch volumes only. The shares, their claims, the
 # sandboxes and the gateway stay as they are and keep running.

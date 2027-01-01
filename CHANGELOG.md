@@ -3,6 +3,31 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.871.0 - 2027-01-01
+
+### Added
+
+* The cluster server of infra can show the state of Gateway API objects on both sites: get, list and watch in the namespaces that it already reads.
+
+## v2.870.0 - 2027-01-01
+
+### Changed
+
+* The restore test of the household shares is off the list again: all three passed on 2026-12-31
+
+## v2.869.0 - 2027-01-01
+
+### Changed
+
+* ski-elevation: one run of the elevation try, on 2 January at 03:07 UTC
+
+## v2.868.0 - 2027-01-01
+
+### Added
+
+* The CRDs of the Gateway API v1.6.1 (standard channel) and of Envoy Gateway v1.10.1 on both sites, as two HelmReleases from the published charts, pinned by digest. No uninstall, rollback or upgrade of them deletes a CRD.
+* A namespace of its own has a suspended job that will measure one public elevation tile against known survey marks, for the ski planner. It can reach the store of the tile and nothing else. It waits for a release of the app, and the app uses nothing of it.
+
 ## v2.867.0 - 2027-01-01
 
 ### Changed
