@@ -11,6 +11,7 @@ import json
 import re
 import sys
 import urllib.error
+from datetime import date
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
@@ -161,10 +162,50 @@ def test_the_key_lists_the_local_models_and_one_hosted_name(run, monkeypatch):
         assert params["model"].startswith("ollama_chat/") and params["api_base"] == "$" + "{OLLAMA_BASE_URL}"
 
 
-def test_it_never_starts_by_itself():
+def one_run_at_most(spec):
+    """Suspended, or one minute of the one day that RUN_DAY names."""
+    job = spec["jobTemplate"]["spec"]
+    pod = job["template"]["spec"]
+    day = next(e["value"] for e in pod["containers"][0]["env"] if e["name"] == "RUN_DAY")
+    assert spec["concurrencyPolicy"] == "Forbid" and spec["startingDeadlineSeconds"] <= 600
+    assert job["backoffLimit"] == 0 and pod["restartPolicy"] == "Never"
+    if spec["suspend"] is not True:
+        minute, hour, dom, month, weekday = spec["schedule"].split()
+        assert minute.isdigit() and hour.isdigit() and weekday == "*"
+        one = date.fromisoformat(day)
+        assert (int(dom), int(month)) == (one.day, one.month)
+
+
+def test_it_starts_one_time_at_most():
+    one_run_at_most(cronjob()["spec"])
+
+
+@pytest.mark.parametrize(("schedule", "day", "good"), [
+    ("7 14 31 1 *", "2027-01-31", True), ("7 14 31 1 *", "", False), ("7 14 30 1 *", "2027-01-31", False),
+    ("7 * 31 1 *", "2027-01-31", False), ("7 14 * * *", "2027-01-31", False), ("7,9 14 31 1 *", "2027-01-31", False),
+])
+def test_a_start_by_git_names_one_minute_of_one_day(schedule, day, good):
     spec = cronjob()["spec"]
-    assert spec["suspend"] is True
-    assert spec["jobTemplate"]["spec"]["backoffLimit"] == 0
+    spec.update(suspend=False, schedule=schedule)
+    env = spec["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["env"]
+    next(e for e in env if e["name"] == "RUN_DAY")["value"] = day
+    if good:
+        one_run_at_most(spec)
+    else:
+        with pytest.raises((AssertionError, ValueError)):
+            one_run_at_most(spec)
+
+
+def test_another_day_asks_nothing(run, monkeypatch, capsys):
+    monkeypatch.setenv("RUN_DAY", "2027-01-31")
+    monkeypatch.setattr(run, "today", lambda: "2028-01-31")
+    monkeypatch.setattr(run, "names_of_the_key", lambda url, key: pytest.fail("the gateway was asked"))
+    assert run.main() == 1
+    assert "reason=other-day" in capsys.readouterr().out
+    monkeypatch.setattr(run, "today", lambda: "2027-01-31")
+    monkeypatch.setattr(run, "names_of_the_key", lambda url, key: set())
+    assert run.main() == 1
+    assert "reason=other-models" in capsys.readouterr().out
 
 
 def test_only_its_pod_reaches_the_gateway():
@@ -203,7 +244,9 @@ def test_no_key_ends_and_says_nothing_secret(run, monkeypatch, capsys):
     assert "test-value" not in out and "gateway" not in out
 
 
-@pytest.mark.parametrize(("codes", "expect"), [((0, 1, 1, 0), 0), ((0, 2, 0, 0), 1), ((0, 1, 1, 2), 1)])
+@pytest.mark.parametrize(("codes", "expect"), [
+    ((0, 1, 1, 0), 0), ((0, 1, 1, 3), 0), ((0, 2, 0, 0), 1), ((0, 1, 1, 2), 1), ((0, 1, -9, 3), 1),
+])
 def test_each_model_runs_and_the_keys_come_last(run, monkeypatch, capsys, codes, expect):
     asked = []
 
@@ -222,4 +265,7 @@ def test_each_model_runs_and_the_keys_come_last(run, monkeypatch, capsys, codes,
     out = capsys.readouterr().out
     assert asked == list(run.MODELS)
     assert out.rindex("A: text") < out.index("answer-key")
+    words = {0: "passed", 1: "not-passed", 3: "limit-reached"}
+    last = " ".join(f"{m}={words.get(c, 'did-not-run')}" for m, c in zip(run.MODELS, codes, strict=True))
+    assert out.splitlines()[-1] == "summary-test result=" + last
     assert "test-value" not in out

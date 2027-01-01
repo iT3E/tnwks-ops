@@ -332,7 +332,7 @@ def line_number(identifier):
 
 
 # The link of each alert: the security board, on the site whose Prometheus raised it.
-BOARD_LINK = f"https://grafana.${{INTERNAL_DOMAIN}}/d/{BOARD}?var-cluster={{{{ $externalLabels.cluster }}}}"
+BOARD_LINK = f"https://grafana.${{SECRET_DOMAIN}}/d/{BOARD}?var-cluster={{{{ $externalLabels.cluster }}}}"
 # The section of each alert in the runbook of the security platform: a plain link,
 # with no variable of the alert.
 RUNBOOK = "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/security-platform-runbook.md"

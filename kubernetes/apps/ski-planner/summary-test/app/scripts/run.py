@@ -6,7 +6,11 @@ set of the app (docs/summary.md in tnwks-ski-planner) for each model in turn: th
 three local ones share one GPU. The last one is Claude Sonnet on the model bridge.
 The cases are made up, so no data of a person goes to it or into the log.
 
-Exit code 0 means that each model was measured, passed or not. Read the log.
+The last line has one word for each model: passed, not-passed (measured),
+limit-reached (the plan refused, so it was not measured) or did-not-run. Exit code
+0 means that no model has did-not-run. Read the log.
+
+With RUN_DAY set, a run on any other day (UTC) asks nothing.
 """
 
 import json
@@ -16,6 +20,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from datetime import UTC, datetime
 from pathlib import Path
 
 # The hosted name is here only while the app has one user. Take it out here and off
@@ -24,6 +29,13 @@ MODELS = ("gemma3:12b", "qwen3:8b", "llama3.1:8b", "claude-sonnet-bridge-infra")
 WAIT_S = 5 * 60
 STEP_S = 30
 OUT = Path("/tmp/readings")
+# The exit codes of ski_planner.summary_eval. All else, 2 (wrong settings) too, is
+# a test that did not run.
+WORDS = {0: "passed", 1: "not-passed", 3: "limit-reached"}
+
+
+def today() -> str:
+    return datetime.now(UTC).date().isoformat()
 
 
 def names_of_the_key(url: str, key: str) -> set[str]:
@@ -50,6 +62,10 @@ def wait_for_the_key(url: str, key: str, clock=time.monotonic, sleep=time.sleep)
 
 
 def main() -> int:
+    day = os.environ.get("RUN_DAY", "")
+    if day and day != today():
+        print("summary-test result=failed reason=other-day", flush=True)
+        return 1
     names = wait_for_the_key(os.environ["SUMMARY_MODEL_URL"], os.environ["SUMMARY_MODEL_KEY"])
     if names is None:
         return 1
@@ -69,9 +85,9 @@ def main() -> int:
             path = OUT / model.replace(":", "-") / name
             if path.is_file():
                 print(f"=== {name} of {model}\n{path.read_text(encoding='utf-8')}", flush=True)
-    print("summary-test result=" + " ".join(f"{m}={'passed' if c == 0 else 'not-passed'}" for m, c in codes.items()))
-    # 0: passed. 1: measured, and not passed. All else: it did not run.
-    return 0 if set(codes.values()) <= {0, 1} else 1
+    print("summary-test result=" + " ".join(f"{m}={WORDS.get(c, 'did-not-run')}" for m, c in codes.items()))
+    # A reached limit is a known end, so it raises no alert. Nothing tries again.
+    return 0 if set(codes.values()) <= set(WORDS) else 1
 
 
 if __name__ == "__main__":

@@ -3,6 +3,42 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.863.0 - 2027-01-01
+
+### Changed
+
+* Each config that called the internal host of an app with a name under the apex uses that name now: the links of the alerts, the addresses that Grafana, Immich and Home Assistant give out, and the sign-out and sign-in addresses. The internal hosts stay.
+
+## v2.862.0 - 2027-01-01
+
+### Added
+
+* GitHub: the rulesets, the environments and the release App variable of the public repository tnwks-ski-planner
+
+## v2.861.0 - 2027-01-01
+
+### Changed
+
+* ski-planner: the live site and its collector run release 0.25.2
+
+## v2.860.0 - 2027-01-01
+
+### Changed
+
+* things-api: the storefront backend runs release 0.3.0, the first one built from the new public repository. It brings stripe-go 87.3.0, go-mail 0.8.2, x/image 0.49.0 and pgx 5.14.1. There is no database migration in it.
+
+## v2.859.0 - 2027-01-01
+
+### Changed
+
+* ski-planner: the test of the models runs one time, on 1 January 2027 at 10:07 UTC
+
+## v2.858.0 - 2027-01-01
+
+### Changed
+
+* ski-planner: the suspended test of the models uses release 0.24.1, tells a reached limit of the plan from a model that did not pass, and can be started for one day only
+
 ## v2.857.0 - 2027-01-01
 
 ### Changed

@@ -24,7 +24,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#litellmbedrockcertificateexpiring"
             summary: "The Bedrock Roles Anywhere certificate expires 2027-03-28."
             description: "Renew it, update kubernetes/apps/ai/litellm/app/secret-roles-anywhere.sops.yaml, and move the date in this rule."
@@ -50,7 +50,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-ai?var-cluster={{ $externalLabels.cluster }}"
             runbook_url: "https://github.com/iT3E/tnwks-ops/blob/main/docs/apps/agent-platform-runbook.md#modelgatewaycallsfailing"
             summary: "More than half of the model calls of trust domain {{ $labels.trust_domain }} failed in the last 15 minutes, for 20 minutes."
             description: "The Model calls tab of the AI board shows the status of the failed calls: 429 is the limit of the plan, 401 or 403 a key or a model list, 5xx the bridge, Bedrock or the vendor. The log of the gateway is in Loki ({namespace=\"ai\", app=\"litellm\"})."

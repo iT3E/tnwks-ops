@@ -33,7 +33,7 @@ spec:
         # The page starts only when the network lets nothing out. Its image is a
         # release and never a preview, because a preview could lie here.
         - name: no-egress
-          image: ghcr.io/it3e/tnwks-ski-planner:0.24.1@sha256:db2ee79d794d82bfd20e37c0c52ed3995b3058266a1cce37e71232c8e5c43624
+          image: ghcr.io/it3e/tnwks-ski-planner:0.26.1@sha256:e9a28d86a96c455a4698611608ea13195261486159f7d49b11fa16190be49315
           command: ["python3", "-c"]
           args:
             - |
@@ -80,7 +80,7 @@ spec:
         # (docs/apps/ski-dev.md). A tag preview-<sha> does not move, so such a
         # preview stays until a pull request changes it.
         - name: web
-          image: ghcr.io/it3e/tnwks-ski-planner:0.24.1@sha256:db2ee79d794d82bfd20e37c0c52ed3995b3058266a1cce37e71232c8e5c43624
+          image: ghcr.io/it3e/tnwks-ski-planner:0.26.1@sha256:e9a28d86a96c455a4698611608ea13195261486159f7d49b11fa16190be49315
           args: ["serve"]
           env:
             - name: PREVIEW_DIR

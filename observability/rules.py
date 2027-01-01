@@ -575,7 +575,7 @@ def capacity_alerts():
     scraped on that site (each rule names its nodes), Loki's own series on
     homelab-wsl-02, and the Windows hosts by homelab-wsl."""
     def board(uid):
-        return f'https://grafana.${{INTERNAL_DOMAIN}}/d/{uid}?var-cluster={{{{ $labels.k8s_cluster }}}}'
+        return f'https://grafana.${{SECRET_DOMAIN}}/d/{uid}?var-cluster={{{{ $labels.k8s_cluster }}}}'
 
     def site1_memory(role, limit_gib, share):
         """The working set of the node containers of homelab-wsl of one role
@@ -1128,7 +1128,7 @@ def security_alerts():
                   f" unless on (k8s_cluster, standby) {held})"),
          "for": "10m", "labels": {"severity": "warning"},
          "annotations": {"summary": "A new finding of high severity on {{ $labels.system }}, from {{ $labels.source }}",
-                         "dashboard_url": 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-security?var-cluster={{ $labels.k8s_cluster }}',
+                         "dashboard_url": 'https://grafana.${SECRET_DOMAIN}/d/tnwks-security?var-cluster={{ $labels.k8s_cluster }}',
                          "runbook_url": security_runbook("SecurityFindingNew"),
                          "description": ("A check of high or critical severity fails: with more failed resources than at each time of the day before,"
                                          " after an hour with none, or with no result in the day before."
@@ -1145,7 +1145,7 @@ def security_alerts():
                   ' "k8s_cluster", "$1", "system", "(.+)")'),
          "for": TRIVY_UNSCANNED_HOLD, "labels": {"severity": "warning"},
          "annotations": {"summary": "{{ $value }} running images on {{ $labels.k8s_cluster }} have no scan report of Trivy Operator",
-                         "dashboard_url": 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-security?var-cluster={{ $labels.k8s_cluster }}',
+                         "dashboard_url": 'https://grafana.${SECRET_DOMAIN}/d/tnwks-security?var-cluster={{ $labels.k8s_cluster }}',
                          "runbook_url": security_runbook("SecurityImagesNotScanned"),
                          "description": ("Images that run on this cluster have had no vulnerability report for"
                                          f" {TRIVY_UNSCANNED_HOLD[:-1]} hours: a private image, a registry that the network policy"
@@ -1163,7 +1163,7 @@ def security_alerts():
          "for": TRIVY_BY_REFERENCE_HOLD, "labels": {"severity": "warning"},
          "annotations": {"summary": ("{{ $value }} running containers on {{ $labels.k8s_cluster }} have a Trivy report"
                                      " of their tag, not of the image that runs"),
-                         "dashboard_url": 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-security?var-cluster={{ $labels.k8s_cluster }}',
+                         "dashboard_url": 'https://grafana.${SECRET_DOMAIN}/d/tnwks-security?var-cluster={{ $labels.k8s_cluster }}',
                          "runbook_url": security_runbook("SecurityImagesScannedByTag"),
                          "description": ("For a week, containers on this cluster have run an image that no report has:"
                                          " the tag was pushed again after the node pulled it, and the report is of the image"
@@ -1180,7 +1180,7 @@ def security_alerts():
          "for": "1h", "labels": {"severity": "warning"},
          "annotations": {"summary": (f"A certificate for IAM Roles Anywhere on {{{{ $labels.k8s_cluster }}}} ends within"
                                      f" {SECURITY_CERTIFICATE_DAYS} days: {{{{ $labels.lease }}}}"),
-                         "dashboard_url": 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-security?var-cluster={{ $labels.k8s_cluster }}',
+                         "dashboard_url": 'https://grafana.${SECRET_DOMAIN}/d/tnwks-security?var-cluster={{ $labels.k8s_cluster }}',
                          "runbook_url": security_runbook("SecurityCertificateExpiring"),
                          "description": ("The AWS sessions of one tool of the security platform come from this certificate, and stop when it ends."
                                          " Make a new certificate and put it in its SOPS Secret:"
@@ -1193,7 +1193,7 @@ def security_alerts():
          "for": "1h", "labels": {"severity": "warning"},
          "annotations": {"summary": (f"An API token of Prowler on {{{{ $labels.k8s_cluster }}}} ends within"
                                      f" {SECURITY_CERTIFICATE_DAYS} days: {{{{ $labels.lease }}}}"),
-                         "dashboard_url": 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-security?var-cluster={{ $labels.k8s_cluster }}',
+                         "dashboard_url": 'https://grafana.${SECRET_DOMAIN}/d/tnwks-security?var-cluster={{ $labels.k8s_cluster }}',
                          "runbook_url": security_runbook("SecurityTokenExpiring"),
                          "description": ("The daily Prowler run of one provider reads with this token, and fails when it ends."
                                          " Make a new token, put it in its SOPS Secret, and write its end date to its Lease:"
@@ -1205,7 +1205,7 @@ def security_alerts():
                   f" or ({errors} > 0 unless {errors} offset {AUDIT_SINK_WINDOW}))"),
          "labels": {"severity": "warning"},
          "annotations": {"summary": "Loki refused audit lines of {{ $labels.k8s_cluster }}",
-                         "dashboard_url": 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-security?var-cluster={{ $labels.k8s_cluster }}',
+                         "dashboard_url": 'https://grafana.${SECRET_DOMAIN}/d/tnwks-security?var-cluster={{ $labels.k8s_cluster }}',
                          "runbook_url": security_runbook("SecurityAuditLinesRefused"),
                          "description": ("The sink {{ $labels.component_id }} of the Vector aggregator on {{ $labels.k8s_cluster }} dropped a request"
                                          f" in the last {AUDIT_SINK_WINDOW[:-1]} minutes, and Vector does not send it again. Loki refuses a line that is older than"
@@ -1218,7 +1218,7 @@ def security_alerts():
          "expr": f'max by (k8s_cluster) ({ACCEPTED_LIST_READ}{{source_site=""}}) == 0',
          "for": "30m", "labels": {"severity": "warning"},
          "annotations": {"summary": "The list of accepted findings on {{ $labels.k8s_cluster }} gives no entry",
-                         "dashboard_url": 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-security?var-cluster={{ $labels.k8s_cluster }}',
+                         "dashboard_url": 'https://grafana.${SECRET_DOMAIN}/d/tnwks-security?var-cluster={{ $labels.k8s_cluster }}',
                          "runbook_url": security_runbook("SecurityAcceptedListUnread"),
                          "description": ("The security converter can not read the list of accepted findings in the Secret"
                                          " security-accepted-findings, so it serves no accepted finding: the board shows none, and"
@@ -1229,7 +1229,7 @@ def security_alerts():
          "expr": f'max by (k8s_cluster) ({ACCEPTED_SKIPPED}{{source_site=""}}) > 0',
          "for": "1h", "labels": {"severity": "warning"},
          "annotations": {"summary": "Entries of the list of accepted findings on {{ $labels.k8s_cluster }} are skipped",
-                         "dashboard_url": 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-security?var-cluster={{ $labels.k8s_cluster }}',
+                         "dashboard_url": 'https://grafana.${SECRET_DOMAIN}/d/tnwks-security?var-cluster={{ $labels.k8s_cluster }}',
                          "runbook_url": security_runbook("SecurityAcceptedEntriesSkipped"),
                          "description": ("{{ $value }} entries of the list of accepted findings do not fit, so the security converter"
                                          " skips them: their findings show as fails on the board. The Prowler runs skip the"
@@ -1244,7 +1244,7 @@ def security_alerts():
          "expr": f'max by (k8s_cluster) ({WAZUH_QUERY_SUCCESS}{{source_site="",query="results"}}) == 0',
          "for": WAZUH_READ_FAILING_FOR, "labels": {"severity": "warning"},
          "annotations": {"summary": "The security converter on {{ $labels.k8s_cluster }} can not read the Wazuh indexer",
-                         "dashboard_url": 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-security?var-cluster={{ $labels.k8s_cluster }}',
+                         "dashboard_url": 'https://grafana.${SECRET_DOMAIN}/d/tnwks-security?var-cluster={{ $labels.k8s_cluster }}',
                          "runbook_url": security_runbook("SecurityWazuhReadFailing"),
                          "description": ("The reads of the Wazuh source of the security converter fail in each cycle, so the"
                                          " converter serves no result and no time of wazuh for any system: the board shows no"
@@ -1257,7 +1257,7 @@ def security_alerts():
                   f' or max by (k8s_cluster) ({WAZUH_SEVERITY_OTHER}{{source_site=""}}) > 0'),
          "for": "30m", "labels": {"severity": "warning"},
          "annotations": {"summary": "The Wazuh state on {{ $labels.k8s_cluster }} has values that the converter does not know",
-                         "dashboard_url": 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-security?var-cluster={{ $labels.k8s_cluster }}',
+                         "dashboard_url": 'https://grafana.${SECRET_DOMAIN}/d/tnwks-security?var-cluster={{ $labels.k8s_cluster }}',
                          "runbook_url": security_runbook("SecurityWazuhValuesUnknown"),
                          "description": ("Documents of the Wazuh state have a value that is not one of the pinned release:"
                                          " an SCA result that is not Passed, Failed or Not applicable, whose check then has"
@@ -1276,7 +1276,7 @@ def security_alerts():
 # Leases, as for the security platform. No series of the archive leave the site,
 # so on homelab-wsl these rules have nothing to read.
 PHOTO_ARCHIVE_NAMESPACE = "photo-archive"
-PHOTO_ARCHIVE_BOARD = 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}&dtab=backups'
+PHOTO_ARCHIVE_BOARD = 'https://grafana.${SECRET_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}&dtab=backups'
 # The seed runs each night: three nights with no good run, plus the hours of a
 # night, while zips wait.
 PHOTO_ARCHIVE_SEED_STALE_HOURS = 74
@@ -1474,7 +1474,7 @@ def rule_resource():
          "expr": '(homelab_collection_success == 0) or (time() - homelab_collection_last_success_timestamp_seconds > 180)',
          "for": "5m", "labels": {"severity": "warning"},
          "annotations": {"summary": "A monitoring collector is no longer observing its upstream",
-                         "dashboard_url": 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-observability?var-cluster={{ $labels.k8s_cluster }}',
+                         "dashboard_url": 'https://grafana.${SECRET_DOMAIN}/d/tnwks-observability?var-cluster={{ $labels.k8s_cluster }}',
                          "description": "Scrape success does not establish fresh upstream evidence. Check the collector source and network access."}},
         # A Flux object of the site whose Ready condition is False, from the
         # evidence collector, which each site runs for itself (no federation
@@ -1495,7 +1495,7 @@ def rule_resource():
                   f' unless on ({FLUX}) (max by ({FLUX}) (last_over_time(homelab_flux_resource_suspended{{source_site=""}}[30m])) == 1)'),
          "for": "1h", "labels": {"severity": "warning"},
          "annotations": {"summary": "The {{ $labels.kind }} {{ $labels.namespace }}/{{ $labels.resource }} on {{ $labels.k8s_cluster }} has not been Ready for 1 hour",
-                         "dashboard_url": 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-kubernetes?var-cluster={{ $labels.k8s_cluster }}',
+                         "dashboard_url": 'https://grafana.${SECRET_DOMAIN}/d/tnwks-kubernetes?var-cluster={{ $labels.k8s_cluster }}',
                          "description": ("Flux reports Ready False for this object, so the change it carries is not on the cluster."
                                          " Its Ready message says why: flux get on that site, or kubectl describe of the object."
                                          " An object that waits for it reports Ready False too: fix the first one."
@@ -1507,17 +1507,17 @@ def rule_resource():
          "for": "30m",
          "labels": {"severity": "warning"},
          "annotations": {"summary": "Expected database has no backup evidence",
-                         "dashboard_url": 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}',
+                         "dashboard_url": 'https://grafana.${SECRET_DOMAIN}/d/tnwks-data?var-cluster={{ $labels.k8s_cluster }}',
                          "description": "No Barman plugin timestamp is available for this expected database. Another database's fresh backup cannot satisfy its recovery requirement."}},
         {"alert": "ObservabilityArchiveUnavailable", "expr": 'probe_success{observability_target="archive"} == 0',
          "for": "10m", "labels": {"severity": "warning"},
          "annotations": {"summary": "The WSL-02 metrics archive is unavailable",
-                         "dashboard_url": 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-observability?var-cluster={{ $labels.k8s_cluster }}',
+                         "dashboard_url": 'https://grafana.${SECRET_DOMAIN}/d/tnwks-observability?var-cluster={{ $labels.k8s_cluster }}',
                          "description": "Local metrics and alerts remain available. Restore archive uploads before retained local blocks expire."}},
         {"alert": "ObservabilityIngressNameFailing", "expr": 'homelab:ingress_state == 3',
          "for": "15m", "labels": {"severity": "warning"},
          "annotations": {"summary": "A shared-VIP name fails from {{ $labels.k8s_cluster }}: {{ $labels.name }}",
-                         "dashboard_url": 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-apps?var-cluster={{ $labels.k8s_cluster }}',
+                         "dashboard_url": 'https://grafana.${SECRET_DOMAIN}/d/tnwks-apps?var-cluster={{ $labels.k8s_cluster }}',
                          "description": "That site's collector couldn't use the name as a client would: the router's DNS answer, the certificate, or the site's ingress routing the host. homelab_ingress_dns_match and homelab_ingress_http_status say which."}},
         # A name that passes and fails by turns: one replica of the site's
         # ingress, or some of its nginx workers, broken while the rest serve.
@@ -1532,7 +1532,7 @@ def rule_resource():
          "expr": 'max by (k8s_cluster, name) (changes(probe_success{observability_target="ingress"}[30m])) >= 4',
          "for": "15m", "labels": {"severity": "warning"},
          "annotations": {"summary": "A shared-VIP name fails now and then from {{ $labels.k8s_cluster }}: {{ $labels.name }}",
-                         "dashboard_url": 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-apps?var-cluster={{ $labels.k8s_cluster }}',
+                         "dashboard_url": 'https://grafana.${SECRET_DOMAIN}/d/tnwks-apps?var-cluster={{ $labels.k8s_cluster }}',
                          "description": ("Its probe passed and failed by turns for 15 minutes: some requests get through and some don't."
                                          " Mostly one replica of the site's ingress, or some of its nginx workers, is broken while the others serve."
                                          " Compare nginx_ingress_controller_requests with a 5xx status per controller pod and read that pod's log;"
@@ -1540,17 +1540,17 @@ def rule_resource():
         {"alert": "ObservabilityIngressCertificateExpiring", "expr": 'homelab:ingress_cert_remaining_seconds < 14 * 86400',
          "for": "1h", "labels": {"severity": "warning"},
          "annotations": {"summary": "The certificate for {{ $labels.name }} on {{ $labels.k8s_cluster }} expires within 14 days",
-                         "dashboard_url": 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-apps?var-cluster={{ $labels.k8s_cluster }}',
+                         "dashboard_url": 'https://grafana.${SECRET_DOMAIN}/d/tnwks-apps?var-cluster={{ $labels.k8s_cluster }}',
                          "description": "cert-manager renews at 30 days left. Check that site's Certificate and its ACME challenge."}},
         {"alert": "ObservabilityArchiveBehind", "expr": 'homelab:archive_lag_seconds > 14400',
          "for": "30m", "labels": {"severity": "warning"},
          "annotations": {"summary": "The metrics archive's newest data for a site is over 4 hours old",
-                         "dashboard_url": 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-observability?var-cluster={{ $labels.k8s_cluster }}',
+                         "dashboard_url": 'https://grafana.${SECRET_DOMAIN}/d/tnwks-observability?var-cluster={{ $labels.k8s_cluster }}',
                          "description": "Normal is 1-3 hours. Check that site's Thanos sidecar uploads (thanos_shipper_upload_failures_total) and the Compactor's bucket sync."}},
         {"alert": "ObservabilityArchiveSpaceLow", "expr": 'homelab:archive_free_ratio < 0.1',
          "for": "1h", "labels": {"severity": "warning"},
          "annotations": {"summary": "The metrics archive has under 10% free space",
-                         "dashboard_url": 'https://grafana.${INTERNAL_DOMAIN}/d/tnwks-observability?var-cluster={{ $labels.k8s_cluster }}',
+                         "dashboard_url": 'https://grafana.${SECRET_DOMAIN}/d/tnwks-observability?var-cluster={{ $labels.k8s_cluster }}',
                          "description": "Garage shares its disk with the WSL-02 node. Shorten the Compactor's retention or free space before uploads fail."}},
     ]
     return {"apiVersion": "monitoring.coreos.com/v1", "kind": "PrometheusRule",
@@ -1934,7 +1934,7 @@ def fixtures():
              {"alertname": "ObservabilityExpectedDatabaseBackupMissing", "eval_time": "35m", "exp_alerts": [
                  {"exp_labels": {"severity": "warning", "k8s_cluster": "one", "namespace": "databases", "db_cluster": "missing-pg"},
                   "exp_annotations": {"summary": "Expected database has no backup evidence",
-                                      "dashboard_url": "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-data?var-cluster=one",
+                                      "dashboard_url": "https://grafana.${SECRET_DOMAIN}/d/tnwks-data?var-cluster=one",
                                       "description": "No Barman plugin timestamp is available for this expected database. Another database's fresh backup cannot satisfy its recovery requirement."}},
              ]},
          ]},
@@ -1980,7 +1980,7 @@ def fixtures():
              {"alertname": "ObservabilityIngressCertificateExpiring", "eval_time": "70m", "exp_alerts": [
                  {"exp_labels": {"severity": "warning", "k8s_cluster": "one", "name": "soon"},
                   "exp_annotations": {"summary": "The certificate for soon on one expires within 14 days",
-                                      "dashboard_url": "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-apps?var-cluster=one",
+                                      "dashboard_url": "https://grafana.${SECRET_DOMAIN}/d/tnwks-apps?var-cluster=one",
                                       "description": "cert-manager renews at 30 days left. Check that site's Certificate and its ACME challenge."}},
              ]},
          ]},
