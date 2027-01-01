@@ -1,0 +1,28 @@
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: route
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: route
+  extAuth:
+    # The sign-in server sees the cookie only, on a fixed path. "/" answers
+    # 200 for a good session, and Envoy lets a request through on 200 only.
+    http:
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: oauth2-proxy
+          namespace: auth
+          port: 80
+      pathOverride: /
+      # A route that gives the app the user adds those headers with a patch.
+      headersToBackend:
+        - Set-Cookie
+    headersToExtAuth:
+      - cookie
+    failOpen: false
+    statusOnError: 503

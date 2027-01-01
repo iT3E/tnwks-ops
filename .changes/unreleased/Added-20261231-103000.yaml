@@ -1,0 +1,6 @@
+kind: Added
+body: >-
+  Kustomize components that give a route of the Gateway API its access rule
+  (kubernetes/components/edge-route), and the first route that uses them, of
+  echo-server.
+time: 2026-12-31T10:30:00.000000000Z

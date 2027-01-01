@@ -520,7 +520,8 @@ PLURALS = {"ConfigMap": "configmaps", "Secret": "secrets", "Service": "services"
            "PersistentVolumeClaim": "persistentvolumeclaims", "Deployment": "deployments",
            "StatefulSet": "statefulsets", "CronJob": "cronjobs", "Ingress": "ingresses",
            "NetworkPolicy": "networkpolicies", "PrometheusRule": "prometheusrules",
-           "ServiceMonitor": "servicemonitors", "HelmRelease": "helmreleases"}
+           "ServiceMonitor": "servicemonitors", "HelmRelease": "helmreleases",
+           "HTTPRoute": "httproutes", "SecurityPolicy": "securitypolicies"}
 
 
 def role_rules():
@@ -547,6 +548,7 @@ def test_the_role_of_the_children_holds_no_more_than_their_kinds():
     allowed = {("", r) for r in ("configmaps", "secrets", "services", "persistentvolumeclaims")} | {
         ("apps", "deployments"), ("apps", "statefulsets"), ("batch", "cronjobs"),
         ("networking.k8s.io", "ingresses"), ("networking.k8s.io", "networkpolicies"),
+        ("gateway.networking.k8s.io", "httproutes"), ("gateway.envoyproxy.io", "securitypolicies"),
         ("monitoring.coreos.com", "prometheusrules"), ("monitoring.coreos.com", "servicemonitors"),
         ("helm.toolkit.fluxcd.io", "helmreleases")}
     read_only = set().union(*WAIT_READS.values())
