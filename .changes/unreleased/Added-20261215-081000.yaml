@@ -1,0 +1,3 @@
+kind: Added
+body: 'Terraform prod/cloudflare: a token_editor provider alias read from SOPS that makes a provider token and a DDNS token, both sensitive outputs, and the import of the old DDNS token; and a WAF rule variable in modules/cloudflare that declares each rule attribute (effort 0018).'
+time: 2026-12-15T08:10:00.000000+00:00
