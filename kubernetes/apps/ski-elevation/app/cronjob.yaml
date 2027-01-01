@@ -2,8 +2,8 @@
 # One elevation tile of the USGS, from degrees to UTM metres, and how far it misses
 # known survey marks (docs/apps/ski-elevation.md). The app uses nothing of it.
 #
-# It is suspended. Do not start it before the image of the app below is a release that
-# has elevation_file.py: without it the last step fails.
+# It is suspended. Do not start it before the image of the app below is a release with
+# tnwks-ski-planner PR 55: without it the last step fails.
 #
 # A CronJob and not a Job: the Flux account of an app may not write a Job
 # (docs/operations/flux-lockdown.md).

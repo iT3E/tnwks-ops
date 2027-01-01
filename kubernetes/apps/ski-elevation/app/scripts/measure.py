@@ -25,15 +25,7 @@ MOST_RELIEF_M = 10.0  # between the lowest and the highest of the 3 x 3 cells
 LEAST_SPREAD_M = 50.0
 SEEN_SINCE = 2000
 NO_DATA = -9999.0
-
-# From ITRF2014 to NAD 83 (2011) at 2010.0, EPSG 8970: metres, thousandths of a second of
-# arc, and parts per billion. WGS 84 is ITRF2014 to some centimetres. The reader of the app
-# uses the same numbers, the other way.
-MOVE = (1.0053, -1.90921, -0.54157)
-TURN = tuple(math.radians(x / 3_600_000) for x in (26.78138, -0.42027, 10.93206))
-GROW = 0.36891e-9
-RADIUS = 6378137.0
-FLAT = 1 / 298.257223563  # the two ellipsoids differ by 0.1 mm
+DATUM = "NAD 83(2011)"  # the system of the tile, by our assumption
 
 
 def marks() -> list[dict]:
@@ -52,6 +44,8 @@ def heights(name: str, count: int) -> list[float]:
 
 def why_not(mark: dict, cells: list[float]) -> str | None:
     """Why the rule does not take a mark. It never looks at the height of the mark."""
+    if mark["datum"] != DATUM:
+        return "other datum"
     if mark["on_structure"] != "no":
         return "on a structure"
     is_seen = mark["condition"] == "MONUMENTED" and int(mark["last_seen"]) >= SEEN_SINCE
@@ -93,40 +87,30 @@ def middle_of(address: str) -> tuple[float, float]:
     return -west + 0.5, north - 0.5
 
 
-def to_wgs84(lon: float, lat: float) -> tuple[float, float]:
-    """A position in NAD 83 (2011) as WGS 84. At the marks this is about 1.3 m to the west and
-    0.4 m to the north. The height does not change it, and it does not change the height."""
-    a, b = math.radians(lon), math.radians(lat)
-    square = FLAT * (2 - FLAT)
-    normal = RADIUS / math.sqrt(1 - square * math.sin(b) ** 2)
-    x, y = normal * math.cos(b) * math.cos(a), normal * math.cos(b) * math.sin(a)
-    z = normal * (1 - square) * math.sin(b)
-    (mx, my, mz), (rx, ry, rz) = MOVE, TURN
-    # NAD 83 less WGS 84, so it is taken off.
-    dx = mx + GROW * x + rz * y - ry * z
-    dy = my + GROW * y - rz * x + rx * z
-    dz = mz + GROW * z + ry * x - rx * y
-    east = -math.sin(a) * dx + math.cos(a) * dy
-    north = -math.sin(b) * (math.cos(a) * dx + math.sin(a) * dy) + math.cos(b) * dz
-    along = normal * (1 - square) / (1 - square * math.sin(b) ** 2)
-    return lon - math.degrees(east / (normal * math.cos(b))), lat - math.degrees(north / along)
-
-
 def try_reader(taken: list[dict], middle: tuple[float, float]) -> int:
-    """The smallest limit, in steps of 0.5 m, with which the app takes the file."""
+    """The smallest limit, in steps of 0.5 m, with which the app takes the file. The app has no
+    limit (LIMIT_M is None), so this process sets one, as the tests of the app do. That changes
+    nothing in the app, and it decides nothing."""
     try:
         from ski_planner import elevation_file as ef
     except ImportError:
-        print("WAITS: this release of the app has no elevation_file")
+        ef = None
+    if not hasattr(ef, "LIMIT_M"):
+        print("WAITS: this release of the app does not have the reader that we need")
         return 1
-    # The reader takes a mark as WGS 84. GDAL has compared them in NAD 83 (2011) before.
-    known = [ef.KnownPoint(*to_wgs84(float(m["lon"]), float(m["lat"])), float(m["height_m"])) for m in taken]
+    if ef.LIMIT_M is not None:
+        print(f"the app has a limit now: {ef.LIMIT_M} m")
+    # The reader moves the marks from NAD 83 (2011) to WGS 84, as it moves the grid.
+    known = [
+        ef.KnownPoint(float(m["lon"]), float(m["lat"]), float(m["height_m"]), ef.NAD83_2011) for m in taken
+    ]
     stated = ef.Stated(height_unit=ef.METRES)
     lon, lat = middle
 
     def load(limit_m: float, wide: float, high: float):
         box = (lon - wide, lat - high, lon + wide, lat + high)
-        return ef.load(WORK / "utm.tif", known, limit_m, stated, box)
+        ef.LIMIT_M = limit_m
+        return ef.load(WORK / "utm.tif", known, stated, box)
 
     last = None
     for step in range(1, 101):

@@ -24,11 +24,14 @@ The Flux account `flux-child-ski-elevation` has the shared role `flux-child`, as
 outside the class, and only in this namespace. That role could write a Secret or a
 Deployment; the quota refuses both, and the account can not change the quota.
 
+The infra agent has the same three bindings here as in each other namespace of the site: it reads
+the log and the policy. It has no right to start or to change the job.
+
 ## What it waits for
 
-A release of the app with `elevation_file.py` (tnwks-ski-planner PR 51), and that image in
-`cronjob.yaml`. Nobody starts the job before. With an older one, `measure` prints the misses,
-then `WAITS`, and the run fails.
+A release of the app with the reader of tnwks-ski-planner PR 55, which comes after PR 51, and that
+image in `cronjob.yaml`. Nobody starts the job before. With an older one, `measure` prints the
+misses, then `WAITS`, and the run fails.
 
 For one run, set `schedule` to a minute of that day and `suspend` to false in one pull
 request. Read the result, then set `suspend` back:
@@ -46,6 +49,7 @@ older system, is not in it. The job does not ask the survey, so it needs no seco
 
 `measure.py` takes a mark only when:
 
+- its position is in NAD 83 (2011), as the tile by our assumption. The app refuses another version
 - it is not on a building, a tower or a bridge
 - its condition is good, or it was seen in 2000 or later and is not reported as lost
 - the 3 x 3 cells around it all have a height, with 10 m at most between the lowest and
@@ -57,7 +61,7 @@ It needs 5 or more, in 3 quarters or more, with 50 m or more between the lowest 
 highest. With fewer, the answer is "not known". The 50 m are our own number for this try, with
 no source.
 
-An estimate with the point service of the USGS says that 21 of the 27 fit. The job decides it on
+An estimate with the point service of the USGS says that 19 of the 27 fit. The job decides it on
 its own cells.
 
 The rule never looks at the height of a mark against the file.
@@ -69,7 +73,10 @@ The rule never looks at the height of a mark against the file.
 - Nobody takes out a mark because it misses, and nobody picks an other one for it.
 - The job names no pass and no fail. The limit is not decided, and this try only
   measures. It also prints the smallest limit, in steps of 0.5 m, with which the app takes
-  the file.
+  the file. The app has no limit (`LIMIT_M` is `None`), so the script sets that constant in its own
+  process, as the tests of the app do. Nothing in the app changes.
+- The app can also say `known_points_prove_nothing`: the marks do not see a shift of 5 cells, or a
+  wrong unit, with that limit. Then no wider limit helps, and the marks are not good enough.
 - When the app has a limit, one mark that misses by more refuses the whole file, and the
   elevation is "not known".
 
@@ -83,21 +90,21 @@ NAVD 88.
 
 ## The marks as WGS 84
 
-The reader of the app takes a mark as WGS 84, so `measure.py` changes the position first, with
-the published numbers of EPSG 8970 (ITRF2014 to NAD 83 (2011) at 2010.0), taken the other way.
-WGS 84 is ITRF2014 to some centimetres. At the marks the change is 1.3 m to the west and 0.4 m to
-the north, and no change of the height. GDAL compares the marks before that, in NAD 83 (2011),
-as the tile.
+The app compares in WGS 84. Each mark goes in with its datum, NAD 83 (2011), and the app moves it
+with the code that moves the grid: 1.3 m to the west and 0.4 m to the north at the marks, with no
+change of the height. There is no second conversion here. GDAL compares the marks before that, in
+NAD 83 (2011), as the tile.
 
-The size and the sign were checked with positions that NOAA publishes in both systems, for
-three stations of its network: the change is the same to 1 mm. It was not checked with GDAL. Two
-of the marks have NAD 83 of 1992. We take them as 2011, and how far that is off is not checked.
+The size and the sign of the move were checked with positions that NOAA publishes in both
+systems, for three stations of its network. The app gives the same to 1 mm. It was not checked with
+GDAL.
 
 ## Remove it after the try
 
 1. Write down the result: the log goes with the namespace.
 2. In one pull request, remove `kubernetes/apps/ski-elevation/`, its three lines in
-   `kubernetes/clusters/wsl-02/apps/kustomization.yaml`, its name in `.sops.yaml`, this page and its
+   `kubernetes/clusters/wsl-02/apps/kustomization.yaml`, its name in `.sops.yaml`, its three bindings in
+   `kubernetes/apps/ai/agents/infra/site2/read-access/app/`, this page and its
    line in `docs/README.md`. Then write the lists and the account again, and commit what changes:
 
    ```sh
