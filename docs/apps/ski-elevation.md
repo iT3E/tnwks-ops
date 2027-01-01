@@ -77,6 +77,8 @@ The rule never looks at the height of a mark against the file.
   first one is large, the change is wrong. If both are, the tile or the mark is. Beside them is
   the relief, from the lowest to the highest of the 3 x 3 cells, so that a miss on steep ground
   can be seen as one.
+- The marks that fit the rule and are not among the 8 are printed too, each with "not taken".
+  They are only to read: the largest miss and the last line use the taken marks alone.
 - Nobody takes out a mark because it misses, and nobody picks an other one for it.
 - The job names no pass and no fail. The limit is not decided, and this try only
   measures. It also prints the smallest limit, in steps of 0.5 m, with which the app takes

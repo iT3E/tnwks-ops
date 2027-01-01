@@ -158,10 +158,14 @@ def main() -> int:
         return 0
     converted, original = heights("converted", len(given)), heights("original", len(given))
     print("pid, file minus mark in m: after the conversion, in the tile itself; relief of the 3 x 3 cells in m")
-    for mark in taken:
+    numbers = {mark["line"] for mark in taken}
+    # The others are only to read. Nothing below uses them.
+    others = sorted((m for m in good if m["line"] not in numbers), key=lambda m: m["pid"])
+    for mark in [*taken, *others]:
         height = float(mark["height_m"])
         misses = f"{converted[mark['line']] - height:+.2f} {original[mark['line']] - height:+.2f}"
-        print(f"{mark['pid']} {misses} {mark['relief']:.2f}")
+        end = "" if mark["line"] in numbers else " not taken"
+        print(f"{mark['pid']} {misses} {mark['relief']:.2f}{end}")
     most = max(abs(converted[m["line"]] - float(m["height_m"])) for m in taken)
     print(f"MISS largest {most:.2f} m. No limit is decided, so this is no pass and no fail.", flush=True)
     return try_reader(taken, middle)
