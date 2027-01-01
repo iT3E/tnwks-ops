@@ -36,7 +36,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-network?var-cluster={{ $externalLabels.cluster }}&dtab=radio-link"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-network?var-cluster={{ $externalLabels.cluster }}&dtab=radio-link"
             summary: "Radio gateway (EP-R6) not answering pings"
             description: >-
               {{ $labels.name }} ({{ $labels.host }}) lost {{ $value | humanizePercentage }}
@@ -66,7 +66,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-network?var-cluster={{ $externalLabels.cluster }}&dtab=radio-link"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-network?var-cluster={{ $externalLabels.cluster }}&dtab=radio-link"
             summary: "Radio AP (LiteAP) not answering pings"
             description: >-
               The LiteAP radio, {{ $labels.name }} ({{ $labels.host }}), lost
@@ -97,7 +97,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-network?var-cluster={{ $externalLabels.cluster }}&dtab=radio-link"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-network?var-cluster={{ $externalLabels.cluster }}&dtab=radio-link"
             summary: "Radio link down: the station (LiteBeam) not answering pings"
             description: >-
               The LiteBeam radio at the far end of the radio link,
@@ -122,7 +122,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-network?var-cluster={{ $externalLabels.cluster }}&dtab=radio-link"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-network?var-cluster={{ $externalLabels.cluster }}&dtab=radio-link"
             summary: "Nothing probes the radio gateway (EP-R6)"
             description: >-
               smokeping-prober is up but exports no series for sce-ep01, so
@@ -145,7 +145,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            dashboard_url: "https://grafana.${INTERNAL_DOMAIN}/d/tnwks-network?var-cluster={{ $externalLabels.cluster }}&dtab=radio-link"
+            dashboard_url: "https://grafana.${SECRET_DOMAIN}/d/tnwks-network?var-cluster={{ $externalLabels.cluster }}&dtab=radio-link"
             summary: "Nothing probes {{ $labels.name }} on the radio link"
             description: >-
               smokeping-prober is up but exports no series for {{ $labels.name }},

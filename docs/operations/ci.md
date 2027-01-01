@@ -14,6 +14,7 @@ changes ──┬─ kubernetes ──────────────┐
           ├─ ansible ─────────────────┼─ Build Success
           ├─ security_regressions ────┤
           ├─ dependency_compatibility ┤
+          ├─ outside_sources ─────────┤
           ├─ workflows ───────────────┤
           └─ terraform (per root) ────┘
 ```
@@ -59,6 +60,7 @@ them before it decides anything.
 | `ansible` | [`ansible.yaml`](../../.github/workflows/ansible.yaml) | Playbook syntax and ansible-lint on the pinned controller. The Talos files under `talos/`: each file parses, each directory is a cluster of `talos_clusters`, and each YAML file of a cluster is in its patch lists or is named as no patch or as a live node's file, and homelab-wsl's two forms hold the same settings. The pinned `talosctl` builds each Docker cluster's machine configs from its lists, with throwaway secrets, and validates them for container mode |
 | `security_regressions` | [`security-regressions.yaml`](../../.github/workflows/security-regressions.yaml) | Router output, service and OAuth callback regression tests |
 | `dependency_compatibility` | [`dependency-compatibility.yaml`](../../.github/workflows/dependency-compatibility.yaml) | The compatibility gates' own tests. Its weekly report runs on its own schedule |
+| `outside_sources` | [`outside-sources.yaml`](../../.github/workflows/outside-sources.yaml) | Each GitHub address that a file names is in the [inventory of outside sources](../../infrastructure/outside-sources/README.md) |
 | `workflows` | [`actionlint.yaml`](../../.github/workflows/actionlint.yaml) | actionlint and zizmor on the workflows and local actions, and the conventions below (github-workflows' `workflow-conformance` action, plus `workflow-conformance.py` for `ci.yaml`) |
 
 Each domain workflow is `on: workflow_call` and has no concurrency of its
@@ -248,7 +250,8 @@ the modules it calls), the runner, the backend and any endpoint override.
 `bin/ci-changes` prints the roots a change touched as a JSON list, and
 [`terraform.yaml`](../../.github/workflows/terraform.yaml) runs one matrix
 job per root with `backend = "local"`. Its job Roots drops the others, so a root
-whose state moves, or that state-move.yaml applies, starts no job in prod:
+whose state moves, or that state-move.yaml applies, starts no job in prod. It
+also drops a root with `owner_applied` from the apply jobs:
 
 | Field | Meaning |
 | --- | --- |
@@ -257,13 +260,14 @@ whose state moves, or that state-move.yaml applies, starts no job in prod:
 | `runner` | `ubuntu-26.04` or a self-hosted label from `.github/actionlint.yaml` |
 | `backend` | `local`: github-workflows' `actions/terraform` on the runner, the state in the state bucket (effort 0018) |
 | `plan_role`, `apply_role` | The role in the management account that the plan and drift jobs, or the apply job, assume with GitHub OIDC. The account ID is the repository secret `AWS_MANAGEMENT_ACCOUNT_ID` |
-| `prod_role`, `plan_session_policy` | prod/aws only (contract C8 of effort 0018): the role in the prod account that the job chains into, as a second session. The job keeps 2 named profiles and no AWS keys in its environment: `tnwks-root` (the root's role, for the S3 backend through `-backend-config` and for the provider blocks through `TF_VAR_aws_root_profile`, with `TF_VAR_prod_account_id` from the secret) and `tnwks-prod` (`AWS_PROFILE`, for the SOPS reads). The plan and drift jobs add `plan_session_policy` and the AWS `ReadOnlyAccess` policy to the second session (Q1 a). The account ID is the repository secret `AWS_PROD_ACCOUNT_ID`. GitHub-hosted runners only |
+| `owner_applied` | `true`: CI plans the root and never applies it; the owner applies it from his desktop (effort 0023). The root has a `plan_role` and no `apply_role`, here and in bootstrap/state, so no CI role can write its state. `local` only. Each root without this field needs both roles |
+| `prod_role`, `plan_session_policy` | prod/aws and prod/source-copies (contract C8 of effort 0018): the role in the prod account that the job chains into, as a second session. The job keeps 2 named profiles and no AWS keys in its environment: `tnwks-root` (the root's role, for the S3 backend through `-backend-config` and for the provider blocks through `TF_VAR_aws_root_profile`, with `TF_VAR_prod_account_id` from the secret) and `tnwks-prod` (`AWS_PROFILE`, for the SOPS reads, and the provider login of prod/source-copies). The plan and drift jobs add `plan_session_policy` and the AWS `ReadOnlyAccess` policy to the second session (Q1 a). The account ID is the repository secret `AWS_PROD_ACCOUNT_ID`. GitHub-hosted runners only |
 | `plan_gate` | `true`: the plan and the apply run [the plan gate](#the-plan-gate) on the saved plan |
 | `lock` | Concurrency group a root's plans and applies share, for roots that must never overlap (one device, one state lock) |
-| `tf_vars` | `TF_VAR_<name>=<value>` lines, endpoint overrides that only hold on the runner. Never secrets |
+| `tf_vars` | `TF_VAR_<name>=<value>` lines, endpoint overrides and profile names that only hold on the runner. Never secrets |
 | `enabled_var` | A repository variable that must be `true` for the root to run |
 | `mask_sops` | SOPS files, relative to the root, whose every value is masked in the job's public log from the mask step on, before Terraform runs (`.github/scripts/sops-mask.py`; fails closed). Every line of every value must be at least 6 characters: a shorter one would be masked inside other words and could be read off, so the step fails on it, and such a value goes in a SOPS file that isn't listed. `local` only. See [`github.md`](github.md#the-mask) |
-| `drift` | Off (`false`) for each root while effort 0018 rebuilds its state, until task 7.1. `true`: a nightly plan of `main` reports drift to Prometheus ([Terraform drift](#terraform-drift)). `local` with a `lock` only, on `tnwks-ops-runner` or `tnwks-ops-homelab-wsl` |
+| `drift` | On for cloudflare, github, healthchecks, mikrotik and unifi; off for aws, which has no `lock` and runs on a GitHub-hosted runner. `true`: a nightly plan of `main` reports drift to Prometheus ([Terraform drift](#terraform-drift)). `local` with a `lock` only, on `tnwks-ops-runner` or `tnwks-ops-homelab-wsl` |
 
 - **Plan.** `ci.yaml`'s `terraform` job, on a PR. A root's plan posts a
   sticky comment and gates Build Success: a plan that can't run (the
@@ -279,9 +283,15 @@ whose state moves, or that state-move.yaml applies, starts no job in prod:
   only), one run at a time per root in merge order, never cancelled. CI's
   own files don't trigger an apply (`--ignore-always`). To re-apply by
   hand, dispatch Deploy with `roots` (comma-separated names, empty for all).
+  A root with `owner_applied` gets no apply job, in a dispatch too.
 
 Adding a root is one `domains.toml` entry. The conformance job checks that
 `ci.yaml` has a `terraform` job for the group.
+
+An agent pull request takes its jobs from the `domains.toml` of main, so a pull
+request that adds a root does not plan it. Merge the entry, the roles in
+bootstrap/state and a root with no resources first. The next pull request adds
+the resources, and it shows the plan.
 
 ### The plan gate
 

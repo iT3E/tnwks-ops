@@ -1,7 +1,17 @@
-# The plan gate of this root (docs/operations/ci.md, "The plan gate"): the
-# apply role of bootstrap/aws-identity gets the statement MakeTheSealRole
-# (effort 0012). The change after the apply deletes this file.
+# The plan gate of this root (docs/operations/ci.md, "The plan gate"): the plan
+# role of prod/source-copies (effort 0023), and the bucket policy, which names
+# it. The change after the apply deletes this file.
 [[residual]]
-address = 'module.state.aws_iam_role_policy.ci["bootstrap/aws-identity:apply"]'
+address = 'module.state.aws_iam_role.ci["prod/source-copies:plan"]'
+action = "create"
+reason = "The plan role of prod/source-copies"
+
+[[residual]]
+address = 'module.state.aws_iam_role_policy.ci["prod/source-copies:plan"]'
+action = "create"
+reason = "The rights of that role"
+
+[[residual]]
+address = 'module.state.aws_s3_bucket_policy.state[0]'
 action = "update"
-reason = "The statement of the seal role"
+reason = "The policy names that role, and closes its key to the other roles"

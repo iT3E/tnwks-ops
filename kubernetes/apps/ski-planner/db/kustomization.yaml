@@ -3,12 +3,23 @@
 # ../../../components/cnpg-cluster plus cnpg-standby (both added by the
 # ski-planner-db Kustomization, ../ks.yaml).
 #
-# No role Secret yet: nothing connects to the database. CloudNativePG makes a
-# password of its own. The PR that adds the first client adds the Secret
-# postgres-ski-planner (SOPS) here and removes the patch of managed.roles.
+# The seal makes the Secret of the owner role (docs/apps/seal.md, "A database
+# login"), the same on both sites. Its other copy is in ../app.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+resources:
+  - ./secret-ski-planner-role.sops.yaml
 patches:
+  # The seal writes no label. With this one CloudNativePG reads a new password
+  # as soon as the Secret changes.
+  - target:
+      kind: Secret
+      name: postgres-ski-planner
+    patch: |-
+      - op: add
+        path: /metadata/labels
+        value:
+          cnpg.io/reload: "true"
   - target:
       kind: Cluster
     patch: |-
@@ -21,7 +32,3 @@ patches:
       - op: add
         path: /spec/replica/promotionToken
         value: ${SKI_PLANNER_PG_PROMOTION_TOKEN:=""}
-      - op: remove
-        path: /spec/managed/roles/0/passwordSecret
-      - op: remove
-        path: /spec/bootstrap/recovery/secret

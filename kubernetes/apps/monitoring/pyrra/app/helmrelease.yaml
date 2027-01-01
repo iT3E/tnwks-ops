@@ -93,19 +93,22 @@ spec:
           hajimari.io/group: Monitoring
           hajimari.io/icon: mdi:target
           nginx.ingress.kubernetes.io/auth-url: "${OAUTH2_PROXY_URL:=http://oauth2-proxy.auth.svc.cluster.local:80}/oauth2/auth"
-          nginx.ingress.kubernetes.io/auth-signin: "https://oauth2.${INTERNAL_DOMAIN}/oauth2/start?rd=$scheme://$host$escaped_request_uri"
+          nginx.ingress.kubernetes.io/auth-signin: "https://oauth2.${SECRET_DOMAIN}/oauth2/start?rd=$scheme://$host$escaped_request_uri"
           # Cognito-backed sessions are split across multiple cookies; the
           # subrequest header chunk overflows nginx's default 4k buffer.
           nginx.ingress.kubernetes.io/proxy-buffer-size: "16k"
           nginx.ingress.kubernetes.io/proxy-buffers-number: "8"
         hosts:
           - host: &host "pyrra.${INTERNAL_DOMAIN}"
-            paths:
+            paths: &paths
               - path: /
                 pathType: Prefix
                 service:
                   identifier: ui
                   port: http
+          - host: &apexHost "pyrra.${SECRET_DOMAIN}"
+            paths: *paths
         tls:
           - hosts:
               - *host
+              - *apexHost

@@ -5,6 +5,10 @@ metadata:
   name: ski-planner
   labels:
     app.kubernetes.io/name: ski-planner
+  annotations:
+    # The browser of the infra agent opens the page from site 1
+    # (../service-site1).
+    service.cilium.io/global: "true"
 spec:
   selector:
     app.kubernetes.io/name: ski-planner

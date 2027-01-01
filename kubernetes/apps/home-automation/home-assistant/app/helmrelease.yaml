@@ -142,12 +142,12 @@ spec:
             env:
               - name: TZ
                 value: "${TIMEZONE}"
-              # Public (Cloudflare tunnel) and LAN entry points; the Companion
-              # app switches to the internal one on the home Wi-Fi.
+              # One name on and off the LAN: the router answers it on the LAN
+              # (docs/wsl/multi-site.md, "Names under the apex").
               - name: HASS_EXTERNAL_URL
                 value: "https://hass.${SECRET_DOMAIN}"
               - name: HASS_INTERNAL_URL
-                value: "https://hass.${INTERNAL_DOMAIN}"
+                value: "https://hass.${SECRET_DOMAIN}"
               # HASS_GRAFANA_URL (the Monitoring dashboard's frame, with the
               # kiosk JWT) and HASS_MEALIE_EMBED_URL (the wall display's Mealie
               # frame, with the kiosk user's Mealie API token) come from
@@ -159,7 +159,7 @@ spec:
               - name: HASS_OIDC_DISCOVERY_URL
                 value: "${COGNITO_OIDC_ISSUER_URL}/.well-known/openid-configuration"
               - name: FRIGATE_UI_URL
-                value: "https://frigate.${CLUSTER_DOMAIN}"
+                value: "https://frigate.${SECRET_DOMAIN}"
               # The recorder's own cnpg role (`home_assistant`), password in
               # home-assistant-secret; composed into the URL so it never lands
               # in git.
@@ -273,19 +273,22 @@ spec:
           nginx.ingress.kubernetes.io/service-upstream: "true"
         hosts:
           - host: &internalHost hass.${INTERNAL_DOMAIN}
-            paths:
+            paths: &internalPaths
               - path: /
                 pathType: Prefix
                 service:
                   identifier: app
                   port: http
+          - host: *host
+            paths: *internalPaths
         tls:
           - hosts:
               - *internalHost
+              - *host
       # /api/mcp, the MCP server of HA, answers no client of either host
       # (rule N5 of effort 0013): the agents reach it through the MCP gateway
       # and the hass-proxy of their trust domain only, inside the cluster.
-      # One Ingress per host for that path admits no address, so nginx
+      # One Ingress per controller for that path admits no address, so nginx
       # answers 403 and HA never sees the request. Prefix also covers
       # /api/mcp/...
       # Standard annotations only (test_ingress_snippets.py) and no
@@ -312,15 +315,18 @@ spec:
           nginx.ingress.kubernetes.io/denylist-source-range: "0.0.0.0/0,::/0"
         hosts:
           - host: *internalHost
-            paths:
+            paths: &refusedPaths
               - path: /api/mcp
                 pathType: Prefix
                 service:
                   identifier: app
                   port: http
+          - host: *host
+            paths: *refusedPaths
         tls:
           - hosts:
               - *internalHost
+              - *host
     persistence:
       configuration:
         type: configMap

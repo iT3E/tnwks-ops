@@ -528,6 +528,17 @@ spec:
         metadata:
           name: not-used
         spec:
+          serviceAccountName: flux-child-ski-planner-service-site1
+      target:
+        group: kustomize.toolkit.fluxcd.io
+        kind: Kustomization
+        name: ski-planner-service-site1
+    - patch: |-
+        apiVersion: kustomize.toolkit.fluxcd.io/v1
+        kind: Kustomization
+        metadata:
+          name: not-used
+        spec:
           serviceAccountName: flux-child-things-api
       target:
         group: kustomize.toolkit.fluxcd.io

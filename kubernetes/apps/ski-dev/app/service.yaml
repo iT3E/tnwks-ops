@@ -1,0 +1,14 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ski-dev
+  labels:
+    app.kubernetes.io/name: ski-dev
+spec:
+  selector:
+    app.kubernetes.io/name: ski-dev
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

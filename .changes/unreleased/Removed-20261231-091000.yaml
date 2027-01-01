@@ -1,6 +1,0 @@
-kind: Removed
-body: >-
-  The public Ingress objects of seven apps on homelab-wsl-02, where no
-  controller serves their class. The apps keep their public routes on
-  homelab-wsl and their internal routes on both sites.
-time: 2026-12-31T09:10:00.000000000Z

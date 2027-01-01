@@ -126,11 +126,11 @@ the gateway too.
   household profile on the same pod got through (2026-12-07).
 - **No local browser.** `attachOnly` on the plugin and the profile.
 - **No page script from the agent.** `evaluateEnabled: false`.
-- **SSRF policy**: no private network for a navigation. One exact host is
-  allowed, `browserless-site2.ai.svc.cluster.local`, since the product checks the
+- **SSRF policy**: no private network for a navigation. Two exact hosts are
+  allowed. `browserless-site2.ai.svc.cluster.local`, since the product checks the
   remote CDP host with the same policy and the Service has a private address;
   without it the panel says "Remote CDP for profile cluster is not
-  reachable".
+  reachable". And `ski.internal.tnwks.us` (The one site inside, below).
 - **No session timer** (`TIMEOUT=0`): the default 30 s would cut a Take
   control session. The Gateway's tab cleanup closes the tabs it opened. Not
   `-1`: the limiter of v2.65 keeps the start value as it is, and `-1` timed out
@@ -156,6 +156,30 @@ the gateway too.
   copy of the config, and the official plugins step reads a copy with the
   include filled in, in a directory of its own that goes away at the end.
 
+## The one site inside
+
+The browser of infra may open one site of the home network, the ski planner, so
+the agent can check a release of it: `http://ski.internal.tnwks.us:8080`, with
+`http` and the port. Without the port Chrome asks for `https`, which the proxy
+refuses, and the page ends with `ERR_BLOCKED_BY_CLIENT`. Each other site inside
+stays closed, since a public page can carry instructions for the agent, and some
+sites inside have no login. Household has no such site.
+
+- The policy of the product allows the exact name (SSRF policy, above).
+- The fetch proxy of infra sends a plain request to that exact name and port to
+  the Service `ski-planner`. `https` to the name is refused, as for each
+  private address.
+- The network policy of the proxy lets it reach the pod of the ski planner on
+  port 8080, and the policy of that pod lets the proxy in. No address range of
+  the home network opens.
+- The pod runs at site 2 and the proxy at site 1, so the Service is global, with
+  a copy at site 1 (`kubernetes/apps/ski-planner/service-site1/`).
+- The request does not pass the internal ingress, so this does not test the
+  ingress, its certificate or the DNS record.
+
+A new site here must have no login, no private data and nothing that changes a
+setting. It needs each of the parts above, and the owner merges it.
+
 ## The owner's test
 
 | Row | Pass |
@@ -163,6 +187,7 @@ the gateway too.
 | The panel opens | Infra Control UI, a chat, side panel **+**, Browser: the `cluster` profile, no admin error |
 | Pages go through the proxy | Open a public site; the fetch proxy log of infra has its host |
 | A private address is refused | Open `http://192.168.1.1`: blocked |
+| One site inside opens | Open `http://ski.internal.tnwks.us:8080`: the page of the ski planner |
 | Live view | The panel streams the page, not screenshots only |
 | Take control | **Take control** shows; a click and typing reach the page; **Release control** hands back |
 | The agent drives it | Ask the agent to open a public site: the panel shows its tab, and Take control works on it |

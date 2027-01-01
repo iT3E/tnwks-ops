@@ -4,6 +4,8 @@ Speech on the cameras, transcribed and diarized, into Postgres. Fully local:
 WhisperX on CPU, no cloud API. Manifests:
 `kubernetes/apps/production/transcriber/`. Code and images: tnwks-transcriber
 and tnwks-transcriber-web (`ghcr.io/it3e/tnwks-transcriber[-web]`, public and free of data).
+Both repositories are public, with their history, pull requests and Actions
+logs, so no transcript, voice, name or camera of the home goes into them.
 
 Runs on homelab-wsl-02 since 2026-11-05; homelab-wsl keeps a standby (its
 database a CNPG replica, the app at 0). What it reads stays on homelab-wsl and
@@ -88,7 +90,8 @@ SELECT started_at, camera, speaker, text FROM transcript
 
 ## The UI
 
-`https://transcriber.internal.tnwks.us` (internal only), behind oauth2-proxy
+`https://transcriber.internal.tnwks.us` and
+`https://transcriber.tnwks.us` (both internal only), behind oauth2-proxy
 and limited to the Cognito group `transcriber`, which only the admin is in
 (`infrastructure/terraform/modules/aws/cognito.tf`). A session from before
 the group existed has no groups yet: sign out of the SSO and in again.

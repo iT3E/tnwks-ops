@@ -230,7 +230,10 @@ is the backup.
 - **What allows them.** The entries in `model_list`, the `agents-infra` key
   (`AGENT_KEYS` of `ensure_keys.py`), the `litellm` provider of
   the agent, and both `modelPolicy.allow` lists of the agent. The allow lists
-  also put all four in the model picker of the Control UI.
+  also put all four in the model picker of the Control UI. One more key lists
+  one of them: `ski-planner` lists `claude-sonnet-bridge-infra`, only while that
+  app has one user. Its calls go through the bridge key of infra, so the plan
+  usage metrics count them for infra.
 - **The bridge.** Each recall has its own system prompt and history, so it is a
   conversation of its own on the bridge. At `BRIDGE_MAX_CONVERSATIONS` (24) a new
   one ends the one idle longest; an ended conversation is rebuilt from its
@@ -365,7 +368,19 @@ Keys are declared, not created by hand:
 | Alias | Models | Used by |
 | --- | --- | --- |
 | `transcriber` | `claude-sonnet` | the transcriber's daily summaries (`docs/apps/transcriber.md`) |
+| `ski-planner` | `claude-sonnet-bridge-infra`, `gemma3:12b`, `llama3.1:8b`, `qwen3:8b` | the test of the models for the summary of the ski planner (`docs/apps/ski-planner.md`). The Sonnet name is on this key only while that app has one user, and comes off before a second person uses it. No other hosted name, and no Bedrock name |
 | `metrics-scrape` | `["no-default-models"]`, routes `["/metrics"]` | the scrape of the metrics by Prometheus, and its daily check ([Metrics](#metrics)) |
+
+The value of `ski-planner` is made by the seal (`model-key-ski-planner` in
+[seal.md](seal.md)) and has no `sk-`. So the key is `sk-ski-planner-` and then the value:
+`PREFIXES` in `ensure_keys.py` puts it in front at the gateway, and the manifest of the app
+at the app. No other alias has that, so LiteLLM still refuses a value of theirs with no
+`sk-`. For this alias the sidecar logs the status of a refusal and not its text, which can
+quote a part of the key.
+
+The alias is not in `AGENT_KEYS`, so the sidecar deletes no old key of it, and LiteLLM
+refuses a second key with the same alias. After the merge of a `rotate`, delete the old key
+in the admin UI. Until then the new key does not work. The sidecar tries again each minute.
 
 To add one: add the alias and its models to `DECLARED`, generate a value
 (`sk-<app>-` and random hex), put it in a new `app/secret-key-<alias>.sops.yaml`,

@@ -92,9 +92,9 @@ WSL-02, which has that cluster's kubeconfig
   check the sidecars' upload errors. `observability/verify_live_archive.py`
   proves Store-only history per site (read-only).
 - **Room on site 2:** five alerts of the group `homelab.capacity`
-  (`observability/rules.py`). `NodeContainerMemoryNearLimit`: worker 1 of
-  homelab-wsl-02 is past 90% of the memory limit of its node container (the
-  kubelet's `node_memory_working_set_bytes`, scraped on that site).
+  (`observability/rules.py`). `NodeContainerMemoryNearLimit`: a worker of
+  homelab-wsl-02 is near the memory limit of its node container, worker 1 past
+  90% of 22 GiB or worker 2 past 95% of 13 GiB (the kubelet's `node_memory_working_set_bytes`, scraped on that site).
   `LokiSecurityIngestAbovePlan`: its Loki took in more than twice the planned
   bytes of its 90-day streams in a day, before compression.
   `WslDriveSpaceLow`: the drive under the WSL disk of WSL-02 has less than
