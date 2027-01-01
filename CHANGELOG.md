@@ -3,6 +3,13 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v2.868.0 - 2027-01-01
+
+### Added
+
+* The CRDs of the Gateway API v1.6.1 (standard channel) and of Envoy Gateway v1.10.1 on both sites, as two HelmReleases from the published charts, pinned by digest. No uninstall, rollback or upgrade of them deletes a CRD.
+* A namespace of its own has a suspended job that will measure one public elevation tile against known survey marks, for the ski planner. It can reach the store of the tile and nothing else. It waits for a release of the app, and the app uses nothing of it.
+
 ## v2.867.0 - 2027-01-01
 
 ### Changed
